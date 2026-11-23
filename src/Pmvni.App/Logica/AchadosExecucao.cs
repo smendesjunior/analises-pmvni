@@ -42,7 +42,7 @@ internal static class AchadosExecucao
         if (p.Etapa == "analyze") etapas["analyze"] = new("analyze", p.SecoesComResultado, p.SecoesComResultado, p.TotalSecoes, Secoes: true);
         // Sem nada do kit ainda: a previsão continua sendo do Editor (o Monitor mostra "Previsão depois das primeiras etapas", nunca "…da IA").
         if (!p.TemDados) return new(itens, etapas, new EstimativaAnalise(null, null, null, null, PeloEditor: true, SemDados: true));
-        var (geral, etapa, estimado) = Pmvni.Agentes.ProgressoGeral.ParaMonitor(p, historico, agora);
+        var (geral, etapa) = Pmvni.Agentes.ProgressoGeral.Calcular(p);
         if (p.Pausado) return new(itens, etapas, new EstimativaAnalise(p.Etapa, etapa, geral, null, PeloEditor: true));
         var termino = historico is null ? null : Pmvni.Agentes.PrevisaoTermino.Estimar(p, historico, agora);
         var aproximada = false;
@@ -58,7 +58,7 @@ internal static class AchadosExecucao
             inicial = termino.HasValue;
         }
         if (termino is { } t && t.Ticks % TimeSpan.TicksPerMinute is var resto and > 0) termino = t.AddTicks(TimeSpan.TicksPerMinute - resto);
-        return new(itens, etapas, new EstimativaAnalise(p.Etapa, etapa, geral, termino, PeloEditor: true, Aproximada: aproximada, Inicial: inicial, PercentualEstimado: estimado));
+        return new(itens, etapas, new EstimativaAnalise(p.Etapa, etapa, geral, termino, PeloEditor: true, Aproximada: aproximada, Inicial: inicial));
     }
 
     public static PainelAchados Ler(string pasta, string processo, DateTime inicioUtc = default)
