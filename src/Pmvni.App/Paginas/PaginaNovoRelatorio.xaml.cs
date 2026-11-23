@@ -26,7 +26,6 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         AbasMonitor.SelectionChanged += (_, _) => MostrarAba();
         AbasMonitor.SelectedItem = AbasMonitor.MenuItems[0];
         ListaLinhas.Loaded += (_, _) => RolarLinhasAoFim();
-        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => AtualizarAcoesRetomada());
     }
 
     /// <summary>Largura da coluna do formulário: a da área visível menos 24 de cada lado, entre 280 e 1400.</summary>
@@ -49,17 +48,12 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     internal void MostrarExecucao(bool execucao)
     {
         PainelFormulario.Visibility = execucao ? Visibility.Collapsed : Visibility.Visible;
-        AtualizarAcoesRetomada();
         MonitorNativo.Visibility = Visivel(execucao);
         PainelExecucao.Visibility = Visivel(execucao);
         if (execucao) AbrirMonitor();
         else PararMonitor();
         AtualizarRadares();
     }
-
-    /// <summary>"Retomar análise" e "Descartar análise" ficam na faixa de opções: só aparecem com o formulário desta página à vista.</summary>
-    void AtualizarAcoesRetomada() =>
-        AcoesRetomadaFormulario.Visibility = Visivel(Visibility == Visibility.Visible && PainelFormulario.Visibility == Visibility.Visible);
 
     internal event EventHandler? DetalhesSelecionados;
     internal bool DetalhesVisiveis => VistaDaExecucao && PainelDetalhes.Visibility == Visibility.Visible;

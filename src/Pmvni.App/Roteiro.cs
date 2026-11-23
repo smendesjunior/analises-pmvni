@@ -3242,6 +3242,10 @@ internal static class Roteiro
                 var scriptsKit = Directory.GetParent(controlador)!.Parent!.Parent!.FullName;
                 File.WriteAllText(Path.Combine(scriptsKit, "orcamento_lb.py"), "# consulta de teste");
                 await j.NovoRelatorioAsync();
+                await EsperarMonitor("Retomar e descartar pertencem à faixa do formulário", () =>
+                    j.FaixaAtual.AcoesRetomadaFormulario is { IsLoaded: true, Visibility: Visibility.Visible }
+                    && j.FaixaAtual.AcoesRetomadaFormulario.Children.Contains(j.FaixaAtual.BotaoContinuar)
+                    && j.FaixaAtual.AcoesRetomadaFormulario.Children.Contains(j.FaixaAtual.BotaoDescartar));
                 Verificar("Cota por conta antes da análise", n.TextoContasChatGpt.Visibility == Visibility.Visible
                     && n.TextoContasChatGpt.Text.Contains("Conta fictícia · 5 h 80% livres · semana 15% livres"));
                 File.WriteAllText(configCodex, ConfigHabilitado);
@@ -3262,6 +3266,7 @@ internal static class Roteiro
                     try
                     {
                         await EsperarMonitor("Monitor desenhado", () => n.ConteudoMonitor.Children.Count > 0);
+                        Verificar("Monitor recolhe as ações do formulário", j.FaixaAtual.AcoesRetomadaFormulario.Visibility == Visibility.Collapsed);
                         Invocar(n.BotaoMostrarRegistro);
                         Verificar("Abrir registro", await EsperarAteAsync(() => Task.FromResult(AberturaExterna.Registradas.Contains("explorador: " + e.Registro.Pasta)),3000));
                         await AbrirPagina("Etapas");
@@ -3295,7 +3300,7 @@ internal static class Roteiro
                         var fim = await Prazo(j.AguardarAnaliseAsync(e),30);
                         Verificar(pausar ? "Pausa preserva retomada" : "Cancelamento confirmado",
                             fim.Situacao == "cancelada" && e.PausaSolicitada == pausar &&
-                            (!pausar || n.BotaoContinuar.Visibility == Visibility.Visible || n.BotaoDescartar.Visibility == Visibility.Visible));
+                            (!pausar || j.FaixaAtual.BotaoContinuar.Visibility == Visibility.Visible || j.FaixaAtual.BotaoDescartar.Visibility == Visibility.Visible));
                         Verificar("Trava liberada",!File.Exists(Path.Combine(pastaProcesso,".pmvni-ai","editor","execucao.lock")));
                     }
                     finally { if (!e.Fim.IsCompleted) { perguntas.Confirmar = true; await j.CancelarAnaliseAsync(e); } }
@@ -3683,7 +3688,7 @@ internal static class Roteiro
             var (eObj, fimObj) = await AnalisarAteOFimAsync(Provedor.Claude, "objecoes");
             var infoObj = j.NovoRelatorio.AvisoResultado;
             var objecoes = fimObj.Situacao == "falhou" && infoObj.IsOpen && infoObj.Message == "parou com objeções da revisão final: A revisão final apontou objeções ao relatório."
-                && j.NovoRelatorio.BotaoContinuar.Visibility == Visibility.Visible;
+                && j.FaixaAtual.BotaoContinuar.Visibility == Visibility.Visible;
             p["objecoes"] = infoObj.Message;
             var antesContinuar = Chamadas(processo, "iniciar").Length;
             var eCont = await j.ContinuarAnaliseAsync() ?? throw new InvalidOperationException("Continuar não partiu: " + j.InfoMensagemAtual.Message);
@@ -3824,7 +3829,7 @@ internal static class Roteiro
             string[] Feitas() => File.Exists(Path.Combine(outro, ".pmvni-ai", "agente-falso", "etapas.txt")) ? File.ReadAllLines(Path.Combine(outro, ".pmvni-ai", "agente-falso", "etapas.txt")) : [];
             var pausou = fimPausa.Situacao == "interrompida" && infoPausa.IsOpen && infoPausa.Title == "A análise com o Gemini parou"
                 && infoPausa.Message.EndsWith("Cota da conta Google esgotada na etapa audit.", StringComparison.Ordinal)
-                && n.BotaoContinuar.Visibility == Visibility.Visible && Feitas().SequenceEqual(["prepare", "analyze", "technical_audit", "produce"]);
+                && j.FaixaAtual.BotaoContinuar.Visibility == Visibility.Visible && Feitas().SequenceEqual(["prepare", "analyze", "technical_audit", "produce"]);
             p["pausa"] = infoPausa.Message;
             j.Orquestrador = OrqPausa();
             var eCont = await j.ContinuarAnaliseAsync() ?? throw new InvalidOperationException("Continuar não partiu: " + j.InfoMensagemAtual.Message);
@@ -4010,7 +4015,7 @@ internal static class Roteiro
                 var retomavel = OrquestradorAnalise.PodeRetomarChatGpt(processo, e.Registro.Pasta);
                 var complemento = cenario == "falha" && retomavel ? " Você pode clicar em \"Continuar a análise\" para seguir de onde parou." : "";
                 var ok = conferir(e, fim) && info.IsOpen && info.Message == fim.Mensagem + complemento
-                    && (n.BotaoDescartar.Visibility == Visibility.Visible) == retomavel && Pmvrels(processo).Length == pmvrelAntes;
+                    && (j.FaixaAtual.BotaoDescartar.Visibility == Visibility.Visible) == retomavel && Pmvrels(processo).Length == pmvrelAntes;
                 resultados[cenario] = (ok ? "" : "FALHOU · ") + fim.Situacao + ": " + fim.Mensagem;
                 if (!ok) avisos[cenario] = new JsonObject { ["texto"] = info.Message, ["aberto"] = info.IsOpen, ["retomavel"] = retomavel };
                 tudo &= ok;

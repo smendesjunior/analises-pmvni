@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -251,13 +251,14 @@ public sealed partial class MainWindow
         n.LinkEvidenciasPdf.Click += (_, _) => AbrirEvidenciasDoMonitor();
         n.BotaoMostrarRegistro.Click += (_, _) => { if (execucaoMostrada is { } e) AberturaExterna.MostrarNoExplorador(e.Registro.Pasta); };
         n.BotaoMostrarRegistroResultado.Click += (_, _) => { if (ultimoResultadoNR is { } e) AberturaExterna.MostrarNoExplorador(e.Registro.Pasta); };
-        n.BotaoDescartar.Click += async (_, _) => await TentarAsync(() => { DescartarAnalisePendente(); return Task.CompletedTask; });
+        Faixa.BotaoDescartar.Click += async (_, _) => await TentarAsync(() => { DescartarAnalisePendente(); return Task.CompletedTask; });
         n.LinkRemontarTeste.Click += async (_, _) => { if (ultimoResultadoNR is { } e) await TentarAsync(async () => await RemontarRelatorioTesteAsync(e)); };
-        n.BotaoContinuar.Click += async (_, _) => await TentarAsync(async () => await EscolherContinuacaoAsync());
-        // 3.5.1: Retomar e Descartar análise sobem para a faixa de opções, ao lado do "Novo relatório" (pedido do usuário).
-        if (n.AcoesRetomadaFormulario.Parent is Panel origem) origem.Children.Remove(n.AcoesRetomadaFormulario);
-        n.AcoesRetomadaFormulario.Margin = new Thickness(0);
-        Faixa.VagaExtra.Content = n.AcoesRetomadaFormulario;
+        Faixa.BotaoContinuar.Click += async (_, _) => await TentarAsync(async () => await EscolherContinuacaoAsync());
+        void AtualizarAcoesRetomada() => Faixa.AcoesRetomadaFormulario.Visibility =
+            n.Visibility == Visibility.Visible && n.PainelFormulario.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        n.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => AtualizarAcoesRetomada());
+        n.PainelFormulario.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => AtualizarAcoesRetomada());
+        AtualizarAcoesRetomada();
         n.BotaoImportarPendente.Click += async (_, _) => await TentarAsync(async () => { if (importacoesPendentes.FirstOrDefault() is { } imp) await ImportarPendenteAsync(imp); });
         n.DetalhesSelecionados += async (_, _) =>
         {
@@ -881,7 +882,7 @@ public sealed partial class MainWindow
         var processo = continuarChatGpt?.Processo ?? ultimoResultadoNR?.Processo;
         var registro = continuarChatGpt?.Registro ?? ultimoResultadoNR?.Registro.Pasta;
         var original = continuarChatGpt is null ? ultimoResultadoNR?.Provedor : Provedor.ChatGpt;
-        if (processo is null || registro is null || original is null || NR.BotaoDescartar.Visibility != Visibility.Visible)
+        if (processo is null || registro is null || original is null || Faixa.BotaoDescartar.Visibility != Visibility.Visible)
         {
             await EscolherHistoricoPendenteAsync();
             return;
@@ -891,7 +892,7 @@ public sealed partial class MainWindow
         var iniciada = escolha == original && (continuarChatGpt is not null || Provedores.PeloKit(original.Value))
             ? await ContinuarAnaliseAsync()
             : await ContinuarComOutraIaAsync(escolha.Value, processo, registro);
-        if (iniciada is not null) NR.BotaoDescartar.Visibility = Visibility.Collapsed;
+        if (iniciada is not null) Faixa.BotaoDescartar.Visibility = Visibility.Collapsed;
     }
 
     internal void DescartarAnalisePendente()
@@ -917,7 +918,7 @@ public sealed partial class MainWindow
         if (chat) continuarChatGpt = null;
         if (resultado) ultimoResultadoNR = null;
         if (!chat && !resultado) return;
-        NR.BotaoDescartar.Visibility = Visibility.Collapsed;
+        Faixa.BotaoDescartar.Visibility = Visibility.Collapsed;
         NR.AvisoResultado.IsOpen = false;
     }
 
@@ -1314,7 +1315,7 @@ public sealed partial class MainWindow
             aviso.Title = "Uma análise com o ChatGPT ficou pela metade";
             aviso.Message = $"A análise de {FluxoNovoRelatorio.Identificacao(processo)} parou antes da entrega. Clique em \"Retomar análise\" para seguir de onde parou.";
             if (fechada) return;
-            NR.BotaoDescartar.Visibility = Visibility.Visible;
+            Faixa.BotaoDescartar.Visibility = Visibility.Visible;
             NR.BotaoImportarPendente.Visibility = Visibility.Collapsed;
             NR.BotaoMostrarRegistroResultado.Visibility = Visibility.Collapsed; NR.LinkRemontarTeste.Visibility = Visibility.Collapsed;
             aviso.IsOpen = true;
@@ -1359,9 +1360,9 @@ public sealed partial class MainWindow
         aviso.Message = (fim.Mensagem ?? fim.Situacao)
             + (fim.Situacao == "falhou" && continuavelChatGpt ? " Use \"Retomar análise\" para seguir de onde parou." : "");
         if (fim.Decisao is not null) aviso.Severity = InfoBarSeverity.Warning;
-        NR.BotaoDescartar.Visibility = e.PausaSolicitada || (Provedores.PeloKit(e.Provedor) && fim.Situacao is "falhou" or "interrompida" or "cota_esgotada" or "cancelada") || continuavelChatGpt
+        Faixa.BotaoDescartar.Visibility = e.PausaSolicitada || (Provedores.PeloKit(e.Provedor) && fim.Situacao is "falhou" or "interrompida" or "cota_esgotada" or "cancelada") || continuavelChatGpt
             ? Visibility.Visible : Visibility.Collapsed;
-        if (e.PausaSolicitada && NR.BotaoDescartar.Visibility == Visibility.Visible)
+        if (e.PausaSolicitada && Faixa.BotaoDescartar.Visibility == Visibility.Visible)
         {
             aviso.Severity = InfoBarSeverity.Informational;
             aviso.Title = $"Análise com {nome} pausada";
@@ -1689,7 +1690,7 @@ public sealed partial class MainWindow
         aviso.Title = severidade == InfoBarSeverity.Success ? "Análise concluída" : "O relatório não foi importado";
         aviso.Message = mensagem;
         NR.BotaoImportarPendente.Visibility = Visibility.Visible;
-        NR.BotaoDescartar.Visibility = Visibility.Collapsed;
+        Faixa.BotaoDescartar.Visibility = Visibility.Collapsed;
         NR.BotaoMostrarRegistroResultado.Visibility = Visibility.Collapsed; NR.LinkRemontarTeste.Visibility = Visibility.Collapsed;
         aviso.IsOpen = true;
         if (!PaginaNovoRelatorioVisivel)

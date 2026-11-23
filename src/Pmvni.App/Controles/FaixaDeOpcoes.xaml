@@ -1,6 +1,7 @@
 <UserControl x:Class="Pmvni.App.FaixaDeOpcoes"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:local="using:Pmvni.App">
   <!-- Faixa de opções: abas (SelectorBar) e, embaixo, o botão primário do módulo (o mesmo em todas as abas, como "Novo email")
        seguido dos comandos da aba (CommandBar, rótulo à direita do ícone). -->
   <!-- Correções 2026-11-15 (como o Outlook): abas compactas e, embaixo, os comandos numa faixa arredondada só, sem espaço vazio. -->
@@ -16,8 +17,13 @@
           <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
         <ContentControl x:Name="VagaPrimario" Grid.Column="0" Padding="0" VerticalContentAlignment="Stretch" VerticalAlignment="Stretch" IsTabStop="False"/>
-        <!-- 3.5.1: ações da página aberta ao lado do botão principal (por exemplo, "Retomar análise" no Novo relatório). -->
-        <ContentControl x:Name="VagaExtra" x:FieldModifier="internal" Grid.Column="1" Padding="0" Margin="8,0,0,0" VerticalAlignment="Center" IsTabStop="False"/>
+        <StackPanel x:Name="AcoesRetomadaFormulario" x:FieldModifier="internal" Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                    Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Executar}" x:Name="BotaoContinuar" x:FieldModifier="internal" Content="Retomar análise"
+                  Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False" local:Dicas.Descricao="Retoma a análise que parou, do ponto onde ela ficou."/>
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Excluir}" x:Name="BotaoDescartar" x:FieldModifier="internal" Content="Descartar análise" Visibility="Collapsed"
+                  local:Dicas.Descricao="Remove esta análise da lista de retomada e conserva os arquivos do processo."/>
+        </StackPanel>
         <Border Grid.Column="2" Visibility="{Binding Visibility, ElementName=VagaPrimario}" Width="1" Margin="6,6" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
         <CommandBar x:Name="Barra" Grid.Column="3" DefaultLabelPosition="Right" HorizontalAlignment="Left" IsDynamicOverflowEnabled="True"
                     Background="Transparent" OverflowButtonVisibility="Auto">
