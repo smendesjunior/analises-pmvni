@@ -8,6 +8,9 @@ public partial class App : Application
 
     public App()
     {
+        // DIAGNÓSTICO TEMPORÁRIO (remover): exceções de primeira chance num arquivo.
+        if (Environment.GetEnvironmentVariable("PMVNI_DIAG_EXCECOES") is { Length: > 0 } diag)
+            AppDomain.CurrentDomain.FirstChanceException += (_, e) => { try { File.AppendAllText(diag, e.Exception + "\n-----\n"); } catch (Exception) { } };
         InitializeComponent();
         // Todo erro não tratado vai para <dados>\logs (sem conteúdo do relatório), com ou sem autoteste.
         UnhandledException += (_, e) =>
