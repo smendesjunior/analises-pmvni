@@ -136,6 +136,7 @@ function summary() {
     part(status,"live").style.display=d.live?"":"none";
     unitRing(status,"ring",d.value,"#176b43");
     overview.append(stageTrail(d.stages,d.live));
+    if (d.meter) add(measurement(d.meter, true), 16);
     add(block("discoveries"),28);
     const counts=add(block("counts",Object.fromEntries(["ok","fail","unknown","conflicts"].map((k,i)=>[k,d.totals[i]]))),16);
     for(const field of counts.querySelectorAll("[data-field]")){
@@ -278,18 +279,42 @@ function log() {
     if(!d.events.length)list.append(el("p","empty","Aguardando registros de execução."));
     evidenceButton();
 }
+function measurement(m, compact) {
+    const panel = el("section", "usage-reading");
+    panel.setAttribute("aria-label", "Medições de consumo");
+    function metric(title, amount, detail) {
+        const group = el("div");
+        group.append(el("span", "", title), el("strong", "", amount), el("small", "", detail));
+        panel.append(group);
+    }
+    const tokenTime = m.tokenTime ? "Medição às " + m.tokenTime :
+        m.total != null ? "Leitura registrada" : state.live ? "Aguardando dados do provedor" : "Sem leitura registrada";
+    metric("Tokens desta análise", format(m.total), (m.partial && m.total != null ? "Cobertura parcial · " : "") + tokenTime);
+    if (!compact && m.input != null) metric("Entrada nova", format(m.fresh), "Tokens de entrada fora do cache");
+    const quotaDetail = (source, time, value) => {
+        if (m.quotaApplicable === false) return "Rota sem cota de assinatura";
+        const label = [source, time && "Leitura às " + time].filter(Boolean).join(" · ");
+        return label || (value != null ? "Última leitura registrada" : state.live ? "Aguardando leitura da conta" : "Sem leitura registrada");
+    };
+    metric("Cota usada da conta · 5 h", pct(m.short), quotaDetail(m.quotaSource, m.quotaTime, m.short));
+    metric("Cota usada da conta · semana", pct(m.week), quotaDetail(m.weekSource, m.weekTime, m.week));
+    return panel;
+}
 function usage() {
     const u=state.usage,rows=u.rows,ias=rows.filter(r=>!r.local);
     const short=ias.findLast(r=>r.usada5h!=null),week=ias.findLast(r=>r.usadaSemana!=null);
     // A mesma conta pode executar outros trabalhos e o mesmo modelo pode usar contas diferentes.
     const shortUsed=short?.curta, weeklyUsed=week?.semanal;
+    const meter=state.meter;
+    const shortPercent=meter ? meter.short : short?.usada5h, weekPercent=meter ? meter.week : week?.usadaSemana;
     const points=n=>n==null?dash:format(n)+" p.p.";
     const values={...u,cache:u.cached,elapsed:state.elapsed,eta:"Previsão de término "+state.eta,inputHelp:ias.at(-1)?.executor??"Aguardando medição",
         outputHelp:u.outputPercent==null?"Saída informada pela IA":pct(u.outputPercent)+" do volume de entrada",
         cacheHelp:u.cachePercent==null?"Cache informado pela IA":pct(u.cachePercent)+" da entrada reaproveitada",
-        cachePercent:pct(u.cachePercent),shortPercent:pct(short?.usada5h),weeklyPercent:pct(week?.usadaSemana),
+        cachePercent:pct(u.cachePercent),shortPercent:pct(shortPercent),weeklyPercent:pct(weekPercent),
         shortDelta:points(shortUsed)+" no intervalo",weeklyDelta:points(weeklyUsed)+" no intervalo",durationCaption:"Onde os "+state.elapsed+" foram gastos"};
     add(block("usage-heading"));
+    if (meter) add(measurement(meter, false), 16);
     if (u.budget) {
         const budget = el("section", "budget-note");
         budget.append(el("strong", "", "Cota de 5 h desta análise"));
@@ -302,8 +327,8 @@ function usage() {
     add(block("metrics",values),20);
     const charts=add(block("charts",values),20);
     ring(part(charts,"cacheRing"),u.cachePercent,148,"#176b43",20);
-    ring(part(charts,"shortRing"),short?.usada5h,112,shortUsed==null?"#65748e":"#b67b17",14,shortUsed);
-    ring(part(charts,"weeklyRing"),week?.usadaSemana,112,weeklyUsed==null?"#65748e":"#647bb4",14,weeklyUsed);
+    ring(part(charts,"shortRing"),shortPercent,112,shortUsed==null?"#65748e":"#b67b17",14,shortUsed);
+    ring(part(charts,"weeklyRing"),weekPercent,112,weeklyUsed==null?"#65748e":"#647bb4",14,weeklyUsed);
     const times=part(charts,"times");
     const groups=Map.groupBy(rows.filter(r=>r.seconds!=null),r=>r.stage);
     const durations=[...groups].map(([name,rs])=>({name,seconds:rs.reduce((a,r)=>a+r.seconds,0),time:rs.length===1?rs[0].time:format(rs.reduce((a,r)=>a+r.seconds,0)/60)+" min"}));
