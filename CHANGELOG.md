@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 3.5.1
+
+- Durante a execução, o monitor atualiza o percentual, a previsão de término e os tokens informados pelo provedor. As janelas de cota da conta têm horários de leitura independentes.
+- O kit pode usar o mapa cotado do módulo Imóveis para a localização no relatório. A seleção do kit e da base QGIS feita nos Ajustes vale também para o controlador de análise.
+
 ## 3.5.0
 
 - As Configurações foram reorganizadas em 8 categorias, e cada opção fica num lugar só: Geral, Profissional e assinatura, Pastas e fontes de dados, Relatórios e revisão, Módulos, Inteligência artificial (com Modelos da análise dentro dela), Kit PMVNI e Sistema.
@@ -12,9 +17,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 3.4.7
 
-- O Resumo e a aba Consumo mostram os tokens medidos durante a análise e a última leitura de cota da conta, com o horário informado pelo provedor.
 - O monitor mostra previsão de término também na primeira análise da estação. Durante o preparo e a análise em rede, mostra contagens da execução e identifica os percentuais estimados pelo tempo.
-- O kit pode usar o mapa cotado do módulo Imóveis na seção de localização do relatório.
 - A análise recebe as pastas do kit e do QGIS escolhidas nos Ajustes. A importação reconhece as imagens da mesma pasta de processo quando o kit entrega o relatório dentro de uma tentativa de produção.
 
 ## 3.4.6
