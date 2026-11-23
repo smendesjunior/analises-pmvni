@@ -120,7 +120,7 @@ public sealed partial class PaginaNovoRelatorio
         var dicaPrevisao = AutomationProperties.GetHelpText(TextoTempoEstimado);
         var relogio = (Decorrido: TextoTempoDecorrido.Text, Previsao: concluida ? "Concluída" : TextoTempoEstimado.Text);
         var vista = new { aba, execucaoHtml, versaoLogHtml, etapasMostradas, ProgressoAtual, EstimativaAtual, detalhesEtapas,
-            consumoExibido, orcamentoExibido, achadosExibidos, emCurso, proc = ProcessoMonitor.Text, pessoa = TextoRequerente.Text,
+            consumoExibido, orcamentoExibido, leituraExibida, achadosExibidos, emCurso, proc = ProcessoMonitor.Text, pessoa = TextoRequerente.Text,
             estado = TituloStatus.Text, progresso = TextoTotalEtapas.Text, erro = ErroDetalhes.Text,
             mensagem = TextoUltimaMensagem.Text, PainelUltimaMensagem.Visibility, evidencias = BotaoEvidenciasPdf.Visibility };
         if (Equals(vista, ultimaVistaHtml))
@@ -173,6 +173,7 @@ public sealed partial class PaginaNovoRelatorio
             last = HoraUltimoEvento.Text, plan = detalhesEtapas.Plano.Select(FluxoNovoRelatorio.NomeDaEtapa),
             warnings = detalhesEtapas.Validacoes, error = ErroDetalhes.Text,
             lastMessage = PainelUltimaMensagem.Visibility == Visibility.Visible ? TextoUltimaMensagem.Text : null,
+            meter = aba is "Consumo" or "Resumo" ? MedicoesHtml() : null,
             usage = aba == "Consumo" ? DadosConsumoHtml() : null
         };
         var json = JsonSerializer.Serialize(dados,jsonMonitor);
@@ -198,20 +199,50 @@ public sealed partial class PaginaNovoRelatorio
         throw new TimeoutException($"A página {pagina} não foi renderizada no monitor.");
     }
 
+    (long? Total, long? Entrada, long? Saida, long? Cache, long? Nova, bool Parcial, DateTimeOffset? Hora) TotaisMedidos(UsoEtapa[] ia)
+    {
+        static long? Tokens(UsoEtapa l) => l.Total ?? (l.Executor == "Claude" && l.EntradaIncluiCache != true
+            ? l.Entrada + l.Saida + l.CacheLido + l.CacheGravado : l.Entrada + l.Saida);
+        var total = SomaMedida(ia.Select(Tokens));
+        if (leituraExibida is { Total: { } atual } leitura && (total is null || atual >= total))
+            return (atual, leitura.Entrada, leitura.Saida, leitura.CacheLido,
+                leitura.CacheLido <= leitura.Entrada ? leitura.Entrada - leitura.CacheLido : null,
+                leitura.TokensParciais, leitura.TokensObservadosEm);
+        var cache = EntradasComCache(ia);
+        return (total, SomaMedida(ia.Select(e => e.Entrada)), SomaMedida(ia.Select(e => e.Saida)),
+            SomaMedida(ia.Select(e => e.CacheLido)), cache is { } c ? (long?)c.Nova : null, ia.Any(e => Tokens(e) is null), null);
+    }
+
+    object MedicoesHtml()
+    {
+        var ia = (consumoExibido ?? []).Where(e => e.Executor != UsoDasIas.Programa).ToArray();
+        var leitura = leituraExibida;
+        var ultima5h = ia.LastOrDefault(e => e.Usada5h.HasValue);
+        var ultimaSemana = ia.LastOrDefault(e => e.UsadaSemana.HasValue);
+        var t = TotaisMedidos(ia);
+        static string? Hora(DateTimeOffset? t) => t?.ToLocalTime().ToString("dd/MM HH:mm:ss");
+        return new {
+            total = t.Total, input = t.Entrada, fresh = t.Nova, partial = t.Parcial,
+            tokenTime = Hora(t.Hora), quotaTime = Hora(leitura?.CotaObservadaEm),
+            quotaSource = leitura?.FonteCota, quotaApplicable = leitura?.CotaAplicavel,
+            weekTime = Hora(leitura?.CotaSemanaObservadaEm), weekSource = leitura?.FonteCotaSemana,
+            @short = leitura is null ? ultima5h?.Usada5h : leitura.Usada5h,
+            week = leitura is null ? ultimaSemana?.UsadaSemana : leitura.UsadaSemana
+        };
+    }
+
     object DadosConsumoHtml()
     {
         var uso = consumoExibido ?? [];
         var ia = uso.Where(e => e.Executor != UsoDasIas.Programa).ToArray();
-        var cache = EntradasComCache(ia);
-        var soma = cache is { } c ? c.Nova + c.Cache : 0;
+        var t = TotaisMedidos(ia);
+        var soma = (decimal?)t.Nova + t.Cache;
         return new {
             budget = orcamentoExibido,
-            input = TextoConsumo.Numero(SomaMedida(ia.Select(e => e.Entrada))),
-            output = TextoConsumo.Numero(SomaMedida(ia.Select(e => e.Saida))),
-            cached = TextoConsumo.Numero(SomaMedida(ia.Select(e => e.CacheLido))),
-            fresh = TextoConsumo.Numero(cache is { } t ? (long)t.Nova : null),
-            cachePercent = soma > 0 ? 100 * cache!.Value.Cache / soma : (decimal?)null,
-            outputPercent = soma > 0 && ia.All(e => e.Saida.HasValue) ? 100 * ia.Sum(e => (decimal)e.Saida!.Value) / soma : (decimal?)null,
+            input = TextoConsumo.Numero(t.Entrada), output = TextoConsumo.Numero(t.Saida),
+            cached = TextoConsumo.Numero(t.Cache), fresh = TextoConsumo.Numero(t.Nova),
+            cachePercent = soma > 0 ? 100m * t.Cache / soma : null,
+            outputPercent = soma > 0 ? 100m * t.Saida / soma : null,
             rows = uso.Select(e => new { stage = FluxoNovoRelatorio.NomeDaEtapa(e.Etapa), executor = NomeExecutor(e),
                 details = TextoConsumo.Metricas(e).Select(m => $"{m.Rotulo} · {m.Valor}"),
                 local = e.Executor == UsoDasIas.Programa, input = TextoConsumo.Numero(e.Entrada), output = TextoConsumo.Numero(e.Saida),

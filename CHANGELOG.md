@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 3.5.2
+
+- As abas Resumo e Consumo mostram os tokens desta análise e a cota de cada janela, com o horário e a origem da medição. Leituras parciais e janelas sem medição são identificadas.
+- O kit pode gerar o mapa cotado de uma feição da camada Lotes pelo módulo Imóveis do Editor, com legenda, dados cadastrais e identificação do lote candidato.
+
 ## 3.5.1
 
 - O monitor de análise ganhou um visual novo, no padrão das Configurações do Windows 11: o menu lateral fica sobre o fundo das barras, com o número do processo e o requerente no topo, e o conteúdo fica num cartão.
@@ -23,6 +28,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 ## 3.4.7
 
 - O monitor mostra previsão de término também na primeira análise da estação. Durante o preparo e a análise em rede, mostra contagens da execução e identifica os percentuais estimados pelo tempo.
+- O kit pode usar o mapa cotado do módulo Imóveis na seção de localização do relatório.
 - A análise recebe as pastas do kit e do QGIS escolhidas nos Ajustes. A importação reconhece as imagens da mesma pasta de processo quando o kit entrega o relatório dentro de uma tentativa de produção.
 
 ## 3.4.6
