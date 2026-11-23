@@ -196,27 +196,28 @@ function summary() {
         tile.append(top,bottom);counts.append(tile);
     });
     const rows=(d.findings||[]).filter(r=>!filter||r.classification===filter);
-    const heading=add(block("evidence-heading",{count:rows.length+" registros"}),18);
     const menu=el("div","filters"); menu.hidden=true;
-    action([...heading.querySelectorAll("text")].at(-1).closest("g").parentNode,"Filtrar descobertas",()=>{menu.hidden=!menu.hidden;});
+    const filtro=fluentButton("\uE71C",filter??"Filtrar",()=>{menu.hidden=!menu.hidden;});filtro.setAttribute("aria-label","Filtrar descobertas");
+    add(sectionHead("Evidências identificadas",rows.length+" registros",filtro),22);
     for(const value of [null,...new Set((d.findings||[]).map(r=>r.classification))])
         menu.append(button(value??"Todas as classificações",()=>{filter=value;showAll=false;render(true);}));
     add(menu);const list=card();
     for(const row of rows.slice(0,showAll?Infinity:4)) {
         const classification=({g:"Atende",r:"Não atende",a:"Falta comprovar"})[row.color] || "Informações divergentes";
-        const item=block("finding",{...row,classification,title:row.id+" · "+row.title,verification:row.verified?"Verificada":"Preliminar"});
-        item.querySelector('[data-field="classification"]').setAttribute("fill",({g:"#176b43",r:"#a4262c",a:"#995900"})[row.color]||"#365990");
-        const chip=item.querySelector('[data-field="verification"]').parentElement.parentElement;
-        chip.setAttribute("transform",chip.getAttribute("transform").replace(/,102\.02,/,","+Math.max(56,classification.length*7.7+10)+","));
-        item.setAttribute("viewBox","0 8 1536 65");
+        // Uma linha por evidência: classificação | selo de verificação | código e título | seta.
+        const item=el("div","finding-row");item.dataset.color=row.color;
+        const meta=el("div","finding-meta");
+        meta.append(el("span","finding-class",classification),el("span","finding-check"+(row.verified?" ok":""),row.verified?"Verificada":"Preliminar"));
+        const text=el("div","finding-text");text.append(el("strong",null,row.id),el("span",null,row.title));
+        item.append(meta,text,el("span","stage-chevron","\uE76C"));
         action(item,row.title,()=>openText(row.id+" · "+row.title,row.classification+" · "+(row.verified?"Verificada":"Preliminar")));
         list.append(item);
     }
     if(!rows.length)list.append(el("p","empty",filter?"Nenhuma descoberta nesta classificação.":"Aguardando primeiras descobertas."));
-    if(rows.length>4)add(button(showAll?"Recolher para a prévia":"Prévia de 4 dos "+rows.length+" registros identificados. Ver todos",()=>{showAll=!showAll;render(true);}),12);
+    if(rows.length>4)add(fluentButton(showAll?"\uE70E":"\uE70D",showAll?"Recolher para a prévia":"Ver todos os "+rows.length+" registros",()=>{showAll=!showAll;render(true);}),12);
     evidenceButton();
 }
-function evidenceButton() {if(state.evidence)add(button("Ver evidências por PDF e página",()=>host.postMessage("evidencias")),12);}
+function evidenceButton() {if(state.evidence)add(fluentButton("\uE8A5","Ver evidências por PDF e página",()=>host.postMessage("evidencias")),12);}
 // Título de página comum: ícone Fluent alinhado à linha do título, título, subtítulo e tag opcional à direita.
 function pageTitle(glyph,title,sub,tag) {
     // Linha 1: ícone + título, centralizados entre si; linha 2: subtítulo alinhado ao texto do título; tag à direita.
@@ -232,6 +233,21 @@ function statusTag(text,live) {
     if(live)tag.append(el("span","hero-dot"));
     tag.append(el("span",null,text));
     return tag;
+}
+// Subtítulo de seção comum: título à esquerda, legenda e ações à direita.
+function sectionHead(title,caption,...extra) {
+    const head=el("div","section-head");
+    head.append(el("h3",null,title));
+    const right=el("div","section-right");
+    if(caption)right.append(el("span","section-caption",caption));
+    right.append(...extra);head.append(right);
+    return head;
+}
+function fluentButton(glyph,label,act,primary) {
+    const b=el("button","fl-btn"+(primary?" accent":""));
+    if(glyph)b.append(el("span","fl-glyph",glyph));
+    b.append(el("span",null,label));b.onclick=act;
+    return b;
 }
 function stageBadge(s){return el("span","stage-badge",s.status);}
 function stageId(name){return ({"Preparação":"prepare","Preparo":"prepare","Análise":"analyze"})[name];}
@@ -280,8 +296,7 @@ function stages() {
             if(!isOpen)article.querySelector('[aria-expanded="true"]')?.classList.add("unfolding");});
         list.append(row);
     });
-    const log=block("see-log");log.style.width="148px";log.classList.add("see-log");
-    action(log,"Ver registros",()=>nav("Log"));add(log,24);
+    add(fluentButton("\uE81C","Ver registros",()=>nav("Log")),16);
 }
 // Detalhes: uma linha por etapa (como em Etapas) e, embaixo, os grupos lado a lado com ✓ (concluído) ou ○ (pendente) em cada item.
 function checkList(container,label,items,done) {
@@ -337,9 +352,9 @@ function details() {
 function log() {
     const d=state;
     add(pageTitle("\uE81C","Log de execução","Registros cronológicos por hora do evento e ações realizadas durante a análise.",statusTag(d.live?"Em execução":d.status,d.live)),18);
-    add(block("log-count",{count:d.events.length+" eventos registrados",last:d.last}),20);
+    add(sectionHead(d.events.length+" eventos registrados",d.last),20);
     // Uma linha por evento: hora | tipo | mensagem (clique abre o texto completo).
-    const list=card();list.classList.add("log-list");list.style.marginTop="20px";
+    const list=card();list.classList.add("log-list");list.style.marginTop="10px";
     const cols=el("div","log-row log-cols");cols.append(el("span",null,"Hora"),el("span",null,"Tipo"),el("span",null,"Evento"));list.append(cols);
     for(const e of d.events){
         const kind=e.type==="IA"?"ia":e.type==="CONCLUÍDO"?"ok":e.type==="ERRO"?"err":e.type==="ATENÇÃO"?"warn":"info";
@@ -384,7 +399,9 @@ function usage() {
         cacheHelp:u.cachePercent==null?"Cache informado pela IA":pct(u.cachePercent)+" da entrada reaproveitada",
         cachePercent:pct(u.cachePercent),shortPercent:pct(shortPercent),weeklyPercent:pct(weekPercent),
         shortDelta:points(shortUsed)+" no intervalo",weeklyDelta:points(weeklyUsed)+" no intervalo",durationCaption:"Onde os "+state.elapsed+" foram gastos"};
-    add(pageTitle("\uEB05","Consumo e desempenho","Tokens, cotas e tempo gastos pela análise até agora."),18);
+    const chips=el("div","title-chips");
+    chips.append(el("span","dt-chip","Entrada total · "+(state.usage.input??dash)),el("span","dt-chip",state.usage.rows.filter(r=>!r.local).at(-1)?.executor??"Aguardando medição"));
+    add(pageTitle("\uEB05","Consumo e desempenho","Tokens, cotas e tempo gastos pela análise até agora.",chips),18);
     if (meter) add(measurement(meter, false), 16);
     if (u.budget) {
         const budget = el("section", "budget-note");
@@ -396,9 +413,7 @@ function usage() {
         add(budget, 16);
     }
     // Sem ladrilhos repetidos: tempo e previsão estão no cabeçalho fixo e cache, entrada nova e saída no gráfico de composição.
-    const totals=add(el("div","usage-totals"),12);
-    totals.append(el("span","dt-chip","Entrada total · "+(u.input??dash)),el("span","dt-chip",values.inputHelp));
-    const charts=add(block("charts",values),14);
+    const charts=add(block("charts",values),18);
     ring(part(charts,"cacheRing"),u.cachePercent,148,"#176b43",20);
     ring(part(charts,"shortRing"),shortPercent,112,shortUsed==null?"#65748e":"#b67b17",14,shortUsed);
     ring(part(charts,"weeklyRing"),weekPercent,112,weeklyUsed==null?"#65748e":"#647bb4",14,weeklyUsed);
@@ -414,7 +429,7 @@ function usage() {
         for(const [width,fill] of [[450,"#e5e3df"],[450*r.seconds/max,"#176b43"]])
             times.append(svgElement("rect",{x:0,y:y+7,width,height:5,rx:2,fill}));
     });
-    const executors=card();executors.style.marginTop="20px";executors.append(block("executors-heading"));
+    const executors=card();executors.style.marginTop="20px";executors.append(sectionHead("Consumo por executor","Cota gasta por modelo de IA e recursos da máquina no processamento local"));
     // Um executor por linha: selo | nome e etapas | duas medidas com minibarra.
     for(const [name,group] of Map.groupBy(rows,r=>r.executor)){
         const r=group.at(-1);
@@ -428,7 +443,7 @@ function usage() {
         }
         executors.append(row);
     }
-    const table=card();table.style.marginTop="20px";table.append(block("usage-table-heading",{count:new Set(rows.map(r=>r.stage)).size+" de "+state.stages.length+" etapas com registro"}));
+    const table=card();table.style.marginTop="20px";table.append(sectionHead("Consumo por etapa",new Set(rows.map(r=>r.stage)).size+" de "+state.stages.length+" etapas com registro"));
     const head=el("div","use-row use-cols");for(const t of ["Etapa","Executor","Entrada","Saída","Cache lido","Cota 5 h","Cota semanal","Tempo"])head.append(el("span",null,t));table.append(head);
     rows.forEach(r=>{
         const row=el("div","use-row");

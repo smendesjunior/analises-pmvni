@@ -72,7 +72,7 @@ dialog{max-width:min(640px,90vw);border:1px solid #ccc;border-radius:8px}dialog 
 
 /* Menu no padrão do NavigationView das Configurações do WinUI 3: painel sobre o Mica das barras e conteúdo num cartão com o canto superior esquerdo arredondado. */
 article{background:#fff;border:1px solid rgba(0,0,0,.0578);border-radius:8px;padding:20px 24px 24px;min-height:calc(100vh - 150px)}
-.nav-head{margin:0 0 14px;padding:6px 6px 14px 10px}
+.nav-head{margin:0 0 14px;padding:6px 6px 14px 12px}
 .nh-brand{display:flex;align-items:stretch;gap:12px;min-width:0}
 .nh-bars{display:flex;flex-direction:column;gap:3px;padding:3px 0}
 .nh-bars i{flex:1;width:3px;border-radius:2px}
@@ -285,3 +285,38 @@ nav{position:sticky}
   .hero-live:not(.idle)::after,.stage-row[data-state="Agora"] .stage-badge::after{animation:tag-radar-solid 1.8s cubic-bezier(.2,.6,.35,1) infinite}
   @keyframes tag-radar-solid{0%{box-shadow:0 0 0 0 rgba(30,122,70,.6)}100%{box-shadow:0 0 0 11px rgba(30,122,70,0)}}
 }
+/* Auditoria de alinhamento: subtítulos de seção, botões, evidências e chips no mesmo padrão HTML. */
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px}
+.card>.section-head{padding:14px 24px 10px}
+.section-head h3{margin:0;font-size:17px;font-weight:600;color:#242424}
+.section-right{display:flex;align-items:center;gap:12px;min-width:0}
+.section-caption{font-size:14px;color:#6d6d6d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl-btn{display:inline-flex;align-items:center;gap:8px;width:auto;height:34px;padding:0 14px;border-radius:5px;font-size:14px;font-weight:500;
+  background:#fff;color:#1a1a1a;border:1px solid rgba(0,0,0,.0803);border-bottom-color:rgba(0,0,0,.16);transition:background-color .15s}
+.fl-btn:hover{background:#f9f9f9}.fl-btn:active{background:#f5f5f5;color:#5d5d5d}
+.fl-btn.accent{background:#1E7A46;color:#fff;border-color:rgba(255,255,255,.08)}.fl-btn.accent:hover{background:#2a8a55}
+.fl-glyph{font-family:"Segoe Fluent Icons","Segoe MDL2 Assets";font-size:14px;color:#1E7A46}
+.board>.fl-btn+.fl-btn{margin-left:8px}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding:8px;border-radius:8px}
+.filters[hidden]{display:none}
+.finding-row{display:grid;grid-template-columns:230px minmax(0,1fr) 24px;align-items:center;gap:16px;padding:12px 24px;border-top:1px solid #eeece8;transition:background-color .15s}
+.finding-row:first-child{border-top:0}.finding-row.action:hover{background:#f7f9f8}
+.finding-meta{display:flex;align-items:center;gap:8px;min-width:0}
+.finding-class{font-size:13px;font-weight:600;white-space:nowrap}
+.finding-row[data-color=g] .finding-class{color:#176b43}.finding-row[data-color=r] .finding-class{color:#a4262c}
+.finding-row[data-color=a] .finding-class{color:#8a5300}.finding-row[data-color=b] .finding-class{color:#365990}
+.finding-row[data-color=g]{box-shadow:inset 3px 0 #2fa05f}.finding-row[data-color=r]{box-shadow:inset 3px 0 #c4314b}
+.finding-row[data-color=a]{box-shadow:inset 3px 0 #e0a100}.finding-row[data-color=b]{box-shadow:inset 3px 0 #4f6bed}
+.finding-check{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:#fff4ce;color:#8a5300}
+.finding-check.ok{background:#dff1e6;color:#155b39}
+.finding-text{display:flex;align-items:baseline;gap:10px;min-width:0;font-size:15px;color:#242424}
+.finding-text strong{font-weight:600;flex:none}.finding-text span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.title-chips{display:flex;gap:8px;flex:none}
+.page-title>.title-chips .dt-chip{font-size:13px;padding:4px 12px}
+/* Escala do quadro (~0,7): evidências, botões e subtítulos no mesmo tamanho das linhas de Etapas. */
+.finding-row{padding:16px 24px;gap:20px;grid-template-columns:290px minmax(0,1fr) 24px}
+.finding-class{font-size:15px}.finding-check{font-size:13px;padding:3px 10px}
+.finding-text{font-size:17px}
+.fl-btn{height:40px;padding:0 16px;font-size:16px;gap:10px}.fl-glyph{font-size:16px}
+.section-head h3{font-size:19px}.section-caption{font-size:15px}
+.board>.fl-btn{margin-top:14px}

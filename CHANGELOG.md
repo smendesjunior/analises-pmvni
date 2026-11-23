@@ -15,6 +15,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 - Consumo deixou de repetir o tempo e os totais que já aparecem no cabeçalho e no gráfico de composição.
 - As tags "Ao vivo", "Em andamento" e "Em execução" ficam em verde e pulsam enquanto a análise roda. Os cartões se elevam ao passar o mouse, e as páginas e o menu têm transições suaves.
 - No módulo Relatórios, a barra de zoom do rodapé ficou mais baixa, sem a sobra de espaço embaixo.
+- Na faixa de opções, os botões de ligar e desligar (Painel lateral, Propriedades, Marcadores e Lista de leis) ficam com um fundo suave quando ligados, no padrão do Windows 11, em vez de parecerem o botão principal.
 
 ## 3.5.0
 
