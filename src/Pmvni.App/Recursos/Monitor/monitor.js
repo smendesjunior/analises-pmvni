@@ -75,6 +75,15 @@ function unitRing(svg,key,value,color) {
     p.append(normalized);
     ring(normalized,value,100,color,8);
 }
+// Indicador do menu (pílula verde 3 × 16) que desliza até o item atual, como no NavigationView do WinUI 3.
+const navEl=document.querySelector("nav"),pill=el("span","nav-pill");pill.setAttribute("aria-hidden","true");navEl.append(pill);
+function movePill(){
+    const b=navEl.querySelector('button[aria-current="true"]');if(!b)return;
+    const top=b.offsetTop+(b.offsetHeight-16)/2,prev=parseFloat(pill.style.top);
+    if(!isNaN(prev)&&prev!==top){pill.classList.remove("stretch");void pill.offsetWidth;pill.classList.add("stretch");}
+    pill.style.top=top+"px";pill.style.opacity="1";
+}
+addEventListener("resize",movePill);
 function nav(name) {
     if (!names.includes(name)) return;
     host.postMessage(name);
@@ -86,7 +95,10 @@ function nativeTop() {
     host.postMessage("topo:"+top);
 }
 function size() {
-    if (board) board.style.zoom=article.clientWidth / Number(board.dataset.width);
+    const pad=getComputedStyle(article);
+    const zoomHero=(article.clientWidth-parseFloat(pad.paddingLeft)-parseFloat(pad.paddingRight))/1536;
+    heroSlot.style.zoom=zoomHero;
+    if (board) board.style.zoom=(article.clientWidth-parseFloat(pad.paddingLeft)-parseFloat(pad.paddingRight)) / Number(board.dataset.width);
     nativeTop();
 }
 new ResizeObserver(size).observe(article);
@@ -97,6 +109,13 @@ function head() {
     if(key===headerKey) return;
     headerKey=key;
     header.replaceChildren(block(wide?"header-wide":"header-normal",{process:state.process,applicant:state.applicant}));
+    // Processo e requerente ficam no topo do menu lateral; o cabeçalho mostra só o título.
+    const proc=state.process||"—", pessoa=state.applicant||"Não informado";
+    document.querySelector('[data-nav="process"]').textContent=proc;
+    const quem=document.querySelector('[data-nav="applicant"]');quem.textContent=pessoa;quem.title=pessoa;
+    quem.textContent=pessoa==="Não informado"?pessoa:pessoa.toLocaleLowerCase("pt-BR").replace(/(^|[\s-])(\p{L})/gu,(m,a,l)=>a+l.toLocaleUpperCase("pt-BR")).replace(/\b(De|Da|Do|Das|Dos|E)\b/g,w=>w.toLowerCase());
+    const grupo=header.querySelector('[data-field="process"]')?.closest('g[transform^="matrix(425"]');
+    if(grupo){grupo.remove();const svg=header.querySelector("svg"),v=svg.getAttribute("viewBox").split(" ").map(Number);v[3]-=34;svg.setAttribute("viewBox",v.join(" "));}
     // O nome do processo pode ocupar mais espaço que a amostra da prancheta.
     const field=header.querySelector('[data-field="process"]');
     const applicant=header.querySelector('[data-field="applicant"]');
@@ -126,154 +145,222 @@ function stageTrail(stages, live) {
     });
     return list;
 }
+// Cartão de situação no padrão Fluent: anel de progresso, título com selo ao vivo e ladrilhos de tempo.
+// Tempo com os segundos em tamanho menor ("12 min 05 s").
+function setTime(node,value) {
+    const m=/^(.*?)\s(\d{2} s)$/.exec(value||"");
+    if(!m){node.textContent=value||"—";return;}
+    node.replaceChildren(m[1],el("span","hero-sec",m[2]));
+}
+function statusHero(d) {
+    const hero=el("div","hero");
+    const ringBox=el("div","hero-ring");
+    const size=132,stroke=11,r=(size-stroke)/2,v=Math.max(0,Math.min(100,Number(d.value)||0));
+    const svg=svgElement("svg",{viewBox:"0 0 "+size+" "+size,width:size,height:size,"aria-hidden":"true"});
+    const defs=svgElement("defs",{}),grad=svgElement("linearGradient",{id:"heroGrad",x1:"0",y1:"0",x2:"1",y2:"1"});
+    grad.append(svgElement("stop",{offset:"0","stop-color":"#2fa05f"}),svgElement("stop",{offset:"1","stop-color":"#155b39"}));
+    defs.append(grad);svg.append(defs);
+    svg.append(svgElement("circle",{cx:size/2,cy:size/2,r,fill:"none",stroke:"#e8ece9","stroke-width":stroke}));
+    if(v>0)svg.append(svgElement("circle",{cx:size/2,cy:size/2,r,fill:"none",stroke:"url(#heroGrad)","stroke-width":stroke,
+        "stroke-linecap":"round",pathLength:100,"stroke-dasharray":(v>=100?100:v)+" 100",transform:"rotate(-90 "+size/2+" "+size/2+")"}));
+    const center=el("div","hero-ring-center");
+    center.append(el("span","hero-pct",d.percent||"—"));
+    if(d.estimated)center.append(el("span","hero-est","estimado"));
+    ringBox.append(svg,center);
+    const info=el("div","hero-info"),top=el("div","hero-top");
+    top.append(el("span","hero-status",d.status||"Aguardando execução"));
+    if(d.live){const live=el("span","hero-live");live.append(el("span","hero-dot"),el("span",null,"Ao vivo"));top.append(live);}
+    const current=el("div","hero-current");current.append(el("span","hero-glyph",""),el("span",null,d.current||"—"));
+    info.append(top,current);
+    if(d.progress)info.append(el("span","hero-progress",d.progress));
+    const metrics=el("div","hero-metrics");
+    for(const [name,label,glyph,value,help] of [["elapsed","Tempo decorrido","",d.elapsed,d.elapsed],["eta","Previsão de término","",d.eta,d.etaHelp||d.eta]]) {
+        const tile=el("div","hero-tile"),icon=el("span","hero-tile-icon",glyph),body=el("div","hero-tile-body");
+        const val=el("span","hero-tile-value");val.dataset.field=name;val.title=help||"";setTime(val,value);
+        body.append(el("span","hero-tile-label",label),val);tile.append(icon,body);metrics.append(tile);
+    }
+    hero.append(ringBox,info,metrics);
+    return hero;
+}
 function summary() {
     const d=state;
     const values={...d,estimated:d.estimated?"Estimado":""};
-    const overview=add(el("section","overview"));
-    const status=block("summary",values);
-    overview.append(status);
-    status.querySelector('[data-field="eta"] title').textContent=d.etaHelp||d.eta;
-    part(status,"live").style.display=d.live?"":"none";
-    unitRing(status,"ring",d.value,"#176b43");
-    overview.append(stageTrail(d.stages,d.live));
-    add(block("discoveries"),28);
-    const counts=add(block("counts",Object.fromEntries(["ok","fail","unknown","conflicts"].map((k,i)=>[k,d.totals[i]]))),16);
-    for(const field of counts.querySelectorAll("[data-field]")){
-        const caption=field.nextElementSibling;
-        if(caption)caption.setAttribute("transform","translate("+(9+String(field.querySelector("tspan").textContent).length*17)+" 7.41)");
-    }
+    add(pageTitle("\uE8A0","Principais descobertas","Constatações preliminares até a auditoria cruzada."),18);
+    // Contagens em HTML (ladrilhos separados, cada um com elevação ao passar o mouse).
+    const counts=add(el("div","count-tiles"),10);
+    [["ok","\uE73E","Atende","conformidades"],["fail","\uE711","Não atende","não conformidades"],
+     ["unknown","\uE7BA","Falta comprovar","sem evidência"],["conflicts","\uE8AB","Divergências","inconsistências"]].forEach(([kind,glyph,label,caption],i)=>{
+        const tile=el("div","count-tile "+kind),top=el("div","count-top"),bottom=el("div","count-bottom");
+        top.append(el("span","count-icon",glyph),el("span",null,label));
+        bottom.append(el("span","count-value",d.totals[i]??"0"),el("span","count-caption",caption));
+        tile.append(top,bottom);counts.append(tile);
+    });
     const rows=(d.findings||[]).filter(r=>!filter||r.classification===filter);
-    const heading=add(block("evidence-heading",{count:rows.length+" registros"}),28);
     const menu=el("div","filters"); menu.hidden=true;
-    action([...heading.querySelectorAll("text")].at(-1).closest("g").parentNode,"Filtrar descobertas",()=>{menu.hidden=!menu.hidden;});
+    const filtro=fluentButton("\uE71C",filter??"Filtrar",()=>{menu.hidden=!menu.hidden;});filtro.setAttribute("aria-label","Filtrar descobertas");
+    add(sectionHead("Evidências identificadas",rows.length+" registros",filtro),22);
     for(const value of [null,...new Set((d.findings||[]).map(r=>r.classification))])
         menu.append(button(value??"Todas as classificações",()=>{filter=value;showAll=false;render(true);}));
     add(menu);const list=card();
     for(const row of rows.slice(0,showAll?Infinity:4)) {
         const classification=({g:"Atende",r:"Não atende",a:"Falta comprovar"})[row.color] || "Informações divergentes";
-        const item=block("finding",{...row,classification,title:row.id+" · "+row.title,verification:row.verified?"Verificada":"Preliminar"});
-        item.querySelector('[data-field="classification"]').setAttribute("fill",({g:"#176b43",r:"#a4262c",a:"#995900"})[row.color]||"#365990");
-        const chip=item.querySelector('[data-field="verification"]').parentElement.parentElement;
-        chip.setAttribute("transform",chip.getAttribute("transform").replace(/,102\.02,/,","+Math.max(56,classification.length*7.7+10)+","));
+        // Uma linha por evidência: classificação | selo de verificação | código e título | seta.
+        const item=el("div","finding-row");item.dataset.color=row.color;
+        const meta=el("div","finding-meta");
+        meta.append(el("span","finding-class",classification),el("span","finding-check"+(row.verified?" ok":""),row.verified?"Verificada":"Preliminar"));
+        const text=el("div","finding-text");text.append(el("strong",null,row.id),el("span",null,row.title));
+        item.append(meta,text,el("span","stage-chevron","\uE76C"));
         action(item,row.title,()=>openText(row.id+" · "+row.title,row.classification+" · "+(row.verified?"Verificada":"Preliminar")));
         list.append(item);
     }
     if(!rows.length)list.append(el("p","empty",filter?"Nenhuma descoberta nesta classificação.":"Aguardando primeiras descobertas."));
-    if(rows.length>4)add(button(showAll?"Recolher para a prévia":"Prévia de 4 dos "+rows.length+" registros identificados. Ver todos",()=>{showAll=!showAll;render(true);}),12);
+    if(rows.length>4)add(fluentButton(showAll?"\uE70E":"\uE70D",showAll?"Recolher para a prévia":"Ver todos os "+rows.length+" registros",()=>{showAll=!showAll;render(true);}),12);
     evidenceButton();
 }
-function evidenceButton() {if(state.evidence)add(button("Ver evidências por PDF e página",()=>host.postMessage("evidencias")),12);}
+function evidenceButton() {if(state.evidence)add(fluentButton("\uE8A5","Ver evidências por PDF e página",()=>host.postMessage("evidencias")),12);}
+// Título de página comum: ícone Fluent alinhado à linha do título, título, subtítulo e tag opcional à direita.
+function pageTitle(glyph,title,sub,tag) {
+    // Linha 1: ícone + título, centralizados entre si; linha 2: subtítulo alinhado ao texto do título; tag à direita.
+    const wrap=el("div","page-title"),main=el("div","pt-main"),row=el("div","pt-row");
+    const icon=el("span","page-title-icon",glyph);icon.setAttribute("aria-hidden","true");
+    row.append(icon,el("h2","page-title-h",title));
+    main.append(row,el("p","page-title-sub",sub));wrap.append(main);
+    if(tag)wrap.append(tag);
+    return wrap;
+}
+function statusTag(text,live) {
+    const tag=el("span","hero-live page-tag"+(live?"":" idle"));
+    if(live)tag.append(el("span","hero-dot"));
+    tag.append(el("span",null,text));
+    return tag;
+}
+// Subtítulo de seção comum: título à esquerda, legenda e ações à direita.
+function sectionHead(title,caption,...extra) {
+    const head=el("div","section-head");
+    head.append(el("h3",null,title));
+    const right=el("div","section-right");
+    if(caption)right.append(el("span","section-caption",caption));
+    right.append(...extra);head.append(right);
+    return head;
+}
+function fluentButton(glyph,label,act,primary) {
+    const b=el("button","fl-btn"+(primary?" accent":""));
+    if(glyph)b.append(el("span","fl-glyph",glyph));
+    b.append(el("span",null,label));b.onclick=act;
+    return b;
+}
+function stageBadge(s){return el("span","stage-badge",s.status);}
+function stageId(name){return ({"Preparação":"prepare","Preparo":"prepare","Análise":"analyze"})[name];}
+function openStrip(s,valor,result) {
+    const strip=el("div","open-strip");
+    const ringBox=el("div","open-ring"),svg=svgElement("svg",{viewBox:"0 0 60 60",width:60,height:60,"aria-hidden":"true"});
+    ring(svg,s.percent,60,"#176b43",6);ringBox.append(svg,el("span","open-pct",valor));
+    const state=el("div","open-state");state.append(el("strong",null,result),el("span",null,"Resultados recebidos nesta etapa"));
+    const lead=el("div","open-lead");lead.append(ringBox,state);strip.append(lead);
+    if(s.fronts?.length){
+        const fronts=el("div","open-fronts");
+        for(const f of s.fronts){
+            const item=el("div","open-front"+(f.concluida?" done":""));
+            const top=el("div","open-front-top");top.append(el("span","open-front-name","Seções "+f.inicio+"–"+f.fim),el("span","open-front-count",(f.concluida?"✓ ":"")+f.prontas+" de "+f.total));
+            const bar=el("div","open-bar"),fill=el("i");fill.style.width=(f.total?100*f.prontas/f.total:0)+"%";bar.append(fill);
+            item.append(top,bar);if(f.atividade)item.title=f.atividade;fronts.append(item);
+        }
+        strip.append(fronts);
+    }
+    if(s.executor){const ex=el("div","open-exec");ex.append(el("span","open-exec-label","Modelo"),el("span","open-exec-value",s.executor));strip.append(ex);}
+    return strip;
+}
 function stages() {
     const d=state;
-    add(block("stages-heading",{status:d.live?"Em andamento":d.status}));
-    add(block("stages-count",{count:d.count,progress:"Progresso total: "+d.percent}),20);
-    const list=card();list.style.marginTop="24px";
+    add(pageTitle("\uE8FD","Atividades da análise","Acompanhe as etapas e os registros de execução.",statusTag(d.live?"Em andamento":d.status,d.live)),18);
+    const list=card();list.classList.add("stage-list");list.style.marginTop="24px";
     const current=expanded===undefined?d.stages.findIndex(s=>s.state==="Agora"):expanded;
     d.stages.forEach((s,i)=>{
         const isOpen=current===i;
         const valor=s.percent == null ? dash : (s.estimated?"≈ ":"")+pct(s.percent);
         const values={...s,percent:valor,status:s.status,result:s.result||s.status};
         (s.fronts||[]).forEach((f,j)=>{values["front"+j]="Seções "+f.inicio+"–"+f.fim;values["count"+j]=f.prontas+" de "+f.total;});
-        const nameIndex={"Preparo":0,"Análise":1,"Auditoria técnica":2,"Auditoria cruzada":3,"Produção do relatório":4,"Revisão final":5}[s.name];
-        const styleIndex=s.state==="Feita"?0:Math.max(2,nameIndex??2);
-        const row=block(isOpen?"stage-expanded":"stage-"+styleIndex,values);
+        // Cada etapa numa linha só: ícone | nome · descrição | percentual | situação | seta; aberta, ganha a faixa de detalhes.
+        const row=el("div","stage-row"+(isOpen?" stage-open":""));
+        const head=el("div","stage-head");
+        const glyph=s.state==="Feita"?"":({prepare:"",analyze:""})[stageId(s.name)]||(s.name==="Revisão final"?"":"");
+        const text=el("div","stage-text");text.append(el("span","stage-name",s.name),el("span","stage-desc",s.description||""));
+        head.append(el("span","stage-icon",glyph),text);
+        if(!isOpen && s.percent!=null)head.append(el("span","stage-pct",valor));
+        head.append(stageBadge(s),el("span","stage-chevron",isOpen?"":""));
+        row.append(head);
+        if(isOpen)row.append(openStrip(s,valor,values.result));
         row.dataset.state=s.state;
-        if (!isOpen && s.percent!=null) {
-            const label=svgElement("text",{x:-24,y:19,"text-anchor":"end",fill:"#176b43","font-size":15});
-            label.textContent=valor;
-            part(row,"stage-badge")?.append(label);
-        }
-        if(isOpen) {
-            unitRing(row,"ring",s.percent,"#176b43");
-            const fronts=part(row,"fronts");
-            fronts.style.display=s.fronts?.length?"":"none";
-            const check=fronts.querySelector("path").cloneNode(true);
-            for(let k=0;k<3;k++){
-                const count=fronts.querySelector('[data-field="count'+k+'"]');
-                const f=s.fronts[k],group=count.parentElement;
-                group.querySelector("path")?.remove();
-                if(f?.concluida)group.insertBefore(check.cloneNode(true),count);
-                count.setAttribute("transform","translate("+(f?.concluida?22:0)+" 25)");
-                group.style.display=f?"":"none";
-            }
-        }
         row.setAttribute("aria-expanded",isOpen);
         action(row,s.name+" · "+s.status,()=>{expanded=isOpen?-1:i;render(true);
             if(!isOpen)article.querySelector('[aria-expanded="true"]')?.classList.add("unfolding");});
         list.append(row);
     });
-    const log=block("see-log");log.style.width="148px";
-    action(log,"Ver registros",()=>nav("Log"));add(log,24);
+    add(fluentButton("\uE81C","Ver registros",()=>nav("Log")),16);
 }
-function detailList(container, label, items) {
-    const lines = items.flatMap(item => String(item ?? "").split(/\r?\n/))
-        .map(line => line.trim()).filter(Boolean);
-    if (!lines.length) return;
-    container.append(el("strong", "detail-label", label));
-    const list = el("ul", "detail-items");
-    for (const line of lines) list.append(el("li", "", line));
-    container.append(list);
+// Detalhes: uma linha por etapa (como em Etapas) e, embaixo, os grupos lado a lado com ✓ (concluído) ou ○ (pendente) em cada item.
+function checkList(container,label,items,done) {
+    const entries=items.flatMap(item=>{
+        if(item && typeof item==="object")return [[item.text,item.done]];
+        return String(item??"").split(/\r?\n/).map(t=>[t.trim(),done]);
+    }).filter(([t])=>t);
+    if(!entries.length)return;
+    const panel=el("section","dt-panel");
+    const ok=entries.filter(([,d])=>d===true).length;
+    const top=el("div","dt-panel-top");top.append(el("span","dt-panel-title",label),el("span","dt-panel-count",ok+"/"+entries.length));
+    const list=el("ul","dt-items");
+    for(const [t,d] of entries){
+        const li=el("li",d===true?"ok":d==="warn"?"warn":"wait");
+        const mark=el("span","dt-mark",d===true?"":d==="warn"?"":"");mark.setAttribute("aria-label",d===true?"Concluído":d==="warn"?"Atenção":"Pendente");
+        li.append(mark,el("span","dt-text",t));list.append(li);
+    }
+    panel.append(top,list);container.append(panel);
 }
 function details() {
     const d = state;
-    add(block("details-heading", {count:d.stages.length + " etapas mapeadas"}));
-    const table = el("table", "detail-table");
-    table.setAttribute("aria-label", "Plano e execução por etapa");
-    const head = table.createTHead().insertRow();
-    for (const name of ["Etapa", "Plano e execução", "Situação"]) {
-        const cell = el("th", "", name);
-        cell.scope = "col";
-        head.append(cell);
+    add(pageTitle("\uE7C3","Detalhes da análise","Plano, registros e resultados de cada etapa do processo.",el("span","dt-chip",d.stages.length+" etapas mapeadas")),18);
+    const list=card();list.classList.add("stage-list","detail-list");list.style.marginTop="20px";
+    for (const [i, s] of d.stages.entries()) {
+        const done=s.state==="Feita";
+        const row=el("div","stage-row dt-stage");row.dataset.state=s.state;
+        const head=el("div","stage-head");
+        const text=el("div","stage-text");
+        text.append(el("span","stage-name",String(i+1).padStart(2,"0")+"  "+s.name),el("span","stage-desc",s.scope||s.description||""));
+        head.append(el("span","stage-icon",done?"":s.state==="Agora"?"":""),text);
+        for(const fact of [s.executor,...s.measures].filter(Boolean))head.append(el("span","dt-chip",fact));
+        head.append(stageBadge(s));
+        row.append(head);
+        const grid=el("div","dt-grid");
+        if (s.plannedWork?.startsWith("Saídas previstas: "))
+            checkList(grid,"Entregas previstas",s.plannedWork.slice("Saídas previstas: ".length).split(/, (?![^()]*\))/),done);
+        else if (s.plannedWork) checkList(grid,"Plano do preparo",[s.plannedWork],done);
+        checkList(grid,"Passos da IA",s.plans,done);
+        checkList(grid,"Frentes de análise",s.fronts.map(f=>({text:"Seções "+f.inicio+"–"+f.fim+" · "+f.prontas+" de "+f.total+(f.atividade?" · "+f.atividade:""),done:done||!!f.concluida})),done);
+        checkList(grid,"Registros da execução",(s.record||"").split(/\r?\n/).map(t=>t==="nova"?"Sessão iniciada":t),true);
+        checkList(grid,"Objeções",s.objections.map(t=>({text:t,done:"warn"})),"warn");
+        if(grid.children.length)row.append(grid);
+        list.append(row);
     }
-    const body = table.createTBody();
-    for (const [i, stage] of d.stages.entries()) {
-        const row = body.insertRow();
-        const name = el("th", "", String(i + 1).padStart(2, "0") + "  " + stage.name);
-        name.scope = "row";
-        row.append(name);
-        const work = row.insertCell();
-        work.append(el("strong", "detail-scope", stage.scope || stage.description));
-        if (stage.plannedWork?.startsWith("Saídas previstas: ")) {
-            detailList(work, "Entregas previstas no preparo", stage.plannedWork.slice("Saídas previstas: ".length).split(/, (?![^()]*\))/));
-        } else if (stage.plannedWork) {
-            detailList(work, "Plano registrado no preparo", [stage.plannedWork]);
-        }
-        detailList(work, "Passos registrados pela IA", stage.plans);
-        detailList(work, "Frentes de análise", stage.fronts.map(f =>
-            "Seções " + f.inicio + "–" + f.fim + " · " + f.prontas + " de " + f.total +
-            (f.atividade ? " · " + f.atividade : "")));
-        const records = (stage.record || "").split(/\r?\n/).map(s => s === "nova" ? "Sessão iniciada" : s);
-        detailList(work, "Registros da execução", records);
-        detailList(work, "Objeções", stage.objections);
-        const facts = [stage.executor, ...stage.measures].filter(Boolean);
-        if (facts.length) {
-            const footer = el("ul", "detail-facts");
-            for (const fact of facts) footer.append(el("li", "", fact));
-            work.append(footer);
-        }
-        const status = el("span", "detail-status", stage.status);
-        status.dataset.state = stage.state;
-        row.insertCell().append(status);
-    }
-    const wrap = card();
-    wrap.classList.add("detail-wrap");
-    wrap.append(table);
-    for (const [title, items] of [["Avisos e consertos registrados", d.warnings],
-        ["Falha da execução", [d.error]], ["Última mensagem", [d.lastMessage]]]) {
+    for (const [title, items, mode] of [["Avisos e consertos registrados", d.warnings,"warn"],
+        ["Falha da execução", [d.error],"warn"], ["Última mensagem", [d.lastMessage],true]]) {
         if (!items.some(Boolean)) continue;
-        const panel = el("section", "detail");
-        detailList(panel, title, items);
+        const panel = el("div", "dt-extra");
+        checkList(panel, title, items.filter(Boolean).map(t=>({text:t,done:mode})));
         add(panel, 16);
     }
 }
 function log() {
     const d=state;
-    add(block("log-heading",{status:d.live?"Em execução":d.status}));
-    add(block("log-count",{count:d.events.length+" eventos registrados",last:d.last}),20);
-    const list=card();list.style.marginTop="24px";list.append(block("log-columns"));
+    add(pageTitle("\uE81C","Log de execução","Registros cronológicos por hora do evento e ações realizadas durante a análise.",statusTag(d.live?"Em execução":d.status,d.live)),18);
+    add(sectionHead(d.events.length+" eventos registrados",d.last),20);
+    // Uma linha por evento: hora | tipo | mensagem (clique abre o texto completo).
+    const list=card();list.classList.add("log-list");list.style.marginTop="10px";
+    const cols=el("div","log-row log-cols");cols.append(el("span",null,"Hora"),el("span",null,"Tipo"),el("span",null,"Evento"));list.append(cols);
     for(const e of d.events){
-        const row=block("event-"+(e.type==="IA"?2:e.type==="CONCLUÍDO"?1:["ERRO","ATENÇÃO"].includes(e.type)?3:0),{...e,time:e.time||dash});
-        action(row,e.message,()=>openText(e.time+" · "+e.type,e.message));list.append(row);
+        const kind=e.type==="IA"?"ia":e.type==="CONCLUÍDO"?"ok":e.type==="ERRO"?"err":e.type==="ATENÇÃO"?"warn":"info";
+        const row=el("div","log-row");row.dataset.kind=kind;
+        row.append(el("span","log-time",e.time||dash),el("span","log-tag",e.type),el("span","log-msg",e.message));
+        action(row,e.message,()=>openText((e.time||dash)+" · "+e.type,e.message));list.append(row);
     }
     if(!d.events.length)list.append(el("p","empty","Aguardando registros de execução."));
     evidenceButton();
@@ -289,7 +376,9 @@ function usage() {
         cacheHelp:u.cachePercent==null?"Cache informado pela IA":pct(u.cachePercent)+" da entrada reaproveitada",
         cachePercent:pct(u.cachePercent),shortPercent:pct(short?.usada5h),weeklyPercent:pct(week?.usadaSemana),
         shortDelta:points(shortUsed)+" no intervalo",weeklyDelta:points(weeklyUsed)+" no intervalo",durationCaption:"Onde os "+state.elapsed+" foram gastos"};
-    add(block("usage-heading"));
+    const chips=el("div","title-chips");
+    chips.append(el("span","dt-chip","Entrada total · "+(state.usage.input??dash)),el("span","dt-chip",state.usage.rows.filter(r=>!r.local).at(-1)?.executor??"Aguardando medição"));
+    add(pageTitle("\uEB05","Consumo e desempenho","Tokens, cotas e tempo gastos pela análise até agora.",chips),18);
     if (u.budget) {
         const budget = el("section", "budget-note");
         budget.append(el("strong", "", "Cota de 5 h desta análise"));
@@ -299,8 +388,8 @@ function usage() {
         budget.append(el("span", "", "Meta por análise completa · 50 p.p."));
         add(budget, 16);
     }
-    add(block("metrics",values),20);
-    const charts=add(block("charts",values),20);
+    // Sem ladrilhos repetidos: tempo e previsão estão no cabeçalho fixo e cache, entrada nova e saída no gráfico de composição.
+    const charts=add(block("charts",values),18);
     ring(part(charts,"cacheRing"),u.cachePercent,148,"#176b43",20);
     ring(part(charts,"shortRing"),short?.usada5h,112,shortUsed==null?"#65748e":"#b67b17",14,shortUsed);
     ring(part(charts,"weeklyRing"),week?.usadaSemana,112,weeklyUsed==null?"#65748e":"#647bb4",14,weeklyUsed);
@@ -316,30 +405,48 @@ function usage() {
         for(const [width,fill] of [[450,"#e5e3df"],[450*r.seconds/max,"#176b43"]])
             times.append(svgElement("rect",{x:0,y:y+7,width,height:5,rx:2,fill}));
     });
-    const executors=card();executors.style.marginTop="20px";executors.append(block("executors-heading"));
+    const executors=card();executors.style.marginTop="20px";executors.append(sectionHead("Consumo por executor","Cota gasta por modelo de IA e recursos da máquina no processamento local"));
+    // Um executor por linha: selo | nome e etapas | duas medidas com minibarra.
     for(const [name,group] of Map.groupBy(rows,r=>r.executor)){
         const r=group.at(-1);
-        const title=[...new Set(group.map(v=>v.stage))].join(", ");
-        const row=block("executor-"+(r.local?1:0),{name,caption:title,label1:r.local?"CPU":"Última variação · 5 h",value1:r.local?r.cpu:points(r.curta),label2:r.local?"RAM":"Última variação · semana",value2:r.local?r.ram:points(r.semanal)});
-        for(const [key,value] of [["bar1",r.curta],["bar2",r.semanal]]){
-            const p=part(row,key);if(!p)continue;
-            p.replaceChildren(svgElement("rect",{width:1,height:1,fill:"#e5e3df"}),svgElement("rect",{width:Math.min(100,Math.max(0,value||0))/100,height:1,fill:key==="bar1"?"#b67b17":"#687ab2"}));
+        const row=el("div","exec-row"+(r.local?" local":""));
+        const who=el("div","exec-who");who.append(el("span","exec-name",name),el("span","exec-stages",[...new Set(group.map(v=>v.stage))].join(", ")));
+        row.append(el("span","exec-badge"+(r.local?" pc":""),r.local?"PC":"IA"),who);
+        for(const [label,value,bar,color] of r.local?[["CPU",r.cpu,null],["RAM",r.ram,null]]:[["Variação · 5 h",points(r.curta),r.curta,"#b67b17"],["Variação · semana",points(r.semanal),r.semanal,"#687ab2"]]){
+            const m=el("div","exec-metric"),top=el("div","exec-metric-top");top.append(el("span",null,label),el("strong",null,value??dash));m.append(top);
+            if(bar!==null){const b=el("div","open-bar"),f=el("i");f.style.width=Math.min(100,Math.max(0,bar||0))+"%";f.style.background=color;b.append(f);m.append(b);}
+            row.append(m);
         }
         executors.append(row);
     }
-    const table=card();table.style.marginTop="20px";table.append(block("usage-table-heading",{count:new Set(rows.map(r=>r.stage)).size+" de "+state.stages.length+" etapas com registro"}),block("usage-columns"));
+    const table=card();table.style.marginTop="20px";table.append(sectionHead("Consumo por etapa",new Set(rows.map(r=>r.stage)).size+" de "+state.stages.length+" etapas com registro"));
+    const head=el("div","use-row use-cols");for(const t of ["Etapa","Executor","Entrada","Saída","Cache lido","Cota 5 h","Cota semanal","Tempo"])head.append(el("span",null,t));table.append(head);
     rows.forEach(r=>{
-        const row=block("usage-row",{...r,short:points(r.curta),weekly:points(r.semanal)});
-        if(r.local) part(row,"executor-icon").replaceChildren(svgElement("use",{href:"#monitor-cpu",transform:"scale(.8) translate(-8 -8)"}));
+        const row=el("div","use-row");
+        const ex=el("span","use-exec");ex.append(el("span","exec-badge"+(r.local?" pc":""),r.local?"PC":"IA"),el("span",null,r.executor));
+        row.append(el("span","use-stage",r.stage),ex);
+        for(const v of [r.input,r.output,r.cache,points(r.curta),points(r.semanal),r.time])row.append(el("span","use-num",v??dash));
         action(row,r.stage+" · "+r.executor,()=>openText(r.stage+" · "+r.executor,r.details.join("\n")||"Sem medição."));
         table.append(row);
     });
     if(!rows.length)for(const box of [executors,table])box.append(el("p","empty","Aguardando medição."));
 }
+// Cabeçalho comum e fixo a todas as páginas: situação, tempos e trilha das etapas.
+const heroSlot=el("div","hero-fixed");
+let heroKey="";
+function renderHero() {
+    const key=JSON.stringify([state.status,state.live,state.percent,state.value,state.current,state.progress,state.estimated,state.stages.map(s=>[s.name,s.state,s.percent,s.estimated])]);
+    if(key===heroKey)return;
+    heroKey=key;
+    const overview=el("section","overview");
+    overview.append(statusHero(state),stageTrail(state.stages,state.live));
+    heroSlot.replaceChildren(overview);
+}
 function render(force=false) {
     if(!state)return;
     const changed=page!==state.aba;
-    page=state.aba;head();
+    page=state.aba;head();renderHero();
+    if(!article.contains(heroSlot)){article.prepend(heroSlot);size();}
     // Atualizar o relógio não deve recriar tabelas, interromper a seleção ou deslocar o foco.
     const key=JSON.stringify(page==="Log"?[page,state.events,state.last,state.status,state.evidence]:page==="Etapas"?
         [page,state.stages,state.status,state.count,state.percent,state.live]:page==="Detalhes"?
@@ -348,6 +455,7 @@ function render(force=false) {
     signature=key;
     const buttons=[...document.querySelectorAll("nav button")];
     for(const b of buttons)b.setAttribute("aria-current",String(b.dataset.name===page));
+    movePill();
     const followLog=page==="Log" && !changed && window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-4;
     const active=document.activeElement,focusKey=article.contains(active)?active.getAttribute("aria-label"):null;
     board=el("div","board");
@@ -355,7 +463,7 @@ function render(force=false) {
     board.dataset.width=["Resumo","Consumo"].includes(page)?1536:1376;
     board.style.width=board.dataset.width+"px";
     ({Resumo:summary,Etapas:stages,Detalhes:details,Consumo:usage,Log:log})[page]();
-    article.setAttribute("aria-label",page);article.replaceChildren(board);size();
+    article.setAttribute("aria-label",page);article.replaceChildren(heroSlot,board);size();
     if(changed)window.scrollTo(0,0);
     else if(followLog)window.scrollTo(0,document.documentElement.scrollHeight);
     else if(focusKey)[...article.querySelectorAll("[aria-label]")].find(n=>n.getAttribute("aria-label")===focusKey)?.focus({preventScroll:true});
@@ -363,9 +471,11 @@ function render(force=false) {
 host.addEventListener("message",({data})=>{
     if(data?.clock && state) {
         state.elapsed=data.elapsed;state.eta=data.eta;state.etaHelp=data.etaHelp;
-        for(const [name,value] of [["elapsed",data.elapsed],["eta",page==="Consumo"?"Previsão de término "+data.eta:data.eta],["durationCaption","Onde os "+data.elapsed+" foram gastos"]]) {
+        for(const [name,value] of [["elapsed",data.elapsed],["eta",data.eta],["durationCaption","Onde os "+data.elapsed+" foram gastos"]]) {
             const field=article.querySelector('[data-field="'+name+'"]');
-            if(field){field.querySelector("tspan").textContent=value;field.querySelector("title").textContent=name==="eta"?(data.etaHelp||value):value;}
+            const help=name==="eta"?(data.etaHelp||value):value;
+            if(field?.querySelector("tspan")){field.querySelector("tspan").textContent=value;field.querySelector("title").textContent=help;}
+            else if(field){setTime(field,value);field.title=help;}
         }
         return;
     }

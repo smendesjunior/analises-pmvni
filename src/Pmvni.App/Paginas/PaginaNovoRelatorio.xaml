@@ -687,8 +687,9 @@
       </NavigationView>
     </Grid>
     </ScrollViewer>
-    <Grid Grid.Row="2" x:Name="MonitorHtml" Visibility="Collapsed" Background="#FCFAF6">
-      <WebView2 x:Name="WebMonitor" AutomationProperties.Name="Monitor de análise"/>
+    <Grid Grid.Row="2" x:Name="MonitorHtml" Visibility="Collapsed" Background="Transparent">
+      <!-- Fundo transparente: o menu lateral do monitor fica sobre o Mica das barras, como o NavigationView das Configurações. -->
+      <WebView2 x:Name="WebMonitor" DefaultBackgroundColor="Transparent" AutomationProperties.Name="Monitor de análise"/>
       <StackPanel x:Name="ErroWebMonitor" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
         <TextBlock Text="Não foi possível abrir o monitor." Style="{StaticResource PmvniAjusteTitulo}"/>
         <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" Content="Tentar novamente" Click="RecarregarMonitor"/>
