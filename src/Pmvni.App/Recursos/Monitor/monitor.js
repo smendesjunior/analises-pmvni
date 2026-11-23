@@ -471,6 +471,7 @@ function renderHero() {
 }
 function render(force=false) {
     if(!state)return;
+    const scrollTop=window.scrollY;
     const changed=page!==state.aba;
     page=state.aba;head();renderHero();
     if(!article.contains(heroSlot)){article.prepend(heroSlot);size();}
@@ -493,7 +494,10 @@ function render(force=false) {
     article.setAttribute("aria-label",page);article.replaceChildren(heroSlot,board);size();
     if(changed)window.scrollTo(0,0);
     else if(followLog)window.scrollTo(0,document.documentElement.scrollHeight);
-    else if(focusKey)[...article.querySelectorAll("[aria-label]")].find(n=>n.getAttribute("aria-label")===focusKey)?.focus({preventScroll:true});
+    else {
+        if(focusKey)[...article.querySelectorAll("[aria-label]")].find(n=>n.getAttribute("aria-label")===focusKey)?.focus({preventScroll:true});
+        window.scrollTo({top:scrollTop,behavior:"instant"});
+    }
 }
 function updateClocks(data) {
     for(const [name,value] of [["elapsed",data.elapsed],["eta",data.eta],["durationCaption","Onde os "+data.elapsed+" foram gastos"]]) {

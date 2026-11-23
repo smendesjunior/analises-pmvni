@@ -106,6 +106,10 @@ internal static class AutotesteBrilho
             }
             const string terceiro = """document.querySelector('article [aria-label="Item 3"]')""";
             await AguardarMonitor($"!!{terceiro}");
+            // A prévia tem apenas quatro linhas e pode caber inteira conforme o DPI. Abra
+            // os 40 achados para exercitar uma área que admite rolagem em qualquer escala.
+            await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('article button')).find(b=>b.textContent.includes('Ver todos'))?.click()");
+            await AguardarMonitor("""!!document.querySelector('article [aria-label="Item 40"]')""");
             // A descoberta deve continuar focada e a área visível deve ficar no mesmo ponto
             // quando a publicação de um novo achado atualiza o monitor que o analista lê.
             web.Focus(FocusState.Programmatic);
@@ -118,6 +122,8 @@ internal static class AutotesteBrilho
             r["foco_preservado"] = focou && await web.ExecuteScriptAsync($"document.activeElement === {terceiro}") == "true";
             var depois = System.Text.Json.JsonSerializer.Deserialize<double>(await web.ExecuteScriptAsync("window.scrollY"));
             r["rolagem_preservada"] = antes > 0 && Math.Abs(depois - antes) < 1;
+            r["rolagem_antes"] = antes;
+            r["rolagem_depois"] = depois;
             r["ok"] = r.Where(x => x.Key != "ok" && x.Value is bool).All(x => x.Value is true) && pagina.Children.Count == 0;
         }
         catch (Exception e) { r["erro"] = e.GetType().Name + ": " + e.Message; }
