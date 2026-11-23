@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
@@ -22,7 +24,8 @@ public sealed partial class PaginaNovoRelatorio
     internal event EventHandler? EvidenciasSolicitadas;
     readonly DispatcherTimer pulsoMonitor = new() { Interval = TimeSpan.FromMilliseconds(750) };
     readonly ThemeShadow sombraCartoes = new();
-    readonly bool animacoes = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+    readonly bool animacoes = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled && Environment.GetEnvironmentVariable("PMVNI_DIAG_SEM_ANIMACAO") != "1";
+    static readonly bool semSombra = Environment.GetEnvironmentVariable("PMVNI_DIAG_SEM_SOMBRA") == "1";
     bool monitorLigado, sincronizandoMenu;
     long execucaoHtml, versaoLogHtml;
     string chaveCabecalho = "", chaveConteudo = "", paginaDesenhada = "";
@@ -37,7 +40,7 @@ public sealed partial class PaginaNovoRelatorio
     {
         if (monitorLigado) return;
         monitorLigado = true;
-        sombraCartoes.Receivers.Add(ReceptorSombras);
+        if (!semSombra) sombraCartoes.Receivers.Add(ReceptorSombras);
         pulsoMonitor.Tick += (_, _) => AtualizarMonitor();
         Unloaded += (_, _) => pulsoMonitor.Stop();
         Loaded += (_, _) => { if (VistaDaExecucao) { AtualizarMonitor(true); pulsoMonitor.Start(); } };
@@ -193,7 +196,7 @@ public sealed partial class PaginaNovoRelatorio
         var anel = new Grid { Width = 92, Height = 92, VerticalAlignment = VerticalAlignment.Center };
         anel.Children.Add(Anel(92, 8, [(BarraResumoEtapas.Value, "MnArcoVerde")]));
         var centro = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        centro.Children.Add(Texto(string.IsNullOrEmpty(TextoPercentual.Text) ? "—" : TextoPercentual.Text, "MnPercentual"));
+        centro.Children.Add(Id(Texto(string.IsNullOrEmpty(TextoPercentual.Text) ? "—" : TextoPercentual.Text, "MnPercentual"), "percent"));
         if (RotuloEstimado.Visibility == Visibility.Visible)
         {
             var est = Texto("estimado", "MnLegenda");
@@ -206,7 +209,7 @@ public sealed partial class PaginaNovoRelatorio
 
         var info = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         var linhaStatus = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        var status = Texto(TituloStatus.Text, "MnStatus");
+        var status = Id(Texto(TituloStatus.Text, "MnStatus"), "status");
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         linhaStatus.Children.Add(status);
         if (emCurso) linhaStatus.Children.Add(TagAoVivo("Ao vivo"));
@@ -220,7 +223,7 @@ public sealed partial class PaginaNovoRelatorio
         }
         if (!string.IsNullOrWhiteSpace(TextoTotalEtapas.Text))
         {
-            var etapa = Tag(TextoTotalEtapas.Text, "MnTag", "MnTagTexto");
+            var etapa = Selo(TextoTotalEtapas.Text, "MnTag", "MnTagTexto");
             etapa.HorizontalAlignment = HorizontalAlignment.Left;
             info.Children.Add(etapa);
         }
@@ -228,9 +231,11 @@ public sealed partial class PaginaNovoRelatorio
         topo.Children.Add(info);
 
         var tempos = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-        tempos.Children.Add(LadrilhoDeTempo("", "Tempo decorrido", relogio.Decorrido, relogio.Decorrido, out valorDecorrido));
+        tempos.Children.Add(LadrilhoDeTempo("\uE916", "Tempo decorrido", relogio.Decorrido, relogio.Decorrido, out valorDecorrido));
+        Id(valorDecorrido, "elapsed");
         tempos.Children.Add(LadrilhoDeTempo("", "Previsão de término", relogio.Previsao,
             string.IsNullOrEmpty(dicaPrevisao) ? relogio.Previsao : dicaPrevisao, out valorPrevisao));
+        Id(valorPrevisao, "eta");
         Grid.SetColumn(tempos, 2);
         topo.Children.Add(tempos);
         raiz.Children.Add(topo);
@@ -386,12 +391,12 @@ public sealed partial class PaginaNovoRelatorio
         Adicionar(TituloDePagina("", "Principais descobertas", "Constatações preliminares até a auditoria cruzada."), 0);
 
         var contagens = new Grid { ColumnSpacing = 12 };
-        (string Estilo, string EstiloTexto, string Glifo, string Rotulo, string Valor, string Legenda)[] ladrilhos =
+        (string Estilo, string EstiloTexto, string Glifo, string Rotulo, string Valor, string Legenda, string Id)[] ladrilhos =
         [
-            ("MnContagemAtende", "MnTagTextoSucesso", "", "Atende", TotalAtende.Text, "conformidades"),
-            ("MnContagemNaoAtende", "MnTagTextoErro", "", "Não atende", TotalNaoAtende.Text, "não conformidades"),
-            ("MnContagemFalta", "MnTagTextoAtencao", "", "Falta comprovar", TotalComprovar.Text, "sem evidência"),
-            ("MnContagemDivergencia", "MnTagTextoIa", "", "Divergências", TotalDivergentes.Text, "inconsistências"),
+            ("MnContagemAtende", "MnTagTextoSucesso", "\uE73E", "Atende", TotalAtende.Text, "conformidades", "ok"),
+            ("MnContagemNaoAtende", "MnTagTextoErro", "\uE711", "Não atende", TotalNaoAtende.Text, "não conformidades", "fail"),
+            ("MnContagemFalta", "MnTagTextoAtencao", "\uE7BA", "Falta comprovar", TotalComprovar.Text, "sem evidência", "unknown"),
+            ("MnContagemDivergencia", "MnTagTextoIa", "\uE8AB", "Divergências", TotalDivergentes.Text, "inconsistências", "conflicts"),
         ];
         for (var i = 0; i < ladrilhos.Length; i++)
         {
@@ -410,7 +415,7 @@ public sealed partial class PaginaNovoRelatorio
             topo.Children.Add(rotulo);
             pilha.Children.Add(topo);
             var base_ = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            var valor = Texto(string.IsNullOrEmpty(l.Valor) ? "0" : l.Valor, l.EstiloTexto);
+            var valor = Id(Texto(string.IsNullOrEmpty(l.Valor) ? "0" : l.Valor, l.EstiloTexto), l.Id);
             valor.FontSize = 28;
             valor.HorizontalAlignment = HorizontalAlignment.Left;
             base_.Children.Add(valor);
@@ -433,11 +438,11 @@ public sealed partial class PaginaNovoRelatorio
         foreach (var opcao in new string?[] { null }.Concat(achadosExibidos.Select(Classificacao).Distinct()))
         {
             var item = new RadioMenuFlyoutItem { Text = opcao ?? "Todas as classificações", GroupName = "Classificacao", IsChecked = opcao == filtroAchados };
-            item.Click += (_, _) => { filtroAchados = opcao; todasEvidencias = false; AtualizarMonitor(true); };
+            item.Click += (_, _) => FiltrarAchados(opcao);
             menu.Items.Add(item);
         }
         filtro.Flyout = menu;
-        Adicionar(CabecalhoDeSecao("Evidências identificadas", $"{linhas.Count} registros", filtro), 22);
+        Adicionar(CabecalhoDeSecao("Evidências identificadas", $"{linhas.Count} registros", filtro, idLegenda: "count"), 22);
 
         var lista = Cartao();
         var pilhaLista = new StackPanel();
@@ -485,7 +490,7 @@ public sealed partial class PaginaNovoRelatorio
         var classe = Texto(Classificacao(a), estiloTexto);
         classe.HorizontalAlignment = HorizontalAlignment.Left;
         meta.Children.Add(classe);
-        meta.Children.Add(a.Verificado ? Tag("Verificada", "MnTagSucesso", "MnTagTextoSucesso") : Tag("Preliminar", "MnTagAtencao", "MnTagTextoAtencao"));
+        meta.Children.Add(Id(a.Verificado ? Selo("Verificada", "MnTagSucesso", "MnTagTextoSucesso") : Selo("Preliminar", "MnTagAtencao", "MnTagTextoAtencao"), "verification"));
         Grid.SetColumn(meta, 1);
         grade.Children.Add(meta);
         var texto = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
@@ -506,7 +511,7 @@ public sealed partial class PaginaNovoRelatorio
     void PaginaEtapas()
     {
         Adicionar(TituloDePagina("", "Atividades da análise", "Acompanhe as etapas e os registros de execução.",
-            emCurso ? TagAoVivo("Em andamento") : Tag(TituloStatus.Text, "MnTag", "MnTagTexto")), 0);
+            emCurso ? TagAoVivo("Em andamento") : Selo(TituloStatus.Text, "MnTag", "MnTagTexto")), 0);
         var atual = etapaAberta ?? Array.FindIndex(etapasMostradas, e => e.Estado == EstadoEtapa.Agora);
         var lista = Cartao();
         var pilha = new StackPanel();
@@ -594,9 +599,9 @@ public sealed partial class PaginaNovoRelatorio
         FrameworkElement selo = estado switch
         {
             EstadoEtapa.Agora when execucaoAtivaNaBarra && emCurso => TagAoVivo(texto),
-            EstadoEtapa.Feita or EstadoEtapa.Agora => Tag(texto, "MnTagSucesso", "MnTagTextoSucesso"),
-            EstadoEtapa.Erro => Tag(texto, "MnTagErro", "MnTagTextoErro"),
-            _ => Tag(texto, "MnTag", "MnTagTexto"),
+            EstadoEtapa.Feita or EstadoEtapa.Agora => Selo(texto, "MnTagSucesso", "MnTagTextoSucesso"),
+            EstadoEtapa.Erro => Selo(texto, "MnTagErro", "MnTagTextoErro"),
+            _ => Selo(texto, "MnTag", "MnTagTexto"),
         };
         selo.MinWidth = 110;
         return selo;
@@ -613,7 +618,7 @@ public sealed partial class PaginaNovoRelatorio
         var guia = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         var anel = new Grid { Width = 52, Height = 52 };
         anel.Children.Add(Anel(52, 5, [(p.Valor ?? 0, "MnArcoVerde")]));
-        var pct = Texto(TextoPercentualEtapa(p), "MnVerdeForte");
+        var pct = Id(Texto(TextoPercentualEtapa(p), "MnVerdeForte"), "stagePercent");
         pct.FontSize = 12;
         pct.HorizontalAlignment = HorizontalAlignment.Center;
         pct.VerticalAlignment = VerticalAlignment.Center;
@@ -621,7 +626,7 @@ public sealed partial class PaginaNovoRelatorio
         guia.Children.Add(anel);
         var situacao = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var resultado = linhasEtapas.ElementAtOrDefault(i)?.Resultado.Text;
-        situacao.Children.Add(Texto(string.IsNullOrWhiteSpace(resultado) ? SituacaoDaEtapa(estado, execucaoAtivaNaBarra) : resultado, "MnCorpoForte"));
+        situacao.Children.Add(Id(Texto(string.IsNullOrWhiteSpace(resultado) ? SituacaoDaEtapa(estado, execucaoAtivaNaBarra) : resultado, "MnCorpoForte"), "result"));
         situacao.Children.Add(Texto("Resultados recebidos nesta etapa", "MnLegenda"));
         guia.Children.Add(situacao);
         faixa.Children.Add(guia);
@@ -639,9 +644,9 @@ public sealed partial class PaginaNovoRelatorio
                 var pilha = new StackPanel { Spacing = 6 };
                 var topo = new Grid();
                 topo.Children.Add(Texto($"Seções {f.Inicio}–{f.Fim}", "MnCorpoForte"));
-                var conta = Texto((f.Concluida ? "✓ " : "") + $"{f.Prontas} de {f.Total}", f.Concluida ? "MnVerdeForte" : "MnLegenda");
-                conta.HorizontalAlignment = HorizontalAlignment.Right;
-                conta.VerticalAlignment = VerticalAlignment.Center;
+                var conta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                if (f.Concluida) conta.Children.Add(Glifo("\uE73E", "MnGlifo", 11));
+                conta.Children.Add(Id(Texto($"{f.Prontas} de {f.Total}", f.Concluida ? "MnVerdeForte" : "MnLegenda"), "count" + k));
                 topo.Children.Add(conta);
                 pilha.Children.Add(topo);
                 pilha.Children.Add(BarraFina(f.Total > 0 ? 100d * f.Prontas / f.Total : 0, "MnFormaVerde"));
@@ -672,7 +677,7 @@ public sealed partial class PaginaNovoRelatorio
     void PaginaDetalhes()
     {
         Adicionar(TituloDePagina("", "Detalhes da análise", "Plano, registros e resultados de cada etapa do processo.",
-            Tag(etapasMostradas.Length == 1 ? "1 etapa mapeada" : $"{etapasMostradas.Length} etapas mapeadas", "MnTagSucesso", "MnTagTextoSucesso")), 0);
+            Selo(etapasMostradas.Length == 1 ? "1 etapa mapeada" : $"{etapasMostradas.Length} etapas mapeadas", "MnTagSucesso", "MnTagTextoSucesso")), 0);
         var lista = Cartao();
         var pilha = new StackPanel();
         for (var i = 0; i < etapasMostradas.Length; i++)
@@ -687,7 +692,7 @@ public sealed partial class PaginaNovoRelatorio
             cabeca.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             cabeca.Children.Add(IconeDaEtapa(nome, estado));
             var textos = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-            textos.Children.Add(Texto($"{i + 1:00}  {nome}", "MnCorpoForte"));
+            textos.Children.Add(Id(Texto($"{i + 1:00}  {nome}", "MnCorpoForte"), "stage"));
             textos.Children.Add(Texto(EscopoDaEtapa(id, nome), "MnSecundario"));
             Grid.SetColumn(textos, 1);
             cabeca.Children.Add(textos);
@@ -695,7 +700,7 @@ public sealed partial class PaginaNovoRelatorio
             var uso = (consumoExibido ?? []).Where(u => u.Etapa == id).ToArray();
             var executor = linhasEtapas.ElementAtOrDefault(i)?.Executor.Text;
             foreach (var fato in new[] { executor }.Concat(uso.SelectMany(u => TextoConsumo.Metricas(u).Select(m => $"{m.Rotulo} · {m.Valor}"))).Where(f => !string.IsNullOrWhiteSpace(f)))
-                direita.Children.Add(Tag(fato!, "MnTag", "MnTagTexto"));
+                direita.Children.Add(Selo(fato!, "MnTag", "MnTagTexto"));
             direita.Children.Add(SeloDaEtapa(estado));
             Grid.SetColumn(direita, 2);
             cabeca.Children.Add(direita);
@@ -802,7 +807,7 @@ public sealed partial class PaginaNovoRelatorio
                 AutomationProperties.SetName(marca, "Atenção");
             }
             linha.Children.Add(marca);
-            var t = Texto(texto, feito == false ? "MnSecundario" : "MnCorpo");
+            var t = Id(Texto(texto, feito == false ? "MnSecundario" : "MnCorpo"), "item");
             t.TextWrapping = TextWrapping.Wrap;
             t.TextTrimming = TextTrimming.None;
             t.IsTextSelectionEnabled = true;
@@ -838,9 +843,9 @@ public sealed partial class PaginaNovoRelatorio
         var fichas = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var totais = TotaisMedidos(ia);
         var total = totais.Total is { } t ? TextoConsumo.Numero(t) : "Aguardando medição";
-        fichas.Children.Add(Tag((totais.Parcial ? "Tokens parciais · " : "Tokens totais · ") + total, "MnTag", "MnTagTexto"));
+        fichas.Children.Add(Selo((totais.Parcial ? "Tokens parciais · " : "Tokens totais · ") + total, "MnTag", "MnTagTexto"));
         if (totais.Hora is { } hora)
-            fichas.Children.Add(Tag("Medidos às " + hora.ToLocalTime().ToString("HH:mm:ss"), "MnTag", "MnTagTexto"));
+            fichas.Children.Add(Selo("Medidos às " + hora.ToLocalTime().ToString("HH:mm:ss"), "MnTag", "MnTagTexto"));
         Adicionar(TituloDePagina("", "Consumo e desempenho", "Tokens, cotas e tempo gastos pela análise até agora.", fichas), 0);
 
         if (orcamentoExibido is { } orc)
@@ -853,7 +858,7 @@ public sealed partial class PaginaNovoRelatorio
             if (orc.SemAtribuicao > 0) pilhaNota.Children.Add(Texto($"{Pontos(orc.SemAtribuicao)} sem atribuição individual", "MnSecundario"));
             pilhaNota.Children.Add(Texto("Meta por análise completa · 50 p.p.", "MnSecundario"));
             nota.Child = pilhaNota;
-            Adicionar(nota, 14);
+            Adicionar(Id(nota, "budget"), 14);
         }
 
         var graficos = new Grid { ColumnSpacing = 12 };
@@ -984,7 +989,7 @@ public sealed partial class PaginaNovoRelatorio
         var anel = new Grid { Width = 112, Height = 112 };
         anel.Children.Add(Anel(112, 14, [(percentual ?? 0, "MnArcoVerde")]));
         var centro = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var pct = Texto(percentual is { } v ? $"{v.ToString("0.#", CultureInfo.GetCultureInfo("pt-BR"))}%" : "—", "MnValor");
+        var pct = Id(Texto(percentual is { } v ? $"{v.ToString("0.#", CultureInfo.GetCultureInfo("pt-BR"))}%" : "—", "MnValor"), "cachePercent");
         pct.HorizontalAlignment = HorizontalAlignment.Center;
         centro.Children.Add(pct);
         var em = Texto("em cache", "MnLegenda");
@@ -997,6 +1002,8 @@ public sealed partial class PaginaNovoRelatorio
         legenda.Children.Add(ItemDeLegenda("MnPontoOcre", "Entrada nova", TextoConsumo.Numero(medidos.Nova)));
         legenda.Children.Add(new Border { Style = Estilo<Style>("MnDivisoria") });
         legenda.Children.Add(ItemDeLegenda("MnPontoLilas", "Saída gerada", TextoConsumo.Numero(medidos.Saida)));
+        var saidaPct = soma is > 0 ? 100m * medidos.Saida / soma : null;
+        legenda.Children.Add(Id(Texto(saidaPct is { } sp ? $"Saída: {sp.ToString("0.#", CultureInfo.GetCultureInfo("pt-BR"))}% do volume de entrada" : "Saída informada pela IA", "MnLegenda"), "outputHelp"));
         Grid.SetColumn(legenda, 1);
         grade.Children.Add(legenda);
         corpo.Children.Add(grade);
@@ -1014,8 +1021,8 @@ public sealed partial class PaginaNovoRelatorio
         var aneis = new Grid { ColumnSpacing = 12 };
         aneis.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         aneis.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        aneis.Children.Add(AnelDeCota("Cota de 5 h", usadaCurta, curta?.Cota5h, "MnArcoOcre", "MnTagTextoAtencao", leitura?.CotaObservadaEm));
-        var s = AnelDeCota("Cota semanal", usadaSemana, semana?.CotaSemana, "MnArcoLilas", "MnTagTextoIa", leitura?.CotaSemanaObservadaEm);
+        aneis.Children.Add(AnelDeCota("Cota de 5 h", usadaCurta, curta?.Cota5h, "MnArcoOcre", "MnTagTextoAtencao", "shortPercent", leitura?.CotaObservadaEm));
+        var s = AnelDeCota("Cota semanal", usadaSemana, semana?.CotaSemana, "MnArcoLilas", "MnTagTextoIa", "weeklyPercent", leitura?.CotaSemanaObservadaEm);
         Grid.SetColumn(s, 1);
         aneis.Children.Add(s);
         corpo.Children.Add(aneis);
@@ -1027,7 +1034,7 @@ public sealed partial class PaginaNovoRelatorio
         return cartao;
     }
 
-    StackPanel AnelDeCota(string titulo, double? usada, double? variacao, string arco, string estiloDelta, DateTimeOffset? observado)
+    StackPanel AnelDeCota(string titulo, double? usada, double? variacao, string arco, string estiloDelta, string id, DateTimeOffset? observado)
     {
         var pilha = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
         var anel = new Grid { Width = 96, Height = 96, HorizontalAlignment = HorizontalAlignment.Center };
@@ -1035,7 +1042,7 @@ public sealed partial class PaginaNovoRelatorio
         var anterior = variacao is { } d ? Math.Max(0, total - Math.Min(d, total)) : total;
         anel.Children.Add(Anel(96, 10, variacao is null ? [(total, "MnArcoCinza")] : [(total, arco), (anterior, "MnArcoCinza")]));
         var centro = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var pct = Texto(usada is { } u ? $"{u.ToString("0.#", CultureInfo.GetCultureInfo("pt-BR"))}%" : "—", "MnValor");
+        var pct = Id(Texto(usada is { } u ? $"{u.ToString("0.#", CultureInfo.GetCultureInfo("pt-BR"))}%" : "—", "MnValor"), id);
         pct.FontSize = 18;
         pct.HorizontalAlignment = HorizontalAlignment.Center;
         centro.Children.Add(pct);
@@ -1116,15 +1123,13 @@ public sealed partial class PaginaNovoRelatorio
         return item;
     }
 
-    static string Pontos(double? n) => n is { } v ? v.ToString("0.#", CultureInfo.GetCultureInfo("pt-BR")) + " p.p." : "—";
-
     // ── Log ──
 
     void PaginaLog()
     {
         Adicionar(TituloDePagina("", "Log de execução", "Registros cronológicos por hora do evento e ações realizadas durante a análise.",
-            emCurso ? TagAoVivo("Em execução") : Tag(TituloStatus.Text, "MnTag", "MnTagTexto")), 0);
-        Adicionar(CabecalhoDeSecao(atividades.Count == 1 ? "1 evento registrado" : $"{atividades.Count} eventos registrados", HoraUltimoEvento.Text, null), 18);
+            emCurso ? TagAoVivo("Em execução") : Selo(TituloStatus.Text, "MnTag", "MnTagTexto")), 0);
+        Adicionar(CabecalhoDeSecao(atividades.Count == 1 ? "1 evento registrado" : $"{atividades.Count} eventos registrados", HoraUltimoEvento.Text, null, idTitulo: "count"), 18);
         var lista = Cartao();
         var pilha = new StackPanel();
         var larguras = new[] { new GridLength(90), new GridLength(120), new GridLength(1, GridUnitType.Star) };
@@ -1148,7 +1153,7 @@ public sealed partial class PaginaNovoRelatorio
             var mensagem = string.Join(" — ", new[] { a.Titulo, a.Detalhe }.Where(t => !string.IsNullOrWhiteSpace(t)));
             var linha = new Grid { ColumnSpacing = 16, Padding = new Thickness(20, 9, 20, 9) };
             foreach (var l in larguras) linha.ColumnDefinitions.Add(new() { Width = l });
-            linha.Children.Add(Texto(string.IsNullOrEmpty(a.HoraTexto) ? "—" : a.HoraTexto, "MnSecundario"));
+            linha.Children.Add(Id(Texto(string.IsNullOrEmpty(a.HoraTexto) ? "—" : a.HoraTexto, "MnSecundario"), "time"));
             var (fundo, texto) = tipo switch
             {
                 "IA" => ("MnTagIa", "MnTagTextoIa"),
@@ -1157,7 +1162,7 @@ public sealed partial class PaginaNovoRelatorio
                 "ATENÇÃO" => ("MnTagAtencao", "MnTagTextoAtencao"),
                 _ => ("MnTag", "MnTagTexto"),
             };
-            var tag = Tag(tipo, fundo, texto);
+            var tag = Selo(tipo, fundo, texto);
             tag.HorizontalAlignment = HorizontalAlignment.Center;
             Grid.SetColumn(tag, 1);
             linha.Children.Add(tag);
@@ -1228,7 +1233,7 @@ public sealed partial class PaginaNovoRelatorio
 
     Border Cartao() => new() { Style = Estilo<Style>("MnCartao") };
 
-    Border Tag(string texto, string estiloFundo, string estiloTexto)
+    Border Selo(string texto, string estiloFundo, string estiloTexto)
     {
         var b = new Border { Style = Estilo<Style>(estiloFundo) };
         b.Child = Texto(texto, estiloTexto);
@@ -1281,7 +1286,7 @@ public sealed partial class PaginaNovoRelatorio
     void Elevar(FrameworkElement elemento, bool comSombra = true)
     {
         elemento.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(180) };
-        if (comSombra)
+        if (comSombra && !semSombra)
         {
             elemento.Shadow = sombraCartoes;
             elemento.Translation = new Vector3(0, 0, 4);
@@ -1322,7 +1327,7 @@ public sealed partial class PaginaNovoRelatorio
         return grade;
     }
 
-    Grid CabecalhoDeSecao(string titulo, string? legenda, FrameworkElement? acao, bool dentroDoCartao = false)
+    Grid CabecalhoDeSecao(string titulo, string? legenda, FrameworkElement? acao, bool dentroDoCartao = false, string? idLegenda = null, string? idTitulo = null)
     {
         var grade = new Grid { ColumnSpacing = 12, MinHeight = 32 };
         if (dentroDoCartao) grade.Padding = new Thickness(20, 14, 20, 10);
@@ -1331,10 +1336,12 @@ public sealed partial class PaginaNovoRelatorio
         grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var t = Texto(titulo, "MnTituloSecao");
         t.VerticalAlignment = VerticalAlignment.Center;
+        if (idTitulo is not null) Id(t, idTitulo);
         grade.Children.Add(t);
         if (!string.IsNullOrWhiteSpace(legenda))
         {
             var l = Texto(legenda, "MnSecundario");
+            if (idLegenda is not null) Id(l, idLegenda);
             l.FontSize = 13;
             l.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(l, 1);
@@ -1373,7 +1380,8 @@ public sealed partial class PaginaNovoRelatorio
             b.BorderThickness = new Thickness(0, 1, 0, 0);
             b.BorderBrush = Estilo<Brush>("DividerStrokeColorDefaultBrush");
             // O modelo da linha não desenha borda: a divisória vai no conteúdo.
-            if (conteudo is Panel painel) { painel.BorderThickness = new Thickness(0, 1, 0, 0); painel.BorderBrush = b.BorderBrush; }
+            if (conteudo is Grid grade) { grade.BorderThickness = new Thickness(0, 1, 0, 0); grade.BorderBrush = b.BorderBrush; }
+            else if (conteudo is StackPanel pilha) { pilha.BorderThickness = new Thickness(0, 1, 0, 0); pilha.BorderBrush = b.BorderBrush; }
             else if (conteudo is Border borda) { borda.BorderThickness = new Thickness(0, 1, 0, 0); borda.BorderBrush = b.BorderBrush; }
         }
         AutomationProperties.SetName(b, nome);
@@ -1433,9 +1441,23 @@ public sealed partial class PaginaNovoRelatorio
         return grade;
     }
 
+    /// <summary>Identifica um campo para o roteiro e para o Narrador (o mesmo nome do antigo data-field do monitor HTML).</summary>
+    static T Id<T>(T elemento, string id) where T : FrameworkElement
+    {
+        AutomationProperties.SetAutomationId(elemento, id);
+        return elemento;
+    }
+
+    internal string? TituloDoDialogo { get; private set; }
+    internal string? TextoDoDialogo { get; private set; }
+    internal void FecharDialogo() => dialogoAberto?.Hide();
+    internal void FiltrarAchados(string? classificacao) { filtroAchados = classificacao; todasEvidencias = false; AtualizarMonitor(true); }
+
     async void Mostrar(string titulo, string texto)
     {
         if (dialogoAberto is not null || XamlRoot is null) return;
+        TituloDoDialogo = titulo;
+        TextoDoDialogo = texto;
         var corpo = new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         dialogoAberto = new ContentDialog
         {
@@ -1444,7 +1466,7 @@ public sealed partial class PaginaNovoRelatorio
         };
         try { await dialogoAberto.ShowAsync(); }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
-        finally { dialogoAberto = null; }
+        finally { dialogoAberto = null; TituloDoDialogo = TextoDoDialogo = null; }
     }
 
     /// <summary>"EDESIO MINET ZAVARIZE" → "Edesio Minet Zavarize" (preposições em minúsculas), como no monitor aprovado.</summary>

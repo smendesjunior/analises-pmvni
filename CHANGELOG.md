@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 3.5.2
+
+- O monitor nativo acompanha o progresso pelas unidades registradas e recalcula a previsão de término à medida que as etapas avançam.
+- A página Consumo apresenta tokens e o horário das medições, com leituras independentes para as cotas de cinco horas e semanal.
+- O módulo Imóveis fornece ao kit o mapa cotado das camadas cadastrais para o relatório de análise.
+
 ## 3.5.1
 
 - O monitor de análise ganhou um visual novo, no padrão das Configurações do Windows 11: o menu lateral fica sobre o fundo das barras, com o número do processo e o requerente no topo, e o conteúdo fica num cartão.

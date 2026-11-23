@@ -10,8 +10,10 @@ public static class ProgressoGeral
         var fracao = p.FracaoObservada;
         var geral = 100 * (p.EtapasConcluidas + (fracao ?? 0)) / p.TotalEtapas;
         // O recibo de conclusão libera 100%, inclusive quando a etapa ainda está consolidando todas as seções.
-        return (InteiroEmAndamento(geral), fracao is { } medida ? InteiroEmAndamento(100 * medida) : null);
+        return (PercentualEmAndamento(geral), fracao is { } medida ? PercentualEmAndamento(100 * medida) : null);
     }
 
-    static double InteiroEmAndamento(double valor) => Math.Clamp(Math.Round(valor, MidpointRounding.AwayFromZero), 0, 99);
+    // Conserva a primeira fração visível no preparo de lotes grandes.
+    static double PercentualEmAndamento(double valor) =>
+        Math.Clamp(Math.Round(valor, valor is > 0 and < 1 ? 1 : 0, MidpointRounding.AwayFromZero), 0, 99);
 }

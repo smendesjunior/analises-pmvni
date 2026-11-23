@@ -91,10 +91,15 @@ public class PrevisaoMonitorTestes
         Assert.False(antes.PercentualEstimado);
         Assert.Null(antes.PercentualEtapa);
 
+        // Um achado avulso no registro antigo não deve congelar a porcentagem nem ocultar o término.
+        Directory.CreateDirectory(registro);
+        File.WriteAllText(Path.Combine(registro, "antigo.json"), """{"item_id":"I1","titulo":"Achado preservado","situacao":"ATENDE","sequencia":1}""");
         var manifesto = Path.Combine(controle, "manifesto.json");
         File.WriteAllText(manifesto, """{"section_audit":[{"section":1}]}""");
         File.SetLastWriteTimeUtc(manifesto, Agora.AddSeconds(1).UtcDateTime);
-        var depois = AchadosExecucao.LerDaExecucao(registro, pasta, desde, controle, desde, [], Agora.AddSeconds(1)).Estimativa!;
+        var comMedicao = AchadosExecucao.LerDaExecucao(registro, pasta, desde, controle, desde, [], Agora.AddSeconds(1));
+        Assert.Equal("I1", Assert.Single(comMedicao.Itens).Id);
+        var depois = comMedicao.Estimativa!;
         Assert.Equal(4, depois.PercentualEtapa);
         Assert.False(depois.PercentualEstimado);
         Assert.True(depois.Termino > Agora);
