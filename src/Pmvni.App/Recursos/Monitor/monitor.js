@@ -366,7 +366,7 @@ function log() {
     evidenceButton();
 }
 function measurement(m, compact) {
-    const panel = el("section", "usage-reading");
+    const panel = el("section", compact ? "usage-reading compact" : "usage-reading");
     panel.setAttribute("aria-label", "Medições de consumo");
     function metric(title, amount, detail) {
         const group = el("div");

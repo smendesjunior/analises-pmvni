@@ -68,6 +68,11 @@ dialog{max-width:min(640px,90vw);border:1px solid #ccc;border-radius:8px}dialog 
 .usage-reading span{font-weight:500;font-size:16px}
 .usage-reading strong{font-size:24px;font-variant-numeric:tabular-nums}
 .usage-reading small{color:#43564a;font-size:14px}
+@media(max-width:1000px){
+    .usage-reading{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px}
+    .usage-reading.compact{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .usage-reading span{font-size:24px}.usage-reading strong{font-size:34px}.usage-reading small{font-size:22px}
+}
 .budget-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding:16px 24px;border:1px solid #d9e4de;border-radius:8px;background:#f4faf6;color:#204d34}
 
 /* Menu no padrão do NavigationView das Configurações do WinUI 3: painel sobre o Mica das barras e conteúdo num cartão com o canto superior esquerdo arredondado. */
