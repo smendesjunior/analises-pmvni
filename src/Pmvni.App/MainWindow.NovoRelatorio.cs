@@ -254,6 +254,10 @@ public sealed partial class MainWindow
         n.BotaoDescartar.Click += async (_, _) => await TentarAsync(() => { DescartarAnalisePendente(); return Task.CompletedTask; });
         n.LinkRemontarTeste.Click += async (_, _) => { if (ultimoResultadoNR is { } e) await TentarAsync(async () => await RemontarRelatorioTesteAsync(e)); };
         n.BotaoContinuar.Click += async (_, _) => await TentarAsync(async () => await EscolherContinuacaoAsync());
+        // 3.5.1: Retomar e Descartar análise sobem para a faixa de opções, ao lado do "Novo relatório" (pedido do usuário).
+        if (n.AcoesRetomadaFormulario.Parent is Panel origem) origem.Children.Remove(n.AcoesRetomadaFormulario);
+        n.AcoesRetomadaFormulario.Margin = new Thickness(0);
+        Faixa.VagaExtra.Content = n.AcoesRetomadaFormulario;
         n.BotaoImportarPendente.Click += async (_, _) => await TentarAsync(async () => { if (importacoesPendentes.FirstOrDefault() is { } imp) await ImportarPendenteAsync(imp); });
         n.DetalhesSelecionados += async (_, _) =>
         {
