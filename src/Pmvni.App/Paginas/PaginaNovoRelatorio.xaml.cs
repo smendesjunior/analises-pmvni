@@ -48,10 +48,10 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     internal void MostrarExecucao(bool execucao)
     {
         PainelFormulario.Visibility = AcoesRetomadaFormulario.Visibility = execucao ? Visibility.Collapsed : Visibility.Visible;
-        MonitorHtml.Visibility = Visivel(execucao);
+        MonitorNativo.Visibility = Visivel(execucao);
         PainelExecucao.Visibility = Visivel(execucao);
-        if (execucao) _ = AbrirMonitorHtmlAsync();
-        else PararMonitorHtml();
+        if (execucao) AbrirMonitor();
+        else PararMonitor();
         AtualizarRadares();
     }
 
@@ -108,7 +108,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         RadarLog.Ativo = ativo && PainelLog.Visibility == Visibility.Visible;
     }
 
-    internal bool VistaDaExecucao => MonitorHtml.Visibility == Visibility.Visible;
+    internal bool VistaDaExecucao => MonitorNativo.Visibility == Visibility.Visible;
 
     /// <summary>A lista do andamento está no fim (ou ainda não rola): as linhas novas a mantêm no fim.</summary>
     bool LinhasNoFim()
@@ -777,12 +777,7 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         PainelExecucao.Padding = new Thickness(margem, largura >= 860 ? 24 : 14, margem, 20);
         var compacto = largura < 860;
         var botoesEmbaixo = largura < 970;
-        Grid.SetColumn(BotoesExecucao, botoesEmbaixo ? 0 : 1);
-        Grid.SetRow(BotoesExecucao, botoesEmbaixo ? 1 : 0);
-        Grid.SetColumnSpan(BotoesExecucao, botoesEmbaixo ? 2 : 1);
         Grid.SetColumnSpan(TituloMonitor, botoesEmbaixo ? 2 : 1);
-        BotoesExecucao.HorizontalAlignment = botoesEmbaixo ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        BotoesExecucao.Margin = botoesEmbaixo ? new Thickness(0) : new Thickness(0,8,0,0);
         var areaDaPagina = largura - 2 * margem - (compacto ? 60 : 182);
         var metricasEmbaixo = areaDaPagina < 710;
         Grid.SetColumnSpan(IdentificacaoResumo, metricasEmbaixo ? 2 : 1);

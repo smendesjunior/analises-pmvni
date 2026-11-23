@@ -230,7 +230,7 @@ internal static class Roteiro
         async Task Passo(string nome, Func<JsonObject, Task> corpoPasso)
         {
             if (somenteAjustes && nome is not ("plugins_e_ferramentas" or "modelos_da_analise")) return;
-            if (somenteMonitor && nome != "monitor_html_controles") return;
+            if (somenteMonitor && nome != "monitor_controles") return;
             var p = new JsonObject();
             Registrar("início " + nome);
             try { await corpoPasso(p); p["ok"] ??= true; }
@@ -3208,24 +3208,34 @@ internal static class Roteiro
 
         if (somenteMonitor)
         {
-            await Passo("monitor_html_controles", async p =>
+            await Passo("monitor_controles", async p =>
             {
                 await PrepararNovoRelatorioAsync();
                 await j.MudarModuloAsync(Modulo.Relatorios);
                 var n = j.NovoRelatorio;
-                var web = (Microsoft.UI.Xaml.Controls.WebView2)n.FindName("WebMonitor");
+                // 3.5.1: monitor nativo (XAML); as páginas são escolhidas no NavigationView e os botões achados pelo nome acessível.
                 void Verificar(string nome, bool ok)
                 {
                     p[nome] = ok;
                     if (!ok) throw new InvalidOperationException(nome);
                 }
-                async Task EsperarHtml(string expr) =>
-                    Verificar(expr, await EsperarAteAsync(async () => web.CoreWebView2 != null &&
-                        await web.ExecuteScriptAsync(expr) == "true", 15000));
+                async Task EsperarMonitor(string nome, Func<bool> condicao) =>
+                    Verificar(nome, await EsperarAteAsync(() => Task.FromResult(condicao()), 15000));
+                string PaginaDoMonitor() => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(n.ConteudoMonitor);
                 async Task AbrirPagina(string aba)
                 {
-                    await web.ExecuteScriptAsync($"document.querySelector('[data-name={aba}]').click()");
-                    await EsperarHtml($"document.querySelector('article').ariaLabel === '{aba}'");
+                    n.MenuMonitor.SelectedItem = n.MenuMonitor.MenuItems.OfType<Microsoft.UI.Xaml.Controls.NavigationViewItem>().First(i => Equals(i.Content, aba));
+                    await EsperarMonitor("Página " + aba, () => PaginaDoMonitor() == aba);
+                }
+                Microsoft.UI.Xaml.Controls.Button? BotaoDoMonitor(string nome)
+                {
+                    var fila = new Queue<DependencyObject>([n.ConteudoMonitor]);
+                    while (fila.TryDequeue(out var o))
+                    {
+                        if (o is Microsoft.UI.Xaml.Controls.Button b && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == nome) return b;
+                        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(o); i++) fila.Enqueue(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(o, i));
+                    }
+                    return null;
                 }
                 File.WriteAllText(configCodex, "model_provider = \"codex-lb\"\n" + ConfigHabilitado);
                 var controlador = j.PecasAgentes.Analise62 ?? throw new InvalidOperationException("Controlador fictício ausente");
@@ -3251,13 +3261,14 @@ internal static class Roteiro
                     var e = await j.AnalisarAsync(Provedor.ChatGpt) ?? throw new InvalidOperationException(j.InfoMensagemAtual.Message);
                     try
                     {
-                        await EsperarHtml("!!document.querySelector('article .board')");
+                        await EsperarMonitor("Monitor desenhado", () => n.ConteudoMonitor.Children.Count > 0);
                         Invocar(n.BotaoMostrarRegistro);
                         Verificar("Abrir registro", await EsperarAteAsync(() => Task.FromResult(AberturaExterna.Registradas.Contains("explorador: " + e.Registro.Pasta)),3000));
                         await AbrirPagina("Etapas");
-                        await web.ExecuteScriptAsync("document.querySelector('svg[aria-label=\"Ver registros\"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
-                        await EsperarHtml("document.querySelector('article').ariaLabel === 'Log'");
-                        await web.ExecuteScriptAsync("[...document.querySelectorAll('article button')].find(b=>b.textContent.includes('PDF')).click()");
+                        Invocar(BotaoDoMonitor("Ver registros") ?? throw new InvalidOperationException("Ver registros"));
+                        await EsperarMonitor("Ver registros abre o Log", () => PaginaDoMonitor() == "Log");
+                        await EsperarMonitor("Botão de evidências", () => BotaoDoMonitor("Ver evidências por PDF e página") is not null);
+                        Invocar(BotaoDoMonitor("Ver evidências por PDF e página")!);
                         Verificar("Evidências", await EsperarAteAsync(() => Task.FromResult(AberturaExterna.Registradas.Contains("explorador: " + evidencias)),3000));
                         await AbrirPagina("Detalhes");
                         await AbrirPagina("Consumo");
@@ -3267,7 +3278,7 @@ internal static class Roteiro
                             Invocar(n.BotaoNovaAnalise);
                             Verificar("Nova análise",await EsperarAteAsync(() => Task.FromResult(!n.VistaDaExecucao && !e.Fim.IsCompleted),3000));
                             Invocar(n.BotaoExecucoes);
-                            await EsperarHtml("!!document.querySelector('article .board')");
+                            await EsperarMonitor("Monitor redesenhado", () => n.ConteudoMonitor.Children.Count > 0);
                             Verificar("Retorno ao monitor",n.VistaDaExecucao);
                             Invocar(n.BotaoPausarAnalise);
                         }
