@@ -111,7 +111,10 @@ function head() {
     header.replaceChildren(block(wide?"header-wide":"header-normal",{process:state.process,applicant:state.applicant}));
     // Processo e requerente ficam no topo do menu lateral; o cabeçalho mostra só o título.
     const proc=state.process||"—", pessoa=state.applicant||"Não informado";
-    document.querySelector('[data-nav="process"]').textContent=proc;
+    const navProcess=document.querySelector('[data-nav="process"]');
+    const protocolo=/^(.+\/)(\d{4})$/.exec(proc);
+    if(protocolo)navProcess.replaceChildren(protocolo[1],el("wbr"),el("span","protocol-year",protocolo[2]));
+    else navProcess.textContent=proc;
     const quem=document.querySelector('[data-nav="applicant"]');quem.textContent=pessoa;quem.title=pessoa;
     quem.textContent=pessoa==="Não informado"?pessoa:pessoa.toLocaleLowerCase("pt-BR").replace(/(^|[\s-])(\p{L})/gu,(m,a,l)=>a+l.toLocaleUpperCase("pt-BR")).replace(/\b(De|Da|Do|Das|Dos|E)\b/g,w=>w.toLowerCase());
     const grupo=header.querySelector('[data-field="process"]')?.closest('g[transform^="matrix(425"]');

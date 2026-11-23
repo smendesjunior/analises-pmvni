@@ -68,6 +68,7 @@ dialog{max-width:min(640px,90vw);border:1px solid #ccc;border-radius:8px}dialog 
 .usage-reading span{font-weight:500;font-size:16px}
 .usage-reading strong{font-size:24px;font-variant-numeric:tabular-nums}
 .usage-reading small{color:#43564a;font-size:14px}
+.protocol-year{white-space:nowrap}
 @media(max-width:1000px){
     .usage-reading{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px}
     .usage-reading.compact{grid-template-columns:repeat(3,minmax(0,1fr))}
