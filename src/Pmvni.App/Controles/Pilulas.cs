@@ -23,9 +23,33 @@ public static class Pilulas
         b.VerticalAlignment = VerticalAlignment.Center;
     }
 
-    /// <summary>O modo marcado usa os recursos de seleção do tema.</summary>
+    /// <summary>Os botões de alternar da faixa (Painel lateral, Janela do grupo, Marcas…) têm o formato e o tamanho dos outros botões
+    /// (28/11/2026): ligado não pinta o fundo; o estado aparece pelo visto no lugar do ícone (como "Original"), e o hover é o mesmo.</summary>
     public static void Estilizar(AppBarToggleButton b)
     {
         b.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioFaixa"];
+        var r = Application.Current.Resources;
+        foreach (var (marcado, normal) in new[]
+                 {
+                     ("AppBarToggleButtonBackgroundChecked", "AppBarButtonBackground"),
+                     ("AppBarToggleButtonBackgroundCheckedPointerOver", "AppBarButtonBackgroundPointerOver"),
+                     ("AppBarToggleButtonBackgroundCheckedPressed", "AppBarButtonBackgroundPressed"),
+                     ("AppBarToggleButtonBackgroundCheckedDisabled", "AppBarButtonBackgroundDisabled"),
+                     ("AppBarToggleButtonForegroundChecked", "AppBarButtonForeground"),
+                     ("AppBarToggleButtonForegroundCheckedPointerOver", "AppBarButtonForegroundPointerOver"),
+                     ("AppBarToggleButtonForegroundCheckedPressed", "AppBarButtonForegroundPressed"),
+                     ("AppBarToggleButtonBorderBrushChecked", "AppBarButtonBorderBrush"),
+                     ("AppBarToggleButtonBorderBrushCheckedPointerOver", "AppBarButtonBorderBrushPointerOver"),
+                     ("AppBarToggleButtonBorderBrushCheckedPressed", "AppBarButtonBorderBrushPressed"),
+                 })
+            if (r.TryGetValue(normal, out var pincel)) b.Resources[marcado] = pincel;
+        if (b.Icon is FontIcon icone)
+        {
+            var glifo = icone.Glyph;
+            void Indicar() => icone.Glyph = b.IsChecked == true ? Glifos.Marca : glifo;
+            b.Checked += (_, _) => Indicar();
+            b.Unchecked += (_, _) => Indicar();
+            Indicar();
+        }
     }
 }
