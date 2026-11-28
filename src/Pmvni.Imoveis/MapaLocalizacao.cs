@@ -231,6 +231,18 @@ public static class MapaLocalizacao
 
     static double? Numero(string? v) => AnaliseImovel.Numero(string.IsNullOrWhiteSpace(v) ? null : v);
 
+    /// <summary>A faixa de domínio do DER no lote: a frase da observação quando a faixa atinge o interior do lote; null quando não atinge
+    /// ou a camada não está na base. Usada pelo mapa do relatório e pela ficha do Visualizador QGIS.</summary>
+    internal static string? SituacaoFaixaDer(BaseQgis b, Geometry lote)
+    {
+        if (b[Camada.FaixaDominioDer] is not { } der) return null;
+        var faixas = der.Perto(lote.EnvelopeInternal).Select(f => f.Geometria)
+            .Where(g => g is Polygon or MultiPolygon && g.Relate(lote, "T********")).Cast<Geometry>().ToArray();
+        if (faixas.Length == 0) return null;
+        var cobertura = NetTopologySuite.Operation.Union.UnaryUnionOp.Union(faixas);
+        return cobertura.Covers(lote) ? "Lote dentro da faixa de domínio do DER." : "Faixa de domínio do DER atinge parte do lote.";
+    }
+
     // ───────────────────────── nomes ─────────────────────────
 
     static readonly (string Longo, string Curto)[] Abrev =
@@ -583,18 +595,8 @@ public static class MapaLocalizacao
             observacoes.Add("Domínio estimado da BR-262 atinge o lote. Confirmar com o DNIT.");
         else if (br is { AtingeNaoEdificavel: true })
             observacoes.Add("Faixa não edificável estimada da BR-262 atinge o lote.");
-        string? faixaDer = null;
-        if (b[Camada.FaixaDominioDer] is { } der)
-        {
-            var faixas = der.Perto(lote.EnvelopeInternal).Select(f => f.Geometria)
-                .Where(g => g is Polygon or MultiPolygon && g.Relate(lote, "T********")).Cast<Geometry>().ToArray();
-            if (faixas.Length > 0)
-            {
-                var cobertura = NetTopologySuite.Operation.Union.UnaryUnionOp.Union(faixas);
-                faixaDer = cobertura.Covers(lote) ? "Lote dentro da faixa de domínio do DER." : "Faixa de domínio do DER atinge parte do lote.";
-                observacoes.Add(faixaDer);
-            }
-        }
+        var faixaDer = SituacaoFaixaDer(b, lote);
+        if (faixaDer is not null) observacoes.Add(faixaDer);
         if (motivoZona.StartsWith("Mais de uma zona (", StringComparison.Ordinal))
             observacoes.Add("O lote abrange mais de uma zona.");
         if (o.Candidato && observacoes.Count > 0) observacoes.Add("Identificação do lote a confirmar.");

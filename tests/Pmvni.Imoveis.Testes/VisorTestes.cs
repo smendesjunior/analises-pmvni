@@ -1,0 +1,120 @@
+using System.Text.Json;
+using Xunit;
+
+namespace Pmvni.Imoveis.Testes;
+
+/// <summary>Visualizador QGIS (2026-11-28): UTM ↔ graus, o JSON das camadas para a página, a ficha do lote e os endereços do Google Maps,
+/// com a base fictícia.</summary>
+public class VisorTestes : IDisposable
+{
+    readonly string pasta = BaseFicticia.Criar();
+    readonly BaseQgis b;
+
+    public VisorTestes() => b = BaseQgis.Carregar(pasta);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(pasta, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    [Theory]
+    [InlineData(-20.3389, -41.1353)]   // Venda Nova do Imigrante
+    [InlineData(-19.5, -39.0)]
+    [InlineData(-21.2, -41.9)]
+    public void utm_volta_aos_mesmos_graus(double lat, double lon)
+    {
+        var c = Utm.DeGraus(lat, lon);
+        var (lat2, lon2) = Utm.ParaGraus(c.X, c.Y);
+        Assert.Equal(lat, lat2, 7);
+        Assert.Equal(lon, lon2, 7);
+    }
+
+    [Fact]
+    public void json_traz_as_camadas_com_coordenadas_relativas_e_rotulos()
+    {
+        using var doc = JsonDocument.Parse(DadosVisor.Gerar(b));
+        var raiz = doc.RootElement;
+        Assert.Equal(2, raiz.GetProperty("origem").GetArrayLength());
+        Assert.Equal(4, raiz.GetProperty("extensao").GetArrayLength());
+        var camadas = raiz.GetProperty("camadas").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetString()!);
+        Assert.Contains("lotes", camadas.Keys);
+        Assert.Contains("zoneamento", camadas.Keys);
+        var lotes = camadas["lotes"].GetProperty("f").EnumerateArray().ToList();
+        Assert.Contains(lotes, f => f.TryGetProperty("r", out var r) && r.GetString() == BaseFicticia.Lote4);
+        // O lote 4 (30 × 40 m): o anel em decímetros, fechado, com coordenadas não negativas (relativas à origem).
+        var anel = lotes.First(f => f.GetProperty("r").GetString() == BaseFicticia.Lote4).GetProperty("g")[0].EnumerateArray().Select(v => v.GetInt64()).ToList();
+        Assert.All(anel, v => Assert.True(v >= 0));
+        var xs = anel.Where((_, i) => i % 2 == 0).ToList();
+        var ys = anel.Where((_, i) => i % 2 == 1).ToList();
+        Assert.Equal(300, xs.Max() - xs.Min());
+        Assert.Equal(400, ys.Max() - ys.Min());
+        // Zonas com o ponto do rótulo; hidrografia com a largura da APP quando o atributo é plausível.
+        Assert.All(camadas["zoneamento"].GetProperty("f").EnumerateArray(), f => Assert.Equal(2, f.GetProperty("l").GetArrayLength()));
+    }
+
+    [Fact]
+    public void json_traz_a_faixa_da_br262_e_as_rodovias_como_o_mapa_do_relatorio()
+    {
+        using var doc = JsonDocument.Parse(DadosVisor.Gerar(b));
+        var lista = doc.RootElement.GetProperty("camadas").EnumerateArray().Select(c => c.GetProperty("id").GetString()).ToList();
+        Assert.Equal(lista.IndexOf("logradouros") - 1, lista.IndexOf("dnit"));   // logo antes das ruas
+        var camadas = doc.RootElement.GetProperty("camadas").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetString()!);
+        // as duas faixas a partir do eixo: domínio + não edificável (55 m) e domínio (40 m)
+        Assert.Equal([MapaLocalizacao.FaixaDominioBr262 + MapaLocalizacao.FaixaNaoEdificavel, MapaLocalizacao.FaixaDominioBr262],
+            camadas["dnit"].GetProperty("f").EnumerateArray().Select(f => f.GetProperty("w").GetDouble()).ToArray());
+        var ruas = camadas["logradouros"].GetProperty("f").EnumerateArray().ToList();
+        var br = ruas.Single(f => f.GetProperty("r").GetString() == "BR-262");
+        Assert.Equal(1, br.GetProperty("t").GetInt32());
+        Assert.Equal(2, ruas.Count(f => !f.TryGetProperty("t", out _)));
+        // a avenida leva também a forma abreviada, que o mapa usa quando o nome inteiro não cabe no trecho
+        Assert.Contains(ruas, f => f.TryGetProperty("a", out var a) && a.GetString()!.StartsWith("Av. "));
+    }
+
+    [Fact]
+    public void ficha_do_lote_traz_cadastro_zona_app_e_coordenadas()
+    {
+        var registro = b.Cadastro.PorInscricao(BaseFicticia.Lote4).First();
+        var indices = FichaVisor.IndicesDosLotes(b, registro);
+        Assert.Single(indices);
+        var ficha = FichaVisor.Montar(b, indices[0])!;
+        Assert.True(ficha.NoCadastro);
+        Assert.Equal(BaseFicticia.Lote4, ficha.Inscricao);
+        Assert.Equal("01.02.003.0004.001", ficha.InscricaoFormatada);
+        var linhas = ficha.Linhas.ToDictionary(l => l.Rotulo);
+        Assert.Equal("erro", linhas["APP"].Tom);                 // a APP atinge o lote 4 (cenário da base fictícia)
+        Assert.Contains("Zona", linhas.Keys);
+        Assert.Contains("Área do terreno", linhas.Keys);
+        var (lat, lon) = Utm.ParaGraus(ficha.X, ficha.Y);
+        Assert.Equal(lat, ficha.Lat, 9);
+        Assert.Equal(lon, ficha.Lon, 9);
+        Assert.Null(FichaVisor.Montar(b, -1));
+        Assert.Null(FichaVisor.Montar(b, 99_999));
+    }
+
+    [Fact]
+    public void ficha_marca_a_faixa_do_der()
+    {
+        BaseFicticia.IncluirFaixaDer(pasta);
+        var baseDer = BaseQgis.Carregar(pasta);
+        var i = FichaVisor.IndicesDosLotes(baseDer, baseDer.Cadastro.PorInscricao(BaseFicticia.Lote4).First())[0];
+        var der = FichaVisor.Montar(baseDer, i)!.Linhas.Single(l => l.Rotulo == "Faixa DER");
+        Assert.Equal("erro", der.Tom);
+        Assert.Equal("Lote dentro da faixa de domínio do DER", der.Valor);
+    }
+
+    [Fact]
+    public void google_maps_usa_ponto_com_ponto_decimal()
+    {
+        Assert.Equal("https://www.google.com/maps/search/?api=1&query=-20.338900,-41.135300", GoogleMaps.Ponto(-20.3389, -41.1353));
+        var c = Utm.DeGraus(-20.3389, -41.1353);
+        Assert.Equal(GoogleMaps.Ponto(-20.3389, -41.1353), GoogleMaps.PontoUtm(c.X, c.Y));
+    }
+
+    [Fact]
+    public void pagina_do_visualizador_esta_embutida()
+    {
+        var html = System.Text.Encoding.UTF8.GetString(DadosVisor.Pagina());
+        Assert.Contains("<title>Visualizador QGIS</title>", html);
+        Assert.Contains("camadas.json", html);
+    }
+}

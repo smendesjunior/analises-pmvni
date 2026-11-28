@@ -12,7 +12,7 @@ namespace Pmvni.App;
 /// <summary>Módulo Imóveis (2026-11-16): a base QGIS da pasta escolhida em Ajustes › Pastas e fontes de dados é lida uma vez, fora da thread da
 /// janela (cadastro SQLite e camadas), e fica na memória até a pasta mudar ou o usuário pedir "Ler a base de novo". A pesquisa é em memória;
 /// "Abrir relatório" monta a análise territorial e o relatório HTML, mostrado no WebView2 da página (o mesmo ambiente InPrivate do app),
-/// com Salvar PDF e Imprimir. Nada é gravado na pasta QGIS.</summary>
+/// com Salvar PDF e Imprimir. O Visualizador QGIS (mapa navegável, 2026-11-28) fica em MainWindow.Visor.cs. Nada é gravado na pasta QGIS.</summary>
 public sealed partial class MainWindow
 {
     PaginaImoveis I => PaginaDeImoveis;
@@ -31,7 +31,7 @@ public sealed partial class MainWindow
     // Larguras das colunas da tabela de resultados (as mesmas no cabeçalho e nas linhas).
     static readonly GridLength[] ColunasImoveis =
     [
-        new(122), new(2, GridUnitType.Star), new(3, GridUnitType.Star), new(1.3, GridUnitType.Star), new(68), new(124), new(208),
+        new(122), new(2, GridUnitType.Star), new(3, GridUnitType.Star), new(1.3, GridUnitType.Star), new(68), new(124), new(430),
     ];
     static readonly string[] TitulosImoveis = ["Inscrição municipal", "Contribuinte", "Endereço", "Bairro", "Situação", "Vínculo com o mapa", "Ações"];
 
@@ -68,6 +68,7 @@ public sealed partial class MainWindow
         I.BotaoVoltar.Click += (_, _) => VoltarAPesquisaDeImoveis();
         I.BotaoPdf.Click += async (_, _) => await SalvarPdfDoImovelAsync();
         I.BotaoImprimir.Click += (_, _) => CoreImoveis?.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
+        IniciarVisor();
         I.BotaoCotas.Click += async (_, _) =>
         {
             cotasImoveis = I.BotaoCotas.IsChecked == true; // vale para os próximos relatórios, até fechar o app
@@ -117,8 +118,9 @@ public sealed partial class MainWindow
             MostrarVazioImoveis("Escolha a pasta dos arquivos QGIS em Ajustes › Pastas e fontes de dados para começar a pesquisar.", configurar: true);
             return;
         }
-        if (baseImoveis is not null) { MostrarResultadosOuVazio(); return; }
-        await CarregarBaseAsync(pasta);
+        if (baseImoveis is not null) { MostrarResultadosOuVazio(); }
+        else await CarregarBaseAsync(pasta);
+        if (VisorAtivo && relatorioAberto is null) await MostrarVistaDeImoveisAsync(); // o mapa acompanha a base (pasta nova ou releitura)
     }
 
     Task<BaseQgis?> CarregarBaseAsync(string pasta)
@@ -212,6 +214,7 @@ public sealed partial class MainWindow
         I.ResumoVinculos.Visibility = Visibility.Collapsed;
         I.BotaoAnterior.IsEnabled = I.BotaoProxima.IsEnabled = false;
         AtualizarDicasDaPaginacaoDeImoveis(null);
+        InvalidarVisor();
         VoltarAPesquisaDeImoveis();
     }
 
@@ -335,29 +338,42 @@ public sealed partial class MainWindow
                 ver.Click += async (_, _) => await PesquisarInscricaoAsync(suc);
                 celulaSelo = new StackPanel { Spacing = 2, Children = { selo, ver } };
             }
-            var abrir = new Button { Content = "Relatório", Padding = new Thickness(6, 5, 6, 6), HorizontalAlignment = HorizontalAlignment.Stretch };
+            var abrir = new Button { Content = "Relatório", Padding = new Thickness(10, 5, 10, 6) };
             IconeDeAcao.SetGlifo(abrir, Glifos.Relatorio);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(abrir, "Abrir relatório do imóvel " + reg.InscricaoMunicipal);
             Dicas.Aplicar(abrir, "Abrir relatório", "Mostra os dados cadastrais e territoriais do imóvel.");
             abrir.Click += async (_, _) => await AbrirRelatorioDoImovelAsync(reg);
             // 2026-11-17: o Boletim de Cadastro Imobiliário oficial, emitido pelo GPI com a inscrição municipal desta linha.
             // Visual comum, igual ao "Relatório" ao lado: o verde da tela é "Pesquisar".
-            var gerar = new Button { Content = "Gerar boletim…", Padding = new Thickness(6, 5, 6, 6), HorizontalAlignment = HorizontalAlignment.Stretch };
+            var gerar = new Button { Content = "Gerar boletim", Padding = new Thickness(10, 5, 10, 6) };
             IconeDeAcao.SetGlifo(gerar, Glifos.Documento);
             Brilho.SetAtivo(gerar, false);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(gerar, "Gerar boletim cadastral do imóvel " + reg.InscricaoMunicipal);
-            Dicas.Aplicar(gerar, "Gerar boletim cadastral…", "Escolhe onde salvar e emite pelo GPI o boletim oficial desta inscrição.");
+            Dicas.Aplicar(gerar, "Gerar boletim cadastral", "Escolhe onde salvar e emite pelo GPI o boletim oficial desta inscrição.");
             gerar.Click += async (_, _) =>
             {
                 try { await GerarBciDoImovelAsync(reg); }
                 catch (Exception e) { RegistroErros.Gravar("sites.bci", e); MostrarAvisoImoveis(InfoBarSeverity.Error, "Boletim cadastral", e.Message); }
             };
-            var acoes = new Grid { ColumnSpacing = 8 };
-            acoes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(76) });
-            acoes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Grid.SetColumn(gerar, 1);
-            acoes.Children.Add(abrir);
-            acoes.Children.Add(gerar);
+            // 2026-11-28: o lote desta linha no Visualizador QGIS (sem lote no desenho, o botão fica desligado com o motivo).
+            // Com o glifo oficial do QGIS (Recursos/IconesMarcas.xaml), o mesmo da aba Visualizador QGIS.
+            var mapa = new Button
+            {
+                Padding = new Thickness(10, 5, 10, 6),
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = 8,
+                    Children = { new IconeMarca { Marca = "Qgis" }, new TextBlock { Text = "No mapa" } },
+                },
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mapa, "Mostrar no Visualizador QGIS o lote do imóvel " + reg.InscricaoMunicipal);
+            var semLote = sv.Tom is TomVinculo.Erro or TomVinculo.Neutro;
+            mapa.IsEnabled = !semLote;
+            Dicas.Aplicar(mapa, "Mostrar no mapa", "Abre o Visualizador QGIS com o lote deste imóvel destacado.",
+                motivo: semLote ? "Este imóvel não tem lote desenhado na base." : null);
+            mapa.Click += async (_, _) => await MostrarNoVisorAsync(reg);
+            // 2026-11-28: cada botão com a largura do próprio texto (nada cortado), lado a lado, na coluna Ações.
+            var acoes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Left, Children = { abrir, mapa, gerar } };
             MontarLinha(linha, [T(reg.InscricaoMunicipal, true), T(reg.Contribuinte), T(reg.Endereco), T(reg.Bairro), T(reg.Situacao), celulaSelo, acoes]);
             ToolTipService.SetToolTip(linha.Children[2], reg.Endereco);
             I.ListaResultados.Items.Add(linha);
@@ -418,8 +434,14 @@ public sealed partial class MainWindow
     async Task AbrirRelatorioDoImovelAsync(RegistroCadastro r)
     {
         if (baseImoveis is not { } b) return;
+        I.CabecalhoImoveis.Visibility = Visibility.Collapsed;
         I.VistaPesquisa.Visibility = Visibility.Collapsed;
+        I.VistaVisor.Visibility = Visibility.Collapsed;
         I.VistaRelatorio.Visibility = Visibility.Visible;
+        var aoMapa = relatorioDoVisor;
+        I.TextoVoltar.Text = aoMapa ? "Voltar ao mapa" : "Voltar à pesquisa";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(I.BotaoVoltar, I.TextoVoltar.Text);
+        Dicas.Aplicar(I.BotaoVoltar, I.TextoVoltar.Text, aoMapa ? "Volta ao Visualizador QGIS, com o lote como estava." : "Volta à pesquisa, com os resultados como estavam.");
         I.TituloRelatorio.Text = $"Relatório cadastral e territorial • {r.InscricaoMunicipal} • {r.Endereco}";
         I.ProgressoRelatorio.IsActive = true;
         relatorioAberto = r.InscricaoMunicipal;
@@ -487,7 +509,12 @@ public sealed partial class MainWindow
             leitor.Close();
         }
         I.VistaRelatorio.Visibility = Visibility.Collapsed;
-        I.VistaPesquisa.Visibility = Visibility.Visible;
+        I.CabecalhoImoveis.Visibility = Visibility.Visible;
+        // Volta à vista de onde o relatório foi aberto: o mapa (ficha do lote) ou a pesquisa.
+        if (relatorioDoVisor && !VisorAtivo) I.AbasImoveis.SelectedItem = I.AbaVisor;
+        relatorioDoVisor = false;
+        I.VistaPesquisa.Visibility = VisorAtivo ? Visibility.Collapsed : Visibility.Visible;
+        I.VistaVisor.Visibility = VisorAtivo ? Visibility.Visible : Visibility.Collapsed;
         AtualizarComandosDeImoveis();
     }
 

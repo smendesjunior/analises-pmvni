@@ -1,0 +1,335 @@
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using NetTopologySuite.Geometries;
+
+namespace Pmvni.Imoveis;
+
+/// <summary>Visualizador QGIS (2026-11-28): o mapa navegável da aba Imóveis. As camadas da base já carregada (<see cref="BaseQgis"/>) vão
+/// para a página do visualizador num JSON compacto: coordenadas em decímetros inteiros, relativas a uma origem, por feição, com o rótulo
+/// que o mapa mostra. A página (<c>visor.html</c>, embutida) desenha em canvas, sem biblioteca e sem internet; só a imagem de satélite,
+/// opcional, vem da rede. Nada é gravado na pasta QGIS.</summary>
+public static class DadosVisor
+{
+    /// <summary>Uma camada do visualizador: a camada da base, o identificador na página, o tipo de desenho, o campo do rótulo e se começa
+    /// ligada. A ordem da lista é a ordem de desenho (de baixo para cima). Pedido do usuário (2026-11-28): todas as camadas começam ligadas;
+    /// só a imagem de satélite (no painel do app) começa desligada.</summary>
+    public sealed record DefCamada(Camada Camada, string Id, string Nome, string Tipo, string? CampoRotulo, bool Visivel);
+
+    public static IReadOnlyList<DefCamada> Camadas { get; } =
+    [
+        new(Camada.Zoneamento, "zoneamento", "Zoneamento", "poligono", "ZONA", true),
+        new(Camada.Auc, "auc", "Áreas urbanas consolidadas", "poligono", null, true),
+        new(Camada.PerimetroUrbano, "perimetro", "Perímetro urbano", "poligono", null, true),
+        new(Camada.Loteamentos, "loteamentos", "Loteamentos", "poligono", "nome", true),
+        new(Camada.Quadras, "quadras", "Quadras", "poligono", "QUADRA", true), // ligada, como no mapa do relatório
+        new(Camada.FaixaDominioDer, "der", "Faixa de domínio do DER", "poligono", null, true),
+        new(Camada.HidroApp, "hidro", "Hidrografia", "linha", null, true),
+        new(Camada.CursosAgerh, "agerh", "Nomes dos cursos d'água", "linha", "nom_hidrog", true),
+        new(Camada.Logradouros, "logradouros", "Logradouros", "linha", "NomeLogra", true),
+        new(Camada.Lotes, "lotes", "Lotes", "poligono", "InscImob", true),
+        new(Camada.Edificacoes, "edificacoes", "Edificações", "poligono", null, true),
+        new(Camada.NumerosLote, "numeros", "Números de lote", "ponto", "LOTE", true),
+        new(Camada.Limite, "limite", "Limite municipal", "poligono", null, true),
+    ];
+
+    /// <summary>O JSON das camadas para a página: <c>{origem, extensao, camadas:[{id, nome, tipo, visivel, f:[{g, r?, l?, w?}]}]}</c>.
+    /// <c>g</c> são as partes (anéis ou linhas) em pares x,y planos; <c>r</c> o rótulo; <c>l</c> o ponto do rótulo (polígonos);
+    /// <c>w</c>, na hidrografia, a maior largura da faixa de APP em metros (o atributo APP; "1530" = 15 e 30 m). Nos logradouros, <c>r</c> é
+    /// o nome como o mapa do relatório escreve, <c>a</c> a forma abreviada (quando difere) e <c>t</c> = 1 marca as rodovias. Antes dos
+    /// logradouros vai a camada derivada <c>dnit</c> (a faixa da BR-262, veja <see cref="FaixaBr262"/>).</summary>
+    public static byte[] Gerar(BaseQgis b, CancellationToken ct = default)
+    {
+        var presentes = Camadas.Where(d => b[d.Camada] is not null).ToList();
+        var env = new Envelope();
+        foreach (var d in presentes)
+            foreach (var f in b[d.Camada]!.Feicoes)
+                if (f.Geometria is { IsEmpty: false } g) env.ExpandToInclude(g.EnvelopeInternal);
+        var ox = env.IsNull ? 0 : Math.Floor(env.MinX);
+        var oy = env.IsNull ? 0 : Math.Floor(env.MinY);
+        // A vista inicial: o limite municipal; sem ele, os lotes; sem eles, tudo.
+        var inicial = Extensao(b[Camada.Limite]) ?? Extensao(b[Camada.Lotes]) ?? env;
+
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteStartArray("origem"); w.WriteNumberValue(ox); w.WriteNumberValue(oy); w.WriteEndArray();
+            w.WriteStartArray("extensao");
+            if (!inicial.IsNull)
+                foreach (var v in new[] { inicial.MinX - ox, inicial.MinY - oy, inicial.MaxX - ox, inicial.MaxY - oy }) w.WriteNumberValue(Math.Round(v * 10));
+            w.WriteEndArray();
+            w.WriteStartArray("camadas");
+            foreach (var d in presentes)
+            {
+                ct.ThrowIfCancellationRequested();
+                var cam = b[d.Camada]!;
+                if (d.Camada == Camada.Logradouros) FaixaBr262(w, cam, ox, oy); // a faixa da BR-262 logo antes das ruas, como no relatório
+                w.WriteStartObject();
+                w.WriteString("id", d.Id);
+                w.WriteString("nome", d.Nome);
+                w.WriteString("tipo", d.Tipo);
+                w.WriteBoolean("visivel", d.Visivel);
+                w.WriteStartArray("f");
+                for (var i = 0; i < cam.Feicoes.Count; i++)
+                {
+                    var f = cam.Feicoes[i];
+                    w.WriteStartObject();
+                    Geometria(w, f.Geometria, ox, oy);
+                    if (d.Camada == Camada.Logradouros && f.Atributo("NomeLogra") is { Length: > 0 } logra)
+                    {
+                        // o nome como o relatório escreve ("BR 262" → "BR-262"), a forma abreviada quando difere e a marca de rodovia
+                        // (desenhada em amarelo, por cima das ruas)
+                        var nome = MapaLocalizacao.NomeRua(logra.Trim());
+                        w.WriteString("r", nome);
+                        if (MapaLocalizacao.NomeAbreviado(logra.Trim()) is var abrev && abrev != nome) w.WriteString("a", abrev);
+                        if (MapaLocalizacao.EhRodovia(logra.Trim())) w.WriteNumber("t", 1);
+                    }
+                    else if (d.CampoRotulo is { } campo && f.Atributo(campo) is { Length: > 0 } rotulo) w.WriteString("r", rotulo.Trim());
+                    if (d.Tipo == "poligono" && d.CampoRotulo is not null && d.Camada != Camada.Lotes && f.Geometria is { IsEmpty: false } gp)
+                    {
+                        var p = PontoDoRotulo(gp);
+                        w.WriteStartArray("l"); w.WriteNumberValue(Math.Round((p.X - ox) * 10)); w.WriteNumberValue(Math.Round((p.Y - oy) * 10)); w.WriteEndArray();
+                    }
+                    if (d.Camada == Camada.HidroApp && MapaLocalizacao.FaixaApp(f.Atributo("APP")) is { Count: > 0 } app && app.Max() is > 0 and <= 200)
+                        w.WriteNumber("w", app.Max());
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        return ms.ToArray();
+    }
+
+    /// <summary>O <c>g</c> de uma feição: as partes em decímetros relativos à origem, sem vértice repetido no decímetro.</summary>
+    static void Geometria(Utf8JsonWriter w, Geometry? geo, double ox, double oy)
+    {
+        w.WriteStartArray("g");
+        if (geo is { IsEmpty: false } g)
+            foreach (var parte in Partes(g))
+            {
+                w.WriteStartArray();
+                long px = long.MinValue, py = long.MinValue;
+                foreach (var c in parte)
+                {
+                    var x = (long)Math.Round((c.X - ox) * 10);
+                    var y = (long)Math.Round((c.Y - oy) * 10);
+                    if (x == px && y == py) continue; // vértice repetido no decímetro
+                    w.WriteNumberValue(x);
+                    w.WriteNumberValue(y);
+                    px = x; py = y;
+                }
+                w.WriteEndArray();
+            }
+        w.WriteEndArray();
+    }
+
+    /// <summary>A faixa da BR-262 do mapa do relatório (<see cref="MapaSvg"/>): o eixo (Logradouro.shp, NomeLogra "BR 262") ± a faixa de
+    /// domínio do DNIT (<see cref="MapaLocalizacao.FaixaDominioBr262"/>, a confirmar) e ± o domínio mais a faixa não edificável
+    /// (<see cref="MapaLocalizacao.FaixaNaoEdificavel"/>), com o mesmo <c>Buffer(metros, 8)</c>. Vira a camada <c>dnit</c> da página, com duas
+    /// feições: a faixa não edificável (só o limite) e o domínio (véu e limite); <c>w</c> é a distância do eixo em metros. Sem a BR-262 na
+    /// base, nada é escrito.</summary>
+    static void FaixaBr262(Utf8JsonWriter w, CamadaCarregada ruas, double ox, double oy)
+    {
+        var eixos = ruas.Feicoes.Where(f => f.Geometria is LineString or MultiLineString && MapaLocalizacao.EhBr262(f.Atributo("NomeLogra") ?? ""))
+            .Select(f => f.Geometria!).ToList();
+        if (eixos.Count == 0) return;
+        Geometry eixo;
+        try { eixo = Shapefile.Fabrica.BuildGeometry(eixos).Union(); }
+        catch (TopologyException) { eixo = Shapefile.Fabrica.BuildGeometry(eixos); }
+        const double dominio = MapaLocalizacao.FaixaDominioBr262, naoEdif = MapaLocalizacao.FaixaNaoEdificavel;
+        w.WriteStartObject();
+        w.WriteString("id", "dnit");
+        w.WriteString("nome", "Faixa da BR-262 (DNIT)");
+        w.WriteString("tipo", "poligono");
+        w.WriteBoolean("visivel", true);
+        w.WriteStartArray("f");
+        foreach (var (metros, rotulo) in new[] { (dominio + naoEdif, $"Faixa não edificável ({naoEdif:0} m)"), (dominio, $"Domínio DNIT ({dominio:0} m, a confirmar)") })
+        {
+            Geometry faixa;
+            try { faixa = eixo.Buffer(metros, 8); }
+            catch (TopologyException) { continue; }
+            w.WriteStartObject();
+            Geometria(w, faixa, ox, oy);
+            w.WriteString("r", rotulo);
+            w.WriteNumber("w", metros);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    static Envelope? Extensao(CamadaCarregada? c)
+    {
+        if (c is null) return null;
+        var e = new Envelope();
+        foreach (var f in c.Feicoes) if (f.Geometria is { IsEmpty: false } g) e.ExpandToInclude(g.EnvelopeInternal);
+        return e.IsNull ? null : e;
+    }
+
+    /// <summary>As partes desenháveis: os anéis (casca e furos) de cada polígono, as linhas, ou o ponto.</summary>
+    static IEnumerable<Coordinate[]> Partes(Geometry g)
+    {
+        switch (g)
+        {
+            case Polygon p:
+                yield return p.ExteriorRing.Coordinates;
+                foreach (var furo in p.InteriorRings) yield return furo.Coordinates;
+                break;
+            case Point pt:
+                yield return [pt.Coordinate];
+                break;
+            case LineString l:
+                yield return l.Coordinates;
+                break;
+            case GeometryCollection col:
+                for (var i = 0; i < col.NumGeometries; i++)
+                    foreach (var parte in Partes(col.GetGeometryN(i))) yield return parte;
+                break;
+        }
+    }
+
+    /// <summary>Ponto do rótulo de um polígono: o ponto interior do maior polígono (dentro da forma, mesmo em formas côncavas).</summary>
+    static Coordinate PontoDoRotulo(Geometry g)
+    {
+        var maior = g;
+        if (g is GeometryCollection col && col.NumGeometries > 0)
+            maior = Enumerable.Range(0, col.NumGeometries).Select(col.GetGeometryN).MaxBy(x => x.Area) ?? g;
+        try { return maior.InteriorPoint.Coordinate; }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or NetTopologySuite.Geometries.TopologyException) { return maior.EnvelopeInternal.Centre; }
+    }
+
+    /// <summary>A página do visualizador (HTML com o script e o estilo), embutida neste assembly.</summary>
+    public static byte[] Pagina()
+    {
+        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("visor.html")
+            ?? throw new InvalidOperationException("A página do Visualizador QGIS não está no programa.");
+        using var ms = new MemoryStream();
+        s.CopyTo(ms);
+        return ms.ToArray();
+    }
+}
+
+/// <summary>Uma linha da ficha do lote no visualizador: rótulo, valor e o tom do valor (<c>ok</c>, <c>alerta</c>, <c>erro</c> ou nulo).</summary>
+public sealed record LinhaFicha(string Rotulo, string Valor, string? Tom = null);
+
+/// <summary>A ficha do lote clicado no visualizador. <see cref="Inscricao"/> é a do cadastro quando o lote tem registro
+/// (<see cref="NoCadastro"/>); senão, a do desenho. <see cref="X"/>/<see cref="Y"/> são UTM e <see cref="Lat"/>/<see cref="Lon"/> graus,
+/// do ponto interior do lote.</summary>
+public sealed record FichaLote(int Indice, string Inscricao, string InscricaoFormatada, bool NoCadastro, IReadOnlyList<LinhaFicha> Linhas,
+    double X, double Y, double Lat, double Lon);
+
+public static class FichaVisor
+{
+    static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+    static readonly ConditionalWeakTable<BaseQgis, Dictionary<Feicao, int>> Posicoes = new();
+
+    /// <summary>As posições, na camada de lotes, dos lotes ligados ao registro (a mesma ligação da coluna "Vínculo com o mapa").</summary>
+    public static IReadOnlyList<int> IndicesDosLotes(BaseQgis b, RegistroCadastro r)
+    {
+        if (b[Camada.Lotes] is not { } lotes) return [];
+        var mapa = Posicoes.GetValue(b, _ =>
+        {
+            var d = new Dictionary<Feicao, int>(ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < lotes.Feicoes.Count; i++) d[lotes.Feicoes[i]] = i;
+            return d;
+        });
+        return b.Vincular(r).Lotes.Select(f => mapa.TryGetValue(f, out var i) ? i : -1).Where(i => i >= 0).ToList();
+    }
+
+    /// <summary>Monta a ficha do lote na posição <paramref name="indice"/> da camada de lotes; null se a posição não existe.</summary>
+    public static FichaLote? Montar(BaseQgis b, int indice, CancellationToken ct = default)
+    {
+        if (b[Camada.Lotes] is not { } lotes || indice < 0 || indice >= lotes.Feicoes.Count) return null;
+        var f = lotes.Feicoes[indice];
+        if (f.Geometria is not { IsEmpty: false } geo) return null;
+        var noDesenho = f.Atributo("InscImob")?.Trim() ?? "";
+        var normal = Inscricoes.Normalizar(noDesenho);
+        var registro = normal is null ? null : b.Cadastro.PorInscricao(normal).OrderBy(TextosConsulta.Baixada).FirstOrDefault();
+        var linhas = new List<LinhaFicha>();
+        void L(string rotulo, string? valor, string? tom = null) { if (!string.IsNullOrWhiteSpace(valor)) linhas.Add(new(rotulo, valor.Trim(), tom)); }
+
+        if (registro is not null)
+        {
+            L("Contribuinte", registro.Contribuinte);
+            L("Endereço", registro.Endereco);
+            L("Bairro", registro.Bairro);
+            L("Situação", registro.Situacao, TextosConsulta.Baixada(registro) ? "alerta" : null);
+        }
+        else L("Cadastro", noDesenho.Length == 0 ? "Lote sem inscrição no desenho" : "Inscrição do desenho sem registro vigente no cadastro", "alerta");
+
+        // A análise do relatório (zona, frente, APP…) a partir do registro; sem registro, de um registro só com a inscrição do desenho.
+        var r = registro ?? new RegistroCadastro(-1, new Dictionary<string, string?> { ["inscricao_municipal"] = normal ?? noDesenho });
+        var a = normal is null && noDesenho.Length == 0 ? null : b.Analisar(r, ct);
+        var lote = a?.Lote ?? geo;
+        if (a is not null && a.Vinculo != VinculoMapa.Confirmado) L("Vínculo com o mapa", TextosConsulta.Rotulo(a.Vinculo), "alerta");
+        // Quadra e número do lote do desenho, só o que a base tem (sem quadra, a linha é só "Lote").
+        var quadra = a?.Quadra?.Trim();
+        var numero = a?.NumeroLoteDesenho?.Trim();
+        if (!string.IsNullOrEmpty(quadra) && !string.IsNullOrEmpty(numero)) L("Quadra e lote", $"Quadra {quadra} · Lote {numero}");
+        else if (!string.IsNullOrEmpty(numero)) L("Lote", numero);
+        else L("Quadra", quadra);
+        L("Loteamento", a?.Loteamento);
+        var areaBase = AnaliseImovel.Numero(f.Atributo("AREA"));
+        L("Área do terreno", areaBase is > 0 ? $"{M2(areaBase.Value)} (base)" : $"{M2(lote.Area)} (calculada)");
+        if (a?.Frentes.FirstOrDefault() is { } frente)
+            L("Testada", $"{frente.Testada.ToString("N2", Br)} m · {MapaLocalizacao.NomeRua(frente.Logradouro)}");
+        if (b[Camada.Edificacoes] is not null)
+        {
+            var edif = a?.Edificacoes.Sum(e => e.AreaNoLote) ?? 0;
+            L("Edificações (projeção)", edif > 0 ? M2(edif) : "Nenhuma no desenho");
+        }
+        if (a is { Zonas.Count: > 0 })
+            L("Zona", string.Join(", ", a.Zonas.Select(z => a.Zonas.Count == 1 ? z.Zona : $"{z.Zona} ({z.Percentual.ToString("N0", Br)}%)")),
+                a.Zonas.Count > 1 ? "alerta" : null);
+        else if (b[Camada.Zoneamento] is not null) L("Zona", "Fora das zonas do mapa", "alerta");
+        if (b[Camada.HidroApp] is { } hid)
+        {
+            // A mesma regra do mapa do relatório: a largura do atributo APP ("1530" = 15 e 30 m, uma por margem) contra a distância do eixo.
+            var env = lote.EnvelopeInternal.Copy();
+            env.ExpandBy(100);
+            var perto = hid.Perto(env).Where(h => h.Geometria is LineString or MultiLineString)
+                .Select(h => (Dist: h.Geometria!.Distance(lote), Larg: MapaLocalizacao.FaixaApp(h.Atributo("APP")))).Where(h => h.Dist <= 100).ToList();
+            var atinge = perto.Where(h => h.Larg.Count > 0 && h.Dist < h.Larg.Max()).ToList();
+            if (atinge.Count > 0) L("APP", $"Atinge o lote (eixo a {atinge.Min(h => h.Dist).ToString("N1", Br)} m; faixa de {string.Join(" / ", atinge[0].Larg)} m)", "erro");
+            else if (perto.Any(h => h.Larg.Count == 0)) L("APP", "Faixa a conferir (largura não informada na base)", "alerta");
+            else L("APP", perto.Count == 0 ? "Fora (nenhum curso d'água a 100 m)" : "Fora", "ok");
+        }
+        if (b[Camada.FaixaDominioDer] is not null)
+        {
+            var der = MapaLocalizacao.SituacaoFaixaDer(b, lote);
+            L("Faixa DER", der is null ? "Fora" : der.TrimEnd('.'), der is null ? "ok" : "erro");
+        }
+        L("Perímetro urbano", a?.PerimetroUrbano);
+        if (a is { Auc.Length: > 0 }) L("AUC", a.Auc);
+
+        var ponto = lote.InteriorPoint.Coordinate;
+        var (lat, lon) = Utm.ParaGraus(ponto.X, ponto.Y);
+        var insc = registro?.InscricaoMunicipal ?? normal ?? noDesenho;
+        return new FichaLote(indice, insc, Inscricoes.Formatar(insc), registro is not null, linhas, ponto.X, ponto.Y, lat, lon);
+    }
+
+    static string M2(double v) => $"{v.ToString("N2", Br)} m²";
+}
+
+/// <summary>Os endereços do Google Maps abertos pela aba Imóveis (no navegador do Windows).</summary>
+public static class GoogleMaps
+{
+    /// <summary>O município, quando não há ponto a mostrar.</summary>
+    public const string Municipio = "https://www.google.com/maps/place/Venda+Nova+do+Imigrante,+ES";
+
+    /// <summary>Um ponto (graus) com o marcador do Google Maps.</summary>
+    public static string Ponto(double lat, double lon) =>
+        $"https://www.google.com/maps/search/?api=1&query={lat.ToString("F6", CultureInfo.InvariantCulture)},{lon.ToString("F6", CultureInfo.InvariantCulture)}";
+
+    /// <summary>Um ponto UTM (SIRGAS 2000 / UTM 24S) com o marcador do Google Maps.</summary>
+    public static string PontoUtm(double x, double y)
+    {
+        var (lat, lon) = Utm.ParaGraus(x, y);
+        return Ponto(lat, lon);
+    }
+}

@@ -3,20 +3,14 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:controls="using:Microsoft.UI.Xaml.Controls"
   xmlns:local="using:Pmvni.App">
-  <!-- Módulo Imóveis (2026-11-16): consulta à base QGIS escolhida em Ajustes › Pastas e fontes de dados. A pesquisa é uma linha só (Parâmetro ›
+  <!-- Módulo Imóveis (2026-11-16): consulta à base QGIS escolhida em Ajustes › Pastas e fontes de dados. Duas vistas (2026-11-28): Pesquisa
+       e Visualizador QGIS (mapa navegável), escolhidas no seletor abaixo do título, com o botão Google Maps ao lado. A pesquisa é uma linha só (Parâmetro ›
        Condição › valor digitável › lupa); cada resultado tem "Abrir relatório", que mostra o relatório cadastral e territorial (HTML A4)
        num WebView2 desta página. A pesquisa e os resultados ficam como estavam ao voltar. Quem preenche é a janela (MainWindow.Imoveis.cs). -->
   <Grid>
-    <!-- ===== Pesquisa ===== -->
-    <Grid x:Name="VistaPesquisa" x:FieldModifier="internal" Padding="24,16,24,12" RowSpacing="12">
-      <Grid.RowDefinitions>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="*"/>
-        <RowDefinition Height="Auto"/>
-      </Grid.RowDefinitions>
-
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <!-- ===== Cabeçalho comum à Pesquisa e ao Visualizador QGIS (2026-11-28) ===== -->
+    <StackPanel x:Name="CabecalhoImoveis" x:FieldModifier="internal" Padding="24,16,24,0" Spacing="10">
       <Grid ColumnSpacing="12">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <!-- Título da página no padrão dos módulos: ícone de 20 px à esquerda e, ao lado, o título com o subtítulo alinhado a ele. -->
@@ -31,9 +25,34 @@
           <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Gerenciar}" FontSize="16"/><TextBlock Text="Configurar pasta QGIS"/></StackPanel>
         </Button>
       </Grid>
+      <!-- As duas vistas da aba (a pesquisa e o mapa navegável da base) e, ao lado, o Google Maps no navegador do Windows. -->
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <SelectorBar x:Name="AbasImoveis" x:FieldModifier="internal" Padding="0" AutomationProperties.Name="Vistas da consulta de imóveis">
+          <SelectorBarItem x:Name="AbaPesquisa" x:FieldModifier="internal" Text="Pesquisa" IsSelected="True" local:Dicas.Descricao="Pesquisa no cadastro, com os resultados em tabela.">
+            <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}"/></SelectorBarItem.Icon>
+          </SelectorBarItem>
+          <SelectorBarItem x:Name="AbaVisor" x:FieldModifier="internal" Text="Visualizador QGIS" local:Dicas.Descricao="Mapa navegável da base QGIS: camadas, lotes, zoneamento, APP e faixa do DER.">
+            <SelectorBarItem.Icon><local:IconeMarca Marca="Qgis"/></SelectorBarItem.Icon>
+          </SelectorBarItem>
+        </SelectorBar>
+        <Button x:Name="BotaoGoogleMaps" x:FieldModifier="internal" VerticalAlignment="Center" AutomationProperties.Name="Abrir no Google Maps"
+                local:Dicas.Titulo="Google Maps" local:Dicas.Descricao="Abre o Google Maps no navegador: no lote selecionado no Visualizador QGIS, no centro do mapa ou no município.">
+          <StackPanel Orientation="Horizontal" Spacing="8"><local:IconeMarca Marca="GoogleMaps"/><TextBlock Text="Google Maps"/></StackPanel>
+        </Button>
+      </StackPanel>
+    </StackPanel>
+
+    <!-- ===== Pesquisa ===== -->
+    <Grid x:Name="VistaPesquisa" x:FieldModifier="internal" Grid.Row="1" Padding="24,12,24,12" RowSpacing="12">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
 
       <!-- Uma linha só: dois ComboBox e um TextBox livre, e a lupa (Enter também pesquisa). -->
-      <Grid Grid.Row="1" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="8" Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10">
+      <Grid RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="8" Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="2*" MaxWidth="280"/><ColumnDefinition Width="1.3*" MaxWidth="170"/><ColumnDefinition Width="4*"/><ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
@@ -55,7 +74,7 @@
           <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" HorizontalAlignment="Right" x:Name="TextoPasta" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
       </Grid>
 
-      <StackPanel Grid.Row="2" Spacing="6">
+      <StackPanel Grid.Row="1" Spacing="6">
         <!-- Com "Detectar automaticamente": o que a pesquisa vai buscar (ou buscou), para o usuário entender o resultado. -->
         <InfoBar x:Name="Aviso" x:FieldModifier="internal" IsClosable="True" IsOpen="False"/>
         <!-- Quadro "trabalhando" no padrão da pílula da análise (2026-11-17): cantos circulares, barra e texto centralizados. -->
@@ -72,7 +91,7 @@
         <local:PainelQuebra Grid.Column="1" HorizontalAlignment="Right" x:Name="ResumoVinculos" x:FieldModifier="internal" Espaco="8" EspacoLinhas="4" Visibility="Collapsed"/></Grid>
       </StackPanel>
 
-      <Grid Grid.Row="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+      <Grid Grid.Row="2" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <Grid x:Name="CabecalhoTabela" x:FieldModifier="internal" Padding="12,8" ColumnSpacing="12" Background="{ThemeResource SubtleFillColorSecondaryBrush}"/>
         <ListView x:Name="ListaResultados" x:FieldModifier="internal" Grid.Row="1" SelectionMode="None" AutomationProperties.Name="Imóveis encontrados">
@@ -90,7 +109,7 @@
         </StackPanel>
       </Grid>
 
-      <Grid Grid.Row="4" ColumnSpacing="8">
+      <Grid Grid.Row="3" ColumnSpacing="8">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock x:Name="TextoPaginacao" x:FieldModifier="internal" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
         <Button x:Name="BotaoAnterior" x:FieldModifier="internal" Grid.Column="1" IsEnabled="False" AutomationProperties.Name="Página anterior dos resultados">
@@ -102,14 +121,79 @@
       </Grid>
     </Grid>
 
+    <!-- ===== Visualizador QGIS (2026-11-28) ===== -->
+    <!-- O mapa navegável da base já lida: o WebView2 é criado por código na primeira abertura, com a vista já visível. A página
+         (Pmvni.Imoveis/Visor/visor.html) desenha o mapa, a busca pela inscrição e a medição; camadas e ficha são nativas. -->
+    <Grid x:Name="VistaVisor" x:FieldModifier="internal" Grid.Row="1" Padding="24,12,24,12" ColumnSpacing="12" Visibility="Collapsed">
+      <!-- 2026-11-28: as camadas e a ficha são controles nativos (como o resto do app); só o mapa é desenhado no WebView2. -->
+      <Grid.ColumnDefinitions><ColumnDefinition Width="264"/><ColumnDefinition Width="*"/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
+
+      <!-- Camadas: a lista vem da página quando as camadas carregam (cada uma com a cor que o mapa usa). -->
+      <Grid Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="16,0,16,8">
+          <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
+          <TextBlock Text="Camadas" Style="{StaticResource PmvniAjusteTitulo}" AutomationProperties.HeadingLevel="Level2"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" Padding="16,0,12,0">
+          <StackPanel x:Name="ListaCamadasVisor" x:FieldModifier="internal" Spacing="0" AutomationProperties.Name="Camadas do mapa"/>
+        </ScrollViewer>
+        <TextBlock x:Name="NotaCamadasVisor" x:FieldModifier="internal" Grid.Row="2" Margin="16,8,16,0" Style="{StaticResource PmvniSecondaryTextStyle}" FontSize="12" TextWrapping="Wrap"
+                   Text="A imagem de satélite precisa de internet. Base: pasta QGIS (somente leitura)."/>
+      </Grid>
+
+      <Border Grid.Column="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+        <Grid>
+          <Grid x:Name="HostVisor" x:FieldModifier="internal" Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"/>
+          <StackPanel x:Name="VazioVisor" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="460" Padding="16">
+            <local:IconeMarca Marca="Qgis" Lado="64" HorizontalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <ProgressRing x:Name="ProgressoVisor" x:FieldModifier="internal" IsActive="False" Width="32" Height="32" HorizontalAlignment="Center" local:Trabalhando.Automatico="False"/>
+            <TextBlock x:Name="TextoVazioVisor" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Ficha do lote clicado: preenchida pela janela (FichaVisor), com as ações do lote. -->
+      <Grid Grid.Column="2" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
+        <StackPanel Margin="16,0,16,8" Spacing="2">
+          <TextBlock Text="Lote selecionado" Style="{StaticResource PmvniPainelRotulo}"/>
+          <TextBlock x:Name="TituloFichaVisor" x:FieldModifier="internal" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                     AutomationProperties.HeadingLevel="Level2" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" Padding="16,0,12,0">
+          <Grid>
+            <StackPanel x:Name="LinhasFichaVisor" x:FieldModifier="internal" AutomationProperties.Name="Dados do lote"/>
+            <StackPanel x:Name="VazioFichaVisor" x:FieldModifier="internal" Spacing="8" Margin="0,8,0,0">
+              <TextBlock x:Name="TextoFichaVazia" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"
+                         Text="Clique num lote do mapa ou procure a inscrição para ver os dados do cadastro e da base."/>
+              <ProgressRing x:Name="ProgressoFichaVisor" x:FieldModifier="internal" IsActive="False" Width="24" Height="24" HorizontalAlignment="Left" local:Trabalhando.Automatico="False"/>
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+        <StackPanel x:Name="AcoesFichaVisor" x:FieldModifier="internal" Grid.Row="2" Margin="16,12,16,0" Spacing="8" Visibility="Collapsed">
+          <Button x:Name="BotaoRelatorioFicha" x:FieldModifier="internal" HorizontalAlignment="Stretch" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False"
+                  AutomationProperties.Name="Abrir o relatório do lote" local:Dicas.Descricao="Mostra os dados cadastrais e territoriais do imóvel.">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16"/><TextBlock Text="Abrir relatório"/></StackPanel>
+          </Button>
+          <Button x:Name="BotaoGoogleFicha" x:FieldModifier="internal" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Ver o lote no Google Maps" local:Dicas.Descricao="Abre o Google Maps no navegador, com o marcador neste lote.">
+            <StackPanel Orientation="Horizontal" Spacing="8"><local:IconeMarca Marca="GoogleMaps"/><TextBlock Text="Ver no Google Maps"/></StackPanel>
+          </Button>
+          <Button x:Name="BotaoCopiarFicha" x:FieldModifier="internal" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Copiar as coordenadas do lote" local:Dicas.Descricao="Copia as coordenadas UTM (SIRGAS 2000 / UTM 24S) e a latitude e longitude do lote.">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Copiar}" FontSize="16"/><TextBlock Text="Copiar coordenadas"/></StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Grid>
+
     <!-- ===== Relatório ===== -->
-    <Grid x:Name="VistaRelatorio" x:FieldModifier="internal" Visibility="Collapsed">
+    <Grid x:Name="VistaRelatorio" x:FieldModifier="internal" Grid.RowSpan="2" Visibility="Collapsed">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <Grid Padding="12,6" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <Button x:Name="BotaoVoltar" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" AutomationProperties.Name="Voltar à pesquisa"
                 local:Dicas.Titulo="Voltar à pesquisa" local:Dicas.Descricao="Volta à pesquisa, com os resultados como estavam.">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Voltar}" FontSize="16"/><TextBlock Text="Voltar à pesquisa"/></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Voltar}" FontSize="16"/><TextBlock x:Name="TextoVoltar" x:FieldModifier="internal" Text="Voltar à pesquisa"/></StackPanel>
         </Button>
         <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TituloRelatorio" x:FieldModifier="internal" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniAjusteTitulo}" AutomationProperties.HeadingLevel="Level1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
         <!-- Cotas do lote no mapa (lados, domínio DNIT e eixo → terreno, largura da rua): ligadas por padrão; a escolha vale até fechar o app. -->

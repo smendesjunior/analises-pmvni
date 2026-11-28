@@ -1,0 +1,751 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visualizador QGIS</title>
+<!-- Visualizador QGIS (2026-11-28): mapa navegável da base QGIS da aba Imóveis. Desenho em canvas, sem bibliotecas; as camadas vêm do
+     app (camadas.json, servido da memória) e a ficha do lote vem do app por postMessage. Só a imagem de satélite, opcional, usa a internet. -->
+<style>
+:root{
+  --fundo:#f3f3f3;--painel:#fafafa;--cartao:#fff;--texto:#1b1b1b;--texto2:#5f5f5f;--texto3:#8a8a8a;--borda:#e0e0e0;--borda2:#c8c8c8;
+  --acento:#185fa5;--acento-fundo:#dce9f7;--ok:#3b6d11;--alerta:#9a5b00;--erro:#a32d2d;--mapa:#fbfaf6;--rua:#ffffff;--rua-borda:#c9c6bc;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{--fundo:#202020;--painel:#272727;--cartao:#2c2c2c;--texto:#f2f2f2;--texto2:#c5c5c5;--texto3:#9a9a9a;--borda:#3a3a3a;--borda2:#4a4a4a;
+  --acento:#85b7eb;--acento-fundo:#1f3a57;--ok:#97c459;--alerta:#f0b45a;--erro:#f09595;--mapa:#1c1c1a;--rua:#3a3936;--rua-borda:#55534d;color-scheme:dark}
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--fundo);color:var(--texto);font:13px "Segoe UI Variable Text","Segoe UI",sans-serif}
+#app{display:grid;grid-template-columns:minmax(0,1fr);height:100%}
+aside{overflow:auto;padding:14px 14px 12px}
+#camadas{background:var(--painel);border-right:1px solid var(--borda)}
+#ficha{background:var(--cartao);border-left:1px solid var(--borda);display:flex;flex-direction:column}
+h2{font-size:13px;font-weight:600;margin:0 0 10px}
+.camada{display:flex;align-items:center;gap:8px;padding:4px 2px;cursor:pointer;user-select:none;border-radius:4px}
+.camada:hover{background:var(--borda)}
+.camada input{margin:0;accent-color:var(--acento);width:15px;height:15px}
+.amostra{width:14px;height:14px;border-radius:3px;border:1px solid var(--borda2);flex:none}
+.nota{font-size:11.5px;color:var(--texto3);margin:12px 2px 0;line-height:1.45}
+#mapa{position:relative;overflow:hidden;background:var(--mapa)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+canvas.arrastando{cursor:grabbing}
+canvas.medindo{cursor:crosshair}
+.flutua{position:absolute;background:var(--cartao);border:1px solid var(--borda2);border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+#busca{top:10px;left:10px;width:min(340px,calc(100% - 80px));padding:0}
+#busca input{width:100%;border:0;background:transparent;color:var(--texto);font:inherit;padding:8px 10px 8px 32px;outline:none;border-radius:6px}
+#busca input:focus{box-shadow:0 0 0 2px var(--acento)}
+#busca svg{position:absolute;left:10px;top:10px;width:14px;height:14px;fill:none;stroke:var(--texto2);stroke-width:2}
+#sugestoes{border-top:1px solid var(--borda);max-height:280px;overflow:auto;display:none}
+#sugestoes button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--texto);font:inherit;padding:6px 10px;cursor:pointer}
+#sugestoes button:hover,#sugestoes button.ativa{background:var(--acento-fundo)}
+#ferramentas{top:10px;right:10px;display:flex;flex-direction:column;overflow:hidden}
+#ferramentas button{width:34px;height:34px;border:0;border-bottom:1px solid var(--borda);background:transparent;color:var(--texto);cursor:pointer;display:grid;place-items:center;padding:0}
+#ferramentas button:last-child{border-bottom:0}
+#ferramentas button:hover{background:var(--borda)}
+#ferramentas button.ligado{background:var(--acento-fundo);color:var(--acento)}
+#ferramentas svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#rodape{left:10px;bottom:10px;padding:4px 10px;display:flex;align-items:center;gap:12px;font-size:11.5px;color:var(--texto2);max-width:calc(100% - 20px);white-space:nowrap;overflow:hidden}
+#escala{display:flex;align-items:center;gap:6px}
+#barra{height:6px;border:1.5px solid var(--texto);border-top:0}
+#atribuicao{right:10px;bottom:10px;padding:2px 8px;font-size:10.5px;color:var(--texto2);display:none}
+#norte{position:absolute;left:14px;top:58px;width:22px;text-align:center;font-size:11px;font-weight:600;color:#2C2C30;pointer-events:none}
+#medida{position:absolute;padding:3px 8px;font-size:12px;font-weight:600;pointer-events:none;display:none;background:var(--cartao);border:1px solid var(--acento);border-radius:4px;color:var(--acento)}
+#aviso{position:absolute;inset:0;display:grid;place-items:center;color:var(--texto2);font-size:14px;text-align:center;padding:24px;background:var(--mapa)}
+.ficha-vazia{color:var(--texto2);line-height:1.5;margin-top:4px}
+.rotulo-pequeno{font-size:12px;color:var(--texto2)}
+.insc{font-size:18px;font-weight:600;margin:2px 0 12px;word-break:break-all}
+.linha{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--borda);font-size:12.5px}
+.linha span:first-child{color:var(--texto2);flex:none;max-width:45%}
+.linha span:last-child{text-align:right;word-break:break-word}
+.ok{color:var(--ok);font-weight:600}.alerta{color:var(--alerta);font-weight:600}.erro{color:var(--erro);font-weight:600}
+.acoes{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.botao{display:flex;align-items:center;justify-content:center;gap:8px;min-height:32px;border-radius:5px;border:1px solid var(--borda2);background:var(--cartao);color:var(--texto);font:inherit;cursor:pointer;padding:5px 12px}
+.botao:hover{background:var(--borda)}
+.botao.principal{background:var(--acento);border-color:var(--acento);color:#fff}
+@media (prefers-color-scheme:dark){.botao.principal{color:#0b1a2a}}
+.botao.principal:hover{filter:brightness(1.08)}
+.botao svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.carregando{opacity:.6}
+</style>
+</head>
+<body>
+<div id="app">
+  <main id="mapa">
+    <canvas id="tela" aria-label="Mapa"></canvas>
+    <div id="busca" class="flutua">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg>
+      <input id="campoBusca" placeholder="Inscrição do lote" aria-label="Procurar lote pela inscrição" autocomplete="off" spellcheck="false">
+      <div id="sugestoes" role="listbox"></div>
+    </div>
+    <div id="norte"><svg viewBox="0 0 22 26" width="22" height="26"><path d="M11 1l7 20-7-5-7 5z" fill="currentColor"/></svg>N</div>
+    <div id="ferramentas" class="flutua">
+      <button id="mais" title="Aproximar" aria-label="Aproximar"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
+      <button id="menos" title="Afastar" aria-label="Afastar"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
+      <button id="tudo" title="Ver o município inteiro" aria-label="Ver o município inteiro"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+      <button id="aoLote" title="Ir ao lote selecionado" aria-label="Ir ao lote selecionado"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="1.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2"/></svg></button>
+      <button id="medir" title="Medir distância (clique nos pontos; duplo clique ou Esc termina)" aria-label="Medir distância"><svg viewBox="0 0 16 16"><path d="M2 11l9-9 3 3-9 9z"/><path d="M5 8l1.5 1.5M7 6l1.5 1.5M9 4l1.5 1.5"/></svg></button>
+    </div>
+    <div id="medida"></div>
+    <div id="rodape" class="flutua"><span id="escala"><span id="barra"></span><span id="textoEscala"></span></span><span>SIRGAS 2000 / UTM 24S</span><span id="cursor"></span></div>
+    <div id="atribuicao" class="flutua">Imagem: Esri, Maxar, Earthstar Geographics</div>
+    <div id="aviso">Carregando as camadas da base QGIS…</div>
+  </main>
+</div>
+<script>
+"use strict";
+(() => {
+const web = window.chrome && window.chrome.webview;
+const enviar = m => { if (web) web.postMessage(m); };
+const $ = id => document.getElementById(id);
+const tela = $("tela"), ctx = tela.getContext("2d");
+const br = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
+const br2 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const escuro = matchMedia("(prefers-color-scheme: dark)");
+
+// ---------- estilo das camadas ----------
+// O desenho é o do mapa do relatório (MapaSvg.cs, paleta inspirada no Apple Maps claro): as mesmas cores, opacidades, tracejados e
+// rótulos. O SVG mede em pixels da imagem de 840 px, que o relatório mostra com uns 688 px (a folha A4 menos as margens); R converte
+// para pixels de tela. As linhas finas (lotes, quadras, zonas, faixas) e os rótulos têm a mesma espessura em qualquer zoom; os traços
+// largos (ruas, rodovias, rios) são medidos no terreno, para não invadir as quadras quando o mapa se afasta (o relatório tem escala fixa,
+// aqui o zoom varia). A faixa de APP e a da BR-262 são medidas no terreno (metros), como no relatório. O mapa fica claro também no tema
+// escuro do Windows: é a mesma folha do relatório, e a paleta (ruas brancas, halo branco dos rótulos) só funciona sobre o papel claro.
+const R = 688/840;
+const COR = {
+  fundo:"#FAFAF8", rua:"#FFFFFF", ruaBorda:"#D6CFC3", rodovia:"#FAD470", rodoviaBorda:"#E2AA3A",
+  edif:"#DED8CF", edifBorda:"#C6BEB3", loteLinha:"#B2AA9E", quadraLinha:"#8C8478",
+  agua:"#78BAF0", aguaLinha:"#2884DE", aguaTxt:"#1660B0", dnit:"#F29628", bordaFaixa:"#A35B15",
+  texto:"#2C2C30", texto2:"#6E6860", vermelho:"#E22D28", edifLote:"#5C5650",
+  fundoZona:"#EFF2EE", limiteZona:"#89988E", rotuloZona:"#506359", halo:"rgba(255,255,255,.92)",
+};
+// Larguras em pixels de tela; tracejados em pixels de tela. "amostra" é a cor da camada no mapa (a da legenda do relatório, quando há).
+const ESTILO = {
+  // MapaSvg: zonas com FundoZona, limite LimiteZona 2,5 (grade dobrada) tracejado 9 7; o nome em pílula RotuloZona, letra branca 14 negrito
+  zoneamento:{ preenche:COR.fundoZona, traco:COR.limiteZona, largura:1.25*R, tracejado:[4.5*R, 3.5*R], amostra:COR.fundoZona, nome:"Zoneamento" },
+  // sem desenho no relatório: tons da mesma paleta, discretos
+  auc:{ traco:COR.quadraLinha, largura:1.25*R, tracejado:[6*R, 4*R], amostra:COR.quadraLinha },
+  perimetro:{ traco:COR.texto2, largura:1.5*R, tracejado:[8*R, 4*R], amostra:COR.texto2 },
+  // 2026-11-28: quadras e loteamentos vêm das plantas dos loteamentos (SHAPE_LOTEAMENTOS), que não coincidem em toda parte com o
+  // cadastro dos lotes; tracejados, para não serem lidos como divisas de lote.
+  loteamentos:{ preenche:"rgba(140,132,120,.06)", traco:COR.quadraLinha, largura:1*R, tracejado:[6*R, 4*R], amostra:COR.quadraLinha, rotulo:COR.texto2 },
+  // MapaSvg: quadras QuadraLinha, 2 na grade (1 px da imagem); aqui Texto2, um pouco mais escuro que os lotes, que ficam por cima
+  quadras:{ traco:COR.texto2, largura:1, tracejado:[4*R, 3*R], opacTraco:.7, amostra:COR.texto2, rotulo:COR.texto2, minEscala:.02 },
+  // faixa de domínio do DER: o relatório não a desenha; vai no mesmo estilo da faixa do DNIT (véu Dnit .09, limite BordaFaixa tracejado)
+  der:{ preenche:COR.dnit, opacPreenche:.09, traco:COR.bordaFaixa, opacTraco:.824, largura:1.5*R, tracejado:[5*R, 3*R], amostra:COR.bordaFaixa },
+  // MapaSvg: faixa da BR-262 a partir do eixo; véu Dnit .09 no domínio, limites BordaFaixa .824, 3 na grade, tracejado 10 6
+  dnit:{ preenche:COR.dnit, opacPreenche:.09, traco:COR.bordaFaixa, opacTraco:.824, largura:1.5*R, tracejado:[5*R, 3*R], amostra:COR.bordaFaixa },
+  // MapaSvg: curso d'água em AguaLinha 4×2 sobre um contorno branco 7×2 (na grade); a faixa de APP em Agua com opacidade .28.
+  // Aqui a linha tem no máximo 4 m do terreno (e no mínimo 1 px) e o contorno branco no máximo 1,5 m de cada lado: de longe, o traço
+  // não invade os lotes da margem.
+  hidro:{ traco:COR.aguaLinha, largura:4*R, maxM:4, contorno:"#FFFFFF", larguraContorno:7*R, contornoMaxM:1.5, amostra:COR.aguaLinha },
+  app:{ preenche:COR.agua, opacPreenche:.28, amostra:"#D9ECFB" },   // amostra: Agua a .28 sobre o branco (a .lk.app da legenda), em hexadecimal para o painel do app
+  // nomes oficiais dos cursos d'água (AGERH): só a linha fina; o nome como o do rio no relatório (AguaTxt, 18 negrito)
+  agerh:{ traco:COR.aguaLinha, opacTraco:.6, largura:1*R, amostra:COR.aguaTxt, rotulo:COR.aguaTxt },
+  // MapaSvg: ruas com borda RuaBorda e miolo Rua; rodovias por cima, borda RodoviaBorda e miolo Rodovia (as cores do relatório). O
+  // relatório tem escala fixa; aqui o miolo tem a largura do terreno (larguraM, em metros: 8 m a rua, 12 m a rodovia), com no mínimo
+  // 1,5 px de tela, para caber entre as quadras em qualquer zoom; a borda é o miolo mais 1,5 px de cada lado (13 − 10 do SVG) na rua
+  // e 2 px na rodovia (17 − 13).
+  // 2026-11-28: a faixa é recortada pelas quadras e lotes (ver quadro()); por isso é larga (14 m e 20 m), para encher o vão entre as
+  // quadras mesmo com o eixo fora do meio (o vão mede 10 m na mediana e 17,5 m no p90 da base).
+  logradouros:{ traco:COR.rua, larguraM:14, borda:COR.ruaBorda, bordaExtra:3*R, rodovia:COR.rodovia, larguraRodoviaM:20,
+    rodoviaBorda:COR.rodoviaBorda, bordaRodoviaExtra:4*R, minimo:1.5, amostra:COR.rua, rotulo:COR.texto },
+  // MapaSvg: lotes LoteLinha, 2 na grade. Aqui um tom mais escuro (QuadraLinha) e no mínimo 1 px, por cima de ruas, zonas e quadras: o
+  // LoteLinha do relatório some sobre o tom das zonas na tela
+  lotes:{ traco:COR.quadraLinha, largura:1, amostra:COR.quadraLinha, minEscala:.012 },
+  // MapaSvg: edificações Edif com borda EdifBorda 1 na grade
+  edificacoes:{ preenche:COR.edif, traco:COR.edifBorda, largura:.5*R, amostra:COR.edif, minEscala:.03 },
+  // MapaSvg: números dos lotes em Texto2, 16 normal, halo da cor do fundo 2×2
+  numeros:{ amostra:COR.texto2, rotulo:COR.texto2, minEscala:.12 },
+  // sem desenho no relatório
+  limite:{ traco:COR.edifLote, largura:2*R, tracejado:[10*R, 4*R, 2*R, 4*R], amostra:COR.edifLote },
+  // MapaSvg: o lote do projeto em Vermelho (véu .10, contorno branco 9×2/2+4 e linha 4×2) e as suas edificações em EdifLote com borda branca
+  selecao:{ preenche:COR.vermelho, opacPreenche:.10, traco:COR.vermelho, largura:4*R, contorno:"#FFFFFF", larguraContorno:6.5*R,
+    edif:COR.edifLote, larguraEdif:2*R, amostra:COR.vermelho },
+};
+// Rótulos (MapaSvg, Etiqueta): tamanho em pixels de tela, peso e cor; halo branco .92 com a largura do SVG (2 × máx(3, altura/5) na grade).
+const ROTULO = {
+  rua:{ tam:19*R, menor:16*R, cor:COR.texto },
+  rio:{ tam:18*R, menor:15*R, cor:COR.aguaTxt },
+  numero:{ tam:16*R, cor:COR.texto2, halo:COR.fundo, larguraHalo:2*R },
+  zona:{ tam:14*R, cor:"#FFFFFF", fundo:COR.rotuloZona },
+  quadra:{ tam:13*R, cor:COR.texto2 },
+};
+const ROTULOS_LISTA = { app:"Faixa de APP", rotulos:"Rótulos" };
+// O relatório pinta todas as zonas com o mesmo tom (FundoZona): elas se distinguem pelo limite tracejado e pelo nome em pílula.
+const PALETA_ZONAS = [COR.fundoZona];
+const corZona = nome => { let h = 0; for (const c of nome) h = (h * 31 + c.charCodeAt(0)) | 0; return PALETA_ZONAS[Math.abs(h) % PALETA_ZONAS.length]; };
+
+// ---------- estado ----------
+let dados = null, camadas = [], porId = {}, origem = [0,0];
+let vis = { cx:0, cy:0, s:0.01 };           // centro em decímetros (relativo à origem); s = pixels de tela por decímetro
+let W = 0, H = 0, dpr = 1, pedido = 0, enquadrado = false;
+let selecao = [];                            // índices de lotes destacados
+let medindo = false, pontosMedida = [], cursorMundo = null;
+let satelite = false;
+const ligadas = { app:true, rotulos:true };
+
+// ---------- UTM 24S (SIRGAS 2000) <-> graus ----------
+const A = 6378137, F = 1/298.257222101, K0 = .9996, E2 = F*(2-F), EP2 = E2/(1-E2), MC = -39*Math.PI/180;
+function paraUtm(lat, lon){
+  const fi = lat*Math.PI/180, dl = lon*Math.PI/180 - MC, s = Math.sin(fi), c = Math.cos(fi), t = Math.tan(fi)**2;
+  const n = A/Math.sqrt(1-E2*s*s), cc = EP2*c*c, aa = c*dl;
+  const m = A*((1-E2/4-3*E2*E2/64-5*E2**3/256)*fi-(3*E2/8+3*E2*E2/32+45*E2**3/1024)*Math.sin(2*fi)+(15*E2*E2/256+45*E2**3/1024)*Math.sin(4*fi)-(35*E2**3/3072)*Math.sin(6*fi));
+  const x = K0*n*(aa+(1-t+cc)*aa**3/6+(5-18*t+t*t+72*cc-58*EP2)*aa**5/120)+500000;
+  const y = K0*(m+n*Math.tan(fi)*(aa*aa/2+(5-t+9*cc+4*cc*cc)*aa**4/24+(61-58*t+t*t+600*cc-330*EP2)*aa**6/720))+10000000;
+  return [x, y];
+}
+function paraGraus(x, y){
+  const e1 = (1-Math.sqrt(1-E2))/(1+Math.sqrt(1-E2)), m = (y-10000000)/K0, mu = m/(A*(1-E2/4-3*E2*E2/64-5*E2**3/256));
+  const f1 = mu+(3*e1/2-27*e1**3/32)*Math.sin(2*mu)+(21*e1*e1/16-55*e1**4/32)*Math.sin(4*mu)+(151*e1**3/96)*Math.sin(6*mu)+(1097*e1**4/512)*Math.sin(8*mu);
+  const s = Math.sin(f1), c = Math.cos(f1), n1 = A/Math.sqrt(1-E2*s*s), t1 = Math.tan(f1)**2, c1 = EP2*c*c, r1 = A*(1-E2)/(1-E2*s*s)**1.5, d = (x-500000)/(n1*K0);
+  const lat = f1-n1*Math.tan(f1)/r1*(d*d/2-(5+3*t1+10*c1-4*c1*c1-9*EP2)*d**4/24+(61+90*t1+298*c1+45*t1*t1-252*EP2-3*c1*c1)*d**6/720);
+  const lon = MC+(d-(1+2*t1+c1)*d**3/6+(5-2*c1+28*t1-3*c1*c1+8*EP2+24*t1*t1)*d**5/120)/c;
+  return [lat*180/Math.PI, lon*180/Math.PI];
+}
+const mundoParaUtm = (wx, wy) => [origem[0] + wx/10, origem[1] + wy/10];
+const utmParaMundo = (x, y) => [(x - origem[0])*10, (y - origem[1])*10];
+
+// ---------- vista ----------
+const telaX = wx => (wx - vis.cx)*vis.s + W/2;
+const telaY = wy => H/2 - (wy - vis.cy)*vis.s;
+const mundo = (px, py) => [vis.cx + (px - W/2)/vis.s, vis.cy - (py - H/2)/vis.s];
+function aplicarTransformacao(){ ctx.setTransform(dpr*vis.s, 0, 0, -dpr*vis.s, dpr*(W/2 - vis.cx*vis.s), dpr*(H/2 + vis.cy*vis.s)); }
+function caixaVista(){ const [x0,y1] = mundo(0,0), [x1,y0] = mundo(W,H); return [x0,y0,x1,y1]; }
+const limitarEscala = s => Math.min(20, Math.max(1e-5, s));   // 20 px/dm = 2 cm por pixel
+function enquadrar(b, margem = 40){
+  if (!b || !(b[2] > b[0]) && !(b[3] > b[1])) return;
+  const lw = Math.max(b[2]-b[0], 20), lh = Math.max(b[3]-b[1], 20);
+  vis.cx = (b[0]+b[2])/2; vis.cy = (b[1]+b[3])/2;
+  vis.s = limitarEscala(Math.min((W - 2*margem)/lw, (H - 2*margem)/lh));
+  desenhar();
+}
+function zoomEm(px, py, fator){
+  const [wx, wy] = mundo(px, py);
+  const s = limitarEscala(vis.s*fator);
+  vis.cx = wx - (px - W/2)/s; vis.cy = wy + (py - H/2)/s; vis.s = s;
+  desenhar();
+}
+function redimensionar(){
+  const r = tela.getBoundingClientRect();
+  W = r.width; H = r.height; dpr = window.devicePixelRatio || 1;
+  tela.width = Math.round(W*dpr); tela.height = Math.round(H*dpr);
+  // A vista inicial (o município inteiro) só com a tela já medida: antes disso a escala sairia de uma largura zero.
+  if (dados && !enquadrado && W > 50 && H > 50){ enquadrado = true; enquadrar(dados.extensao.length === 4 ? dados.extensao : null); }
+  desenhar();
+}
+
+// ---------- carga ----------
+function montar(d){
+  dados = d; origem = d.origem;
+  for (const c of d.camadas){
+    c.est = ESTILO[c.id] || { traco:"#888", largura:1 };
+    for (const f of c.f){
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      const p = new Path2D();
+      for (const parte of f.g){
+        for (let i = 0; i < parte.length; i += 2){
+          const x = parte[i], y = parte[i+1];
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          if (i === 0) p.moveTo(x, y); else p.lineTo(x, y);
+        }
+        if (c.tipo === "poligono") p.closePath();
+      }
+      f.p = p; f.b = [x0, y0, x1, y1];
+      if (c.id === "lotes" && f.r) f.d = f.r.replace(/\D/g, "");
+    }
+    porId[c.id] = c;
+  }
+  camadas = d.camadas;
+  montarLista();
+  $("aviso").style.display = "none";
+  redimensionar();
+  requestAnimationFrame(redimensionar);
+  enviar({ tipo:"pronto" });
+}
+// A lista das camadas (com a cor de cada uma) vai para o painel nativo do app, que devolve as mudanças em mensagens "camada".
+function montarLista(){
+  // A miniatura da legenda de cada camada: preenchimento (com a opacidade do mapa, em rgba), traço e tipo (poligono, linha ou texto).
+  const comOpacidade = (cor, op) => {
+    if (!cor || op === undefined || !/^#[0-9a-f]{6}$/i.test(cor)) return cor;
+    const n = parseInt(cor.slice(1), 16);
+    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${op})`;
+  };
+  const item = (id, nome, e, tipo, visivel) => ({
+    id, nome, visivel, tipo, amostra:e.amostra || "#ffffff",
+    preenche:e.preenche ? comOpacidade(e.preenche, e.opacPreenche) : null,
+    traco:(id === "logradouros" ? e.borda : e.traco) || e.amostra || null,
+  });
+  const lista = [];
+  for (const c of camadas){
+    const tipo = c.tipo === "ponto" ? "texto" : c.tipo === "linha" ? "linha" : "poligono";
+    lista.push(item(c.id, c.nome, c.est, tipo, c.visivel));
+    if (c.id === "hidro" && c.f.some(f => f.w)) lista.push(item("app", ROTULOS_LISTA.app, { ...ESTILO.app, traco:ESTILO.app.amostra }, "poligono", ligadas.app));
+  }
+  lista.push(item("rotulos", ROTULOS_LISTA.rotulos, {}, "texto", ligadas.rotulos));
+  enviar({ tipo:"camadas", lista });
+}
+// Liga ou desliga uma camada (pedido do painel nativo).
+function mudarCamada(id, visivel){
+  if (id === "satelite"){ satelite = visivel; $("atribuicao").style.display = satelite ? "block" : "none"; }
+  else if (id in ligadas) ligadas[id] = visivel;
+  else if (porId[id]) porId[id].visivel = visivel;
+  desenhar();
+}
+window.mudarCamada = mudarCamada;
+
+// ---------- satélite (Esri World Imagery) ----------
+const ladrilhos = new Map();
+function ladrilho(z, x, y){
+  const k = z + "/" + x + "/" + y;
+  let t = ladrilhos.get(k);
+  if (!t){
+    t = { img:new Image(), ok:false, erro:false };
+    t.img.onload = () => { t.ok = true; desenhar(); };
+    t.img.onerror = () => { if (!t.erro) enviar({ tipo:"sateliteErro" }); t.erro = true; };
+    t.img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+    ladrilhos.set(k, t);
+    if (ladrilhos.size > 600) ladrilhos.delete(ladrilhos.keys().next().value);
+  }
+  return t;
+}
+const lonX = (lon, n) => (lon + 180)/360*n;
+const latY = (lat, n) => (1 - Math.log(Math.tan(lat*Math.PI/180) + 1/Math.cos(lat*Math.PI/180))/Math.PI)/2*n;
+const xLon = (x, n) => x/n*360 - 180;
+const yLat = (y, n) => Math.atan(Math.sinh(Math.PI*(1 - 2*y/n)))*180/Math.PI;
+function desenharSatelite(){
+  const [cu, cv] = mundoParaUtm(vis.cx, vis.cy);
+  const [latC] = paraGraus(cu, cv);
+  const mpp = 0.1/vis.s/dpr;                            // metros por pixel do dispositivo
+  let z = Math.floor(Math.log2(156543.034*Math.cos(latC*Math.PI/180)/mpp));
+  z = Math.max(3, Math.min(18, z));   // acima de 18 a Esri responde "Map data not yet available" na região: amplia o 18
+  const n = 2**z;
+  const cantos = [[0,0],[W,0],[0,H],[W,H]].map(([px,py]) => { const [wx,wy] = mundo(px,py); const [u,v] = mundoParaUtm(wx,wy); return paraGraus(u,v); });
+  const xs = cantos.map(c => lonX(c[1], n)), ys = cantos.map(c => latY(c[0], n));
+  const x0 = Math.floor(Math.min(...xs)), x1 = Math.floor(Math.max(...xs)), y0 = Math.floor(Math.min(...ys)), y1 = Math.floor(Math.max(...ys));
+  if ((x1-x0+1)*(y1-y0+1) > 120) return;
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++){
+    const t = ladrilho(z, tx, ty);
+    if (!t.ok) continue;
+    const p = (gx, gy) => { const [u,v] = paraUtm(yLat(gy,n), xLon(gx,n)); const [wx,wy] = utmParaMundo(u,v); return [telaX(wx), telaY(wy)]; };
+    const nw = p(tx, ty), ne = p(tx+1, ty), sw = p(tx, ty+1);
+    const k = 256/256.8;   // leve sobreposição: sem frestas entre os ladrilhos
+    ctx.setTransform(dpr*(ne[0]-nw[0])/256/k, dpr*(ne[1]-nw[1])/256/k, dpr*(sw[0]-nw[0])/256/k, dpr*(sw[1]-nw[1])/256/k, dpr*nw[0], dpr*nw[1]);
+    ctx.drawImage(t.img, 0, 0, 256, 256);
+  }
+}
+
+// ---------- desenho ----------
+const intersecta = (b, v) => b[0] <= v[2] && b[2] >= v[0] && b[1] <= v[3] && b[3] >= v[1];
+function desenhar(){ if (!pedido) pedido = requestAnimationFrame(() => { pedido = 0; quadro(); }); }
+function quadro(){
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0, 0, tela.width, tela.height);
+  if (!dados) return;
+  // o papel do relatório (Fundo), também no tema escuro; com o satélite, a foto
+  if (!satelite){ ctx.fillStyle = COR.fundo; ctx.fillRect(0, 0, tela.width, tela.height); }
+  const v = caixaVista();
+  const px = 1/vis.s;   // um pixel de tela em decímetros
+  if (satelite) desenharSatelite();
+  aplicarTransformacao();
+  ctx.lineJoin = "round";
+  // ruas e rios: larguras do terreno (metros → pixels de tela), para o traço caber entre as quadras em qualquer zoom
+  const metros = m => m*10*vis.s;
+  const ativa = id => { const c = porId[id]; return c && c.visivel && !(c.est.minEscala && vis.s < c.est.minEscala) ? c : null; };
+  const encher = (c, cor, opac = 1, filtro = null) => {
+    ctx.fillStyle = cor; ctx.globalAlpha = opac;
+    for (const f of c.f) if ((!filtro || filtro(f)) && intersecta(f.b, v)) ctx.fill(f.p, "evenodd");
+    ctx.globalAlpha = 1;
+  };
+  const tracar = (c, cor, largura, tracejado = null, opac = 1, filtro = null) => {
+    ctx.strokeStyle = cor; ctx.lineWidth = largura*px; ctx.globalAlpha = opac;
+    ctx.setLineDash(tracejado ? tracejado.map(x => x*px) : []); ctx.lineCap = tracejado ? "butt" : "round";
+    for (const f of c.f) if ((!filtro || filtro(f)) && intersecta(f.b, v)) ctx.stroke(f.p);
+    ctx.globalAlpha = 1; ctx.setLineDash([]);
+  };
+  const generica = c => {   // camadas sem desenho próprio no relatório: preenchimento e traço do ESTILO
+    const e = c.est;
+    if (e.preenche) encher(c, e.preenche, e.opacPreenche ?? 1);
+    if (e.traco) tracar(c, e.traco, e.largura || 1, e.tracejado, e.opacTraco ?? 1);
+  };
+  // A ordem do MapaSvg: zonas, edificações, véu da faixa da BR-262, ruas, APP e cursos d'água, lotes, quadras; por cima, o lote do
+  // projeto (aqui, a seleção) e os limites das faixas.
+  let c;
+  if ((c = ativa("zoneamento"))){
+    // 2026-11-28: de perto, o fundo da zona só dentro dos lotes e quadras. Fora deles (ruas e calçadas) fica a cor do papel, como a rua:
+    // o vão entre os quarteirões casa com os lotes, sem a faixa cinza que parecia uma quadra deslocada (o eixo da rua não enche o vão).
+    const mascara = vis.s >= .004 ? ["lotes", "quadras"].map(id => porId[id]).filter(Boolean) : [];
+    if (mascara.length && !satelite){
+      const camada = quadro.zonas || (quadro.zonas = document.createElement("canvas"));
+      if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
+      const c2 = camada.getContext("2d");
+      c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
+      c2.setTransform(ctx.getTransform()); c2.fillStyle = "#000";
+      for (const k of mascara) for (const f of k.f) if (intersecta(f.b, v)) c2.fill(f.p, "nonzero");
+      c2.globalCompositeOperation = "source-in"; c2.fillStyle = corZona("");
+      c2.setTransform(1,0,0,1,0,0); c2.fillRect(0, 0, camada.width, camada.height);
+      c2.globalCompositeOperation = "source-over";
+      ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(camada, 0, 0); ctx.restore();
+    }
+    else encher(c, corZona(""), satelite ? .18 : 1);
+    tracar(c, c.est.traco, c.est.largura, c.est.tracejado);
+  }
+  for (const id of ["auc", "perimetro", "loteamentos"]) if ((c = ativa(id))) generica(c);
+  const faixas = ["der", "dnit"].map(ativa).filter(Boolean);
+  for (const f of faixas)   // na BR-262, o véu só no domínio (a feição de menor distância); a faixa do DER inteira
+    encher(f, f.est.preenche, f.est.opacPreenche, f.id === "dnit" ? (x => x.w === Math.min(...f.f.map(y => y.w))) : null);
+  if ((c = ativa("logradouros"))){
+    // O eixo do Logradouro.shp é aproximado (medido na base em 2026-11-28: mediana de 1 m fora do meio da rua, 4 m no p90, e em 14% dos
+    // pontos passa por dentro de um lote). Por isso a rua é desenhada larga numa camada à parte e dela se apaga tudo o que é quadra ou
+    // lote: a rua fica exatamente no vão entre as quadras, sem cobrir lote nem edificação.
+    const e = c.est, rod = f => !!f.t, rua = f => !f.t;
+    const miolo = Math.max(e.minimo, metros(e.larguraM)), mioloRod = Math.max(e.minimo, metros(e.larguraRodoviaM));
+    const camada = quadro.ruas || (quadro.ruas = document.createElement("canvas"));
+    if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
+    const c2 = camada.getContext("2d");
+    c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
+    c2.setTransform(ctx.getTransform()); c2.lineCap = "round"; c2.lineJoin = "round";
+    const faixa = (cor, largura, filtro) => {
+      c2.strokeStyle = cor; c2.lineWidth = largura*px;
+      for (const f of c.f) if (filtro(f) && intersecta(f.b, v)) c2.stroke(f.p);
+    };
+    if (satelite){
+      faixa("rgba(255,255,255,.55)", miolo, rua);
+      faixa("rgba(250,212,112,.75)", mioloRod, rod);
+    } else {
+      faixa(e.traco, miolo, rua);
+      faixa(e.rodoviaBorda, mioloRod + e.bordaRodoviaExtra, rod);
+      faixa(e.rodovia, mioloRod, rod);
+    }
+    c2.globalCompositeOperation = "destination-out"; c2.fillStyle = "#000";
+    for (const id of ["quadras", "lotes"]){
+      const k = porId[id];
+      if (k) for (const f of k.f) if (intersecta(f.b, v)) c2.fill(f.p, "nonzero");
+    }
+    c2.globalCompositeOperation = "source-over";
+    ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(camada, 0, 0); ctx.restore();
+  }
+  if ((c = ativa("edificacoes"))){   // depois das ruas: nenhuma faixa de rua passa por cima de uma edificação
+    if (!satelite) encher(c, c.est.preenche);                   // sobre a foto, as edificações só com o contorno
+    tracar(c, satelite ? "rgba(250,199,117,.9)" : c.est.traco, satelite ? 1 : c.est.largura);
+  }
+  const hidro = porId.hidro;
+  if (hidro && ligadas.app){
+    // faixa de APP: o eixo com a largura do atributo APP (dos dois lados), em metros, num só véu (o <g opacity=".28"> do SVG: as faixas
+    // que se cruzam não escurecem)
+    const camada = quadro.app || (quadro.app = document.createElement("canvas"));
+    if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
+    const c2 = camada.getContext("2d");
+    c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
+    c2.setTransform(ctx.getTransform()); c2.lineCap = "round"; c2.lineJoin = "round"; c2.strokeStyle = ESTILO.app.preenche;
+    for (const f of hidro.f) if (f.w && intersecta([f.b[0]-f.w*10, f.b[1]-f.w*10, f.b[2]+f.w*10, f.b[3]+f.w*10], v)){ c2.lineWidth = f.w*20; c2.stroke(f.p); }
+    ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = ESTILO.app.opacPreenche; ctx.drawImage(camada, 0, 0); ctx.restore();
+  }
+  if ((c = ativa("hidro"))){
+    const e = c.est, linha = Math.max(1, Math.min(e.largura, metros(e.maxM)));
+    tracar(c, e.contorno, linha + 2*Math.min((e.larguraContorno - e.largura)/2, metros(e.contornoMaxM)));
+    tracar(c, e.traco, linha);
+  }
+  if ((c = ativa("agerh"))) tracar(c, c.est.traco, c.est.largura, null, c.est.opacTraco);
+  // as quadras e, por cima delas (e das ruas e zonas), as divisas dos lotes, nítidas: só a seleção e os rótulos ficam por cima
+  if ((c = ativa("quadras"))) tracar(c, c.est.traco, c.est.largura, c.est.tracejado, c.est.opacTraco);
+  if ((c = ativa("lotes"))) tracar(c, satelite ? "rgba(255,255,255,.85)" : c.est.traco, Math.max(1, c.est.largura));
+  if ((c = ativa("limite"))) generica(c);
+  // seleção: o lote do projeto do relatório (véu vermelho .10, contorno branco, linha vermelha) com as suas edificações em EdifLote
+  const lotes = porId.lotes, sel = ESTILO.selecao;
+  if (lotes && selecao.length){
+    const fs = selecao.map(i => lotes.f[i]).filter(Boolean);
+    ctx.lineCap = "round"; ctx.setLineDash([]);
+    ctx.globalAlpha = sel.opacPreenche; ctx.fillStyle = sel.preenche;
+    for (const f of fs) ctx.fill(f.p, "evenodd");
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = sel.contorno; ctx.lineWidth = sel.larguraContorno*px;
+    for (const f of fs) ctx.stroke(f.p);
+    ctx.strokeStyle = sel.traco; ctx.lineWidth = sel.largura*px;
+    for (const f of fs) ctx.stroke(f.p);
+    const ed = porId.edificacoes;
+    if (ed && ed.visivel && vis.s >= ed.est.minEscala){
+      // as edificações cujo centro fica dentro do lote (EdificacoesDoLote)
+      ctx.fillStyle = sel.edif; ctx.strokeStyle = sel.contorno; ctx.lineWidth = sel.larguraEdif*px;
+      for (const f of fs) for (const e of ed.f){
+        const cx = (e.b[0]+e.b[2])/2, cy = (e.b[1]+e.b[3])/2;
+        if (cx < f.b[0] || cx > f.b[2] || cy < f.b[1] || cy > f.b[3]) continue;
+        if (!ctx.isPointInPath(f.p, telaX(cx)*dpr, telaY(cy)*dpr, "evenodd")) continue;
+        ctx.fill(e.p, "evenodd"); ctx.stroke(e.p);
+      }
+    }
+    if (vis.s < .012){                          // de longe, um alvo no lote
+      ctx.strokeStyle = sel.traco; ctx.lineWidth = 3*px;
+      for (const f of fs){ ctx.beginPath(); ctx.arc((f.b[0]+f.b[2])/2, (f.b[1]+f.b[3])/2, 9*px, 0, 2*Math.PI); ctx.stroke(); }
+    }
+  }
+  // os limites das faixas (DNIT e DER) por cima do lote, como no relatório
+  for (const f of faixas) tracar(f, f.est.traco, f.est.largura, f.est.tracejado, f.est.opacTraco);
+  ctx.lineCap = "round";
+  // medição
+  if (pontosMedida.length){
+    const pts = cursorMundo && medindo ? [...pontosMedida, cursorMundo] : pontosMedida;
+    ctx.strokeStyle = "#d85a30"; ctx.lineWidth = 2.5*px; ctx.setLineDash([6*px, 4*px]);
+    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#d85a30";
+    for (const p of pontosMedida){ ctx.beginPath(); ctx.arc(p[0], p[1], 4*px, 0, 2*Math.PI); ctx.fill(); }
+  }
+  if (ligadas.rotulos) desenharRotulos(v);
+  atualizarEscala();
+}
+
+// ---------- rótulos (em pixels de tela, sem sobreposição) ----------
+function desenharRotulos(v){
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineJoin = "round";
+  // Como o MapaSvg (Etiqueta): cada rótulo só entra se não cobrir outro já posto, por prioridade; letra Segoe UI, halo branco .92.
+  const ocupado = [];
+  const livre = (x0, y0, x1, y1) => {
+    if (x0 < 0 || y0 < 0 || x1 > W || y1 > H) return false;   // o rótulo inteiro na tela, como no relatório (nada cortado na borda)
+    for (const o of ocupado) if (x0 < o[2] && x1 > o[0] && y0 < o[3] && y1 > o[1]) return false;
+    ocupado.push([x0,y0,x1,y1]); return true;
+  };
+  const fonte = (tam, negrito, italico) => `${italico ? "italic " : ""}${negrito ? 700 : 400} ${tam}px "Segoe UI", Arial, sans-serif`;
+  // halo: o stroke do <text> do SVG, 2 × máx(3, altura/5) na grade dobrada ≈ 0,36 do corpo (no mínimo 3 px da imagem)
+  const larguraHalo = tam => Math.max(3*R, .36*tam);
+  const texto = (t, x, y, tam, negrito, cor, halo = COR.halo, lh = larguraHalo(tam), ang = 0, italico = false) => {
+    ctx.font = fonte(tam, negrito, italico);
+    const w = ctx.measureText(t).width + lh, h = tam*1.1 + lh/2;
+    const cs = Math.abs(Math.cos(ang)), sn = Math.abs(Math.sin(ang));
+    const r = w/2*cs + h/2*sn, q = w/2*sn + h/2*cs;
+    if (!livre(x - r, y - q, x + r, y + q)) return false;
+    ctx.save(); ctx.translate(x, y); if (ang) ctx.rotate(ang);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    if (halo){ ctx.lineWidth = lh; ctx.strokeStyle = halo; ctx.strokeText(t, 0, 0); }
+    ctx.fillStyle = cor; ctx.fillText(t, 0, 0); ctx.restore();
+    return true;
+  };
+  // a pílula dos nomes das zonas: fundo RotuloZona, letra branca negrito, folga 0,65 × 0,45 da altura (Medida com fundo)
+  const pilula = (t, x, y, tam, cor, fundo) => {
+    ctx.font = fonte(tam, true);
+    const a = tam*.9, fx = Math.floor(a*.65), fy = Math.floor(a*.45);
+    const w = ctx.measureText(t).width + 2*fx, h = a + 2*fy;
+    if (!livre(x - w/2 - 1, y - h/2 - 1, x + w/2 + 1, y + h/2 + 1)) return false;
+    ctx.beginPath(); ctx.roundRect(x - w/2, y - h/2, w, h, h/2); ctx.fillStyle = fundo; ctx.fill();
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = cor; ctx.fillText(t, x, y + tam*.04);
+    return true;
+  };
+  // nomes de rua e de rio ao longo da linha: nos maiores trechos retos visíveis, só onde o trecho comporta o nome (95% da largura, como
+  // o relatório); na falta de lugar, letra menor e, nas ruas, o nome abreviado
+  const aoLongo = (c, est, abreviar) => {
+    const cands = [];
+    for (const f of c.f){
+      if (!f.r || !intersecta(f.b, v)) continue;
+      let melhor = null, comp = 0;
+      for (const parte of f.g) for (let i = 0; i + 3 < parte.length; i += 2){
+        const ax = telaX(parte[i]), ay = telaY(parte[i+1]), bx = telaX(parte[i+2]), by = telaY(parte[i+3]);
+        const l = Math.hypot(bx-ax, by-ay);
+        if (l > comp && (ax+bx)/2 > 0 && (ax+bx)/2 < W && (ay+by)/2 > 0 && (ay+by)/2 < H){ comp = l; melhor = [ax, ay, bx, by]; }
+      }
+      if (melhor) cands.push({ f, comp, s:melhor });
+    }
+    cands.sort((a, b) => b.comp - a.comp);
+    const vistos = new Set();
+    const opcoes = [[est.tam, f => f.r], [est.menor, f => f.r]];
+    if (abreviar) opcoes.push([est.menor, f => f.a || f.r]);
+    for (const { f, comp, s } of cands){
+      const chave = f.r + "|" + Math.round(s[0]/250) + "|" + Math.round(s[1]/250);
+      if (vistos.has(chave)) continue;
+      let ang = Math.atan2(s[3]-s[1], s[2]-s[0]);
+      if (ang > Math.PI/2) ang -= Math.PI; if (ang < -Math.PI/2) ang += Math.PI;
+      for (const [tam, nome] of opcoes){
+        const t = nome(f);
+        ctx.font = fonte(tam, true);
+        if (ctx.measureText(t).width > comp*.95) continue;
+        let feito = false;
+        for (const k of [.5, .32, .68]) if (texto(t, s[0] + (s[2]-s[0])*k, s[1] + (s[3]-s[1])*k, tam, true, est.cor, COR.halo, larguraHalo(tam), ang)){ feito = true; break; }
+        if (feito){ vistos.add(chave); break; }
+      }
+    }
+  };
+  // prioridade (MapaSvg): nomes de ruas e do rio > números dos lotes > nomes das zonas (por último, só onde sobrou lugar)
+  const ruas = porId.logradouros;
+  if (ruas && ruas.visivel && vis.s >= .006) aoLongo(ruas, ROTULO.rua, true);
+  const ag = porId.agerh;
+  if (ag && ag.visivel && vis.s >= .002) aoLongo(ag, ROTULO.rio, false);
+  // números dos lotes (de perto): Texto2, normal, halo da cor do fundo
+  const num = porId.numeros, n = ROTULO.numero;
+  if (num && num.visivel && vis.s >= ESTILO.numeros.minEscala)
+    for (const f of num.f) if (f.r && intersecta(f.b, v)) texto(f.r, telaX(f.g[0][0]), telaY(f.g[0][1]), n.tam, false, n.cor, satelite ? COR.halo : n.halo, n.larguraHalo);
+  // nomes de polígonos no ponto do rótulo (quadras e loteamentos não têm rótulo no relatório: Texto2 negrito com halo, discretos)
+  const noPonto = (c, min, desenho) => {
+    if (!c || !c.visivel || vis.s < min) return;
+    for (const f of c.f) if (f.r && f.l && intersecta(f.b, v)) desenho(f.r, telaX(f.l[0]), telaY(f.l[1]));
+  };
+  const q = ROTULO.quadra, z = ROTULO.zona;
+  noPonto(porId.quadras, .06,(t, x, y) => texto(t, x, y, q.tam, true, q.cor));
+  noPonto(porId.loteamentos, .02,(t, x, y) => texto(t, x, y, q.tam, true, q.cor, COR.halo, larguraHalo(q.tam), 0, true));
+  noPonto(porId.zoneamento, .0015, (t, x, y) => pilula(t, x, y, z.tam, z.cor, z.fundo));
+}
+
+function atualizarEscala(){
+  const mpp = 0.1/vis.s;                       // metros por pixel de tela
+  const alvo = mpp*110, pot = 10**Math.floor(Math.log10(alvo)), passos = [1, 2, 5, 10];
+  let m = pot; for (const p of passos) if (p*pot <= alvo) m = p*pot;
+  $("barra").style.width = Math.round(m/mpp) + "px";
+  $("textoEscala").textContent = m >= 1000 ? `${br.format(m/1000)} km` : `${br.format(m)} m`;
+}
+
+// ---------- interação ----------
+let arrasto = null, moveu = false;
+tela.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  tela.setPointerCapture(e.pointerId);
+  arrasto = { x:e.offsetX, y:e.offsetY, cx:vis.cx, cy:vis.cy }; moveu = false;
+});
+tela.addEventListener("pointermove", e => {
+  const [wx, wy] = mundo(e.offsetX, e.offsetY);
+  cursorMundo = [wx, wy];
+  const [u, n] = mundoParaUtm(wx, wy);
+  $("cursor").textContent = `E ${br.format(u)}  N ${br.format(n)}`;
+  if (arrasto){
+    const dx = e.offsetX - arrasto.x, dy = e.offsetY - arrasto.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) moveu = true;
+    if (moveu){ tela.classList.add("arrastando"); vis.cx = arrasto.cx - dx/vis.s; vis.cy = arrasto.cy + dy/vis.s; desenhar(); }
+  }
+  if (medindo && pontosMedida.length){ mostrarMedida(e.offsetX, e.offsetY); desenhar(); }
+});
+tela.addEventListener("pointerup", e => {
+  tela.classList.remove("arrastando");
+  const clique = arrasto && !moveu;
+  arrasto = null;
+  if (!clique) return;
+  if (medindo){ pontosMedida.push(mundo(e.offsetX, e.offsetY)); mostrarMedida(e.offsetX, e.offsetY); desenhar(); return; }
+  escolherNoPonto(e.offsetX, e.offsetY);
+});
+tela.addEventListener("dblclick", e => { if (medindo){ terminarMedida(); e.preventDefault(); } else zoomEm(e.offsetX, e.offsetY, 2); });
+tela.addEventListener("wheel", e => { e.preventDefault(); zoomEm(e.offsetX, e.offsetY, Math.exp(-e.deltaY*0.0015)); }, { passive:false });
+window.addEventListener("resize", redimensionar);
+escuro.addEventListener("change", desenhar);
+document.addEventListener("keydown", e => {
+  if (e.target === $("campoBusca")) return;
+  if (e.key === "Escape"){ if (medindo || pontosMedida.length) terminarMedida(true); }
+  else if (e.key === "+" || e.key === "="){ zoomEm(W/2, H/2, 1.6); }
+  else if (e.key === "-"){ zoomEm(W/2, H/2, 1/1.6); }
+});
+
+function escolherNoPonto(px, py){
+  const lotes = porId.lotes;
+  if (!lotes || vis.s < ESTILO.lotes.minEscala){ return; }
+  const [wx, wy] = mundo(px, py);
+  aplicarTransformacao();
+  let achado = -1;
+  for (let i = lotes.f.length - 1; i >= 0; i--){
+    const f = lotes.f[i];
+    if (wx < f.b[0] || wx > f.b[2] || wy < f.b[1] || wy > f.b[3]) continue;
+    if (ctx.isPointInPath(f.p, px*dpr, py*dpr, "evenodd")){ achado = i; break; }
+  }
+  if (achado < 0){ selecao = []; desenhar(); enviar({ tipo:"lote", i:-1 }); return; }
+  selecionar([achado], false);
+}
+function selecionar(indices, enquadrarSelecao){
+  selecao = indices.filter(i => porId.lotes && porId.lotes.f[i]);
+  if (!selecao.length) return;
+  if (enquadrarSelecao) irAoLote();
+  desenhar();
+  enviar({ tipo:"lote", i:selecao[0] });
+}
+function irAoLote(){
+  if (!selecao.length) return;
+  let b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const i of selecao){ const f = porId.lotes.f[i]; b = [Math.min(b[0], f.b[0]), Math.min(b[1], f.b[1]), Math.max(b[2], f.b[2]), Math.max(b[3], f.b[3])]; }
+  const m = Math.max(b[2]-b[0], b[3]-b[1]) * 2.5 + 400;   // o lote com a vizinhança (pelo menos 40 m em volta)
+  const cx = (b[0]+b[2])/2, cy = (b[1]+b[3])/2;
+  enquadrar([cx - m/2, cy - m/2, cx + m/2, cy + m/2], 20);
+}
+
+// medição
+function mostrarMedida(px, py){
+  const pts = medindo && cursorMundo ? [...pontosMedida, cursorMundo] : pontosMedida;
+  let d = 0; for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]);
+  const m = $("medida");
+  m.textContent = `${br2.format(d/10)} m`;
+  m.style.display = "block"; m.style.left = (px + 14) + "px"; m.style.top = (py + 14) + "px";
+}
+function terminarMedida(limpar){
+  medindo = false; $("medir").classList.remove("ligado"); tela.classList.remove("medindo");
+  if (limpar || pontosMedida.length < 2){ pontosMedida = []; $("medida").style.display = "none"; }
+  desenhar();
+}
+$("medir").addEventListener("click", () => {
+  if (medindo){ terminarMedida(true); return; }
+  medindo = true; pontosMedida = []; $("medida").style.display = "none";
+  $("medir").classList.add("ligado"); tela.classList.add("medindo");
+});
+$("mais").addEventListener("click", () => zoomEm(W/2, H/2, 1.6));
+$("menos").addEventListener("click", () => zoomEm(W/2, H/2, 1/1.6));
+$("tudo").addEventListener("click", () => enquadrar(dados && dados.extensao.length === 4 ? dados.extensao : null));
+$("aoLote").addEventListener("click", irAoLote);
+
+// ---------- busca pela inscrição ----------
+const campo = $("campoBusca"), sug = $("sugestoes");
+let achados = [], ativa = 0;
+function formatarInsc(d){ return d.length === 14 ? `${d.slice(0,2)}.${d.slice(2,4)}.${d.slice(4,7)}.${d.slice(7,11)}.${d.slice(11)}` : d; }
+campo.addEventListener("input", () => {
+  const q = campo.value.replace(/\D/g, "");
+  achados = [];
+  if (q.length >= 3 && porId.lotes){
+    const f = porId.lotes.f;
+    for (let i = 0; i < f.length && achados.length < 12; i++) if (f[i].d && f[i].d.startsWith(q)) achados.push(i);
+    for (let i = 0; i < f.length && achados.length < 12; i++) if (f[i].d && !f[i].d.startsWith(q) && f[i].d.includes(q)) achados.push(i);
+  }
+  ativa = 0; mostrarSugestoes();
+});
+function mostrarSugestoes(){
+  sug.innerHTML = "";
+  if (!campo.value.trim()){ sug.style.display = "none"; return; }
+  if (!achados.length){
+    const p = document.createElement("div"); p.style.cssText = "padding:8px 10px;color:var(--texto2)";
+    p.textContent = campo.value.replace(/\D/g, "").length < 3 ? "Digite pelo menos 3 dígitos da inscrição." : "Nenhum lote do desenho com essa inscrição.";
+    sug.append(p);
+  }
+  achados.forEach((i, n) => {
+    const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "option");
+    b.textContent = formatarInsc(porId.lotes.f[i].d); if (n === ativa) b.className = "ativa";
+    b.addEventListener("mousedown", e => { e.preventDefault(); escolherAchado(n); });
+    sug.append(b);
+  });
+  sug.style.display = "block";
+}
+function escolherAchado(n){
+  const i = achados[n]; if (i === undefined) return;
+  sug.style.display = "none"; campo.blur();
+  selecionar([i], true);
+}
+campo.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown"){ ativa = Math.min(ativa + 1, achados.length - 1); mostrarSugestoes(); e.preventDefault(); }
+  else if (e.key === "ArrowUp"){ ativa = Math.max(ativa - 1, 0); mostrarSugestoes(); e.preventDefault(); }
+  else if (e.key === "Enter"){ escolherAchado(ativa); e.preventDefault(); }
+  else if (e.key === "Escape"){ campo.value = ""; sug.style.display = "none"; }
+});
+campo.addEventListener("blur", () => setTimeout(() => sug.style.display = "none", 150));
+campo.addEventListener("focus", () => { if (campo.value.trim()) mostrarSugestoes(); });
+
+// ---------- mensagens do app ----------
+if (web) web.addEventListener("message", e => {
+  const m = e.data;
+  if (!m || typeof m !== "object") return;
+  if (m.tipo === "camada") mudarCamada(String(m.id), !!m.visivel);
+  else if (m.tipo === "mostrar") selecionar(m.indices || [], true);
+});
+// O estado para o app (botão Google Maps da aba, sem lote selecionado): o centro da vista, em graus.
+window.estadoVisor = () => {
+  if (!dados) return null;
+  const [u, v] = mundoParaUtm(vis.cx, vis.cy); const [lat, lon] = paraGraus(u, v);
+  return { lat, lon, lote:false };
+};
+
+fetch("camadas.json").then(r => { if (!r.ok) throw new Error(r.status + ""); return r.json(); }).then(montar).catch(err => {
+  $("aviso").textContent = "As camadas não carregaram (" + err.message + "). Use Ler a base de novo na faixa.";
+  enviar({ tipo:"erro", mensagem:String(err && err.message || err) });
+});
+new ResizeObserver(redimensionar).observe($("mapa"));
+})();
+</script>
+</body>
+</html>

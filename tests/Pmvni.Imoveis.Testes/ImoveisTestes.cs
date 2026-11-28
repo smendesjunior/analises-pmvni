@@ -456,6 +456,29 @@ public class BaseRealTestes
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "PMVNI", "SIDNEY JUNIOR", "KIT DE TREINAMENTO DE IA (PMVNI)",
         "05 - GEOPROCESSAMENTO (QGIS, LOTEAMENTOS, ZONEAMENTO)", "2 - QGIS");
 
+    /// <summary>Visualizador QGIS na base real (2026-11-28): o JSON das camadas sai com todas as camadas presentes e a ficha de um lote
+    /// identificado traz a zona. Com PMVNI_VISOR_SAIDA apontando para uma pasta, a página e o JSON ficam gravados nela (para abrir num
+    /// navegador e conferir o desenho).</summary>
+    [Fact]
+    public void visor_da_base_real()
+    {
+        if (!Directory.Exists(Pasta)) return;
+        var b = BaseQgis.Carregar(Pasta);
+        var json = DadosVisor.Gerar(b);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var ids = doc.RootElement.GetProperty("camadas").EnumerateArray().Select(c => c.GetProperty("id").GetString()).ToList();
+        Assert.Contains("lotes", ids);
+        var registro = b.Cadastro.PorInscricao("01020020052001").FirstOrDefault();
+        if (registro is not null && FichaVisor.IndicesDosLotes(b, registro) is [var i, ..])
+            Assert.Contains(FichaVisor.Montar(b, i)!.Linhas, l => l.Rotulo == "Zona");
+        if (Environment.GetEnvironmentVariable("PMVNI_VISOR_SAIDA") is { Length: > 0 } saida)
+        {
+            Directory.CreateDirectory(saida);
+            File.WriteAllBytes(Path.Combine(saida, "camadas.json"), json);
+            File.WriteAllBytes(Path.Combine(saida, "index.html"), DadosVisor.Pagina());
+        }
+    }
+
     /// <summary>Auditoria do mapa na base real (2026-11-17): lotes junto da BR-262, de curso d'água e de quadra densa, mais uma amostra
     /// fixa; em nenhum mapa um texto cobre outro, e as cotas pedidas aparecem (lados do lote; BR-262 e rio a até 100 m).</summary>
     [Fact]

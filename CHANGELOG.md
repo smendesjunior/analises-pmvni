@@ -2,6 +2,17 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.1.8
+
+- A aba Imóveis tem duas vistas: Pesquisa e Visualizador QGIS. O visualizador é um mapa navegável da base QGIS, com zoom pela roda do mouse, arraste, busca pela inscrição e medição de distâncias.
+- O mapa usa as mesmas cores, traços e rótulos do mapa do relatório do imóvel.
+- A lista de camadas e a ficha do lote ficam em painéis do próprio app, ao lado do mapa. Cada camada mostra a amostra da sua legenda.
+- Os botões do Visualizador QGIS e do Google Maps usam os ícones oficiais das marcas.
+- Ao clicar num lote, a ficha mostra o cadastro, a zona, a área, a testada, as edificações, a APP e a faixa do DER, com os botões Abrir relatório, Ver no Google Maps e Copiar coordenadas.
+- Cada resultado da pesquisa tem o botão No mapa, que abre o visualizador com o lote destacado.
+- O botão Google Maps, ao lado das vistas, abre o lote selecionado no navegador. Sem lote selecionado, abre o centro do mapa ou o município.
+- A imagem de satélite é opcional e precisa de internet. O restante do mapa funciona sem conexão.
+
 ## 5.1.7
 
 O mapa de localização segue o formato do relatório de imóveis, com a legenda logo abaixo e os dados do lote em seguida.

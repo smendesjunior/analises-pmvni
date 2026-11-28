@@ -16,5 +16,7 @@
   <ItemGroup>
     <!-- O CSS oficial do relatório (rev. 10), o mesmo arquivo do Pmvni.Composicao, sem cópia: o relatório do imóvel tem o aspecto do relatório de análise. -->
     <EmbeddedResource Include="..\Pmvni.Composicao\ModeloOficial\rev17\relatorio.css" LogicalName="relatorio.css" Link="relatorio.css" />
+    <!-- Visualizador QGIS (2026-11-28): a página do mapa navegável, um HTML só (estilo e script dentro), sem bibliotecas externas. -->
+    <EmbeddedResource Include="Visor\visor.html" LogicalName="visor.html" />
   </ItemGroup>
 </Project>

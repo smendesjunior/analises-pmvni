@@ -1,0 +1,408 @@
+using System.Text.Json;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Web.WebView2.Core;
+using Pmvni.Composicao.Web;
+using Pmvni.Imoveis;
+using Pmvni.Revisao;
+
+namespace Pmvni.App;
+
+/// <summary>Visualizador QGIS (2026-11-28): a segunda vista da aba Imóveis, um mapa navegável da base QGIS já lida. A página
+/// (<c>visor.html</c>, embutida no Pmvni.Imoveis) e as camadas (<see cref="DadosVisor"/>, geradas uma vez por base) são servidas da memória
+/// pelo host <c>visor.pmvni.invalid</c>; nada é gravado na pasta QGIS. A página pede a ficha do lote clicado (<see cref="FichaVisor"/>),
+/// e manda a lista das camadas por mensagens; as camadas e a ficha aparecem em painéis nativos (2026-11-28). Só a imagem de satélite, opcional, vem da internet.</summary>
+public sealed partial class MainWindow
+{
+    const string HostDoVisor = "visor.pmvni.invalid";
+    const string UrlDoVisor = "https://" + HostDoVisor + "/index.html";
+    static readonly JsonSerializerOptions JsonVisor = new(JsonSerializerDefaults.Web);
+
+    WebView2? webVisor;
+    CoreWebView2? CoreVisor => webVisor?.CoreWebView2;
+    BaseQgis? baseDoVisor;            // a base cujas camadas estão na página
+    BaseQgis? baseDosDadosVisor;
+    Task<byte[]>? dadosVisor;
+    Task? abrindoVisor;
+    bool visorPronto;
+    IReadOnlyList<int>? lotesPendentesVisor;   // "No mapa" pedido antes de a página ficar pronta
+    bool relatorioDoVisor;            // o relatório veio da ficha do mapa: Voltar volta ao mapa
+    FichaLote? fichaVisorAtual;       // a ficha à vista no painel nativo (lote selecionado no mapa)
+    int pedidoFichaVisor;             // descarta fichas atrasadas quando o usuário clica em outro lote
+
+    bool VisorAtivo => ReferenceEquals(I.AbasImoveis.SelectedItem, I.AbaVisor);
+
+    void IniciarVisor()
+    {
+        I.AbasImoveis.SelectionChanged += async (_, _) => await MostrarVistaDeImoveisAsync();
+        I.BotaoGoogleMaps.Click += async (_, _) => await AbrirGoogleMapsAsync();
+        // Ações da ficha nativa do lote.
+        I.BotaoRelatorioFicha.Click += async (_, _) =>
+        {
+            if (fichaVisorAtual is not { NoCadastro: true } f || baseImoveis is not { } b) return;
+            if (b.Cadastro.PorInscricao(f.Inscricao).OrderBy(TextosConsulta.Baixada).FirstOrDefault() is not { } reg) return;
+            relatorioDoVisor = true;
+            await AbrirRelatorioDoImovelAsync(reg);
+        };
+        I.BotaoGoogleFicha.Click += (_, _) => { if (fichaVisorAtual is { } f) AbrirNoNavegador(GoogleMaps.Ponto(f.Lat, f.Lon)); };
+        I.BotaoCopiarFicha.Click += (_, _) =>
+        {
+            if (fichaVisorAtual is not { } f) return;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var texto = $"E {f.X.ToString("F2", inv)} N {f.Y.ToString("F2", inv)} (SIRGAS 2000 / UTM 24S) | {f.Lat.ToString("F6", inv)}, {f.Lon.ToString("F6", inv)}";
+            AreaTransferencia.Copiar(texto);
+            MostrarMensagem(InfoBarSeverity.Success, "Coordenadas copiadas", texto);
+        };
+    }
+
+    // ---------- painéis nativos: camadas e ficha ----------
+
+    /// <summary>A lista de camadas que a página mandou ao carregar: uma caixa de seleção por camada, com a cor que o mapa usa; no fim, o
+    /// satélite (desligado). Cada mudança vai para a página.</summary>
+    void MontarCamadasDoVisor(JsonElement lista)
+    {
+        I.ListaCamadasVisor.Children.Clear();
+        void Item(string id, string nome, string? preenche, string? traco, string tipo, bool ligada)
+        {
+            // A amostra é uma miniatura da legenda do mapa (retângulo com o traço e o preenchimento da camada, ou um traço para as
+            // linhas), larga e baixa para não parecer uma segunda caixa de seleção.
+            var amostra = new Border
+            {
+                Width = 20, VerticalAlignment = VerticalAlignment.Center,
+                Height = tipo == "linha" ? 4 : tipo == "texto" ? 0 : 12,
+                CornerRadius = new CornerRadius(tipo == "linha" ? 2 : 2),
+                Background = tipo == "linha" ? Pincel(traco ?? preenche) : Pincel(preenche),
+                BorderBrush = tipo == "linha" ? null : Pincel(traco ?? "#888780"),
+                BorderThickness = new Thickness(tipo == "linha" ? 0 : 1.5),
+            };
+            var texto = new TextBlock { Text = nome, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(texto, 1);
+            var conteudo = new Grid { ColumnSpacing = 10, Children = { amostra, texto } };
+            conteudo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+            conteudo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var caixa = new CheckBox { IsChecked = ligada, MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(8, 0, 0, 0), Content = conteudo };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(caixa, nome);
+            caixa.Checked += (_, _) => EnviarCamada(id, true);
+            caixa.Unchecked += (_, _) => EnviarCamada(id, false);
+            I.ListaCamadasVisor.Children.Add(caixa);
+        }
+        string? Texto(JsonElement c, string nome) => c.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        foreach (var c in lista.EnumerateArray())
+            Item(Texto(c, "id")!, Texto(c, "nome")!, Texto(c, "preenche"), Texto(c, "traco") ?? Texto(c, "amostra"), Texto(c, "tipo") ?? "poligono",
+                c.TryGetProperty("visivel", out var v) && v.GetBoolean());
+        I.ListaCamadasVisor.Children.Add(new MenuFlyoutSeparator { Margin = new Thickness(0, 6, 0, 6) });
+        Item("satelite", "Imagem de satélite", "#5f5e5a", "#444441", "poligono", false);
+        I.NotaCamadasVisor.Text = "A imagem de satélite precisa de internet. Base: pasta QGIS (somente leitura).";
+    }
+
+    /// <summary>A cor CSS da página (#rgb, #rrggbb, #rrggbbaa ou rgb[a](r,g,b[,a])) como pincel; o resto fica transparente.</summary>
+    internal static Microsoft.UI.Xaml.Media.SolidColorBrush Pincel(string? css)
+    {
+        var c = (css ?? "").Trim();
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        if (c.StartsWith('#'))
+        {
+            var h = c[1..];
+            if (h.Length == 3) h = string.Concat(h.Select(x => $"{x}{x}"));
+            if (h.Length is 6 or 8 && uint.TryParse(h, System.Globalization.NumberStyles.HexNumber, inv, out var v))
+            {
+                if (h.Length == 6) v = (v << 8) | 0xFF;
+                return new(Windows.UI.Color.FromArgb((byte)v, (byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8)));
+            }
+        }
+        else if (c.StartsWith("rgb", StringComparison.OrdinalIgnoreCase) && c.IndexOf('(') is var i and > 0 && c.EndsWith(')'))
+        {
+            var p = c[(i + 1)..^1].Split(',', StringSplitOptions.TrimEntries);
+            if (p.Length >= 3 && p.Take(3).All(x => byte.TryParse(x, inv, out _)))
+            {
+                var a = p.Length > 3 && double.TryParse(p[3], System.Globalization.NumberStyles.Float, inv, out var al) ? Math.Clamp(al, 0, 1) : 1;
+                return new(Windows.UI.Color.FromArgb((byte)Math.Round(a * 255), byte.Parse(p[0], inv), byte.Parse(p[1], inv), byte.Parse(p[2], inv)));
+            }
+        }
+        return new(Microsoft.UI.Colors.Transparent);
+    }
+
+    void EnviarCamada(string id, bool visivel) =>
+        CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "camada", id, visivel }, JsonVisor));
+
+    /// <summary>Mostra a ficha no painel nativo (null limpa: nenhum lote selecionado).</summary>
+    void MostrarFichaNativa(FichaLote? f, string? mensagem = null)
+    {
+        fichaVisorAtual = f;
+        I.ProgressoFichaVisor.IsActive = false;
+        I.LinhasFichaVisor.Children.Clear();
+        I.TituloFichaVisor.Visibility = f is null ? Visibility.Collapsed : Visibility.Visible;
+        I.AcoesFichaVisor.Visibility = f is null ? Visibility.Collapsed : Visibility.Visible;
+        I.VazioFichaVisor.Visibility = f is null ? Visibility.Visible : Visibility.Collapsed;
+        I.TextoFichaVazia.Text = mensagem ?? "Clique num lote do mapa ou procure a inscrição para ver os dados do cadastro e da base.";
+        if (f is null) return;
+        I.TituloFichaVisor.Text = f.InscricaoFormatada.Length > 0 ? f.InscricaoFormatada : "Lote sem inscrição";
+        I.BotaoRelatorioFicha.Visibility = f.NoCadastro ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var l in f.Linhas)
+        {
+            var linha = new Grid
+            {
+                ColumnSpacing = 12, Padding = new Thickness(0, 7, 0, 7), BorderThickness = new Thickness(0, 0, 0, 1),
+                BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+            };
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.42, GridUnitType.Star) });
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.58, GridUnitType.Star) });
+            var rotulo = new TextBlock { Text = l.Rotulo, Style = (Style)Application.Current.Resources["PmvniPainelRotulo"] };
+            var valor = new TextBlock { Text = l.Valor, Style = (Style)Application.Current.Resources[l.Tom is null ? "PmvniPainelValor" : "PmvniPainelValorForte"], TextAlignment = TextAlignment.Right };
+            if (l.Tom is { } tom)
+                valor.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[tom switch
+                {
+                    "erro" => "SystemFillColorCriticalBrush",
+                    "alerta" => "SystemFillColorCautionBrush",
+                    _ => "SystemFillColorSuccessBrush",
+                }];
+            Grid.SetColumn(valor, 1);
+            linha.Children.Add(rotulo);
+            linha.Children.Add(valor);
+            I.LinhasFichaVisor.Children.Add(linha);
+        }
+    }
+
+    /// <summary>Mostra a vista escolhida no seletor (Pesquisa ou Visualizador QGIS); o mapa é preparado na primeira vez.</summary>
+    async Task MostrarVistaDeImoveisAsync()
+    {
+        if (relatorioAberto is not null) return; // com o relatório à vista, o seletor fica escondido
+        var visor = VisorAtivo;
+        I.VistaPesquisa.Visibility = visor ? Visibility.Collapsed : Visibility.Visible;
+        I.VistaVisor.Visibility = visor ? Visibility.Visible : Visibility.Collapsed;
+        if (!visor) return;
+        if (abrindoVisor is { IsCompleted: false } emCurso) { await emCurso; return; }
+        await (abrindoVisor = AbrirVisorAsync());
+    }
+
+    async Task AbrirVisorAsync()
+    {
+        try
+        {
+            if (baseImoveis is null)
+            {
+                if (string.IsNullOrWhiteSpace(ajustes.PastaQgis)) { MostrarVazioVisor("Escolha a pasta dos arquivos QGIS em Ajustes › Pastas e fontes de dados para ver o mapa.", false); return; }
+                MostrarVazioVisor("Lendo a base QGIS…", true);
+                if (await CarregarBaseAsync(ajustes.PastaQgis) is null) { MostrarVazioVisor("A base QGIS não pôde ser lida. Confira a pasta em Ajustes e use Ler a base de novo.", false); return; }
+            }
+            var b = baseImoveis!;
+            if (CoreVisor is not null && ReferenceEquals(baseDoVisor, b)) return; // a página já tem esta base
+            if (!ReferenceEquals(baseDosDadosVisor, b))
+            {
+                baseDosDadosVisor = b;
+                dadosVisor = Task.Run(() => DadosVisor.Gerar(b));
+            }
+            MostrarVazioVisor("Preparando o mapa…", true);
+            var core = await GarantirVisorAsync();
+            baseDoVisor = b;
+            visorPronto = false;
+            I.VazioVisor.Visibility = Visibility.Collapsed;
+            core.Navigate(UrlDoVisor);
+        }
+        catch (Exception e)
+        {
+            RegistroErros.Gravar("imoveis.visor", e);
+            MostrarVazioVisor("O Visualizador QGIS não abriu: " + e.Message, false);
+        }
+    }
+
+    void MostrarVazioVisor(string texto, bool trabalhando)
+    {
+        I.VazioVisor.Visibility = Visibility.Visible;
+        I.TextoVazioVisor.Text = texto;
+        I.ProgressoVisor.IsActive = trabalhando;
+        I.ProgressoVisor.Visibility = trabalhando ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    async Task<CoreWebView2> GarantirVisorAsync()
+    {
+        if (CoreVisor is { } pronto) return pronto;
+        var ambiente = R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        var escuro = Raiz.ActualTheme == ElementTheme.Dark;
+        var web = new WebView2 { DefaultBackgroundColor = escuro ? Windows.UI.Color.FromArgb(255, 32, 32, 32) : Windows.UI.Color.FromArgb(255, 243, 243, 243) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(web, "Visualizador QGIS");
+        I.HostVisor.Children.Add(web);
+        I.HostVisor.UpdateLayout();
+        try { await web.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente)); }
+        catch { I.HostVisor.Children.Remove(web); web.Close(); throw; }
+        webVisor = web;
+        var core = web.CoreWebView2!;
+        var cfg = core.Settings;
+        cfg.AreDefaultContextMenusEnabled = false;
+        cfg.IsStatusBarEnabled = false;
+        cfg.IsZoomControlEnabled = false;
+        cfg.AreBrowserAcceleratorKeysEnabled = false;
+        cfg.IsGeneralAutofillEnabled = false;
+        cfg.IsPasswordAutosaveEnabled = false;
+        cfg.AreHostObjectsAllowed = false;
+        cfg.IsWebMessageEnabled = true;
+#if DEBUG
+        cfg.AreDevToolsEnabled = true;
+#else
+        cfg.AreDevToolsEnabled = false;
+#endif
+        try
+        {
+            core.Profile.PreferredColorScheme = escuro ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
+            await core.CallDevToolsProtocolMethodAsync("Emulation.setEmulatedMedia",
+                "{\"features\":[{\"name\":\"prefers-color-scheme\",\"value\":\"" + (escuro ? "dark" : "light") + "\"}]}");
+        }
+        catch (Exception e) { System.Diagnostics.Debug.WriteLine("[visor.tema] " + e.Message); }
+
+        // A página e as camadas vêm da memória; o resto (só os ladrilhos do satélite) vai à rede normalmente.
+        core.AddWebResourceRequestedFilter("https://" + HostDoVisor + "/*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += async (sender, e) =>
+        {
+            var adiamento = e.GetDeferral();
+            try
+            {
+                var caminho = new Uri(e.Request.Uri).AbsolutePath;
+                (byte[] Corpo, string Tipo)? r = caminho switch
+                {
+                    "/index.html" => (DadosVisor.Pagina(), "text/html; charset=utf-8"),
+                    "/camadas.json" when dadosVisor is { } t => (await t, "application/json; charset=utf-8"),
+                    _ => null,
+                };
+                e.Response = r is { } ok
+                    ? sender.Environment.CreateWebResourceResponse(new MemoryStream(ok.Corpo, false).AsRandomAccessStream(), 200, "OK",
+                        $"Content-Type: {ok.Tipo}\r\nCache-Control: no-store\r\nContent-Length: {ok.Corpo.Length}")
+                    : sender.Environment.CreateWebResourceResponse(null, 404, "Not Found", "Content-Type: text/plain");
+            }
+            catch (Exception x)
+            {
+                RegistroErros.Gravar("imoveis.visor.dados", x);
+                e.Response = sender.Environment.CreateWebResourceResponse(null, 500, "Erro", "Content-Type: text/plain");
+            }
+            finally { adiamento.Complete(); }
+        };
+        core.NavigationStarting += (_, e) =>
+        {
+            if (string.Equals(e.Uri, UrlDoVisor, StringComparison.Ordinal) || e.Uri.StartsWith("about:", StringComparison.Ordinal)) return;
+            e.Cancel = true;
+        };
+        core.NewWindowRequested += (_, e) => e.Handled = true;
+        core.DownloadStarting += (_, e) => { e.Cancel = true; e.Handled = true; };
+        core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
+        core.WebMessageReceived += async (_, e) =>
+        {
+            if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var origem) || !string.Equals(origem.Host, HostDoVisor, StringComparison.OrdinalIgnoreCase)) return;
+            try { await AoReceberDoVisorAsync(e.WebMessageAsJson); }
+            catch (Exception x) { RegistroErros.Gravar("imoveis.visor.mensagem", x); }
+        };
+        core.NavigationCompleted += (_, e) =>
+        {
+            if (e.IsSuccess || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
+            RegistroErros.Gravar("imoveis.visor.navegacao", new InvalidOperationException(e.WebErrorStatus.ToString()));
+            MostrarVazioVisor($"O mapa não abriu ({e.WebErrorStatus}). Use Ler a base de novo na faixa.", false);
+        };
+        return core;
+    }
+
+    async Task AoReceberDoVisorAsync(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var m = doc.RootElement;
+        if (m.ValueKind != JsonValueKind.Object || !m.TryGetProperty("tipo", out var tipo)) return;
+        switch (tipo.GetString())
+        {
+            case "pronto":
+                visorPronto = true;
+                EnviarLotesPendentesAoVisor();
+                break;
+            case "camadas" when m.TryGetProperty("lista", out var lista) && lista.ValueKind == JsonValueKind.Array:
+                MontarCamadasDoVisor(lista);
+                break;
+            case "sateliteErro":
+                I.NotaCamadasVisor.Text = "A imagem de satélite não carregou. Confira a internet.";
+                break;
+            case "lote" when m.TryGetProperty("i", out var i) && i.TryGetInt32(out var indice) && baseDoVisor is { } b:
+                var pedido = ++pedidoFichaVisor;
+                if (indice < 0) { MostrarFichaNativa(null); return; }   // clique fora de um lote
+                I.LinhasFichaVisor.Children.Clear();
+                I.TituloFichaVisor.Visibility = Visibility.Collapsed;
+                I.AcoesFichaVisor.Visibility = Visibility.Collapsed;
+                I.VazioFichaVisor.Visibility = Visibility.Visible;
+                I.TextoFichaVazia.Text = "Consultando o lote…";
+                I.ProgressoFichaVisor.IsActive = true;
+                var ficha = await Task.Run(() => FichaVisor.Montar(b, indice));
+                if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor) return;
+                MostrarFichaNativa(ficha, ficha is null ? "Este lote não tem geometria na base." : null);
+                break;
+            case "erro":
+                RegistroErros.Gravar("imoveis.visor.pagina", new InvalidOperationException(m.TryGetProperty("mensagem", out var msg) ? msg.GetString() : "erro"));
+                break;
+        }
+    }
+
+    /// <summary>"No mapa" de uma linha da pesquisa: muda para o Visualizador QGIS e destaca o lote (ou os lotes) ligados ao registro.</summary>
+    async Task MostrarNoVisorAsync(RegistroCadastro r)
+    {
+        if (baseImoveis is not { } b) return;
+        var indices = FichaVisor.IndicesDosLotes(b, r);
+        if (indices.Count == 0)
+        {
+            MostrarAvisoImoveis(InfoBarSeverity.Warning, "Sem lote no mapa", $"A inscrição {Inscricoes.Formatar(r.InscricaoMunicipal)} não tem lote desenhado na base.");
+            return;
+        }
+        lotesPendentesVisor = indices;
+        if (!VisorAtivo) I.AbasImoveis.SelectedItem = I.AbaVisor;   // o seletor troca a vista e prepara o mapa
+        await MostrarVistaDeImoveisAsync();
+        EnviarLotesPendentesAoVisor();
+    }
+
+    void EnviarLotesPendentesAoVisor()
+    {
+        if (!visorPronto || lotesPendentesVisor is not { } indices || CoreVisor is not { } core) return;
+        lotesPendentesVisor = null;
+        core.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "mostrar", indices }, JsonVisor));
+    }
+
+    /// <summary>Google Maps (botão ao lado do seletor): o lote selecionado no mapa; sem lote, o centro do mapa; sem mapa, o município.</summary>
+    async Task AbrirGoogleMapsAsync()
+    {
+        var url = GoogleMaps.Municipio;
+        if (fichaVisorAtual is { } f) url = GoogleMaps.Ponto(f.Lat, f.Lon);
+        else if (visorPronto && CoreVisor is { } core)
+        {
+            try
+            {
+                var resposta = await core.ExecuteScriptAsync("JSON.stringify(window.estadoVisor ? window.estadoVisor() : null)");
+                if (JsonSerializer.Deserialize<string>(resposta) is { } texto && texto != "null")
+                {
+                    using var doc = JsonDocument.Parse(texto);
+                    url = GoogleMaps.Ponto(doc.RootElement.GetProperty("lat").GetDouble(), doc.RootElement.GetProperty("lon").GetDouble());
+                }
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or System.Runtime.InteropServices.COMException)
+            {
+                RegistroErros.Gravar("imoveis.visor.google", e);
+            }
+        }
+        AbrirNoNavegador(url);
+    }
+
+    void AbrirNoNavegador(string url)
+    {
+        if (TravaDeProgramas.Permitidos is not null) return; // roteiro e autoteste: nada abre fora do app
+        if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps) _ = Windows.System.Launcher.LaunchUriAsync(u);
+    }
+
+    /// <summary>A base mudou (pasta nova ou "Ler a base de novo"): o mapa esquece as camadas; a página é recarregada na próxima abertura.</summary>
+    void InvalidarVisor()
+    {
+        baseDoVisor = null;
+        baseDosDadosVisor = null;
+        dadosVisor = null;
+        visorPronto = false;
+        lotesPendentesVisor = null;
+        I.ListaCamadasVisor.Children.Clear();
+        MostrarFichaNativa(null);
+        if (webVisor is { } web)
+        {
+            webVisor = null;
+            I.HostVisor.Children.Remove(web);
+            web.Close();
+        }
+        MostrarVazioVisor("", false);
+    }
+}

@@ -275,4 +275,31 @@ public static class Utm
             + (61 - 58 * t + t * t + 600 * c - 330 * ep2) * Math.Pow(aa, 6) / 720)) + 10000000;
         return new Coordinate(x, y);
     }
+
+    /// <summary>O inverso de <see cref="DeGraus"/>: UTM fuso 24 Sul para latitude e longitude em graus (WGS 84 ≈ SIRGAS 2000), pela série
+    /// usual (erro milimétrico no fuso). Usado pelo Visualizador QGIS para abrir o ponto no Google Maps.</summary>
+    public static (double Lat, double Lon) ParaGraus(double x, double y, double meridiano = -39)
+    {
+        const double a = 6378137.0, f = 1 / 298.257222101, k0 = 0.9996;
+        var e2 = f * (2 - f);
+        var ep2 = e2 / (1 - e2);
+        var e1 = (1 - Math.Sqrt(1 - e2)) / (1 + Math.Sqrt(1 - e2));
+        var m = (y - 10000000) / k0;
+        var mu = m / (a * (1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 * e2 * e2 / 256));
+        var fi1 = mu + (3 * e1 / 2 - 27 * Math.Pow(e1, 3) / 32) * Math.Sin(2 * mu)
+            + (21 * e1 * e1 / 16 - 55 * Math.Pow(e1, 4) / 32) * Math.Sin(4 * mu)
+            + (151 * Math.Pow(e1, 3) / 96) * Math.Sin(6 * mu)
+            + (1097 * Math.Pow(e1, 4) / 512) * Math.Sin(8 * mu);
+        var sen = Math.Sin(fi1);
+        var cos = Math.Cos(fi1);
+        var n1 = a / Math.Sqrt(1 - e2 * sen * sen);
+        var t1 = Math.Tan(fi1) * Math.Tan(fi1);
+        var c1 = ep2 * cos * cos;
+        var r1 = a * (1 - e2) / Math.Pow(1 - e2 * sen * sen, 1.5);
+        var d = (x - 500000) / (n1 * k0);
+        var lat = fi1 - n1 * Math.Tan(fi1) / r1 * (d * d / 2 - (5 + 3 * t1 + 10 * c1 - 4 * c1 * c1 - 9 * ep2) * Math.Pow(d, 4) / 24
+            + (61 + 90 * t1 + 298 * c1 + 45 * t1 * t1 - 252 * ep2 - 3 * c1 * c1) * Math.Pow(d, 6) / 720);
+        var lon = (d - (1 + 2 * t1 + c1) * Math.Pow(d, 3) / 6 + (5 - 2 * c1 + 28 * t1 - 3 * c1 * c1 + 8 * ep2 + 24 * t1 * t1) * Math.Pow(d, 5) / 120) / cos;
+        return (lat * 180 / Math.PI, meridiano + lon * 180 / Math.PI);
+    }
 }
