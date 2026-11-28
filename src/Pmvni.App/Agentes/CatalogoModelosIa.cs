@@ -53,13 +53,6 @@ internal sealed class CatalogoModelosIa
         return lista with { ModeloDoApp = modelo ?? lista.ModeloDoApp, NivelDoApp = nivel ?? lista.NivelDoApp };
     }
 
-    /// <summary>Já houve leitura (do programa ou da API) desta fonte: senão, a página lê sozinha uma vez.</summary>
-    internal bool JaLida(FonteIa f)
-    {
-        Carregar();
-        return listas.ContainsKey(f);
-    }
-
     void Carregar()
     {
         if (carregado) return;
@@ -117,7 +110,9 @@ internal sealed class CatalogoModelosIa
                     else lock (falhas) falhas[f] = "a lista veio vazia";
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { lock (falhas) falhas[f] = "não respondeu a tempo"; }
-                catch (Exception e) when (e is InvalidOperationException or IOException or HttpRequestException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+                // 2026-11-28: as mesmas falhas que a consulta da decisão já tratava (chave ilegível, resposta inválida, tempo esgotado).
+                catch (Exception e) when (e is InvalidOperationException or IOException or HttpRequestException or System.ComponentModel.Win32Exception or UnauthorizedAccessException
+                    or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or TimeoutException)
                 {
                     lock (falhas) falhas[f] = e.Message;
                 }

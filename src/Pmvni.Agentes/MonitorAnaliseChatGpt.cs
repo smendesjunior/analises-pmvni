@@ -31,7 +31,6 @@ internal sealed record MonitorAnaliseChatGpt(IReadOnlyList<RodadaDoMonitorChatGp
 
 public sealed partial class OrquestradorAnalise
 {
-    internal static string NomePlanoDaRodada(int numero) => $"plano-trabalho-rodada-{numero}.json";
 
     internal static MonitorAnaliseChatGpt LerMonitorChatGpt(string pasta)
     {

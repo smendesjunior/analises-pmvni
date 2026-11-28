@@ -17,12 +17,31 @@ internal static class JanelaEntrega
         inicio.ArgumentList.Add("--confirmar-entrega");
         inicio.ArgumentList.Add(id);
         using var janela = Process.Start(inicio) ?? throw new IOException("Falha ao abrir a janela do relatório.");
-        var conexao = servidor.WaitForConnectionAsync(prazo.Token);
-        var saiu = janela.WaitForExitAsync(prazo.Token);
-        if (await Task.WhenAny(conexao, saiu) != conexao) return false;
-        await conexao;
-        using var leitor = new StreamReader(servidor);
-        return await leitor.ReadLineAsync(prazo.Token) == hash;
+        try
+        {
+            var conexao = servidor.WaitForConnectionAsync(prazo.Token);
+            var saiu = janela.WaitForExitAsync(prazo.Token);
+            if (await Task.WhenAny(conexao, saiu) != conexao)
+            {
+                Encerrar(janela);
+                return false;
+            }
+            await conexao;
+            using var leitor = new StreamReader(servidor);
+            return await leitor.ReadLineAsync(prazo.Token) == hash;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // 2026-11-28: no prazo de 3 min sem confirmação, a janela que não respondeu é encerrada (antes ficava aberta).
+            Encerrar(janela);
+            return false;
+        }
+    }
+
+    static void Encerrar(Process janela)
+    {
+        try { if (!janela.HasExited) janela.Kill(entireProcessTree: true); }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
     }
 
     internal static async Task ConfirmarAsync(string id, string hash)

@@ -63,7 +63,9 @@ static class Program
         int i = Array.IndexOf(args, "--plugin-dir");
         if (!args.Contains("--print") || i < 0 || !File.Exists(Path.Combine(args[i + 1], ".claude-plugin", "plugin.json"))) return Uso();
         var prompt = Console.In.ReadToEnd();
-        if (prompt.Contains("spawn_agent") || !prompt.Contains("analise-claude:auditor") || !prompt.Contains("subagent_type")) return Uso();
+        // A cópia da execução tem nome próprio; o pedido precisa citar o auditor dela, não o do plugin instalado.
+        var nome = JsonNode.Parse(File.ReadAllText(Path.Combine(args[i + 1], ".claude-plugin", "plugin.json")))?["name"]?.ToString();
+        if (prompt.Contains("spawn_agent") || !prompt.Contains($"{nome}:auditor") || !prompt.Contains($"{nome}:grafico") || !prompt.Contains("subagent_type")) return Uso();
         var id = File.ReadAllText("id-execucao.txt");
         var grupos = Enumerable.Range(1, 15).Select(n => new { id = n, id_execucao = id });
         GravarJson("conferencia.json", JsonSerializer.SerializeToNode(new { grupos, auditoria = new { id_execucao = id }, consulta_qgis = new { resultado = "SEM_ACESSO" } })!.AsObject());
@@ -105,12 +107,6 @@ static class Program
         }
         File.AppendAllLines(dados["rodadas"]!.GetValue<string>(), ["exec"]);
         if (File.Exists(dados["pausa"]!.GetValue<string>())) Dormir(30000);
-        if (dados["exigir_equivalente"]?.GetValue<bool>() == true &&
-            !File.Exists(dados["montagem_invalida"]!.GetValue<string>()) && !args.Contains("gpt-6.1-sol"))
-        {
-            saida.WriteLine("""{"type":"turn.failed","error":{"message":"The model gpt-6.2-sol is not available"}}""");
-            return 1;
-        }
         if (File.Exists(dados["montagem_invalida"]!.GetValue<string>()))
             File.WriteAllText("entrega-plugin.rpmvni", "pacote incompleto");
         else

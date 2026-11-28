@@ -633,16 +633,22 @@ public static class ModelosDaAnalise
         if (ProblemasParaPublicar(mestre, a, etapas, listas) is { Count: > 0 } problemas)
             return Recusa("Não publicado: " + string.Join("; ", problemas) + ". Ajuste essas células (ou restaure o padrão do kit) e publique de novo.");
         var tmp = destino + ".tmp";
-        File.WriteAllText(ArquivoGerado.Caminho(tmp), TabelaParaPublicar(mestre, a), new UTF8Encoding(false));
-        string? erro;
-        try { erro = conferirNoKit(tmp); }
-        catch (Exception e) when (e is IOException or InvalidOperationException) { erro = e.Message; }
-        if (erro is not null)
+        // 2026-11-28: o .tmp no kit mestre sai também quando a gravação, a conferência ou a troca falham.
+        try
         {
-            File.Delete(tmp);
-            return Recusa("Não publicado: a conferência do kit recusou a tabela (" + erro + "). O kit mestre não mudou.");
+            File.WriteAllText(ArquivoGerado.Caminho(tmp), TabelaParaPublicar(mestre, a), new UTF8Encoding(false));
+            string? erro;
+            try { erro = conferirNoKit(tmp); }
+            catch (Exception e) when (e is IOException or InvalidOperationException) { erro = e.Message; }
+            if (erro is not null)
+                return Recusa("Não publicado: a conferência do kit recusou a tabela (" + erro + "). O kit mestre não mudou.");
+            File.Move(tmp, ArquivoGerado.Caminho(destino), overwrite: true);
         }
-        File.Move(tmp, ArquivoGerado.Caminho(destino), overwrite: true);
+        finally
+        {
+            try { File.Delete(tmp); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
         Directory.CreateDirectory(pastaScripts);
         var cmd = Path.Combine(pastaScripts, CmdPublicar);
         File.WriteAllText(ArquivoGerado.Caminho(cmd), "@echo off\r\nrem Editor de Relatórios PMVNI: a tabela de modelos foi publicada no kit mestre; o instalador refaz o índice e as conferências (modo manter).\r\n"

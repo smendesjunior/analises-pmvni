@@ -159,9 +159,8 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     static string Limpar(string texto) => Segredos.Replace(texto, "$1$2***");
 
-    internal bool ModeloPrincipalIndisponivel { get; private set; }
     internal bool CotaConfirmada { get; private set; }
-    internal void IniciarTentativa() { ModeloPrincipalIndisponivel = false; CotaConfirmada = false; }
+    internal void IniciarTentativa() { CotaConfirmada = false; }
 
     internal static bool RecusaCota(JsonObject? evento)
     {
@@ -176,21 +175,16 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
             mensagem.Contains("you've hit your usage limit", StringComparison.OrdinalIgnoreCase) ||
             mensagem.Contains("you have reached your usage limit", StringComparison.OrdinalIgnoreCase);
     }
-    internal static bool RecusaModelo(string texto) =>
-        texto.Contains("model", StringComparison.OrdinalIgnoreCase) &&
-        new[] { "model_not_found", "unsupported_model", "not supported", "not available", "unavailable", "does not exist", "not found", "do not have access", "not allowed", "indisponível" }
-            .Any(parte => texto.Contains(parte, StringComparison.OrdinalIgnoreCase));
 
     public void Linha(string original, bool erro)
     {
         var linha = Limpar(original);
-        if (erro) { if (RecusaModelo(linha)) ModeloPrincipalIndisponivel = true; Registrar("stderr", "Diagnóstico do agente", linha); return; }
+        if (erro) { Registrar("stderr", "Diagnóstico do agente", linha); return; }
         JsonObject? obj;
         try { obj = JsonNode.Parse(linha) as JsonObject; }
         catch (JsonException) { obj = null; }
         var tipo = obj?["type"]?.ToString() ?? "stdout";
         if (RecusaCota(obj)) CotaConfirmada = true;
-        if (tipo is "turn.failed" or "error" && RecusaModelo(linha)) ModeloPrincipalIndisponivel = true;
         if (tipo == "turn.completed" && obj?["usage"] is JsonObject uso &&
             Inteiro(uso,"input_tokens") is { } entrada && Inteiro(uso,"output_tokens") is { } saida)
         {

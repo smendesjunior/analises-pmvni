@@ -12,8 +12,6 @@ public sealed record ChaveGemini(bool Aceita, string Mensagem, IReadOnlyList<str
 /// chave só no cabeçalho). Nada pede texto ao modelo. A lista do modo conta e a da chave dizem quais modelos e níveis de cada etapa existem de fato.</summary>
 public static class DiagnosticoGemini
 {
-    public const string EnderecoModelos = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200";
-    public const string VersaoMinimaAgy = "1.5.7";
 
     static readonly Regex Versao = new(@"(\d+\.\d+\.\d+)", RegexOptions.CultureInvariant);
 

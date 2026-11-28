@@ -26,8 +26,6 @@ public sealed record SituacaoAnalise62(string Situacao, string? Etapa, DateTimeO
 
     public const int CodigoOk = 0;
     public const int CodigoCota = 20;
-    public const int CodigoDecisao = 21;
-    public const int CodigoFalha = 1;
 
     static readonly SituacaoAnalise62 Vazia = new("", null, null, null, null);
 

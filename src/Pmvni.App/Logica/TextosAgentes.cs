@@ -6,10 +6,6 @@ namespace Pmvni.App;
 /// a página Novo relatório (Tarefa 20) usarem as mesmas palavras. O texto do aviso tem a versão <see cref="Ajustes.VersaoAviso"/>.</summary>
 public static class TextosAgentes
 {
-    public const string Secao = "Inteligência artificial";
-
-    public const string UsarConta = "Usar minha conta (login do programa)";
-    public const string UsarChave = "Usar chave de API";
     public const string ChaveGuardada = "Chave guardada, protegida pelo Windows para este usuário.";
     public const string SemChave = "Nenhuma chave guardada neste computador.";
     public const string ChaveVazia = "Digite ou cole a chave de API antes de guardar.";
@@ -35,7 +31,6 @@ public static class TextosAgentes
     public const string GeminiModoConta = "Modo conta Google: a rota Gemini do plugin analise roda pelo Antigravity CLI (agy) com o login da sua conta e a cota do plano. "
         + "A conversa do site gemini.google.com não serve para a análise (não lê arquivos nem roda os validadores): é o Antigravity que tem as ferramentas.";
 
-    public const string PerfilGeminiTitulo = "Perfil da chave";
     public static readonly IReadOnlyList<string> OpcoesPerfilGemini =
         ["Escolha o perfil da chave…", "API com créditos (camada paga do Google AI Studio)", "API gratuita (só testes com processos fictícios)"];
 
@@ -48,24 +43,10 @@ public static class TextosAgentes
     public static string MatrizDoGemini(ModoAcesso modo, PerfilGemini? perfilApi) =>
         MatrizGemini.PerfilDoModo(modo, perfilApi) is { } p ? MatrizGemini.Nome(p) + " — " + MatrizGemini.Resumo(p) + "." : "Escolha o perfil da chave para ver os modelos de cada etapa.";
 
-    public const string FicticioTitulo = "API gratuita: só processo fictício";
-    public const string FicticioTexto = "Na camada gratuita do Google AI Studio, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Por isso este perfil só pode "
-        + "analisar processos de teste, com dados fictícios, nunca um processo real da Prefeitura. Este processo é fictício?";
-    public const string FicticioSim = "É fictício: analisar";
-
-    public const string PerfilFixadoTitulo = "A análise continua no perfil em que começou";
-
-    public static string PerfilFixadoTexto(PerfilGemini fixado, PerfilGemini? escolhido) =>
-        $"A análise deste processo com o Gemini começou em \"{MatrizGemini.Nome(fixado)}\" e segue nesse perfil até o fim; em Ajustes está "
-        + (escolhido is { } e ? $"\"{MatrizGemini.Nome(e)}\"" : "sem perfil escolhido") + ". As próximas etapas usarão a seleção atual. Confirma a troca?";
-
     public static string Titulo(Provedor p) => p switch
     {
-        Provedor.ChatGpt => "ChatGPT (Codex · análise, rota ChatGPT)", Provedor.Claude => "Claude (Claude Code · análise, rota Claude)", _ => "Gemini (Antigravity · análise, rota Gemini)",
+        Provedor.ChatGpt => "ChatGPT (Codex · plugin analise-chatgpt)", Provedor.Claude => "Claude (Claude Code · plugin analise-claude)", _ => "Gemini (Antigravity · análise, rota Gemini)",
     };
-
-    /// <summary>O que "Escolher programa…" escolhe em cada cartão.</summary>
-    public static string RotuloPrograma(Provedor p) => p switch { Provedor.ChatGpt => "Codex", Provedor.Claude => "Python (usado pela rota Claude)", _ => "Python (usado pela rota Gemini)" };
 
     public static string PerguntaRemover(Provedor p) => $"Remover a chave de API do {Provedores.Nome(p)}?";
 
@@ -82,10 +63,11 @@ public static class TextosAgentes
         ? "O plugin analise-chatgpt usa o Codex CLI com a sua conta ChatGPT para analisar e auditar o processo. "
           + "A análise consome a cota dessa conta. O Codex pode enviar à OpenAI trechos das peças e das evidências necessárias à análise. "
           + "O Editor organiza as rodadas e abre o relatório editável para revisão. O despacho é emitido manualmente no módulo Despachos."
-        : "Analisar com o Claude inicia a rota Claude do plugin analise do kit PMVNI, que roda sozinha numa janela minimizada e chama o Claude Code deste computador "
-          + "com a sua conta do Claude ou, se escolhida em Ajustes, com a chave da Anthropic API (Sonnet 5.5 e Opus 5.5, como o kit define). O Claude Code lê os arquivos do processo, usa os programas e as "
-          + "pastas de rede deste computador e envia à Anthropic o conteúdo de que precisar. O editor não envia nada por conta própria: ele só dá a "
-          + "partida, mostra o andamento e importa o relatório no fim.";
+        // 2026-11-28: a rota Claude é o plugin analise-claude no Claude Code, só com a conta Claude (versão 3 do aviso).
+        : "O plugin analise-claude usa o Claude Code com a sua conta Claude para analisar e auditar o processo, com os modelos que o kit define "
+          + "(claude-opus-5-5 por padrão) ou os escolhidos em Ajustes › Modelos da análise. A análise consome a cota dessa conta. "
+          + "O Claude Code pode enviar à Anthropic trechos das peças e das evidências necessárias à análise e usa o Node.js deste computador para gerar o relatório. "
+          + "O Editor organiza as rodadas e abre o relatório editável para revisão. O despacho é emitido manualmente no módulo Despachos.";
 
     /// <summary>"Aviso aceito em 15/11/2026 (versão 1)." ou "Aviso ainda não aceito: o editor pede o aceite na primeira análise."</summary>
     public static string SituacaoDoAviso(AjustesAgente a) =>
@@ -114,7 +96,6 @@ public static class TextosAgentes
 
     /// <summary>A nota do bloco da conta do Gemini: o login é o do Antigravity e só "Testar" o confere.</summary>
     public const string GeminiContaNaoVerificada = "O login é o do Antigravity CLI (agy). Use Testar para conferir; para entrar, clique em Entrar e siga o login na janela.";
-    public const string GeminiLoginAberto = "Janela do Antigravity aberta: para entrar, siga o login do Google; para sair, digite /logout. Ao voltar ao editor, o cartão testa de novo.";
 
     public const string NaoConectado = "Não conectado";
     public const string EmailNaoInformado = "e-mail não informado pelo programa";

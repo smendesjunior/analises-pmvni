@@ -89,6 +89,8 @@ public static class Localizacao
     static readonly Regex DottedHabilitado = new(@"^plugins\.[""']analise@pmvni-kit[""']\.enabled\s*=\s*true\s*(#.*)?$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     static readonly Regex InlineHabilitado = new(@"^plugins\.[""']analise@pmvni-kit[""']\s*=\s*\{[^}]*\benabled\s*=\s*true\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
+    static Version VersaoComparavel(string? versao) => Version.TryParse(versao?.Split('-', '+')[0], out var v) ? v : new Version(0, 0);
+
     public static Pecas Ler(OpcoesLocalizacao o)
     {
         var codex = AcharCodex(o);
@@ -104,10 +106,12 @@ public static class Localizacao
         var raizes = new[] { o.PastaKitAnalise, KitNaRede, Path.Combine(pessoal, "PMVNI", "SIDNEY JUNIOR", Path.GetFileName(KitNaRede)) };
         var fontes = raizes.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => Path.Combine(p!, "01 - PLUGINS", "plugins", nomeChatGpt));
         var (_, repositorioChatGpt) = MaiorVersao(Path.Combine(cacheKit, nomeChatGpt));
+        // 2026-11-28: entre as origens válidas (kit configurado, rede, OneDrive, cache) vale a maior versão; no empate, a ordem acima.
         var (skillChatGpt, versaoChatGpt) = fontes.Append(repositorioChatGpt).Where(p => p is not null)
             .Select(p => (Skill: Path.Combine(p!, "skills", nomeChatGpt), Versao: VersaoInstalada(p)))
-            .FirstOrDefault(p => p.Versao is not null && new[] { "SKILL.md", "references/grupos.json", "scripts/resolver-kit.mjs", "scripts/gerar-rpmvni.mjs" }
-                .All(arquivo => File.Exists(Path.Combine(p.Skill, arquivo))));
+            .Where(p => p.Versao is not null && new[] { "SKILL.md", "references/grupos.json", "scripts/resolver-kit.mjs", "scripts/gerar-rpmvni.mjs" }
+                .All(arquivo => File.Exists(Path.Combine(p.Skill, arquivo))))
+            .OrderByDescending(p => VersaoComparavel(p.Versao)).FirstOrDefault();
         const string nomeClaude = OrquestradorAnalise.NomeAnaliseClaude;
         var fontesClaude = raizes.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => Path.Combine(p!, "01 - PLUGINS", "plugins", nomeClaude));
         if (o.PastaClaude is not null)
@@ -117,8 +121,9 @@ public static class Localizacao
         }
         var (skillClaude, versaoClaude) = fontesClaude
             .Select(p => (Skill: Path.Combine(p, "skills", nomeClaude), Versao: VersaoDoPluginJson(Path.Combine(p, ".claude-plugin", "plugin.json"))))
-            .FirstOrDefault(p => Version.TryParse(p.Versao, out var v) && v >= new Version(1, 0, 2)
-                && File.Exists(Path.Combine(p.Skill, "SKILL.md")));
+            .Where(p => Version.TryParse(p.Versao, out var v) && v >= new Version(OrquestradorAnalise.VersaoMinimaAnaliseClaude)
+                && File.Exists(Path.Combine(p.Skill, "SKILL.md")))
+            .OrderByDescending(p => VersaoComparavel(p.Versao)).FirstOrDefault();
         var node = NoPath(o, "node.exe");
         if (!o.PermitirKitLegado)
             return new Pecas(codex, claude, python, launcher, null, null, VersaoDoKit(o), false, null, false)

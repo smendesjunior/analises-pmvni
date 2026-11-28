@@ -1,10 +1,10 @@
 # Migração do Editor 4.7.0 para analise-chatgpt
 
-O plugin mínimo é 0.3.6. Novo relatório arquiva as peças e prepara entrada-editor.json. Uma única chamada a Codex exec com a conta ChatGPT entrega o pedido à skill do kit. A sessão resolve as fontes, consulta a biblioteca territorial, controla os perfis, registra a matriz, audita os 15 grupos e gera entrega-plugin.rpmvni. O Editor confere a integridade, a identidade da capa e a renderização antes de importar na etapa de despacho. O usuário emite o despacho pelo módulo Despachos.
+Os plugins mínimos são analise-chatgpt 1.1.5 (Codex, conta ChatGPT) e analise-claude 1.0.2 (Claude Code, conta Claude); o Editor usa a maior versão válida entre o kit configurado, a rede, o OneDrive e o cache. Novo relatório arquiva as peças e prepara entrada-editor.json. Uma única chamada a Codex exec com a conta ChatGPT entrega o pedido à skill do kit. A sessão resolve as fontes, consulta a biblioteca territorial, controla os perfis, registra a matriz, audita os 15 grupos e gera entrega-plugin.rpmvni. O Editor confere a integridade, a identidade da capa e a renderização antes de importar na etapa de despacho. O usuário emite o despacho pelo módulo Despachos.
 
 A retomada reutiliza a pasta e a matriz da execução. Alterações na seleção, no pedido ou no plano impedem o reaproveitamento. O monitor lê os registros produzidos pelo plugin. A tela de modelos apresenta os perfis definidos no kit. A preferência de pasta do kit e de base QGIS segue na entrada. As configurações de IA da revisão pontual pertencem à edição do documento.
 
-O formulário de produção desabilita Claude. A distribuição desativa as entradas de execução dos roteiros antigos. O instalador do kit mantém as regras de remoção das versões aposentadas para atualizar estações antigas.
+O formulário de produção oferece o plugin escolhido em Ajustes › Modelos da análise (ChatGPT ou Claude). Na rota Claude, a cópia do plugin da execução se chama analise-claude-exec, para não se confundir com o analise-claude instalado para o usuário, e os subagentes da cópia são chamados por esse nome (o teste automatizado usa um Claude Code simulado; falta o ensaio com o Claude Code real e um processo fictício, com o analise-claude também instalado para o usuário). A distribuição desativa as entradas de execução dos roteiros antigos. O instalador do kit mantém as regras de remoção das versões aposentadas para atualizar estações antigas.
 
 ## Ensaios históricos da candidata com controle de rodadas pelo Editor
 

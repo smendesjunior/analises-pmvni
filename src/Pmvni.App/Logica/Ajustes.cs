@@ -68,7 +68,8 @@ public sealed class Ajustes
     public const int MaxPedidoPadrao = 2000;
 
     /// <summary>A versão do texto do aviso dos agentes (desenho §12.8): texto novo pede o aceite de novo.</summary>
-    public const int VersaoAviso = 2;
+    /// <para>3 (2026-11-28): o aviso do Claude descreve o plugin analise-claude no Claude Code com a conta Claude.</para>
+    public const int VersaoAviso = 3;
 
     /// <summary>Os ajustes dos três agentes locais (sempre os três, com o padrão no que faltar).</summary>
     public IReadOnlyDictionary<Provedor, AjustesAgente> Agentes { get; } = new Dictionary<Provedor, AjustesAgente>

@@ -269,11 +269,12 @@ public static class CatalogoIa
             new("gpt-6.1-terra", "GPT-6.1-Terra", NiveisOpenAiApi("gpt-6.1-terra"), "medium"),
             new("gpt-6-astra", "GPT-6-Astra", NiveisOpenAiApi("gpt-6-astra"), "medium"),
         ], "reserva"),
+        // 2026-11-28: sem a lista do app, os níveis de cada modelo Claude não estão confirmados; a reserva não oferece nenhum (vale o padrão).
         _ => new([
-            new("claude-opus-5-5", "Opus 5.5", NiveisPadrao, "medium"),
-            new("claude-fable-5-2", "Fable 5.2", NiveisPadrao, "medium"),
-            new("claude-sonnet-5-5", "Sonnet 5.5", NiveisPadrao, "medium"),
-            new("claude-haiku-5-5", "Haiku 5.5", NiveisPadrao, "medium"),
+            new("claude-opus-5-5", "Opus 5.5", [], null),
+            new("claude-fable-5-2", "Fable 5.2", [], null),
+            new("claude-sonnet-5-5", "Sonnet 5.5", [], null),
+            new("claude-haiku-5-5", "Haiku 5.5", [], null),
         ], "reserva", null, f == FonteIa.ClaudeCode ? "claude-opus-5-5" : null),
     };
 

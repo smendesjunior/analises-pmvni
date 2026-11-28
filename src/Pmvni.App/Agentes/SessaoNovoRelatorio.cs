@@ -327,7 +327,9 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
     {
         if (encerrada) return Task.FromResult<string?>(null);
         var resposta = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        ct.Register(() => resposta.TrySetCanceled(ct));
+        // 2026-11-28: o registro no token é liberado quando a pergunta termina (antes ficava preso ao token até o fim da análise).
+        var registro = ct.Register(() => resposta.TrySetCanceled(ct));
+        _ = resposta.Task.ContinueWith(_ => registro.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         if (!janela.TryEnqueue(async () =>
             {
                 try { resposta.TrySetResult(encerrada ? null : await decidir(e, d, ct)); }
@@ -359,7 +361,9 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
     {
         if (e.PastaAnaliseChatGpt is not null || e.Provedor == Provedor.ChatGpt)
         {
-            e.Cancelamento.Cancel();
+            // 2026-11-28: a conclusão descarta o CTS; um cancelamento que chega depois dela não tem mais o que encerrar.
+            try { e.Cancelamento.Cancel(); }
+            catch (ObjectDisposedException) { return false; }
             return true;
         }
         return await e.Orquestrador.CancelarClaudeAsync(e.PastaDeTrabalho, e.Pecas, e.Provedor);

@@ -20,6 +20,9 @@ internal static class PerfisDoPlugin
 {
     static string Arquivo(Provedor provedor) => provedor == Provedor.Claude ? "perfis-do-plugin-claude.local.json" : "perfis-do-plugin.local.json";
     internal const string Auditoria = "auditoria";
+    // 2026-11-28: a cópia Claude da execução recebe nome próprio. O analise-claude do kit também fica instalado
+    // para o usuário, e dois plugins com o mesmo nome deixavam ambíguos os subagent_type grupo-NN, auditor e grafico.
+    internal const string NomeCopiaClaude = "analise-claude-exec";
     static readonly JsonSerializerOptions Opcoes = new() { WriteIndented = true };
 
     internal static Dictionary<string, PerfilDoPlugin> Ler(string raiz, Provedor provedor = Provedor.ChatGpt)
@@ -94,7 +97,7 @@ internal static class PerfisDoPlugin
                     {
                         var nome = $"grupo-{id:00}";
                         ConfigurarAgenteClaude(tmp.FullName, "grupo", nome, PerfilDoPlugin.Ler(grupo));
-                        grupo["subagente"] = $"analise-claude:{nome}";
+                        grupo["subagente"] = $"{NomeCopiaClaude}:{nome}";
                     }
                 }
                 File.WriteAllText(plano, grupos.ToJsonString(Opcoes));
@@ -110,11 +113,41 @@ internal static class PerfisDoPlugin
             {
                 var arquivo = Path.Combine(SkillEm(tmp.FullName), "references", "perfil-auditoria.json");
                 ConfigurarAgenteClaude(tmp.FullName, "auditor", "auditor", PerfilDoPlugin.Ler(JsonNode.Parse(File.ReadAllBytes(arquivo))!));
+                RenomearCopiaClaude(tmp.FullName, SkillEm(tmp.FullName));
             }
             Directory.Move(tmp.FullName, destino);
             return SkillEm(destino);
         }
         finally { if (tmp.Exists && Directory.Exists(tmp.FullName)) Directory.Delete(tmp.FullName, true); }
+    }
+
+    // Nome do plugin da cópia, usado como prefixo dos subagent_type. Cópias gravadas antes de 2026-11-28 mantêm "analise-claude".
+    internal static string NomeDaCopiaClaude(string skillDaCopia)
+    {
+        try
+        {
+            var manifesto = Path.Combine(Directory.GetParent(skillDaCopia)!.Parent!.FullName, ".claude-plugin", "plugin.json");
+            return JsonNode.Parse(File.ReadAllBytes(manifesto))?["name"]?.ToString() is NomeCopiaClaude ? NomeCopiaClaude : OrquestradorAnalise.NomeAnaliseClaude;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            return OrquestradorAnalise.NomeAnaliseClaude;
+        }
+    }
+
+    static void RenomearCopiaClaude(string pacote, string skill)
+    {
+        var manifesto = Path.Combine(pacote, ".claude-plugin", "plugin.json");
+        var registro = JsonNode.Parse(File.ReadAllBytes(manifesto))!.AsObject();
+        registro["name"] = NomeCopiaClaude;
+        File.WriteAllText(manifesto, registro.ToJsonString(Opcoes));
+        // As instruções da skill citam os subagentes pelo nome do plugin; na cópia apontam para os agentes dela.
+        foreach (var texto in Directory.EnumerateFiles(skill, "*.md", SearchOption.AllDirectories))
+        {
+            var original = File.ReadAllText(texto);
+            var trocado = original.Replace(OrquestradorAnalise.NomeAnaliseClaude + ":", NomeCopiaClaude + ":", StringComparison.Ordinal);
+            if (trocado != original) File.WriteAllText(texto, trocado);
+        }
     }
 
     static void ConfigurarAgenteClaude(string pacote, string baseAgente, string nome, PerfilDoPlugin perfil)

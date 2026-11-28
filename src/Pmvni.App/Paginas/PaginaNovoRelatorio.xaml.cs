@@ -918,8 +918,6 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         }
     }
 
-    static readonly System.Globalization.CultureInfo Portugues = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
-
     Style Estilo(string chave) => (Style)(PainelExecucao.Resources.TryGetValue(chave, out var estilo)
         ? estilo : Application.Current.Resources[chave]);
 }

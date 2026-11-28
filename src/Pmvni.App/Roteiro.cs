@@ -3652,7 +3652,7 @@ internal static class Roteiro
             j.Orquestrador = Orq("ok");
             var e = await j.AnalisarAsync(Provedor.ChatGpt) ?? throw new InvalidOperationException("não partiu: " + j.InfoMensagemAtual.Message);
             var avisos = perguntas.Confirmacoes.Skip(confirmacoes).Count(c => c.Titulo == "Analisar com o ChatGPT" && c.Sim == "Concordar e analisar" && c.Texto == FluxoNovoRelatorio.TextoAviso(Provedor.ChatGpt));
-            var avisoGravado = JsonNode.Parse(File.ReadAllText(Path.Combine(PastaDados.Raiz, Ajustes.NomeArquivo)))?["agentes"]?["chatgpt"]?["aviso_versao"]?.GetValue<int>() == 1;
+            var avisoGravado = JsonNode.Parse(File.ReadAllText(Path.Combine(PastaDados.Raiz, Ajustes.NomeArquivo)))?["agentes"]?["chatgpt"]?["aviso_versao"]?.GetValue<int>() == Ajustes.VersaoAviso;
             var titulo = j.TituloAnalise ?? "";
             var vista = j.ExecucaoMostrada == e && j.NovoRelatorio.VistaDaExecucao && j.BotaoDoTituloVisivel;
             var fim = await Prazo(j.AguardarAnaliseAsync(e), 120);
