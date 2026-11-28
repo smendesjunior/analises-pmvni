@@ -58,7 +58,7 @@
         <InfoBar.Content>
           <!-- Some quando os dois botões estão escondidos: senão a margem deixava o aviso mais alto e o texto fora do centro. -->
           <StackPanel local:AcoesDeAviso.AutoOcultar="True" x:Name="AcoesResultado" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12">
-            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.ImportarAnalise}" x:Name="BotaoImportarPendente" x:FieldModifier="internal" Content="Importar relatório" Visibility="Collapsed" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False"
+            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.ImportarAnalise}" x:Name="BotaoImportarPendente" x:FieldModifier="internal" Content="Importar relatório" Visibility="Collapsed" local:Brilho.Ativo="False"
                     local:Dicas.Descricao="Traz para o app o relatório da análise que terminou com o editor fechado."/>
             <Button x:Name="BotaoMostrarRegistroResultado" x:FieldModifier="internal" AutomationProperties.Name="Abrir registro"
                     local:Dicas.Descricao="Abre no Explorador a pasta com o registro do que a IA fez.">
@@ -81,7 +81,7 @@
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Executar}" x:Name="BotaoContinuar" x:FieldModifier="internal" Content="Retomar análise"
                     local:Dicas.Descricao="Retoma a análise que parou, do ponto onde ela ficou."/>
             <Button x:Name="BotaoDescartarPendencias" x:FieldModifier="internal" Content="Descartar pendência…" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Excluir}"
-                    local:Dicas.Descricao="Escolher uma análise salva para retirar da lista de retomada."/>
+                    local:Dicas.Descricao="Escolhe uma análise salva para retirar da lista de retomada."/>
             <StackPanel Visibility="Collapsed">
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Excluir}" x:Name="BotaoDescartar" x:FieldModifier="internal" Content="Descartar análise" Visibility="Collapsed"
                     local:Dicas.Descricao="Remove esta análise da lista de retomada e conserva os arquivos do processo."/>
@@ -194,9 +194,9 @@
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoChatGpt" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                     <TextBlock x:Name="TextoContasChatGpt" x:FieldModifier="internal" TextAlignment="Left" Visibility="Collapsed"
                         Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" />
-                    <Button x:Name="BotaoChatGpt" AutomationProperties.Name="Analisar com o ChatGPT" x:FieldModifier="internal" Style="{StaticResource AccentButtonStyle}" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
+                    <Button x:Name="BotaoChatGpt" AutomationProperties.Name="Analisar com o ChatGPT" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE721;" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock Text="Analisar com o ChatGPT"/>
                       </StackPanel>
                     </Button>
@@ -217,31 +217,10 @@
                     </Grid>
                     <TextBlock Visibility="Collapsed" x:Name="TextoPedidoClaude" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoClaude" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                    <Button x:Name="BotaoClaude" AutomationProperties.Name="Analisar com o Claude" x:FieldModifier="internal" Style="{StaticResource AccentButtonStyle}" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
+                    <Button x:Name="BotaoClaude" AutomationProperties.Name="Analisar com o Claude" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE721;" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock Text="Analisar com o Claude"/>
-                      </StackPanel>
-                    </Button>
-                  </StackPanel>
-                </Border>
-                <Border x:Name="CartaoGeminiInativo" x:FieldModifier="internal" Visibility="Collapsed" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
-                  <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
-                    <Grid ColumnDefinitions="32,*" ColumnSpacing="10">
-                      <Grid Width="32" Height="32" VerticalAlignment="Center">
-                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
-                      </Grid>
-                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="Gemini" Style="{StaticResource PmvniAjusteTitulo}"/>
-                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" x:Name="TextoPluginGemini" x:FieldModifier="internal" Text="Pelo Antigravity · Análise — rota Gemini" Style="{StaticResource PmvniSecondaryTextStyle}"/>
-                      </StackPanel>
-                    </Grid>
-                    <TextBlock TextAlignment="Left" x:Name="TextoPerfilGemini" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                    <TextBlock TextAlignment="Left" x:Name="TextoMotivoGemini" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                    <Button x:Name="BotaoGemini" IsEnabled="False" AutomationProperties.Name="Analisar com o Gemini" x:FieldModifier="internal" Style="{StaticResource DefaultButtonStyle}" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE721;" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
-                        <TextBlock Text="Analisar com o Gemini"/>
                       </StackPanel>
                     </Button>
                   </StackPanel>
@@ -295,9 +274,6 @@
           <Setter Property="FontSize" Value="13"/>
           <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
-        <Style x:Key="MonitorIndicador" TargetType="TextBlock" BasedOn="{StaticResource PmvniAjusteTitulo}">
-          <Setter Property="FontSize" Value="17"/>
-        </Style>
         <Style x:Key="MonitorTotal" TargetType="TextBlock" BasedOn="{StaticResource PmvniAjusteTitulo}">
           <Setter Property="FontSize" Value="29"/>
         </Style>
@@ -312,20 +288,6 @@
           <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
         </Style>
         <!-- Os estilos aplicados em código seguem o tema da página, inclusive quando difere do tema do Windows. -->
-        <Style x:Key="MonitorFundoAtivo" TargetType="Border">
-          <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
-          <Setter Property="BorderBrush" Value="{ThemeResource PmvniTonalBorda}"/>
-        </Style>
-        <Style x:Key="MonitorFundoSucesso" TargetType="Border">
-          <Setter Property="Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}"/>
-        </Style>
-        <Style x:Key="MonitorFundoErro" TargetType="Border">
-          <Setter Property="Background" Value="{ThemeResource SystemFillColorCriticalBackgroundBrush}"/>
-          <Setter Property="BorderBrush" Value="{ThemeResource SystemFillColorCriticalBrush}"/>
-        </Style>
-        <Style x:Key="MonitorFundoModelo" TargetType="Border">
-          <Setter Property="Background" Value="{ThemeResource SystemFillColorAttentionBackgroundBrush}"/>
-        </Style>
         <Style x:Key="MonitorRotuloAtivo" TargetType="TextBlock" BasedOn="{StaticResource MonitorRotulo}">
           <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
         </Style>

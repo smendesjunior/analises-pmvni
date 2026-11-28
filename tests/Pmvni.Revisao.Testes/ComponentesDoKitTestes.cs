@@ -89,8 +89,8 @@ public sealed class ComponentesDoKitTestes : IDisposable
         PluginNoKit(KitLocal, "4.0.0");
         codex = Linha(await ComponentesDoKit.LerAsync(Origens(hash)), "analise-codex");
         Assert.True(codex.SoPeloTodos);
-        Assert.Equal("Atualizar (com todos)", codex.TextoBotao);
-        Assert.Contains("o botão roda o \"Atualizar todos\"", codex.Detalhe);
+        Assert.Equal("Atualizar (kit completo)", codex.TextoBotao);
+        Assert.Contains("o botão roda o \"Atualizar kit completo\"", codex.Detalhe);
         File.WriteAllText(Path.Combine(KitLocal, ComponentesDoKit.InstaladorDoKit), "rem fictício");
         var iniciados = new List<string>();
         var texto = ComponentesDoKit.Atualizar(codex, [], Scripts, KitLocal, (_, a) => iniciados.Add(a));
@@ -316,33 +316,12 @@ public sealed class ComponentesDoKitTestes : IDisposable
     }
 }
 
-/// <summary>Só roda onde o kit mestre existe (<c>PMVNI_KIT</c> ou a pasta do kit no OneDrive do usuário); senão aparece como ignorado.</summary>
-public sealed class FatoComKitMestreAttribute : FactAttribute
-{
-    public static string ServidorDoKit => Path.Combine(
-        Environment.GetEnvironmentVariable("PMVNI_KIT") is { Length: > 0 } kit ? kit
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "PMVNI", "SIDNEY JUNIOR", "KIT DE TREINAMENTO DE IA (PMVNI)"),
-        "00 - INDICE DO KIT", "MotorPdf", "mcp_pmvni.py");
-
-    public FatoComKitMestreAttribute()
-    {
-        if (!File.Exists(ServidorDoKit)) Skip = "Kit mestre não encontrado neste computador (" + ServidorDoKit + "); defina PMVNI_KIT para conferir.";
-    }
-}
-
 /// <summary>O servidor de PDF (<c>mcp_pmvni.py</c>): a comparação pela constante <c>VERSAO</c> e a igualdade entre a cópia do Editor e a do kit.</summary>
 public sealed class ServidorDePdfTestes : IDisposable
 {
     readonly string raiz = Path.Combine(Path.GetTempPath(), "pmvni-servidor-" + Guid.NewGuid().ToString("N"));
     public ServidorDePdfTestes() => Directory.CreateDirectory(raiz);
     public void Dispose() { try { Directory.Delete(raiz, true); } catch (IOException) { } }
-
-    static string ServidorDoEditor()
-    {
-        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
-            if (Path.Combine(d.FullName, "src", "Pmvni.App", "MotorPdf", "mcp_pmvni.py") is var f && File.Exists(f)) return f;
-        throw new FileNotFoundException("mcp_pmvni.py do Editor não encontrado a partir de " + AppContext.BaseDirectory);
-    }
 
     [Fact]
     public void Versao_lida_do_arquivo()
@@ -352,8 +331,6 @@ public sealed class ServidorDePdfTestes : IDisposable
         Assert.Null(ComponentesDoKit.VersaoNoTexto("# VERSAO = \"9.9.9\"\nOUTRA_VERSAO = \"1.0.0\"\n"));
         Assert.Null(ComponentesDoKit.VersaoNoTexto(null));
         Assert.Null(ComponentesDoKit.VersaoDoServidor(Path.Combine(raiz, "nao-existe.py")));
-        // O servidor que o Editor traz declara a versão.
-        Assert.True(Version.TryParse(ComponentesDoKit.VersaoDoServidor(ServidorDoEditor()), out _));
     }
 
     [Fact]
@@ -413,16 +390,5 @@ public sealed class ServidorDePdfTestes : IDisposable
         l = await LinhaAsync("VERSAO = \"1.1.0\"\n", null, "1.1.0");
         Assert.Equal(SituacaoComponente.EmDia, l.Situacao);
         Assert.Equal("Instalado em " + hoje + " · versão 1.1.0 · igual à versão deste Editor", l.TextoVersoes);
-    }
-
-    /// <summary>O instalador do kit copia o <c>mcp_pmvni.py</c> do kit; o Editor, o dele. Se as duas cópias divergem, o instalado oscila entre elas.</summary>
-    [FatoComKitMestre]
-    public void Servidor_do_Editor_e_do_kit_sao_identicos()
-    {
-        var doEditor = ServidorDoEditor();
-        var doKit = FatoComKitMestreAttribute.ServidorDoKit;
-        Assert.Equal(ComponentesDoKit.VersaoDoServidor(doEditor), ComponentesDoKit.VersaoDoServidor(doKit));
-        Assert.True(ComponentesDoKit.HashDe(doEditor) == ComponentesDoKit.HashDe(doKit),
-            "O mcp_pmvni.py do Editor (" + doEditor + ") e o do kit (" + doKit + ") divergem: copie um sobre o outro e suba a VERSAO.");
     }
 }

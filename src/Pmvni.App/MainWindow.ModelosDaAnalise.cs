@@ -600,16 +600,6 @@ public sealed partial class MainWindow
             : ModelosDaAnalise.ConferirComOKit(pecas.Python, pecas.PythonPeloLauncher ? ["-3"] : [], scripts, arquivo);
     }
 
-    /// <summary>Correção 1 (M7): as etapas Gemini da tabela efetiva de um perfil (o que a análise vai pedir), para o "Testar" do cartão Gemini; null = a matriz
-    /// padrão (kit sem a tabela).</summary>
-    IReadOnlyList<EtapaGemini>? EtapasGeminiEfetivas(PerfilGemini perfil)
-    {
-        var (kit, etapas) = TabelaDoKitInstalado();
-        if (kit is null) return null;
-        var t = ModelosDaAnalise.Efetiva(kit, AjusteDosModelos, etapas, c => ListaDaRotaAgora(c, kit));
-        return ModelosDaAnalise.EtapasGemini(t, kit, MatrizGemini.Codigo(perfil));
-    }
-
     // ---------- antes de cada análise ----------
 
     /// <summary>A tabela efetiva para a partida da análise pela rota do provedor. Revisão final I4: não espera o provedor (o Gemini podia levar até 60 s

@@ -41,9 +41,6 @@ public static class FluxoNovoRelatorio
     public const string TextoPedidoClaude = "A rota Claude do plugin analise usa o Claude para analisar o processo. No campo “Pedido”, você pode indicar algo que merece atenção, como uma pendência de despacho anterior. A análise segue as etapas habituais.";
 
     public const string DicaPedido = "Ex.: Analise a reapresentação do projeto e confira as pendências do despacho anterior.";
-    public const int MaximoPedido = 20000;
-    public const string ArrasteAqui = "Arraste arquivos para cá";
-    public const string SolteParaAnexar = "Soltar para anexar";
     public const string JaEstaNoProcesso = "já está no processo (mesmo conteúdo)";
 
     // Confirmações e avisos da vista da execução e do fechamento (desenho §12.5–§12.7).

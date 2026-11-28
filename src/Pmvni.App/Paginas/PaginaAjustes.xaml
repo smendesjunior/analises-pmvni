@@ -92,7 +92,7 @@
               </Grid>
             </StackPanel>
             <Grid>
-              <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" x:Name="BotaoRestaurarModelos" x:FieldModifier="internal" Visibility="Collapsed" VerticalAlignment="Center" Content="Restaurar padrões" AutomationProperties.Name="Restaurar o padrão do kit nos modelos da análise"
+              <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" x:Name="BotaoRestaurarModelos" x:FieldModifier="internal" Visibility="Collapsed" VerticalAlignment="Center" Content="Restaurar padrão do kit" AutomationProperties.Name="Restaurar padrão do kit nos modelos da análise"
                         local:Dicas.Titulo="Restaurar padrão do kit" local:Dicas.Descricao="Apaga o ajuste deste computador: os modelos, os níveis, as regras e a auditoria cruzada voltam ao padrão do kit."/>
               <Border x:Name="EstadoSalvoCategoria" Padding="10,4" CornerRadius="8" VerticalAlignment="Top" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
                 <TextBlock TextAlignment="Left" Text="{Binding Text, ElementName=TextoSalvo}" Style="{StaticResource CaptionTextBlockStyle}"/>
@@ -757,8 +757,8 @@
                       <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoVerificarComponentes" x:FieldModifier="internal" Content="Verificar atualizações" AutomationProperties.Name="Verificar atualizações dos plugins e ferramentas"
                                 local:Dicas.Titulo="Verificar atualizações" local:Dicas.Descricao="Lê de novo as versões instaladas neste computador e as disponíveis na fonte do kit."/>
                       <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Gerenciar}" x:Name="BotaoRepararInstalacao" x:FieldModifier="internal" Content="Reparar instalação" AutomationProperties.Name="Reparar instalação dos plugins e ferramentas" local:Dicas.Titulo="Reparar instalação" local:Dicas.Descricao="Reinstala todos os componentes usando a cópia local do kit PMVNI."/>
-                      <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoAtualizarTodosComponentes" x:FieldModifier="internal" Content="Atualizar kit completo" AutomationProperties.Name="Atualizar todos os plugins e ferramentas"
-                                local:Dicas.Titulo="Atualizar todos" local:Dicas.Descricao="Instala a versão atual do kit, confere os componentes em uso e limpa os arquivos obsoletos das versões anteriores."/>
+                      <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoAtualizarTodosComponentes" x:FieldModifier="internal" Content="Atualizar kit completo" AutomationProperties.Name="Atualizar kit completo (plugins e ferramentas)"
+                                local:Dicas.Titulo="Atualizar kit completo" local:Dicas.Descricao="Instala a versão atual do kit, confere os componentes em uso e limpa os arquivos obsoletos das versões anteriores."/>
                     </StackPanel>
               </local:LinhaComAcoes>
             </Border>
