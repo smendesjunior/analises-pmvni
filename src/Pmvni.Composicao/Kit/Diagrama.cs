@@ -186,7 +186,7 @@ public static class Diagrama
                     !System.Text.RegularExpressions.Regex.IsMatch(pontos, @"^[0-9]{1,3},[0-9]{1,3}( +[0-9]{1,3},[0-9]{1,3}){2,100}$")) continue;
                 desenho.Append($"""<polygon class="{classe}" points="{pontos}"/>""");
             }
-            if (desenho.Length == 0) desenho.Append("""<text x="150" y="145" text-anchor="middle" class="t7">Cortes e fachadas insuficientes para a volumetria</text>""");
+            if (desenho.Length == 0) desenho.Append("""<text x="150" y="145" text-anchor="middle" class="t7">""" + AvisoVolumetriaInsuficiente + "</text>");
             else desenho.Append(Marcadores(marcas, PosVolumeTodas));
             return $"""<svg viewBox="0 0 300 300" class="dg"><title>{E(Dados.Obter(v, "fonte"))}</title>{desenho}</svg>""";
         }
@@ -351,6 +351,8 @@ public static class Diagrama
         return r;
     }
 
+    const string AvisoVolumetriaInsuficiente = "Cortes e fachadas insuficientes para a volumetria";
+
     static string VistaEditavel(string svg, string vista, bool editar)
     {
         if (!editar) return svg;
@@ -360,7 +362,8 @@ public static class Diagrama
             : ["via", "altura_esquerda/0", "altura_esquerda/1", "altura_direita/0", "altura_direita/1", "destaque"];
         var i = 0;
         svg = svg.Insert(4, " data-vista-diagrama=\"" + vista + "\"");
-        return System.Text.RegularExpressions.Regex.Replace(svg, "<text(?= [^>]* class=)", m =>
+        // 2026-11-28 (auditoria LIB-12): o aviso de volumetria insuficiente não é campo do diagrama; antes recebia "via" e virava editável.
+        return System.Text.RegularExpressions.Regex.Replace(svg, "<text(?= [^>]* class=)(?![^>]*>" + AvisoVolumetriaInsuficiente + "<)", m =>
             i < campos.Length ? m.Value + " data-campo-diagrama=\"" + campos[i++] + "\"" : m.Value,
             System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     }

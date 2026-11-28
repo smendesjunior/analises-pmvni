@@ -24,13 +24,6 @@ public class GrupoDeProcessos : IDisposable
         }
     }
 
-    /// <summary>Põe o processo no job. false se o Windows recusar (processo já saiu, ou num job que não permite outro): o processo segue sem a proteção.</summary>
-    public bool Atribuir(Process processo)
-    {
-        try { return AssignProcessToJobObject(job, processo.Handle); }
-        catch (Exception e) when (e is InvalidOperationException or Win32Exception) { return false; }
-    }
-
     /// <summary>true se o processo está neste job.</summary>
     public bool Contem(Process processo)
     {
@@ -89,9 +82,6 @@ public class GrupoDeProcessos : IDisposable
 
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool SetInformationJobObject(SafeFileHandle job, int classe, ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION info, uint tamanho);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool AssignProcessToJobObject(SafeFileHandle job, IntPtr processo);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool IsProcessInJob(IntPtr processo, SafeFileHandle job, out bool dentro);

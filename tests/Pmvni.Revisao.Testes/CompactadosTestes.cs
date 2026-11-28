@@ -66,6 +66,51 @@ public sealed class CompactadosTestes : IDisposable
     }
 
     [Fact]
+    public void zip_com_dois_pontos_e_interrogacao_no_nome_abre_com_o_nome_limpo_e_avisa()
+    {
+        // 2026-11-28 (auditoria LIB-02): ":" virava fluxo alternativo do NTFS (arquivo vazio) e "?" fazia o .zip inteiro ser recusado.
+        var zip = Zip("nomes.zip", ("PROJETO/Planta: térreo.pdf", "t"), ("Corte?.pdf", "c"), ("DOCS/CON.txt", "r"), ("Fim. ", "f"));
+
+        var r = Compactados.Extrair(zip, Path.Combine(pasta, "saida"), CancellationToken.None);
+
+        Assert.Equal(4, r.Arquivos.Count);
+        var nomes = r.Arquivos.Select(a => Path.GetFileName(a.Caminho)).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(["CORTE_.PDF", "FIM._", "PLANTA_ TÉRREO.PDF", "_CON.TXT"], nomes);
+        Assert.Equal("t", File.ReadAllText(r.Arquivos.Single(a => Path.GetFileName(a.Caminho) == "PLANTA_ TÉRREO.PDF").Caminho));
+        Assert.Equal("c", File.ReadAllText(r.Arquivos.Single(a => Path.GetFileName(a.Caminho) == "CORTE_.PDF").Caminho));
+        Assert.Equal(4, r.Avisos.Count(a => a.Contains("não aceita em nomes", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void compactado_dentro_de_compactado_gasta_o_mesmo_orcamento_de_bytes()
+    {
+        // 2026-11-28 (auditoria LIB-03): cada .zip de dentro começava a conta do zero. Cada um cabe sozinho no limite; os dois juntos, não.
+        var a = Zip("a.zip", ("a.txt", new string('a', 600)));
+        var b = Zip("b.zip", ("b.txt", new string('b', 600)));
+        var zip = Path.Combine(pasta, "fora.zip");
+        using (var z = ZipFile.Open(zip, ZipArchiveMode.Create)) { z.CreateEntryFromFile(a, "a.zip"); z.CreateEntryFromFile(b, "b.zip"); }
+        Assert.Equal(2, Compactados.Extrair(a, Path.Combine(pasta, "s0"), 1000, 100, CancellationToken.None).Arquivos.Count +
+            Compactados.Extrair(b, Path.Combine(pasta, "s1"), 1000, 100, CancellationToken.None).Arquivos.Count);
+
+        var e = Assert.Throws<InvalidDataException>(() => Compactados.Extrair(zip, Path.Combine(pasta, "saida"), 1000, 100, CancellationToken.None));
+        Assert.StartsWith("fora.zip passa de 1000 bytes descompactado", e.Message);
+    }
+
+    [Fact]
+    public void compactado_dentro_de_compactado_gasta_o_mesmo_orcamento_de_arquivos()
+    {
+        var a = Zip("a.zip", ("1.txt", "1"), ("2.txt", "2"));
+        var b = Zip("b.zip", ("3.txt", "3"), ("4.txt", "4"));
+        var zip = Path.Combine(pasta, "fora.zip");
+        using (var z = ZipFile.Open(zip, ZipArchiveMode.Create)) { z.CreateEntryFromFile(a, "a.zip"); z.CreateEntryFromFile(b, "b.zip"); }
+
+        // 2 compactados + 4 arquivos de dentro = 6 > 5 (antes: 2 no de fora e 2 em cada um de dentro, tudo abaixo de 5).
+        var e = Assert.Throws<InvalidDataException>(() => Compactados.Extrair(zip, Path.Combine(pasta, "saida"), 1L << 30, 5, CancellationToken.None));
+        Assert.StartsWith("fora.zip tem mais de 5 arquivos", e.Message);
+        Assert.Equal(4, Compactados.Extrair(zip, Path.Combine(pasta, "saida2"), 1L << 30, 6, CancellationToken.None).Arquivos.Count);
+    }
+
+    [Fact]
     public void limpar_antigos_nunca_apaga_a_pasta_da_sessao_aberta()
     {
         var raiz = Compactados.PastaTemporaria();

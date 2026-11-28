@@ -20,7 +20,11 @@ public static class Importador
 {
     public const string TipoHistorico = "ImportarCitacoes";
 
-    public static ConteudoPacote Importar(byte[] dadosJson, string caminhoDados, ModeloCarregado m, ContextoUsuario u, bool entrega = false)
+    public static ConteudoPacote Importar(byte[] dadosJson, string caminhoDados, ModeloCarregado m, ContextoUsuario u, bool entrega = false) =>
+        Importar(dadosJson, caminhoDados, m, u, entrega, new LimitesPacote());
+
+    /// <summary><see cref="Importar(byte[], string, ModeloCarregado, ContextoUsuario, bool)"/> com outro limite de total (só os testes usam).</summary>
+    internal static ConteudoPacote Importar(byte[] dadosJson, string caminhoDados, ModeloCarregado m, ContextoUsuario u, bool entrega, LimitesPacote limites)
     {
         ArgumentNullException.ThrowIfNull(dadosJson);
         ArgumentNullException.ThrowIfNull(caminhoDados);
@@ -61,11 +65,13 @@ public static class Importador
             new RegistroHistorico(1, agora, u.Usuario, TipoHistorico, null, null, null, convertidas, null),
         };
 
+        var bytesProjeto = ProjetoJson.Escrever(projeto);
+        var bytesHistorico = HistoricoJsonl.Escrever(historico);
         var partes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["original/recebido.json"] = shaRecebido,
-            ["projeto.json"] = Sha(ProjetoJson.Escrever(projeto)),
-            ["historico.jsonl"] = Sha(HistoricoJsonl.Escrever(historico)),
+            ["projeto.json"] = Sha(bytesProjeto),
+            ["historico.jsonl"] = Sha(bytesHistorico),
         };
         foreach (var (chave, bytes) in assets.OrderBy(a => a.Key, StringComparer.Ordinal)) partes[chave] = Sha(bytes);
 
@@ -76,6 +82,11 @@ public static class Importador
             m.Sha256["relatorio.css"],
             agora,
             partes);
+
+        // 2026-11-28 (auditoria LIB-06): cada imagem cabia nos 50 MB por entrada, mas a soma podia passar dos 500 MB do pacote; a importação
+        // "dava certo" e depois toda gravação falhava. Recusa aqui, com o motivo.
+        if (Pacote.MotivoDoTotal(Pacote.Descomprimido(manifesto.Escrever(), dadosJson, bytesProjeto, bytesHistorico, assets.Values), limites) is { } motivo)
+            throw new ImportacaoRecusadaException([motivo]) { Sha256 = shaRecebido };
 
         return new ConteudoPacote(manifesto, dadosJson, projeto, historico, assets);
     }

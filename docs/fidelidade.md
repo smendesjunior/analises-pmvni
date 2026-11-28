@@ -1,6 +1,25 @@
 # Fidelidade documental — critérios e medidas (Etapa 1, Tarefa 9)
 
-Suíte: `python -I tools/fidelidade.py {v1|v2|v3|v4|v5|v6|tudo} [--caso NOME ...]`. Casos: `tests/corpus/*.json`,
+## Situação desde 2026-11-28 (modelo oficial rev. 18): a prova contra o gerador Python do kit deixou de existir
+
+O kit rev. 18 (`TEMPLATES_OFICIAIS.json`, revisão 18) **não tem mais o `gerar_relatorio.py`**: o relatório editável sai do
+`gerar-rpmvni.mjs` do plugin, e o registro lista só `modelo_relatorio.html`, `relatorio.css`, `brasao.png`, `dados_modelo.json`,
+`exemplo_figura.png` e `exemplo_mapa.png`. O validador de despachos do kit (`validate_template_fidelity.py`, do antigo plugin
+`despacho`) também saiu. Com isso:
+
+- **V1, V3 e V5** (HTML e PDF do editor × gerador Python do kit) e **V6** (despacho × validador do kit) foram **aposentadas**:
+  não há mais contra o que provar. `tools/fidelidade.py v1|v3|v5|v6` só explica isso e sai com o código 2. As medidas abaixo
+  (Etapas 1 e 2, com as revisões do modelo da época) ficam como histórico.
+- Continua valendo a **V2** (tela × PDF do próprio editor, com o `perfil_webview2`); a **V4** e o `tudo` passam a ser a V2 sobre
+  todos os casos (com a recusa do `estouro`). O caso `dados_modelo` usa o `dados_modelo.json` da rev. 18.
+- O que garante que o editor usa o modelo do kit é o hash: os seis arquivos embutidos em `src/Pmvni.Composicao/ModeloOficial/rev18`
+  conferem, byte a byte, com os `files` do `TEMPLATES_OFICIAIS.json` (`ModeloOficial.HashesDoRegistro`, conferido em cada
+  `Carregar()` e nos testes de `ModeloOficialTestes`).
+- As referências de `tests/referencias` (funções do gerador Python, para os testes de paridade em C#) ficam **congeladas** como o
+  último gerador as deixou; `tools/gerar_referencias.py` só roda de novo com `--kit` apontando para uma cópia do
+  `gerar_relatorio.py` de uma revisão anterior.
+
+Suíte: `python -I tools/fidelidade.py {v2|v4|tudo} [--caso NOME ...]` (até 2026-11-28 também `v1|v3|v5|v6`). Casos: `tests/corpus/*.json`,
 `dados_modelo.json` do modelo oficial (com `--instrucoes`) e os casos locais de `tests/local.json` (ignorado pelo git;
 hoje um caso real). O gerador do kit roda como na V1: `gerar_relatorio.py --rascunho --manter-html` no modo padrão (Edge
 aberto por `.cmd` via `explorer.exe`). **Onde ficam os temporários (D4):** tudo o que a rodada grava — PDFs e HTML do

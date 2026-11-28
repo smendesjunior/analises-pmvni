@@ -4,7 +4,7 @@ Uso:  python -I tools/gerar_corpus.py
 
 Determinístico: semente fixa e nenhum dado externo; rodar de novo reproduz os mesmos arquivos.
 Todos os nomes, endereços, números e textos são inventados (nada vem de processo real).
-Casos: curto, longo, extremos, estouro, sem_opcionais (usados por fidelidade.py v1 e pelos testes de paginação).
+Casos: curto, longo, extremos, estouro, sem_opcionais (usados por fidelidade.py v2/v4 e pelos testes de paginação).
 """
 from __future__ import annotations
 import json, random

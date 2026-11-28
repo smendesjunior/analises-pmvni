@@ -6,6 +6,12 @@ A pasta do kit vem de --kit, da variável PMVNI_KIT_DIR ou do caminho padrão de
 o módulo é importado por caminho, sem gravar bytecode, e nada é escrito lá. As saídas vão para
 tests/referencias (versionadas): os testes em C# comparam byte a byte com elas, sem precisar do kit.
 Todos os dados de entrada abaixo são fictícios.
+
+2026-11-28: o kit rev. 18 não tem mais o gerar_relatorio.py (o relatório editável sai do gerar-rpmvni.mjs do plugin).
+As referências de tests/referencias ficam CONGELADAS como o último gerador Python as deixou (o editor mantém o mesmo
+desenho do relatório: modelo_relatorio.html e relatorio.css da rev. 18 iguais aos do kit). Esta ferramenta só roda
+de novo com --kit apontando para uma cópia do gerar_relatorio.py de uma revisão anterior (o caminho padrão, o modelo
+rev. 18 do kit, já não o tem). Ver docs/fidelidade.md.
 """
 from __future__ import annotations
 import importlib.util, json, os, shutil, sys, tempfile, textwrap
@@ -21,7 +27,9 @@ SAIDA = RAIZ / 'tests' / 'referencias'
 def carregar_kit(pasta: Path):
     arq = pasta / 'gerar_relatorio.py'
     if not arq.is_file():
-        raise SystemExit(f'gerar_relatorio.py não encontrado em {pasta} (use --kit ou PMVNI_KIT_DIR)')
+        raise SystemExit(f'gerar_relatorio.py não encontrado em {pasta}: o kit rev. 18 não tem mais o gerador Python e as '
+                         'referências de tests/referencias ficam congeladas. Para gerá-las de novo, use --kit (ou PMVNI_KIT_DIR) '
+                         'com a pasta de uma cópia do gerar_relatorio.py de uma revisão anterior (ver docs/fidelidade.md).')
     spec = importlib.util.spec_from_file_location('gerar_relatorio_kit', arq)
     mod = importlib.util.module_from_spec(spec)
     sys.modules['gerar_relatorio_kit'] = mod

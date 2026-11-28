@@ -31,15 +31,16 @@ public static class ModeloOficial
         "exemplo_mapa.png",
     };
 
-    /// <summary>Hashes sha256 (minúsculos) de todos os arquivos da revisão 18, inclusive o gerador.</summary>
+    /// <summary>Hashes sha256 (minúsculos) de todos os arquivos da revisão 18 (os <c>files</c> do TEMPLATES_OFICIAIS.json). 2026-11-28: a
+    /// revisão 18 do kit não tem mais o gerar_relatorio.py (o gerador é o gerar-rpmvni.mjs do plugin), e o dados_modelo.json é o do kit
+    /// (só os textos de orientação "_leia" e "_como" mudaram).</summary>
     public static IReadOnlyDictionary<string, string> HashesDoRegistro { get; } =
         new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["gerar_relatorio.py"] = "60b831a5a3d4abe2edf7df2f8a8034d5972bf38a054999b3d9530802bbb57683",
             ["modelo_relatorio.html"] = "e8e0703e3bd274154fff9e2fdd0ddf698e4af71c4a8be734822dc356c7633099",
             ["relatorio.css"] = "fe1bfeacf68ce7ccc19200491107e4d89020a50e980057c40ae0cc6d22cfaa19",
             ["brasao.png"] = "93f35890bd35ddd405ee407f05e5cea059301c7e62634415f19d5c4d9b4092cd",
-            ["dados_modelo.json"] = "00597a4a2777efd4efb471b90110535aa123b008dcef11620879b1153fa8ea42",
+            ["dados_modelo.json"] = "ed331abff56c389755408a7dbc0f22bdb9f6f96d99d23c939c41342bbc995c4c",
             ["exemplo_figura.png"] = "cbbf837e4eb816a42b642bf7e139090364ea98d6e9f603edcfc8e42a65a2244e",
             ["exemplo_mapa.png"] = "eb394af4244712323ece453db1296f48617fd3e47a3a815ac27deabbe1e50eea",
         });
