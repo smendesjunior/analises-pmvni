@@ -52,7 +52,6 @@ public sealed partial class MainWindow
 
     // ---------- acessores do roteiro ----------
     internal bool ListaGeralAberta => molduraGeral?.Visibility == Visibility.Visible;
-    internal IReadOnlyList<ItemPesquisaGeral> ResultadosGerais => linhasGeral.Select(l => l.Item).ToList();
 
     internal bool ResultadosVisiveisPara(string termo)
     {
@@ -238,9 +237,9 @@ public sealed partial class MainWindow
         pesquisaGeralCts = cts;
         var ct = cts.Token;
         var termo = CaixaPesquisa.Text.Trim();
-        if (termo.Length < PesquisaGeral.MinimoDoTermo || fechada) { FecharPesquisaGeral(); return; }
         try
         {
+            if (termo.Length < PesquisaGeral.MinimoDoTermo || fechada) { FecharPesquisaGeral(); return; }
             GarantirFontesDaPesquisaGeral();
             var itens = ItensEmMemoriaGeral();
             var grupos = await Task.Run(() => PesquisaGeral.Pesquisar(termo, itens, ct), ct);
@@ -248,6 +247,8 @@ public sealed partial class MainWindow
             var comTexto = PesquisaGeral.Normalizar(termo).Length >= 3 && legislacao is not null;
             var pendente = !leituraGeral.IsCompleted || !leituraDasLeisGeral.IsCompleted || comTexto;
             MostrarResultadosGerais(termo, grupos, pendente, selecionarPrimeiro);
+            // 2026-11-28 (APP-26): sem leitura em curso nem texto de lei a procurar, a etapa 2 só remontava a mesma lista.
+            if (!pendente) return;
 
             // Etapa 2: espera as leituras em curso e procura também no texto das leis.
             try { await leituraGeral.WaitAsync(ct); } catch (Exception e) when (e is not OperationCanceledException) { }
@@ -272,6 +273,12 @@ public sealed partial class MainWindow
         }
         catch (OperationCanceledException) { /* uma letra nova assumiu */ }
         catch (Exception e) { RegistroErros.Gravar("pesquisa.geral", e); }
+        finally
+        {
+            // Cada pesquisa libera o seu CTS ao terminar; o campo só é limpo se ainda é o dela (uma letra nova já pôs outro).
+            if (ReferenceEquals(pesquisaGeralCts, cts)) pesquisaGeralCts = null;
+            cts.Dispose();
+        }
     }
 
     /// <summary>Tudo o que já está em memória, na ordem de prioridade dos duplicados (o despacho lido pelo módulo antes do achado na varredura).</summary>
@@ -332,13 +339,11 @@ public sealed partial class MainWindow
             if (fechada) return;
             processosLidosGeral = processos;
             arquivosGeral = arquivos;
-        }
-        catch (Exception e) { RegistroErros.Gravar("pesquisa.geral.pastas", e); }
-        finally
-        {
+            // 2026-11-28 (APP-26): só uma leitura bem-sucedida marca a pasta como lida; uma falha volta a tentar na próxima pesquisa.
             pastaLidaGeral = pasta;
             arquivosLidosEm = DateTime.UtcNow;
         }
+        catch (Exception e) { RegistroErros.Gravar("pesquisa.geral.pastas", e); }
     }
 
     /// <summary>Os relatórios (<c>.rpmvni</c>, <c>.pmvrel</c>) da pasta do processo e das pastas <c>DESPACHO NN</c>, os despachos (<c>.docx</c>,

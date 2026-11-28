@@ -23,13 +23,10 @@
       <LinearGradientBrush x:Key="PmvniGradCinza" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#9AA7B5" Offset="0"/><GradientStop Color="#5D6B7A" Offset="1"/></LinearGradientBrush>
 
       <SolidColorBrush x:Key="PmvniIconeAzul" Color="#1689D6"/>
-      <SolidColorBrush x:Key="PmvniIconeAzulEscuro" Color="#0E5E96"/>
       <SolidColorBrush x:Key="PmvniIconeVerde" Color="#1E8E4E"/>
-      <SolidColorBrush x:Key="PmvniIconeVerdeEscuro" Color="#14643A"/>
       <SolidColorBrush x:Key="PmvniIconeAmarelo" Color="#F2C230"/>
       <SolidColorBrush x:Key="PmvniIconeRosa" Color="#F7DCEB"/>
       <SolidColorBrush x:Key="PmvniIconeMarrom" Color="#7A5537"/>
-      <SolidColorBrush x:Key="PmvniIconeMarromClaro" Color="#C9A27A"/>
       <SolidColorBrush x:Key="PmvniIconeFolha" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniIconeAco" Color="#5E7389"/>
       <SolidColorBrush x:Key="PmvniIconeBranco" Color="#FFFFFF"/>
@@ -39,7 +36,6 @@
       <SolidColorBrush x:Key="PmvniTonalFundo" Color="#D4EEDD"/>
       <SolidColorBrush x:Key="PmvniTonalTexto" Color="#0F5132"/>
       <SolidColorBrush x:Key="PmvniTonalFundoSobre" Color="#97D3B2"/>
-      <SolidColorBrush x:Key="PmvniTonalFundoPressionado" Color="#77BF97"/>
       <SolidColorBrush x:Key="PmvniTonalBorda" Color="#8FCDA6"/>
       <!-- Botões de destaque (PmvniBotaoPrimarioStyle) no mesmo formato do tonal da faixa (2026-11-17, "padronizar todos os botões que
            brilham"): fundo verde suave, texto verde e borda fina verde-clara. -->
@@ -154,13 +150,10 @@
       <LinearGradientBrush x:Key="PmvniGradCinza" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#9AA7B5" Offset="0"/><GradientStop Color="#5D6B7A" Offset="1"/></LinearGradientBrush>
 
       <SolidColorBrush x:Key="PmvniIconeAzul" Color="#5AB8F2"/>
-      <SolidColorBrush x:Key="PmvniIconeAzulEscuro" Color="#3A93CC"/>
       <SolidColorBrush x:Key="PmvniIconeVerde" Color="#4CC27F"/>
-      <SolidColorBrush x:Key="PmvniIconeVerdeEscuro" Color="#2E8B57"/>
       <SolidColorBrush x:Key="PmvniIconeAmarelo" Color="#F5CF55"/>
       <SolidColorBrush x:Key="PmvniIconeRosa" Color="#E8BCD6"/>
       <SolidColorBrush x:Key="PmvniIconeMarrom" Color="#C49A72"/>
-      <SolidColorBrush x:Key="PmvniIconeMarromClaro" Color="#9C7A58"/>
       <SolidColorBrush x:Key="PmvniIconeFolha" Color="#E9EEF2"/>
       <SolidColorBrush x:Key="PmvniIconeAco" Color="#A9BCCF"/>
       <SolidColorBrush x:Key="PmvniIconeBranco" Color="#FFFFFF"/>
@@ -170,7 +163,6 @@
       <SolidColorBrush x:Key="PmvniTonalFundo" Color="#1F4D33"/>
       <SolidColorBrush x:Key="PmvniTonalTexto" Color="#CFEBD9"/>
       <SolidColorBrush x:Key="PmvniTonalFundoSobre" Color="#326D51"/>
-      <SolidColorBrush x:Key="PmvniTonalFundoPressionado" Color="#2F6E4B"/>
       <SolidColorBrush x:Key="PmvniTonalBorda" Color="#3F8A61"/>
       <!-- Botões de destaque (PmvniBotaoPrimarioStyle) no mesmo formato do tonal da faixa (2026-11-17, "padronizar todos os botões que
            brilham"): fundo verde suave, texto verde e borda fina verde-clara. -->
@@ -284,13 +276,10 @@
       <SolidColorBrush x:Key="PmvniGradCinza" Color="{ThemeResource SystemColorButtonTextColor}"/>
 
       <SolidColorBrush x:Key="PmvniIconeAzul" Color="{ThemeResource SystemColorButtonTextColor}"/>
-      <SolidColorBrush x:Key="PmvniIconeAzulEscuro" Color="{ThemeResource SystemColorButtonTextColor}"/>
       <SolidColorBrush x:Key="PmvniIconeVerde" Color="{ThemeResource SystemColorButtonTextColor}"/>
-      <SolidColorBrush x:Key="PmvniIconeVerdeEscuro" Color="{ThemeResource SystemColorButtonTextColor}"/>
       <SolidColorBrush x:Key="PmvniIconeAmarelo" Color="{ThemeResource SystemColorButtonFaceColor}"/>
       <SolidColorBrush x:Key="PmvniIconeRosa" Color="{ThemeResource SystemColorButtonFaceColor}"/>
       <SolidColorBrush x:Key="PmvniIconeMarrom" Color="{ThemeResource SystemColorButtonTextColor}"/>
-      <SolidColorBrush x:Key="PmvniIconeMarromClaro" Color="{ThemeResource SystemColorButtonTextColor}"/>
       <SolidColorBrush x:Key="PmvniIconeFolha" Color="{ThemeResource SystemColorButtonFaceColor}"/>
       <SolidColorBrush x:Key="PmvniIconeAco" Color="{ThemeResource SystemColorButtonTextColor}"/>
       <SolidColorBrush x:Key="PmvniIconeBranco" Color="{ThemeResource SystemColorButtonFaceColor}"/>
@@ -302,7 +291,6 @@
       <SolidColorBrush x:Key="PmvniTonalFundo" Color="{ThemeResource SystemColorButtonFaceColor}"/>
       <SolidColorBrush x:Key="PmvniTonalTexto" Color="{ThemeResource SystemColorButtonTextColor}"/>
       <SolidColorBrush x:Key="PmvniTonalFundoSobre" Color="{ThemeResource SystemColorHighlightColor}"/>
-      <SolidColorBrush x:Key="PmvniTonalFundoPressionado" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="PmvniTonalBorda" Color="{ThemeResource SystemColorButtonTextColor}"/>
       <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="SystemColorHighlightTextColorBrush"/>
       <StaticResource x:Key="HyperlinkButtonBackgroundPointerOver" ResourceKey="SystemColorHighlightTextColorBrush"/>

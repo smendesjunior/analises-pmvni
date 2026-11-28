@@ -31,15 +31,15 @@ public static class DicasComandos
         [ComandosApp.RelatoriosNovo] = "Pede a uma IA a análise de um processo e monta o relatório dela.",
 
         // Página Inicial (o item selecionado)
-        [ComandosApp.InicioSituacao] = "Muda a situação do item selecionado: atende, não atende, não comprovado ou divergência.",
+        [ComandosApp.InicioSituacao] = "Muda a situação do item selecionado: atende, não atende, não comprovado, divergência ou decisão do analista.",
         [ComandosApp.InicioNovoItem] = "Cria um item novo depois do selecionado (ou no fim), com os mesmos campos para preencher.",
-        [ComandosApp.InicioExcluirRestaurar] = "Tira o item selecionado do relatório; num item já excluído, traz ele de volta.",
+        [ComandosApp.InicioExcluirRestaurar] = "Tira o item selecionado do relatório; num item já excluído, o traz de volta.",
         [ComandosApp.InicioEditarTexto] = "Edita o texto do item selecionado direto na folha.",
         [ComandosApp.InicioOriginal] = "Mostra o texto original recebido da IA, sem as suas edições.",
         [ComandosApp.InicioRestaurarOriginal] = "Desfaz as edições do item selecionado e volta ao texto original.",
         [ComandosApp.InicioItemAnterior] = "Seleciona o item anterior do relatório.",
         [ComandosApp.InicioItemProximo] = "Seleciona o próximo item do relatório.",
-        [ComandosApp.InicioProximoPendente] = "Vai ao próximo item que não está ATENDE ou que ainda pede justificativa.",
+        [ComandosApp.InicioProximoPendente] = "Vai ao próximo item que não atende ou que ainda pede justificativa.",
 
         // Revisão
         [ComandosApp.RevisaoMarcas] = "Mostra ou esconde, nas folhas, as marcas do que foi alterado.",
@@ -66,7 +66,7 @@ public static class DicasComandos
         [ComandosApp.ExibirTemaEscuro] = "Usa sempre as cores escuras.",
 
         // Despachos
-        [ComandosApp.DespachosNovo] = "Cria um despacho de correção ou de aprovação a partir do relatório revisado.",
+        [ComandosApp.DespachosNovo] = "Cria um despacho: correção, aprovação, retirada, devolução ou uso geral.",
         [ComandosApp.DespachosNovoCorrecao] = "Cria um despacho pedindo as correções apontadas no relatório.",
         [ComandosApp.DespachosNovoCorrecaoAutomatica] = "Monta a correção com os itens pendentes do relatório e vai direto para a conferência.",
         [ComandosApp.DespachosNovoEntrega] = "Registra a retirada do processo para cópia.",
@@ -80,7 +80,7 @@ public static class DicasComandos
         [ComandosApp.DespachosIrAoProcesso] = "Mostra em Processos o processo do despacho selecionado.",
         [ComandosApp.DespachosAtualizar] = "Lê de novo a pasta de processos e atualiza a lista de despachos.",
         [ComandosApp.DespachosFiltro] = "Mostra todos os despachos ou só os de um tipo.",
-        [ComandosApp.DespachosFiltroTodos] = "Mostra os despachos de correção e de aprovação.",
+        [ComandosApp.DespachosFiltroTodos] = "Mostra os despachos de todos os tipos.",
         [ComandosApp.DespachosFiltroCorrecao] = "Mostra só os despachos de correção.",
         [ComandosApp.DespachosFiltroAprovacao] = "Mostra só os despachos de aprovação.",
         [ComandosApp.DespachosDoProcesso] = "Mostra só os despachos do processo escolhido em Processos.",
@@ -133,7 +133,7 @@ public static class DicasComandos
         [ComandosApp.EditarRefazer] = "Refaz a alteração que você acabou de desfazer.",
         [ComandosApp.PesquisaFocar] = "Procura uma palavra ou trecho no que está aberto.",
         [ComandosApp.ModuloRelatorios] = "Abre, revisa e exporta os relatórios de análise de projetos.",
-        [ComandosApp.ModuloDespachos] = "Lista os despachos de correção e de aprovação já feitos.",
+        [ComandosApp.ModuloDespachos] = "Cria despachos a partir dos modelos do kit.",
         [ComandosApp.ModuloProcessos] = "Mostra os processos da pasta da Secretaria, com projetos e documentos.",
         [ComandosApp.ModuloLegislacao] = "Consulta as leis anexadas, com pesquisa, marcadores e citação.",
         [ComandosApp.ModuloAjustes] = "Configura pastas, IAs, aparência, legislação e outras preferências do app.",
@@ -145,7 +145,7 @@ public static class DicasComandos
         [ComandosApp.ImoveisRecarregar] = "Lê de novo a pasta QGIS configurada (depois de atualizar a base).",
         [ComandosApp.ImoveisVoltar] = "Volta à pesquisa, com os resultados como estavam.",
         [ComandosApp.ImoveisSalvarPdf] = "Grava o relatório aberto em PDF.",
-        [ComandosApp.ImoveisImprimir] = "Imprime o relatório aberto.",
+        [ComandosApp.ImoveisImprimir] = "Abre as opções de impressão do relatório.",
         [ComandosApp.ModuloAcompanhamento] = "Acompanha a tramitação dos processos pela planilha padrão, com resumo e gráfico.",
         [ComandosApp.AcompanhamentoNovo] = "Acrescenta um processo novo na planilha.",
         [ComandosApp.AcompanhamentoEditar] = "Edita todas as colunas do processo escolhido.",

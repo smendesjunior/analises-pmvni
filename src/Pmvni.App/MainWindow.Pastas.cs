@@ -51,11 +51,9 @@ public sealed partial class MainWindow
     internal Processo? ProcessoEscolhido => processoEscolhido;
     internal string PastaProcessosEfetiva => ajustes.PastaProcessosEfetiva;
     internal string? PastaProcessosEscolhida => ajustes.PastaProcessos;
-    internal LinhaDetalhe? EntradaEscolhida => entradaEscolhida;
     internal LinhaDespacho? DespachoEscolhido => despachoEscolhido;
     internal PaginaProcessos PaginaDoProcesso => PaginaDeProcessos;
     internal OrdemProcessos OrdemDeProcessos => ordemProcessos;
-    internal int? AnoDeProcessos => anoProcessos;
     internal TextBlock TextoPastaNosAjustes => PaginaDeAjustes.TextoPastaProcessos;
     internal TextBlock TextoAvisoPastaNosAjustes => PaginaDeAjustes.TextoAvisoPasta;
 

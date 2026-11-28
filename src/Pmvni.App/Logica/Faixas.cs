@@ -96,7 +96,7 @@ public static class Faixas
             RecentesMenu,
             new(ComandosApp.ArquivoSalvar, "Salvar", Glifos.Salvar),
             new(ComandosApp.ArquivoSalvarComo, "Salvar como", Glifos.SalvarComo),
-            new(ComandosApp.EmitirProcessoAprovado, "Emitir Processo Aprovado", Glifos.Exportar),
+            new(ComandosApp.EmitirProcessoAprovado, "Emitir processo aprovado…", Glifos.Exportar),
             new(ComandosApp.ArquivoExportarPdf, "Exportar PDF", Glifos.Exportar),
             Imprimir,
             new(ComandosApp.ArquivoFechar, "Fechar", Glifos.Fechar),
@@ -109,7 +109,8 @@ public static class Faixas
             new(ComandosApp.InicioExcluirRestaurar, "Excluir item", Glifos.Excluir),
             new(ComandosApp.InicioEditarTexto, "Editar texto", Glifos.Editar),
             new(ComandosApp.InicioOriginal, "Original", Glifos.Original, TipoComando.Alternar),
-            new(ComandosApp.InicioRestaurarOriginal, "Restaurar", Glifos.Desfazer, Descricao: "Restaurar o original"),
+            // 2026-11-28 (UI-14): "Restaurar original", com o ícone de desfazer, não se confunde com o "Restaurar item" do Excluir item.
+            new(ComandosApp.InicioRestaurarOriginal, "Restaurar original", Glifos.Desfazer, Descricao: "Restaurar o original"),
             new(ComandosApp.InicioItemAnterior, "Item anterior", Glifos.Anterior),
             new(ComandosApp.InicioItemProximo, "Próximo item", Glifos.Proximo),
             new(ComandosApp.InicioProximoPendente, "Próximo pendente", Glifos.Pendente),
@@ -143,38 +144,16 @@ public static class Faixas
         Ajuda,
     ], AbaPadrao: 1, Primario: NovoRelatorio, Secundario: new(ComandosApp.ArquivoAbrir, "Abrir", Glifos.Abrir));
 
+    /// <summary>Despachos só cria (a lista dos despachos feitos fica oculta; eles se consultam em Processos). Auditoria 2026-11-28 (UI-02):
+    /// saíram da faixa os comandos que dependiam dessa lista (Abrir PDF, Gerar PDF, Mostrar no Explorador, Ir ao processo, Atualizar lista,
+    /// Tipo, Só do processo e a aba Exibir com Agrupar e Ordenar), que ficavam inalcançáveis ou não mudavam nada à vista.</summary>
     static readonly DefinicaoFaixa Despachos = new(Modulo.Despachos,
     [
         ArquivoDeModulo,
         new("Página Inicial",
         [
             new(ComandosApp.DespachosAbrir, "Abrir", Glifos.Abrir),
-            new(ComandosApp.DespachosAbrirPdf, "Abrir PDF", Glifos.Exportar),
-            new(ComandosApp.DespachosGerarPdf, "Gerar PDF", Glifos.Exportar),
             Imprimir,
-            new(ComandosApp.DespachosMostrar, "Mostrar no Explorador", Glifos.Explorador),
-            new(ComandosApp.DespachosIrAoProcesso, "Ir ao processo", Glifos.IrPara),
-            new(ComandosApp.DespachosAtualizar, "Atualizar lista", Glifos.Atualizar),
-            new(ComandosApp.DespachosFiltro, "Tipo", Glifos.Filtro, TipoComando.Menu,
-            [
-                new(ComandosApp.DespachosFiltroTodos, "Todos", ""),
-                new(ComandosApp.DespachosFiltroCorrecao, "Correção", ""),
-                new(ComandosApp.DespachosFiltroAprovacao, "Aprovação", ""),
-            ]),
-            new(ComandosApp.DespachosDoProcesso, "Só do processo", Glifos.Pasta, TipoComando.Alternar, Descricao: "Só os despachos do processo escolhido"),
-        ]),
-        new("Exibir",
-        [
-            new(ComandosApp.DespachosAgrupar, "Agrupar", Glifos.Lista, TipoComando.Menu,
-            [
-                new(ComandosApp.DespachosAgruparProcesso, "Por processo", ""),
-                new(ComandosApp.DespachosAgruparData, "Por data", ""),
-            ]),
-            new(ComandosApp.DespachosOrdenar, "Ordenar", Glifos.Ordenar, TipoComando.Menu,
-            [
-                new(ComandosApp.DespachosOrdenarRecentes, "Mais recentes primeiro", ""),
-                new(ComandosApp.DespachosOrdenarAntigos, "Mais antigos primeiro", ""),
-            ]),
         ]),
         Ajuda,
     ], AbaPadrao: 1, Primario: NovoDespacho);
@@ -185,7 +164,8 @@ public static class Faixas
         new("Página Inicial",
         [
             new(ComandosApp.ProcessosAbrirRelatorio, "Abrir relatório", Glifos.Abrir),
-            new(ComandosApp.ProcessosImportarAnalise, "Importar análise", Glifos.ImportarAnalise, Descricao: "Importar a análise da IA"),
+            // 2026-11-28 (UI-24): "do processo" separa este (a análise gravada na pasta do processo) do "Importar análise da IA…" de Arquivo.
+            new(ComandosApp.ProcessosImportarAnalise, "Importar análise do processo", Glifos.ImportarAnalise),
             NovoDespacho,
             new(ComandosApp.ProcessosAbrirArquivo, "Abrir arquivo", Glifos.Abrir),
             Imprimir,
@@ -267,7 +247,7 @@ public static class Faixas
         new("Página Inicial",
         [
             new(ComandosApp.ImoveisVoltar, "Voltar à pesquisa", Glifos.Voltar),
-            new(ComandosApp.ImoveisSalvarPdf, "Salvar PDF", Glifos.Exportar),
+            new(ComandosApp.ImoveisSalvarPdf, "Salvar PDF…", Glifos.Exportar),
             new(ComandosApp.ImoveisImprimir, "Imprimir", Glifos.Imprimir),
             new(ComandosApp.ImoveisRecarregar, "Ler a base de novo", Glifos.Atualizar),
             new(ComandosApp.ImoveisConfigurar, "Pasta QGIS", Glifos.Pasta),
@@ -275,13 +255,14 @@ public static class Faixas
         Ajuda,
     ], AbaPadrao: 1, Primario: NovoProcesso, DestaquePrimario: false);
 
-    /// <summary>Acompanhamento de processos (2026-11-17): a planilha de tramitação.</summary>
+    /// <summary>Acompanhamento de processos (2026-11-17): a planilha de tramitação. O primário acrescenta uma linha na planilha; "na planilha"
+    /// (2026-11-28, UI-13) o separa do Novo processo de Processos e Imóveis, que cria a pasta.</summary>
     static readonly DefinicaoFaixa Acompanhamento = new(Modulo.Acompanhamento,
     [
         ArquivoDeModulo,
         new("Página Inicial",
         [
-            new(ComandosApp.AcompanhamentoEditar, "Editar processo", Glifos.Editar),
+            new(ComandosApp.AcompanhamentoEditar, "Editar processo…", Glifos.Editar),
             new(ComandosApp.AcompanhamentoExcluir, "Excluir processo", Glifos.Excluir),
             new(ComandosApp.AcompanhamentoDetectar, "Detectar local e autor", Glifos.Conferir),
             new(ComandosApp.AcompanhamentoRecarregar, "Ler a planilha de novo", Glifos.Atualizar),
@@ -290,7 +271,7 @@ public static class Faixas
             new(ComandosApp.AcompanhamentoConfigurar, "Local da planilha", Glifos.Pasta),
         ]),
         Ajuda,
-    ], AbaPadrao: 1, Primario: new(ComandosApp.AcompanhamentoNovo, "Novo processo", Glifos.Adicionar));
+    ], AbaPadrao: 1, Primario: new(ComandosApp.AcompanhamentoNovo, "Novo processo na planilha", Glifos.Adicionar));
 
     /// <summary>Ajustes não abre relatórios: só a Ajuda (auditoria de interface, 2026-11-17: a aba Arquivo aqui confundia).</summary>
     static readonly DefinicaoFaixa Ajustes = new(Modulo.Ajustes,

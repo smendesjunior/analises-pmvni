@@ -111,6 +111,9 @@ public sealed partial class FaixaDeOpcoes : UserControl
         if (primarioEmDestaque == sim) return;
         primarioEmDestaque = sim;
         if (primario is not null) EstilizarPrimario(primario);
+        // 2026-11-28 (UI-04): o "Emitir processo aprovado…" (verde da aba Arquivo de Relatórios) segue a mesma regra; antes ficava verde
+        // mesmo com um fluxo aberto.
+        if (botaoEmissao is not null) AplicarEstiloDaVaga(botaoEmissao, sim);
     }
 
     /// <summary>O primário está em verde agora (roteiro).</summary>
@@ -190,7 +193,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
         ComandosApp.ProcessosAbrirPasta => Glifos.AbrirPasta,
         ComandosApp.FigurasInserirRegiao => Glifos.Recortar,
         ComandosApp.RevisaoComparar => Glifos.Comparar,
-        ComandosApp.InicioRestaurarOriginal => Glifos.Restaurar,
         ComandosApp.EmitirProcessoAprovado => Glifos.EmitirProcessoAprovado,
         ComandosApp.DespachosAbrirPdf => Glifos.Abrir,
         ComandosApp.DespachosNovo => Glifos.NovoDespacho,
@@ -201,7 +203,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
     {
         ComandosApp.ArquivoAbrir or ComandosApp.DespachosAbrir => "Abrir…",
         ComandosApp.ArquivoSalvarComo => "Salvar como…",
-        ComandosApp.EmitirProcessoAprovado => "Emitir processo aprovado…",
         _ => c.Rotulo,
     };
 
@@ -538,7 +539,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     {
         if (c.Id == ComandosApp.EmitirProcessoAprovado)
         {
-            botaoEmissao = BotaoDaVaga(c, destaque: true);
+            botaoEmissao = BotaoDaVaga(c, destaque: primarioEmDestaque);
             return new AppBarElementContainer { Content = botaoEmissao, Tag = c.Id,
                 VerticalContentAlignment = VerticalAlignment.Center, IsTabStop = false };
         }
