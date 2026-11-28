@@ -180,21 +180,16 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
 
     /// <summary>Trava → registro → anexos copiados → <c>pedido.md</c>/<c>anexos.json</c> → partida. Recusa antes da partida (peça faltando, execução no processo,
     /// falha ao copiar): <see cref="AnaliseRecusadaException"/> ou a exceção do disco, com a trava solta e nada iniciado.</summary>
-    /// <param name="perfilGemini">Só o Gemini: o perfil fixado para esta análise (o escolhido em Ajustes ou, numa retomada, o que a análise já tinha);
-    /// é ele que define o modo (conta ou chave), nunca o contrário.</param>
-    /// <param name="ficticio">Só o Gemini, perfil gratuito: o usuário confirmou no clique que o processo é fictício.</param>
     /// <param name="modelos">Tarefa 19: a tabela efetiva de modelos (padrão do kit + ajuste local); null = vale o padrão do kit.</param>
     public async Task<ExecucaoEmCurso?> AnalisarAsync(Provedor p, Processo pr, IReadOnlyList<(string Origem, DestinoAnexo Destino)> anexos, string? texto,
-        PerfilGemini? perfilGemini = null, bool ficticio = false, bool trocarGemini = false, string? registroAnterior = null, TabelaDeModelos? modelos = null,
+        string? registroAnterior = null, TabelaDeModelos? modelos = null,
         string? pastaQgis = null, string? pastaKit = null, ModoAcesso? modoOriginal = null, string? rotaOriginal = null,
         bool auditoriaAlternativa = false, bool usarAnaliseChatGpt = false)
     {
-        if (!Provedores.Ativos.Contains(p)) throw new AnaliseRecusadaException(Provedores.RotaDesativada);
         var pc = pecas();
         var m = usarAnaliseChatGpt ? ModoAcesso.Conta : modoOriginal ?? modo(p);
-        if (p != Provedor.Gemini) { perfilGemini = null; ficticio = false; }
         var chaveGuardada = m == ModoAcesso.Chave && CofreChaves.Existe(raizDados, p);
-        if (FluxoNovoRelatorio.MotivoDesabilitado(p, pr, EmAndamento(pr.Pasta), pc, m, chaveGuardada, perfilGemini, usarAnaliseChatGpt) is { } motivo)
+        if (FluxoNovoRelatorio.MotivoDesabilitado(p, pr, EmAndamento(pr.Pasta), pc, m, chaveGuardada, usarAnaliseChatGpt) is { } motivo)
             throw new AnaliseRecusadaException(motivo);
         texto = string.IsNullOrWhiteSpace(texto) ? null : texto;
 
@@ -280,7 +275,7 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
         var progresso = Progresso(e);
         var pedido = new PedidoExecucao(p, pr, pc, m, raizDados, texto, arquivados, registro)
         {
-            RotaCodex = rotaOriginal ?? rotaCodex?.Invoke(), Perfil = perfilGemini, Ficticio = ficticio, TrocarGemini = trocarGemini, Retomar = retomada, Decidir = Decisor(e),
+            RotaCodex = rotaOriginal ?? rotaCodex?.Invoke(), Retomar = retomada, Decidir = Decisor(e),
             Modelos = modelos, PastaQgis = pastaQgis, PastaKit = pastaKit,
             UsarDocumentos = !usarAnaliseChatGpt, UsarAnaliseChatGpt = usarAnaliseChatGpt, AoPrepararLocal = e.MostrarTrabalhoEm,
             NomeProfissional = Pmvni.Composicao.Profissional.Atual?.NomeLinha,
@@ -292,10 +287,9 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
     }
 
     /// <summary>Volta a acompanhar uma análise do Claude que seguiu sozinha (editor reaberto): só <c>situacao</c> e o log, com o registro original.</summary>
-    /// <param name="ia">O provedor do kit dono do registro: Claude (análise pro) ou Gemini (análise Google).</param>
+    /// <param name="ia">O provedor do kit dono do registro: o Claude (rota Claude do plugin analise).</param>
     public async Task<ExecucaoEmCurso> RetomarClaudeAsync(Processo pr, string pastaRegistro, DateTimeOffset inicio, Provedor ia = Provedor.Claude)
     {
-        if (!Provedores.Ativos.Contains(ia)) throw new AnaliseRecusadaException(Provedores.RotaDesativada);
         if (EmAndamento(pr.Pasta)) throw new AnaliseRecusadaException(FluxoNovoRelatorio.EmAndamento);
         var pc = pecas();
         var (trava, registro, texto) = await Task.Run(() =>

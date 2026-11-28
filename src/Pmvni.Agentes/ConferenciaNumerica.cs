@@ -44,7 +44,7 @@ internal sealed record ConferenciaNumerica(string Fase, string Resumo, string De
     {
         if (RegistroExecucao.MotivoInvalido(processo, registro) is not null) return null;
         var id = Path.GetFileName(Path.TrimEndingDirectorySeparator(registro));
-        var rota = provedor switch { Provedor.ChatGpt => "codex", Provedor.Claude => "claude", _ => "gemini" };
+        var rota = provedor switch { Provedor.ChatGpt => "codex", _ => "claude" };
         var atual = Path.Combine(processo, ResultadoAnalise.PastaControle(provedor), "local", ArquivoControle);
         return LerArquivo(atual, id, rota) ?? LerArquivo(Path.Combine(registro, ArquivoHistorico), id, rota);
     }

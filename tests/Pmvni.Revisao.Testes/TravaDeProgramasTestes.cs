@@ -77,12 +77,11 @@ public class TravaDeProgramasTestes
     }
 
     [Fact]
-    public async Task partida_claude_respeita_a_lista_e_catalogo_gemini_desativado_nao_inicia_programa()
+    public void partida_claude_respeita_a_lista()
     {
         using var pasta = Ambiente.PastaDeTeste("trava-catalogos");
         var falso = Path.Combine(pasta, "agente-falso");
         var claude = Path.Combine(pasta, "claude.exe");
-        var agy = Path.Combine(pasta, "agy.exe");
         var permitidosAntes = TravaDeProgramas.Permitidos;
         var auditoriaAntes = TravaDeProgramas.AoIniciar;
         var vistos = new List<string>();
@@ -92,11 +91,6 @@ public class TravaDeProgramasTestes
         {
             var erroClaude = Assert.Throws<InvalidOperationException>(() => TravaDeProgramas.Iniciar(new ProcessStartInfo(claude)));
             Assert.EndsWith(claude, erroClaude.Message);
-            var pecas = new Pecas(null, null, Path.Combine(falso, "python.exe"), false, null, null, null, false, null, false)
-                { GoogleRuntime = Path.Combine(pasta, "google_runtime.py"), Agy = agy };
-            var (lista, motivo) = await ModelosDoGemini.LerAsync(pecas, PerfilGemini.ContaUltra, null, pasta, CancellationToken.None);
-            Assert.Null(lista);
-            Assert.Equal(Provedores.RotaDesativada, motivo);
             Assert.Empty(vistos);
         }
         finally
@@ -112,9 +106,9 @@ public class TravaDeProgramasTestes
         var falso = @"C:\repo\tests\saida\agente-falso";
         var soffice = @"C:\Program Files\LibreOffice\program\soffice.com";
         string[] permitidos = [falso, soffice];
-        Assert.All(new[] { falso + @"\AgenteFalso.exe", falso + @"\claude.exe", falso + @"\agy.exe", soffice },
+        Assert.All(new[] { falso + @"\AgenteFalso.exe", falso + @"\claude.exe", falso + @"\python.exe", soffice },
             caminho => Assert.True(TravaDeProgramas.Permitido(caminho, permitidos)));
-        Assert.False(TravaDeProgramas.Permitido(@"C:\real\agy.exe", permitidos));
+        Assert.False(TravaDeProgramas.Permitido(@"C:\real\python.exe", permitidos));
         Assert.False(TravaDeProgramas.Permitido(@"C:\real\claude.exe", permitidos));
     }
 }

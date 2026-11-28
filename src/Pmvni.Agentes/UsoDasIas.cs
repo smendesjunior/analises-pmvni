@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Pmvni.Agentes;
 
-/// <summary>Uma linha do cartão "Consumo" do Monitor: quem executou a etapa (<c>programa</c>, <c>GPT</c>, <c>Claude</c> ou <c>Gemini</c>; "—" se o registro
+/// <summary>Uma linha do cartão "Consumo" do Monitor: quem executou a etapa (<c>programa</c>, <c>GPT</c> ou <c>Claude</c>; "—" se o registro
 /// não diz), o modelo, os tokens de entrada e de saída (ou só o <see cref="Total"/>, quando o executor informa apenas ele, como o Codex), o cache lido, a
 /// duração e a variação, em pontos percentuais, da cota de 5 h e da semanal durante a etapa. null = métrica ausente (oculta no Monitor); nada é
 /// estimado aqui.</summary>
@@ -69,7 +69,7 @@ public static class TextoConsumo
     }
 }
 
-/// <summary>O consumo de cada etapa, lido do <c>uso-das-IAs.json</c> que o <c>uso_ias.py</c> do kit grava na pasta de controle (análise pro e análise Google) e
+/// <summary>O consumo de cada etapa, lido do <c>uso-das-IAs.json</c> que o <c>uso_ias.py</c> do kit grava na pasta de controle (análise pro) e
 /// do <c>engine_state.json</c> e da sessão Codex vinculada pelo kit. E o histórico das durações de todos os processos, para a <see cref="PrevisaoTermino"/>.</summary>
 public static class UsoDasIas
 {
@@ -195,15 +195,13 @@ public static class UsoDasIas
     }
 
     /// <summary>Quem executou: <c>programa</c> quando o registro diz <c>"executor": "programa"</c>; senão pelo motor ou pelo modelo: codex/gpt → <c>GPT</c>,
-    /// claude → <c>Claude</c>, gemini/agy/antigravity → <c>Gemini</c>; "—" se nada disso aparece.</summary>
+    /// claude → <c>Claude</c>; "—" se nada disso aparece.</summary>
     public static string Executor(string? executor, string? engine, string? modelo)
     {
         if (string.Equals(executor?.Trim(), Programa, StringComparison.OrdinalIgnoreCase)
             || string.Equals(engine?.Trim(), Programa, StringComparison.OrdinalIgnoreCase)) return Programa;
         var texto = string.Join(' ', executor, engine, modelo).ToLowerInvariant();
         if (texto.Contains("claude") || texto.Contains("opus") || texto.Contains("sonnet")) return "Claude";
-        if (texto.Contains("gemini") || texto.Contains("antigravity") || string.Equals(engine?.Trim(), "agy", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(executor?.Trim(), "agy", StringComparison.OrdinalIgnoreCase)) return "Gemini";
         if (texto.Contains("codex") || texto.Contains("gpt")) return "GPT";
         return "—";
     }
@@ -216,7 +214,7 @@ public static class UsoDasIas
         historicos.GetOrAdd(pastaProcessos ?? "", raiz => new Lazy<Task<IReadOnlyList<DuracaoEtapa>>>(() => Task.Run(() => Historico(raiz, ordemDoKit, somenteFluxoLinear: true)))).Value;
 
     /// <summary>As durações das etapas executadas em todas as análises sob a pasta de processos
-    /// (<c>&lt;raiz&gt;\…\&lt;processo&gt;\.pmvni-ai\&lt;analise|analise-pro|analise-google&gt;</c>, até três níveis de pasta), por <see cref="DuracoesDaPasta"/>.</summary>
+    /// (<c>&lt;raiz&gt;\…\&lt;processo&gt;\.pmvni-ai\&lt;analise|analise-pro&gt;</c>, até três níveis de pasta), por <see cref="DuracoesDaPasta"/>.</summary>
     /// <param name="somenteFluxoLinear">Só as amostras do fluxo linear (<see cref="FluxoLinear"/>): controles de provedores com análise marcada pelo Editor,
     /// e só o que foi gravado a partir do primeiro início marcado. O Monitor usa assim; sem a marca, valem as durações iniciais.</param>
     public static IReadOnlyList<DuracaoEtapa> Historico(string pastaProcessos, OrdemDasEtapas? ordemDoKit = null, bool somenteFluxoLinear = false) =>
@@ -264,7 +262,7 @@ public static class UsoDasIas
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or InvalidOperationException or ArgumentException)
                 { /* Um registro inacessível não impede a previsão com os outros processos. */ }
             }
-            foreach (var plugin in new[] { "analise", "analise-pro", "analise-google" })
+            foreach (var plugin in new[] { "analise", "analise-pro" })
             {
                 var controle = Path.Combine(pmvni, plugin);
                 DateTimeOffset? desde = null;
@@ -315,8 +313,8 @@ public static class UsoDasIas
     /// <summary>As durações das etapas executadas (<c>EXECUTED</c>) numa pasta de controle, de duas fontes (<paramref name="ordemDoKit"/>: a sequência das
     /// etapas do kit, que o kit 4.0 grava com <c>started</c> em todas, preferido ao fim da etapa anterior; null = a ordem padrão):
     /// <list type="bullet">
-    /// <item>o <c>engine_state.json</c>, nas três rotas e também nas etapas de programa: as etapas atuais (<c>stages</c>) e as substituídas (<c>history[]</c>,
-    /// nos dois formatos do kit: <c>{"replaced": {etapa: registro}}</c> no analise, <c>{etapa: registro}</c> no análise pro e no Google). Duração =
+    /// <item>o <c>engine_state.json</c>, nas duas rotas e também nas etapas de programa: as etapas atuais (<c>stages</c>) e as substituídas (<c>history[]</c>,
+    /// nos dois formatos do kit: <c>{"replaced": {etapa: registro}}</c> no analise, <c>{etapa: registro}</c> no análise pro). Duração =
     /// <c>ended − started</c>; sem <c>started</c> (o analise só grava <c>ended</c>), o intervalo desde o <c>ended</c> da etapa que terminou logo antes, no mesmo quadro (pelo <c>ended</c>, não pela ordem do kit);</item>
     /// <item>o <c>uso-das-IAs.json</c> (<c>duracao_s</c>), que traz as tentativas de cada etapa.</item>
     /// </list>

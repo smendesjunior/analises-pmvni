@@ -2824,11 +2824,6 @@ internal static class Roteiro
             var scripts = Path.Combine(codexHome, "plugins", "cache", "pmvni-kit", "analise", "4.0.0", "skills", "analise", "scripts", "rotas", "claude");
             Directory.CreateDirectory(scripts);
             File.WriteAllText(Path.Combine(scripts, "pro_runtime.py"), "# pro_runtime.py fictício do roteiro\nraise ValueError('API paga desativada no analise-pro.')\n");
-            // 1.1.0 (Gemini): o mesmo agente falso faz o papel do agy.exe (no PATH do roteiro) e do google_runtime.py do análise Google.
-            File.Copy(agenteFalso, Path.Combine(agenteFalsoPasta, "agy.exe"), overwrite: true);
-            var scriptsGoogle = Path.Combine(codexHome, "plugins", "cache", "pmvni-kit", "analise", "4.0.0", "skills", "analise", "scripts", "rotas", "gemini");
-            Directory.CreateDirectory(scriptsGoogle);
-            File.WriteAllText(Path.Combine(scriptsGoogle, "google_runtime.py"), "# google_runtime.py fictício do roteiro\nROTA_VAR = 'PMVNI_ANALISE_GOOGLE_ROTA'\n");
             File.WriteAllText(configCodex, ConfigHabilitado);
             // Estado de partida: conta, programa padrão, sem chave (um roteiro anterior que caiu no meio não deixa nada).
             foreach (var pv in Enum.GetValues<Provedor>())
@@ -2848,7 +2843,6 @@ internal static class Roteiro
             var pag = j.AjustesPagina;
             var chatgpt = j.CartaoDoAgente(Provedor.ChatGpt);
             var claude = j.CartaoDoAgente(Provedor.Claude);
-            var gemini = j.CartaoDoAgente(Provedor.Gemini);
 
             // (a) Os cartões ativos consultam conta, plugins e os programas locais ao abrir a categoria, antes de clicar em Testar.
             // Ajustes › Inteligência artificial (a página abre em Geral; os cartões ficam nesta categoria, auditoria §3.3).
@@ -2860,7 +2854,6 @@ internal static class Roteiro
             var situacaoSozinha = chatgpt.TextoSituacao.Text;
             var secao = j.PaginaAjustesVisivel && pag.CategoriaAtual == CategoriasAjustes.Ia && pag.TituloAgentes.Text == "Inteligência artificial";
             var cartoes = chatgpt.Titulo.Text == "ChatGPT (Codex · análise, rota ChatGPT)" && claude.Titulo.Text == "Claude (Claude Code · análise, rota Claude)"
-                && gemini.Visibility == Visibility.Collapsed
                 && chatgpt.TextoServico.Text == "Codex (ChatGPT)" && claude.TextoServico.Text == "Claude"
                 && new[] { chatgpt, claude }.All(c => c.ActualHeight > 0 && c.BotaoTestar.IsEnabled && c.OpcaoConta.IsChecked == true)
                 && chatgpt.OpcaoConta.Content as string == "Usar minha conta (login do programa)"
@@ -2882,7 +2875,7 @@ internal static class Roteiro
             // (b) As peças achadas são só as do agente falso (o codex e o claude de verdade nunca são procurados nem iniciados).
             var pecas = j.PecasAgentes;
             bool Dentro(string? c) => c is not null && Path.GetFullPath(c).StartsWith(agenteFalsoPasta + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-            var soFalso = Dentro(pecas.Codex) && Dentro(pecas.Claude) && Dentro(pecas.Python) && pecas.Agy is null && pecas.GoogleRuntime is null && !pecas.PythonPeloLauncher
+            var soFalso = Dentro(pecas.Codex) && Dentro(pecas.Claude) && Dentro(pecas.Python) && !pecas.PythonPeloLauncher
                 && pecas.PluginAnaliseHabilitado && pecas.VersaoPluginAnalise == "4.0.0" && pecas.VersaoAnalisePro == "4.0.0" && !pecas.ApiPermitidaNoKit;
             var foraDaLista = Path.Combine(pasta, "programas-bloqueados", "fora-da-lista.exe");
             string? bloqueio = null;
@@ -3728,13 +3721,6 @@ internal static class Roteiro
                 ["linha"] = linhaIniciar, ["registro"] = registro, ["importado"] = importado, ["sem_pendente"] = semPendente,
                 ["etapas"] = etapas, ["objecoes"] = objecoes };
             p["ok"] = textoSob && aviso && pendenteDurante && linhaIniciar && situacoes >= 2 && linhasDoLog > 0 && registro && importado && semPendente && etapas && objecoes && continuou;
-        });
-
-        await Passo("54b_novo_relatorio_gemini", async p =>
-        {
-            var recusado = await j.AnalisarAsync(Provedor.Gemini) is null;
-            p["ok"] = recusado && !j.BotaoAnaliseHabilitado(Provedor.Gemini)
-                && j.CartaoDoAgente(Provedor.Gemini).Visibility == Visibility.Collapsed;
         });
 
         await Passo("55_novo_relatorio_segundo_plano_e_cancelar", async p =>
@@ -5356,7 +5342,7 @@ internal static class Roteiro
             var escolhida = await j.EscolherVersaoDaPecaAsync(caso, "Qual versão da peça vale?", Provedor.Claude, decisao);
             var pergunta = perguntas.EscolhasDePeca[^1];
             perguntas.VersaoDaPeca = null;
-            var cancelada = await j.EscolherVersaoDaPecaAsync(caso, "Qual versão da peça vale?", Provedor.Gemini, decisao);
+            var cancelada = await j.EscolherVersaoDaPecaAsync(caso, "Qual versão da peça vale?", Provedor.Claude, decisao);
             var caminho = escolhida == @"PROJETO\REVISÃO 01\planta.pdf" && cancelada is null
                 && pergunta.Motivo == decisao.Pergunta && pergunta.Versoes.Count == 2
                 && pergunta.Versoes[0].Miniatura is { } m && m.StartsWith(paginas, StringComparison.OrdinalIgnoreCase) && pergunta.Versoes[1].Miniatura is null
@@ -5617,11 +5603,9 @@ internal static class Roteiro
             var tecnica = (string id) => id is "analyze" or "technical_audit";
             await File.WriteAllTextAsync(Path.Combine(refs, TabelaDeModelos.NomeNoKit), "{\"versao\":1,\"niveis\":[\"baixo\",\"medio\",\"alto\"],"
                 + "\"equivalencia\":{\"baixo\":\"low\",\"medio\":\"medium\",\"alto\":\"high\"},\"etapas_tecnicas\":[\"analyze\",\"technical_audit\"],"
-                + "\"regras\":{\"sobe_por_objecao_tecnica\":true,\"desce_com_cota_abaixo_de\":0.15,\"excecoes_por_rota\":{\"gemini\":{\"desce_com_cota_abaixo_de\":null,\"nota\":\"Rota Gemini (fictícia): nada muda por cota.\"}}},"
+                + "\"regras\":{\"sobe_por_objecao_tecnica\":true,\"desce_com_cota_abaixo_de\":0.15,\"excecoes_por_rota\":{}},"
                 + "\"rotas\":{\"codex\":{\"nome\":\"ChatGPT\",\"perfis\":{\"padrao\":{\"etapas\":{" + Celulas(id => tecnica(id) ? ("gpt-6.1-sol", "alto") : ("gpt-6.1-terra", "medio")) + "}}}},"
-                + "\"claude\":{\"nome\":\"Claude\",\"perfis\":{\"padrao\":{\"etapas\":{" + Celulas(id => tecnica(id) ? ("claude-opus-5-5", "alto") : ("claude-sonnet-5-5", "medio")) + "}}}},"
-                + "\"gemini\":{\"nome\":\"Gemini\",\"modelos\":{\"gemini-3.8-flash\":{\"niveis\":[\"baixo\",\"medio\",\"alto\"]}},"
-                + "\"perfis\":{\"conta_ultra\":{\"nome\":\"Conta Antigravity\",\"etapas\":{" + Celulas(_ => ("gemini-3.8-flash", "medio")) + "}}}}}}");
+                + "\"claude\":{\"nome\":\"Claude\",\"perfis\":{\"padrao\":{\"etapas\":{" + Celulas(id => tecnica(id) ? ("claude-opus-5-5", "alto") : ("claude-sonnet-5-5", "medio")) + "}}}}}}");
             await File.WriteAllTextAsync(Path.Combine(refs, "etapas.json"), "{\"versao\":1,\"ordem\":[" + string.Join(",", ids.Select(i => "\"" + i + "\"")) + "],\"etapas\":{"
                 + string.Join(",", ids.Select(i => "\"" + i + "\":" + (tecnica(i) ? "{\"executor\":\"ia\"}" : "{\"executor\":\"programa\"}"))) + "}}");
             var local = ModelosDaAnalise.ArquivoLocal(PastaDados.Raiz);

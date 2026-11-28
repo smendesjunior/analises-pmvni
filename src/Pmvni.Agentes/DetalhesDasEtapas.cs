@@ -52,7 +52,7 @@ public sealed record DetalhesDasEtapas(IReadOnlyDictionary<string, DetalheEtapa>
         return partes.Count == 0 ? null : string.Join(" · ", partes);
     }
 
-    /// <summary>low/medium/high (Codex, Claude, Gemini) ou baixo/medio/alto (tabela do kit) em português; null se vazio ou desconhecido.</summary>
+    /// <summary>low/medium/high (Codex, Claude) ou baixo/medio/alto (tabela do kit) em português; null se vazio ou desconhecido.</summary>
     public static string? NomeDoEsforco(string? esforco) => esforco?.Trim().ToLowerInvariant() switch
     {
         "low" or "baixo" => "baixo",
@@ -64,7 +64,7 @@ public sealed record DetalhesDasEtapas(IReadOnlyDictionary<string, DetalheEtapa>
         _ => null,
     };
 
-    /// <summary>Lê a pasta de controle (<c>.pmvni-ai\analise</c>, <c>analise-pro</c> ou <c>analise-google</c>) e o <c>etapas.json</c> do kit instalado.
+    /// <summary>Lê a pasta de controle (<c>.pmvni-ai\analise</c> ou <c>analise-pro</c>) e o <c>etapas.json</c> do kit instalado.
     /// <paramref name="desdeUtc"/>: o que foi gravado antes (a análise anterior) não conta. Nunca lança por arquivo ausente ou inválido.</summary>
     public static DetalhesDasEtapas Ler(string pastaControle, string? etapasJson = null, DateTime desdeUtc = default)
     {

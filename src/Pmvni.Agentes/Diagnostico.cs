@@ -69,12 +69,8 @@ public static class Diagnostico
         catch (JsonException) { return null; }
     }
 
-    /// <param name="perfilGemini">Gemini, modo chave: o perfil de API escolhido (null = ainda não escolhido).</param>
-    /// <param name="chaveGemini">Gemini, modo chave: a chave lida do cofre por quem chama, só para a conferência na API do Google; nunca é mostrada.</param>
-    public static async Task<SituacaoProvedor> TestarAsync(Provedor p, Pecas pecas, ModoAcesso modo, bool chaveGuardada, CancellationToken ct,
-        PerfilGemini? perfilGemini = null, string? chaveGemini = null, Func<PerfilGemini, IReadOnlyList<EtapaGemini>?>? etapasGemini = null)
+    public static async Task<SituacaoProvedor> TestarAsync(Provedor p, Pecas pecas, ModoAcesso modo, bool chaveGuardada, CancellationToken ct)
     {
-        if (!Provedores.Ativos.Contains(p)) return new(Provedores.RotaDesativada, []);
         var avisos = new List<string>();
         var linha = p == Provedor.ChatGpt ? await ChatGptAsync(pecas, ct) : await ClaudeAsync(pecas, avisos, ct);
         if (modo == ModoAcesso.Chave && chaveGuardada)

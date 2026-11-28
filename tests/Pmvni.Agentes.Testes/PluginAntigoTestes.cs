@@ -5,7 +5,7 @@ namespace Pmvni.Agentes.Testes;
 
 /// <summary>Tarefa 18: análise em andamento iniciada num plugin antigo (analise 3.x, analise-pro, analise-google). O kit 4.0.0 não mistura os controles:
 /// devolve a DECISAO <c>plugin_antigo</c> (recomeçar pelo plugin novo ou não continuar agora), e o editor só a mostra pelo fluxo genérico de decisão,
-/// gravando a resposta em <c>decisao.arquivo_resposta</c>. O histórico fica a cargo do kit (<c>&lt;controle&gt;\historico</c>). As três rotas valem igualmente.</summary>
+/// gravando a resposta em <c>decisao.arquivo_resposta</c>. O histórico fica a cargo do kit (<c>&lt;controle&gt;\historico</c>). As rotas valem igualmente.</summary>
 public partial class OrquestradorTestes
 {
     static JsonObject DecisaoPluginAntigo(string plugin) => new()
@@ -50,7 +50,7 @@ public partial class OrquestradorTestes
             Assert.DoesNotContain("--inputs", Argv(chamadas[1]));
         }
 
-        // Claude e Gemini: a DECISAO vem no situacao; o editor grava a resposta e dá a partida de novo no controlador da rota.
+        // Claude: a DECISAO vem no situacao; o editor grava a resposta e dá a partida de novo no controlador da rota.
         foreach (var (p, plugin) in new[] { (Provedor.Claude, "analise-pro 2.1.0") })
         {
             using var c = new Cena("antigo-" + p.ToString().ToLowerInvariant(), "claude_ok", p, j =>
@@ -68,7 +68,7 @@ public partial class OrquestradorTestes
             var iniciar = Chamadas(c, "iniciar");
             Assert.Equal(2, iniciar.Count);
             Assert.All(iniciar, x => Assert.Equal(c.Pecas.RuntimeDoKit(p), Argv(x)[3]));   // o controlador da rota no plugin único
-            var controle = c.Controle(p == Provedor.Claude ? "analise-pro" : "analise-google");      // a pasta de controle não muda
+            var controle = c.Controle("analise-pro");      // a pasta de controle não muda
             var resposta = Json(Path.Combine(controle, "decisao_resposta.json"));
             Assert.Equal(("plugin_antigo", "antigo-1", "recomecar"),
                 (resposta["tipo"]!.GetValue<string>(), resposta["id"]!.GetValue<string>(), resposta["resposta"]!.GetValue<string>()));
@@ -95,7 +95,7 @@ public partial class OrquestradorTestes
             Assert.Equal(2, Chamadas(c, "analise62").Count);
         }
 
-        // Pergunta fechada sem resposta: a análise fica parada, nada é gravado e o kit não é chamado de novo (Claude e Gemini).
+        // Pergunta fechada sem resposta: a análise fica parada, nada é gravado e o kit não é chamado de novo (Claude).
         foreach (var p in new[] { Provedor.Claude })
         {
             using var c = new Cena("antigo-fechada-" + p.ToString().ToLowerInvariant(), "claude_ok", p, j =>
@@ -108,7 +108,7 @@ public partial class OrquestradorTestes
             Assert.NotEqual("concluida", fim.Situacao);
             Assert.Equal("plugin_antigo", fim.Decisao?.Tipo);
             Assert.Single(Chamadas(c, "iniciar"));
-            Assert.False(File.Exists(Path.Combine(c.Controle(p == Provedor.Claude ? "analise-pro" : "analise-google"), "decisao_resposta.json")));
+            Assert.False(File.Exists(Path.Combine(c.Controle("analise-pro"), "decisao_resposta.json")));
         }
     }
 }

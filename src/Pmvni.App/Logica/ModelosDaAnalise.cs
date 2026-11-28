@@ -8,7 +8,7 @@ using Pmvni.Revisao;
 
 namespace Pmvni.App;
 
-/// <summary>Uma coluna da grade "Modelos da análise": a rota do kit (<c>codex</c>, <c>claude</c>, <c>gemini</c>) e o perfil dela na tabela.</summary>
+/// <summary>Uma coluna da grade "Modelos da análise": a rota do kit (<c>codex</c> ou <c>claude</c>) e o perfil dela na tabela.</summary>
 public sealed record ColunaModelos(string Rota, string Perfil, string Titulo)
 {
     public Provedor Provedor => ModelosDaAnalise.ProvedorDaRota(Rota);
@@ -33,8 +33,6 @@ public sealed class TabelaModelosKit
     public required IReadOnlyDictionary<string, string> Equivalencia { get; init; }
     public required IReadOnlyList<ColunaModelos> Colunas { get; init; }
     public required IReadOnlyDictionary<(string Rota, string Perfil, string Etapa), CelulaModelos> Celulas { get; init; }
-    /// <summary>Os modelos que a rota Gemini conhece e os níveis (baixo/medio/alto) de cada um.</summary>
-    public required IReadOnlyDictionary<string, IReadOnlyList<string>> ModelosGemini { get; init; }
     public required IReadOnlyList<string> EtapasTecnicas { get; init; }
     public required bool SobePorObjecao { get; init; }
     public required double? DescePorCota { get; init; }
@@ -84,25 +82,25 @@ public sealed record TabelaEfetiva(JsonObject Json, IReadOnlyList<AvisoModelos> 
 /// <summary>Tarefa 19: Ajustes › Inteligência artificial › Modelos da análise. O padrão vem do kit instalado (igual em todos os computadores); o ajuste
 /// local opcional fica em <see cref="ArquivoLocal"/> (o Editor não é MSIX: grava direto em %LOCALAPPDATA%\EditorRelatoriosPMVNI). Antes de cada análise, <see cref="Efetiva"/> monta a
 /// tabela que vai ao controlador: uma célula ajustada ausente do catálogo é preservada, com aviso (na aba, no Novo
-/// relatório e no histórico da execução). As opções vêm das listas que o Editor já atualiza por provedor (<see cref="CatalogoModelosIa"/>); na rota Gemini,
-/// da lista que a rota Gemini do kit devolve (<see cref="LerListaGemini"/>: agy models ou a Gemini API; o Gemini Web não lista e fica com os modelos da tabela).
-/// No computador do kit mestre, <see cref="Publicar"/> grava a tabela no kit e roda o
+/// relatório e no histórico da execução). As opções vêm das listas que o Editor já atualiza por provedor (<see cref="CatalogoModelosIa"/>).
+/// A tabela do kit e um ajuste local antigo podem ainda ter a rota <c>gemini</c>, que saiu do editor: ela não vira coluna, e as células dela num ajuste
+/// local antigo ficam guardadas no arquivo (<see cref="PreservarRotasInativas"/>) sem valer para nenhuma análise. No computador do kit mestre, <see cref="Publicar"/> grava a tabela no kit e roda o
 /// <c>INSTALAR_KIT_PMVNI.cmd manter</c> fora do Editor. Tudo aqui é testável sem WinUI.</summary>
 public static class ModelosDaAnalise
 {
     public const string NomeArquivoLocal = "modelos-por-rota.local.json";
     public const string CmdPublicar = "publicar-modelos-no-kit.cmd";
     public static IReadOnlyList<string> RotasAtivas { get; } = Provedores.Ativos.Select(RotaDoProvedor).ToArray();
-    public static readonly string[] Rotas = ["codex", "claude", "gemini"];
+    public static readonly string[] Rotas = ["codex", "claude"];
     internal static bool PorTarefa(string rota, string etapa) => etapa == "analyze" && RotasAtivas.Contains(rota);
 
     public static string ArquivoLocal(string raizDados) => Path.Combine(raizDados, NomeArquivoLocal);
 
     internal static readonly JsonSerializerOptions Opcoes = new() { WriteIndented = true, IndentSize = 2, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    public static Provedor ProvedorDaRota(string rota) => rota switch { "claude" => Provedor.Claude, "gemini" => Provedor.Gemini, _ => Provedor.ChatGpt };
+    public static Provedor ProvedorDaRota(string rota) => rota == "claude" ? Provedor.Claude : Provedor.ChatGpt;
 
-    public static string RotaDoProvedor(Provedor p) => p switch { Provedor.Claude => "claude", Provedor.Gemini => "gemini", _ => "codex" };
+    public static string RotaDoProvedor(Provedor p) => p == Provedor.Claude ? "claude" : "codex";
 
     public static string NomeDoNivel(string nivel) => nivel switch { "baixo" => "Baixo", "medio" => "Médio", "alto" => "Alto", _ => CatalogoIa.NomeNivel(nivel) };
 
@@ -118,8 +116,9 @@ public static class ModelosDaAnalise
 
     // ---------- leitura ----------
 
-    /// <summary>A tabela do kit; null se o texto não é a tabela (kit anterior ou arquivo quebrado: a aba avisa e não ajusta nada).</summary>
-    public static TabelaModelosKit? LerTabela(string? json, bool apenasAtivas = false)
+    /// <summary>A tabela do kit; null se o texto não é a tabela (kit anterior ou arquivo quebrado: a aba avisa e não ajusta nada). Só as <see cref="Rotas"/>
+    /// do editor são lidas: o que a tabela tiver de outra rota (a antiga <c>gemini</c>) é ignorado, sem invalidar o resto.</summary>
+    public static TabelaModelosKit? LerTabela(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
         try
@@ -129,9 +128,8 @@ public static class ModelosDaAnalise
             var eq = raiz["equivalencia"] is JsonObject e ? e.ToDictionary(k => k.Key, k => Texto(k.Value) ?? k.Key) : EquivalenciaPadrao;
             var colunas = new List<ColunaModelos>();
             var celulas = new Dictionary<(string, string, string), CelulaModelos>();
-            foreach (var rota in apenasAtivas ? RotasAtivas : Rotas)
+            foreach (var rota in Rotas)
             {
-                if (rota == "gemini" && rotas[rota] is null) continue;
                 if (rotas[rota] is not JsonObject r || r["perfis"] is not JsonObject perfis) return null;
                 var nomeRota = Texto(r["nome"]) ?? Provedores.Nome(ProvedorDaRota(rota));
                 foreach (var (perfil, pNo) in perfis)
@@ -144,23 +142,19 @@ public static class ModelosDaAnalise
                         else return null;
                 }
             }
-            var gemini = new Dictionary<string, IReadOnlyList<string>>();
-            if (rotas["gemini"]?["modelos"] is JsonObject mg)
-                foreach (var (m, info) in mg)
-                    gemini[m] = (info?["niveis"] as JsonArray)?.Select(Texto).OfType<string>().ToList() ?? [];
             var regras = raiz["regras"] as JsonObject;
             var notas = new Dictionary<string, string>();
             var sobePorRota = new Dictionary<string, bool>();
             if (regras?["excecoes_por_rota"] is JsonObject exc)
                 foreach (var (rota, x) in exc)
                 {
-                    if (apenasAtivas && !RotasAtivas.Contains(rota)) continue;
+                    if (!Rotas.Contains(rota)) continue;
                     if (Texto(x?["nota"]) is { } nota) notas[rota] = nota;
                     if (x?["sobe_por_objecao_tecnica"] is JsonValue sv && sv.TryGetValue<bool>(out var sobeRota)) sobePorRota[rota] = sobeRota;
                 }
             return new TabelaModelosKit
             {
-                Bruto = raiz, Niveis = niveis, Equivalencia = eq, Colunas = colunas, Celulas = celulas, ModelosGemini = gemini,
+                Bruto = raiz, Niveis = niveis, Equivalencia = eq, Colunas = colunas, Celulas = celulas,
                 EtapasTecnicas = (raiz["etapas_tecnicas"] as JsonArray)?.Select(Texto).OfType<string>().ToList() ?? ["analyze", "technical_audit"],
                 SobePorObjecao = regras?["sobe_por_objecao_tecnica"] is JsonValue s && s.TryGetValue<bool>(out var sobe) && sobe,
                 DescePorCota = regras?["desce_com_cota_abaixo_de"] is JsonValue d && d.TryGetValue<double>(out var desce) ? desce : null,
@@ -290,49 +284,6 @@ public static class ModelosDaAnalise
 
     // ---------- opções da grade ----------
 
-    /// <summary>Os modelos que a tabela do kit conhece para a rota Gemini, com os níveis de cada um. É a lista do Gemini Web (que não lista modelos;
-    /// <paramref name="conferida"/> true: só esses valem) e a de reserva dos outros perfis enquanto o provedor não respondeu (false: nada é recusado).</summary>
-    public static ListaDaRota ListaGemini(TabelaModelosKit kit, bool conferida = true, string fonte = "da tabela do kit (o Gemini Web não lista modelos)") =>
-        new(kit.ModelosGemini.Select(m => new ModeloIa(m.Key, m.Key, m.Value.Select(n => kit.Equivalencia.GetValueOrDefault(n, n)).ToList(), null)).ToList(),
-            conferida, fonte);
-
-    /// <summary>A lista que a rota Gemini do kit devolveu (<c>google_runtime.py modelos</c>, <see cref="ModelosDoGemini"/>): <c>{modelos: [{modelo, niveis}],
-    /// lista_do_provedor, fonte}</c>. Lista do provedor (agy ou API): conferida — um modelo novo aparece sem nova versão do Editor ou do kit, e o que
-    /// sumiu dela é trocado pelo padrão do kit. Sem lista do provedor (Gemini Web): os modelos da tabela. null = saída ilegível ou sem modelos.</summary>
-    public static ListaDaRota? LerListaGemini(string? json, TabelaModelosKit kit)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-        try
-        {
-            if (JsonNode.Parse(json) is not JsonObject o || o["modelos"] is not JsonArray modelos) return null;
-            var lista = new List<ModeloIa>();
-            foreach (var m in modelos.OfType<JsonObject>())
-            {
-                if (Texto(m["modelo"]) is not { } id || !CatalogoIa.ModeloValido(id) || lista.Any(x => x.Id == id)) continue;
-                var niveis = (m["niveis"] as JsonArray)?.Select(Texto).OfType<string>().Where(kit.Niveis.Contains)
-                    .Select(n => kit.Equivalencia.GetValueOrDefault(n, n)).ToList() ?? [];
-                lista.Add(new ModeloIa(id, id, niveis, null));
-            }
-            if (lista.Count == 0) return null;
-            var doProvedor = o["lista_do_provedor"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
-            return new ListaDaRota(lista, Conferida: true, doProvedor ? "do Gemini (" + (Texto(o["fonte"]) ?? "provedor") + ")" : "da tabela do kit (o Gemini Web não lista modelos)");
-        }
-        catch (JsonException) { return null; }
-    }
-
-    /// <summary>As etapas Gemini da tabela efetiva de um perfil (modelo e esforço do runtime: <c>low</c>, <c>medium</c>, <c>high</c>), para o "Testar" do cartão
-    /// Gemini conferir o que a análise vai pedir. Perfil fora da tabela: lista vazia.</summary>
-    public static IReadOnlyList<EtapaGemini> EtapasGemini(TabelaEfetiva t, TabelaModelosKit kit, string perfil)
-    {
-        if (t.Json["rotas"]?["gemini"]?["perfis"]?[perfil]?["etapas"] is not JsonObject etapas) return [];
-        return etapas.Select(e => (e.Key, Modelo: Texto(e.Value?["modelo"]), Nivel: Texto(e.Value?["nivel"])))
-            .Where(e => e.Modelo is not null && e.Nivel is not null)
-            .Select(e => new EtapaGemini(e.Key, e.Modelo!, kit.Equivalencia.GetValueOrDefault(e.Nivel!, e.Nivel!))).ToList();
-    }
-
-    /// <summary>O grupo de lista de um perfil Gemini: a Conta Antigravity (agy), a chave (as duas APIs usam a mesma lista) ou o Gemini Web (sem lista).</summary>
-    public static string GrupoGemini(string perfil) => perfil switch { "conta_ultra" => "conta", "conta_gemini" => "web", _ => "api" };
-
     /// <summary>Os modelos da caixa de uma célula: todos os da lista do provedor (um modelo novo aparece sem nova versão do Editor ou do kit), mais o
     /// escolhido e o padrão do kit quando não estão nela (marcados).</summary>
     public static IReadOnlyList<(string Id, string Texto)> OpcoesDeModelo(ListaDaRota lista, CelulaModelos padrao, CelulaModelos? atual)
@@ -379,6 +330,7 @@ public static class ModelosDaAnalise
     /// <summary>"Restaurar padrão do kit": o ajuste vazio (o arquivo local é apagado; vale o kit).</summary>
     public static AjusteModelos Restaurar() => new();
 
+    /// <summary>Só as células e etapas ligadas das <see cref="RotasAtivas"/>: o que vale para a tela e para a análise.</summary>
     public static AjusteModelos AjustesAtivos(AjusteModelos ajuste)
     {
         var ativos = new AjusteModelos { ReconferenciaEconomica = ajuste.ReconferenciaEconomica, SobePorObjecao = ajuste.SobePorObjecao, DescePorCota = ajuste.DescePorCota, TrocaDescePorCota = ajuste.TrocaDescePorCota };
@@ -387,6 +339,7 @@ public static class ModelosDaAnalise
         return ativos;
     }
 
+    /// <summary>Ao gravar o ajuste, as células de uma rota que saiu do editor (a antiga <c>gemini</c>) continuam no arquivo como estavam.</summary>
     public static AjusteModelos PreservarRotasInativas(AjusteModelos original, AjusteModelos atualizado)
     {
         foreach (var (k, v) in original.Celulas.Where(i => !RotasAtivas.Contains(i.Key.Rota))) atualizado.Celulas[k] = v;
@@ -507,8 +460,8 @@ public static class ModelosDaAnalise
     // ---------- publicar no kit mestre ----------
 
     /// <summary>A tabela do kit mestre (<paramref name="mestre"/>, o arquivo atual dele, não a cópia instalada) com o ajuste aplicado (células e regras), no
-    /// formato do <c>modelos-por-rota.json</c>: o que "Publicar" grava. Edições do kit mestre que ainda não foram instaladas ficam. Um modelo ou nível Gemini
-    /// que o provedor oferece e a tabela ainda não conhece entra em <c>rotas.gemini.modelos</c> (a tabela do kit só aceita os que conhece). O ligado/desligado
+    /// formato do <c>modelos-por-rota.json</c>: o que "Publicar" grava. Edições do kit mestre que ainda não foram instaladas ficam (inclusive a parte
+    /// da tabela de uma rota que o editor não usa mais, que segue intacta). O ligado/desligado
     /// da audit fica no ajuste local (o padrão dele é o <c>etapas.json</c> do kit).</summary>
     public static string TabelaParaPublicar(TabelaModelosKit mestre, AjusteModelos a)
     {
@@ -518,13 +471,6 @@ public static class ModelosDaAnalise
             {
                 cel["modelo"] = c.Modelo;
                 cel["nivel"] = c.Nivel;
-                if (rota == "gemini" && t["rotas"]?["gemini"]?["modelos"] is JsonObject conhecidos)
-                {
-                    var info = conhecidos[c.Modelo] as JsonObject ?? (JsonObject)(conhecidos[c.Modelo] = new JsonObject { ["niveis"] = new JsonArray() })!;
-                    var niveis = info["niveis"] as JsonArray ?? (JsonArray)(info["niveis"] = new JsonArray())!;
-                    var atuais = niveis.Select(Texto).OfType<string>().Append(c.Nivel).Distinct().ToList();
-                    info["niveis"] = new JsonArray(mestre.Niveis.Where(atuais.Contains).Select(n => (JsonNode?)JsonValue.Create(n)).ToArray());
-                }
             }
         if (t["regras"] is JsonObject regras)
         {

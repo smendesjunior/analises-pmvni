@@ -83,7 +83,8 @@ public class LocalizacaoTestes
     [Fact]
     public void plugin_unico_tres_controladores_e_versao_do_kit()
     {
-        // Tarefa 18: um só plugin (analise 4.0.0+); os três controladores na pasta da rota, dentro da maior versão instalada.
+        // Tarefa 18: um só plugin (analise 4.0.0+); os controladores na pasta da rota, dentro da maior versão instalada. Um kit que ainda traga a
+        // pasta da antiga rota Gemini (rotas\gemini) é lido sem erro: ela é ignorada.
         using var t = Ambiente.PastaDeTeste("loc-unico");
         var cache = Path.Combine(t, "codex-home", "plugins", "cache", "pmvni-kit", "analise");
         string Rota(string v, string rota, string script) => Path.Combine(cache, v, "skills", "analise", "scripts", "rotas", rota, script);
@@ -103,18 +104,17 @@ public class LocalizacaoTestes
         Assert.Equal("4.10.0", p.VersaoPluginAnalise);                   // por número, não por texto (4.10.0 > 4.0.1)
         Assert.Equal(Rota("4.10.0", "codex", "executar_analise_62.py"), p.Analise62);
         Assert.Equal(Rota("4.10.0", "claude", "pro_runtime.py"), p.ProRuntime);
-        Assert.Null(p.GoogleRuntime);
         Assert.Equal(p.ProRuntime, p.RuntimeDoKit(Provedor.Claude));
-        Assert.Equal(p.GoogleRuntime, p.RuntimeDoKit(Provedor.Gemini));
-        Assert.Equal(("4.10.0", (string?)null), (p.VersaoAnalisePro, p.VersaoAnaliseGoogle));   // uma só versão para as três rotas
-        Assert.Equal(("4.0.1", (string?)null), (p.VersaoAnaliseProKit, p.VersaoAnaliseGoogleKit));
+        Assert.Null(p.RuntimeDoKit(Provedor.ChatGpt));
+        Assert.Equal("4.10.0", p.VersaoAnalisePro);   // uma só versão para as rotas
+        Assert.Equal("4.0.1", p.VersaoAnaliseProKit);
         foreach (var pv in Provedores.Ativos) Assert.Null(PoliticaKit.PluginDesatualizado(pv, p.VersaoPluginAnalise));
 
         // Sem o cache, não há controlador nem versão instalada.
         Directory.Delete(Path.Combine(t, "codex-home"), true);
         var sem = Localizacao.Ler(Opcoes(t));
-        Assert.Equal((null, null, null), (sem.Analise62, sem.ProRuntime, sem.GoogleRuntime));
-        Assert.Equal((null, null, null), (sem.VersaoPluginAnalise, sem.VersaoAnalisePro, sem.VersaoAnaliseGoogle));
+        Assert.Equal((null, null), (sem.Analise62, sem.ProRuntime));
+        Assert.Equal((null, null), (sem.VersaoPluginAnalise, sem.VersaoAnalisePro));
         Assert.Equal("4.0.1", sem.VersaoAnaliseProKit);
         Assert.True(sem.ApiPermitidaNoKit);   // nada que proíba
 
@@ -135,8 +135,8 @@ public class LocalizacaoTestes
         Arquivo(Path.Combine(cache, "analise-google", "2.1.0", "skills", "analise-google", "scripts", "google_runtime.py"), "PMVNI_ANALISE_GOOGLE_ROTA");
 
         var p = Localizacao.Ler(Opcoes(t));
-        Assert.Equal((null, null, null), (p.Analise62, p.ProRuntime, p.GoogleRuntime));
-        Assert.Equal(("3.1.0", "3.1.0", (string?)null), (p.VersaoPluginAnalise, p.VersaoAnalisePro, p.VersaoAnaliseGoogle));
+        Assert.Equal((null, null), (p.Analise62, p.ProRuntime));
+        Assert.Equal(("3.1.0", "3.1.0"), (p.VersaoPluginAnalise, p.VersaoAnalisePro));
         foreach (var pv in Provedores.Ativos)
         {
             var m = PoliticaKit.PluginDesatualizado(pv, OrquestradorAnalise.VersaoDoPlugin(pv, p));

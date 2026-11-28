@@ -82,27 +82,13 @@ public sealed partial class MainWindow
     internal ExecucaoEmCurso? ExecucaoMostrada => execucaoMostrada;
     internal IReadOnlyList<ExecucaoClaudePendente> ExecucoesClaudePendentes => ajustes.ExecucoesClaude;
     internal IReadOnlyList<ImportacaoPendente> PendentesParaImportar => importacoesPendentes;
-    internal bool BotaoAnaliseHabilitado(Provedor p) => Provedores.Ativos.Contains(p) && BotaoDoProvedor(p).IsEnabled;
+    internal bool BotaoAnaliseHabilitado(Provedor p) => BotaoDoProvedor(p).IsEnabled;
 
-    // 2026-11-28: a rota Gemini saiu do Novo relatório (o cartão ficava sempre oculto); só os provedores ativos têm botão.
     Button BotaoDoProvedor(Provedor p) => p switch
     {
         Provedor.ChatGpt => NR.BotaoChatGpt, Provedor.Claude => NR.BotaoClaude, _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 
-    /// <summary>O provedor do kit dono de um registro guardado nos ajustes (<c>provedor</c> do <c>execucao.json</c>; sem ele, o sufixo da pasta): Gemini ou,
-    /// em qualquer outro caso, Claude (como sempre foi).</summary>
-    static Provedor ProvedorDoRegistro(string pastaRegistro)
-    {
-        try
-        {
-            if (System.Text.Json.Nodes.JsonNode.Parse(RegistroExecucao.LerTextoDaExecucao(pastaRegistro))?["provedor"] is System.Text.Json.Nodes.JsonValue v
-                && v.TryGetValue<string>(out var nome))
-                return nome == Provedores.Sufixo(Provedor.Gemini) ? Provedor.Gemini : Provedor.Claude;
-        }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { }
-        return Path.GetFileName(pastaRegistro.TrimEnd('\\', '/')).EndsWith("-" + Provedores.Sufixo(Provedor.Gemini), StringComparison.OrdinalIgnoreCase) ? Provedor.Gemini : Provedor.Claude;
-    }
 
     bool RoteiroLegado =>
 #if PMVNI_DISTRIBUICAO
@@ -114,7 +100,6 @@ public sealed partial class MainWindow
 
     async Task<ExecucaoEmCurso?> AnalisarComPerfilAsync(Provedor p, Processo processo, IReadOnlyList<(string Origem, DestinoAnexo Destino)> anexos, string? texto, IReadOnlyList<AnexoNovo>? enviados, string? registroAnterior = null, bool corrigirEntrega = false)
     {
-        if (!Provedores.Ativos.Contains(p)) return null;
         if (!RoteiroLegado)
         {
             if (registroAnterior is not null && OrquestradorAnalise.ProvedorDoRegistro(registroAnterior) != p)
@@ -151,7 +136,7 @@ public sealed partial class MainWindow
         {
             using var original = RegistroExecucao.Abrir(registroAnterior, processo.Pasta);
             var acesso = original.AcessoDaExecucao();
-            modoOriginal = acesso.Modo switch { "conta" => ModoAcesso.Conta, "conta_gemini" => ModoAcesso.ContaGemini, "chave" => ModoAcesso.Chave, _ => null };
+            modoOriginal = acesso.Modo switch { "conta" => ModoAcesso.Conta, "chave" => ModoAcesso.Chave, _ => null };
             rotaOriginal = acesso.RotaCodex;
         }
         RecarregarAjusteDosModelos();
@@ -860,8 +845,7 @@ public sealed partial class MainWindow
     internal string? MotivoBotao(Provedor p) =>
         !RoteiroLegado && p != ProvedorDaAnalise ? "Selecione este plugin em Ajustes › Modelos da análise." :
         FluxoNovoRelatorio.MotivoDesabilitado(p, processoNR, processoNR is not null && sessaoNR.EmAndamento(processoNR.Pasta), pecasAgentes, ajustes.Agentes[p].Modo,
-            ajustes.Agentes[p].Modo == ModoAcesso.Chave && CofreChaves.Existe(PastaDados.Raiz, p), p == Provedor.Gemini ? PerfilDoGemini : null,
-            usarAnaliseChatGpt: !RoteiroLegado);
+            ajustes.Agentes[p].Modo == ModoAcesso.Chave && CofreChaves.Existe(PastaDados.Raiz, p), usarAnaliseChatGpt: !RoteiroLegado);
 
     bool ProcessoEmExecucao => processoNR is not null && sessaoNR.EmAndamento(processoNR.Pasta);
 
@@ -915,7 +899,6 @@ public sealed partial class MainWindow
 
     async Task<ExecucaoEmCurso?> AnalisarNaVezAsync(Provedor p)
     {
-        if (!Provedores.Ativos.Contains(p)) return null;
         NR.AvisoMensagem.IsOpen = false;
         NR.AvisoResultado.IsOpen = false;
         await LerPecasAsync();    // as peças do disco, como estão agora
@@ -975,7 +958,7 @@ public sealed partial class MainWindow
         else EsquecerPendenteClaude(e.Registro.Pasta);
         if (e.PastaAnaliseChatGpt is null && Provedores.PeloKit(e.Provedor) && !ajustes.ExecucoesClaude.Any(x => string.Equals(x.Registro, e.Registro.Pasta, StringComparison.OrdinalIgnoreCase)))
         {
-            // Claude e Gemini (controladores do kit, que seguem sozinhos) ficam na mesma lista; o provedor de cada um está no execucao.json do registro.
+            // Claude (controlador do kit, que segue sozinho): o provedor está no execucao.json do registro.
             ajustes.ExecucoesClaude.Add(new ExecucaoClaudePendente(e.Processo.Pasta, e.Registro.Pasta));
             SalvarAjustes();
         }
@@ -1066,7 +1049,6 @@ public sealed partial class MainWindow
         if (ultimoResultadoNR is not { } anterior || !Provedores.PeloKit(anterior.Provedor)) return null;
         NR.AvisoResultado.IsOpen = false;
         await LerPecasAsync();
-        // Gemini: a retomada segue no perfil em que a análise começou (o plugin continua da etapa pendente, sem refazer as concluídas).
         return await AnalisarComPerfilAsync(anterior.Provedor, anterior.Processo, [], anterior.Texto, enviados: null, registroAnterior: anterior.Registro.Pasta);
     });
 
@@ -1255,7 +1237,7 @@ public sealed partial class MainWindow
     {
         if (fechada) return;
         var n = NR;
-        // Claude e Gemini: o kit informa a etapa; ChatGPT (Tarefa 12): o editor monta a mesma situação a partir do controlador (etapa, cota, decisão).
+        // Claude: o kit informa a etapa; ChatGPT (Tarefa 12): o editor monta a mesma situação a partir do controlador (etapa, cota, decisão).
         var claude = Provedores.PeloKit(e.Provedor) || e.Situacao is not null;
         n.PainelClaude.Visibility = Visibility.Visible;
         n.PainelUltimaMensagem.Visibility = e.Provedor == Provedor.ChatGpt ? Visibility.Visible : Visibility.Collapsed;
@@ -1399,7 +1381,7 @@ public sealed partial class MainWindow
         var chatgpt = e.Provedor == Provedor.ChatGpt;
         // Ajustes › Inteligência artificial › "Confirmar antes de cancelar uma análise" (padrão: ligado, como sempre).
         if (ajustes.ConfirmarCancelar && !await Perguntas.Atual.ConfirmarAsync(chatgpt ? FluxoNovoRelatorio.CancelarChatGptTitulo
-                : e.Provedor == Provedor.Gemini ? FluxoNovoRelatorio.CancelarGeminiTitulo : FluxoNovoRelatorio.CancelarClaudeTitulo,
+                : FluxoNovoRelatorio.CancelarClaudeTitulo,
                 chatgpt ? FluxoNovoRelatorio.CancelarChatGptTexto : FluxoNovoRelatorio.CancelarClaudeTexto, FluxoNovoRelatorio.CancelarAnalise, FluxoNovoRelatorio.Voltar))
             return false;
         var ok = await sessaoNR.CancelarAsync(e);
@@ -1942,8 +1924,13 @@ public sealed partial class MainWindow
             var existe = await Task.Run(() => RegistroExecucao.PastaDisponivel(pend.Registro));
             if (existe is null) continue;
             if (existe == false) { EsquecerPendenteClaude(pend.Registro); continue; }
-            var ia = await Task.Run(() => ProvedorDoRegistro(pend.Registro));
-            if (!Provedores.Ativos.Contains(ia)) continue;
+            if (await Task.Run(() => RegistroExecucao.ProvedorDoKit(pend.Registro)) is not { } ia)
+            {
+                // Uma análise antiga da rota Gemini, que saiu do editor: sai da lista de retomada; o registro continua no histórico.
+                EsquecerPendenteClaude(pend.Registro);
+                MostrarMensagem(InfoBarSeverity.Informational, "Análise antiga não retomada", Provedores.RotaDesativada);
+                continue;
+            }
             // A publicação concluída já foi verificada e pode ser importada mesmo que a área do kit tenha sido liberada.
             Resultado? publicada;
             try

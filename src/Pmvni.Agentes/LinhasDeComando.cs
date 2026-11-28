@@ -20,7 +20,7 @@ public static class LinhasDeComando
         return (python, args);
     }
 
-    /// <summary><c>python -B -X utf8 producao_teste.py PROCESSO --rota codex|claude|gemini --saida PASTA</c> (contrato do fluxo linear do kit): remonta o PDF
+    /// <summary><c>python -B -X utf8 producao_teste.py PROCESSO --rota codex|claude --saida PASTA</c> (contrato do fluxo linear do kit): remonta o PDF
     /// numa pasta isolada a partir da cópia certificada; a última linha da saída é o caminho do PDF, o código 2 é a recusa com o motivo.</summary>
     public static (string Exe, IReadOnlyList<string> Args) ProducaoTeste(string python, bool launcher, string script, string pastaProcesso, Provedor p, string saida)
     {
@@ -33,17 +33,12 @@ public static class LinhasDeComando
     /// <summary><c>python -B -X utf8 pro_runtime.py --case P iniciar|situacao</c> (com o launcher <c>py.exe</c>, o primeiro argumento é <c>-3</c>).</summary>
     public static (string Exe, IReadOnlyList<string> Args) ProRuntime(string python, bool launcher, string script, string pastaProcesso, string acao)
     {
-        if (acao is not ("iniciar" or "situacao" or "conferir" or "modelos")) throw new ArgumentException("Ação desconhecida da rota Claude: " + acao, nameof(acao));
+        if (acao is not ("iniciar" or "situacao")) throw new ArgumentException("Ação desconhecida da rota Claude: " + acao, nameof(acao));
         var args = new List<string>();
         if (launcher) args.Add("-3");
         args.AddRange(new[] { "-B", "-X", "utf8", script, "--case", pastaProcesso, acao });
         return (python, args);
     }
-
-    /// <summary><c>agy --version</c> e <c>agy models</c> (a lista "id&lt;tab&gt;nome" da conta; não gera texto nem gasta cota).</summary>
-    public static (string Exe, IReadOnlyList<string> Args) AgyVersao(string agy) => (agy, new[] { "--version" });
-
-    public static (string Exe, IReadOnlyList<string> Args) AgyModelos(string agy) => (agy, new[] { "models" });
 
     public static (string Exe, IReadOnlyList<string> Args) CodexVersao(string codex) => (codex, new[] { "--version" });
 

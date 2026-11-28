@@ -17,7 +17,6 @@ public static class PluginsInstalados
 {
     public const string Analise = "analise";
     public const string AnalisePro = "analise-pro";
-    public const string AnaliseGoogle = "analise-google";
     /// <summary>O antigo plugin despacho (Tarefa 22: o despacho é do editor). Só os modelos dele são lidos, enquanto o kit não for atualizado.</summary>
     public const string DespachoAntigo = "despacho";
 

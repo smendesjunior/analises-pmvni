@@ -42,13 +42,6 @@ public partial class OrquestradorTestes
         Assert.NotEqual(esperado, RespostaDecisao.Caminho(pedido.Processo.Pasta, pedido.Provedor, d with { Id = Guid.NewGuid().ToString("N") }, pedido.Registro.Pasta));
     }
 
-    [Theory]
-    [InlineData("{\"recusa_modelo\":{\"etapa\":\"analyze\",\"modelo\":\"gemini-pro\"}}", true)]
-    [InlineData("{\"recusa_modelo\":null,\"faltas\":[\"sem acesso à rede\"]}", false)]
-    [InlineData("{\"recusa_modelo\":{}}", false)]
-    public void PreVooSomenteEncaminhaRecusaDeModeloEstruturada(string json, bool esperada) =>
-        Assert.Equal(esperada, OrquestradorAnalise.RecusaDeModeloGemini(json));
-
     [Fact]
     public async Task ChatGpt_RecebeATabelaDeModelos_E_OHistoricoARegistra()
     {

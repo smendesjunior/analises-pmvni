@@ -46,7 +46,7 @@ public partial class OrquestradorTestes
             Assert.False(File.Exists(Path.Combine(c.Controle("analise"), "pecas_escolhidas.json")));
         }
 
-        // Claude e Gemini: o kit para com a decisão no situacao; o editor grava a resposta e dá a partida de novo.
+        // Claude: o kit para com a decisão no situacao; o editor grava a resposta e dá a partida de novo.
         foreach (var p in new[] { Provedor.Claude })
         {
             using var c = new Cena("pecas-" + p.ToString().ToLowerInvariant(), "claude_ok", p, j =>
@@ -62,7 +62,7 @@ public partial class OrquestradorTestes
             Assert.True(fim.Situacao == "concluida", p + " " + fim.Situacao + ": " + fim.Mensagem + Diagnostico(c));
             Assert.Equal(PecasAmbiguas.Tipo, Assert.Single(perguntas).Tipo);
             Assert.Equal(2, Chamadas(c, "iniciar").Count);
-            var controle = c.Controle(p == Provedor.Claude ? "analise-pro" : "analise-google");
+            var controle = c.Controle("analise-pro");
             Assert.Equal(escolhido, Json(Path.Combine(controle, "decisao_resposta.json"))["resposta"]!.GetValue<string>());
         }
     }

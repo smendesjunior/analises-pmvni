@@ -31,7 +31,6 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <FontIcon x:Name="LogoOpenAi" Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource PmvniIconeSecundarioStyle}" VerticalAlignment="Center" Visibility="Collapsed"/>
         <FontIcon x:Name="LogoClaude" Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource PmvniIconeSecundarioStyle}" VerticalAlignment="Center" Visibility="Collapsed"/>
-        <FontIcon x:Name="LogoGemini" Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource PmvniIconeSecundarioStyle}" VerticalAlignment="Center" Visibility="Collapsed"/>
         <TextBlock TextAlignment="Left" x:Name="TextoServico" x:FieldModifier="internal" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PmvniAjusteTitulo}"/>
         <!-- Margem negativa: o texto de Entrar/Sair termina na mesma borda dos valores das linhas, sem perder a área de foco. -->
         <HyperlinkButton x:Name="BotaoConta" x:FieldModifier="internal" Grid.Column="2" Padding="8,4" Margin="0,0,-8,0" VerticalAlignment="Center"/>
@@ -101,7 +100,7 @@
         <local:SeloEstado x:Name="SeloPluginAnalise" x:FieldModifier="internal" Grid.Column="2"/>
       </Grid>
 
-      <!-- Rota Claude (ou Gemini) do plugin analise no Codex (só nos cartões do Claude e do Gemini: é o que a análise deles usa). -->
+      <!-- Rota Claude do plugin analise no Codex (só no cartão do Claude: é o que a análise dele usa). -->
       <Grid x:Name="LinhaPluginPro" x:FieldModifier="internal" Style="{StaticResource LinhaCartao}" Visibility="Collapsed">
         <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <FontIcon Glyph="{x:Bind local:Glifos.Ia}" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource IconeLinha}"/>
@@ -125,17 +124,9 @@
         <local:SeloEstado x:Name="SeloChave" x:FieldModifier="internal" Grid.Column="2"/>
         <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Spacing="4">
           <!-- RadioButton soltos (e não o RadioButtons): o Click só vem do usuário, nunca da marcação feita pelo código. -->
-          <RadioButton x:Name="OpcaoContaGemini" x:FieldModifier="internal" Content="Conta Google (login do Gemini, cota do plano)" Visibility="Collapsed"/>
           <RadioButton x:Name="OpcaoConta" x:FieldModifier="internal" Content="Usar minha conta (login do programa)"/>
           <RadioButton x:Name="OpcaoChave" x:FieldModifier="internal" Content="Usar chave de API (guardada protegida pelo Windows, só neste usuário)"/>
           <TextBlock TextAlignment="Left" x:Name="TextoDicaChave" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
-          <!-- Só o Gemini, modo chave: o perfil da chave (com créditos ou gratuita). O plano de uma chave não é dedutível: o usuário escolhe. -->
-          <StackPanel x:Name="PainelPerfil" x:FieldModifier="internal" Spacing="4" Visibility="Collapsed" Margin="0,4,0,0">
-            <ComboBox x:Name="CaixaPerfil" x:FieldModifier="internal" Header="Perfil da chave" MinWidth="0" MaxWidth="420" HorizontalAlignment="Stretch"
-                      local:Dicas.Descricao="Diz se a chave do Google AI Studio tem créditos (camada paga) ou é gratuita. A gratuita só serve para processos fictícios."/>
-          </StackPanel>
-          <!-- Só o Gemini: o modelo e o nível de cada etapa de IA no perfil que vale agora. -->
-          <TextBlock TextAlignment="Left" x:Name="TextoMatriz" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed" IsTextSelectionEnabled="True"/>
           <StackPanel x:Name="PainelChave" x:FieldModifier="internal" Spacing="6" Visibility="Collapsed" Margin="0,4,0,0">
             <PasswordBox x:Name="CaixaChave" x:FieldModifier="internal" PlaceholderText="Cole a chave de API aqui" MaxWidth="420" HorizontalAlignment="Left" MinWidth="280"/>
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" Background="{ThemeResource SubtleFillColorTransparentBrush}">

@@ -25,7 +25,7 @@ internal sealed record EscolhaModelosDaExecucao(string Rota, string Perfil, stri
         {
             var arquivo = Path.Combine(pasta, TabelaDeModelos.NomeDoArquivo);
             if (File.Exists(arquivo) && JsonNode.Parse(File.ReadAllText(arquivo)) is JsonObject tabela
-                && tabela["rotas"]?[rota]?["perfis"]?[rota == "gemini" ? perfil ?? "" : "padrao"]?["etapas"] is JsonObject etapas)
+                && tabela["rotas"]?[rota]?["perfis"]?["padrao"]?["etapas"] is JsonObject etapas)
             {
                 void Adicionar(string titulo, JsonNode? celula)
                 {
@@ -37,19 +37,15 @@ internal sealed record EscolhaModelosDaExecucao(string Rota, string Perfil, stri
                 Adicionar("Auditoria técnica", etapas["technical_audit"]);
                 Adicionar("Autocorreção, se necessária", etapas["autocorrecao"]);
                 if (rota == "codex") Adicionar("Reparo de julgamento, se necessário", tabela["reparo_julgamento_da_execucao"] ?? tabela["reparo_julgamento_previsto"]);
-                if (rota is "codex" or "claude")
+                var visual = rota == "codex" ? "Terra 6.1" : "Sonnet 5.5";
+                if (rota == "codex" && tabela["preparo_codex"] is JsonObject preparo)
+                    Adicionar("Preparo · todos os documentos, plantas e imagens", preparo);
+                else
                 {
-                    var visual = rota == "codex" ? "Terra 6.1" : "Sonnet 5.5";
-                    if (rota == "codex" && tabela["preparo_codex"] is JsonObject preparo)
-                        Adicionar("Preparo · todos os documentos, plantas e imagens", preparo);
-                    else
-                    {
-                        var texto = rota == "codex" ? "Luna 6" : "Sonnet 5.5";
-                        linhas.Add($"Preparo · documentos: {texto} alto · plantas e imagens: {visual} médio");
-                    }
-                    linhas.Add($"Relatório · redação: {visual} baixo · conferência final: {visual} médio · PDF montado pelo programa");
+                    var texto = rota == "codex" ? "Luna 6" : "Sonnet 5.5";
+                    linhas.Add($"Preparo · documentos: {texto} alto · plantas e imagens: {visual} médio");
                 }
-                else linhas.Add("Preparo e montagem conforme a configuração da rota");
+                linhas.Add($"Relatório · redação: {visual} baixo · conferência final: {visual} médio · PDF montado pelo programa");
                 return string.Join(Environment.NewLine, linhas);
             }
         }
@@ -62,7 +58,7 @@ internal sealed record EscolhaModelosDaExecucao(string Rota, string Perfil, stri
     {
         try
         {
-            if (JsonNode.Parse(json) is not JsonObject d || Texto(d["rota"]) is not ("claude" or "codex" or "gemini")
+            if (JsonNode.Parse(json) is not JsonObject d || Texto(d["rota"]) is not ("claude" or "codex")
                 || Texto(d["etapa"]) is not { } etapa || Texto(d["modelo_recusado"]) is not { } recusado
                 || d["etapas"] is not JsonObject matriz) return null;
             var celulas = new Dictionary<string, CelulaModelos>();

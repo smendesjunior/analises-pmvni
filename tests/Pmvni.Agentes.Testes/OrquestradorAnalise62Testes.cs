@@ -8,7 +8,7 @@ using Xunit;
 namespace Pmvni.Agentes.Testes;
 
 /// <summary>Tarefa 12 (erros 1–7 do diagnóstico do processo 19486): a rota ChatGPT roda o controlador do kit (<c>executar_analise_62.py</c>) direto, sem
-/// sessão Codex controladora, e lê o contrato da Tarefa 2 (códigos 0/20/21/1 e o JSON da última linha). Claude e Gemini leem o mesmo contrato no
+/// sessão Codex controladora, e lê o contrato da Tarefa 2 (códigos 0/20/21/1 e o JSON da última linha). O Claude lê o mesmo contrato no
 /// <c>situacao</c> e passam pela mesma checagem de versão mínima.</summary>
 public partial class OrquestradorTestes
 {
@@ -399,22 +399,5 @@ public partial class OrquestradorTestes
             Assert.Equal("interrompida", c.Execucao()["situacao"]!.GetValue<string>());
             Assert.NotNull(c.Execucao()["aguardando_cota_ate_utc"]);
         }
-    }
-
-    [Fact]
-    public async Task Gemini_PluginAntigo_InformaComponente()
-    {
-        using var c = new Cena("orq-gemini-antigo", "claude_ok", Provedor.Gemini);
-        c.Pecas = ComGemini(c) with { VersaoAnaliseGoogle = "3.1.0" };
-        var fim = await Ambiente.Com(c.Orq().ExecutarAsync(c.Pedido(Provedor.Gemini, ModoAcesso.Conta) with { Perfil = PerfilGemini.ContaUltra }, c.Progresso, CancellationToken.None), Limite);
-        Assert.Equal("falhou", fim.Situacao);
-        Assert.Equal(Provedores.RotaDesativada, fim.Mensagem);
-        Assert.False(File.Exists(c.Falso("chamadas.txt")));
-
-        // Kit 3.x de verdade: sem rotas\gemini\google_runtime.py, também pede a atualização (não "não instalado").
-        c.Pecas = ComGemini(c) with { VersaoAnaliseGoogle = "3.1.0", GoogleRuntime = null };
-        var semRota = await Ambiente.Com(c.Orq().ExecutarAsync(c.Pedido(Provedor.Gemini, ModoAcesso.Conta) with { Perfil = PerfilGemini.ContaUltra }, c.Progresso, CancellationToken.None), Limite);
-        Assert.Equal(Provedores.RotaDesativada, semRota.Mensagem);
-        Assert.False(File.Exists(c.Falso("chamadas.txt")));
     }
 }
