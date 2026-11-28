@@ -31,11 +31,13 @@ public sealed partial class MainWindow
     int pedidoFichaVisor;             // descarta fichas atrasadas quando o usuário clica em outro lote
 
     bool VisorAtivo => ReferenceEquals(I.AbasImoveis.SelectedItem, I.AbaVisor);
+    bool GoogleMapsAtivo => ReferenceEquals(I.AbasImoveis.SelectedItem, I.AbaGoogleMaps);
+    /// <summary>O endereço que a aba Google Maps deve abrir quando ficar à vista (a ficha do lote pede um ponto).</summary>
+    string? urlGoogleMapsPendente;
 
     void IniciarVisor()
     {
         I.AbasImoveis.SelectionChanged += async (_, _) => await MostrarVistaDeImoveisAsync();
-        I.BotaoGoogleMaps.Click += async (_, _) => await AbrirGoogleMapsAsync();
         // Ações da ficha nativa do lote.
         I.BotaoRelatorioFicha.Click += async (_, _) =>
         {
@@ -44,7 +46,7 @@ public sealed partial class MainWindow
             relatorioDoVisor = true;
             await AbrirRelatorioDoImovelAsync(reg);
         };
-        I.BotaoGoogleFicha.Click += (_, _) => { if (fichaVisorAtual is { } f) AbrirNoNavegador(GoogleMaps.Ponto(f.Lat, f.Lon)); };
+        I.BotaoGoogleFicha.Click += async (_, _) => { if (fichaVisorAtual is { } f) await MostrarGoogleMapsAsync(GoogleMaps.Ponto(f.Lat, f.Lon)); };
         I.BotaoCopiarFicha.Click += (_, _) =>
         {
             if (fichaVisorAtual is not { } f) return;
@@ -168,8 +170,17 @@ public sealed partial class MainWindow
     {
         if (relatorioAberto is not null) return; // com o relatório à vista, o seletor fica escondido
         var visor = VisorAtivo;
-        I.VistaPesquisa.Visibility = visor ? Visibility.Collapsed : Visibility.Visible;
+        var google = GoogleMapsAtivo;
+        I.VistaPesquisa.Visibility = visor || google ? Visibility.Collapsed : Visibility.Visible;
         I.VistaVisor.Visibility = visor ? Visibility.Visible : Visibility.Collapsed;
+        I.VistaGoogleMaps.Visibility = google ? Visibility.Visible : Visibility.Collapsed;
+        if (google)
+        {
+            var url = urlGoogleMapsPendente ?? await UrlGoogleMapsAsync();
+            urlGoogleMapsPendente = null;
+            await NavegarGoogleMapsAsync(url);
+            return;
+        }
         if (!visor) return;
         if (abrindoVisor is { IsCompleted: false } emCurso) { await emCurso; return; }
         await (abrindoVisor = AbrirVisorAsync());
@@ -382,8 +393,39 @@ public sealed partial class MainWindow
         core.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "mostrar", indices }, JsonVisor));
     }
 
-    /// <summary>Google Maps (botão ao lado do seletor): o lote selecionado no mapa; sem lote, o centro do mapa; sem mapa, o município.</summary>
-    async Task AbrirGoogleMapsAsync()
+    /// <summary>Abre a aba Google Maps no endereço pedido (a troca de aba navega; já na aba, navega direto).</summary>
+    async Task MostrarGoogleMapsAsync(string url)
+    {
+        urlGoogleMapsPendente = url;
+        if (!GoogleMapsAtivo) { I.AbasImoveis.SelectedItem = I.AbaGoogleMaps; return; }
+        await MostrarVistaDeImoveisAsync();
+    }
+
+    /// <summary>Google Maps dentro do app (28/11/2026, como o GED e o GPI), no navegador interno com o perfil dos sites; as janelas novas
+    /// que a página pede abrem na mesma vista.</summary>
+    async Task NavegarGoogleMapsAsync(string url)
+    {
+        if (TravaDeProgramas.Permitidos is not null) return; // roteiro e autoteste: nada de rede
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) return;
+        var web = I.NavegadorGoogleMaps;
+        try
+        {
+            if (web.CoreWebView2 is null)
+            {
+                await web.EnsureCoreWebView2Async(await PaginaSites.Ambiente());
+                web.CoreWebView2!.NewWindowRequested += (_, e) => { e.Handled = true; web.CoreWebView2.Navigate(e.Uri); };
+            }
+            web.CoreWebView2.Navigate(u.AbsoluteUri);
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException)
+        {
+            RegistroErros.Gravar("imoveis.googlemaps", e);
+            MostrarAvisoImoveis(InfoBarSeverity.Warning, "Google Maps", "O navegador interno não abriu o Google Maps: " + e.Message);
+        }
+    }
+
+    /// <summary>O endereço do Google Maps: o lote selecionado no mapa; sem lote, o centro do mapa; sem mapa, o município.</summary>
+    async Task<string> UrlGoogleMapsAsync()
     {
         var url = GoogleMaps.Municipio;
         if (fichaVisorAtual is { } f) url = GoogleMaps.Ponto(f.Lat, f.Lon);
@@ -403,13 +445,7 @@ public sealed partial class MainWindow
                 RegistroErros.Gravar("imoveis.visor.google", e);
             }
         }
-        AbrirNoNavegador(url);
-    }
-
-    void AbrirNoNavegador(string url)
-    {
-        if (TravaDeProgramas.Permitidos is not null) return; // roteiro e autoteste: nada abre fora do app
-        if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps) _ = Windows.System.Launcher.LaunchUriAsync(u);
+        return url;
     }
 
     /// <summary>A base mudou (pasta nova ou "Ler a base de novo"): o mapa esquece as camadas; a página é recarregada na próxima abertura.</summary>

@@ -441,6 +441,7 @@ public sealed partial class MainWindow
         I.CabecalhoImoveis.Visibility = Visibility.Collapsed;
         I.VistaPesquisa.Visibility = Visibility.Collapsed;
         I.VistaVisor.Visibility = Visibility.Collapsed;
+        I.VistaGoogleMaps.Visibility = Visibility.Collapsed;
         I.VistaRelatorio.Visibility = Visibility.Visible;
         var aoMapa = relatorioDoVisor;
         I.TextoVoltar.Text = aoMapa ? "Voltar ao mapa" : "Voltar à pesquisa";
@@ -536,8 +537,9 @@ public sealed partial class MainWindow
         // Volta à vista de onde o relatório foi aberto: o mapa (ficha do lote) ou a pesquisa.
         if (relatorioDoVisor && !VisorAtivo) I.AbasImoveis.SelectedItem = I.AbaVisor;
         relatorioDoVisor = false;
-        I.VistaPesquisa.Visibility = VisorAtivo ? Visibility.Collapsed : Visibility.Visible;
+        I.VistaPesquisa.Visibility = VisorAtivo || GoogleMapsAtivo ? Visibility.Collapsed : Visibility.Visible;
         I.VistaVisor.Visibility = VisorAtivo ? Visibility.Visible : Visibility.Collapsed;
+        I.VistaGoogleMaps.Visibility = GoogleMapsAtivo ? Visibility.Visible : Visibility.Collapsed;
         AtualizarComandosDeImoveis();
     }
 
