@@ -3279,9 +3279,21 @@ internal static class Roteiro
             var zonas = j.NovoRelatorio.CategoriasAnexos.Children.OfType<LinhaCategoriaAnexos>().ToList();
             if (!zonas.Select(z => z.Tag).SequenceEqual(categorias.Cast<object>()) || zonas.Any(z => !Arvore(z).Any(f => f.AllowDrop)))
                 throw new InvalidOperationException("As cinco zonas não aceitaram soltura com sua categoria própria.");
+            // Os passos anteriores podem deixar anexos do 0001 na tela (o fluxo atual não consome os anexos): o passo começa sem nenhum.
+            bool EhRemover(Microsoft.UI.Xaml.Controls.Button b) => AutomationProperties.GetName(b).StartsWith("Remover ", StringComparison.Ordinal);
+            p["anexos_herdados"] = j.AnexosDoNovoRelatorio.Count;
+            for (var tentativa = 0; tentativa < 50 && j.AnexosDoNovoRelatorio.Count > 0; tentativa++)
+            {
+                var remover = zonas.SelectMany(z => Arvore(z).OfType<Microsoft.UI.Xaml.Controls.Button>()).FirstOrDefault(EhRemover);
+                if (remover is null) break;
+                var antesDeRemover = j.AnexosDoNovoRelatorio.Count;
+                Invocar(remover);
+                await EsperarAteAsync(() => Task.FromResult(j.AnexosDoNovoRelatorio.Count < antesDeRemover), 5000);
+            }
+            if (j.AnexosDoNovoRelatorio.Count != 0) throw new InvalidOperationException("Os anexos deixados pelos passos anteriores não saíram.");
             foreach (var zona in zonas)
             {
-                var botao = Arvore(zona).OfType<Microsoft.UI.Xaml.Controls.Button>().Single();
+                var botao = Arvore(zona).OfType<Microsoft.UI.Xaml.Controls.Button>().Single(b => !EhRemover(b));
                 var antes = j.AnexosDoNovoRelatorio.Count;
                 perguntas.ArquivosParaAnexar = [requerimento];
                 Invocar(botao);
@@ -4260,9 +4272,13 @@ internal static class Roteiro
             await Esperar(200);
             pag.CaixaPedidoPadrao.Focus(FocusState.Keyboard);
             pag.CaixaPedidoPadrao.Text = "Pedido padrão do roteiro";
+            p["pedido_logo_apos"] = j.AjustesAtuais.PedidoPadrao;
             pag.BotaoVerAtalhos.Focus(FocusState.Keyboard);
             pag.CartaoChatGpt.BotaoTestar.Focus(FocusState.Keyboard);
             await Esperar(300);
+            p["pedido_na_caixa"] = pag.CaixaPedidoPadrao.Text;
+            p["pedido_nos_ajustes"] = j.AjustesAtuais.PedidoPadrao;
+            p["caixa_carregada"] = pag.CaixaPedidoPadrao.IsLoaded;
             var esperado = new Dictionary<string, string>
             {
                 ["abrir_em"] = "Processos", ["recentes_max"] = "20", ["faixa_rotulos"] = "sempre", ["zoom_inicial"] = "pagina", ["recuperacao_dias"] = "90",
