@@ -1,0 +1,111 @@
+using Pmvni.App;
+using Xunit;
+
+namespace Pmvni.Revisao.Testes;
+
+/// <summary>Os textos da janela do índice (docs/esbocos-janela/2-indice.png): o chip do "No projeto" (confere ou difere da conta), o do
+/// limite ("98,8 ≥ 10 · atende"), o veredito manual ("aceito: …" com a etiqueta Manual) e os textos reescritos pelas caixas.</summary>
+public class VereditoDaLinhaTestes
+{
+    const string Taxa = "44.474,88 m² ÷ 45.000,00 m² × 100 = 98,8%";
+
+    [Fact]
+    public void limite_atendido_pelo_calculo()
+    {
+        var chip = VereditoDaLinha.DoLimite(Taxa, "98,8%", "≥ 10%", null);
+        Assert.Equal(new ChipDeVeredito("98,8 ≥ 10 · atende", TomDoChip.Atende, false), chip);
+        Assert.Equal("pelo cálculo: atende o limite", VereditoDaLinha.PeloCalculo(Taxa, "98,8%", "≥ 10%"));
+        Assert.Equal("98,8%", VereditoDaLinha.Resultado(Taxa));
+    }
+
+    [Fact]
+    public void limite_nao_atendido_pelo_calculo()
+    {
+        const string calculo = "300,00 ÷ 360,00 × 100 = 83,3%";
+        var chip = VereditoDaLinha.DoLimite(calculo, "83,3%", "≤ 80%", null);
+        Assert.Equal(new ChipDeVeredito("83,3 ≤ 80 · não atende", TomDoChip.NaoAtende, false), chip);
+        Assert.Equal("pelo cálculo: não atende o limite", VereditoDaLinha.PeloCalculo(calculo, "83,3%", "≤ 80%"));
+    }
+
+    [Fact]
+    public void sem_conta_compara_o_valor_declarado()
+    {
+        var chip = VereditoDaLinha.DoLimite("Conforme quadro de áreas", "2,80 m", "≥ 3,00 m", null);
+        Assert.Equal(new ChipDeVeredito("2,80 ≥ 3,00 · não atende", TomDoChip.NaoAtende, false), chip);
+        Assert.Null(VereditoDaLinha.DoProjeto("Conforme quadro de áreas", "2,80 m", null));
+        Assert.Null(VereditoDaLinha.DoLimite("Conforme quadro de áreas", "2,80 m", "conforme a zona", null));
+    }
+
+    [Fact]
+    public void projeto_que_difere_da_conta()
+    {
+        var chip = VereditoDaLinha.DoProjeto(Taxa, "98,74%", null);
+        Assert.Equal(new ChipDeVeredito("difere 0,06 pp", TomDoChip.Difere, false), chip);
+        Assert.True(VereditoDaLinha.Difere(Taxa, "98,74%"));
+        Assert.Equal(new ChipDeVeredito("confere com o cálculo", TomDoChip.Atende, false), VereditoDaLinha.DoProjeto(Taxa, "98,8%", null));
+    }
+
+    [Fact]
+    public void manual_aparece_no_chip_que_decide()
+    {
+        // Difere da conta: o veredito manual fica no "No projeto"; o limite mostra só a comparação.
+        Assert.Equal(new ChipDeVeredito("aceito: difere 0,06 pp", TomDoChip.Atende, true), VereditoDaLinha.DoProjeto(Taxa, "98,74%", Veredito.Aceitar));
+        Assert.False(VereditoDaLinha.DoLimite(Taxa, "98,74%", "≥ 10%", Veredito.Aceitar)!.Manual);
+        // Confere com a conta: o veredito manual fica no limite.
+        Assert.Equal(new ChipDeVeredito("não atende: 98,8 ≥ 10 · atende", TomDoChip.NaoAtende, true),
+            VereditoDaLinha.DoLimite(Taxa, "98,8%", "≥ 10%", Veredito.NaoAtende));
+        Assert.Equal(new ChipDeVeredito("divergente: 98,8 ≥ 10 · atende", TomDoChip.Difere, true),
+            VereditoDaLinha.DoLimite(Taxa, "98,8%", "≥ 10%", Veredito.Divergente));
+        Assert.False(VereditoDaLinha.DoLimite(Taxa, "98,8%", "≥ 10%", Veredito.Automatico)!.Manual);
+        Assert.Equal("Divergência aceita manualmente", VereditoDaLinha.Rodape(Veredito.Aceitar));
+        Assert.Null(VereditoDaLinha.Rodape(null));
+    }
+
+    [Fact]
+    public void menu_do_veredito_na_ordem_do_desenho()
+    {
+        Assert.Equal(new[] { "Automático (pelo cálculo)", "Aceitar mesmo assim", "Marcar como divergente", "Marcar como não atende" },
+            VereditoDaLinha.Opcoes.Select(VereditoDaLinha.RotuloDoMenu));
+    }
+
+    [Fact]
+    public void escolha_pendente_vai_e_volta()
+    {
+        var t = VereditoDaLinha.Pendente(Veredito.Aceitar, "Arredondamento | quadro");
+        Assert.Equal((Veredito.Aceitar, "Arredondamento | quadro"), VereditoDaLinha.LerPendente(t));
+        Assert.Null(VereditoDaLinha.LerPendente("texto qualquer"));
+        Assert.Null(VereditoDaLinha.LerPendente(null));
+    }
+
+    [Theory]
+    [InlineData("98,74 %", 98.8, 1, "98,8 %")]
+    [InlineData("72 m2", 80, 0, "80 m2")]
+    [InlineData("cotado 2,80 m (prancha)", 3.1, 2, "cotado 3,10 m (prancha)")]
+    [InlineData("1.234,56 m²", 2345.6, 2, "2.345,60 m²")]
+    public void trocar_valor_muda_so_o_numero(string texto, double valor, int casas, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TrocarValor(texto, (decimal)valor, casas));
+
+    [Fact]
+    public void trocar_valor_sem_um_numero_so_devolve_null()
+    {
+        Assert.Null(VereditoDaLinha.TrocarValor("entre 1 e 2 m", 3m, 0));
+        Assert.Null(VereditoDaLinha.TrocarValor("sem número", 3m, 0));
+    }
+
+    [Theory]
+    [InlineData("≥ 10% (PDM, Anexo VI)", "≤ 20% (PDM, Anexo VI)")]
+    [InlineData("mínimo 10%", "≤ 20%")]
+    [InlineData("≥ 10 m2", "≤ 20%")]
+    public void limite_reescrito_mantem_o_que_vem_depois(string gravado, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%")));
+
+    [Fact]
+    public void orientacao_do_texto_depende_do_grupo()
+    {
+        Assert.Equal("O que o leitor deve olhar na figura.", OrientacaoDosCampos.Para("texto"));
+        Assert.Equal("O que falta ou deve ser corrigido, com o número do item da análise entre parênteses.", OrientacaoDosCampos.Para("texto", "indices/02"));
+        Assert.Equal("O que o índice mede, em uma linha curta.", OrientacaoDosCampos.Para("descricao", "indices/02"));
+        Assert.StartsWith("Digite os números como estão no quadro de áreas", OrientacaoDosCampos.DaConta("calculo"));
+        Assert.StartsWith("Escolha a comparação no menu", OrientacaoDosCampos.DaConta("limite"));
+    }
+}

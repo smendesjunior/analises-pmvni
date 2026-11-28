@@ -76,6 +76,8 @@ public static class Glifos
     /// preenchimento e grupo ligado usam Recentes, Sobre e AbrirEmOutraJanela).</summary>
     public const string Validar = "\uE8FB";
     public const string Enviar = "\uE724";
+    /// <summary>Valor calculado (s\u00F3 leitura) e a se\u00E7\u00E3o Valores da janela do \u00EDndice (docs/esbocos-janela/0-padroes.png).</summary>
+    public const string Calculadora = "\uE8EF";
     public const string Tema = "\uE790";
     public const string Inicio = "\uE80F";
     public const string Ia = "\uE99A";

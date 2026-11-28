@@ -252,6 +252,11 @@
                 <StackPanel Orientation="Horizontal" Spacing="12">
                   <local:EtiquetaSituacao x:Name="PropSituacao" x:FieldModifier="internal" AutomationProperties.Name="Situação do grupo"/>
                   <TextBlock x:Name="PropSituacaoOriginal" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <!-- Num índice: o que a conta diz do limite, ao lado da situação (docs/esbocos-janela/2-indice.png). -->
+                  <StackPanel x:Name="PropPeloCalculo" x:FieldModifier="internal" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="Collapsed">
+                    <FontIcon Glyph="{x:Bind local:Glifos.Calculadora}" Style="{StaticResource PmvniIconeAcaoSucesso}"/>
+                    <TextBlock x:Name="PropPeloCalculoTexto" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  </StackPanel>
                 </StackPanel>
               </StackPanel>
               <ToggleSwitch x:Name="PropNoPdf" x:FieldModifier="internal" Grid.Column="1" Header="No relatório" OnContent="Aparece" OffContent="Fora"
@@ -278,6 +283,18 @@
                   </StackPanel>
                 </Border>
 
+                <!-- VALORES (só num índice): cálculo, no projeto e limite da zona com caixas de número, menus e o veredito. -->
+                <StackPanel x:Name="PropValores" x:FieldModifier="internal" Spacing="8" Visibility="Collapsed">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="{x:Bind local:Glifos.Calculadora}" Style="{StaticResource PmvniIconeAcaoSecundario}"/>
+                    <TextBlock Text="Valores" Style="{StaticResource PmvniJanelaRotulo}" AutomationProperties.HeadingLevel="Level3"/>
+                  </StackPanel>
+                  <StackPanel x:Name="PropValoresCorpo" x:FieldModifier="internal" Spacing="8"/>
+                </StackPanel>
+                <StackPanel x:Name="PropTextosTitulo" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0" Visibility="Collapsed">
+                  <FontIcon Glyph="{x:Bind local:Glifos.Texto}" Style="{StaticResource PmvniIconeAcaoSecundario}"/>
+                  <TextBlock Text="Textos" Style="{StaticResource PmvniJanelaRotulo}" AutomationProperties.HeadingLevel="Level3"/>
+                </StackPanel>
                 <StackPanel x:Name="PropCampos" x:FieldModifier="internal" Spacing="8"/>
 
                 <!-- O grupo inteiro com a IA (opcional): a justificativa não é exigida; quando escrita, é a instrução da IA. -->

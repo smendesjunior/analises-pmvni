@@ -95,17 +95,20 @@ public sealed partial class MainWindow
         if (pendentes.Quantidade == 0 || grupoNaJanela is not { } grupo) return true;
         var resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade);
         if (resposta == RespostaFechamento.Voltar) return false;
-        var todas = pendentes.Todas();
+        // A escolha de veredito entra depois dos valores (o recálculo do valor respeita o veredito manual já dado).
+        var todas = pendentes.Todas().OrderBy(t => t.Campo == VereditoDaLinha.Campo).ToList();
         pendentes.Limpar();
         if (resposta == RespostaFechamento.Descartar) DescartarNasCaixas(todas);
         var recusada = false;
         if (resposta == RespostaFechamento.Validar)
             foreach (var (campo, texto) in todas)
             {
-                var gravado = CaixaDaJanela(campo)?.Tag as string ?? "";
-                await TentarAsync(() => EditarTextoAsync(grupo, campo, texto));
+                var gravado = GravadoNaJanela(grupo, campo) ?? "";
+                await TentarAsync(() => campo == VereditoDaLinha.Campo
+                    ? NaFilaAsync(() => AplicarAsync(ComandoDoVereditoPendente(grupo, texto)))
+                    : EditarTextoAsync(grupo, campo, texto));
                 // Recusada pela conferência: a edição volta a ficar pendente e a janela fica neste grupo (nada se perde).
-                if (ultimosErros.Count > 0) { pendentes.Digitado(campo, texto, CaixaDaJanela(campo)?.Tag as string ?? gravado); recusada = true; }
+                if (ultimosErros.Count > 0) { pendentes.Digitado(campo, texto, GravadoNaJanela(grupo, campo) ?? gravado); recusada = true; }
             }
         AtualizarPropriedades();
         return !recusada;
@@ -120,6 +123,7 @@ public sealed partial class MainWindow
                 c.Linha.TrocarTexto(c.Caixa.Tag as string ?? "");
                 c.Linha.DefinirPendente(false);
             }
+            else if (contasNoPainel.TryGetValue(campo, out var conta)) conta.Descartar();
         AtualizarRodapeDaJanela();
     }
 
@@ -142,6 +146,18 @@ public sealed partial class MainWindow
     /// <summary>A caixa de um campo na janela (o roteiro digita nela).</summary>
     internal TextBox? CaixaDaJanela(string campo) => camposNoPainel.TryGetValue(campo, out var c) ? c.Caixa : null;
 
+    /// <summary>A linha de conta (cálculo, no projeto, limite) da janela do índice (o roteiro usa).</summary>
+    internal LinhaDeConta? ContaDaJanela(string campo) => contasNoPainel.GetValueOrDefault(campo);
+
+    /// <summary>O texto gravado de um campo da janela (o que as pendências comparam): o da caixa, o do índice ou o do veredito.</summary>
+    string? GravadoNaJanela(string grupo, string campo)
+    {
+        if (CaixaDaJanela(campo)?.Tag is string t) return t;
+        if (sessao?.Revisao.Projeto is not { } p) return null;
+        if (campo == VereditoDaLinha.Campo) return VereditoGravado(p, grupo);
+        return contasNoPainel.ContainsKey(campo) ? TabelasRevisao.TextoEfetivo(p, grupo, campo) : null;
+    }
+
     /// <summary>O ✓ de um campo da janela (o roteiro usa).</summary>
     internal Task ValidarNaJanelaAsync(string campo) =>
         camposNoPainel.TryGetValue(campo, out var c) ? c.Linha.ValidarAsync() : Task.CompletedTask;
@@ -155,7 +171,7 @@ public sealed partial class MainWindow
         if (pendentes.Quantidade == 0 || grupoNaJanela is not { } grupo) return (false, null);
         var resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade);
         if (resposta == RespostaFechamento.Voltar) { VoltouNasPendencias = true; return (false, null); }
-        var todas = pendentes.Todas();
+        var todas = pendentes.Todas().OrderBy(t => t.Campo == VereditoDaLinha.Campo).ToList();
         pendentes.Limpar();
         if (resposta == RespostaFechamento.Descartar) DescartarNasCaixas(todas);
         var mudou = false;
@@ -163,7 +179,7 @@ public sealed partial class MainWindow
         if (resposta == RespostaFechamento.Validar)
             foreach (var (campo, texto) in todas)
             {
-                var c = ComandoDeEdicao(s.Revisao.Projeto, grupo, campo, texto);
+                var c = campo == VereditoDaLinha.Campo ? ComandoDoVereditoPendente(grupo, texto) : ComandoDeEdicao(s.Revisao.Projeto, grupo, campo, texto);
                 var erros = new List<string>();
                 try
                 {
@@ -175,7 +191,7 @@ public sealed partial class MainWindow
                 catch (ComandoRecusadoException e) { erros.Add(e.Message); }
                 catch (RecomposicaoRecusadaException e) { erros.AddRange(e.Erros); }
                 ultimosErros.AddRange(erros);
-                pendentes.Digitado(campo, texto, CaixaDaJanela(campo)?.Tag as string ?? "");
+                pendentes.Digitado(campo, texto, GravadoNaJanela(grupo, campo) ?? "");
                 recusa ??= new RecusaDeEdicao(grupo, campo, texto, string.Join(" ", erros.Distinct().Take(3)));
             }
         AtualizarPropriedades();
@@ -244,6 +260,8 @@ public sealed partial class MainWindow
     {
         if (fechada) return;
         atualizandoPropriedades = true;
+        valoresNaJanela = false;
+        avisoDoRodape = null;
         try
         {
             var p = sessao?.Revisao.Projeto;
@@ -332,7 +350,11 @@ public sealed partial class MainWindow
             AtualizarDicasDasAcoesDePropriedades(it.Criado ? "Este item foi criado na revisão." : null);
             MontarHistoricoDoPainel(p, it.Id);
         }
-        finally { atualizandoPropriedades = false; }
+        finally
+        {
+            if (!valoresNaJanela) LimparValores();
+            atualizandoPropriedades = false;
+        }
     }
 
     /// <summary>Propriedades de uma linha de tabela: rótulo e nome, situação (original e revisada), justificativa, IA, as esquadrias (num
@@ -376,11 +398,20 @@ public sealed partial class MainWindow
         var caminhos = TabelasRevisao.Caminhos(TabelasRevisao.Original(p, linha)!)
             .Where(c => !ambiente || !(c.StartsWith("vaos/", StringComparison.Ordinal) || c.StartsWith("resultado/", StringComparison.Ordinal)))
             .Select(c => (c, TabelasRevisao.NomeDoCampo(c))).ToList();
+        // Num índice (docs/esbocos-janela/2-indice.png): a seção Valores com as contas (caixas de número e menus); um valor sem conta
+        // legível fica na mesma seção como caixa de texto. O resto (nome, descrição, texto da situação) vai para Textos.
+        Func<string, Panel?>? vagaDe = null;
+        if (TabelasRevisao.TentarLer(linha, out var blocoDaLinha, out _) && blocoDaLinha == TabelasRevisao.Indices)
+        {
+            var contas = MontarValores(p, linha, caminhos.Select(c => c.Item1).ToList(), editavel, rev);
+            caminhos = caminhos.Where(c => !contas.Contains(c.Item1)).ToList();
+            vagaDe = c => vagasDosValores.GetValueOrDefault(c);
+        }
         MontarCampos(linha, caminhos, editavel,
             efetivo: c => TabelasRevisao.TextoEfetivo(p, linha, c) ?? "",
             original: c => TabelasRevisao.TextoOriginal(p, linha, c) ?? "",
             alterado: c => rev?.Campos.ContainsKey(c) == true,
-            dicaRestaurar: "Volta este texto ao original recebido da IA.");
+            dicaRestaurar: "Volta este texto ao original recebido da IA.", vagaDe: vagaDe);
         R.PropRestaurarOriginal.IsEnabled = editavel && rev?.Revisada == true;
         AtualizarDicasDasAcoesDePropriedades();
         MontarHistoricoDoPainel(p, linha);
@@ -430,7 +461,8 @@ public sealed partial class MainWindow
     /// direita, ✓ e IA. Digitar não aplica: fica em <see cref="pendentes"/> até o ✓ ou o Enter, que passam pela rota da edição de sempre
     /// (<see cref="EditarTextoAsync"/>, com o recálculo e o Desfazer). Com Original ⇄ ligado, o texto original aparece embaixo.</summary>
     void MontarCampos(string id, IReadOnlyList<(string Campo, string Nome)> campos, bool editavel, Func<string, string> efetivo, Func<string, string> original,
-        Func<string, bool> alterado, string dicaRestaurar, Func<string, Task>? restaurarCampo = null, Func<string, string>? orientacao = null)
+        Func<string, bool> alterado, string dicaRestaurar, Func<string, Task>? restaurarCampo = null, Func<string, string>? orientacao = null,
+        Func<string, Panel?>? vagaDe = null)
     {
         // Outro grupo na janela: as pendências do anterior já foram resolvidas por quem trocou a seleção (ResolverPendenciasAsync).
         if (grupoNaJanela != id)
@@ -445,10 +477,14 @@ public sealed partial class MainWindow
             assinaturaCampos = assinatura;
             camposNoPainel.Clear();
             R.PropCampos.Children.Clear();
+            // Os campos com vaga própria (os valores de um índice sem conta legível) vão para ela, não para a lista dos textos.
+            if (vagaDe is not null)
+                foreach (var (campo, _) in campos)
+                    vagaDe(campo)?.Children.Clear();
             var gruposDeMarcacao = new Dictionary<string, StackPanel>();
             foreach (var (campo, nome) in campos)
             {
-                var destino = R.PropCampos;
+                Panel destino = vagaDe?.Invoke(campo) ?? R.PropCampos;
                 var rotulo = nome;
                 var chaveNota = campo.StartsWith("marcacao/", StringComparison.Ordinal) ? campo[..campo.LastIndexOf('/')] : null;
                 if (chaveNota is not null)
@@ -473,7 +509,7 @@ public sealed partial class MainWindow
                 // que têm a inclusão no cartão, nem no texto avulso do modelo, que usa a chave da faixa).
                 var podeOcultar = ehGrupo ? TextosDoRelatorio?.ContainsKey(campo) == true
                     : chaveNota is null && !id.StartsWith("modelo/", StringComparison.Ordinal);
-                var linha = new LinhaDeCampo(campo, rotulo, orientacao?.Invoke(campo) ?? OrientacaoDosCampos.Para(campo), editavel, podeOcultar);
+                var linha = new LinhaDeCampo(campo, rotulo, orientacao?.Invoke(campo) ?? OrientacaoDosCampos.Para(campo, id), editavel, podeOcultar);
                 ToolTipService.SetToolTip(linha.Restaurar, dicaRestaurar);
                 linha.AoDigitar += (c, texto) =>
                 {
@@ -519,9 +555,11 @@ public sealed partial class MainWindow
     void AtualizarRodapeDaJanela()
     {
         var n = pendentes.Quantidade;
-        R.JanelaGrupoEstado.Text = OrientacaoDosCampos.RotuloDoRodape(n);
-        R.JanelaGrupoEstadoIcone.Glyph = n > 0 ? Glifos.Avisos : Glifos.Marca;
-        R.JanelaGrupoEstadoIcone.Style = (Style)Application.Current.Resources[n > 0 ? "PmvniIconeAcaoAtencao" : "PmvniIconeAcaoSucesso"];
+        // Sem pendências, um veredito mudado à mão fica dito no rodapé ("Divergência aceita manualmente").
+        var aviso = n == 0 ? avisoDoRodape : null;
+        R.JanelaGrupoEstado.Text = aviso ?? OrientacaoDosCampos.RotuloDoRodape(n);
+        R.JanelaGrupoEstadoIcone.Glyph = n > 0 || aviso is not null ? Glifos.Avisos : Glifos.Marca;
+        R.JanelaGrupoEstadoIcone.Style = (Style)Application.Current.Resources[n > 0 || aviso is not null ? "PmvniIconeAcaoAtencao" : "PmvniIconeAcaoSucesso"];
     }
 
     /// <summary>✓ (ou Enter) numa caixa: aplica pela rota da edição de sempre (recálculo, conferência, Desfazer). Recusado, a edição
@@ -556,6 +594,198 @@ public sealed partial class MainWindow
         linha.FecharPedidoIa();
         AtualizarRodapeDaJanela();
         linha.Caixa.Focus(FocusState.Programmatic);
+    }
+
+    // ---------- VALORES: as contas de uma linha de índice (docs/esbocos-janela/2-indice.png) ----------
+
+    static readonly string[] CamposDeConta = ["calculo", "projeto", "limite"];
+
+    /// <summary>As linhas de conta da janela (cálculo, no projeto, limite) e a vaga de cada valor na seção Valores (uma linha de conta,
+    /// ou a caixa de texto de sempre quando a conta não se lê).</summary>
+    readonly Dictionary<string, LinhaDeConta> contasNoPainel = new(StringComparer.Ordinal);
+    readonly Dictionary<string, StackPanel> vagasDosValores = new(StringComparer.Ordinal);
+    string assinaturaValores = "";
+    /// <summary>A seção Valores foi montada nesta atualização (senão some, junto com a faixa "pelo cálculo").</summary>
+    bool valoresNaJanela;
+    /// <summary>O que o rodapé diz sem pendências quando o veredito foi mudado à mão.</summary>
+    string? avisoDoRodape;
+
+    static string RotuloDaConta(string campo) => campo switch { "calculo" => "Cálculo", "projeto" => "No projeto", _ => "Limite da zona" };
+
+    static bool ContaLegivel(string campo, string? texto) => campo switch
+    {
+        "calculo" => ContaEditavel.De(texto) is not null,
+        "projeto" => RecalculoLinha.LerMedida(texto) is not null,
+        _ => LimiteEditavel.De(texto) is not null,
+    };
+
+    /// <summary>O veredito gravado da linha como texto de pendência ("" no automático).</summary>
+    static string VereditoGravado(Projeto p, string linha) =>
+        p.Linhas.TryGetValue(linha, out var r) && r.VereditoManual is { } v ? VereditoDaLinha.Pendente(v, r.MotivoManual) : "";
+
+    static Comando ComandoDoVereditoPendente(string linha, string texto) =>
+        VereditoDaLinha.LerPendente(texto) is var (v, motivo) ? new DefinirVeredito(linha, v, motivo) : new DefinirVeredito(linha, Veredito.Automatico, null);
+
+    /// <summary>Monta (ou atualiza no lugar) a seção Valores de um índice; devolve os campos que viraram linha de conta (os outros
+    /// valores ficam com a caixa de texto, na vaga deles).</summary>
+    HashSet<string> MontarValores(Projeto p, string linha, IReadOnlyCollection<string> caminhos, bool editavel, LinhaRevisao? rev)
+    {
+        valoresNaJanela = true;
+        // Outro grupo na janela: as pendências do anterior já foram resolvidas por quem trocou a seleção (como em MontarCampos).
+        if (grupoNaJanela != linha)
+        {
+            pendentes.Limpar();
+            grupoNaJanela = linha;
+        }
+        var presentes = CamposDeConta.Where(caminhos.Contains).ToList();
+        var legiveis = presentes.Where(c => ContaLegivel(c, TabelasRevisao.TextoEfetivo(p, linha, c))).ToHashSet();
+        var assinatura = linha + "|" + editavel + "|" + string.Join(",", presentes) + "|" + string.Join(",", legiveis);
+        if (assinatura != assinaturaValores)
+        {
+            assinaturaValores = assinatura;
+            assinaturaCampos = "";   // as caixas de texto dos valores sem conta vão para as vagas novas
+            contasNoPainel.Clear();
+            vagasDosValores.Clear();
+            R.PropValoresCorpo.Children.Clear();
+            foreach (var campo in presentes)
+            {
+                var vaga = new StackPanel();
+                vagasDosValores[campo] = vaga;
+                R.PropValoresCorpo.Children.Add(vaga);
+                if (!legiveis.Contains(campo)) continue;
+                var tipo = campo switch { "calculo" => LinhaDeConta.Tipo.Calculo, "projeto" => LinhaDeConta.Tipo.Projeto, _ => LinhaDeConta.Tipo.Limite };
+                var conta = new LinhaDeConta(campo, tipo, RotuloDaConta(campo), OrientacaoDosCampos.DaConta(campo), editavel, podeOcultar: true);
+                ToolTipService.SetToolTip(conta.Restaurar, "Volta este valor ao original recebido da IA.");
+                conta.AoDigitar += (c, texto) =>
+                {
+                    if (sessao?.Revisao.Projeto is not { } pj) return;
+                    pendentes.Digitado(c, texto, TabelasRevisao.TextoEfetivo(pj, linha, c) ?? "");
+                    AtualizarVereditosDaJanela(pj, linha);
+                    AtualizarRodapeDaJanela();
+                };
+                conta.AoValidar += c => ValidarContaDaJanelaAsync(linha, c);
+                conta.AoEscolherVeredito += v => EscolherVereditoNaJanelaAsync(linha, v);
+                conta.AoDigitarMotivo += motivo =>
+                {
+                    if (sessao?.Revisao.Projeto is not { } pj) return;
+                    pj.Linhas.TryGetValue(linha, out var r);
+                    var escolhido = VereditoDaLinha.LerPendente(pendentes.Texto(VereditoDaLinha.Campo))?.Veredito ?? r?.VereditoManual;
+                    if (escolhido is not { } v || v == Veredito.Automatico) return;
+                    pendentes.Digitado(VereditoDaLinha.Campo, VereditoDaLinha.Pendente(v, motivo), VereditoGravado(pj, linha));
+                    AtualizarVereditosDaJanela(pj, linha);
+                    AtualizarRodapeDaJanela();
+                };
+                conta.AoRestaurar += c =>
+                {
+                    pendentes.Validado(c);
+                    return TentarAsync(() => AplicarAsync(new RestaurarCampo(linha, c)));
+                };
+                conta.AoMudarVisibilidade += (c, visivel) => TentarAsync(() => AplicarAsync(new DefinirVisibilidadeDoCampo(linha, c, visivel)));
+                contasNoPainel[campo] = conta;
+                vaga.Children.Add(conta);
+            }
+        }
+        foreach (var (campo, conta) in contasNoPainel)
+        {
+            var gravado = TabelasRevisao.TextoEfetivo(p, linha, campo) ?? "";
+            if (pendentes.Texto(campo) is { } emEspera) pendentes.Digitado(campo, emEspera, gravado);
+            conta.Mostrar(gravado, rev?.Campos.ContainsKey(campo) == true, TextosRevisados.CampoVisivel(p, linha, campo),
+                pendentes.Pendente(campo), pendentes.Texto(campo));
+            conta.Restaurar.IsEnabled = editavel;
+        }
+        if (pendentes.Texto(VereditoDaLinha.Campo) is { } escolha) pendentes.Digitado(VereditoDaLinha.Campo, escolha, VereditoGravado(p, linha));
+        AtualizarVereditosDaJanela(p, linha);
+
+        R.PropValores.Visibility = Visibility.Visible;
+        R.PropTextosTitulo.Visibility = Visibility.Visible;
+        var peloCalculo = VereditoDaLinha.PeloCalculo(TabelasRevisao.TextoEfetivo(p, linha, "calculo"), TabelasRevisao.TextoEfetivo(p, linha, "projeto"),
+            TabelasRevisao.TextoEfetivo(p, linha, "limite"));
+        R.PropPeloCalculoTexto.Text = peloCalculo ?? "";
+        R.PropPeloCalculo.Visibility = peloCalculo is null ? Visibility.Collapsed : Visibility.Visible;
+        R.PropSituacaoOriginal.Visibility = peloCalculo is null ? Visibility.Visible : Visibility.Collapsed;
+        avisoDoRodape = VereditoDaLinha.Rodape(rev?.VereditoManual);
+        return legiveis;
+    }
+
+    /// <summary>Os chips de veredito, a caixa do motivo e as marcas de pendência das linhas de conta, com os valores ainda não validados
+    /// (o chip acompanha o que está nas caixas). O veredito manual e o motivo ficam na linha que decide: "No projeto" quando ele difere
+    /// da conta, senão o limite.</summary>
+    void AtualizarVereditosDaJanela(Projeto p, string linha)
+    {
+        string? Valor(string c) => pendentes.Texto(c) ?? TabelasRevisao.TextoEfetivo(p, linha, c);
+        p.Linhas.TryGetValue(linha, out var rev);
+        var escolha = VereditoDaLinha.LerPendente(pendentes.Texto(VereditoDaLinha.Campo));
+        var veredito = escolha?.Veredito ?? rev?.VereditoManual;
+        var motivo = escolha?.Motivo ?? rev?.MotivoManual ?? "";
+        var (calculo, projeto, limite) = (Valor("calculo"), Valor("projeto"), Valor("limite"));
+        var temProjeto = contasNoPainel.ContainsKey("projeto");
+        var temLimite = contasNoPainel.ContainsKey("limite");
+        var decide = temProjeto && (VereditoDaLinha.Difere(calculo, projeto) || !temLimite) ? "projeto" : temLimite ? "limite" : null;
+        var manual = veredito is { } v && v != Veredito.Automatico;
+        var vereditoPendente = pendentes.Pendente(VereditoDaLinha.Campo);
+        foreach (var (campo, conta) in contasNoPainel)
+        {
+            var aqui = campo == decide;
+            if (campo == "projeto") conta.MostrarVeredito(VereditoDaLinha.DoProjeto(calculo, projeto, aqui ? veredito : null), veredito ?? Veredito.Automatico, aqui && manual, motivo);
+            else if (campo == "limite") conta.MostrarVeredito(VereditoDaLinha.DoLimite(calculo, projeto, limite, aqui ? veredito : null), veredito ?? Veredito.Automatico, aqui && manual, motivo);
+            conta.DefinirPendente(pendentes.Pendente(campo) || aqui && vereditoPendente);
+        }
+    }
+
+    /// <summary>A seção Valores sai (outro tipo de grupo na janela): a faixa e o rodapé voltam ao padrão.</summary>
+    void LimparValores()
+    {
+        avisoDoRodape = null;
+        if (assinaturaValores.Length == 0 && R.PropValores.Visibility == Visibility.Collapsed) return;
+        assinaturaValores = "";
+        contasNoPainel.Clear();
+        vagasDosValores.Clear();
+        R.PropValoresCorpo.Children.Clear();
+        R.PropValores.Visibility = Visibility.Collapsed;
+        R.PropTextosTitulo.Visibility = Visibility.Collapsed;
+        R.PropPeloCalculo.Visibility = Visibility.Collapsed;
+        R.PropSituacaoOriginal.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>✓ (ou Enter) numa linha de conta: o texto reescrito do campo entra pela rota da edição de sempre (o motor refaz o
+    /// resultado, o "No projeto", a situação e os diagramas); no "No projeto" e no limite, a escolha de veredito pendente entra em seguida
+    /// (<see cref="DefinirVeredito"/>, que exige o motivo). Recusado, continua pendente.</summary>
+    async Task ValidarContaDaJanelaAsync(string linha, string campo)
+    {
+        if (atualizandoPropriedades || !Editavel) return;
+        if (pendentes.Texto(campo) is { } texto)
+        {
+            await TentarAsync(() => EditarTextoAsync(linha, campo, texto));
+            if (ultimosErros.Count > 0) { AtualizarPropriedades(); return; }
+            pendentes.Validado(campo);
+        }
+        if (campo != "calculo" && pendentes.Texto(VereditoDaLinha.Campo) is { } escolha)
+        {
+            await TentarAsync(() => NaFilaAsync(() => AplicarAsync(ComandoDoVereditoPendente(linha, escolha))));
+            if (ultimosErros.Count == 0) pendentes.Validado(VereditoDaLinha.Campo);
+        }
+        AtualizarPropriedades();
+    }
+
+    /// <summary>Uma escolha no menu do chip: "Automático" vale na hora (volta ao cálculo); as outras ficam pendentes até o ✓, com o motivo
+    /// na caixa logo abaixo do chip.</summary>
+    async Task EscolherVereditoNaJanelaAsync(string linha, Veredito v)
+    {
+        if (atualizandoPropriedades || !Editavel || sessao?.Revisao.Projeto is not { } p) return;
+        p.Linhas.TryGetValue(linha, out var rev);
+        if (v == Veredito.Automatico)
+        {
+            pendentes.Validado(VereditoDaLinha.Campo);
+            if (rev?.VereditoManual is not null) await TentarAsync(() => NaFilaAsync(() => AplicarAsync(new DefinirVeredito(linha, Veredito.Automatico, null))));
+            AtualizarPropriedades();
+            return;
+        }
+        var motivo = VereditoDaLinha.LerPendente(pendentes.Texto(VereditoDaLinha.Campo))?.Motivo ?? rev?.MotivoManual ?? "";
+        pendentes.Digitado(VereditoDaLinha.Campo, VereditoDaLinha.Pendente(v, motivo), VereditoGravado(p, linha));
+        AtualizarVereditosDaJanela(p, linha);
+        AtualizarRodapeDaJanela();
+        if (contasNoPainel.Values.FirstOrDefault(c => c.Motivo?.Visibility == Visibility.Visible)?.Motivo is { } caixa)
+            DispatcherQueue.TryEnqueue(() => caixa.Focus(FocusState.Programmatic));
     }
 
     // ---------- ESQUADRIAS: janelas e portas do ambiente, com a conta em tempo real ----------

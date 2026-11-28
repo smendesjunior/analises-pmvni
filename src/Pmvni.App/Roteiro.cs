@@ -4726,6 +4726,78 @@ internal static class Roteiro
             finally { File.Delete(json); }
         });
 
+        await Passo("janela_indice_valores", async p =>
+        {
+            // Janela do índice (docs/esbocos-janela/2-indice.png): o divisor editado pela caixa de número fica pendente até o ✓; validado,
+            // o resultado, o "No projeto" e a situação se refazem. Aceitar mesmo assim, com motivo, deixa o veredito "Manual"; Automático volta.
+            const string To = "indices/02";
+            const string Motivo = "Projeção conferida na prancha 02 pelo roteiro.";
+            var amostra = Path.Combine(pasta, "amostra-janela-indice");
+            if (Directory.Exists(amostra)) ApagarArvore(amostra);
+            CopiarArvore(Path.Combine(corpus, "img"), Path.Combine(amostra, "img"));
+            var json = Path.Combine(amostra, "janela-indice.json");
+            var no = JsonNode.Parse(await File.ReadAllTextAsync(dadosLongo))!;
+            var to = no["indices"]!["linhas"]![1]!.AsObject();
+            to["icone"] = "to";
+            to["nome"] = "Taxa de ocupação";
+            to["calculo"] = "126,40 ÷ 250,00 × 100 = 50,6%";
+            to["projeto"] = "50,6%";
+            to["limite"] = "≤ 60%";
+            to["situacao"] = "CONTA_CONFERE";
+            to["texto"] = "Dentro do limite.";
+            await File.WriteAllTextAsync(json, no.ToJsonString());
+            try
+            {
+                if (!await j.ImportarParaAsync(json, Path.Combine(pasta, "janela-indice.rpmvni"))) throw new InvalidOperationException("não importou: " + j.InfoMensagem.Message);
+                var s = j.Sessao ?? throw new InvalidOperationException("nenhum relatório aberto");
+                var proj = s.Revisao.Projeto;
+                await j.SelecionarAsync(To);
+                j.AbrirJanelaGrupo();
+                var calculo = j.ContaDaJanela("calculo") ?? throw new InvalidOperationException("a janela do índice não tem a conta do cálculo");
+                p["valores_com_contas"] = j.ContaDaJanela("projeto") is not null && j.ContaDaJanela("limite") is not null && calculo.CaixaB is not null;
+                p["chip_antes"] = j.ContaDaJanela("limite")?.TextoDoChip;
+
+                calculo.CaixaB!.Caixa.Text = "200,00";   // o TextChanged do WinUI chega depois: espera a pendência
+                var pendente = await EsperarAteAsync(() => Task.FromResult(j.PendenciasDaJanela == 1), 3000)
+                    && TabelasRevisao.TextoEfetivo(proj, To, "calculo") == "126,40 ÷ 250,00 × 100 = 50,6%";
+                p["digitar_fica_pendente"] = pendente;
+                p["resultado_ao_vivo"] = calculo.TextoDoChip;
+                await calculo.ValidarAsync();
+                p["calculo"] = TabelasRevisao.TextoEfetivo(proj, To, "calculo");
+                p["projeto"] = TabelasRevisao.TextoEfetivo(proj, To, "projeto");
+                p["situacao"] = TabelasRevisao.SituacaoEfetiva(proj, To);
+                p["erros"] = new JsonArray(j.UltimosErros.Select(e => (JsonNode)e).ToArray());
+                var chipLimite = j.ContaDaJanela("limite")?.TextoDoChip;
+                p["chip_limite"] = chipLimite;
+                var recalculou = TabelasRevisao.TextoEfetivo(proj, To, "calculo") == "126,40 ÷ 200,00 × 100 = 63,2%"
+                    && TabelasRevisao.TextoEfetivo(proj, To, "projeto") == "63,2%" && TabelasRevisao.SituacaoEfetiva(proj, To) == "NAO_ATENDE"
+                    && chipLimite == "63,2 ≤ 60 · não atende" && j.PendenciasDaJanela == 0;
+                p["validar_refaz_resultado_e_situacao"] = recalculou;
+
+                var limite = j.ContaDaJanela("limite")!;
+                await limite.EscolherVereditoAsync(Veredito.Aceitar);
+                var pedeMotivo = limite.Motivo?.Visibility == Visibility.Visible && j.PendenciasDaJanela == 1 && !TabelasRevisao.VereditoEhManual(proj, To);
+                p["aceitar_pede_motivo"] = pedeMotivo;
+                limite.Motivo!.Text = Motivo;
+                await Esperar(300);
+                await limite.ValidarAsync();
+                limite = j.ContaDaJanela("limite")!;
+                p["chip_manual"] = limite.TextoDoChip;
+                var manual = TabelasRevisao.VereditoEhManual(proj, To) && proj.Linhas[To].MotivoManual == Motivo
+                    && TabelasRevisao.SituacaoEfetiva(proj, To) == "CONTA_CONFERE" && limite.ChipManual
+                    && limite.TextoDoChip.StartsWith("aceito: ", StringComparison.Ordinal) && j.PendenciasDaJanela == 0;
+                p["aceitar_com_motivo_fica_manual"] = manual;
+                await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-indice-manual.png"));
+
+                await limite.EscolherVereditoAsync(Veredito.Automatico);
+                var automatico = !TabelasRevisao.VereditoEhManual(proj, To) && TabelasRevisao.SituacaoEfetiva(proj, To) == "NAO_ATENDE"
+                    && j.ContaDaJanela("limite")?.ChipManual == false;
+                p["automatico_volta_ao_calculo"] = automatico;
+                p["ok"] = p["valores_com_contas"]!.GetValue<bool>() && pendente && recalculou && pedeMotivo && manual && automatico;
+            }
+            finally { File.Delete(json); }
+        });
+
         await Passo("plugins_e_ferramentas", async p =>
         {
             // Tarefa 21: o cartão "Plugins e ferramentas" (Ajustes › Kit PMVNI), com uma linha por plugin da análise. As pastas lidas são fictícias

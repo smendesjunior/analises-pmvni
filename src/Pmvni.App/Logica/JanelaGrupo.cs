@@ -52,10 +52,36 @@ public static class OrientacaoDosCampos
         ["texto"] = "O que o leitor deve olhar na figura.",
     };
 
+    /// <summary>Os textos de uma linha da tabela de índices (docs/esbocos-janela/2-indice.png): "texto" ali é o texto da situação, não a
+    /// nota de uma figura. As caixas de texto (sem menus) do cálculo, do valor e do limite valem quando a conta não se lê.</summary>
+    static readonly Dictionary<string, string> DoIndice = new(StringComparer.Ordinal)
+    {
+        ["nome"] = "Nome do índice como sai na tabela.",
+        ["descricao"] = "O que o índice mede, em uma linha curta.",
+        ["texto"] = "O que falta ou deve ser corrigido, com o número do item da análise entre parênteses.",
+        ["calculo"] = "A conta como está no quadro de áreas. Ex.: “126,40 ÷ 360,00 × 100 = 35,1%”.",
+        ["projeto"] = "Valor declarado pelo projeto, com a unidade. Ex.: “35,1%”.",
+        ["limite"] = "Limite da zona (PDM, Anexo VI). Ex.: “≥ 10%” ou “≤ 60%”.",
+    };
+
+    /// <summary>As orientações das linhas com caixas de número e menus (<c>LinhaDeConta</c>) da janela do índice.</summary>
+    static readonly Dictionary<string, string> DasContas = new(StringComparer.Ordinal)
+    {
+        ["calculo"] = "Digite os números como estão no quadro de áreas e escolha o operador no menu. O resultado e a linha do relatório se refazem sozinhos.",
+        ["projeto"] = "Valor declarado pelo projeto. Se difere do cálculo, o menu do resultado permite aceitar mesmo assim, com o motivo na caixa.",
+        ["limite"] = "Escolha a comparação no menu e digite o limite da zona (PDM, Anexo VI). O menu do resultado permite mudar o veredito.",
+    };
+
     public const string Padrao = "Escreva como deve sair no relatório.";
 
-    public static string Para(string campo)
+    /// <summary>A orientação de uma linha de conta (cálculo, no projeto, limite) da janela do índice.</summary>
+    public static string DaConta(string campo) => DasContas.GetValueOrDefault(campo, Padrao);
+
+    /// <summary>A orientação de <paramref name="campo"/>; <paramref name="grupo"/> é o id do grupo na janela (uma linha de índice tem
+    /// textos próprios).</summary>
+    public static string Para(string campo, string? grupo = null)
     {
+        if (grupo is not null && grupo.StartsWith("indices/", StringComparison.Ordinal) && DoIndice.TryGetValue(campo, out var doIndice)) return doIndice;
         if (campo.StartsWith("marcacao/", StringComparison.Ordinal))
             return campo.EndsWith("/elemento", StringComparison.Ordinal)
                 ? "Título da nota: o elemento e o problema, em uma linha."
