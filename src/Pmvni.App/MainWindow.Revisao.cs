@@ -632,47 +632,27 @@ public sealed partial class MainWindow
             + "enquanto algum estiver por preencher, o PDF não é exportado. Desfazer tira o item.");
     }
 
-    // ---------- edição no A4 ----------
+    // ---------- edição: só na janela do grupo (28/11/2026) ----------
 
-    /// <summary>Editar texto / F2: o último campo clicado do item selecionado, ou a verificação.</summary>
-    Task EditarSelecionadoAsync() =>
-        ItemSelecionado is { Incluido: true } it ? IniciarEdicaoAsync(it.Id, ultimoCampo ?? "verificacao")
-        : LinhaSelecionada is { } linha ? IniciarEdicaoAsync(linha, ultimoCampo ?? TabelasRevisao.CampoPadrao(linha))
-        : Task.CompletedTask;
-
-    /// <summary>Põe o campo em edição no A4 com o texto efetivo (as citações já numeradas). O foco vai às folhas para a digitação.</summary>
-    async Task IniciarEdicaoAsync(string itemId, string campo)
+    /// <summary>Editar texto / F2: abre a janela do grupo selecionado com o foco no último campo clicado (ou na verificação). A folha não
+    /// é mais editável: toda edição passa pela janela.</summary>
+    Task EditarSelecionadoAsync()
     {
-        if (documento is null || sessao is null) return;
-        if (!Editavel) { AvisarIndisponivel(ComandosApp.InicioEditarTexto); return; }
-        var p = sessao.Revisao.Projeto;
-        string texto;
-        if (TabelasRevisao.EhLinha(itemId))
-        {
-            // Linha de tabela: o texto do caminho (a célula, ou parte dela). Texto vazio no original não se edita.
-            if (!TabelasRevisao.Editavel(p, itemId, campo))
-            {
-                if (TabelasRevisao.Existe(p, itemId))
-                    MostrarMensagem(InfoBarSeverity.Informational, "Este texto não pode ser editado", "Ele está vazio no relatório original recebido.");
-                return;
-            }
-            if (selecionado != itemId) await SelecionarAsync(itemId);
-            texto = TabelasRevisao.TextoEfetivo(p, itemId, campo) ?? "";
-        }
-        else
-        {
-            if (p.Item(itemId) is not { Incluido: true } it || !Campos.Editaveis.Contains(campo)) return;
-            if (selecionado != itemId) await SelecionarAsync(itemId);
-            texto = DadosEfetivos.TextoEfetivo(p, it, campo) ?? "";
-        }
+        if (!Editavel) { AvisarIndisponivel(ComandosApp.InicioEditarTexto); return Task.CompletedTask; }
+        if (ItemSelecionado is not null) AbrirJanelaGrupo(ultimoCampo ?? "verificacao");
+        else if (LinhaSelecionada is { } linha) AbrirJanelaGrupo(ultimoCampo ?? TabelasRevisao.CampoPadrao(linha));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Duplo clique (ou Enter) num campo da folha: seleciona o grupo e abre a janela com o foco nesse campo.</summary>
+    async Task AbrirJanelaNoCampoAsync(string itemId, string campo)
+    {
+        if (sessao is null) return;
+        if (selecionado != itemId && !await ResolverPendenciasAsync()) return;
+        if (selecionado != itemId) await SelecionarAsync(itemId);
+        if (selecionado != itemId) return;
         ultimoCampo = campo;
-        R.Navegador.Focus(FocusState.Programmatic);
-        try { await documento.ChamarAsync("editarCampo", new { @ref = itemId, campo, texto }, LimiteTela); }
-        catch (ErroWebException e)
-        {
-            var msg = e.Dados.TryGetProperty("mensagem", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : e.Codigo;
-            MostrarMensagem(InfoBarSeverity.Warning, "Este campo não pode ser editado nas folhas", msg ?? e.Message);
-        }
+        AbrirJanelaGrupo(campo);
     }
 
     // ---------- mensagens de interação da página ----------
@@ -686,19 +666,30 @@ public sealed partial class MainWindow
         switch (m.Tipo)
         {
             case "selecionado":
+            {
+                // 28/11/2026: clicar num grupo abre a janela dele; clicar fora fecha. Com edições não validadas noutro grupo, a janela
+                // pergunta antes de trocar; "Voltar" devolve a seleção da folha ao grupo da janela.
+                var refClicado = Texto("ref");
+                var outroGrupo = refClicado != selecionado || Texto("textoModelo") is not null || figuraSelecionada is not null;
+                if (outroGrupo && !await ResolverPendenciasAsync())
+                {
+                    if (sessao is not null) await sessao.EnviarEstadoAsync();
+                    break;
+                }
                 if (Texto("textoModelo") is { } chave && TextosDoRelatorio?.ContainsKey(chave) == true &&
-                    FiguraDoRef(Texto("ref")) is null && Texto("campo") is null)
+                    FiguraDoRef(refClicado) is null && Texto("campo") is null)
                 {
                     SelecionarTextoDoModelo(chave, focar: true);
                     break;
                 }
-                SelecionadoNaPagina(Texto("ref"), Texto("campo"));
+                SelecionadoNaPagina(refClicado, Texto("campo"));
                 if (Texto("vista") is { } vista && vista is ("planta" or "volumetria"))
                     MostrarPedidoDiagrama(new Point(Numero("x"), Numero("y")), vista);
-                else if (Texto("campo") is { } campoClicado) AbrirJanelaGrupo(campoClicado);
+                else if (selecionado is not null || figuraSelecionada is not null) AbrirJanelaGrupo(Texto("campo"));
                 break;
+            }
             case "pedirEdicao":
-                if (Texto("ref") is { } r && Texto("campo") is { } c) await NaFilaAsync(() => IniciarEdicaoAsync(r, c));
+                if (Texto("ref") is { } r && Texto("campo") is { } c) await NaFilaAsync(() => AbrirJanelaNoCampoAsync(r, c));
                 else if (FiguraDoRef(Texto("ref")) is { } fig) AbrirEditorFigura(fig); // duplo clique numa figura (Etapa 4)
                 break;
             case "editar":
@@ -756,7 +747,7 @@ public sealed partial class MainWindow
         }
         AdicionarVisualizacaoAoMenu(menu);
         menu.Items.Add(situacao);
-        menu.Items.Add(ItemDoMenu("Editar texto", Glifos.Editar, ComandosApp.InicioEditarTexto));
+        menu.Items.Add(ItemDoMenu("Editar…", Glifos.Editar, ComandosApp.InicioEditarTexto));
         menu.Items.Add(ItemDoMenu("Novo item abaixo", Glifos.NovoItem, ComandosApp.InicioNovoItem));
         if (it.Incluido) menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(ItemDoMenu(it.Incluido ? "Excluir item" : "Restaurar item", it.Incluido ? Glifos.Excluir : Glifos.Restaurar, ComandosApp.InicioExcluirRestaurar));
@@ -830,7 +821,7 @@ public sealed partial class MainWindow
         }
         AdicionarVisualizacaoAoMenu(menu);
         menu.Items.Add(situacao);
-        menu.Items.Add(ItemDoMenu("Editar texto", Glifos.Editar, ComandosApp.InicioEditarTexto));
+        menu.Items.Add(ItemDoMenu("Editar…", Glifos.Editar, ComandosApp.InicioEditarTexto));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(ItemDoMenu("Restaurar original", Glifos.Desfazer, ComandosApp.InicioRestaurarOriginal));
         UltimoMenuContexto = menu;
@@ -839,9 +830,6 @@ public sealed partial class MainWindow
 
     void AdicionarVisualizacaoAoMenu(MenuFlyout menu)
     {
-        var propriedades = new MenuFlyoutItem { Text = "Editar…", Icon = new FontIcon { Glyph = Glifos.Editar, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] } };
-        propriedades.Click += (_, _) => AbrirJanelaGrupo(ultimoCampo);
-        menu.Items.Add(propriedades);
         var original = new ToggleMenuFlyoutItem
         {
             Text = "Original", Icon = new FontIcon { Glyph = Glifos.Original, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] },
