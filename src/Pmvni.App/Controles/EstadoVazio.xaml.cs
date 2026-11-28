@@ -53,8 +53,6 @@ public sealed partial class EstadoVazio : UserControl
 
     public string TextoPrimario => BotaoPrimario.Visibility == Visibility.Visible ? AutomationProperties.GetName(BotaoPrimario) : "";
 
-    public int QuantosRecentes => ListaRecentes.Children.Count;
-
     /// <summary>Monta a tela: o ícone do módulo, os textos e os dois botões (rótulo, glifo e id do comando; null = sem o botão).</summary>
     public void Definir(Modulo modulo, string titulo, string frase, (string Rotulo, string Glifo, string Id)? primario, (string Rotulo, string Id)? secundario, string? glifoSecundario = null)
     {
@@ -92,9 +90,23 @@ public sealed partial class EstadoVazio : UserControl
 
     internal IEnumerable<string> RotulosDasAcoes => AcoesAdicionais.Children.OfType<Button>().Select(b => AutomationProperties.GetName(b));
 
+    /// <summary>Os botões das ações adicionais, pelo id do comando (para <see cref="HabilitarAcao"/>).</summary>
+    readonly Dictionary<string, (Button Botao, string Rotulo, Modulo Modulo)> acoes = new(StringComparer.Ordinal);
+
+    /// <summary>Auditoria 2026-11-28: o botão da ação segue o comando da faixa (desabilitado, com o motivo na dica, quando o comando
+    /// está); <paramref name="motivo"/> null = habilitado. Id que não é ação da tela: nada muda.</summary>
+    internal void HabilitarAcao(string id, string? motivo)
+    {
+        if (!acoes.TryGetValue(id, out var a) || (a.Botao.IsEnabled == (motivo is null) && Equals(a.Botao.Tag, motivo))) return;
+        a.Botao.IsEnabled = motivo is null;
+        a.Botao.Tag = motivo;
+        Dicas.AplicarComando(a.Botao, id, a.Rotulo, a.Modulo, motivo);
+    }
+
     internal void DefinirAcoesAdicionais(Modulo modulo, IEnumerable<ComandoFaixa> comandos)
     {
         AcoesAdicionais.Children.Clear();
+        acoes.Clear();
         foreach (var comando in comandos)
         {
             var conteudo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -105,6 +117,7 @@ public sealed partial class EstadoVazio : UserControl
             Dicas.AplicarComando(botao, comando.Id, comando.Rotulo, modulo);
             botao.Click += (_, _) => ComandoEscolhido?.Invoke(comando.Id);
             AcoesAdicionais.Children.Add(botao);
+            acoes[comando.Id] = (botao, comando.Rotulo, modulo);
         }
         AcoesAdicionais.Visibility = AcoesAdicionais.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }

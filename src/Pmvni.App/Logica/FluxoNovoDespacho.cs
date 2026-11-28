@@ -28,8 +28,6 @@ public static class FluxoNovoDespacho
     /// <summary>Trocar de módulo, abrir outro despacho ou trocar a pasta de processos durante "Gravando na pasta do processo…".</summary>
     public const string GravandoAguarde = "O despacho está sendo gravado na pasta do processo; tente de novo quando a gravação terminar.";
 
-    public const string SemPmvrel =
-        "Este processo não tem relatório revisado (.rpmvni). Importe a análise da IA em Processos antes de emitir o despacho.";
     /// <summary>"Escolher arquivo…" com um arquivo que não é relatório.</summary>
     public const string ArquivoNaoServe = "Escolha um relatório revisado (.rpmvni) ou o dados.json da análise do kit.";
 

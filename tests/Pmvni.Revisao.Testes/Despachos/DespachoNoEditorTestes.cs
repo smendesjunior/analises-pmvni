@@ -8,7 +8,7 @@ using Xunit;
 namespace Pmvni.Revisao.Testes.DespachosTestes;
 
 /// <summary>Tarefa 22: o despacho é emitido pelo editor, a partir do relatório revisado, com os modelos oficiais lidos como dados do kit
-/// (<c>references\despacho</c> do plugin analise; no kit antigo, os modelos do plugin despacho), sem plugin despacho e sem IA.</summary>
+/// (<c>02 - MODELOS DE DOCUMENTOS</c> da pasta do kit; auditoria 2026-11-28: sem as reservas do kit antigo), sem plugin despacho e sem IA.</summary>
 public sealed class DespachoNoEditorTestes
 {
     static readonly DateOnly Hoje = new(2099, 3, 10);
@@ -22,26 +22,16 @@ public sealed class DespachoNoEditorTestes
         return m;
     }
 
-    /// <summary>Um plugin analise "instalado" (a pasta da versão) com os dados de despacho em <c>skills\analise\references\despacho</c>: os
-    /// modelos oficiais em <c>modelos</c>, os textos e o registro com caminhos a partir da própria pasta. <paramref name="ajustar"/> mexe no
+    /// <summary>Uma cópia fictícia da pasta do kit no formato atual: o registro em <c>02 - MODELOS DE DOCUMENTOS</c> (caminhos a partir da raiz
+    /// do kit), os modelos oficiais em <c>DESPACHO</c> e os textos em <c>DESPACHO\REFERENCIAS</c>. <paramref name="ajustar"/> mexe no
     /// registro antes de gravar.</summary>
-    internal static string AnaliseComModelos(string pasta, Action<JsonObject>? ajustar = null)
+    internal static string KitComModelos(string pasta, Action<JsonObject>? ajustar = null)
     {
-        var oficiais = Oficiais();
-        var plugin = Path.Combine(pasta, "codex", "plugins", "cache", "pmvni-kit", "analise", "4.0.0");
-        var destino = Path.Combine(plugin, FontesModelos.PastaNoAnalise.Replace('/', Path.DirectorySeparatorChar));
-        Copiar(oficiais, destino, Path.Combine(destino, "modelos"), "modelos/", destino, ajustar);
-        return plugin;
-    }
-
-    /// <summary>Um plugin despacho antigo "instalado": modelos em <c>skills\despacho\assets\modelos</c>, registro em <c>assets</c> (caminhos a
-    /// partir de <c>skills\despacho</c>) e textos em <c>references</c>, como o kit antigo empacotava.</summary>
-    static string DespachoAntigoComModelos(string pasta)
-    {
-        var plugin = Path.Combine(pasta, "codex", "plugins", "cache", "pmvni-kit", "despacho", "2.3.0");
-        var skill = Path.Combine(plugin, "skills", "despacho");
-        Copiar(Oficiais(), Path.Combine(skill, "assets"), Path.Combine(skill, "assets", "modelos"), "assets/modelos/", Path.Combine(skill, "references"), null);
-        return plugin;
+        var kit = Path.Combine(pasta, "kit-copia");
+        var modelos = Path.Combine(kit, "02 - MODELOS DE DOCUMENTOS");
+        Copiar(Oficiais(), modelos, Path.Combine(modelos, "DESPACHO"), "02 - MODELOS DE DOCUMENTOS/DESPACHO/",
+            Path.Combine(kit, FontesModelos.ReferenciasDoKit.Replace('/', Path.DirectorySeparatorChar)), ajustar);
+        return kit;
     }
 
     static void Copiar(ModelosDisponiveis oficiais, string pastaRegistro, string pastaModelos, string prefixo, string pastaTextos, Action<JsonObject>? ajustar)
@@ -95,81 +85,72 @@ public sealed class DespachoNoEditorTestes
         }
     }
 
+    /// <summary>Auditoria 2026-11-28: os modelos vêm sempre da pasta do kit. Várias pastas do kit (a dos Ajustes, a instalada, a padrão) valem
+    /// na ordem: a que existe mas falha cai para a próxima, com a falha dita; sem nenhuma, a mensagem diz onde procurou e o que falta.</summary>
     [Fact]
-    public void Fontes_dos_modelos_na_ordem_com_o_kit_antigo_compativel()
+    public void Fontes_dos_modelos_vem_so_da_pasta_do_kit()
     {
         using var pasta = Ambiente.PastaDeTeste("t22-fontes");
         var kitVazio = Path.Combine(pasta, "kit-vazio");
         Directory.CreateDirectory(kitVazio);
 
-        // A pasta do kit escolhida em Ajustes vem primeiro (a cópia instalada só vale sem ela): com o kit real, os modelos dele, mesmo
-        // com o plugin analise instalado trazendo os seus.
-        using (var a = Ambiente.PastaDeTeste("t22-fontes-kit"))
-        {
-            var plugin = AnaliseComModelos(a);
-            var kit = Ambiente.ExigirKit();
-            var lidos = RegistroModelos.Ler(FontesModelos.Candidatas(("4.0.0", plugin), null, kit), kit);
-            Assert.Empty(lidos.Indisponiveis);
-            Assert.Empty(lidos.Falhas);
-            Assert.Equal(FontesModelos.Escolher(FontesModelos.DaPastaDoKit(kit))!.Origem, lidos.Fonte!.Origem);
-            Assert.All(lidos.Modelos, m => Assert.StartsWith(kit, m.Caminho, StringComparison.OrdinalIgnoreCase));
+        // A cópia do kit no formato atual: os dois tipos, com os caminhos do registro a partir da raiz do kit.
+        var kit = KitComModelos(pasta);
+        var lidos = RegistroModelos.Ler(FontesModelos.DaPastaDoKit(kit), kit);
+        Assert.Empty(lidos.Indisponiveis);
+        Assert.Empty(lidos.Falhas);
+        Assert.Equal("pasta do kit, 02 - MODELOS DE DOCUMENTOS (" + kit + ")", lidos.Fonte!.Origem);
+        Assert.Equal(new[] { "02 - MODELOS DE DOCUMENTOS/DESPACHO/MODELO DESPACHO CORREÇÃO.docx", "02 - MODELOS DE DOCUMENTOS/DESPACHO/MODELO DE DESPACHO DE APROVAÇÃO.docx" },
+            lidos.Modelos.Select(m => m.CaminhoRelativo));
+        Assert.All(lidos.Modelos, m => Assert.StartsWith(kit, m.Caminho, StringComparison.OrdinalIgnoreCase));
 
-            // Sem a pasta do kit, vale o plugin analise instalado.
-            lidos = RegistroModelos.Ler(FontesModelos.Candidatas(("4.0.0", plugin), null, kitVazio), kitVazio);
-            Assert.Empty(lidos.Indisponiveis);
-            Assert.Equal("plugin analise instalado (versão 4.0.0)", lidos.Fonte!.Origem);
-            Assert.Equal(new[] { "modelos/MODELO DESPACHO CORREÇÃO.docx", "modelos/MODELO DE DESPACHO DE APROVAÇÃO.docx" }, lidos.Modelos.Select(m => m.CaminhoRelativo));
-            Assert.All(lidos.Modelos, m => Assert.StartsWith(plugin, m.Caminho, StringComparison.OrdinalIgnoreCase));
+        // O kit antigo (os dados dentro de 01 - PLUGINS, no plugin analise) não serve mais: só o formato atual é lido.
+        var kitAntigo = Path.Combine(pasta, "kit-antigo");
+        var analiseAntigo = Path.Combine(kitAntigo, FontesModelos.AnaliseNoKit.Replace('/', Path.DirectorySeparatorChar),
+            FontesModelos.PastaNoAnalise.Replace('/', Path.DirectorySeparatorChar));
+        Copiar(Oficiais(), analiseAntigo, Path.Combine(analiseAntigo, "modelos"), "modelos/", analiseAntigo, null);
+        var antigo = RegistroModelos.Ler(FontesModelos.DaPastaDoKit(kitAntigo), kitAntigo);
+        Assert.Empty(antigo.Modelos);
+        Assert.Null(antigo.Fonte);
 
-            // Uma fonte que existe mas falha (o kit com o modelo de correção que não confere) cai para a próxima, e a falha é dita.
-            var kitQuebrado = Path.Combine(a, "kit-quebrado");
-            DocxFicticio.KitFicticio(kitQuebrado, reg => ((System.Text.Json.Nodes.JsonArray)reg["templates"]!).OfType<JsonObject>()
-                .Single(e => (string?)e["role"] == "correction")["sha256"] = new string('0', 64));
-            lidos = RegistroModelos.Ler(FontesModelos.Candidatas(("4.0.0", plugin), null, kitQuebrado), kitQuebrado);
-            Assert.Empty(lidos.Indisponiveis);
-            Assert.Equal("plugin analise instalado (versão 4.0.0)", lidos.Fonte!.Origem);
-            var falha = Assert.Single(lidos.Falhas);
-            Assert.StartsWith("pasta do kit, 02 - MODELOS DE DOCUMENTOS (" + kitQuebrado + "): ", falha, StringComparison.Ordinal);
-            Assert.Contains("não confere com o registro do kit (sha256 diferente)", falha, StringComparison.Ordinal);
+        // Uma pasta do kit que existe mas falha (o modelo de correção que não confere) cai para a próxima, e a falha é dita.
+        var kitQuebrado = Path.Combine(pasta, "kit-quebrado");
+        DocxFicticio.KitFicticio(kitQuebrado, reg => ((JsonArray)reg["templates"]!).OfType<JsonObject>()
+            .Single(e => (string?)e["role"] == "correction")["sha256"] = new string('0', 64));
+        lidos = RegistroModelos.Ler([FontesModelos.DoKitAtual(kitQuebrado), FontesModelos.DoKitAtual(kit)], kitQuebrado);
+        Assert.Empty(lidos.Indisponiveis);
+        Assert.Equal("pasta do kit, 02 - MODELOS DE DOCUMENTOS (" + kit + ")", lidos.Fonte!.Origem);
+        var falha = Assert.Single(lidos.Falhas);
+        Assert.StartsWith("pasta do kit, 02 - MODELOS DE DOCUMENTOS (" + kitQuebrado + "): ", falha, StringComparison.Ordinal);
+        Assert.Contains("não confere com o registro do kit (sha256 diferente)", falha, StringComparison.Ordinal);
 
-            // Se nenhuma fonte oferece os dois tipos, fica a primeira que existe, com o motivo do tipo que falta.
-            var parcial = RegistroModelos.Ler(FontesModelos.Candidatas(null, null, kitQuebrado), kitQuebrado);
-            Assert.Equal(new[] { TipoDespacho.Aprovacao }, parcial.Modelos.Select(m => m.Tipo));
-            Assert.StartsWith("pasta do kit, 02 - MODELOS DE DOCUMENTOS", parcial.Fonte!.Origem, StringComparison.Ordinal);
-            Assert.Empty(parcial.Falhas);
-        }
+        // Se nenhuma oferece os dois tipos, fica a primeira que existe, com o motivo do tipo que falta.
+        var parcial = RegistroModelos.Ler(FontesModelos.DaPastaDoKit(kitQuebrado), kitQuebrado);
+        Assert.Equal(new[] { TipoDespacho.Aprovacao }, parcial.Modelos.Select(m => m.Tipo));
+        Assert.StartsWith("pasta do kit, 02 - MODELOS DE DOCUMENTOS", parcial.Fonte!.Origem, StringComparison.Ordinal);
+        Assert.Empty(parcial.Falhas);
 
-        // Kit antigo: o analise instalado ainda sem references\despacho; vale o modelo do plugin despacho instalado (só os dados dele).
-        using (var b = Ambiente.PastaDeTeste("t22-fontes-antigo"))
-        {
-            var analiseSemDados = Path.Combine(b, "codex", "plugins", "cache", "pmvni-kit", "analise", "3.0.1");
-            Directory.CreateDirectory(Path.Combine(analiseSemDados, "skills", "analise", "references"));
-            var despacho = DespachoAntigoComModelos(b);
-            var lidos = RegistroModelos.Ler(FontesModelos.Candidatas(("3.0.1", analiseSemDados), ("2.3.0", despacho), kitVazio));
-            Assert.Empty(lidos.Indisponiveis);
-            Assert.StartsWith("plugin despacho antigo instalado (versão 2.3.0)", lidos.Fonte!.Origem);
-            Assert.Equal("assets/modelos/MODELO DESPACHO CORREÇÃO.docx", lidos.Modelos[0].CaminhoRelativo);
-            Assert.Equal(TextosFixos.Ler(Oficiais().Fonte!, TipoDespacho.Correcao).Paragrafos, TextosFixos.Ler(lidos.Fonte, TipoDespacho.Correcao).Paragrafos);
-        }
-
-        // Nada instalado e kit sem modelos: os dois tipos indisponíveis com "Atualize o kit PMVNI" e a pasta procurada.
-        var nada = RegistroModelos.Ler(FontesModelos.Candidatas(null, null, kitVazio), kitVazio);
+        // Kit sem modelos: os dois tipos indisponíveis com "Atualize o kit PMVNI", a pasta procurada e o que falta nela.
+        var nada = RegistroModelos.Ler(FontesModelos.DaPastaDoKit(kitVazio), kitVazio);
         Assert.Empty(nada.Modelos);
         Assert.Null(nada.Fonte);
-        var msg = "Os modelos de despacho não foram encontrados: a pasta do kit (" + kitVazio + ") não tem os modelos de despacho. " + FontesModelos.AtualizeOKit;
+        var msg = "Os modelos de despacho não foram encontrados: a pasta do kit (" + kitVazio + ") não tem os modelos de despacho ("
+            + Path.Combine("02 - MODELOS DE DOCUMENTOS", "TEMPLATES_OFICIAIS.json") + " e a pasta " + Path.Combine("02 - MODELOS DE DOCUMENTOS", "DESPACHO", "REFERENCIAS")
+            + "). " + FontesModelos.AtualizeOKit;
         Assert.Equal(msg, nada.Indisponiveis[TipoDespacho.Correcao]);
         Assert.Equal(msg, nada.Indisponiveis[TipoDespacho.Aprovacao]);
         Assert.Contains("Atualize o kit PMVNI", msg, StringComparison.Ordinal);
         var semPasta = Path.Combine(pasta, "nao existe");
         Assert.Contains("a pasta do kit não foi encontrada em " + semPasta,
-            RegistroModelos.Ler(FontesModelos.Candidatas(null, null, semPasta), semPasta).Indisponiveis[TipoDespacho.Correcao], StringComparison.Ordinal);
+            RegistroModelos.Ler(FontesModelos.DaPastaDoKit(semPasta), semPasta).Indisponiveis[TipoDespacho.Correcao], StringComparison.Ordinal);
+        Assert.Contains("a pasta do kit não foi informada", RegistroModelos.Ler([], null).Indisponiveis[TipoDespacho.Correcao], StringComparison.Ordinal);
     }
 
     [Fact]
     public void Despacho_Correcao_SemIA()
     {
         using var pasta = Ambiente.PastaDeTeste("t22-correcao");
-        var lidos = RegistroModelos.Ler(FontesModelos.Candidatas(("4.0.0", AnaliseComModelos(pasta)), null, Path.Combine(pasta, "kit-vazio")));
+        var lidos = RegistroModelos.Ler(FontesModelos.DaPastaDoKit(KitComModelos(pasta)));
         var modelo = lidos.Modelos.Single(m => m.Tipo == TipoDespacho.Correcao);
         var (arvore, r) = Rascunho(pasta, modelo);
         var projeto = arvore.Pacote.Conteudo.Projeto;
@@ -204,7 +185,7 @@ public sealed class DespachoNoEditorTestes
     public void Despacho_Aprovacao_Modelo()
     {
         using var pasta = Ambiente.PastaDeTeste("t22-aprovacao");
-        var lidos = RegistroModelos.Ler(FontesModelos.Candidatas(("4.0.0", AnaliseComModelos(pasta)), null, Path.Combine(pasta, "kit-vazio")));
+        var lidos = RegistroModelos.Ler(FontesModelos.DaPastaDoKit(KitComModelos(pasta)));
         var modelo = lidos.Modelos.Single(m => m.Tipo == TipoDespacho.Aprovacao);
         var (_, r) = Rascunho(pasta, modelo);
         r.DefinirIntervencao(Intervencao.ObraNova, true);
@@ -233,7 +214,7 @@ public sealed class DespachoNoEditorTestes
     public void Fidelidade_Modelo()
     {
         using var pasta = Ambiente.PastaDeTeste("t22-fidelidade");
-        var lidos = RegistroModelos.Ler(FontesModelos.Candidatas(("4.0.0", AnaliseComModelos(pasta)), null, null));
+        var lidos = RegistroModelos.Ler(FontesModelos.DaPastaDoKit(KitComModelos(pasta)));
         var m = lidos.Modelos.Single(x => x.Tipo == TipoDespacho.Correcao);
         var modelo = File.ReadAllBytes(m.Caminho);
         var (_, r) = Rascunho(pasta, m);
@@ -264,10 +245,10 @@ public sealed class DespachoNoEditorTestes
 
         // Registro: o arquivo que não confere com o sha256 registrado deixa o tipo indisponível (check_registry).
         using var outra = Ambiente.PastaDeTeste("t22-fidelidade-sha");
-        var alterado = AnaliseComModelos(outra, reg => ((JsonArray)reg["templates"]!).OfType<JsonObject>()
+        var alterado = KitComModelos(outra, reg => ((JsonArray)reg["templates"]!).OfType<JsonObject>()
             .Single(e => (string?)e["role"] == "correction")["sha256"] = new string('0', 64));
-        var recusado = RegistroModelos.Ler(FontesModelos.Candidatas(("4.0.0", alterado), null, null));
-        Assert.Equal("O modelo modelos/MODELO DESPACHO CORREÇÃO.docx não confere com o registro do kit (sha256 diferente).",
+        var recusado = RegistroModelos.Ler(FontesModelos.DaPastaDoKit(alterado));
+        Assert.Equal("O modelo 02 - MODELOS DE DOCUMENTOS/DESPACHO/MODELO DESPACHO CORREÇÃO.docx não confere com o registro do kit (sha256 diferente).",
             recusado.Indisponiveis[TipoDespacho.Correcao]);
         Assert.Equal(new[] { TipoDespacho.Aprovacao }, recusado.Modelos.Select(x => x.Tipo));
     }

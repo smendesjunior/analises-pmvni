@@ -17,6 +17,31 @@ public class IaRevisaoTestes
             IaDespacho.DesativarServidores(lista));
     }
 
+    /// <summary>Auditoria 2026-11-28 (APP-34): as respostas do Codex esquecidas no %TEMP% saem depois de um dia; as recentes (talvez de uma
+    /// pergunta em curso) e os outros arquivos ficam.</summary>
+    [Fact]
+    public void respostas_antigas_do_codex_saem_do_temp()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ia-respostas-antigas");
+        var agora = new DateTime(2099, 3, 10, 12, 0, 0, DateTimeKind.Utc);
+        string Arquivo(string nome, TimeSpan idade)
+        {
+            var f = Path.Combine(pasta, nome);
+            File.WriteAllText(f, "x");
+            File.SetLastWriteTimeUtc(f, agora - idade);
+            return f;
+        }
+        var antiga = Arquivo("pmvni-ia-0001.txt", TimeSpan.FromDays(2));
+        var recente = Arquivo("pmvni-ia-0002.txt", TimeSpan.FromHours(1));
+        var outro = Arquivo("outro-0003.txt", TimeSpan.FromDays(5));
+
+        IaDespacho.ApagarRespostasAntigas(pasta, agora);
+
+        Assert.False(File.Exists(antiga));
+        Assert.True(File.Exists(recente));
+        Assert.True(File.Exists(outro));
+    }
+
     private static readonly ModeloCarregado Modelo = ModeloOficial.Carregar();
 
     private static ConteudoPacote Importar(string caso)

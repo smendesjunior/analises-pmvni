@@ -24,6 +24,8 @@ public sealed partial class MainWindow
     Entrega? ultimaEntrega;
     IConversorPdf? conversor;
     bool preenchendoNovo;
+    /// <summary>A IA responde a uma instrução da caixa acima da prévia (null = nenhuma); fechar ou descartar o despacho a cancela.</summary>
+    CancellationTokenSource? iaDaInstrucao;
     /// <summary>A correção automática está em curso: o relatório é carregado sem o resumo da IA (entram as exigências como estão no relatório).</summary>
     bool automatico;
 
@@ -42,11 +44,10 @@ public sealed partial class MainWindow
     /// <summary>A data local de hoje (a da etapa nova); o roteiro fixa.</summary>
     internal Func<DateOnly> Hoje { get; set; } = () => DateOnly.FromDateTime(DateTime.Now);
     internal ModelosDisponiveis? ModelosDoKit => modelos;
-    /// <summary>A pasta do Codex onde o plugin analise (e o antigo despacho) estão instalados, de onde vêm os modelos de despacho (Tarefa 22);
-    /// o roteiro troca por uma pasta própria.</summary>
+    /// <summary>Sem efeito desde a auditoria 2026-11-28 (os modelos de despacho vêm só do kit, não mais das cópias instaladas no Codex); fica
+    /// porque o roteiro ainda o define.</summary>
     internal Func<string>? CodexHomeDosModelos { get; set; }
     internal string PastaKitEfetiva => ajustes.PastaKitEfetiva;
-    internal string? PastaKitEscolhida => ajustes.PastaKit;
     /// <summary>O DOCX do despacho escolhido em Despachos que o "Gerar PDF" completaria (null = comando desabilitado).</summary>
     internal string? DocxSemPdf => docxSemPdf;
     internal Entrega? UltimaEntrega => ultimaEntrega;
@@ -54,7 +55,6 @@ public sealed partial class MainWindow
     internal Button BotaoAbrirPdfGravado => PaginaDeDespachos.BotaoAbrirPdfGravado;
     internal bool PaginaNovoDespachoVisivel => PaginaDeNovoDespacho.Visibility == Visibility.Visible;
     internal TextBlock TextoModelosNosAjustes => PaginaDeAjustes.TextoModelos;
-    internal TextBlock TextoKitNosAjustes => PaginaDeAjustes.TextoPastaKit;
 
     /// <summary>Espera o que o Novo despacho tem em curso (registro do kit, troca de origem, recibo do despacho escolhido).</summary>
     internal async Task AguardarNovoDespachoAsync()
@@ -166,23 +166,15 @@ public sealed partial class MainWindow
         return tarefaDosModelos = LerModelosAsync(kit);
     }
 
-    /// <summary>As fontes dos modelos de despacho, na ordem (Tarefa 22, correção 1): a pasta do kit dos Ajustes (o registro
-    /// 02 - MODELOS DE DOCUMENTOS, depois o references\despacho do analise dela), o plugin analise instalado e, por último, os modelos do
-    /// antigo plugin despacho instalado. O plugin despacho nunca é chamado: o despacho é emitido pelo editor.</summary>
-    static IReadOnlyList<FonteModelos> FontesDosModelos(string kit, string home) =>
-        FontesModelos.Candidatas(Pmvni.Agentes.PluginsInstalados.PastaNoCodex(home, Pmvni.Agentes.PluginsInstalados.Analise),
-            Pmvni.Agentes.PluginsInstalados.PastaNoCodex(home, Pmvni.Agentes.PluginsInstalados.DespachoAntigo), kit);
-
-    string CodexHomeAtual() => CodexHomeDosModelos?.Invoke()
-        ?? (OpcoesAgentes is null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex") : OpcoesAgentes().CodexHome);
-
     /// <summary>O registro de modelos (desenho §10.1), lido de novo; a faixa e a página Ajustes passam a mostrar o que ele diz.</summary>
     async Task<ModelosDisponiveis> LerModelosAsync(string kit)
     {
         ModelosDisponiveis m;
         try
         {
-            var fontes = RoteiroLegado ? FontesDosModelos(kit, CodexHomeAtual()) : FontesDosModelosAtuais(kit);
+            // Auditoria 2026-11-28: os modelos vêm sempre do kit; no roteiro legado, só da pasta do kit dos Ajustes (sem as cópias do
+            // analise e do antigo despacho instalados no Codex, que o kit atual não tem).
+            var fontes = RoteiroLegado ? FontesModelos.DaPastaDoKit(kit) : FontesDosModelosAtuais(kit);
             m = await Task.Run(() => FormularioDespacho.IncluirModelos(RegistroModelos.Ler(fontes, kit), kit));
         }
         catch (Exception e)
@@ -245,6 +237,7 @@ public sealed partial class MainWindow
         {
             var motivo = modelos is { } m ? FluxoNovoDespacho.MotivoDesabilitado(t, m, novo is { Gravando: true }) : "Lendo os modelos do kit…";
             Faixa.Habilitar(id, motivo is null);
+            PaginaDeDespachos.Vazio.HabilitarAcao(id, motivo); // auditoria 2026-11-28: os botões da tela vazia seguem a faixa
             Faixa.DefinirDica(id, motivo ?? (ComandosApp.EhCorrecaoAutomatica(id)
                 ? "Despacho de correção com todos os itens pendentes do relatório mais recente do processo, direto para a conferência"
                 : "Novo despacho de " + RegistroModelos.Rotulo(t).ToLower(Formatos.Cultura) + " a partir do relatório revisado"));
@@ -459,8 +452,6 @@ public sealed partial class MainWindow
     /// correção com o processo e o relatório da origem (o aberto em Relatórios, ou o mais recente do processo escolhido), monta todas as
     /// exigências dos itens pendentes (situação efetiva diferente de ATENDE; excluídos ficam de fora) e segue direto para a conferência.
     /// true = as páginas estão prontas para conferir; false = parou antes, com o motivo à vista.</summary>
-    internal Task<bool> NovaCorrecaoAutomaticaAsync() => NaFilaAsync(AbrirCorrecaoAutomaticaAsync);
-
     async Task<bool> AbrirCorrecaoAutomaticaAsync()
     {
         automatico = true;
@@ -753,9 +744,14 @@ public sealed partial class MainWindow
         N.MostrarPrevia(s.Previa(), s.Layout); // antes do rascunho, o modelo do kit com os campos a preencher (nunca a folha em branco)
         if (s.Rascunho is not { } r) return;
         N.MostrarFaltando(r.Faltando());
-        N.BotaoGerar.IsEnabled = s.Passo == PassoNovoDespacho.Conteudo && FluxoNovoDespacho.PodeGerar(r) && !s.Preparando;
+        HabilitarGerar(s);
         N.AtualizarDicasDaEdicao();
     }
+
+    /// <summary>"Gerar e conferir" só vale no passo 2, com o que falta preenchido, fora do preparo e sem a IA respondendo a uma instrução.</summary>
+    void HabilitarGerar(SessaoNovoDespacho s) =>
+        N.BotaoGerar.IsEnabled = s is { Passo: PassoNovoDespacho.Conteudo, Preparando: false, Rascunho: { } r } && FluxoNovoDespacho.PodeGerar(r)
+            && iaDaInstrucao is null;
 
     /// <summary>Um trecho editado direto na folha vai para o rascunho (<see cref="ConteudoDespacho.AplicarEdicao"/>): cabeçalho, data, título
     /// de grupo, texto ou fundamento da exigência, tipo de obra e área. O rascunho é o que vai para o DOCX e o PDF.</summary>
@@ -814,19 +810,32 @@ public sealed partial class MainWindow
     /// <summary>A caixa acima da prévia: a IA reescreve as exigências conforme a instrução (nada é gravado).</summary>
     async Task AplicarInstrucaoAsync(string instrucao)
     {
-        if (novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } s || instrucao.Trim().Length == 0) return;
+        // Auditoria 2026-11-28: uma consulta por vez (dois Enter não abrem duas IAs), com cancelamento próprio (fechar ou descartar o despacho
+        // encerra o programa da IA), a caixa e o "Gerar" desabilitados enquanto ela responde e, na volta, o passo conferido de novo.
+        if (iaDaInstrucao is not null || novo is not { Passo: PassoNovoDespacho.Conteudo, Preparando: false, Rascunho: { } r } s
+            || instrucao.Trim().Length == 0) return;
         var n = N;
+        using var cancelar = new CancellationTokenSource();
+        iaDaInstrucao = cancelar;
+        n.CaixaInstrucao.IsEnabled = false;
         n.BotaoAplicarInstrucao.Visibility = Visibility.Collapsed;
         n.AnelInstrucao.Visibility = Visibility.Visible;
         n.AnelInstrucao.IsActive = true;
+        HabilitarGerar(s);
         try
         {
             var pecas = await LerPecasAsync();
+            cancelar.Token.ThrowIfCancellationRequested();
             var retrato = IaDespacho.Prompt(r, "");
             // A IA e o modelo de Ajustes › Inteligência artificial › Modelos de IA (2026-11-17), com o tempo-limite de sempre do despacho.
             var ia = PrepararIa(pecas, null);
-            var saida = await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, IaDespacho.Prompt(r, instrucao), CancellationToken.None, null, null, ia.Opcoes);
+            var saida = await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, IaDespacho.Prompt(r, instrucao), cancelar.Token, null, null, ia.Opcoes);
             if (!ReferenceEquals(novo, s) || !ReferenceEquals(s.Rascunho, r)) return;
+            if (s.Passo != PassoNovoDespacho.Conteudo || s.Preparando)
+            {
+                MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "O despacho saiu da edição enquanto a IA respondia; a resposta foi descartada para o PDF e o recibo continuarem iguais. Volte à edição e aplique a instrução de novo.");
+                return;
+            }
             if (IaDespacho.Prompt(r, "") != retrato)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "O despacho foi editado enquanto a IA respondia; a resposta foi descartada para não apagar a sua edição. Aplique a instrução de novo.");
@@ -847,8 +856,10 @@ public sealed partial class MainWindow
             if (resp.Assunto is { Length: > 0 } a) r.DefinirCabecalho("assunto", a);
             if (r.Tipo == TipoDespacho.Correcao) r.SubstituirExigencias(resp.Exigencias);
             n.CaixaInstrucao.Text = "";
+            iaDaInstrucao = null; // o "Gerar" do redesenho abaixo já vale
             PreencherConteudo(s);
         }
+        catch (OperationCanceledException) when (cancelar.IsCancellationRequested) { } // o despacho foi fechado ou descartado: nada a dizer
         catch (Exception e)
         {
             // Auditoria 2026-11-16: nenhum erro da IA (JSON, tempo, rede, processo) derruba o editor; o detalhe vai para o registro.
@@ -857,9 +868,15 @@ public sealed partial class MainWindow
         }
         finally
         {
-            n.AnelInstrucao.IsActive = false;
-            n.AnelInstrucao.Visibility = Visibility.Collapsed;
-            n.BotaoAplicarInstrucao.Visibility = Visibility.Visible;
+            iaDaInstrucao = null;
+            if (!fechada)
+            {
+                n.AnelInstrucao.IsActive = false;
+                n.AnelInstrucao.Visibility = Visibility.Collapsed;
+                n.BotaoAplicarInstrucao.Visibility = Visibility.Visible;
+                n.CaixaInstrucao.IsEnabled = true;
+                if (ReferenceEquals(novo, s)) HabilitarGerar(s);
+            }
         }
     }
 
@@ -877,7 +894,8 @@ public sealed partial class MainWindow
 
     async Task GerarEConferirNaVezAsync()
     {
-        if (novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } s || !FluxoNovoDespacho.PodeGerar(r)) return;
+        // Auditoria 2026-11-28: com a IA respondendo a uma instrução, não gera (a resposta mudaria o rascunho depois do PDF).
+        if (iaDaInstrucao is not null || novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } s || !FluxoNovoDespacho.PodeGerar(r)) return;
         N.AvisoMensagem.IsOpen = false;
         N.LimparConferencia();
         // Assinatura digital (2026-11-16): com certificado configurado, a senha é pedida (ou lida do cofre) ANTES de gerar; cancelada ou
@@ -1032,8 +1050,6 @@ public sealed partial class MainWindow
 
     /// <summary>Despachos › Gerar PDF: abre a página direto no passo 3 com o PDF de uma cópia do DOCX gravado (que tem de conferir com o
     /// recibo) e grava só o PDF e o recibo atualizado. true = há páginas para conferir.</summary>
-    internal Task<bool> GerarPdfDoDespachoAsync(string docx) => NaFilaAsync(() => AbrirGerarPdfAsync(docx));
-
     async Task<bool> AbrirGerarPdfAsync(string docx)
     {
         if (!await SairDoNovoDespachoAsync()) return false;
@@ -1080,6 +1096,8 @@ public sealed partial class MainWindow
     void FecharNovoDespacho()
     {
         if (novo is not { } s) return;
+        // Auditoria 2026-11-28: fechar ou descartar encerra também a IA que responde a uma instrução (o programa dela é encerrado).
+        try { iaDaInstrucao?.Cancel(); } catch (ObjectDisposedException) { }
         novo = null;
         s.Descartar();
         if (fechada) return;

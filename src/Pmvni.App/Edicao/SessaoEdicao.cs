@@ -100,9 +100,6 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     public bool SomenteLeitura { get; private set; }
     public string? MotivoSomenteLeitura { get; private set; }
 
-    /// <summary>A trava do arquivo é desta sessão (o batimento a renova).</summary>
-    public bool TemTrava => trava is not null;
-
     /// <summary>Há registros que o arquivo ainda não tem (estão só na memória e no diário).</summary>
     public bool TemAlteracoesNaoGravadas => Revisao.Pendentes.Count > 0;
 

@@ -142,6 +142,7 @@ internal static class IaDespacho
             prompt += "\n\nPastas que você pode ler (só leitura), além da pasta de trabalho:\n" + string.Join("\n", extras.Select(e => "- " + e));
         var comando = Montar(claude, codex, dir, pasta is not null, extras, opcoes);
         var ultima = comando.UltimaMensagem;
+        if (ultima is not null) ApagarRespostasAntigas(Path.GetDirectoryName(ultima)!, DateTime.UtcNow);
         var tempo = opcoes?.Limite ?? Limite;
         var si = new ProcessStartInfo(comando.Programa);
         foreach (var a in comando.Argumentos) si.ArgumentList.Add(a);
@@ -204,9 +205,34 @@ internal static class IaDespacho
         }
         finally
         {
-            try { if (!p.Processo.HasExited) p.Processo.Kill(true); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            // Auditoria 2026-11-28: espera o programa encerrado soltar o arquivo da resposta antes de apagá-lo (antes, o Delete logo depois do
+            // Kill falhava calado e o arquivo ficava no %TEMP%).
+            try
+            {
+                if (!p.Processo.HasExited)
+                {
+                    p.Processo.Kill(true);
+                    p.Processo.WaitForExit(2000);
+                }
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             if (ultima is not null) try { File.Delete(ultima); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    /// <summary>Apaga do %TEMP% as respostas do Codex (<c>pmvni-ia-*.txt</c>) com mais de um dia, que uma pergunta interrompida
+    /// (editor fechado à força, arquivo preso) deixou para trás. As recentes podem ser de uma pergunta em curso: ficam.</summary>
+    internal static void ApagarRespostasAntigas(string pasta, DateTime agoraUtc)
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(pasta, "pmvni-ia-*.txt"))
+                try { if (agoraUtc - File.GetLastWriteTimeUtc(f) > TimeSpan.FromDays(1)) File.Delete(f); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     /// <summary>A saída do programa diz que o login venceu ou não existe (Claude Code: "Failed to authenticate", "OAuth session expired",

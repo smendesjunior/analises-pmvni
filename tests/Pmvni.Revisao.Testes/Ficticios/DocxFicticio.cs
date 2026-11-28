@@ -119,7 +119,7 @@ public static class DocxFicticio
         var aprovacao = Aprovacao();
         File.WriteAllBytes(Path.Combine(despacho, "CORRECAO FICTICIA.docx"), correcao);
         File.WriteAllBytes(Path.Combine(despacho, "APROVACAO FICTICIA.docx"), aprovacao);
-        var refs = Path.Combine(pasta, TextosFixos.PastaReferencias.Replace('/', Path.DirectorySeparatorChar));
+        var refs = Path.Combine(pasta, FontesModelos.ReferenciasDoKit.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(refs);
         File.WriteAllText(Path.Combine(refs, MdCorrecao), TextoCorrecao(), new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(refs, MdAprovacao), TextoAprovacao(), new UTF8Encoding(true));
