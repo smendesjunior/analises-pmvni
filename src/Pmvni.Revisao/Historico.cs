@@ -158,6 +158,14 @@ public static class DescricaoHistorico
             case nameof(DefinirSituacao):
                 return rotulo + "Situação: " + ConferenciaRevisao.TextoSituacao(r.Antes?.GetValue<string>()) + " → "
                        + ConferenciaRevisao.TextoSituacao(r.Depois?.GetValue<string>());
+            case nameof(DefinirVeredito):
+                return rotulo + "Veredito: " + (r.Depois?["veredito"]?.GetValue<string>() switch
+                {
+                    "Aceitar" => "Aceitar mesmo assim",
+                    "Divergente" => "Marcado como divergente",
+                    "NaoAtende" => "Marcado como não atende",
+                    _ => "Automático",
+                });
             case nameof(DefinirJustificativa):
                 var antes = r.Antes is JsonValue a && a.TryGetValue<string>(out var sa) && sa.Length > 0;
                 var depois = r.Depois is JsonValue d && d.TryGetValue<string>(out var sd) && sd.Length > 0;

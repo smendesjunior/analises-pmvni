@@ -229,6 +229,15 @@ public static partial class RecalculoLinha
         return null;
     }
 
+    /// <summary>Os comandos que refazem a situação (e o texto da diferença) de um índice só pelo cálculo, sem edição nenhuma: serve ao
+    /// veredito Automático. Vazio quando a linha não tem critério legível.</summary>
+    internal static List<Comando> Reavaliar(Projeto p, string linha)
+    {
+        var pl = new Plano(p);
+        Reavaliar(pl, linha, direta: true);
+        return pl.Comandos();
+    }
+
     static Avaliacao Reavaliar(Plano pl, string linha, bool direta)
     {
         var p = pl.P;
@@ -242,6 +251,7 @@ public static partial class RecalculoLinha
             return new Avaliacao(Estado.Ilegivel, textoValor, textoLimite, false, "", situacao, false, false, false);
 
         var conta = ContaIndice.Ler(pl.Texto(linha, CampoCalculo));
+        var manual = TabelasRevisao.VereditoEhManual(p, linha);
         var divergente = conta is not null && valor.Unidade == conta.Resultado.Unidade && !conta.ConcordaCom(valor);
         // Tarefa 15 (casos-ouro do kit): o "No projeto" que é o resultado da conta compara pelo valor EXATO da conta, sem arredondar a
         // favor, como o calcular_indices.py: 240,01 ÷ 300,00 × 100 = 80,0033% não atende TO ≤ 80%, mesmo escrito "80,0%".
@@ -255,6 +265,19 @@ public static partial class RecalculoLinha
             _ => !direta && divergente,
         };
         if (mantem) return new Avaliacao(Estado.Mantida, textoValor, textoLimite, atende, diferenca, situacao, false, false, divergente);
+        if (manual)
+        {
+            // Veredito dado à mão: a situação e a justificativa ficam; só o texto que já era de diferença acompanha o cálculo.
+            var textoManual = pl.Texto(linha, CampoTexto);
+            var mudou = false;
+            if (caminhos.Contains(CampoTexto) && textoManual is not null && EhTextoDeDiferenca(textoManual))
+            {
+                var cit = !atende && CitacaoFinal().Match(textoManual) is { Success: true } mm ? mm.Value.TrimEnd() : "";
+                var novo = cit.Length > 0 ? diferenca.TrimEnd('.') + cit + "." : diferenca;
+                if (novo != textoManual) mudou = pl.Definir(linha, CampoTexto, novo);
+            }
+            return new Avaliacao(Estado.Mantida, textoValor, textoLimite, atende, diferenca, situacao, false, mudou, divergente);
+        }
 
         // O número escrito parece estar do outro lado do limite ("80,0%" ao lado de "≤ 80%" com a conta em 80,0033%): o "No projeto" e o
         // resultado da conta ganham as casas precisas para mostrar o que a conta dá, como o br_fiel do kit ("80,003%"). Não quando o próprio

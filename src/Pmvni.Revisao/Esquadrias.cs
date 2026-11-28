@@ -261,10 +261,11 @@ public static partial class Esquadrias
             if (conta.Minimo is not null) Gravar("resultado/comparacao", conta.TextoComparacao);
         }
         var justificativa = TabelasRevisao.Justificativa(depois, ambiente);
+        var vereditoManual = TabelasRevisao.VereditoEhManual(depois, ambiente);   // a situação é do analista: o resto se refaz, ela não
         var situacaoDefinidaPeloRevisor = depois.Linhas.TryGetValue(ambiente, out var revisao) && revisao.Situacao is not null &&
             !string.IsNullOrWhiteSpace(justificativa) && !justificativa.StartsWith(RecalculoLinha.MarcaJustificativa, StringComparison.Ordinal);
         if (conta.Situacao is { } nova && TabelasRevisao.SituacaoEfetiva(depois, ambiente) is { } situacao &&
-            situacao is not ("DECISAO_DO_ANALISTA" or "DIVERGENCIA") && !situacaoDefinidaPeloRevisor)
+            situacao is not ("DECISAO_DO_ANALISTA" or "DIVERGENCIA") && !situacaoDefinidaPeloRevisor && !vereditoManual)
         {
             if (nova != situacao) comandos.Add(new DefinirSituacao(ambiente, nova));
             if (string.IsNullOrWhiteSpace(justificativa) || justificativa!.StartsWith(RecalculoLinha.MarcaJustificativa, StringComparison.Ordinal))

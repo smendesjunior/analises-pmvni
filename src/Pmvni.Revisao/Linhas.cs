@@ -11,18 +11,23 @@ public sealed class LinhaRevisao
 {
     public string? Situacao { get; set; }
     public string? Justificativa { get; set; }
+    /// <summary>Veredito dado à mão (Aceitar, Divergente, Não atende); null = o cálculo decide. Com ele, o recálculo não muda a situação.</summary>
+    public Veredito? VereditoManual { get; set; }
+    public string? MotivoManual { get; set; }
     public SortedDictionary<string, string> Campos { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>Nada revisado nem digitado: a linha sai do projeto.</summary>
-    public bool Vazia => Situacao is null && Justificativa is null && Campos.Count == 0;
+    public bool Vazia => Situacao is null && Justificativa is null && VereditoManual is null && MotivoManual is null && Campos.Count == 0;
 
     /// <summary>Situação ou algum texto revisado (a justificativa sozinha não conta).</summary>
-    public bool Revisada => Situacao is not null || Campos.Count > 0;
+    public bool Revisada => Situacao is not null || VereditoManual is not null || Campos.Count > 0;
 
     internal LinhaRevisao Clonar() => new()
     {
         Situacao = Situacao,
         Justificativa = Justificativa,
+        VereditoManual = VereditoManual,
+        MotivoManual = MotivoManual,
         Campos = new SortedDictionary<string, string>(Campos, StringComparer.Ordinal),
     };
 }
@@ -342,6 +347,22 @@ public static class TabelasRevisao
     public static string? SituacaoEfetiva(Projeto p, string id) =>
         p.Linhas.TryGetValue(id, out var r) && r.Situacao is not null ? r.Situacao : SituacaoOriginal(p, id);
 
+    /// <summary>A situação que o veredito manual da linha dá (Aceitar → CONTA_CONFERE, Divergente → DIVERGENCIA, Não atende → NAO_ATENDE);
+    /// null sem veredito manual. Vale para índices e ambientes, que usam as mesmas situações de linha.</summary>
+    public static string? SituacaoDoVeredito(Projeto p, string linha) =>
+        p.Linhas.TryGetValue(linha, out var r) && r.VereditoManual is { } v ? SituacaoDe(v) : null;
+
+    /// <summary>A linha tem veredito dado à mão (o recálculo não mexe na situação dela).</summary>
+    public static bool VereditoEhManual(Projeto p, string linha) => p.Linhas.TryGetValue(linha, out var r) && r.VereditoManual is not null;
+
+    internal static string? SituacaoDe(Veredito v) => v switch
+    {
+        Veredito.Aceitar => "CONTA_CONFERE",
+        Veredito.Divergente => "DIVERGENCIA",
+        Veredito.NaoAtende => "NAO_ATENDE",
+        _ => null,
+    };
+
     public static string? Justificativa(Projeto p, string id) => p.Linhas.TryGetValue(id, out var r) ? r.Justificativa : null;
 
     /// <summary>A linha difere do relatório recebido: situação ou texto revisado, ou algo acrescentado a ela.</summary>
@@ -512,6 +533,8 @@ internal static class MotorLinhas
         return c switch
         {
             DefinirSituacao d => CalcularSituacao(p, d),
+            DefinirVeredito d => CalcularVeredito(p, d, r),
+            LimparVeredito d => CalcularLimpar(d, r),
             DefinirJustificativa d => CalcularJustificativa(r, d),
             DefinirCampo d => CalcularCampo(p, original, d),
             RestaurarCampo d => CalcularRestaurarCampo(p, r, d),
@@ -534,6 +557,12 @@ internal static class MotorLinhas
                 break;
             case nameof(DefinirJustificativa):
                 r.Justificativa = valor?.GetValue<string>();
+                break;
+            case nameof(DefinirVeredito):
+                var ver = valor?["veredito"]?.GetValue<string>();
+                r.VereditoManual = ver is null ? null : Enum.Parse<Veredito>(ver);
+                r.MotivoManual = valor?["motivo"]?.GetValue<string>();
+                r.Situacao = valor?["situacao"]?.GetValue<string>();
                 break;
             case nameof(DefinirCampo):
             case nameof(RestaurarCampo):
@@ -737,6 +766,43 @@ internal static class MotorLinhas
         var atual = TabelasRevisao.SituacaoEfetiva(p, d.Item);
         if (atual == d.Situacao) return null;
         return new Efeito(nameof(DefinirSituacao), d.Item, null, atual is null ? null : JsonValue.Create(atual), JsonValue.Create(d.Situacao));
+    }
+
+    private static JsonObject EstadoDoVeredito(Veredito? v, string? motivo, string? situacao) =>
+        new() { ["veredito"] = v?.ToString(), ["motivo"] = motivo, ["situacao"] = situacao };
+
+    private static Efeito? CalcularVeredito(Projeto p, DefinirVeredito d, LinhaRevisao? r)
+    {
+        if (!TabelasRevisao.TentarLer(d.Item, out var bloco, out _) || bloco is not (TabelasRevisao.Indices or TabelasRevisao.Ambientes))
+            throw new ComandoRecusadoException("Só os índices e os ambientes têm veredito.");
+        if (d.Veredito == Veredito.Automatico) throw new InvalidOperationException("O veredito automático é calculado como lote.");
+        var motivo = TextoEditado.Normalizar(d.Motivo ?? "");
+        if (motivo.Length == 0) throw new ComandoRecusadoException("Escreva o motivo da decisão manual.");
+        var situacao = TabelasRevisao.SituacaoDe(d.Veredito)!;
+        // Igual à situação original: sem revisão de situação (o veredito fica registrado do mesmo jeito).
+        var guardada = situacao == TabelasRevisao.SituacaoOriginal(p, d.Item) ? null : situacao;
+        if (r?.VereditoManual == d.Veredito && r.MotivoManual == motivo && r.Situacao == guardada) return null;
+        return new Efeito(nameof(DefinirVeredito), d.Item, null,
+            EstadoDoVeredito(r?.VereditoManual, r?.MotivoManual, r?.Situacao), EstadoDoVeredito(d.Veredito, motivo, guardada));
+    }
+
+    private static Efeito? CalcularLimpar(LimparVeredito d, LinhaRevisao? r)
+    {
+        if (r?.VereditoManual is null) return null;
+        return new Efeito(nameof(DefinirVeredito), d.Item, null, EstadoDoVeredito(r.VereditoManual, r.MotivoManual, r.Situacao), EstadoDoVeredito(null, null, null));
+    }
+
+    /// <summary>O Automático: limpa o veredito manual (a situação volta à original) e refaz a situação pelo cálculo da linha, tudo num lote.</summary>
+    internal static Lote LoteAutomatico(Projeto p, DefinirVeredito d)
+    {
+        if (!TabelasRevisao.TentarLer(d.Item, out var bloco, out _) || bloco is not (TabelasRevisao.Indices or TabelasRevisao.Ambientes))
+            throw new ComandoRecusadoException("Só os índices e os ambientes têm veredito.");
+        var comandos = new List<Comando> { new LimparVeredito(d.Item) };
+        var depois = p.Clonar();
+        if (Calcular(depois, comandos[0]) is { } ef) Definir(depois, ef.Tipo, ef.Item, ef.Campo, ef.Depois);
+        if (bloco == TabelasRevisao.Indices) comandos.AddRange(RecalculoLinha.Reavaliar(depois, d.Item));
+        else comandos.AddRange(Esquadrias.Recalcular(depois, d.Item, [], "").Comandos);
+        return new Lote(d.Item, comandos, "Veredito: automático");
     }
 
     private static Efeito? CalcularJustificativa(LinhaRevisao? r, DefinirJustificativa d)

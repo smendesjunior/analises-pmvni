@@ -25,6 +25,16 @@ public sealed record Excluir(string Item) : Comando(Item);
 /// <summary>Devolve ao relatório um item excluído, na posição de origem.</summary>
 public sealed record Restaurar(string Item) : Comando(Item);
 
+/// <summary>O veredito de uma linha de tabela: o cálculo decide (<see cref="Automatico"/>) ou o analista (os outros três).</summary>
+public enum Veredito { Automatico, Aceitar, Divergente, NaoAtende }
+
+/// <summary>Define o veredito manual de uma linha de índice ou de ambiente (a situação segue o veredito; o motivo é obrigatório, menos
+/// em <see cref="Veredito.Automatico"/>, que limpa o manual e reavalia pelo cálculo no mesmo lote).</summary>
+public sealed record DefinirVeredito(string Item, Veredito Veredito, string? Motivo) : Comando(Item);
+
+/// <summary>Passo interno do Automático: tira o veredito manual e devolve a situação à original (o cálculo reavalia em seguida).</summary>
+internal sealed record LimparVeredito(string Item) : Comando(Item);
+
 /// <summary>Descarta todas as revisões de texto e de situação do item (a inclusão e a justificativa digitada ficam).</summary>
 public sealed record RestaurarItemOriginal(string Item) : Comando(Item);
 
@@ -108,6 +118,7 @@ internal static class Motor
         if (c is Lote lote) return CalcularLote(p, lote);
         if (c is DefinirTextoDoModelo texto) return TextosRevisados.Calcular(p, texto);
         if (c is DefinirVisibilidadeDoCampo visibilidade) return TextosRevisados.Calcular(p, visibilidade);
+        if (c is DefinirVeredito { Veredito: Veredito.Automatico } auto) return CalcularLote(p, MotorLinhas.LoteAutomatico(p, auto));
         if (TabelasRevisao.EhLinha(c.Item)) return MotorLinhas.Calcular(p, c); // linha de tabela (Linhas.cs)
         if (c is ComandoFigura cf) return MotorFiguras.Calcular(p, cf);
         if (c is CriarItem criar) return CalcularCriacao(p, criar);

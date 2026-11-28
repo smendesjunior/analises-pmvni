@@ -91,6 +91,9 @@ public static class ProjetoJson
         {
             Situacao = j["situacao"]?.GetValue<string>(),
             Justificativa = j["justificativa"]?.GetValue<string>(),
+            // Campos opcionais: um .rpmvni anterior à janela do grupo não os tem.
+            VereditoManual = j["veredito_manual"]?.GetValue<string>() is { } v && Enum.TryParse<Veredito>(v, out var ver) ? ver : null,
+            MotivoManual = j["motivo_manual"]?.GetValue<string>(),
         };
         foreach (var (caminho, texto) in j["campos"]!.AsObject()) l.Campos[caminho] = texto!.GetValue<string>();
         return l;
@@ -115,7 +118,9 @@ public static class ProjetoJson
             {
                 var campos = new JsonObject();
                 foreach (var (caminho, texto) in l.Campos) campos[caminho] = texto;
-                linhas[id] = new JsonObject { ["situacao"] = l.Situacao, ["justificativa"] = l.Justificativa, ["campos"] = campos };
+                var linhaJson = new JsonObject { ["situacao"] = l.Situacao, ["justificativa"] = l.Justificativa, ["campos"] = campos };
+                if (l.VereditoManual is { } vm) { linhaJson["veredito_manual"] = vm.ToString(); linhaJson["motivo_manual"] = l.MotivoManual; }
+                linhas[id] = linhaJson;
             }
             o["linhas"] = linhas;
         }
