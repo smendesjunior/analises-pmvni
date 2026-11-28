@@ -339,7 +339,9 @@ public static class GravadorPlanilha
         if (calc is null)
         {
             calc = new XElement(S + "calcPr");
-            var antes = raiz.Element(S + "definedNames") ?? raiz.Element(S + "sheets");
+            // A ordem do esquema é sheets, functionGroups, externalReferences, definedNames, calcPr (2026-11-28, auditoria LIB-13: sem
+            // definedNames, o calcPr ia logo depois de sheets, antes de functionGroups/externalReferences, e o Excel "reparava" o arquivo).
+            var antes = raiz.Element(S + "definedNames") ?? raiz.Element(S + "externalReferences") ?? raiz.Element(S + "functionGroups") ?? raiz.Element(S + "sheets");
             antes!.AddAfterSelf(calc);
         }
         calc.SetAttributeValue("fullCalcOnLoad", "1");

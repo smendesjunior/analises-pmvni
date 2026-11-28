@@ -41,6 +41,36 @@ public sealed partial class MainWindow
     DispatcherTimer? releituraPlanilha;
     List<LinhaAc> processosNaTela = [];
     bool preenchendoAba;
+    Microsoft.UI.Dispatching.DispatcherQueueTimer esperaBusca = null!;
+    /// <summary>O texto vem da caixa da barra de título (digitação): a tabela espera <see cref="esperaBusca"/>.</summary>
+    bool adiarBusca;
+    /// <summary>O texto normalizado de todas as colunas de cada linha, para a busca (feito uma vez por leitura da planilha e por dia, por
+    /// causa dos "dias sem atualização").</summary>
+    readonly Dictionary<LinhaAc, string> textoDeBusca = new(ReferenceEqualityComparer.Instance);
+    PlanilhaLida? textoDeBuscaDe;
+    DateTime textoDeBuscaEm;
+
+    /// <summary>A caixa da barra de título escreve o termo na busca da tabela, que espera a digitação assentar.</summary>
+    internal void DigitarNaBuscaDoAcompanhamento(string termo)
+    {
+        adiarBusca = true;
+        try { Ac.CaixaBusca.Text = termo; }
+        finally { adiarBusca = false; }
+    }
+
+    string TextoDeBusca(PlanilhaLida p, LinhaAc l)
+    {
+        if (!ReferenceEquals(textoDeBuscaDe, p) || textoDeBuscaEm != DateTime.Today)
+        {
+            textoDeBusca.Clear();
+            textoDeBuscaDe = p;
+            textoDeBuscaEm = DateTime.Today;
+        }
+        if (!textoDeBusca.TryGetValue(l, out var t))
+            // O separador não aparece num termo normalizado: um termo não casa "atravessando" duas colunas.
+            textoDeBusca[l] = t = string.Join('\u0001', p.Colunas.Select(c => Planilha.Normal(p.TextoDe(l, c))));
+        return t;
+    }
 
     static string PastaCopiasPlanilha => Path.Combine(PastaDados.Raiz, "acompanhamento", "copias");
 
@@ -85,10 +115,22 @@ public sealed partial class MainWindow
         Ac.BotaoAjustesVazio.Click += async (_, _) => await ConfigurarPlanilhaAsync();
         Ac.MenuExportarCsv.Click += async (_, _) => await ExportarCsvAsync();
         Ac.MenuCopiarLista.Click += (_, _) => { AreaTransferencia.Copiar(TextoDaLista('\t')); MostrarAvisoAcompanhamento(InfoBarSeverity.Success, "Lista copiada", "Cole no Excel ou no e-mail."); };
-        Ac.BotaoEditar.Click += async (_, _) => await EditarProcessoAsync(linhaEscolhida);
+        Ac.BotaoEditar.Click += async (_, _) => { if (linhaEscolhida is { } l) await EditarProcessoAsync(l); };
         Ac.BotaoFecharPainel.Click += (_, _) => { Ac.Lista.SelectedItem = null; MostrarPainel(null); };
         Ac.BotaoAbrirPasta.Click += (_, _) => AbrirPastaDoProcesso(linhaEscolhida);
-        Ac.CaixaBusca.TextChanged += (_, _) => PreencherLista();
+        // 2026-11-28 (auditoria APP-14): cada letra digitada recriava a lista inteira. Digitando (nesta caixa ou na da barra de título,
+        // que escreve aqui com adiarBusca), a tabela espera a digitação assentar; o texto posto por código (pesquisa geral, limpar
+        // filtros) filtra na hora, porque quem o pôs procura a linha logo em seguida.
+        esperaBusca = DispatcherQueue.CreateTimer();
+        esperaBusca.Interval = TimeSpan.FromMilliseconds(250);
+        esperaBusca.IsRepeating = false;
+        esperaBusca.Tick += (_, _) => { esperaBusca.Stop(); PreencherLista(); };
+        Ac.CaixaBusca.TextChanged += (_, _) =>
+        {
+            esperaBusca.Stop();
+            if (adiarBusca || Ac.CaixaBusca.FocusState != FocusState.Unfocused) esperaBusca.Start();
+            else PreencherLista();
+        };
         Ac.Lista.SelectionChanged += (_, _) =>
         {
             if (Ac.Lista.SelectedItem is FrameworkElement { Tag: LinhaAc l }) MostrarPainel(l);
@@ -146,7 +188,8 @@ public sealed partial class MainWindow
         };
 
         manipuladores[ComandosApp.AcompanhamentoNovo] = NovoProcessoNaPlanilhaAsync;
-        manipuladores[ComandosApp.AcompanhamentoEditar] = () => EditarProcessoAsync(linhaEscolhida);
+        // Sem processo escolhido, Editar não faz nada (EditarProcessoAsync(null) é o "Novo processo").
+        manipuladores[ComandosApp.AcompanhamentoEditar] = () => linhaEscolhida is { } l ? EditarProcessoAsync(l) : Task.CompletedTask;
         manipuladores[ComandosApp.AcompanhamentoExcluir] = () => ExcluirProcessoAsync(linhaEscolhida);
         manipuladores[ComandosApp.AcompanhamentoRecarregar] = () => CarregarPlanilhaAsync();
         manipuladores[ComandosApp.AcompanhamentoAbrirExcel] = () => { AbrirPlanilhaNoExcel(); return Task.CompletedTask; };
@@ -175,20 +218,55 @@ public sealed partial class MainWindow
             MostrarVazioAcompanhamento("Escolha a planilha de acompanhamento de processos (o .xlsx no modelo padrão). Ela também pode ser escolhida em Ajustes › Pastas e fontes de dados.");
             return;
         }
-        if (vigiaPlanilha is null || planilha is null || !string.Equals(planilha.Caminho, ajustes.PlanilhaAcompanhamento, StringComparison.OrdinalIgnoreCase)) await CarregarPlanilhaAsync();
+        var mesma = planilha is not null && string.Equals(planilha.Caminho, ajustes.PlanilhaAcompanhamento, StringComparison.OrdinalIgnoreCase);
+        // 2026-11-28 (auditoria APP-15): reativar a janela (a vigia para ao perder o foco) relia o .xlsx inteiro. Se o arquivo não mudou
+        // (data de gravação e tamanho iguais aos da última leitura), só volta a vigiar.
+        if (mesma && vigiaPlanilha is null && carimboPlanilha is { } c && Carimbo(planilha!.Caminho) == c) VigiarPlanilha(planilha.Caminho);
+        if (vigiaPlanilha is null || !mesma) await CarregarPlanilhaAsync();
         else MostrarPlanilha();
         if (ajustes.AcompanhamentoDetectar && planilha is not null && planilhasJaDetectadas.Add(planilha.Caminho)) await DetectarLocalEAutorAsync(manual: false);
     }
 
+    /// <summary>A data de gravação e o tamanho do arquivo (null se não deu para ler): dizem se a planilha mudou desde a última leitura.</summary>
+    (DateTime, long)? carimboPlanilha;
+
+    static (DateTime, long)? Carimbo(string caminho)
+    {
+        try
+        {
+            var f = new FileInfo(caminho);
+            return f.Exists ? (f.LastWriteTimeUtc, f.Length) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+    }
+
+    /// <summary>Muda a cada leitura ou troca da planilha: uma leitura que terminou depois de outra troca (importar outra planilha) é descartada.</summary>
+    int versaoPlanilha;
+
+    /// <summary>Relê a planilha na fila das gravações (2026-11-28, auditoria APP-09): antes, uma leitura podia correr junto de uma gravação
+    /// (IOException na troca do arquivo, leitura velha por cima da nova, barra de progresso escondida no meio da outra).</summary>
     async Task CarregarPlanilhaAsync()
+    {
+        await filaPlanilha.WaitAsync();
+        try { await CarregarPlanilhaNaFilaAsync(); }
+        finally { filaPlanilha.Release(); }
+    }
+
+    /// <summary>A leitura em si; quem chama já segura <see cref="filaPlanilha"/> (não é reentrante).</summary>
+    async Task CarregarPlanilhaNaFilaAsync()
     {
         var caminho = ajustes.PlanilhaAcompanhamento;
         if (string.IsNullOrWhiteSpace(caminho)) { MostrarVazioAcompanhamento("Nenhuma planilha escolhida."); return; }
         Ac.Progresso.Visibility = Visibility.Visible;
+        var versao = ++versaoPlanilha;
         try
         {
             var aba = ajustes.PlanilhaAba;
-            planilha = await Task.Run(() => LeitorPlanilha.Ler(caminho, aba));
+            var carimbo = Carimbo(caminho);
+            var lida = await Task.Run(() => LeitorPlanilha.Ler(caminho, aba));
+            if (versao != versaoPlanilha || !string.Equals(caminho, ajustes.PlanilhaAcompanhamento, StringComparison.OrdinalIgnoreCase)) return;
+            planilha = lida;
+            carimboPlanilha = carimbo;
             Ac.Aviso.IsOpen = Ac.Aviso.Severity == InfoBarSeverity.Error ? false : Ac.Aviso.IsOpen;
             VigiarPlanilha(caminho);
             if (planilha.AbaPedidaAusente)
@@ -200,7 +278,9 @@ public sealed partial class MainWindow
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException)
         {
+            if (versao != versaoPlanilha) return;
             planilha = null;
+            carimboPlanilha = null;
             MostrarVazioAcompanhamento("A planilha não pôde ser lida: " + Erro(e) + " Confira se o arquivo existe e abre no Excel.");
         }
         finally
@@ -231,11 +311,7 @@ public sealed partial class MainWindow
             void Mudou(object? _, FileSystemEventArgs __) => DispatcherQueue.TryEnqueue(() =>
             {
                 if (vigiaPlanilha != w || gravandoPlanilha || (DateTime.UtcNow - gravouPlanilhaEm).TotalSeconds < 4) return;
-                releituraPlanilha ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
-                releituraPlanilha.Stop();
-                releituraPlanilha.Tick -= Reler;
-                releituraPlanilha.Tick += Reler;
-                releituraPlanilha.Start();
+                AgendarReleitura();
             });
             w.Changed += Mudou;
             w.Renamed += (s, e) => Mudou(s, e);
@@ -244,6 +320,16 @@ public sealed partial class MainWindow
             vigiaPlanilha = w;
         }
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Relê 1,5 s depois (o último pedido vence).</summary>
+    void AgendarReleitura()
+    {
+        releituraPlanilha ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        releituraPlanilha.Stop();
+        releituraPlanilha.Tick -= Reler;
+        releituraPlanilha.Tick += Reler;
+        releituraPlanilha.Start();
     }
 
     void Reler(object? s, object e)
@@ -867,7 +953,7 @@ public sealed partial class MainWindow
         if (filtroProfissional.Count > 0 && !filtroProfissional.Contains(Planilha.Normal(l.Texto(ChaveColuna.Profissional)))) return false;
         var busca = Planilha.Normal(Ac.CaixaBusca.Text);
         if (busca.Length == 0) return true;
-        return planilha!.Colunas.Any(c => Planilha.Normal(planilha.TextoDe(l, c)).Contains(busca, StringComparison.Ordinal))
+        return TextoDeBusca(planilha!, l).Contains(busca, StringComparison.Ordinal)
             || Planilha.Normal(l.ProcessoNormalizado).Contains(busca.Replace(" ", ""), StringComparison.Ordinal);
     }
 
@@ -971,7 +1057,7 @@ public sealed partial class MainWindow
         var mais = new Button { Content = new FontIcon { Glyph = Glifos.MaisOpcoes, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] },
             Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"], Padding = new Thickness(0), Width = 32, Height = 32 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mais, "Mais ações do processo " + l.Processo);
-        ToolTipService.SetToolTip(mais, "Mais ações");
+        Dicas.Aplicar(mais, "Mais ações", "Abre o menu do processo: pasta, edição, status e exclusão.");
         mais.Click += (_, _) => { var m = new MenuFlyout(); MontarMenuDoProcesso(m, l); m.ShowAt(mais); };
         Grid.SetColumn(mais, i);
         g.Children.Add(mais);
@@ -1207,37 +1293,61 @@ public sealed partial class MainWindow
         await filaPlanilha.WaitAsync();
         Ac.Progresso.Visibility = Visibility.Visible;
         gravandoPlanilha = true;
+        var relerDepois = false;
         try
         {
-            var linhas = await Task.Run(() => GravadorPlanilha.Gravar(caminho, p.Alteracoes, PastaCopiasPlanilha, aba: p.Aba));
-            gravouPlanilhaEm = DateTime.UtcNow;
-            planilha = await Task.Run(() => LeitorPlanilha.Ler(caminho, abaAtual));
-            MostrarPlanilha();
-            ConferirNotasAguardando();
+            IReadOnlyList<int> linhas;
+            try
+            {
+                linhas = await Task.Run(() => GravadorPlanilha.Gravar(caminho, p.Alteracoes, PastaCopiasPlanilha, aba: p.Aba));
+                gravouPlanilhaEm = DateTime.UtcNow;
+            }
+            catch (PlanilhaEmUsoException) // o aviso fixo já explica "aberta no Excel"
+            {
+                return (ResultadoGravacao.EmUso, null, null);
+            }
+            catch (ConflitoPlanilhaException e)
+            {
+                // A alteração não entrou: o aviso diz isso com todas as letras (antes só dizia que a planilha mudou).
+                // Já está na fila das gravações: lê sem pedir a vez de novo.
+                await CarregarPlanilhaNaFilaAsync();
+                return (ResultadoGravacao.Descartada, null, e.Message);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException)
+            {
+                // A planilha não foi trocada (a versão nova é conferida num .tmp antes); a alteração fica na fila e as cópias de antes, na pasta
+                // das cópias. Um erro passageiro (o OneDrive trocando o arquivo) passa na próxima tentativa.
+                return (ResultadoGravacao.Erro, null, Erro(e));
+            }
+            // 2026-11-28 (auditoria APP-02): a releitura tem o próprio try. Antes, uma releitura que falhava devolvia Erro e a alteração, já
+            // gravada, voltava à fila (um "Novo processo" virava linha duplicada). Gravou é Gravou; a releitura é tentada de novo logo depois.
+            try
+            {
+                var versao = ++versaoPlanilha;
+                var carimbo = Carimbo(caminho);
+                var lida = await Task.Run(() => LeitorPlanilha.Ler(caminho, abaAtual));
+                if (versao == versaoPlanilha)
+                {
+                    planilha = lida;
+                    carimboPlanilha = carimbo;
+                    MostrarPlanilha();
+                    ConferirNotasAguardando();
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException)
+            {
+                RegistroErros.Gravar("acompanhamento.releitura", e);
+                relerDepois = true;
+            }
             if (avisar) MostrarAvisoAcompanhamento(InfoBarSeverity.Success, p.Descricao, $"Gravado na planilha às {DateTime.Now:HH:mm}.");
             return (ResultadoGravacao.Gravou, linhas, null);
-        }
-        catch (PlanilhaEmUsoException) // o aviso fixo já explica "aberta no Excel"
-        {
-            return (ResultadoGravacao.EmUso, null, null);
-        }
-        catch (ConflitoPlanilhaException e)
-        {
-            // A alteração não entrou: o aviso diz isso com todas as letras (antes só dizia que a planilha mudou).
-            await CarregarPlanilhaAsync();
-            return (ResultadoGravacao.Descartada, null, e.Message);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException)
-        {
-            // A planilha não foi trocada (a versão nova é conferida num .tmp antes); a alteração fica na fila e as cópias de antes, na pasta
-            // das cópias. Um erro passageiro (o OneDrive trocando o arquivo) passa na próxima tentativa.
-           return (ResultadoGravacao.Erro, null, Erro(e));
         }
         finally
         {
             gravandoPlanilha = false;
             Ac.Progresso.Visibility = Visibility.Collapsed;
             filaPlanilha.Release();
+            if (relerDepois) AgendarReleitura();
         }
     }
 
@@ -1325,7 +1435,11 @@ public sealed partial class MainWindow
             }
             var raiz = new System.Text.Json.Nodes.JsonObject { ["planilha"] = ajustes.PlanilhaAcompanhamento, ["pendentes"] = lista };
             Directory.CreateDirectory(Path.GetDirectoryName(ArquivoPendentes)!);
-            // Troca segura (tmp + mover): uma queda no meio não apaga a fila guardada.
+            // Troca segura (tmp + mover): uma queda no meio não apaga a fila guardada. 2026-11-28 (auditoria APP-01): o JSON era
+            // montado e nunca gravado, e a fila se perdia ao fechar o editor.
+            var tmp = ArquivoPendentes + ".tmp";
+            File.WriteAllText(tmp, raiz.ToJsonString(), new UTF8Encoding(false));
+            File.Move(tmp, ArquivoPendentes, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { RegistroErros.Gravar("acompanhamento.pendentes", e); }
     }
@@ -1385,7 +1499,10 @@ public sealed partial class MainWindow
     {
         if (l is null) return;
         if (!await Perguntas.Atual.ConfirmarAsync($"Excluir o processo {l.Processo} da planilha?", $"A linha de {Titulo(l.Texto(ChaveColuna.Requerente))} será apagada da planilha de acompanhamento. Antes, o app guarda uma cópia da planilha na pasta de dados.", "Excluir processo", "Manter")) return;
-        linhaEscolhida = null;
+        // 2026-11-28 (auditoria APP-13): zerar só linhaEscolhida deixava o painel aberto e a faixa habilitada; "Editar" então abria
+        // "Novo processo". Fecha o painel e atualiza os comandos, como o X do painel.
+        Ac.Lista.SelectedItem = null;
+        MostrarPainel(null);
         await GravarNaPlanilhaAsync([new Alteracao(l.Linha, l.Processo, new Dictionary<int, ValorNovo>(), Excluir: true)], $"Processo {l.Processo} excluído da planilha");
     }
 
@@ -1580,6 +1697,7 @@ public sealed partial class MainWindow
         var arquivo = await Perguntas.Atual.AbrirArquivoAsync(".xlsx;.xlsm");
         if (arquivo is null) return;
         PlanilhaLida lida;
+        var carimbo = Carimbo(arquivo);
         try { lida = await Task.Run(() => LeitorPlanilha.Ler(arquivo)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException)
         {
@@ -1600,6 +1718,8 @@ public sealed partial class MainWindow
             return;
         }
         planilha = lida;
+        carimboPlanilha = carimbo;
+        versaoPlanilha++; // uma releitura da planilha anterior ainda em curso é descartada
         detectados.Clear();
         LimparFiltros();
         VigiarPlanilha(arquivo);
