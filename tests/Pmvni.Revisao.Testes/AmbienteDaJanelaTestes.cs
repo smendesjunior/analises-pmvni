@@ -13,6 +13,7 @@ public class AmbienteDaJanelaTestes
         Assert.Equal(new IguaisEPiso(8, 8.00m), AmbienteDaJanela.LerIguais("8 ambientes · piso 8,00 m²"));
         Assert.Equal(new IguaisEPiso(1, 3.5m), AmbienteDaJanela.LerIguais("1 ambiente · piso 3,50 m²"));
         Assert.Equal(new IguaisEPiso(null, 12.00m), AmbienteDaJanela.LerIguais("piso 12,00 m²"));
+        Assert.Equal(new IguaisEPiso(2, 8m), AmbienteDaJanela.LerIguais("2 ambientes · piso 8 m²"));
         Assert.Null(AmbienteDaJanela.LerIguais("Pavimento tipo"));
         Assert.Null(AmbienteDaJanela.LerIguais(null));
     }
@@ -107,6 +108,7 @@ public class AmbienteDaJanelaTestes
         Assert.StartsWith("Nome dos ambientes como no projeto", OrientacaoDosCampos.Para("nome", "ambientes/01"));
         Assert.StartsWith("Quantos ambientes iguais", OrientacaoDosCampos.Para("detalhes/0", "ambientes/01"));
         Assert.StartsWith("Lei e artigo", OrientacaoDosCampos.Para("minimo/1/texto", "ambientes/01"));
+        Assert.StartsWith("Por que o vão está sem área", OrientacaoDosCampos.Para("vaos/0/sem_area", "ambientes/01"));
         Assert.StartsWith("Largura × altura", OrientacaoDosCampos.DoAmbiente("vao"));
         Assert.StartsWith("Área do piso dividida", OrientacaoDosCampos.DoAmbiente("minimo"));
         Assert.StartsWith("Soma automática", OrientacaoDosCampos.DoAmbiente("resultado"));

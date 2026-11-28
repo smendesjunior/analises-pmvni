@@ -184,12 +184,15 @@ public static partial class RecalculoLinha
         return AoEditarIndice(p, linha, campo, texto, simples);
     }
 
-    [GeneratedRegex(@"^(vaos/[0-9]+/medidas|minimo/[0-9]+/texto)\z", RegexOptions.CultureInvariant)]
+    // Os textos do ambiente que mudam a conta: as medidas, o tipo ("fora da soma") e o código (aparece na conta) de um vão, o mínimo e
+    // o piso dos detalhes (leva o mínimo junto).
+    [GeneratedRegex(@"^(vaos/[0-9]+/(medidas|tipo|codigo)|minimo/[0-9]+/texto|detalhes/[0-9]+)\z", RegexOptions.CultureInvariant)]
     private static partial Regex CampoDeConta();
 
-    /// <summary>A edição manual das medidas de uma esquadria (ou do mínimo exigido) de um ambiente: a área do vão, o vão total, a
-    /// comparação com o mínimo e a situação são refeitos (<see cref="Esquadrias.Recalcular"/>). Medidas que não são "largura × altura":
-    /// só a edição entra, com o aviso.</summary>
+    /// <summary>A edição manual das medidas, do tipo ou do código de uma esquadria, do mínimo exigido ou do piso nos detalhes de um
+    /// ambiente: a área do vão, o vão total, a conta, a comparação com o mínimo e a situação são refeitos (<see cref="Esquadrias.Recalcular"/>,
+    /// o mesmo do ✓ da janela). O piso novo leva a conta do mínimo junto quando ela usava o piso de antes. Medidas que não são
+    /// "largura × altura": só a edição entra, com o aviso.</summary>
     static EdicaoDeLinha AoEditarAmbiente(Projeto p, string linha, string campo, string texto, EdicaoDeLinha simples)
     {
         if (!CampoDeConta().IsMatch(campo) || TabelasRevisao.Original(p, linha) is not { } original || !TabelasRevisao.Caminhos(original).Contains(campo)) return simples;
@@ -200,8 +203,13 @@ public static partial class RecalculoLinha
             return new EdicaoDeLinha(simples.Comando, false, true,
                 rotulo + ": o texto mudou, mas \"" + novo + "\" não é largura × altura; a área, o vão total e a situação ficaram como estavam. " +
                 "Confira-os na janela da linha.");
+        var edicoes = new List<Comando> { simples.Comando };
+        if (campo.StartsWith("detalhes/", StringComparison.Ordinal) && Esquadrias.PisoDosDetalhes(novo) is { } pisoNovo
+            && Esquadrias.CaminhoDaContaDoMinimo(p, linha) is { } minimo
+            && Esquadrias.MinimoQueAcompanha(TabelasRevisao.TextoEfetivo(p, linha, minimo), Esquadrias.PisoDosDetalhes(TabelasRevisao.TextoEfetivo(p, linha, campo)), pisoNovo) is { } minimoNovo)
+            edicoes.Add(new DefinirCampo(linha, minimo, minimoNovo));
         Lote lote;
-        try { lote = Esquadrias.Recalcular(p, linha, [simples.Comando], "Recalculado: " + TabelasRevisao.NomeDoCampo(campo) + " " + novo); }
+        try { lote = Esquadrias.Recalcular(p, linha, edicoes, "Recalculado: " + TabelasRevisao.NomeDoCampo(campo) + " " + novo); }
         catch (ComandoRecusadoException) { return simples; }   // a recusa aparece quando a edição for aplicada
         if (lote.Comandos.Count <= 1) return simples;
         var depois = p.Clonar();

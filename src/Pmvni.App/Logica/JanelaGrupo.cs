@@ -108,6 +108,7 @@ public static class OrientacaoDosCampos
         ["minimo"] = "Área do piso dividida pela fração da tabela (5 para quartos e salas, 8 para banheiros).",
         ["resultado"] = "Soma automática das esquadrias marcadas. O menu do resultado permite aceitar mesmo que não atenda.",
         ["base"] = "Lei e artigo da fração usada no mínimo.",
+        ["sem_area"] = "Por que o vão está sem área. Ex.: “VÃO LIVRE NÃO COTADO”. Sai em destaque no relatório.",
     };
 
     public const string Padrao = "Escreva como deve sair no relatório.";
@@ -128,6 +129,7 @@ public static class OrientacaoDosCampos
             if (campo == "nome") return DoAmbiente("nome");
             if (campo == "detalhes/0") return DoAmbiente("iguais");
             if (campo.StartsWith("minimo/", StringComparison.Ordinal)) return DoAmbiente("base");
+            if (campo.StartsWith("vaos/", StringComparison.Ordinal) && campo.EndsWith("/sem_area", StringComparison.Ordinal)) return DoAmbiente("sem_area");
         }
         if (campo.StartsWith("marcacao/", StringComparison.Ordinal))
             return campo.EndsWith("/elemento", StringComparison.Ordinal)

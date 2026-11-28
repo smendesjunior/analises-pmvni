@@ -19,7 +19,7 @@ public static partial class AmbienteDaJanela
     [GeneratedRegex(@"(?<n>[0-9]+)\s+(?<w>ambientes?)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Quantidade();
 
-    [GeneratedRegex(@"piso\s*(?:de\s*)?(?<p>[0-9][0-9.,]*[0-9])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"piso\s*(?:de\s*)?(?<p>[0-9](?:[0-9.,]*[0-9])?)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Piso();
 
     /// <summary>A quantidade e o piso de "8 ambientes · piso 8,00 m²"; null se o texto não traz o piso.</summary>
@@ -57,9 +57,7 @@ public static partial class AmbienteDaJanela
 
     /// <summary>Validar "Ambientes iguais e piso" com outro piso: a conta do mínimo acompanha quando o piso dela era o de antes
     /// ("8,00 ÷ 5 = 1,60 m²" com 8 → 12: "12,00 ÷ 5 = 2,40 m²"); null quando o piso não mudou, a conta usa outro piso ou não se lê.</summary>
-    public static string? MinimoQueAcompanha(string? minimo, decimal? pisoAntes, decimal pisoNovo) =>
-        pisoAntes is { } antes && antes != pisoNovo && ContaEditavel.De(minimo) is { Operador: OperadorConta.Divisao } c && c.A == antes
-            ? MinimoComPiso(minimo, pisoNovo) : null;
+    public static string? MinimoQueAcompanha(string? minimo, decimal? pisoAntes, decimal pisoNovo) => Esquadrias.MinimoQueAcompanha(minimo, pisoAntes, pisoNovo);
 
     // ---------- a esquadria ----------
 

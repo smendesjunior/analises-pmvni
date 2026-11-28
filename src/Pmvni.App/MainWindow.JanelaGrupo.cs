@@ -846,6 +846,8 @@ public sealed partial class MainWindow
     readonly HashSet<string> camposDoAmbiente = new(StringComparer.Ordinal);
     string assinaturaEsquadrias = "";
     string? ambienteDasEsquadrias, caminhoDoMinimo, minimoPrincipal;
+    /// <summary>O aviso sem área de cada vão que o mostra (vaos/N/sem_area → código): caixa de texto logo abaixo da linha do vão.</summary>
+    readonly Dictionary<string, string> avisosSemArea = new(StringComparer.Ordinal);
     /// <summary>A janela do ambiente foi montada nesta atualização (senão sai).</summary>
     bool ambienteNaJanela;
 
@@ -857,7 +859,7 @@ public sealed partial class MainWindow
 
     /// <summary>A vaga de uma caixa de texto do ambiente; null = vai para "Textos".</summary>
     string? VagaNoAmbiente(string campo) =>
-        campo == "nome" || campo == "detalhes/0" ? campo
+        campo == "nome" || campo == "detalhes/0" || avisosSemArea.ContainsKey(campo) ? campo
         : campo.StartsWith("minimo/", StringComparison.Ordinal) ? (campo == minimoPrincipal ? "minimo" : "base")
         : null;
 
@@ -867,6 +869,7 @@ public sealed partial class MainWindow
         "detalhes/0" => "Ambientes iguais e piso",
         "minimo" => "Mínimo",
         "base" => "Base do mínimo",
+        _ when avisosSemArea.TryGetValue(campo, out var codigo) => "Aviso sem área" + (codigo.Length > 0 ? " · " + codigo : ""),
         _ => TabelasRevisao.NomeDoCampo(campo),
     };
 
@@ -889,9 +892,16 @@ public sealed partial class MainWindow
         var minimoComoConta = caminhoDoMinimo is not null && ContaEditavel.De(Texto(caminhoDoMinimo)) is { Operador: OperadorConta.Divisao };
         minimoPrincipal = caminhoDoMinimo ?? caminhos.FirstOrDefault(c => c.StartsWith("minimo/", StringComparison.Ordinal) && Esquadrias.LerMinimo([Texto(c)]).Minimo is not null);
         var iguais = caminhos.Contains("detalhes/0") ? AmbienteDaJanela.LerIguais(Texto("detalhes/0")) : null;
+        // O aviso de um vão sem área (exigido pela conferência quando a área falta) fica editável numa caixa logo abaixo do vão; também
+        // quando já tem texto, para poder ser corrigido ou ocultado.
+        avisosSemArea.Clear();
+        foreach (var e in conta.Esquadrias)
+            if (caminhos.Contains(e.Caminho("sem_area"))
+                && (string.IsNullOrWhiteSpace(e.AreaEscrita) || e.Area is null || !string.IsNullOrWhiteSpace(Texto(e.Caminho("sem_area")))))
+                avisosSemArea[e.Caminho("sem_area")] = e.Codigo.Trim();
         camposDoAmbiente.Clear();
         foreach (var c in caminhos)
-            if (c.StartsWith("vaos/", StringComparison.Ordinal) || c.StartsWith("resultado/", StringComparison.Ordinal)) camposDoAmbiente.Add(c);
+            if ((c.StartsWith("vaos/", StringComparison.Ordinal) && !avisosSemArea.ContainsKey(c)) || c.StartsWith("resultado/", StringComparison.Ordinal)) camposDoAmbiente.Add(c);
         if (minimoComoConta) camposDoAmbiente.Add(caminhoDoMinimo!);
         if (iguais is not null) camposDoAmbiente.Add("detalhes/0");
 
@@ -899,7 +909,7 @@ public sealed partial class MainWindow
         var assinatura = linha + "|" + editavel + "|" + (minimoComoConta ? caminhoDoMinimo : "-") + "|" + (minimoPrincipal ?? "-") + "|"
                          + (iguais is null ? "-" : iguais.Quantidade is null ? "p" : "qp") + "|"
                          + string.Join(";", conta.Esquadrias.Select(e => $"{e.Indice},{e.Acrescentada},{e.Largura is not null}"))
-                         + "|" + (TabelasRevisao.ProximoAmbiente(p) is not null);
+                         + "|" + string.Join(",", avisosSemArea.Keys) + "|" + (TabelasRevisao.ProximoAmbiente(p) is not null);
         if (assinatura != assinaturaEsquadrias)
         {
             assinaturaEsquadrias = assinatura;
@@ -925,6 +935,7 @@ public sealed partial class MainWindow
                 var vao = NovaLinhaDoVao(linha, e, editavel, removivel: e.Acrescentada && e.Indice == ultimo);
                 vaosNaJanela[e.Indice] = vao;
                 R.PropEsquadriasCorpo.Children.Add(vao);
+                if (avisosSemArea.ContainsKey(e.Caminho("sem_area"))) Vaga(R.PropEsquadriasCorpo, e.Caminho("sem_area"));
             }
             if (editavel) R.PropEsquadriasCorpo.Children.Add(BotaoAdicionarEsquadria(linha));
             var vagaMinimo = Vaga(R.PropMinimoCorpo, "minimo");
@@ -975,6 +986,7 @@ public sealed partial class MainWindow
         vaosNaJanela.Clear();
         vagasDoAmbiente.Clear();
         camposDoAmbiente.Clear();
+        avisosSemArea.Clear();
         iguaisNaJanela = null;
         minimoNaJanela = resultadoNaJanela = null;
         R.PropAmbienteCorpo.Children.Clear();

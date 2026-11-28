@@ -154,6 +154,33 @@ public class EsquadriasTestes
         Assert.Equal("3,48 m²", TabelasRevisao.TextoEfetivo(s.Projeto, A, "resultado/total"));
     }
 
+    /// <summary>Fix 1 da tarefa 4: a edição de um texto do ambiente pela rota de sempre (RecalculoLinha.AoEditar, a de "Validar tudo")
+    /// refaz a conta como o ✓ da janela: o tipo decide se o vão entra na soma, o código aparece na conta e o piso dos detalhes leva o
+    /// mínimo junto quando a conta dele usava o piso de antes.</summary>
+    [Fact]
+    public void editar_tipo_codigo_e_piso_pela_rota_de_sempre_refaz_a_conta()
+    {
+        var s = Quarto();
+        s.Aplicar(Esquadrias.Recalcular(s.Projeto, A, [Esquadrias.Nova(A, "P1", "Porta de abrir", "0,80 × 2,10 m")], "x"));
+        Assert.Equal("3,48 m²", TabelasRevisao.TextoEfetivo(s.Projeto, A, "resultado/total"));
+        Assert.Equal("CONTA_CONFERE", TabelasRevisao.SituacaoEfetiva(s.Projeto, A));
+
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, A, "vaos/1/tipo", "Porta de armário (fora da soma)").Comando);
+        Assert.Equal("1,80 m²", TabelasRevisao.TextoEfetivo(s.Projeto, A, "resultado/total"));
+        Assert.Equal("NAO_ATENDE", TabelasRevisao.SituacaoEfetiva(s.Projeto, A));
+
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, A, "vaos/0/codigo", "J9").Comando);
+        Assert.Equal("J9 1,80 m²", TabelasRevisao.TextoEfetivo(s.Projeto, A, "resultado/conta"));
+
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, A, "detalhes/0", "piso 9,00 m²").Comando);
+        Assert.Equal("9,00 ÷ 6 = 1,50 m²", TabelasRevisao.TextoEfetivo(s.Projeto, A, "minimo/0/texto"));
+        Assert.Equal("CONTA_CONFERE", TabelasRevisao.SituacaoEfetiva(s.Projeto, A));
+        // Um piso que a conta do mínimo não usa não mexe nela.
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, A, "minimo/0/texto", "10,00 ÷ 6 = 1,67 m²").Comando);
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, A, "detalhes/0", "piso 11,00 m²").Comando);
+        Assert.Equal("10,00 ÷ 6 = 1,67 m²", TabelasRevisao.TextoEfetivo(s.Projeto, A, "minimo/0/texto"));
+    }
+
     [Fact]
     public void esquadria_acrescentada_se_edita_e_so_a_ultima_se_remove()
     {

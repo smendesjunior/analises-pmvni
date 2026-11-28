@@ -198,6 +198,20 @@ public static partial class Esquadrias
     public static string TextoDaContaDoMinimo(decimal piso, decimal divisor) =>
         Esquadrias_.N(piso) + " ÷ " + divisor.ToString("0.##", Esquadrias_.PtBr) + " = " + Esquadrias_.M2(Math.Round(piso / divisor, 2, MidpointRounding.AwayFromZero));
 
+    // "8 ambientes · piso 12,00 m²", "piso 8 m²": a área do piso nos detalhes do ambiente.
+    [GeneratedRegex(@"piso\s*(?:de\s*)?(?<p>[0-9](?:[0-9.,]*[0-9])?)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex PisoNosDetalhes();
+
+    /// <summary>A área do piso escrita num texto dos detalhes ("8 ambientes · piso 12,00 m²"); null se não há.</summary>
+    public static decimal? PisoDosDetalhes(string? texto) =>
+        PisoNosDetalhes().Match(texto ?? "") is { Success: true } m && RecalculoLinha.LerNumero(m.Groups["p"].Value) is var (v, _) ? v : null;
+
+    /// <summary>O piso dos detalhes mudou: a conta do mínimo acompanha quando o piso dela era o de antes ("8,00 ÷ 5 = 1,60 m²" com
+    /// 8 → 12: "12,00 ÷ 5 = 2,40 m²"); null quando o piso não mudou, a conta usa outro piso ou não é uma divisão legível.</summary>
+    public static string? MinimoQueAcompanha(string? minimo, decimal? pisoAntes, decimal pisoNovo) =>
+        pisoAntes is { } antes && antes != pisoNovo && ContaEditavel.De(minimo) is { Operador: OperadorConta.Divisao } c && c.A == antes
+            ? (c with { A = pisoNovo }).Texto(minimo) : null;
+
     /// <summary>"1,50": um número como o painel o mostra numa caixa (duas casas, vírgula).</summary>
     public static string TextoDoNumero(decimal v) => Esquadrias_.N(v);
 
