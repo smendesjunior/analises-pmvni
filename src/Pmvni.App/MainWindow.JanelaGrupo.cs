@@ -391,7 +391,7 @@ public sealed partial class MainWindow
     /// direita, ✓ e IA. Digitar não aplica: fica em <see cref="pendentes"/> até o ✓ ou o Enter, que passam pela rota da edição de sempre
     /// (<see cref="EditarTextoAsync"/>, com o recálculo e o Desfazer). Com Original ⇄ ligado, o texto original aparece embaixo.</summary>
     void MontarCampos(string id, IReadOnlyList<(string Campo, string Nome)> campos, bool editavel, Func<string, string> efetivo, Func<string, string> original,
-        Func<string, bool> alterado, string dicaRestaurar, Func<string, Task>? restaurarCampo = null)
+        Func<string, bool> alterado, string dicaRestaurar, Func<string, Task>? restaurarCampo = null, Func<string, string>? orientacao = null)
     {
         // Outro grupo na janela: as pendências do anterior já foram resolvidas por quem trocou a seleção (ResolverPendenciasAsync).
         if (grupoNaJanela != id)
@@ -434,7 +434,7 @@ public sealed partial class MainWindow
                 // que têm a inclusão no cartão, nem no texto avulso do modelo, que usa a chave da faixa).
                 var podeOcultar = ehGrupo ? TextosDoRelatorio?.ContainsKey(campo) == true
                     : chaveNota is null && !id.StartsWith("modelo/", StringComparison.Ordinal);
-                var linha = new LinhaDeCampo(campo, rotulo, OrientacaoDosCampos.Para(campo), editavel, podeOcultar);
+                var linha = new LinhaDeCampo(campo, rotulo, orientacao?.Invoke(campo) ?? OrientacaoDosCampos.Para(campo), editavel, podeOcultar);
                 ToolTipService.SetToolTip(linha.Restaurar, dicaRestaurar);
                 linha.AoDigitar += (c, texto) =>
                 {

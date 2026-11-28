@@ -25,7 +25,7 @@ public sealed partial class MainWindow
         if (TextosDoRelatorio?.ContainsKey(chave) != true) return;
         selecionado = figuraSelecionada = ultimoCampo = null;
         if (sessao is { } s) s.Selecao = null;
-        textoModeloSelecionado = TextosDoRelatorio[chave].Grupo ?? chave;
+        textoModeloSelecionado = GruposEspeciais.GrupoParaAbrir(TextosDoRelatorio, TextosDoRelatorio[chave].Grupo ?? chave);
         AbrirJanelaGrupo();
         AtualizarPropriedades();
         if (focar && camposNoPainel.TryGetValue(textoModeloSelecionado == chave ? "texto" : chave, out var entrada))
@@ -34,6 +34,18 @@ public sealed partial class MainWindow
 
     void MontarPropriedadesTextoDoModelo(string chave, TextoDoModelo texto)
     {
+        // Conclusão e Fontes (28/11/2026): só os textos que vêm dos dados, com rótulo e orientação próprios; os títulos do modelo ficam.
+        if (TextosDoRelatorio is { } especiais && GruposEspeciais.Especial(especiais, chave))
+        {
+            var conclusao = chave == GruposEspeciais.Grupo(especiais, GruposEspeciais.Conclusao);
+            PrepararPropriedadesDeTexto(conclusao ? "Conclusão" : "Fontes e referências", conclusao ? "Conclusão do relatório" : "Documentos, leis e bases consultadas", texto.Visivel);
+            var lista = GruposEspeciais.Campos(especiais, chave);
+            MontarCampos("grupo/" + chave, lista.Select(c => (c.Chave, c.Rotulo)).ToList(), Editavel, c => especiais[c].Atual, c => especiais[c].Original,
+                c => especiais[c].Atual != especiais[c].Original, "Restaurar texto original",
+                c => AplicarAsync(new DefinirTextoDoModelo(c, null, especiais[c].Visivel)),
+                orientacao: c => lista.First(x => x.Chave == c).Orientacao);
+            return;
+        }
         if (chave.StartsWith("grupo-", StringComparison.Ordinal) && TextosDoRelatorio is { } catalogo)
         {
             PrepararPropriedadesDeTexto("Bloco de texto", texto.Atual.StartsWith("Grupo · ", StringComparison.Ordinal) ? texto.Atual["Grupo · ".Length..] : texto.Atual, texto.Visivel);

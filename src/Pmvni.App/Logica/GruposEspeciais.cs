@@ -1,0 +1,71 @@
+using Pmvni.Composicao;
+
+namespace Pmvni.App;
+
+/// <summary>Conclusão e Fontes na janela do grupo (28/11/2026): só os textos que vêm dos dados se editam (os títulos fixos do modelo,
+/// como "CONCLUSÃO" e "FONTES E REFERÊNCIAS", não), com rótulos e orientação próprios. Clicar numa fonte abre a janela das Fontes inteira.
+/// Lê o catálogo de textos do relatório (<see cref="TextoDoModelo"/>), na ordem do documento.</summary>
+public static class GruposEspeciais
+{
+    public const string Conclusao = "CONCLUSÃO";
+    public const string Fontes = "FONTES E REFERÊNCIAS";
+    const string Prefixo = "Grupo · ";
+
+    /// <summary>A chave do grupo da seção com esse título (<see cref="Conclusao"/> ou <see cref="Fontes"/>), ou null.</summary>
+    public static string? Grupo(IReadOnlyDictionary<string, TextoDoModelo> textos, string titulo) =>
+        textos.FirstOrDefault(x => x.Key.StartsWith("grupo-sec-", StringComparison.Ordinal) && x.Value.Original == Prefixo + titulo).Key;
+
+    public static bool Especial(IReadOnlyDictionary<string, TextoDoModelo> textos, string chave) =>
+        chave == Grupo(textos, Conclusao) || chave == Grupo(textos, Fontes);
+
+    /// <summary>Uma fonte (o bloco dela) abre a janela das Fontes inteira; qualquer outro grupo abre a si mesmo.</summary>
+    public static string GrupoParaAbrir(IReadOnlyDictionary<string, TextoDoModelo> textos, string chave) =>
+        chave.StartsWith("grupo-rf-", StringComparison.Ordinal) && textos.TryGetValue(chave, out var g) && g.Grupo is { } pai && pai == Grupo(textos, Fontes)
+            ? pai : chave;
+
+    /// <summary>As caixas da janela de um grupo especial: chave do texto, rótulo e orientação. Vazia para outros grupos.</summary>
+    public static IReadOnlyList<(string Chave, string Rotulo, string Orientacao)> Campos(IReadOnlyDictionary<string, TextoDoModelo> textos, string grupo)
+    {
+        var campos = new List<(string, string, string)>();
+        if (grupo == Grupo(textos, Conclusao))
+        {
+            // O subtítulo "Situação do processo nesta {{ capa.rotulo_data }}." é do modelo: a variável depois de "nesta" fica de fora.
+            string anterior = "";
+            var deficit = 0;
+            foreach (var (chave, t) in Membros(textos, grupo))
+            {
+                var doSubtitulo = t.Variavel && anterior.TrimEnd().EndsWith("nesta", StringComparison.Ordinal);
+                anterior = t.Original;
+                if (!t.Variavel || doSubtitulo) continue;
+                if (campos.Count == 0)
+                    campos.Add((chave, "Conclusão", "Em 3 ou 4 frases: o que chegou, o que falta (pela faixa de itens), o alcance do que atende e o próximo passo. Não repita os itens um a um."));
+                else
+                    campos.Add((chave, "Déficit de vãos " + ++deficit, "O déficit de iluminação e ventilação como deve sair na conclusão."));
+            }
+        }
+        else if (grupo == Grupo(textos, Fontes))
+        {
+            var n = 0;
+            foreach (var (fonte, _) in textos.Where(x => x.Key.StartsWith("grupo-rf-", StringComparison.Ordinal) && x.Value.Grupo == grupo))
+            {
+                n++;
+                var parte = 0;
+                foreach (var (chave, t) in Membros(textos, fonte))
+                {
+                    if (!t.Variavel) continue;
+                    var (nome, orientacao) = parte++ switch
+                    {
+                        0 => ("nome", "Nome do documento, da lei ou da base consultada."),
+                        1 => ("texto", "O que foi usado: folhas, artigos, data da consulta."),
+                        _ => ("link", "Endereço oficial, quando houver."),
+                    };
+                    campos.Add((chave, $"Fonte {n} · {nome}", orientacao));
+                }
+            }
+        }
+        return campos;
+    }
+
+    static IEnumerable<(string Chave, TextoDoModelo Texto)> Membros(IReadOnlyDictionary<string, TextoDoModelo> textos, string grupo) =>
+        textos.Where(x => x.Value.Grupo == grupo && !x.Key.StartsWith("grupo-", StringComparison.Ordinal)).Select(x => (x.Key, x.Value));
+}

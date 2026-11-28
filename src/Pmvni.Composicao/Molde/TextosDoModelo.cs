@@ -6,7 +6,8 @@ using Pmvni.Composicao.Kit;
 
 namespace Pmvni.Composicao;
 
-public sealed record TextoDoModelo(string Original, string Atual, bool Visivel, string? Grupo = null);
+/// <summary>Um texto impresso do modelo. <paramref name="Variavel"/>: vem dos dados (<c>{{ … }}</c>), não é texto fixo do modelo.</summary>
+public sealed record TextoDoModelo(string Original, string Atual, bool Visivel, string? Grupo = null, bool Variavel = false);
 
 /// <summary>Endereça os textos impressos pela posição no modelo e pela identidade de cada ocorrência nas listas.</summary>
 internal sealed class TextosDoModelo(IReadOnlyDictionary<string, object?> revisoes)
@@ -51,7 +52,7 @@ internal sealed class TextosDoModelo(IReadOnlyDictionary<string, object?> reviso
         return resultado.Append(modelo.AsSpan(fim)).ToString();
     }
 
-    internal void Anexar(StringBuilder html, string slot, string ocorrencia, string originalHtml)
+    internal void Anexar(StringBuilder html, string slot, string ocorrencia, string originalHtml, bool variavel = false)
     {
         var original = WebUtility.HtmlDecode(originalHtml).Trim();
         if (original.Length == 0)
@@ -63,7 +64,7 @@ internal sealed class TextosDoModelo(IReadOnlyDictionary<string, object?> reviso
         var revisao = Dados.Obter(revisoes, chave) as IReadOnlyDictionary<string, object?>;
         var revisado = revisao is null ? null : Dados.Obter(revisao, "texto") as string;
         var visivel = revisao is null || !Equals(Dados.Obter(revisao, "visivel"), false);
-        Campos[chave] = new(original, revisado ?? original, visivel);
+        Campos[chave] = new(original, revisado ?? original, visivel, Variavel: variavel);
         html.Append("<pmvni-texto data-texto-modelo=\"").Append(PythonTexto.Escape(chave)).Append('"');
         if (!visivel) html.Append(" style=\"display:none\"");
         html.Append('>');

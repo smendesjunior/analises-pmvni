@@ -119,7 +119,7 @@ public sealed class Molde
                         ? PythonTexto.Escape(Valor(t.Valor, ctx, filtros) is { } v ? PythonTexto.StrPython(v) : "")
                         : System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(t.Valor));
                     if (textos is null) sb.Append(original);
-                    else textos.Anexar(sb, t.Slot, ocorrencia, original);
+                    else textos.Anexar(sb, t.Slot, ocorrencia, original, t.Variavel);
                     break;
                 case Var variavel:
                     var val = Valor(variavel.Expr, ctx, filtros);
