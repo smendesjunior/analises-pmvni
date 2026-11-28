@@ -132,7 +132,7 @@ public class RecalculoLinhaTestes
         Assert.True(e.NaoInterpretado);
         Assert.IsType<DefinirCampo>(e.Comando);
         Assert.Contains("não conseguiu comparar", e.Mensagem);
-        Assert.Contains("Rever com a IA", e.Mensagem);
+        Assert.Contains("janela do índice", e.Mensagem);   // 28/11/2026: a revisão é na janela do grupo
         s.Aplicar(e.Comando);
         Assert.Equal(valor, TabelasRevisao.TextoEfetivo(s.Projeto, L, "projeto"));
         Assert.Equal("NAO_ATENDE", TabelasRevisao.SituacaoEfetiva(s.Projeto, L));

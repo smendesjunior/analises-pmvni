@@ -23,5 +23,5 @@ public static class Pendencias
     }
 
     private static bool Pendente(ItemRevisao it) =>
-        Motor.SituacaoEfetiva(it) != "ATENDE" || ConferenciaRevisao.FaltaJustificativa(it);
+        Motor.SituacaoEfetiva(it) != "ATENDE";
 }

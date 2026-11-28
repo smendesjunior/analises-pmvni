@@ -26,32 +26,12 @@ public class ConferenciaRevisaoTestes
     }
 
     [Fact]
-    public void justificativa_faltando_vira_erro_da_conferencia()
+    public void situacao_mudada_sem_justificativa_nao_bloqueia()
     {
+        // Decisão de 28/11/2026: mudar a situação não exige justificativa; a mudança fica só no histórico.
         var s = Sessao();
-        var id = Id(s, 2);
-        s.Aplicar(new DefinirSituacao(id, "ATENDE"));
-
-        Assert.Equal(new[] { "ITEM 02: a situação mudou de FALTA COMPROVAR para ATENDE sem justificativa" }, ConferenciaRevisao.Erros(s.Projeto));
-
-        s.Aplicar(new DefinirJustificativa(id, "   "));   // só espaços não vale
-        Assert.Single(ConferenciaRevisao.Erros(s.Projeto));
-
-        s.Aplicar(new DefinirJustificativa(id, "Comprovado."));
-        Assert.Empty(ConferenciaRevisao.Erros(s.Projeto));
-    }
-
-    [Fact]
-    public void erro_de_justificativa_usa_a_numeracao_atual_e_ignora_excluidos()
-    {
-        var s = Sessao();
-        var id3 = Id(s, 3);
-        s.Aplicar(new DefinirSituacao(id3, "NAO_COMPROVADO")); // NÃO ATENDE → FALTA COMPROVAR
-        s.Aplicar(new Excluir(Id(s, 1)));
-
-        Assert.Equal(new[] { "ITEM 02: a situação mudou de NÃO ATENDE para FALTA COMPROVAR sem justificativa" }, ConferenciaRevisao.Erros(s.Projeto));
-
-        s.Aplicar(new Excluir(id3));
+        s.Aplicar(new DefinirSituacao(Id(s, 2), "ATENDE"));
+        s.Aplicar(new DefinirSituacao(Id(s, 3), "NAO_COMPROVADO"));
         Assert.Empty(ConferenciaRevisao.Erros(s.Projeto));
     }
 
@@ -144,9 +124,7 @@ public class ConferenciaRevisaoTestes
         Assert.Equal(id3, Pendencias.Proximo(s.Projeto, id2));
         Assert.Equal(id2, Pendencias.Proximo(s.Projeto, id3));   // volta ao começo
 
-        s.Aplicar(new DefinirSituacao(id2, "ATENDE"));            // ATENDE sem justificativa: continua pendente
-        Assert.Equal(id2, Pendencias.Proximo(s.Projeto, id1));
-        s.Aplicar(new DefinirJustificativa(id2, "ok"));
+        s.Aplicar(new DefinirSituacao(id2, "ATENDE"));            // ATENDE, mesmo sem justificativa, deixa de ser pendente
         Assert.Equal(id3, Pendencias.Proximo(s.Projeto, id1));
 
         s.Aplicar(new Excluir(id3));

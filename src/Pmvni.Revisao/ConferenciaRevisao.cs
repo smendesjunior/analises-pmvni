@@ -11,7 +11,7 @@ namespace Pmvni.Revisao;
 /// incluídos contam e a numeração nas mensagens é a de agora (a que o relatório imprime).</summary>
 public static class ConferenciaRevisao
 {
-    /// <summary>Situação mudada sem justificativa: <c>"ITEM 03: a situação mudou de FALTA COMPROVAR para ATENDE sem justificativa"</c>.</summary>
+    /// <summary>Os erros que bloqueiam a exportação: item novo por preencher, referências quebradas e situações contraditórias.</summary>
     public static IReadOnlyList<string> Erros(Projeto p)
     {
         ArgumentNullException.ThrowIfNull(p);
@@ -21,27 +21,13 @@ public static class ConferenciaRevisao
             // Item criado na revisão e ainda com os textos de nascença: não sai no PDF por engano.
             if (ItemNovo.PorPreencher(it) is { Count: > 0 } vazios)
                 erros.Add(Rotulo(p, it) + " (item novo): falta preencher " + string.Join(", ", vazios.Select(c => Comparacao.NomeDoCampo(c).ToLowerInvariant())));
-            if (!FaltaJustificativa(it)) continue;
-            erros.Add(Rotulo(p, it) + ": a situação mudou de " + TextoSituacao(SituacaoOriginal(it)) + " para " + TextoSituacao(it.Situacao.Revisada)
-                      + " sem justificativa");
         }
-        // Linhas das tabelas (índices, iluminação e ventilação): a mesma regra.
-        foreach (var (id, l) in p.Linhas)
-        {
-            if (!TabelasRevisao.FaltaJustificativa(l)) continue;
-            erros.Add(TabelasRevisao.Rotulo(id) + ": a situação mudou de " + TextoSituacao(TabelasRevisao.SituacaoOriginal(p, id)) + " para "
-                      + TextoSituacao(l.Situacao) + " sem justificativa");
-        }
+        // Mudar a situação não exige justificativa (decisão de 28/11/2026): a mudança fica só no histórico.
         // Tarefa 16: referências quebradas e situações contraditórias depois da edição.
         erros.AddRange(ReferenciasCruzadas.Quebradas(p));
         erros.AddRange(ReferenciasCruzadas.Contraditorias(p));
         return erros;
     }
-
-    /// <summary>Situação revisada (diferente da original) sem justificativa preenchida. Usada também por <see cref="Pendencias"/>.
-    /// O item criado pelo usuário não tem original de que diferir: nunca exige justificativa.</summary>
-    internal static bool FaltaJustificativa(ItemRevisao it) =>
-        !it.Criado && it.Situacao.Revisada is not null && string.IsNullOrWhiteSpace(it.Situacao.Justificativa);
 
     /// <summary>Trechos "item NN"/"itens NN" que ficaram literais nos textos (não viraram citação) e podem ter perdido o sentido porque a
     /// numeração dos itens mudou. Sem mudança de numeração (nenhuma exclusão), não há aviso.</summary>

@@ -348,7 +348,6 @@ public static class TabelasRevisao
     public static bool Revisada(Projeto p, string id) => p.Linhas.TryGetValue(id, out var r) && r.Revisada || TemAcrescimo(p, id);
 
     /// <summary>Situação mudada sem justificativa (erro da conferência final, como nos itens).</summary>
-    public static bool FaltaJustificativa(LinhaRevisao r) => r.Situacao is not null && string.IsNullOrWhiteSpace(r.Justificativa);
 
     /// <summary>As situações das linhas são as do kit para tabelas (<see cref="Situacoes.SitIndice"/>), impressas com os mesmos textos
     /// das situações de item: ATENDE, NÃO ATENDE, FALTA COMPROVAR, INFORMAÇÕES DIVERGENTES. Converte a de item (a da faixa) na de linha.</summary>

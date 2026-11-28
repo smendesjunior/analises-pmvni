@@ -199,7 +199,7 @@ public static partial class RecalculoLinha
         if (campo.EndsWith("/medidas", StringComparison.Ordinal) && Esquadrias.LerMedidas(novo) is null)
             return new EdicaoDeLinha(simples.Comando, false, true,
                 rotulo + ": o texto mudou, mas \"" + novo + "\" não é largura × altura; a área, o vão total e a situação ficaram como estavam. " +
-                "Confira-os, ou escreva na justificativa o que rever e use «Rever com a IA» nas Propriedades.");
+                "Confira-os na janela da linha.");
         Lote lote;
         try { lote = Esquadrias.Recalcular(p, linha, [simples.Comando], "Recalculado: " + TabelasRevisao.NomeDoCampo(campo) + " " + novo); }
         catch (ComandoRecusadoException) { return simples; }   // a recusa aparece quando a edição for aplicada

@@ -181,11 +181,10 @@ public class SemIaPorPadraoTestes
     [Fact]
     public void rever_sem_ia_continua_disponivel_depois_de_trocar_a_situacao_e_justificar()
     {
-        // O fluxo comum: o analista troca a situação à mão e, como a conferência exige, justifica. A justificativa fica "pendente"
+        // O fluxo comum: o analista troca a situação à mão e justifica (não é mais exigido). A justificativa fica "pendente"
         // (mudou depois dos textos), mas o "Rever" sem IA continua sendo o botão principal; a IA é só a segunda opção oferecida.
         var s = Relatorio();
         s.Aplicar(new DefinirSituacao(TO, "NAO_ATENDE"));
-        Assert.True(TabelasRevisao.FaltaJustificativa(s.Projeto.Linhas[TO]));
         s.Aplicar(new DefinirJustificativa(TO, "Conferido na prancha 02."));
         var pendente = AjustePendente.JustificativaMudou(s.Projeto, s.HistoricoCompleto, TO);
         Assert.True(pendente);

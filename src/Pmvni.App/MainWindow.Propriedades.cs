@@ -129,7 +129,7 @@ public sealed partial class MainWindow
             var digitando = itemNasPropriedades == it.Id && TemFoco(R.PropJustificativa);
             if (!digitando) R.PropJustificativa.Text = it.Situacao.Justificativa ?? "";
             R.PropJustificativa.IsEnabled = editavel;
-            R.PropJustificativaAviso.Visibility = !it.Criado && it.Situacao.Revisada is not null && string.IsNullOrWhiteSpace(it.Situacao.Justificativa) ? Visibility.Visible : Visibility.Collapsed;
+            R.PropJustificativaAviso.Visibility = Visibility.Collapsed; // a justificativa não é mais exigida (28/11/2026)
             // Correções 2026-11-16: o botão da IA existe em todo item incluído (antes só com a situação revisada); a justificativa é a
             // instrução. Quando ela (ou a situação) muda depois dos textos, o aviso pede o reajuste — nada dispara sozinho.
             R.PropAjustarTexto.Visibility = it.Incluido ? Visibility.Visible : Visibility.Collapsed;
@@ -181,7 +181,7 @@ public sealed partial class MainWindow
         var digitando = itemNasPropriedades == linha && TemFoco(R.PropJustificativa);
         if (!digitando) R.PropJustificativa.Text = rev?.Justificativa ?? "";
         R.PropJustificativa.IsEnabled = editavel;
-        R.PropJustificativaAviso.Visibility = rev is not null && TabelasRevisao.FaltaJustificativa(rev) ? Visibility.Visible : Visibility.Collapsed;
+        R.PropJustificativaAviso.Visibility = Visibility.Collapsed;
         R.PropAjustarTexto.Visibility = Visibility.Visible;
         R.PropAjustarTexto.IsEnabled = editavel && !ajustandoComIa;
         var pendente = ReajustePendente(p, linha, rev?.Justificativa);

@@ -811,8 +811,8 @@ public sealed partial class MainWindow
     }
 
 
-    /// <summary>Botão direito sobre uma linha de tabela: Situação ▸ (a mudança pede a justificativa nas Propriedades, obrigatória para
-    /// exportar, como nos itens), Editar texto, Restaurar original, Original ⇄, Propriedades. A linha não se exclui.</summary>
+    /// <summary>Botão direito sobre uma linha de tabela: Situação ▸ (a justificativa não é exigida),
+    /// Editar texto, Restaurar original, Original ⇄, Propriedades. A linha não se exclui.</summary>
     void MostrarMenuContextoLinha(string linha, Point ponto)
     {
         var menu = new MenuFlyout();
@@ -822,11 +822,7 @@ public sealed partial class MainWindow
         {
             var id = ComandosApp.ComandoDaSituacao(c);
             var i = new ToggleMenuFlyoutItem { Text = Situacoes.Sit[c].Texto, IsChecked = c == efetiva, IsEnabled = Faixa.Habilitado(id) };
-            i.Click += async (_, _) =>
-            {
-                await ExecutarComandoAsync(id);
-                PedirJustificativaSeFaltar(linha);
-            };
+            i.Click += async (_, _) => await ExecutarComandoAsync(id);
             situacao.Items.Add(i);
         }
         AdicionarVisualizacaoAoMenu(menu);
@@ -851,14 +847,6 @@ public sealed partial class MainWindow
         original.Click += async (_, _) => await ExecutarComandoAsync(ComandosApp.InicioOriginal);
         menu.Items.Add(original);
         menu.Items.Add(new MenuFlyoutSeparator());
-    }
-
-    /// <summary>A situação da linha mudou e falta a justificativa (obrigatória para exportar): abre as Propriedades com o foco nela.</summary>
-    void PedirJustificativaSeFaltar(string linha)
-    {
-        if (sessao?.Revisao.Projeto is not { } p || !p.Linhas.TryGetValue(linha, out var r) || !TabelasRevisao.FaltaJustificativa(r)) return;
-        if (!PropriedadesVisivel) MostrarPropriedades(true);
-        R.PropJustificativa.Focus(FocusState.Programmatic);
     }
 
     MenuFlyoutItem ItemDoMenu(string texto, string glifo, string id)

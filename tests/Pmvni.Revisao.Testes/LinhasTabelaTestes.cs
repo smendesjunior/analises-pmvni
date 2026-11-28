@@ -231,9 +231,8 @@ public class LinhasTabelaTestes
         Assert.Equal("CONTA_CONFERE", r.Depois!.GetValue<string>());
         Assert.Equal("CONTA_CONFERE", Gerado(s.Projeto)["indices"]!["linhas"]![1]!["situacao"]!.GetValue<string>());
 
-        // Sem justificativa: erro da conferência final, como nos itens.
-        var erro = Assert.Single(ConferenciaRevisao.Erros(s.Projeto));
-        Assert.Equal("ÍNDICE 02: a situação mudou de NÃO ATENDE para ATENDE sem justificativa", erro);
+        // Sem justificativa: a conferência final não bloqueia (decisão de 28/11/2026).
+        Assert.Empty(ConferenciaRevisao.Erros(s.Projeto));
 
         s.Aplicar(new DefinirJustificativa("indices/02", "A conta confere com a parcela."));
         Assert.Empty(ConferenciaRevisao.Erros(s.Projeto));

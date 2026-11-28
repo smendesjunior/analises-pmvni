@@ -151,11 +151,11 @@ public static partial class RecalculoLinha
         {
             if (propria.Estado == Estado.Ilegivel)
                 return new EdicaoDeLinha(simples.Comando, false, true,
-                    rotulo + ": " + ilegivel + "; a situação ficou como estava. Confira-a, ou escreva na justificativa o que rever e use «Rever com a IA» nas Propriedades.");
+                    rotulo + ": " + ilegivel + "; a situação ficou como estava. Confira-a na janela do índice.");
             if (propria.Estado == Estado.Mantida && propria.Divergente && soAEdicao)
                 return new EdicaoDeLinha(simples.Comando, false, false,
                     rotulo + ": o valor no projeto (" + propria.TextoValor + ") continua diferente do resultado da conta no cálculo; a situação continua "
-                    + ConferenciaRevisao.TextoSituacao(propria.Situacao) + ". Confira-a, ou escreva na justificativa o que rever e use «Rever com a IA» nas Propriedades.");
+                    + ConferenciaRevisao.TextoSituacao(propria.Situacao) + ". Confira-a na janela do índice.");
             if (soAEdicao) return simples;
             if (propria.Estado == Estado.Calculada)
                 return new EdicaoDeLinha(new Lote(linha, comandos, ResumoDaComparacao(propria)), true, false,

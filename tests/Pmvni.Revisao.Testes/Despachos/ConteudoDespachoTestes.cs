@@ -228,7 +228,7 @@ public sealed class ConteudoDespachoTestes
         var s = Sessao();
         Assert.Empty(ConteudoDespacho.Bloqueios(TipoDespacho.Correcao, s.Projeto, p, false));
 
-        s.Aplicar(new DefinirSituacao(Id(s, 2), "ATENDE"));
+        s.Aplicar(new CriarItem(IdItem.Novo(DateTimeOffset.UnixEpoch, System.Security.Cryptography.RandomNumberGenerator.Create())));   // item novo por preencher: bloqueia (a situação sem justificativa não bloqueia mais)
         var erros = ConferenciaRevisao.Erros(s.Projeto);
         Assert.Contains(Assert.Single(erros), ConteudoDespacho.Bloqueios(TipoDespacho.Correcao, s.Projeto, p, false));
 
