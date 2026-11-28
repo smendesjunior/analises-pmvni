@@ -12,7 +12,7 @@ Revisão geral do Editor: correções de funcionamento, textos e botões, alinha
 - **Análise:**
   - Mínimos dos plugins: analise-chatgpt 1.1.5 e analise-claude 1.0.2. O Kit PMVNI mostra e atualiza também o plugin do Claude, e a execução do Claude usa uma cópia isolada do plugin.
   - O fim da análise fica protegido contra falhas e cancelamentos.
-  - O cartão Gemini saiu da tela.
+  - A rota Gemini saiu do Editor. Análises antigas feitas com ela seguem no histórico como "Gemini (antigo)" e abrem se já tiverem o relatório gravado, mas não podem ser retomadas. Ajustes antigos com o Gemini passam ao ChatGPT.
 - **Imóveis, mapa e legislação:**
   - O Visualizador QGIS, o boletim GPI e o leitor de leis se recuperam se o navegador interno cair.
   - O relatório do imóvel usa o estilo da revisão 18 do modelo.

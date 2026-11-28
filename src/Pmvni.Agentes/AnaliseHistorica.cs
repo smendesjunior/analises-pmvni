@@ -13,7 +13,7 @@ public sealed record AnaliseHistorica(Processo Processo, string Registro, Proved
 
     public string NomeDoProvedor => Provedor is { } p ? Provedores.Nome(p) : Provedores.NomeGeminiAntigo;
 
-    public string Identificacao => $"{Processo.Protocolo ?? Processo.NomePasta} Â· {NomeDoProvedor} Â· {Situacao.Replace('_', ' ')} Â· {Alterada.ToLocalTime():dd/MM/yyyy HH:mm}";
+    public string Identificacao => $"{Processo.Protocolo ?? Processo.NomePasta} · {NomeDoProvedor} · {Situacao.Replace('_', ' ')} · {Alterada.ToLocalTime():dd/MM/yyyy HH:mm}";
 
     public static IReadOnlyList<AnaliseHistorica> Listar(string raiz)
     {
