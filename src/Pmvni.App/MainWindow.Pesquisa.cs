@@ -57,7 +57,8 @@ public sealed partial class MainWindow
             // Processos e Despachos: filtro da lista, em memória (nada de esperar a digitação assentar).
             if (moduloAtual is Modulo.Processos or Modulo.Despachos) { AplicarTermoDeLista(CaixaPesquisa.Text); return; }
             // Acompanhamento (auditoria 2026-11-17): a pesquisa da barra é a busca da tabela (antes eram duas caixas).
-            if (moduloAtual == Modulo.Acompanhamento) { Ac.CaixaBusca.Text = CaixaPesquisa.Text; return; }
+            // A tabela espera a digitação assentar (auditoria APP-14, 2026-11-28).
+            if (moduloAtual == Modulo.Acompanhamento) { DigitarNaBuscaDoAcompanhamento(CaixaPesquisa.Text); return; }
             // Vazio limpa na hora; o resto espera a digitação assentar (cada letra não refaz a busca no relatório inteiro).
             if (CaixaPesquisa.Text.Length == 0) _ = TentarAsync(() => PesquisarAsync("", 0));
             else esperaPesquisa.Start();
@@ -118,7 +119,15 @@ public sealed partial class MainWindow
 
     /// <summary>Pede à página a pesquisa de <paramref name="termo"/> (vazio limpa) e mostra "N de M". Na fila de comandos.
     /// <paramref name="manter"/> (só com passo 0): a ocorrência (1-based) que continua a atual depois de recompor, sem rolar.</summary>
-    internal Task PesquisarAsync(string termo, int passo, int? manter = null) => NaFilaAsync(async () =>
+    internal Task PesquisarAsync(string termo, int passo, int? manter = null)
+    {
+        // 2026-11-28 (auditoria APP-25): o módulo é o da hora do pedido. Antes era lido quando a fila chegava a ele, e um pedido feito em
+        // Relatórios podia rodar já em outro módulo (o termo ia para a busca de lá). Mudou de módulo enquanto esperava: descarta.
+        var modulo = moduloAtual;
+        return NaFilaAsync(() => moduloAtual == modulo ? PesquisarNoModuloAsync(termo, passo, manter) : Task.CompletedTask);
+    }
+
+    async Task PesquisarNoModuloAsync(string termo, int passo, int? manter)
     {
         // Processos e Despachos filtram as listas (a pesquisa nas folhas não tem o que fazer aqui): só confere o texto "N de M".
         if (moduloAtual is Modulo.Processos or Modulo.Despachos) { AtualizarTextoDaPesquisaDeLista(); return; }
@@ -137,7 +146,7 @@ public sealed partial class MainWindow
         var atual = d.TryGetProperty("atual", out var a) && a.ValueKind == JsonValueKind.Number ? a.GetInt32() : 0;
         var @ref = d.TryGetProperty("ref", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
         MostrarResultadoDaPesquisa(total, atual, @ref, termo);
-    });
+    }
 
     void MostrarResultadoDaPesquisa(int total, int atual, string? @ref, string termo)
     {

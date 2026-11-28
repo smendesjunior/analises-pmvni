@@ -36,9 +36,15 @@ public static class LeitorPlanilha
         var mestras = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var c in dados.Descendants(S + "c"))
             if (c.Element(S + "f") is { } f && (string?)f.Attribute("t") == "shared" && f.Value.Length > 0) mestras[(string?)f.Attribute("si") ?? ""] = f.Value;
+        var anterior = 0;
         foreach (var row in dados.Elements(S + "row"))
         {
-            var r = (int?)row.Attribute("r") ?? 0;
+            // O atributo r é opcional (2026-11-28, auditoria LIB-14: sem ele a linha virava 0). Sem r, vale a linha das referências das
+            // células ou, sem elas, a seguinte à anterior, como no Excel.
+            var r = (int?)row.Attribute("r")
+                ?? row.Elements(S + "c").Select(c => (string?)c.Attribute("r") is { } rc ? Planilha.Referencia(rc).Linha : 0).Where(x => x > 0).Select(x => (int?)x).FirstOrDefault()
+                ?? anterior + 1;
+            anterior = r;
             var linha = celulas[r] = [];
             foreach (var c in row.Elements(S + "c"))
             {

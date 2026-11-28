@@ -283,6 +283,57 @@ public sealed class PlanilhaTestes : IDisposable
         Assert.Empty(Directory.GetFiles(pasta, "*.tmp", new EnumerationOptions { AttributesToSkip = 0 }));
     }
 
+    [Fact]
+    public void Linha_sem_atributo_r_usa_a_das_celulas()
+    {
+        // Auditoria LIB-14 (2026-11-28): <row> sem r virava a linha 0 e o processo sumia ou se misturava.
+        var antes = LeitorPlanilha.Ler(arquivo);
+        XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        TrocarParte("xl/worksheets/sheet1.xml", doc =>
+        {
+            var rows = doc.Descendants(ns + "row").ToList();
+            // Duas linhas seguidas sem r: as referências das células dizem a linha de cada uma.
+            var i = rows.FindIndex(x => (int?)x.Attribute("r") == 10);
+            rows[i].Attribute("r")!.Remove();
+            rows[i + 1].Attribute("r")!.Remove();
+        });
+        var depois = LeitorPlanilha.Ler(arquivo);
+        Assert.Equal(antes.Linhas.Select(l => (l.Linha, l.Processo)), depois.Linhas.Select(l => (l.Linha, l.Processo)));
+        Assert.DoesNotContain(depois.Linhas, l => l.Linha == 0);
+    }
+
+    [Fact]
+    public void CalcPr_novo_fica_depois_de_functionGroups_sem_definedNames()
+    {
+        // Auditoria LIB-13 (2026-11-28): sem definedNames, o calcPr ia logo depois de sheets, fora da ordem do esquema.
+        XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        TrocarParte("xl/workbook.xml", doc =>
+        {
+            doc.Root!.Element(ns + "definedNames")!.Remove();
+            doc.Root!.Element(ns + "calcPr")!.Remove();
+            doc.Root!.Element(ns + "sheets")!.AddAfterSelf(new XElement(ns + "functionGroups"));
+        });
+        var p = LeitorPlanilha.Ler(arquivo);
+        GravadorPlanilha.Gravar(arquivo, [new Alteracao(p.Linhas[0].Linha, p.Linhas[0].Processo,
+            new Dictionary<int, ValorNovo> { [p.Coluna(ChaveColuna.Observacao)!.Indice] = new(Texto: "X") })]);
+        var nomes = XDocument.Parse(Partes(arquivo)["xl/workbook.xml"]).Root!.Elements().Select(e => e.Name.LocalName).ToList();
+        Assert.True(nomes.IndexOf("calcPr") > nomes.IndexOf("functionGroups"), string.Join(", ", nomes));
+        Assert.Equal(nomes.IndexOf("functionGroups") + 1, nomes.IndexOf("calcPr"));
+    }
+
+    /// <summary>Reescreve uma parte do .xlsx de teste.</summary>
+    void TrocarParte(string parte, Action<XDocument> mudar)
+    {
+        using var zip = ZipFile.Open(arquivo, ZipArchiveMode.Update);
+        var e = zip.GetEntry(parte)!;
+        XDocument doc;
+        using (var s = e.Open()) doc = XDocument.Load(s);
+        mudar(doc);
+        e.Delete();
+        using var w = zip.CreateEntry(parte).Open();
+        doc.Save(w, SaveOptions.DisableFormatting);
+    }
+
     static Dictionary<string, string> Partes(string arquivo)
     {
         using var zip = ZipFile.OpenRead(arquivo);

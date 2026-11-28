@@ -109,18 +109,6 @@
       </Grid>
     </Grid>
 
-    <!-- Comandos que vivem na faixa (Novo processo, Escolher planilha) e a busca, que é a da barra de título: ficam fora da tela. -->
-    <StackPanel Visibility="Collapsed">
-      <Button x:Name="BotaoNovo" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.Name="Novo processo"
-              local:Dicas.Titulo="Novo processo" local:Dicas.Descricao="Acrescenta um processo novo na planilha.">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Adicionar}" FontSize="16"/><TextBlock Text="Novo processo"/></StackPanel>
-      </Button>
-      <Button x:Name="BotaoImportar" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.Name="Importar planilha do Excel"
-              local:Dicas.Titulo="Escolher planilha…" local:Dicas.Descricao="Escolhe uma planilha no modelo padrão e passa a usá-la.">
-        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Importar}" FontSize="16"/><TextBlock Text="Escolher planilha…"/></StackPanel>
-      </Button>
-    </StackPanel>
-
     <StackPanel Grid.Row="2" Spacing="6">
       <Grid x:Name="BarraBusca" x:FieldModifier="internal" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="8,5" Style="{StaticResource PmvniPainelLateral}">
         <TextBox x:Name="CaixaBusca" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}" Background="Transparent" BorderThickness="0" PlaceholderText="Pesquisar processo, requerente ou local" AutomationProperties.Name="Pesquisar na planilha"/>
@@ -177,7 +165,7 @@
             </ContentPresenter>
             <TextBlock x:Name="TextoVazio" x:FieldModifier="internal" TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <StackPanel x:Name="AcoesVazio" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-              <Button x:Name="BotaoEscolherVazio" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False"
+              <Button x:Name="BotaoEscolherVazio" x:FieldModifier="internal"
                       AutomationProperties.Name="Escolher planilha…" local:Dicas.Descricao="Escolhe a planilha de acompanhamento a abrir.">
                 <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Importar}" FontSize="16"/><TextBlock Text="Escolher planilha…"/></StackPanel>
               </Button>
@@ -213,7 +201,7 @@
                     local:Dicas.Descricao="Abre os dados do processo selecionado para edição.">
               <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Editar}" FontSize="16"/><TextBlock Text="Editar processo…"/></StackPanel>
             </Button>
-            <Button x:Name="BotaoAbrirPasta" x:FieldModifier="internal" AutomationProperties.Name="Abrir em Processos"
+            <Button x:Name="BotaoAbrirPasta" x:FieldModifier="internal" AutomationProperties.Name="Abrir a pasta do processo no Explorador"
                     local:Dicas.Titulo="Abrir pasta" local:Dicas.Descricao="Abre a pasta do processo no Explorador.">
               <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.AbrirPasta}" FontSize="16"/><TextBlock Text="Abrir pasta"/></StackPanel>
             </Button>
