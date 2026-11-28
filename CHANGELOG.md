@@ -13,6 +13,14 @@ Edição do relatório numa janela flutuante, por grupo.
 - **Situação e "No relatório":** a situação aparece como a etiqueta do relatório e muda pelo menu dela. A chave "No relatório" tira ou devolve o grupo inteiro.
 - **Justificativa:** mudar a situação não exige mais justificativa. Ela continua opcional, como instrução para a IA rever o grupo inteiro.
 - **Painel Propriedades:** saiu. O comando Exibir › Janela do grupo abre e fecha a janela do grupo selecionado.
+- **Conclusão e Fontes:** também abrem na janela. Só os textos que vêm da análise se editam; os títulos do modelo ficam. Clicar numa fonte abre todas as fontes.
+- **Cabeçalho e rodapé:** seguem sempre o modelo e não se editam. Alterações antigas gravadas num relatório saem ao abri-lo.
+- **Adicionar item:** o botão da Página Inicial (antes "Novo item") cria um item de pendência e abre a janela dele.
+- **Faixa:** os botões de alternar (Painel lateral, Janela do grupo e outros) têm o mesmo formato e tamanho dos demais; ligados, mostram um visto.
+- **Imóveis:**
+  - O Google Maps abre numa aba dentro do app, como o GED e o GPI.
+  - O Visualizador QGIS ficou mais rápido: só desenha o que está na tela, pula o que fica menor que um pixel e, ao arrastar ou girar a roda, move a imagem e redesenha quando o movimento para.
+  - Cada camada tem "…" com Cor…, Cor padrão, Subir e Descer. A lista mostra as camadas de cima para baixo, como no QGIS, e a escolha fica salva.
 
 ## 5.1.10
 
