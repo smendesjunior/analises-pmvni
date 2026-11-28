@@ -95,10 +95,12 @@ public sealed partial class MainWindow
         if (pendentes.Quantidade == 0 || grupoNaJanela is not { } grupo) return true;
         var resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade);
         if (resposta == RespostaFechamento.Voltar) return false;
+        if (resposta == RespostaFechamento.Validar && !PendenciasLegiveis()) return false;
         // A escolha de veredito entra depois dos valores (o recálculo do valor respeita o veredito manual já dado).
         var todas = pendentes.Todas().OrderBy(t => t.Campo == VereditoDaLinha.Campo).ToList();
+        var descartadas = todas.Concat(pendentes.Ilegiveis().Select(c => (c, ""))).ToList();
         pendentes.Limpar();
-        if (resposta == RespostaFechamento.Descartar) DescartarNasCaixas(todas);
+        if (resposta == RespostaFechamento.Descartar) DescartarNasCaixas(descartadas);
         var recusada = false;
         if (resposta == RespostaFechamento.Validar)
             foreach (var (campo, texto) in todas)
@@ -112,6 +114,15 @@ public sealed partial class MainWindow
             }
         AtualizarPropriedades();
         return !recusada;
+    }
+
+    /// <summary>"Validar tudo" com um número que não se lê numa caixa: nada é aplicado (o texto de antes não é o que a caixa mostra);
+    /// a janela fica, com o aviso. False = há número ilegível.</summary>
+    bool PendenciasLegiveis()
+    {
+        if (pendentes.Ilegiveis().Count == 0) return true;
+        MostrarMensagem(InfoBarSeverity.Warning, "Número inválido na janela", "Corrija o número da caixa ou descarte a edição antes de continuar.");
+        return false;
     }
 
     /// <summary>"Descartar": as caixas voltam ao texto gravado, inclusive a que está com o cursor (a remontagem não mexe nela).</summary>
@@ -170,10 +181,11 @@ public sealed partial class MainWindow
         VoltouNasPendencias = false;
         if (pendentes.Quantidade == 0 || grupoNaJanela is not { } grupo) return (false, null);
         var resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade);
-        if (resposta == RespostaFechamento.Voltar) { VoltouNasPendencias = true; return (false, null); }
+        if (resposta == RespostaFechamento.Voltar || resposta == RespostaFechamento.Validar && !PendenciasLegiveis()) { VoltouNasPendencias = true; return (false, null); }
         var todas = pendentes.Todas().OrderBy(t => t.Campo == VereditoDaLinha.Campo).ToList();
+        var descartadas = todas.Concat(pendentes.Ilegiveis().Select(c => (c, ""))).ToList();
         pendentes.Limpar();
-        if (resposta == RespostaFechamento.Descartar) DescartarNasCaixas(todas);
+        if (resposta == RespostaFechamento.Descartar) DescartarNasCaixas(descartadas);
         var mudou = false;
         RecusaDeEdicao? recusa = null;
         if (resposta == RespostaFechamento.Validar)
@@ -615,7 +627,7 @@ public sealed partial class MainWindow
     static bool ContaLegivel(string campo, string? texto) => campo switch
     {
         "calculo" => ContaEditavel.De(texto) is not null,
-        "projeto" => RecalculoLinha.LerMedida(texto) is not null,
+        "projeto" => RecalculoLinha.LerMedida(texto) is not null && VereditoDaLinha.TrocarValor(texto, 0m, 0) is not null,
         _ => LimiteEditavel.De(texto) is not null,
     };
 
@@ -660,6 +672,13 @@ public sealed partial class MainWindow
                 {
                     if (sessao?.Revisao.Projeto is not { } pj) return;
                     pendentes.Digitado(c, texto, TabelasRevisao.TextoEfetivo(pj, linha, c) ?? "");
+                    AtualizarVereditosDaJanela(pj, linha);
+                    AtualizarRodapeDaJanela();
+                };
+                conta.AoFicarIlegivel += c =>
+                {
+                    if (sessao?.Revisao.Projeto is not { } pj) return;
+                    pendentes.Ilegivel(c);
                     AtualizarVereditosDaJanela(pj, linha);
                     AtualizarRodapeDaJanela();
                 };
@@ -752,7 +771,8 @@ public sealed partial class MainWindow
     /// (<see cref="DefinirVeredito"/>, que exige o motivo). Recusado, continua pendente.</summary>
     async Task ValidarContaDaJanelaAsync(string linha, string campo)
     {
-        if (atualizandoPropriedades || !Editavel) return;
+        // Número ilegível na linha: o ✓ fica desligado; nada velho é aplicado no lugar do que a caixa mostra.
+        if (atualizandoPropriedades || !Editavel || pendentes.EhIlegivel(campo)) return;
         if (pendentes.Texto(campo) is { } texto)
         {
             await TentarAsync(() => EditarTextoAsync(linha, campo, texto));

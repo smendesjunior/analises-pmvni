@@ -108,4 +108,35 @@ public class VereditoDaLinhaTestes
         Assert.StartsWith("Digite os números como estão no quadro de áreas", OrientacaoDosCampos.DaConta("calculo"));
         Assert.StartsWith("Escolha a comparação no menu", OrientacaoDosCampos.DaConta("limite"));
     }
+
+    [Fact]
+    public void numero_ilegivel_continua_pendente_mas_sem_texto_para_aplicar()
+    {
+        // Correção da revisão: a caixa ficou vazia depois de uma edição válida; o ✓ não pode aplicar o texto antigo.
+        var p = new EdicoesPendentes();
+        p.Digitado("calculo", "126,40 ÷ 2 × 100 = 6320,0%", "126,40 ÷ 250,00 × 100 = 50,6%");
+        p.Ilegivel("calculo");
+        Assert.True(p.Pendente("calculo"));
+        Assert.True(p.EhIlegivel("calculo"));
+        Assert.Equal(1, p.Quantidade);
+        Assert.Null(p.Texto("calculo"));
+        Assert.Empty(p.Todas());
+        Assert.Equal(new[] { "calculo" }, p.Ilegiveis());
+
+        p.Digitado("calculo", "126,40 ÷ 200,00 × 100 = 63,2%", "126,40 ÷ 250,00 × 100 = 50,6%");   // voltou a ler
+        Assert.False(p.EhIlegivel("calculo"));
+        Assert.Equal("126,40 ÷ 200,00 × 100 = 63,2%", p.Texto("calculo"));
+
+        p.Ilegivel("projeto");   // sem pendência antes: passa a contar
+        Assert.Equal(2, p.Quantidade);
+        p.Digitado("projeto", "50,6%", "50,6%");   // Esc: voltou ao gravado
+        Assert.False(p.Pendente("projeto"));
+        p.Ilegivel("limite");
+        p.Validado("limite");
+        Assert.False(p.Pendente("limite"));
+        p.Ilegivel("limite");
+        p.Limpar();
+        Assert.Equal(0, p.Quantidade);
+        Assert.Empty(p.Ilegiveis());
+    }
 }

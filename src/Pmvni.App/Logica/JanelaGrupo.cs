@@ -10,11 +10,14 @@ public enum RespostaFechamento { Validar, Descartar, Voltar }
 public sealed class EdicoesPendentes
 {
     readonly List<(string Campo, string Texto)> pendentes = [];
+    /// <summary>Campos cujo número não se lê agora (caixa vazia ou com letras): contam como não validados, mas não têm texto a aplicar.</summary>
+    readonly HashSet<string> ilegiveis = new(StringComparer.Ordinal);
 
     public int Quantidade => pendentes.Count;
 
     public void Digitado(string campo, string texto, string gravado)
     {
+        ilegiveis.Remove(campo);
         var i = pendentes.FindIndex(p => p.Campo == campo);
         if (TextoEditado.Normalizar(texto) == TextoEditado.Normalizar(gravado))
         {
@@ -25,16 +28,39 @@ public sealed class EdicoesPendentes
         else pendentes.Add((campo, texto));
     }
 
+    /// <summary>Um número da linha de <paramref name="campo"/> deixou de se ler: a linha continua não validada, e o texto pendente de
+    /// antes (que não é o que a caixa mostra) deixa de existir — nada velho é aplicado.</summary>
+    public void Ilegivel(string campo)
+    {
+        ilegiveis.Add(campo);
+        var i = pendentes.FindIndex(p => p.Campo == campo);
+        if (i >= 0) pendentes[i] = (campo, "");
+        else pendentes.Add((campo, ""));
+    }
+
+    public bool EhIlegivel(string campo) => ilegiveis.Contains(campo);
+
+    public IReadOnlyList<string> Ilegiveis() => pendentes.Where(p => ilegiveis.Contains(p.Campo)).Select(p => p.Campo).ToList();
+
     public bool Pendente(string campo) => pendentes.Exists(p => p.Campo == campo);
 
-    public string? Texto(string campo) => pendentes.Find(p => p.Campo == campo).Texto;
+    /// <summary>O texto a aplicar; null sem pendência ou com número ilegível.</summary>
+    public string? Texto(string campo) => ilegiveis.Contains(campo) ? null : pendentes.Find(p => p.Campo == campo).Texto;
 
-    /// <summary>As pendências na ordem em que começaram a ser digitadas.</summary>
-    public IReadOnlyList<(string Campo, string Texto)> Todas() => pendentes.ToList();
+    /// <summary>As pendências que têm texto a aplicar, na ordem em que começaram a ser digitadas (as ilegíveis ficam de fora).</summary>
+    public IReadOnlyList<(string Campo, string Texto)> Todas() => pendentes.Where(p => !ilegiveis.Contains(p.Campo)).ToList();
 
-    public void Validado(string campo) => pendentes.RemoveAll(p => p.Campo == campo);
+    public void Validado(string campo)
+    {
+        ilegiveis.Remove(campo);
+        pendentes.RemoveAll(p => p.Campo == campo);
+    }
 
-    public void Limpar() => pendentes.Clear();
+    public void Limpar()
+    {
+        ilegiveis.Clear();
+        pendentes.Clear();
+    }
 }
 
 /// <summary>Os textos "como preencher" que ficam embaixo de cada caixa da janela do grupo (docs/esbocos-janela).</summary>

@@ -93,6 +93,8 @@ public sealed partial class LinhaDeConta : UserControl
     readonly Border? chipResultado;
     readonly TextBlock? textoVezesCem;
     string gravado = "";
+    readonly bool editavel;
+    bool legivel = true;
     ContaEditavel? conta;
     OperadorConta operador;
     SentidoDoLimite sentido;
@@ -102,6 +104,8 @@ public sealed partial class LinhaDeConta : UserControl
 
     /// <summary>Um número ou um menu mudou: campo e o texto do campo reescrito.</summary>
     public event Action<string, string>? AoDigitar;
+    /// <summary>Um número da linha deixou de se ler (caixa vazia ou com letras): campo. O ✓ e o Enter ficam desligados.</summary>
+    public event Action<string>? AoFicarIlegivel;
     /// <summary>✓ ou Enter: campo.</summary>
     public event Func<string, Task>? AoValidar;
     /// <summary>Uma escolha no menu do chip do veredito.</summary>
@@ -115,6 +119,7 @@ public sealed partial class LinhaDeConta : UserControl
     {
         Campo = campo;
         Modo = modo;
+        this.editavel = editavel;
 
         var grade = new Grid { ColumnSpacing = 12 };
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
@@ -335,6 +340,19 @@ public sealed partial class LinhaDeConta : UserControl
     {
         if (Modo == Tipo.Calculo) MostrarResultado();
         if (TextoAtual() is { } texto) AoDigitar?.Invoke(Campo, texto);
+        else AoFicarIlegivel?.Invoke(Campo);
+        AtualizarValidavel();
+    }
+
+    /// <summary>Com um número ilegível o ✓ (e o Enter) desliga, e a dica diz por quê; legível de novo, volta.</summary>
+    void AtualizarValidavel()
+    {
+        var agora = TextoAtual() is not null;
+        Validar.IsEnabled = editavel && agora;
+        if (agora == legivel) return;
+        legivel = agora;
+        Dicas.Aplicar(Validar, "Validar", "Aplica o valor ao relatório (também com Enter); a conta se refaz sozinha.",
+            motivo: agora ? null : "Número inválido: corrija a caixa para validar.");
     }
 
     void MostrarResultado()
@@ -372,6 +390,7 @@ public sealed partial class LinhaDeConta : UserControl
                 MarcarNoMenu(MenuDaComparacao!, l.Comparacao == SentidoDoLimite.NoMinimo ? "≥" : "≤");
                 break;
         }
+        AtualizarValidavel();
     }
 
     static string Numero(decimal v, string unidade) => RecalculoLinha.Formatar(v, Math.Max(v.Scale, unidade == "m²" ? ContaIndice.CasasDeArea : 0), "");
@@ -388,6 +407,7 @@ public sealed partial class LinhaDeConta : UserControl
         if (Modo == Tipo.Calculo) MostrarResultado();
         marcaAlterado.Visibility = Restaurar.Visibility = alterado ? Visibility.Visible : Visibility.Collapsed;
         if (Visivel is not null && visivel is { } v) Visivel.IsChecked = v;
+        AtualizarValidavel();
     }
 
     /// <summary>O chip do veredito (null = some), o veredito atual (marcado no menu) e a caixa do motivo (visível com veredito manual
