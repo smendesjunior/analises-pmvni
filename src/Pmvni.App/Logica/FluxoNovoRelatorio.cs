@@ -10,11 +10,8 @@ public sealed record DadosNovoProcesso(string Numero, int Ano, string Requerente
     public DadosNovoProcesso(int numero, int ano, string requerente) : this(numero.ToString(CultureInfo.InvariantCulture), ano, requerente) { }
 }
 
-/// <summary>Em que pé está uma etapa do análise pro na vista da execução.</summary>
+/// <summary>Em que pé está uma etapa da análise na vista da execução.</summary>
 public enum EstadoEtapa { Feita, Agora, Pendente, Erro }
-
-/// <summary>Uma opção da caixa Destino de um anexo.</summary>
-public sealed record OpcaoDestino(DestinoAnexo Destino, string Rotulo);
 
 /// <summary>Novo relatório pelos agentes locais (Tarefa 20; desenho §12.2, §12.5–§12.8, §12.11): o processo sugerido, por que um botão "Analisar" está
 /// desabilitado, quando pedir o aviso, os textos fixos da página, o título da execução e as etapas do análise pro. Puro (sem WinUI e sem disco), compilado
@@ -23,20 +20,8 @@ public static class FluxoNovoRelatorio
 {
     public const string EscolhaOProcesso = "Escolha o processo.";
     public const string EmAndamento = "Já há uma análise em andamento neste processo.";
-    public const string SemCodex = "O Codex não foi encontrado neste computador. Instale o app do ChatGPT/Codex ou escolha o programa em Ajustes › Inteligência artificial.";
-    public const string SemPlugin = "O plugin analise do kit PMVNI não está habilitado no Codex. Rode o INSTALAR_KIT_PMVNI.cmd (fora do editor).";
-    public const string SemChave = "Guarde a chave de API em Ajustes › Inteligência artificial ou use a sua conta.";
-    public const string SemPython = "O Python não foi encontrado neste computador (a rota Claude do plugin analise precisa dele).";
-    public const string SemAnalisePro = "A rota Claude do plugin analise do kit PMVNI não está instalada no Codex. Rode o INSTALAR_KIT_PMVNI.cmd (fora do editor).";
-    public const string SemClaude = "O Claude Code não foi encontrado neste computador (claude.exe).";
-    /// <summary>"Analisar com o Claude" desabilitado: modo chave (Anthropic API) com um análise pro que não aceita a rota API (anterior à 1.6.4).</summary>
-    public const string ClaudeSoConta = "A rota Claude do plugin analise instalado não aceita a Anthropic API (é preciso o 1.6.4 ou mais novo). Atualize pelo INSTALAR_KIT_PMVNI.cmd ou, em Ajustes › Inteligência artificial, use Usar minha conta.";
-
-    /// <summary>Sob "Analisar com o Claude" (desenho §12.5).</summary>
-    public const string TextoPedidoClaude = "A rota Claude do plugin analise usa o Claude para analisar o processo. No campo “Pedido”, você pode indicar algo que merece atenção, como uma pendência de despacho anterior. A análise segue as etapas habituais.";
 
     public const string DicaPedido = "Ex.: Analise a reapresentação do projeto e confira as pendências do despacho anterior.";
-    public const string JaEstaNoProcesso = "já está no processo (mesmo conteúdo)";
 
     // Confirmações e avisos da vista da execução e do fechamento (desenho §12.5–§12.7).
     public const string CancelarChatGptTitulo = "Cancelar a análise com o ChatGPT?";
@@ -81,36 +66,14 @@ public static class FluxoNovoRelatorio
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
     }
 
-    /// <summary>Por que o botão do provedor está desabilitado (desenho §12.11, nesta ordem: processo, execução em andamento, programa(s), plugin, modo/chave);
-    /// null = pode analisar. As peças de um provedor não contam para o outro.</summary>
-    public static string? MotivoDesabilitado(Provedor p, Processo? processo, bool emAndamento, Pecas pecas, ModoAcesso modo, bool chaveGuardada, bool usarAnaliseChatGpt = false)
+    /// <summary>Por que o botão do provedor está desabilitado (desenho §12.11, nesta ordem: processo, execução em andamento, programa e plugin da
+    /// análise); null = pode analisar. As peças de um provedor não contam para o outro.</summary>
+    public static string? MotivoDesabilitado(Provedor p, Processo? processo, bool emAndamento, Pecas pecas)
     {
         ArgumentNullException.ThrowIfNull(pecas);
         if (processo is null) return EscolhaOProcesso;
         if (emAndamento) return EmAndamento;
-        if (usarAnaliseChatGpt) return OrquestradorAnalise.MotivoDoPlugin(p, pecas);
-        if (p == Provedor.ChatGpt)
-        {
-            if (pecas.Codex is null) return SemCodex;
-            if (!pecas.PluginAnaliseHabilitado) return SemPlugin;
-            // Tarefa 12: o editor roda o controlador do analise com o Python deste computador; só o analise 3.1.0+ tem o contrato que o editor lê.
-            if (pecas.Python is null) return OrquestradorAnalise.SemPythonAnalise;
-            if (PoliticaKit.PluginDesatualizado(p, pecas.VersaoPluginAnalise) is { } antigo) return antigo;
-            if (pecas.Analise62 is null) return OrquestradorAnalise.SemControladorAnalise(pecas.VersaoPluginAnalise);
-        }
-        else
-        {
-            if (pecas.Python is null) return SemPython;
-            if (pecas.VersaoAnalisePro is not null && PoliticaKit.PluginDesatualizado(p, pecas.VersaoAnalisePro) is { } kitAntigo) return kitAntigo;
-            if (pecas.ProRuntime is null) return SemAnalisePro;
-            if (pecas.Claude is null) return SemClaude;
-        }
-        if (p != Provedor.ChatGpt && PoliticaKit.PluginDesatualizado(p, pecas.VersaoAnalisePro) is { } desatualizado)
-            return desatualizado;
-        // Modo chave = Anthropic API de fato (2026-11-17): sem plugin que a aceite, não há análise (nunca a conta no lugar).
-        if (p == Provedor.Claude && modo == ModoAcesso.Chave && !pecas.ApiPermitidaNoKit) return ClaudeSoConta;
-        if (OrquestradorAnalise.ModoEfetivo(p, modo, pecas) == ModoAcesso.Chave && !chaveGuardada) return SemChave;
-        return null;
+        return OrquestradorAnalise.MotivoDoPlugin(p, pecas);
     }
 
     /// <summary>O aviso é pedido antes da primeira análise de cada provedor e de novo quando o texto muda (versão maior que a aceita).</summary>
@@ -225,27 +188,6 @@ public static class FluxoNovoRelatorio
                 : i == atual ? EstadoEtapa.Agora
                 : EstadoEtapa.Pendente))
             .ToList();
-    }
-
-    /// <summary>A prévia de uma linha de anexo: o caminho final relativo ao processo, "já está no processo (mesmo conteúdo)" ou a recusa.</summary>
-    public static string PreviaDestino(PlanoAnexo p)
-    {
-        ArgumentNullException.ThrowIfNull(p);
-        if (p.Recusa is not null) return p.Recusa;
-        return p.JaEstava ? JaEstaNoProcesso : p.Relativo ?? "";
-    }
-
-    /// <summary>As opções da caixa Destino (desenho §12.3); "juntar à REVISÃO NN atual" só existe se o processo já tem revisão.</summary>
-    public static IReadOnlyList<OpcaoDestino> OpcoesDestino(string? revisaoAtual)
-    {
-        var lista = new List<OpcaoDestino>
-        {
-            new(DestinoAnexo.Documento, "Documento (DOCUMENTOS)"),
-            new(DestinoAnexo.ProjetoInicial, @"Projeto — primeira apresentação (PROJETO\INICIAL)"),
-            new(DestinoAnexo.ReapresentacaoNova, "Projeto — reapresentação (nova REVISÃO NN)"),
-        };
-        if (!string.IsNullOrWhiteSpace(revisaoAtual)) lista.Add(new(DestinoAnexo.ReapresentacaoAtual, $"Projeto — juntar à {revisaoAtual} atual"));
-        return lista;
     }
 
     /// <summary>Um item arrastado que não é arquivo do disco (por exemplo, um anexo arrastado do e-mail).</summary>

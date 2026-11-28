@@ -338,28 +338,4 @@ public class OrdemDasEtapasTestes
         Assert.Equal(new[] { "prepare", "analyze", "technical_audit", "produce", "audit" }, UsoDasIas.Ler(controle).Select(u => u.Etapa));
     }
 
-    [Fact]
-    public void Localizacao_AchaOEtapasJsonDoPluginInstalado()
-    {
-        using var t = Ambiente.PastaDeTeste("loc-etapas");
-        var cache = Path.Combine(t, "codex-home", "plugins", "cache", "pmvni-kit", "analise");
-        void Arquivo(string v, string relativo, string conteudo)
-        {
-            var caminho = Path.Combine(cache, v, relativo);
-            Directory.CreateDirectory(Path.GetDirectoryName(caminho)!);
-            File.WriteAllText(caminho, conteudo);
-        }
-        OpcoesLocalizacao Opcoes() => new(LocalAppData: Path.Combine(t, "local"), CodexHome: Path.Combine(t, "codex-home"),
-            Path: [Path.Combine(t, "bin")], PastaKit: Path.Combine(t, "kit"), CodexEscolhido: null, PythonEscolhido: null);
-
-        // Kit 3.x: sem o arquivo.
-        Arquivo("3.1.0", Path.Combine("skills", "analise", "scripts", "executar_analise_62.py"), "# 3.1.0");
-        Assert.Null(Localizacao.Ler(Opcoes()).EtapasJson);
-
-        // Kit 4.x: o etapas.json da maior versão instalada.
-        foreach (var v in new[] { "4.0.0", "4.0.1" }) Arquivo(v, Path.Combine("skills", "analise", "references", "etapas.json"), """{"ordem":["prepare"]}""");
-        var achado = Localizacao.Ler(Opcoes()).EtapasJson;
-        Assert.Equal(Path.Combine(cache, "4.0.1", "skills", "analise", "references", "etapas.json"), achado);
-        Assert.Equal(new[] { "prepare" }, OrdemDasEtapas.Ler(achado).Todas);
-    }
 }

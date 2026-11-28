@@ -11,16 +11,10 @@ public sealed record FonteModelos(string Registro, string Raiz, string PastaText
 
 /// <summary>A fonte dos modelos de despacho (Tarefa 22): o despacho é emitido pelo editor, e os modelos oficiais (DOCX, registro e textos) são
 /// dados do kit, lidos sempre da pasta do kit: o registro <c>02 - MODELOS DE DOCUMENTOS\TEMPLATES_OFICIAIS.json</c> e os textos de
-/// <c>02 - MODELOS DE DOCUMENTOS\DESPACHO\REFERENCIAS</c>. Auditoria 2026-11-28: saíram as reservas do kit antigo (o <c>references\despacho</c>
-/// do plugin analise, dentro do kit ou instalado no Codex, e as referências do antigo plugin despacho), que o kit atual não tem. Só lê.</summary>
+/// <c>02 - MODELOS DE DOCUMENTOS\DESPACHO\REFERENCIAS</c>. Os modelos que o kit antigo trazia dentro dos plugins (analise e despacho) não são
+/// lidos. Só lê.</summary>
 public static class FontesModelos
 {
-    /// <summary>Só o retrato do kit do roteiro (<c>Roteiro.RetratoDoKit</c>) ainda cita: o editor não lê mais desta pasta (auditoria 2026-11-28).</summary>
-    public const string PastaNoAnalise = "skills/analise/references/despacho";
-
-    /// <summary>Só o retrato do kit do roteiro (<c>Roteiro.RetratoDoKit</c>) ainda cita: o editor não lê mais desta pasta (auditoria 2026-11-28).</summary>
-    public const string AnaliseNoKit = "01 - PLUGINS/plugins/analise";
-
     public const string NomeRegistro = "TEMPLATES_OFICIAIS.json";
     public const string ReferenciasDoKit = "02 - MODELOS DE DOCUMENTOS/DESPACHO/REFERENCIAS";
 

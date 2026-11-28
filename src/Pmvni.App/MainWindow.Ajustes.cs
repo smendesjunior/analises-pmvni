@@ -416,8 +416,6 @@ public sealed partial class MainWindow
             ajustes.AtualizarAutomaticamente = p.AlternarAtualizarSozinho.IsOn;
             SalvarAjustes();
         };
-        p.BotaoRepararInstalacao.Visibility = RoteiroLegado ? Visibility.Visible : Visibility.Collapsed;
-        p.BotaoRepararInstalacao.Click += async (_, _) => await AtualizarComponenteAsync(null, reparar: true);
         p.BotaoVerificarAtualizacoes.Click += async (_, _) => await Atualizador.VerificarAsync();
         p.BotaoReiniciarAtualizacao.Click += (_, _) =>
         {
@@ -470,12 +468,11 @@ public sealed partial class MainWindow
         if (Argumentos.Atual.Roteiro is not null)
         {
             var oRoteiro = OpcoesAgentes();
-            return new OrigensDoKit(oRoteiro.CodexHome, null, oRoteiro.LocalAppData, oRoteiro.LocalAppData,
-                ajustes.PastaKitEfetiva, "", () => null);
+            return new OrigensDoKit(oRoteiro.CodexHome, null, oRoteiro.LocalAppData, ajustes.PastaKitEfetiva, () => null);
         }
-        var o = Pmvni.Agentes.OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null, null);
+        var o = Pmvni.Agentes.OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null);
         var pmvni = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PMVNI");
-        return new OrigensDoKit(o.CodexHome, null, AtualizadorDoKit.BaseLocal, pmvni, ajustes.PastaKitEfetiva, null, TarefaDoKitExiste);
+        return new OrigensDoKit(o.CodexHome, null, pmvni, ajustes.PastaKitEfetiva, TarefaDoKitExiste);
     }
 
     /// <summary>A tarefa "PMVNI\Atualizar kit" existe? (<c>schtasks /Query</c>, só leitura; código 0 = existe, 1 = não existe; outro = não se sabe.)</summary>
@@ -514,44 +511,41 @@ public sealed partial class MainWindow
         p.TextoResultadoComponentes.Text = "Verificando as versões…";
         try
         {
-            var leitura = await ComponentesDoKit.LerAsync(OrigensDoKitDoComputador(), RoteiroLegado ? null : Array.Empty<ComponenteDoKit>());
+            var leitura = await ComponentesDoKit.LerAsync(OrigensDoKitDoComputador());
             string? fontesAnalise = null;
-            if (!RoteiroLegado)
+            await LerPecasAsync();
+            var provedor = ProvedorDaAnalise;
+            var origens = OrigensDoKitDoComputador();
+            var pastaClaude = Argumentos.Atual.Roteiro is null && OrigensDoKitDoRoteiro is null
+                ? Pmvni.Agentes.OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null).PastaClaude
+                : origens.PastaClaude;
+            // 2026-11-28: uma linha por plugin da análise. O ChatGPT fica no cache do Codex; o Claude, no registro do Claude Code.
+            var linhasPlugins = new List<LinhaComponente>();
+            foreach (var (componente, dono) in new[] { (ComponentesDoKit.AnaliseChatGpt, Provedor.ChatGpt), (ComponentesDoKit.AnaliseClaude, Provedor.Claude) })
             {
-                await LerPecasAsync();
-                var provedor = ProvedorDaAnalise;
-                var origens = OrigensDoKitDoComputador();
-                var pastaClaude = Argumentos.Atual.Roteiro is null && OrigensDoKitDoRoteiro is null
-                    ? Pmvni.Agentes.OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null, null).PastaClaude
-                    : origens.PastaClaude;
-                // 2026-11-28: uma linha por plugin da análise. O ChatGPT fica no cache do Codex; o Claude, no registro do Claude Code.
-                var linhasPlugins = new List<LinhaComponente>();
-                foreach (var (componente, dono) in new[] { (ComponentesDoKit.AnaliseChatGpt, Provedor.ChatGpt), (ComponentesDoKit.AnaliseClaude, Provedor.Claude) })
+                var motivo = OrquestradorAnalise.MotivoDoPlugin(dono, pecasAgentes);
+                var versao = await Task.Run(() => dono == Provedor.Claude
+                    ? PluginsInstalados.NoClaude(pastaClaude, componente.Chave)?.Versao
+                    : PluginsInstalados.NoCodex(origens.CodexHome, componente.Chave)?.Versao);
+                string? disponivel = null;
+                if (leitura.FonteAcessivel && leitura.Fonte is { } fonte)
+                    try { disponivel = await Task.Run(() => ComponentesDoKit.VersaoDoPlugin(fonte, componente.Chave)).WaitAsync(ComponentesDoKit.EsperaDaFonte); }
+                    catch (TimeoutException) { }
+                if (dono == provedor && pecasAgentes.SkillDoPlugin(provedor) is { } skill && pecasAgentes.Node is not null)
                 {
-                    var motivo = OrquestradorAnalise.MotivoDoPlugin(dono, pecasAgentes);
-                    var versao = await Task.Run(() => dono == Provedor.Claude
-                        ? PluginsInstalados.NoClaude(pastaClaude, componente.Chave)?.Versao
-                        : PluginsInstalados.NoCodex(origens.CodexHome, componente.Chave)?.Versao);
-                    string? disponivel = null;
-                    if (leitura.FonteAcessivel && leitura.Fonte is { } fonte)
-                        try { disponivel = await Task.Run(() => ComponentesDoKit.VersaoDoPlugin(fonte, componente.Chave)).WaitAsync(ComponentesDoKit.EsperaDaFonte); }
-                        catch (TimeoutException) { }
-                    if (dono == provedor && pecasAgentes.SkillDoPlugin(provedor) is { } skill && pecasAgentes.Node is not null)
-                    {
-                        var resolucao = await OrquestradorAnalise.ResolverFontesChatGptAsync(pecasAgentes, ajustes.PastaKit, CancellationToken.None, provedor: provedor);
-                        var raiz = resolucao["fonte"]?["raiz"]?.ToString();
-                        fontesAnalise = raiz is null ? "Nenhuma origem de fontes acessível." : "Fontes da análise · " + raiz;
-                        if (resolucao["diferem"] is JsonArray { Count: > 0 } divergencias)
-                            motivo = "Origens com fontes divergentes · " + string.Join(" · ", divergencias.Select(d => d?["raiz"]?.ToString()));
-                        else if (raiz is null && resolucao["avisos"] is JsonArray avisos)
-                            motivo = string.Join(Environment.NewLine, avisos.Select(a => a?["raiz"] + " · " + a?["motivo"]));
-                        fontesAnalise += Environment.NewLine + "Plugin em uso · " + skill;
-                    }
-                    var estado = ComponentesDoKit.Comparar(versao, disponivel, versao is not null && motivo is not null);
-                    linhasPlugins.Add(new LinhaComponente(componente, versao, disponivel, estado, motivo ?? componente.Ajuda, false));
+                    var resolucao = await OrquestradorAnalise.ResolverFontesChatGptAsync(pecasAgentes, ajustes.PastaKit, CancellationToken.None, provedor: provedor);
+                    var raiz = resolucao["fonte"]?["raiz"]?.ToString();
+                    fontesAnalise = raiz is null ? "Nenhuma origem de fontes acessível." : "Fontes da análise · " + raiz;
+                    if (resolucao["diferem"] is JsonArray { Count: > 0 } divergencias)
+                        motivo = "Origens com fontes divergentes · " + string.Join(" · ", divergencias.Select(d => d?["raiz"]?.ToString()));
+                    else if (raiz is null && resolucao["avisos"] is JsonArray avisos)
+                        motivo = string.Join(Environment.NewLine, avisos.Select(a => a?["raiz"] + " · " + a?["motivo"]));
+                    fontesAnalise += Environment.NewLine + "Plugin em uso · " + skill;
                 }
-                leitura = leitura with { Linhas = [.. linhasPlugins, .. leitura.Linhas] };
+                var estado = ComponentesDoKit.Comparar(versao, disponivel, versao is not null && motivo is not null);
+                linhasPlugins.Add(new LinhaComponente(componente, versao, disponivel, estado, motivo ?? componente.Ajuda, false));
             }
+            leitura = leitura with { Linhas = [.. linhasPlugins, .. leitura.Linhas] };
             if (fechada || geracao != geracaoComponentes) return;
             LeituraDoKitAtual = leitura;
             MostrarComponentes(leitura);
@@ -601,14 +595,13 @@ public sealed partial class MainWindow
 
     /// <summary>"Atualizar" de uma linha (ou "Atualizar todos", com <paramref name="linha"/> null): grava o <c>.cmd</c> e o abre pelo
     /// <c>explorer.exe</c>, fora do Editor. Com análise em andamento, só avisa.</summary>
-    internal async Task AtualizarComponenteAsync(LinhaComponente? linha, bool reparar = false)
+    internal async Task AtualizarComponenteAsync(LinhaComponente? linha)
     {
         var p = PaginaDeAjustes;
         // Enquanto a atualização é iniciada, nenhum outro "Atualizar" (nem o "Atualizar todos") pode ser clicado.
         void Habilitar(bool sim)
         {
             p.BotaoAtualizarTodosComponentes.IsEnabled = sim;
-            p.BotaoRepararInstalacao.IsEnabled = sim;
             foreach (var b in botoesDosComponentes.Values) b.IsEnabled = sim;
         }
         if (atualizandoComponente) return;
@@ -631,9 +624,7 @@ public sealed partial class MainWindow
                 File.WriteAllText(ArquivoGerado.Caminho(wrapper), corpo, PrimeiraAbertura.CodificacaoDoConsole());
                 AbrirPeloWindows(programa, wrapper);
             }
-            p.TextoResultadoComponentes.Text = reparar
-                ? ComponentesDoKit.IniciarAtualizacao("reparar", analises, pasta, kit, Iniciar)
-                : await ComponentesDoKit.AtualizarAsync(linha, analises, pasta, kit, Iniciar);
+            p.TextoResultadoComponentes.Text = await ComponentesDoKit.AtualizarAsync(linha, analises, pasta, kit, Iniciar);
             if (wrapper is null) return;
             p.TextoResultadoComponentes.Text = "Aguardando o instalador do kit terminar no Windows…";
             var espera = System.Diagnostics.Stopwatch.StartNew();
@@ -677,13 +668,13 @@ public sealed partial class MainWindow
         using var _ = TravaDeProgramas.Iniciar(inicio);
     }
 
-    /// <summary>As execuções em andamento na janela, as que podem continuar fora dela (Claude) e as do ChatGPT com trava viva.</summary>
+    /// <summary>As execuções em andamento na janela e as guardadas para retomada com a trava de execução viva.</summary>
     IReadOnlyList<string> ProcessosComAnaliseEmAndamento()
     {
         var nomes = new List<string>();
         if (sessaoNR is not null)
             nomes.AddRange(sessaoNR.Execucoes.Where(e => e.Fim is not { IsCompleted: true }).Select(e => e.Processo.NomePasta));
-        nomes.AddRange(ajustes.ExecucoesClaude.Concat(AtualizacaoKit.ChatGptEmAndamento(ajustes.ExecucoesChatGpt))
+        nomes.AddRange(AtualizacaoKit.ChatGptEmAndamento(ajustes.ExecucoesChatGpt)
             .Select(e => Path.GetFileName(Path.TrimEndingDirectorySeparator(e.Processo))));
         return nomes.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }

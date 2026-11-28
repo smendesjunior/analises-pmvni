@@ -23,14 +23,14 @@ public sealed partial class OrquestradorAnalise
         if (p == Provedor.ChatGpt) return MotivoAnaliseChatGpt(pecas);
         if (p != Provedor.Claude) return "Plugin indisponível.";
         if (pecas.Claude is null) return "Instale o Claude Code e entre com a conta Claude.";
-        if (pecas.AnaliseClaude is null) return $"Instale o plugin analise-claude {VersaoMinimaAnaliseClaude} ou posterior pelo kit PMVNI.";
+        if (pecas.AnaliseClaude is null) return SemPluginAtual(NomeAnaliseClaude, VersaoMinimaAnaliseClaude);
         if (pecas.Node is null) return "Instale o Node.js para gerar o relatório.";
         return null;
     }
 
     // 2026-11-28: os mínimos acompanham os plugins publicados no kit (analise-chatgpt 1.1.5 e analise-claude 1.0.2).
-    internal const string VersaoMinimaAnaliseChatGpt = "1.1.5";
-    internal const string VersaoMinimaAnaliseClaude = "1.0.2";
+    public const string VersaoMinimaAnaliseChatGpt = "1.1.5";
+    public const string VersaoMinimaAnaliseClaude = "1.0.2";
     const string NomePacoteChatGpt = "relatorio.rpmvni";
     const string NomeEntradaChatGpt = "entrada-editor.json";
     internal static IReadOnlyList<string> EtapasAnaliseChatGpt { get; } = ["preparar_fontes", "analisar_grupos", "auditar_relatorio", "salvar_relatorio"];
@@ -40,10 +40,15 @@ public sealed partial class OrquestradorAnalise
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
     };
 
+    /// <summary>O plugin atual não foi achado (também num kit que só tem o antigo plugin "analise", que o Editor não usa mais): pede para atualizar o kit.</summary>
+    internal static string SemPluginAtual(string plugin, string minima) =>
+        $"O plugin {plugin} ({minima} ou posterior) não foi encontrado. Atualize o kit PMVNI pelo INSTALAR_KIT_PMVNI.cmd (fora do editor); "
+        + "o antigo plugin \"analise\" não é mais usado.";
+
     public static string? MotivoAnaliseChatGpt(Pecas pecas)
     {
         if (pecas.Codex is null) return "Instale o Codex e entre com a conta ChatGPT.";
-        if (pecas.AnaliseChatGpt is null) return "O plugin analise-chatgpt ainda não está disponível no kit instalado.";
+        if (pecas.AnaliseChatGpt is null) return SemPluginAtual(NomeAnaliseChatGpt, VersaoMinimaAnaliseChatGpt);
         if (!Version.TryParse(pecas.VersaoAnaliseChatGpt, out var versao) || versao < new Version(VersaoMinimaAnaliseChatGpt))
             return $"Atualize o plugin analise-chatgpt para a versão {VersaoMinimaAnaliseChatGpt} ou posterior pelo instalador do kit.";
         if (pecas.Node is null) return "O plugin precisa do Node.js para gerar o relatório dentro da sessão Codex.";
@@ -563,7 +568,7 @@ public sealed partial class OrquestradorAnalise
     static string RaizDosAnexos(PedidoExecucao pe)
     {
         var local = Path.Combine(pe.Registro.Pasta, "pecas-anexadas");
-        return pe.UsarAnaliseChatGpt && Directory.Exists(local) ? local : pe.Processo.Pasta;
+        return Directory.Exists(local) ? local : pe.Processo.Pasta;
     }
 
     internal static string EntradaChatGpt(PedidoExecucao pe, IReadOnlyList<string> caminhos, string fontes, CancellationToken ct)

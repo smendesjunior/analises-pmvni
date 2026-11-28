@@ -16,9 +16,6 @@ public sealed class TextosForaDoPadraoException(string arquivo, string detalhe)
 /// Tarefa 22). Nada deles é guardado no código além das âncoras curtas.</summary>
 public sealed record TextosFixos(TipoDespacho Tipo, string Arquivo, string Sha256, IReadOnlyList<ParagrafoFixo> Paragrafos)
 {
-    /// <summary>Kit antigo: as referências do plugin despacho dentro da pasta do kit. O editor não lê mais desta pasta (auditoria
-    /// 2026-11-28); só o retrato do kit do roteiro (<c>Roteiro.RetratoDoKit</c>) ainda a cita.</summary>
-    public const string PastaReferencias = "01 - PLUGINS/plugins/despacho/skills/despacho/references";
     const string Secao = "## Conteúdo na ordem do documento";
     internal const string LacunaIntervencao = "{intervencao}", LacunaArea = "{area}";
     const string TrechoIntervencao = "obra nova/alteração de obra/ampliação de obra";

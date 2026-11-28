@@ -1,0 +1,29 @@
+{
+  "provedor": "chatgpt",
+  "modo": "conta",
+  "programa": "python.exe",
+  "plugin": "Análise — rota ChatGPT",
+  "versao_do_plugin": "4.6.0",
+  "linha_de_comando": [
+    "python.exe",
+    "-B",
+    "-X",
+    "utf8",
+    "executar_analise_62.py",
+    "--case",
+    "P"
+  ],
+  "inicio": "2026-11-20T13:00:00.0000000+00:00",
+  "fim": "2026-11-20T13:40:00.0000000+00:00",
+  "situacao": "interrompida",
+  "mensagem": "A cota do ChatGPT só volta em 20/11/2026 18:00.",
+  "controlador": {
+    "pid": 4242,
+    "inicio": "2026-11-20T13:00:01.0000000-03:00",
+    "programa": "python.exe"
+  },
+  "rota_codex_tecnica": "openai",
+  "area_local_solicitada": true,
+  "fluxo_linear": "kit-4",
+  "usuario": "analista"
+}

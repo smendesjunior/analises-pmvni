@@ -692,7 +692,7 @@ public sealed partial class MainWindow
         {
             case "selecionado":
                 if (Texto("textoModelo") is { } chave && TextosDoRelatorio?.ContainsKey(chave) == true &&
-                    FiguraDoRef(Texto("ref")) is null && Texto("campo") is null && !RoteiroLegado)
+                    FiguraDoRef(Texto("ref")) is null && Texto("campo") is null)
                 {
                     SelecionarTextoDoModelo(chave, focar: true);
                     break;
@@ -700,7 +700,7 @@ public sealed partial class MainWindow
                 SelecionadoNaPagina(Texto("ref"), Texto("campo"));
                 if (Texto("vista") is { } vista && vista is ("planta" or "volumetria"))
                     MostrarPedidoDiagrama(new Point(Numero("x"), Numero("y")), vista);
-                else if (!RoteiroLegado && Texto("campo") is { } campoClicado)
+                else if (Texto("campo") is { } campoClicado)
                 {
                     if (!PropriedadesVisivel) MostrarPropriedades(true);
                     if (camposNoPainel.TryGetValue(campoClicado, out var entrada))

@@ -169,9 +169,8 @@ public sealed partial class MainWindow
         ModelosDisponiveis m;
         try
         {
-            // Auditoria 2026-11-28: os modelos vêm sempre do kit; no roteiro legado, só da pasta do kit dos Ajustes (sem as cópias do
-            // analise e do antigo despacho instalados no Codex, que o kit atual não tem).
-            var fontes = RoteiroLegado ? FontesModelos.DaPastaDoKit(kit) : FontesDosModelosAtuais(kit);
+            // Auditoria 2026-11-28: os modelos vêm sempre de 02 - MODELOS DE DOCUMENTOS do kit.
+            var fontes = FontesDosModelosAtuais(kit);
             m = await Task.Run(() => FormularioDespacho.IncluirModelos(RegistroModelos.Ler(fontes, kit), kit));
         }
         catch (Exception e)

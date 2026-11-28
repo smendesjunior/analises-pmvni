@@ -43,13 +43,4 @@ public class RotaGeminiAntigaTestes
         Assert.Equal((ModoAcesso.Conta, ModoAcesso.Chave), (b.Agentes[Provedor.ChatGpt].Modo, b.Agentes[Provedor.Claude].Modo));
     }
 
-    [Fact]
-    public void decisao_de_modelos_da_rota_gemini_nao_e_reconhecida()
-    {
-        // O kit de uma análise antiga do Gemini pedindo outro modelo: o editor não a trata (não há rota para responder), sem exceção.
-        const string Decisao = """{"rota":"gemini","perfil":"conta_ultra","etapa":"analyze","modelo_recusado":"gemini-4-hydrogen","etapas":{"analyze":{"modelo":"gemini-4-hydrogen","nivel":"alto"}}}""";
-        Assert.Null(EscolhaModelosDaExecucao.Ler(Decisao));
-        Assert.NotNull(EscolhaModelosDaExecucao.Ler(Decisao.Replace("\"gemini\"", "\"claude\"", StringComparison.Ordinal)
-            .Replace("gemini-4-hydrogen", "claude-opus-5-5", StringComparison.Ordinal)));
-    }
 }

@@ -1,0 +1,29 @@
+{
+  "tema": "escuro",
+  "plugin_da_analise": "claude",
+  "recentes": [
+    "C:\\relatorios\\um.rpmvni"
+  ],
+  "execucoes_claude": [
+    {
+      "processo": "C:\\p\\0001 - 2099 - X",
+      "registro": "C:\\p\\0001 - 2099 - X\\.pmvni-ai\\editor\\2099-01-01_100000-claude"
+    }
+  ],
+  "execucoes_chatgpt": [
+    {
+      "processo": "C:\\p\\0002 - 2099 - Y",
+      "registro": "C:\\p\\0002 - 2099 - Y\\.pmvni-ai\\editor\\2099-01-02_100000-chatgpt"
+    }
+  ],
+  "agentes": {
+    "chatgpt": {
+      "modo": "conta",
+      "aviso_versao": 3
+    },
+    "claude": {
+      "modo": "chave",
+      "executavel": "C:\\Python\\python.exe"
+    }
+  }
+}

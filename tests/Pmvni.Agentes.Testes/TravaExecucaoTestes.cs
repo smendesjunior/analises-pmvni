@@ -201,8 +201,6 @@ public class TravaExecucaoTestes
         {
             var erro = Record.Exception(() => { using var tentativa = RegistroExecucao.Abrir(registro.Pasta, processo); });
             Assert.True(erro is IOException or UnauthorizedAccessException, "Registro bloqueado deve impedir a retomada.");
-            var busca = Record.Exception(() => { using var candidato = RegistroExecucao.BuscarInterrompida(alvo, null, [], Provedor.Claude); });
-            Assert.True(busca is IOException or UnauthorizedAccessException, "A busca automática deve sinalizar o bloqueio antes de criar outra análise.");
         }
         Assert.Equal(original, File.ReadAllBytes(arquivo));
         using var retomado = RegistroExecucao.Abrir(registro.Pasta, processo);

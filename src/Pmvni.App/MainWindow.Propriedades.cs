@@ -168,7 +168,7 @@ public sealed partial class MainWindow
         R.PropTitulo.Text = TabelasRevisao.Rotulo(linha);
         R.PropId.Text = TabelasRevisao.TextoEfetivo(p, linha, "nome") is { Length: > 0 } nome ? nome + " · " + linha : linha;
         R.PropNoPdf.IsChecked = TextosRevisados.CampoVisivel(p, linha, "");
-        R.PropNoPdf.IsEnabled = editavel && !RoteiroLegado &&
+        R.PropNoPdf.IsEnabled = editavel &&
             TabelasRevisao.TentarLer(linha, out var bloco, out _) && bloco is TabelasRevisao.Ambientes or TabelasRevisao.Indices or TabelasRevisao.Chamadas;
 
         var efetiva = TabelasRevisao.SituacaoDeItem(TabelasRevisao.SituacaoEfetiva(p, linha));
@@ -285,7 +285,7 @@ public sealed partial class MainWindow
                         var cartao = CartoesDePainel.Cartao(titulo, Glifos.Figuras, out corpo);
                         gruposDeMarcacao.Add(chaveNota, corpo);
                         R.PropCampos.Children.Add(cartao);
-                        if (editavel && !RoteiroLegado)
+                        if (editavel)
                         {
                             var gravada = sessao?.Revisao.Projeto is { } proj && FiguraParaPropriedades(proj, id)?.Buscar(chaveNota[9..])?.Gravada == true;
                             inclusaoDaNota = ControleVisibilidade(id, chaveNota, titulo, gravada ? "Incluir legenda (marca gravada na imagem)" : "Incluir no relatório");
@@ -296,7 +296,7 @@ public sealed partial class MainWindow
                 }
                 var bloco = CartoesDePainel.Campo(rotulo, caixa, marca, restaurar);
                 CheckBox? visibilidade = inclusaoDaNota;
-                if (editavel && !RoteiroLegado)
+                if (editavel)
                 {
                     var ia = CartoesDePainel.BotaoPequeno(Glifos.Ia, "Editar com a IA", "Editar " + nome + " com a IA",
                         "Aplica a resposta ao campo. A alteração pode ser desfeita.");
@@ -625,7 +625,7 @@ public sealed partial class MainWindow
         alerta.Children.Add(n.Nota);
         n.NotaBloco = alerta;
         Por(alerta, 2, 1, 2);
-        if (editavel && !RoteiroLegado && sessao?.Revisao.Projeto is { } projeto)
+        if (editavel && sessao?.Revisao.Projeto is { } projeto)
         {
             var caminho = $"vaos/{e.Indice}";
             var acoes = new StackPanel { Spacing = 2 };

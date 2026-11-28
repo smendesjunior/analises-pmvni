@@ -14,18 +14,16 @@ public class FluxoNovoRelatorioTestes
     static readonly Processo P0001Parecido = new(Arvore + @"\2099\0001 - 2099 - FULANO", "0001 - 2099 - FULANO", 1, 2099, "FULANO");
     static readonly IReadOnlyList<Processo> Todos = [P0012, P0001Parecido, P0001];
 
-    /// <summary>Todas as peças achadas, plugin habilitado, API do Claude proibida pelo kit (como hoje); o plugin único na versão mínima do Editor
-    /// (analise 4.0.0, Tarefa 18), com os controladores (executar_analise_62.py e pro_runtime.py).</summary>
-    static readonly Pecas Completas = new(@"C:\x\codex.exe", @"C:\x\claude.exe", @"C:\x\python.exe", false, @"C:\x\pro_runtime.py", "4.0.0", "4.0.0", true, "4.0.0", false)
+    /// <summary>Todas as peças achadas: o Codex, o Claude Code, o Node.js e os dois plugins atuais nas versões mínimas do Editor.</summary>
+    static readonly Pecas Completas = new(@"C:\x\codex.exe", @"C:\x\claude.exe")
     {
-        Analise62 = @"C:\x\executar_analise_62.py",
+        AnaliseChatGpt = @"C:\x\analise-chatgpt", VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt,
+        AnaliseClaude = @"C:\x\analise-claude", VersaoAnaliseClaude = OrquestradorAnalise.VersaoMinimaAnaliseClaude, Node = @"C:\x\node.exe",
     };
 
     [Fact]
     public void textos_dos_botoes_e_dos_cartoes()
     {
-        Assert.Equal("Análise — rota Claude", TextosAgentes.TituloPlugin(PluginsInstalados.AnalisePro));
-        Assert.Equal("Análise — rota ChatGPT", TextosAgentes.TituloPlugin(PluginsInstalados.Analise));
         Assert.Equal("ChatGPT (Codex · plugin analise-chatgpt)", TextosAgentes.Titulo(Provedor.ChatGpt));
         Assert.Equal("Claude (Claude Code · plugin analise-claude)", TextosAgentes.Titulo(Provedor.Claude));
         Assert.Equal("A análise com o Claude de 0001/2099 terminou.", FluxoNovoRelatorio.TextoKitTerminou(Provedor.Claude, P0001));
@@ -57,50 +55,25 @@ public class FluxoNovoRelatorioTestes
     {
         const string Processo = "Escolha o processo.";
         const string EmAndamento = "Já há uma análise em andamento neste processo.";
-        const string SemCodex = "O Codex não foi encontrado neste computador. Instale o app do ChatGPT/Codex ou escolha o programa em Ajustes › Inteligência artificial.";
-        const string SemPlugin = "O plugin analise do kit PMVNI não está habilitado no Codex. Rode o INSTALAR_KIT_PMVNI.cmd (fora do editor).";
-        const string SemChave = "Guarde a chave de API em Ajustes › Inteligência artificial ou use a sua conta.";
-        const string SemPython = "O Python não foi encontrado neste computador (a rota Claude do plugin analise precisa dele).";
-        const string SemPro = "A rota Claude do plugin analise do kit PMVNI não está instalada no Codex. Rode o INSTALAR_KIT_PMVNI.cmd (fora do editor).";
-        const string SemClaude = "O Claude Code não foi encontrado neste computador (claude.exe).";
+        string? M(Provedor p, Processo? pr = null, bool andamento = false, Pecas? pecas = null) =>
+            FluxoNovoRelatorio.MotivoDesabilitado(p, pr, andamento, pecas ?? Completas);
 
-        string? M(Provedor p, Processo? pr = null, bool andamento = false, Pecas? pecas = null, ModoAcesso modo = ModoAcesso.Conta, bool chave = false) =>
-            FluxoNovoRelatorio.MotivoDesabilitado(p, pr, andamento, pecas ?? Completas, modo, chave);
-
-        var nada = new Pecas(null, null, null, false, null, null, null, false, null, false);
+        var nada = new Pecas(null, null);
         foreach (var p in Provedores.Ativos)
         {
-            Assert.Equal(Processo, M(p, null, true, nada, ModoAcesso.Chave));                      // o processo vem antes de tudo
-            Assert.Equal(EmAndamento, M(p, P0001, true, nada, ModoAcesso.Chave));                  // depois, a execução em andamento
-            Assert.Null(M(p, P0001));                                                              // tudo certo
+            Assert.Equal(Processo, M(p, null, true, nada));                       // o processo vem antes de tudo
+            Assert.Equal(EmAndamento, M(p, P0001, true, nada));                   // depois, a execução em andamento
+            Assert.Null(M(p, P0001));                                             // tudo certo
+            Assert.Equal(OrquestradorAnalise.MotivoDoPlugin(p, nada), M(p, P0001, pecas: nada));   // o resto é o critério do plugin
         }
 
-        // ChatGPT: programa, plugin e chave, nessa ordem.
-        Assert.Equal(SemCodex, M(Provedor.ChatGpt, P0001, pecas: nada, modo: ModoAcesso.Chave));
-        Assert.Equal(SemPlugin, M(Provedor.ChatGpt, P0001, pecas: Completas with { PluginAnaliseHabilitado = false }, modo: ModoAcesso.Chave));
-        Assert.Equal(SemChave, M(Provedor.ChatGpt, P0001, modo: ModoAcesso.Chave));
-        Assert.Null(M(Provedor.ChatGpt, P0001, modo: ModoAcesso.Chave, chave: true));
-        Assert.Null(M(Provedor.ChatGpt, P0001, pecas: Completas with { ProRuntime = null, Claude = null, VersaoAnalisePro = "1.0.0" }));   // as peças do Claude não importam
-        // Tarefa 18: o Editor roda o controlador da rota codex com o Python deste computador; o analise precisa ser 4.0.0+ e ter rotas\codex\executar_analise_62.py.
-        Assert.Equal(OrquestradorAnalise.SemPythonAnalise, M(Provedor.ChatGpt, P0001, pecas: Completas with { Python = null }));
-        Assert.StartsWith("Atualize o kit PMVNI (analise 4.0.0 ou mais novo)", M(Provedor.ChatGpt, P0001, pecas: Completas with { VersaoPluginAnalise = "3.1.0" }));
-        Assert.Contains("3.1.0", M(Provedor.ChatGpt, P0001, pecas: Completas with { VersaoPluginAnalise = "3.1.0" }));
-        Assert.StartsWith("Atualize o kit PMVNI (analise 4.0.0 ou mais novo)", M(Provedor.ChatGpt, P0001, pecas: Completas with { Analise62 = null }));
-
-        // Claude: Python, análise pro, Claude Code e o modo, nessa ordem.
-        Assert.Equal(SemPython, M(Provedor.Claude, P0001, pecas: nada, modo: ModoAcesso.Chave));
-        Assert.Equal(SemPro, M(Provedor.Claude, P0001, pecas: Completas with { ProRuntime = null, Claude = null, VersaoAnalisePro = null }, modo: ModoAcesso.Chave));
-        Assert.Equal(SemClaude, M(Provedor.Claude, P0001, pecas: Completas with { Claude = null }, modo: ModoAcesso.Chave));
-        // 2026-11-17: o análise pro instalado não aceita a API (anterior à 1.6.4): o modo chave é recusado, nunca trocado pela conta.
-        Assert.Equal(FluxoNovoRelatorio.ClaudeSoConta, M(Provedor.Claude, P0001, modo: ModoAcesso.Chave, chave: true));
-        Assert.Equal(FluxoNovoRelatorio.ClaudeSoConta, M(Provedor.Claude, P0001, modo: ModoAcesso.Chave));
-        Assert.Null(M(Provedor.Claude, P0001, modo: ModoAcesso.Conta));                 // a conta segue normal com esse plugin
-        Assert.Equal(SemChave, M(Provedor.Claude, P0001, pecas: Completas with { ApiPermitidaNoKit = true }, modo: ModoAcesso.Chave));
-        Assert.Null(M(Provedor.Claude, P0001, pecas: Completas with { ApiPermitidaNoKit = true }, modo: ModoAcesso.Chave, chave: true));
-        Assert.Null(M(Provedor.Claude, P0001, pecas: Completas with { Codex = null, PluginAnaliseHabilitado = false, VersaoPluginAnalise = "1.0.0" }));
-        // Tarefa 18: plugin analise abaixo do 4.0.0 (também no modo conta), com ou sem o controlador da rota claude.
-        Assert.StartsWith("Atualize o kit PMVNI (analise 4.0.0 ou mais novo)", M(Provedor.Claude, P0001, pecas: Completas with { VersaoAnalisePro = "3.1.0" }));
-        Assert.StartsWith("Atualize o kit PMVNI (analise 4.0.0 ou mais novo)", M(Provedor.Claude, P0001, pecas: Completas with { VersaoAnalisePro = "3.1.0", ProRuntime = null }));
+        // Um kit que só tem o antigo plugin "analise" não tem nenhum plugin atual: as duas rotas pedem para atualizar o kit PMVNI.
+        var kitAntigo = Completas with { AnaliseChatGpt = null, VersaoAnaliseChatGpt = null, AnaliseClaude = null, VersaoAnaliseClaude = null };
+        Assert.StartsWith("O plugin analise-chatgpt (1.1.5 ou posterior) não foi encontrado. Atualize o kit PMVNI", M(Provedor.ChatGpt, P0001, pecas: kitAntigo));
+        Assert.StartsWith("O plugin analise-claude (1.0.2 ou posterior) não foi encontrado. Atualize o kit PMVNI", M(Provedor.Claude, P0001, pecas: kitAntigo));
+        // As peças de um provedor não contam para o outro.
+        Assert.Null(M(Provedor.ChatGpt, P0001, pecas: Completas with { Claude = null, AnaliseClaude = null }));
+        Assert.Null(M(Provedor.Claude, P0001, pecas: Completas with { Codex = null, AnaliseChatGpt = null }));
     }
 
     [Fact]
@@ -179,37 +152,8 @@ public class FluxoNovoRelatorioTestes
     }
 
     [Fact]
-    public void previa_do_destino()
+    public void textos_da_pagina()
     {
-        using var t = Ambiente.PastaDeTeste("fluxo-novo-relatorio");
-        var processo = CriacaoProcesso.Criar(t, 1, 2099, "Fulano de Exemplo").Processo.Pasta;
-        Directory.CreateDirectory(Path.Combine(processo, "PROJETO", "REVISÃO 02"));
-        var origem = Path.Combine(t, "origem");
-        Directory.CreateDirectory(origem);
-        var planta = Path.Combine(origem, "planta.pdf");
-        File.WriteAllText(planta, "planta", Encoding.UTF8);
-        File.Copy(planta, Path.Combine(processo, "DOCUMENTOS", "planta.pdf"));
-        Directory.CreateDirectory(Path.Combine(origem, "fotos"));
-
-        var plano = Arquivamento.Planejar(processo, [(planta, DestinoAnexo.ReapresentacaoNova), (planta, DestinoAnexo.Documento), (Path.Combine(origem, "fotos"), DestinoAnexo.Documento)]);
-        Assert.Equal(@"PROJETO\REVISÃO 03\PLANTA.PDF", FluxoNovoRelatorio.PreviaDestino(plano[0]));
-        Assert.Equal("já está no processo (mesmo conteúdo)", FluxoNovoRelatorio.PreviaDestino(plano[1]));
-        Assert.Equal("Arraste arquivos, não pastas: fotos.", FluxoNovoRelatorio.PreviaDestino(plano[2]));
-        Assert.False(Directory.Exists(Path.Combine(processo, "PROJETO", "REVISÃO 03")));     // a prévia não grava nada
-    }
-
-    [Fact]
-    public void opcoes_de_destino_e_textos_da_pagina()
-    {
-        Assert.Equal(new[] { DestinoAnexo.Documento, DestinoAnexo.ProjetoInicial, DestinoAnexo.ReapresentacaoNova },
-            FluxoNovoRelatorio.OpcoesDestino(null).Select(o => o.Destino));
-        Assert.Equal(new[] { "Documento (DOCUMENTOS)", @"Projeto — primeira apresentação (PROJETO\INICIAL)", "Projeto — reapresentação (nova REVISÃO NN)" },
-            FluxoNovoRelatorio.OpcoesDestino(null).Select(o => o.Rotulo));
-        var comRevisao = FluxoNovoRelatorio.OpcoesDestino("REVISÃO 02");
-        Assert.Equal(DestinoAnexo.ReapresentacaoAtual, comRevisao[^1].Destino);
-        Assert.Equal("Projeto — juntar à REVISÃO 02 atual", comRevisao[^1].Rotulo);
-
-        Assert.Equal("A rota Claude do plugin analise usa o Claude para analisar o processo. No campo “Pedido”, você pode indicar algo que merece atenção, como uma pendência de despacho anterior. A análise segue as etapas habituais.", FluxoNovoRelatorio.TextoPedidoClaude);
         Assert.Equal("planta.pdf não é um arquivo do disco; salve-o numa pasta e anexe de lá.", FluxoNovoRelatorio.ItemSemCaminho("planta.pdf"));
         Assert.Equal("Relatório da análise com o ChatGPT importado: Relatorio_0001_2099.rpmvni. O PDF do kit continua em C:\\p\\relatorio.pdf.",
             FluxoNovoRelatorio.TextoImportado(Provedor.ChatGpt, @"C:\p\Relatorio_0001_2099.rpmvni", @"C:\p\relatorio.pdf"));

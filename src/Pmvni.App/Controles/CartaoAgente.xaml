@@ -88,7 +88,7 @@
         <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Conferir}" x:Name="BotaoTestar" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource PmvniPainelBotaoPequeno}" Content="Testar" MinWidth="80" VerticalAlignment="Top"/>
       </Grid>
 
-      <!-- Plugin analise (no Codex para o ChatGPT; no Claude Code para o Claude). -->
+      <!-- Plugin da análise (analise-chatgpt no Codex; analise-claude no Claude Code). -->
       <Grid x:Name="LinhaPluginAnalise" x:FieldModifier="internal" Style="{StaticResource LinhaCartao}">
         <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <FontIcon Glyph="{x:Bind local:Glifos.Ia}" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource IconeLinha}"/>
@@ -98,18 +98,6 @@
           <TextBlock TextAlignment="Left" x:Name="TextoPluginAnaliseNovo" x:FieldModifier="internal" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource PmvniAjusteAjuda}"/>
         </StackPanel>
         <local:SeloEstado x:Name="SeloPluginAnalise" x:FieldModifier="internal" Grid.Column="2"/>
-      </Grid>
-
-      <!-- Rota Claude do plugin analise no Codex (só no cartão do Claude: é o que a análise dele usa). -->
-      <Grid x:Name="LinhaPluginPro" x:FieldModifier="internal" Style="{StaticResource LinhaCartao}" Visibility="Collapsed">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource IconeLinha}"/>
-        <StackPanel Grid.Column="1" Spacing="2">
-          <TextBlock TextAlignment="Left" x:Name="TituloPluginPro" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteTitulo}"/>
-          <TextBlock TextAlignment="Left" x:Name="TextoPluginPro" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}"/>
-          <TextBlock TextAlignment="Left" x:Name="TextoPluginProNovo" x:FieldModifier="internal" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource PmvniAjusteAjuda}"/>
-        </StackPanel>
-        <local:SeloEstado x:Name="SeloPluginPro" x:FieldModifier="internal" Grid.Column="2"/>
       </Grid>
 
       <!-- Chave de API: conta do programa (padrão) ou chave guardada pelo editor, protegida pelo Windows (DPAPI). -->

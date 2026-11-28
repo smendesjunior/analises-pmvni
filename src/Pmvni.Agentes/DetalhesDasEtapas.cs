@@ -348,36 +348,3 @@ public sealed record DetalhesDasEtapas(IReadOnlyDictionary<string, DetalheEtapa>
         return lista;
     }
 }
-
-/// <summary>"Remontar relatório (teste)": o <c>producao_teste.py</c> do kit produz e revisa o PDF numa pasta isolada a partir da cópia certificada pela
-/// auditoria técnica, sem tocar na análise. Só vale com <c>stages.technical_audit</c> <c>EXECUTED</c> e <c>copia_certificada</c> dentro de
-/// <c>&lt;controle&gt;\certificados</c> (as mesmas condições que o script confere antes de rodar).</summary>
-public static class ProducaoTeste
-{
-    public const string Script = "producao_teste.py";
-
-    /// <summary>A rota do kit (<c>--rota</c>) de cada provedor.</summary>
-    public static string Rota(Provedor p) => Localizacao.RotaDoControlador(p).Pasta;
-
-    /// <summary>A cópia certificada existe para a análise desta pasta de controle.</summary>
-    public static bool TemCopiaCertificada(string pastaControle)
-    {
-        if (ArquivoJsonDoKit.Ler(Path.Combine(pastaControle, "engine_state.json")) is not { ValueKind: JsonValueKind.Object } estado
-            || UsoDasIas.Objeto(UsoDasIas.Objeto(estado, "stages"), "technical_audit") is not { } auditoria
-            || ProgressoLocal.Texto(auditoria, "status") != "EXECUTED"
-            || ProgressoLocal.Texto(auditoria, "copia_certificada") is not { Length: > 0 } copia) return false;
-        try
-        {
-            var certificados = Path.GetFullPath(Path.Combine(pastaControle, "certificados")).TrimEnd('\\');
-            var pasta = Path.GetFullPath(copia).TrimEnd('\\');
-            return string.Equals(Path.GetDirectoryName(pasta), certificados, StringComparison.OrdinalIgnoreCase)
-                && File.Exists(Path.Combine(pasta, "certificado.json"));
-        }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
-    }
-
-    /// <summary>O caminho do PDF que o script imprime na última linha não vazia da saída; null se não houver.</summary>
-    public static string? PdfDaSaida(string saida) =>
-        saida.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) is { } ultima
-        && ultima.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? ultima : null;
-}

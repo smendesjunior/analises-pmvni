@@ -218,7 +218,7 @@ public partial class OrquestradorTestes
     public void AnaliseChatGpt_AnexoDeTrabalhoNaoArquivaDocumentoNoProcesso()
     {
         using var c = new Cena("entrada-local", "ok", Provedor.ChatGpt);
-        var pe = c.Pedido(Provedor.ChatGpt) with { UsarAnaliseChatGpt = true };
+        var pe = c.Pedido(Provedor.ChatGpt);
         var local = Directory.CreateDirectory(Path.Combine(pe.Registro.Pasta, "pecas-anexadas")).FullName;
         var arquivo = Path.Combine(c.Pasta, "anexo.pdf");
         File.WriteAllText(arquivo, "%PDF-1.4 exemplo");
@@ -353,7 +353,7 @@ public partial class OrquestradorTestes
         File.WriteAllText(cenario, JsonSerializer.Serialize(new { analise_claude = RelatorioFicticio(c) }));
         var pedido = c.Pedido(Provedor.Claude) with
         {
-            UsarAnaliseChatGpt = true, Pecas = c.Pecas with { Codex = null, AnaliseClaude = skill, VersaoAnaliseClaude = "1.0.2", Node = c.Pecas.Claude }
+            Pecas = c.Pecas with { Codex = null, AnaliseClaude = skill, VersaoAnaliseClaude = "1.0.2", Node = c.Pecas.Claude }
         };
         var orq = new OrquestradorAnalise { AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = cenario } };
         using var ct = new CancellationTokenSource(TimeSpan.FromSeconds(25));
@@ -448,7 +448,7 @@ public partial class OrquestradorTestes
         }));
         var pedido = c.Pedido(Provedor.ChatGpt) with
         {
-            UsarAnaliseChatGpt = true, RotaCodex = rota,
+            RotaCodex = rota,
             Pecas = c.Pecas with { AnaliseChatGpt = skill, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex }
         };
         var orq = new OrquestradorAnalise { AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = arquivoCenario } };
@@ -549,7 +549,7 @@ public partial class OrquestradorTestes
             dados["analise_chatgpt"] = new JsonObject();
             dados["login"] = "nao";
         });
-        var pedido = c.Pedido(Provedor.ChatGpt) with { UsarAnaliseChatGpt = true };
+        var pedido = c.Pedido(Provedor.ChatGpt);
         var semPlugin = await c.Orq().ExecutarAsync(pedido, c.Progresso, CancellationToken.None);
         Assert.Contains("plugin analise-chatgpt", semPlugin.Mensagem);
         var pronto = pedido with { Pecas = c.Pecas with { AnaliseChatGpt = c.Pasta, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex } };

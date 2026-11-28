@@ -92,8 +92,6 @@
               </Grid>
             </StackPanel>
             <Grid>
-              <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" x:Name="BotaoRestaurarModelos" x:FieldModifier="internal" Visibility="Collapsed" VerticalAlignment="Center" Content="Restaurar padrão do kit" AutomationProperties.Name="Restaurar padrão do kit nos modelos da análise"
-                        local:Dicas.Titulo="Restaurar padrão do kit" local:Dicas.Descricao="Apaga o ajuste deste computador: os modelos, os níveis, as regras e a auditoria cruzada voltam ao padrão do kit."/>
               <Border x:Name="EstadoSalvoCategoria" Padding="10,4" CornerRadius="8" VerticalAlignment="Top" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
                 <TextBlock TextAlignment="Left" Text="{Binding Text, ElementName=TextoSalvo}" Style="{StaticResource CaptionTextBlockStyle}"/>
               </Border>
@@ -642,79 +640,6 @@
               <TextBlock x:Name="ResumoGrupos" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteGrupoTitulo}"/>
               <Grid x:Name="GruposDoPlugin" x:FieldModifier="internal" ColumnSpacing="10" RowSpacing="10"/>
             </StackPanel>
-            <StackPanel x:Name="AjustesLegadosDosModelos" x:FieldModifier="internal" Spacing="12" Visibility="Collapsed">
-            <InfoBar Severity="Informational" IsClosable="False" IsOpen="True" Message="Na análise, o kit escolhe o modelo conforme a tarefa. O Monitor mostra qual está em atividade. Na auditoria técnica, você escolhe o modelo e o esforço que este computador usará nas novas análises."/>
-            <TextBlock Text="ROTAS DE EXECUÇÃO" Style="{StaticResource PmvniAjusteTitulo}"/>
-            <InfoBar x:Name="AvisoModelosAnalise" x:FieldModifier="internal" Severity="Warning" IsClosable="False" IsOpen="False" Title="Confira os modelos da análise"/>
-            <Border Style="{StaticResource PmvniAjusteGrupo}">
-              <StackPanel Padding="16,12" Spacing="12">
-                <Grid x:Name="CartoesRotas" x:FieldModifier="internal" ColumnSpacing="6" RowSpacing="6"/>
-                <Grid ColumnSpacing="12">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <TextBlock x:Name="TituloRota" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteTitulo}" VerticalAlignment="Center"/>
-                  <Button Grid.Column="1" x:Name="BotaoAtualizarModelosIa" x:FieldModifier="internal" AutomationProperties.Name="Atualizar a lista de modelos de IA"
-                          local:Dicas.Titulo="Atualizar lista" local:Dicas.Descricao="Consulta os modelos disponíveis nos aplicativos e nas APIs configuradas. Se a consulta falhar, mantém a última lista.">
-                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Atualizar}" FontSize="16"/><TextBlock Text="Atualizar lista"/></StackPanel>
-                  </Button>
-                </Grid>
-                <ScrollViewer HorizontalContentAlignment="Stretch" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                  <StackPanel x:Name="PainelModelosAnalise" x:FieldModifier="internal" AutomationProperties.Name="Modelos e níveis de cada etapa por rota"/>
-                </ScrollViewer>
-                <Grid x:Name="RodapeModelos" x:FieldModifier="internal" ColumnSpacing="12">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <TextBlock x:Name="OrigemModelos" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" TextWrapping="Wrap"/>
-                  <TextBlock Grid.Column="1" Text="Vale para novas análises" Style="{StaticResource PmvniAjusteAjuda}"/>
-                </Grid>
-              </StackPanel>
-            </Border>
-            <local:PainelCartoesAjustes>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
-                <StackPanel>
-                  <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Objeção técnica sobe um nível" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" x:Name="TextoRegraObjecao" x:FieldModifier="internal" TextWrapping="Wrap" Text="Na rota ChatGPT, uma nova tentativa após objeção técnica registrada sobe um nível de raciocínio, até alto. Durante a autocorreção, o Editor usa o modelo e o raciocínio da linha Autocorreção." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
-                    <ToggleSwitch x:Name="AlternarSobeObjecao" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center" AutomationProperties.Name="Objeção técnica sobe um nível"/>
-                  </Grid>
-                  <Border Style="{StaticResource PmvniAjusteDivisoria}"/>
-                  <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Cota baixa desce o nível" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Nas sessões de análise e auditoria de ChatGPT e Claude, o nível desce quando a cota restante informada atinge o limite escolhido." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
-                    <ComboBox x:Name="CaixaCotaBaixa" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteEscolha}" VerticalAlignment="Center" AutomationProperties.Name="Cota restante que desce o nível"/>
-                  </Grid>
-                  <Border Style="{StaticResource PmvniAjusteDivisoria}"/>
-                  <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Spacing="3" VerticalAlignment="Center">
-                      <TextBlock Text="Reconferência econômica por tarefa" Style="{StaticResource PmvniAjusteTitulo}"/>
-                      <TextBlock Text="Depois da primeira auditoria, confira as objeções abertas com o recurso adequado à tarefa. A escolha vale para novas análises neste computador." TextWrapping="Wrap" Style="{StaticResource PmvniAjusteAjuda}"/>
-                    </StackPanel>
-                    <ToggleSwitch x:Name="AlternarReconferenciaEconomica" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center" AutomationProperties.Name="Reconferência econômica por tarefa"/>
-                  </Grid>
-                  <TextBlock x:Name="TextoRegrasDasRotas" x:FieldModifier="internal" TextAlignment="Left" Margin="16,0,16,12" TextWrapping="Wrap" Style="{StaticResource PmvniAjusteAjuda}"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource PmvniAjusteGrupo}">
-                <StackPanel>
-                  <StackPanel Padding="16,12" Spacing="3">
-                    <TextBlock TextAlignment="Left" Text="Auditoria cruzada" Style="{StaticResource PmvniAjusteTitulo}"/>
-                    <TextBlock TextAlignment="Left" Text="Conferência feita pelo programa, sem IA e sem gastar cota, dos controles certificados pela auditoria técnica, antes da montagem do relatório. Ligada por padrão nas rotas de análise; desligada, a análise vai da auditoria técnica direto à montagem." TextWrapping="Wrap" Style="{StaticResource PmvniAjusteAjuda}"/>
-                  </StackPanel>
-                  <StackPanel x:Name="PainelAuditoriaCruzada" x:FieldModifier="internal"/>
-                </StackPanel>
-              </Border>
-            </local:PainelCartoesAjustes>
-            <Border Style="{StaticResource PmvniAjusteGrupo}">
-              <local:LinhaComAcoes Margin="16,12">
-                <TextBlock TextAlignment="Left" x:Name="TextoModelosAnalise" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Exportar}" x:Name="BotaoPublicarModelos" x:FieldModifier="internal" Content="Publicar como padrão do kit" Visibility="Collapsed" AutomationProperties.Name="Publicar a tabela de modelos como padrão do kit"
-                          local:Dicas.Titulo="Publicar como padrão do kit" local:Dicas.Descricao="Só no computador do kit mestre: grava esta tabela no kit e roda o instalador (manter) fora do Editor. A atualização automática leva a tabela aos outros computadores."/>
-              </local:LinhaComAcoes>
-            </Border>
-          </StackPanel>
-
           </StackPanel>
 
           <!-- ===== 7. Kit PMVNI ===== -->
@@ -755,7 +680,6 @@
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                       <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoVerificarComponentes" x:FieldModifier="internal" Content="Verificar atualizações" AutomationProperties.Name="Verificar atualizações dos plugins e ferramentas"
                                 local:Dicas.Titulo="Verificar atualizações" local:Dicas.Descricao="Lê de novo as versões instaladas neste computador e as disponíveis na fonte do kit."/>
-                      <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Gerenciar}" x:Name="BotaoRepararInstalacao" x:FieldModifier="internal" Content="Reparar instalação" AutomationProperties.Name="Reparar instalação dos plugins e ferramentas" local:Dicas.Titulo="Reparar instalação" local:Dicas.Descricao="Reinstala todos os componentes usando a cópia local do kit PMVNI."/>
                       <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoAtualizarTodosComponentes" x:FieldModifier="internal" Content="Atualizar kit completo" AutomationProperties.Name="Atualizar kit completo (plugins e ferramentas)"
                                 local:Dicas.Titulo="Atualizar kit completo" local:Dicas.Descricao="Instala a versão atual do kit, confere os componentes em uso e limpa os arquivos obsoletos das versões anteriores."/>
                     </StackPanel>

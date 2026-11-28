@@ -2,29 +2,9 @@ using Xunit;
 
 namespace Pmvni.Agentes.Testes;
 
-/// <summary>Tarefa 12: nenhuma IA recebe pedido do editor. As diretrizes do analista e o tratamento dos dados vão no <c>diretrizes.md</c> do analise, e o
-/// <c>pedido.md</c> das análises do Editor 2.2 (com a sessão controladora) continua legível.</summary>
+/// <summary>O <c>pedido.md</c> das análises antigas (Editor 2.2, com a sessão controladora) continua legível.</summary>
 public class PedidoAgenteTestes
 {
-    [Fact]
-    public void diretrizes_do_analise_exatas()
-    {
-        Assert.Equal(PedidoAgente.TratamentoDoProcesso + "\n" + PedidoAgente.CabecalhoDiretrizes + "\nLinha 1\nLinha 2",
-            PedidoAgente.Diretrizes("Linha 1\nLinha 2"));
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("  \r\n  ")]
-    public void sem_texto_so_o_tratamento_dos_dados(string? texto) => Assert.Equal(PedidoAgente.TratamentoDoProcesso, PedidoAgente.Diretrizes(texto));
-
-    [Fact]
-    public void o_texto_vai_como_foi_digitado()
-    {
-        var texto = "  com espaços nas pontas  \r\ne \"aspas\" & <html> $analise ";
-        Assert.EndsWith("\n" + PedidoAgente.CabecalhoDiretrizes + "\n" + texto, PedidoAgente.Diretrizes(texto));
-    }
 
     [Fact]
     public void pedido_do_editor_2_2_ainda_e_lido()

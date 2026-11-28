@@ -218,7 +218,7 @@ sealed class Assistente : Window
     }
     Pecas PecasDoEditor()
     {
-        var opcoes = OpcoesLocalizacao.DoAmbiente(fonte,null,null);
+        var opcoes = OpcoesLocalizacao.DoAmbiente(fonte,null);
         var paths = opcoes.Path.Concat((Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User) ?? "").Split(';')).Select(Environment.ExpandEnvironmentVariables).ToArray();
         return Localizacao.Ler(opcoes with { Path = paths });
     }

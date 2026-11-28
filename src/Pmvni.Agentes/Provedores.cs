@@ -1,6 +1,6 @@
 namespace Pmvni.Agentes;
 
-/// <summary>Os agentes locais: o ChatGPT (Codex CLI + plugin analise) e o Claude (rota Claude do plugin analise, pelo Claude Code).</summary>
+/// <summary>Os agentes locais: o ChatGPT (Codex CLI + plugin analise-chatgpt) e o Claude (Claude Code + plugin analise-claude).</summary>
 public enum Provedor { ChatGpt, Claude }
 
 /// <summary>Como o programa se autentica: pelo login dele (<c>Conta</c>) ou por chave de API entregue só como variável do processo filho.</summary>
@@ -28,8 +28,7 @@ public static class Provedores
     /// <summary>A variável com que o programa aceita a chave (<c>codex exec</c> lê CODEX_API_KEY; o Claude Code, ANTHROPIC_API_KEY).</summary>
     public static string VariavelChave(Provedor p) => p switch { Provedor.ChatGpt => "CODEX_API_KEY", _ => "ANTHROPIC_API_KEY" };
 
-    /// <summary>A análise roda pelo controlador do kit (Python: <c>iniciar</c>/<c>situacao</c>, seis etapas, segue sozinha): o Claude. O ChatGPT é o Codex
-    /// como processo filho do editor.</summary>
+    /// <summary>O provedor cuja análise o editor trata como a do Claude (retomada pendente, descarte e importação): só o Claude.</summary>
     public static bool PeloKit(Provedor p) => p != Provedor.ChatGpt;
 
     /// <summary>Variáveis de chave que nunca passam do ambiente do editor para o processo filho (o kit também as remove dos filhos). As do Google

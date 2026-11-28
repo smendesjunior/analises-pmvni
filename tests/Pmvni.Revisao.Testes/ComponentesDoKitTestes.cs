@@ -4,13 +4,12 @@ using Xunit;
 
 namespace Pmvni.Revisao.Testes;
 
-/// <summary>Tarefa 21: o cartão "Plugins e ferramentas" (Ajustes › Kit PMVNI). As pastas são montadas no temporário; nada é iniciado de verdade
-/// (o lançador é falso).</summary>
+/// <summary>Tarefa 21: o cartão "Plugins e ferramentas" (Ajustes › Kit PMVNI), com uma linha por plugin da análise (analise-chatgpt e analise-claude).
+/// As pastas são montadas no temporário; nada é iniciado de verdade (o lançador é falso).</summary>
 public sealed class ComponentesDoKitTestes : IDisposable
 {
     readonly string raiz = Path.Combine(Path.GetTempPath(), "pmvni-componentes-" + Guid.NewGuid().ToString("N"));
     string CodexHome => Path.Combine(raiz, "codex");
-    string MotorPdf => Path.Combine(raiz, "MotorPdf");
     string Pmvni => Path.Combine(raiz, "PMVNI");
     string KitLocal => Path.Combine(raiz, "KIT");
     string Fonte => Path.Combine(raiz, "fonte");
@@ -18,39 +17,34 @@ public sealed class ComponentesDoKitTestes : IDisposable
 
     public ComponentesDoKitTestes()
     {
-        foreach (var d in new[] { CodexHome, MotorPdf, Pmvni, KitLocal, Fonte, Scripts }) Directory.CreateDirectory(d);
+        foreach (var d in new[] { CodexHome, Pmvni, KitLocal, Fonte, Scripts }) Directory.CreateDirectory(d);
         File.WriteAllText(Path.Combine(Scripts, "atualizar-kit.ps1"), "# fictício");
-        File.WriteAllText(Path.Combine(Scripts, ComponentesDoKit.Script), "# fictício");
     }
 
     public void Dispose() { try { Directory.Delete(raiz, true); } catch (IOException) { } }
 
-    OrigensDoKit Origens(string? hashDoEditor = null) => new(CodexHome, null, MotorPdf, Pmvni, KitLocal, hashDoEditor, ConferirPlugin: (_, _) => Task.FromResult<System.Text.Json.Nodes.JsonObject?>(new() { ["status"] = "CURRENT" }));
+    OrigensDoKit Origens() => new(CodexHome, null, Pmvni, KitLocal);
 
-    void PluginNoKit(string kit, string versao)
+    void PluginNoKit(string kit, string plugin, string versao)
     {
-        var d = Path.Combine(kit, "01 - PLUGINS", "plugins", "analise", ".codex-plugin");
+        var d = Path.Combine(kit, "01 - PLUGINS", "plugins", plugin, ".codex-plugin");
         Directory.CreateDirectory(d);
-        File.WriteAllText(Path.Combine(d, "plugin.json"), "{\"name\":\"analise\",\"version\":\"" + versao + "\"}");
+        File.WriteAllText(Path.Combine(d, "plugin.json"), "{\"name\":\"" + plugin + "\",\"version\":\"" + versao + "\"}");
     }
-
-    void PluginNoCodex(string versao) => Directory.CreateDirectory(Path.Combine(CodexHome, "plugins", "cache", "pmvni-kit", "analise", versao));
 
     void PmvniKitJson(string fonte) =>
         File.WriteAllText(Path.Combine(CodexHome, "pmvni-kit.json"),
             System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["kit_root"] = KitLocal, ["fonte"] = fonte }));
 
-    static LinhaComponente Linha(LeituraDoKit l, string id) => l.Linhas.Single(x => x.Componente.Id == id);
-
     [Fact]
     public void Situacao_pela_versao_instalada_e_disponivel()
     {
-        Assert.Equal(SituacaoComponente.AtualizacaoDisponivel, ComponentesDoKit.Comparar("3.9.0", "4.0.0"));
-        Assert.Equal(SituacaoComponente.EmDia, ComponentesDoKit.Comparar("4.0.0", "4.0.0"));
-        Assert.Equal(SituacaoComponente.EmDia, ComponentesDoKit.Comparar("4.1.0", "4.0.0")); // PC do kit mestre: o instalado pode estar à frente
-        Assert.Equal(SituacaoComponente.Ausente, ComponentesDoKit.Comparar(null, "4.0.0"));
-        Assert.Equal(SituacaoComponente.NaoVerificado, ComponentesDoKit.Comparar("4.0.0", null));
-        Assert.Equal(SituacaoComponente.ComErro, ComponentesDoKit.Comparar("4.0.0", "4.0.0", comErro: true));
+        Assert.Equal(SituacaoComponente.AtualizacaoDisponivel, ComponentesDoKit.Comparar("1.1.4", "1.1.5"));
+        Assert.Equal(SituacaoComponente.EmDia, ComponentesDoKit.Comparar("1.1.5", "1.1.5"));
+        Assert.Equal(SituacaoComponente.EmDia, ComponentesDoKit.Comparar("1.2.0", "1.1.5")); // PC do kit mestre: o instalado pode estar à frente
+        Assert.Equal(SituacaoComponente.Ausente, ComponentesDoKit.Comparar(null, "1.1.5"));
+        Assert.Equal(SituacaoComponente.NaoVerificado, ComponentesDoKit.Comparar("1.1.5", null));
+        Assert.Equal(SituacaoComponente.ComErro, ComponentesDoKit.Comparar("1.1.5", "1.1.5", comErro: true));
         Assert.Equal("Atualização disponível", ComponentesDoKit.TextoSituacao(SituacaoComponente.AtualizacaoDisponivel));
         Assert.Equal("Em dia", ComponentesDoKit.TextoSituacao(SituacaoComponente.EmDia));
         Assert.Equal("Ausente", ComponentesDoKit.TextoSituacao(SituacaoComponente.Ausente));
@@ -58,173 +52,63 @@ public sealed class ComponentesDoKitTestes : IDisposable
     }
 
     [Fact]
-    public async Task Leitura_das_versoes_e_dos_motores()
+    public async Task Leitura_da_fonte_e_das_versoes_dos_plugins_atuais()
     {
-        PluginNoKit(Fonte, "4.1.0");
-        PluginNoKit(KitLocal, "4.1.0");
-        PluginNoCodex("4.0.0");
         PmvniKitJson(Fonte);
-        File.WriteAllText(Path.Combine(MotorPdf, "resumo-instalacao.txt"),
-            "\uFEFFBlueprint Pipeline    INSTALADO\r\nFYP-Floorplan    PENDENTE\r\nDocling MCP 3.5.0    INSTALADO\r\nPyMuPDF 2.0    INSTALADO\r\nFALHA    Dependencias de visao incompletas\r\n");
-        File.WriteAllText(Path.Combine(MotorPdf, "mcp_pmvni.py"), "# servidor");
-        var hash = ComponentesDoKit.HashDe(Path.Combine(MotorPdf, "mcp_pmvni.py"));
-
-        var l = await ComponentesDoKit.LerAsync(Origens(hash));
-
-        Assert.True(l.FonteAcessivel);
+        PluginNoKit(Fonte, "analise-chatgpt", "1.2.0");
+        PluginNoKit(Fonte, "analise", "9.0.0");                                  // o plugin antigo, se ainda estiver na fonte, não conta
+        var l = await ComponentesDoKit.LerAsync(Origens());
         Assert.Equal(Fonte, l.Fonte);
-        // O despacho sai do kit na Tarefa 22: não está na lista.
-        Assert.DoesNotContain(l.Linhas, x => x.Componente.Nome.Contains("espacho", StringComparison.Ordinal));
-        var codex = Linha(l, "analise-codex");
-        Assert.Equal(("4.0.0", "4.1.0", SituacaoComponente.AtualizacaoDisponivel, false), (codex.Instalada, codex.Disponivel, codex.Situacao, codex.SoPeloTodos));
-        Assert.Equal("Instalada: 4.0.0 · disponível: 4.1.0", codex.TextoVersoes);
-        Assert.Equal(SituacaoComponente.Ausente, Linha(l, "analise-claude").Situacao);       // sem pasta do Claude Code
-        var servidor = Linha(l, "pmvni-pdf");
-        Assert.Equal(SituacaoComponente.EmDia, servidor.Situacao);
-        Assert.Equal("Instalado em " + File.GetLastWriteTime(Path.Combine(MotorPdf, "mcp_pmvni.py")).ToString("dd/MM/yyyy") + " · igual à versão deste Editor", servidor.TextoVersoes);
-        Assert.Equal("Atualiza a análise no Codex e no Claude Code (o mesmo plugin), fora do Editor.", Linha(l, "analise-claude").TextoDica);
-        Assert.DoesNotContain(l.Linhas, x => x.Componente.Id is "blueprint" or "fyp" or "docling");
-        Assert.Equal(("2.0", "2.1", SituacaoComponente.AtualizacaoDisponivel), (Linha(l, "pymupdf").Instalada, Linha(l, "pymupdf").Disponivel, Linha(l, "pymupdf").Situacao));
-        // A versão nova ainda não chegou à cópia do kit deste computador: o botão do componente roda o "Atualizar todos" e o texto diz isso.
-        PluginNoKit(KitLocal, "4.0.0");
-        codex = Linha(await ComponentesDoKit.LerAsync(Origens(hash)), "analise-codex");
-        Assert.True(codex.SoPeloTodos);
-        Assert.Equal("Atualizar (kit completo)", codex.TextoBotao);
-        Assert.Contains("o botão roda o \"Atualizar kit completo\"", codex.Detalhe);
-        File.WriteAllText(Path.Combine(KitLocal, ComponentesDoKit.InstaladorDoKit), "rem fictício");
-        var iniciados = new List<string>();
-        var texto = ComponentesDoKit.Atualizar(codex, [], Scripts, KitLocal, (_, a) => iniciados.Add(a));
-        Assert.Equal(Path.Combine(Scripts, ComponentesDoKit.CmdTodos), Assert.Single(iniciados));
-        Assert.StartsWith("Análise no Codex só se atualiza junto com o kit inteiro", texto);
+        Assert.True(l.FonteAcessivel);
+        Assert.Equal(KitLocal, l.KitLocal);
+        Assert.Empty(l.Linhas);                                                  // as linhas dos plugins são montadas pela página
+        Assert.Equal("1.2.0", ComponentesDoKit.VersaoDoPlugin(Fonte, "analise-chatgpt"));
+        Assert.Null(ComponentesDoKit.VersaoDoPlugin(Fonte, "analise-claude"));
+        Assert.Equal(new[] { "analise-chatgpt", "analise-claude" }, new[] { ComponentesDoKit.AnaliseChatGpt, ComponentesDoKit.AnaliseClaude }.Select(c => c.Chave));
 
-        // Uma execução só do analise deixa os motores PENDENTE sem tentar: não é erro.
-        File.WriteAllText(Path.Combine(MotorPdf, "resumo-instalacao.txt"),
-            "Blueprint Pipeline    PENDENTE\r\nFYP-Floorplan    PENDENTE\r\nDocling MCP 3.5.0    PENDENTE\r\nPyMuPDF 2.1    PENDENTE\r\nFALHA    Plugin analise\r\n");
-        var soAnalise = await ComponentesDoKit.LerAsync(Origens(hash));
-        Assert.All(new[] { "pymupdf" }, id => Assert.Equal(SituacaoComponente.Ausente, Linha(soAnalise, id).Situacao));
-        // Falha que cita um motor só marca esse.
-        File.WriteAllText(Path.Combine(MotorPdf, "resumo-instalacao.txt"), "Docling MCP 3.5.0    PENDENTE\r\nPyMuPDF 2.1    PENDENTE\r\nFALHA    Docling indisponivel\r\n");
-        var soDocling = await ComponentesDoKit.LerAsync(Origens(hash));
-        Assert.Equal(SituacaoComponente.Ausente, Linha(soDocling, "pymupdf").Situacao);
-
-        // Sem resumo: os motores ficam ausentes.
-        File.Delete(Path.Combine(MotorPdf, "resumo-instalacao.txt"));
-        Assert.Equal(SituacaoComponente.Ausente, Linha(await ComponentesDoKit.LerAsync(Origens(hash)), "pymupdf").Situacao);
+        var linha = new LinhaComponente(ComponentesDoKit.AnaliseChatGpt, "1.1.5", "1.2.0", ComponentesDoKit.Comparar("1.1.5", "1.2.0"), "", false);
+        Assert.Equal("Instalada: 1.1.5 · disponível: 1.2.0", linha.TextoVersoes);
+        Assert.Equal("Atualiza o plugin analise-chatgpt no Codex, fora do Editor.", linha.TextoDica);
     }
 
-    [Theory]
-    [InlineData("CURRENT", SituacaoComponente.EmDia)]
-    [InlineData(null, SituacaoComponente.NaoVerificado)]
-    public async Task Fonte_inacessivel_distingue_integridade_local_de_versao_na_rede(string? estadoLocal, SituacaoComponente esperado)
+    [Fact]
+    public async Task Fonte_fora_do_alcance_nao_e_erro()
     {
-        PluginNoKit(KitLocal, "4.0.0");
-        PluginNoCodex("4.0.0");
         PmvniKitJson(@"\\servidor-que-nao-existe.invalid\pmvni\KIT");
-
-        var origens = Origens() with { ConferirPlugin = (_, _) => Task.FromResult<System.Text.Json.Nodes.JsonObject?>(
-            estadoLocal is null ? null : new() { ["status"] = estadoLocal }) };
-        var l = await ComponentesDoKit.LerAsync(origens);
-
+        var l = await ComponentesDoKit.LerAsync(Origens());
         Assert.False(l.FonteAcessivel);
-        var codex = Linha(l, "analise-codex");
-        Assert.Equal(esperado, codex.Situacao);
-        Assert.Contains("fora do alcance", codex.Detalhe);
-        if (estadoLocal == "CURRENT") Assert.Contains("cópia local", codex.Detalhe);
-        Assert.Equal("4.0.0", codex.Instalada);
-        Assert.Null(codex.Disponivel);
-        Assert.StartsWith("Não foi possível verificar as versões disponíveis: a fonte do kit", l.TextoFonte);
-        Assert.False(codex.SoPeloTodos);
+        Assert.Contains("fora do alcance", l.TextoFonte);
     }
 
     [Fact]
     public async Task Kit_mestre_usa_o_proprio_kit_como_fonte()
     {
-        PluginNoKit(KitLocal, "4.0.0");
-        PluginNoCodex("4.0.0");
         PmvniKitJson(@"\\servidor-que-nao-existe.invalid\pmvni\KIT");
         File.WriteAllText(Path.Combine(Pmvni, "instalacao.json"), "{\"modo_kit\":\"espelho\",\"kit_root\":\"" + KitLocal.Replace("\\", "\\\\") + "\"}");
-
         var l = await ComponentesDoKit.LerAsync(Origens());
-
         Assert.Equal(KitLocal, l.Fonte);
-        Assert.Equal(SituacaoComponente.EmDia, Linha(l, "analise-codex").Situacao);
+        Assert.True(l.FonteAcessivel);
     }
 
     [Fact]
-    public async Task Resumo_instalado_exige_executavel_no_ambiente_previsto()
-    {
-        File.WriteAllText(Path.Combine(MotorPdf, "resumo-instalacao.txt"), "PyMuPDF 2.1    INSTALADO");
-        var origens = Origens() with { AmbienteEsperado = _ => "env-vigente" };
-        var ausente = Linha(await ComponentesDoKit.LerAsync(origens), "pymupdf");
-        Assert.Equal(SituacaoComponente.Ausente, ausente.Situacao);
-        foreach (var (pasta, esperado) in new[] { ("env-antigo", SituacaoComponente.AtualizacaoDisponivel), ("env-vigente", SituacaoComponente.EmDia) })
-        {
-            var python = Path.Combine(Directory.CreateDirectory(Path.Combine(MotorPdf, pasta, "Scripts")).FullName, "python.exe");
-            File.WriteAllText(python, "");
-            File.WriteAllText(Path.Combine(MotorPdf, "runtime.txt"), python);
-            Assert.Equal(esperado, Linha(await ComponentesDoKit.LerAsync(origens), "pymupdf").Situacao);
-        }
-    }
-
-    [Fact]
-    public async Task Mesma_versao_com_script_divergente_exige_atualizar()
-    {
-        PluginNoKit(KitLocal, "4.0.0");
-        PluginNoKit(Fonte, "4.0.0");
-        PluginNoCodex("4.0.0");
-        PmvniKitJson(Fonte);
-        var origens = Origens() with { ConferirPlugin = (skill, kit) =>
-        {
-            Assert.EndsWith(Path.Combine("4.0.0", "skills", "analise"), skill);
-            Assert.Equal(KitLocal, kit);
-            return Task.FromResult<System.Text.Json.Nodes.JsonObject?>(new() { ["status"] = "CHECK_FAILED",
-                ["different_skill_files"] = new System.Text.Json.Nodes.JsonArray("scripts/validar.py") });
-        }};
-        var linha = Linha(await ComponentesDoKit.LerAsync(origens), "analise-codex");
-        Assert.Equal(SituacaoComponente.AtualizacaoDisponivel, linha.Situacao);
-        Assert.Contains("scripts/validar.py", linha.Detalhe);
-    }
-
-    [Fact]
-    public async Task Preparo_confere_o_kit_usado_pela_analise_mesmo_com_a_copia_local_em_dia()
-    {
-        PluginNoKit(KitLocal, "4.5.5");
-        PluginNoKit(Fonte, "4.5.5");
-        PluginNoCodex("4.5.5");
-        PmvniKitJson(Fonte);
-        var origens = Origens() with { ConferirPlugin = (_, kit) => Task.FromResult<System.Text.Json.Nodes.JsonObject?>(new()
-        {
-            ["status"] = kit == Fonte ? "CHECK_FAILED" : "CURRENT",
-            ["different_skill_files"] = new System.Text.Json.Nodes.JsonArray("scripts/etapas_programa.py"),
-        }) };
-
-        var ajustes = await ComponentesDoKit.LerAsync(origens);
-        Assert.Equal(SituacaoComponente.EmDia, Linha(ajustes, "analise-codex").Situacao);
-
-        var partida = await ComponentesDoKit.LerAsync(origens, pastaKitAnalise: Fonte);
-        var linha = Linha(partida, "analise-codex");
-        Assert.Equal(KitLocal, partida.KitLocal);
-        Assert.Equal(SituacaoComponente.AtualizacaoDisponivel, linha.Situacao);
-        Assert.Contains("scripts/etapas_programa.py", linha.Detalhe);
-    }
-
-    [Fact]
-    public void Atualizar_um_componente_gera_o_cmd_so_dele()
+    public void Atualizar_um_plugin_gera_o_cmd_so_dele()
     {
         var chamadas = new List<(string Programa, string Argumento)>();
-        var texto = ComponentesDoKit.IniciarAtualizacao("analise", [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a)));
-
+        var texto = ComponentesDoKit.IniciarAtualizacao("analise-chatgpt", [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a)));
         var (programa, argumento) = Assert.Single(chamadas);
         Assert.Equal("explorer.exe", Path.GetFileName(programa), ignoreCase: true);
-        Assert.Equal(Path.Combine(Scripts, "atualizar-analise.cmd"), argumento);
-        var cmd = File.ReadAllText(argumento);
-        Assert.Contains("-File \"" + Path.Combine(Scripts, ComponentesDoKit.Script) + "\" -Componente analise", cmd);
-        Assert.DoesNotContain("motores", cmd);
-        Assert.DoesNotContain(ComponentesDoKit.InstaladorDoKit, cmd);
-        Assert.Equal("Atualização iniciada fora do Editor: a análise no Codex e no Claude Code (o mesmo plugin). O Editor confere os componentes ao terminar.", texto);
+        Assert.Equal(Path.Combine(Scripts, "atualizar-analise-chatgpt.cmd"), argumento);
+        Assert.Contains("-File \"" + Path.Combine(Scripts, "atualizar-kit.ps1") + "\" -SomentePlugin -KitLocal \"" + KitLocal + "\"", File.ReadAllText(argumento));
+        Assert.Equal("Atualização iniciada fora do Editor: o plugin analise-chatgpt no Codex. O Editor confere os componentes ao terminar.", texto);
+
+        chamadas.Clear();
+        ComponentesDoKit.IniciarAtualizacao("analise-claude", [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a)));
+        Assert.Contains("\" -SomentePlugin -Claude -KitLocal \"", File.ReadAllText(Assert.Single(chamadas).Argumento));
 
         // "Atualizar todos": o INSTALAR_KIT_PMVNI.cmd atualizar do kit deste computador.
         chamadas.Clear();
+        Assert.StartsWith("Não achei o instalador do kit", ComponentesDoKit.IniciarAtualizacao(null, [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a))));
+        Assert.Empty(chamadas);
         File.WriteAllText(Path.Combine(KitLocal, ComponentesDoKit.InstaladorDoKit), "rem fictício");
         ComponentesDoKit.IniciarAtualizacao(null, [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a)));
         Assert.Equal(Path.Combine(Scripts, ComponentesDoKit.CmdTodos), Assert.Single(chamadas).Argumento);
@@ -235,7 +119,7 @@ public sealed class ComponentesDoKitTestes : IDisposable
     public async Task Com_analise_em_andamento_nada_e_iniciado()
     {
         var chamadas = 0;
-        foreach (var parte in new[] { "analise", "motores", null })
+        foreach (var parte in new[] { "analise-chatgpt", "analise-claude", null })
         {
             var texto = ComponentesDoKit.IniciarAtualizacao(parte, ["2026-00123"], Scripts, KitLocal, (_, _) => chamadas++);
             Assert.Equal(AtualizacaoKit.AvisoAnaliseEmAndamento(["2026-00123"]), texto);
@@ -303,91 +187,14 @@ public sealed class ComponentesDoKitTestes : IDisposable
     }
 
     [Fact]
-    public void Nomes_de_rota_no_lugar_de_analise_pro_e_Google()
+    public void Titulos_dos_cartoes_com_os_plugins_atuais()
     {
-        Assert.Equal("Análise — rota ChatGPT", TextosAgentes.TituloPlugin(PluginsInstalados.Analise));
-        Assert.Equal("Análise — rota Claude", TextosAgentes.TituloPlugin(PluginsInstalados.AnalisePro));
         foreach (var p in Provedores.Ativos)
         {
             Assert.DoesNotContain("análise pro", TextosAgentes.Titulo(p));
             Assert.DoesNotContain("análise Google", TextosAgentes.Titulo(p));
         }
-    }
-}
-
-/// <summary>O servidor de PDF (<c>mcp_pmvni.py</c>): a comparação pela constante <c>VERSAO</c> e a igualdade entre a cópia do Editor e a do kit.</summary>
-public sealed class ServidorDePdfTestes : IDisposable
-{
-    readonly string raiz = Path.Combine(Path.GetTempPath(), "pmvni-servidor-" + Guid.NewGuid().ToString("N"));
-    public ServidorDePdfTestes() => Directory.CreateDirectory(raiz);
-    public void Dispose() { try { Directory.Delete(raiz, true); } catch (IOException) { } }
-
-    [Fact]
-    public void Versao_lida_do_arquivo()
-    {
-        Assert.Equal("1.2.3", ComponentesDoKit.VersaoNoTexto("import os\r\nVERSAO = \"1.2.3\"\r\nx = 1\r\n"));
-        Assert.Equal("2.0.0", ComponentesDoKit.VersaoNoTexto("VERSAO='2.0.0'\n"));
-        Assert.Null(ComponentesDoKit.VersaoNoTexto("# VERSAO = \"9.9.9\"\nOUTRA_VERSAO = \"1.0.0\"\n"));
-        Assert.Null(ComponentesDoKit.VersaoNoTexto(null));
-        Assert.Null(ComponentesDoKit.VersaoDoServidor(Path.Combine(raiz, "nao-existe.py")));
-    }
-
-    [Fact]
-    public void Situacao_do_servidor_pela_versao()
-    {
-        Assert.Equal(SituacaoComponente.AtualizacaoDisponivel, ComponentesDoKit.CompararServidor("AA", "1.0.0", "BB", "1.1.0"));
-        Assert.Equal(SituacaoComponente.EmDia, ComponentesDoKit.CompararServidor("AA", "1.1.0", "aa", "1.1.0"));
-        Assert.Equal(SituacaoComponente.EmDia, ComponentesDoKit.CompararServidor("AA", "1.2.0", "BB", "1.1.0"));           // instalado à frente
-        Assert.Equal(SituacaoComponente.VersaoDiferente, ComponentesDoKit.CompararServidor("AA", "1.1.0", "BB", "1.1.0")); // mesma versão, arquivo diferente
-        Assert.Equal(SituacaoComponente.VersaoDiferente, ComponentesDoKit.CompararServidor("AA", null, "BB", "1.1.0"));    // instalado sem versão
-        Assert.Equal(SituacaoComponente.VersaoDiferente, ComponentesDoKit.CompararServidor("AA", "1.0.0", "BB", null));
-        Assert.Equal(SituacaoComponente.EmDia, ComponentesDoKit.CompararServidor("AA", null, "AA", null));
-        Assert.Equal(SituacaoComponente.Ausente, ComponentesDoKit.CompararServidor(null, null, "BB", "1.1.0"));
-        Assert.Equal(SituacaoComponente.NaoVerificado, ComponentesDoKit.CompararServidor("AA", "1.0.0", null, null));
-        Assert.Equal(SituacaoComponente.ComErro, ComponentesDoKit.CompararServidor("AA", "1.1.0", "AA", "1.1.0", comErro: true));
-        Assert.Equal("Versão diferente da do Editor", ComponentesDoKit.TextoSituacao(SituacaoComponente.VersaoDiferente));
-    }
-
-    async Task<LinhaComponente> LinhaAsync(string instalado, string? hashDoEditor, string? versaoDoEditor)
-    {
-        var servidor = Path.Combine(raiz, "mcp_pmvni.py");
-        File.WriteAllText(servidor, instalado);
-        var o = new OrigensDoKit(Path.Combine(raiz, "codex"), null, raiz, Path.Combine(raiz, "PMVNI"), Path.Combine(raiz, "KIT"),
-            hashDoEditor ?? ComponentesDoKit.HashDe(servidor), null, versaoDoEditor);
-        return (await ComponentesDoKit.LerAsync(o)).Linhas.Single(x => x.Componente.Id == "pmvni-pdf");
-    }
-
-    [Fact]
-    public async Task Linha_do_servidor_nunca_afirma_mais_novo_so_pelo_hash()
-    {
-        var hoje = DateTime.Now.ToString("dd/MM/yyyy");
-
-        // Arquivo diferente, sem versão no instalado: texto neutro (era "Atualização disponível" / "o Editor traz uma versão mais nova").
-        var l = await LinhaAsync("# servidor antigo\n", "FFFF", "1.1.0");
-        Assert.Equal(SituacaoComponente.VersaoDiferente, l.Situacao);
-        Assert.Equal("Versão diferente da do Editor", l.TextoSituacao);
-        Assert.Equal("Instalado em " + hoje + " · versão diferente da deste Editor", l.TextoVersoes);
-        Assert.DoesNotContain("mais nova", l.TextoVersoes + l.Detalhe, StringComparison.Ordinal);
-
-        // Mesma versão, arquivo diferente: também neutro.
-        l = await LinhaAsync("VERSAO = \"1.1.0\"\n# mexido\n", "FFFF", "1.1.0");
-        Assert.Equal(SituacaoComponente.VersaoDiferente, l.Situacao);
-        Assert.DoesNotContain("mais nova", l.TextoVersoes + l.Detalhe, StringComparison.Ordinal);
-
-        // Versão menor que a do Editor: atualização disponível, com as duas versões.
-        l = await LinhaAsync("VERSAO = \"1.0.0\"\n", "FFFF", "1.1.0");
-        Assert.Equal(SituacaoComponente.AtualizacaoDisponivel, l.Situacao);
-        Assert.Equal(("1.0.0", "1.1.0"), (l.Instalada, l.Disponivel));
-        Assert.Equal("Instalado em " + hoje + " · versão 1.0.0 · este Editor traz a versão 1.1.0", l.TextoVersoes);
-
-        // Versão maior que a do Editor: em dia.
-        l = await LinhaAsync("VERSAO = \"1.2.0\"\n", "FFFF", "1.1.0");
-        Assert.Equal(SituacaoComponente.EmDia, l.Situacao);
-        Assert.Equal("Instalado em " + hoje + " · versão 1.2.0 · mais nova que a deste Editor (1.1.0)", l.TextoVersoes);
-
-        // O mesmo arquivo (hash do Editor = o do instalado): em dia.
-        l = await LinhaAsync("VERSAO = \"1.1.0\"\n", null, "1.1.0");
-        Assert.Equal(SituacaoComponente.EmDia, l.Situacao);
-        Assert.Equal("Instalado em " + hoje + " · versão 1.1.0 · igual à versão deste Editor", l.TextoVersoes);
+        Assert.Contains("analise-chatgpt", TextosAgentes.Titulo(Provedor.ChatGpt));
+        Assert.Contains("analise-claude", TextosAgentes.Titulo(Provedor.Claude));
     }
 }

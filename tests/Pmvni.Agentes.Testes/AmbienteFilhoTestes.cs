@@ -37,7 +37,7 @@ public class AmbienteFilhoTestes
             ? new[] { "AGENTE_FALSO_CENARIO", "PATH", "PMVNI_ANALISE_PRO_ROTA", "USERPROFILE" }
             : new[] { "AGENTE_FALSO_CENARIO", "PATH", "USERPROFILE" };
         Assert.Equal(esperadas, env.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
-        if (p == Provedor.Claude) Assert.Equal("conta", env[PoliticaKit.VariavelRota]);
+        if (p == Provedor.Claude) Assert.Equal("conta", env[AmbienteFilho.VariavelRota]);
         Assert.Equal(@"C:\bin", env["PATH"]);
         Assert.Equal(@"C:\Users\x", env["USERPROFILE"]);
     }
@@ -68,8 +68,8 @@ public class AmbienteFilhoTestes
         Assert.False(env2.ContainsKey("CODEX_API_KEY"));
         Assert.False(env2.ContainsKey("OPENAI_API_KEY"));
         Assert.False(env2.ContainsKey("ANTHROPIC_AUTH_TOKEN"));
-        Assert.Equal("api", env2[PoliticaKit.VariavelRota]);             // a rota API vai declarada junto com a chave
-        Assert.False(env.ContainsKey(PoliticaKit.VariavelRota));         // o ChatGPT não recebe a rota do análise pro
+        Assert.Equal("api", env2[AmbienteFilho.VariavelRota]);             // a rota API vai declarada junto com a chave
+        Assert.False(env.ContainsKey(AmbienteFilho.VariavelRota));         // o ChatGPT não recebe a rota do análise pro
     }
 
     [Fact]

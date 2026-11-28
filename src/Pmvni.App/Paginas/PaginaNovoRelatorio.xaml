@@ -67,10 +67,6 @@
                 <TextBlock Text="Abrir registro"/>
               </StackPanel>
             </Button>
-            <!-- Fluxo linear do kit: remonta o PDF numa pasta isolada a partir da cópia certificada pela auditoria técnica (producao_teste.py). -->
-            <HyperlinkButton x:Name="LinkRemontarTeste" x:FieldModifier="internal" Content="Remontar relatório (teste)" Visibility="Collapsed"
-                    VerticalAlignment="Center" AutomationProperties.Name="Remontar relatório (teste)"
-                    local:Dicas.Descricao="Gera de novo o PDF numa pasta separada, a partir da cópia certificada pela auditoria técnica. Não altera a análise nem gasta IA."/>
           </StackPanel>
         </InfoBar.Content>
       </InfoBar>
@@ -192,8 +188,6 @@
                       </StackPanel>
                     </Grid>
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoChatGpt" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="TextoContasChatGpt" x:FieldModifier="internal" TextAlignment="Left" Visibility="Collapsed"
-                        Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" />
                     <Button x:Name="BotaoChatGpt" AutomationProperties.Name="Analisar com o ChatGPT" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
                       <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
@@ -215,7 +209,6 @@
                         <TextBlock TextAlignment="Left" TextWrapping="Wrap" x:Name="TextoPluginClaude" x:FieldModifier="internal" Text="Verificando plugin…" Style="{StaticResource PmvniSecondaryTextStyle}"/>
                       </StackPanel>
                     </Grid>
-                    <TextBlock Visibility="Collapsed" x:Name="TextoPedidoClaude" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                     <TextBlock TextAlignment="Left" x:Name="TextoMotivoClaude" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                     <Button x:Name="BotaoClaude" AutomationProperties.Name="Analisar com o Claude" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
                       <StackPanel Orientation="Horizontal" Spacing="8">

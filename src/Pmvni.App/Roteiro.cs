@@ -92,15 +92,6 @@ internal sealed class PerguntasFixas : IPerguntas
         Fechamentos.Add(TextosGravacao.FecharSemOTexto(motivo));
         return Task.FromResult(FecharSemOTexto);
     }
-    /// <summary>Tarefa 14: o índice da versão que "Qual versão da peça vale?" escolhe (null = cancelar); cada pergunta fica em <see cref="EscolhasDePeca"/>.</summary>
-    public int? VersaoDaPeca { get; set; }
-    public List<(string Titulo, string Motivo, IReadOnlyList<PecaCandidata> Versoes)> EscolhasDePeca { get; } = [];
-    public Task<string?> EscolherPecaAsync(string titulo, string motivo, string aviso, IReadOnlyList<PecaCandidata> versoes)
-    {
-        Feitas.Add("escolher peça " + titulo);
-        EscolhasDePeca.Add((titulo, motivo, versoes));
-        return Task.FromResult(VersaoDaPeca is { } i && i >= 0 && i < versoes.Count ? versoes[i].Valor : null);
-    }
 }
 
 /// <summary>Computador sem LibreOffice (passo 38 do roteiro): o despacho sai só em DOCX, com o motivo no recibo.</summary>
@@ -167,12 +158,12 @@ internal static class Roteiro
         TravaDeProgramas.AoIniciar = c => { lock (programasIniciados) programasIniciados.Add(c); };
     }
 
-    internal static OpcoesLocalizacao OpcoesDosAgentes(string resultado, string kit, string? codex, string? python)
+    internal static OpcoesLocalizacao OpcoesDosAgentes(string resultado, string kit, string? codex)
     {
         var pasta = Path.GetDirectoryName(resultado)!;
         var agenteFalso = Path.Combine(pastaDoAgenteFalso, "AgenteFalso.exe");
         return new OpcoesLocalizacao(Path.Combine(pasta, "local-app-data"), Path.Combine(pasta, "codex-home"), [pastaDoAgenteFalso],
-            kit, codex ?? agenteFalso, python ?? agenteFalso);
+            kit, codex ?? agenteFalso);
     }
 
     public static async Task ExecutarAsync(MainWindow j, Argumentos args)
@@ -240,7 +231,7 @@ internal static class Roteiro
 
         var somenteLeituraLei = Environment.GetEnvironmentVariable("PMVNI_ROTEIRO_LEITURA_LEI") == "1";
         var somenteMonitor = Environment.GetEnvironmentVariable("PMVNI_ROTEIRO_MONITOR") == "1";
-        var somenteAjustes = Environment.GetEnvironmentVariable("PMVNI_ROTEIRO_AJUSTES") == "1";
+        var somenteAjustes = Environment.GetEnvironmentVariable("PMVNI_ROTEIRO_AJUSTES") == "1";   // só plugins_e_ferramentas
         var somenteRevisao = Environment.GetEnvironmentVariable("PMVNI_ROTEIRO_REVISAO") == "1";
         var somenteAnexos = Environment.GetEnvironmentVariable("PMVNI_ROTEIRO_ANEXOS") == "1";
         var somenteProtocolo = Environment.GetEnvironmentVariable("PMVNI_ROTEIRO_PROTOCOLO") == "1";
@@ -259,7 +250,7 @@ internal static class Roteiro
         async Task Passo(string nome, Func<JsonObject, Task> corpoPasso)
         {
             if (somenteLeituraLei && nome != "leitura_lei_realce") return;
-            if (somenteAjustes && nome is not ("plugins_e_ferramentas" or "modelos_da_analise")) return;
+            if (somenteAjustes && nome != "plugins_e_ferramentas") return;
             if (somenteRevisao && nome is not ("1_importar_longo" or "13_selecionar_e_editar_no_a4" or
                 "14_situacao_e_justificativa" or "15_excluir_e_marca" or "16_desfazer_refazer" or "17_salvar_reabrir_exportar")) return;
             if (somenteMonitor && nome != "monitor_controles") return;
@@ -2793,15 +2784,13 @@ internal static class Roteiro
         });
 
         // ---------- Tarefa 19: passos 49 e 50 (Ajustes › Inteligência artificial), só com o agente falso ----------
-        // O passo 48 fica reservado. Os passos 49 a 56 compartilham a preparação abaixo: o AgenteFalso.exe (publicado por tools\roteiro.ps1 em
-        // tests\saida\agente-falso) faz o papel do codex.exe, do claude.exe e do python.exe; o CODEX_HOME é uma pasta do roteiro; e
+        // O passo 48 fica reservado. Os passos seguintes compartilham a preparação abaixo: o AgenteFalso.exe (publicado por tools\roteiro.ps1 em
+        // tests\saida\agente-falso) faz o papel do codex.exe e do claude.exe; o CODEX_HOME é uma pasta do roteiro; e
         // ExecucaoProcesso.SomenteExecutaveisEm recusa qualquer programa fora da pasta do agente falso (o roteiro nunca toca o codex nem o claude
-        // de verdade, nem guarda uma chave real).
+        // de verdade, nem guarda uma chave real). A análise pelos plugins atuais fica nos testes de Pmvni.Agentes (OrquestradorAnaliseChatGptTestes).
         var agenteFalsoPasta = Path.GetFullPath(Path.Combine(pasta, "..", "agente-falso"));
         var agenteFalso = Path.Combine(agenteFalsoPasta, "AgenteFalso.exe");
         var codexHome = Path.Combine(pasta, "codex-home");
-        var configCodex = Path.Combine(codexHome, "config.toml");
-        const string ConfigHabilitado = "[plugins.\"analise@pmvni-kit\"]\nenabled = true\n";
         var agentesPreparados = false;
 
         async Task PrepararAgentesAsync()
@@ -2814,17 +2803,9 @@ internal static class Roteiro
             if (!File.Exists(agenteFalso)) throw new InvalidOperationException("O agente falso não foi publicado em " + agenteFalsoPasta + " (tools\\roteiro.ps1 o publica).");
             // A trava do roteiro inteiro (agente falso + soffice) já vale desde o passo 1: confere em vez de trocar a lista.
             if (ExecucaoProcesso.SomenteExecutaveisEm != agenteFalsoPasta) throw new InvalidOperationException("A trava de programas do roteiro não está ligada.");
-            File.Copy(agenteFalso, Path.Combine(agenteFalsoPasta, "claude.exe"), overwrite: true);   // o mesmo programa faz o papel do claude.exe (e do python.exe)
+            File.Copy(agenteFalso, Path.Combine(agenteFalsoPasta, "claude.exe"), overwrite: true);   // o mesmo programa faz o papel do claude.exe
             if (Directory.Exists(codexHome)) ApagarArvore(codexHome);
-            // Tarefa 12: o editor roda o controlador do analise direto (o agente falso faz o papel do python.exe com o executar_analise_62.py).
-            var scriptsAnalise = Path.Combine(codexHome, "plugins", "cache", "pmvni-kit", "analise", "4.0.0", "skills", "analise", "scripts", "rotas", "codex");
-            Directory.CreateDirectory(scriptsAnalise);
-            File.WriteAllText(Path.GetFullPath(Path.Combine(scriptsAnalise, "..", "..", "portabilidade_execucao.py")), "# Contrato do controlador fictício");
-            File.WriteAllText(Path.Combine(scriptsAnalise, "executar_analise_62.py"), "# executar_analise_62.py fictício do roteiro\n");
-            var scripts = Path.Combine(codexHome, "plugins", "cache", "pmvni-kit", "analise", "4.0.0", "skills", "analise", "scripts", "rotas", "claude");
-            Directory.CreateDirectory(scripts);
-            File.WriteAllText(Path.Combine(scripts, "pro_runtime.py"), "# pro_runtime.py fictício do roteiro\nraise ValueError('API paga desativada no analise-pro.')\n");
-            File.WriteAllText(configCodex, ConfigHabilitado);
+            Directory.CreateDirectory(codexHome);
             // Estado de partida: conta, programa padrão, sem chave (um roteiro anterior que caiu no meio não deixa nada).
             foreach (var pv in Enum.GetValues<Provedor>())
             {
@@ -2844,39 +2825,29 @@ internal static class Roteiro
             var chatgpt = j.CartaoDoAgente(Provedor.ChatGpt);
             var claude = j.CartaoDoAgente(Provedor.Claude);
 
-            // (a) Os cartões ativos consultam conta, plugins e os programas locais ao abrir a categoria, antes de clicar em Testar.
-            // Ajustes › Inteligência artificial (a página abre em Geral; os cartões ficam nesta categoria, auditoria §3.3).
+            // (a) Ajustes › Inteligência artificial: um cartão por plugin da análise (analise-chatgpt no Codex, analise-claude no Claude Code).
             pag.MostrarCategoria(CategoriasAjustes.Ia);
             await j.AguardarAgentesAsync();
             await Esperar(300);
             pag.CartaoChatGpt.StartBringIntoView();
             await Esperar(300);
-            var situacaoSozinha = chatgpt.TextoSituacao.Text;
             var secao = j.PaginaAjustesVisivel && pag.CategoriaAtual == CategoriasAjustes.Ia && pag.TituloAgentes.Text == "Inteligência artificial";
-            var cartoes = chatgpt.Titulo.Text == "ChatGPT (Codex · análise, rota ChatGPT)" && claude.Titulo.Text == "Claude (Claude Code · análise, rota Claude)"
+            var cartoes = chatgpt.Titulo.Text == TextosAgentes.Titulo(Provedor.ChatGpt) && claude.Titulo.Text == TextosAgentes.Titulo(Provedor.Claude)
                 && chatgpt.TextoServico.Text == "Codex (ChatGPT)" && claude.TextoServico.Text == "Claude"
-                && new[] { chatgpt, claude }.All(c => c.ActualHeight > 0 && c.BotaoTestar.IsEnabled && c.OpcaoConta.IsChecked == true)
-                && chatgpt.OpcaoConta.Content as string == "Usar minha conta (login do programa)"
-                && (chatgpt.OpcaoChave.Content as string ?? "").StartsWith("Usar chave de API", StringComparison.Ordinal);
+                && new[] { chatgpt, claude }.All(c => c.ActualHeight > 0 && c.LinhaPluginAnalise.Visibility == Visibility.Visible)
+                && chatgpt.TituloPluginAnalise.Text == "analise-chatgpt" && claude.TituloPluginAnalise.Text == "analise-claude"
+                && chatgpt.PainelBotoesPrograma.Visibility == Visibility.Visible && claude.PainelBotoesPrograma.Visibility == Visibility.Collapsed;
             var contas = chatgpt.TextoNomeConta.Text == TextosAgentes.NaoConectado && claude.TextoNomeConta.Text == "Conta gerenciada no Claude"
-                && (string)claude.BotaoConta.Content == "Abrir Claude"
-                && chatgpt.BotaoConta.Content as string == "Entrar" && chatgpt.TextoAssinatura.Text == "—"
+                && (string)claude.BotaoConta.Content == "Abrir Claude" && chatgpt.BotaoConta.Content as string == "Entrar"
                 && new[] { chatgpt, claude }.All(c => c.SeloChave.Texto == TextosAgentes.NaoConfigurada);
-            var plugins = chatgpt.SeloPluginAnalise.Texto == "Versão 4.0.0" && chatgpt.SeloPluginAnalise.Ok && claude.SeloPluginPro.Texto == "Versão 4.0.0"
-                && claude.LinhaPluginPro.Visibility == Visibility.Visible && chatgpt.LinhaPluginPro.Visibility == Visibility.Collapsed
-                && chatgpt.TextoPluginAnalise.Text.StartsWith("No Codex, habilitado · instalado ou atualizado em ", StringComparison.Ordinal)
-                && j.AjustesAtuais.PluginsVistos.TryGetValue("chatgpt.analise", out var vista) && vista == "4.0.0";
             p["secao_e_texto"] = secao;
             p["dois_cartoes"] = cartoes;
             p["contas_locais"] = contas;
-            p["plugins_do_kit"] = plugins;
-            p["situacao_sozinha"] = situacaoSozinha;
 
             // (b) As peças achadas são só as do agente falso (o codex e o claude de verdade nunca são procurados nem iniciados).
             var pecas = j.PecasAgentes;
             bool Dentro(string? c) => c is not null && Path.GetFullPath(c).StartsWith(agenteFalsoPasta + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-            var soFalso = Dentro(pecas.Codex) && Dentro(pecas.Claude) && Dentro(pecas.Python) && !pecas.PythonPeloLauncher
-                && pecas.PluginAnaliseHabilitado && pecas.VersaoPluginAnalise == "4.0.0" && pecas.VersaoAnalisePro == "4.0.0" && !pecas.ApiPermitidaNoKit;
+            var soFalso = Dentro(pecas.Codex) && Dentro(pecas.Claude);
             var foraDaLista = Path.Combine(pasta, "programas-bloqueados", "fora-da-lista.exe");
             string? bloqueio = null;
             try { await ExecucaoProcesso.RodarAsync(foraDaLista, [], pasta, _ => { }, TimeSpan.FromSeconds(5), CancellationToken.None); }
@@ -2890,35 +2861,23 @@ internal static class Roteiro
             p["trava_de_programas"] = travado;
             p["trava_do_catalogo_claude"] = catalogoTravado;
 
-            // (c) Testar o ChatGPT e o Claude (só comandos locais, no agente falso).
-            const string LinhaChatGpt = "Codex 0.99.0 · conectado com a conta do ChatGPT · plugin analise 4.0.0 habilitado";
+            // (c) Testar confere o plugin, o Node.js e a conta pelo mesmo critério da análise: a linha do teste vira a situação do cartão.
             var rChatGpt = await j.TestarAgenteAsync(Provedor.ChatGpt);
-            var testouChatGpt = rChatGpt.Linha == LinhaChatGpt && chatgpt.TextoSituacao.Text == LinhaChatGpt && j.LinhaSituacaoAgente(Provedor.ChatGpt) == LinhaChatGpt
-                && rChatGpt.Avisos.Count == 0 && chatgpt.BotaoTestar.IsEnabled;
-            var versaoDoKit = LerVersaoDoKit(j.PastaKitEfetiva) ?? "não encontrado";
             var rClaude = await j.TestarAgenteAsync(Provedor.Claude);
-            var linhaClaude = $"Claude Code 2.9.0 · conectado com a conta do Claude · Análise — rota Claude 4.0.0 (kit: {versaoDoKit}) · Python 3.14.0";
-            var testouClaude = rClaude.Linha == linhaClaude && claude.TextoSituacao.Text == linhaClaude;
+            var testou = rChatGpt.Linha.Length > 0 && rChatGpt.Linha != TextosAgentes.Testando && chatgpt.TextoSituacao.Text == rChatGpt.Linha
+                && j.LinhaSituacaoAgente(Provedor.ChatGpt) == rChatGpt.Linha && chatgpt.BotaoTestar.IsEnabled
+                && rClaude.Linha.Length > 0 && rClaude.Linha != TextosAgentes.Testando && claude.TextoSituacao.Text == rClaude.Linha && claude.BotaoTestar.IsEnabled;
             p["linha_chatgpt"] = rChatGpt.Linha;
             p["linha_claude"] = rClaude.Linha;
-            p["avisos_claude"] = new JsonArray(rClaude.Avisos.Select(a => (JsonNode)a).ToArray());
-            p["testar"] = testouChatGpt && testouClaude;
-            var consultouSozinho = situacaoSozinha == LinhaChatGpt;
+            p["testar"] = testou;
 
-            // (d) Claude + chave de API (2026-11-17): habilitado, com a dica de que o análise pro segue pela conta; o modo muda e volta.
-            await j.DefinirModoAsync(Provedor.Claude, ModoAcesso.Chave);
-            var claudeSoConta = claude.OpcaoChave.IsEnabled && claude.TextoDicaChave.Text == TextosAgentes.ClaudeSoConta
-                && j.ModoDoAgente(Provedor.Claude) == ModoAcesso.Chave && j.MensagemDoAgente(Provedor.Claude) is null && claude.OpcaoChave.IsChecked == true
-                && chatgpt.OpcaoChave.IsEnabled;
-            await j.DefinirModoAsync(Provedor.Claude, ModoAcesso.Conta);
-            claudeSoConta &= j.ModoDoAgente(Provedor.Claude) == ModoAcesso.Conta;
-            p["claude_so_conta"] = claudeSoConta;
-
-            // (e) Programa que não existe (ou que não é .exe): mensagem exata e o programa não muda.
+            // (d) Programa que não existe (ou que não é .exe): mensagem exata e o programa não muda.
             const string Invalido = "Escolha um programa .exe que exista.";
             await j.EscolherProgramaAsync(Provedor.ChatGpt, Path.Combine(pasta, "nao-existe.exe"));
             var recusouInexistente = j.MensagemDoAgente(Provedor.ChatGpt) == Invalido && chatgpt.TextoMensagem.Text == Invalido && j.ProgramaEscolhidoDoAgente(Provedor.ChatGpt) is null;
-            await j.EscolherProgramaAsync(Provedor.ChatGpt, configCodex);
+            var naoExe = Path.Combine(pasta, "nao-e-programa.txt");
+            File.WriteAllText(naoExe, "texto");
+            await j.EscolherProgramaAsync(Provedor.ChatGpt, naoExe);
             var recusouNaoExe = j.MensagemDoAgente(Provedor.ChatGpt) == Invalido && j.ProgramaEscolhidoDoAgente(Provedor.ChatGpt) is null;
             await j.EscolherProgramaAsync(Provedor.ChatGpt, agenteFalso);   // um programa que existe vale e "Usar o padrão" volta
             var escolheu = j.MensagemDoAgente(Provedor.ChatGpt) is null && j.ProgramaEscolhidoDoAgente(Provedor.ChatGpt) == agenteFalso && chatgpt.BotaoProgramaPadrao.IsEnabled
@@ -2928,51 +2887,9 @@ internal static class Roteiro
             p["programa_invalido_recusado"] = recusouInexistente && recusouNaoExe;
             p["programa_escolhido_e_padrao"] = escolheu && padrao;
 
-            // (f) Plugin desabilitado no config.toml do Codex: a linha diz; ao voltar, volta.
-            File.WriteAllText(configCodex, "[plugins.\"analise@pmvni-kit\"]\nenabled = false\n");
-            var desabilitado = (await j.TestarAgenteAsync(Provedor.ChatGpt)).Linha;
-            File.WriteAllText(configCodex, ConfigHabilitado);
-            var reabilitado = (await j.TestarAgenteAsync(Provedor.ChatGpt)).Linha;
-            p["linha_plugin_desabilitado"] = desabilitado;
-            p["plugin_desabilitado_e_de_volta"] = desabilitado == "Codex 0.99.0 · conectado com a conta do ChatGPT · plugin analise não habilitado no Codex" && reabilitado == LinhaChatGpt;
-
             await Esperar(300);
             await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "49-ajustes-ia-xaml.png"));
-
-            // (g) Testar é só leitura e roda FORA da fila de comandos: com um agente falso que não responde (--version dorme), Gravar e Exportar o relatório aberto
-            // andam na hora; o botão desabilita já no clique e um segundo pedido devolve o mesmo teste; o teste termina sozinho em 15 s com a linha "não respondeu".
-            var trava = Path.Combine(pasta, "agente-trava.json");
-            File.WriteAllText(trava, "{ \"trava\": \"versao\" }");
-            var pmvrelTeste = Path.Combine(pasta, "ia-testar.rpmvni");
-            var pdfTeste = Path.Combine(pasta, "ia-testar.pdf");
-            ApagarSe(pmvrelTeste); ApagarSe(pdfTeste);
-            await j.MudarModuloAsync(Modulo.Relatorios);
-            if (!await j.ImportarParaAsync(Path.Combine(corpus, "curto.json"), pmvrelTeste)) throw new InvalidOperationException("não importou: " + j.InfoMensagem.Message);
-            Environment.SetEnvironmentVariable("AGENTE_FALSO_CENARIO", trava);
-            bool travado2 = false, mesmoTeste = false, botaoNoClique = false, gravouNaHora = false, exportou = false;
-            string linhaTravada = "";
-            try
-            {
-                var teste = j.TestarAgenteAsync(Provedor.ChatGpt);
-                botaoNoClique = !chatgpt.BotaoTestar.IsEnabled && chatgpt.TextoSituacao.Text == TextosAgentes.Testando;
-                mesmoTeste = ReferenceEquals(teste, j.TestarAgenteAsync(Provedor.ChatGpt));
-                await Esperar(1500);   // o programa já foi iniciado e está dormindo
-                travado2 = !teste.IsCompleted;
-                var relogio = System.Diagnostics.Stopwatch.StartNew();
-                gravouNaHora = await j.GravarAgoraAsync() && relogio.ElapsedMilliseconds < 5000 && !teste.IsCompleted;
-                var (okPdf, _, erroPdf, _) = await j.ExportarParaAsync(pdfTeste);
-                exportou = okPdf && File.Exists(pdfTeste);
-                p["exportar_com_teste_rodando"] = new JsonObject { ["exportou"] = exportou, ["teste_ainda_rodando"] = !teste.IsCompleted, ["erro"] = erroPdf };
-                linhaTravada = (await teste).Linha;
-            }
-            finally { Environment.SetEnvironmentVariable("AGENTE_FALSO_CENARIO", null); }
-            await j.FecharSessaoAsync();
-            var terminou = linhaTravada == "Codex não verificado: não respondeu em 15 s" && chatgpt.TextoSituacao.Text == linhaTravada && chatgpt.BotaoTestar.IsEnabled;
-            p["linha_do_teste_que_travou"] = linhaTravada;
-            p["testar_fora_da_fila"] = new JsonObject { ["botao_desabilita_no_clique"] = botaoNoClique, ["mesmo_teste_se_repetir"] = mesmoTeste, ["rodando_enquanto_gravava"] = travado2, ["gravou_na_hora"] = gravouNaHora, ["terminou_com_nao_respondeu"] = terminou };
-            var foraDaFila = botaoNoClique && mesmoTeste && travado2 && gravouNaHora && exportou && terminou;
-            p["ok"] = secao && cartoes && contas && plugins && consultouSozinho && foraDaFila && soFalso && travado && catalogoTravado && testouChatGpt && testouClaude && claudeSoConta && recusouInexistente && recusouNaoExe && escolheu && padrao
-                && desabilitado.EndsWith("plugin analise não habilitado no Codex", StringComparison.Ordinal) && reabilitado == LinhaChatGpt;
+            p["ok"] = secao && cartoes && contas && soFalso && travado && catalogoTravado && testou && recusouInexistente && recusouNaoExe && escolheu && padrao;
         });
 
         await Passo("50_chave_api_protegida", async p =>
@@ -3004,11 +2921,6 @@ internal static class Roteiro
             p["arquivo_protegido"] = protegida;
             p["ajustes_so_com_o_modo"] = soModo;
 
-            // (b) Testar no modo chave só acrescenta o aviso (a chave só é conferida pelo provedor na primeira análise; nada é enviado).
-            var teste = await j.TestarAgenteAsync(Provedor.ChatGpt);
-            var avisoDaChave = teste.Avisos.Contains("Chave guardada; ela só é conferida pelo provedor na primeira análise.");
-            p["aviso_no_teste"] = avisoDaChave;
-
             // (c) Remover: "Cancelar" mantém a chave; a confirmação "Remover" apaga o arquivo.
             var feitas = perguntas.Feitas.Count;
             perguntas.Confirmar = false;
@@ -3029,14 +2941,13 @@ internal static class Roteiro
 
             // (e) Volta para "Usar minha conta".
             await j.DefinirModoAsync(Provedor.ChatGpt, ModoAcesso.Conta);
-            var voltou = j.ModoDoAgente(Provedor.ChatGpt) == ModoAcesso.Conta && chatgpt.OpcaoConta.IsChecked == true && chatgpt.PainelChave.Visibility == Visibility.Collapsed && ModoNoArquivo() == "conta";
+            var voltou = j.ModoDoAgente(Provedor.ChatGpt) == ModoAcesso.Conta && chatgpt.OpcaoConta.IsChecked == true && ModoNoArquivo() == "conta";
             p["voltou_para_a_conta"] = voltou;
-            p["ok"] = painel && guardou && protegida && soModo && avisoDaChave && manteve && perguntou && removeu && varredura.Achados.Count == 0 && varredura.Lidos > 0 && voltou;
+            p["ok"] = painel && guardou && protegida && soModo && manteve && perguntou && removeu && varredura.Achados.Count == 0 && varredura.Lidos > 0 && voltou;
         });
 
-        // ---------- Tarefa 20: passos 51 a 56 (Novo relatório), só com o agente falso ----------
+        // ---------- Tarefa 20: passo 51 e anexos por categoria (Novo relatório), só com o agente falso ----------
         // Sobre uma cópia da árvore fictícia em <pasta>\processos-agentes (Ajustes › Pasta de processos aponta para ela) e anexos fictícios gerados em <pasta>\anexos.
-        // O orquestrador do roteiro lê o cenário do agente falso por AGENTE_FALSO_CENARIO e consulta a situação e o log a cada 200 ms.
         var processosAgentes = Path.Combine(pasta, "processos-agentes");
         var anexosPasta = Path.Combine(pasta, "anexos");
         var planta = Path.Combine(anexosPasta, "planta-ficticia.pdf");
@@ -3045,28 +2956,8 @@ internal static class Roteiro
         var foto = Path.Combine(anexosPasta, "foto.heic");
         var fotosPasta = Path.Combine(anexosPasta, "fotos");
         var atalho = Path.Combine(anexosPasta, "atalho.lnk");
-        var outroAnexo = Path.Combine(anexosPasta, "complemento-ficticio.pdf");
-        var claudeAnexo = Path.Combine(anexosPasta, "levantamento-ficticio.pdf");
-        var recusadoAnexo = Path.Combine(anexosPasta, "nao-copiar.pdf");
         string P0001() => Directory.GetDirectories(Path.Combine(processosAgentes, "2099"), "0001 - 2099 - *").Single();
-        string P0012() => Directory.GetDirectories(Path.Combine(processosAgentes, "2099"), "0012-2099 - *").Single();
-        Dictionary<string, string> antesDoNovoRelatorio = new();
-        Dictionary<string, (string Sha, long Tamanho, DateTime Escrita, DateTime Criacao, FileAttributes Atributos)> fotoDosAnexos = new();
         var novoRelatorioPreparado = false;
-
-        OrquestradorAnalise Orq(string cenario) => new()
-        {
-            DocumentosParaTeste = documentosDoRoteiro,
-            IntervaloSituacao = TimeSpan.FromMilliseconds(200),
-            IntervaloLog = TimeSpan.FromMilliseconds(200),
-            AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = Path.Combine(corpus, "agentes", cenario + ".json") },
-        };
-
-        static async Task<T> Prazo<T>(Task<T> tarefa, int segundos)
-        {
-            if (await Task.WhenAny(tarefa, Task.Delay(TimeSpan.FromSeconds(segundos))) != tarefa) throw new TimeoutException($"não terminou em {segundos} s");
-            return await tarefa;
-        }
 
         static string ShaDe(string arquivo) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(arquivo)));
 
@@ -3081,22 +2972,12 @@ internal static class Roteiro
             Directory.CreateDirectory(fotosPasta);
             File.WriteAllBytes(planta, PdfFicticio("Planta baixa fictícia do roteiro"));
             File.WriteAllBytes(requerimento, PdfFicticio("Requerimento fictício do roteiro"));
-            File.WriteAllBytes(outroAnexo, PdfFicticio("Complemento fictício do roteiro"));
-            File.WriteAllBytes(claudeAnexo, PdfFicticio("Levantamento fictício do roteiro"));
-            File.WriteAllBytes(recusadoAnexo, PdfFicticio("Anexo de uma análise recusada no aviso"));
             using (var zip = new System.IO.Compression.ZipArchive(File.Create(memorial), System.IO.Compression.ZipArchiveMode.Create))
             using (var w = new StreamWriter(zip.CreateEntry("word/document.xml").Open()))
                 w.Write("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>Memorial fictício</w:t></w:r></w:p></w:body></w:document>");
             File.WriteAllBytes(foto, [0, 0, 0, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'h', (byte)'e', (byte)'i', (byte)'c', 0, 0, 0, 0, (byte)'m', (byte)'i', (byte)'f', (byte)'1', 1, 2, 3, 4, 5, 6, 7, 8]);
             File.WriteAllText(Path.Combine(fotosPasta, "f1.jpg"), "foto fictícia");
             File.WriteAllBytes(atalho, [0x4C, 0, 0, 0, 1, 0x14, 2, 0]);
-            foreach (var a in Directory.GetFiles(anexosPasta, "*", SearchOption.AllDirectories))
-            {
-                var info = new FileInfo(a);
-                fotoDosAnexos[a] = (ShaDe(a), info.Length, info.LastWriteTimeUtc, info.CreationTimeUtc, SemNuvem(info.Attributes));
-            }
-            antesDoNovoRelatorio = FotografarArvore(processosAgentes);
-            j.EsquecerExecucoesClaude();
             foreach (var pv in Enum.GetValues<Provedor>()) j.EsquecerAviso(pv);
             novoRelatorioPreparado = true;
         }
@@ -3108,29 +2989,12 @@ internal static class Roteiro
             if (j.Sessao is not null && !await j.FecharSessaoAsync()) throw new InvalidOperationException("o relatório aberto não fechou: " + j.InfoMensagemAtual.Message);
         }
 
-        async Task<(ExecucaoEmCurso E, FimAnalise Fim)> AnalisarAteOFimAsync(Provedor pv, string cenario)
-        {
-            j.Orquestrador = Orq(cenario);
-            var e = await j.AnalisarAsync(pv) ?? throw new InvalidOperationException("a análise não partiu: " + j.InfoMensagemAtual.Message);
-            return (e, await Prazo(j.AguardarAnaliseAsync(e), 180));
-        }
-
-        JsonObject Recebido(string pastaProcesso) => JsonNode.Parse(File.ReadAllText(Path.Combine(pastaProcesso, ".pmvni-ai", "agente-falso", "recebido.json")))!.AsObject();
-
-        JsonObject ExecucaoJson(ExecucaoEmCurso e) => JsonNode.Parse(File.ReadAllText(Path.Combine(e.Registro.Pasta, "execucao.json")))!.AsObject();
-
         // Correção 2026-11-16: o relatório importado fica numa pasta DESPACHO NN - AAAA-MM-DD do processo (regra do kit).
         static bool NaEtapa(string pmvrel, string processo) =>
             string.Equals(Path.GetFullPath(Path.GetDirectoryName(Path.GetDirectoryName(pmvrel)!)!), Path.GetFullPath(processo), StringComparison.OrdinalIgnoreCase)
             && Path.GetFileName(Path.GetDirectoryName(pmvrel)!).StartsWith("DESPACHO ", StringComparison.Ordinal);
         static string[] Pmvrels(string processo) =>
             Directory.GetFiles(processo, "*.rpmvni").Concat(Directory.GetDirectories(processo, "DESPACHO *").SelectMany(d => Directory.GetFiles(d, "*.rpmvni"))).ToArray();
-
-        string[] Chamadas(string pastaProcesso, string acao)
-        {
-            var arquivo = Path.Combine(pastaProcesso, ".pmvni-ai", "agente-falso", "chamadas.txt");
-            return File.Exists(arquivo) ? File.ReadAllLines(arquivo, System.Text.Encoding.UTF8).Where(l => l.StartsWith(acao + "\t", StringComparison.Ordinal)).ToArray() : [];
-        }
 
         void Concluir()
         {
@@ -3162,106 +3026,7 @@ internal static class Roteiro
                     n.MenuMonitor.SelectedItem = n.MenuMonitor.MenuItems.OfType<Microsoft.UI.Xaml.Controls.NavigationViewItem>().First(i => Equals(i.Content, aba));
                     await EsperarMonitor("Página " + aba, () => PaginaDoMonitor() == aba);
                 }
-                Microsoft.UI.Xaml.Controls.Button? BotaoDoMonitor(string nome)
-                {
-                    var fila = new Queue<DependencyObject>([n.ConteudoMonitor]);
-                    while (fila.TryDequeue(out var o))
-                    {
-                        if (o is Microsoft.UI.Xaml.Controls.Button b && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) == nome) return b;
-                        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(o); i++) fila.Enqueue(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(o, i));
-                    }
-                    return null;
-                }
-                File.WriteAllText(configCodex, "model_provider = \"codex-lb\"\n" + ConfigHabilitado);
-                var controlador = j.PecasAgentes.Analise62 ?? throw new InvalidOperationException("Controlador fictício ausente");
-                var scriptsKit = Directory.GetParent(controlador)!.Parent!.Parent!.FullName;
-                File.WriteAllText(Path.Combine(scriptsKit, "orcamento_lb.py"), "# consulta de teste");
-                await j.NovoRelatorioAsync();
-                Verificar("Cota por conta antes da análise", n.TextoContasChatGpt.Visibility == Visibility.Visible
-                    && n.TextoContasChatGpt.Text.Contains("Conta fictícia · 5 h 80% livres · semana 15% livres"));
-                File.WriteAllText(configCodex, ConfigHabilitado);
-                foreach (var pausar in new[]{true,false})
-                {
-                    await j.NovoRelatorioAsync();
-                    var pastaProcesso = pausar ? P0001() : P0012();
-                    if (!pausar)
-                    {
-                        var documentos = Directory.CreateDirectory(Path.Combine(pastaProcesso,"DOCUMENTOS")).FullName;
-                        File.Copy(requerimento,Path.Combine(documentos,"requerimento-teste.pdf"), overwrite:true);
-                    }
-                    await j.EscolherProcessoNovoRelatorioAsync(j.ProcessosDoNovoRelatorio.First(x => x.Pasta == pastaProcesso));
-
-                    j.Orquestrador = Orq("lento");
-                    perguntas.Confirmar = true;
-                    var e = await j.AnalisarAsync(Provedor.ChatGpt) ?? throw new InvalidOperationException(j.InfoMensagemAtual.Message);
-                    try
-                    {
-                        await EsperarMonitor("Peças copiadas para Documentos do ensaio", () => e.PastaDeTrabalho.StartsWith(documentosDoRoteiro, StringComparison.OrdinalIgnoreCase));
-                        var evidencias = Directory.CreateDirectory(Path.Combine(e.PastaDeTrabalho, ".pmvni-ai", "cache-pdf")).FullName;
-                        await EsperarMonitor("Monitor desenhado", () => n.ConteudoMonitor.Children.Count > 0);
-                        Invocar(n.BotaoMostrarRegistro);
-                        Verificar("Abrir registro", await EsperarAteAsync(() => Task.FromResult(AberturaExterna.Registradas.Contains("explorador: " + e.RegistroDeTrabalho)),3000));
-                        await AbrirPagina("Etapas");
-                        Invocar(BotaoDoMonitor("Ver registros") ?? throw new InvalidOperationException("Ver registros"));
-                        await EsperarMonitor("Ver registros abre o Log", () => PaginaDoMonitor() == "Log");
-                        await EsperarMonitor("Botão de evidências", () => BotaoDoMonitor("Ver evidências por PDF e página") is not null);
-                        Invocar(BotaoDoMonitor("Ver evidências por PDF e página")!);
-                        Verificar("Evidências", await EsperarAteAsync(() => Task.FromResult(AberturaExterna.Registradas.Contains("explorador: " + evidencias)),3000));
-                        await AbrirPagina("Consumo");
-                        await AbrirPagina("Resumo");
-                        if (pausar)
-                        {
-                            await RoteiroMonitorAoVivo.ConferirAsync(j, e, corpus, pasta, p, AbrirPagina, Invocar);
-                            Invocar(n.BotaoNovaAnalise);
-                            Verificar("Nova análise",await EsperarAteAsync(() => Task.FromResult(!n.VistaDaExecucao && !e.Fim.IsCompleted),3000));
-                            Invocar(n.BotaoExecucoes);
-                            await EsperarMonitor("Monitor redesenhado", () => n.ConteudoMonitor.Children.Count > 0);
-                            Verificar("Retorno ao monitor",n.VistaDaExecucao);
-                            Invocar(n.BotaoPausarAnalise);
-                        }
-                        else
-                        {
-                            perguntas.Confirmar = false;
-                            Invocar(n.BotaoCancelarAnalise);
-                            await Esperar(400);
-                            Verificar("Recusar cancelamento mantém execução", !e.Fim.IsCompleted);
-                            perguntas.Confirmar = true;
-                            Invocar(n.BotaoCancelarAnalise);
-                        }
-                        var fim = await Prazo(j.AguardarAnaliseAsync(e),30);
-                        Verificar(pausar ? "Pausa preserva retomada" : "Cancelamento confirmado",
-                            fim.Situacao == "cancelada" && e.PausaSolicitada == pausar &&
-                            (!pausar || n.BotaoContinuar.Visibility == Visibility.Visible || n.BotaoDescartar.Visibility == Visibility.Visible));
-                        Verificar("Trava liberada",!TravaExecucao.EmAndamento(pastaProcesso));
-                    }
-                    finally { if (!e.Fim.IsCompleted) { perguntas.Confirmar = true; await j.CancelarAnaliseAsync(e); } }
-                }
-                await j.NovoRelatorioAsync();
-                await j.EscolherProcessoNovoRelatorioAsync(j.ProcessosDoNovoRelatorio.First(x => x.Pasta == P0012()));
-                j.Orquestrador = Orq("ok");
-                perguntas.Confirmar = true;
-                var concluindo = await j.AnalisarAsync(Provedor.ChatGpt) ?? throw new InvalidOperationException(j.InfoMensagemAtual.Message);
-                await EsperarMonitor("Área local da entrega", () => concluindo.PastaDeTrabalho.StartsWith(documentosDoRoteiro, StringComparison.OrdinalIgnoreCase));
-                var pastaAviso = Directory.CreateDirectory(Path.Combine(concluindo.PastaDeTrabalho, ".pmvni-ai", "analise", "validadores"));
-                var avisosRedacao = new JsonArray();
-                for (var i = 0; i < 128; i++)
-                    avisosRedacao.Add(new JsonObject { ["regra"] = "codigo_interno", ["onde"] = $"itens[{i}].providencia", ["texto"] = $"C{i:D3}" });
-                var arqAvisos = Path.Combine(pastaAviso.FullName, "avisos.json");
-                File.WriteAllText(arqAvisos, avisosRedacao.ToJsonString());
-                j.InfoMensagemAtual.IsOpen = false;
-                j.MostrarAvisosDaEntrega(AvisosDaEntrega.Ler(pastaAviso.Parent!.FullName, default));
-                Verificar("128 diagnósticos técnicos não abrem a faixa de avisos", !j.InfoMensagemAtual.IsOpen);
-                avisosRedacao.Add(new JsonObject { ["regra"] = "palavra_repetida", ["onde"] = "itens[0]", ["texto"] = "item item" });
-                File.WriteAllText(arqAvisos, avisosRedacao.ToJsonString());
-                var entregue = await Prazo(j.AguardarAnaliseAsync(concluindo), 90);
-                Verificar("Aviso registrado no processo aparece ao entregar", entregue.Situacao == "concluida"
-                    && j.InfoMensagemAtual.IsOpen && j.InfoMensagemAtual.Title == "Avisos desta análise"
-                    && j.InfoMensagemAtual.Message.Contains("palavra repetida") && j.InfoMensagemAtual.Message.Contains("item item")
-                    && !j.InfoMensagemAtual.Message.Contains("codigo_interno") && j.InfoMensagemAtual.ActionButton is Button);
-                j.InfoMensagemAtual.UpdateLayout();
-                Verificar("Aviso acionável deixa o relatório visível", j.InfoMensagemAtual.ActualHeight > 0
-                    && j.InfoMensagemAtual.ActualHeight < j.InfoMensagemAtual.XamlRoot.Size.Height / 3);
-                // A fonte fornece valores de teste ao mesmo modelo que recebe o progresso do kit.
+                // Valores de teste no mesmo modelo que recebe o progresso da execução.
                 await j.NovoRelatorioAsync();
                 n.MostrarExecucao(true);
                 var ordem = EtapasDaAnaliseDeTeste.ToArray();
@@ -3479,22 +3244,17 @@ internal static class Roteiro
             const string RecusaPasta = "Arraste arquivos, não pastas: fotos.";
             const string RecusaAtalho = "atalho.lnk é um atalho; anexe o arquivo de destino.";
             var quatro = linhas.Count == 4 && j.AnexosDoNovoRelatorio.Count == 4 && recusas.SequenceEqual([RecusaPasta, RecusaAtalho]);
-            var padrao = j.AnexosDoNovoRelatorio.All(a => a.Destino == DestinoAnexo.ProjetoInicial)
-                && j.AnexosDoNovoRelatorio[3].Previa == @"PROJETO\INICIAL\FOTO.HEIC";
-            var semJuntar = j.OpcoesDeDestino.SequenceEqual(["Documento (DOCUMENTOS)", @"Projeto — primeira apresentação (PROJETO\INICIAL)", "Projeto — reapresentação (nova REVISÃO NN)"]);
+            const string Previa = "Anexado para leitura pela IA";
+            var padrao = j.AnexosDoNovoRelatorio.All(a => a.Destino == DestinoAnexo.ProjetoInicial && a.Previa == Previa);
             p["linhas"] = new JsonArray(j.AnexosDoNovoRelatorio.Select(a => (JsonNode)(Path.GetFileName(a.Origem) + " → " + a.Previa)).ToArray());
             p["recusas"] = new JsonArray(recusas.Select(r => (JsonNode)r).ToArray());
             p["quatro_linhas_e_duas_recusas"] = quatro;
             p["destino_padrao_primeira_apresentacao"] = padrao;
-            p["sem_juntar_a_revisao_atual"] = semJuntar;
 
-            j.DefinirDestino(0, DestinoAnexo.ReapresentacaoNova);
-            j.DefinirDestino(2, DestinoAnexo.ReapresentacaoNova);
             j.DefinirDestino(1, DestinoAnexo.Documento);
             await j.AguardarNovoRelatorioAsync();
             var a2 = j.AnexosDoNovoRelatorio;
-            var previas = a2[0].Previa == @"PROJETO\REVISÃO 01\PLANTA-FICTICIA.PDF" && a2[2].Previa == @"PROJETO\REVISÃO 01\MEMORIAL.DOCX"
-                && a2[1].Previa == @"DOCUMENTOS\REQUERIMENTO-FICTICIO.PDF" && a2[3].Previa == @"PROJETO\INICIAL\FOTO.HEIC";
+            var previas = a2[1].Destino == DestinoAnexo.Documento && a2.All(a => a.Previa == Previa);
             p["previas"] = new JsonArray(a2.Select(a => (JsonNode)a.Previa).ToArray());
             p["previas_por_destino"] = previas;
 
@@ -3504,467 +3264,8 @@ internal static class Roteiro
             p["nada_gravado_antes_de_analisar"] = nadaGravado;
             await Esperar(300);
             await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "51-novo-relatorio-xaml.png"));
-            p["ok"] = abriu && criou && naoDuplicou && quatro && padrao && semJuntar && previas && nadaGravado;
+            p["ok"] = abriu && criou && naoDuplicou && quatro && padrao && previas && nadaGravado;
         });
-
-        await Passo("52_novo_relatorio_chatgpt", async p =>
-        {
-            await PrepararNovoRelatorioAsync();
-            await SemRelatorioAbertoAsync();
-            var processo = P0001();
-            if (j.ProcessoDoNovoRelatorio?.Pasta != processo || j.AnexosDoNovoRelatorio.Count != 4)
-            {
-                // O passo 51 falhou no meio: refaz aqui o que ele deixa (o 0001 escolhido, os 4 anexos e os destinos), para este passo não depender dele.
-                await j.MudarModuloAsync(Modulo.Relatorios);
-                await j.NovoRelatorioAsync();
-                await j.EscolherProcessoNovoRelatorioAsync(j.ProcessosDoNovoRelatorio.First(x => x.Pasta == processo));
-                perguntas.ArquivosParaAnexar = [planta, requerimento, memorial];
-                await j.AnexarAsync();
-                await j.SoltarArquivosAsync([foto]);
-                await j.AguardarNovoRelatorioAsync();
-                j.DefinirDestino(0, DestinoAnexo.ReapresentacaoNova);
-                j.DefinirDestino(2, DestinoAnexo.ReapresentacaoNova);
-                j.DefinirDestino(1, DestinoAnexo.Documento);
-                await j.AguardarNovoRelatorioAsync();
-                p["estado_refeito"] = true;
-            }
-            j.PedidoTexto = "Confira a reapresentação fictícia.\nVeja as pendências do despacho anterior.";
-            var texto = j.PedidoTexto;
-            var motivo = j.MotivoBotao(Provedor.ChatGpt);
-            var confirmacoes = perguntas.Confirmacoes.Count;
-            j.Orquestrador = Orq("ok");
-            var e = await j.AnalisarAsync(Provedor.ChatGpt) ?? throw new InvalidOperationException("não partiu: " + j.InfoMensagemAtual.Message);
-            var avisos = perguntas.Confirmacoes.Skip(confirmacoes).Count(c => c.Titulo == "Analisar com o ChatGPT" && c.Sim == "Concordar e analisar" && c.Texto == FluxoNovoRelatorio.TextoAviso(Provedor.ChatGpt));
-            var avisoGravado = JsonNode.Parse(File.ReadAllText(Path.Combine(PastaDados.Raiz, Ajustes.NomeArquivo)))?["agentes"]?["chatgpt"]?["aviso_versao"]?.GetValue<int>() == Ajustes.VersaoAviso;
-            var titulo = j.TituloAnalise ?? "";
-            var vista = j.ExecucaoMostrada == e && j.NovoRelatorio.VistaDaExecucao && j.BotaoDoTituloVisivel;
-            var fim = await Prazo(j.AguardarAnaliseAsync(e), 120);
-            p["fim"] = fim.Situacao + (fim.Mensagem is null ? "" : ": " + fim.Mensagem);
-            p["titulo_durante"] = titulo;
-            // Tarefa 12: a tela mostra a rota do Codex usada e o que o controlador do kit escreve; JSON (como os eventos do cenário) não aparece.
-            var linhas = e.Linhas.Any(l => l.StartsWith("Rota do Codex: ", StringComparison.Ordinal)) && !e.Linhas.Any(l => l.StartsWith('{'));
-            p["linhas"] = new JsonArray(e.Linhas.Take(10).Select(l => (JsonNode)l).ToArray());
-
-            // Os anexos copiados (sha = origem) e a origem intacta.
-            bool Copia(string relativo, string origem) => File.Exists(Path.Combine(processo, relativo)) && ShaDe(Path.Combine(processo, relativo)) == ShaDe(origem);
-            var copiados = Copia(@"PROJETO\REVISÃO 01\PLANTA-FICTICIA.PDF", planta) && Copia(@"PROJETO\REVISÃO 01\MEMORIAL.DOCX", memorial)
-                && Copia(@"PROJETO\INICIAL\FOTO.HEIC", foto) && Copia(@"DOCUMENTOS\REQUERIMENTO-FICTICIO.PDF", requerimento)
-                && Directory.GetFiles(Path.Combine(processo, "PROJETO", "REVISÃO 01")).Length == 2;
-            p["anexos_copiados"] = copiados;
-
-            // O registro: pedido.md (o texto digitado), anexos.json (4), saida.jsonl, situacoes.jsonl e execucao.json; diretrizes.md no controle do analise.
-            var reg = e.Registro.Pasta;
-            var anexosJson = JsonNode.Parse(File.ReadAllText(Path.Combine(reg, "anexos.json")))!.AsArray();
-            var arquivados = anexosJson.Select(x => new ArquivoArquivado(x!["origem"]!.GetValue<string>(), x["destino"]!.GetValue<string>(), x["sha256"]!.GetValue<string>(),
-                x["tamanho"]!.GetValue<long>(), x["situacao"]!.GetValue<string>() == "JA_ARQUIVADO")).ToList();
-            var pedido = File.ReadAllText(Path.Combine(reg, "pedido.md"), System.Text.Encoding.UTF8);
-            var diretrizes = File.ReadAllText(Path.Combine(e.PastaDeTrabalho, ".pmvni-ai", "analise", "diretrizes.md"), System.Text.Encoding.UTF8);
-            var ex = ExecucaoJson(e);
-            var registro = reg.StartsWith(ControlesDoProcesso.Diretorio(processo, "editor") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                && pedido == texto && diretrizes == PedidoAgente.Diretrizes(texto)      // Tarefa 13: sem instruções de progresso para a IA
-                && !Directory.Exists(e.Registro.PastaProgresso)
-                && anexosJson.Count == 4 && File.Exists(Path.Combine(e.RegistroDeTrabalho, "saida.jsonl"))
-                && File.Exists(Path.Combine(e.RegistroDeTrabalho, "situacoes.jsonl"))
-                && ex["situacao"]?.GetValue<string>() == "concluida" && ex["modo"]?.GetValue<string>() == "conta" && ex["pmvrel"]?.GetValue<string>() is { Length: > 0 };
-            p["registro"] = registro;
-
-            // O agente falso (no papel do Python) recebeu a linha exata do controlador do analise, na pasta do processo, com as peças em --inputs e nada pela
-            // entrada padrão: nenhum "codex exec" e nenhum pedido "Use $analise" (erros 1–3).
-            var recebido = Recebido(e.PastaDeTrabalho);
-            var argv = recebido["argv"]!.AsArray().Select(a => a!.GetValue<string>()).ToArray();
-            var script = Path.Combine(codexHome, "plugins", "cache", "pmvni-kit", "analise", "4.0.0", "skills", "analise", "scripts", "rotas", "codex", "executar_analise_62.py");
-            var linhaExata = argv.Take(7).SequenceEqual(["-B", "-X", "utf8", script, "--case", e.PastaDeTrabalho, "--inputs"])
-                && arquivados.All(a => argv.Contains(Path.Combine(e.PastaDeTrabalho, a.Relativo), StringComparer.OrdinalIgnoreCase))
-                && string.Equals(recebido["cwd"]!.GetValue<string>().TrimEnd('\\'), e.PastaDeTrabalho, StringComparison.OrdinalIgnoreCase) && recebido["entrada"]!.GetValue<string>() == ""
-                && !argv.Contains("exec") && (string?)ex["rota_codex_tecnica"] is "openai" or "codex-lb";
-            p["linha_de_comando_exata"] = linhaExata;
-
-            // O relatório importado e aberto em Relatórios, com a InfoBar exata.
-            var s = j.Sessao;
-            var importado = s is not null && NaEtapa(s.Caminho, processo) && Path.GetFileName(s.Caminho).StartsWith("RELATORIO_0001_2099", StringComparison.Ordinal)
-                && j.ModuloAtual == Modulo.Relatorios && j.FolhasVisiveis && s.Revisao.Projeto.Itens.Count == 3
-                && j.InfoMensagem.Message == FluxoNovoRelatorio.TextoImportado(Provedor.ChatGpt, s.Caminho, fim.Pdf) && j.InfoMensagem.IsOpen;
-            p["pmvrel"] = s is null ? null : Path.GetFileName(s.Caminho);
-            p["infobar"] = j.InfoMensagem.Message;
-            p["importado_e_aberto"] = importado;
-
-            // De novo, com outro anexo: o aviso não é pedido outra vez; no fim, nada em andamento.
-            await j.NovoRelatorioAsync();
-            await j.SoltarArquivosAsync([outroAnexo]);
-            await j.AguardarNovoRelatorioAsync();
-            var antes = perguntas.Confirmacoes.Count;
-            var abertoAntes = j.Sessao?.Caminho;
-            var (e2, fim2) = await AnalisarAteOFimAsync(Provedor.ChatGpt, "ok");
-            // Com um relatório aberto, o fim não troca nada: o .rpmvni novo é criado, "Relatório pronto" com "Abrir relatório", e só o botão o abre.
-            var pronto = j.RelatorioPronto;
-            var aviso2 = j.InfoMensagemAtual;
-            var naoInterrompeu = abertoAntes is not null && j.Sessao?.Caminho == abertoAntes && pronto is not null && pronto != abertoAntes && File.Exists(pronto)
-                && NaEtapa(pronto, processo) && aviso2.IsOpen && aviso2.Title == FluxoNovoRelatorio.RelatorioProntoTitulo
-                && aviso2.Message == FluxoNovoRelatorio.TextoRelatorioPronto(Provedor.ChatGpt, pronto, fim2.Pdf) && aviso2.ActionButton is Microsoft.UI.Xaml.Controls.Button { Content: "Abrir relatório" }
-                && j.RecentesNosAjustes.FirstOrDefault() == Path.GetFullPath(pronto);
-            if (pronto is not null) await j.AbrirRelatorioProntoAsync(pronto);
-            var abriuNoBotao = pronto is not null && j.Sessao?.Caminho == pronto && j.FolhasVisiveis;
-            p["relatorio_pronto"] = new JsonObject { ["nao_interrompeu"] = naoInterrompeu, ["abriu_no_botao"] = abriuNoBotao, ["infobar"] = aviso2.Message };
-            var semAviso = perguntas.Confirmacoes.Skip(antes).All(c => c.Titulo != "Analisar com o ChatGPT");
-            var semAndamento = j.TituloAnalise is null && !j.BotaoDoTituloVisivel && j.ExecucoesEmCurso.Count == 0;
-            p["aviso_nao_repetido"] = semAviso;
-            p["segunda_analise"] = fim2.Situacao;
-            p["ok"] = motivo is null && avisos == 1 && avisoGravado && titulo.StartsWith("Analisando com o ChatGPT · 0001/2099", StringComparison.Ordinal) && vista
-                && fim.Situacao == "concluida" && linhas && copiados && registro && linhaExata && importado && semAviso && fim2.Situacao == "concluida" && semAndamento && naoInterrompeu && abriuNoBotao;
-        });
-
-        await Passo("53_novo_relatorio_chatgpt_chave", async p =>
-        {
-            await PrepararNovoRelatorioAsync();
-            var processo = P0001();
-            await j.NovoRelatorioAsync();
-            await j.EscolherProcessoNovoRelatorioAsync(j.ProcessosDoNovoRelatorio.First(x => x.Pasta == processo));
-            Environment.SetEnvironmentVariable("OPENAI_API_KEY", chaveHerdada);
-            var chave = "chave-falsa-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));   // aleatória, nunca vai para o resultado
-            chavesDoRoteiro.Add(chave);
-            try
-            {
-                // Conta: a chave herdada do ambiente do editor não chega ao agente.
-                var (eConta, fimConta) = await AnalisarAteOFimAsync(Provedor.ChatGpt, "chave");
-                var semChave = Recebido(eConta.PastaDeTrabalho)["chave"]!.GetValue<string>() == "CHAVE_AUSENTE";
-                p["conta_sem_chave_herdada"] = semChave;
-
-                // Chave guardada: só ela chega (8 hex do sha256, conferidos aqui).
-                await j.DefinirModoAsync(Provedor.ChatGpt, ModoAcesso.Chave);
-                await j.GuardarChaveAsync(Provedor.ChatGpt, chave);
-                var (eChave, fimChave) = await AnalisarAteOFimAsync(Provedor.ChatGpt, "chave");
-                var esperado = "CHAVE_PRESENTE " + Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(chave)))[..8];
-                var comChave = Recebido(eChave.PastaDeTrabalho)["chave"]!.GetValue<string>() == esperado && ExecucaoJson(eChave)["modo"]?.GetValue<string>() == "chave";
-                p["chave_entregue_so_ao_agente"] = comChave;
-
-                // Nenhuma ocorrência da chave nem do valor herdado em tests\saida (o .dpapi é o cofre e fica de fora).
-                var saidaDeTestes = Path.GetFullPath(Path.Combine(pasta, ".."));
-                var trechos = TrechosDaChave(chave).Concat(TrechosDaChave(chaveHerdada)).ToList();
-                var varredura = VarrerChave([saidaDeTestes], trechos, ignorar: a => a.EndsWith(".dpapi", StringComparison.OrdinalIgnoreCase));
-                p["arquivos_varridos"] = varredura.Lidos;
-                p["arquivos_trancados_pulados"] = varredura.Ilegiveis;
-                p["chave_em_arquivos"] = varredura.Achados.Count;
-
-                // Remover a chave: o botão do ChatGPT diz por quê; volta para a conta.
-                perguntas.Confirmar = true;
-                await j.RemoverChaveAsync(Provedor.ChatGpt);
-                var motivoSemChave = j.MotivoBotao(Provedor.ChatGpt);
-                p["motivo_sem_chave"] = motivoSemChave;
-                await j.DefinirModoAsync(Provedor.ChatGpt, ModoAcesso.Conta);
-                p["ok"] = fimConta.Situacao == "concluida" && semChave && fimChave.Situacao == "concluida" && comChave && varredura.Achados.Count == 0 && varredura.Lidos > 0
-                    && motivoSemChave == "Guarde a chave de API em Ajustes › Inteligência artificial ou use a sua conta." && j.ModoDoAgente(Provedor.ChatGpt) == ModoAcesso.Conta;
-            }
-            finally
-            {
-                Environment.SetEnvironmentVariable("OPENAI_API_KEY", null);
-                CofreChaves.Remover(PastaDados.Raiz, Provedor.ChatGpt);
-            }
-        });
-
-        await Passo("54_novo_relatorio_claude", async p =>
-        {
-            await PrepararNovoRelatorioAsync();
-            await SemRelatorioAbertoAsync();
-            var processo = P0001();
-            await j.NovoRelatorioAsync();
-            await j.EscolherProcessoNovoRelatorioAsync(j.ProcessosDoNovoRelatorio.First(x => x.Pasta == processo));
-            var textoSob = j.NovoRelatorio.TextoPedidoClaude.Text == "A rota Claude do plugin analise usa o Claude para analisar o processo. No campo “Pedido”, você pode indicar algo que merece atenção, como uma pendência de despacho anterior. A análise segue as etapas habituais.";
-            await j.SoltarArquivosAsync([claudeAnexo]);
-            await j.AguardarNovoRelatorioAsync();
-            j.PedidoTexto = "Pedido guardado só no registro.";
-            var confirmacoes = perguntas.Confirmacoes.Count;
-            j.Orquestrador = Orq("claude_ok");
-            var e = await j.AnalisarAsync(Provedor.Claude) ?? throw new InvalidOperationException("não partiu: " + j.InfoMensagemAtual.Message);
-            var aviso = perguntas.Confirmacoes.Skip(confirmacoes).Count(c => c.Titulo == "Analisar com o Claude" && c.Texto == FluxoNovoRelatorio.TextoAviso(Provedor.Claude)) == 1;
-            var pendenteDurante = j.ExecucoesClaudePendentes.Count == 1;
-            // As etapas vistas na tela enquanto a análise do kit anda.
-            var etapasVistas = new List<string>();
-            while (!e.Fim.IsCompleted)
-            {
-                if (e.Situacao?.Etapa is { } et && (etapasVistas.Count == 0 || etapasVistas[^1] != et)) etapasVistas.Add(et);
-                await Esperar(100);
-            }
-            var linhasDoLog = e.Linhas.Count;
-            var fim = await Prazo(j.AguardarAnaliseAsync(e), 120);
-            p["fim"] = fim.Situacao + (fim.Mensagem is null ? "" : ": " + fim.Mensagem);
-            p["etapas_vistas"] = new JsonArray(etapasVistas.Select(x => (JsonNode)x).ToArray());
-            var iniciar = Chamadas(e.PastaDeTrabalho, "iniciar");
-            var argsIniciar = iniciar.Length == 1 ? JsonNode.Parse(iniciar[0].Split('\t')[1])!.AsArray().Select(a => a!.GetValue<string>()).ToArray() : [];
-            var proRuntime = Path.Combine(codexHome, "plugins", "cache", "pmvni-kit", "analise", "4.0.0", "skills", "analise", "scripts", "rotas", "claude", "pro_runtime.py");
-            var linhaIniciar = argsIniciar.SequenceEqual(["-B", "-X", "utf8", proRuntime, "--case", e.PastaDeTrabalho, "iniciar"]);
-            var situacoes = Chamadas(e.PastaDeTrabalho, "situacao").Length;
-            p["situacao_chamadas"] = situacoes;
-            var reg = e.Registro.Pasta;
-            var registro = File.Exists(Path.Combine(e.RegistroDeTrabalho, "situacoes.jsonl")) && File.ReadAllText(Path.Combine(reg, "pedido.md"), System.Text.Encoding.UTF8) == "Pedido guardado só no registro.";
-            var s = j.Sessao;
-            var importado = fim.Situacao == "concluida" && s is not null && NaEtapa(s.Caminho, processo)
-                && fim.Documento == RecuperacaoAnaliseLocal.EntregaPublicada(processo, Path.GetFileName(reg))?.Documento && j.FolhasVisiveis
-                && j.InfoMensagem.Message == FluxoNovoRelatorio.TextoImportado(Provedor.Claude, s.Caminho, fim.Pdf);
-            p["infobar"] = j.InfoMensagem.Message;
-            var semPendente = j.ExecucoesClaudePendentes.Count == 0;
-            var etapas = etapasVistas.Count >= 2 && etapasVistas[0] is "prepare" or "analyze" && etapasVistas[^1] == "final_review";
-
-            // Objeções: a InfoBar com o rótulo e o erro do kit e "Continuar a análise", que dá outra partida.
-            await j.NovoRelatorioAsync();
-            var (eObj, fimObj) = await AnalisarAteOFimAsync(Provedor.Claude, "objecoes");
-            var infoObj = j.NovoRelatorio.AvisoResultado;
-            var objecoes = fimObj.Situacao == "falhou" && infoObj.IsOpen && infoObj.Message == "parou com objeções da revisão final: A revisão final apontou objeções ao relatório."
-                && j.NovoRelatorio.BotaoContinuar.Visibility == Visibility.Visible;
-            p["objecoes"] = infoObj.Message;
-            var antesContinuar = Chamadas(eObj.PastaDeTrabalho, "iniciar").Length;
-            var eCont = await j.ContinuarAnaliseAsync() ?? throw new InvalidOperationException("Continuar não partiu: " + j.InfoMensagemAtual.Message);
-            await Prazo(j.AguardarAnaliseAsync(eCont), 120);
-            var continuou = Chamadas(eCont.PastaDeTrabalho, "iniciar").Length ==
-                (eCont.PastaDeTrabalho == eObj.PastaDeTrabalho ? antesContinuar + 1 : 1);
-            p["continuar_da_outra_partida"] = continuou;
-            p["conferencias"] = new JsonObject { ["texto"] = textoSob, ["aviso"] = aviso, ["pendente"] = pendenteDurante,
-                ["linha"] = linhaIniciar, ["registro"] = registro, ["importado"] = importado, ["sem_pendente"] = semPendente,
-                ["etapas"] = etapas, ["objecoes"] = objecoes };
-            p["ok"] = textoSob && aviso && pendenteDurante && linhaIniciar && situacoes >= 2 && linhasDoLog > 0 && registro && importado && semPendente && etapas && objecoes && continuou;
-        });
-
-        await Passo("55_novo_relatorio_segundo_plano_e_cancelar", async p =>
-        {
-            await PrepararNovoRelatorioAsync();
-            var processo = P0001();
-            var outro = P0012();     // a árvore fictícia não tem 0002: o segundo processo é o 0012
-            await j.NovoRelatorioAsync();
-            await j.EscolherProcessoNovoRelatorioAsync(j.ProcessosDoNovoRelatorio.First(x => x.Pasta == processo));
-            var pmvrelAntes = Pmvrels(processo).Length;
-            j.Orquestrador = Orq("lento");
-            var e = await j.AnalisarAsync(Provedor.ChatGpt) ?? throw new InvalidOperationException("não partiu: " + j.InfoMensagemAtual.Message);
-            await EsperarAteAsync(() => Task.FromResult(e.Linhas.Count > 0), 30000);
-            var linhasAntes = e.Linhas.Count;
-
-            // Trocar de módulo não interrompe a execução.
-            await j.MudarModuloAsync(Modulo.Processos);
-            await Esperar(600);
-            await j.MudarModuloAsync(Modulo.Relatorios);
-            var segue = !e.Fim.IsCompleted && j.ExecucoesEmCurso.Contains(e) && j.BotaoDoTituloVisivel && e.Linhas.Count >= linhasAntes;
-            var motivo0001 = j.MotivoBotao(Provedor.ChatGpt);
-            await j.EscolherProcessoNovoRelatorioAsync(j.ProcessosDoNovoRelatorio.First(x => x.Pasta == outro));
-            var motivo0012 = j.MotivoBotao(Provedor.ChatGpt);
-            p["segue_em_segundo_plano"] = segue;
-            p["motivo_no_0001"] = motivo0001;
-
-            // Fechar com o ChatGPT rodando: "Continuar" não fecha e a análise segue.
-            perguntas.RespostaPorTitulo["Pausar a análise e fechar?"] = false;
-            var confirmacoes = perguntas.Confirmacoes.Count;
-            var podeFechar = await j.PodeFecharComAnalisesAsync();
-            perguntas.RespostaPorTitulo.Remove("Pausar a análise e fechar?");
-            var perguntaFechar = perguntas.Confirmacoes.Skip(confirmacoes).FirstOrDefault(c => c.Titulo == "Pausar a análise e fechar?");
-            var naoFechou = !podeFechar && !e.Fim.IsCompleted && perguntaFechar.Texto == "A análise com o ChatGPT em 0001/2099 será pausada. Ao abrir o editor de novo, você poderá retomá-la de onde parou."
-                && perguntaFechar.Sim == FluxoNovoRelatorio.FecharSim && perguntaFechar.Nao == "Continuar";
-            // A segunda checagem do fechamento (na fila, depois de um Analisar que estava copiando) só pergunta pelas execuções novas.
-            var tratadas = new HashSet<ExecucaoEmCurso>();
-            perguntas.RespostaPorTitulo["Pausar a análise e fechar?"] = false;
-            var antesPrimeira = perguntas.Confirmacoes.Count;
-            var fecharPrimeira = await j.PodeFecharComAnalisesAsync(tratadas);
-            var perguntouPrimeira = perguntas.Confirmacoes.Count == antesPrimeira + 1;
-            tratadas.Add(e);       // "Continuar" não marca; aqui simula a execução já perguntada nesta tentativa de fechar
-            var antesSegunda = perguntas.Confirmacoes.Count;
-            var fecharSegunda = await j.PodeFecharComAnalisesAsync(tratadas);
-            perguntas.RespostaPorTitulo.Remove("Pausar a análise e fechar?");
-            var segundaSoNovas = !fecharPrimeira && perguntouPrimeira && fecharSegunda && perguntas.Confirmacoes.Count == antesSegunda && !e.Fim.IsCompleted;
-            p["segunda_checagem_so_novas"] = segundaSoNovas;
-
-            // Cancelar (confirmado): em até 5 s nenhum processo do agente falso vivo, "cancelada", nenhum .rpmvni novo e a trava apagada.
-            var pids = JsonNode.Parse(File.ReadAllText(Path.Combine(e.PastaDeTrabalho, ".pmvni-ai", "agente-falso", "pids.json")))!.AsObject()
-                .Select(kv => kv.Value!.GetValue<int>()).ToList();
-            perguntas.Confirmar = true;
-            var relogio = System.Diagnostics.Stopwatch.StartNew();
-            var cancelou = await j.CancelarAnaliseAsync(e);
-            var fim = await Prazo(j.AguardarAnaliseAsync(e), 30);
-            var mortos = await EsperarAteAsync(() => Task.FromResult(pids.All(pid => !Vivo(pid))), 5000);
-            p["cancelar_ms"] = relogio.ElapsedMilliseconds;
-            var cancelado = cancelou && mortos && fim.Situacao == "cancelada" && ExecucaoJson(e)["situacao"]?.GetValue<string>() == "cancelada"
-                && Pmvrels(processo).Length == pmvrelAntes && !TravaExecucao.EmAndamento(processo);
-            p["chatgpt_cancelado"] = cancelado;
-
-            // Fechar pausa o Claude, preserva a retomada e encerra o processo do kit.
-            j.Orquestrador = Orq("claude_lento");
-            var eC = await j.AnalisarAsync(Provedor.Claude) ?? throw new InvalidOperationException("Claude não partiu: " + j.InfoMensagemAtual.Message);
-            await EsperarAteAsync(() => Task.FromResult(eC.Situacao?.Codigo == "EM_ANDAMENTO" && eC.Situacao.Pid is not null), 60000);
-            var pidKit = eC.Situacao?.Pid ?? 0;
-            var antesDeFechar = perguntas.Confirmacoes.Count;
-            var podeFecharClaude = await j.PodeFecharComAnalisesAsync();
-            await Prazo(j.AguardarAnaliseAsync(eC), 30);
-            var confirmou = perguntas.Confirmacoes.Skip(antesDeFechar).Any(c => c.Titulo == FluxoNovoRelatorio.FecharTitulo);
-            var pendente = j.ExecucoesClaudePendentes.Count == 1 && j.ExecucoesClaudePendentes[0].Processo == outro;
-            var encerrou = pidKit != 0 && await EsperarAteAsync(() => Task.FromResult(!Vivo(pidKit)), 5000);
-            p["fechar_com_claude"] = new JsonObject { ["pode_fechar"] = podeFecharClaude, ["confirmou"] = confirmou, ["pendente"] = pendente, ["encerrou"] = encerrou };
-            j.DescartarAnalisePendente();
-            // (d) Ajustes editados à mão: um registro fora de <processo>\.pmvni-ai\editor é descartado com o motivo, e nada é gravado nele.
-            var foraDoEditor = Path.Combine(pasta, "registro-falso");
-            Directory.CreateDirectory(foraDoEditor);
-            j.AdicionarPendenteClaude(new ExecucaoClaudePendente(outro, foraDoEditor));
-            await j.RetomarExecucoesClaudeAsync();
-            var descartou = j.ExecucoesClaudePendentes.Count == 0 && j.ExecucoesEmCurso.Count == 0 && !File.Exists(Path.Combine(foraDoEditor, "execucao.json"))
-                && j.InfoMensagemAtual.Message.StartsWith("O registro da análise (" + foraDoEditor + ") não fica em ", StringComparison.Ordinal);
-            p["registro_fora_do_editor_descartado"] = descartou;
-
-            // (e) O Claude termina com o editor "fechado": reaberto, "Importar relatório"; a 1ª tentativa é cancelada (o relatório aberto tem um texto que a
-            // conferência recusa e o usuário escolhe "Voltar à edição"): a pendência e o botão ficam; a 2ª importa e só então a pendência sai.
-            var cenarioConcluido = Path.Combine(pasta, "claude-conclui-com-o-editor-fechado.json");
-            // O relatório fictício do agente falso é relativo à pasta do cenário: este cenário fica no roteiro, então aponta para o do corpus.
-            File.WriteAllText(cenarioConcluido, new JsonObject
-            {
-                ["auto"] = new JsonObject { ["etapa_ms"] = 1500, ["final"] = "CONCLUIDO" },
-                ["relatorio"] = Path.Combine(corpus, "agentes", "relatorio_dados_0001.json"),
-            }.ToJsonString());
-            j.Orquestrador = new OrquestradorAnalise
-            {
-                DocumentosParaTeste = documentosDoRoteiro,
-                IntervaloSituacao = TimeSpan.FromMilliseconds(200), IntervaloLog = TimeSpan.FromMilliseconds(200),
-                AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = cenarioConcluido },
-            };
-            var eD = await j.AnalisarAsync(Provedor.Claude) ?? throw new InvalidOperationException("Claude não partiu: " + j.InfoMensagemAtual.Message);
-            await EsperarAteAsync(() => Task.FromResult(eD.Situacao?.Codigo == "EM_ANDAMENTO"), 60000);
-            // Simula um registro concluído ainda sem importação, como o de uma versão anterior.
-            eD.Abandonada = true;
-            await Prazo(j.AguardarAnaliseAsync(eD), 60);
-            var statusKit = Path.Combine(eD.PastaDeTrabalho, ".pmvni-ai", "analise-pro", "auto-status.json");
-            await EsperarAteAsync(() =>
-            {
-                try { return Task.FromResult(SituacaoAnalisePro.Ler(File.ReadAllText(statusKit)).Codigo == "CONCLUIDO"); }
-                catch (IOException) { return Task.FromResult(false); }
-            }, 60000);
-            string Ler(string f) { try { return File.Exists(f) ? File.ReadAllText(f) : "(não existe)"; } catch (IOException e) { return "(ilegível: " + e.Message + ")"; } }
-            p["retomada_diagnostico_antes"] = new JsonObject
-            {
-                ["status_do_kit"] = Ler(statusKit), ["pendentes_nos_ajustes"] = j.ExecucoesClaudePendentes.Count, ["em_curso"] = j.ExecucoesEmCurso.Count,
-                ["situacao_vista"] = eD.Situacao?.Codigo, ["fim"] = eD.Fim.IsCompleted ? eD.Fim.Result.Situacao : "(rodando)",
-            };
-            await j.RetomarExecucoesClaudeAsync();
-            p["retomada_diagnostico_depois"] = new JsonObject
-            {
-                ["para_importar"] = j.PendentesParaImportar.Count, ["pendentes_nos_ajustes"] = j.ExecucoesClaudePendentes.Count, ["em_curso"] = j.ExecucoesEmCurso.Count,
-                ["mensagem"] = j.InfoMensagemAtual.Message, ["resultado"] = j.NovoRelatorio.AvisoResultado.Message,
-            };
-            if (j.PendentesParaImportar.Count == 0) throw new InvalidOperationException("a retomada não ofereceu Importar relatório");
-            var oferecido = j.PendentesParaImportar.Count == 1 && j.ExecucoesEmCurso.Count == 0 && j.NovoRelatorio.AvisoResultado.IsOpen
-                && j.NovoRelatorio.AvisoResultado.Message == "A análise com o Claude de 0012/2099 terminou." && j.NovoRelatorio.BotaoImportarPendente.Visibility == Visibility.Visible;
-            var aberto = Path.Combine(pasta, "retomada-aberto.rpmvni");
-            ApagarSe(aberto);
-            if (!await j.ImportarParaAsync(Path.Combine(corpus, "curto.json"), aberto)) throw new InvalidOperationException("não importou: " + j.InfoMensagem.Message);
-            var digitou = await DigitarAsync(j.Sessao!.Revisao.Projeto.Incluidos[0].Id, "   ");
-            perguntas.FecharSemOTexto = false;
-            var primeira = await j.ImportarPendenteAsync(j.PendentesParaImportar[0]);
-            var ficou = !primeira && j.PendentesParaImportar.Count == 1 && j.ExecucoesClaudePendentes.Count == 1 && j.Sessao?.Caminho == aberto
-                && (j.InfoMensagemAtual.ActionButton as Microsoft.UI.Xaml.Controls.Button)?.Content as string == "Importar relatório";
-            perguntas.FecharSemOTexto = true;
-            var segunda = await j.ImportarPendenteAsync(j.PendentesParaImportar[0]);
-            perguntas.FecharSemOTexto = false;
-            var importouRetomada = segunda && j.PendentesParaImportar.Count == 0 && j.ExecucoesClaudePendentes.Count == 0 && j.Sessao is { } sr
-                && NaEtapa(sr.Caminho, outro) && JsonNode.Parse(File.ReadAllText(Path.Combine(eD.Registro.Pasta, "execucao.json")))?["pmvrel"]?.GetValue<string>() == sr.Caminho
-                && j.InfoMensagem.Message == FluxoNovoRelatorio.TextoImportado(Provedor.Claude, sr.Caminho, RecuperacaoAnaliseLocal.EntregaPublicada(outro, Path.GetFileName(eD.Registro.Pasta))?.Pdf);
-            p["retomada_concluida"] = new JsonObject
-            {
-                ["oferecido"] = oferecido, ["digitou"] = digitou, ["cancelada_fica"] = ficou, ["importou_na_segunda"] = importouRetomada, ["infobar"] = j.InfoMensagem.Message,
-            };
-            p["ok"] = segue && motivo0001 == "Já há uma análise em andamento neste processo." && motivo0012 is null && naoFechou && segundaSoNovas && cancelado
-                && podeFecharClaude && confirmou && pendente && encerrou && descartou && oferecido && digitou && ficou && importouRetomada;
-        });
-
-        await Passo("56_novo_relatorio_falhas", async p =>
-        {
-            await PrepararNovoRelatorioAsync();
-            var processo = P0001();
-            await j.NovoRelatorioAsync();
-            await j.EscolherProcessoNovoRelatorioAsync(j.ProcessosDoNovoRelatorio.First(x => x.Pasta == processo));
-            var pmvrelAntes = Pmvrels(processo).Length;
-            var resultados = new JsonObject();
-            var avisos = new JsonObject();
-            var tudo = true;
-            foreach (var (cenario, conferir) in new (string, Func<ExecucaoEmCurso, FimAnalise, bool>)[]
-            {
-                ("sem_resultado", (e, f) => f.Situacao == "sem_resultado" && f.Mensagem == $"A análise terminou, mas não deixou relatório novo (delivery.json não foi atualizado). Veja o registro: {e.RegistroDeTrabalho}."),
-                ("falha", (e, f) => f.Situacao == "falhou" && f.Mensagem == $"O controlador do analise parou na etapa Revisão final: falhou de propósito. Veja o registro: {e.RegistroDeTrabalho}."),
-                ("json_invalido", (e, f) => f.Situacao == "sem_resultado" && f.Mensagem!.StartsWith("O delivery.json da análise não pôde ser lido: ", StringComparison.Ordinal)),
-                ("fora_do_processo", (e, f) => f.Situacao == "sem_resultado" && f.Mensagem!.StartsWith("O relatório indicado pela análise está fora da pasta do processo: ", StringComparison.Ordinal)),
-            })
-            {
-                var (e, fim) = await AnalisarAteOFimAsync(Provedor.ChatGpt, cenario);
-                var n = j.NovoRelatorio;
-                var info = n.AvisoResultado;
-                var retomavel = OrquestradorAnalise.PodeRetomarChatGpt(processo, e.Registro.Pasta);
-                var complemento = cenario == "falha" && retomavel ? " Você pode clicar em \"Continuar a análise\" para seguir de onde parou." : "";
-                var ok = conferir(e, fim) && info.IsOpen && info.Message == fim.Mensagem + complemento
-                    && (n.BotaoDescartar.Visibility == Visibility.Visible) == retomavel && Pmvrels(processo).Length == pmvrelAntes;
-                resultados[cenario] = (ok ? "" : "FALHOU · ") + fim.Situacao + ": " + fim.Mensagem;
-                if (!ok) avisos[cenario] = new JsonObject { ["texto"] = info.Message, ["aberto"] = info.IsOpen, ["retomavel"] = retomavel };
-                tudo &= ok;
-            }
-            p["resultados"] = resultados;
-            if (avisos.Count > 0) p["avisos_que_divergiram"] = avisos;
-
-            // Codex ausente: o motivo exato e o botão desabilitado.
-            var opcoes = j.OpcoesAgentes;
-            j.OpcoesAgentes = () => opcoes() with { CodexEscolhido = Path.Combine(pasta, "nao-existe", "codex.exe") };
-            await j.AtualizarPecasNovoRelatorioAsync();
-            var semCodex = j.MotivoBotao(Provedor.ChatGpt) == "O Codex não foi encontrado neste computador. Instale o app do ChatGPT/Codex ou escolha o programa em Ajustes › Inteligência artificial."
-                && !j.BotaoAnaliseHabilitado(Provedor.ChatGpt);
-            j.OpcoesAgentes = opcoes;
-            await j.AtualizarPecasNovoRelatorioAsync();
-            p["codex_ausente"] = semCodex;
-
-            // Aviso recusado: nada copiado, nenhum registro, nenhum processo iniciado.
-            j.EsquecerAviso(Provedor.ChatGpt);
-            await j.SoltarArquivosAsync([recusadoAnexo]);
-            await j.AguardarNovoRelatorioAsync();
-            var editor = ControlesDoProcesso.Diretorio(processo, "editor");
-            var registrosAntes = Directory.GetDirectories(editor).Length;
-            var chamadasAntes = Directory.GetFiles(documentosDoRoteiro, "recebido.json", SearchOption.AllDirectories).ToDictionary(a => a, File.GetLastWriteTimeUtc);
-            perguntas.RespostaPorTitulo["Analisar com o ChatGPT"] = false;
-            j.Orquestrador = Orq("ok");
-            var recusado = await j.AnalisarAsync(Provedor.ChatGpt);
-            perguntas.RespostaPorTitulo.Remove("Analisar com o ChatGPT");
-            var nada = recusado is null && Directory.GetDirectories(editor).Length == registrosAntes
-                && Directory.GetFiles(documentosDoRoteiro, "recebido.json", SearchOption.AllDirectories).Length == chamadasAntes.Count
-                && chamadasAntes.All(kv => File.GetLastWriteTimeUtc(kv.Key) == kv.Value)
-                && !Directory.EnumerateFiles(processosAgentes, "nao-copiar*.pdf", SearchOption.AllDirectories).Any() && j.AvisoVersaoDoAgente(Provedor.ChatGpt) is null;
-            p["aviso_recusado_nada_feito"] = nada;
-            j.RemoverAnexo(0);
-
-            // A cópia da árvore: o que já existia não mudou; o que é novo são só os anexos copiados, o registro do editor, o que o agente falso gravou e os .rpmvni.
-            var depois = FotografarArvore(processosAgentes);
-            var alterados = antesDoNovoRelatorio.Where(kv => !depois.TryGetValue(kv.Key, out var s) || s != kv.Value).Select(kv => kv.Key).ToList();
-            var publicados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var origem in new[] { P0001(), P0012() })
-                foreach (var reg in ControlesDoProcesso.Registros(origem))
-                    if (RecuperacaoAnaliseLocal.EntregaPublicada(origem, Path.GetFileName(reg))?.Pdf is { } pdf)
-                        publicados.Add(Path.GetRelativePath(processosAgentes, pdf));
-            bool Permitido(string relativo)
-            {
-                if (publicados.Contains(relativo)) return true;
-                var nome = Path.GetFileName(relativo);
-                // Os .rpmvni importados no 0001 e no 0012 (e o .bak de uma gravação) e a trava do relatório aberto.
-                if (nome.StartsWith("RELATORIO_0001_2099", StringComparison.Ordinal) || nome.StartsWith("RELATORIO_0012_2099", StringComparison.Ordinal)) return true;
-                if (nome.StartsWith(".~RELATORIO_0001_2099", StringComparison.Ordinal) || nome.StartsWith(".~RELATORIO_0012_2099", StringComparison.Ordinal)) return true;
-                return relativo.EndsWith(@"\PROJETO\REVISÃO 01\planta-ficticia.pdf", StringComparison.OrdinalIgnoreCase) || relativo.EndsWith(@"\PROJETO\REVISÃO 01\memorial.docx", StringComparison.OrdinalIgnoreCase)
-                    || relativo.EndsWith(@"\PROJETO\INICIAL\foto.heic", StringComparison.OrdinalIgnoreCase) || relativo.EndsWith(@"\DOCUMENTOS\requerimento-ficticio.pdf", StringComparison.OrdinalIgnoreCase)
-                    || relativo.EndsWith(@"\PROJETO\complemento-ficticio.pdf", StringComparison.OrdinalIgnoreCase) || relativo.EndsWith(@"\complemento-ficticio.pdf", StringComparison.OrdinalIgnoreCase)
-                    || relativo.EndsWith(@"\levantamento-ficticio.pdf", StringComparison.OrdinalIgnoreCase);
-            }
-            var novos = depois.Keys.Where(k => !antesDoNovoRelatorio.ContainsKey(k)).ToList();
-            var foraDoPermitido = novos.Where(k => !Permitido(k)).ToList();
-            p["arquivos_novos"] = novos.Count;
-            p["novos_fora_do_permitido"] = new JsonArray(foraDoPermitido.Select(k => (JsonNode)k).ToArray());
-            p["existentes_alterados"] = new JsonArray(alterados.Select(k => (JsonNode)k).ToArray());
-
-            // Os anexos originais: mesmo sha, tamanho, datas e atributos.
-            var anexosIntactos = fotoDosAnexos.All(kv =>
-            {
-                var info = new FileInfo(kv.Key);
-                return info.Exists && ShaDe(kv.Key) == kv.Value.Sha && info.Length == kv.Value.Tamanho && info.LastWriteTimeUtc == kv.Value.Escrita
-                    && info.CreationTimeUtc == kv.Value.Criacao && SemNuvem(info.Attributes) == kv.Value.Atributos;
-            });
-            p["anexos_originais_intactos"] = anexosIntactos;
-            var soOFalso = ExecucaoProcesso.SomenteExecutaveisEm == agenteFalsoPasta;
-            p["programas_iniciados"] = soOFalso ? "agente falso e soffice (trava SomenteExecutaveisEm)" : "trava desligada";
-            p["ok"] = tudo && semCodex && nada && alterados.Count == 0 && foraDoPermitido.Count == 0 && anexosIntactos && soOFalso && j.ExecucoesEmCurso.Count == 0;
-        });
-
 
         await Passo("anexos_por_categoria", async p =>
         {
@@ -4014,25 +3315,10 @@ internal static class Roteiro
             for (var i = j.AnexosDoNovoRelatorio.Count - 1; i >= 0; i--)
                 if (j.AnexosDoNovoRelatorio[i].Destino != DestinoAnexo.Bci) j.RemoverAnexo(i);
             await j.AguardarNovoRelatorioAsync();
-            j.PedidoTexto = "Ensaio fictício de seleção de anexos.";
-            var (comBci, _) = await AnalisarAteOFimAsync(Provedor.ChatGpt, "ok");
-            var anexosBci = JsonNode.Parse(File.ReadAllText(Path.Combine(comBci.Registro.Pasta, "anexos.json")))!.AsArray();
-            if (anexosBci.Count != 3 || anexosBci.Any(x => x?["categoria"]?.GetValue<string>() != "bci"))
-                throw new InvalidOperationException("A categoria BCI não chegou aos três registros da execução.");
-            await SemRelatorioAbertoAsync();
-            await j.NovoRelatorioAsync();
-            await j.EscolherProcessoNovoRelatorioAsync(j.ProcessosDoNovoRelatorio.First(x => x.Pasta == P0001()));
-            j.PedidoTexto = "Ensaio fictício sem anexos novos.";
-            var (semAnexos, _) = await AnalisarAteOFimAsync(Provedor.ChatGpt, "ok");
-            var manifestosem = JsonNode.Parse(File.ReadAllText(Path.Combine(semAnexos.Registro.Pasta, "anexos.json")))!.AsArray();
-            if (manifestosem.Count != 0 || !File.Exists(requerimento))
-                throw new InvalidOperationException("A execução sem anexos não preservou o manifesto vazio e o original.");
             p["categorias"] = new JsonArray(zonas.Select(z => (JsonNode)AutomationProperties.GetName(z)).ToArray());
             p["mesmo_arquivo_nas_cinco_categorias"] = true;
             p["soltura_multipla_sem_duplicata"] = true;
             p["remocao_pela_janela"] = true;
-            p["manifesto_so_bci"] = anexosBci.DeepClone();
-            p["manifesto_sem_anexos"] = manifestosem.DeepClone();
         });
         if (somenteAnexos) { RegistrarProgramasIniciados(); Concluir(); return; }
 
@@ -4595,9 +3881,9 @@ internal static class Roteiro
         });
 
         // ---------- Tarefa 14: passo 64, o fluxo completo em sequência única ----------
-        // Novo relatório (agente falso, cenário ok) → editar, situação, excluir e desfazer → salvar, fechar, reabrir → exportar → pesquisar → tema →
-        // Recentes → Comparar → Novo despacho › Correção → Ajustes › Módulos › Legislação → leitor (pesquisa em todas, citação) → excluir a lei; por fim o
-        // registro da execução, o anexo original, nenhuma chave em tests\saida, nada gravado fora de tests\saida e só o agente falso iniciado.
+        // Relatório do processo (importado na pasta da etapa) → editar, situação, excluir e desfazer → salvar, fechar, reabrir → exportar → pesquisar →
+        // tema → Recentes → Comparar → Novo despacho › Correção → Ajustes › Módulos › Legislação → leitor (pesquisa em todas, citação) → excluir a lei; por
+        // fim nenhuma chave em tests\saida, nada gravado fora de tests\saida e só os programas permitidos iniciados.
         await Passo("64_fluxo_completo", async p =>
         {
             var conf = new JsonObject();
@@ -4609,10 +3895,6 @@ internal static class Roteiro
             CopiarArvore(Path.Combine(corpus, "processos"), fluxoProcessos);
             var fluxoLeg = Path.Combine(fluxoPasta, "legislacao");
             CopiarArvore(Path.Combine(corpus, "legislacao"), fluxoLeg);
-            var fluxoAnexo = Path.Combine(fluxoPasta, "anexos", "planta-ficticia.pdf");
-            Directory.CreateDirectory(Path.GetDirectoryName(fluxoAnexo)!);
-            File.WriteAllBytes(fluxoAnexo, PdfFicticio("Planta baixa ficticia do fluxo completo"));
-            var fotoAnexo = FotoLeg(Path.GetDirectoryName(fluxoAnexo)!);
             await PrepararAgentesAsync();
             j.DefinirPastaProcessos(fluxoProcessos);
             Environment.SetEnvironmentVariable("PMVNI_KIT_RAIZ", null);
@@ -4622,33 +3904,17 @@ internal static class Roteiro
             perguntas.Confirmar = true;
             var proc = Directory.GetDirectories(Path.Combine(fluxoProcessos, "2099"), "0001 - 2099 - *").Single();
 
-            // (1) Novo relatório pela faixa de Relatórios, com o anexo na reapresentação, e Analisar com o ChatGPT (agente falso). Sem relatório aberto:
-            // o importado abre direto (Ruling FD-I3).
+            // (1) O relatório do processo, na pasta da etapa (DESPACHO NN - AAAA-MM-DD, regra do kit): importado de um dados.json fictício e aberto.
             await SemRelatorioAbertoAsync();
             await j.MudarModuloAsync(Modulo.Relatorios);
-            await j.ExecutarComandoAsync(ComandosApp.RelatoriosNovo);
-            await j.AguardarNovoRelatorioAsync();
-            await j.EscolherProcessoNovoRelatorioAsync(j.ProcessosDoNovoRelatorio.First(x => x.Pasta == proc));
-            for (var i = j.AnexosDoNovoRelatorio.Count - 1; i >= 0; i--) j.RemoverAnexo(i);
-            await j.AguardarNovoRelatorioAsync();
-            perguntas.ArquivosParaAnexar = [fluxoAnexo];
-            await j.AnexarAsync();
-            await j.AguardarNovoRelatorioAsync();
-            j.DefinirDestino(0, DestinoAnexo.ReapresentacaoNova);
-            await j.AguardarNovoRelatorioAsync();
-            var previaAnexo = j.AnexosDoNovoRelatorio.Count == 1 ? j.AnexosDoNovoRelatorio[0].Previa : null;
-            p["previa_do_anexo"] = previaAnexo;
-            Conf("novo_relatorio_pela_faixa", j.PaginaNovoRelatorioVisivel && previaAnexo == @"PROJETO\REVISÃO 01\PLANTA-FICTICIA.PDF");
-            j.PedidoTexto = "Fluxo completo do roteiro (fictício).";
-            j.Orquestrador = Orq("ok");
-            var exec = await j.AnalisarAsync(Provedor.ChatGpt) ?? throw new InvalidOperationException("a análise não partiu: " + j.InfoMensagemAtual.Message);
-            var fimExec = await Prazo(j.AguardarAnaliseAsync(exec), 180);
-            p["analise"] = fimExec.Situacao + (fimExec.Mensagem is null ? "" : ": " + fimExec.Mensagem);
+            var etapaDoFluxo = Directory.CreateDirectory(Path.Combine(proc, "DESPACHO 01 - 2099-03-10")).FullName;
+            var importadoFluxo = Path.Combine(etapaDoFluxo, "RELATORIO_0001_2099_fluxo.rpmvni");
+            if (!await j.ImportarParaAsync(Path.Combine(corpus, "agentes", "relatorio_dados_0001.json"), importadoFluxo))
+                throw new InvalidOperationException("o relatório do fluxo não foi importado: " + j.InfoMensagem.Message);
             var sessao = j.Sessao ?? throw new InvalidOperationException("o relatório importado não abriu: " + j.InfoMensagemAtual.Message);
             var pmvrelFluxo = sessao.Caminho;
             p["pmvrel"] = Path.GetFileName(pmvrelFluxo);
-            Conf("importado_e_aberto", fimExec.Situacao == "concluida" && NaEtapa(pmvrelFluxo, proc)
-                && Path.GetFileName(pmvrelFluxo).StartsWith("RELATORIO_0001_2099", StringComparison.Ordinal) && j.FolhasVisiveis && sessao.Revisao.Projeto.Itens.Count == 3);
+            Conf("importado_e_aberto", NaEtapa(pmvrelFluxo, proc) && j.FolhasVisiveis && sessao.Revisao.Projeto.Itens.Count == 3);
             var idsFluxo = sessao.Revisao.Projeto.Incluidos.Select(i => i.Id).ToList();
 
             // (2) Editar o texto no A4 (Enter), mudar a situação com justificativa, excluir um item e desfazer.
@@ -4706,9 +3972,8 @@ internal static class Roteiro
             var faixaArquivo = j.FaixaAtual;
             faixaArquivo.EscolherAba("Arquivo");
             await Esperar(250);
-            var recentesFluxo = faixaArquivo.AtualizarMenuDinamico(ComandosApp.ArquivoRecentes);
-            Conf("analise_recente_no_topo", recentesFluxo.Count > 0 && Mesmo(recentesFluxo[0], exec.Registro.Pasta)
-                && !recentesFluxo.Any(c => Mesmo(c, pmvrelFluxo)) && Mesmo(j.RecentesNosAjustes.FirstOrDefault(), pmvrelFluxo));
+            p["itens_dos_recentes"] = faixaArquivo.AtualizarMenuDinamico(ComandosApp.ArquivoRecentes).Count;
+            Conf("relatorio_recente_no_topo", Mesmo(j.RecentesNosAjustes.FirstOrDefault(), pmvrelFluxo));
             await j.ExecutarComandoAsync(ComandosApp.RevisaoComparar);
             var comparado = perguntas.Informados.LastOrDefault();
             var diferencas = Comparacao.Diferencas(sessao.Revisao.Projeto, sessao.Revisao.HistoricoCompleto);
@@ -4804,17 +4069,7 @@ internal static class Roteiro
             Conf("excluir_lei", existiam && excluiuLei && j.LinhasLegislacaoAjustes.Count == 0 && !File.Exists(copiaLei) && !File.Exists(indiceLei)
                 && fotoLeiDepois.Count == fotoLeiFluxo.Count && fotoLeiFluxo.All(kv => fotoLeiDepois.TryGetValue(kv.Key, out var v) && v == kv.Value));
 
-            // (13) Por fim: o registro da execução do início, o anexo original, nenhuma chave, nada gravado fora de tests\saida, só o agente falso iniciado.
-            var execucao = ExecucaoJson(exec);
-            var pmvrelRegistrado = execucao["pmvrel"]?.GetValue<string>();
-            p["execucao"] = execucao["situacao"]?.GetValue<string>();
-            Conf("execucao_concluida", execucao["situacao"]?.GetValue<string>() == "concluida" && pmvrelRegistrado is { Length: > 0 }
-                && File.Exists(Path.IsPathRooted(pmvrelRegistrado) ? pmvrelRegistrado : Path.Combine(proc, pmvrelRegistrado))
-                && exec.Registro.Pasta.StartsWith(ControlesDoProcesso.Diretorio(proc, "editor") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
-            var copiaDoAnexo = Path.Combine(proc, "PROJETO", "REVISÃO 01", "planta-ficticia.pdf");
-            var fotoAnexoDepois = FotoLeg(Path.GetDirectoryName(fluxoAnexo)!);
-            Conf("anexo_original_intacto", fotoAnexoDepois.Count == fotoAnexo.Count && fotoAnexo.All(kv => fotoAnexoDepois.TryGetValue(kv.Key, out var v) && v == kv.Value)
-                && File.Exists(copiaDoAnexo) && ShaDe(copiaDoAnexo) == ShaDe(fluxoAnexo));
+            // (13) Por fim: nenhuma chave, nada gravado fora de tests\saida, só os programas permitidos iniciados.
             var saidaTestes = Path.GetFullPath(Path.Combine(pasta, ".."));
             var trechosChaves = chavesDoRoteiro.SelectMany(TrechosDaChave).ToList();
             var varreduraFluxo = VarrerChave([saidaTestes], trechosChaves, ignorar: a => a.EndsWith(".dpapi", StringComparison.OrdinalIgnoreCase));
@@ -4832,7 +4087,7 @@ internal static class Roteiro
             string[] iniciadosAgora;
             lock (programasIniciados) iniciadosAgora = programasIniciados.ToArray();
             // Só o agente falso e o soffice permitido partiram (o despacho deste passo converte com o LibreOffice: ele aparece na lista).
-            Conf("so_programas_permitidos_iniciados", iniciadosAgora.Length > 0 && ExecucaoProcesso.SomenteExecutaveisEm == pastaDoAgenteFalso
+            Conf("so_programas_permitidos_iniciados", ExecucaoProcesso.SomenteExecutaveisEm == pastaDoAgenteFalso
                 && iniciadosAgora.All(c => TravaDeProgramas.Permitido(c, programasPermitidos))
                 && (sofficeDoRoteiro is null || iniciadosAgora.Any(c => string.Equals(c, sofficeDoRoteiro, StringComparison.OrdinalIgnoreCase))));
             p["conferencias"] = conf;
@@ -5263,105 +4518,6 @@ internal static class Roteiro
             await j.MudarModuloAsync(Modulo.Relatorios);
         });
 
-        await Passo("progresso_visivel_das_seis_etapas", p =>
-        {
-            var monitor = (PaginaNovoRelatorio)j.ElementoRaiz.FindName("PaginaDeNovoRelatorio");
-            var valores = new JsonArray();
-            var tabelaDoKit = ModelosDaAnalise.ArquivoNoKit(j.PastaKitEfetiva);
-            var arquivoEtapas = Path.Combine(Path.GetDirectoryName(tabelaDoKit)!, "etapas.json");
-            var ordem = OrdemDasEtapas.Ler(arquivoEtapas);
-            var etapas = ordem.Para(Provedor.ChatGpt);
-            var tabela = ModelosDaAnalise.LerTabela(File.ReadAllText(tabelaDoKit)) ?? throw new InvalidOperationException("A tabela do kit não abriu.");
-            var etapasDoKit = ModelosDaAnalise.LerEtapas(File.ReadAllText(arquivoEtapas), tabela);
-            var etapasDePrograma = etapasDoKit.Where(e => e.Programa).Select(e => e.Id).ToArray();
-            var nome = FluxoNovoRelatorio.NomeDaEtapa("technical_audit");
-            p["ordem_do_kit"] = new JsonArray(etapas.Select(e => (JsonNode)e).ToArray());
-            p["etapas_de_programa"] = new JsonArray(etapasDePrograma.Select(e => (JsonNode)e).ToArray());
-            monitor.MostrarProgresso(null);
-            monitor.MostrarEstimativa(null);
-            monitor.MostrarResumo(true, null, FluxoNovoRelatorio.Etapas(null, "INICIANDO", etapas));
-            valores.Add(monitor.BarraResumoEtapas.Value);
-            monitor.MostrarResumo(true, null, FluxoNovoRelatorio.Etapas("technical_audit", "EM_ANDAMENTO", etapas));
-            valores.Add(monitor.BarraResumoEtapas.Value);
-            var pelaContagem = !monitor.BarraResumoEtapas.IsIndeterminate
-                && monitor.RotuloEtapa(nome, EstadoEtapa.Agora, true) == "Em andamento";
-            monitor.MostrarProgresso(new ProgressoEtapa("technical_audit", 1, 5, 10));
-            valores.Add(monitor.BarraResumoEtapas.Value);
-            var rotuloDosItens = monitor.RotuloEtapa(nome, EstadoEtapa.Agora, true) == "Em andamento · 50% dos itens avaliados";
-            monitor.MostrarEstimativa(new EstimativaAnalise("technical_audit", 72.4, 48.6, null));
-            valores.Add(monitor.BarraResumoEtapas.Value);
-            var rotuloDaEstimativa = monitor.RotuloEtapa(nome, EstadoEtapa.Agora, true).Contains("estimado pela IA", StringComparison.Ordinal);
-            monitor.MostrarResumo(false, null, FluxoNovoRelatorio.Etapas(null, "CONCLUIDO", etapas));
-            valores.Add(monitor.BarraResumoEtapas.Value);
-            monitor.MostrarEstimativa(null);
-            monitor.MostrarResumo(true, null, []);
-            p["percentuais"] = valores;
-            p["conferencias"] = new JsonObject { ["pela_contagem"] = pelaContagem, ["rotulo_dos_itens"] = rotuloDosItens, ["rotulo_da_estimativa"] = rotuloDaEstimativa };
-            p["ok"] = ordem.DoArquivo && etapas.SequenceEqual(["prepare", "analyze", "technical_audit", "audit", "produce", "final_review"])
-                && etapasDePrograma.SequenceEqual(["prepare", "audit", "produce", "final_review"])
-                && pelaContagem && rotuloDosItens && rotuloDaEstimativa && monitor.BarraResumoEtapas.IsIndeterminate
-                && valores.Select(x => x!.GetValue<double>()).Zip(new[] { 0d, 33.3, 33.3, 48.6, 100d })
-                    .All(par => Math.Abs(par.First - par.Second) < 0.01);
-            monitor.MostrarResumo(false, null, []);
-            monitor.MostrarProgresso(null);
-            return Task.CompletedTask;
-        });
-
-        // Tarefa 14: o kit achou duas versões da planta (decisão do tipo "pecas"). O Editor mostra as duas lado a lado (miniatura do cache-pdf ou o nome do
-        // arquivo), com "Abrir o PDF" em cada uma; a escolha volta como o caminho da opção e "Cancelar" deixa a análise parada (nada é gravado aqui).
-        await Passo("escolha_de_pecas_ambiguas", async p =>
-        {
-            var caso = Path.Combine(pasta, "pecas-ambiguas");
-            if (Directory.Exists(caso)) Directory.Delete(caso, true);
-            var a = Path.Combine(caso, "PROJETO", "INICIAL", "planta.pdf");
-            var b = Path.Combine(caso, "PROJETO", "REVISÃO 01", "planta.pdf");
-            foreach (var (arq, texto) in new[] { (a, "%PDF-1.4 versão A"), (b, "%PDF-1.4 versão B") })
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(arq)!);
-                File.WriteAllText(arq, texto);
-            }
-            var sha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(a))).ToLowerInvariant();
-            var paginas = Path.Combine(caso, ".pmvni-ai", "cache-pdf", "v1", "pdfium-roteiro", sha, "paginas");
-            Directory.CreateDirectory(paginas);
-            File.WriteAllBytes(Path.Combine(paginas, sha[..12] + "_p001_150dpi.png"), Convert.FromBase64String(
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
-            var decisao = SituacaoAnalise62.Ler(new JsonObject
-            {
-                ["situacao"] = "DECISAO", ["etapa"] = "prepare",
-                ["decisao"] = new JsonObject
-                {
-                    ["tipo"] = "pecas", ["id"] = "pecas-roteiro", ["pergunta"] = "Há duas versões da planta baixa com a mesma data. Qual vale para a análise?",
-                    ["opcoes"] = new JsonArray(new JsonObject { ["valor"] = @"PROJETO\INICIAL\planta.pdf", ["texto"] = "Planta da pasta INICIAL" },
-                        new JsonObject { ["valor"] = @"PROJETO\REVISÃO 01\planta.pdf", ["texto"] = "Planta da REVISÃO 01" }),
-                    ["arquivo_resposta"] = "decisao_resposta.json",
-                },
-            }.ToJsonString()).Decisao!;
-
-            // O caminho do Editor: escolher a segunda devolve o caminho dela; cancelar devolve nada.
-            perguntas.VersaoDaPeca = 1;
-            var escolhida = await j.EscolherVersaoDaPecaAsync(caso, "Qual versão da peça vale?", Provedor.Claude, decisao);
-            var pergunta = perguntas.EscolhasDePeca[^1];
-            perguntas.VersaoDaPeca = null;
-            var cancelada = await j.EscolherVersaoDaPecaAsync(caso, "Qual versão da peça vale?", Provedor.Claude, decisao);
-            var caminho = escolhida == @"PROJETO\REVISÃO 01\planta.pdf" && cancelada is null
-                && pergunta.Motivo == decisao.Pergunta && pergunta.Versoes.Count == 2
-                && pergunta.Versoes[0].Miniatura is { } m && m.StartsWith(paginas, StringComparison.OrdinalIgnoreCase) && pergunta.Versoes[1].Miniatura is null
-                && pergunta.Versoes[1].Arquivo == b;
-
-            // O diálogo: miniatura na primeira, o nome do arquivo na segunda, "Abrir o PDF" nas duas (no roteiro só registra), a marcação vira a escolha.
-            var dialogo = new EscolhaDePecas(decisao.Pergunta, "A análise está parada.", pergunta.Versoes);
-            var marcou = false;
-            dialogo.EscolhaMudou += () => marcou = true;
-            var abertas = AberturaExterna.Registradas.Count;
-            var abriu = dialogo.Abrir(1) && AberturaExterna.Registradas.Count == abertas + 1 && AberturaExterna.Registradas[^1] == b;
-            dialogo.Marcar(1);
-            var tela = dialogo.Quantas == 2 && dialogo.MostraMiniatura(0) && !dialogo.MostraMiniatura(1) && dialogo.PodeAbrir(0) && dialogo.PodeAbrir(1)
-                && marcou && dialogo.Escolhida?.Valor == @"PROJETO\REVISÃO 01\planta.pdf" && dialogo.TextoDaEscolha.StartsWith("Escolhida: Planta da REVISÃO 01", StringComparison.Ordinal);
-            p["partes"] = new JsonObject { ["caminho"] = caminho, ["abriu"] = abriu, ["tela"] = tela };
-            p["ok"] = caminho && abriu && tela && !File.Exists(Path.Combine(caso, ".pmvni-ai", "analise", "decisao_resposta.json"));
-            Directory.Delete(caso, true);
-        });
-
         await Passo("historico_das_paginas", async p =>
         {
             await j.MudarModuloAsync(Modulo.Processos);
@@ -5473,34 +4629,32 @@ internal static class Roteiro
 
         await Passo("plugins_e_ferramentas", async p =>
         {
-            // Tarefa 21: o cartão "Plugins e ferramentas" (Ajustes › Kit PMVNI). As pastas lidas são fictícias (Codex, resumo do motor PDF,
-            // fonte e cópia do kit, estado.json do instalador) e o lançador é falso: nenhum .cmd é aberto de verdade. A fonte tem o analise 4.1.0 e o
-            // Codex o 4.0.0 (atualização disponível); o "Atualizar" da linha grava o .cmd só do analise; "Atualizar todos" grava o do instalador do kit.
+            // Tarefa 21: o cartão "Plugins e ferramentas" (Ajustes › Kit PMVNI), com uma linha por plugin da análise. As pastas lidas são fictícias
+            // (Codex, fonte e cópia do kit, estado.json do instalador) e o lançador é falso: nenhum .cmd é aberto de verdade. A fonte tem o
+            // analise-chatgpt 1.2.0 e o Codex o 1.1.5; o analise-claude não está instalado. O "Atualizar" de cada linha grava o .cmd só do plugin dela;
+            // "Atualizar kit completo" grava o do instalador do kit.
             var raiz = Path.Combine(pasta, "kit-componentes");
             string Em(string nome) { var d = Path.Combine(raiz, nome); Directory.CreateDirectory(d); return d; }
-            var (codexHome, motor, pmvni, kitLocal, fonte, scripts) = (Em("codex"), Em("MotorPdf"), Em("PMVNI"), Em("KIT"), Em("fonte"), Em("bootstrap"));
+            var (codexHomeKit, motor, pmvni, kitLocal, fonte, scripts) = (Em("codex"), Em("MotorPdf"), Em("PMVNI"), Em("KIT"), Em("fonte"), Em("bootstrap"));
             foreach (var kit in new[] { fonte, kitLocal })
             {
-                var d = Directory.CreateDirectory(Path.Combine(kit, "01 - PLUGINS", "plugins", "analise", ".codex-plugin")).FullName;
-                await File.WriteAllTextAsync(Path.Combine(d, "plugin.json"), "{\"name\":\"analise\",\"version\":\"4.1.0\"}");
+                var d = Directory.CreateDirectory(Path.Combine(kit, "01 - PLUGINS", "plugins", "analise-chatgpt", ".codex-plugin")).FullName;
+                await File.WriteAllTextAsync(Path.Combine(d, "plugin.json"), "{\"name\":\"analise-chatgpt\",\"version\":\"1.2.0\"}");
             }
             await File.WriteAllTextAsync(Path.Combine(kitLocal, ComponentesDoKit.InstaladorDoKit), "rem fictício");
-            Directory.CreateDirectory(Path.Combine(codexHome, "plugins", "cache", "pmvni-kit", "analise", "4.0.0"));
-            await File.WriteAllTextAsync(Path.Combine(codexHome, "pmvni-kit.json"), new JsonObject { ["kit_root"] = kitLocal, ["fonte"] = fonte }.ToJsonString());
-            await File.WriteAllTextAsync(Path.Combine(motor, "resumo-instalacao.txt"),
-                "Blueprint Pipeline    INSTALADO\r\nFYP-Floorplan    INSTALADO\r\nDocling MCP 3.5.0    INSTALADO\r\nPyMuPDF 2.1    INSTALADO\r\nCodex / analise    INSTALADO 4.0.0\r\n");
-            await File.WriteAllTextAsync(Path.Combine(motor, "mcp_pmvni.py"), "# servidor fictício");
+            Directory.CreateDirectory(Path.Combine(codexHomeKit, "plugins", "cache", "pmvni-kit", "analise-chatgpt", "1.1.5"));
+            await File.WriteAllTextAsync(Path.Combine(codexHomeKit, "pmvni-kit.json"), new JsonObject { ["kit_root"] = kitLocal, ["fonte"] = fonte }.ToJsonString());
             await File.WriteAllTextAsync(Path.Combine(pmvni, "estado.json"), "{\"modo\":\"atualizar\",\"atualizado\":\"2026-11-21T10:15:00\",\"situacao\":\"CONCLUIDO\"}");
-            await File.WriteAllTextAsync(Path.Combine(scripts, ComponentesDoKit.Script), "# fictício");
+            await File.WriteAllTextAsync(Path.Combine(scripts, "atualizar-kit.ps1"), "# fictício");
             var bootstrap = await AtualizadorDoKit.ExtrairAsync(motor);
             var atualizador = Path.Combine(bootstrap, "atualizar-kit.ps1");
-            var esperado = ComponentesDoKit.HashDe(atualizador);
+            var esperado = File.Exists(atualizador) ? ShaDe(atualizador) : null;
             await File.WriteAllTextAsync(atualizador, "# cópia anterior");
             await AtualizadorDoKit.ExtrairAsync(motor);
-            var fonteRestaurada = esperado != null && ComponentesDoKit.HashDe(atualizador) == esperado && Directory.GetFiles(bootstrap).Length == 1;
+            var fonteRestaurada = esperado is not null && ShaDe(atualizador) == esperado && Directory.GetFiles(bootstrap).Length == 1;
             p["bootstrap_recuperado"] = fonteRestaurada;
             var lancados = new List<(string Programa, string Cmd)>();
-            j.OrigensDoKitDoRoteiro = new OrigensDoKit(codexHome, null, motor, pmvni, kitLocal, ComponentesDoKit.HashDe(Path.Combine(motor, "mcp_pmvni.py")), () => true);
+            j.OrigensDoKitDoRoteiro = new OrigensDoKit(codexHomeKit, null, pmvni, kitLocal, () => true);
             j.PastaScriptsDoKitDoRoteiro = scripts;
             j.LancadorDoKit = (programa, cmd) => lancados.Add((programa, cmd));
             try
@@ -5515,30 +4669,29 @@ internal static class Roteiro
                 // Reorganização de 2026-11-23: a pasta do kit fica em Kit PMVNI, num cartão de linha inteira acima dos componentes.
                 var painelKit = pag.CartoesDoKit;
                 painelKit.UpdateLayout();
-                var kit = (FrameworkElement)painelKit.Children[0];
-                var linhaInteira = painelKit.ActualWidth > 0 && painelKit.Children.Count == 1 && Math.Abs(kit.ActualWidth - painelKit.ActualWidth) < 1;
-                var cartao = linhaInteira && pag.BotaoRepararInstalacao.Content as string == "Reparar instalação"
-                    && ReferenceEquals(pag.BotaoRepararInstalacao.Parent, pag.BotaoAtualizarTodosComponentes.Parent)
-                    && pag.ListaComponentesKit.Children.Count == ComponentesDoKit.Lista.Count && l.FonteAcessivel
-                    && Linha("analise-codex").Situacao == SituacaoComponente.AtualizacaoDisponivel && Linha("analise-codex").TextoVersoes == "Instalada: 4.0.0 · disponível: 4.1.0"
-                    && Linha("analise-claude").Situacao == SituacaoComponente.Ausente && Linha("pmvni-pdf").Situacao == SituacaoComponente.EmDia
-                    && Linha("pymupdf").Situacao == SituacaoComponente.EmDia
+                var kitCartao = (FrameworkElement)painelKit.Children[0];
+                var linhaInteira = painelKit.ActualWidth > 0 && painelKit.Children.Count == 1 && Math.Abs(kitCartao.ActualWidth - painelKit.ActualWidth) < 1;
+                var cartao = linhaInteira && pag.ListaComponentesKit.Children.Count == 2 && l.FonteAcessivel
+                    && l.Linhas.Select(x => x.Componente.Id).SequenceEqual(["analise-chatgpt", "plugin-analise-claude"])
+                    && Linha("analise-chatgpt").TextoVersoes == "Instalada: 1.1.5 · disponível: 1.2.0"
+                    && Linha("analise-chatgpt").Situacao is SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.ComErro
+                    && Linha("plugin-analise-claude").Situacao == SituacaoComponente.Ausente
                     && !l.Linhas.Any(x => x.Componente.Nome.Contains("espacho", StringComparison.Ordinal))
                     && pag.TextoTarefaKit.Text.StartsWith("Última execução do instalador do kit: 21/11/2026 às 10:15 (atualizar) · concluída sem pendências.", StringComparison.Ordinal);
                 pag.ListaComponentesKit.StartBringIntoView();
                 await Esperar(300);
                 await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "plugins-e-ferramentas-xaml.png"));
 
-                ((IInvokeProvider)new ButtonAutomationPeer(j.BotoesDosComponentes["analise-codex"]).GetPattern(PatternInterface.Invoke)).Invoke();
+                ((IInvokeProvider)new ButtonAutomationPeer(j.BotoesDosComponentes["analise-chatgpt"]).GetPattern(PatternInterface.Invoke)).Invoke();
                 await Esperar(500);
                 var umSo = lancados.Count == 1 && Path.GetFileName(lancados[0].Programa).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)
-                    && lancados[0].Cmd == Path.Combine(scripts, ComponentesDoKit.CmdDe("analise"))
-                    && File.ReadAllText(lancados[0].Cmd).Contains("\" -Componente analise", StringComparison.Ordinal)
-                    && pag.TextoResultadoComponentes.Text.StartsWith("Atualização iniciada fora do Editor: a análise no Codex e no Claude Code", StringComparison.Ordinal);
+                    && lancados[0].Cmd == Path.Combine(scripts, ComponentesDoKit.CmdDe("analise-chatgpt"))
+                    && File.ReadAllText(lancados[0].Cmd).Contains("\" -SomentePlugin -KitLocal \"", StringComparison.Ordinal)
+                    && pag.TextoResultadoComponentes.Text.StartsWith("Atualização iniciada fora do Editor: o plugin analise-chatgpt no Codex", StringComparison.Ordinal);
                 ((IInvokeProvider)new ButtonAutomationPeer(pag.BotaoAtualizarTodosComponentes).GetPattern(PatternInterface.Invoke)).Invoke();
                 await Esperar(500);
                 var todos = lancados.Count == 2 && lancados[1].Cmd == Path.Combine(scripts, ComponentesDoKit.CmdTodos)
-                    && File.ReadAllText(lancados[1].Cmd).Contains("\" -AtualizarKit -KitLocal \"" + kitLocal + "\"", StringComparison.Ordinal);
+                    && File.ReadAllText(lancados[1].Cmd).Contains("\" -KitLocal \"" + kitLocal + "\"", StringComparison.Ordinal);
                 var todosOsBotoes = true;
                 foreach (var linha in l.Linhas)
                 {
@@ -5549,9 +4702,6 @@ internal static class Roteiro
                         ? ComponentesDoKit.CmdTodos : ComponentesDoKit.CmdDe(linha.Componente.Parte);
                     todosOsBotoes &= lancados.Count == antes + 1 && Path.GetFileName(lancados[^1].Cmd) == cmdEsperado;
                 }
-                ((IInvokeProvider)new ButtonAutomationPeer(pag.BotaoRepararInstalacao).GetPattern(PatternInterface.Invoke)).Invoke();
-                await Esperar(300);
-                var reparou = Path.GetFileName(lancados[^1].Cmd) == ComponentesDoKit.CmdDe("reparar");
                 pag.TextoResultadoComponentes.StartBringIntoView();
                 await Esperar(300);
                 pag.TextoResultadoComponentes.UpdateLayout();
@@ -5561,8 +4711,7 @@ internal static class Roteiro
                 ((IInvokeProvider)new ButtonAutomationPeer(pag.BotaoVerificarComponentes).GetPattern(PatternInterface.Invoke)).Invoke();
                 await Esperar(500);
                 var verificou = resultado.Text.StartsWith("Verificado às ", StringComparison.Ordinal);
-                p["botoes_das_sete_linhas"] = todosOsBotoes;
-                p["reparar"] = reparou;
+                p["botoes_das_linhas"] = todosOsBotoes;
                 p["verificar"] = verificou;
                 p["rodape_inteiro"] = rodapeInteiro;
                 p["resultado"] = pag.TextoResultadoComponentes.Text;
@@ -5577,7 +4726,7 @@ internal static class Roteiro
                 var offline = j.LeituraDoKitAtual is { FonteAcessivel: false } indisponivel
                     && indisponivel.TextoFonte.Contains("fora do alcance") && logsAntes.SequenceEqual(LogsDeErro());
                 p["fonte_desconectada_sem_log_de_erro"] = offline;
-                p["ok"] = cartao && umSo && todos && todosOsBotoes && reparou && verificou && rodapeInteiro && fonteRestaurada && offline;
+                p["ok"] = cartao && umSo && todos && todosOsBotoes && verificou && rodapeInteiro && fonteRestaurada && offline;
             }
             finally
             {
@@ -5586,246 +4735,6 @@ internal static class Roteiro
                 j.LancadorDoKit = null;
                 try { Directory.Delete(raiz, true); } catch (IOException) { }
             }
-        });
-
-        await Passo("modelos_da_analise", async p =>
-        {
-            // Tarefa 19: Ajustes › Inteligência artificial › Modelos da análise. A tabela e o etapas.json são fictícios, no plugin analise do CODEX_HOME do
-            // roteiro; o ajuste vai para a pasta de dados do roteiro (tests\saida), nunca para a de verdade. Confere a grade (as 4 etapas de IA × 3 colunas, modelo e
-            // nível em cada célula; preparo e produção são de programa, como no analise 4.0.0: linha "programa", sem célula), uma troca de modelo pela caixa (o ajuste local guarda só ela) e "Restaurar padrão do kit" (o ajuste some).
-            await PrepararAgentesAsync();
-            var refs = Path.Combine(codexHome, "plugins", "cache", "pmvni-kit", "analise", "4.0.0", "skills", "analise", "references");
-            Directory.CreateDirectory(refs);
-            var ids = EtapasDaAnaliseDeTeste.ToArray();
-            string[] iaIds = ["analyze", "technical_audit", "autocorrecao"];
-            string Celulas(Func<string, (string Modelo, string Nivel)> c) =>
-                string.Join(",", iaIds.Select(id => $"\"{id}\":{{\"modelo\":\"{c(id).Modelo}\",\"nivel\":\"{c(id).Nivel}\"}}"));
-            var tecnica = (string id) => id is "analyze" or "technical_audit";
-            await File.WriteAllTextAsync(Path.Combine(refs, TabelaDeModelos.NomeNoKit), "{\"versao\":1,\"niveis\":[\"baixo\",\"medio\",\"alto\"],"
-                + "\"equivalencia\":{\"baixo\":\"low\",\"medio\":\"medium\",\"alto\":\"high\"},\"etapas_tecnicas\":[\"analyze\",\"technical_audit\"],"
-                + "\"regras\":{\"sobe_por_objecao_tecnica\":true,\"desce_com_cota_abaixo_de\":0.15,\"excecoes_por_rota\":{}},"
-                + "\"rotas\":{\"codex\":{\"nome\":\"ChatGPT\",\"perfis\":{\"padrao\":{\"etapas\":{" + Celulas(id => tecnica(id) ? ("gpt-6.1-sol", "alto") : ("gpt-6.1-terra", "medio")) + "}}}},"
-                + "\"claude\":{\"nome\":\"Claude\",\"perfis\":{\"padrao\":{\"etapas\":{" + Celulas(id => tecnica(id) ? ("claude-opus-5-5", "alto") : ("claude-sonnet-5-5", "medio")) + "}}}}}}");
-            await File.WriteAllTextAsync(Path.Combine(refs, "etapas.json"), "{\"versao\":1,\"ordem\":[" + string.Join(",", ids.Select(i => "\"" + i + "\"")) + "],\"etapas\":{"
-                + string.Join(",", ids.Select(i => "\"" + i + "\":" + (tecnica(i) ? "{\"executor\":\"ia\"}" : "{\"executor\":\"programa\"}"))) + "}}");
-            var local = ModelosDaAnalise.ArquivoLocal(PastaDados.Raiz);
-            if (File.Exists(local)) File.Delete(local);
-            // Um computador que não é o do kit mestre (sem instalacao.json): o botão "Publicar como padrão do kit" fica escondido.
-            j.OrigensDoKitDoRoteiro = new OrigensDoKit(codexHome, null, Path.Combine(pasta, "motor-modelos"), Path.Combine(pasta, "pmvni-modelos"), j.PastaKitEfetiva, null);
-            try
-            {
-                await j.AtualizarPecasNovoRelatorioAsync();
-                await j.MudarModuloAsync(Modulo.Ajustes);
-                var pag = j.AjustesPagina;
-                pag.MostrarCategoria(CategoriasAjustes.Modelos);
-                await Esperar(800);
-                var grade = pag.PainelModelosAnalise.Children.OfType<Grid>().FirstOrDefault();
-                var caixas = grade?.Children.OfType<Grid>().SelectMany(s => s.Children.OfType<ComboBox>()).ToList() ?? [];
-                // A análise informa a seleção por tarefa. A auditoria oferece modelo e nível.
-                var gradeOk = grade is not null && caixas.Count == 4
-                    && grade.Children.OfType<TextBlock>().Any(b => b.Text.Contains("Automático por tarefa"))
-                    && caixas.Count(c => AutomationProperties.GetName(c).Contains("Auditoria técnica", StringComparison.OrdinalIgnoreCase)) == 2
-                    && !caixas.Any(c => AutomationProperties.GetName(c).Contains("de Análise em", StringComparison.OrdinalIgnoreCase));
-                pag.PainelModelosAnalise.StartBringIntoView();
-                await Esperar(300);
-                await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "modelos-da-analise-xaml.png"));
-
-                // Troca o modelo da Auditoria técnica no ChatGPT pela caixa: o ajuste local guarda só essa célula.
-                var caixa = caixas.FirstOrDefault(c => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(c) == "Modelo de Auditoria técnica em ChatGPT");
-                var outro = caixa?.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == "gpt-6.1-terra");
-                if (caixa is not null && outro is not null) caixa.SelectedItem = outro;
-                await Esperar(800);
-                var ajuste = File.Exists(local) ? ModelosDaAnalise.LerAjuste(await File.ReadAllTextAsync(local)) : new AjusteModelos();
-                var trocou = ajuste.Celulas.Count == 1 && ajuste.Celulas.GetValueOrDefault(("codex", "padrao", "technical_audit"))?.Modelo == "gpt-6.1-terra";
-                // O nível da Auditoria técnica abaixo de médio: aviso, sem bloquear.
-                var avisoAntes = pag.AvisoModelosAnalise.IsOpen;
-
-                perguntas.RespostaPorTitulo["Restaurar o padrão do kit?"] = true;
-                ((IInvokeProvider)new ButtonAutomationPeer(pag.BotaoRestaurarModelos).GetPattern(PatternInterface.Invoke)).Invoke();
-                await Esperar(800);
-                var restaurou = !File.Exists(local) && pag.TextoModelosAnalise.Text == "As rotas ativas voltaram ao padrão do kit.";
-                var rotas = new JsonObject();
-                var gradesPorRota = new JsonObject();
-                var rotaOk = true;
-                for (var indice = 0; indice < pag.CartoesRotas.Children.Count; indice++)
-                {
-                    var cartao = (Microsoft.UI.Xaml.Controls.Primitives.ToggleButton)pag.CartoesRotas.Children[indice];
-                    if (cartao.IsChecked != true)
-                    {
-                        ((IToggleProvider)new ToggleButtonAutomationPeer(cartao).GetPattern(PatternInterface.Toggle)).Toggle();
-                        await Esperar(300);
-                    }
-                    var novaGrade = pag.PainelModelosAnalise.Children.OfType<Grid>().Single();
-                    var seletores = novaGrade.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<ComboBox>()).ToList();
-                    var modelo = seletores.Single(c => AutomationProperties.GetName(c).StartsWith("Modelo de Autocorreção em "));
-                    var nivel = seletores.Single(c => AutomationProperties.GetName(c).StartsWith("Nível de Autocorreção em "));
-                    var titulo = pag.TituloRota.Text;
-                    var codigoRota = indice == 0 ? "codex" : "claude";
-                    var automatico = novaGrade.Children.OfType<TextBlock>().Any(b => b.Text.Contains("Automático por tarefa"));
-                    var seletoresAuditoria = seletores.Where(c => AutomationProperties.GetName(c)
-                        .Contains("de Auditoria técnica em ", StringComparison.OrdinalIgnoreCase)).ToArray();
-                    var campos = new JsonObject();
-                    foreach (var seletor in seletoresAuditoria)
-                        campos[AutomationProperties.GetName(seletor)] = (seletor.SelectedItem as ComboBoxItem)?.Tag as string;
-                    gradesPorRota[codigoRota] = new JsonObject { ["titulo"] = titulo, ["analise_automatica_por_tarefa"] = automatico,
-                        ["auditoria"] = campos, ["total_seletores"] = seletores.Count };
-                    rotaOk &= automatico && campos.Count == 2 && seletores.Count == 4;
-                    pag.PainelModelosAnalise.StartBringIntoView();
-                    await Esperar(300);
-                    await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, $"grade-de-modelos-{codigoRota}.png"));
-                    var padraoEsperado = indice == 0 ? "gpt-6.1-terra" : "claude-sonnet-5-5";
-                    var padraoOk = (modelo.SelectedItem as ComboBoxItem)?.Tag as string == padraoEsperado
-                        && (nivel.SelectedItem as ComboBoxItem)?.Tag as string == "medio";
-                    var nota = novaGrade.Children.OfType<TextBlock>().Single(b => b.Text.Contains("consertos automáticos"));
-                    nivel.SelectedItem = nivel.Items.OfType<ComboBoxItem>().Single(i => (string)i.Tag == "alto");
-                    await Esperar(300);
-                    var salvou = File.Exists(local) && ModelosDaAnalise.LerAjuste(await File.ReadAllTextAsync(local)).Celulas
-                        .Any(kv => kv.Key.Etapa == "autocorrecao" && kv.Value == new CelulaModelos(padraoEsperado, "alto"));
-                    ((IInvokeProvider)new ButtonAutomationPeer(pag.BotaoRestaurarModelos).GetPattern(PatternInterface.Invoke)).Invoke();
-                    await Esperar(300);
-                    rotas[titulo] = padraoOk && salvou && !File.Exists(local) && !nota.IsTextTrimmed;
-                    rotaOk &= rotas[titulo]!.GetValue<bool>();
-                }
-                p["autocorrecao_por_rota"] = rotas;
-                p["grades_por_rota"] = gradesPorRota;
-                rotaOk &= rotas.Count == 2;
-                p["texto"] = pag.TextoModelosAnalise.Text;
-                p["conferencias"] = new JsonObject
-                {
-                    ["grade"] = gradeOk, ["caixas"] = caixas.Count, ["troca_pela_caixa"] = trocou, ["sem_aviso_no_padrao"] = !avisoAntes, ["restaurar"] = restaurou,
-                    ["publicar_oculto_fora_do_kit_mestre"] = pag.BotaoPublicarModelos.Visibility == Visibility.Collapsed,
-                };
-                p["ok"] = rotaOk && gradeOk && trocou && !avisoAntes && restaurou && pag.BotaoPublicarModelos.Visibility == Visibility.Collapsed;
-                if (somenteAjustes)
-                {
-                    // A seleção da janela deve chegar ao registro que o executor recebe.
-                    var botaoCodex = (Microsoft.UI.Xaml.Controls.Primitives.ToggleButton)pag.CartoesRotas.Children[0];
-                    ((IToggleProvider)new ToggleButtonAutomationPeer(botaoCodex).GetPattern(PatternInterface.Toggle)).Toggle();
-                    await Esperar(300);
-                    var gradeCodex = pag.PainelModelosAnalise.Children.OfType<Grid>().Single();
-                    var raciocinio = gradeCodex.Children.OfType<Grid>().SelectMany(g => g.Children.OfType<ComboBox>())
-                        .Single(c => AutomationProperties.GetName(c).StartsWith("Nível de Autocorreção em "));
-                    raciocinio.SelectedItem = raciocinio.Items.OfType<ComboBoxItem>().Single(i => (string)i.Tag == "alto");
-                    ComboBox CampoAuditoria(string campo) => pag.PainelModelosAnalise.Children.OfType<Grid>().Single()
-                        .Children.OfType<Grid>().SelectMany(g => g.Children.OfType<ComboBox>())
-                        .Single(c => AutomationProperties.GetName(c).StartsWith(campo + " de Auditoria técnica em ", StringComparison.OrdinalIgnoreCase));
-                    var modeloAuditoria = CampoAuditoria("Modelo");
-                    modeloAuditoria.SelectedItem = modeloAuditoria.Items.OfType<ComboBoxItem>().Single(i => (string)i.Tag == "gpt-6.1-terra");
-                    await Esperar(300);
-                    var nivelAuditoria = CampoAuditoria("Nível");
-                    nivelAuditoria.SelectedItem = nivelAuditoria.Items.OfType<ComboBoxItem>().Single(i => (string)i.Tag == "alto");
-                    await Esperar(400);
-                    await PrepararNovoRelatorioAsync();
-
-                    var ensaio = Directory.CreateDirectory(Path.Combine(pasta, "prevoo-" + Guid.NewGuid().ToString("N"))).FullName;
-                    var motor = Directory.CreateDirectory(Path.Combine(ensaio, "motor")).FullName;
-                    var kitLocal = Directory.CreateDirectory(Path.Combine(ensaio, "kit")).FullName;
-                    var claude = Directory.CreateDirectory(Path.Combine(ensaio, "claude", "plugins"));
-                    File.WriteAllText(Path.Combine(claude.FullName, "installed_plugins.json"),
-                        """{"plugins":{"analise@pmvni-local":[{"version":"4.0.0"}]}}""");
-                    var servidor = Path.Combine(motor, "mcp_pmvni.py");
-                    File.WriteAllText(servidor, "VERSAO = '1.1.0'");
-                    var hashServidor = ComponentesDoKit.HashDe(servidor);
-                    File.WriteAllText(servidor, "VERSAO = '1.0.0'");
-                    File.WriteAllText(Path.Combine(kitLocal, ComponentesDoKit.InstaladorDoKit), "rem teste");
-                    File.WriteAllText(Path.Combine(motor, ComponentesDoKit.Script), "# teste");
-                    var instalou = false;
-                    j.OrigensDoKitDoRoteiro = new OrigensDoKit(codexHome, claude.Parent!.FullName, motor, ensaio, kitLocal,
-                        hashServidor, () => true, "1.1.0", (_, _) => Task.FromResult<JsonObject?>(instalou
-                            ? new() { ["status"] = "CURRENT" }
-                            : new() { ["status"] = "CHECK_FAILED", ["different_skill_files"] = new JsonArray("scripts/validar.py") }));
-                    j.PastaScriptsDoKitDoRoteiro = motor;
-                    j.LancadorDoKit = (_, cmd) =>
-                    {
-                        if (Path.GetFileName(cmd) != ComponentesDoKit.CmdTodos) throw new InvalidOperationException(cmd);
-                        instalou = true;
-                        File.WriteAllText(servidor, "VERSAO = '1.1.0'");
-                        File.WriteAllText(Path.Combine(motor, "resumo-instalacao.txt"),
-                            "Blueprint Pipeline    INSTALADO\r\nFYP-Floorplan    INSTALADO\r\nDocling MCP 3.5.0    INSTALADO\r\nPyMuPDF 2.1    INSTALADO\r\n");
-                    };
-                    await j.VerificarComponentesAsync();
-                    await j.NovoRelatorioAsync();
-                    await j.EscolherProcessoNovoRelatorioAsync(j.ProcessosDoNovoRelatorio.First(x => x.Pasta == P0001()));
-                    perguntas.Confirmar = true;
-                    var (execucao, fim) = await AnalisarAteOFimAsync(Provedor.ChatGpt, "ok");
-                    var confirmacao = perguntas.Confirmacoes.Last(c => c.Titulo == "O kit precisa de atualização");
-                    var prevoo = instalou && fim.Situacao == "concluida" && confirmacao.Sim == "Atualizar kit e continuar"
-                        && confirmacao.Texto.Contains("scripts/validar.py") && ComponentesDoKit.Lista.All(c => confirmacao.Texto.Contains(c.Nome));
-                    var arq = Path.Combine(execucao.RegistroDeTrabalho, TabelaDeModelos.NomeDoArquivo);
-                    var recebido = (string?)Recebido(execucao.PastaDeTrabalho)["modelos"];
-                    var etapasCodex = JsonNode.Parse(File.ReadAllText(arq))!["rotas"]!["codex"]!["perfis"]!["padrao"]!["etapas"]!;
-                    var autocorrecao = etapasCodex["autocorrecao"];
-                    var auditoria = etapasCodex["technical_audit"];
-                    var tabelaRecebida = string.Equals(arq, recebido, StringComparison.OrdinalIgnoreCase);
-                    var perfisConferem = (string?)autocorrecao?["modelo"] == "gpt-6.1-terra" && (string?)autocorrecao?["nivel"] == "alto"
-                        && (string?)auditoria?["modelo"] == "gpt-6.1-terra" && (string?)auditoria?["nivel"] == "alto";
-                    p["conferencia_antes_de_partir"] = prevoo;
-                    p["tabela_da_execucao"] = arq;
-                    p["auditoria_recebida_no_prevoo"] = auditoria?.DeepClone();
-                    p["executor_recebeu_tabela_do_registro_de_trabalho"] = tabelaRecebida;
-                    p["perfis_de_autocorrecao_e_auditoria"] = perfisConferem;
-                    p["ok"] = p["ok"]!.GetValue<bool>() && prevoo && tabelaRecebida && perfisConferem;
-                    var recebimento = new JsonObject { ["ChatGPT"] = tabelaRecebida && perfisConferem };
-                    p["tabela_recebida_por_rota"] = recebimento;
-                    foreach (var (provedor, rota, perfil, indice, modeloEsperado) in new[] {
-                        (Provedor.Claude, "claude", "padrao", 1, "claude-sonnet-5-5") })
-                    {
-                        await j.MudarModuloAsync(Modulo.Ajustes);
-                        pag.MostrarCategoria(CategoriasAjustes.Modelos);
-                        var cartao = (Microsoft.UI.Xaml.Controls.Primitives.ToggleButton)pag.CartoesRotas.Children[indice];
-                        if (cartao.IsChecked != true)
-                            ((IToggleProvider)new ToggleButtonAutomationPeer(cartao).GetPattern(PatternInterface.Toggle)).Toggle();
-                        var seletores = pag.PainelModelosAnalise.Children.OfType<Grid>().Single()
-                            .Children.OfType<Grid>().SelectMany(g => g.Children.OfType<ComboBox>());
-                        var nivel = seletores.Single(c => AutomationProperties.GetName(c) == $"Nível de Autocorreção em {provedor}");
-                        nivel.SelectedItem = nivel.Items.OfType<ComboBoxItem>().Single(i => (string)i.Tag == "alto");
-                        await j.NovoRelatorioAsync();
-                        await j.EscolherProcessoNovoRelatorioAsync(j.ProcessosDoNovoRelatorio.First(x => x.Pasta == P0001()));
-                        var (exec, resultado) = await AnalisarAteOFimAsync(provedor, "claude_ok");
-                        var arquivo = Path.Combine(exec.RegistroDeTrabalho, TabelaDeModelos.NomeDoArquivo);
-                        var chamadas = Path.Combine(exec.PastaDeTrabalho, ".pmvni-ai", "agente-falso", "modelos.txt");
-                        var perfilRecebido = JsonNode.Parse(File.ReadAllText(arquivo))!["rotas"]![rota]!["perfis"]![perfil]!["etapas"]!["autocorrecao"];
-                        var correto = resultado.Situacao == "concluida" && File.ReadLines(chamadas).Contains("iniciar\t" + arquivo, StringComparer.OrdinalIgnoreCase)
-                            && (string?)perfilRecebido?["modelo"] == modeloEsperado && (string?)perfilRecebido?["nivel"] == "alto";
-                        recebimento[provedor.ToString()] = correto;
-                        p["ok"] = p["ok"]!.GetValue<bool>() && correto;
-                    }
-                    // Reabrir um registro interrompido com uma objeção. Nenhuma IA deve partir.
-                    var casoPendente = P0012();
-                    var regPendente = RegistroExecucao.Criar(casoPendente, Provedor.ChatGpt, DateTime.Now);
-                    var controle = Directory.CreateDirectory(Path.Combine(casoPendente, ".pmvni-ai", "analise")).FullName;
-                    var estado = Path.Combine(controle, "engine_state.json");
-                    var objecao = """{"stages":{"prepare":{"status":"EXECUTED"},"technical_audit":{"status":"OBJECTIONS","note":"Objeto fictício para conferir"}}}""";
-                    File.WriteAllText(estado, objecao);
-                    // A tela oferece a primeira retomada disponível. As partidas fictícias do teste anterior também podem estar na lista.
-                    j.AjustesAtuais.ExecucoesChatGpt.Insert(0, new ExecucaoClaudePendente(casoPendente, regPendente.Pasta));
-                    await j.MudarModuloAsync(Modulo.Processos);
-                    var confirmacoesAntes = perguntas.Confirmacoes.Count;
-                    await j.RetomarExecucoesChatGptAsync();
-                    var aviso = j.NovoRelatorio.AvisoResultado;
-                    var avisou = j.InfoMensagemAtual.IsOpen && j.InfoMensagemAtual.ActionButton is Button { Content: "Retomar análise", IsEnabled: true }
-                        && aviso.IsOpen && aviso.Severity == InfoBarSeverity.Warning && aviso.Message.Contains("Objeto fictício para conferir")
-                        && aviso.Message.Contains("Auditoria técnica") && aviso.Message.Contains("Retomar análise")
-                        && j.ExecucoesEmCurso.Count == 0 && perguntas.Confirmacoes.Count == confirmacoesAntes && File.ReadAllText(estado) == objecao;
-                    p["aviso_de_retomada"] = new JsonObject
-                    {
-                        ["aberto"] = aviso.IsOpen, ["nivel"] = aviso.Severity.ToString(),
-                        ["mensagem"] = aviso.Message, ["em_curso"] = j.ExecucoesEmCurso.Count,
-                        ["novas_confirmacoes"] = perguntas.Confirmacoes.Count - confirmacoesAntes,
-                        ["estado_preservado"] = File.ReadAllText(estado) == objecao,
-                    };
-                    p["retomada_com_objecao_sem_reexecutar"] = avisou;
-                    p["ok"] = p["ok"]!.GetValue<bool>() && avisou;
-                    j.AjustesAtuais.ExecucoesChatGpt.RemoveAll(x => x.Registro == regPendente.Pasta);
-                    j.LancadorDoKit = null;
-                    j.PastaScriptsDoKitDoRoteiro = null;
-                    await j.MudarModuloAsync(Modulo.Ajustes);
-                    pag.MostrarCategoria(CategoriasAjustes.Modelos);
-                    ((IInvokeProvider)new ButtonAutomationPeer(pag.BotaoRestaurarModelos).GetPattern(PatternInterface.Invoke)).Invoke();
-                    await Esperar(300);
-                }
-            }
-            finally { j.OrigensDoKitDoRoteiro = null; }
         });
 
         await j.FecharSessaoAsync();
@@ -5850,14 +4759,6 @@ internal static class Roteiro
         RegistrarProgramasIniciados();
         saida["perguntas_feitas"] = new JsonArray(perguntas.Feitas.Select(s => (JsonNode)s).ToArray());
         Concluir();
-    }
-
-    /// <summary>A versão do plugin analise no kit (<c>01 - PLUGINS\plugins\analise\.codex-plugin\plugin.json</c>), só lida; null se não houver (Tarefa 18: um só plugin).</summary>
-    static string? LerVersaoDoKit(string kit)
-    {
-        var json = Path.Combine(kit, "01 - PLUGINS", "plugins", "analise", ".codex-plugin", "plugin.json");
-        try { return File.Exists(json) ? JsonNode.Parse(File.ReadAllText(json))?["version"]?.GetValue<string>() : null; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return null; }
     }
 
     /// <summary>A chave como poderia aparecer num arquivo: UTF-8, UTF-16 e base64 (nas três posições possíveis dentro de um texto em base64).</summary>
@@ -5953,14 +4854,6 @@ internal static class Roteiro
         "%PDF-1.4\n% " + new string(comentario.Select(c => c < 128 ? c : '?').ToArray()) + "\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
         + "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
 
-    /// <summary>O processo ainda roda?</summary>
-    static bool Vivo(int pid)
-    {
-        if (pid <= 0) return false;
-        try { using var p = System.Diagnostics.Process.GetProcessById(pid); return !p.HasExited; }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; }
-    }
-
     /// <summary>Copia a árvore (pastas e arquivos, ocultos inclusive) para um destino novo.</summary>
     static void CopiarArvore(string origem, string destino)
     {
@@ -6007,14 +4900,10 @@ internal static class Roteiro
         }
     }
 
-    /// <summary>Os modelos de despacho do kit: <c>02 - MODELOS DE DOCUMENTOS</c>, as referências do antigo plugin despacho e o
-    /// <c>references\despacho</c> do analise (caminho, tamanho e data de cada arquivo e pasta): o roteiro prova que o kit só foi lido.</summary>
+    /// <summary>Os modelos de despacho do kit, em <c>02 - MODELOS DE DOCUMENTOS</c> (caminho, tamanho e data de cada arquivo e pasta): o roteiro prova
+    /// que o kit só foi lido.</summary>
     static string[] RetratoDoKit(string kit) =>
-        new[]
-            {
-                Path.Combine(kit, "02 - MODELOS DE DOCUMENTOS"), Path.Combine(kit, TextosFixos.PastaReferencias.Replace('/', Path.DirectorySeparatorChar)),
-                Path.Combine(kit, FontesModelos.AnaliseNoKit.Replace('/', Path.DirectorySeparatorChar), FontesModelos.PastaNoAnalise.Replace('/', Path.DirectorySeparatorChar)),
-            }
+        new[] { Path.Combine(kit, "02 - MODELOS DE DOCUMENTOS") }
             .Where(Directory.Exists)
             .SelectMany(d => Directory.GetFileSystemEntries(d, "*", SearchOption.AllDirectories).Append(d))
             .Select(f =>

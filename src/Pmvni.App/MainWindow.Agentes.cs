@@ -6,13 +6,16 @@ using Pmvni.Revisao;
 
 namespace Pmvni.App;
 
-/// <summary>Ajustes › Inteligência artificial (Tarefa 19; desenho §12.8 e §12.9): um cartão por agente local (ChatGPT/Codex e Claude/análise pro) com o
-/// programa, a situação ("Testar" só roda comandos locais, nunca pede nada ao modelo), o acesso (conta do programa ou chave de API guardada pelo Windows com
-/// DPAPI, nunca no <c>ajustes.json</c>) e o aviso. O editor só inicia o agente do computador; nenhum botão "Analisar" mora aqui (Tarefa 20). Todo comando
+/// <summary>O que "Testar" mostra no cartão do agente: a linha de situação e os avisos.</summary>
+internal sealed record SituacaoProvedor(string Linha, IReadOnlyList<string> Avisos);
+
+/// <summary>Ajustes › Inteligência artificial (Tarefa 19; desenho §12.8 e §12.9): um cartão por agente local (ChatGPT/Codex e Claude/Claude Code) com o
+/// programa, o plugin da análise, a situação ("Testar" confere o plugin e a conta, nunca pede análise ao modelo), a chave de API guardada pelo Windows com
+/// DPAPI (nunca no <c>ajustes.json</c>) e o aviso. O editor só inicia o agente do computador; nenhum botão "Analisar" mora aqui (Tarefa 20). Todo comando
 /// entra na fila de comandos; ler as peças do disco e rodar os programas de diagnóstico não prende a thread da janela (<see cref="Task.Run(Func{Task})"/> e processos).</summary>
 public sealed partial class MainWindow
 {
-    static readonly Pecas PecasNaoLidas = new(null, null, null, false, null, null, null, false, null, true);
+    static readonly Pecas PecasNaoLidas = new(null, null);
 
     Pecas pecasAgentes = PecasNaoLidas;
     Task tarefaDosAgentes = Task.CompletedTask;
@@ -27,25 +30,15 @@ public sealed partial class MainWindow
     readonly Dictionary<Provedor, string> notasDasContas = new();
     readonly HashSet<Provedor> testarAoVoltar = new();
 
-    /// <summary>O que a página de IA mostra além das peças (correções 2026-11-15): a conta lida neste computador (nunca o token) e os plugins do kit.</summary>
-    internal sealed record InfoLocalAgentes(ContaLocal ContaChatGpt, ContaLocal ContaClaude, PluginInstalado? AnaliseNoCodex, PluginInstalado? AnaliseNoClaude,
-        PluginInstalado? AnaliseProNoCodex)
+    /// <summary>O que a página de IA mostra além das peças (correções 2026-11-15): a conta lida neste computador (nunca o token).</summary>
+    internal sealed record InfoLocalAgentes(ContaLocal ContaChatGpt, ContaLocal ContaClaude)
     {
-        public static readonly InfoLocalAgentes Vazia = new(ContaLocal.Nenhuma, ContaLocal.Nenhuma, null, null, null);
+        public static readonly InfoLocalAgentes Vazia = new(ContaLocal.Nenhuma, ContaLocal.Nenhuma);
 
         /// <summary>A conta lida do disco.</summary>
         public ContaLocal Conta(Provedor p) => p switch { Provedor.ChatGpt => ContaChatGpt, _ => ContaClaude };
 
-        /// <summary>Tarefa 18: a rota Claude roda o controlador do mesmo plugin analise instalado no Codex (não há mais analise-pro); a segunda linha de
-        /// plugin do cartão do Claude mostra a versão dele.</summary>
-        public static InfoLocalAgentes Ler(OpcoesLocalizacao o)
-        {
-            var chatGpt = ContasLocais.Ler(Provedor.ChatGpt, o);
-            var claude = ContasLocais.Ler(Provedor.Claude, o);
-            if (!o.PermitirKitLegado) return new(chatGpt, claude, null, null, null);
-            var analiseNoCodex = PluginsInstalados.NoCodex(o.CodexHome, PluginsInstalados.Analise);
-            return new(chatGpt, claude, analiseNoCodex, PluginsInstalados.NoClaude(o.PastaClaude, PluginsInstalados.Analise), analiseNoCodex);
-        }
+        public static InfoLocalAgentes Ler(OpcoesLocalizacao o) => new(ContasLocais.Ler(Provedor.ChatGpt, o), ContasLocais.Ler(Provedor.Claude, o));
     }
 
     /// <summary>A conta que o cartão mostra: a lida do disco.</summary>
@@ -109,7 +102,7 @@ public sealed partial class MainWindow
 
     // ---------- acessores do roteiro ----------
 
-    /// <summary>De onde ler as peças (Codex, Claude Code, Python, kit). O padrão é o computador de verdade; o roteiro troca pelo agente falso.</summary>
+    /// <summary>De onde ler as peças (Codex, Claude Code, Node.js, plugins do kit). O padrão é o computador de verdade; o roteiro troca pelo agente falso.</summary>
     internal Func<OpcoesLocalizacao> OpcoesAgentes { get; set; } = null!;
 
     /// <summary>As peças da última leitura (ao abrir Ajustes, ao Testar, ao escolher programa e ao trocar a pasta do kit).</summary>
@@ -200,13 +193,10 @@ public sealed partial class MainWindow
         OpcoesAgentes = () =>
 #if !PMVNI_DISTRIBUICAO
             Argumentos.Atual.Roteiro is { } roteiro
-            ? Roteiro.OpcoesDosAgentes(roteiro, ajustes.PastaKitEfetiva, ajustes.Agentes[Provedor.ChatGpt].Executavel, ajustes.Agentes[Provedor.Claude].Executavel)
+            ? Roteiro.OpcoesDosAgentes(roteiro, ajustes.PastaKitEfetiva, ajustes.Agentes[Provedor.ChatGpt].Executavel)
             :
 #endif
-            OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, ajustes.Agentes[Provedor.ChatGpt].Executavel, null) with
-            {
-                PastaKitAnalise = ajustes.PastaKit, PermitirKitLegado = false,
-            };
+            OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, ajustes.Agentes[Provedor.ChatGpt].Executavel) with { PastaKitAnalise = ajustes.PastaKit };
         // A página de IA se consulta sozinha ao ser vista (sem clicar em Testar); ao voltar de um Entrar/Sair, relê a conta e testa aquele agente de novo.
         PaginaDeAjustes.CategoriaMostrada += tag => { if (tag == CategoriasAjustes.Ia && PaginaAjustesVisivel) AtualizarAgentes(); };
         Activated += (_, e) =>
@@ -259,21 +249,13 @@ public sealed partial class MainWindow
     /// <summary>Compara as versões instaladas dos plugins com as da última vez (ajustes.json) e guarda as de agora; a mudança fica avisada no cartão até fechar.</summary>
     void RegistrarPluginsVistos()
     {
-        if (!RoteiroLegado)
-        {
-            if (acompanhamentoPlugins.Registrar(ajustes.PluginsVistos,
-                AcompanhamentoPlugins.Chave(Provedor.ChatGpt, OrquestradorAnalise.NomeAnaliseChatGpt), pecasAgentes.VersaoAnaliseChatGpt))
-                SalvarAjustes();
-            return;
-        }
-        var mudou = acompanhamentoPlugins.Registrar(ajustes.PluginsVistos, AcompanhamentoPlugins.Chave(Provedor.ChatGpt, PluginsInstalados.Analise), infoLocal.AnaliseNoCodex?.Versao);
-        mudou |= acompanhamentoPlugins.Registrar(ajustes.PluginsVistos, AcompanhamentoPlugins.Chave(Provedor.Claude, PluginsInstalados.Analise), infoLocal.AnaliseNoClaude?.Versao);
-        mudou |= acompanhamentoPlugins.Registrar(ajustes.PluginsVistos, AcompanhamentoPlugins.Chave(Provedor.Claude, PluginsInstalados.AnalisePro), infoLocal.AnaliseProNoCodex?.Versao);
-        if (mudou) SalvarAjustes();
+        if (acompanhamentoPlugins.Registrar(ajustes.PluginsVistos,
+            AcompanhamentoPlugins.Chave(Provedor.ChatGpt, OrquestradorAnalise.NomeAnaliseChatGpt), pecasAgentes.VersaoAnaliseChatGpt))
+            SalvarAjustes();
     }
 
     /// <summary>Lê as peças fora da thread da janela. Leituras que terminam fora de ordem não se sobrepõem: só vale a mais nova (número de sequência);
-    /// quem chamou recebe sempre a sua. O modo "chave" do Claude guardado antes de o kit passar a proibir a API vira "conta".</summary>
+    /// quem chamou recebe sempre a sua.</summary>
     async Task<Pecas> LerPecasAsync()
     {
         var minha = ++sequenciaPecas;
@@ -284,15 +266,14 @@ public sealed partial class MainWindow
             sequenciaPecasAplicada = minha;
             pecasAgentes = pecas;
             infoLocal = info;
-            if (ajustes.NormalizarModos(pecas.ApiPermitidaNoKit)) SalvarAjustes();
         }
         return pecas;
     }
 
     // ---------- comandos ----------
 
-    /// <summary>"Testar": só comandos locais do programa (<c>--version</c>, login/auth status, <c>python --version</c>), 15 s cada, sem pedir nada ao modelo.
-    /// O resultado vira a linha de situação do cartão. É só leitura e NÃO entra na fila de comandos (um programa que não responde não prende Salvar nem
+    /// <summary>"Testar": confere o plugin da análise, o Node.js e a conta do programa (sem pedir análise ao modelo). O resultado vira a linha de situação
+    /// do cartão. É só leitura e NÃO entra na fila de comandos (um programa que não responde não prende Salvar nem
     /// Exportar): um teste por provedor de cada vez (chamar de novo enquanto roda devolve o mesmo teste) e o botão desabilita já no clique.</summary>
     internal Task<SituacaoProvedor> TestarAgenteAsync(Provedor p)
     {
@@ -313,22 +294,20 @@ public sealed partial class MainWindow
         try
         {
             var pecas = await LerPecasAsync();
-            if (!RoteiroLegado && p == Provedor.ChatGpt)
+            if (p == Provedor.ChatGpt)
             {
                 var conexao = RotaCodex.Resolver(ModoAcesso.Conta, ajustes.RotaCodex, pecas.CodexHome);
                 var motivo = conexao.Recusa ?? OrquestradorAnalise.MotivoAnaliseChatGpt(pecas);
                 resultado = new SituacaoProvedor(motivo ?? (await OrquestradorAnalise.ContaChatGptConfirmadaAsync(
                     pecas, PastaDados.Raiz, CancellationToken.None, rota: conexao.Rota!) ? "Conta ChatGPT confirmada para esta análise." : OrquestradorAnalise.SemContaChatGpt), []);
             }
-            else if (!RoteiroLegado && p == Provedor.Claude)
+            else
             {
                 // 2026-11-28: o mesmo critério da análise (plugin, Node.js e conta Claude), não só a presença do Claude Code.
                 var motivo = OrquestradorAnalise.MotivoDoPlugin(Provedor.Claude, pecas);
                 resultado = new SituacaoProvedor(motivo ?? (await OrquestradorAnalise.ContaClaudeConfirmadaAsync(pecas, PastaDados.Raiz, CancellationToken.None)
                     ? "Conta Claude confirmada para esta análise." : OrquestradorAnalise.SemContaClaude), []);
             }
-            else resultado = await Diagnostico.TestarAsync(p, pecas, ajustes.Agentes[p].Modo,
-                CofreChaves.Existe(PastaDados.Raiz, p), CancellationToken.None);
         }
         catch (Exception e) { resultado = new SituacaoProvedor("Não foi possível testar: " + Erro(e), []); }
         finally
@@ -382,7 +361,7 @@ public sealed partial class MainWindow
         AtualizarBotoesNR();
     }));
 
-    /// <summary>Usar a conta do programa ou a chave de API. O Claude só aceita a chave se o análise pro instalado do kit não a proibir; senão nada muda.</summary>
+    /// <summary>Usar a conta do programa ou a chave de API (a chave vale para os Modelos de IA da revisão e dos ajustes).</summary>
     internal Task DefinirModoAsync(Provedor p, ModoAcesso m) => NaFilaAsync(() => TentarAsync(async () =>
     {
         await Task.CompletedTask;
@@ -397,7 +376,7 @@ public sealed partial class MainWindow
         if (catalogoIa is not null) MostrarModelosIa();   // a Claude API entra/sai da lista de Modelos de IA
     }));
 
-    /// <summary>"Escolher programa…" (o <c>codex.exe</c> do ChatGPT; o <c>python.exe</c> do Claude) ou, com null, "Usar o padrão". Um caminho que não termina em
+    /// <summary>"Escolher programa…" (o <c>codex.exe</c> do ChatGPT) ou, com null, "Usar o padrão". Um caminho que não termina em
     /// <c>.exe</c> ou não existe é recusado e nada muda.</summary>
     internal Task EscolherProgramaAsync(Provedor p, string? caminho) => NaFilaAsync(() => TentarAsync(async () =>
     {
@@ -471,35 +450,24 @@ public sealed partial class MainWindow
         c.TextoNotaConta.Visibility = nota.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         c.TextoAssinatura.Text = TextosAgentes.Assinatura(conta);
 
-        // Plugins do kit: versão, data e o aviso quando mudou desde a última vez.
-        if (!RoteiroLegado)
-        {
-            c.LinhaPluginPro.Visibility = Visibility.Collapsed;
-            c.LinhaPluginAnalise.Visibility = Visibility.Visible;
-            c.TituloPluginAnalise.Text = OrquestradorAnalise.NomeDoPlugin(p);
-            c.TextoPluginAnalise.Text = pecas.VersaoDoPluginAtual(p) is { } versao ? "Versão " + versao + " · análise e auditoria" : "Plugin indisponível";
-            c.SeloPluginAnalise.Definir(pecas.SkillDoPlugin(p) is not null, pecas.SkillDoPlugin(p) is null ? "Indisponível" : "Encontrado");
-            c.TextoPluginAnaliseNovo.Visibility = Visibility.Collapsed;
-            c.PainelBotoesPrograma.Visibility = p == Provedor.ChatGpt ? Visibility.Visible : Visibility.Collapsed;
-            c.OpcaoConta.Visibility = c.OpcaoChave.Visibility = Visibility.Collapsed;
-        }
-        else
-            MostrarPlugin(c.TextoPluginAnalise, c.SeloPluginAnalise, c.TextoPluginAnaliseNovo, p, PluginsInstalados.Analise,
-                p == Provedor.ChatGpt ? infoLocal.AnaliseNoCodex : infoLocal.AnaliseNoClaude, pecas.PluginAnaliseHabilitado);
-        if (p == Provedor.Claude && RoteiroLegado)
-            MostrarPlugin(c.TextoPluginPro, c.SeloPluginPro, c.TextoPluginProNovo, p, PluginsInstalados.AnalisePro, infoLocal.AnaliseProNoCodex, pecas.PluginAnaliseHabilitado);
+        // O plugin da análise: a versão achada.
+        c.LinhaPluginAnalise.Visibility = Visibility.Visible;
+        c.TituloPluginAnalise.Text = OrquestradorAnalise.NomeDoPlugin(p);
+        c.TextoPluginAnalise.Text = pecas.VersaoDoPluginAtual(p) is { } versao ? "Versão " + versao + " · análise e auditoria" : "Plugin indisponível";
+        c.SeloPluginAnalise.Definir(pecas.SkillDoPlugin(p) is not null, pecas.SkillDoPlugin(p) is null ? "Indisponível" : "Encontrado");
+        c.TextoPluginAnaliseNovo.Visibility = Visibility.Collapsed;
+        c.PainelBotoesPrograma.Visibility = p == Provedor.ChatGpt ? Visibility.Visible : Visibility.Collapsed;
+        c.OpcaoConta.Visibility = c.OpcaoChave.Visibility = Visibility.Collapsed;
 
         var achado = p switch
         {
             Provedor.ChatGpt => pecas.Codex is not null,
-            _ => pecas.Claude is not null && (!RoteiroLegado || pecas.Python is not null),
+            _ => pecas.Claude is not null,
         };
         c.SeloPrograma.Definir(achado, achado ? TextosAgentes.Encontrado : TextosAgentes.NaoEncontrado);
         c.TextoPrograma.Text = p == Provedor.ChatGpt
             ? TextosAgentes.LinhaDoPrograma("Codex", pecas.Codex, a.Executavel)
-            : !RoteiroLegado ? TextosAgentes.LinhaDoPrograma("Claude Code", pecas.Claude, null)
-            : TextosAgentes.LinhaDoPrograma("Python", pecas.Python, a.Executavel) + (pecas.PythonPeloLauncher ? " (pelo py.exe -3)" : "")
-              + Environment.NewLine + "Executor do kit (Claude Code): " + (pecas.Claude ?? "não encontrado");
+            : TextosAgentes.LinhaDoPrograma("Claude Code", pecas.Claude, null);
         AtualizarDicaDeDisponibilidade(c.BotaoProgramaPadrao, DicasComandos.Livre("Usar padrão",
             "Volta a usar o programa da IA detectado neste computador.",
             motivo: string.IsNullOrWhiteSpace(a.Executavel) ? "O programa padrão já está selecionado." : null));
@@ -518,14 +486,10 @@ public sealed partial class MainWindow
 
         c.OpcaoConta.IsChecked = a.Modo == ModoAcesso.Conta;
         c.OpcaoChave.IsChecked = a.Modo == ModoAcesso.Chave;
-        var apiProibida = p == Provedor.Claude && !pecas.ApiPermitidaNoKit;
-        // 2026-11-17: no Claude, "Usar chave de API" é o modo Anthropic API do análise pro (1.6.4+); a dica diz o que isso muda ou por que não roda.
-        var dica = p != Provedor.Claude ? "" : apiProibida ? TextosAgentes.ClaudeSoConta : a.Modo == ModoAcesso.Chave ? TextosAgentes.ClaudeModoApi : "";
         c.OpcaoChave.IsEnabled = true;
-        ToolTipService.SetToolTip(c.OpcaoChave, apiProibida ? TextosAgentes.ClaudeSoConta : p == Provedor.Claude ? TextosAgentes.ClaudeModoApi : null);
-        c.TextoDicaChave.Text = RoteiroLegado ? dica : "Chave usada quando a API é selecionada em Modelos de IA para revisão e ajustes.";
-        c.TextoDicaChave.Visibility = !RoteiroLegado || dica.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        c.PainelChave.Visibility = !RoteiroLegado || a.Modo == ModoAcesso.Chave ? Visibility.Visible : Visibility.Collapsed;
+        c.TextoDicaChave.Text = "Chave usada quando a API é selecionada em Modelos de IA para revisão e ajustes.";
+        c.TextoDicaChave.Visibility = Visibility.Visible;
+        c.PainelChave.Visibility = Visibility.Visible;
         var guardada = CofreChaves.Existe(PastaDados.Raiz, p);
         c.CaixaChave.PlaceholderText = guardada ? "••••••••" : "Cole a chave de API aqui";
         c.TextoChave.Text = guardada ? TextosAgentes.ChaveGuardada : TextosAgentes.SemChave;
@@ -545,14 +509,5 @@ public sealed partial class MainWindow
         // O WinUI não aciona a dica no próprio botão desabilitado.
         if (botao.Parent is FrameworkElement grupo)
             ToolTipService.SetToolTip(grupo, habilitado ? null : Dicas.Criar(dica));
-    }
-
-    void MostrarPlugin(TextBlock descricao, SeloEstado selo, TextBlock novo, Provedor p, string plugin, PluginInstalado? instalado, bool habilitadoNoCodex)
-    {
-        descricao.Text = TextosAgentes.DescricaoPlugin(TextosAgentes.OndePlugin(p, plugin, habilitadoNoCodex), instalado);
-        selo.Definir(instalado is not null, TextosAgentes.SeloPlugin(instalado));
-        var anterior = acompanhamentoPlugins.Anterior(AcompanhamentoPlugins.Chave(p, plugin));
-        novo.Text = anterior is null ? "" : TextosAgentes.AtualizadoDesde(anterior);
-        novo.Visibility = anterior is null ? Visibility.Collapsed : Visibility.Visible;
     }
 }

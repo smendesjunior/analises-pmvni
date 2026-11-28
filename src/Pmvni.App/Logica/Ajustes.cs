@@ -80,11 +80,9 @@ public sealed class Ajustes
     /// "Restaurar os ajustes" não a apaga (não é uma opção).</summary>
     public Dictionary<string, string> PluginsVistos { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>As análises do Claude em andamento (<c>"execucoes_claude"</c>): ficam aqui do início ao fim, para o editor reaberto acompanhar ou importar.</summary>
-    public List<ExecucaoClaudePendente> ExecucoesClaude { get; } = new();
-
-    /// <summary>Análises do ChatGPT iniciadas e ainda não terminadas de vez (2026-11-17): se o editor cair ou a cota acabar, a reabertura oferece
-    /// "Continuar a análise" (sessão do Codex guardada no execucao.json do registro).</summary>
+    /// <summary>Análises iniciadas e ainda não terminadas de vez (<c>"execucoes_chatgpt"</c>, as dos dois plugins; 2026-11-17): se o editor cair ou a cota
+    /// acabar, a reabertura oferece "Continuar a análise". A lista <c>"execucoes_claude"</c> do fluxo antigo é ignorada na leitura e some na próxima
+    /// gravação: aquelas análises continuam no histórico, mas não são retomadas.</summary>
     public List<ExecucaoClaudePendente> ExecucoesChatGpt { get; } = new();
 
     public Modulo Modulo { get; set; } = Modulo.Relatorios;
@@ -342,7 +340,7 @@ public sealed class Ajustes
         : string.IsNullOrWhiteSpace(PastaKit) ? PastaKitPadrao : PastaKit;
 
     /// <summary>Chaves que o app deixou de usar de propósito: saem do arquivo na próxima gravação (as desconhecidas, não).</summary>
-    static readonly HashSet<string> Aposentadas = new(StringComparer.Ordinal) { "pasta_legislacao" };
+    static readonly HashSet<string> Aposentadas = new(StringComparer.Ordinal) { "pasta_legislacao", "execucoes_claude" };   // execucoes_claude: fluxo antigo de análise
 
     public static Ajustes Carregar(string raizDados)
     {
@@ -399,25 +397,11 @@ public sealed class Ajustes
         if (j["plugins_vistos"] is JsonObject vistos)
             foreach (var (chave, valor) in vistos)
                 if (valor is JsonValue vv && vv.TryGetValue<string>(out var versao) && versao is { Length: > 0 and <= 64 } && chave.Length <= 64) a.PluginsVistos[chave] = versao;
-        if (j["execucoes_claude"] is JsonArray execucoes)
-            foreach (var e in execucoes)
-                if (e is JsonObject eo && Texto(eo, "processo") is { Length: > 0 } processo && Texto(eo, "registro") is { Length: > 0 } registro)
-                    a.ExecucoesClaude.Add(new ExecucaoClaudePendente(processo, registro));
         if (j["execucoes_chatgpt"] is JsonArray execucoesG)
             foreach (var e in execucoesG)
                 if (e is JsonObject eo && Texto(eo, "processo") is { Length: > 0 } processo && Texto(eo, "registro") is { Length: > 0 } registro)
                     a.ExecucoesChatGpt.Add(new ExecucaoClaudePendente(processo, registro));
         return a;
-    }
-
-    /// <summary>Se o análise pro instalado do kit proíbe a API paga (<paramref name="apiClaudePermitida"/> false), um "chave" do Claude guardado antes volta para
-    /// "conta" (a opção está desabilitada na tela e nenhuma análise sairia). true = mudou algo e é preciso salvar.</summary>
-    public bool NormalizarModos(bool apiClaudePermitida)
-    {
-        // 2026-11-17: a chave do Claude passou a valer para a Claude API da revisão; o modo escolhido não é mais desfeito (o análise pro usa a
-        // conta enquanto o kit proibir API — OrquestradorAnalise.ModoEfetivo).
-        _ = apiClaudePermitida;
-        return false;
     }
 
     /// <summary>Põe o arquivo no topo dos recentes (sem repetir, ignorando maiúsculas; no máximo <see cref="MaxRecentes"/>).</summary>
@@ -463,7 +447,6 @@ public sealed class Ajustes
             ["leis_favoritas"] = new JsonArray(LeisFavoritas.Select(f => (JsonNode)f).ToArray()),
             ["agentes"] = new JsonObject(Agentes.Select(par => KeyValuePair.Create(Provedores.Sufixo(par.Key), (JsonNode?)EscreverAgente(par.Value)))),
             ["plugins_vistos"] = new JsonObject(PluginsVistos.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)p.Value))),
-            ["execucoes_claude"] = new JsonArray(ExecucoesClaude.Select(e => (JsonNode)new JsonObject { ["processo"] = e.Processo, ["registro"] = e.Registro }).ToArray()),
             ["execucoes_chatgpt"] = new JsonArray(ExecucoesChatGpt.Select(e => (JsonNode)new JsonObject { ["processo"] = e.Processo, ["registro"] = e.Registro }).ToArray()),
             ["abrir_em"] = AbrirEm,
             ["lembrar_janela"] = LembrarJanela,

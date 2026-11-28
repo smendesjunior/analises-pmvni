@@ -293,42 +293,28 @@ public class AjustesKitTestes
         Assert.Empty(Directory.GetFiles(pasta, "*.tmp"));
     }
 
+    /// <summary>Os ajustes gravados no tempo do fluxo antigo de análise (<c>tests/corpus/fluxo-antigo/ajustes.json</c>): a lista <c>execucoes_claude</c>
+    /// é ignorada sem exceção, nada mais se perde, e a próxima gravação já sai sem ela.</summary>
     [Fact]
-    public void claude_com_chave_mantem_o_modo_mesmo_quando_o_kit_proibe_a_api()
+    public void ajustes_do_fluxo_antigo_sao_lidos_sem_perder_os_outros()
     {
-        var a = new Ajustes();
-        a.Agentes[Provedor.Claude].Modo = ModoAcesso.Chave;
-        Assert.False(a.NormalizarModos(apiClaudePermitida: true));
-        Assert.False(a.NormalizarModos(apiClaudePermitida: false));   // 2026-11-17: a chave vale para a Claude API; o análise pro usa a conta
-        Assert.Equal(ModoAcesso.Chave, a.Agentes[Provedor.Claude].Modo);
-    }
-
-    [Fact]
-    public void ajustes_guardam_execucoes_do_claude()
-    {
-        using var pasta = Ambiente.PastaDeTeste("ajustes-execucoes");
+        using var pasta = Ambiente.PastaDeTeste("ajustes-fluxo-antigo");
+        File.Copy(Path.Combine(Ambiente.PastaTestes, "corpus", "fluxo-antigo", "ajustes.json"), Path.Combine(pasta, Ajustes.NomeArquivo));
         var a = Ajustes.Carregar(pasta);
-        Assert.Empty(a.ExecucoesClaude);
-        a.ExecucoesClaude.Add(new ExecucaoClaudePendente(@"C:\p\2099\0001 - 2099 - X", @"C:\p\2099\0001 - 2099 - X\.pmvni-ai\editor\2099-01-01_100000-claude"));
-        a.ExecucoesClaude.Add(new ExecucaoClaudePendente(@"C:\p\2099\0002 - 2099 - Y", @"C:\p\2099\0002 - 2099 - Y\.pmvni-ai\editor\r"));
+        Assert.Equal("claude", a.PluginDaAnalise);
+        Assert.Equal(new[] { @"C:\relatorios\um.rpmvni" }, a.Recentes);
+        Assert.Equal(new[] { new ExecucaoClaudePendente(@"C:\p\0002 - 2099 - Y", @"C:\p\0002 - 2099 - Y\.pmvni-ai\editor\2099-01-02_100000-chatgpt") }, a.ExecucoesChatGpt);
+        Assert.Equal(ModoAcesso.Conta, a.Agentes[Provedor.ChatGpt].Modo);
+        Assert.Equal(3, a.Agentes[Provedor.ChatGpt].AvisoVersao);
+        Assert.Equal(ModoAcesso.Chave, a.Agentes[Provedor.Claude].Modo);
+
         a.Salvar(pasta);
-
-        var j = JsonNode.Parse(File.ReadAllText(Path.Combine(pasta, "ajustes.json")))!;
-        var lista = j["execucoes_claude"]!.AsArray();
-        Assert.Equal(2, lista.Count);
-        Assert.Equal(@"C:\p\2099\0001 - 2099 - X", lista[0]!["processo"]!.GetValue<string>());
-        Assert.Equal(@"C:\p\2099\0002 - 2099 - Y\.pmvni-ai\editor\r", lista[1]!["registro"]!.GetValue<string>());
-
+        var j = JsonNode.Parse(File.ReadAllText(Path.Combine(pasta, Ajustes.NomeArquivo)))!;
+        Assert.Null(j["execucoes_claude"]);
+        Assert.Single(j["execucoes_chatgpt"]!.AsArray());
         var b = Ajustes.Carregar(pasta);
-        Assert.Equal(a.ExecucoesClaude, b.ExecucoesClaude);
-
-        // Item com chave faltando (ou de tipo errado, ou vazio) é ignorado; os bons ficam.
-        j["execucoes_claude"] = JsonNode.Parse("""
-            [ { "processo": "C:\\a" }, { "registro": "C:\\a\\r" }, { "processo": 3, "registro": "C:\\b" }, "x",
-              { "processo": "", "registro": "C:\\c" }, { "processo": "C:\\d", "registro": "C:\\d\\r" } ]
-            """);
-        File.WriteAllText(Path.Combine(pasta, "ajustes.json"), j.ToJsonString());
-        var c = Ajustes.Carregar(pasta);
-        Assert.Equal(new[] { new ExecucaoClaudePendente(@"C:\d", @"C:\d\r") }, c.ExecucoesClaude);
+        Assert.Equal(a.Recentes, b.Recentes);
+        Assert.Equal(a.ExecucoesChatGpt, b.ExecucoesChatGpt);
+        Assert.Equal("claude", b.PluginDaAnalise);
     }
 }
