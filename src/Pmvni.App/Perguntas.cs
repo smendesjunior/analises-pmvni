@@ -59,6 +59,10 @@ internal interface IPerguntas
     /// padrão; também Esc) ou "Fechar sem ele". true = fechar sem o texto.</summary>
     Task<bool> FecharSemOTextoAsync(string motivo);
 
+    /// <summary>Fechar (ou trocar de grupo) com edições da janela do grupo não validadas no ✓: "Validar tudo" (principal), "Descartar"
+    /// ou "Voltar" (também Esc). Decisão do usuário de 28/11/2026.</summary>
+    Task<RespostaFechamento> PerguntarFechamentoAsync(int pendentes);
+
     /// <summary>A senha do certificado digital, numa caixa de senha (os caracteres não aparecem), com a opção "Lembrar neste computador"
     /// (marcada conforme <paramref name="lembrar"/>); null = cancelou. Quem não está na frente da tela (o roteiro) não tem senha a dar:
     /// o padrão é cancelar.</summary>
@@ -318,6 +322,18 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
             ContentDialogResult.Primary => conflito ? RespostaFechar.SalvarCopia : RespostaFechar.SalvarComo,
             ContentDialogResult.Secondary => RespostaFechar.FecharSemSalvar,
             _ => RespostaFechar.Cancelar,
+        };
+    }
+
+    public async Task<RespostaFechamento> PerguntarFechamentoAsync(int pendentes)
+    {
+        var d = Dialogo("Há edições não validadas", OrientacaoDosCampos.RotuloDoRodape(pendentes) + " nesta janela.", "Validar tudo", "Voltar");
+        d.SecondaryButtonText = "Descartar";
+        return await Mostrar(d) switch
+        {
+            ContentDialogResult.Primary => RespostaFechamento.Validar,
+            ContentDialogResult.Secondary => RespostaFechamento.Descartar,
+            _ => RespostaFechamento.Voltar,
         };
     }
 

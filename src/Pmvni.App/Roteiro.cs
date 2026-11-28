@@ -92,6 +92,13 @@ internal sealed class PerguntasFixas : IPerguntas
         Fechamentos.Add(TextosGravacao.FecharSemOTexto(motivo));
         return Task.FromResult(FecharSemOTexto);
     }
+    /// <summary>A resposta a "Há edições não validadas" da janela do grupo (padrão: validar tudo).</summary>
+    public RespostaFechamento Fechamento { get; set; } = RespostaFechamento.Validar;
+    public Task<RespostaFechamento> PerguntarFechamentoAsync(int pendentes)
+    {
+        Feitas.Add("fechamento " + pendentes);
+        return Task.FromResult(Fechamento);
+    }
 }
 
 /// <summary>Computador sem LibreOffice (passo 38 do roteiro): o despacho sai só em DOCX, com o motivo no recibo.</summary>
