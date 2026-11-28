@@ -135,6 +135,7 @@ public sealed partial class MainWindow
             var janela = new Microsoft.UI.Xaml.Window { Title = recorte ? "Recorte da parcela" : "Página da parcela",
                 Content = new ScrollViewer { Content = detalhes, ZoomMode = ZoomMode.Enabled,
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
+            GuardarJanelaSolta(janela); // 2026-11-28: fecha junto com a janela principal
             janela.Activate();
         });
     }

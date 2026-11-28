@@ -26,6 +26,9 @@ public sealed partial class MainWindow
     RegistroCadastro? registroAberto;
     bool cotasImoveis = true;    // cotas do lote no mapa (botão Cotas do relatório; só na sessão)
     WebView2? leitorImoveis;
+    Task<CoreWebView2>? criandoLeitorImoveis;   // 2026-11-28: um leitor só, mesmo com dois pedidos durante a criação
+    int pedidoRelatorioImoveis;                 // descarta o relatório atrasado (Cotas, Voltar ou outro imóvel no meio)
+    bool gravandoPdfImoveis;
     CoreWebView2? CoreImoveis => leitorImoveis?.CoreWebView2;
 
     // Larguras das colunas da tabela de resultados (as mesmas no cabeçalho e nas linhas).
@@ -34,9 +37,6 @@ public sealed partial class MainWindow
         new(122), new(2, GridUnitType.Star), new(3, GridUnitType.Star), new(1.3, GridUnitType.Star), new(68), new(124), new(430),
     ];
     static readonly string[] TitulosImoveis = ["Inscrição municipal", "Contribuinte", "Endereço", "Bairro", "Situação", "Vínculo com o mapa", "Ações"];
-
-    internal string? PastaQgisAtual => ajustes.PastaQgis;
-    internal BaseQgis? BaseImoveis => baseImoveis;
 
     void IniciarImoveis()
     {
@@ -205,6 +205,8 @@ public sealed partial class MainWindow
         cancelarBase = null;
         cancelarPesquisa?.Cancel();
         carregandoBase = null;
+        // 2026-11-28: a leitura cancelada não esconde o progresso (ela já não é a atual): sai aqui, com o "Lendo a base QGIS…".
+        I.Progresso.Visibility = Visibility.Collapsed;
         baseImoveis = null;
         consultaImoveis = null;
         resultadoImoveis = null;
@@ -216,6 +218,8 @@ public sealed partial class MainWindow
         AtualizarDicasDaPaginacaoDeImoveis(null);
         InvalidarVisor();
         VoltarAPesquisaDeImoveis();
+        MostrarResultadosOuVazio();
+        AtualizarComandosDeImoveis();
     }
 
     // ---------- pesquisa ----------
@@ -448,13 +452,21 @@ public sealed partial class MainWindow
         registroAberto = r;
         I.BotaoCotas.IsChecked = cotasImoveis;
         AtualizarComandosDeImoveis();
+        var pedido = ++pedidoRelatorioImoveis;
+        bool Atual() => pedido == pedidoRelatorioImoveis && relatorioAberto == r.InscricaoMunicipal && !fechada;
         try
         {
             var brasao = Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png");
             var cotas = cotasImoveis;
             var html = await Task.Run(() => RelatorioHtml.Gerar(b, b.Analisar(r), brasao, DateTimeOffset.Now, cotas));
-            if (relatorioAberto != r.InscricaoMunicipal || fechada) return;
+            if (!Atual()) return;
             var core = await GarantirLeitorImoveisAsync();
+            // 2026-11-28: Voltar (ou outro pedido) durante a criação do leitor: nada de navegar; sem relatório à vista, o leitor sai.
+            if (!Atual())
+            {
+                if (relatorioAberto is null) FecharLeitorImoveis();
+                return;
+            }
             core.NavigateToString(html);
         }
         catch (Exception e)
@@ -463,12 +475,18 @@ public sealed partial class MainWindow
             VoltarAPesquisaDeImoveis();
             MostrarAvisoImoveis(InfoBarSeverity.Error, "O relatório não foi gerado", e.Message);
         }
-        finally { I.ProgressoRelatorio.IsActive = false; }
+        finally { if (pedido == pedidoRelatorioImoveis) I.ProgressoRelatorio.IsActive = false; }
     }
 
-    async Task<CoreWebView2> GarantirLeitorImoveisAsync()
+    Task<CoreWebView2> GarantirLeitorImoveisAsync()
     {
-        if (CoreImoveis is { } pronto) return pronto;
+        if (CoreImoveis is { } pronto) return Task.FromResult(pronto);
+        if (criandoLeitorImoveis is { IsCompleted: false } emCurso) return emCurso;
+        return criandoLeitorImoveis = CriarLeitorImoveisAsync();
+    }
+
+    async Task<CoreWebView2> CriarLeitorImoveisAsync()
+    {
         var ambiente = R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
         var web = new WebView2 { DefaultBackgroundColor = Microsoft.UI.Colors.White };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(web, "Relatório do imóvel");
@@ -498,16 +516,21 @@ public sealed partial class MainWindow
         return core;
     }
 
+    void FecharLeitorImoveis()
+    {
+        if (leitorImoveis is not { } leitor) return;
+        leitorImoveis = null;
+        I.HostLeitor.Children.Remove(leitor);
+        leitor.Close();
+    }
+
     void VoltarAPesquisaDeImoveis()
     {
         relatorioAberto = null;
         registroAberto = null;
-        if (leitorImoveis is { } leitor)
-        {
-            leitorImoveis = null;
-            I.HostLeitor.Children.Remove(leitor);
-            leitor.Close();
-        }
+        pedidoRelatorioImoveis++;
+        I.ProgressoRelatorio.IsActive = false;
+        FecharLeitorImoveis();
         I.VistaRelatorio.Visibility = Visibility.Collapsed;
         I.CabecalhoImoveis.Visibility = Visibility.Visible;
         // Volta à vista de onde o relatório foi aberto: o mapa (ficha do lote) ou a pesquisa.
@@ -520,23 +543,40 @@ public sealed partial class MainWindow
 
     async Task SalvarPdfDoImovelAsync()
     {
-        if (relatorioAberto is not { } insc || CoreImoveis is not { } core) return;
+        if (gravandoPdfImoveis || relatorioAberto is not { } insc || CoreImoveis is not { } core) return;
         var destino = await Perguntas.Atual.SalvarArquivoAsync($"Relatorio cadastral {insc}.pdf", ".pdf");
-        if (destino is null) return;
-        var cfg = core.Environment.CreatePrintSettings();
-        cfg.ShouldPrintHeaderAndFooter = false;
-        cfg.ShouldPrintBackgrounds = true;
-        cfg.MarginTop = cfg.MarginBottom = cfg.MarginLeft = cfg.MarginRight = 0;
-        var ok = await core.PrintToPdfAsync(destino, cfg);
-        if (ok) MostrarMensagem(InfoBarSeverity.Success, "PDF gravado", destino);
-        else MostrarMensagem(InfoBarSeverity.Error, "O PDF não foi gravado", "Confira se o arquivo não está aberto em outro programa e tente de novo.");
+        if (destino is null || !ReferenceEquals(CoreImoveis, core)) return;
+        // 2026-11-28: durante a gravação, Voltar e um novo Salvar PDF ficam desligados (Voltar fecharia o leitor no meio do PDF).
+        gravandoPdfImoveis = true;
+        AtualizarComandosDeImoveis();
+        try
+        {
+            var cfg = core.Environment.CreatePrintSettings();
+            cfg.ShouldPrintHeaderAndFooter = false;
+            cfg.ShouldPrintBackgrounds = true;
+            cfg.MarginTop = cfg.MarginBottom = cfg.MarginLeft = cfg.MarginRight = 0;
+            var ok = await core.PrintToPdfAsync(destino, cfg);
+            if (ok) MostrarMensagem(InfoBarSeverity.Success, "PDF gravado", destino);
+            else MostrarMensagem(InfoBarSeverity.Error, "O PDF não foi gravado", "Confira se o arquivo não está aberto em outro programa e tente de novo.");
+        }
+        catch (Exception e)
+        {
+            RegistroErros.Gravar("imoveis.pdf", e);
+            MostrarMensagem(InfoBarSeverity.Error, "O PDF não foi gravado", e.Message);
+        }
+        finally
+        {
+            gravandoPdfImoveis = false;
+            if (!fechada) AtualizarComandosDeImoveis();
+        }
     }
 
     void AtualizarComandosDeImoveis()
     {
         var comRelatorio = relatorioAberto is not null;
-        Faixa.Habilitar(ComandosApp.ImoveisVoltar, comRelatorio);
-        Faixa.Habilitar(ComandosApp.ImoveisSalvarPdf, comRelatorio);
+        Faixa.Habilitar(ComandosApp.ImoveisVoltar, comRelatorio && !gravandoPdfImoveis);
+        Faixa.Habilitar(ComandosApp.ImoveisSalvarPdf, comRelatorio && !gravandoPdfImoveis);
+        I.BotaoVoltar.IsEnabled = I.BotaoPdf.IsEnabled = I.BotaoCotas.IsEnabled = !gravandoPdfImoveis;
         Faixa.Habilitar(ComandosApp.ImoveisImprimir, comRelatorio);
         Faixa.Habilitar(ComandosApp.ImoveisRecarregar, !string.IsNullOrWhiteSpace(ajustes.PastaQgis) && carregandoBase is not { IsCompleted: false });
         Faixa.Habilitar(ComandosApp.ImoveisConfigurar, true);

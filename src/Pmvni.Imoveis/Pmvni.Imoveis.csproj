@@ -14,8 +14,11 @@
     <InternalsVisibleTo Include="Pmvni.Imoveis.Testes" />
   </ItemGroup>
   <ItemGroup>
-    <!-- O CSS oficial do relatório (rev. 10), o mesmo arquivo do Pmvni.Composicao, sem cópia: o relatório do imóvel tem o aspecto do relatório de análise. -->
-    <EmbeddedResource Include="..\Pmvni.Composicao\ModeloOficial\rev17\relatorio.css" LogicalName="relatorio.css" Link="relatorio.css" />
+    <!-- O CSS oficial do relatório vem do modelo ativo do Pmvni.Composicao (ModeloOficial.LerArquivo, 2026-11-28), sem cópia nem pasta de
+         revisão fixa: o relatório do imóvel acompanha a revisão do relatório de análise. -->
+    <ProjectReference Include="..\Pmvni.Composicao\Pmvni.Composicao.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Visualizador QGIS (2026-11-28): a página do mapa navegável, um HTML só (estilo e script dentro), sem bibliotecas externas. -->
     <EmbeddedResource Include="Visor\visor.html" LogicalName="visor.html" />
   </ItemGroup>

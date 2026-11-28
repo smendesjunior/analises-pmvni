@@ -132,6 +132,104 @@ public class ShapefileTestes
         finally { Directory.Delete(pasta, true); }
     }
 
+    /// <summary>Acrescenta ao .shp um registro com o tamanho declarado (em palavras de 16 bits) e o conteúdo dado.</summary>
+    static void AcrescentarRegistro(string shp, int palavras, byte[] conteudo)
+    {
+        var cab = new byte[8];
+        BinaryPrimitives.WriteInt32BigEndian(cab.AsSpan(4), palavras);
+        File.WriteAllBytes(shp, [.. File.ReadAllBytes(shp), .. cab, .. conteudo]);
+    }
+
+    /// <summary>Um polígono (tipo 5) só com o cabeçalho: número de partes e de pontos como vierem, sem coordenadas.</summary>
+    static byte[] PoligonoComContagens(int partes, int pontos)
+    {
+        var c = new byte[48];
+        BinaryPrimitives.WriteInt32LittleEndian(c, 5);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(36), partes);
+        BinaryPrimitives.WriteInt32LittleEndian(c.AsSpan(40), pontos);
+        return c;
+    }
+
+    [Fact]
+    public async Task registro_com_tamanho_negativo_encerra_a_leitura()
+    {
+        // 2026-11-28 (auditoria LIB-04): tamanho -4 palavras voltava o cursor 8 bytes e prendia a leitura num laço sem fim.
+        var pasta = Directory.CreateTempSubdirectory("pmvni-shp").FullName;
+        try
+        {
+            var shp = Quadrado(pasta);
+            AcrescentarRegistro(shp, -4, new byte[16]);
+            var leitura = Task.Run(() => Shapefile.Ler(shp));
+            Assert.True(await Task.WhenAny(leitura, Task.Delay(TimeSpan.FromSeconds(20))) == leitura, "a leitura do .shp não terminou");
+            var f = Assert.Single(await leitura);
+            Assert.Equal(100, f.Geometria!.Area, 6);
+        }
+        finally { Directory.Delete(pasta, true); }
+    }
+
+    [Theory]
+    [InlineData(-1, 4)]
+    [InlineData(1, -1)]
+    [InlineData(1, int.MaxValue)]
+    [InlineData(int.MaxValue, 4)]
+    public void contagens_invalidas_viram_forma_nula(int partes, int pontos)
+    {
+        // 2026-11-28 (auditoria LIB-04): partes ou pontos negativos (OverflowException) ou maiores que o registro (vetor enorme).
+        var pasta = Directory.CreateTempSubdirectory("pmvni-shp").FullName;
+        try
+        {
+            var shp = Quadrado(pasta);
+            var c = PoligonoComContagens(partes, pontos);
+            AcrescentarRegistro(shp, c.Length / 2, c);
+            var feicoes = Shapefile.Ler(shp);
+            Assert.Equal(2, feicoes.Count);
+            Assert.NotNull(feicoes[0].Geometria);
+            Assert.Null(feicoes[1].Geometria);
+        }
+        finally { Directory.Delete(pasta, true); }
+    }
+
+    [Fact]
+    public void registro_excluido_no_dbf_fica_no_lugar_sem_geometria()
+    {
+        // 2026-11-28 (auditoria LIB-05): a marca '*' do .dbf era ignorada e o registro excluído entrava como feição normal.
+        var pasta = Directory.CreateTempSubdirectory("pmvni-shp").FullName;
+        try
+        {
+            var shp = Quadrado(pasta);
+            var quadrado = File.ReadAllBytes(shp)[108..];
+            AcrescentarRegistro(shp, quadrado.Length / 2, quadrado);
+            AcrescentarRegistro(shp, quadrado.Length / 2, quadrado);
+            // .dbf com três registros (C(20) "ZONA"); o do meio excluído.
+            var dbf = new byte[32 + 32 + 1 + 3 * 21];
+            BinaryPrimitives.WriteInt32LittleEndian(dbf.AsSpan(4), 3);
+            BinaryPrimitives.WriteInt16LittleEndian(dbf.AsSpan(8), 65);
+            BinaryPrimitives.WriteInt16LittleEndian(dbf.AsSpan(10), 21);
+            Encoding.ASCII.GetBytes("ZONA").CopyTo(dbf, 32);
+            dbf[43] = (byte)'C';
+            dbf[48] = 20;
+            dbf[64] = 0x0D;
+            string[] zonas = ["ZR 1", "ZR 2", "ZR 3"];
+            for (var i = 0; i < 3; i++)
+            {
+                dbf[65 + i * 21] = (byte)(i == 1 ? '*' : ' ');
+                Encoding.ASCII.GetBytes(zonas[i].PadRight(20)).CopyTo(dbf, 66 + i * 21);
+            }
+            File.WriteAllBytes(Path.ChangeExtension(shp, ".dbf"), dbf);
+
+            var feicoes = Shapefile.Ler(shp);
+
+            Assert.Equal([0, 1, 2], feicoes.Select(f => f.Indice));
+            Assert.Equal("ZR 1", feicoes[0].Atributo("ZONA"));
+            Assert.NotNull(feicoes[0].Geometria);
+            Assert.Null(feicoes[1].Geometria);
+            Assert.Empty(feicoes[1].Atributos);
+            Assert.Equal("ZR 3", feicoes[2].Atributo("ZONA"));
+            Assert.NotNull(feicoes[2].Geometria);
+        }
+        finally { Directory.Delete(pasta, true); }
+    }
+
     [Fact]
     public void graus_viram_utm_24s()
     {
@@ -413,6 +511,8 @@ public class MapaLocalizacaoTestes : IDisposable
         Assert.Contains(".lk.zona { background: #EFF2EE; border: 1px dashed #89988E; }", html);
         Assert.Contains(RelatorioHtml.CssOficial, html);              // o CSS oficial inteiro, sem alteração
         Assert.Contains(".lmrow { display: grid;", RelatorioHtml.CssOficial);
+        // 2026-11-28: o CSS é o da revisão ativa do modelo oficial (o mesmo do relatório de análise), não uma cópia de revisão antiga.
+        Assert.Equal(Encoding.UTF8.GetString(Pmvni.Composicao.ModeloOficial.LerArquivo("relatorio.css")), RelatorioHtml.CssOficial);
         foreach (var t in new[]
         {
             "<h1>RELATÓRIO CADASTRAL<br>E TERRITORIAL</h1>", "<div class=\"band\"><div class=\"proc\">INSCRIÇÃO " + BaseFicticia.Lote4, "<div class=\"name\">FULANO DE TAL EXEMPLO</div>",

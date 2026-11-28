@@ -77,9 +77,6 @@ public sealed class QuadroRotulos
     public bool Livre(PontoTela[] p) => !Colisoes(p).Any();
     public bool Cabe(PontoTela[] p) => DentroDaTela(p) && Livre(p);
 
-    /// <summary>Quantos contornos postos <paramref name="p"/> cobriria.</summary>
-    public int Sobrepostos(PontoTela[] p) => Colisoes(p).Count();
-
     /// <summary>Marca a área como ocupada, sem conferir (obstáculos: o lote, a rosa dos ventos, a escala, o balão).</summary>
     public void Ocupar(PontoTela[] p)
     {
@@ -112,7 +109,7 @@ public sealed class QuadroRotulos
 public static class Rotulagem
 {
     /// <summary>As prioridades (menor = mais importante).</summary>
-    public const int PrioridadeMarcador = 0, PrioridadeRua = 1, PrioridadeCota = 2, PrioridadeLote = 3, PrioridadeOutro = 4;
+    public const int PrioridadeRua = 1, PrioridadeCota = 2, PrioridadeLote = 3, PrioridadeOutro = 4;
 
     /// <summary>Cantos do retângulo w × h centrado em c, girado ang graus (sentido anti-horário, como o rotate do PIL).</summary>
     public static PontoTela[] CaixaGirada(PontoTela c, double w, double h, double ang)

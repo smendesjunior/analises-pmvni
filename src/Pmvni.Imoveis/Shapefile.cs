@@ -22,13 +22,15 @@ public static class Shapefile
     public static IReadOnlyList<Feicao> Ler(string caminhoShp, CancellationToken ct = default)
     {
         var dbf = Path.ChangeExtension(caminhoShp, ".dbf");
-        var atributos = File.Exists(dbf) ? LerDbf(dbf, Codificacao(caminhoShp)) : [];
+        HashSet<int> excluidos = [];
+        var atributos = File.Exists(dbf) ? LerDbf(dbf, Codificacao(caminhoShp), out excluidos) : [];
         var geografico = EhGeografico(caminhoShp);
         var geometrias = LerShp(caminhoShp, geografico, ct);
         var n = Math.Max(geometrias.Count, atributos.Count);
         var r = new List<Feicao>(n);
+        // Registro excluído no .dbf (marca '*', 2026-11-28): fica no seu índice, com geometria nula e sem atributos.
         for (var i = 0; i < n; i++)
-            r.Add(new Feicao(i, i < geometrias.Count ? geometrias[i] : null,
+            r.Add(new Feicao(i, i < geometrias.Count && !excluidos.Contains(i) ? geometrias[i] : null,
                 i < atributos.Count ? atributos[i] : new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)));
         return r;
     }
@@ -117,12 +119,21 @@ public static class Shapefile
 
     // ---------- .dbf ----------
 
-    internal static List<Dictionary<string, string?>> LerDbf(string caminho, Encoding? declarada)
+    internal static List<Dictionary<string, string?>> LerDbf(string caminho, Encoding? declarada) => LerDbf(caminho, declarada, out _);
+
+    /// <summary>Os atributos de cada registro, na ordem do arquivo; <paramref name="excluidos"/> são os registros com a marca de excluído
+    /// ('*' no primeiro byte), que ficam no lugar com os atributos vazios (2026-11-28).</summary>
+    internal static List<Dictionary<string, string?>> LerDbf(string caminho, Encoding? declarada, out HashSet<int> excluidos)
     {
         var b = File.ReadAllBytes(caminho);
+        excluidos = [];
+        if (b.Length < 32) throw new InvalidDataException("cabeçalho do .dbf incompleto");
+        // 2026-11-28: os tamanhos do cabeçalho são sem sinal no formato; número de registros negativo ou registro vazio é arquivo danificado.
         var n = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(4));
-        var tamCab = BinaryPrimitives.ReadInt16LittleEndian(b.AsSpan(8));
-        var tamReg = BinaryPrimitives.ReadInt16LittleEndian(b.AsSpan(10));
+        var tamCab = (int)BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(8));
+        var tamReg = (int)BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(10));
+        if (n < 0 || tamCab < 32 || tamReg < 1) throw new InvalidDataException("cabeçalho do .dbf inválido");
+        n = (int)Math.Min(n, Math.Max(0, (b.Length - (long)tamCab) / tamReg));
         var campos = new List<(string Nome, char Tipo, int Tamanho)>();
         for (var p = 32; p + 32 <= tamCab && b[p] != 0x0D; p += 32)
         {
@@ -134,6 +145,7 @@ public static class Shapefile
         {
             var o = tamCab + i * tamReg;
             if (o + tamReg > b.Length) break;
+            if (b[o] == (byte)'*') continue; // excluído: não conta para a codificação
             var p = o + 1;
             foreach (var (_, tipo, tam) in campos)
             {
@@ -148,7 +160,8 @@ public static class Shapefile
             var o = tamCab + i * tamReg;
             if (o + tamReg > b.Length) break;
             var d = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-            var p = o + 1; // o primeiro byte marca registro excluído
+            if (b[o] == (byte)'*') { excluidos.Add(i); r.Add(d); continue; } // o primeiro byte marca registro excluído
+            var p = o + 1;
             foreach (var (nome, tipo, tam) in campos)
             {
                 var s = Reparar(cod.GetString(b, p, tam).Trim().TrimEnd('\0').Trim().TrimEnd('\uFFFD'));
@@ -171,9 +184,12 @@ public static class Shapefile
         while (p + 8 <= b.Length)
         {
             ct.ThrowIfCancellationRequested();
-            var tam = BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(p + 4)) * 2;
-            var conteudo = b.AsSpan(p + 8, Math.Max(0, Math.Min(tam, b.Length - p - 8)));
-            p += 8 + tam;
+            var tam = (long)BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(p + 4)) * 2;
+            // 2026-11-28: tamanho negativo (arquivo danificado) voltava o cursor e prendia a leitura num laço sem fim: a leitura para ali.
+            if (tam < 0) break;
+            var conteudo = b.AsSpan(p + 8, (int)Math.Min(tam, b.Length - p - 8));
+            if (p + 8 + tam > b.Length) p = b.Length;
+            else p += 8 + (int)tam;
             try { r.Add(Forma(conteudo, geografico)); }
             catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException) { r.Add(null); }
         }
@@ -194,15 +210,15 @@ public static class Shapefile
                 return Fabrica.CreatePoint(C(D(s, 4), D(s, 12), geo));
             case 8 or 18 or 28:
             {
-                var n = I(s, 36);
+                var n = Contagem(I(s, 36), 40, 16, s.Length);
                 var pts = new Point[n];
                 for (var i = 0; i < n; i++) pts[i] = Fabrica.CreatePoint(C(D(s, 40 + i * 16), D(s, 48 + i * 16), geo));
                 return Fabrica.CreateMultiPoint(pts);
             }
             case 3 or 13 or 23 or 5 or 15 or 25:
             {
-                var partes = I(s, 36);
-                var n = I(s, 40);
+                var partes = Contagem(I(s, 36), 44, 4, s.Length);
+                var n = Contagem(I(s, 40), 44 + partes * 4L, 16, s.Length);
                 var inicios = new int[partes];
                 for (var i = 0; i < partes; i++) inicios[i] = I(s, 44 + i * 4);
                 var bp = 44 + partes * 4;
@@ -218,6 +234,14 @@ public static class Shapefile
             }
             default: return null;
         }
+    }
+
+    /// <summary>Uma contagem do registro (pontos, partes) que cabe nos bytes dele; negativa ou maior que o registro (arquivo danificado) é
+    /// ArgumentException, e a forma vira nula (2026-11-28; antes, OverflowException ou um vetor enorme).</summary>
+    static int Contagem(int valor, long inicio, int bytesPorItem, int disponivel)
+    {
+        if (valor < 0 || inicio + (long)valor * bytesPorItem > disponivel) throw new ArgumentException("contagem inválida no registro do .shp");
+        return valor;
     }
 
     static Geometry Linhas(List<Coordinate[]> partes)

@@ -50,7 +50,17 @@ public static class SegurancaLegislacao
                 aoBloquear?.Invoke(uri);
                 return;
             }
-            e.Response = Criar(sender.Environment, resposta);
+            // 2026-11-28: o corpo (o PDF da lei ou um recurso) abre aqui; arquivo que sumiu ou ficou preso entre a consulta e a abertura
+            // vira 404/403, sem exceção solta no evento do WebView2.
+            try { e.Response = Criar(sender.Environment, resposta); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                e.Response = sender.Environment.CreateWebResourceResponse(null, 404, "Not Found", "Content-Type: text/plain");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                e.Response = sender.Environment.CreateWebResourceResponse(null, 403, "Forbidden", "Content-Type: text/plain");
+            }
         };
 
         var navegacaoUsada = false;

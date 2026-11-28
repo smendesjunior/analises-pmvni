@@ -9,7 +9,8 @@ public static class MensagensAnexo
     public const string TituloVazio = "O título não pode ficar vazio.";
     public const string TituloLongo = "O título pode ter até 200 caracteres.";
     public const string SomenteLeitura = "O catálogo da legislação foi gravado por uma versão mais nova do editor; os anexos ficam só para leitura.";
-    public const string Corrompido = "O catálogo da legislação estava danificado; foi usada a cópia anterior (catalogo.json.bak).";
+    public const string CatalogoIlegivel = "O catálogo da legislação existe, mas não pôde ser lido agora (em uso por outro programa ou sem permissão). Nada foi alterado; tente de novo em instantes.";
+    public const string Corrompido ="O catálogo da legislação estava danificado; foi usada a cópia anterior (catalogo.json.bak).";
 
     public const string CopiaEmUso = "O arquivo da cópia está em uso; ele será removido na próxima abertura.";
 

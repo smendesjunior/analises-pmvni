@@ -341,6 +341,34 @@ public sealed class AcervoTestes : IDisposable
     }
 
     [Fact]
+    public void catalogo_ilegivel_nao_e_trocado_pelo_bak()
+    {
+        // 2026-11-28 (auditoria LIB-01): catálogo existente mas preso por outro programa era lido como ausente; o .bak (mais velho) era
+        // copiado por cima dele, ou o catálogo recomeçava vazio com "PDF recuperado".
+        var lei = c.Anexar(Cenario.Lei);
+        c.Anexar(Cenario.Nt);
+        c.Acervo.Renomear(lei.Id, "Título novo"); // o .bak passa a ter o título antigo
+        var catalogoAntes = File.ReadAllBytes(Catalogo);
+        var bakAntes = File.ReadAllBytes(Bak);
+        var novo = c.Novo();
+
+        using (new FileStream(Catalogo, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var erro = Assert.Throws<IOException>(() => novo.Listar());
+            Assert.Equal(MensagensAnexo.CatalogoIlegivel, erro.Message);
+        }
+
+        Assert.Equal(catalogoAntes, File.ReadAllBytes(Catalogo));
+        Assert.Equal(bakAntes, File.ReadAllBytes(Bak));
+        Assert.Empty(Directory.GetFiles(c.Dados, "catalogo.corrompido-*.json"));
+        Assert.Empty(novo.Avisos);
+        // Solto o catálogo, a carga segue normal, com o título novo.
+        var lista = novo.Listar();
+        Assert.Equal(2, lista.Count);
+        Assert.Equal("Título novo", lista.Single(a => a.Id == lei.Id).Titulo);
+    }
+
+    [Fact]
     public void pdf_sem_linha_volta_como_recuperado()
     {
         var lei = c.Anexar(Cenario.Lei);

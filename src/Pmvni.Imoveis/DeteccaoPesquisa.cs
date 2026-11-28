@@ -29,9 +29,6 @@ public static class DeteccaoPesquisa
     public const string Automatico = "*automatico";
     public const string RotuloAutomatico = "Detectar automaticamente";
 
-    static readonly CompareInfo Cmp = CultureInfo.GetCultureInfo("pt-BR").CompareInfo;
-    const CompareOptions Sem = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
-
     static readonly Regex SoDigitos = new(@"^[\d.\-/\s]+$", RegexOptions.CultureInvariant);
     static readonly Regex InscricaoPontuada = new(@"^\d{2}[.\-/\s]\d{2}[.\-/\s]\d{3}[.\-/\s]\d{3,5}[.\-/\s]\d{3}$", RegexOptions.CultureInvariant);
     static readonly Regex Rodovia = new(@"^\s*(BR|ES)\s*-?\s*\d+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

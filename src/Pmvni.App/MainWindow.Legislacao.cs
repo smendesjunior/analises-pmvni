@@ -47,7 +47,6 @@ public sealed partial class MainWindow
     internal IReadOnlyList<(string Lei, IReadOnlyList<string> Linhas)> ResultadosMostrados { get; private set; } = [];
     internal IReadOnlyList<ResultadoPesquisa> ResultadosDaPesquisa { get; private set; } = [];
     internal string CabecalhoResultados => P.TextoResultados.Text;
-    internal string AvisoDosResultados => P.AvisoResultados.Visibility == Visibility.Visible ? P.AvisoResultados.Text : "";
 
     void IniciarLegislacao()
     {
@@ -132,21 +131,51 @@ public sealed partial class MainWindow
     Task<LeitorPdfJs> GarantirLeitorAsync()
     {
         if (leitorPdf is not null) return Task.FromResult(leitorPdf);
-        if (criacaoLeitor is { IsFaulted: false, IsCanceled: false }) return criacaoLeitor;
-        // A sandbox entra uma vez por core: depois de uma falha, o WebView2 é trocado por um novo (nada de handlers em dobro).
+        if (criacaoLeitor is { IsFaulted: false, IsCanceled: false } && !leitorCaiu) return criacaoLeitor;
+        // A sandbox entra uma vez por core: depois de uma falha (ou do processo do leitor cair), o WebView2 é trocado por um novo
+        // (nada de handlers em dobro).
         if (criacaoLeitor is not null) TrocarWebView2DoLeitor();
+        leitorCaiu = false;
         return criacaoLeitor = CriarLeitorAsync();
     }
+
+    /// <summary>O processo do WebView2 do leitor caiu (2026-11-28): o leitor é refeito na próxima lei aberta.</summary>
+    bool leitorCaiu;
 
     async Task<LeitorPdfJs> CriarLeitorAsync()
     {
         var ambiente = R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
         if (P.Leitor.CoreWebView2 is null) await P.Leitor.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
-        var l = await LeitorPdfJs.SobreAsync(P.Leitor.CoreWebView2!, legislacao.Servidor);
+        var core = P.Leitor.CoreWebView2!;
+        var l = await LeitorPdfJs.SobreAsync(core, legislacao.Servidor);
         l.Evento += AoEventoDoLeitor;
+        core.ProcessFailed += (_, e) => AoFalharProcessoDoLeitor(l, e);
         leitorPdf = l;
         AplicarTemaLeitor();
         return l;
+    }
+
+    /// <summary>2026-11-28: sem isto, um leitor cujo processo caiu ficava para sempre (toda lei aberta falhava). Agora ele sai, a lei
+    /// aberta fecha (aba Leis) e a próxima abertura cria um leitor novo num WebView2 novo.</summary>
+    void AoFalharProcessoDoLeitor(LeitorPdfJs l, CoreWebView2ProcessFailedEventArgs e)
+    {
+        if (e.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited
+            or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)) return;
+        RegistroErros.Gravar("legislacao.leitor.processo", new InvalidOperationException("Processo do WebView2 falhou: " + e.ProcessFailedKind + "."));
+        if (!ReferenceEquals(leitorPdf, l) || fechada) return;
+        var aberta = leiAberta is not null;
+        leitorPdf = null;
+        leitorCaiu = true;
+        l.Evento -= AoEventoDoLeitor;
+        Descartar();
+        _ = NaFilaAsync(() => TentarAsync(FecharLeiNaVezAsync));
+        if (aberta) MostrarMensagem(InfoBarSeverity.Warning, "O leitor da lei parou", "Abra a lei de novo na aba Leis.");
+
+        async void Descartar()
+        {
+            try { await l.DisposeAsync(); }
+            catch (Exception x) { RegistroErros.Gravar("legislacao.leitor", x); }
+        }
     }
 
     void TrocarWebView2DoLeitor()
@@ -485,8 +514,6 @@ public sealed partial class MainWindow
 
     /// <summary>Pesquisa em todas as leis anexadas (índice em memória, sem caixa nem acento): a aba Resultados com "N resultados em K
     /// leis", uma linha por página com ocorrência, agrupadas por lei; termo curto ⇒ "Digite ao menos 2 caracteres.".</summary>
-    internal Task<Pesquisa> PesquisarEmTodasAsync(string termo) => NaFilaAsync(() => PesquisarEmTodasNaVezAsync(termo));
-
     async Task<Pesquisa> PesquisarEmTodasNaVezAsync(string termo)
     {
         var vazia = new Pesquisa([], 0, 0);
@@ -557,10 +584,6 @@ public sealed partial class MainWindow
 
     // ---------- copiar e citar (desenho §11.7) ----------
 
-    internal Task CopiarSelecaoAsync() => NaFilaAsync(CopiarSelecaoNaVezAsync);
-
-    internal Task CopiarCitacaoAsync() => NaFilaAsync(CopiarCitacaoNaVezAsync);
-
     async Task CopiarSelecaoNaVezAsync()
     {
         if (leitorPdf is null || leiAberta is null) return;
@@ -593,7 +616,8 @@ public sealed partial class MainWindow
     {
         if (legislacao is null) return;
         var lei = leiAberta is not null && leitorPdf is not null;
-        var h = ComandosLegislacao.Habilitados(lei, leiAberta?.TemTexto ?? false, selecaoNaLei, marcadoresLei.Count > 0, legislacao.Acervo.SomenteLeitura, escopoTodas);
+        var h = ComandosLegislacao.Habilitados(lei, leiAberta?.TemTexto ?? false, selecaoNaLei, marcadoresLei.Count > 0, legislacao.Acervo.SomenteLeitura, escopoTodas,
+            paginaLei, totalPaginasLei);
         foreach (var id in IdsDaLegislacao) Faixa.Habilitar(id, h.Contains(id));
         var dicaCopiar = selecaoNaLei ? "Copiar o trecho selecionado (Ctrl+C)" : ComandosLegislacao.DicaSemSelecao;
         var dicaCitar = selecaoNaLei ? "Copiar o trecho selecionado como citação, com o título e a página (Ctrl+Shift+C)" : ComandosLegislacao.DicaSemSelecao;

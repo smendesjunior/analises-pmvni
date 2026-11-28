@@ -75,8 +75,6 @@ public sealed class Cadastro
         return Inscricoes.Normalizar(inscricao) is { } k && indice.TryGetValue(k, out var s) ? s : [];
     }
 
-    public RegistroCadastro? PorLinha(long linha) => Registros.FirstOrDefault(r => r.LinhaFonte == linha);
-
     /// <summary>Colunas que nunca viram parâmetro de pesquisa nem aparecem no relatório (documentos pessoais e chaves internas).</summary>
     public static readonly IReadOnlySet<string> Ocultas = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { "n_documento", "codigo_pessoa", "tipo_de_documento", "pessoas_encontradas", "linha_fonte", "registro_vigente", "codigo_tipo_cadastro" };

@@ -462,8 +462,9 @@ public sealed class AcervoLegislacao
         {
             using (var fs = new FileStream(ArquivoGerado.Caminho(tmp), FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                if (gzip) { using var gz = new GZipStream(fs, CompressionLevel.Fastest); gz.Write(conteudo); }
+                if (gzip) { using (var gz = new GZipStream(fs, CompressionLevel.Fastest, leaveOpen: true)) gz.Write(conteudo); }
                 else fs.Write(conteudo);
+                fs.Flush(flushToDisk: true); // 2026-11-28: no disco antes da troca, como o catálogo (Salvar)
             }
             ComRepeticao(() => File.Move(tmp, ArquivoGerado.Caminho(destino), overwrite: true));
         }
@@ -501,7 +502,9 @@ public sealed class AcervoLegislacao
     {
         var corrompido = false;
         DadosCatalogo? dados = null;
-        var bytes = LerBytes(Catalogo);
+        // 2026-11-28: o catálogo que existe mas não abre (preso por outro programa, sem permissão) não é "ausente": a carga para com
+        // IOException, sem copiar o .bak por cima dele nem recomeçar do zero com "PDF recuperado" (que regravaria o catálogo).
+        var bytes = LerCatalogo(Catalogo);
         if (bytes is not null && !CatalogoLegislacao.TentarLer(bytes, out dados)) { corrompido = true; dados = null; }
 
         if (dados is null)
@@ -723,6 +726,26 @@ public sealed class AcervoLegislacao
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>O catálogo: null só se ele não existe; preso por um instante (OneDrive, antivírus), tenta de novo como na troca
+    /// (<see cref="ComRepeticao"/>); se continuar ilegível, IOException (2026-11-28).</summary>
+    static byte[]? LerCatalogo(string caminho)
+    {
+        byte[]? bytes = null;
+        try
+        {
+            ComRepeticao(() =>
+            {
+                try { bytes = File.Exists(caminho) ? File.ReadAllBytes(caminho) : null; }
+                catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { bytes = null; }
+            });
+            return bytes;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException(MensagensAnexo.CatalogoIlegivel, e);
+        }
+    }
+
     static int LerAte(Stream s, byte[] buffer, int quantos)
     {
         var total = 0;
@@ -752,8 +775,10 @@ public sealed class AcervoLegislacao
         try
         {
             using (var fs = new FileStream(ArquivoGerado.Caminho(tmp), FileMode.Create, FileAccess.Write, FileShare.None))
-            using (var gz = new GZipStream(fs, CompressionLevel.Optimal))
-                gz.Write(json);
+            {
+                using (var gz = new GZipStream(fs, CompressionLevel.Optimal, leaveOpen: true)) gz.Write(json);
+                fs.Flush(flushToDisk: true); // 2026-11-28: no disco antes da troca, como o catálogo (Salvar)
+            }
             ComRepeticao(() => File.Move(tmp, ArquivoGerado.Caminho(destino), overwrite: true));
         }
         finally { ApagarSilencioso(tmp); }

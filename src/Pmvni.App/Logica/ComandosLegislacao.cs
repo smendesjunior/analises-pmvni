@@ -10,8 +10,10 @@ public static class ComandosLegislacao
     /// <summary>Sempre: Gerenciar anexos, Importar, Abrir, Recentes, Pesquisar em ▾ (com "Em todas as leis") e Lista de leis; Anexar PDFs…
     /// fora do catálogo só leitura. Com uma lei aberta: páginas, os 4 de escala, "Nesta lei" e
     /// Imprimir (a janela o habilita por <see cref="ComandosImpressao"/>, que vale para todos os módulos); as ocorrências se ela tem texto, Marcadores
-    /// se ela tem marcadores, Copiar e Copiar citação com texto selecionado.</summary>
-    public static IReadOnlySet<string> Habilitados(bool leiAberta, bool temTexto, bool temSelecao, bool temMarcadores, bool somenteLeitura, bool emTodas = false)
+    /// se ela tem marcadores, Copiar e Copiar citação com texto selecionado. Com a página e o total conhecidos (2026-11-28), Página anterior
+    /// fica desligada na primeira e Próxima página na última, como os botões do rodapé.</summary>
+    public static IReadOnlySet<string> Habilitados(bool leiAberta, bool temTexto, bool temSelecao, bool temMarcadores, bool somenteLeitura, bool emTodas = false,
+        int? pagina = null, int? totalPaginas = null)
     {
         var h = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -20,8 +22,9 @@ public static class ComandosLegislacao
         };
         if (!somenteLeitura) h.Add(ComandosApp.LegislacaoAnexar);
         if (!leiAberta) return h;
+        if (pagina is not { } p || p > 1) h.Add(ComandosApp.LegislacaoPaginaAnterior);
+        if (pagina is not { } q || totalPaginas is not { } t || q < t) h.Add(ComandosApp.LegislacaoPaginaProxima);
         h.UnionWith([
-            ComandosApp.LegislacaoPaginaAnterior, ComandosApp.LegislacaoPaginaProxima,
             ComandosApp.LegislacaoZoomMenos, ComandosApp.LegislacaoZoomMais, ComandosApp.LegislacaoAjustarLargura, ComandosApp.LegislacaoPaginaInteira,
             ComandosApp.LegislacaoEscopoLei, ComandosApp.ArquivoImprimir,
         ]);

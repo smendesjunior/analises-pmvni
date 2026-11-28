@@ -107,9 +107,17 @@ public sealed partial class MainWindow
         if (sessao?.Atual is not { } r) return;
         var pasta = NovaPastaDeImpressao();
         var nome = r.Dados.Processo is { } p ? "Relatório " + NomeDeArquivo(p) : "Relatório";
-        var (ok, x, _, _) = await ExportarParaAsync(Path.Combine(pasta, nome + ".pdf"), paraImprimir: true);
-        if (!ok || x is null) { ApagarPastaDeImpressao(pasta); return; }
-        await AbrirJanelaImpressaoAsync(x.CaminhoPdf, nome, pasta);
+        try
+        {
+            var (ok, x, _, _) = await ExportarParaAsync(Path.Combine(pasta, nome + ".pdf"), paraImprimir: true);
+            if (!ok || x is null) { ApagarPastaDeImpressao(pasta); return; }
+            await AbrirJanelaImpressaoAsync(x.CaminhoPdf, nome, pasta);
+        }
+        catch
+        {
+            ApagarPastaDeImpressao(pasta); // 2026-11-28: a falha não deixa a pasta temporária para trás (como no despacho)
+            throw;
+        }
     }
 
     /// <summary>Legislação: uma cópia do PDF da lei aberta, com o título como nome (o "Salvar como PDF" e a fila da impressora mostram o
@@ -124,9 +132,17 @@ public sealed partial class MainWindow
             return;
         }
         var pasta = NovaPastaDeImpressao();
-        var copia = Path.Combine(pasta, NomeDeArquivo(lei.Titulo) + ".pdf");
-        await Task.Run(() => File.Copy(origem, ArquivoGerado.Caminho(copia), overwrite: true));
-        await AbrirJanelaImpressaoAsync(copia, lei.Titulo, pasta);
+        try
+        {
+            var copia = Path.Combine(pasta, NomeDeArquivo(lei.Titulo) + ".pdf");
+            await Task.Run(() => File.Copy(origem, ArquivoGerado.Caminho(copia), overwrite: true));
+            await AbrirJanelaImpressaoAsync(copia, lei.Titulo, pasta);
+        }
+        catch
+        {
+            ApagarPastaDeImpressao(pasta); // 2026-11-28: idem
+            throw;
+        }
     }
 
     /// <summary>Processos e Despachos: PDF, imagem ou texto na janela de impressão; documentos do Office pelo programa do Windows, depois

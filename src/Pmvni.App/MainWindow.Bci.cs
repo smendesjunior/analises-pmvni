@@ -47,6 +47,14 @@ public sealed partial class MainWindow
             core.IsMuted = true;
             core.NewWindowRequested += (_, e) => e.Handled = true;   // nada abre janela a partir do GPI invisível
             core.DownloadStarting += (_, e) => e.Cancel = true;
+            // 2026-11-28: o processo do WebView2 caiu: o GPI invisível é refeito no próximo boletim (o adaptador pede o core de novo).
+            core.ProcessFailed += (_, e) =>
+            {
+                if (e.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited
+                    or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)) return;
+                RegistroErros.Gravar("sites.bci.processo", new InvalidOperationException("Processo do WebView2 falhou: " + e.ProcessFailedKind + "."));
+                if (ReferenceEquals(gpiOculto, web)) criandoGpiOculto = null;
+            };
             await PaginaDeSites.PrepararPerfilAsync(core);
             await NavegarAsync(core, Modulos.Endereco(Modulo.Gpi));
             return core;
@@ -60,13 +68,26 @@ public sealed partial class MainWindow
         }
     }
 
-    static Task NavegarAsync(CoreWebView2 core, string url)
+    /// <summary>Navega e espera o fim DESTA navegação (2026-11-28: pelo NavigationId da primeira partida depois do pedido; um
+    /// NavigationCompleted de uma navegação anterior não conta), no máximo 60 s; os manipuladores saem também no tempo-limite.</summary>
+    static async Task NavegarAsync(CoreWebView2 core, string url)
     {
         var fim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        void Pronto(CoreWebView2 s, CoreWebView2NavigationCompletedEventArgs e) { core.NavigationCompleted -= Pronto; fim.TrySetResult(); }
+        ulong? id = null;
+        void Partiu(CoreWebView2 s, CoreWebView2NavigationStartingEventArgs e) { if (id is null && !e.IsRedirected) id = e.NavigationId; }
+        void Pronto(CoreWebView2 s, CoreWebView2NavigationCompletedEventArgs e) { if (id is { } n && e.NavigationId == n) fim.TrySetResult(); }
+        core.NavigationStarting += Partiu;
         core.NavigationCompleted += Pronto;
-        core.Navigate(url);
-        return fim.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        try
+        {
+            core.Navigate(url);
+            await fim.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        }
+        finally
+        {
+            core.NavigationStarting -= Partiu;
+            core.NavigationCompleted -= Pronto;
+        }
     }
 
     /// <summary>"Gerar boletim cadastral" de uma linha de Imóveis: tudo no GPI invisível; no fim, o PDF oficial é gravado e aberto.</summary>
@@ -86,7 +107,7 @@ public sealed partial class MainWindow
         {
             // Sem processo ("Só abrir, sem salvar"): o PDF vai para uma pasta temporária do app e só é aberto.
             var semVinculo = documentos is null;
-            var pasta = documentos ?? Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PMVNI-Boletins")).FullName;
+            var pasta = documentos ?? PastaTemporariaDeBoletins();
             var arquivo = GravarBoletim(pasta, reg.InscricaoMunicipal, reg.Contribuinte, pdf);
             MostrarAvisoBci(InfoBarSeverity.Success, ChaveBci.Texto(r) + (semVinculo ? " Aberto sem salvar em processo (cópia temporária)." : " Gravado em " + arquivo), emCurso: false, arquivo: arquivo);
             AbrirBoletim(arquivo, reg.InscricaoMunicipal);
@@ -272,6 +293,35 @@ public sealed partial class MainWindow
         return arquivo;
     }
 
+    /// <summary>%TEMP%\PMVNI-Boletins (boletins abertos "sem salvar em processo"); os arquivos com mais de um dia saem antes (2026-11-28).</summary>
+    static string PastaTemporariaDeBoletins()
+    {
+        var pasta = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PMVNI-Boletins")).FullName;
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(pasta))
+                try { if (File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1)) File.Delete(f); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* aberto: sai na próxima */ }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* limpeza é só conveniência */ }
+        return pasta;
+    }
+
+    /// <summary>Janelas abertas a partir da principal (PDF do boletim, evidência da análise): fecham junto com ela (2026-11-28).</summary>
+    readonly List<Window> janelasSoltas = [];
+
+    void GuardarJanelaSolta(Window janela)
+    {
+        janelasSoltas.Add(janela);
+        janela.Closed += (_, _) => janelasSoltas.Remove(janela);
+    }
+
+    void FecharJanelasSoltas()
+    {
+        foreach (var j in janelasSoltas.ToList()) try { j.Close(); } catch (Exception) { /* já fechada */ }
+        janelasSoltas.Clear();
+    }
+
     /// <summary>Abre o PDF numa janela do app (o visualizador do WebView2 tem salvar e imprimir); se falhar, no programa padrão de PDF.</summary>
     async void AbrirBoletim(string arquivo, string inscricao)
     {
@@ -282,6 +332,7 @@ public sealed partial class MainWindow
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(web, "PDF do boletim cadastral");
             janela.Content = web;
             janela.Closed += (_, _) => web.Close();
+            GuardarJanelaSolta(janela);
             janela.AppWindow.Resize(new Windows.Graphics.SizeInt32(1000, 1100));
             janela.Activate();
             await web.EnsureCoreWebView2Async(await PaginaSites.Ambiente());
@@ -313,7 +364,7 @@ public sealed partial class MainWindow
         async Task<JsonElement> Op(object arg, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            core ??= await j.GpiOcultoAsync();
+            core = await j.GpiOcultoAsync();   // 2026-11-28: sempre o atual (o GPI invisível é refeito se o processo cair)
             var r = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Gpi, arg));
             ct.ThrowIfCancellationRequested();
             using var d = JsonDocument.Parse(r);
@@ -351,7 +402,7 @@ public sealed partial class MainWindow
 
         public async Task<bool> GarantirSessaoAsync(CancellationToken ct)
         {
-            core ??= await j.GpiOcultoAsync();
+            core = await j.GpiOcultoAsync();
             if (!(core.Source ?? "").StartsWith("https://gpi12.cloud.el.com.br/", StringComparison.Ordinal))
                 await NavegarAsync(core, Modulos.Endereco(Modulo.Gpi));   // ficou fora do GPI (sessão caiu): volta ao início
             var r = await Logado(ct);
