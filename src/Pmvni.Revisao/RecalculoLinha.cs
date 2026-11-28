@@ -198,6 +198,11 @@ public static partial class RecalculoLinha
         if (!CampoDeConta().IsMatch(campo) || TabelasRevisao.Original(p, linha) is not { } original || !TabelasRevisao.Caminhos(original).Contains(campo)) return simples;
         var novo = TextoEditado.Normalizar(texto);
         if (novo.Length == 0 || novo == TabelasRevisao.TextoEfetivo(p, linha, campo)) return simples;
+        // Um detalhe só refaz a conta quando o piso escrito nele muda (o pavimento, ou a mesma área com outra redação, não mexe no
+        // resultado nem na situação gravados).
+        if (campo.StartsWith("detalhes/", StringComparison.Ordinal)
+            && (Esquadrias.PisoDosDetalhes(novo) is not { } piso || piso == Esquadrias.PisoDosDetalhes(TabelasRevisao.TextoEfetivo(p, linha, campo))))
+            return simples;
         var rotulo = TabelasRevisao.Rotulo(linha);
         if (campo.EndsWith("/medidas", StringComparison.Ordinal) && Esquadrias.LerMedidas(novo) is null)
             return new EdicaoDeLinha(simples.Comando, false, true,

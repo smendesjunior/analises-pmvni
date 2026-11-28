@@ -181,6 +181,20 @@ public class EsquadriasTestes
         Assert.Equal("10,00 ÷ 6 = 1,67 m²", TabelasRevisao.TextoEfetivo(s.Projeto, A, "minimo/0/texto"));
     }
 
+    /// <summary>Fix 2 da tarefa 4: editar um detalhe que não muda o piso (o pavimento, ou o mesmo piso com outra redação) não refaz a
+    /// conta — o resultado e a situação gravados (aqui diferentes do cálculo do editor) ficam como estão.</summary>
+    [Fact]
+    public void editar_detalhe_sem_mudar_o_piso_nao_refaz_a_conta()
+    {
+        var s = Quarto();
+        var comparacao = TabelasRevisao.TextoEfetivo(s.Projeto, A, "resultado/comparacao");
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, A, "detalhes/1", "Pavimento térreo").Comando);
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, A, "detalhes/0", "piso 12,00 m² (área útil)").Comando);
+        Assert.Equal("Pavimento térreo", TabelasRevisao.TextoEfetivo(s.Projeto, A, "detalhes/1"));
+        Assert.Equal(comparacao, TabelasRevisao.TextoEfetivo(s.Projeto, A, "resultado/comparacao"));
+        Assert.Equal("CONTA_CONFERE", TabelasRevisao.SituacaoEfetiva(s.Projeto, A));
+    }
+
     [Fact]
     public void esquadria_acrescentada_se_edita_e_so_a_ultima_se_remove()
     {
