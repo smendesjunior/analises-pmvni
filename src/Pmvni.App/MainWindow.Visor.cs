@@ -64,7 +64,9 @@ public sealed partial class MainWindow
     void MontarCamadasDoVisor(JsonElement lista)
     {
         I.ListaCamadasVisor.Children.Clear();
-        void Item(string id, string nome, string? preenche, string? traco, string tipo, bool ligada)
+        // 2026-11-28: a ordem das camadas que podem mudar de lugar, de cima para baixo, como o mapa as desenha agora.
+        var reordenaveis = new List<string>();
+        void Item(string id, string nome, string? preenche, string? traco, string tipo, bool ligada, bool reordenavel = false, bool temCor = false, string? amostraCor = null)
         {
             // A amostra é uma miniatura da legenda do mapa (retângulo com o traço e o preenchimento da camada, ou um traço para as
             // linhas), larga e baixa para não parecer uma segunda caixa de seleção.
@@ -86,12 +88,48 @@ public sealed partial class MainWindow
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(caixa, nome);
             caixa.Checked += (_, _) => EnviarCamada(id, true);
             caixa.Unchecked += (_, _) => EnviarCamada(id, false);
-            I.ListaCamadasVisor.Children.Add(caixa);
+            if (!reordenavel && !temCor) { I.ListaCamadasVisor.Children.Add(caixa); return; }
+            if (reordenavel) reordenaveis.Add(id);
+            // "…": cor da camada e a ordem dela no mapa (2026-11-28). A escolha fica nos ajustes e volta na próxima abertura.
+            var mais = new Button { Style = (Style)Application.Current.Resources["PmvniJanelaBotaoIcone"], VerticalAlignment = VerticalAlignment.Center,
+                Content = new FontIcon { Glyph = Glifos.MaisOpcoes, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] } };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mais, "Opções da camada " + nome);
+            Dicas.Aplicar(mais, "Opções da camada", "Cor da camada e a posição dela no mapa (por cima ou por baixo das outras).");
+            var menu = new MenuFlyout();
+            FontIcon Icone(string g) => new() { Glyph = g, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] };
+            if (temCor)
+            {
+                var corItem = new MenuFlyoutItem { Text = "Cor…", Icon = Icone(Glifos.Tema) };
+                corItem.Click += (_, _) => EscolherCorDaCamada(id, nome, amostraCor, mais);
+                menu.Items.Add(corItem);
+                var padrao = new MenuFlyoutItem { Text = "Cor padrão", Icon = Icone(Glifos.Restaurar), IsEnabled = ajustes.VisorCores.ContainsKey(id) };
+                padrao.Click += (_, _) => DefinirCorDaCamada(id, null);
+                menu.Items.Add(padrao);
+            }
+            if (reordenavel)
+            {
+                if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+                var subir = new MenuFlyoutItem { Text = "Subir (desenhar por cima)", Icon = Icone(Glifos.Anterior) };
+                subir.Click += (_, _) => MoverCamada(id, -1, reordenaveis);
+                var descer = new MenuFlyoutItem { Text = "Descer (desenhar por baixo)", Icon = Icone(Glifos.Proximo) };
+                descer.Click += (_, _) => MoverCamada(id, +1, reordenaveis);
+                menu.Items.Add(subir);
+                menu.Items.Add(descer);
+            }
+            mais.Flyout = menu;
+            var linha = new Grid { ColumnSpacing = 4 };
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            linha.Children.Add(caixa);
+            Grid.SetColumn(mais, 1);
+            linha.Children.Add(mais);
+            I.ListaCamadasVisor.Children.Add(linha);
         }
         string? Texto(JsonElement c, string nome) => c.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        bool Logico(JsonElement c, string nome) => c.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.True;
         foreach (var c in lista.EnumerateArray())
             Item(Texto(c, "id")!, Texto(c, "nome")!, Texto(c, "preenche"), Texto(c, "traco") ?? Texto(c, "amostra"), Texto(c, "tipo") ?? "poligono",
-                c.TryGetProperty("visivel", out var v) && v.GetBoolean());
+                Logico(c, "visivel"), Logico(c, "reordenavel"), Logico(c, "cor"), Texto(c, "amostra"));
         I.ListaCamadasVisor.Children.Add(new MenuFlyoutSeparator { Margin = new Thickness(0, 6, 0, 6) });
         Item("satelite", "Imagem de satélite", "#5f5e5a", "#444441", "poligono", false);
         I.NotaCamadasVisor.Text = "A imagem de satélite precisa de internet. Base: pasta QGIS (somente leitura).";
@@ -126,6 +164,53 @@ public sealed partial class MainWindow
 
     void EnviarCamada(string id, bool visivel) =>
         CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "camada", id, visivel }, JsonVisor));
+
+    /// <summary>A cor e a ordem guardadas nos ajustes, mandadas ao mapa quando ele fica pronto.</summary>
+    void EnviarPreferenciasDoVisor() =>
+        CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "preferencias", cores = ajustes.VisorCores, ordem = ajustes.VisorOrdem }, JsonVisor));
+
+    /// <summary>"Cor…" de uma camada: o seletor de cores do Windows num painel junto ao botão.</summary>
+    void EscolherCorDaCamada(string id, string nome, string? atual, FrameworkElement alvo)
+    {
+        var seletor = new ColorPicker { IsAlphaEnabled = false, IsMoreButtonVisible = false, ColorSpectrumShape = ColorSpectrumShape.Ring };
+        if (Pincel(atual) is { Color.A: > 0 } p) seletor.Color = p.Color;
+        var aplicar = new Button { Content = "Aplicar", Style = (Style)Application.Current.Resources["PmvniBotaoPrimarioStyle"] };
+        IconeDeAcao.SetGlifo(aplicar, Glifos.Marca);
+        var painel = new StackPanel { Spacing = 12, Width = 320 };
+        painel.Children.Add(new TextBlock { Text = "Cor de " + nome, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
+        painel.Children.Add(seletor);
+        painel.Children.Add(aplicar);
+        var flyout = new Flyout { Content = painel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Right };
+        aplicar.Click += (_, _) =>
+        {
+            var c = seletor.Color;
+            DefinirCorDaCamada(id, $"#{c.R:x2}{c.G:x2}{c.B:x2}");
+            flyout.Hide();
+        };
+        flyout.ShowAt(alvo);
+    }
+
+    void DefinirCorDaCamada(string id, string? cor)
+    {
+        if (cor is null) ajustes.VisorCores.Remove(id);
+        else if (Ajustes.CorDoVisor(cor) is { } valida) ajustes.VisorCores[id] = valida;
+        SalvarAjustes();
+        CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "cor", id, cor = cor is null ? null : Ajustes.CorDoVisor(cor) }, JsonVisor));
+    }
+
+    /// <summary>Sobe (−1) ou desce (+1) uma camada na lista de cima para baixo; o mapa redesenha e devolve a lista nova.</summary>
+    void MoverCamada(string id, int passo, List<string> ordemAtual)
+    {
+        var ordem = ordemAtual.ToList();
+        var i = ordem.IndexOf(id);
+        var j = i + passo;
+        if (i < 0 || j < 0 || j >= ordem.Count) return;
+        (ordem[i], ordem[j]) = (ordem[j], ordem[i]);
+        ajustes.VisorOrdem.Clear();
+        ajustes.VisorOrdem.AddRange(ordem);
+        SalvarAjustes();
+        CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "ordem", ids = ordem }, JsonVisor));
+    }
 
     /// <summary>Mostra a ficha no painel nativo (null limpa: nenhum lote selecionado).</summary>
     void MostrarFichaNativa(FichaLote? f, string? mensagem = null)
@@ -335,6 +420,7 @@ public sealed partial class MainWindow
         {
             case "pronto":
                 visorPronto = true;
+                if (ajustes.VisorCores.Count > 0 || ajustes.VisorOrdem.Count > 0) EnviarPreferenciasDoVisor();
                 EnviarLotesPendentesAoVisor();
                 break;
             case "camadas" when m.TryGetProperty("lista", out var lista) && lista.ValueKind == JsonValueKind.Array:

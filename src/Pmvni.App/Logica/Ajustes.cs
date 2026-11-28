@@ -307,6 +307,9 @@ public sealed class Ajustes
 
     /// <summary>Colunas do Acompanhamento que o usuário tirou da tabela (título normalizado); continuam no formulário e na planilha.</summary>
     public List<string> AcompanhamentoColunasOrdem { get; } = [];
+    /// <summary>Visualizador QGIS (28/11/2026): a cor escolhida para cada camada (#rrggbb) e a ordem das camadas (de cima para baixo).</summary>
+    public Dictionary<string, string> VisorCores { get; } = new(StringComparer.Ordinal);
+    public List<string> VisorOrdem { get; } = [];
     public List<string> AcompanhamentoColunasExibidas { get; } = [];
     public List<string> AcompanhamentoColunasOcultas { get; } = [];
 
@@ -341,6 +344,10 @@ public sealed class Ajustes
 
     /// <summary>Chaves que o app deixou de usar de propósito: saem do arquivo na próxima gravação (as desconhecidas, não).</summary>
     static readonly HashSet<string> Aposentadas = new(StringComparer.Ordinal) { "pasta_legislacao", "execucoes_claude" };   // execucoes_claude: fluxo antigo de análise
+
+    /// <summary>Uma cor #rrggbb (em minúsculas), ou null se não for uma.</summary>
+    public static string? CorDoVisor(string? cor) =>
+        cor is { Length: 7 } && cor[0] == '#' && cor.Skip(1).All(Uri.IsHexDigit) ? cor.ToLowerInvariant() : null;
 
     public static Ajustes Carregar(string raizDados)
     {
@@ -378,6 +385,12 @@ public sealed class Ajustes
         if (j["acompanhamento_larguras"] is JsonObject larg)
             foreach (var (k, v) in larg)
                 if (k is { Length: > 0 and <= 128 } && v is JsonValue lv && lv.TryGetValue<double>(out var w) && w is >= 40 and <= 1200) a.AcompanhamentoLarguras[k] = w;
+        if (j["visor_cores"] is JsonObject cores)
+            foreach (var (k, v) in cores)
+                if (k is { Length: > 0 and <= 64 } && v is JsonValue cv && cv.TryGetValue<string>(out var cor) && CorDoVisor(cor) is { } valida) a.VisorCores[k] = valida;
+        if (j["visor_ordem"] is JsonArray ordemVisor)
+            foreach (var valor in ordemVisor.OfType<JsonValue>())
+                if (valor.TryGetValue<string>(out var id) && id is { Length: > 0 and <= 64 } && !a.VisorOrdem.Contains(id)) a.VisorOrdem.Add(id);
         if (j["acompanhamento_colunas_ordem"] is JsonArray ordem)
             foreach (var valor in ordem.OfType<JsonValue>())
                 if (valor.TryGetValue<string>(out var chave) && chave is { Length: > 0 and <= 128 } && !a.AcompanhamentoColunasOrdem.Contains(chave)) a.AcompanhamentoColunasOrdem.Add(chave);
@@ -441,6 +454,9 @@ public sealed class Ajustes
             ["acompanhamento_resumo"] = AcompanhamentoResumo,
             ["acompanhamento_larguras"] = new JsonObject(AcompanhamentoLarguras.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)Math.Round(p.Value)))),
             ["acompanhamento_colunas_ordem"] = new JsonArray(AcompanhamentoColunasOrdem.Select(c => (JsonNode)c).ToArray()),
+            ["visor_cores"] = new JsonObject(VisorCores.Where(p => CorDoVisor(p.Value) is not null).OrderBy(p => p.Key, StringComparer.Ordinal)
+                .Select(p => KeyValuePair.Create(p.Key, (JsonNode?)CorDoVisor(p.Value)))),
+            ["visor_ordem"] = new JsonArray(VisorOrdem.Distinct(StringComparer.Ordinal).Select(c => (JsonNode)c).ToArray()),
             ["acompanhamento_colunas_exibidas"] = new JsonArray(AcompanhamentoColunasExibidas.Select(c => (JsonNode)c).ToArray()),
             ["acompanhamento_colunas_ocultas"] = new JsonArray(AcompanhamentoColunasOcultas.Select(c => (JsonNode)c).ToArray()),
             ["lista_secoes"] = ListaSecoes,

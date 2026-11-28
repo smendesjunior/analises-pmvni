@@ -172,6 +172,13 @@ const ROTULO = {
   quadra:{ tam:13*R, cor:COR.texto2 },
 };
 const ROTULOS_LISTA = { app:"Faixa de APP", rotulos:"Rótulos" };
+// 2026-11-28: a ordem do desenho (de baixo para cima), que o usuário pode mudar no painel de camadas; a padrão é a do MapaSvg. Números
+// dos lotes e rótulos ficam sempre por cima (são texto).
+const ORDEM_PADRAO = ["zoneamento", "auc", "perimetro", "loteamentos", "der", "dnit", "logradouros", "edificacoes", "app", "hidro", "agerh",
+  "quadras", "lotes", "limite"];
+let ordem = ORDEM_PADRAO.slice();
+// Feições menores que isto (em pixels de tela, largura + altura) não são desenhadas: de longe somem, e o mapa anda mais rápido.
+const MIN_PX = { lotes:.8, edificacoes:.8, quadras:.8, loteamentos:.5 };
 // O relatório pinta todas as zonas com o mesmo tom (FundoZona): elas se distinguem pelo limite tracejado e pelo nome em pílula.
 const PALETA_ZONAS = [COR.fundoZona];
 const corZona = nome => { let h = 0; for (const c of nome) h = (h * 31 + c.charCodeAt(0)) | 0; return PALETA_ZONAS[Math.abs(h) % PALETA_ZONAS.length]; };
@@ -220,11 +227,11 @@ function enquadrar(b, margem = 40){
   vis.s = limitarEscala(Math.min((W - 2*margem)/lw, (H - 2*margem)/lh));
   desenhar();
 }
-function zoomEm(px, py, fator){
+function zoomEm(px, py, fator, movendo = false){
   const [wx, wy] = mundo(px, py);
   const s = limitarEscala(vis.s*fator);
   vis.cx = wx - (px - W/2)/s; vis.cy = wy + (py - H/2)/s; vis.s = s;
-  desenhar();
+  if (movendo) desenharMovendo(); else desenhar();
 }
 function redimensionar(){
   const r = tela.getBoundingClientRect();
@@ -254,6 +261,8 @@ function montar(d){
       f.p = p; f.b = [x0, y0, x1, y1];
       if (c.id === "lotes" && f.r) f.d = f.r.replace(/\D/g, "");
     }
+    c.est._padrao = { ...c.est };
+    indexar(c);
     porId[c.id] = c;
   }
   camadas = d.camadas;
@@ -272,19 +281,79 @@ function montarLista(){
     return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${op})`;
   };
   const item = (id, nome, e, tipo, visivel) => ({
-    id, nome, visivel, tipo, amostra:e.amostra || "#ffffff",
+    id, nome, visivel, tipo, amostra:e.amostra || "#ffffff", reordenavel:ORDEM_PADRAO.includes(id), cor:!!e.amostra && id !== "rotulos",
     preenche:e.preenche ? comOpacidade(e.preenche, e.opacPreenche) : null,
     traco:(id === "logradouros" ? e.borda : e.traco) || e.amostra || null,
   });
+  // 2026-11-28: de cima para baixo, como no QGIS: rótulos e números (sempre por cima) e depois as camadas na ordem do desenho invertida.
   const lista = [];
-  for (const c of camadas){
-    const tipo = c.tipo === "ponto" ? "texto" : c.tipo === "linha" ? "linha" : "poligono";
-    lista.push(item(c.id, c.nome, c.est, tipo, c.visivel));
-    if (c.id === "hidro" && c.f.some(f => f.w)) lista.push(item("app", ROTULOS_LISTA.app, { ...ESTILO.app, traco:ESTILO.app.amostra }, "poligono", ligadas.app));
-  }
+  const temApp = porId.hidro && porId.hidro.f.some(f => f.w);
+  const deCamada = c => item(c.id, c.nome, c.est, c.tipo === "ponto" ? "texto" : c.tipo === "linha" ? "linha" : "poligono", c.visivel);
   lista.push(item("rotulos", ROTULOS_LISTA.rotulos, {}, "texto", ligadas.rotulos));
+  if (porId.numeros) lista.push(deCamada(porId.numeros));
+  for (const id of ordem.slice().reverse()){
+    if (id === "app"){ if (temApp) lista.push(item("app", ROTULOS_LISTA.app, { ...ESTILO.app, traco:ESTILO.app.amostra }, "poligono", ligadas.app)); continue; }
+    if (porId[id]) lista.push(deCamada(porId[id]));
+  }
+  for (const c of camadas) if (!ORDEM_PADRAO.includes(c.id) && c.id !== "numeros") lista.push(deCamada(c));
   enviar({ tipo:"camadas", lista });
 }
+// ---------- índice espacial (2026-11-28): só as feições da tela são percorridas ----------
+function indexar(c){
+  const fs = c.f; if (!fs.length) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, maxW = 0;
+  for (const f of fs){ if (f.b[0] < x0) x0 = f.b[0]; if (f.b[1] < y0) y0 = f.b[1]; if (f.b[2] > x1) x1 = f.b[2]; if (f.b[3] > y1) y1 = f.b[3]; if (f.w > maxW) maxW = f.w; }
+  const n = Math.max(1, Math.min(128, Math.ceil(Math.sqrt(fs.length/6))));
+  const cw = (x1 - x0)/n || 1, ch = (y1 - y0)/n || 1;
+  const cel = Array.from({ length:n*n }, () => []);
+  const ix = x => Math.min(n - 1, Math.max(0, Math.floor((x - x0)/cw))), iy = y => Math.min(n - 1, Math.max(0, Math.floor((y - y0)/ch)));
+  fs.forEach((f, i) => { for (let gy = iy(f.b[1]); gy <= iy(f.b[3]); gy++) for (let gx = ix(f.b[0]); gx <= ix(f.b[2]); gx++) cel[gy*n + gx].push(i); });
+  c.grade = { x0, y0, cw, ch, n, cel, ix, iy };
+  c.maxW = maxW;
+}
+let marcaConsulta = 0;
+// As feições de c que tocam a caixa v (em decímetros), na ordem original; minPx > 0 tira as menores que minPx pixels de tela.
+function noQuadro(c, v, minPx = 0){
+  const g = c.grade; if (!g) return [];
+  const m = ++marcaConsulta, saida = [];
+  for (let gy = g.iy(v[1]); gy <= g.iy(v[3]); gy++) for (let gx = g.ix(v[0]); gx <= g.ix(v[2]); gx++)
+    for (const i of g.cel[gy*g.n + gx]){
+      const f = c.f[i];
+      if (f._m === m) continue;
+      f._m = m;
+      if (!intersecta(f.b, v)) continue;
+      if (minPx && (f.b[2] - f.b[0] + f.b[3] - f.b[1])*vis.s < minPx) continue;
+      saida.push(i);
+    }
+  saida.sort((a, b) => a - b);
+  return saida.map(i => c.f[i]);
+}
+// Cor escolhida pelo usuário (2026-11-28): nas camadas preenchidas, o preenchimento; nas de linha, o traço; null volta à padrão.
+function estiloDe(id){ return id === "app" ? ESTILO.app : porId[id] && porId[id].est; }
+function mudarCor(id, cor){
+  const e = estiloDe(id); if (!e) return;
+  if (!e._padrao) e._padrao = { ...e };
+  const p = e._padrao;
+  e.preenche = p.preenche; e.traco = p.traco; e.amostra = p.amostra;
+  if (cor){
+    if (p.preenche && id !== "logradouros") e.preenche = cor; else e.traco = cor;
+    e.amostra = cor;
+  }
+  montarLista(); desenhar();
+}
+// A ordem pedida pelo painel vem de cima para baixo; o desenho usa de baixo para cima. Camadas que faltarem ficam onde estavam.
+function mudarOrdem(ids){
+  const pedidas = [...new Set((ids || []).filter(id => ORDEM_PADRAO.includes(id)))].reverse();
+  // as que não vieram entram na posição padrão relativa: antes da primeira pedida que vem depois delas no padrão
+  const faltam = ORDEM_PADRAO.filter(id => !pedidas.includes(id));
+  ordem = pedidas.slice();
+  for (const id of faltam){
+    const depois = ORDEM_PADRAO.slice(ORDEM_PADRAO.indexOf(id) + 1).find(x => ordem.includes(x));
+    if (depois === undefined) ordem.push(id); else ordem.splice(ordem.indexOf(depois), 0, id);
+  }
+  montarLista(); desenhar();
+}
+window.mudarCor = mudarCor; window.mudarOrdem = mudarOrdem;
 // Liga ou desliga uma camada (pedido do painel nativo).
 function mudarCamada(id, visivel){
   if (id === "satelite"){ satelite = visivel; $("atribuicao").style.display = satelite ? "block" : "none"; }
@@ -338,6 +407,31 @@ function desenharSatelite(){
 // ---------- desenho ----------
 const intersecta = (b, v) => b[0] <= v[2] && b[2] >= v[0] && b[1] <= v[3] && b[3] >= v[1];
 function desenhar(){ if (!pedido) pedido = requestAnimationFrame(() => { pedido = 0; quadro(); }); }
+// 2026-11-28: durante o arraste e o zoom pela roda, a última imagem completa é só deslocada e ampliada (rápido); o desenho completo vem
+// quando o movimento para (140 ms). A imagem guardada é a do último quadro completo, com a vista em que foi feita.
+const instante = document.createElement("canvas");
+let visInstante = null, pedidoRapido = 0, esperaQuieto = 0;
+function guardarInstante(){
+  if (instante.width !== tela.width || instante.height !== tela.height){ instante.width = tela.width; instante.height = tela.height; }
+  const c2 = instante.getContext("2d"); c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, instante.width, instante.height); c2.drawImage(tela, 0, 0);
+  visInstante = { cx:vis.cx, cy:vis.cy, s:vis.s, W, H, dpr };
+}
+function desenharMovendo(){
+  clearTimeout(esperaQuieto);
+  esperaQuieto = setTimeout(desenhar, 140);
+  const o = visInstante;
+  if (!o || o.W !== W || o.H !== H || o.dpr !== dpr){ desenhar(); return; }
+  if (!pedidoRapido) pedidoRapido = requestAnimationFrame(() => {
+    pedidoRapido = 0;
+    const k = vis.s/o.s;
+    const tx = dpr*((o.cx - vis.cx)*vis.s + W/2 - k*W/2), ty = dpr*(H/2 - (o.cy - vis.cy)*vis.s - k*H/2);
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.fillStyle = satelite ? "#1b1b1b" : COR.fundo; ctx.fillRect(0, 0, tela.width, tela.height);
+    ctx.setTransform(k, 0, 0, k, tx, ty); ctx.drawImage(instante, 0, 0);
+    ctx.setTransform(1,0,0,1,0,0);
+    atualizarEscala();
+  });
+}
 function quadro(){
   ctx.setTransform(1,0,0,1,0,0);
   ctx.clearRect(0, 0, tela.width, tela.height);
@@ -354,13 +448,13 @@ function quadro(){
   const ativa = id => { const c = porId[id]; return c && c.visivel && !(c.est.minEscala && vis.s < c.est.minEscala) ? c : null; };
   const encher = (c, cor, opac = 1, filtro = null) => {
     ctx.fillStyle = cor; ctx.globalAlpha = opac;
-    for (const f of c.f) if ((!filtro || filtro(f)) && intersecta(f.b, v)) ctx.fill(f.p, "evenodd");
+    for (const f of noQuadro(c, v, MIN_PX[c.id] || 0)) if (!filtro || filtro(f)) ctx.fill(f.p, "evenodd");
     ctx.globalAlpha = 1;
   };
   const tracar = (c, cor, largura, tracejado = null, opac = 1, filtro = null) => {
     ctx.strokeStyle = cor; ctx.lineWidth = largura*px; ctx.globalAlpha = opac;
     ctx.setLineDash(tracejado ? tracejado.map(x => x*px) : []); ctx.lineCap = tracejado ? "butt" : "round";
-    for (const f of c.f) if ((!filtro || filtro(f)) && intersecta(f.b, v)) ctx.stroke(f.p);
+    for (const f of noQuadro(c, v, MIN_PX[c.id] || 0)) if (!filtro || filtro(f)) ctx.stroke(f.p);
     ctx.globalAlpha = 1; ctx.setLineDash([]);
   };
   const generica = c => {   // camadas sem desenho próprio no relatório: preenchimento e traço do ESTILO
@@ -370,87 +464,99 @@ function quadro(){
   };
   // A ordem do MapaSvg: zonas, edificações, véu da faixa da BR-262, ruas, APP e cursos d'água, lotes, quadras; por cima, o lote do
   // projeto (aqui, a seleção) e os limites das faixas.
-  let c;
-  if ((c = ativa("zoneamento"))){
-    // 2026-11-28: de perto, o fundo da zona só dentro dos lotes e quadras. Fora deles (ruas e calçadas) fica a cor do papel, como a rua:
-    // o vão entre os quarteirões casa com os lotes, sem a faixa cinza que parecia uma quadra deslocada (o eixo da rua não enche o vão).
-    const mascara = vis.s >= .004 ? ["lotes", "quadras"].map(id => porId[id]).filter(Boolean) : [];
-    if (mascara.length && !satelite){
-      const camada = quadro.zonas || (quadro.zonas = document.createElement("canvas"));
+  // 2026-11-28: cada camada tem a sua função de desenho, chamadas na ordem escolhida (de baixo para cima; a padrão é a do MapaSvg:
+  // zonas, faixas, ruas, edificações, APP e cursos d'água, quadras e lotes). A seleção, os limites das faixas e os rótulos vêm por cima.
+  const faixas = ["der", "dnit"].map(ativa).filter(Boolean);
+  const visiveis = (k, minPx = 0) => noQuadro(k, v, minPx);
+  const desenhos = {
+    zoneamento(c){
+      // De perto, o fundo da zona só dentro dos lotes e quadras. Fora deles (ruas e calçadas) fica a cor do papel, como a rua: o vão
+      // entre os quarteirões casa com os lotes, sem a faixa cinza que parecia uma quadra deslocada (o eixo da rua não enche o vão).
+      const mascara = vis.s >= .004 ? ["lotes", "quadras"].map(id => porId[id]).filter(Boolean) : [];
+      if (mascara.length && !satelite){
+        const camada = quadro.zonas || (quadro.zonas = document.createElement("canvas"));
+        if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
+        const c2 = camada.getContext("2d");
+        c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
+        c2.setTransform(ctx.getTransform()); c2.fillStyle = "#000";
+        for (const k of mascara) for (const f of visiveis(k, MIN_PX[k.id])) c2.fill(f.p, "nonzero");
+        c2.globalCompositeOperation = "source-in"; c2.fillStyle = c.est.preenche;
+        c2.setTransform(1,0,0,1,0,0); c2.fillRect(0, 0, camada.width, camada.height);
+        c2.globalCompositeOperation = "source-over";
+        ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(camada, 0, 0); ctx.restore();
+      }
+      else encher(c, c.est.preenche, satelite ? .18 : 1);
+      tracar(c, c.est.traco, c.est.largura, c.est.tracejado);
+    },
+    auc: c => generica(c), perimetro: c => generica(c), loteamentos: c => generica(c), limite: c => generica(c),
+    // na BR-262, o véu só no domínio (a feição de menor distância); a faixa do DER inteira
+    der: c => encher(c, c.est.preenche, c.est.opacPreenche),
+    dnit: c => { const w = Math.min(...c.f.map(y => y.w)); encher(c, c.est.preenche, c.est.opacPreenche, x => x.w === w); },
+    logradouros(c){
+      // O eixo do Logradouro.shp é aproximado (medido na base em 2026-11-28: mediana de 1 m fora do meio da rua, 4 m no p90, e em 14% dos
+      // pontos passa por dentro de um lote). Por isso a rua é desenhada larga numa camada à parte e dela se apaga tudo o que é quadra ou
+      // lote: a rua fica exatamente no vão entre as quadras, sem cobrir lote nem edificação.
+      const e = c.est, rod = f => !!f.t, rua = f => !f.t;
+      const miolo = Math.max(e.minimo, metros(e.larguraM)), mioloRod = Math.max(e.minimo, metros(e.larguraRodoviaM));
+      const camada = quadro.ruas || (quadro.ruas = document.createElement("canvas"));
       if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
       const c2 = camada.getContext("2d");
       c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
-      c2.setTransform(ctx.getTransform()); c2.fillStyle = "#000";
-      for (const k of mascara) for (const f of k.f) if (intersecta(f.b, v)) c2.fill(f.p, "nonzero");
-      c2.globalCompositeOperation = "source-in"; c2.fillStyle = corZona("");
-      c2.setTransform(1,0,0,1,0,0); c2.fillRect(0, 0, camada.width, camada.height);
+      c2.setTransform(ctx.getTransform()); c2.lineCap = "round"; c2.lineJoin = "round";
+      const ruasNaTela = visiveis(c);
+      const faixa = (cor, largura, filtro) => {
+        c2.strokeStyle = cor; c2.lineWidth = largura*px;
+        for (const f of ruasNaTela) if (filtro(f)) c2.stroke(f.p);
+      };
+      if (satelite){
+        faixa("rgba(255,255,255,.55)", miolo, rua);
+        faixa("rgba(250,212,112,.75)", mioloRod, rod);
+      } else {
+        faixa(e.traco, miolo, rua);
+        faixa(e.rodoviaBorda, mioloRod + e.bordaRodoviaExtra, rod);
+        faixa(e.rodovia, mioloRod, rod);
+      }
+      c2.globalCompositeOperation = "destination-out"; c2.fillStyle = "#000";
+      for (const id of ["quadras", "lotes"]){
+        const k = porId[id];
+        if (k) for (const f of visiveis(k, MIN_PX[id])) c2.fill(f.p, "nonzero");
+      }
       c2.globalCompositeOperation = "source-over";
       ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(camada, 0, 0); ctx.restore();
-    }
-    else encher(c, corZona(""), satelite ? .18 : 1);
-    tracar(c, c.est.traco, c.est.largura, c.est.tracejado);
+    },
+    edificacoes(c){   // por padrão depois das ruas: nenhuma faixa de rua passa por cima de uma edificação
+      if (!satelite) encher(c, c.est.preenche);                   // sobre a foto, as edificações só com o contorno
+      tracar(c, satelite ? "rgba(250,199,117,.9)" : c.est.traco, satelite ? 1 : c.est.largura);
+    },
+    app(){
+      // faixa de APP: o eixo com a largura do atributo APP (dos dois lados), em metros, num só véu (o <g opacity=".28"> do SVG: as
+      // faixas que se cruzam não escurecem)
+      const hidro = porId.hidro;
+      if (!hidro || !ligadas.app) return;
+      const camada = quadro.app || (quadro.app = document.createElement("canvas"));
+      if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
+      const c2 = camada.getContext("2d");
+      c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
+      c2.setTransform(ctx.getTransform()); c2.lineCap = "round"; c2.lineJoin = "round"; c2.strokeStyle = ESTILO.app.preenche;
+      const folga = (hidro.maxW || 0)*10;
+      for (const f of noQuadro(hidro, [v[0]-folga, v[1]-folga, v[2]+folga, v[3]+folga])) if (f.w){ c2.lineWidth = f.w*20; c2.stroke(f.p); }
+      ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = ESTILO.app.opacPreenche; ctx.drawImage(camada, 0, 0); ctx.restore();
+    },
+    hidro(c){
+      const e = c.est, linha = Math.max(1, Math.min(e.largura, metros(e.maxM)));
+      tracar(c, e.contorno, linha + 2*Math.min((e.larguraContorno - e.largura)/2, metros(e.contornoMaxM)));
+      tracar(c, e.traco, linha);
+    },
+    agerh: c => tracar(c, c.est.traco, c.est.largura, null, c.est.opacTraco),
+    // as quadras e, por cima delas (e das ruas e zonas), as divisas dos lotes, nítidas
+    quadras: c => tracar(c, c.est.traco, c.est.largura, c.est.tracejado, c.est.opacTraco),
+    lotes: c => tracar(c, satelite ? "rgba(255,255,255,.85)" : c.est.traco, Math.max(1, c.est.largura)),
+  };
+  for (const id of ordem){
+    if (id === "app"){ desenhos.app(); continue; }
+    const c = ativa(id);
+    if (c && desenhos[id]) desenhos[id](c);
   }
-  for (const id of ["auc", "perimetro", "loteamentos"]) if ((c = ativa(id))) generica(c);
-  const faixas = ["der", "dnit"].map(ativa).filter(Boolean);
-  for (const f of faixas)   // na BR-262, o véu só no domínio (a feição de menor distância); a faixa do DER inteira
-    encher(f, f.est.preenche, f.est.opacPreenche, f.id === "dnit" ? (x => x.w === Math.min(...f.f.map(y => y.w))) : null);
-  if ((c = ativa("logradouros"))){
-    // O eixo do Logradouro.shp é aproximado (medido na base em 2026-11-28: mediana de 1 m fora do meio da rua, 4 m no p90, e em 14% dos
-    // pontos passa por dentro de um lote). Por isso a rua é desenhada larga numa camada à parte e dela se apaga tudo o que é quadra ou
-    // lote: a rua fica exatamente no vão entre as quadras, sem cobrir lote nem edificação.
-    const e = c.est, rod = f => !!f.t, rua = f => !f.t;
-    const miolo = Math.max(e.minimo, metros(e.larguraM)), mioloRod = Math.max(e.minimo, metros(e.larguraRodoviaM));
-    const camada = quadro.ruas || (quadro.ruas = document.createElement("canvas"));
-    if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
-    const c2 = camada.getContext("2d");
-    c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
-    c2.setTransform(ctx.getTransform()); c2.lineCap = "round"; c2.lineJoin = "round";
-    const faixa = (cor, largura, filtro) => {
-      c2.strokeStyle = cor; c2.lineWidth = largura*px;
-      for (const f of c.f) if (filtro(f) && intersecta(f.b, v)) c2.stroke(f.p);
-    };
-    if (satelite){
-      faixa("rgba(255,255,255,.55)", miolo, rua);
-      faixa("rgba(250,212,112,.75)", mioloRod, rod);
-    } else {
-      faixa(e.traco, miolo, rua);
-      faixa(e.rodoviaBorda, mioloRod + e.bordaRodoviaExtra, rod);
-      faixa(e.rodovia, mioloRod, rod);
-    }
-    c2.globalCompositeOperation = "destination-out"; c2.fillStyle = "#000";
-    for (const id of ["quadras", "lotes"]){
-      const k = porId[id];
-      if (k) for (const f of k.f) if (intersecta(f.b, v)) c2.fill(f.p, "nonzero");
-    }
-    c2.globalCompositeOperation = "source-over";
-    ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(camada, 0, 0); ctx.restore();
-  }
-  if ((c = ativa("edificacoes"))){   // depois das ruas: nenhuma faixa de rua passa por cima de uma edificação
-    if (!satelite) encher(c, c.est.preenche);                   // sobre a foto, as edificações só com o contorno
-    tracar(c, satelite ? "rgba(250,199,117,.9)" : c.est.traco, satelite ? 1 : c.est.largura);
-  }
-  const hidro = porId.hidro;
-  if (hidro && ligadas.app){
-    // faixa de APP: o eixo com a largura do atributo APP (dos dois lados), em metros, num só véu (o <g opacity=".28"> do SVG: as faixas
-    // que se cruzam não escurecem)
-    const camada = quadro.app || (quadro.app = document.createElement("canvas"));
-    if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
-    const c2 = camada.getContext("2d");
-    c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
-    c2.setTransform(ctx.getTransform()); c2.lineCap = "round"; c2.lineJoin = "round"; c2.strokeStyle = ESTILO.app.preenche;
-    for (const f of hidro.f) if (f.w && intersecta([f.b[0]-f.w*10, f.b[1]-f.w*10, f.b[2]+f.w*10, f.b[3]+f.w*10], v)){ c2.lineWidth = f.w*20; c2.stroke(f.p); }
-    ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = ESTILO.app.opacPreenche; ctx.drawImage(camada, 0, 0); ctx.restore();
-  }
-  if ((c = ativa("hidro"))){
-    const e = c.est, linha = Math.max(1, Math.min(e.largura, metros(e.maxM)));
-    tracar(c, e.contorno, linha + 2*Math.min((e.larguraContorno - e.largura)/2, metros(e.contornoMaxM)));
-    tracar(c, e.traco, linha);
-  }
-  if ((c = ativa("agerh"))) tracar(c, c.est.traco, c.est.largura, null, c.est.opacTraco);
-  // as quadras e, por cima delas (e das ruas e zonas), as divisas dos lotes, nítidas: só a seleção e os rótulos ficam por cima
-  if ((c = ativa("quadras"))) tracar(c, c.est.traco, c.est.largura, c.est.tracejado, c.est.opacTraco);
-  if ((c = ativa("lotes"))) tracar(c, satelite ? "rgba(255,255,255,.85)" : c.est.traco, Math.max(1, c.est.largura));
-  if ((c = ativa("limite"))) generica(c);
   // seleção: o lote do projeto do relatório (véu vermelho .10, contorno branco, linha vermelha) com as suas edificações em EdifLote
   const lotes = porId.lotes, sel = ESTILO.selecao;
   if (lotes && selecao.length){
@@ -467,7 +573,7 @@ function quadro(){
     if (ed && ed.visivel && vis.s >= ed.est.minEscala){
       // as edificações cujo centro fica dentro do lote (EdificacoesDoLote)
       ctx.fillStyle = sel.edif; ctx.strokeStyle = sel.contorno; ctx.lineWidth = sel.larguraEdif*px;
-      for (const f of fs) for (const e of ed.f){
+      for (const f of fs) for (const e of noQuadro(ed, f.b)){
         const cx = (e.b[0]+e.b[2])/2, cy = (e.b[1]+e.b[3])/2;
         if (cx < f.b[0] || cx > f.b[2] || cy < f.b[1] || cy > f.b[3]) continue;
         if (!ctx.isPointInPath(f.p, telaX(cx)*dpr, telaY(cy)*dpr, "evenodd")) continue;
@@ -492,6 +598,7 @@ function quadro(){
   }
   if (ligadas.rotulos) desenharRotulos(v);
   atualizarEscala();
+  guardarInstante();
 }
 
 // ---------- rótulos (em pixels de tela, sem sobreposição) ----------
@@ -534,8 +641,8 @@ function desenharRotulos(v){
   // o relatório); na falta de lugar, letra menor e, nas ruas, o nome abreviado
   const aoLongo = (c, est, abreviar) => {
     const cands = [];
-    for (const f of c.f){
-      if (!f.r || !intersecta(f.b, v)) continue;
+    for (const f of noQuadro(c, v)){
+      if (!f.r) continue;
       let melhor = null, comp = 0;
       for (const parte of f.g) for (let i = 0; i + 3 < parte.length; i += 2){
         const ax = telaX(parte[i]), ay = telaY(parte[i+1]), bx = telaX(parte[i+2]), by = telaY(parte[i+3]);
@@ -571,11 +678,11 @@ function desenharRotulos(v){
   // números dos lotes (de perto): Texto2, normal, halo da cor do fundo
   const num = porId.numeros, n = ROTULO.numero;
   if (num && num.visivel && vis.s >= ESTILO.numeros.minEscala)
-    for (const f of num.f) if (f.r && intersecta(f.b, v)) texto(f.r, telaX(f.g[0][0]), telaY(f.g[0][1]), n.tam, false, n.cor, satelite ? COR.halo : n.halo, n.larguraHalo);
+    for (const f of noQuadro(num, v)) if (f.r) texto(f.r, telaX(f.g[0][0]), telaY(f.g[0][1]), n.tam, false, n.cor, satelite ? COR.halo : n.halo, n.larguraHalo);
   // nomes de polígonos no ponto do rótulo (quadras e loteamentos não têm rótulo no relatório: Texto2 negrito com halo, discretos)
   const noPonto = (c, min, desenho) => {
     if (!c || !c.visivel || vis.s < min) return;
-    for (const f of c.f) if (f.r && f.l && intersecta(f.b, v)) desenho(f.r, telaX(f.l[0]), telaY(f.l[1]));
+    for (const f of noQuadro(c, v)) if (f.r && f.l) desenho(f.r, telaX(f.l[0]), telaY(f.l[1]));
   };
   const q = ROTULO.quadra, z = ROTULO.zona;
   noPonto(porId.quadras, .06,(t, x, y) => texto(t, x, y, q.tam, true, q.cor));
@@ -606,7 +713,7 @@ tela.addEventListener("pointermove", e => {
   if (arrasto){
     const dx = e.offsetX - arrasto.x, dy = e.offsetY - arrasto.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) moveu = true;
-    if (moveu){ tela.classList.add("arrastando"); vis.cx = arrasto.cx - dx/vis.s; vis.cy = arrasto.cy + dy/vis.s; desenhar(); }
+    if (moveu){ tela.classList.add("arrastando"); vis.cx = arrasto.cx - dx/vis.s; vis.cy = arrasto.cy + dy/vis.s; desenharMovendo(); }
   }
   if (medindo && pontosMedida.length){ mostrarMedida(e.offsetX, e.offsetY); desenhar(); }
 });
@@ -614,12 +721,12 @@ tela.addEventListener("pointerup", e => {
   tela.classList.remove("arrastando");
   const clique = arrasto && !moveu;
   arrasto = null;
-  if (!clique) return;
+  if (!clique){ if (moveu){ clearTimeout(esperaQuieto); desenhar(); } return; }
   if (medindo){ pontosMedida.push(mundo(e.offsetX, e.offsetY)); mostrarMedida(e.offsetX, e.offsetY); desenhar(); return; }
   escolherNoPonto(e.offsetX, e.offsetY);
 });
 tela.addEventListener("dblclick", e => { if (medindo){ terminarMedida(); e.preventDefault(); } else zoomEm(e.offsetX, e.offsetY, 2); });
-tela.addEventListener("wheel", e => { e.preventDefault(); zoomEm(e.offsetX, e.offsetY, Math.exp(-e.deltaY*0.0015)); }, { passive:false });
+tela.addEventListener("wheel", e => { e.preventDefault(); zoomEm(e.offsetX, e.offsetY, Math.exp(-e.deltaY*0.0015), true); }, { passive:false });
 window.addEventListener("resize", redimensionar);
 escuro.addEventListener("change", desenhar);
 document.addEventListener("keydown", e => {
@@ -635,11 +742,8 @@ function escolherNoPonto(px, py){
   const [wx, wy] = mundo(px, py);
   aplicarTransformacao();
   let achado = -1;
-  for (let i = lotes.f.length - 1; i >= 0; i--){
-    const f = lotes.f[i];
-    if (wx < f.b[0] || wx > f.b[2] || wy < f.b[1] || wy > f.b[3]) continue;
-    if (ctx.isPointInPath(f.p, px*dpr, py*dpr, "evenodd")){ achado = i; break; }
-  }
+  for (const f of noQuadro(lotes, [wx, wy, wx, wy]).reverse())
+    if (ctx.isPointInPath(f.p, px*dpr, py*dpr, "evenodd")){ achado = lotes.f.indexOf(f); break; }
   if (achado < 0){ selecao = []; desenhar(); enviar({ tipo:"lote", i:-1 }); return; }
   selecionar([achado], false);
 }
@@ -731,6 +835,12 @@ if (web) web.addEventListener("message", e => {
   const m = e.data;
   if (!m || typeof m !== "object") return;
   if (m.tipo === "camada") mudarCamada(String(m.id), !!m.visivel);
+  else if (m.tipo === "cor") mudarCor(String(m.id), typeof m.cor === "string" && /^#[0-9a-f]{6}$/i.test(m.cor) ? m.cor : null);
+  else if (m.tipo === "ordem") mudarOrdem(Array.isArray(m.ids) ? m.ids.map(String) : []);
+  else if (m.tipo === "preferencias"){
+    for (const [id, cor] of Object.entries(m.cores || {})) if (/^#[0-9a-f]{6}$/i.test(cor)) { const e = estiloDe(id); if (e){ if (!e._padrao) e._padrao = { ...e }; if (e._padrao.preenche && id !== "logradouros") e.preenche = cor; else e.traco = cor; e.amostra = cor; } }
+    mudarOrdem(Array.isArray(m.ordem) ? m.ordem.map(String) : []);
+  }
   else if (m.tipo === "mostrar") selecionar(m.indices || [], true);
 });
 // O estado para o app (botão Google Maps da aba, sem lote selecionado): o centro da vista, em graus.
