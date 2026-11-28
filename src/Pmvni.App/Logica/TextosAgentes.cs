@@ -13,15 +13,6 @@ public static class TextosAgentes
     public const string NaoTestado = "Ainda não testado. Use Testar para ver a versão do programa e a sessão.";
     public const string Testando = "Testando…";
 
-    /// <summary>A dica do modo chave do Claude quando o análise pro instalado não aceita a Anthropic API (anterior à 1.6.4).</summary>
-    public const string ClaudeSoConta = "A rota Claude do plugin analise instalado não aceita a Anthropic API (é preciso o 1.6.4 ou mais novo): com a chave marcada, a análise não é iniciada, "
-        + "nem pela conta. Atualize pelo INSTALAR_KIT_PMVNI.cmd ou use Usar minha conta. A chave continua valendo para a Claude API em Modelos de IA.";
-
-    /// <summary>A dica do modo chave do Claude com um análise pro que aceita a Anthropic API (1.6.4+): o que muda de verdade na análise.</summary>
-    public const string ClaudeModoApi = "Modo Anthropic API: a rota Claude do plugin analise usa esta chave, com os créditos e os limites da organização no Anthropic Console, "
-        + "sem usar a cota do Claude Max. Se a API falhar (saldo, chave recusada ou limite de uso), a análise pausa ou para, sem passar para a conta. "
-        + "Os modelos e níveis de cada etapa são os de Ajustes › Inteligência artificial › Modelos da análise (o padrão do kit, com o ajuste deste computador).";
-
     public static string Titulo(Provedor p) => p switch
     {
         Provedor.ChatGpt => "ChatGPT (Codex · plugin analise-chatgpt)", _ => "Claude (Claude Code · plugin analise-claude)",
@@ -92,33 +83,4 @@ public static class TextosAgentes
 
     public const string ExplicacaoSair = "O comando oficial do programa encerra o login neste computador. Outros apps que usam a mesma sessão podem pedir login de novo. "
         + "A chave de API guardada no editor não muda.";
-
-    /// <summary>O nome da rota do plugin analise (Tarefa 18: um só plugin, três rotas) que o provedor usa: "Análise — rota Claude".</summary>
-    public static string NomeDaRota(Provedor p) => "Análise — rota " + Provedores.Nome(p);
-
-    /// <summary>Título da linha de um plugin do kit (Tarefa 21): o nome da rota. <c>analise-pro</c> é só o nome antigo da rota Claude (e da pasta de
-    /// controle).</summary>
-    public static string TituloPlugin(string plugin) =>
-        NomeDaRota(plugin == PluginsInstalados.AnalisePro ? Provedor.Claude : Provedor.ChatGpt);
-
-    /// <summary>A linha do plugin analise no cartão do Claude: o registro no Claude Code (o mesmo plugin, instalado pelo Claude Code).</summary>
-    public const string TituloPluginNoClaudeCode = "Análise — registro no Claude Code";
-
-    /// <summary>"No Codex · instalado ou atualizado em 15/11/2026 às 13:50" (ou "· não instalado").</summary>
-    public static string DescricaoPlugin(string onde, PluginInstalado? p) =>
-        p is null ? onde + " · não instalado"
-        : p.Em is { } em ? $"{onde} · instalado ou atualizado em {em.ToLocalTime():dd/MM/yyyy} às {em.ToLocalTime():HH:mm}"
-        : onde + " · data de instalação desconhecida";
-
-    /// <summary>Onde cada plugin mora, na descrição da linha.</summary>
-    public static string OndePlugin(Provedor p, string plugin, bool habilitadoNoCodex) =>
-        p == Provedor.ChatGpt ? (habilitadoNoCodex ? "No Codex, habilitado" : "No Codex, não habilitado")
-        : plugin == PluginsInstalados.AnalisePro ? "No Codex (é o que o Claude usa nas análises)"
-        : "No Claude Code";
-
-    /// <summary>O valor à direita: "Versão 2.5.0" ou "Não instalado".</summary>
-    public static string SeloPlugin(PluginInstalado? p) => p is null ? "Não instalado" : "Versão " + p.Versao;
-
-    /// <summary>O aviso discreto quando a versão mudou desde a última vez que a página foi vista.</summary>
-    public static string AtualizadoDesde(string anterior) => $"Atualizado desde a última vez (antes: {anterior})";
 }

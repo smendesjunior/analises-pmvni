@@ -39,9 +39,7 @@ public sealed class PrimeiraAberturaTestes : IDisposable
         void Iniciar(string programa, string argumento) => chamadas.Add((programa, argumento));
 
         // Incompleta: sem resumo, componente pendente ou falha → inicia o .cmd pelo explorer.exe.
-        // Plugin de análise abaixo do mínimo do Editor (analise 4.0.0, Tarefa 18) também é incompleta.
-        foreach (var resumo in new[] { null, "", "Blueprint Pipeline    PENDENTE\r\nPyMuPDF 2.1    INSTALADO\r\n", Completo + "FALHA    Plugin analise\r\n",
-                     Completo.Replace("INSTALADO 4.0.0", "INSTALADO 3.1.0", StringComparison.Ordinal) })
+        foreach (var resumo in new[] { null, "", "Blueprint Pipeline    PENDENTE\r\nPyMuPDF 2.1    INSTALADO\r\n", Completo + "FALHA    Plugin analise\r\n" })
         {
             chamadas.Clear();
             Assert.True(PrimeiraAbertura.Conferir(resumo, pasta, Iniciar, Agora, null));
@@ -90,23 +88,6 @@ public sealed class PrimeiraAberturaTestes : IDisposable
             Assert.Equal(pendente, Assert.Single(AtualizacaoKit.ChatGptEmAndamento([pendente])));
         }
         Assert.Empty(AtualizacaoKit.ChatGptEmAndamento([pendente]));
-    }
-
-    /// <summary>Revisão final I2: o botão "Reparar instalação" recusa com análise em andamento, como o "Atualizar kit".</summary>
-    [Fact]
-    public async Task InstalarPlugins_ComAnaliseAtiva()
-    {
-        var instalou = 0;
-        Task<string> Instalar() { instalou++; return Task.FromResult("Plugins instalados."); }
-
-        var texto = await AtualizacaoKit.InstalarPluginsAsync(["19486-2026", "15004-2026"], Instalar);
-        Assert.Equal(0, instalou);
-        Assert.Equal(AtualizacaoKit.AvisoPluginsComAnalise(["19486-2026", "15004-2026"]), texto);
-        Assert.Contains("análises em andamento (19486-2026, 15004-2026)", texto);
-        Assert.Contains("não foram instalados", texto);
-
-        Assert.Equal("Plugins instalados.", await AtualizacaoKit.InstalarPluginsAsync([], Instalar));
-        Assert.Equal(1, instalou);
     }
 
     /// <summary>Revisão final I2: a primeira abertura com instalação incompleta adia (não inicia o .cmd) enquanto houver análise em andamento.</summary>

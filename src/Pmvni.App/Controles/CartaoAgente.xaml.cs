@@ -20,11 +20,8 @@ public sealed partial class CartaoAgente : UserControl
         LinkConta.Content = TextosAgentes.RotuloConta(p);
         if (Argumentos.Atual.Roteiro is null) LinkConta.NavigateUri = new Uri(TextosAgentes.EnderecoConta(p));
         TituloPrograma.Text = p == Provedor.ChatGpt ? "Programa" : "Programas";
-        // A primeira linha é o plugin analise onde o programa o registra (Codex no ChatGPT, Claude Code no Claude); a segunda, a rota do kit que a
-        // análise do Claude roda pelo Codex (Tarefa 21: nome de rota no lugar de "análise pro").
-        TituloPluginAnalise.Text = p == Provedor.Claude ? TextosAgentes.TituloPluginNoClaudeCode : TextosAgentes.TituloPlugin(PluginsInstalados.Analise);
-        TituloPluginPro.Text = TextosAgentes.TituloPlugin(PluginsInstalados.AnalisePro);
-        LinhaPluginPro.Visibility = Provedores.PeloKit(p) ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+        // O plugin da análise: analise-chatgpt no Codex, analise-claude no Claude Code.
+        TituloPluginAnalise.Text = OrquestradorAnalise.NomeDoPlugin(p);
         OpcaoConta.GroupName = OpcaoChave.GroupName = "acesso-" + Provedores.Sufixo(p);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, nome);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(BotaoEscolherPrograma, "Escolher o programa do " + nome);

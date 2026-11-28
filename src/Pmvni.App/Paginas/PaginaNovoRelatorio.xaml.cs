@@ -19,7 +19,6 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     {
         InitializeComponent();
         CaixaPedido.PlaceholderText = FluxoNovoRelatorio.DicaPedido;
-        TextoPedidoClaude.Text = FluxoNovoRelatorio.TextoPedidoClaude;
         PainelFormulario.SizeChanged += (_, _) => AjustarFormulario();
         CartaoProcesso.SizeChanged += (_, _) => AjustarFormulario();
         CabecalhoFormulario.SizeChanged += (_, _) => AjustarFormulario();

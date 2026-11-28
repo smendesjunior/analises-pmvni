@@ -15,11 +15,6 @@ public sealed record PluginInstalado(string Versao, DateTimeOffset? Em)
 /// no Claude Code, o <c>plugins\installed_plugins.json</c> (a entrada <c>&lt;plugin&gt;@…</c> de maior versão, com <c>lastUpdated</c>). Só lê.</summary>
 public static class PluginsInstalados
 {
-    public const string Analise = "analise";
-    public const string AnalisePro = "analise-pro";
-    /// <summary>O antigo plugin despacho (Tarefa 22: o despacho é do editor). Só os modelos dele são lidos, enquanto o kit não for atualizado.</summary>
-    public const string DespachoAntigo = "despacho";
-
     /// <summary>A pasta da maior versão do plugin no cache do Codex (<c>plugins\cache\pmvni-kit\&lt;plugin&gt;\&lt;versão&gt;</c>); null = não instalado.</summary>
     public static (string Versao, string Pasta)? PastaNoCodex(string codexHome, string plugin)
     {

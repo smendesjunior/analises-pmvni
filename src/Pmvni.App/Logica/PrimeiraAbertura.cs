@@ -8,7 +8,7 @@ namespace Pmvni.App;
 /// (regra do usuário para tudo o que grava em AppData/HKCU ou instala). A instalação completa não inicia nada.
 /// <para>"Incompleta" é a mesma conferência que o botão "Reparar instalação" mostra: o <c>resumo-instalacao.txt</c> (uma linha
 /// por componente, <c>"&lt;componente&gt;    &lt;ESTADO&gt;"</c>, e <c>"FALHA    &lt;mensagem&gt;"</c>) não existe, está vazio, ou tem um
-/// componente PENDENTE, uma FALHA, ou um plugin de análise instalado abaixo da versão mínima do Editor (<see cref="PoliticaKit.VersoesMinimas"/>).
+/// componente PENDENTE ou uma FALHA.
 /// AUSENTE (Codex ou Claude Code não instalados) não conta: o instalador não instala esses programas e abriria a cada início sem resolver nada.</para>
 /// <para>Uma falha que persiste não reinstala tudo a cada abertura: depois de uma tentativa, a próxima só sai passadas
 /// <see cref="IntervaloEntreTentativas"/>.</para>
@@ -37,25 +37,12 @@ public static class PrimeiraAbertura
             // O estado é a última coluna (o nome do componente pode ter espaços: "Docling MCP 3.5.0    INSTALADO").
             var colunas = linha.Split("    ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (colunas.Length >= 2 && colunas[^1].StartsWith("PENDENTE", StringComparison.Ordinal)) return true;
-            if (colunas.Length >= 2 && PluginAbaixoDoMinimo(colunas[0], colunas[^1])) return true;
         }
         return false;
     }
 
     /// <summary>Tempo mínimo entre duas tentativas da primeira abertura (falha persistente não reinstala a cada início).</summary>
     public static readonly TimeSpan IntervaloEntreTentativas = TimeSpan.FromHours(6);
-
-    /// <summary>"Codex / analise" + "INSTALADO 3.0.1": plugin de análise com versão abaixo da mínima do Editor.</summary>
-    static bool PluginAbaixoDoMinimo(string componente, string estado)
-    {
-        var barra = componente.LastIndexOf('/');
-        if (barra < 0 || !estado.StartsWith("INSTALADO ", StringComparison.Ordinal)) return false;
-        var plugin = componente[(barra + 1)..].Trim();
-        foreach (var (nome, minima) in PoliticaKit.VersoesMinimas.Values)
-            if (string.Equals(nome, plugin, StringComparison.OrdinalIgnoreCase))
-                return !(Version.TryParse(estado["INSTALADO ".Length..].Trim().Split('-', '+')[0], out var v) && v >= minima);
-        return false;
-    }
 
     /// <summary>O <c>.cmd</c> que roda o script com o PowerShell do Windows (o <c>explorer.exe</c> o abre fora do Editor).</summary>
     public static string TextoCmd(string script) =>
@@ -69,8 +56,8 @@ public static class PrimeiraAbertura
     /// <c>explorer.exe</c> e o caminho do <c>.cmd</c>. <paramref name="ultimaTentativaUtc"/>: quando a anterior foi iniciada (null = nunca);
     /// menos de <see cref="IntervaloEntreTentativas"/> antes de <paramref name="agoraUtc"/> não inicia de novo. true = iniciou (quem chama
     /// guarda <paramref name="agoraUtc"/> como a última tentativa). Revisão final I2 (erro 15): com análise em andamento ou pendente no Editor
-    /// (<paramref name="analisesEmAndamento"/> não vazio; as do Claude seguem com o Editor fechado), adia: não reinstala o plugin
-    /// analise por baixo do controlador e não conta como tentativa (a próxima abertura confere de novo).</summary>
+    /// (<paramref name="analisesEmAndamento"/> não vazio), adia: não reinstala os plugins por baixo da análise e não conta como tentativa (a próxima
+    /// abertura confere de novo).</summary>
     public static bool Conferir(string? resumo, string pastaScripts, Action<string, string> iniciar, DateTime agoraUtc, DateTime? ultimaTentativaUtc,
         IReadOnlyList<string>? analisesEmAndamento = null)
     {
@@ -104,7 +91,7 @@ public static class PrimeiraAbertura
 /// no Editor (o kit trocado no meio obriga a revalidar e refazer etapas). Avisa e não inicia nada; sem análise, chama <c>iniciar</c>.</summary>
 public static class AtualizacaoKit
 {
-    /// <summary>Os registros de retomada do ChatGPT só representam análises ativas enquanto a trava de execução estiver viva.</summary>
+    /// <summary>Os registros de retomada só representam análises ativas enquanto a trava de execução estiver viva.</summary>
     internal static IEnumerable<ExecucaoClaudePendente> ChatGptEmAndamento(IEnumerable<ExecucaoClaudePendente> pendentes) =>
         pendentes.Where(e => TravaExecucao.EmAndamento(e.Processo));
 
@@ -115,11 +102,10 @@ public static class AtualizacaoKit
     /// <summary>Revisão final I2: o aviso do botão "Reparar instalação" com análise em andamento (o mesmo bloqueio do "Atualizar kit").</summary>
     public static string AvisoPluginsComAnalise(IReadOnlyList<string> processos) =>
         (processos.Count == 1 ? "Há uma análise em andamento (" + processos[0] + ")" : "Há análises em andamento (" + string.Join(", ", processos) + ")")
-        + ". Os plugins não foram instalados nem atualizados: trocar o plugin analise no meio da análise obriga a refazer etapas. "
+        + ". Os plugins não foram instalados nem atualizados: trocar o plugin da análise no meio dela obriga a refazer etapas. "
         + "Instale quando a análise terminar.";
 
-    /// <summary>Revisão final I2: o botão "Reparar instalação" roda o <c>configurar-plugins.ps1</c> inteiro (inclusive o plugin analise);
-    /// com análise em andamento no Editor, avisa e não chama <paramref name="instalar"/>.</summary>
+    /// <summary>Revisão final I2: instalar os plugins com análise em andamento no Editor só avisa e não chama <paramref name="instalar"/>.</summary>
     public static async Task<string> InstalarPluginsAsync(IReadOnlyList<string> analisesEmAndamento, Func<Task<string>> instalar)
     {
         ArgumentNullException.ThrowIfNull(analisesEmAndamento);

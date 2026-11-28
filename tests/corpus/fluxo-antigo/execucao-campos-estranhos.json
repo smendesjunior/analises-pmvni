@@ -1,0 +1,10 @@
+{
+  "provedor": "claude",
+  "plugin": 5,
+  "situacao": "em_andamento",
+  "pmvrel": null,
+  "controlador": "sem objeto",
+  "retomadas": {
+    "x": 1
+  }
+}

@@ -243,43 +243,6 @@ public class DetalhesDasEtapasTestes
         Assert.DoesNotContain(d.Objecoes, o => o.Etapa == "analyze");
     }
 
-    [Fact]
-    public void Producao_de_teste_so_com_copia_certificada_dentro_do_controle()
-    {
-        using var pasta = Ambiente.PastaDeTeste("producao-teste");
-        var controle = Controle(pasta);
-        Assert.False(ProducaoTeste.TemCopiaCertificada(controle));
-
-        var copia = Path.Combine(controle, "certificados", "cert-ficticio");
-        Gravar(Path.Combine(controle, "engine_state.json"), new JsonObject
-        {
-            ["stages"] = new JsonObject { ["technical_audit"] = new JsonObject { ["status"] = "EXECUTED", ["copia_certificada"] = copia } },
-        });
-        Assert.False(ProducaoTeste.TemCopiaCertificada(controle));     // sem o certificado.json
-
-        Gravar(Path.Combine(copia, "certificado.json"), new JsonObject { ["arquivos"] = new JsonObject() });
-        Assert.True(ProducaoTeste.TemCopiaCertificada(controle));
-
-        var fora = Path.Combine(pasta, "outra-pasta", "cert");
-        Gravar(Path.Combine(fora, "certificado.json"), new JsonObject());
-        Gravar(Path.Combine(controle, "engine_state.json"), new JsonObject
-        {
-            ["stages"] = new JsonObject { ["technical_audit"] = new JsonObject { ["status"] = "EXECUTED", ["copia_certificada"] = fora, ["pad"] = "x" } },
-        });
-        Assert.False(ProducaoTeste.TemCopiaCertificada(controle));
-    }
-
-    [Fact]
-    public void Linha_da_producao_de_teste_segue_o_contrato_do_kit()
-    {
-        var (exe, args) = LinhasDeComando.ProducaoTeste(@"C:\py\python.exe", true, @"C:\kit\producao_teste.py", @"C:\proc", Provedor.Claude, @"C:\proc\saida");
-        Assert.Equal(@"C:\py\python.exe", exe);
-        Assert.Equal(["-3", "-B", "-X", "utf8", @"C:\kit\producao_teste.py", @"C:\proc", "--rota", "claude", "--saida", @"C:\proc\saida"], args);
-        Assert.Equal("codex", ProducaoTeste.Rota(Provedor.ChatGpt));
-        Assert.Equal(@"C:\x\producao-teste-1\RELATORIO.pdf", ProducaoTeste.PdfDaSaida("aviso\r\nC:\\x\\producao-teste-1\\RELATORIO.pdf\r\n"));
-        Assert.Null(ProducaoTeste.PdfDaSaida("Produção de teste recusada: cópia alterada"));
-    }
-
     static JsonObject Registro(DateTimeOffset inicio, double minutos) => new()
     {
         ["status"] = "EXECUTED", ["started"] = inicio.ToUnixTimeSeconds(), ["ended"] = inicio.AddMinutes(minutos).ToUnixTimeSeconds(),

@@ -106,8 +106,7 @@ public sealed class DespachoNoEditorTestes
 
         // O kit antigo (os dados dentro de 01 - PLUGINS, no plugin analise) não serve mais: só o formato atual é lido.
         var kitAntigo = Path.Combine(pasta, "kit-antigo");
-        var analiseAntigo = Path.Combine(kitAntigo, FontesModelos.AnaliseNoKit.Replace('/', Path.DirectorySeparatorChar),
-            FontesModelos.PastaNoAnalise.Replace('/', Path.DirectorySeparatorChar));
+        var analiseAntigo = Path.Combine(kitAntigo, "01 - PLUGINS", "plugins", "analise", "skills", "analise", "references", "despacho");
         Copiar(Oficiais(), analiseAntigo, Path.Combine(analiseAntigo, "modelos"), "modelos/", analiseAntigo, null);
         var antigo = RegistroModelos.Ler(FontesModelos.DaPastaDoKit(kitAntigo), kitAntigo);
         Assert.Empty(antigo.Modelos);

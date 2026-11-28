@@ -23,7 +23,7 @@ public class ContasEPluginsTestes
     }
 
     static OpcoesLocalizacao Opcoes(string t, bool comClaude = true) => new(
-        Path.Combine(t, "local"), Path.Combine(t, "codex-home"), [Path.Combine(t, "bin")], Path.Combine(t, "kit"), null, null,
+        Path.Combine(t, "local"), Path.Combine(t, "codex-home"), [Path.Combine(t, "bin")], Path.Combine(t, "kit"), null,
         comClaude ? Path.Combine(t, "claude") : null, comClaude ? Path.Combine(t, "claude.json") : null);
 
     // ---------- conta ----------
@@ -98,17 +98,18 @@ public class ContasEPluginsTestes
     {
         using var t = Ambiente.PastaDeTeste("plugins-codex");
         var cache = Path.Combine(t, "codex-home", "plugins", "cache", "pmvni-kit");
-        Assert.Null(PluginsInstalados.NoCodex(Path.Combine(t, "codex-home"), PluginsInstalados.Analise));
-        Directory.CreateDirectory(Path.Combine(cache, "analise", "2.4.0"));
-        Directory.CreateDirectory(Path.Combine(cache, "analise", "2.10.0"));      // por versão, não por texto
-        Directory.CreateDirectory(Path.Combine(cache, "analise", "rascunho"));    // nome não numérico: ignorado
-        var nova = Path.Combine(cache, "analise", "2.10.0");
+        Assert.Null(PluginsInstalados.NoCodex(Path.Combine(t, "codex-home"), "analise-chatgpt"));
+        Directory.CreateDirectory(Path.Combine(cache, "analise-chatgpt", "1.4.0"));
+        Directory.CreateDirectory(Path.Combine(cache, "analise-chatgpt", "1.10.0"));      // por versão, não por texto
+        Directory.CreateDirectory(Path.Combine(cache, "analise-chatgpt", "rascunho"));    // nome não numérico: ignorado
+        Directory.CreateDirectory(Path.Combine(cache, "analise", "9.0.0"));               // o plugin antigo do kit não conta para o atual
+        var nova = Path.Combine(cache, "analise-chatgpt", "1.10.0");
         var data = new DateTime(2026, 11, 15, 16, 50, 0, DateTimeKind.Utc);
         Directory.SetCreationTimeUtc(nova, data);
-        var p = PluginsInstalados.NoCodex(Path.Combine(t, "codex-home"), PluginsInstalados.Analise);
-        Assert.Equal("2.10.0", p!.Versao);
+        var p = PluginsInstalados.NoCodex(Path.Combine(t, "codex-home"), "analise-chatgpt");
+        Assert.Equal("1.10.0", p!.Versao);
         Assert.Equal(new DateTimeOffset(data), p.Em);
-        Assert.Null(PluginsInstalados.NoCodex(Path.Combine(t, "codex-home"), PluginsInstalados.AnalisePro));
+        Assert.Null(PluginsInstalados.NoCodex(Path.Combine(t, "codex-home"), "analise-claude"));
     }
 
     [Fact]
@@ -118,17 +119,17 @@ public class ContasEPluginsTestes
         {
           "version": 2,
           "plugins": {
-            "analise@pmvni-local": [
+            "analise-claude@pmvni-local": [
               { "scope": "user", "version": "2.4.0", "installedAt": "2026-11-01T10:00:00.000Z", "lastUpdated": "2026-11-01T10:00:00.000Z" },
               { "scope": "project", "version": "2.5.0", "installedAt": "2026-11-15T16:50:24.307Z", "lastUpdated": "2026-11-15T16:50:24.307Z" }
             ],
-            "analise-pro@pmvni-local": [ { "version": "9.9.9" } ],
-            "despacho@pmvni-local": [ { "version": "2.3.0" } ]
+            "analise@pmvni-local": [ { "version": "9.9.9" } ],
+            "analise-claude-extra@pmvni-local": [ { "version": "8.8.8" } ]
           }
         }
         """;
-        var p = PluginsInstalados.DoRegistroDoClaude(Json, PluginsInstalados.Analise);
-        Assert.Equal("2.5.0", p!.Versao);                                  // não confunde com analise-pro nem despacho
+        var p = PluginsInstalados.DoRegistroDoClaude(Json, "analise-claude");
+        Assert.Equal("2.5.0", p!.Versao);                                  // não confunde com o plugin antigo "analise" nem com outro nome
         Assert.Equal(new DateTimeOffset(2026, 11, 15, 16, 50, 24, 307, TimeSpan.Zero), p.Em);
 
         // Formato antigo (um objeto por chave), sem lastUpdated: vale installedAt; sem data: null.
@@ -139,10 +140,10 @@ public class ContasEPluginsTestes
         Assert.Null(PluginsInstalados.DoRegistroDoClaude("estragado", "analise"));
 
         using var t = Ambiente.PastaDeTeste("plugins-claude");
-        Assert.Null(PluginsInstalados.NoClaude(Path.Combine(t, "claude"), "analise"));
-        Assert.Null(PluginsInstalados.NoClaude(null, "analise"));
+        Assert.Null(PluginsInstalados.NoClaude(Path.Combine(t, "claude"), "analise-claude"));
+        Assert.Null(PluginsInstalados.NoClaude(null, "analise-claude"));
         Arquivo(Path.Combine(t, "claude", "plugins", "installed_plugins.json"), Json);
-        Assert.Equal("2.5.0", PluginsInstalados.NoClaude(Path.Combine(t, "claude"), "analise")!.Versao);
+        Assert.Equal("2.5.0", PluginsInstalados.NoClaude(Path.Combine(t, "claude"), "analise-claude")!.Versao);
     }
 
     [Theory]

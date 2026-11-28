@@ -113,7 +113,6 @@ public sealed partial class MainWindow
         if (fontes.Count == 0) { MostrarModelosIa(); return; }
         var p = PaginaDeAjustes;
         atualizandoModelosIa = true;
-        p.BotaoAtualizarModelosIa.IsEnabled = false;
         p.AnelModelosIa.IsActive = true;
         p.AnelModelosIa.Visibility = Visibility.Visible;
         p.TextoModelosIa.Text = "Lendo os modelos de " + string.Join(", ", fontes.Select(FontesIa.NomeCurto)) + "…";
@@ -128,7 +127,6 @@ public sealed partial class MainWindow
         finally
         {
             atualizandoModelosIa = false;
-            p.BotaoAtualizarModelosIa.IsEnabled = true;
             p.AnelModelosIa.IsActive = false;
             p.AnelModelosIa.Visibility = Visibility.Collapsed;
         }

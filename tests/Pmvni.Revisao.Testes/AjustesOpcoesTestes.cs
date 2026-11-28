@@ -153,7 +153,7 @@ public class AjustesOpcoesTestes
             ["recentes"] = new JsonArray(recentes.Select(r => (JsonNode)r).ToArray()),
             ["pasta_processos"] = @"C:\proc", ["pasta_kit"] = @"C:\kit",
             ["agentes"] = new JsonObject { ["chatgpt"] = new JsonObject { ["modo"] = "chave", ["aviso_versao"] = 1 } },
-            ["execucoes_claude"] = new JsonArray(new JsonObject { ["processo"] = @"C:\p", ["registro"] = @"C:\p\r" }),
+            ["execucoes_claude"] = new JsonArray(new JsonObject { ["processo"] = @"C:\p", ["registro"] = @"C:\p\r" }),   // do fluxo antigo: ignorada
         }.ToJsonString());
         var a = Ajustes.Carregar(pasta);
         Assert.Equal(Modulo.Despachos, a.Modulo);
@@ -166,8 +166,7 @@ public class AjustesOpcoesTestes
         Assert.Equal(@"C:\proc", a.PastaProcessos);
         Assert.Equal(@"C:\kit", a.PastaKit);
         Assert.Equal(ModoAcesso.Chave, a.Agentes[Provedor.ChatGpt].Modo);
-        Assert.Single(a.ExecucoesClaude);
-        // As novas no padrão; regravar mantém tudo o que veio.
+        // As novas no padrão; regravar mantém tudo o que veio (menos a lista do fluxo antigo de análise).
         Assert.Equal(new Ajustes().ZoomInicial, a.ZoomInicial);
         a.Salvar(pasta);
         var b = Ajustes.Carregar(pasta);
@@ -175,6 +174,7 @@ public class AjustesOpcoesTestes
         Assert.Equal("escuro", b.Tema);
         Assert.Equal(@"C:\kit", b.PastaKit);
         Assert.Equal(ModoAcesso.Chave, b.Agentes[Provedor.ChatGpt].Modo);
+        Assert.Null(System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(pasta, "ajustes.json")))!["execucoes_claude"]);
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class AjustesOpcoesTestes
         a.Recentes.Add(@"C:\a.rpmvni");
         a.Agentes[Provedor.Claude].Modo = ModoAcesso.Chave;
         a.Agentes[Provedor.Claude].AvisoVersao = 1;
-        a.ExecucoesClaude.Add(new ExecucaoClaudePendente(@"C:\p", @"C:\p\r"));
+        a.ExecucoesChatGpt.Add(new ExecucaoClaudePendente(@"C:\p", @"C:\p\r"));
         a.Modulo = Modulo.Legislacao;
 
         a.RestaurarPadrao();
@@ -230,7 +230,7 @@ public class AjustesOpcoesTestes
         Assert.Equal(new[] { @"C:\a.rpmvni" }, a.Recentes);
         Assert.Equal(ModoAcesso.Chave, a.Agentes[Provedor.Claude].Modo);
         Assert.Equal(1, a.Agentes[Provedor.Claude].AvisoVersao);
-        Assert.Single(a.ExecucoesClaude);
+        Assert.Single(a.ExecucoesChatGpt);
         Assert.Equal(Modulo.Legislacao, a.Modulo);
     }
 

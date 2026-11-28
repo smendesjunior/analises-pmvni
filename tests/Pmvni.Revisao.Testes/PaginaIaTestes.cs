@@ -14,9 +14,8 @@ public class PaginaIaTestes
     {
         var vistos = new Dictionary<string, string>();
         var a = new AcompanhamentoPlugins();
-        var chave = AcompanhamentoPlugins.Chave(Provedor.ChatGpt, PluginsInstalados.Analise);
-        Assert.Equal("chatgpt.analise", chave);
-        Assert.Equal("claude.analise-pro", AcompanhamentoPlugins.Chave(Provedor.Claude, PluginsInstalados.AnalisePro));
+        var chave = AcompanhamentoPlugins.Chave(Provedor.ChatGpt, "analise-chatgpt");
+        Assert.Equal("chatgpt.analise-chatgpt", chave);
 
         Assert.True(a.Registrar(vistos, chave, "2.4.0"));       // primeira vez: guarda, sem aviso
         Assert.Null(a.Anterior(chave));
@@ -86,24 +85,4 @@ public class PaginaIaTestes
         Assert.Equal("Sair do Claude?", TextosAgentes.PerguntaSair(Provedor.Claude));
     }
 
-    [Fact]
-    public void textos_dos_plugins()
-    {
-        Assert.Equal("Análise — rota ChatGPT", TextosAgentes.TituloPlugin(PluginsInstalados.Analise));
-        Assert.Equal("Análise — rota Claude", TextosAgentes.TituloPlugin(PluginsInstalados.AnalisePro));
-        Assert.Equal("No Codex, habilitado", TextosAgentes.OndePlugin(Provedor.ChatGpt, PluginsInstalados.Analise, true));
-        Assert.Equal("No Codex, não habilitado", TextosAgentes.OndePlugin(Provedor.ChatGpt, PluginsInstalados.Analise, false));
-        Assert.Equal("No Claude Code", TextosAgentes.OndePlugin(Provedor.Claude, PluginsInstalados.Analise, true));
-        Assert.Equal("No Codex (é o que o Claude usa nas análises)", TextosAgentes.OndePlugin(Provedor.Claude, PluginsInstalados.AnalisePro, true));
-
-        Assert.Equal("Não instalado", TextosAgentes.SeloPlugin(null));
-        Assert.Equal("Versão 2.5.0", TextosAgentes.SeloPlugin(new PluginInstalado("2.5.0", null)));
-        Assert.Equal("No Claude Code · não instalado", TextosAgentes.DescricaoPlugin("No Claude Code", null));
-        Assert.Equal("No Claude Code · data de instalação desconhecida", TextosAgentes.DescricaoPlugin("No Claude Code", new PluginInstalado("2.5.0", null)));
-        var em = new DateTimeOffset(2026, 11, 15, 16, 50, 0, TimeSpan.Zero);
-        var local = em.ToLocalTime();
-        Assert.Equal($"No Codex, habilitado · instalado ou atualizado em {local:dd/MM/yyyy} às {local:HH:mm}",
-            TextosAgentes.DescricaoPlugin("No Codex, habilitado", new PluginInstalado("2.5.0", em)));
-        Assert.Equal("Atualizado desde a última vez (antes: 2.4.0)", TextosAgentes.AtualizadoDesde("2.4.0"));
-    }
 }

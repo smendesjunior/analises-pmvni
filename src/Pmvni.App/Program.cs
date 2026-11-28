@@ -30,12 +30,8 @@ internal static class Program
                 return 1;
             }
         }
-        if (args.FirstOrDefault() == Pmvni.Agentes.OrquestradorAnalise.ComandoCheckpoint)
-#if PMVNI_DISTRIBUICAO
-            return 2;
-#else
-            return Pmvni.Agentes.OrquestradorAnalise.SalvarRetomada(args, Console.Error);
-#endif
+        // O controlador do fluxo antigo de análise chamava o editor com este argumento; o fluxo saiu e o pedido é recusado sem abrir a janela.
+        if (args.FirstOrDefault() == Pmvni.Agentes.OrquestradorAnalise.ComandoCheckpoint) return 2;
         if (args.FirstOrDefault() == OcrDaAnalise.Comando)
             return OcrDaAnalise.Executar(args).GetAwaiter().GetResult();
         if (args.FirstOrDefault() == Pmvni.Imoveis.ConsultaParaAnalise.Comando)

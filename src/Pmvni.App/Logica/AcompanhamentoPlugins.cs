@@ -9,7 +9,7 @@ public sealed class AcompanhamentoPlugins
 {
     readonly Dictionary<string, string> atualizadosNestaSessao = new(StringComparer.Ordinal);
 
-    /// <summary>A chave em <c>ajustes.json</c>: <c>chatgpt.analise</c>, <c>claude.analise</c>, <c>claude.analise-pro</c>.</summary>
+    /// <summary>A chave em <c>ajustes.json</c>: <c>chatgpt.analise-chatgpt</c> (as chaves antigas, como <c>chatgpt.analise</c>, só ficam guardadas).</summary>
     public static string Chave(Provedor p, string plugin) => Provedores.Sufixo(p) + "." + plugin;
 
     /// <summary>Registra a versão vista agora. true = <paramref name="vistos"/> mudou (é preciso salvar os ajustes). Plugin ausente não apaga a última vista:

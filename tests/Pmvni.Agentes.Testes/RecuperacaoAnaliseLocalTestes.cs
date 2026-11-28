@@ -128,7 +128,6 @@ public class RecuperacaoAnaliseLocalTestes
         var historico = Assert.Single(AnaliseHistorica.Listar(Em(tmp, "processos")));
         Assert.Equal(hash, Sha(historico.Documento!));
         Assert.Equal(historico.Documento, ResultadoAnalise.Localizar(origem, Provedor.ChatGpt, DateTime.MinValue, historico.Registro).Documento);
-        Assert.Equal(Path.GetDirectoryName(arquivo), OrquestradorAnalise.ProcessoDoTrabalho(origem, Registro(origem)));
         var detalhe = Pmvni.Revisao.Processos.Detalhar(processo, default, ControlesDoProcesso.RaizLegada(origem));
         Assert.Contains(detalhe.Relatorios, r => r.Caminho == historico.Documento);
         Assert.Equal(historico.Registro, ControlesDoProcesso.RegistroAtual(origem, Registro(origem)));

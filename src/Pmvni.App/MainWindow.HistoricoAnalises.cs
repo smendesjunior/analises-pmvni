@@ -42,7 +42,7 @@ public sealed partial class MainWindow
     {
         await CarregarHistoricoAsync();
         var itens = historicoAnalises.Where(h => h.Situacao is not ("concluida" or "descartada") &&
-            (RoteiroLegado ? !h.Legada : OrquestradorAnalise.RegistroAnaliseChatGpt(h.Registro))).ToList();
+            OrquestradorAnalise.RegistroAnaliseChatGpt(h.Registro)).ToList();
         if (itens.Count == 0)
         {
             MostrarMensagem(InfoBarSeverity.Informational, "Retomar análise", "Nenhuma análise pendente foi encontrada na pasta de processos.");
