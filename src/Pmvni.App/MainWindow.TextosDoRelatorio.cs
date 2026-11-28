@@ -26,7 +26,7 @@ public sealed partial class MainWindow
         selecionado = figuraSelecionada = ultimoCampo = null;
         if (sessao is { } s) s.Selecao = null;
         textoModeloSelecionado = TextosDoRelatorio[chave].Grupo ?? chave;
-        if (!PropriedadesVisivel) MostrarPropriedades(true);
+        AbrirJanelaGrupo();
         AtualizarPropriedades();
         if (focar && camposNoPainel.TryGetValue(textoModeloSelecionado == chave ? "texto" : chave, out var entrada))
             DispatcherQueue.TryEnqueue(() => entrada.Caixa.Focus(FocusState.Programmatic));
@@ -36,7 +36,7 @@ public sealed partial class MainWindow
     {
         if (chave.StartsWith("grupo-", StringComparison.Ordinal) && TextosDoRelatorio is { } catalogo)
         {
-            PrepararPropriedadesDeTexto("Grupo", texto.Atual, texto.Visivel);
+            PrepararPropriedadesDeTexto("Bloco de texto", texto.Atual.StartsWith("Grupo · ", StringComparison.Ordinal) ? texto.Atual["Grupo · ".Length..] : texto.Atual, texto.Visivel);
             var campos = catalogo.Where(x => x.Value.Grupo == chave && !x.Key.StartsWith("grupo-", StringComparison.Ordinal))
                 .Select(x => (x.Key, x.Value.Original)).ToList();
             MontarCampos("grupo/" + chave, campos, Editavel, c => catalogo[c].Atual, c => catalogo[c].Original,
@@ -55,7 +55,7 @@ public sealed partial class MainWindow
             return;
         }
         var nome = RotuloTextoDoModelo(chave);
-        PrepararPropriedadesDeTexto(nome, chave, texto.Visivel);
+        PrepararPropriedadesDeTexto("Texto do relatório", nome, texto.Visivel);
         MontarCampos("modelo/" + chave, [("texto", nome)], Editavel,
             _ => texto.Atual, _ => texto.Original, _ => texto.Atual != texto.Original,
             "Restaura o texto do modelo.",
@@ -87,15 +87,19 @@ public sealed partial class MainWindow
         MontarHistoricoDoPainel(projeto, figura.Id);
     }
 
-    void PrepararPropriedadesDeTexto(string titulo, string detalhe, bool visivel)
+    /// <summary>Cabeçalho e faixa da janela para um grupo sem situação (bloco de texto, texto do modelo, figura): <paramref name="tipo"/>
+    /// em maiúsculas em cima, <paramref name="titulo"/> embaixo; a chave "No relatório" segue <paramref name="visivel"/>.</summary>
+    void PrepararPropriedadesDeTexto(string tipo, string titulo, bool visivel)
     {
         R.PropVazio.Visibility = Visibility.Collapsed;
         R.PropRolagem.Visibility = Visibility.Visible;
+        R.PropId.Text = tipo.ToUpper(Formatos.Cultura);
         R.PropTitulo.Text = titulo;
-        R.PropId.Text = detalhe;
-        R.PropNoPdf.IsChecked = visivel;
+        R.PropNoPdf.IsOn = visivel;
         R.PropNoPdf.IsEnabled = Editavel;
-        R.PropSituacao.SelectedIndex = -1;
+        R.JanelaGrupoFaixaSituacao.Visibility = Visibility.Collapsed;
+        R.JanelaGrupoIaDoGrupo.Visibility = Visibility.Collapsed;
+        R.PropSituacao.Situacao = null;
         R.PropSituacao.IsEnabled = false;
         R.PropSituacaoOriginal.Text = "";
         R.PropJustificativa.IsEnabled = false;

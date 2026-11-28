@@ -33,16 +33,23 @@ public class PainelPropriedadesTestes
     }
 
     [Fact]
-    public void painel_tem_as_secoes_em_cartoes_e_os_controles_da_janela()
+    public void janela_do_grupo_tem_cabecalho_faixa_corpo_e_rodape()
     {
-        var texto = File.ReadAllText(Fonte("Paginas", "PaginaRelatorios.xaml"));
-        foreach (var secao in new[] { "\"Estado\"", "\"Esquadrias\"", "\"Conteúdo\"", "\"Histórico\"", "\"Situação\"", "\"Justificativa\"", "\"Inteligência artificial\"", "\"No PDF\"" })
-            Assert.Contains(secao, texto);
-        foreach (var nome in new[] { "PropNoPdf", "PropSituacao", "PropSituacaoOriginal", "PropJustificativa", "PropJustificativaAviso", "PropAjustarAviso",
-                     "PropAjustarTexto", "PropAjustarRotulo", "PropAjustarCancelar", "PropAjustarProgresso", "PropAjustarAnel", "PropAjustarEstado",
-                     "PropEsquadrias", "PropEsquadriasCorpo", "PropCampos", "PropRestaurarOriginal", "PropHistorico" })
-            Assert.Contains("x:Name=\"" + nome + "\"", texto);
-        Assert.True(texto.Split("Style=\"{StaticResource PmvniPainelCartao}\"").Length - 1 >= 4);
+        // 28/11/2026: o painel Propriedades virou a janela flutuante do grupo (docs/esbocos-janela), sobre as folhas.
+        var doc = XDocument.Load(Fonte("Paginas", "PaginaRelatorios.xaml"));
+        var nomes = doc.Descendants().Select(e => (string?)e.Attribute(X + "Name")).Where(n => n is not null).ToHashSet();
+        Assert.DoesNotContain("PainelPropriedades", nomes);
+        foreach (var nome in new[] { "CamadaJanelaGrupo", "JanelaGrupo", "JanelaGrupoCabecalho", "JanelaGrupoDesfazer", "JanelaGrupoRefazer", "JanelaGrupoHistorico",
+                     "BotaoFecharPropriedades", "JanelaGrupoFaixaSituacao", "PropSituacao", "PropSituacaoOriginal", "PropNoPdf", "PropEsquadrias",
+                     "PropEsquadriasCorpo", "PropCampos", "JanelaGrupoIaDoGrupo", "PropJustificativa", "PropAjustarTexto", "PropAjustarProgresso",
+                     "PropAjustarCancelar", "JanelaGrupoEstado", "PropRestaurarOriginal", "JanelaGrupoConcluir", "PropHistorico" })
+            Assert.Contains(nome, nomes);
+        XElement Por(string nome) => doc.Descendants().Single(e => (string?)e.Attribute(X + "Name") == nome);
+        // A janela fica sobre o navegador das folhas, numa camada própria, e a situação usa a etiqueta do relatório.
+        Assert.Contains(Por("CamadaJanelaGrupo"), Por("JanelaGrupo").Ancestors());
+        Assert.Equal("EtiquetaSituacao", Por("PropSituacao").Name.LocalName);
+        Assert.Equal("ToggleSwitch", Por("PropNoPdf").Name.LocalName);
+        Assert.Contains(Por("JanelaGrupo"), Por("PropHistorico").Ancestors());
     }
 
     [Fact]

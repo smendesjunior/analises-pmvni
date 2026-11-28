@@ -74,7 +74,6 @@
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
-        <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
 
       <!-- Painel lateral (recolhível por Exibir › Painel lateral): abas Seções, Excluídos (n) e Histórico. -->
@@ -186,6 +185,149 @@
       <!-- Centro: o relatório inteiro, em folhas A4 empilhadas (a página web desenha as folhas sobre o fundo cinza). -->
       <Grid Grid.Column="1" x:Name="AreaCentral" x:FieldModifier="internal">
         <controls:WebView2 x:Name="Navegador" x:FieldModifier="internal"/>
+        <!-- Janela flutuante do grupo (28/11/2026, docs/esbocos-janela): abre ao clicar num grupo da folha, ao lado dele, e pode ser
+             arrastada pelo cabeçalho. Substitui o painel Propriedades. Cabeçalho (tipo e título, Desfazer, Refazer, Histórico, Fechar),
+             faixa de estado (situação e "No relatório"), corpo com as caixas (montadas pela janela) e rodapé (edições, Restaurar, Concluir). -->
+        <Canvas x:Name="CamadaJanelaGrupo" x:FieldModifier="internal" Canvas.ZIndex="5">
+          <Grid x:Name="JanelaGrupo" x:FieldModifier="internal" Width="560" Visibility="Collapsed"
+                Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+                BorderThickness="1" CornerRadius="8" Translation="0,0,32" AutomationProperties.Name="Edição do grupo">
+            <Grid.Shadow>
+              <ThemeShadow/>
+            </Grid.Shadow>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Cabeçalho: arrastar move a janela. -->
+            <Grid x:Name="JanelaGrupoCabecalho" x:FieldModifier="internal" Grid.Row="0" Padding="20,14,12,8" ColumnSpacing="4" Background="Transparent">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock x:Name="PropId" x:FieldModifier="internal" Text="" Style="{StaticResource PmvniSecondaryTextStyle}" IsTextSelectionEnabled="True"/>
+                <TextBlock TextAlignment="Left" x:Name="PropTitulo" x:FieldModifier="internal" Text="" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
+                <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.MaisOpcoes}" x:Name="PropTextosOcultos" x:FieldModifier="internal" Content="Conteúdo oculto" Margin="0,6,0,0" Visibility="Collapsed"/>
+              </StackPanel>
+              <Button x:Name="JanelaGrupoDesfazer" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Desfazer"
+                      local:Dicas.Descricao="Desfaz a última alteração do relatório.">
+                <FontIcon Glyph="{x:Bind local:Glifos.Desfazer}" Style="{StaticResource PmvniIconeAcao}"/>
+              </Button>
+              <Button x:Name="JanelaGrupoRefazer" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Refazer"
+                      local:Dicas.Descricao="Refaz a última alteração desfeita.">
+                <FontIcon Glyph="{x:Bind local:Glifos.Refazer}" Style="{StaticResource PmvniIconeAcao}"/>
+              </Button>
+              <Button x:Name="JanelaGrupoHistorico" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Histórico deste grupo"
+                      local:Dicas.Descricao="As alterações feitas neste grupo, da mais recente para a mais antiga.">
+                <FontIcon Glyph="{x:Bind local:Glifos.Recentes}" Style="{StaticResource PmvniIconeAcao}"/>
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedRight">
+                    <ScrollViewer MaxHeight="360" Width="360">
+                      <StackPanel x:Name="PropHistorico" x:FieldModifier="internal" Spacing="6"/>
+                    </ScrollViewer>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <Button x:Name="BotaoFecharPropriedades" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniJanelaBotaoIcone}"
+                      AutomationProperties.Name="Fechar a janela do grupo" local:Dicas.Descricao="Fecha esta janela (também Esc). Edições não validadas são perguntadas antes.">
+                <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" Style="{StaticResource PmvniIconeAcao}"/>
+              </Button>
+            </Grid>
+
+            <!-- Faixa de estado: a situação (no formato da etiqueta do relatório) e o grupo inteiro no relatório. -->
+            <Grid Grid.Row="1" Padding="20,0,20,14" ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel x:Name="JanelaGrupoFaixaSituacao" x:FieldModifier="internal" Spacing="6">
+                <TextBlock Text="Situação" Style="{StaticResource PmvniPainelRotulo}"/>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <local:EtiquetaSituacao x:Name="PropSituacao" x:FieldModifier="internal" AutomationProperties.Name="Situação do grupo"/>
+                  <TextBlock x:Name="PropSituacaoOriginal" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </StackPanel>
+              </StackPanel>
+              <ToggleSwitch x:Name="PropNoPdf" x:FieldModifier="internal" Grid.Column="1" Header="No relatório" OnContent="Aparece" OffContent="Fora"
+                            VerticalAlignment="Bottom" MinWidth="0" AutomationProperties.Name="O grupo inteiro aparece no relatório"
+                            local:Dicas.Descricao="Desligado, o grupo inteiro sai do relatório (pode voltar a qualquer momento)."/>
+            </Grid>
+
+            <!-- Corpo: as caixas do grupo (LinhaDeCampo), as esquadrias de um ambiente e, recolhido, o ajuste do grupo inteiro com a IA. -->
+            <ScrollViewer x:Name="PropRolagem" x:FieldModifier="internal" Grid.Row="2" Background="{ThemeResource LayerFillColorDefaultBrush}"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
+              <StackPanel x:Name="PropConteudo" x:FieldModifier="internal" Padding="20,14,20,16" Spacing="8">
+                <TextBlock x:Name="PropVazio" x:FieldModifier="internal" Visibility="Collapsed" TextWrapping="Wrap"
+                           Text="Clique num grupo da folha para editá-lo." Style="{StaticResource PmvniSecondaryTextStyle}"/>
+
+                <!-- ESQUADRIAS (só numa linha de AMBIENTE): janelas e portas com largura × altura editáveis e a conta em tempo real. -->
+                <Border x:Name="PropEsquadrias" x:FieldModifier="internal" Style="{StaticResource PmvniPainelCartao}" Visibility="Collapsed">
+                  <StackPanel>
+                    <Border Style="{StaticResource PmvniPainelCartaoCabecalho}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Esquadrias" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
+                      </StackPanel>
+                    </Border>
+                    <StackPanel x:Name="PropEsquadriasCorpo" x:FieldModifier="internal" Style="{StaticResource PmvniPainelCartaoCorpo}"/>
+                  </StackPanel>
+                </Border>
+
+                <StackPanel x:Name="PropCampos" x:FieldModifier="internal" Spacing="8"/>
+
+                <!-- O grupo inteiro com a IA (opcional): a justificativa não é exigida; quando escrita, é a instrução da IA. -->
+                <Expander x:Name="JanelaGrupoIaDoGrupo" x:FieldModifier="internal" Header="Rever o grupo inteiro com a IA" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                  <StackPanel Spacing="8">
+                    <TextBox x:Name="PropJustificativa" x:FieldModifier="internal" TextWrapping="Wrap" AcceptsReturn="False" MinHeight="56"
+                             PlaceholderText="O que rever no grupo inteiro (opcional; Enter aplica)" AutomationProperties.Name="Instrução para a IA rever o grupo"/>
+                    <TextBlock x:Name="PropJustificativaAviso" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
+                    <TextBlock x:Name="PropAjustarAviso" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" AutomationProperties.LiveSetting="Polite"
+                               Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="Collapsed"/>
+                    <Button HorizontalAlignment="Left" x:Name="PropAjustarTexto" x:FieldModifier="internal" Visibility="Collapsed"
+                            AutomationProperties.Name="{x:Bind PropAjustarRotulo.Text, Mode=OneWay}"
+                            local:Dicas.Descricao="A IA reajusta o grupo inteiro (verificação, providência, base legal, referência e, se a instrução pedir, a situação). Um Desfazer volta tudo.">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon x:Name="PropAjustarIcone" x:FieldModifier="internal" Style="{StaticResource PmvniIconeAcao}"/>
+                        <TextBlock x:Name="PropAjustarRotulo" x:FieldModifier="internal" Text="Ajustar o item com a IA"/>
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </Expander>
+              </StackPanel>
+            </ScrollViewer>
+
+            <!-- Rodapé: estado das edições e da IA, Restaurar original e Concluir. -->
+            <Grid Grid.Row="3" Padding="20,12,20,12" ColumnSpacing="8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center" Spacing="4">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <FontIcon x:Name="JanelaGrupoEstadoIcone" x:FieldModifier="internal" Glyph="{x:Bind local:Glifos.Marca}" Style="{StaticResource PmvniIconeAcaoSucesso}"/>
+                  <TextBlock x:Name="JanelaGrupoEstado" x:FieldModifier="internal" Text="Sem edições pendentes" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel x:Name="PropAjustarProgresso" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                  <ProgressRing x:Name="PropAjustarAnel" x:FieldModifier="internal" IsActive="False" Width="16" Height="16"/>
+                  <TextBlock x:Name="PropAjustarEstado" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="PropAjustarCancelar" x:FieldModifier="internal" Content="Cancelar" Visibility="Collapsed"
+                          AutomationProperties.Name="Cancelar a consulta à IA" local:Dicas.Descricao="Interrompe a consulta à IA; nada muda no relatório."/>
+                </StackPanel>
+              </StackPanel>
+              <Button Grid.Column="1" x:Name="PropRestaurarOriginal" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" Content="Restaurar original"
+                      AutomationProperties.Name="Restaurar original" local:Dicas.Descricao="Desfaz as edições deste grupo e volta ao texto original recebido."/>
+              <Button Grid.Column="2" x:Name="JanelaGrupoConcluir" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Marca}" Content="Concluir"
+                      Style="{StaticResource PmvniBotaoPrimarioStyle}" AutomationProperties.Name="Concluir e fechar a janela"
+                      local:Dicas.Descricao="Fecha a janela. Edições não validadas são perguntadas antes."/>
+            </Grid>
+          </Grid>
+        </Canvas>
         <Grid x:Name="Espera" x:FieldModifier="internal" Canvas.ZIndex="10" Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
           <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22,10"
                   Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="22">
@@ -199,149 +341,6 @@
         <local:EstadoVazio x:Name="TextoVazio" x:FieldModifier="internal"/>
       </Grid>
 
-      <!-- Propriedades do item selecionado (recolhível por Exibir › Propriedades). O original aparece aqui, lado a lado com o
-           revisado (Original ⇄), nunca nas folhas. As partes que dependem do item (campos, histórico) são montadas pela janela. -->
-      <Grid x:Name="PainelPropriedades" x:FieldModifier="internal" Grid.Column="2" Width="{StaticResource PmvniLarguraPropriedades}"
-            Style="{StaticResource PmvniPainelLateral}">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="*"/>
-          <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <!-- Arrastar a borda muda a largura do painel (correção 2026-11-16). -->
-        <local:AlcaDeLargura Borda="Left"/>
-        <Grid Grid.Row="0" Padding="12" ColumnSpacing="8">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto"/>
-          </Grid.ColumnDefinitions>
-          <StackPanel>
-            <TextBlock TextAlignment="Left" x:Name="PropTitulo" x:FieldModifier="internal" Text="Propriedades" Style="{StaticResource PmvniAjusteTitulo}" AutomationProperties.HeadingLevel="Level2"/>
-            <TextBlock x:Name="PropId" x:FieldModifier="internal" Text="" Style="{StaticResource PmvniSecondaryTextStyle}" IsTextSelectionEnabled="True"/>
-            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.MaisOpcoes}" x:Name="PropTextosOcultos" x:FieldModifier="internal" Content="Conteúdo oculto" Margin="0,6,0,0" Visibility="Collapsed"/>
-          </StackPanel>
-          <Button x:Name="BotaoFecharPropriedades" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniBarraButtonStyle}"
-                  AutomationProperties.Name="Fechar as propriedades" VerticalAlignment="Top" Width="32" Height="32" Padding="0"
-                  local:Dicas.Descricao="Esconde este painel; ele volta em Exibir › Propriedades.">
-            <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16"/>
-          </Button>
-        </Grid>
-        <TextBlock x:Name="PropVazio" x:FieldModifier="internal" Grid.Row="1" Margin="16,8" TextWrapping="Wrap"
-                   Text="Selecione um item nas folhas ou na lista de seções." Style="{StaticResource PmvniSecondaryTextStyle}"/>
-        <ScrollViewer x:Name="PropRolagem" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed">
-          <!-- Correções 2026-11-16: seções em cartões com cabeçalho (Estado, Esquadrias, Conteúdo, Histórico), rótulos pequenos
-               acima de cada valor e separadores; os estilos (PmvniPainel…, Estilos.xaml) servem também ao painel do Novo despacho. -->
-          <StackPanel x:Name="PropConteudo" x:FieldModifier="internal" Padding="12,4,12,16" Spacing="12">
-
-            <!-- ESTADO: no PDF, situação, justificativa e IA. -->
-            <Border Style="{StaticResource PmvniPainelCartao}">
-              <StackPanel>
-                <Border Style="{StaticResource PmvniPainelCartaoCabecalho}">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="Estado" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
-                  </StackPanel>
-                </Border>
-                <StackPanel Style="{StaticResource PmvniPainelCartaoCorpo}">
-                  <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <TextBlock Text="No PDF" Style="{StaticResource PmvniPainelRotulo}"/>
-                    <CheckBox x:Name="PropNoPdf" x:FieldModifier="internal" Grid.Column="1" Content="Sai no relatório" MinWidth="0" MinHeight="28" Padding="6,0,0,0"
-                              AutomationProperties.Name="Sai no relatório"
-                              local:Dicas.Descricao="Desmarcado, o item sai do relatório (continua em Excluídos e pode voltar)."/>
-                  </Grid>
-                  <Border Style="{StaticResource PmvniPainelSeparador}"/>
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="Situação" Style="{StaticResource PmvniPainelRotulo}"/>
-                    <ComboBox x:Name="PropSituacao" x:FieldModifier="internal" HorizontalAlignment="Stretch" AutomationProperties.Name="Situação revisada"/>
-                    <TextBlock x:Name="PropSituacaoOriginal" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                  </StackPanel>
-                  <Border Style="{StaticResource PmvniPainelSeparador}"/>
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="Justificativa" Style="{StaticResource PmvniPainelRotulo}"/>
-                    <TextBox x:Name="PropJustificativa" x:FieldModifier="internal" TextWrapping="Wrap" AcceptsReturn="False" MinHeight="56"
-                             PlaceholderText="Por que a situação mudou, ou o que rever no item (Enter aplica)" AutomationProperties.Name="Justificativa"/>
-                    <TextBlock x:Name="PropJustificativaAviso" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" AutomationProperties.LiveSetting="Polite"
-                               Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="Collapsed"
-                               Text="A situação mudou: a justificativa é exigida para exportar."/>
-                  </StackPanel>
-                  <Border Style="{StaticResource PmvniPainelSeparador}"/>
-                  <!-- A IA reajusta o item inteiro a partir da justificativa (com ou sem mudança de situação), pelo Codex com o modelo de
-                       Ajustes › Inteligência artificial. Enquanto espera: anel, tempo e Cancelar. -->
-                  <StackPanel Spacing="6">
-                    <TextBlock Text="Inteligência artificial" Style="{StaticResource PmvniPainelRotulo}"/>
-                    <TextBlock x:Name="PropAjustarAviso" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" AutomationProperties.LiveSetting="Polite"
-                               Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="Collapsed"/>
-                    <StackPanel Spacing="8">
-                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" x:Name="PropAjustarTexto" x:FieldModifier="internal" Visibility="Collapsed"
-                              AutomationProperties.Name="{x:Bind PropAjustarRotulo.Text, Mode=OneWay}"
-                              local:Dicas.Descricao="A IA reajusta o item inteiro (verificação, providência, base legal, referência e, se a justificativa pedir, a situação), com o texto curto como o original. Um Desfazer volta tudo.">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <FontIcon x:Name="PropAjustarIcone" x:FieldModifier="internal" FontSize="16"/>
-                          <TextBlock x:Name="PropAjustarRotulo" x:FieldModifier="internal" Text="Ajustar o item com a IA"/>
-                        </StackPanel>
-                      </Button>
-                      <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="PropAjustarCancelar" x:FieldModifier="internal" Content="Cancelar" Visibility="Collapsed"
-                              AutomationProperties.Name="Cancelar a consulta à IA"
-                              local:Dicas.Descricao="Interrompe a consulta à IA; nada muda no relatório."/>
-                    </StackPanel>
-                    <StackPanel x:Name="PropAjustarProgresso" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
-                      <ProgressRing x:Name="PropAjustarAnel" x:FieldModifier="internal" IsActive="False" Width="16" Height="16"/>
-                      <TextBlock x:Name="PropAjustarEstado" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                    </StackPanel>
-                  </StackPanel>
-                </StackPanel>
-              </StackPanel>
-            </Border>
-
-            <!-- ESQUADRIAS (só numa linha de AMBIENTE): janelas e portas com largura × altura editáveis e a conta em tempo real. Montado pela janela. -->
-            <Border x:Name="PropEsquadrias" x:FieldModifier="internal" Style="{StaticResource PmvniPainelCartao}" Visibility="Collapsed">
-              <StackPanel>
-                <Border Style="{StaticResource PmvniPainelCartaoCabecalho}">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="Esquadrias" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
-                  </StackPanel>
-                </Border>
-                <StackPanel x:Name="PropEsquadriasCorpo" x:FieldModifier="internal" Style="{StaticResource PmvniPainelCartaoCorpo}"/>
-              </StackPanel>
-            </Border>
-
-            <!-- CONTEÚDO: os campos de texto, editáveis aqui mesmo. Montado pela janela. -->
-            <Border Style="{StaticResource PmvniPainelCartao}">
-              <StackPanel>
-                <Border Style="{StaticResource PmvniPainelCartaoCabecalho}">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="Conteúdo" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
-                  </StackPanel>
-                </Border>
-                <StackPanel Style="{StaticResource PmvniPainelCartaoCorpo}">
-                  <StackPanel x:Name="PropCampos" x:FieldModifier="internal" Spacing="12"/>
-                  <Border Style="{StaticResource PmvniPainelSeparador}"/>
-                  <Button x:Name="PropRestaurarOriginal" x:FieldModifier="internal" HorizontalAlignment="Left"
-                          AutomationProperties.Name="Restaurar original"
-                          local:Dicas.Descricao="Desfaz as edições deste item e volta ao texto original recebido da IA.">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <FontIcon Glyph="{x:Bind local:Glifos.Desfazer}" FontSize="16"/>
-                      <TextBlock Text="Restaurar original"/>
-                    </StackPanel>
-                  </Button>
-                </StackPanel>
-              </StackPanel>
-            </Border>
-
-            <!-- HISTÓRICO do item. -->
-            <Border Style="{StaticResource PmvniPainelCartao}">
-              <StackPanel>
-                <Border Style="{StaticResource PmvniPainelCartaoCabecalho}">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="Histórico" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
-                  </StackPanel>
-                </Border>
-                <StackPanel x:Name="PropHistorico" x:FieldModifier="internal" Padding="12,10,12,12" Spacing="6"/>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-        </ScrollViewer>
-      </Grid>
     </Grid>
 
     <!-- Rodapé (o mesmo padrão da Legislação, M4): zoom com ícones e atalhos na dica, o indicador de layout (A2), a situação da composição e

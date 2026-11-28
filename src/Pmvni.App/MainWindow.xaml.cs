@@ -444,25 +444,23 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (compacto) botao.Padding = new Thickness(0); else botao.ClearValue(Control.PaddingProperty);
     }
 
-    /// <summary>Ajustes › Relatórios e revisão › "Painéis ao abrir": com "Lembrar", o painel lateral e as Propriedades como ficaram.</summary>
+    /// <summary>Ajustes › Relatórios e revisão › "Painéis ao abrir": com "Lembrar", o painel lateral como ficou. (O painel Propriedades
+    /// deu lugar à janela do grupo em 28/11/2026, que abre ao clicar num grupo; <c>PainelPropriedades</c> fica nos ajustes só por
+    /// compatibilidade.)</summary>
     void AplicarPaineisDosAjustes()
     {
         if (!ajustes.LembrarPaineis) return;
         R.PainelNavegacao.Visibility = ajustes.PainelLateral ? Visibility.Visible : Visibility.Collapsed;
         Faixa.Ligar(ComandosApp.ExibirPainel, ajustes.PainelLateral);
-        R.PainelPropriedades.Visibility = ajustes.PainelPropriedades ? Visibility.Visible : Visibility.Collapsed;
-        Faixa.Ligar(ComandosApp.ExibirPropriedades, ajustes.PainelPropriedades);
     }
 
-    /// <summary>Guarda o estado dos dois painéis (só com "Lembrar" ligado).</summary>
+    /// <summary>Guarda o estado do painel lateral (só com "Lembrar" ligado).</summary>
     void LembrarPaineis()
     {
         if (!ajustes.LembrarPaineis) return;
         var lateral = R.PainelNavegacao.Visibility == Visibility.Visible;
-        var propriedades = R.PainelPropriedades.Visibility == Visibility.Visible;
-        if (lateral == ajustes.PainelLateral && propriedades == ajustes.PainelPropriedades) return;
+        if (lateral == ajustes.PainelLateral) return;
         ajustes.PainelLateral = lateral;
-        ajustes.PainelPropriedades = propriedades;
         SalvarAjustes();
     }
 

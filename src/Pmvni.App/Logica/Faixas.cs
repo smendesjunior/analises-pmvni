@@ -133,7 +133,7 @@ public static class Faixas
             new(ComandosApp.ExibirLargura, "Ajustar largura", Glifos.Ajustar),
             new(ComandosApp.ExibirPagina, "Página inteira", Glifos.PaginaInteira),
             new(ComandosApp.ExibirPainel, "Painel lateral", Glifos.Painel, TipoComando.Alternar),
-            new(ComandosApp.ExibirPropriedades, "Propriedades", Glifos.Propriedades, TipoComando.Alternar),
+            new(ComandosApp.ExibirPropriedades, "Janela do grupo", Glifos.Propriedades, TipoComando.Alternar),
             new(ComandosApp.ExibirTema, "Tema", Glifos.Tema, TipoComando.Menu,
             [
                 new(ComandosApp.ExibirTemaSistema, TextosTema.Sistema, ""),

@@ -132,7 +132,7 @@ public sealed partial class LinhaDeCampo : UserControl
     public static StackPanel Orientacao(string texto)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        p.Children.Add(new FontIcon { Glyph = Glifos.Orientacao, Style = Estilo("PmvniIconeAcaoSecundario"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) });
+        p.Children.Add(new FontIcon { Glyph = Glifos.Sobre, Style = Estilo("PmvniIconeAcaoSecundario"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) });
         var t = new TextBlock { Text = texto, Style = Estilo("PmvniJanelaOrientacao") };
         p.Children.Add(t);
         return p;

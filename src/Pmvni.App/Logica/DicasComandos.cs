@@ -59,7 +59,7 @@ public static class DicasComandos
         [ComandosApp.ExibirLargura] = "Ajusta o zoom para a folha ocupar a largura da janela.",
         [ComandosApp.ExibirPagina] = "Ajusta o zoom para mostrar a página inteira na tela.",
         [ComandosApp.ExibirPainel] = "Mostra ou esconde o painel das seções, à esquerda das folhas.",
-        [ComandosApp.ExibirPropriedades] = "Mostra ou esconde o painel com os dados do item selecionado.",
+        [ComandosApp.ExibirPropriedades] = "Abre ou fecha a janela de edição do grupo selecionado.",
         [ComandosApp.ExibirTema] = "Escolhe as cores do app: claras, escuras ou iguais às do Windows.",
         [ComandosApp.ExibirTemaSistema] = "Usa cores claras ou escuras conforme o Windows estiver configurado.",
         [ComandosApp.ExibirTemaClaro] = "Usa sempre as cores claras.",

@@ -41,8 +41,11 @@ public sealed partial class MainWindow
     internal IReadOnlyList<string> UltimosErros => ultimosErros;
     internal long UltimaLatenciaMs => ultimaLatenciaMs;
     internal bool Aplicando => aplicando;
-    internal bool PropriedadesVisivel => R.PainelPropriedades.Visibility == Visibility.Visible;
-    internal string TextoPropriedadesTitulo => R.PropTitulo.Text;
+    /// <summary>A janela flutuante do grupo está aberta (o antigo painel Propriedades, 28/11/2026).</summary>
+    internal bool PropriedadesVisivel => JanelaGrupoAberta;
+    /// <summary>O cabeçalho da janela do grupo: o tipo (ITEM 03 · ANÁLISE) e o título.</summary>
+    internal string TextoPropriedadesTitulo => R.PropId.Text;
+    internal string TextoJanelaGrupoTitulo => R.PropTitulo.Text;
     internal string TextoAbaExcluidos => R.AbaExcluidos.Text;
     internal int LinhasExcluidos => R.ListaExcluidos.Items.Count;
     internal IReadOnlyList<string> LinhasHistorico => R.ListaHistorico.ItemsSource as IReadOnlyList<string> ?? [];
@@ -90,14 +93,19 @@ public sealed partial class MainWindow
         R.CaixaFiltroSecoes.TextChanged += (_, _) => { esperaFiltro.Stop(); esperaFiltro.Start(); };
         MontarBotoesFiltro();
         R.ListaExcluidos.ItemClick += async (_, e) => { if (e.ClickedItem is FrameworkElement { Tag: string id }) await NaFilaAsync(() => TentarAsync(() => SelecionarAsync(id))); };
-        R.BotaoFecharPropriedades.Click += (_, _) => MostrarPropriedades(false);
+        R.BotaoFecharPropriedades.Click += async (_, _) => await FecharJanelaGrupoAsync();
+        R.JanelaGrupoConcluir.Click += async (_, _) => await FecharJanelaGrupoAsync();
+        R.JanelaGrupoDesfazer.Click += async (_, _) => await ExecutarComandoAsync(ComandosApp.EditarDesfazer);
+        R.JanelaGrupoRefazer.Click += async (_, _) => await ExecutarComandoAsync(ComandosApp.EditarRefazer);
+        LigarArrasteDaJanelaGrupo();
         R.PropTextosOcultos.Click += async (_, _) => await TentarAsync(EscolherTextoOcultoAsync);
-        R.PropNoPdf.Click += async (_, _) =>
+        R.PropNoPdf.Toggled += async (_, _) =>
         {
+            if (atualizandoPropriedades) return;
             if (textoModeloSelecionado is { } chave && TextosDoRelatorio?.GetValueOrDefault(chave) is { } texto)
             {
                 await TentarAsync(() => AplicarAsync(new DefinirTextoDoModelo(chave, texto.Atual == texto.Original ? null : texto.Atual,
-                    R.PropNoPdf.IsChecked == true)));
+                    R.PropNoPdf.IsOn)));
                 return;
             }
             if (sessao?.Revisao.Projeto is { } p && FiguraParaPropriedades(p, figuraSelecionada) is { } f)
@@ -107,26 +115,13 @@ public sealed partial class MainWindow
             }
             if (LinhaSelecionada is { } linha && R.PropNoPdf.IsEnabled)
             {
-                await TentarAsync(() => AplicarAsync(new DefinirVisibilidadeDoCampo(linha, "", R.PropNoPdf.IsChecked == true)));
+                await TentarAsync(() => AplicarAsync(new DefinirVisibilidadeDoCampo(linha, "", R.PropNoPdf.IsOn)));
                 return;
             }
             if (ItemSelecionado is not { } it) return;
             await TentarAsync(() => AplicarAsync(it.Incluido ? new Excluir(it.Id) : new Restaurar(it.Id)));
         };
-        foreach (var c in Faixas.OrdemSituacoes) R.PropSituacao.Items.Add(new ComboBoxItem { Content = Situacoes.Sit[c].Texto, Tag = c });
-        R.PropSituacao.SelectionChanged += async (_, _) =>
-        {
-            if (atualizandoPropriedades || R.PropSituacao.SelectedItem is not ComboBoxItem { Tag: string c }) return;
-            if (LinhaSelecionada is { } linha)
-            {
-                // Linha de tabela: a lista mostra as situações de item com o mesmo texto impresso (ATENDE = CONTA_CONFERE…).
-                if (c == TabelasRevisao.SituacaoDeItem(TabelasRevisao.SituacaoEfetiva(sessao!.Revisao.Projeto, linha))) return;
-                await TentarAsync(() => AplicarAsync(new DefinirSituacao(linha, TabelasRevisao.SituacaoDeLinha(c)!)));
-                return;
-            }
-            if (ItemSelecionado is not { } it || c == SituacaoEfetiva(it)) return;
-            await TentarAsync(() => AplicarAsync(new DefinirSituacao(it.Id, c)));
-        };
+        R.PropSituacao.Click += (_, _) => MostrarMenuDaSituacaoDaJanela();
         R.PropJustificativa.LostFocus += async (_, _) => await AplicarJustificativaAsync();
         R.PropJustificativa.KeyDown += async (_, e) =>
         {
@@ -160,7 +155,7 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.InicioOriginal] = () =>
         {
             mostrarOriginal = !mostrarOriginal;
-            if (mostrarOriginal && !PropriedadesVisivel) MostrarPropriedades(true);
+            if (mostrarOriginal && !PropriedadesVisivel) AbrirJanelaGrupo();
             AtualizarPropriedades();
             AtualizarComandos();
             return Task.CompletedTask;
@@ -181,7 +176,7 @@ public sealed partial class MainWindow
             return Task.CompletedTask;
         };
         manipuladores[ComandosApp.RevisaoConferencia] = () => Perguntas.Atual.InformarAsync("Conferência", TextoConferencia());
-        manipuladores[ComandosApp.ExibirPropriedades] = () => { MostrarPropriedades(!PropriedadesVisivel); return Task.CompletedTask; };
+        manipuladores[ComandosApp.ExibirPropriedades] = async () => { if (PropriedadesVisivel) await FecharJanelaGrupoAsync(); else AbrirJanelaGrupo(); };
         manipuladores[ComandosApp.EditarDesfazer] = () => ExecutarRevisaoAsync(null, s => s.Revisao.Desfazer());
         manipuladores[ComandosApp.EditarRefazer] = () => ExecutarRevisaoAsync(null, s => s.Revisao.Refazer());
         manipuladores[ComandosApp.JanelaRegioes] = AlternarRegiaoAsync;
@@ -631,9 +626,9 @@ public sealed partial class MainWindow
         if (!ReferenceEquals(sessao, s) || p.Item(id) is null) return;   // recusado: o aviso já está na tela
         UltimoItemCriado = id;
         await TentarAsync(() => SelecionarAsync(id));
-        if (!PropriedadesVisivel) MostrarPropriedades(true);
+        AbrirJanelaGrupo("titulo");
         MostrarMensagem(InfoBarSeverity.Success, "Novo item",
-            $"ITEM {p.NumeroAtual(id):00} criado{(depois is null ? " no fim do relatório" : "")}. Preencha o título, a situação e os textos (nas Propriedades ou nas folhas, com F2); "
+            $"ITEM {p.NumeroAtual(id):00} criado{(depois is null ? " no fim do relatório" : "")}. Preencha o título, a situação e os textos na janela do item; "
             + "enquanto algum estiver por preencher, o PDF não é exportado. Desfazer tira o item.");
     }
 
@@ -700,12 +695,7 @@ public sealed partial class MainWindow
                 SelecionadoNaPagina(Texto("ref"), Texto("campo"));
                 if (Texto("vista") is { } vista && vista is ("planta" or "volumetria"))
                     MostrarPedidoDiagrama(new Point(Numero("x"), Numero("y")), vista);
-                else if (Texto("campo") is { } campoClicado)
-                {
-                    if (!PropriedadesVisivel) MostrarPropriedades(true);
-                    if (camposNoPainel.TryGetValue(campoClicado, out var entrada))
-                        DispatcherQueue.TryEnqueue(() => entrada.Caixa.Focus(FocusState.Programmatic));
-                }
+                else if (Texto("campo") is { } campoClicado) AbrirJanelaGrupo(campoClicado);
                 break;
             case "pedirEdicao":
                 if (Texto("ref") is { } r && Texto("campo") is { } c) await NaFilaAsync(() => IniciarEdicaoAsync(r, c));
@@ -739,7 +729,7 @@ public sealed partial class MainWindow
         if (sessao is not { } s) return;
         textoModeloSelecionado = null;
         figuraSelecionada = FiguraDoRef(@ref); // clique numa figura (Etapa 4)
-        if (figuraSelecionada is not null && !PropriedadesVisivel) MostrarPropriedades(true);
+        if (figuraSelecionada is not null) AbrirJanelaGrupo();
         if (@ref is not null && s.Revisao.Projeto.Item(@ref) is null && !TabelasRevisao.Existe(s.Revisao.Projeto, @ref)) @ref = null;
         selecionado = @ref;
         ultimoCampo = @ref is null ? null : campo;
@@ -796,18 +786,31 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A situação escolhida no menu da etiqueta: o comando da faixa (<see cref="DefinirSituacao"/>, com histórico e desfazer).
-    /// Quando a situação muda e falta a justificativa (obrigatória), as Propriedades se abrem com o foco na caixa da justificativa.</summary>
+    /// A justificativa não é exigida (28/11/2026).</summary>
     internal async Task MudarSituacaoPelaEtiquetaAsync(string itemId, string codigo)
     {
         if (selecionado != itemId) await NaFilaAsync(() => TentarAsync(() => SelecionarAsync(itemId)));
         if (ItemSelecionado is not { } it || it.Id != itemId || SituacaoEfetiva(it) == codigo) return;
         await ExecutarComandoAsync(ComandosApp.ComandoDaSituacao(codigo));
-        if (ItemSelecionado is { } depois && depois.Id == itemId && depois.Situacao.Revisada is not null
-            && string.IsNullOrWhiteSpace(depois.Situacao.Justificativa) && R.PropJustificativa.IsEnabled)
+    }
+
+    /// <summary>A etiqueta de situação da janela do grupo: o menu das situações (a atual marcada); a escolha segue o caminho da faixa
+    /// (vale para item e linha de tabela, que é o que está selecionado).</summary>
+    void MostrarMenuDaSituacaoDaJanela()
+    {
+        if (sessao?.Revisao.Projeto is not { } p) return;
+        var efetiva = LinhaSelecionada is { } linha ? TabelasRevisao.SituacaoDeItem(TabelasRevisao.SituacaoEfetiva(p, linha))
+            : ItemSelecionado is { } it ? SituacaoEfetiva(it) : null;
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        foreach (var c in Faixas.OrdemSituacoes)
         {
-            MostrarPropriedades(true);
-            R.PropJustificativa.Focus(FocusState.Programmatic);
+            var comando = ComandosApp.ComandoDaSituacao(c);
+            var i = new ToggleMenuFlyoutItem { Text = Situacoes.Sit[c].Texto, IsChecked = c == efetiva, IsEnabled = Editavel && Faixa.Habilitado(comando) };
+            i.Click += async (_, _) => await ExecutarComandoAsync(comando);
+            menu.Items.Add(i);
         }
+        UltimoMenuEtiqueta = menu;
+        menu.ShowAt(R.PropSituacao);
     }
 
 
@@ -836,8 +839,8 @@ public sealed partial class MainWindow
 
     void AdicionarVisualizacaoAoMenu(MenuFlyout menu)
     {
-        var propriedades = new MenuFlyoutItem { Text = "Propriedades", Icon = new FontIcon { Glyph = Glifos.Propriedades, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] } };
-        propriedades.Click += (_, _) => MostrarPropriedades(true);
+        var propriedades = new MenuFlyoutItem { Text = "Editar…", Icon = new FontIcon { Glyph = Glifos.Editar, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] } };
+        propriedades.Click += (_, _) => AbrirJanelaGrupo(ultimoCampo);
         menu.Items.Add(propriedades);
         var original = new ToggleMenuFlyoutItem
         {
@@ -892,15 +895,6 @@ public sealed partial class MainWindow
         if (sessao is { Atual: not null } s) await s.EnviarEstadoAsync();
     }
 
-    void MostrarPropriedades(bool visivel)
-    {
-        propriedadesRecolhidasSozinhas = false; // a escolha do usuário manda
-        propriedadesPedidasSemSelecao = visivel;
-        R.PainelPropriedades.Visibility = visivel ? Visibility.Visible : Visibility.Collapsed;
-        Faixa.Ligar(ComandosApp.ExibirPropriedades, visivel);
-        LembrarPaineis();
-    }
-
     /// <summary>A Conferência: erros finais (bloqueiam a exportação, inclusive referências quebradas e situações contraditórias) e citações
     /// literais que a numeração pode ter mudado (só avisam).</summary>
     internal string TextoConferencia()
@@ -923,13 +917,13 @@ public sealed partial class MainWindow
         return sb.ToString().TrimEnd();
     }
 
-    /// <summary>F6: faixa → painel lateral → folhas → Propriedades (só as regiões visíveis), a partir de onde o foco está.</summary>
+    /// <summary>F6: faixa → painel lateral → folhas → janela do grupo (só as regiões visíveis), a partir de onde o foco está.</summary>
     async Task AlternarRegiaoAsync()
     {
         var regioes = new List<FrameworkElement> { Faixa };
         if (PainelVisivel) regioes.Add(R.PainelNavegacao);
         if (sessao?.Atual is not null) regioes.Add(R.Navegador);
-        if (PropriedadesVisivel) regioes.Add(R.PainelPropriedades);
+        if (PropriedadesVisivel) regioes.Add(R.JanelaGrupo);
         var foco = Raiz.XamlRoot is null ? null : FocusManager.GetFocusedElement(Raiz.XamlRoot) as DependencyObject;
         var atual = regioes.FindIndex(r => Contem(r, foco));
         var proxima = regioes[(atual + 1) % regioes.Count];
@@ -1268,7 +1262,8 @@ public sealed partial class MainWindow
         var justificativa = it.Situacao.Justificativa ?? "";
         if (justificativa.Trim().Length == 0)
         {
-            MostrarMensagem(InfoBarSeverity.Warning, "Ajustar com a IA", "Escreva a justificativa antes: é dela que a IA parte.");
+            MostrarMensagem(InfoBarSeverity.Warning, "Ajustar com a IA", "Escreva antes o que rever no item: é disso que a IA parte.");
+            R.JanelaGrupoIaDoGrupo.IsExpanded = true;
             R.PropJustificativa.Focus(FocusState.Programmatic);
             return;
         }

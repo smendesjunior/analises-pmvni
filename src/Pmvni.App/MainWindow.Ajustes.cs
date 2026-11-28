@@ -115,7 +115,6 @@ public sealed partial class MainWindow
         {
             ajustes.LembrarPaineis = sim;
             ajustes.PainelLateral = R.PainelNavegacao.Visibility == Visibility.Visible;
-            ajustes.PainelPropriedades = R.PainelPropriedades.Visibility == Visibility.Visible;
         });
         AoEscolher(p.CaixaRecuperacao, v => ajustes.RecuperacaoDias = (int)v);
         p.BotaoAbrirRecuperacao.Click += (_, _) => AbrirPastaDosAjustes(Path.Combine(PastaDados.Raiz, "recuperacao"));

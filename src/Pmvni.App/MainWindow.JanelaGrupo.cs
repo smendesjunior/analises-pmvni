@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Pmvni.Composicao.Kit;
 using Pmvni.Revisao;
+using Windows.Foundation;
 
 namespace Pmvni.App;
 
@@ -24,10 +25,15 @@ public sealed partial class MainWindow
 
     bool TemFoco(Control? c) => c is not null && Raiz.XamlRoot is not null && ReferenceEquals(FocusManager.GetFocusedElement(Raiz.XamlRoot), c);
 
-    /// <summary>O painel Propriedades foi recolhido pelo app (janela estreita, nada selecionado), não pelo usuário: volta sozinho na seleção.</summary>
-    bool propriedadesRecolhidasSozinhas;
-    /// <summary>O usuário abriu o painel sem nada selecionado: o app não o recolhe de novo até a próxima seleção.</summary>
-    bool propriedadesPedidasSemSelecao;
+    /// <summary>As edições digitadas na janela do grupo e ainda não validadas (28/11/2026): só o ✓ ou o Enter aplicam.</summary>
+    readonly EdicoesPendentes pendentes = new();
+    /// <summary>O grupo cujas caixas estão na janela (o id que <see cref="MontarCampos"/> recebeu), para as pendências.</summary>
+    string? grupoNaJanela;
+    /// <summary>A posição escolhida pelo usuário ao arrastar a janela (null = a padrão, junto à borda direita das folhas).</summary>
+    Point? posicaoJanelaGrupo;
+
+    internal bool JanelaGrupoAberta => R.JanelaGrupo.Visibility == Visibility.Visible;
+    internal int PendenciasDaJanela => pendentes.Quantidade;
 
     /// <summary>A largura da lista de seções antes de o app a estreitar (null = não estreitou): volta quando a janela fica larga de novo.</summary>
     double? larguraNavegacaoAntes;
@@ -35,9 +41,8 @@ public sealed partial class MainWindow
     /// <summary>Há um item ou uma linha de tabela (ambiente, área) selecionada nas folhas.</summary>
     bool HaSelecaoNasPropriedades => sessao?.Atual is not null && (ItemSelecionado is not null || LinhaSelecionada is not null);
 
-    /// <summary>Auditoria de interface (2026-11-17): em janelas estreitas (notebook 1366 px) o painel Propriedades aberto e vazio deixava a
-    /// folha a 25%. Sem nada selecionado ele recolhe; ao selecionar um item ou uma linha, volta (se o usuário o deixou ligado). A lista de
-    /// seções também estreita (no máximo 30% da janela) e volta à largura de antes quando a janela fica larga.</summary>
+    /// <summary>Auditoria de interface (2026-11-17): em janelas estreitas (notebook 1366 px) a lista de seções estreita (no máximo 30% da
+    /// janela) e volta à largura de antes quando a janela fica larga. A janela do grupo continua dentro da área das folhas.</summary>
     void AjustarPropriedadesALargura()
     {
         var largura = Raiz.ActualWidth;
@@ -54,18 +59,100 @@ public sealed partial class MainWindow
             R.PainelNavegacao.Width = antes;
             larguraNavegacaoAntes = null;
         }
-        var temSelecao = HaSelecaoNasPropriedades;
-        if (temSelecao) propriedadesPedidasSemSelecao = false;
-        if (!temSelecao && estreita && !propriedadesPedidasSemSelecao && R.PainelPropriedades.Visibility == Visibility.Visible)
+        if (JanelaGrupoAberta) PosicionarJanelaGrupo();
+    }
+
+    // ---------- a janela flutuante do grupo (28/11/2026, docs/esbocos-janela) ----------
+
+    /// <summary>Mostra a janela para a seleção atual (item, linha de tabela, figura ou texto do modelo) e, se pedido, põe o foco numa caixa.</summary>
+    internal void AbrirJanelaGrupo(string? campoEmFoco = null)
+    {
+        if (sessao?.Atual is null) return;
+        R.JanelaGrupo.Visibility = Visibility.Visible;
+        Faixa.Ligar(ComandosApp.ExibirPropriedades, true);
+        AtualizarPropriedades();
+        PosicionarJanelaGrupo();
+        if (campoEmFoco is not null && camposNoPainel.TryGetValue(campoEmFoco, out var entrada))
+            DispatcherQueue.TryEnqueue(() => entrada.Caixa.Focus(FocusState.Programmatic));
+    }
+
+    /// <summary>Fecha a janela. Com edições não validadas, pergunta antes (Validar tudo, Descartar ou Voltar); false = o usuário voltou.</summary>
+    internal async Task<bool> FecharJanelaGrupoAsync()
+    {
+        if (!await ResolverPendenciasAsync()) return false;
+        R.JanelaGrupo.Visibility = Visibility.Collapsed;
+        Faixa.Ligar(ComandosApp.ExibirPropriedades, false);
+        return true;
+    }
+
+    /// <summary>Antes de fechar ou trocar de grupo: sem pendências, segue; com elas, pergunta. Validar aplica cada uma pela rota de sempre.</summary>
+    internal async Task<bool> ResolverPendenciasAsync()
+    {
+        if (pendentes.Quantidade == 0 || grupoNaJanela is not { } grupo) return true;
+        var resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade);
+        if (resposta == RespostaFechamento.Voltar) return false;
+        var todas = pendentes.Todas();
+        pendentes.Limpar();
+        if (resposta == RespostaFechamento.Validar)
+            foreach (var (campo, texto) in todas)
+                await TentarAsync(() => EditarTextoAsync(grupo, campo, texto));
+        AtualizarPropriedades();
+        return true;
+    }
+
+    /// <summary>A janela fica junto à borda direita das folhas (ou onde o usuário a arrastou), sempre dentro da área das folhas.</summary>
+    void PosicionarJanelaGrupo()
+    {
+        var area = R.AreaCentral;
+        if (area.ActualWidth <= 0 || area.ActualHeight <= 0) return;
+        const double margem = 16;
+        R.JanelaGrupo.MaxHeight = Math.Max(240, area.ActualHeight - 2 * margem);
+        var largura = Math.Min(R.JanelaGrupo.Width, area.ActualWidth - 2 * margem);
+        var padrao = new Point(area.ActualWidth - largura - margem, margem);
+        var p = posicaoJanelaGrupo ?? padrao;
+        var x = Math.Clamp(p.X, 0, Math.Max(0, area.ActualWidth - largura));
+        var y = Math.Clamp(p.Y, 0, Math.Max(0, area.ActualHeight - Math.Min(R.JanelaGrupo.ActualHeight, R.JanelaGrupo.MaxHeight)));
+        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(R.JanelaGrupo, x);
+        Microsoft.UI.Xaml.Controls.Canvas.SetTop(R.JanelaGrupo, y);
+    }
+
+    /// <summary>Arrastar pelo cabeçalho move a janela (os botões do cabeçalho continuam clicáveis).</summary>
+    void LigarArrasteDaJanelaGrupo()
+    {
+        Point? inicio = null;
+        Point origem = default;
+        var cabecalho = R.JanelaGrupoCabecalho;
+        cabecalho.PointerPressed += (_, e) =>
         {
-            R.PainelPropriedades.Visibility = Visibility.Collapsed;
-            propriedadesRecolhidasSozinhas = true;
-        }
-        else if (propriedadesRecolhidasSozinhas && (temSelecao || !estreita))
+            if (e.OriginalSource is DependencyObject o && Ancestral<Button>(o) is not null) return;
+            inicio = e.GetCurrentPoint(R.AreaCentral).Position;
+            origem = new Point(Microsoft.UI.Xaml.Controls.Canvas.GetLeft(R.JanelaGrupo), Microsoft.UI.Xaml.Controls.Canvas.GetTop(R.JanelaGrupo));
+            cabecalho.CapturePointer(e.Pointer);
+        };
+        cabecalho.PointerMoved += (_, e) =>
         {
-            R.PainelPropriedades.Visibility = Visibility.Visible;
-            propriedadesRecolhidasSozinhas = false;
-        }
+            if (inicio is not { } i) return;
+            var agora = e.GetCurrentPoint(R.AreaCentral).Position;
+            posicaoJanelaGrupo = new Point(origem.X + agora.X - i.X, origem.Y + agora.Y - i.Y);
+            PosicionarJanelaGrupo();
+        };
+        void Soltar(object _, PointerRoutedEventArgs e) { inicio = null; cabecalho.ReleasePointerCapture(e.Pointer); }
+        cabecalho.PointerReleased += Soltar;
+        cabecalho.PointerCaptureLost += (_, _) => inicio = null;
+        R.AreaCentral.SizeChanged += (_, _) => { if (JanelaGrupoAberta) PosicionarJanelaGrupo(); };
+        R.JanelaGrupo.KeyDown += async (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Escape || e.Handled) return;
+            e.Handled = true;
+            await FecharJanelaGrupoAsync();
+        };
+    }
+
+    static T? Ancestral<T>(DependencyObject o) where T : DependencyObject
+    {
+        for (var a = o; a is not null; a = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(a))
+            if (a is T t) return t;
+        return null;
     }
 
     /// <summary>Propriedades do item ou da linha selecionada.</summary>
@@ -99,27 +186,32 @@ public sealed partial class MainWindow
             }
             if (p is null || it is null)
             {
-                itemNasPropriedades = null;
+                // Nada selecionado: a janela fecha (as pendências do grupo anterior já foram resolvidas por quem trocou a seleção).
+                itemNasPropriedades = grupoNaJanela = null;
+                pendentes.Limpar();
                 assinaturaCampos = assinaturaEsquadrias = "";
                 camposNoPainel.Clear();
-                R.PropTitulo.Text = "Propriedades";
+                R.PropCampos.Children.Clear();
+                R.PropTitulo.Text = "";
                 R.PropId.Text = "";
-                R.PropVazio.Visibility = Visibility.Visible;
-                R.PropRolagem.Visibility = Visibility.Collapsed;
+                R.JanelaGrupo.Visibility = Visibility.Collapsed;
+                Faixa.Ligar(ComandosApp.ExibirPropriedades, false);
                 return;
             }
             var editavel = Editavel;
             R.PropVazio.Visibility = Visibility.Collapsed;
             R.PropRolagem.Visibility = Visibility.Visible;
-            R.PropTitulo.Text = p.NumeroAtual(it.Id) is { } n ? $"Item {n:00}" : it.Criado ? "Item novo excluído" : $"Item excluído (era o {it.NumeroOriginal:00})";
+            // Cabeçalho da janela (docs/esbocos-janela/1-item.png): o tipo e o número em cima, o título do item embaixo.
+            R.PropId.Text = p.NumeroAtual(it.Id) is { } n ? $"ITEM {n:00} · ANÁLISE" : it.Criado ? "ITEM NOVO · FORA DO RELATÓRIO" : $"ITEM EXCLUÍDO · ERA O {it.NumeroOriginal:00}";
+            R.PropTitulo.Text = DadosEfetivos.TextoEfetivo(p, it, "titulo") is { Length: > 0 } t ? t : "(sem título)";
             // O código interno do item só na dica (auditoria de interface: "it_01M7…" à vista não dizia nada ao analista).
-            R.PropId.Text = it.Criado ? "criado na revisão" : "";
             ToolTipService.SetToolTip(R.PropTitulo, "Código interno: " + it.Id);
-            R.PropNoPdf.IsChecked = it.Incluido;
+            R.PropNoPdf.IsOn = it.Incluido;
             R.PropNoPdf.IsEnabled = editavel;
 
             var efetiva = SituacaoEfetiva(it);
-            R.PropSituacao.SelectedIndex = efetiva is null ? -1 : Faixas.OrdemSituacoes.ToList().IndexOf(efetiva);
+            R.JanelaGrupoFaixaSituacao.Visibility = Visibility.Visible;
+            R.PropSituacao.Situacao = efetiva;
             R.PropSituacao.IsEnabled = editavel && it.Incluido;
             var original = it.Situacao.Original is JsonValue v && v.TryGetValue<string>(out var so) ? so : null;
             R.PropSituacaoOriginal.Text = it.Criado ? "item criado na revisão (sem original)"
@@ -134,6 +226,7 @@ public sealed partial class MainWindow
             // instrução. Quando ela (ou a situação) muda depois dos textos, o aviso pede o reajuste — nada dispara sozinho.
             R.PropAjustarTexto.Visibility = it.Incluido ? Visibility.Visible : Visibility.Collapsed;
             R.PropAjustarRotulo.Text = "Ajustar o item com a IA";
+            R.JanelaGrupoIaDoGrupo.Visibility = Visibility.Visible;
             R.PropAjustarIcone.Glyph = Glifos.Ia;
             Dicas.SetDescricao(R.PropAjustarTexto, "A IA reajusta o item inteiro (verificação, providência, base legal, referência e, se a justificativa pedir, a situação), com o texto curto como o original. Um Desfazer volta tudo.");
             R.PropAjustarTexto.IsEnabled = editavel && it.Incluido && !ajustandoComIa;
@@ -165,14 +258,15 @@ public sealed partial class MainWindow
         var editavel = Editavel;
         R.PropVazio.Visibility = Visibility.Collapsed;
         R.PropRolagem.Visibility = Visibility.Visible;
-        R.PropTitulo.Text = TabelasRevisao.Rotulo(linha);
-        R.PropId.Text = TabelasRevisao.TextoEfetivo(p, linha, "nome") is { Length: > 0 } nome ? nome + " · " + linha : linha;
-        R.PropNoPdf.IsChecked = TextosRevisados.CampoVisivel(p, linha, "");
+        R.PropId.Text = TabelasRevisao.Rotulo(linha).ToUpper(Formatos.Cultura);
+        R.PropTitulo.Text = TabelasRevisao.TextoEfetivo(p, linha, "nome") is { Length: > 0 } nome ? nome : TabelasRevisao.Rotulo(linha);
+        R.PropNoPdf.IsOn = TextosRevisados.CampoVisivel(p, linha, "");
         R.PropNoPdf.IsEnabled = editavel &&
             TabelasRevisao.TentarLer(linha, out var bloco, out _) && bloco is TabelasRevisao.Ambientes or TabelasRevisao.Indices or TabelasRevisao.Chamadas;
 
         var efetiva = TabelasRevisao.SituacaoDeItem(TabelasRevisao.SituacaoEfetiva(p, linha));
-        R.PropSituacao.SelectedIndex = efetiva is null ? -1 : Faixas.OrdemSituacoes.ToList().IndexOf(efetiva);
+        R.JanelaGrupoFaixaSituacao.Visibility = efetiva is null ? Visibility.Collapsed : Visibility.Visible;
+        R.PropSituacao.Situacao = efetiva;
         R.PropSituacao.IsEnabled = editavel;
         p.Linhas.TryGetValue(linha, out var rev);
         R.PropSituacaoOriginal.Text = "original: " + TextoSituacao(TabelasRevisao.SituacaoDeItem(TabelasRevisao.SituacaoOriginal(p, linha)) ?? TabelasRevisao.SituacaoOriginal(p, linha))
@@ -186,6 +280,7 @@ public sealed partial class MainWindow
         R.PropAjustarTexto.IsEnabled = editavel && !ajustandoComIa;
         var pendente = ReajustePendente(p, linha, rev?.Justificativa);
         R.PropAjustarRotulo.Text = "Rever com a IA";
+        R.JanelaGrupoIaDoGrupo.Visibility = Visibility.Visible;
         R.PropAjustarIcone.Glyph = Glifos.Ia;
         Dicas.SetDescricao(R.PropAjustarTexto, "A IA revê a tabela a partir desta linha e considera a justificativa que você escreveu. Você pode desfazer a revisão.");
         R.PropAjustarAviso.Text = "A justificativa mudou. Você pode rever a linha com a IA ou editar os textos.";

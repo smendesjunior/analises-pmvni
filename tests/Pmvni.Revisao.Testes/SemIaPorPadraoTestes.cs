@@ -171,7 +171,7 @@ public class SemIaPorPadraoTestes
         Assert.False(RecalculoLinha.OfereceReverComIa("chamadas/01", "Marcar o recuo.", true));   // no diagrama o único "Rever" já é com a IA
         Assert.Throws<ArgumentException>(() => RecalculoLinha.Rever(s.Projeto, "chamadas/01"));
 
-        var propriedades = File.ReadAllText(FonteApp("MainWindow.Propriedades.cs"));
+        var propriedades = File.ReadAllText(FonteApp("MainWindow.JanelaGrupo.cs"));
         Assert.Contains("R.PropAjustarRotulo.Text = \"Rever com a IA\";", propriedades, StringComparison.Ordinal);
         var revisao = File.ReadAllText(FonteApp("MainWindow.Revisao.cs"));
         Assert.DoesNotContain("await ReverSemIaAsync(", revisao, StringComparison.Ordinal);
