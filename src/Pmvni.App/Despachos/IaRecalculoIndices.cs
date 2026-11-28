@@ -109,10 +109,6 @@ internal static class IaRecalculoIndices
     /// <summary>A chave das chamadas novas na resposta da volumetria.</summary>
     internal const string ChaveNovasChamadas = "novas_chamadas";
 
-    /// <summary>As âncoras que uma chamada nova pode ter: as da planta e as da volumetria (inclusive a frente do lote e as laterais).</summary>
-    internal static IReadOnlyList<string> AncorasDeChamada { get; } =
-        Pmvni.Composicao.Kit.Diagrama.PosPlanta.Keys.Concat(Pmvni.Composicao.Kit.Diagrama.PosVolumeTodas.Keys).ToList();
-
     /// <summary>As âncoras de uma vista ("planta" ou "volumetria").</summary>
     internal static IReadOnlyList<string> AncorasDaVista(string vista) => Pmvni.Composicao.Kit.Diagrama.Posicoes(vista).Keys.ToList();
 

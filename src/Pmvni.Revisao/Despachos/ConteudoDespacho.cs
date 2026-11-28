@@ -196,13 +196,23 @@ public sealed class RascunhoDespacho
         return id;
     }
 
-    public void RemoverExigencia(string itemId) => _pendencias.Remove(Pendencia(itemId));
-
-    /// <summary>Troca todas as exigências (resposta da IA a uma instrução de modificação).</summary>
+    /// <summary>Troca as exigências incluídas pelas da resposta da IA a uma instrução de modificação. Auditoria 2026-11-28: a IA só recebe
+    /// as incluídas, então só elas são trocadas (antes a lista inteira era apagada e as desmarcadas sumiam com o vínculo ao item do
+    /// relatório). As novas entram juntas, na ordem da resposta, no lugar da primeira incluída (no fim, se nenhuma estava incluída); as
+    /// desmarcadas ficam onde estavam, com o <see cref="PendenciaDespacho.ItemId"/>, o texto e a marcação.</summary>
     public void SubstituirExigencias(IEnumerable<(string Grupo, string Texto, string Fundamento)> novas)
     {
-        _pendencias.Clear();
-        foreach (var (g, t, f) in novas) AdicionarExigencia(t, f, string.IsNullOrWhiteSpace(g) ? null : g);
+        ArgumentNullException.ThrowIfNull(novas);
+        var lista = novas.ToList();
+        // Antes da primeira incluída só há desmarcadas: depois de tirar as incluídas, o índice dela é o lugar das novas.
+        var lugar = _pendencias.FindIndex(p => p.Incluida);
+        _pendencias.RemoveAll(p => p.Incluida);
+        if (lugar < 0) lugar = _pendencias.Count;
+        var inicio = _pendencias.Count;
+        foreach (var (g, t, f) in lista) AdicionarExigencia(t, f, string.IsNullOrWhiteSpace(g) ? null : g);
+        var adicionadas = _pendencias.GetRange(inicio, _pendencias.Count - inicio);
+        _pendencias.RemoveRange(inicio, adicionadas.Count);
+        _pendencias.InsertRange(lugar, adicionadas);
     }
 
     /// <summary>Move a exigência <paramref name="delta"/> posições (negativo = para cima), parando nas pontas.</summary>

@@ -175,7 +175,7 @@ public class SemIaPorPadraoTestes
         Assert.Contains("R.PropAjustarRotulo.Text = \"Rever com a IA\";", propriedades, StringComparison.Ordinal);
         var revisao = File.ReadAllText(FonteApp("MainWindow.Revisao.cs"));
         Assert.DoesNotContain("await ReverSemIaAsync(", revisao, StringComparison.Ordinal);
-        Assert.Contains("await RecalcularTabelaComIaAsync(id);", revisao, StringComparison.Ordinal);
+        Assert.Contains("await RecalcularTabelaNaVezAsync(id);", revisao, StringComparison.Ordinal);   // auditoria 2026-11-28: o corpo, com a espera já ligada
     }
 
     [Fact]

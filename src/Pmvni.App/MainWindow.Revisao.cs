@@ -84,7 +84,10 @@ public sealed partial class MainWindow
             if (!secoesRecolhidas.Remove(item.Rotulo)) secoesRecolhidas.Add(item.Rotulo);
             MontarSecoes();
         };
-        R.CaixaFiltroSecoes.TextChanged += (_, _) => MontarSecoes();
+        // Auditoria 2026-11-28: a pesquisa espera 200 ms sem digitação antes de remontar a lista (antes, cada tecla remontava tudo).
+        var esperaFiltro = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        esperaFiltro.Tick += (_, _) => { esperaFiltro.Stop(); if (!fechada) MontarSecoes(); };
+        R.CaixaFiltroSecoes.TextChanged += (_, _) => { esperaFiltro.Stop(); esperaFiltro.Start(); };
         MontarBotoesFiltro();
         R.ListaExcluidos.ItemClick += async (_, e) => { if (e.ClickedItem is FrameworkElement { Tag: string id }) await NaFilaAsync(() => TentarAsync(() => SelecionarAsync(id))); };
         R.BotaoFecharPropriedades.Click += (_, _) => MostrarPropriedades(false);
@@ -1156,10 +1159,8 @@ public sealed partial class MainWindow
     readonly HashSet<string> conferidosPelaIa = new(StringComparer.Ordinal);
 
     // ---------- acessores do roteiro ----------
-    internal bool AjustandoComIa => ajustandoComIa;
     internal bool BotaoDaIaVisivel => R.PropAjustarTexto.Visibility == Visibility.Visible;
     internal string RotuloDoBotaoDaIa => R.PropAjustarRotulo.Text;
-    internal bool AvisoDeReajusteVisivel => R.PropAjustarAviso.Visibility == Visibility.Visible;
 
     /// <summary>Uma pergunta da revisão à IA. Só vale entre <see cref="IniciarEsperaIa"/> e <see cref="TerminarEsperaIa"/> (o Cancelar a interrompe).</summary>
     async Task<string> PerguntarNaRevisaoAsync(string prompt)
@@ -1180,6 +1181,7 @@ public sealed partial class MainWindow
     void IniciarEsperaIa()
     {
         ajustandoComIa = true;
+        cancelamentoIa?.Dispose(); // auditoria 2026-11-28: nunca sobrescreve um cancelamento sem descartá-lo
         cancelamentoIa = new CancellationTokenSource();
         descricaoIa = etapaIa = "";
         tempoIa.Restart();
@@ -1257,12 +1259,20 @@ public sealed partial class MainWindow
     internal async Task AjustarTextoComIaAsync()
     {
         if (ajustandoComIa || itemNasPropriedades is not { } id) return;
-        if (TabelasRevisao.EhLinha(id))
+        // Auditoria 2026-11-28: a espera liga já na entrada, antes do primeiro await (gravar a justificativa); antes ela ligava depois, e um
+        // clique duplo abria duas consultas, com o cancelamento da primeira sobrescrito (o Cancelar deixava de valer para ela).
+        IniciarEsperaIa();
+        try
         {
-            await AplicarJustificativaAsync();
-            await RecalcularTabelaComIaAsync(id);
-            return;
+            if (TabelasRevisao.EhLinha(id)) await RecalcularTabelaNaVezAsync(id);
+            else await AjustarItemNaVezAsync(id);
         }
+        finally { TerminarEsperaIa(); }
+    }
+
+    /// <summary>O corpo de <see cref="AjustarTextoComIaAsync"/> para um item; só roda com a espera já ligada.</summary>
+    async Task AjustarItemNaVezAsync(string id)
+    {
         await AplicarJustificativaAsync();
         if (sessao is not { Revisao.Projeto: { } p } s || p.Item(id) is not { Incluido: true } it || !Editavel) return;
         var justificativa = it.Situacao.Justificativa ?? "";
@@ -1282,7 +1292,6 @@ public sealed partial class MainWindow
         var limites = IaAjusteItem.Limites(originais, campos);
         var prompt = IaAjusteItem.Prompt(original, situacao, fixa, justificativa, campos, limites);
 
-        IniciarEsperaIa();
         try
         {
             var novos = IaAjusteItem.Ler(await PerguntarNaRevisaoAsync(prompt));
@@ -1331,7 +1340,6 @@ public sealed partial class MainWindow
                 + (ignorados > 0 ? $" {ignorados} {(ignorados == 1 ? "campo editado" : "campos editados")} por você durante a espera {(ignorados == 1 ? "ficou" : "ficaram")} como estava." : ""));
         }
         catch (Exception e) { MostrarErroDaIa(e); }
-        finally { TerminarEsperaIa(); }
     }
 
     /// <summary>Linha de tabela: a IA refaz as contas das linhas do mesmo bloco a partir da linha selecionada (editada ou não) e da
@@ -1340,6 +1348,14 @@ public sealed partial class MainWindow
     internal async Task RecalcularTabelaComIaAsync(string linhaEditada)
     {
         if (ajustandoComIa) return;
+        IniciarEsperaIa();
+        try { await RecalcularTabelaNaVezAsync(linhaEditada); }
+        finally { TerminarEsperaIa(); }
+    }
+
+    /// <summary>O corpo de <see cref="RecalcularTabelaComIaAsync"/>; só roda com a espera já ligada (<see cref="IniciarEsperaIa"/>).</summary>
+    async Task RecalcularTabelaNaVezAsync(string linhaEditada)
+    {
         await AplicarJustificativaAsync();
         if (sessao is not { Revisao.Projeto: { } p } s || !Editavel || !TabelasRevisao.TentarLer(linhaEditada, out var bloco, out _)) return;
         var linhas = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
@@ -1356,7 +1372,6 @@ public sealed partial class MainWindow
         var editados = p.Linhas.TryGetValue(linhaEditada, out var rev) ? rev.Campos.Keys.ToList() : [];
         var prompt = IaRecalculoIndices.Prompt(bloco, linhaEditada, linhas, TabelasRevisao.Justificativa(p, linhaEditada), editados);
 
-        IniciarEsperaIa();
         try
         {
             var saida = await PerguntarNaRevisaoAsync(prompt);
@@ -1458,7 +1473,6 @@ public sealed partial class MainWindow
                 + (ignoradas > 0 ? $" {ignoradas} {(ignoradas == 1 ? "mudança não foi aplicada" : "mudanças não foram aplicadas")} (texto editado por você durante a espera ou recusado pela conferência)." : ""));
         }
         catch (Exception e) { MostrarErroDaIa(e); }
-        finally { TerminarEsperaIa(); }
     }
 
     /// <summary>"P1", "P2"…, "J3": o primeiro código da categoria que ainda não está em uso no ambiente.</summary>

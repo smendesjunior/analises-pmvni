@@ -58,7 +58,7 @@ public sealed class TextosFixosTestes
     {
         using var pasta = Ambiente.PastaDeTeste("textos-" + caso);
         DocxFicticio.KitFicticio(pasta);
-        var refs = Path.Combine(pasta, TextosFixos.PastaReferencias);
+        var refs = Path.Combine(pasta, FontesModelos.ReferenciasDoKit);
         var (tipo, arquivo, texto) = caso switch
         {
             "sem_secao" => (TipoDespacho.Aprovacao, DocxFicticio.MdAprovacao,

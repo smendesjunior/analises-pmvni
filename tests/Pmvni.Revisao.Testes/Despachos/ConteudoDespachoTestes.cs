@@ -1,3 +1,4 @@
+using Pmvni.App;
 using Xunit;
 
 namespace Pmvni.Revisao.Testes.DespachosTestes;
@@ -307,5 +308,45 @@ public sealed class ConteudoDespachoTestes
         Assert.Equal("Área total a construir (m², ex.: 210,52)", falta.Faltando);
         Assert.Contains("AO SETOR DE FISCALIZAÇÃO:", pa.Select(p => p.Texto));
         Assert.Contains(pa, p => p.Texto.EndsWith("para a execução de obra nova.", StringComparison.Ordinal));
+    }
+
+    static PendenciaDespacho Pendencia(string id, int numero, bool incluida) => new()
+    {
+        ItemId = id, Numero = numero, Situacao = "NAO_ATENDE", Grupo = "GRUPO", Texto = "Texto " + id + ".", TextoOriginal = "Texto " + id + ".",
+        Fundamento = "", Incluida = incluida,
+    };
+
+    /// <summary>Auditoria 2026-11-28 (APP-11): a resposta da IA troca só as exigências incluídas (as que foram no pedido); as desmarcadas
+    /// ficam onde estavam, com o vínculo ao item do relatório, e as novas entram juntas, na ordem da resposta, no lugar da primeira incluída.</summary>
+    [Fact]
+    public void instrucao_da_ia_troca_so_as_exigencias_incluidas()
+    {
+        var r = new RascunhoDespacho(TipoDespacho.Correcao, "0001/2099", "FULANO", "ASSUNTO", Hoje,
+            [Pendencia("a", 1, false), Pendencia("b", 2, true), Pendencia("c", 3, false), Pendencia("d", 4, true), Pendencia("e", 5, false)]) { GrupoPadrao = "GRUPO" };
+        Assert.DoesNotContain("Texto a.", IaDespacho.Prompt(r, "junte"), StringComparison.Ordinal);   // o pedido leva só as incluídas
+        Assert.Contains("Texto b.", IaDespacho.Prompt(r, "junte"), StringComparison.Ordinal);
+
+        r.SubstituirExigencias([("GRUPO", "Junção de b e d.", "Fundamento novo."), ("", "Outra exigência.", "")]);
+
+        Assert.Equal(new[] { "a", null, null, "c", "e" }, r.Pendencias.Select(p => p.ItemId.StartsWith("manual-", StringComparison.Ordinal) ? null : p.ItemId));
+        Assert.Equal(new[] { "Texto a.", "Junção de b e d.", "Outra exigência.", "Texto c.", "Texto e." }, r.Pendencias.Select(p => p.Texto));
+        Assert.Equal(new[] { false, true, true, false, false }, r.Pendencias.Select(p => p.Incluida));
+        Assert.Equal("Fundamento novo.", r.Pendencias[1].Fundamento);
+        Assert.Equal("GRUPO", r.Pendencias[2].Grupo);   // sem grupo na resposta: o grupo padrão
+        Assert.Equal(r.Pendencias.Count, r.Pendencias.Select(p => p.ItemId).Distinct().Count());
+        // A desmarcada continua podendo voltar ao despacho, ligada ao item do relatório.
+        r.Marcar("c", true);
+        Assert.True(r.Pendencias.Single(p => p.ItemId == "c").Incluida);
+    }
+
+    [Fact]
+    public void instrucao_da_ia_sem_nenhuma_incluida_acrescenta_no_fim()
+    {
+        var r = new RascunhoDespacho(TipoDespacho.Correcao, "0001/2099", "FULANO", "ASSUNTO", Hoje, [Pendencia("a", 1, false), Pendencia("b", 2, false)]);
+
+        r.SubstituirExigencias([("", "Nova.", "")]);
+
+        Assert.Equal(new[] { "Texto a.", "Texto b.", "Nova." }, r.Pendencias.Select(p => p.Texto));
+        Assert.Equal(new[] { "a", "b" }, r.Pendencias.Take(2).Select(p => p.ItemId));
     }
 }

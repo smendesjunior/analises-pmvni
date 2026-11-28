@@ -57,11 +57,6 @@ public sealed partial class PaginaNovoDespacho
     /// <summary>O texto da prévia como está na tela, um parágrafo por linha (o roteiro confere).</summary>
     internal string TextoDaPrevia => string.Join("\n", previa.Select(p => p.Texto));
 
-    internal IReadOnlyList<ParagrafoPrevia> ParagrafosDaPrevia => previa;
-
-    /// <summary>Quantas folhas a prévia tem agora.</summary>
-    internal int FolhasDaPrevia => Folhas.Children.Count;
-
     /// <summary>Os parágrafos na ordem do DOCX, no modelo <paramref name="modelo"/>: o que falta aparece como "[preencher: …]" em vermelho (só
     /// aqui, nunca no DOCX).</summary>
     internal void MostrarPrevia(IReadOnlyList<ParagrafoPrevia> paragrafos, LayoutDespacho? modelo)
@@ -87,19 +82,40 @@ public sealed partial class PaginaNovoDespacho
         Folhas.Children.Clear();
     }
 
-    /// <summary>Várias mudanças seguidas (as caixas do passo 2 se atualizam uma a uma) dão um redesenho só, logo depois.</summary>
+    /// <summary>Várias mudanças seguidas (as caixas do passo 2 se atualizam uma a uma) dão um redesenho só, logo depois. Auditoria
+    /// 2026-11-28: digitando, a folha é redesenhada no máximo a cada <see cref="IntervaloRedesenhoMs"/> ms (antes, a cada tecla); o primeiro
+    /// redesenho depois de uma pausa continua imediato.</summary>
     void AgendarRedesenho()
     {
         if (redesenhoPendente) return;
         redesenhoPendente = true;
+        var espera = IntervaloRedesenhoMs - (Environment.TickCount64 - ultimoDesenho);
+        if (espera > 0)
+        {
+            if (relogioRedesenho is null)
+            {
+                relogioRedesenho = DispatcherQueue.CreateTimer();
+                relogioRedesenho.IsRepeating = false;
+                relogioRedesenho.Tick += (_, _) => { redesenhoPendente = false; Desenhar(); };
+            }
+            relogioRedesenho.Interval = TimeSpan.FromMilliseconds(espera);
+            relogioRedesenho.Start();
+            return;
+        }
         if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { redesenhoPendente = false; Desenhar(); }))
             redesenhoPendente = false;
     }
+
+    const long IntervaloRedesenhoMs = 200;
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? relogioRedesenho;
+    /// <summary>Quando a folha foi desenhada pela última vez (<see cref="Environment.TickCount64"/>; 0 = nunca).</summary>
+    long ultimoDesenho;
 
     void Desenhar()
     {
         // Escondida, a folha não tem medida (não daria para paginar): fica para quando a página aparecer.
         if (Visibility != Visibility.Visible || PainelEdicao.Visibility != Visibility.Visible) return;
+        ultimoDesenho = Environment.TickCount64;
         Folhas.Children.Clear();
         if (layout is not { } l || previa.Count == 0) return;
         var largura = l.LarguraUtilPt * K;

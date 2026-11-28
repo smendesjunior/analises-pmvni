@@ -57,7 +57,7 @@ public static class RegistroModelos
         return Ler(FontesModelos.DaPastaDoKit(raiz), raiz);
     }
 
-    /// <summary>As fontes na ordem (<see cref="FontesModelos.Candidatas"/>): vale a primeira que existe e oferece os dois tipos; uma fonte que
+    /// <summary>As fontes na ordem (no editor, a pasta do kit dos Ajustes, a do kit instalado e a padrão): vale a primeira que existe e oferece os dois tipos; uma fonte que
     /// existe mas falha cai para a próxima, e a falha vai para <see cref="ModelosDisponiveis.Falhas"/>. Se nenhuma oferece os dois, fica a
     /// primeira que existe (com o motivo de cada tipo indisponível). Sem nenhuma: <see cref="FontesModelos.NaoEncontrados"/> com a pasta do
     /// kit (<paramref name="raizKit"/>).</summary>
