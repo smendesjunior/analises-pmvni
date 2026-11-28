@@ -245,7 +245,11 @@ public static class Pacote
     /// <paramref name="antesDeTrocar"/> e <paramref name="depoisDeTrocar"/> são ganchos de teste (depois da conferência e antes da troca; logo
     /// depois da troca). A conferência de conflito compara o conteúdo (sha256 e tamanho), não a data. Depois da troca nada mais pode falhar: o
     /// disco já tem a versão nova. Devolve o novo estado do disco.</summary>
-    public static EstadoDisco Gravar(string caminho, ConteudoPacote c, EstadoDisco? esperado, Action? antesDeTrocar = null, Action? depoisDeTrocar = null)
+    public static EstadoDisco Gravar(string caminho, ConteudoPacote c, EstadoDisco? esperado, Action? antesDeTrocar = null, Action? depoisDeTrocar = null) =>
+        GravarComLimites(caminho, c, esperado, new LimitesPacote(), antesDeTrocar, depoisDeTrocar);
+
+    /// <summary><see cref="Gravar"/> com outro limite de total (só os testes usam um menor).</summary>
+    internal static EstadoDisco GravarComLimites(string caminho, ConteudoPacote c, EstadoDisco? esperado, LimitesPacote limites, Action? antesDeTrocar = null, Action? depoisDeTrocar = null)
     {
         ArgumentNullException.ThrowIfNull(caminho);
         ArgumentNullException.ThrowIfNull(c);
@@ -257,7 +261,7 @@ public static class Pacote
         try
         {
             ApagarSePreciso(tmp);
-            var partes = Escrever(tmp, c);
+            var partes = Escrever(tmp, c, limites);
             var relido = Ler(tmp);
             var gravado = relido.Disco; // os bytes que vão para o destino: sha256 e tamanho conhecidos
             var lidas = relido.Conteudo.Manifesto.Partes;
@@ -327,7 +331,7 @@ public static class Pacote
     }
 
     /// <summary>Escreve o ZIP em <paramref name="tmp"/> (oculto) e devolve as partes (nome → sha256) que o manifesto gravado lista.</summary>
-    private static Dictionary<string, string> Escrever(string tmp, ConteudoPacote c)
+    private static Dictionary<string, string> Escrever(string tmp, ConteudoPacote c, LimitesPacote limites)
     {
         var recebido = c.Recebido;
         var projeto = ProjetoJson.Escrever(c.Projeto);
@@ -341,6 +345,9 @@ public static class Pacote
         };
         foreach (var (nome, bytes) in c.Assets.OrderBy(a => a.Key, StringComparer.Ordinal)) partes[nome] = Sha(bytes);
         var manifesto = (c.Manifesto with { Partes = partes }).Escrever();
+        // 2026-11-28 (auditoria LIB-06): o pacote que passa do total que a leitura aceita nunca chega ao .tmp (a releitura o recusaria e
+        // toda gravação falharia com uma mensagem sem explicação).
+        if (MotivoDoTotal(Descomprimido(manifesto, recebido, projeto, historico, c.Assets.Values), limites) is { } motivo) throw new IOException(motivo);
 
         using var fs = new FileStream(ArquivoGerado.Caminho(tmp), FileMode.CreateNew, FileAccess.Write, FileShare.None);
         File.SetAttributes(tmp, FileAttributes.Hidden);
@@ -354,6 +361,19 @@ public static class Pacote
         }
         fs.Flush(true);
         return partes;
+    }
+
+    /// <summary>Os bytes descomprimidos de todas as entradas do pacote (o que <see cref="LimitesPacote.Total"/> limita na leitura).</summary>
+    internal static long Descomprimido(byte[] manifesto, byte[] recebido, byte[] projeto, byte[] historico, IEnumerable<byte[]> assets) =>
+        manifesto.LongLength + recebido.LongLength + projeto.LongLength + historico.LongLength + assets.Sum(a => a.LongLength);
+
+    /// <summary>O motivo, em português, de um pacote com <paramref name="total"/> bytes descomprimidos não caber no limite da leitura; null se cabe.</summary>
+    internal static string? MotivoDoTotal(long total, LimitesPacote? limites = null)
+    {
+        var limite = (limites ?? new LimitesPacote()).Total;
+        return total <= limite ? null
+            : "O pacote ficaria com " + (total + 1_048_575) / 1_048_576 + " MB descomprimidos, acima do limite de " + limite / 1_048_576
+              + " MB; reduza ou tire imagens (localização, diagrama, figuras) antes de gravar.";
     }
 
     private static void Adicionar(ZipArchive zip, string nome, byte[] bytes)

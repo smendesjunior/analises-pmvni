@@ -52,19 +52,51 @@ public static class Compactados
     /// <summary>Abre o compactado numa subpasta nova de <paramref name="pastaBase"/>. Erro que impede abrir (senha, arquivo corrompido, formato
     /// não suportado): <see cref="InvalidDataException"/> com a mensagem em português.</summary>
     public static ResultadoExtracao Extrair(string compactado, string pastaBase, CancellationToken ct) =>
-        Extrair(compactado, Path.GetFileName(compactado), "", pastaBase, 0, ct);
+        Extrair(compactado, pastaBase, LimiteBytes, LimiteArquivos, ct);
 
-    static ResultadoExtracao Extrair(string compactado, string nomeExibido, string prefixo, string pastaBase, int nivel, CancellationToken ct)
+    /// <summary>Com limites menores (só os testes usam).</summary>
+    internal static ResultadoExtracao Extrair(string compactado, string pastaBase, long limiteBytes, int limiteArquivos, CancellationToken ct) =>
+        Extrair(compactado, Path.GetFileName(compactado), "", pastaBase, 0, new Orcamento(limiteBytes, limiteArquivos), ct);
+
+    /// <summary>O orçamento de um compactado e de tudo o que sai dele (2026-11-28): os bytes escritos e os arquivos tirados contam juntos em
+    /// todos os níveis. Antes cada compactado de dentro começava do zero, e um .zip com vários .zip dentro passava dos 4 GB e dos 3.000
+    /// arquivos. O compactado de dentro conta duas vezes (ao sair do de fora e no que sai dele): a conta erra para o lado seguro.</summary>
+    sealed class Orcamento(long limiteBytes, int limiteArquivos)
+    {
+        public long Bytes;
+        public int Arquivos;
+        /// <summary>Passou do limite: o erro não vira aviso ("vai como está") num compactado de dentro; para a abertura inteira.</summary>
+        public bool Estourou;
+
+        public void Somar(long bytes, int arquivos, string nomeExibido)
+        {
+            Bytes += bytes;
+            Arquivos += arquivos;
+            Conferir(Bytes, Arquivos, nomeExibido);
+        }
+
+        public void Conferir(long bytes, int arquivos, string nomeExibido)
+        {
+            if (bytes <= limiteBytes && arquivos <= limiteArquivos) return;
+            Estourou = true;
+            throw new InvalidDataException(bytes > limiteBytes
+                ? $"{nomeExibido} passa de {Tamanho(limiteBytes)} descompactado; descompacte à mão e anexe os arquivos."
+                : $"{nomeExibido} tem mais de {limiteArquivos} arquivos; descompacte à mão e anexe só os do processo.");
+        }
+
+        static string Tamanho(long b) => b >= 1L << 30 && b % (1L << 30) == 0 ? $"{b >> 30} GB" : $"{b} bytes";
+    }
+
+    static ResultadoExtracao Extrair(string compactado, string nomeExibido, string prefixo, string pastaBase, int nivel, Orcamento orcamento, CancellationToken ct)
     {
         var destino = Path.Combine(pastaBase, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(destino);
         var avisos = new List<string>();
-        if (Path.GetExtension(compactado).Equals(".zip", StringComparison.OrdinalIgnoreCase)) ExtrairZip(compactado, nomeExibido, destino, ct);
-        else ExtrairComTar(compactado, nomeExibido, destino, ct);
+        if (Path.GetExtension(compactado).Equals(".zip", StringComparison.OrdinalIgnoreCase)) ExtrairZip(compactado, nomeExibido, destino, orcamento, avisos, ct);
+        else ExtrairComTar(compactado, nomeExibido, destino, orcamento, ct);
 
         var raiz = Path.GetFullPath(destino) + Path.DirectorySeparatorChar;
         var arquivos = new List<ArquivoExtraido>();
-        long total = 0;
         foreach (var f in Directory.EnumerateFiles(destino, "*", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase))
         {
             ct.ThrowIfCancellationRequested();
@@ -83,24 +115,21 @@ public static class Compactados
             {
                 try
                 {
-                    var dentro = Extrair(fisico, nomeExibido, interno + "/", pastaBase, nivel + 1, ct);
+                    var dentro = Extrair(fisico, nomeExibido, interno + "/", pastaBase, nivel + 1, orcamento, ct);
                     arquivos.AddRange(dentro.Arquivos);
                     avisos.AddRange(dentro.Avisos);
                     continue;
                 }
-                catch (InvalidDataException e) { avisos.Add($"{nomeExibido}: {interno} não pôde ser aberto ({e.Message}); vai como está."); }
+                catch (InvalidDataException e) when (!orcamento.Estourou) { avisos.Add($"{nomeExibido}: {interno} não pôde ser aberto ({e.Message}); vai como está."); }
                 catch (IOException e) { avisos.Add($"{nomeExibido}: {interno} não pôde ser aberto ({MensagensDeErro.Traduzir(e).TrimEnd('.')}); vai como está."); }
             }
-            total += info.Length;
-            if (total > LimiteBytes) throw new InvalidDataException($"{nomeExibido} passa de 4 GB descompactado; descompacte à mão e anexe os arquivos.");
             arquivos.Add(new ArquivoExtraido(fisico, interno, nomeExibido));
-            if (arquivos.Count > LimiteArquivos) throw new InvalidDataException($"{nomeExibido} tem mais de {LimiteArquivos} arquivos; descompacte à mão e anexe só os do processo.");
         }
         if (arquivos.Count == 0 && nivel == 0) avisos.Add($"{nomeExibido} não tem arquivos para anexar.");
         return new ResultadoExtracao(arquivos, avisos);
     }
 
-    static void ExtrairZip(string zip, string nomeExibido, string destino, CancellationToken ct)
+    static void ExtrairZip(string zip, string nomeExibido, string destino, Orcamento orcamento, List<string> avisos, CancellationToken ct)
     {
         // Sem a marca de UTF-8, o Explorador do Windows grava os nomes na página 850 (OEM do Brasil): "Memória.pdf" sai certo.
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -108,21 +137,24 @@ public static class Compactados
         try
         {
             using var arquivo = ZipFile.Open(zip, ZipArchiveMode.Read, Encoding.GetEncoding(850));
-            long total = 0;
-            var n = 0;
             var buffer = new byte[1 << 20];
             foreach (var e in arquivo.Entries)
             {
                 ct.ThrowIfCancellationRequested();
                 if (e.FullName.EndsWith('/') || e.FullName.EndsWith('\\')) continue;
-                var alvo = Path.GetFullPath(Path.Combine(destino, e.FullName.Replace('\\', '/').TrimStart('/')));
+                var original = e.FullName.Replace('\\', '/').TrimStart('/');
+                var relativo = NomeSeguro(original);
+                if (relativo != original)
+                    avisos.Add($"{nomeExibido}: {e.FullName} tem caracteres que o Windows não aceita em nomes; foi tirado como {relativo}.");
+                var alvo = Path.GetFullPath(Path.Combine(destino, relativo));
                 if (!alvo.StartsWith(raiz, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException($"{nomeExibido} tem um caminho que sai da pasta ({e.FullName}); por segurança não foi aberto.");
-                if (++n > LimiteArquivos) throw new InvalidDataException($"{nomeExibido} tem mais de {LimiteArquivos} arquivos; descompacte à mão e anexe só os do processo.");
+                orcamento.Somar(0, 1, nomeExibido);
                 Directory.CreateDirectory(Path.GetDirectoryName(alvo)!);
                 // Mesmo nome duas vezes (ou só diferente na caixa, no Windows): o segundo vira "nome (2).ext", como na regra do kit.
+                var nomeArquivo = Path.GetFileName(alvo);
                 for (var k = 2; File.Exists(alvo) || Directory.Exists(alvo); k++)
-                    alvo = Path.Combine(Path.GetDirectoryName(alvo)!, $"{Path.GetFileNameWithoutExtension(e.Name)} ({k}){Path.GetExtension(e.Name)}");
+                    alvo = Path.Combine(Path.GetDirectoryName(alvo)!, $"{Path.GetFileNameWithoutExtension(nomeArquivo)} ({k}){Path.GetExtension(nomeArquivo)}");
                 // O limite conta os bytes de fato escritos (o tamanho declarado na entrada pode estar errado).
                 using (var origem = e.Open())
                 using (var saida = new FileStream(alvo, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -131,8 +163,7 @@ public static class Compactados
                     while ((lidos = origem.Read(buffer, 0, buffer.Length)) > 0)
                     {
                         ct.ThrowIfCancellationRequested();
-                        total += lidos;
-                        if (total > LimiteBytes) throw new InvalidDataException($"{nomeExibido} passa de 4 GB descompactado; descompacte à mão e anexe os arquivos.");
+                        orcamento.Somar(lidos, 0, nomeExibido);
                         saida.Write(buffer, 0, lidos);
                     }
                 }
@@ -146,13 +177,30 @@ public static class Compactados
         catch (NotSupportedException e) { throw new InvalidDataException(MotivoZip(nomeExibido, e), e); }
     }
 
+    static readonly HashSet<char> ProibidosNoNome = [.. Path.GetInvalidFileNameChars(), ':', '*', '?', '"', '<', '>', '|'];
+
+    static readonly Regex NomeReservado = new(@"^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(\.|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>O caminho de uma entrada do .zip com cada trecho aceito pelo Windows (2026-11-28): os caracteres proibidos (":" virava um fluxo
+    /// alternativo do NTFS e o arquivo saía vazio; "?*&lt;&gt;|\"" faziam o .zip inteiro ser recusado) viram "_", os nomes reservados (CON, NUL,
+    /// COM1…) ganham "_" na frente e o ponto ou o espaço no fim (que o Windows corta) vira "_". "." e ".." ficam como estão, para a conferência
+    /// do caminho que sai da pasta continuar valendo.</summary>
+    internal static string NomeSeguro(string caminho) => string.Join('/', caminho.Split('/').Select(t =>
+    {
+        if (t is "" or "." or "..") return t;
+        var limpo = new string([.. t.Select(c => ProibidosNoNome.Contains(c) ? '_' : c)]);
+        if (NomeReservado.IsMatch(limpo)) limpo = "_" + limpo;
+        if (limpo.EndsWith('.') || limpo.EndsWith(' ')) limpo = limpo[..^1] + "_";
+        return limpo;
+    }));
+
     static string MotivoZip(string nome, Exception e) =>
         e.Message.Contains("encrypt", StringComparison.OrdinalIgnoreCase) || e.Message.Contains("criptograf", StringComparison.OrdinalIgnoreCase)
             ? $"{nome} tem senha; descompacte à mão e anexe os arquivos."
             : $"{nome} não pôde ser aberto (arquivo corrompido ou num formato que o editor não abre).";
 
     /// <summary>O .rar e o .7z pelo <c>tar.exe</c> do Windows (bsdtar/libarchive): sem a opção -P ele recusa caminhos absolutos e com "..".</summary>
-    static void ExtrairComTar(string compactado, string nomeExibido, string destino, CancellationToken ct)
+    static void ExtrairComTar(string compactado, string nomeExibido, string destino, Orcamento orcamento, CancellationToken ct)
     {
         var tar = Path.Combine(Environment.SystemDirectory, "tar.exe");
         if (!File.Exists(tar)) throw new InvalidDataException($"{nomeExibido}: este Windows não tem o tar.exe para abrir {Path.GetExtension(compactado)}; descompacte à mão e anexe os arquivos.");
@@ -177,12 +225,12 @@ public static class Compactados
                     foreach (var f in new DirectoryInfo(destino).EnumerateFiles("*", SearchOption.AllDirectories)) { bytes += f.Length; n++; }
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
-                if (bytes > LimiteBytes || n > LimiteArquivos)
+                // Conta com o que os outros compactados da mesma abertura já gastaram (o orçamento é um só, 2026-11-28).
+                try { orcamento.Conferir(orcamento.Bytes + bytes, orcamento.Arquivos + n, nomeExibido); }
+                catch (InvalidDataException)
                 {
                     try { p.Processo.Kill(true); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-                    throw new InvalidDataException(bytes > LimiteBytes
-                        ? $"{nomeExibido} passa de 4 GB descompactado; descompacte à mão e anexe os arquivos."
-                        : $"{nomeExibido} tem mais de {LimiteArquivos} arquivos; descompacte à mão e anexe só os do processo.");
+                    throw;
                 }
             }
             fim.GetAwaiter().GetResult();
@@ -199,6 +247,11 @@ public static class Compactados
             ct.ThrowIfCancellationRequested();
             throw new InvalidDataException($"{nomeExibido} demorou demais para abrir; descompacte à mão e anexe os arquivos.");
         }
+        // O que o tar tirou entra no orçamento (a medida a cada 3 s pode não ter visto o fim).
+        long totalBytes = 0;
+        var totalArquivos = 0;
+        foreach (var f in new DirectoryInfo(destino).EnumerateFiles("*", SearchOption.AllDirectories)) { totalBytes += f.Length; totalArquivos++; }
+        orcamento.Somar(totalBytes, totalArquivos, nomeExibido);
         if (p.Processo.ExitCode == 0) return;
         var texto = erro.Wait(TimeSpan.FromSeconds(2)) ? erro.Result : "";
         var temArquivo = Directory.EnumerateFiles(destino, "*", SearchOption.AllDirectories).Any();

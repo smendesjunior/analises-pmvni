@@ -370,8 +370,21 @@ public sealed class DocumentoWeb : IDisposable
         }
         finally
         {
-            File.Delete(arquivo);
-            pasta.Delete();
+            // 2026-11-28 (auditoria LIB-11): a limpeza nunca esconde o erro da impressão (nem derruba um PDF já lido). O WebView2 pode segurar
+            // o arquivo por um instante: uma nova tentativa curta; se ainda falhar, a pasta fica no %TEMP% (o Windows limpa).
+            for (var tentativa = 0; tentativa < 2; tentativa++)
+            {
+                try
+                {
+                    if (File.Exists(arquivo)) File.Delete(arquivo);
+                    pasta.Delete();
+                    break;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    if (tentativa == 0) await Task.Delay(200);
+                }
+            }
         }
     });
 

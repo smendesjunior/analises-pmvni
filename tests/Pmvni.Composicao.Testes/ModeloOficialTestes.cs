@@ -36,11 +36,11 @@ public class ModeloOficialTestes
     }
 
     [Fact]
-    public void registro_rev18_tem_os_sete_arquivos_do_kit()
+    public void registro_rev18_tem_os_seis_arquivos_do_kit()
     {
+        // 2026-11-28: a revisão 18 do kit não tem mais o gerar_relatorio.py; o registro tem só os arquivos embutidos.
         var esperado = new[]
         {
-            "gerar_relatorio.py",
             "modelo_relatorio.html",
             "relatorio.css",
             "brasao.png",
@@ -50,7 +50,7 @@ public class ModeloOficialTestes
         };
 
         Assert.Equal(esperado.OrderBy(x => x), ModeloOficial.HashesDoRegistro.Keys.OrderBy(x => x));
-        Assert.Equal("60b831a5a3d4abe2edf7df2f8a8034d5972bf38a054999b3d9530802bbb57683", ModeloOficial.HashesDoRegistro["gerar_relatorio.py"]);
+        Assert.Equal("ed331abff56c389755408a7dbc0f22bdb9f6f96d99d23c939c41342bbc995c4c", ModeloOficial.HashesDoRegistro["dados_modelo.json"]);
     }
 
     [Fact]

@@ -103,8 +103,6 @@ public static class Exportador
             throw new InvalidDataException($"O PDF saiu com {info.Paginas} página(s) para {folhas} folha(s) compostas; nada foi gravado.");
         var sha256Pdf = Hex(SHA256.HashData(pdf));
 
-        Directory.CreateDirectory(Path.GetDirectoryName(pdfFinal)!);
-        await GravarAsync(pdfFinal, pdf);
         // Dictionary preserva a ordem de inserção (só se acrescenta): o recibo sai com as chaves nesta ordem.
         var recibo = new Dictionary<string, object?>
         {
@@ -123,7 +121,8 @@ public static class Exportador
         recibo["gerado_em"] = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
         // Tamanho medido no MediaBox do PDF (não faz parte da lista do brief; registrado para a calibração da página).
         recibo["pagina_mm"] = new { largura = Math.Round(info.LarguraMm, 3), altura = Math.Round(info.AlturaMm, 3) };
-        await GravarAsync(reciboFinal, JsonSerializer.SerializeToUtf8Bytes(recibo, new JsonSerializerOptions { WriteIndented = true }));
+        Directory.CreateDirectory(Path.GetDirectoryName(pdfFinal)!);
+        await GravarAsync([(pdfFinal, pdf), (reciboFinal, JsonSerializer.SerializeToUtf8Bytes(recibo, new JsonSerializerOptions { WriteIndented = true }))]);
         return new ResultadoExportacao(pdfFinal, reciboFinal, folhas, info.LarguraMm, info.AlturaMm, sha256Pdf, plano);
     }
 
@@ -168,16 +167,26 @@ public static class Exportador
 
     static string Hex(byte[] b) => Convert.ToHexStringLower(b);
 
-    /// <summary>Grava num temporário da mesma pasta e troca: o arquivo final nunca fica pela metade.</summary>
-    static async Task GravarAsync(string caminho, byte[] conteudo)
+    /// <summary>Grava cada arquivo num temporário da mesma pasta e troca: o arquivo final nunca fica pela metade. 2026-11-28 (auditoria
+    /// LIB-10): os dois temporários (PDF e recibo) são gravados e descarregados no disco (<c>Flush(true)</c>) antes da primeira troca; antes, um
+    /// erro ao gravar o recibo deixava o PDF novo com o recibo velho, e uma queda de energia podia deixar o arquivo trocado sem os dados.</summary>
+    static async Task GravarAsync(IReadOnlyList<(string Caminho, byte[] Conteudo)> arquivos)
     {
-        var temporario = caminho + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        var temporarios = arquivos.Select(a => ArquivoGerado.Caminho(a.Caminho + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp")).ToArray();
         try
         {
-            await File.WriteAllBytesAsync(ArquivoGerado.Caminho(temporario), conteudo);
-            File.Move(temporario, ArquivoGerado.Caminho(caminho), overwrite: true);
+            for (var i = 0; i < arquivos.Count; i++)
+            {
+                await using var fs = new FileStream(temporarios[i], FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+                await fs.WriteAsync(arquivos[i].Conteudo);
+                fs.Flush(flushToDisk: true);
+            }
+            for (var i = 0; i < arquivos.Count; i++) File.Move(temporarios[i], ArquivoGerado.Caminho(arquivos[i].Caminho), overwrite: true);
         }
-        finally { if (File.Exists(temporario)) File.Delete(temporario); }
+        finally
+        {
+            foreach (var t in temporarios) if (File.Exists(t)) File.Delete(t);
+        }
     }
 }
 

@@ -1,27 +1,20 @@
-r"""Verificações de fidelidade do Editor de Relatórios PMVNI contra o gerador do kit.
+r"""Verificações de fidelidade do Editor de Relatórios PMVNI (modelo oficial rev. 18).
 
-Uso:  python -I tools/fidelidade.py {v1|v2|v3|v4|v5|v6|tudo} [--caso NOME ...]
+Uso:  python -I tools/fidelidade.py {v2|v4|tudo} [--caso NOME ...]
 
-v1    Paridade do HTML: o `Pmvni.Verificador html` e o gerador do kit (gerar_relatorio.py --rascunho --manter-html)
-      produzem o mesmo HTML, byte a byte. Grava tests/saida/v1.json.
+APOSENTADAS (2026-11-28): v1, v3, v5 e v6 comparavam o editor com o gerador Python do kit (gerar_relatorio.py) e com o
+validador de despachos do kit (validate_template_fidelity.py). O kit rev. 18 não tem mais nenhum dos dois (o relatório
+editável sai do gerar-rpmvni.mjs do plugin; os despachos são emitidos pelo Editor): não há mais contra o que provar.
+Os comandos ainda são aceitos e só explicam isso (código 2). Ver docs/fidelidade.md.
+
 v2    Tela × PDF do editor: cada folha da tela (`Pmvni.Verificador capturas --dpi 150`, plano aplicado como na tela) contra
       a página do PDF do editor (`Pmvni.Verificador pdf`) rasterizada pelo PyMuPDF a 150 dpi; o texto de cada folha
       (`Pmvni.Verificador texto`) contra o texto da área útil da página do PDF; mede (informativo) a diferença por
       ladrilho de 32 × 32 px e o que uma pílula/borda apagada daria. Também confere o perfil do WebView2 (nada do
       relatório gravado). Grava tests/saida/v2.json.
-v3    PDF do editor × PDF do gerador do kit (mesmo dados.json): mesmo número de páginas, mesmo texto em cada página
-      (cabeçalho, área útil e rodapé) e diferença visual por página. Grava tests/saida/v3.json.
-v4    V1, V2 e V3 sobre todos os casos (corpus + dados_modelo --instrucoes + casos locais). O caso `estouro` não tem PDF:
-      verifica só que a exportação é recusada (código 3, nada gravado). Grava v1/v2/v3.json e v4.json.
-v5    Dados efetivos × kit, via pacote: `Pmvni.Verificador html --via-pacote` importa o dados.json num .rpmvni, grava, relê,
-      extrai os assets e gera o HTML a partir do projeto relido (sem nenhuma revisão); tem de ser igual, byte a byte, ao
-      HTML do gerador do kit (como a V1). Mesmos casos da V4. Grava tests/saida/v5.json só com
-      {caso, igual, sha256_kit, sha256_editor}.
-v6    Despacho × validador do kit: `Pmvni.Verificador despacho` gera o DOCX do despacho (correção do `curto`, aprovação do
-      `curto` com --intervencao obra-nova --area 210,52 e a correção de cada caso local) a partir do modelo do kit; o próprio
-      validador do kit (validate_template_fidelity.py, importado do kit sem bytecode) exige check_registry sem erros e
-      validate(modelo, docx) == []. Grava tests/saida/v6.json só com {caso, tipo, erros_kit, sha256_docx}.
-tudo  v4 (V1, V2 e V3 sobre todos os casos) + v5 + v6. Grava v1/v2/v3/v5/v6.json e v4.json.
+v4    V2 sobre todos os casos (corpus + dados_modelo --instrucoes + casos locais). O caso `estouro` não tem PDF:
+      verifica só que a exportação é recusada (código 3, nada gravado). Grava v2.json e v4.json.
+tudo  o mesmo que v4.
 --manter  não apaga %USERPROFILE%\.pmvni-fid\<run> (investigação; recusado com casos locais).
 
 Critérios (docs/fidelidade.md; mudar só com justificativa registrada lá):
@@ -30,20 +23,15 @@ Critérios (docs/fidelidade.md; mudar só com justificativa registrada lá):
   conta se nenhum pixel da vizinhança 3 × 3 da outra imagem estiver a |Δ| ≤ 48; nos dois sentidos, vale o maior); o estrito (sem tolerância, limite
   inicial 0,5 %) fica só informativo: mede a diferença entre os rasterizadores (Chromium na tela × MuPDF no PDF);
   medida local (informativa, sem limite: ver docs/fidelidade.md): maior % de pixels diferentes num ladrilho de 32 × 32 px;
-- V3: mesmo número de páginas, texto idêntico em cada página e ≤ 2 % de pixels diferentes por página.
 - Texto: só o visível do PDF (há tinta na caixa do caractere), sem espaços em branco, sem o texto gerado por CSS
   (`content: "…"` do relatorio.css). V2: mesmos caracteres e cada trecho do PDF presente na folha (a ordem de pintura do
-  PDF não é a do DOM). V3: igualdade exata por faixa (cabeçalho, área, rodapé); diferenças conhecidas contadas à parte
-  e FIXADAS (outra diferença reprova): além da borda direita da área, só a etiqueta conhecida que o kit corta e o
-  editor não (ROTULOS_CORTADOS_PELO_KIT); sangria na margem de baixo, no máximo 1 caractere no kit e 0 no editor. Detalhes e medidas em docs/fidelidade.md.
+  PDF não é a do DOM). Detalhes e medidas em docs/fidelidade.md.
 
 Regras:
-- O gerador do kit é só LIDO (nada é gravado na pasta do kit; sem bytecode: python -I + dont_write_bytecode). Ele roda
-  no modo padrão (abre o Edge por um .cmd via explorer.exe, fora do pacote do app).
-- Tudo o que os dois lados escrevem (PDFs e HTML do kit e do editor, capturas, textos e a pasta de dados do editor,
+- Tudo o que o editor escreve (PDFs, capturas, textos e a pasta de dados do editor,
   PMVNI_DADOS_DIR, com o perfil do WebView2) vai para %USERPROFILE%\.pmvni-fid\<run-id>\: fora do OneDrive (D4: nada
   do processo real numa pasta sincronizada) e fora do AppData/%TEMP% (o Python iniciado daqui roda dentro do pacote
-  MSIX do app Claude, que virtualiza o AppData; o Edge aberto via explorer.exe não enxergaria). A pasta é apagada no
+  MSIX do app Claude, que virtualiza o AppData). A pasta é apagada no
   fim. Em tests/saida ficam só os JSON de contagens, hashes, páginas e porcentagens.
 - No fim de cada rodada, bin/obj do Verificador e dos projetos que ele compila (Release) são apagados, depois de
   `dotnet build-server shutdown` (regra de limpeza a cada build).
@@ -62,26 +50,18 @@ RAIZ = Path(__file__).resolve().parent.parent
 CORPUS = RAIZ / 'tests' / 'corpus'
 SAIDA = RAIZ / 'tests' / 'saida'
 LOCAL = RAIZ / 'tests' / 'local.json'
-MODELO_OFICIAL = RAIZ / 'src' / 'Pmvni.Composicao' / 'ModeloOficial' / 'rev15'
-KIT_RAIZ_PADRAO = Path.home() / 'OneDrive' / 'PMVNI' / 'SIDNEY JUNIOR' / 'KIT DE TREINAMENTO DE IA (PMVNI)'
-VALIDADOR_KIT = Path('01 - PLUGINS') / 'plugins' / 'despacho' / 'skills' / 'despacho' / 'scripts' / 'validate_template_fidelity.py'
-REGISTRO_KIT = Path('02 - MODELOS DE DOCUMENTOS') / 'TEMPLATES_OFICIAIS.json'
-PAPEL_V6 = {'correcao': 'correction', 'aprovacao': 'approval_simple'}
-KIT_PADRAO = (Path.home() / 'OneDrive' / 'PMVNI' / 'SIDNEY JUNIOR' / 'KIT DE TREINAMENTO DE IA (PMVNI)'
-              / '02 - MODELOS DE DOCUMENTOS' / 'RELATORIO' / 'MODELO HTML (USADO PELOS PLUGINS)')
+MODELO_OFICIAL = RAIZ / 'src' / 'Pmvni.Composicao' / 'ModeloOficial' / 'rev18'
 VERIFICADOR_PROJ = RAIZ / 'src' / 'Pmvni.Verificador' / 'Pmvni.Verificador.csproj'
 # Projetos que o build Release do Verificador compila: bin/obj deles são apagados no fim da rodada.
 PROJETOS_DO_VERIFICADOR = [RAIZ / 'src' / n for n in ('Pmvni.Verificador', 'Pmvni.Composicao.Web', 'Pmvni.Composicao', 'Pmvni.Revisao')]
 # Rascunho de cada rodada: fora do OneDrive e do AppData (ver Regras acima).
 RASCUNHO = Path.home() / '.pmvni-fid'
-EDGES = [Path(r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'), Path(r'C:\Program Files\Microsoft\Edge\Application\msedge.exe')]
 
 DPI = 150
 LIMIAR_PIXEL = 48          # |Δ| em tons de cinza acima do qual o pixel conta como diferente
 MAX_V2 = 2.0               # % de pixels diferentes por folha (tela × PDF do editor), COM 1 px de tolerância, nos dois
                            # sentidos (decisões do controlador, 14/11/2026; ver docs/fidelidade.md): guarda grosseira
                            # para o que não é texto; a composição é provada pela identidade do texto por folha
-MAX_V3 = 2.0               # % de pixels diferentes por página (editor × kit)
 LADO_LADRILHO = 32         # medida local da V2: ladrilhos de 32 × 32 px a 150 dpi (5,4 mm)
 MAX_LADRILHO = None        # SEM limite (só informativo): na calibração, nenhum limite separa o ruído de texto (até 19,04 %)
                            # de uma pílula apagada (a partir de 8,2 %); decisão pendente do controlador (docs/fidelidade.md)
@@ -92,27 +72,16 @@ FIM_CABECALHO_MM, INICIO_RODAPE_MM = 24.0, 283.5
 FIM_AREA_X_MM = 196.1      # borda direita da área útil (14 + 182 mm; o recorte do kit termina em 196,0 mm)
 TINTA = 230                # pixel com tinta: cinza < 230 (fundo branco 255)
 MAX_FONTE_RODAPE_PT = 7.0  # o rodapé usa 6,2 pt; glifo maior na faixa do rodapé é sangria do conteúdo (contado à parte)
-# Diferenças conhecidas do PDF do kit, FIXADAS (qualquer outra diferença reprova a V3; docs/fidelidade.md):
-# - o kit corta, na borda direita da área, a etiqueta (nowrap) abaixo; o editor a mostra inteira: cada trecho do editor
-#   com caracteres além da borda tem de ser exatamente esta etiqueta, e a parte além da borda, um fim dela;
-ROTULOS_CORTADOS_PELO_KIT = ('INFORMAÇÕESDIVERGENTES',)
-# - o kit deixa na margem de baixo ~1 px do acento do 1º glifo da página seguinte: no máximo 1 caractere por página
-#   no kit, nenhum no editor.
-MAX_SANGRIA_KIT, MAX_SANGRIA_EDITOR = 1, 0
 CASO_RECUSA = 'estouro'    # bloco maior que a página: o editor recusa a exportação
+APOSENTADAS = ('v1', 'v3', 'v5', 'v6')
+MOTIVO_APOSENTADAS = ('{v} aposentada (2026-11-28): o kit rev. 18 não tem mais o gerar_relatorio.py nem o '
+                      'validate_template_fidelity.py, contra os quais ela provava o editor. Use v2 ou v4; ver docs/fidelidade.md.')
 ROTULOS_PILULA = ('ATENDE', 'NÃOATENDE', 'ACONFIRMAR', 'CONFIRMADO', 'CONTACONFERE', 'DIVERGÊNCIA', 'DIVERGÊNCIAINTERNA',
                   'NÃOCOMPROVADO', 'PENDENTE')
 
 
 def sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
-
-
-def pasta_do_kit() -> Path:
-    p = Path(os.environ.get('PMVNI_KIT_DIR') or KIT_PADRAO)
-    if not (p / 'gerar_relatorio.py').is_file():
-        raise SystemExit(f'Python ou kit ausente: gerar_relatorio.py não encontrado em {p} (defina PMVNI_KIT_DIR)')
-    return p
 
 
 def compilar_verificador() -> Path:
@@ -139,12 +108,6 @@ def casos(filtro: list[str] | None = None) -> list[dict]:
             raise SystemExit('Caso(s) desconhecido(s): ' + ', '.join(sorted(desconhecidos)))
         lista = [c for c in lista if c['nome'] in filtro]
     return lista
-
-
-def primeira_diferenca(a: bytes, b: bytes) -> str:
-    n = min(len(a), len(b))
-    pos = next((i for i in range(n) if a[i] != b[i]), n)
-    return f'kit={len(a)} bytes, editor={len(b)} bytes, primeiro byte diferente na posição {pos}'
 
 
 def tamanho(pasta: Path) -> int:
@@ -190,16 +153,6 @@ def apagar(pasta: Path):
     print(f'AVISO: não consegui apagar {pasta}; apague manualmente.', file=sys.stderr)
 
 
-def versao_edge() -> str | None:
-    """Versão do arquivo msedge.exe que o gerador do kit usa (o primeiro de EDGES que existe, como no kit)."""
-    edge = next((p for p in EDGES if p.is_file()), None)
-    if edge is None:
-        return None
-    r = subprocess.run(['powershell', '-NoProfile', '-Command', f"(Get-Item -LiteralPath '{edge}').VersionInfo.FileVersion"],
-                       capture_output=True, text=True, encoding='utf-8', errors='replace')
-    return r.stdout.strip() or None
-
-
 def textos_gerados_por_css() -> list[str]:
     """Textos `content: "…"` não vazios do relatorio.css do modelo (pseudo-elementos): estão no PDF, não no innerText."""
     css = (MODELO_OFICIAL / 'relatorio.css').read_text(encoding='utf-8')
@@ -218,10 +171,9 @@ def primeira_diferenca_texto(a: str, b: str) -> str:
 
 
 class Execucao:
-    """Uma rodada: pasta temporária, Verificador compilado e o que já foi gerado para cada caso (kit, PDF do editor)."""
+    """Uma rodada: pasta temporária, Verificador compilado e o que já foi gerado para cada caso (PDF do editor)."""
 
-    def __init__(self, precisa_kit: bool):
-        self.kit = pasta_do_kit() if precisa_kit else None
+    def __init__(self):
         self.exe = compilar_verificador()
         self.run = RASCUNHO / ('fid-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
         self.run.mkdir(parents=True, exist_ok=True)
@@ -231,7 +183,6 @@ class Execucao:
         self.cache: dict[tuple[str, str], object] = {}
         self.css_gerado = textos_gerados_por_css()
         self.webview2: str | None = None
-        self.edge: str | None = versao_edge() if precisa_kit else None
 
     def fechar(self, manter: bool = False):
         if manter:
@@ -257,18 +208,6 @@ class Execucao:
 
     def falha(self, c: dict, quem: str, r: subprocess.CompletedProcess) -> str:
         return f'{quem} falhou (código {r.returncode})' + ('' if c['local'] else ': ' + (r.stderr or r.stdout)[-600:])
-
-    def pdf_kit(self, c: dict) -> Path:
-        """PDF e HTML do gerador do kit (uma vez por caso e rodada), no modo padrão (Edge via explorer.exe)."""
-        chave = (c['nome'], 'kit')
-        if chave not in self.cache:
-            pdf = self.pasta(c) / 'kit.pdf'
-            r = subprocess.run([sys.executable, '-I', str(self.kit / 'gerar_relatorio.py'), str(c['dados']), str(pdf), '--manter-html',
-                                *self._flags(c)], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=600)
-            if r.returncode != 0 or not pdf.is_file() or not pdf.with_suffix('.html').is_file():
-                raise RuntimeError(self.falha(c, 'kit', r))
-            self.cache[chave] = pdf
-        return self.cache[chave]
 
     def pdf_editor(self, c: dict) -> tuple[Path | None, int]:
         """(PDF do editor ou None se recusado, código de saída). Código 3 = exportação recusada (estouro)."""
@@ -483,35 +422,6 @@ def ladrilho_max(a, b) -> tuple[float, int, int] | None:
     return float(contas.flat[i]) * 100.0 / (n * n), i // contas.shape[1], i % contas.shape[1]
 
 
-# ───────────────────────── V1 ─────────────────────────
-def caso_v1(ex: Execucao, c: dict) -> dict:
-    res = {'caso': c['nome'], 'igual': False, 'sha256_kit': None, 'sha256_editor': None}
-    html_kit = ex.pdf_kit(c).with_suffix('.html')
-    html_ed = ex.pasta(c) / 'editor.html'
-    r = ex.verificador(c, 'html', html_ed)
-    if r.returncode != 0 or not html_ed.is_file():
-        raise RuntimeError(ex.falha(c, 'Pmvni.Verificador html', r))
-    a, b = html_kit.read_bytes(), html_ed.read_bytes()
-    res.update(sha256_kit=sha(a), sha256_editor=sha(b), igual=(a == b))
-    print(f'  V1 [{c["nome"]}] ' + ('IGUAL' if res['igual'] else 'DIFERE: ' + primeira_diferenca(a, b)) + f' ({len(a)} bytes)')
-    return res
-
-
-# ───────────────────────── V5 ─────────────────────────
-def caso_v5(ex: Execucao, c: dict) -> dict:
-    """Como a V1, mas o HTML do editor sai dos dados efetivos do pacote (importar → gravar → reler → extrair assets)."""
-    res = {'caso': c['nome'], 'igual': False, 'sha256_kit': None, 'sha256_editor': None}
-    html_kit = ex.pdf_kit(c).with_suffix('.html')
-    html_ed = ex.pasta(c) / 'editor-v5.html'
-    r = ex.verificador(c, 'html', html_ed, '--via-pacote')
-    if r.returncode != 0 or not html_ed.is_file() or not html_ed.with_suffix('.rpmvni').is_file():
-        raise RuntimeError(ex.falha(c, 'Pmvni.Verificador html --via-pacote', r))
-    a, b = html_kit.read_bytes(), html_ed.read_bytes()
-    res.update(sha256_kit=sha(a), sha256_editor=sha(b), igual=(a == b))
-    print(f'  V5 [{c["nome"]}] ' + ('IGUAL' if res['igual'] else 'DIFERE: ' + primeira_diferenca(a, b)) + f' ({len(a)} bytes)')
-    return res
-
-
 # ───────────────────────── V2 ─────────────────────────
 def caso_v2(ex: Execucao, c: dict) -> dict:
     nome = c['nome']
@@ -700,201 +610,12 @@ def verificar_perfil(ex: Execucao, lista: list[dict]) -> dict:
     return res
 
 
-# ───────────────────────── V3 ─────────────────────────
-def conferir_conhecidas(kit: dict, editor: dict) -> list[str]:
-    """V3: as diferenças conhecidas (fora da área, sangria) dentro do que foi fixado; devolve os motivos (só contagens)."""
-    motivos = []
-    if kit['fora_txt'] not in editor['fora_txt']:
-        motivos.append(f'além da borda: o texto do kit ({len(kit["fora_txt"])} caracteres) não está no do editor ({len(editor["fora_txt"])})')
-    estranhos = [(len(t), len(f)) for t, f in editor['fora_trechos']
-                 if t not in ROTULOS_CORTADOS_PELO_KIT or not t.endswith(f) or f == t]
-    if estranhos:
-        motivos.append(f'além da borda: {len(estranhos)} trecho(s) do editor fora da etiqueta conhecida (tamanho, além da borda: {estranhos})')
-    if kit['sangria'] > MAX_SANGRIA_KIT or editor['sangria'] > MAX_SANGRIA_EDITOR:
-        motivos.append(f'sangria na margem de baixo acima do conhecido: kit {kit["sangria"]} (máx. {MAX_SANGRIA_KIT}),'
-                       f' editor {editor["sangria"]} (máx. {MAX_SANGRIA_EDITOR})')
-    return motivos
-
-
-def caso_v3(ex: Execucao, c: dict) -> dict:
-    nome = c['nome']
-    res = {'caso': nome, 'aprovado': False, 'paginas_kit': None, 'paginas_editor': None, 'recusado': None,
-           'texto_divergente': [], 'visual_max_pct': None, 'visual_pct': [], 'visual_reprovadas': [],
-           'fora_da_area': [], 'sangria_rodape': []}
-    kit = ex.pdf_kit(c)
-    res['paginas_kit'] = paginas_pdf(kit)
-    pdf, codigo = ex.pdf_editor(c)
-    if nome == CASO_RECUSA:
-        res['recusado'] = codigo == 3
-        res['aprovado'] = res['recusado']
-        print(f'  V3 [{nome}] kit {res["paginas_kit"]} páginas; editor ' + ('recusou a exportação (OK)' if res['aprovado'] else 'NÃO recusou'))
-        return res
-    if pdf is None:
-        res['recusado'] = True
-        print(f'  V3 [{nome}] exportação recusada (estouro) — inesperado')
-        return res
-    rk, re_ = raster_pdf(kit), raster_pdf(pdf)
-    tk, te = texto_paginas(kit, ex.css_gerado, rk), texto_paginas(pdf, ex.css_gerado, re_)
-    res['paginas_editor'] = len(te)
-    for i, (a, b) in enumerate(zip(tk, te), start=1):
-        # Diferenças conhecidas, contadas à parte (docs/fidelidade.md): [página, kit, editor].
-        if a['fora'] or b['fora']:
-            res['fora_da_area'].append([i, a['fora'], b['fora']])
-            print(f'  V3 [{nome}] página {i}: além da borda direita da área: kit {a["fora"]}, editor {b["fora"]} caracteres visíveis')
-        if a['sangria'] or b['sangria']:
-            res['sangria_rodape'].append([i, a['sangria'], b['sangria']])
-            print(f'  V3 [{nome}] página {i}: sangria na margem de baixo: kit {a["sangria"]}, editor {b["sangria"]} caracteres')
-        partes = [k for k in ('cabecalho', 'area', 'rodape') if a[k] != b[k]]
-        conhecidas = conferir_conhecidas(a, b)
-        if partes or conhecidas:
-            res['texto_divergente'].append(i)
-        if partes:
-            print(f'  V3 [{nome}] página {i}: texto difere em ' + ', '.join(
-                f'{k} ({primeira_diferenca_texto(a[k], b[k])}; kit × editor)' for k in partes))
-        for m in conhecidas:
-            print(f'  V3 [{nome}] página {i}: diferença fora do conhecido — {m}')
-    for i, (ra, rb) in enumerate(zip(rk, re_), start=1):
-        pct, motivo = diferenca_visual(ra, rb)
-        if pct is None:
-            print(f'  V3 [{nome}] página {i}: {motivo}')
-            res['visual_reprovadas'].append(i)
-            res['visual_pct'].append(None)
-            continue
-        res['visual_pct'].append(round(pct, 4))
-        if pct > MAX_V3:
-            res['visual_reprovadas'].append(i)
-    vals = [v for v in res['visual_pct'] if v is not None]
-    res['visual_max_pct'] = max(vals) if vals else None
-    mesmas = res['paginas_kit'] == res['paginas_editor']
-    res['aprovado'] = mesmas and not res['texto_divergente'] and not res['visual_reprovadas']
-    print(f'  V3 [{nome}] {"OK" if res["aprovado"] else "FALHOU"}: páginas kit {res["paginas_kit"]} × editor {res["paginas_editor"]};'
-          f' texto divergente em {res["texto_divergente"] or "nenhuma"}; visual máx {res["visual_max_pct"]} % (limite {MAX_V3} %),'
-          f' acima em {res["visual_reprovadas"] or "nenhuma"}')
-    return res
-
-
-# ───────────────────────── V6 ─────────────────────────
-def raiz_do_kit() -> Path:
-    p = Path(os.environ.get('PMVNI_KIT_RAIZ') or KIT_RAIZ_PADRAO)
-    if not (p / REGISTRO_KIT).is_file() or not (p / VALIDADOR_KIT).is_file():
-        raise SystemExit(f'Kit PMVNI ausente: {p} (defina PMVNI_KIT_RAIZ)')
-    return p
-
-
-def validador_do_kit(kit: Path):
-    """Importa o validate_template_fidelity.py do kit no lugar, sem gravar bytecode (nada é gravado na pasta do kit)."""
-    import importlib.util
-    sys.dont_write_bytecode = True
-    spec = importlib.util.spec_from_file_location('pmvni_validate_template_fidelity', kit / VALIDADOR_KIT)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def casos_v6(filtro: list[str] | None) -> list[dict]:
-    curto = CORPUS / 'curto.json'
-    lista = [{'nome': 'curto-correcao', 'dados': curto, 'tipo': 'correcao', 'extra': [], 'local': False},
-             {'nome': 'curto-aprovacao', 'dados': curto, 'tipo': 'aprovacao', 'extra': ['--intervencao', 'obra-nova', '--area', '210,52'],
-              'local': False}]
-    if LOCAL.is_file():
-        for c in json.loads(LOCAL.read_text(encoding='utf-8-sig')).get('casos_locais', []):
-            lista.append({'nome': f'{c["nome"]}-correcao', 'dados': Path(c['dados']), 'tipo': 'correcao', 'extra': [], 'local': True})
-    if filtro:
-        lista = [c for c in lista if c['nome'] in filtro or c['nome'].rsplit('-', 1)[0] in filtro]
-    return lista
-
-
-MARGEM_DE_CIMA = re.compile(r'(<w:pgMar\b[^>]*?\bw:top=")(\d+)(")')
-CORRECAO_MAXIMA_TWIPS = 567  # 1 cm
-
-
-def modelo_com_a_margem_do_despacho(modelo: Path, docx: Path, copia: Path):
-    """A única diferença de seção que o editor faz de propósito (correção de 2026-11-16): a margem de cima do DOCX gerado passa do fim
-    da faixa do cabeçalho, porque no modelo do kit a margem (2,5 cm) é menor que a faixa (2,82 cm) e o texto saía por cima do brasão da 2ª
-    folha em diante. O validate() do kit compara a seção inteira; por isso o despacho é validado contra uma cópia TEMPORÁRIA do modelo (em
-    <run>, nunca no kit) só com essa margem trocada: todo o resto (seção, cabeçalho, rodapé, estilos, mídia) continua tendo de ser igual
-    ao modelo. Sem diferença de margem, ou com uma diferença fora do esperado (menor que a do modelo ou mais de 1 cm maior), o modelo
-    do kit é usado como está (e o validador aponta a seção). Devolve (modelo a usar, {modelo, despacho} em twips)."""
-    import zipfile
-
-    def topo(z):
-        m = MARGEM_DE_CIMA.search(z.read('word/document.xml').decode('utf-8'))
-        return int(m.group(2)) if m else None
-
-    with zipfile.ZipFile(modelo) as zm, zipfile.ZipFile(docx) as zd:
-        do_modelo, do_despacho = topo(zm), topo(zd)
-        margem = {'modelo': do_modelo, 'despacho': do_despacho}
-        if do_modelo is None or do_despacho is None or not (0 < do_despacho - do_modelo <= CORRECAO_MAXIMA_TWIPS):
-            return modelo, margem
-        with zipfile.ZipFile(copia, 'w', zipfile.ZIP_DEFLATED) as zc:
-            for item in zm.infolist():
-                dados = zm.read(item.filename)
-                if item.filename == 'word/document.xml':
-                    dados = MARGEM_DE_CIMA.sub(lambda m: m.group(1) + str(do_despacho) + m.group(3), dados.decode('utf-8')).encode('utf-8')
-                zc.writestr(item, dados)
-    return copia, margem
-
-
-def executar_v6(filtro: list[str] | None, manter: bool = False) -> int:
-    """V6 (Tarefa 15): despacho gerado pelo editor × validador do kit. Temporários em %USERPROFILE%\\.pmvni-fid\\<run>, apagados no fim."""
-    kit = raiz_do_kit()
-    validador = validador_do_kit(kit)
-    dados_registro, erros_registro = validador.check_registry(kit / REGISTRO_KIT)
-    modelos = {e['role']: kit / e['path'] for e in dados_registro['templates'] if 'path' in e}
-    lista = casos_v6(filtro)
-    exe = compilar_verificador()
-    run = RASCUNHO / ('fid-v6-' + datetime.datetime.now().strftime('%Y%m%d-%H%M%S'))
-    run.mkdir(parents=True, exist_ok=True)
-    os.environ['PMVNI_DADOS_DIR'] = str(run / 'dados')
-    resultados, ok = [], not erros_registro
-    try:
-        if erros_registro:
-            print(f'  V6 registro do kit: {len(erros_registro)} erro(s): ' + '; '.join(erros_registro))
-        for c in lista:
-            res = {'caso': c['nome'], 'tipo': c['tipo'], 'erros_kit': None, 'sha256_docx': None}
-            resultados.append(res)
-            docx = run / (c['nome'] + '.docx')
-            r = subprocess.run([str(exe), 'despacho', c['tipo'], str(c['dados']), str(docx), '--data', datetime.date.today().isoformat(),
-                                '--kit', str(kit), *c['extra']], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=600)
-            if r.returncode != 0 or not docx.is_file():
-                ok = False
-                print(f'  V6 [{c["nome"]}] FALHOU: Pmvni.Verificador despacho saiu com o código {r.returncode}'
-                      + ('' if c['local'] else ': ' + (r.stderr or r.stdout)[-600:]))
-                continue
-            modelo, margem = modelo_com_a_margem_do_despacho(modelos[PAPEL_V6[c['tipo']]], docx, run / (c['nome'] + '-modelo.docx'))
-            erros = validador.validate(modelo, docx)
-            res['erros_kit'] = erros
-            res['margem_de_cima'] = margem
-            res['sha256_docx'] = sha(docx.read_bytes())
-            ok &= not erros
-            print(f'  V6 [{c["nome"]}] ' + ('OK' if not erros else 'FALHOU: ' + '; '.join(erros)))
-    finally:
-        if manter and not any(c['local'] for c in lista):
-            print(f'(--manter) temporários mantidos em {run}; apague a pasta depois de investigar.')
-        else:
-            apagar(run)
-            try:
-                RASCUNHO.rmdir()
-            except OSError:
-                pass
-        liberado = limpar_build()
-        print(f'Limpeza: bin/obj do Verificador e dependências apagados ({liberado / 2**20:.1f} MB); rascunho da V6 '
-              + ('mantido' if manter else 'apagado'))
-    gravar('v6.json', resultados)
-    n = sum(1 for r in resultados if r['erros_kit'] == [])
-    print('V6 ' + ('OK' if ok and n == len(resultados) else 'FALHOU') + f': {n}/{len(resultados)} casos aprovados')
-    return 0 if ok and n == len(resultados) else 1
-
-
-VERIFICACOES = {'v1': caso_v1, 'v2': caso_v2, 'v3': caso_v3, 'v5': caso_v5}
-VAZIO = {'v1': lambda n: {'caso': n, 'igual': False, 'sha256_kit': None, 'sha256_editor': None},
-         'v2': lambda n: {'caso': n, 'aprovado': False, 'erro': True},
-         'v3': lambda n: {'caso': n, 'aprovado': False, 'erro': True},
-         'v5': lambda n: {'caso': n, 'igual': False, 'sha256_kit': None, 'sha256_editor': None}}
+VERIFICACOES = {'v2': caso_v2}
+VAZIO = {'v2': lambda n: {'caso': n, 'aprovado': False, 'erro': True}}
 
 
 def aprovado(v: str, r: dict) -> bool:
-    return bool(r.get('igual') if v in ('v1', 'v5') else r.get('aprovado'))
+    return bool(r.get('aprovado'))
 
 
 def gravar(nome: str, conteudo) -> None:
@@ -904,7 +625,7 @@ def gravar(nome: str, conteudo) -> None:
 
 def executar(quais: list[str], filtro: list[str] | None, consolidado: bool, manter: bool = False) -> int:
     lista = casos(filtro)
-    ex = Execucao(precisa_kit=any(v in quais for v in ('v1', 'v3', 'v5')))
+    ex = Execucao()
     resultados: dict[str, list[dict]] = {v: [] for v in quais}
     extras: dict[str, dict] = {}
     liberado = 0
@@ -946,15 +667,15 @@ def executar(quais: list[str], filtro: list[str] | None, consolidado: bool, mant
     if consolidado:
         gravar('v4.json', {
             'gerado_em': datetime.datetime.now().isoformat(timespec='seconds'),
-            'versoes': {'webview2_editor': ex.webview2, 'edge_kit': ex.edge},
-            'criterios': {'dpi': DPI, 'limiar_pixel': LIMIAR_PIXEL, 'v2_max_pct_tolerancia_1px': MAX_V2, 'v3_max_pct': MAX_V3,
+            'versoes': {'webview2_editor': ex.webview2},
+            'criterios': {'dpi': DPI, 'limiar_pixel': LIMIAR_PIXEL, 'v2_max_pct_tolerancia_1px': MAX_V2,
                           'v2_ladrilho_px': LADO_LADRILHO, 'v2_ladrilho_max_pct': MAX_LADRILHO},
             'extras': {k: ('informativo' if v.get('informativo') else bool(v.get('aprovado'))) for k, v in extras.items()},
             'casos': [{'caso': c['nome'], **{v: aprovado(v, next(r for r in resultados[v] if r['caso'] == c['nome'])) for v in quais}}
                       for c in lista],
             'aprovado': ok,
         })
-        print(('V4 OK' if ok else 'V4 FALHOU') + f' (WebView2 do editor {ex.webview2}; Edge do kit {ex.edge})')
+        print(('V4 OK' if ok else 'V4 FALHOU') + f' (WebView2 do editor {ex.webview2})')
     return 0 if ok else 1
 
 
@@ -966,13 +687,11 @@ def main() -> int:
     a = ap.parse_args()
     if a.manter and any(c['local'] for c in casos(a.caso)):
         raise SystemExit('--manter não vale com casos locais (dados reais): use --caso com casos do corpus.')
-    if a.cmd == 'v4':
-        return executar(['v1', 'v2', 'v3'], a.caso, consolidado=True, manter=a.manter)
-    if a.cmd == 'v6':
-        return executar_v6(a.caso, manter=a.manter)
-    if a.cmd == 'tudo':  # PF2: v4 inteira (V1–V3, com o tratamento do estouro) + V5; Tarefa 15: + V6
-        r = executar(['v1', 'v2', 'v3', 'v5'], a.caso, consolidado=True, manter=a.manter)
-        return max(r, executar_v6(a.caso, manter=a.manter))
+    if a.cmd in APOSENTADAS:
+        print(MOTIVO_APOSENTADAS.format(v=a.cmd.upper()), file=sys.stderr)
+        return 2
+    if a.cmd in ('v4', 'tudo'):
+        return executar(['v2'], a.caso, consolidado=True, manter=a.manter)
     return executar([a.cmd], a.caso, consolidado=False, manter=a.manter)
 
 

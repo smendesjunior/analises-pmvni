@@ -32,8 +32,9 @@ public static class Arquivamento
     const string SubInicial = "INICIAL";
     const string Revisao = "REVISÃO";
 
-    static readonly Regex ComAcento = new(@"^REVISÃO\s+(\d+)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-    static readonly Regex SemAcento = new(@"^REVISAO\s+(\d+)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    // 2026-11-28 (auditoria LIB-15): só algarismos ASCII (o \d do .NET aceita "٠٢" e o int.Parse lançava); número grande demais é ignorado.
+    static readonly Regex ComAcento = new(@"^REVISÃO\s+([0-9]+)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    static readonly Regex SemAcento = new(@"^REVISAO\s+([0-9]+)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     /// <summary>Primeira apresentação se <c>PROJETO\INICIAL</c> não existe ou não tem arquivo nenhum; senão, reapresentação nova.</summary>
     public static DestinoAnexo Padrao(string pastaProcesso)
@@ -57,8 +58,8 @@ public static class Arquivamento
         {
             var achadas = nomes
                 .Select(n => (Nome: n, M: regex.Match(n)))
-                .Where(x => x.M.Success)
-                .Select(x => (x.Nome, Numero: int.Parse(x.M.Groups[1].Value, CultureInfo.InvariantCulture)))
+                .Select(x => (x.Nome, Numero: x.M.Success && int.TryParse(x.M.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var k) ? k : -1))
+                .Where(x => x.Numero >= 0)
                 .OrderBy(x => x.Numero)
                 .ThenBy(x => x.Nome, StringComparer.Ordinal)
                 .ToList();

@@ -38,7 +38,8 @@ public static class Processos
 {
     const int NiveisMaximos = 3;
 
-    static readonly Regex PastaAno = new(@"^\d{4}$", RegexOptions.CultureInvariant);
+    // 2026-11-28 (auditoria LIB-15): só algarismos ASCII (o \d do .NET aceita "٢٠٢٦", e o int.Parse lançava e parava a lista inteira).
+    static readonly Regex PastaAno = new(@"^[0-9]{4}$", RegexOptions.CultureInvariant);
     static readonly Regex NomeProcesso = new(@"^\s*(?:FINALIZADO\s*-\s*)?(?:PROCC?(?:\s*\.\s*|\s+|(?=\d)))?(?<num>[\p{L}\p{Nd}][\p{L}\p{Nd}._-]*)\s*[-_/]\s*(?<ano>[0-9]{4})\s*-\s*(?<req>\S.*)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     static readonly Regex NomeDespacho = new(@"^DESPACHO\s+(?<n>\d{1,3})\s+-\s+(?<data>\d{4}-\d{2}-\d{2})$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
@@ -73,15 +74,24 @@ public static class Processos
             {
                 ct.ThrowIfCancellationRequested();
                 var nomeAno = Path.GetFileName(pastaAno);
-                if (!PastaAno.IsMatch(nomeAno) || EhLink(pastaAno)) continue;
-                var anoPasta = int.Parse(nomeAno, CultureInfo.InvariantCulture);
+                if (!PastaAno.IsMatch(nomeAno) || EhLink(pastaAno)
+                    || !int.TryParse(nomeAno, NumberStyles.None, CultureInfo.InvariantCulture, out var anoPasta)) continue;
                 try
                 {
                     foreach (var pasta in Directory.EnumerateDirectories(pastaAno))
                     {
                         ct.ThrowIfCancellationRequested();
-                        if (EhLink(pasta)) continue;
-                        achados.Add((anoPasta, Interpretar(pasta)));
+                        // 2026-11-28 (auditoria LIB-16): uma pasta que não dá para ler (o PMVNI-ID preso, um link quebrado) só sai ela da
+                        // lista, com aviso; antes derrubava o resto do ano.
+                        try
+                        {
+                            if (EhLink(pasta)) continue;
+                            achados.Add((anoPasta, Interpretar(pasta)));
+                        }
+                        catch (Exception e) when (Ilegivel(e))
+                        {
+                            avisos.Add($"A pasta {pasta} não pôde ser lida: {e.Message}");
+                        }
                     }
                 }
                 catch (Exception e) when (Ilegivel(e))
@@ -141,11 +151,16 @@ public static class Processos
         if (id.StartsWith("PMVNI-ID-", StringComparison.Ordinal))
         {
             var arquivo = Path.Combine(pasta, CriacaoProcesso.ArquivoIdentificador);
-            if (File.Exists(arquivo) && !EhLink(arquivo))
+            // 2026-11-28 (auditoria LIB-16): o arquivo preso ou ilegível não tira o processo da lista; fica o identificador do nome da pasta.
+            try
             {
-                var original = File.ReadAllText(arquivo);
-                if (CriacaoProcesso.Componente(original) == id) id = original;
+                if (File.Exists(arquivo) && !EhLink(arquivo))
+                {
+                    var original = File.ReadAllText(arquivo);
+                    if (CriacaoProcesso.Componente(original) == id) id = original;
+                }
             }
+            catch (Exception e) when (Ilegivel(e)) { }
         }
         int? numero = int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
         return new Processo(pasta, nome, numero, int.Parse(m.Groups["ano"].Value, CultureInfo.InvariantCulture), m.Groups["req"].Value.Trim())
