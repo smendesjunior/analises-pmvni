@@ -21,23 +21,35 @@ public sealed partial record ContaIndice(Medida Dividendo, Medida Divisor, bool 
         RegexOptions.CultureInvariant)]
     private static partial Regex Divisao();
 
+    // "a × b = r": só vale sem divisão no texto, e o "a" não pode vir logo depois de ÷ ou / ("a ÷ b × c = r" não é uma multiplicação de b por c).
+    [GeneratedRegex(@"(?<![0-9.,])(?<![÷/]\s*)(?<a>" + Num + @")\s*(?:m²|m2)?\s*[×xX*]\s*(?<b>" + Num + @")\s*(?:m²|m2)?\s*=\s*(?<r>" + Num + @")\s*(?<pct>%)?",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex Multiplicacao();
+
+    /// <summary>A operação da conta: divisão (padrão) ou multiplicação ("a × b = r").</summary>
+    public OperadorConta Operador { get; init; } = OperadorConta.Divisao;
+
     /// <summary>A conta do texto; null se não há exatamente uma divisão "a ÷ b [× 100] = r" com números legíveis e divisor diferente de zero.</summary>
     public static ContaIndice? Ler(string? texto)
     {
         if (string.IsNullOrWhiteSpace(texto)) return null;
         var ms = Divisao().Matches(texto);
+        if (ms.Count > 1) return null;
+        var multiplicacao = ms.Count == 0;
+        if (multiplicacao) ms = Multiplicacao().Matches(texto);
         if (ms.Count != 1) return null;
         var m = ms[0];
         if (RecalculoLinha.LerNumero(m.Groups["a"].Value) is not var (a, ca) || RecalculoLinha.LerNumero(m.Groups["b"].Value) is not var (b, cb)
-            || RecalculoLinha.LerNumero(m.Groups["r"].Value) is not var (r, cr) || b == 0) return null;
-        var percentual = m.Groups["x"].Success || m.Groups["pct"].Success;
+            || RecalculoLinha.LerNumero(m.Groups["r"].Value) is not var (r, cr) || (b == 0 && !multiplicacao)) return null;
+        var percentual = multiplicacao ? m.Groups["pct"].Success : m.Groups["x"].Success || m.Groups["pct"].Success;
         static Range Pos(Group g) => new(g.Index, g.Index + g.Length);
         return new ContaIndice(new Medida(a, "m²", ca), new Medida(b, "m²", cb), percentual, new Medida(r, percentual ? "%" : "", cr),
-            Pos(m.Groups["a"]), Pos(m.Groups["b"]), Pos(m.Groups["r"]));
+            Pos(m.Groups["a"]), Pos(m.Groups["b"]), Pos(m.Groups["r"])) { Operador = multiplicacao ? OperadorConta.Multiplicacao : OperadorConta.Divisao };
     }
 
     /// <summary>O resultado exato da conta (sem arredondar).</summary>
-    public decimal Calcular() => Dividendo.Valor / Divisor.Valor * (Percentual ? 100m : 1m);
+    public decimal Calcular() => Operador == OperadorConta.Multiplicacao ? Dividendo.Valor * Divisor.Valor
+        : Dividendo.Valor / Divisor.Valor * (Percentual ? 100m : 1m);
 
     /// <summary>O resultado arredondado como o editor o escreve (1 casa em %, 2 no coeficiente).</summary>
     public decimal Arredondado => Math.Round(Calcular(), CasasDoResultado, MidpointRounding.AwayFromZero);
