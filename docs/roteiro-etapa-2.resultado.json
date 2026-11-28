@@ -1,5 +1,5 @@
 {
-  "gerado_em": "2026-11-28T16:45:28Z",
+  "gerado_em": "2026-11-28T22:15:31Z",
   "webview2": "158.0.4370.45",
   "escala_do_monitor": 1.5,
   "janela_px": {
@@ -28,11 +28,11 @@
       "folhas_que_transbordam_na_tela": [],
       "titulo_da_barra": "Proc. 9001/2026 · CONDOMÍNIO RESIDENCIAL EXEMPLO ALFA",
       "titulo_confere": true,
-      "estado_de_gravacao": "Salvo 13:45",
+      "estado_de_gravacao": "Salvo 19:15",
       "cabecalho": [
         "Proc. 9001/2026",
         "CONDOMÍNIO RESIDENCIAL EXEMPLO ALFA",
-        "Salvo 13:45"
+        "Salvo 19:15"
       ],
       "cabecalho_rotulos": [
         "Desfazer",
@@ -62,7 +62,7 @@
       "nenhuma_infobar_de_layout": true,
       "exportar_habilitado": true,
       "rodape_folha": "folha 1 de 22",
-      "latencia_recomposicao_ms": 677,
+      "latencia_recomposicao_ms": 665,
       "convivencia_webview2": "tela visível + host oculto de composição abertos no mesmo processo, mesma pasta de dados",
       "folhas_com_conteudo_alem_da_borda": [
         15
@@ -85,18 +85,18 @@
         "fundoDaPagina": "rgb(228, 228, 228)",
         "janela": 676,
         "passoEsperado": 1152.755905511811,
-        "passoMax": 923.7021484375,
-        "passoMin": 923.7001953125,
-        "rolagemTotal": 20346,
+        "passoMax": 1152.740234375,
+        "passoMin": 1152.73828125,
+        "rolagemTotal": 25391,
         "sombraDaFolha": "rgba(0, 0, 0, 0.3) 0px 1px 4px 0px, rgba(0, 0, 0, 0.08) 0px 0px 0px 1px",
         "topos": [
-          24.222919464111328,
-          947.9241943359375,
-          1871.6253662109375
+          30.229167938232422,
+          1182.96875,
+          2335.70849609375
         ],
-        "zoom": 0.8013095238095237
+        "zoom": 1
       },
-      "zoom": 0.8013095238095237,
+      "zoom": 1,
       "visitas_por_rolagem": [
         {
           "rolou_para_folha": 1,
@@ -207,10 +207,10 @@
         },
         {
           "como": "botão Ajustar largura",
-          "zoom": 0.8013095238095237,
+          "zoom": 1.214563492063492,
           "texto_igual": true,
           "mesmas_folhas_no_dom": true,
-          "largura_da_folha_px": 636
+          "largura_da_folha_px": 964
         },
         {
           "como": "botão Página inteira",
@@ -242,10 +242,10 @@
         },
         {
           "como": "comando exibir.largura",
-          "zoom": 0.8013095238095237,
+          "zoom": 1.214563492063492,
           "texto_igual": true,
           "mesmas_folhas_no_dom": true,
-          "largura_da_folha_px": 636
+          "largura_da_folha_px": 964
         }
       ],
       "plano_igual_depois_do_zoom": true,
@@ -362,10 +362,10 @@
       "ok": true,
       "folha_vista_apos_rolar_ate_o_estouro": {
         "comFaixa": true,
-        "esquerda": 72,
+        "esquerda": 129.1496124267578,
         "folhaNaTela": 3,
         "sombra": "rgb(196, 43, 28) -5px 0px 0px 0px, rgba(0, 0, 0, 0.3) 0px 1px 4px 0px, rgba(0, 0, 0, 0.08) 0px 0px 0px 1px",
-        "zoom": "0.8013095238095237"
+        "zoom": "1"
       },
       "faixa_vermelha_na_folha_vista": true
     },
@@ -458,12 +458,12 @@
       "fechado_sem_relatorio": true,
       "plano_igual_ao_da_importacao": true,
       "historico": 1,
-      "estado_de_gravacao": "Salvo 13:45",
+      "estado_de_gravacao": "Salvo 19:15",
       "titulo_da_barra": "Proc. 9001/2026 · CONDOMÍNIO RESIDENCIAL EXEMPLO ALFA",
       "ok": true
     },
     "12_salvar_duas_vezes_sem_conflito": {
-      "estado_de_gravacao": "Salvo 13:46",
+      "estado_de_gravacao": "Salvo 19:16",
       "disco_confere": true,
       "aviso_de_erro": false,
       "exporta_depois": true,
@@ -472,33 +472,31 @@
     },
     "13_selecionar_e_editar_no_a4": {
       "selecionado_pelo_clique": true,
-      "propriedades_titulo": "Item 03",
+      "janela_abre_no_clique": true,
+      "propriedades_titulo": "ITEM 03 · ANÁLISE",
       "campos_marcados_na_tela": 617,
-      "duplo_clique_abre_a_edicao": true,
-      "esc_cancela_a_edicao": true,
+      "duplo_clique_nao_edita_na_folha": true,
+      "digitar_fica_pendente": true,
+      "validar_aplica": true,
       "erros_da_edicao": [],
       "modelo_tem_o_texto_novo": true,
       "folhas_tem_o_texto_novo": true,
       "data_campo_fora_do_html_preparado": true,
       "estado_de_gravacao": "Não salvo",
       "lista_marca_alterado": true,
-      "f2_edita_o_ultimo_campo_clicado": "titulo",
+      "f2_abre_a_janela": true,
+      "fechar_com_pendencia_pergunta_e_descarta": true,
+      "voltar_segura_fechar_novo_item_e_proximo": true,
+      "original_mantem_o_texto_pendente": true,
+      "validar_recusado_mantem_o_texto": true,
       "ok": true
     },
     "14_situacao_e_justificativa": {
-      "erros_finais": [
-        "ITEM 03: a situação mudou de INFORMAÇÕES DIVERGENTES para ATENDE sem justificativa"
-      ],
-      "mensagem_esperada": "ITEM 03: a situação mudou de INFORMAÇÕES DIVERGENTES para ATENDE sem justificativa",
-      "mensagem_exata": true,
-      "erros_sem_repeticao": true,
-      "exportar_habilitado_sem_justificativa": false,
-      "exportacao_recusada": true,
-      "mensagem_da_recusa": "Exportação recusada pela conferência do kit: ITEM 03: a situação mudou de INFORMAÇÕES DIVERGENTES para ATENDE sem justificativa",
-      "conferencia_mostra_o_erro": true,
-      "propriedades_aviso_de_justificativa": "Item 03",
+      "erros_finais": [],
+      "exportar_habilitado_sem_justificativa": true,
+      "conferencia_sem_erro_de_justificativa": true,
+      "janela_mostra_a_situacao": true,
       "erros_finais_com_justificativa": 0,
-      "exportar_habilitado_com_justificativa": true,
       "ok": true
     },
     "15_excluir_e_marca": {
@@ -527,9 +525,9 @@
       "registros_desfeito": 4,
       "registros_refeito": 4,
       "historico_na_tela": [
-        "13:46 · <usuario> · Refeito: Excluído o ITEM 05",
-        "13:46 · <usuario> · Refeito: Justificativa do ITEM 03 definida",
-        "13:46 · <usuario> · Refeito: Situação do ITEM 03: INFORMAÇÕES DIVERGENTES → ATENDE"
+        "19:16 · <usuario> · Refeito: Excluído o ITEM 05",
+        "19:16 · <usuario> · Refeito: Justificativa do ITEM 03 definida",
+        "19:16 · <usuario> · Refeito: Situação do ITEM 03: INFORMAÇÕES DIVERGENTES → ATENDE"
       ],
       "linhas_do_historico": "13 na tela, 13 no histórico",
       "item_05_excluido_de_novo": true,
@@ -549,11 +547,10 @@
     "18_menu_de_contexto_e_atalhos": {
       "menu_aberto": true,
       "menu_entradas": [
-        "Propriedades",
         "Original",
         "MenuFlyoutSeparator",
         "Situação ▸",
-        "Editar texto",
+        "Editar…",
         "Novo item abaixo",
         "MenuFlyoutSeparator",
         "Excluir item"
@@ -578,13 +575,13 @@
     },
     "19_latencia": {
       "medidas_ms": [
-        707,
-        718,
-        686,
-        727,
-        720
+        715,
+        625,
+        591,
+        595,
+        627
       ],
-      "latencia_ms": 718,
+      "latencia_ms": 625,
       "meta_ms": 1500,
       "dentro_da_meta": true,
       "ok": true
@@ -604,8 +601,8 @@
     "21_autosave": {
       "estado_depois_do_comando": "Não salvo",
       "diario_tem_o_registro": true,
-      "salvo_sozinho_em_s": 15.1,
-      "estado_de_gravacao": "Salvo 13:46",
+      "salvo_sozinho_em_s": 15,
+      "estado_de_gravacao": "Salvo 19:16",
       "pacote_tem_o_registro": true,
       "linhas_do_diario": 1,
       "diario_so_com_o_cabecalho_do_sha_novo": true,
@@ -621,7 +618,7 @@
       "sem_tmp_deixado": true,
       "diario_tem_o_registro": true,
       "solto_grava": true,
-      "estado_de_gravacao": "Salvo 13:46",
+      "estado_de_gravacao": "Salvo 19:16",
       "pacote_tem_o_registro": true,
       "ok": true
     },
@@ -640,12 +637,12 @@
     "24_trava_e_somente_leitura": {
       "trava_solta_ao_fechar": true,
       "estado_de_gravacao": "Somente leitura",
-      "aviso": "Aberto por outro.usuario em OUTRA-MAQUINA desde 13:36: somente leitura.",
+      "aviso": "Aberto por outro.usuario em OUTRA-MAQUINA desde 19:06: somente leitura.",
       "excluir_habilitado": false,
       "salvar_habilitado": false,
       "nada_mudou": true,
       "trava_do_outro_intacta": true,
-      "estado_com_trava_abandonada": "Salvo 13:46",
+      "estado_com_trava_abandonada": "Salvo 19:16",
       "excluir_habilitado_editavel": true,
       "trava_retomada_por_este_app": true,
       "trava_perdida_vira_somente_leitura": true,
@@ -662,17 +659,17 @@
       "disco_com_os_bytes_do_outro": true,
       "exportar_recusa": true,
       "erro_ao_exportar": "O arquivo mudou no disco e as alterações desta sessão não estão nele: o PDF não corresponderia ao pacote do recibo. Use Salvar como cópia e exporte depois.",
-      "copia": "CURTO-AUTO (CÓPIA 2026-11-28 13-46).RPMVNI",
+      "copia": "CURTO-AUTO (CÓPIA 2026-11-28 19-16).RPMVNI",
       "copia_tem_as_alteracoes": true,
       "original_continua_o_do_outro": true,
-      "estado_depois_da_copia": "Salvo 13:46",
+      "estado_depois_da_copia": "Salvo 19:16",
       "trava_passou_para_a_copia": true,
       "recarregou": true,
       "requerente_depois_de_recarregar": "OUTRO PROGRAMA DE NOVO",
       "orfao_guardado": true,
       "pergunta_ao_fechar_em_conflito": "fechar sem gravar (conflito): o arquivo mudou no disco depois de aberto",
       "texto_ao_fechar_em_conflito": "Não foi possível gravar as alterações no arquivo: o arquivo mudou no disco depois de aberto. Salvar como cópia grava as suas alterações ao lado, sem mexer no arquivo. Se fechar sem salvar, elas ficam guardadas na pasta de recuperação dos dados do app, mas não serão oferecidas de novo ao abrir o arquivo (ele agora é outra versão).",
-      "copia_ao_fechar": "CURTO-AUTO (CÓPIA 2026-11-28 13-46) (CÓPIA 2026-11-28 13-46).RPMVNI",
+      "copia_ao_fechar": "CURTO-AUTO (CÓPIA 2026-11-28 19-16) (CÓPIA 2026-11-28 19-16).RPMVNI",
       "fechar_em_conflito_salva_copia": true,
       "ok": true
     },
@@ -682,7 +679,7 @@
       "titulo_pesquisado": "Item de teste 011: fachada porta existente",
       "total_do_titulo": 1,
       "resultado_do_titulo": "1 de 1",
-      "ref_do_titulo": "it_01M8HGRAE3RARXEMYRYSDGHDB9",
+      "ref_do_titulo": "it_01M8J3MN8SP71A9MBP0K19S2X2",
       "rolou_para_o_item_10": true,
       "total_verificacao": 60,
       "contador_independente": 60,
@@ -718,7 +715,7 @@
         "categoria": "relatorios",
         "no_trilho": true,
         "visivel_com_a_faixa_dos_ajustes": true,
-        "versoes": "Versão do app: 5.1.9\r\nModelo do relatório: rev18\r\nWebView2: 158.0.4370.45\r\nPDF.js 6.4.299 (Apache-2.0)\r\nCompilação: local · 28/11/2026 13:47:06\r\nExecutável: .\\tests\\saida\\pub-roteiro\\Pmvni.App.exe\r\nDados: <dados>\r\nProcesso: CPU total 32,8s · memória privada 323 MB · working set 456 MB\r\n\r\n— Sistema\r\n  Windows: Microsoft Windows 10.0.26340 (X64)\r\n  Runtime: .NET 10.0.15 · X64\r\n\r\n— Pastas e fontes de dados\r\n  Processos: .\\tests\\saida\\roteiro\\processos\r\n  Kit PMVNI: (padrão)\r\n  Base QGIS: (não escolhida)\r\n  Planilha de acompanhamento: (não escolhida)\r\n  LibreOffice: (automático)",
+        "versoes": "Versão do app: 5.1.10\r\nModelo do relatório: rev18\r\nWebView2: 158.0.4370.45\r\nPDF.js 6.4.299 (Apache-2.0)\r\nCompilação: local · 28/11/2026 19:17:03\r\nExecutável: .\\tests\\saida\\publicacao-roteiro\\Pmvni.App.exe\r\nDados: <dados>\r\nProcesso: CPU total 31,1s · memória privada 333 MB · working set 468 MB\r\n\r\n— Sistema\r\n  Windows: Microsoft Windows 10.0.26340 (X64)\r\n  Runtime: .NET 10.0.15 · X64\r\n\r\n— Pastas e fontes de dados\r\n  Processos: .\\tests\\saida\\roteiro\\processos\r\n  Kit PMVNI: (padrão)\r\n  Base QGIS: (não escolhida)\r\n  Planilha de acompanhamento: (não escolhida)\r\n  LibreOffice: (automático)",
         "pasta_de_recuperacao": "<dados>\\recuperacao",
         "intervalo_guardado": true
       },
@@ -751,7 +748,7 @@
         "recentes-b.rpmvni  ·  roteiro",
         "recentes-a.rpmvni  ·  roteiro",
         "longo.rpmvni  ·  roteiro",
-        "CURTO-AUTO (CÓPIA 2026-11-28 13-46) (CÓPIA 2026-11-28 13-46).RPMVNI  ·  roteiro"
+        "CURTO-AUTO (CÓPIA 2026-11-28 19-16) (CÓPIA 2026-11-28 19-16).RPMVNI  ·  roteiro"
       ],
       "os_dois_no_topo_mais_recente_primeiro": true,
       "menu_habilitado": true,
@@ -762,7 +759,7 @@
       "depois_de_apagar_o_b": [
         "recentes-a.rpmvni",
         "longo.rpmvni",
-        "CURTO-AUTO (CÓPIA 2026-11-28 13-46) (CÓPIA 2026-11-28 13-46).RPMVNI"
+        "CURTO-AUTO (CÓPIA 2026-11-28 19-16) (CÓPIA 2026-11-28 19-16).RPMVNI"
       ],
       "aviso_de_arquivo_ausente": true,
       "recentes_guardados": 10,
@@ -801,7 +798,7 @@
         "figura-6 incluida=True pdf=",
         "fig-07 incluida=True pdf=",
         "figura-8 incluida=True pdf=",
-        "fig_5033ca1fe1 incluida=True pdf=LONGO.PDF"
+        "fig_a8817fb079 incluida=True pdf=LONGO.PDF"
       ],
       "resolucao_real_200_dpi": true,
       "erro_ao_exportar_recorte": null,
@@ -1109,14 +1106,14 @@
       "preparacao": {
         "paginas": 2,
         "fontes": [
-          "Verdana-Bold",
-          "Verdana"
+          "Verdana",
+          "Verdana-Bold"
         ],
         "infopdf": "2",
         "sem_pdf_motivo": null,
         "mensagem": null,
         "erros": [],
-        "texto_fontes": "Fontes do PDF: Verdana-Bold, Verdana · LibreOffice 26.8.3.1 · Sem assinatura digital (escolha o certificado em Ajustes › Profissional e assinatura)"
+        "texto_fontes": "Fontes do PDF: Verdana, Verdana-Bold · LibreOffice 26.8.3.1 · Sem assinatura digital (escolha o certificado em Ajustes › Profissional e assinatura)"
       },
       "arquivos": [
         "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.DOCX",
@@ -1218,9 +1215,9 @@
     },
     "40_despacho_bloqueios": {
       "erros_da_revisao": [
-        "ITEM 02: a situação mudou de FALTA COMPROVAR para ATENDE sem justificativa"
+        "ITEM 04 (item novo): falta preencher título, verificação técnica, providência, base legal, referência"
       ],
-      "bloqueio_a": "ITEM 02: a situação mudou de FALTA COMPROVAR para ATENDE sem justificativa",
+      "bloqueio_a": "ITEM 04 (item novo): falta preencher título, verificação técnica, providência, base legal, referência",
       "bloqueio_b": "O processo da capa (9001/2026) não é o da pasta (0001/2099). Confira se o relatório é deste processo.",
       "dica_c": "Os modelos de despacho não foram encontrados: a pasta do kit (.\\tests\\saida\\roteiro\\kit-vazio) não tem os modelos de despacho (02 - MODELOS DE DOCUMENTOS\\TEMPLATES_OFICIAIS.json e a pasta 02 - MODELOS DE DOCUMENTOS\\DESPACHO\\REFERENCIAS). Atualize o kit PMVNI (rode o INSTALAR_KIT_PMVNI.cmd com a opção atualizar) ou escolha a pasta do kit em Ajustes, e abra o Novo despacho de novo.",
       "c_detalhes": {
@@ -1302,10 +1299,10 @@
     },
     "44_libreoffice_perfil_persistente": {
       "tempos_das_conversoes_ms": [
-        3031,
-        1869,
-        1367,
-        1897
+        3108,
+        1572,
+        1798,
+        1439
       ],
       "perfil_existe": true,
       "perfil_inicializado": true,
@@ -1359,7 +1356,7 @@
       "ajustes_so_com_o_modo": true,
       "cancelar_mantem": true,
       "remover_apaga": true,
-      "arquivos_varridos": 483,
+      "arquivos_varridos": 468,
       "arquivos_trancados_pulados": 6,
       "chave_em_arquivos": 0,
       "voltou_para_a_conta": true,
@@ -1411,14 +1408,14 @@
       "texto_digitado": "PROTO-2707/2026",
       "desfazer_refazer_reabrir": true,
       "somente_leitura_recusou_edicao": true,
-      "pdf_sha256": "1fd977a7264a030d7125d47dafaf1fca40e5281af0357fa3127fe52a07d00f59",
+      "pdf_sha256": "be38479f2ec33a046173fbbfea3a59b3f9741bf67844dd419bae6b314927bee8",
       "ok": true
     },
     "57_legislacao_anexar_dois": {
       "resumo": "2 PDFs anexados.",
       "linhas": [
-        "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 28/11/2026 13:47 | ",
-        "LEI 9.999-2099 - FICTICIA | Municipal | LEI 9.999-2099 - FICTICIA.pdf · 3 KB · 3 páginas · anexado em 28/11/2026 13:47 | "
+        "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 28/11/2026 19:17 | ",
+        "LEI 9.999-2099 - FICTICIA | Municipal | LEI 9.999-2099 - FICTICIA.pdf · 3 KB · 3 páginas · anexado em 28/11/2026 19:17 | "
       ],
       "total": "2 leis anexadas · 4 KB",
       "pasta_de_dados": [
@@ -1436,9 +1433,9 @@
       },
       "resumo": "1 PDF anexado (1 já estava anexado e foi ignorado); 3 recusados:\n“NAO-E-PDF - FICTICIA.pdf” não é um arquivo PDF.\n“SENHA - FICTICIA.pdf” está protegido por senha e não pode ser aberto pelo editor. Anexe uma cópia sem senha.\n“CORROMPIDO - FICTICIA.pdf” não pôde ser lido como PDF (arquivo danificado ou incompleto).",
       "linhas": [
-        "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 28/11/2026 13:47 | ",
-        "LEI 9.999-2099 - FICTICIA | Municipal | LEI 9.999-2099 - FICTICIA.pdf · 3 KB · 3 páginas · anexado em 28/11/2026 13:47 | ",
-        "DIGITALIZADA - FICTICIA | Outras | DIGITALIZADA - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 13:47 | Sem texto pesquisável"
+        "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 28/11/2026 19:17 | ",
+        "LEI 9.999-2099 - FICTICIA | Municipal | LEI 9.999-2099 - FICTICIA.pdf · 3 KB · 3 páginas · anexado em 28/11/2026 19:17 | ",
+        "DIGITALIZADA - FICTICIA | Outras | DIGITALIZADA - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 19:17 | Sem texto pesquisável"
       ],
       "originais_intactos": true,
       "ok": true
@@ -1455,10 +1452,10 @@
       "anexar_de_novo": {
         "resumo": "2 PDFs anexados.",
         "linhas": [
-          "LEI 99.999-2099 - FICTICIA | Federal | LEI 99.999-2099 - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 13:47 | ",
-          "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 28/11/2026 13:47 | ",
-          "LEI 9.999-2099 - FICTICIA | Municipal | LEI 9.999-2099 - FICTICIA.pdf · 3 KB · 3 páginas · anexado em 28/11/2026 13:47 | ",
-          "DIGITALIZADA - FICTICIA | Outras | DIGITALIZADA - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 13:47 | Sem texto pesquisável"
+          "LEI 99.999-2099 - FICTICIA | Federal | LEI 99.999-2099 - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 19:17 | ",
+          "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 28/11/2026 19:17 | ",
+          "LEI 9.999-2099 - FICTICIA | Municipal | LEI 9.999-2099 - FICTICIA.pdf · 3 KB · 3 páginas · anexado em 28/11/2026 19:17 | ",
+          "DIGITALIZADA - FICTICIA | Outras | DIGITALIZADA - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 19:17 | Sem texto pesquisável"
         ],
         "pesquisa": 4
       },
@@ -1469,14 +1466,14 @@
     "60_legislacao_editar_e_substituir": {
       "substituir": {
         "recusa": null,
-        "linha": "Lei nº 9.999/2099 (fictícia) | LEI 9.999-2099 - FICTICIA (VERSAO 2).pdf · 3 KB · 4 páginas · anexado em 28/11/2026 13:47",
+        "linha": "Lei nº 9.999/2099 (fictícia) | LEI 9.999-2099 - FICTICIA (VERSAO 2).pdf · 3 KB · 4 páginas · anexado em 28/11/2026 19:17",
         "versao_2": 1
       },
       "linhas": [
-        "LEI 99.999-2099 - FICTICIA | Federal | LEI 99.999-2099 - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 13:47 | ",
-        "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 28/11/2026 13:47 | ",
-        "Lei nº 9.999/2099 (fictícia) | Municipal | LEI 9.999-2099 - FICTICIA (VERSAO 2).pdf · 3 KB · 4 páginas · anexado em 28/11/2026 13:47 | ",
-        "DIGITALIZADA - FICTICIA | Outras | DIGITALIZADA - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 13:47 | Sem texto pesquisável"
+        "LEI 99.999-2099 - FICTICIA | Federal | LEI 99.999-2099 - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 19:17 | ",
+        "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 28/11/2026 19:17 | ",
+        "Lei nº 9.999/2099 (fictícia) | Municipal | LEI 9.999-2099 - FICTICIA (VERSAO 2).pdf · 3 KB · 4 páginas · anexado em 28/11/2026 19:17 | ",
+        "DIGITALIZADA - FICTICIA | Outras | DIGITALIZADA - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 19:17 | Sem texto pesquisável"
       ],
       "originais_intactos": true,
       "ok": true
@@ -1629,10 +1626,10 @@
         "tem_texto": true,
         "selecionou": true,
         "copiar_citacao_habilitado": true,
-        "estado": "lei_aberta=lg_7430334053794b0a9b5e96716abaa7a4 leitor=True selecao=True texto=True todas=False modulo=Legislacao aviso=False:Excluído progresso=Collapsed"
+        "estado": "lei_aberta=lg_790a289af60f4713bed8ef773507b087 leitor=True selecao=True texto=True todas=False modulo=Legislacao aviso=False:Excluído progresso=Collapsed"
       },
       "chaves_procuradas": 2,
-      "arquivos_varridos": 3714,
+      "arquivos_varridos": 517,
       "arquivos_trancados_pulados": 6,
       "chave_em_arquivos": 0,
       "gravados_fora_de_tests_saida": [],
@@ -2214,7 +2211,7 @@
       "botoes_das_linhas": true,
       "verificar": true,
       "rodape_inteiro": true,
-      "resultado": "Verificado às 13:48.",
+      "resultado": "Verificado às 19:18.",
       "linhas": [
         "Análise de projetos · ChatGPT: Com erro (Instalada: 1.1.5 · disponível: 1.2.0)",
         "Análise de projetos · Claude: Ausente (Instalada: nenhuma · disponível: não verificada)"
@@ -2243,7 +2240,12 @@
     "fora_do_agente_falso": 0
   },
   "perguntas_feitas": [
-    "informar Conferência",
+    "fechamento 1",
+    "fechamento 1",
+    "fechamento 1",
+    "fechamento 1",
+    "fechamento 1",
+    "fechamento 1",
     "recuperar 2",
     "fechar sem gravar: A trava de edição deste arquivo foi perdida (apagada ou retomada por outro programa): somente leitura. As alterações que ainda não estavam no arquivo continuam no diário de recuperação; use Salvar como para guardá-las.",
     "recuperar 1",
@@ -2259,10 +2261,17 @@
     "confirmar Emitir a aprovação?",
     "confirmar Descartar o despacho em edição?",
     "confirmar Descartar o despacho em edição?",
+    "fechamento 1",
+    "fechamento 1",
+    "fechamento 1",
     "confirmar Descartar o despacho em edição?",
     "confirmar Descartar o despacho em edição?",
+    "fechamento 1",
     "salvar onda2-a.rpmvni",
+    "fechamento 1",
+    "fechamento 1",
     "fechar com texto recusado: A verificação técnica não pode ficar vazia.",
+    "fechamento 1",
     "fechar com texto recusado: A verificação técnica não pode ficar vazia.",
     "confirmar Remover a chave de API do ChatGPT?",
     "confirmar Remover a chave de API do ChatGPT?",
