@@ -72,6 +72,13 @@ public static class Glifos
     public const string Situacao = "\uE9D9";
     public const string SituacaoItem = "\uEA3B";
     public const string Sobre = "\uE946";
+    /// <summary>Janela do grupo (28/11/2026): validar a edição de uma caixa, enviar o pedido à IA, histórico do grupo, orientação de
+    /// preenchimento e abrir o grupo ligado.</summary>
+    public const string Validar = "\uE8FB";
+    public const string Enviar = "\uE724";
+    public const string Historico = "\uE81C";
+    public const string Orientacao = "\uE946";
+    public const string AbrirGrupo = "\uE8A7";
     public const string Tema = "\uE790";
     public const string Inicio = "\uE80F";
     public const string Ia = "\uE99A";
