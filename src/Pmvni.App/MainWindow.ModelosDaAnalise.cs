@@ -51,7 +51,7 @@ public sealed partial class MainWindow
             try { return arquivo is not null && File.Exists(arquivo) ? File.ReadAllText(arquivo, Encoding.UTF8) : null; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         }
-        var kit = ModelosDaAnalise.LerTabela(Ler(pecasAgentes.ModelosPorRota), apenasAtivas: true);
+        var kit = ModelosDaAnalise.LerTabela(Ler(pecasAgentes.ModelosPorRota));
         return (kit, kit is null ? [] : ModelosDaAnalise.LerEtapas(Ler(pecasAgentes.EtapasJson), kit));
     }
 
@@ -65,9 +65,7 @@ public sealed partial class MainWindow
 
     bool UsaCatalogoIndicativoDoCodex(string rota) => rota == "codex" && ConexaoCodexDoComputador().Rota == "codex-lb";
 
-    /// <summary>A lista de modelos que o provedor da coluna oferece agora: ChatGPT e Claude pela lista do modo em uso (app ou API); Gemini pela lista que a rota
-    /// Gemini do kit devolveu para o grupo do perfil (agy ou API) e, no Gemini Web, os modelos da tabela do kit. Enquanto o Gemini não respondeu, os da tabela,
-    /// sem recusar nada.</summary>
+    /// <summary>A lista de modelos que o provedor da coluna oferece agora: ChatGPT e Claude pela lista do modo em uso (app ou API).</summary>
     ListaDaRota? ListaDaRotaAgora(ColunaModelos col, TabelaModelosKit kit)
     {
         var fonte = FonteDaRota(col.Rota);
@@ -234,7 +232,6 @@ public sealed partial class MainWindow
                 var partes = coluna.Titulo.Split(" · ", 2, StringSplitOptions.None);
                 var perfil = partes.Length == 2 ? partes[1] : coluna.Rota switch
                 {
-                    "gemini" => coluna.Perfil,
                     "codex" => "Codex",
                     _ when FonteDaRota(coluna.Rota) is FonteIa.Codex or FonteIa.ClaudeCode => "Aplicativo",
                     _ => "API"
@@ -602,8 +599,7 @@ public sealed partial class MainWindow
 
     // ---------- antes de cada análise ----------
 
-    /// <summary>A tabela efetiva para a partida da análise pela rota do provedor. Revisão final I4: não espera o provedor (o Gemini podia levar até 60 s
-    /// dentro da fila de comandos): monta a tabela pelas listas guardadas e atualiza a lista do provedor em segundo plano (<see cref="ModelosDaAnalise.ParaPartida"/>).
+    /// <summary>A tabela efetiva para a partida da análise pela rota do provedor. Revisão final I4: não espera o provedor dentro da fila de comandos: monta a tabela pelas listas guardadas e atualiza a lista do provedor em segundo plano (<see cref="ModelosDaAnalise.ParaPartida"/>).
     /// Mostra no Novo relatório os avisos (modelo que a última lista já sabe inexistente: a etapa usa o padrão do kit). null = kit sem a tabela (vale o que o kit define).</summary>
     TabelaDeModelos? TabelaParaAnalise(Provedor p)
     {

@@ -41,9 +41,6 @@ public sealed record Pecas(
     string? VersaoPluginAnalise,
     bool ApiPermitidaNoKit)
 {
-    /// <summary>O Antigravity CLI (<c>agy.exe</c>), que executa o análise Google pela conta Google ou pela chave do Google AI Studio.</summary>
-    public string? Agy { get; init; }
-
     internal string? AnaliseChatGpt { get; init; }
     internal string? VersaoAnaliseChatGpt { get; init; }
     internal string? AnaliseClaude { get; init; }
@@ -51,13 +48,6 @@ public sealed record Pecas(
     internal string? SkillDoPlugin(Provedor p) => p == Provedor.Claude ? AnaliseClaude : AnaliseChatGpt;
     internal string? VersaoDoPluginAtual(Provedor p) => p == Provedor.Claude ? VersaoAnaliseClaude : VersaoAnaliseChatGpt;
     internal string? Node { get; init; }
-
-    /// <summary>O <c>google_runtime.py</c> do análise Google instalado no Codex (a maior versão, se conhece a rota explícita).</summary>
-    public string? GoogleRuntime { get; init; }
-
-    public string? VersaoAnaliseGoogle { get; init; }
-
-    public string? VersaoAnaliseGoogleKit { get; init; }
 
     /// <summary>A pasta do Codex (<c>CODEX_HOME</c> ou <c>%USERPROFILE%\.codex</c>): o <c>config.toml</c> que a rota "herdar" lê (<see cref="RotaCodex"/>).</summary>
     public string? CodexHome { get; init; }
@@ -77,7 +67,7 @@ public sealed record Pecas(
     /// <see cref="Pmvni.Agentes.ProducaoTeste"/>); null se o kit não o tem.</summary>
     public string? ProducaoTeste { get; init; }
 
-    /// <summary>O controlador do kit que o provedor usa: análise pro (Claude) ou análise Google (Gemini); null para o ChatGPT ou se não instalado.</summary>
+    /// <summary>O controlador do kit que o provedor usa: a rota Claude do plugin analise; null para o ChatGPT ou se não instalado.</summary>
     public string? RuntimeDoKit(Provedor p) => p switch { Provedor.Claude => ProRuntime, _ => null };
 }
 
@@ -98,7 +88,7 @@ public static class Localizacao
         var (python, launcher) = AcharPython(o);
 
         // Tarefa 18: o kit tem um só plugin de análise (analise 4.0.0+), com o controlador de cada rota em skills\analise\scripts\rotas\<rota>.
-        // Os três botões (ChatGPT, Claude, Gemini) usam a mesma pasta instalada: a maior versão de cache\pmvni-kit\analise.
+        // Os botões (ChatGPT e Claude) usam a mesma pasta instalada: a maior versão de cache\pmvni-kit\analise.
         var cacheKit = Path.Combine(o.CodexHome, "plugins", "cache", "pmvni-kit");
         var nomeChatGpt = OrquestradorAnalise.NomeAnaliseChatGpt;
         var pessoal = Environment.GetEnvironmentVariable("OneDriveConsumer") ??
@@ -155,8 +145,7 @@ public static class Localizacao
     public static (string Pasta, string Script) RotaDoControlador(Provedor p) => p switch
     {
         Provedor.ChatGpt => ("codex", "executar_analise_62.py"),
-        Provedor.Claude => ("claude", "pro_runtime.py"),
-        _ => ("gemini", "google_runtime.py"),
+        _ => ("claude", "pro_runtime.py"),
     };
 
     /// <summary>O controlador da rota no plugin analise instalado (<c>skills\analise\scripts\rotas\&lt;rota&gt;\&lt;script&gt;</c>); null se não existir.</summary>

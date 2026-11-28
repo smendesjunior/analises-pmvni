@@ -50,7 +50,7 @@ public sealed class OrdemDasEtapas
     }
 
     /// <summary>A rota de cada provedor no <c>ligada_por_rota</c> do arquivo (mesmos nomes das pastas de <c>scripts\rotas</c>).</summary>
-    static readonly (string Rota, Provedor Provedor)[] Rotas = [("codex", Provedor.ChatGpt), ("claude", Provedor.Claude), ("gemini", Provedor.Gemini)];
+    static readonly (string Rota, Provedor Provedor)[] Rotas = [("codex", Provedor.ChatGpt), ("claude", Provedor.Claude)];
 
     /// <summary>Lê o <c>etapas.json</c> (<see cref="Pecas.EtapasJson"/>). null, arquivo inexistente, JSON inválido ou fora do formato conhecido: a
     /// <see cref="Padrao"/>. Barato para chamar a cada segundo (o arquivo só é relido quando muda).</summary>

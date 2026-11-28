@@ -69,7 +69,7 @@ public static class PrimeiraAbertura
     /// <c>explorer.exe</c> e o caminho do <c>.cmd</c>. <paramref name="ultimaTentativaUtc"/>: quando a anterior foi iniciada (null = nunca);
     /// menos de <see cref="IntervaloEntreTentativas"/> antes de <paramref name="agoraUtc"/> não inicia de novo. true = iniciou (quem chama
     /// guarda <paramref name="agoraUtc"/> como a última tentativa). Revisão final I2 (erro 15): com análise em andamento ou pendente no Editor
-    /// (<paramref name="analisesEmAndamento"/> não vazio; as do Claude e do Gemini seguem com o Editor fechado), adia: não reinstala o plugin
+    /// (<paramref name="analisesEmAndamento"/> não vazio; as do Claude seguem com o Editor fechado), adia: não reinstala o plugin
     /// analise por baixo do controlador e não conta como tentativa (a próxima abertura confere de novo).</summary>
     public static bool Conferir(string? resumo, string pastaScripts, Action<string, string> iniciar, DateTime agoraUtc, DateTime? ultimaTentativaUtc,
         IReadOnlyList<string>? analisesEmAndamento = null)

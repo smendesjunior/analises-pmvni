@@ -64,11 +64,11 @@ public class ModelosDaAnaliseTestes
     static ListaDaRota Lista(params ModeloIa[] modelos) => new(modelos, Conferida: true, "do app (teste)");
 
     /// <summary>As listas que "o provedor devolve": Codex com os GPT do kit, Claude com Opus/Sonnet.</summary>
-    static Func<ColunaModelos, ListaDaRota?> Listas(ListaDaRota? codex = null, ListaDaRota? claude = null, ListaDaRota? gemini = null) => c => c.Rota switch
+    static Func<ColunaModelos, ListaDaRota?> Listas(ListaDaRota? codex = null, ListaDaRota? claude = null) => c => c.Rota switch
     {
         "codex" => codex ?? Lista(M("gpt-6.2-sol"), M("gpt-6.2-astra"), M("gpt-6.1-terra")),
         "claude" => claude ?? Lista(M("claude-opus-5-5"), M("claude-sonnet-5-5")),
-        _ => gemini,
+        _ => null,
     };
 
     static ListaDaRota ListaDe(TabelaModelosKit k, string rota, string perfil = "padrao") => Listas()(Coluna(k, rota, perfil))!;
@@ -101,14 +101,10 @@ public class ModelosDaAnaliseTestes
         // As etapas de programa (preparo, auditoria cruzada, produção, revisão final): nenhuma rota nem perfil tem célula de modelo para elas.
         Assert.DoesNotContain(k.Celulas.Keys, c => !deIa.Contains(c.Etapa));
         Assert.All(etapas.Where(e => e.Id is "prepare" or "audit" or "produce" or "final_review"), e => Assert.True(e.Programa));
-        // Gemini: igual à cópia tipada do Editor (MatrizGemini, a matriz de antes), perfil por perfil.
-        foreach (var perfil in Enum.GetValues<PerfilGemini>())
-            foreach (var e in MatrizGemini.Etapas(perfil))
-            {
-                var c = k.Celula(Coluna(k, "gemini", MatrizGemini.Codigo(perfil)), e.Etapa)!;
-                Assert.Equal((e.Modelo, e.Esforco), (c.Modelo, k.Equivalencia[c.Nivel]));
-            }
-        Assert.Equal(6, k.Colunas.Count);   // ChatGPT, Claude e os quatro perfis do Gemini
+        // A tabela do kit ainda traz a rota gemini (quatro perfis): ela não vira coluna e não impede a leitura do resto.
+        Assert.NotNull(JsonNode.Parse(TabelaDoKit())!["rotas"]!["gemini"]);
+        Assert.Equal([("codex", "padrao"), ("claude", "padrao")], k.Colunas.Select(c => (c.Rota, c.Perfil)));
+        Assert.DoesNotContain(k.Celulas.Keys, c => c.Rota == "gemini");
         var regras = JsonNode.Parse(TabelaDoKit())!["regras"]!;
         Assert.Equal(regras["sobe_por_objecao_tecnica"]!.GetValue<bool>(), k.SobePorObjecao);
         Assert.Equal(regras["desce_com_cota_abaixo_de"]?.GetValue<double>(), k.DescePorCota);
@@ -268,10 +264,8 @@ public class ModelosDaAnaliseTestes
         var recusa = ModelosDaAnalise.Ajustar(a, k, Coluna(k, "claude"), etapa, "claude-inexistente-9", "alto", Lista(M("claude-opus-5-5")));
         Assert.Equal("O modelo claude-inexistente-9 não está na lista do app (teste) (Claude). Atualize a lista ou escolha um modelo oferecido.", recusa);
         Assert.True(a.Vazio);
-        // Nível que o modelo não aceita, e um modelo que a rota Gemini não conhece: também recusados.
+        // Nível que o modelo não aceita e modelo inválido: também recusados.
         Assert.Contains("não aceita o nível baixo", ModelosDaAnalise.Ajustar(a, k, Coluna(k, "claude"), etapa, "claude-opus-5-5", "baixo", Lista(M("claude-opus-5-5", "medium", "high"))));
-        Assert.Contains("não está na lista", ModelosDaAnalise.Ajustar(a, k, Coluna(k, "gemini", "conta_ultra"), etapa, "gemini-9-ultra", "alto", ModelosDaAnalise.ListaGemini(k)));
-        Assert.Contains("não aceita o nível", ModelosDaAnalise.Ajustar(a, k, Coluna(k, "gemini", "conta_ultra"), etapa, "gemini-3.1-pro", "baixo", ModelosDaAnalise.ListaGemini(k)));
         Assert.Contains("inválido", ModelosDaAnalise.Ajustar(a, k, Coluna(k, "codex"), etapa, "gpt --sandbox x", "alto", Lista(M("gpt-6.2-astra"))));
         Assert.True(a.Vazio);
         // Com a lista conhecida do Editor (nunca lida do provedor), nada é recusado por faltar na lista.
@@ -408,9 +402,6 @@ public class ModelosDaAnaliseTestes
         var tecnica = Outra(k, "claude", "technical_audit");
         Assert.Null(ModelosDaAnalise.Ajustar(a, k, Coluna(k, "claude"), etapas.Single(e => e.Id == "technical_audit"), tecnica.Modelo, tecnica.Nivel, ListaDe(k, "claude")));
         Assert.Contains("roda por programa", ModelosDaAnalise.Ajustar(a, k, Coluna(k, "claude"), etapas.Single(e => e.Id == "final_review"), "claude-sonnet-5-5", "medio", ListaDe(k, "claude")));
-        // Um modelo Gemini que o provedor oferece e a tabela ainda não conhece: publicado, entra em rotas.gemini.modelos.
-        var gemini = new ListaDaRota([M("gemini-3.8-flash"), M("gemini-5-nova", "high")], Conferida: true, "do Gemini (agy models)");
-        Assert.Null(ModelosDaAnalise.Ajustar(a, k, Coluna(k, "gemini", "conta_ultra"), etapas.Single(e => e.Id == "analyze"), "gemini-5-nova", "alto", gemini));
         using var pasta = new PastaTemporaria();
         // O kit mestre tem uma edição que ainda não foi instalada (o motivo da auditoria cruzada no ChatGPT): ela tem de ficar.
         var editada = JsonNode.Parse(TabelaDoKit())!.AsObject();
@@ -419,7 +410,7 @@ public class ModelosDaAnaliseTestes
         var lancados = new List<(string Exe, string Arquivo)>();
         var conferidos = new List<string>();
 
-        var r = ModelosDaAnalise.Publicar(mestre, a, etapas, Listas(gemini: gemini), [], scripts,
+        var r = ModelosDaAnalise.Publicar(mestre, a, etapas, Listas(), [], scripts,
             arq => { conferidos.Add(arq); return ConferirNoKit(arq); }, (exe, arq) => lancados.Add((exe, arq)));
 
         Assert.True(r.Publicada, r.Texto);
@@ -431,8 +422,8 @@ public class ModelosDaAnaliseTestes
         Assert.Equal(tecnica, publicada.Celula(Coluna(publicada, "claude"), "technical_audit"));
         Assert.Null(publicada.Celula(Coluna(publicada, "claude"), "final_review"));   // etapa de programa: não entra na tabela publicada
         Assert.Equal(k.Celula(Coluna(k, "claude"), "analyze"), publicada.Celula(Coluna(publicada, "claude"), "analyze"));
-        Assert.Equal(new CelulaModelos("gemini-5-nova", "alto"), publicada.Celula(Coluna(publicada, "gemini", "conta_ultra"), "analyze"));
-        Assert.Equal(["alto"], publicada.ModelosGemini["gemini-5-nova"]);
+        // A parte da antiga rota Gemini na tabela do kit mestre segue intacta (o editor não a usa nem a apaga).
+        Assert.Equal(editada["rotas"]!["gemini"]!.ToJsonString(), JsonNode.Parse(texto)!["rotas"]!["gemini"]!.ToJsonString());
         Assert.Equal(!k.SobePorObjecao, publicada.SobePorObjecao);
         Assert.Equal(JsonNode.Parse(TabelaDoKit())!["reparo"]?.ToJsonString(), JsonNode.Parse(texto)!["reparo"]?.ToJsonString());   // o nível do reparo do kit fica
         Assert.Equal("edição do kit mestre ainda não instalada", JsonNode.Parse(texto)!["rotas"]!["codex"]!["perfis"]!["padrao"]!["etapas"]!["technical_audit"]!["motivo"]!.GetValue<string>());
@@ -443,11 +434,11 @@ public class ModelosDaAnaliseTestes
         Assert.Contains("call \"" + Path.Combine(mestre, ComponentesDoKit.InstaladorDoKit) + "\" manter", File.ReadAllText(cmd));
 
         // Depois de publicar, o ajuste local pode ser limpo: fica só o liga/desliga da audit (que não se publica).
-        ModelosDaAnalise.Ligar(a, etapas.Single(e => e.Id == "audit"), "gemini", false);
+        ModelosDaAnalise.Ligar(a, etapas.Single(e => e.Id == "audit"), "claude", false);
         var limpo = ModelosDaAnalise.SemOPublicado(a);
         Assert.Empty(limpo.Celulas);
         Assert.Null(limpo.SobePorObjecao);
-        Assert.False(ModelosDaAnalise.Ligada(limpo, etapas.Single(e => e.Id == "audit"), "gemini"));
+        Assert.False(ModelosDaAnalise.Ligada(limpo, etapas.Single(e => e.Id == "audit"), "claude"));
 
         // Fora do computador do kit mestre, com análise em andamento ou com kit sem a tabela: nada é gravado nem aberto.
         lancados.Clear();
@@ -492,71 +483,37 @@ public class ModelosDaAnaliseTestes
         Assert.Empty(lancados);
     }
 
+    /// <summary>Um ajuste local de antes da retirada da rota Gemini: as células e o liga/desliga dela são lidos sem erro, não valem para a tela nem para
+    /// a análise e continuam no arquivo quando o ajuste é gravado de novo.</summary>
     [Fact]
-    public void lista_do_gemini_vem_do_provedor_pela_rota_do_kit()
+    public void ajuste_local_antigo_com_a_rota_gemini_e_lido_preservado_e_ignorado()
     {
         var k = Kit();
         var etapas = ModelosDaAnalise.LerEtapas(EtapasDoKit(), k);
-        // A saída do google_runtime.py modelos (agy models): um modelo novo e um nível que a tabela ainda não conhece.
-        var lida = ModelosDaAnalise.LerListaGemini("""{"ok":true,"modo":"conta","perfil":"conta_ultra","fonte":"agy models (Antigravity)","lista_do_provedor":true,"modelos":[{"modelo":"gemini-3.8-flash","niveis":["baixo","medio"]},{"modelo":"gemini-5-nova","niveis":["alto"]}]}""", k)!;
-        Assert.True(lida.Conferida);
-        Assert.Equal("do Gemini (agy models (Antigravity))", lida.Fonte);
-        var col = Coluna(k, "gemini", "conta_ultra");
-        var analyze = etapas.Single(e => e.Id == "analyze");
-        var padrao = k.Celula(col, "analyze")!;
-        Assert.Contains(ModelosDaAnalise.OpcoesDeModelo(lida, padrao, null), o => o.Id == "gemini-5-nova");
-        Assert.Equal(["alto"], ModelosDaAnalise.NiveisDoModelo(k, lida, "gemini-5-nova"));
-        var a = new AjusteModelos();
-        Assert.Null(ModelosDaAnalise.Ajustar(a, k, col, analyze, "gemini-5-nova", "alto", lida));
-        Assert.Contains("não está na lista", ModelosDaAnalise.Ajustar(a, k, col, analyze, "gemini-9-ultra", "alto", lida));
-        Assert.Equal("api", ModelosDaAnalise.GrupoGemini("api_gratuita"));
-        Assert.Equal("web", ModelosDaAnalise.GrupoGemini("conta_gemini"));
+        var antigo = ModelosDaAnalise.LerAjuste(File.ReadAllText(Ambiente.Corpus("gemini-antigo/modelos-por-rota.local.json")));
+        Assert.Equal(3, antigo.Celulas.Count);
+        Assert.Contains(("gemini", "conta_ultra", "technical_audit"), antigo.Celulas.Keys);
+        Assert.False(antigo.Ligadas[("audit", "gemini")]);
 
-        // O modelo sai da lista do provedor: a etapa usa o padrão do kit, com aviso só da rota Gemini no arquivo da execução.
-        var semNova = ModelosDaAnalise.LerListaGemini("""{"lista_do_provedor":true,"fonte":"agy models (Antigravity)","modelos":[{"modelo":"gemini-3.8-flash","niveis":["baixo","medio"]}]}""", k)!;
-        // A lista do agy vale para o perfil da Conta Antigravity (os outros perfis Gemini têm a lista deles).
-        Func<ColunaModelos, ListaDaRota?> SoAntigravity(ListaDaRota l) => c => c.Rota == "gemini" ? (c.Perfil == "conta_ultra" ? l : null) : Listas()(c);
-        var t = ModelosDaAnalise.Efetiva(k, a, etapas, SoAntigravity(semNova));
-        Assert.Equal("gemini-5-nova", CelulaJson(t.Json, "gemini", "conta_ultra", "analyze")["modelo"]!.GetValue<string>());
-        var execucao = t.ParaExecucao("gemini");
-        Assert.Contains("gemini-5-nova não aparece mais na lista do Gemini", Assert.Single(execucao.Avisos));
-        Assert.Single(JsonNode.Parse(execucao.Json)!["avisos"]!.AsArray());
-        Assert.Empty(JsonNode.Parse(t.ParaExecucao("codex").Json)!["avisos"]!.AsArray());   // o arquivo da rota ChatGPT não leva aviso do Gemini
-        // As etapas Gemini efetivas do perfil, para o "Testar" do cartão Gemini.
-        Assert.Contains(ModelosDaAnalise.EtapasGemini(ModelosDaAnalise.Efetiva(k, a, etapas, SoAntigravity(lida)), k, "conta_ultra"),
-            e => e == new EtapaGemini("analyze", "gemini-5-nova", "high"));
-        // Gemini Web: sem lista do provedor, os modelos da tabela (só esses valem) e a fonte diz isso.
-        var web = ModelosDaAnalise.LerListaGemini("""{"lista_do_provedor":false,"modelos":[{"modelo":"gemini-4-hydrogen","niveis":["medio","alto"]}]}""", k)!;
-        Assert.Contains("não lista modelos", web.Fonte);
-        Assert.Contains("não lista modelos", ModelosDaAnalise.ListaGemini(k).Fonte);
-        Assert.Null(ModelosDaAnalise.LerListaGemini("{ não é json", k));
-    }
-
-    [Fact]
-    public async Task modelos_do_google_desativados_preservam_a_tabela_historica()
-    {
-        var historica = JsonNode.Parse(TabelaDoKit())!.AsObject();
-        var ativa = ModelosDaAnalise.LerTabela(historica.ToJsonString(), apenasAtivas: true)!;
-        Assert.Equal(new[] { "codex", "claude" }, ativa.Colunas.Select(c => c.Rota).Distinct());
-        var anterior = new AjusteModelos();
-        anterior.Celulas[("gemini", "conta_ultra", "analyze")] = new("legado", "medio");
-        anterior.Ligadas[("audit", "gemini")] = false;
-        anterior.Celulas[("codex", "padrao", "analyze")] = new("atual", "alto");
-        var ativos = ModelosDaAnalise.AjustesAtivos(anterior);
-        Assert.Single(ativos.Celulas);
+        var ativos = ModelosDaAnalise.AjustesAtivos(antigo);
+        Assert.Equal([("codex", "padrao", "technical_audit"), ("claude", "padrao", "technical_audit")], ativos.Celulas.Keys.OrderBy(c => c.Rota == "claude"));
         Assert.Empty(ativos.Ligadas);
-        var preservados = ModelosDaAnalise.PreservarRotasInativas(anterior, ModelosDaAnalise.Restaurar());
-        Assert.Equal("legado", Assert.Single(preservados.Celulas).Value.Modelo);
-        Assert.False(Assert.Single(preservados.Ligadas).Value);
-        historica["rotas"]!.AsObject().Remove("gemini");
-        Assert.NotNull(ModelosDaAnalise.LerTabela(historica.ToJsonString(), apenasAtivas: true));
-        var pecas = new Pecas(null, null, "nao-executar", false, null, null, null, false, null, true) { GoogleRuntime = "nao-executar" };
-        foreach (var perfil in Enum.GetValues<PerfilGemini>())
-        {
-            var (json, falha) = await ModelosDoGemini.LerAsync(pecas, perfil, null, ".", CancellationToken.None);
-            Assert.Null(json);
-            Assert.Equal(Provedores.RotaDesativada, falha);
-        }
+        var efetiva = ModelosDaAnalise.Efetiva(k, ativos, etapas, Listas());
+        Assert.Null(efetiva.Json["rotas"]!["gemini"]);
+        Assert.Equal("gpt-6.2-astra", CelulaJson(efetiva.Json, "codex", "padrao", "technical_audit")["modelo"]!.GetValue<string>());
+
+        // "Restaurar padrão do kit" só nas rotas do editor: a parte antiga fica no arquivo, como estava.
+        using var pasta = new PastaTemporaria();
+        ModelosDaAnalise.GravarAjuste(pasta.Caminho, ModelosDaAnalise.PreservarRotasInativas(antigo, ModelosDaAnalise.Restaurar()));
+        var relido = ModelosDaAnalise.LerArquivoLocal(pasta.Caminho);
+        Assert.Equal(new CelulaModelos("gemini-3.8-flash", "alto"), Assert.Single(relido.Celulas).Value);
+        Assert.False(Assert.Single(relido.Ligadas).Value);
+        Assert.True(ModelosDaAnalise.AjustesAtivos(relido).Vazio);
+
+        // Uma tabela do kit sem a rota gemini também abre (o kit novo pode tirá-la).
+        var semGemini = JsonNode.Parse(TabelaDoKit())!.AsObject();
+        semGemini["rotas"]!.AsObject().Remove("gemini");
+        Assert.Equal(k.Colunas, ModelosDaAnalise.LerTabela(semGemini.ToJsonString())!.Colunas);
     }
 
     [Fact]
@@ -566,13 +523,14 @@ public class ModelosDaAnaliseTestes
         var k = Kit();
         var excecoes = JsonNode.Parse(TabelaDoKit())!["regras"]?["excecoes_por_rota"] as JsonObject;
         Assert.Equal(ModelosDaAnalise.Rotas.Where(r => excecoes?[r]?["sobe_por_objecao_tecnica"]?.GetValue<bool>() ?? true), k.RotasQueSobem);
-        // Fixture: a tabela com claude e gemini fora da regra (as exceções do kit anterior).
+        // Fixture: a tabela com claude e a antiga rota gemini fora da regra (as exceções do kit anterior); a da gemini é ignorada.
         var t = JsonNode.Parse(TabelaDoKit())!.AsObject();
-        t["regras"]!["excecoes_por_rota"] = JsonNode.Parse("""{"claude":{"sobe_por_objecao_tecnica":false},"gemini":{"sobe_por_objecao_tecnica":false,"nota":"Gemini: nada muda."}}""");
+        t["regras"]!["excecoes_por_rota"] = JsonNode.Parse("""{"claude":{"sobe_por_objecao_tecnica":false,"nota":"Claude: nada muda."},"gemini":{"sobe_por_objecao_tecnica":false,"nota":"Gemini: nada muda."}}""");
         var comExcecoes = ModelosDaAnalise.LerTabela(t.ToJsonString())!;
         Assert.Equal(["codex"], comExcecoes.RotasQueSobem);
-        Assert.Equal("Gemini: nada muda.", comExcecoes.NotasDasRotas["gemini"]);
-        // Sem exceções, a regra (quando ligada) vale nas três rotas.
+        Assert.Equal(["claude"], comExcecoes.NotasDasRotas.Keys);
+        Assert.Equal(["claude"], comExcecoes.SobePorRota.Keys);
+        // Sem exceções, a regra (quando ligada) vale nas duas rotas.
         t["regras"]!["excecoes_por_rota"] = new JsonObject();
         Assert.Equal(ModelosDaAnalise.Rotas, ModelosDaAnalise.LerTabela(t.ToJsonString())!.RotasQueSobem);
     }

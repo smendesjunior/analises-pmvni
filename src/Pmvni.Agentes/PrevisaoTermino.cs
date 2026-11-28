@@ -2,7 +2,7 @@ namespace Pmvni.Agentes;
 
 /// <summary>Quanto uma etapa levou numa execução anterior (uma etapa <c>EXECUTED</c> do <c>engine_state.json</c> ou do <c>uso-das-IAs.json</c> de algum processo,
 /// <see cref="UsoDasIas.DuracoesDaPasta"/>), com o provedor da rota
-/// (a pasta de controle: <c>analise</c> = ChatGPT, <c>analise-pro</c> = Claude, <c>analise-google</c> = Gemini).</summary>
+/// (a pasta de controle: <c>analise</c> = ChatGPT, <c>analise-pro</c> = Claude).</summary>
 public sealed record DuracaoEtapa(string Etapa, Provedor Provedor, TimeSpan Duracao);
 
 /// <summary>A previsão de término do Monitor, calculada pelo Editor pelas medianas das etapas que faltam. A previsão firme exige ao menos

@@ -42,7 +42,7 @@ public sealed partial class MainWindow
     {
         await CarregarHistoricoAsync();
         var itens = historicoAnalises.Where(h => h.Situacao is not ("concluida" or "descartada") &&
-            (RoteiroLegado ? Provedores.Ativos.Contains(h.Provedor) : OrquestradorAnalise.RegistroAnaliseChatGpt(h.Registro))).ToList();
+            (RoteiroLegado ? !h.Legada : OrquestradorAnalise.RegistroAnaliseChatGpt(h.Registro))).ToList();
         if (itens.Count == 0)
         {
             MostrarMensagem(InfoBarSeverity.Informational, "Retomar análise", "Nenhuma análise pendente foi encontrada na pasta de processos.");
@@ -64,13 +64,20 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Warning, "Registro indisponível", "Confira se a pasta da análise está acessível.");
             return;
         }
-        var conferencia = await Task.Run(() => ConferenciaNumerica.Ler(item.Processo.Pasta, item.Provedor, item.Registro));
+        if (item.Provedor is not { } provedor)
+        {
+            // Análise antiga da rota Google/Gemini, que saiu do editor: o relatório já gravado abre; nada é importado, acompanhado nem retomado.
+            if (item.Situacao is "concluida" or "para_revisao" && item.Pacote is { } antigo) await NaFilaAsync(async () => { await AbrirPacoteAsync(antigo); });
+            else MostrarMensagem(InfoBarSeverity.Informational, "Análise histórica", Provedores.RotaDesativada);
+            return;
+        }
+        var conferencia = await Task.Run(() => ConferenciaNumerica.Ler(item.Processo.Pasta, provedor, item.Registro));
         if (item.Situacao is "concluida" or "para_revisao")
         {
             if (item.Pacote is { } pacote) await NaFilaAsync(async () => { await AbrirPacoteAsync(pacote); });
             else if (item.Documento is { } doc)
             {
-                if (!await ImportarPendenteAsync(new(item.Provedor, item.Processo, item.Registro, doc, item.Pdf, item.Situacao == "para_revisao"))) return;
+                if (!await ImportarPendenteAsync(new(provedor, item.Processo, item.Registro, doc, item.Pdf, item.Situacao == "para_revisao"))) return;
             }
             else { MostrarMensagem(InfoBarSeverity.Warning, "Relatório indisponível", item.Registro); return; }
             if (conferencia is not null && !(AvisoDoModulo.IsOpen && AvisoDoModulo.Severity == InfoBarSeverity.Error))
@@ -82,11 +89,6 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Informational, "Análise descartada", item.Registro);
             return;
         }
-        if (!Provedores.Ativos.Contains(item.Provedor))
-        {
-            MostrarMensagem(InfoBarSeverity.Informational, "Análise histórica", Provedores.RotaDesativada);
-            return;
-        }
         if (!await NovoRelatorioAsync()) return;
         if (sessaoNR.Execucoes.FirstOrDefault(e => !e.Fim.IsCompleted && !e.Abandonada && MesmoRegistro(e.Registro.Pasta, item.Registro)) is { } ativa)
         {
@@ -94,9 +96,9 @@ public sealed partial class MainWindow
             return;
         }
         if (conferencia is not null) MostrarConferenciaDoHistorico(conferencia, item.Processo.Pasta, item.Registro);
-        var (escolha, _) = await PerguntarRetomadaAsync(item.Processo, item.Registro, item.Provedor, item.Situacao.Replace('_', ' '));
+        var (escolha, _) = await PerguntarRetomadaAsync(item.Processo, item.Registro, provedor, item.Situacao.Replace('_', ' '));
         if (escolha is null) return;
-        if (escolha == Provedor.ChatGpt && item.Provedor == Provedor.ChatGpt)
+        if (escolha == Provedor.ChatGpt && provedor == Provedor.ChatGpt)
         {
             continuarChatGpt = new(item.Processo, item.Registro);
             await ContinuarAnaliseAsync();

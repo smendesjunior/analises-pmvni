@@ -93,11 +93,11 @@ public class ProgressoLocalTestes
         Assert.Equal((10, "analyze", 1), (p.SecoesComResultado, p.Etapa, p.EtapasConcluidas));
         Assert.Single(p.Achados);
 
-        // Sem nada válido ainda (pasta nova com JSON pela metade): progresso vazio, sem exceção.
+        // Sem nada válido ainda (pasta nova com JSON pela metade): progresso vazio, sem exceção. A pasta da antiga rota Gemini não tem provedor.
         var outro = Controle(pasta, "analise-google");
         File.WriteAllText(Path.Combine(outro, "manifesto.json"), "{\"schema_version\":3,\"section_cov", Utf8);
         var vazio = ProgressoLocal.Ler(outro);
-        Assert.Equal((0, null, 0, Provedor.Gemini), (vazio.SecoesComResultado, vazio.Etapa, vazio.EtapasConcluidas, vazio.Provedor));
+        Assert.Equal((0, null, 0, (Provedor?)null), (vazio.SecoesComResultado, vazio.Etapa, vazio.EtapasConcluidas, vazio.Provedor));
         Assert.Empty(vazio.Achados);
 
         // Arquivos de antes desta análise (a anterior, já entregue) não contam.
@@ -199,7 +199,7 @@ public class ProgressoLocalTestes
         var agora = new DateTimeOffset(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
         var historico = Historico(Provedor.Claude, ("technical_audit", [10, 30, 12, 14]), ("produce", [3, 4, 5]), ("audit", [5, 60, 7]), ("final_review", [2, 2, 3]),
             ("analyze", [90, 95, 100]));
-        historico.AddRange(Historico(Provedor.Gemini, ("produce", [40, 40, 40])));
+        historico.AddRange(Historico(Provedor.ChatGpt, ("produce", [40, 40, 40])));
         // A etapa atual (technical_audit) começou há 2 min: falta a mediana dela (13) menos 2, mais 4 + 7 + 2 das seguintes.
         var atual = new Progresso("technical_audit", 2, 28, [], Provedor.Claude, agora.AddMinutes(-2));
         Assert.Equal(agora.AddMinutes(11 + 4 + 7 + 2), PrevisaoTermino.Estimar(atual, historico, agora));
@@ -217,7 +217,6 @@ public class ProgressoLocalTestes
             { Ordem = ["prepare", "analyze", "technical_audit", "produce", "final_review"] };
         var historico = Historico(Provedor.Claude, ("technical_audit", [10]), ("final_review", [2, 4]));
         historico.AddRange(Historico(Provedor.ChatGpt, ("technical_audit", [100, 110, 120]), ("produce", [2, 6])));
-        historico.AddRange(Historico(Provedor.Gemini, ("produce", [1, 8])));
 
         Assert.Null(PrevisaoTermino.EstimarAproximada(atual, historico, agora));
         historico.Add(new("produce", Provedor.Claude, TimeSpan.FromMinutes(4)));
@@ -232,7 +231,7 @@ public class ProgressoLocalTestes
         var agora = new DateTimeOffset(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
         var atual = new Progresso("produce", 1, 28, [], Provedor.ChatGpt) { Ordem = ["prepare", "produce", "final_review"] };
         var historico = Historico(Provedor.ChatGpt, ("produce", [2]));
-        historico.AddRange(Historico(Provedor.Gemini, ("final_review", [0, -1])));
+        historico.AddRange(Historico(Provedor.Claude, ("final_review", [0, -1])));
 
         Assert.Null(PrevisaoTermino.EstimarAproximada(atual, historico, agora));
         Assert.Null(PrevisaoTermino.EstimarAproximada(atual with { Etapa = null }, historico, agora));
@@ -590,10 +589,10 @@ public class ProgressoLocalTestes
     [InlineData("programa", null, null, "programa")]
     [InlineData(null, "codex", "gpt-ficticio", "GPT")]
     [InlineData(null, "claude", "claude-opus-ficticio", "Claude")]
-    [InlineData(null, "antigravity", null, "Gemini")]
-    [InlineData(null, "agy", null, "Gemini")]
     [InlineData("gpt-ficticio-sol", null, null, "GPT")]
-    [InlineData(null, null, "gemini-ficticio-flash", "Gemini")]
+    // Um registro antigo da rota Gemini: nenhum rótulo de executor (o editor não conhece mais essa rota).
+    [InlineData(null, "antigravity", null, "—")]
+    [InlineData(null, null, "gemini-ficticio-flash", "—")]
     public void Executor_PeloRegistro(string? executor, string? engine, string? modelo, string esperado) =>
         Assert.Equal(esperado, UsoDasIas.Executor(executor, engine, modelo));
 
@@ -612,11 +611,11 @@ public class ProgressoLocalTestes
             {"execucoes":[{"etapa":"analyze","situacao":"EXECUTED","duracao_s":600},{"etapa":"analyze","situacao":"FAILED_QUOTA","duracao_s":50},
                           {"etapa":"inexistente","situacao":"EXECUTED","duracao_s":10},{"etapa":"audit","situacao":"EXECUTED","duracao_s":null}]}
             """);
-        Uso("0002 - 2026 - FICTICIO", "analise-google", """{"execucoes":[{"etapa":"produce","situacao":"EXECUTED","duracao_s":120.5}]}""");
+        Uso("0002 - 2026 - FICTICIO", "analise-google", """{"execucoes":[{"etapa":"produce","situacao":"EXECUTED","duracao_s":120.5}]}""");   // a antiga rota Gemini: fora da previsão
         Uso("0003 - 2026 - FICTICIO", "analise-pro", "{\"execucoes\":[{\"etapa\":");   // pela metade: ignorado
 
         var h = UsoDasIas.Historico(raiz);
-        Assert.Equal(new[] { ("analyze", Provedor.Claude, TimeSpan.FromSeconds(600)), ("produce", Provedor.Gemini, TimeSpan.FromSeconds(120.5)) },
+        Assert.Equal(new[] { ("analyze", Provedor.Claude, TimeSpan.FromSeconds(600)) },
             h.Select(d => (d.Etapa, d.Provedor, d.Duracao)).OrderBy(d => d.Etapa));
         Assert.Empty(UsoDasIas.Historico(Path.Combine(raiz, "nao-existe")));
     }

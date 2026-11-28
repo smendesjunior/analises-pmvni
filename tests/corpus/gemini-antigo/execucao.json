@@ -1,0 +1,22 @@
+{
+  "provedor_origem": "gemini",
+  "provedor": "gemini",
+  "modo": "conta_gemini",
+  "programa": "C:\\Python\\python.exe",
+  "linha_de_comando": [ "C:\\Python\\python.exe", "-B", "-X", "utf8", "google_runtime.py", "--case", "PROCESSO", "iniciar" ],
+  "processo": "PROCESSO",
+  "inicio": "2026-11-20T10:00:00.0000000+00:00",
+  "usuario": "analista-ficticio",
+  "versao_do_editor": "5.1.7.0",
+  "plugin": "Análise — rota Gemini",
+  "versao_do_plugin": "4.0.0",
+  "autenticacao": "gemini_web",
+  "perfil": "conta_gemini",
+  "conferencia_gemini": "{\"ok\":true,\"faltas\":[]}",
+  "situacao": "interrompida",
+  "fim": "2026-11-20T10:30:00.0000000+00:00",
+  "codigo": 20,
+  "mensagem": "A cota do plano acabou na etapa analyze.",
+  "document": null,
+  "pdf": null
+}

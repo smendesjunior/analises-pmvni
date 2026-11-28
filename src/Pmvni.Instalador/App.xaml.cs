@@ -246,7 +246,6 @@ sealed class Assistente : Window
     }
     async Task Login(Provedor provedor)
     {
-        if (!Provedores.Ativos.Contains(provedor)) throw new InvalidOperationException(Provedores.RotaDesativada);
         var pecas = PecasDoEditor();
         var exe = provedor == Provedor.Claude ? pecas.Claude : pecas.Codex;
         if (exe == null) throw new FileNotFoundException("O programa de login de "+provedor+" não foi encontrado neste perfil.");

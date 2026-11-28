@@ -358,7 +358,7 @@ public sealed class AreaAnaliseLocalTestes
         File.WriteAllText(Path.Combine(registroLegado, "EXECUTOR.LOCK"), " ");
         var estado = JsonSerializer.Serialize(new { editor_execution = c.Id, @case = c.Origem });
         c.Gravar(@".pmvni-ai\analise\engine_state.json", estado);
-        var area = AreaAnaliseLocal.Preparar(c.Pedido with { Retomar = true, Provedor = Provedor.Gemini },
+        var area = AreaAnaliseLocal.Preparar(c.Pedido with { Retomar = true, Provedor = Provedor.Claude },
             [], default, c.Estacao.Caminho);
         Assert.True(area.RetomadaLegada);
         Assert.False(area.InicioPendente);

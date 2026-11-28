@@ -34,14 +34,6 @@ public sealed record PedidoExecucao(Provedor Provedor, Processo Processo, Pecas 
     /// escolhido, ou o texto digitado); null = sem resposta agora (a análise para e espera, sem gastar mais nada). Sem quem pergunte (null), idem.</summary>
     public Func<DecisaoAnalise, CancellationToken, Task<string?>>? Decidir { get; init; }
 
-    /// <summary>Gemini: o perfil (conta Ultra, API com créditos ou API gratuita) fixado para a análise inteira; null nos outros provedores e na leitura
-    /// da situação.</summary>
-    public PerfilGemini? Perfil { get; init; }
-    public bool TrocarGemini { get; init; }
-
-    /// <summary>Gemini, perfil gratuito: o usuário declarou no clique que o processo é fictício (o plugin recusa a partida sem essa declaração).</summary>
-    public bool Ficticio { get; init; }
-
     /// <summary>Tarefa 19: a tabela efetiva de modelos desta execução (padrão do kit + ajuste local), gravada no registro e passada ao controlador em
     /// <see cref="TabelaDeModelos.Variavel"/>. null = o controlador usa o padrão do kit (nada é passado).</summary>
     public TabelaDeModelos? Modelos { get; init; }
@@ -64,7 +56,7 @@ public sealed record FimAnalise(string Situacao, string? Documento, string? Pdf,
 /// próprio kit declara. Não analisa, não chama modelo e não interpreta o relatório.
 /// ChatGPT (Tarefa 12): o <c>executar_analise_62.py</c> do analise como processo filho, sem sessão Codex controladora (o cancelamento mata a árvore dele);
 /// a situação vem do contrato da Tarefa 2 (códigos 0/20/21/1 e o JSON da última linha): cota esgotada é esperada até a hora informada e retomada sozinha,
-/// decisão é perguntada ao analista. Claude e Gemini: dá a partida do controlador do kit (<c>pro_runtime.py … iniciar</c>); a análise roda sozinha, fora do
+/// decisão é perguntada ao analista. Claude: dá a partida do controlador do kit (<c>pro_runtime.py … iniciar</c>); a análise roda sozinha, fora do
 /// editor, e o editor só acompanha (<c>situacao</c> e <c>auto-log.txt</c>); parar de acompanhar não a encerra (<see cref="CancelarClaudeAsync"/> sim).</summary>
 public sealed partial class OrquestradorAnalise
 {
@@ -95,13 +87,13 @@ public sealed partial class OrquestradorAnalise
 #if !PMVNI_DISTRIBUICAO
     /// <param name="tabelaModelos">Tarefa 19: o <c>modelos-por-rota.json</c> desta execução (no registro), passado em <see cref="TabelaDeModelos.Variavel"/>;
     /// null = nenhum ajuste (a variável herdada também sai: vale o padrão do kit).</param>
-    Action<IDictionary<string, string?>> Ambiente(Provedor p, ModoAcesso modo, string? chave, PerfilGemini? perfil = null, bool ficticio = false, bool trocarGemini = false,
+    Action<IDictionary<string, string?>> Ambiente(Provedor p, ModoAcesso modo, string? chave,
         RegistroExecucao? registro = null, string? tabelaModelos = null, PedidoExecucao? pedido = null) => env =>
     {
         if (AmbienteExtra is not null)
             foreach (var (k, v) in AmbienteExtra) env[k] = v;
-        AmbienteFilho.Aplicar(env, p, modo, chave, perfil, ficticio, trocarGemini);
-        if (!ficticio && pedido is not null && Assembly.GetEntryAssembly()?.GetName().Name == "Pmvni.App"
+        AmbienteFilho.Aplicar(env, p, modo, chave);
+        if (pedido is not null && Assembly.GetEntryAssembly()?.GetName().Name == "Pmvni.App"
             && Environment.ProcessPath is { } exe && (Path.GetFileName(exe).Equals("Pmvni.App.exe", StringComparison.OrdinalIgnoreCase)
                 || Path.GetFileName(exe).Equals("Editor de Relatorios PMVNI.exe", StringComparison.OrdinalIgnoreCase)))
             env["PMVNI_EDITOR_MAPA_EXE"] = exe;
@@ -183,11 +175,6 @@ public sealed partial class OrquestradorAnalise
         {
             travaPega?.Dispose();
             return Falha("Escolha o plugin ChatGPT ou Claude para iniciar uma análise.");
-        }
-        if (!Provedores.Ativos.Contains(pe.Provedor))
-        {
-            travaPega?.Dispose();
-            return Falha(Provedores.RotaDesativada);
         }
         pe = pe with { Modo = pe.UsarAnaliseChatGpt ? ModoAcesso.Conta : ModoEfetivo(pe.Provedor, pe.Modo, pe.Pecas) };
 #if PMVNI_DISTRIBUICAO
@@ -278,21 +265,6 @@ public sealed partial class OrquestradorAnalise
             rota = RotaCodex.Resolver(pe.Modo, pe.RotaCodex, pecas.CodexHome);
             if (rota.Recusa is not null || rota.Rota is null) return Falha(rota.Recusa ?? "A rota do Codex não pôde ser resolvida. Nada foi iniciado.");
         }
-        else if (pe.Provedor == Provedor.Gemini)
-        {
-            if (pecas.Python is null) return Falha("O Python não foi encontrado neste computador (a rota Gemini do plugin analise precisa dele).");
-            // Tarefa 18: um analise anterior ao 4.0.0 não tem o controlador da rota (rotas\gemini): pede a atualização do kit, não "não instalado".
-            if (pecas.VersaoAnaliseGoogle is not null && PoliticaKit.PluginDesatualizado(Provedor.Gemini, pecas.VersaoAnaliseGoogle) is { } kitAntigo) return Falha(kitAntigo);
-            if (pecas.GoogleRuntime is null) return Falha(SemAnaliseGoogle);
-            if (pe.Modo != ModoAcesso.ContaGemini && pecas.Agy is null) return Falha(SemAgy);
-            if (pe.Perfil is not { } perfil)
-                return Falha(pe.Modo == ModoAcesso.Chave ? SemPerfilApi : "O perfil do Gemini não foi informado. Nada foi iniciado.");
-            if (MatrizGemini.Modo(perfil) != pe.Modo)
-                return Falha("O perfil do Gemini (" + MatrizGemini.Nome(perfil) + ") não corresponde ao modo escolhido. Nada foi iniciado: a análise não troca de modo sozinha.");
-            if (perfil == PerfilGemini.ApiGratuita && !pe.Ficticio)
-                return Falha("O perfil API gratuita só roda testes com dados fictícios e precisa da sua confirmação no clique. Nada foi iniciado.");
-            if (PoliticaKit.PluginDesatualizado(Provedor.Gemini, pecas.VersaoAnaliseGoogle) is { } antigo) return Falha(antigo);
-        }
         else
         {
             if (pecas.Python is null) return Falha("O Python não foi encontrado neste computador (a rota Claude do plugin analise precisa dele).");
@@ -330,14 +302,6 @@ public sealed partial class OrquestradorAnalise
     /// <summary>Como o análise pro se autentica no Claude, para o registro: <c>anthropic_api</c> (modo chave) ou <c>conta_claude</c>.</summary>
     public static string AutenticacaoAnalisePro(ModoAcesso m) => m == ModoAcesso.Chave ? "anthropic_api" : "conta_claude";
 
-    /// <summary>Como o análise Google se autentica, para o registro: <c>gemini_api</c> (chave do Google AI Studio) ou <c>conta_google</c> (login do Antigravity).</summary>
-    public static string AutenticacaoAnaliseGoogle(ModoAcesso m) => m switch
-    {
-        ModoAcesso.Chave => "gemini_api",
-        ModoAcesso.ContaGemini => "gemini_web",
-        _ => "conta_google",
-    };
-
     public const string SemPythonAnalise = "O Python não foi encontrado neste computador (o analise do kit precisa dele).";
 
     /// <summary>O analise instalado não tem o controlador que o editor roda (<c>executar_analise_62.py</c>).</summary>
@@ -345,12 +309,7 @@ public sealed partial class OrquestradorAnalise
         $"Atualize o kit PMVNI (analise {PoliticaKit.VersoesMinimas[Provedor.ChatGpt].Minima.ToString(3)} ou mais novo): o controlador executar_analise_62.py "
         + $"não foi encontrado no analise instalado ({versao ?? "versão desconhecida"}). Rode o INSTALAR_KIT_PMVNI.cmd (fora do editor). Nada foi iniciado.";
 
-    public const string SemAnaliseGoogle = "A rota Gemini do plugin analise do kit PMVNI não está instalada no Codex. Rode o INSTALAR_KIT_PMVNI.cmd (fora do editor).";
-    public const string SemAgy = "O Antigravity CLI (agy.exe) não foi encontrado neste computador. Instale-o pelo instalador oficial do Google Antigravity e entre na conta Google.";
-    public const string SemPerfilApi = "Escolha o perfil da chave do Gemini em Ajustes › Inteligência artificial: API com créditos ou API gratuita (só testes fictícios). "
-        + "O plano de uma chave não pode ser deduzido, e o editor não presume nenhum.";
-
-    /// <summary>O nome da rota do kit nas mensagens (Tarefa 21): "rota Claude" ou "rota Gemini" (do plugin analise, um só desde o 4.0.0).</summary>
+    /// <summary>O nome da rota do kit nas mensagens (Tarefa 21): "rota Claude" (do plugin analise, um só desde o 4.0.0).</summary>
     public static string NomeDoKit(Provedor p) => "rota " + Provedores.Nome(p);
 
     static string Usuario()
@@ -364,7 +323,7 @@ public sealed partial class OrquestradorAnalise
 
     /// <summary>A versão instalada desse plugin (a maior no cache de plugins do Codex); null se não foi achada.</summary>
     public static string? VersaoDoPlugin(Provedor p, Pecas? pecas) =>
-        p switch { Provedor.ChatGpt => pecas?.VersaoPluginAnalise, Provedor.Claude => pecas?.VersaoAnalisePro, _ => pecas?.VersaoAnaliseGoogle };
+        p switch { Provedor.ChatGpt => pecas?.VersaoPluginAnalise, _ => pecas?.VersaoAnalisePro };
 
     static string VersaoEditor() =>
         Assembly.GetEntryAssembly()?.GetName().Version?.ToString() ?? typeof(OrquestradorAnalise).Assembly.GetName().Version?.ToString() ?? "";
@@ -375,7 +334,7 @@ public sealed partial class OrquestradorAnalise
         {
             o["provedor_origem"] ??= o["provedor"]?.DeepClone() ?? JsonValue.Create(Provedores.Sufixo(pe.Provedor));
             o["provedor"] = Provedores.Sufixo(pe.Provedor);
-            o["modo"] = pe.Modo switch { ModoAcesso.Chave => "chave", ModoAcesso.ContaGemini => "conta_gemini", _ => "conta" };    // nunca a chave
+            o["modo"] = pe.Modo == ModoAcesso.Chave ? "chave" : "conta";    // nunca a chave
             o["programa"] = programa;
             var comando = new JsonArray(linha.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());
             if (pe.Retomar && o["inicio"] is not null)
@@ -397,11 +356,6 @@ public sealed partial class OrquestradorAnalise
             // Fluxo linear do kit: a marca que libera as durações desta análise para a previsão (FluxoLinear).
             if (!pe.UsarAnaliseChatGpt && FluxoLinear.DoKit(pe.Pecas.EtapasJson)) o[FluxoLinear.Chave] = FluxoLinear.Assinatura;
             if (pe.Provedor == Provedor.Claude) o["autenticacao"] = AutenticacaoAnalisePro(pe.Modo);    // nunca a chave
-            if (pe.Provedor == Provedor.Gemini)
-            {
-                o["autenticacao"] = AutenticacaoAnaliseGoogle(pe.Modo);    // nunca a chave
-                o["perfil"] = pe.Perfil is { } perfil ? MatrizGemini.Codigo(perfil) : null;
-            }
             o["situacao"] = "em_andamento";
         });
     }
@@ -417,7 +371,7 @@ public sealed partial class OrquestradorAnalise
             {
                 if (aviso is not null) o["aviso_registro"] = aviso;
                 o["provedor"] ??= Provedores.Sufixo(pe.Provedor);
-                o["modo"] ??= pe.Modo switch { ModoAcesso.Chave => "chave", ModoAcesso.ContaGemini => "conta_gemini", _ => "conta" };
+                o["modo"] ??= pe.Modo == ModoAcesso.Chave ? "chave" : "conta";
                 o["inicio"] ??= inicio.ToString("o", CultureInfo.InvariantCulture);
                 o["fim"] = fim.Situacao == "aguardando_abertura" ? null : DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture);
                 o["situacao"] = fim.Situacao;
@@ -511,7 +465,7 @@ public sealed partial class OrquestradorAnalise
             o["entrada_padrao"] = null;
             o["retomada"] = retomar;
         });
-        // Erro 7: a tela diz qual rota será usada antes de qualquer sessão; a situação inicial põe o Monitor no mesmo painel do Claude e do Gemini.
+        // Erro 7: a tela diz qual rota será usada antes de qualquer sessão; a situação inicial põe o Monitor no mesmo painel do Claude.
         Anunciar(progresso, new ProgressoAnalise(RotaCodex.Descrever(rota), SituacaoDoControlador("EM_ANDAMENTO", "em andamento", null)));
 
         var ambiente = AmbienteAnalise62(pe, chave, rotaCodex, registro);
@@ -830,13 +784,11 @@ public sealed partial class OrquestradorAnalise
 
         var (exe, argsIniciar) = LinhasDeComando.ProRuntime(pecas.Python!, pecas.PythonPeloLauncher, runtime, pasta, "iniciar");
         Iniciou(pe, inicio, exe, new[] { exe }.Concat(argsIniciar).ToList());
-        var ambiente = Ambiente(p, pe.Modo, chave, pe.Perfil, pe.Ficticio, pe.TrocarGemini, registro, ArquivoDaTabela(pe), pe);
+        var ambiente = Ambiente(p, pe.Modo, chave, registro, ArquivoDaTabela(pe), pe);
 
         var redator = new RedatorChave(chave);
         var log = new LeitorLog(Path.Combine(pasta, ResultadoAnalise.PastaControle(p), "auto-log.txt"));
         log.IgnorarOQueJaHa();      // o kit acrescenta ao log: só o que vier depois da partida é desta execução
-
-        if (p == Provedor.Gemini && await ConferirGeminiAsync(pe, ambiente, redator, ct).ConfigureAwait(false) is { } impedimento) return impedimento;
 
         // O controlador de partida sai antes da análise. O grupo acompanha toda a operação.
         using var grupo = OperatingSystem.IsWindows() ? new GrupoDeProcessos() : null;
@@ -864,54 +816,11 @@ public sealed partial class OrquestradorAnalise
         }
     }
 
-    /// <summary>Gemini, antes da partida: o plugin confere (sem gerar texto nem gastar cota) o runtime, a autenticação do modo escolhido e o modelo e o nível
-    /// de cada etapa de IA do perfil. Faltando qualquer um, nada é iniciado e a mensagem diz o perfil e a etapa. null = pode partir.</summary>
-    async Task<FimAnalise?> ConferirGeminiAsync(PedidoExecucao pe, Action<IDictionary<string, string?>> ambiente, RedatorChave redator, CancellationToken ct)
-    {
-        var pecas = pe.Pecas;
-        var (exe, args) = LinhasDeComando.ProRuntime(pecas.Python!, pecas.PythonPeloLauncher, pecas.GoogleRuntime!, pe.Processo.Pasta, "conferir");
-        var r = await ExecucaoProcesso.RodarAsync(exe, args, pe.Processo.Pasta, ambiente, LimiteIniciar, ct).ConfigureAwait(false);
-        var saida = redator.Aplicar(r.Saida);
-        pe.Registro.Atualizar(o => o["conferencia_gemini"] = Compactar(DoPrimeiroJson(saida)));
-        if (r.Codigo == 0) return null;
-        // Havendo somente recusa do modelo, o controlador abre a decisão antes de consumir uma sessão.
-        if (ArquivoDaTabela(pe) is not null && RecusaDeModeloGemini(saida)) return null;
-        return Falha(MensagemDaConferencia(saida, pe.Perfil) + " Nada foi iniciado e nenhum outro modo, modelo ou perfil foi usado.", r.Codigo);
-    }
-
-    internal static bool RecusaDeModeloGemini(string saida)
-    {
-        try
-        {
-            return JsonNode.Parse(DoPrimeiroJson(saida)) is JsonObject o && o["recusa_modelo"] is JsonObject r
-                && r["etapa"] is JsonValue etapa && etapa.TryGetValue<string>(out var e) && !string.IsNullOrWhiteSpace(e)
-                && r["modelo"] is JsonValue modelo && modelo.TryGetValue<string>(out var m) && !string.IsNullOrWhiteSpace(m);
-        }
-        catch (JsonException) { return false; }
-    }
-
-    /// <summary>O que a conferência do análise Google recusou, em uma frase: as <c>faltas</c> do JSON (perfil, etapa e modelo) ou a primeira linha da saída.</summary>
-    public static string MensagemDaConferencia(string saida, PerfilGemini? perfil)
-    {
-        var nome = perfil is { } pf ? MatrizGemini.Nome(pf) : "perfil não informado";
-        try
-        {
-            if (JsonNode.Parse(DoPrimeiroJson(saida)) is JsonObject o && o["faltas"] is JsonArray faltas)
-            {
-                var itens = faltas.Select(f => f is JsonValue v && v.TryGetValue<string>(out var s) ? s.Trim().TrimEnd('.') : null).Where(s => !string.IsNullOrEmpty(s)).Take(6).ToList();
-                if (itens.Count > 0) return $"O Gemini não está pronto para a análise ({nome}): " + string.Join("; ", itens) + ".";
-            }
-        }
-        catch (JsonException) { }
-        return $"A rota Gemini recusou a partida ({nome}): " + PrimeiraLinha(saida) + ".";
-    }
-
     /// <summary>O editor reaberto volta a acompanhar uma análise do Claude que seguiu sozinha (desenho §12.7): só <c>situacao</c> e o <c>auto-log.txt</c>, sem
     /// outra partida (<c>iniciar</c>) e sem trava (quem chama a pega). <paramref name="inicio"/> é o da execução original (o <c>delivery.json</c> tem de ser mais
     /// novo que ele). O fim vai para o <c>execucao.json</c> do registro reaberto, como numa execução comum.</summary>
     public async Task<FimAnalise> AcompanharClaudeAsync(PedidoExecucao pe, DateTimeOffset inicio, IProgress<ProgressoAnalise> progresso, CancellationToken ct)
     {
-        if (!Provedores.Ativos.Contains(pe.Provedor)) return Falha(Provedores.RotaDesativada);
         FimAnalise fim;
         if (pe.Pecas.Python is null || pe.Pecas.RuntimeDoKit(pe.Provedor) is null)
             fim = Falha(pe.Pecas.Python is null ? $"O Python não foi encontrado neste computador (a {NomeDoKit(pe.Provedor)} do plugin analise precisa dele)."
@@ -1099,7 +1008,7 @@ public sealed partial class OrquestradorAnalise
         return await EncerrarControladorAsync(pid, inicio, pecas).ConfigureAwait(false);
     }
 
-    /// <summary>O critério comum de cancelamento (Claude, Gemini e ChatGPT): encerra a árvore do <paramref name="pid"/> só se estiver vivo, se for um Python
+    /// <summary>O critério comum de cancelamento (Claude e ChatGPT): encerra a árvore do <paramref name="pid"/> só se estiver vivo, se for um Python
     /// (<c>python*.exe</c>, <c>py.exe</c> ou o programa escolhido) e se tiver partido entre <paramref name="inicio"/> − 1 min e <paramref name="inicio"/> + 5 min.</summary>
     static async Task<bool> EncerrarControladorAsync(int pid, DateTimeOffset inicio, Pecas pecas)
     {

@@ -13,15 +13,16 @@ public class OrdemDasEtapasTestes
     static readonly UTF8Encoding Utf8 = new(false);
     static readonly string[] OrdemKit4 = ["prepare", "analyze", "technical_audit", "audit", "produce", "final_review"];
 
-    /// <summary>Um <c>etapas.json</c> no formato da versão 1 do kit (só os campos que o Editor lê, mais os que o kit exige).</summary>
-    static string EtapasJson(string pasta, string nome, bool codex = true, bool claude = true, bool gemini = true, string[]? ordem = null)
+    /// <summary>Um <c>etapas.json</c> no formato da versão 1 do kit (só os campos que o Editor lê, mais os que o kit exige). O <c>ligada_por_rota</c>
+    /// ainda traz a antiga rota <c>gemini</c>, como os kits já instalados: o Editor a ignora.</summary>
+    static string EtapasJson(string pasta, string nome, bool codex = true, bool claude = true, string[]? ordem = null)
     {
         var etapas = new JsonObject();
         foreach (var id in OrdemKit4) etapas[id] = new JsonObject { ["executor"] = "ia", ["sessao"] = "nova", ["depende_de"] = new JsonArray() };
         etapas["audit"] = new JsonObject
         {
             ["executor"] = "ia", ["sessao"] = "nova", ["opcional"] = true,
-            ["ligada_por_rota"] = new JsonObject { ["codex"] = codex, ["claude"] = claude, ["gemini"] = gemini },
+            ["ligada_por_rota"] = new JsonObject { ["codex"] = codex, ["claude"] = claude, ["gemini"] = false },
         };
         var raiz = new JsonObject
         {
@@ -86,7 +87,6 @@ public class OrdemDasEtapasTestes
         Assert.Equal(OrdemKit4, ordem.Todas);
         Assert.Equal(new[] { "prepare", "analyze", "technical_audit", "produce", "final_review" }, ordem.Para(Provedor.Claude));
         Assert.Equal(OrdemKit4, ordem.Para(Provedor.ChatGpt));
-        Assert.Equal(OrdemKit4, ordem.Para(Provedor.Gemini));
     }
 
     [Fact]
@@ -94,15 +94,15 @@ public class OrdemDasEtapasTestes
     {
         // Tarefa 19: o liga/desliga da auditoria cruzada de "Modelos da análise" vale por cima do etapas.json, como no kit.
         using var pasta = Ambiente.PastaDeTeste("ordem-audit-ajuste");
-        var ordem = OrdemDasEtapas.Ler(EtapasJson(pasta, "etapas.json", gemini: false));
+        var ordem = OrdemDasEtapas.Ler(EtapasJson(pasta, "etapas.json", codex: false));
 
-        var ajustada = ordem.ComAjuste([("audit", Provedor.Claude, false), ("audit", Provedor.Gemini, true), ("nao_existe", Provedor.ChatGpt, false)]);
+        var ajustada = ordem.ComAjuste([("audit", Provedor.Claude, false), ("audit", Provedor.ChatGpt, true), ("nao_existe", Provedor.ChatGpt, false)]);
 
         Assert.Equal(new[] { "prepare", "analyze", "technical_audit", "produce", "final_review" }, ajustada.Para(Provedor.Claude));
-        Assert.Equal(OrdemKit4, ajustada.Para(Provedor.Gemini));
         Assert.Equal(OrdemKit4, ajustada.Para(Provedor.ChatGpt));
         Assert.Same(ordem, ordem.ComAjuste([]));
-        Assert.Equal(new[] { "prepare", "analyze", "technical_audit", "produce", "final_review" }, ordem.Para(Provedor.Gemini));   // a original não muda
+        Assert.Equal(new[] { "prepare", "analyze", "technical_audit", "produce", "final_review" }, ordem.Para(Provedor.ChatGpt));   // a original não muda
+        Assert.Equal(OrdemKit4, ordem.Para(Provedor.Claude));
     }
 
     [Fact]

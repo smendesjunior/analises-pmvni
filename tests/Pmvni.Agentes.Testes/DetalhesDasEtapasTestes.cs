@@ -155,7 +155,7 @@ public class DetalhesDasEtapasTestes
     }
 
     [Fact]
-    public void Claude_e_Gemini_usam_o_modelo_e_o_esforco_pedidos_do_registro()
+    public void Claude_usa_o_modelo_e_o_esforco_pedidos_do_registro()
     {
         using var pasta = Ambiente.PastaDeTeste("detalhes-claude");
         var controle = Controle(pasta, "analise-pro");

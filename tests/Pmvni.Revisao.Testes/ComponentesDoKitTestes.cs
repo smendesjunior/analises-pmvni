@@ -307,8 +307,7 @@ public sealed class ComponentesDoKitTestes : IDisposable
     {
         Assert.Equal("Análise — rota ChatGPT", TextosAgentes.TituloPlugin(PluginsInstalados.Analise));
         Assert.Equal("Análise — rota Claude", TextosAgentes.TituloPlugin(PluginsInstalados.AnalisePro));
-        Assert.Equal("Análise — rota Gemini", TextosAgentes.TituloPlugin(PluginsInstalados.AnaliseGoogle));
-        foreach (var p in new[] { Provedor.ChatGpt, Provedor.Claude, Provedor.Gemini })
+        foreach (var p in Provedores.Ativos)
         {
             Assert.DoesNotContain("análise pro", TextosAgentes.Titulo(p));
             Assert.DoesNotContain("análise Google", TextosAgentes.Titulo(p));

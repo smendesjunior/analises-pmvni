@@ -32,7 +32,6 @@ public sealed class HistoricoAnalisesTestes
     [Theory]
     [InlineData(Provedor.ChatGpt, "codex")]
     [InlineData(Provedor.Claude, "claude")]
-    [InlineData(Provedor.Gemini, "gemini")]
     public void painel_numerico_segue_a_execucao_e_a_rota_mesmo_ao_reabrir_o_historico(Provedor p, string rota)
     {
         using var t = Ambiente.PastaDeTeste("historico-numerico");
@@ -68,7 +67,7 @@ public sealed class HistoricoAnalisesTestes
         File.Copy(arquivo, Path.Combine(registro.Pasta, ConferenciaNumerica.ArquivoHistorico));
         File.WriteAllText(arquivo, Recibo("novo-registro", rota));
         var historico = Assert.Single(AnaliseHistorica.Listar(Path.Combine(t, "processos")));
-        Assert.Equal(painel, ConferenciaNumerica.Ler(historico.Processo.Pasta, historico.Provedor, historico.Registro));
+        Assert.Equal(painel, ConferenciaNumerica.Ler(historico.Processo.Pasta, historico.Provedor!.Value, historico.Registro));
         foreach (var indices in new[] { Array.Empty<string>(), ["to", "ca"], ["to", "ca", "ca"], ["to", "ca", "xyz"] })
         {
             var invalido = new { versao = 1, execucao = nome, rota, fase = "montagem",

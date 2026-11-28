@@ -29,15 +29,15 @@ public sealed partial class MainWindow
 
     /// <summary>O que a página de IA mostra além das peças (correções 2026-11-15): a conta lida neste computador (nunca o token) e os plugins do kit.</summary>
     internal sealed record InfoLocalAgentes(ContaLocal ContaChatGpt, ContaLocal ContaClaude, PluginInstalado? AnaliseNoCodex, PluginInstalado? AnaliseNoClaude,
-        PluginInstalado? AnaliseProNoCodex, PluginInstalado? AnaliseGoogleNoCodex = null)
+        PluginInstalado? AnaliseProNoCodex)
     {
         public static readonly InfoLocalAgentes Vazia = new(ContaLocal.Nenhuma, ContaLocal.Nenhuma, null, null, null);
 
-        /// <summary>A conta lida do disco. O Gemini não tem arquivo de conta que o editor leia: o login do Antigravity só é conferido pelo "Testar".</summary>
-        public ContaLocal Conta(Provedor p) => p switch { Provedor.ChatGpt => ContaChatGpt, Provedor.Claude => ContaClaude, _ => ContaLocal.Nenhuma };
+        /// <summary>A conta lida do disco.</summary>
+        public ContaLocal Conta(Provedor p) => p switch { Provedor.ChatGpt => ContaChatGpt, _ => ContaClaude };
 
-        /// <summary>Tarefa 18: as rotas Claude e Gemini rodam o controlador do mesmo plugin analise instalado no Codex (não há mais analise-pro nem
-        /// analise-google); a segunda linha de plugin desses cartões mostra a versão dele.</summary>
+        /// <summary>Tarefa 18: a rota Claude roda o controlador do mesmo plugin analise instalado no Codex (não há mais analise-pro); a segunda linha de
+        /// plugin do cartão do Claude mostra a versão dele.</summary>
         public static InfoLocalAgentes Ler(OpcoesLocalizacao o)
         {
             var chatGpt = ContasLocais.Ler(Provedor.ChatGpt, o);
@@ -48,18 +48,11 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>O que o último "Testar" do Gemini disse do login do Antigravity (conta Google): true, false ou null (ainda não testado ou não foi possível saber).</summary>
-    bool? contaGeminiConectada;
-    bool mostrandoAgentes;
-
-    /// <summary>A conta que o cartão mostra: a lida do disco (ChatGPT e Claude) ou, no Gemini, o que o último teste viu do login do Antigravity.</summary>
+    /// <summary>A conta que o cartão mostra: a lida do disco.</summary>
     ContaLocal ContaDoCartao(Provedor p) => infoLocal.Conta(p);
 
-    /// <summary>O perfil do Gemini que vale agora em Ajustes (conta ⇒ conta Ultra; chave ⇒ o perfil escolhido, ou null).</summary>
-    internal PerfilGemini? PerfilDoGemini => MatrizGemini.PerfilDoModo(ajustes.Agentes[Provedor.Gemini].Modo, ajustes.Agentes[Provedor.Gemini].PerfilApi);
-
-    /// <summary>Autoteste do executável (1.1.0): os três provedores estão de fato na janela publicada — os três botões "Analisar com o …" em Novo
-    /// relatório, cada um ligado ao seu provedor, e os três cartões em Ajustes › Inteligência artificial, com o perfil da chave e a matriz no do Gemini.
+    /// <summary>Autoteste do executável (1.1.0): os provedores estão de fato na janela publicada — os botões "Analisar com o …" em Novo
+    /// relatório, cada um ligado ao seu provedor, e os cartões em Ajustes › Inteligência artificial.
     /// Só olha a tela montada: não inicia análise, não roda programa e não fala com a rede.</summary>
     internal Dictionary<string, object?> AutotesteDosAgentes()
     {
@@ -72,9 +65,7 @@ public sealed partial class MainWindow
             d["botoes"] = rotulos;
             var botoesOk = botoes.Count == 2 && rotulos.All(r => r.Value == "Analisar com o " + Provedores.Nome(Provedores.Ativos.Single(p => Provedores.Sufixo(p) == r.Key)));
             var cartoes = Provedores.Ativos.Select(CartaoDoAgente).ToList();
-            var geminiOculto = !BotaoAnaliseHabilitado(Provedor.Gemini) && PaginaDeAjustes.CartaoGemini.Visibility == Visibility.Collapsed;
             d["cartoes"] = cartoes.Count;
-            d["gemini_desativado"] = geminiOculto;
             const string etapaAnalise = "analisar_grupos";
             var etapasMonitor = FluxoNovoRelatorio.Etapas(etapaAnalise, "EM_ANDAMENTO", OrquestradorAnalise.EtapasAnaliseChatGpt);
             NR.MostrarResumo(true, null, etapasMonitor, "ChatGPT");
@@ -105,7 +96,7 @@ public sealed partial class MainWindow
                 new Pmvni.Revisao.Processo("teste", "teste", 1, 2099, null), "registro-teste");
             var acaoVisivel = AvisoDoModulo.IsOpen && AvisoDoModulo.ActionButton is Button { Content: "Retomar análise", IsEnabled: true, Visibility: Visibility.Visible };
             d["retomar_no_aviso"] = acaoVisivel;
-            d["ok"] = acaoVisivel && botoesOk && cartoes.Distinct().Count() == 2 && geminiOculto && troca && semPlano && parcial && completo && entregue;
+            d["ok"] = acaoVisivel && botoesOk && cartoes.Distinct().Count() == 2 && troca && semPlano && parcial && completo && entregue;
             if (!(bool)d["ok"]!) d["erro"] = "Confira as rotas de análise disponíveis em Novo relatório e Ajustes.";
         }
         catch (Exception e)
@@ -128,7 +119,7 @@ public sealed partial class MainWindow
     bool IaVisivel => PaginaAjustesVisivel && PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Ia;
 
     internal CartaoAgente CartaoDoAgente(Provedor p) =>
-        p switch { Provedor.ChatGpt => PaginaDeAjustes.CartaoChatGpt, Provedor.Claude => PaginaDeAjustes.CartaoClaude, _ => PaginaDeAjustes.CartaoGemini };
+        p switch { Provedor.ChatGpt => PaginaDeAjustes.CartaoChatGpt, _ => PaginaDeAjustes.CartaoClaude };
 
     /// <summary>A linha de situação do cartão (a do último "Testar", ou "Ainda não testado…").</summary>
     internal string LinhaSituacaoAgente(Provedor p) => situacaoDosAgentes.TryGetValue(p, out var s) ? s : TextosAgentes.NaoTestado;
@@ -187,7 +178,6 @@ public sealed partial class MainWindow
     async Task EntrarOuSairAsync(Provedor p)
     {
         if (TravaDeProgramas.Permitidos is not null) return;
-        if (!Provedores.Ativos.Contains(p)) return;
         if (p == Provedor.Claude)
         {
             bool abriu = await Windows.System.Launcher.LaunchUriAsync(new Uri("claude://"),
@@ -238,14 +228,11 @@ public sealed partial class MainWindow
                 if (await Perguntas.Atual.AbrirArquivoAsync(".exe") is { } caminho) await EscolherProgramaAsync(p, caminho);
             }));
             c.BotaoProgramaPadrao.Click += async (_, _) => await EscolherProgramaAsync(p, null);
-            c.OpcaoContaGemini.Click += async (_, _) => await DefinirModoAsync(p, ModoAcesso.ContaGemini);
             c.OpcaoConta.Click += async (_, _) => await DefinirModoAsync(p, ModoAcesso.Conta);
             c.OpcaoChave.Click += async (_, _) => await DefinirModoAsync(p, ModoAcesso.Chave);
             c.BotaoGuardarChave.Click += async (_, _) => await GuardarChaveAsync(p, c.CaixaChave.Password);
             c.BotaoRemoverChave.Click += async (_, _) => await RemoverChaveAsync(p);
             c.BotaoReverAviso.Click += async (_, _) => await ReverAvisoAsync(p);
-            if (p == Provedor.Gemini)
-                c.CaixaPerfil.SelectionChanged += async (_, _) => { if (!mostrandoAgentes) await DefinirPerfilGeminiAsync(TextosAgentes.PerfilDoIndice(c.CaixaPerfil.SelectedIndex)); };
         }
         MostrarAgentes();
     }
@@ -309,7 +296,6 @@ public sealed partial class MainWindow
     /// Exportar): um teste por provedor de cada vez (chamar de novo enquanto roda devolve o mesmo teste) e o botão desabilita já no clique.</summary>
     internal Task<SituacaoProvedor> TestarAgenteAsync(Provedor p)
     {
-        if (!Provedores.Ativos.Contains(p)) return Task.FromResult(new SituacaoProvedor(Provedores.RotaDesativada, []));
         if (testesEmCurso.TryGetValue(p, out var emCurso)) return emCurso;
         var tarefa = ExecutarTesteAsync(p);   // roda até o primeiro await aqui mesmo: já marca "Testando…" e desabilita o botão
         if (!tarefa.IsCompleted) testesEmCurso[p] = tarefa;
@@ -405,26 +391,10 @@ public sealed partial class MainWindow
         {
             ajustes.Agentes[p].Modo = m;
             SalvarAjustes();
-            if (p == Provedor.Gemini) { contaGeminiConectada = null; situacaoDosAgentes.Remove(p); avisosDosAgentes.Remove(p); }     // o teste anterior valia para o outro modo
         }
         MostrarAgentes();
-        AtualizarBotoesNR();     // o modo muda o motivo do botão Analisar (chave guardada, perfil do Gemini)
+        AtualizarBotoesNR();     // o modo muda o motivo do botão Analisar (chave guardada)
         if (catalogoIa is not null) MostrarModelosIa();   // a Claude API entra/sai da lista de Modelos de IA
-    }));
-
-    /// <summary>Gemini, modo chave: o perfil da chave (com créditos ou gratuita). Só muda por escolha do usuário; null = "Escolha o perfil…".</summary>
-    internal Task DefinirPerfilGeminiAsync(PerfilGemini? perfil) => NaFilaAsync(() => TentarAsync(async () =>
-    {
-        await Task.CompletedTask;
-        var a = ajustes.Agentes[Provedor.Gemini];
-        if (perfil is not (PerfilGemini.ApiCreditos or PerfilGemini.ApiGratuita)) perfil = null;     // a conta não é perfil de chave
-        if (a.PerfilApi == perfil) return;
-        a.PerfilApi = perfil;
-        SalvarAjustes();
-        situacaoDosAgentes.Remove(Provedor.Gemini);     // o teste anterior valia para o outro perfil
-        avisosDosAgentes.Remove(Provedor.Gemini);
-        MostrarAgentes();
-        AtualizarBotoesNR();
     }));
 
     /// <summary>"Escolher programa…" (o <c>codex.exe</c> do ChatGPT; o <c>python.exe</c> do Claude) ou, com null, "Usar o padrão". Um caminho que não termina em
@@ -468,9 +438,7 @@ public sealed partial class MainWindow
     void MostrarAgentes()
     {
         if (fechada) return;
-        mostrandoAgentes = true;     // marcar a caixa do perfil pelo código não é uma escolha do usuário
-        try { foreach (var p in Provedores.Ativos) MostrarCartao(p); }
-        finally { mostrandoAgentes = false; }
+        foreach (var p in Provedores.Ativos) MostrarCartao(p);
         MostrarModelosIa();   // a chave guardada ou o programa achado mudam as fontes de Modelos de IA
     }
 
@@ -481,27 +449,24 @@ public sealed partial class MainWindow
         var pecas = pecasAgentes;
 
         var conta = ContaDoCartao(p);
-        var gemini = p == Provedor.Gemini;
 
         // Conta (lida neste computador) e Assinatura.
-        bool contaWeb = gemini && a.Modo == ModoAcesso.ContaGemini;
-        var servico = contaWeb ? "Gemini Web" : TextosAgentes.NomeDoServico(p);
-        var acao = p == Provedor.Claude ? "Abrir Claude" : contaWeb && conta.Conectado ? "Abrir" : TextosAgentes.AcaoDaConta(conta);
+        var servico = TextosAgentes.NomeDoServico(p);
+        var acao = p == Provedor.Claude ? "Abrir Claude" : TextosAgentes.AcaoDaConta(conta);
         c.TextoServico.Text = servico;
         c.BotaoConta.Content = acao;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(c.BotaoConta, acao + " no " + servico);
-        Dicas.Aplicar(c.BotaoConta, acao, p == Provedor.Claude ? "Abre o aplicativo Claude para gerenciar sua conta." : contaWeb ? "Abre a janela da Conta Google no Gemini Web." : conta.Conectado
+        Dicas.Aplicar(c.BotaoConta, acao, p == Provedor.Claude ? "Abre o aplicativo Claude para gerenciar sua conta." : conta.Conectado
             ? "Sai da conta do " + TextosAgentes.NomeDoServico(p) + " neste computador."
             : "Entra na sua conta do " + TextosAgentes.NomeDoServico(p) + " para o app poder usar a IA.");
-        c.TextoNomeConta.Text = p == Provedor.Claude && !conta.Conectado ? "Conta gerenciada no Claude" : contaWeb && conta.Conectado ? "Conectado" : TextosAgentes.NomeDaConta(conta);
+        c.TextoNomeConta.Text = p == Provedor.Claude && !conta.Conectado ? "Conta gerenciada no Claude" : TextosAgentes.NomeDaConta(conta);
         c.FotoConta.DisplayName = conta.Conectado ? conta.Nome ?? conta.Email ?? "" : "";
-        var email = contaWeb ? conta.Email ?? "" : TextosAgentes.EmailDaConta(conta);
+        var email = TextosAgentes.EmailDaConta(conta);
         c.TextoEmailConta.Text = email;
         c.TextoEmailConta.Visibility = email.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         var nota = notasDasContas.TryGetValue(p, out var n) ? n : conta.Conectado ? ""
             : p == Provedor.Claude ? "Consulte a sessão no aplicativo Claude."
-            : contaWeb ? "Abra a janela do Gemini para conferir a sessão da Conta Google."
-            : gemini && contaGeminiConectada is null ? TextosAgentes.GeminiContaNaoVerificada : TextosAgentes.SemSessao;
+            : TextosAgentes.SemSessao;
         c.TextoNotaConta.Text = nota;
         c.TextoNotaConta.Visibility = nota.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         c.TextoAssinatura.Text = TextosAgentes.Assinatura(conta);
@@ -510,37 +475,28 @@ public sealed partial class MainWindow
         if (!RoteiroLegado)
         {
             c.LinhaPluginPro.Visibility = Visibility.Collapsed;
-            c.LinhaPluginAnalise.Visibility = !gemini ? Visibility.Visible : Visibility.Collapsed;
-            if (!gemini)
-            {
-                c.TituloPluginAnalise.Text = OrquestradorAnalise.NomeDoPlugin(p);
-                c.TextoPluginAnalise.Text = pecas.VersaoDoPluginAtual(p) is { } versao ? "Versão " + versao + " · análise e auditoria" : "Plugin indisponível";
-                c.SeloPluginAnalise.Definir(pecas.SkillDoPlugin(p) is not null, pecas.SkillDoPlugin(p) is null ? "Indisponível" : "Encontrado");
-                c.TextoPluginAnaliseNovo.Visibility = Visibility.Collapsed;
-            }
+            c.LinhaPluginAnalise.Visibility = Visibility.Visible;
+            c.TituloPluginAnalise.Text = OrquestradorAnalise.NomeDoPlugin(p);
+            c.TextoPluginAnalise.Text = pecas.VersaoDoPluginAtual(p) is { } versao ? "Versão " + versao + " · análise e auditoria" : "Plugin indisponível";
+            c.SeloPluginAnalise.Definir(pecas.SkillDoPlugin(p) is not null, pecas.SkillDoPlugin(p) is null ? "Indisponível" : "Encontrado");
+            c.TextoPluginAnaliseNovo.Visibility = Visibility.Collapsed;
             c.PainelBotoesPrograma.Visibility = p == Provedor.ChatGpt ? Visibility.Visible : Visibility.Collapsed;
             c.OpcaoConta.Visibility = c.OpcaoChave.Visibility = Visibility.Collapsed;
         }
-        else if (!gemini)
+        else
             MostrarPlugin(c.TextoPluginAnalise, c.SeloPluginAnalise, c.TextoPluginAnaliseNovo, p, PluginsInstalados.Analise,
                 p == Provedor.ChatGpt ? infoLocal.AnaliseNoCodex : infoLocal.AnaliseNoClaude, pecas.PluginAnaliseHabilitado);
         if (p == Provedor.Claude && RoteiroLegado)
             MostrarPlugin(c.TextoPluginPro, c.SeloPluginPro, c.TextoPluginProNovo, p, PluginsInstalados.AnalisePro, infoLocal.AnaliseProNoCodex, pecas.PluginAnaliseHabilitado);
-        if (gemini)
-            MostrarPlugin(c.TextoPluginPro, c.SeloPluginPro, c.TextoPluginProNovo, p, PluginsInstalados.AnaliseGoogle, infoLocal.AnaliseGoogleNoCodex, pecas.PluginAnaliseHabilitado);
 
         var achado = p switch
         {
             Provedor.ChatGpt => pecas.Codex is not null,
-            Provedor.Claude => pecas.Claude is not null && (!RoteiroLegado || pecas.Python is not null),
-            _ => pecas.Python is not null && pecas.Agy is not null,
+            _ => pecas.Claude is not null && (!RoteiroLegado || pecas.Python is not null),
         };
         c.SeloPrograma.Definir(achado, achado ? TextosAgentes.Encontrado : TextosAgentes.NaoEncontrado);
         c.TextoPrograma.Text = p == Provedor.ChatGpt
             ? TextosAgentes.LinhaDoPrograma("Codex", pecas.Codex, a.Executavel)
-            : gemini
-            ? TextosAgentes.LinhaDoPrograma("Python", pecas.Python, ajustes.Agentes[Provedor.Claude].Executavel) + (pecas.PythonPeloLauncher ? " (pelo py.exe -3)" : "")
-              + Environment.NewLine + "Antigravity CLI (agy): " + (pecas.Agy ?? "não encontrado")
             : !RoteiroLegado ? TextosAgentes.LinhaDoPrograma("Claude Code", pecas.Claude, null)
             : TextosAgentes.LinhaDoPrograma("Python", pecas.Python, a.Executavel) + (pecas.PythonPeloLauncher ? " (pelo py.exe -3)" : "")
               + Environment.NewLine + "Executor do kit (Claude Code): " + (pecas.Claude ?? "não encontrado");
@@ -560,29 +516,13 @@ public sealed partial class MainWindow
             "Confere se o programa e a conta da IA estão prontos, sem enviar dados.",
             motivo: testandoAgentes.Contains(p) ? "O teste está em andamento." : null));
 
-        c.OpcaoContaGemini.IsChecked = a.Modo == ModoAcesso.ContaGemini;
         c.OpcaoConta.IsChecked = a.Modo == ModoAcesso.Conta;
         c.OpcaoChave.IsChecked = a.Modo == ModoAcesso.Chave;
         var apiProibida = p == Provedor.Claude && !pecas.ApiPermitidaNoKit;
         // 2026-11-17: no Claude, "Usar chave de API" é o modo Anthropic API do análise pro (1.6.4+); a dica diz o que isso muda ou por que não roda.
-        var dica = gemini ? (a.Modo switch
-        {
-            ModoAcesso.Chave => TextosAgentes.GeminiModoApi,
-            ModoAcesso.ContaGemini => "Use Entrar para abrir o Gemini. Fechar a janela do Gemini mantém a sessão disponível enquanto o editor estiver aberto.",
-            _ => TextosAgentes.GeminiModoConta,
-        })
-            : p != Provedor.Claude ? "" : apiProibida ? TextosAgentes.ClaudeSoConta : a.Modo == ModoAcesso.Chave ? TextosAgentes.ClaudeModoApi : "";
+        var dica = p != Provedor.Claude ? "" : apiProibida ? TextosAgentes.ClaudeSoConta : a.Modo == ModoAcesso.Chave ? TextosAgentes.ClaudeModoApi : "";
         c.OpcaoChave.IsEnabled = true;
-        ToolTipService.SetToolTip(c.OpcaoChave, gemini ? TextosAgentes.GeminiModoApi : apiProibida ? TextosAgentes.ClaudeSoConta : p == Provedor.Claude ? TextosAgentes.ClaudeModoApi : null);
-        if (gemini)
-        {
-            // O perfil da chave (só no modo chave) e os modelos de cada etapa no perfil que vale agora.
-            c.PainelPerfil.Visibility = a.Modo == ModoAcesso.Chave ? Visibility.Visible : Visibility.Collapsed;
-            var indice = TextosAgentes.IndiceDoPerfil(a.PerfilApi);
-            if (c.CaixaPerfil.SelectedIndex != indice) c.CaixaPerfil.SelectedIndex = indice;
-            c.TextoMatriz.Text = TextosAgentes.MatrizDoGemini(a.Modo, a.PerfilApi);
-            c.TextoMatriz.Visibility = Visibility.Visible;
-        }
+        ToolTipService.SetToolTip(c.OpcaoChave, apiProibida ? TextosAgentes.ClaudeSoConta : p == Provedor.Claude ? TextosAgentes.ClaudeModoApi : null);
         c.TextoDicaChave.Text = RoteiroLegado ? dica : "Chave usada quando a API é selecionada em Modelos de IA para revisão e ajustes.";
         c.TextoDicaChave.Visibility = !RoteiroLegado || dica.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         c.PainelChave.Visibility = !RoteiroLegado || a.Modo == ModoAcesso.Chave ? Visibility.Visible : Visibility.Collapsed;

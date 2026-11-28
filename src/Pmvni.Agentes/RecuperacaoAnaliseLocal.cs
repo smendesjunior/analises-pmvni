@@ -9,6 +9,8 @@ namespace Pmvni.Agentes;
 /// <summary>Os recibos do kit são opacos ao transporte. O checkpoint preserva seus bytes e informa a raiz em que foram assinados.</summary>
 internal static partial class RecuperacaoAnaliseLocal
 {
+    // "analise-google": a pasta de controle da antiga rota Gemini. Fica só para copiar e conferir, arquivo a arquivo, a área de uma execução antiga;
+    // nenhuma análise roda por ela.
     static readonly string[] Rotas = ["analise", "analise-pro", "analise-google"];
     static readonly StringComparer Nomes = StringComparer.OrdinalIgnoreCase;
     sealed record Arquivo(string Nome, string Sha256, long Bytes, DateTime Modificado);
@@ -719,7 +721,7 @@ internal static partial class RecuperacaoAnaliseLocal
         if (publicada is not { ParaRevisao: true, Documento: { } anterior }) return false;
         using var recusa = JsonDocument.Parse(File.ReadAllBytes(marca));
         var r = recusa.RootElement;
-        var rota = provedor switch { Provedor.ChatGpt => "codex", Provedor.Claude => "claude", _ => "gemini" };
+        var rota = provedor switch { Provedor.ChatGpt => "codex", _ => "claude" };
         if (r.GetProperty("execution").GetString() != id || r.GetProperty("rota").GetString() != rota
             || !Nomes.Equals(r.GetProperty("documento").GetString(), anterior) || r.GetProperty("sha256").GetString() != Hash(anterior))
             return false;

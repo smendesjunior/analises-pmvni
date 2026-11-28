@@ -1,0 +1,16 @@
+{
+  "modulo": "Relatorios",
+  "tema": "escuro",
+  "intervalo_autosave_s": 60,
+  "recentes": [ "C:\\processos-ficticios\\2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\Relatorio_0001_2099.rpmvni" ],
+  "ia_revisao_fonte": "gemini",
+  "agentes": {
+    "chatgpt": { "modo": "conta_gemini", "executavel": null, "aviso_versao": 3, "aviso_em": "2026-11-15T13:45:07Z" },
+    "claude": { "modo": "chave", "executavel": "C:\\Python\\python.exe", "aviso_versao": 3 },
+    "gemini": { "modo": "conta_gemini", "executavel": null, "aviso_versao": 3, "aviso_em": "2026-11-16T09:00:00Z", "perfil_api": "api_gratuita" }
+  },
+  "plugins_vistos": { "gemini.analise": "4.0.0", "chatgpt.analise": "4.0.0" },
+  "execucoes_claude": [
+    { "processo": "C:\\processos-ficticios\\2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)", "registro": "C:\\processos-ficticios\\2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\.pmvni-ai\\editor\\2026-11-20_100000-gemini" }
+  ]
+}

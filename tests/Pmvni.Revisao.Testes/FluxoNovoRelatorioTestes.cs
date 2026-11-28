@@ -15,48 +15,24 @@ public class FluxoNovoRelatorioTestes
     static readonly IReadOnlyList<Processo> Todos = [P0012, P0001Parecido, P0001];
 
     /// <summary>Todas as peças achadas, plugin habilitado, API do Claude proibida pelo kit (como hoje); o plugin único na versão mínima do Editor
-    /// (analise 4.0.0, Tarefa 18), com os três controladores (executar_analise_62.py, pro_runtime.py e google_runtime.py).</summary>
+    /// (analise 4.0.0, Tarefa 18), com os controladores (executar_analise_62.py e pro_runtime.py).</summary>
     static readonly Pecas Completas = new(@"C:\x\codex.exe", @"C:\x\claude.exe", @"C:\x\python.exe", false, @"C:\x\pro_runtime.py", "4.0.0", "4.0.0", true, "4.0.0", false)
     {
-        Agy = @"C:\x\agy.exe", GoogleRuntime = @"C:\x\google_runtime.py", VersaoAnaliseGoogle = "4.0.0", VersaoAnaliseGoogleKit = "4.0.0",
         Analise62 = @"C:\x\executar_analise_62.py",
     };
 
     [Fact]
-    public void motivo_do_botao_do_gemini()
+    public void textos_dos_botoes_e_dos_cartoes()
     {
-        const string SemPython = "O Python não foi encontrado neste computador (a rota Gemini do plugin analise precisa dele).";
-        const string SemPlugin = "A rota Gemini do plugin analise do kit PMVNI não está instalada no Codex. Rode o INSTALAR_KIT_PMVNI.cmd (fora do editor).";
-        const string SemChave = "Guarde a chave de API em Ajustes › Inteligência artificial ou use a sua conta.";
-        foreach (var perfil in Enum.GetValues<PerfilGemini>())
-            Assert.Equal(Provedores.RotaDesativada, FluxoNovoRelatorio.MotivoDesabilitado(Provedor.Gemini, P0001,
-                false, Completas, MatrizGemini.Modo(perfil), true, perfil));
-
-        // As peças do Gemini não desabilitam os outros dois botões.
-        var semGemini = Completas with { Agy = null, GoogleRuntime = null };
-        Assert.Null(FluxoNovoRelatorio.MotivoDesabilitado(Provedor.ChatGpt, P0001, false, semGemini, ModoAcesso.Conta, false));
-        Assert.Null(FluxoNovoRelatorio.MotivoDesabilitado(Provedor.Claude, P0001, false, semGemini, ModoAcesso.Conta, false));
-
-        // Textos do terceiro botão e do cartão.
-        Assert.Equal("Analisar com o Gemini", FluxoNovoRelatorio.AvisoTitulo(Provedor.Gemini));
-        Assert.StartsWith("Analisar com o Gemini inicia a rota Gemini do plugin analise do kit PMVNI", FluxoNovoRelatorio.TextoAviso(Provedor.Gemini));
-        Assert.Equal("Gemini (Antigravity · análise, rota Gemini)", TextosAgentes.Titulo(Provedor.Gemini));
-        Assert.Equal("Análise — rota Gemini", TextosAgentes.TituloPlugin(PluginsInstalados.AnaliseGoogle));
         Assert.Equal("Análise — rota Claude", TextosAgentes.TituloPlugin(PluginsInstalados.AnalisePro));
         Assert.Equal("Análise — rota ChatGPT", TextosAgentes.TituloPlugin(PluginsInstalados.Analise));
         Assert.Equal("ChatGPT (Codex · plugin analise-chatgpt)", TextosAgentes.Titulo(Provedor.ChatGpt));
         Assert.Equal("Claude (Claude Code · plugin analise-claude)", TextosAgentes.Titulo(Provedor.Claude));
-        Assert.Equal(3, TextosAgentes.OpcoesPerfilGemini.Count);
-        foreach (var p in new PerfilGemini?[] { null, PerfilGemini.ApiCreditos, PerfilGemini.ApiGratuita })
-            Assert.Equal(p, TextosAgentes.PerfilDoIndice(TextosAgentes.IndiceDoPerfil(p)));
-        Assert.Equal(0, TextosAgentes.IndiceDoPerfil(PerfilGemini.ContaUltra));       // a conta não é perfil de chave
-        Assert.Equal("Escolha o perfil da chave para ver os modelos de cada etapa.", TextosAgentes.MatrizDoGemini(ModoAcesso.Chave, null));
-        // Só as etapas de IA (fluxo linear: auditoria cruzada e revisão final são de programa).
-        Assert.Equal("Conta Google (plano Ultra) — Análise: gemini-3.8-flash medium · Auditoria técnica: gemini-3.8-flash high · Autocorreção: gemini-3.8-flash medium.",
-            TextosAgentes.MatrizDoGemini(ModoAcesso.Conta, PerfilGemini.ApiGratuita));
-        Assert.Contains("Análise: gemini-3.8-flash medium", TextosAgentes.MatrizDoGemini(ModoAcesso.Chave, PerfilGemini.ApiGratuita));
-        Assert.Equal("A análise com o Gemini de 0001/2099 terminou.", FluxoNovoRelatorio.TextoKitTerminou(Provedor.Gemini, P0001));
+        Assert.Equal("A análise com o Claude de 0001/2099 terminou.", FluxoNovoRelatorio.TextoKitTerminou(Provedor.Claude, P0001));
         Assert.Equal(FluxoNovoRelatorio.TextoKitTerminou(Provedor.Claude, P0001), FluxoNovoRelatorio.TextoClaudeTerminou(P0001));
+        // Só os dois provedores do editor existem: o Gemini saiu (nem membro do enum, nem botão, nem cartão).
+        Assert.Equal([Provedor.ChatGpt, Provedor.Claude], Enum.GetValues<Provedor>());
+        Assert.Equal([ModoAcesso.Conta, ModoAcesso.Chave], Enum.GetValues<ModoAcesso>());
     }
 
     [Fact]

@@ -143,20 +143,7 @@ internal sealed class CatalogoModelosIa
         var pecas = execucao.Pecas;
         try
         {
-            if (escolha.Rota == "gemini" && MatrizGemini.DoCodigo(escolha.Perfil) is { } perfil)
-            {
-                var usaChave = MatrizGemini.Modo(perfil) == ModoAcesso.Chave;
-                var chave = usaChave ? CofreChaves.Ler(raizDados, Provedor.Gemini) : null;
-                if (usaChave && string.IsNullOrWhiteSpace(chave)) throw new InvalidOperationException("Chave do Gemini indisponível.");
-                var (json, _) = await ModelosDoGemini.LerAsync(pecas, perfil, chave, raizDados, ct);
-                if (json is not null && JsonNode.Parse(json) is JsonObject g && g["modelos"] is JsonArray lista)
-                {
-                    var ids = EscolhaModelosDaExecucao.Ids(lista.OfType<JsonObject>().Select(o => o["modelo"]));
-                    var daConta = g["lista_do_provedor"] is JsonValue v && v.TryGetValue<bool>(out var sim) && sim;
-                    if (ids.Count > 0) return new(ids, daConta ? MatrizGemini.Nome(perfil) : "tabela do kit para " + MatrizGemini.Nome(perfil), daConta);
-                }
-            }
-            else if (escolha.Rota == "codex" && rota == "codex-lb")
+            if (escolha.Rota == "codex" && rota == "codex-lb")
             {
                 if (TravaDeProgramas.Permitidos is null && EnderecoCodexLb(pecas.CodexHome) is { } url)
                 {

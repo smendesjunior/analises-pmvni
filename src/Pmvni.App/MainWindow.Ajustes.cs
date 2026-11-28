@@ -677,7 +677,7 @@ public sealed partial class MainWindow
         using var _ = TravaDeProgramas.Iniciar(inicio);
     }
 
-    /// <summary>As execuções em andamento na janela, as que podem continuar fora dela (Claude e Gemini) e as do ChatGPT com trava viva.</summary>
+    /// <summary>As execuções em andamento na janela, as que podem continuar fora dela (Claude) e as do ChatGPT com trava viva.</summary>
     IReadOnlyList<string> ProcessosComAnaliseEmAndamento()
     {
         var nomes = new List<string>();

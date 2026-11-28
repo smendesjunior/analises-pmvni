@@ -1,0 +1,36 @@
+{
+  "versao": 1,
+  "origem": "ajuste local do Editor de Relatórios",
+  "rotas": {
+    "gemini": {
+      "perfis": {
+        "conta_ultra": {
+          "etapas": {
+            "technical_audit": { "modelo": "gemini-3.8-flash", "nivel": "alto" }
+          }
+        }
+      }
+    },
+    "codex": {
+      "perfis": {
+        "padrao": {
+          "etapas": {
+            "technical_audit": { "modelo": "gpt-6.2-astra", "nivel": "alto" }
+          }
+        }
+      }
+    },
+    "claude": {
+      "perfis": {
+        "padrao": {
+          "etapas": {
+            "technical_audit": { "modelo": "claude-sonnet-5-5", "nivel": "alto" }
+          }
+        }
+      }
+    }
+  },
+  "ligada_por_rota": {
+    "audit": { "gemini": false }
+  }
+}

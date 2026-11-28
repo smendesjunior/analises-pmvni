@@ -58,7 +58,7 @@ public sealed record ConsumoAoVivo(string Rota, DateTimeOffset? TokensObservados
         string execucao, OrdemDasEtapas ordem, ConsumoSessaoCodex? sessoes, DateTimeOffset? agora, DateTime inicioDaTentativa = default)
     {
         var uso = UsoDasIas.Ler(controle, desde, ordem, sessoes, agora);
-        var rota = provedor switch { Provedor.ChatGpt => "codex", Provedor.Claude => "claude", Provedor.Gemini => "gemini", _ => "" };
+        var rota = provedor switch { Provedor.ChatGpt => "codex", Provedor.Claude => "claude", _ => "" };
         var processo = Directory.GetParent(controle)?.Parent?.Name;
         if (ArquivoJsonDoKit.Ler(Path.Combine(controle, Arquivo), desde) is not { ValueKind: JsonValueKind.Object } registro
             || ProgressoLocal.Inteiro(registro, "schema") != 1 || ProgressoLocal.Texto(registro, "rota") != rota

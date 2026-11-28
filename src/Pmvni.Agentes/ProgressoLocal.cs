@@ -42,7 +42,7 @@ public sealed record Progresso(string? Etapa, int EtapasConcluidas, int SecoesCo
     public bool TemDados => Etapa is not null || EtapasConcluidas > 0 || SecoesComResultado > 0 || Achados.Count > 0;
 }
 
-/// <summary>Lê o progresso da pasta de controle do kit (<c>&lt;processo&gt;\.pmvni-ai\&lt;analise|analise-pro|analise-google&gt;</c>). Nenhuma IA grava mais
+/// <summary>Lê o progresso da pasta de controle do kit (<c>&lt;processo&gt;\.pmvni-ai\&lt;analise|analise-pro&gt;</c>). Nenhuma IA grava mais
 /// <c>progresso\*.json</c> nem <c>estimativa.json</c>: o kit já registra tudo isso no manifesto (schema 3) e no estado das etapas.
 /// Barato para chamar a cada segundo: cada arquivo só é lido de novo quando muda (data e tamanho); JSON pela metade (o kit gravando) mantém o último
 /// conteúdo válido, sem exceção.</summary>
@@ -240,11 +240,11 @@ public static class ProgressoLocal
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
     }
 
-    /// <summary>O provedor da rota pela pasta de controle: <c>analise</c> = ChatGPT, <c>analise-pro</c> = Claude, <c>analise-google</c> = Gemini.</summary>
+    /// <summary>O provedor da rota pela pasta de controle: <c>analise</c> = ChatGPT, <c>analise-pro</c> = Claude; qualquer outra pasta, null.</summary>
     public static Provedor? ProvedorDaPasta(string pastaControle) =>
         Path.GetFileName(Path.TrimEndingDirectorySeparator(pastaControle ?? "")).ToLowerInvariant() switch
         {
-            "analise" => Provedor.ChatGpt, "analise-pro" => Provedor.Claude, "analise-google" => Provedor.Gemini, _ => null,
+            "analise" => Provedor.ChatGpt, "analise-pro" => Provedor.Claude, _ => null,
         };
 
     /// <summary>A situação de um achado do manifesto ("NÃO ATENDE", "NÃO COMPROVADO / NÃO VERIFICÁVEL", "DIVERGÊNCIA INTERNA"…) na chave do relatório; null se

@@ -4,10 +4,16 @@ using Pmvni.Revisao;
 
 namespace Pmvni.Agentes;
 
-public sealed record AnaliseHistorica(Processo Processo, string Registro, Provedor Provedor, string Situacao,
+/// <summary>Uma análise do histórico. <paramref name="Provedor"/> null: análise antiga da rota Google/Gemini, que saiu do editor
+/// (<see cref="Legada"/>); ela continua na lista com o rótulo <see cref="Provedores.NomeGeminiAntigo"/>, mas não roda nem é retomada.</summary>
+public sealed record AnaliseHistorica(Processo Processo, string Registro, Provedor? Provedor, string Situacao,
     string? Pacote, string? Documento, string? Pdf, string? Sessao, string? Usuario, DateTime Alterada)
 {
-    public string Identificacao => $"{Processo.Protocolo ?? Processo.NomePasta} Â· {Provedores.Nome(Provedor)} Â· {Situacao.Replace('_', ' ')} Â· {Alterada.ToLocalTime():dd/MM/yyyy HH:mm}";
+    public bool Legada => Provedor is null;
+
+    public string NomeDoProvedor => Provedor is { } p ? Provedores.Nome(p) : Provedores.NomeGeminiAntigo;
+
+    public string Identificacao => $"{Processo.Protocolo ?? Processo.NomePasta} Â· {NomeDoProvedor} Â· {Situacao.Replace('_', ' ')} Â· {Alterada.ToLocalTime():dd/MM/yyyy HH:mm}";
 
     public static IReadOnlyList<AnaliseHistorica> Listar(string raiz)
     {
@@ -32,11 +38,10 @@ public sealed record AnaliseHistorica(Processo Processo, string Registro, Proved
             var arquivo = new FileInfo(Path.Combine(registro, "execucao.json"));
             if (!arquivo.Exists || arquivo.LinkTarget is not null) return null;
             var j = JsonNode.Parse(RegistroExecucao.LerTextoDaExecucao(registro));
-            var provedor = j?["provedor"]?.GetValue<string>() switch
-            {
-                "chatgpt" => Provedor.ChatGpt, "claude" => Provedor.Claude, "gemini" => Provedor.Gemini, _ => (Provedor?)null
-            };
-            if (provedor is null || j?["situacao"]?.GetValue<string>() is not { } situacao) return null;
+            var gravado = j?["provedor"]?.GetValue<string>();
+            var provedor = Provedores.DoSufixo(gravado);
+            if (provedor is null && gravado != Provedores.SufixoGeminiAntigo) return null;      // a rota Gemini antiga entra como legada
+            if (j?["situacao"]?.GetValue<string>() is not { } situacao) return null;
             string? Arquivo(string campo)
             {
                 var declarado = j[campo]?.GetValue<string>();
@@ -49,7 +54,7 @@ public sealed record AnaliseHistorica(Processo Processo, string Registro, Proved
                 AreaAnaliseLocal.ConferirCaminho(produtos, local: true);
                 documento = ResultadoAnalise.PdfDentro(produtos, declarado);
             }
-            return new(processo, registro, provedor.Value, situacao, Arquivo("pmvrel"), documento, Arquivo("pdf"),
+            return new(processo, registro, provedor, situacao, Arquivo("pmvrel"), documento, Arquivo("pdf"),
                 j["sessao_codex"]?.GetValue<string>(), j["usuario"]?.GetValue<string>(), arquivo.LastWriteTimeUtc);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException) { return null; }

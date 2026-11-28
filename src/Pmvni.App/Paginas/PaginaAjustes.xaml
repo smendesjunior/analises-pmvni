@@ -550,7 +550,6 @@
             <local:PainelCartoesAjustes>
               <local:CartaoAgente x:Name="CartaoChatGpt" x:FieldModifier="internal"/>
               <local:CartaoAgente x:Name="CartaoClaude" x:FieldModifier="internal"/>
-              <local:CartaoAgente x:Name="CartaoGemini" Visibility="Collapsed" x:FieldModifier="internal"/>
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Novo relatório" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>

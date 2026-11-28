@@ -111,7 +111,21 @@ public sealed class RegistroExecucao : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return null; }
     }
 
-    static string RotaDaRecusa(Provedor p) => p switch { Provedor.ChatGpt => "codex", Provedor.Gemini => "gemini", _ => "claude" };
+    /// <summary>O provedor do kit dono de um registro guardado nos ajustes (<c>provedor</c> do <c>execucao.json</c>; sem ele, o sufixo da pasta): o Claude,
+    /// como sempre foi, menos numa análise antiga da rota Google/Gemini, que saiu do editor: null (ela não é acompanhada nem retomada).</summary>
+    public static Provedor? ProvedorDoKit(string pastaRegistro)
+    {
+        try
+        {
+            if (JsonNode.Parse(LerTextoDaExecucao(pastaRegistro))?["provedor"] is JsonValue v && v.TryGetValue<string>(out var nome))
+                return nome == Provedores.SufixoGeminiAntigo ? null : Provedor.Claude;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or InvalidDataException) { }
+        return Path.GetFileName(pastaRegistro.TrimEnd('\\', '/')).EndsWith("-" + Provedores.SufixoGeminiAntigo, StringComparison.OrdinalIgnoreCase)
+            ? null : Provedor.Claude;
+    }
+
+    static string RotaDaRecusa(Provedor p) => p switch { Provedor.ChatGpt => "codex", _ => "claude" };
 
     public static string? MotivoDaRecusaAtual(string processo, Provedor provedor, string registro)
     {

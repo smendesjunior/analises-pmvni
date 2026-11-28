@@ -29,11 +29,6 @@ public static class FluxoNovoRelatorio
     public const string SemPython = "O Python não foi encontrado neste computador (a rota Claude do plugin analise precisa dele).";
     public const string SemAnalisePro = "A rota Claude do plugin analise do kit PMVNI não está instalada no Codex. Rode o INSTALAR_KIT_PMVNI.cmd (fora do editor).";
     public const string SemClaude = "O Claude Code não foi encontrado neste computador (claude.exe).";
-    public const string SemPythonGoogle = "O Python não foi encontrado neste computador (a rota Gemini do plugin analise precisa dele).";
-    public const string SemAnaliseGoogle = OrquestradorAnalise.SemAnaliseGoogle;
-    public const string SemAgy = OrquestradorAnalise.SemAgy;
-    public const string SemPerfilApi = OrquestradorAnalise.SemPerfilApi;
-    public const string CancelarGeminiTitulo = "Cancelar a análise com o Gemini?";
     /// <summary>"Analisar com o Claude" desabilitado: modo chave (Anthropic API) com um análise pro que não aceita a rota API (anterior à 1.6.4).</summary>
     public const string ClaudeSoConta = "A rota Claude do plugin analise instalado não aceita a Anthropic API (é preciso o 1.6.4 ou mais novo). Atualize pelo INSTALAR_KIT_PMVNI.cmd ou, em Ajustes › Inteligência artificial, use Usar minha conta.";
 
@@ -88,10 +83,8 @@ public static class FluxoNovoRelatorio
 
     /// <summary>Por que o botão do provedor está desabilitado (desenho §12.11, nesta ordem: processo, execução em andamento, programa(s), plugin, modo/chave);
     /// null = pode analisar. As peças de um provedor não contam para o outro.</summary>
-    /// <param name="perfilGemini">Só o Gemini: o perfil que vale para o modo (<see cref="MatrizGemini.PerfilDoModo"/>); null no modo chave = perfil não escolhido.</param>
-    public static string? MotivoDesabilitado(Provedor p, Processo? processo, bool emAndamento, Pecas pecas, ModoAcesso modo, bool chaveGuardada, PerfilGemini? perfilGemini = null, bool usarAnaliseChatGpt = false)
+    public static string? MotivoDesabilitado(Provedor p, Processo? processo, bool emAndamento, Pecas pecas, ModoAcesso modo, bool chaveGuardada, bool usarAnaliseChatGpt = false)
     {
-        if (!Provedores.Ativos.Contains(p)) return Provedores.RotaDesativada;
         ArgumentNullException.ThrowIfNull(pecas);
         if (processo is null) return EscolhaOProcesso;
         if (emAndamento) return EmAndamento;
@@ -105,15 +98,6 @@ public static class FluxoNovoRelatorio
             if (PoliticaKit.PluginDesatualizado(p, pecas.VersaoPluginAnalise) is { } antigo) return antigo;
             if (pecas.Analise62 is null) return OrquestradorAnalise.SemControladorAnalise(pecas.VersaoPluginAnalise);
         }
-        else if (p == Provedor.Gemini)
-        {
-            if (pecas.Python is null) return SemPythonGoogle;
-            // Tarefa 18: um analise anterior ao 4.0.0 não tem o controlador da rota: pede a atualização do kit, não "não instalado".
-            if (pecas.VersaoAnaliseGoogle is not null && PoliticaKit.PluginDesatualizado(p, pecas.VersaoAnaliseGoogle) is { } kitAntigo) return kitAntigo;
-            if (pecas.GoogleRuntime is null) return SemAnaliseGoogle;
-            if (modo != ModoAcesso.ContaGemini && pecas.Agy is null) return SemAgy;
-            if (modo == ModoAcesso.Chave && perfilGemini is not (PerfilGemini.ApiCreditos or PerfilGemini.ApiGratuita)) return SemPerfilApi;
-        }
         else
         {
             if (pecas.Python is null) return SemPython;
@@ -121,7 +105,7 @@ public static class FluxoNovoRelatorio
             if (pecas.ProRuntime is null) return SemAnalisePro;
             if (pecas.Claude is null) return SemClaude;
         }
-        if (p != Provedor.ChatGpt && PoliticaKit.PluginDesatualizado(p, p == Provedor.Gemini ? pecas.VersaoAnaliseGoogle : pecas.VersaoAnalisePro) is { } desatualizado)
+        if (p != Provedor.ChatGpt && PoliticaKit.PluginDesatualizado(p, pecas.VersaoAnalisePro) is { } desatualizado)
             return desatualizado;
         // Modo chave = Anthropic API de fato (2026-11-17): sem plugin que a aceite, não há análise (nunca a conta no lugar).
         if (p == Provedor.Claude && modo == ModoAcesso.Chave && !pecas.ApiPermitidaNoKit) return ClaudeSoConta;
@@ -291,7 +275,7 @@ public static class FluxoNovoRelatorio
 
     public static string TextoClaudeTerminou(Processo p) => TextoKitTerminou(Provedor.Claude, p);
 
-    /// <summary>A análise do kit (Claude ou Gemini) terminou com o editor fechado.</summary>
+    /// <summary>A análise do kit (Claude) terminou com o editor fechado.</summary>
     public static string TextoKitTerminou(Provedor ia, Processo p) => $"A análise com o {Provedores.Nome(ia)} de {Identificacao(p)} terminou.";
 
     /// <summary>O <c>execucao.json</c> do registro não tem a hora de início: sem ela não há como saber se o resultado do kit é desta análise.</summary>

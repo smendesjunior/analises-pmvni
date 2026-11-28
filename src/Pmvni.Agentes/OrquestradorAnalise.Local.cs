@@ -19,7 +19,7 @@ public sealed partial class OrquestradorAnalise
     // Entrada sem janela, usada também pelo controlador destacado depois de o Editor fechar.
     internal static int SalvarRetomada(string[] args, TextWriter erro)
     {
-        if (args.Length != 5 || args[4] is not ("analise" or "analise-pro" or "analise-google")) return 2;
+        if (args.Length != 5 || args[4] is not ("analise" or "analise-pro")) return 2;
         try
         {
             var origem = Path.GetFullPath(args[1]);
@@ -161,7 +161,7 @@ public sealed partial class OrquestradorAnalise
         if (!File.Exists(marcador)) return;
         var recusa = JsonNode.Parse(File.ReadAllText(marcador));
         var id = Path.GetFileName(registro.Pasta);
-        var rota = pedido.Provedor switch { Provedor.ChatGpt => "codex", Provedor.Claude => "claude", _ => "gemini" };
+        var rota = pedido.Provedor switch { Provedor.ChatGpt => "codex", _ => "claude" };
         if (recusa?["execution"]?.GetValue<string>() != id || recusa["rota"]?.GetValue<string>() != rota) return;
         var arquivo = ResultadoAnalise.Localizar(area.ProcessoLocal, pedido.Provedor, DateTime.MinValue, registro.Pasta).Documento;
         if (arquivo is null) return;

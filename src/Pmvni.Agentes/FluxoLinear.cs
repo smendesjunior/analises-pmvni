@@ -36,7 +36,7 @@ public static class FluxoLinear
                 || ProgressoLocal.Texto(o, Chave) != Assinatura || ProgressoLocal.Texto(o, "provedor") is not { } sufixo
                 || !DateTimeOffset.TryParse(ProgressoLocal.Texto(o, "inicio"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var inicio))
                 continue;
-            Provedor? p = sufixo switch { "chatgpt" => Provedor.ChatGpt, "claude" => Provedor.Claude, "gemini" => Provedor.Gemini, _ => null };
+            var p = Provedores.DoSufixo(sufixo);       // uma análise antiga da rota Gemini não entra na previsão
             if (p is { } provedor && (!saida.TryGetValue(provedor, out var antes) || inicio < antes)) saida[provedor] = inicio;
         }
         return saida;
