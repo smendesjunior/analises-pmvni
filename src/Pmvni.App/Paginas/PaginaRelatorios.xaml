@@ -246,7 +246,7 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock Text="No PDF" Style="{StaticResource PmvniPainelRotulo}"/>
                     <CheckBox x:Name="PropNoPdf" x:FieldModifier="internal" Grid.Column="1" Content="Sai no relatório" MinWidth="0" MinHeight="28" Padding="6,0,0,0"
-                              AutomationProperties.Name="No PDF"
+                              AutomationProperties.Name="Sai no relatório"
                               local:Dicas.Descricao="Desmarcado, o item sai do relatório (continua em Excluídos e pode voltar)."/>
                   </Grid>
                   <Border Style="{StaticResource PmvniPainelSeparador}"/>

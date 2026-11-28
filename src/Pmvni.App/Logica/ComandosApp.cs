@@ -60,6 +60,10 @@ public static class ComandosApp
     public const string ProcessosAtualizar = "processos.atualizar";
     /// <summary>Novo processo (2026-11-17): a pasta do processo, na faixa de Processos e de Imóveis.</summary>
     public const string ProcessosNovo = "processos.novo";
+
+    /// <summary>Novo processo é o primário de Imóveis (e o secundário de Processos): vale fora de Processos (2026-11-28, UI-01; antes a janela
+    /// o descartava em Imóveis). Os outros comandos <c>processos.*</c> só valem com a lista de processos à vista.</summary>
+    public static bool ValeForaDeProcessos(string id) => id is ProcessosNovo;
     public const string ProcessosAno = "processos.ano";
     public const string ProcessosOrdenar = "processos.ordenar";
     public const string ProcessosOrdenarNumero = "processos.ordenar.numero";
@@ -192,6 +196,11 @@ public static class ComandosApp
         id.StartsWith("inicio.", StringComparison.Ordinal) || id.StartsWith("revisao.", StringComparison.Ordinal)
         || id.StartsWith("editar.", StringComparison.Ordinal) || id.StartsWith("figuras.", StringComparison.Ordinal)
         || id is ExibirMenos or ExibirMais or ExibirLargura or ExibirPagina or ExibirPainel or ExibirPropriedades or JanelaRegioes;
+
+    /// <summary>Os comandos do relatório (<see cref="SoDoRelatorio"/>) e o Exportar PDF (Ctrl+E): só valem com o módulo Relatórios à vista
+    /// (2026-11-28, UI-10: fora dele, Ctrl+E exportava o relatório escondido; em Imóveis a tecla é o Salvar PDF… do imóvel). Diferente de
+    /// <see cref="SoDoRelatorio"/>, o Exportar PDF continua valendo com a página Novo relatório à frente (o botão de Arquivo fica à vista).</summary>
+    public static bool SoNoModuloRelatorios(string id) => SoDoRelatorio(id) || id == ArquivoExportarPdf;
 
     const string PrefixoSituacao = InicioSituacao + ".";
     const string PrefixoTema = ExibirTema + ".";

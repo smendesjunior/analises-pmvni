@@ -74,8 +74,6 @@ public sealed partial class MainWindow
         flyout.ShowAt(R.Navegador, new FlyoutShowOptions { Position = ponto });
     }
 
-    /// <summary>Manda à IA a volumetria e as chamadas do diagrama com o pedido; aplica o que voltar.</summary>
-    internal Task<bool> AjustarVolumetriaComIaAsync(string pedido) => AjustarDiagramaComIaAsync(pedido, Diagrama.VistaVolumetria);
 
     internal async Task<bool> AjustarDiagramaComIaAsync(string pedido, string vista)
     {

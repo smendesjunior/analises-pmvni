@@ -53,9 +53,15 @@ public static class Atalhos
         ["Ctrl+5"] = ComandosApp.ModuloAjustes,
     };
 
-    /// <summary>Imóveis: o <see cref="Mapa"/>, com Ctrl+P no Imprimir do relatório do imóvel (<see cref="ComandosApp.ImoveisImprimir"/>).</summary>
+    /// <summary>Imóveis: o <see cref="Mapa"/>, com Ctrl+P no Imprimir do relatório do imóvel (<see cref="ComandosApp.ImoveisImprimir"/>) e
+    /// Ctrl+E no Salvar PDF… dele (<see cref="ComandosApp.ImoveisSalvarPdf"/>; 2026-11-28, UI-10: antes exportava o relatório escondido).</summary>
     public static IReadOnlyDictionary<string, string> MapaImoveis { get; } =
-        Mapa.ToDictionary(p => p.Key, p => p.Value == ComandosApp.ArquivoImprimir ? ComandosApp.ImoveisImprimir : p.Value, StringComparer.Ordinal);
+        Mapa.ToDictionary(p => p.Key, p => p.Value switch
+        {
+            ComandosApp.ArquivoImprimir => ComandosApp.ImoveisImprimir,
+            ComandosApp.ArquivoExportarPdf => ComandosApp.ImoveisSalvarPdf,
+            _ => p.Value,
+        }, StringComparer.Ordinal);
 
     /// <summary>O mapa do módulo: o do leitor na Legislação; o de Imóveis lá; o <see cref="Mapa"/> nos outros.</summary>
     public static IReadOnlyDictionary<string, string> MapaDe(Modulo m) => m switch

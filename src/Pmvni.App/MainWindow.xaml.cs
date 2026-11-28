@@ -61,8 +61,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     internal string TextoEstadoAtual => textoEstado;
     /// <summary>O título do documento aberto ("Proc. NNNN/AAAA · Requerente"), ou o nome do app sem relatório.</summary>
     internal string TextoTituloAtual => textoTitulo;
-    /// <summary>O que o cabeçalho mostra depois da marca: processo, requerente e estado de gravação ("" sem relatório).</summary>
-    internal string TextoSubtituloBarra => string.Join(" · ", new[] { TextoProcesso.Text, TextoRequerente.Text, textoEstado }.Where(x => x.Length > 0));
     internal string TextoComposicaoAtual => R.TextoComposicao.Text;
     /// <summary>Cabeçalho em duas linhas (correções 2026-11-15): "Proc. NNNN/AAAA" em cima e o requerente embaixo; o texto do selo de gravação.</summary>
     internal string TextoProcessoCabecalho => TextoProcesso.Text;
@@ -100,7 +98,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     internal ListView ListaDeSecoes => R.ListaNavegacao;
     internal ListView ListaDeProcessos => PaginaDeProcessos.ListaProcessos;
     internal ListView ListaDeDespachos => PaginaDeDespachos.ListaDespachos;
-    internal EstadoVazio EstadoVazioRelatorios => R.TextoVazio;
     internal EstadoVazio EstadoVazioProcessos => PaginaDeProcessos.Vazio;
     internal EstadoVazio EstadoVazioDespachos => PaginaDeDespachos.Vazio;
     internal TextBlock TextoListaVaziaProcessos => PaginaDeProcessos.TextoListaVazia;
@@ -962,10 +959,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     {
         if (!manipuladores.TryGetValue(id, out var acao)) return;
         // Delete, Ctrl+Z, zoom e os outros comandos do relatório não valem com a lista de processos à vista: o relatório fica escondido.
-        if (moduloAtual != Modulo.Relatorios && ComandosApp.SoDoRelatorio(id)) return;
+        // 2026-11-28 (UI-10): o Exportar PDF (Ctrl+E) também não; em Imóveis a tecla vai ao Salvar PDF… do imóvel (Atalhos.MapaImoveis).
+        if (moduloAtual != Modulo.Relatorios && ComandosApp.SoNoModuloRelatorios(id)) return;
         // Com a página Novo relatório à frente, as folhas estão escondidas: os comandos delas não valem.
         if (novoRelatorioAberto && ComandosApp.SoDoRelatorio(id)) return;
-        if (id.StartsWith("processos.", StringComparison.Ordinal) && moduloAtual != Modulo.Processos) return;
+        // O Novo processo é também o primário de Imóveis (2026-11-28, UI-01: antes era descartado aqui).
+        if (id.StartsWith("processos.", StringComparison.Ordinal) && moduloAtual != Modulo.Processos && !ComandosApp.ValeForaDeProcessos(id)) return;
         // Os comandos do leitor só valem com a Legislação à vista.
         if (id.StartsWith("legislacao.", StringComparison.Ordinal) && moduloAtual != Modulo.Legislacao) return;
         if (id.StartsWith("despachos.", StringComparison.Ordinal) && moduloAtual != Modulo.Despachos && !ComandosApp.ValeForaDeDespachos(id)) return;
@@ -1050,6 +1049,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         var desatualizada = sessao is { Desatualizada: true };
         Faixa.Habilitar(ComandosApp.ArquivoExportarPdf, temRelatorio && PodeExportar(sessao?.Atual) && !desatualizada);
         if (desatualizada) Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, "A exportação está bloqueada: " + SessaoEdicao.TextoDesatualizada);
+        // 2026-11-28 (UI-19): sem bloqueio do conteúdo, o motivo do botão desabilitado é a operação em andamento (antes a dica mostrava
+        // como motivo a descrição "Exportar o relatório em PDF…"). Os bloqueios de estouro e de rascunho vêm de MostrarRecomposicao.
+        else if (sessao?.Atual is { } atual && PodeExportar(atual))
+            Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, ocupado ? "Aguarde a operação em andamento terminar." : "");
+        // 2026-11-28 (UI-04): a emissão não depende do relatório, mas espera a operação em andamento (como Abrir e Importar).
+        Faixa.Habilitar(ComandosApp.EmitirProcessoAprovado, pronto);
         R.AvisoDesatualizado.IsOpen = desatualizada;
         Faixa.Habilitar(ComandosApp.ArquivoFechar, pronto && sessao is not null);
         Faixa.Habilitar(ComandosApp.ArquivoRecentes, pronto && haRecentes);
@@ -1126,7 +1131,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     void IniciarEstadoVazio()
     {
         R.TextoVazio.Definir(Modulo.Relatorios, "Nenhum relatório aberto",
-            "Peça um relatório novo à IA, importe o dados.json do kit (Arquivo › Importar) ou abra um relatório (.rpmvni).",
+            "Peça um relatório novo à IA, importe o dados.json do kit (Arquivo › Importar análise da IA…) ou abra um relatório (.rpmvni).",
             ("Novo relatório", Glifos.Adicionar, ComandosApp.RelatoriosNovo), ("Abrir…", ComandosApp.ArquivoAbrir));
         R.TextoVazio.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
         R.TextoVazio.RecenteEscolhido += async caminho => await AbrirRecenteAsync(caminho);
@@ -1279,7 +1284,20 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// em andamento), grava e fecha; só pergunta se a gravação falhar (<see cref="FecharSessaoAsync"/>).</summary>
     async void AoFecharJanela(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (fecharDeVez || (sessao is null && novo is null && !ocupado && naFila == 0 && !sessaoNR.Execucoes.Any(e => !e.Abandonada))) return;
+        if (fecharDeVez || (sessao is null && novo is null && !ocupado && naFila == 0 && !sessaoNR.Execucoes.Any(e => !e.Abandonada)))
+        {
+            // 2026-11-28 (OBS-31): o fechamento é certo; antes de a janela sair, os cookies dos sites são guardados uma última vez (o
+            // PaginaSites.GuardarTudoAsync existia para isso e nunca era chamado: perdia-se até um minuto de sessão dos sites).
+            if (sitesGuardados || !PaginaDeSites.TemNavegadores) return;
+            args.Cancel = true;
+            if (fechando) return;
+            fechando = true;
+            try { await GuardarSitesAoFecharAsync(); }
+            finally { fechando = false; }
+            fecharDeVez = true;
+            if (!fechada) Close();
+            return;
+        }
         args.Cancel = true;
         if (fechando) return;
         fechando = true;
@@ -1300,10 +1318,21 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 if (!await PodeFecharComAnalisesAsync(tratadas)) return false;
                 return await FecharSessaoAsync();
             });
-            if (fechar && !fechada) { fecharDeVez = true; Close(); }
+            if (fechar && !fechada) { await GuardarSitesAoFecharAsync(); fecharDeVez = true; Close(); }
         }
         catch (Exception e) { MostrarMensagem(InfoBarSeverity.Error, "Não foi possível fechar", Erro(e)); }
         finally { fechando = false; }
+    }
+
+    bool sitesGuardados;
+
+    /// <summary>Guarda os cookies dos sites abertos uma única vez ao fechar (até 3 s: a janela não fica presa a um site que não responde).</summary>
+    async Task GuardarSitesAoFecharAsync()
+    {
+        if (sitesGuardados) return;
+        sitesGuardados = true;
+        try { await PaginaDeSites.GuardarTudoAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
+        catch (Exception e) { RegistroErros.Gravar("sites.guardar.fechar", e); }
     }
 
     // ---------- gravar ----------
@@ -1438,7 +1467,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         }
         else
         {
-            Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, "Exportar o relatório em PDF (as mesmas folhas da tela).");
+            Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, "");
         }
 
         // O motivo do bloqueio também à vista (um botão desabilitado não mostra a dica): o estouro já tem o seu aviso.
@@ -1751,8 +1780,10 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     Task MostrarAtalhosAsync()
     {
         var lista = new StackPanel { Spacing = 6 };
-        // Só os atalhos que fazem algo (todos, desde a pesquisa da Tarefa 11).
-        foreach (var (atalho, id) in Atalhos.MapaDe(moduloAtual).Where(a => manipuladores.ContainsKey(a.Value)))
+        // Só os atalhos que fazem algo (todos, desde a pesquisa da Tarefa 11) no módulo à vista: fora de Relatórios, os do relatório
+        // (Delete, Ctrl+Z, zoom, Ctrl+E…) não fazem nada (2026-11-28, UI-11).
+        foreach (var (atalho, id) in Atalhos.MapaDe(moduloAtual).Where(a => manipuladores.ContainsKey(a.Value)
+            && (moduloAtual == Modulo.Relatorios || !ComandosApp.SoNoModuloRelatorios(a.Value))))
         {
             var rotulo = RotuloDoComando(id);
             var linha = new Grid { ColumnSpacing = 24 };

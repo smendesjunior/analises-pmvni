@@ -151,7 +151,7 @@ public class FaixasTestes
     {
         static string[] Abas(Modulo m) => Faixas.Para(m).Abas.Select(a => a.Nome).ToArray();
         Assert.Equal(new[] { "Arquivo", "Página Inicial", "Revisão", "Figuras", "Exibir", "Ajuda" }, Abas(Modulo.Relatorios));
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Exibir", "Ajuda" }, Abas(Modulo.Despachos));
+        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Ajuda" }, Abas(Modulo.Despachos));
         Assert.Equal(new[] { "Arquivo", "Página Inicial", "Exibir", "Ajuda" }, Abas(Modulo.Processos));
         Assert.Equal(new[] { "Ajuda" }, Abas(Modulo.Ajustes));
         Assert.Equal(new[] { "Arquivo", "Página Inicial", "Exibir", "Ajuda" }, Abas(Modulo.Legislacao));
@@ -173,23 +173,16 @@ public class FaixasTestes
         Assert.Equal(TipoComando.Menu, ordenarP.Tipo);
         Assert.Equal(new[] { "Número", "Data", "Requerente" }, ordenarP.Itens!.Select(i => i.Rotulo));
 
-        // Despachos (desenho §9.1).
+        // Despachos só cria (2026-11-28, UI-02): a lista dos despachos feitos fica oculta, então a faixa não tem os comandos que dependiam dela.
         var despachos = Faixas.Para(Modulo.Despachos);
         var inicioD = despachos.Abas.Single(a => a.Nome == "Página Inicial");
-        Assert.Equal(new[]
+        Assert.Equal(new[] { ComandosApp.DespachosAbrir, ComandosApp.ArquivoImprimir }, inicioD.Comandos.Select(c => c.Id));
+        foreach (var id in new[]
         {
-            ComandosApp.DespachosAbrir, ComandosApp.DespachosAbrirPdf, ComandosApp.DespachosGerarPdf, ComandosApp.ArquivoImprimir,
-            ComandosApp.DespachosMostrar, ComandosApp.DespachosIrAoProcesso,
-            ComandosApp.DespachosAtualizar, ComandosApp.DespachosFiltro, ComandosApp.DespachosDoProcesso,
-        }, inicioD.Comandos.Select(c => c.Id));
-        var filtro = inicioD.Comandos.Single(c => c.Id == ComandosApp.DespachosFiltro);
-        Assert.Equal(TipoComando.Menu, filtro.Tipo);
-        Assert.Equal(new[] { "Todos", "Correção", "Aprovação" }, filtro.Itens!.Select(i => i.Rotulo));
-        Assert.Equal(TipoComando.Alternar, inicioD.Comandos.Single(c => c.Id == ComandosApp.DespachosDoProcesso).Tipo);
-        var exibirD = despachos.Abas.Single(a => a.Nome == "Exibir");
-        Assert.Equal(new[] { ComandosApp.DespachosAgrupar, ComandosApp.DespachosOrdenar }, exibirD.Comandos.Select(c => c.Id));
-        Assert.Equal(new[] { "Por processo", "Por data" }, exibirD.Comandos[0].Itens!.Select(i => i.Rotulo));
-        Assert.Equal(new[] { "Mais recentes primeiro", "Mais antigos primeiro" }, exibirD.Comandos[1].Itens!.Select(i => i.Rotulo));
+            ComandosApp.DespachosAbrirPdf, ComandosApp.DespachosGerarPdf, ComandosApp.DespachosMostrar, ComandosApp.DespachosIrAoProcesso,
+            ComandosApp.DespachosAtualizar, ComandosApp.DespachosFiltro, ComandosApp.DespachosDoProcesso, ComandosApp.DespachosAgrupar, ComandosApp.DespachosOrdenar,
+        })
+            Assert.DoesNotContain(Faixas.Disponiveis.SelectMany(m => Faixas.Comandos(Faixas.Para(m))), c => c.Id == id);
 
         // Arquivo (Importar, Abrir, Recentes) vale em todos; Ajuda é a de sempre.
         foreach (var m in new[] { Modulo.Despachos, Modulo.Processos })
@@ -211,8 +204,16 @@ public class FaixasTestes
             Assert.Equal(ComandosApp.DespachosNovo, novo.Id);
             Assert.Equal(TipoComando.Menu, novo.Tipo);
             Assert.Equal("Novo despacho", novo.Rotulo);
-            Assert.Equal(new[] { "despachos.novo.correcao", "despachos.novo.correcaoAutomatica", "despachos.novo.aprovacao" }, novo.Itens!.Select(i => i.Id));
-            Assert.Equal(new[] { "Correção", "Correção automática (itens pendentes do relatório)", "Aprovação" }, novo.Itens!.Select(i => i.Rotulo));
+            Assert.Equal(new[]
+            {
+                "despachos.novo.correcao", "despachos.novo.correcaoAutomatica", "despachos.novo.aprovacao",
+                "despachos.novo.entrega", "despachos.novo.devolucao", "despachos.novo.generico",
+            }, novo.Itens!.Select(i => i.Id));
+            Assert.Equal(new[]
+            {
+                "Correção", "Correção automática (itens pendentes do relatório)", "Aprovação",
+                "Retirada de processos/projetos", "Devolução de processos/projetos", "Uso geral",
+            }, novo.Itens!.Select(i => i.Rotulo));
             var i = inicio.ToList().IndexOf(novo);
             switch (m)
             {
@@ -229,25 +230,13 @@ public class FaixasTestes
         Assert.True(ComandosApp.ValeForaDeDespachos(ComandosApp.DespachosNovoAprovacao));
         Assert.False(ComandosApp.ValeForaDeDespachos(ComandosApp.DespachosGerarPdf));
         Assert.False(ComandosApp.ValeForaDeDespachos(ComandosApp.DespachosAbrir));
+        // Novo processo (primário de Imóveis) vale fora de Processos; o resto de processos.* não (2026-11-28, UI-01).
+        Assert.True(ComandosApp.ValeForaDeProcessos(ComandosApp.ProcessosNovo));
+        Assert.False(ComandosApp.ValeForaDeProcessos(ComandosApp.ProcessosAtualizar));
+        Assert.Equal(ComandosApp.ProcessosNovo, Faixas.Para(Modulo.Imoveis).Primario!.Id);
         Assert.Equal(TipoDespacho.Correcao, ComandosApp.TipoDoNovoDespacho(ComandosApp.DespachosNovoCorrecao));
         Assert.Equal(TipoDespacho.Aprovacao, ComandosApp.TipoDoNovoDespacho(ComandosApp.DespachosNovoAprovacao));
         Assert.Null(ComandosApp.TipoDoNovoDespacho(ComandosApp.DespachosNovo));
-    }
-
-    [Fact]
-    public void gerar_pdf_so_em_despachos()
-    {
-        foreach (var m in Faixas.Disponiveis)
-        {
-            var todos = Faixas.Comandos(Faixas.Para(m)).Where(c => c.Id == ComandosApp.DespachosGerarPdf).ToList();
-            if (m != Modulo.Despachos) { Assert.Empty(todos); continue; }
-            Assert.Single(todos);
-            var inicio = Faixas.Para(m).Abas.Single(a => a.Nome == "Página Inicial").Comandos.ToList();
-            var i = inicio.FindIndex(c => c.Id == ComandosApp.DespachosGerarPdf);
-            Assert.Equal(ComandosApp.DespachosAbrirPdf, inicio[i - 1].Id);
-            Assert.Equal("Gerar PDF", inicio[i].Rotulo);
-            Assert.Equal(TipoComando.Botao, inicio[i].Tipo);
-        }
     }
 
     [Fact]
@@ -269,6 +258,12 @@ public class FaixasTestes
             ComandosApp.ProcessosAtualizar, ComandosApp.DespachosAbrir,
         })
             Assert.False(ComandosApp.SoDoRelatorio(id), id);
+        // 2026-11-28 (UI-10): o Exportar PDF (Ctrl+E) só vale com Relatórios à vista, mas não é comando das folhas (vale com o Novo relatório à frente).
+        Assert.True(ComandosApp.SoNoModuloRelatorios(ComandosApp.ArquivoExportarPdf));
+        Assert.False(ComandosApp.SoDoRelatorio(ComandosApp.ArquivoExportarPdf));
+        Assert.True(ComandosApp.SoNoModuloRelatorios(ComandosApp.EditarDesfazer));
+        Assert.False(ComandosApp.SoNoModuloRelatorios(ComandosApp.ArquivoSalvar));
+        Assert.False(ComandosApp.SoNoModuloRelatorios(ComandosApp.ImoveisSalvarPdf));
     }
 
     [Fact]
@@ -324,10 +319,7 @@ public class FaixasTestes
         // Auditoria A5: nenhum rótulo cortado na faixa ("Restaurar ori…"); o texto completo vai na dica e no nome acessível.
         var esperado = new Dictionary<string, (string Rotulo, string Completo)>
         {
-            [ComandosApp.InicioRestaurarOriginal] = ("Restaurar", "Restaurar o original"),
             [ComandosApp.RevisaoComparar] = ("Comparar", "Comparar com o original"),
-            [ComandosApp.DespachosDoProcesso] = ("Só do processo", "Só os despachos do processo escolhido"),
-            [ComandosApp.ProcessosImportarAnalise] = ("Importar análise", "Importar a análise da IA"),
             [ComandosApp.ProcessosAbrirPasta] = ("Abrir pasta", "Abrir a pasta no Explorador"),
         };
         var todos = Faixas.Disponiveis.SelectMany(m => Faixas.Comandos(Faixas.Para(m))).ToList();
@@ -341,6 +333,12 @@ public class FaixasTestes
         // Auditoria M3: nenhuma seta tipográfica nos rótulos (o Narrador lia "triângulo"); a seta é o ícone.
         Assert.All(todos, c => Assert.DoesNotContain(c.Rotulo, ch => ch is (char)0x25C2 or (char)0x25B8));
         Assert.Equal("Item anterior", todos.First(c => c.Id == ComandosApp.InicioItemAnterior).Rotulo);
+        // 2026-11-28 (UI-14, UI-24): rótulos que se distinguem dos vizinhos ("Restaurar item", "Importar análise da IA…").
+        var restaurar = todos.First(c => c.Id == ComandosApp.InicioRestaurarOriginal);
+        Assert.Equal("Restaurar original", restaurar.Rotulo);
+        Assert.Equal("Restaurar o original", restaurar.TextoCompleto);
+        Assert.Equal(Glifos.Desfazer, restaurar.Glifo);
+        Assert.Equal("Importar análise do processo", todos.First(c => c.Id == ComandosApp.ProcessosImportarAnalise).Rotulo);
         Assert.Equal("Próximo item", todos.First(c => c.Id == ComandosApp.InicioItemProximo).Rotulo);
     }
 
@@ -394,7 +392,7 @@ public class FaixasTestes
             var vizinho = m switch
             {
                 Modulo.Relatorios => ComandosApp.ArquivoExportarPdf,
-                Modulo.Despachos => ComandosApp.DespachosGerarPdf,
+                Modulo.Despachos => ComandosApp.DespachosAbrir,
                 Modulo.Processos => ComandosApp.ProcessosAbrirArquivo,
                 Modulo.Legislacao => ComandosApp.LegislacaoCopiarCitacao,
                 _ => ComandosApp.SiteNavegador,

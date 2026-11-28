@@ -22,13 +22,6 @@ public sealed partial class MainWindow
     readonly Dictionary<string, CampoNoPainel> camposNoPainel = new(StringComparer.Ordinal);
     string assinaturaCampos = "";
 
-    // ---------- acessores do roteiro ----------
-    internal IReadOnlyCollection<string> CamposNoPainel => camposNoPainel.Keys;
-    internal string? TextoDoCampoNoPainel(string campo) => camposNoPainel.TryGetValue(campo, out var c) ? c.Caixa.Text : null;
-    internal bool EsquadriasVisiveis => R.PropEsquadrias.Visibility == Visibility.Visible;
-    internal string TextoDoVaoTotal => esqTotal?.Text ?? "";
-    internal string TextoDoResultadoDasEsquadrias => esqResultado?.Text ?? "";
-
     bool TemFoco(Control? c) => c is not null && Raiz.XamlRoot is not null && ReferenceEquals(FocusManager.GetFocusedElement(Raiz.XamlRoot), c);
 
     /// <summary>O painel Propriedades foi recolhido pelo app (janela estreita, nada selecionado), não pelo usuário: volta sozinho na seleção.</summary>

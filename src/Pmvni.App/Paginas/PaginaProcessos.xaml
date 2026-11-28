@@ -130,7 +130,7 @@
           <!-- 2026-11-16: como os arquivos do processo aparecem (como "Classificar" e "Visualizar" do Explorador). A escolha fica
                lembrada nos Ajustes; a janela guarda (MainWindow.Pastas.cs). -->
           <local:PainelQuebra x:Name="BarraExibicao" x:FieldModifier="internal" Grid.Column="1" Espaco="8" VerticalAlignment="Bottom">
-            <DropDownButton x:Name="BotaoClassificar" x:FieldModifier="internal" AutomationProperties.Name="Classificar"
+            <DropDownButton x:Name="BotaoClassificar" x:FieldModifier="internal" AutomationProperties.Name="Ordenar"
                             local:Dicas.Titulo="Ordenar" local:Dicas.Descricao="Ordena os arquivos do processo por nome, data ou tipo, em ordem crescente ou decrescente.">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <FontIcon Glyph="{x:Bind local:Glifos.Ordenar}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>

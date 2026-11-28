@@ -386,7 +386,10 @@ public sealed partial class PaginaSites : Grid
         }
     }
 
-    /// <summary>Ao fechar o app: guarda os cookies uma última vez.</summary>
+    /// <summary>Há navegador de site criado (só então o fechamento do app espera <see cref="GuardarTudoAsync"/>).</summary>
+    internal bool TemNavegadores => navegadores.Count > 0;
+
+    /// <summary>Ao fechar o app: guarda os cookies uma última vez (MainWindow.AoFecharJanela, 2026-11-28).</summary>
     public async Task GuardarTudoAsync()
     {
         renovar.Stop();

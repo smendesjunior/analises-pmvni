@@ -45,7 +45,6 @@
   <!-- Lista de seções da revisão: mais larga para a etiqueta de situação caber ao lado do título (que quebra a linha). -->
   <x:Double x:Key="PmvniLarguraPainelSecoes">360</x:Double>
   <x:Double x:Key="PmvniLarguraPropriedades">320</x:Double>
-  <Thickness x:Key="PmvniMargemPagina">24,16,24,16</Thickness>
 
   <x:Double x:Key="PmvniTamanhoRotuloFaixa">12</x:Double>
   <Style x:Key="PmvniRotuloFaixa" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
@@ -282,9 +281,6 @@
   <Style x:Key="PmvniTrilhoFundoPressionadoStyle" TargetType="Border">
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}"/>
   </Style>
-  <Style x:Key="PmvniTrilhoIconeStyle" TargetType="FontIcon" BasedOn="{StaticResource PmvniIconeAcao}">
-    <Setter Property="FontSize" Value="20"/>
-  </Style>
   <Style x:Key="PmvniTrilhoRotuloStyle" TargetType="TextBlock">
     <Setter Property="TextAlignment" Value="Center"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
@@ -439,12 +435,6 @@
     <Setter Property="FontSize" Value="13"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="Foreground" Value="{ThemeResource PmvniTonalTexto}"/>
-  </Style>
-  <Style x:Key="PmvniTextoAjuda" TargetType="TextBlock">
-    <Setter Property="TextAlignment" Value="Left"/>
-    <Setter Property="VerticalAlignment" Value="Center"/>
-    <Setter Property="TextWrapping" Value="Wrap"/>
-    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
   <!-- Painéis laterais em cartões (correções 2026-11-16): o painel Propriedades do relatório e, depois, o do Novo despacho. Cada seção é um
        cartão (PmvniPainelCartao) com cabeçalho marcado (PmvniPainelCartaoCabecalho: ícone + título em maiúsculas espaçadas) e corpo

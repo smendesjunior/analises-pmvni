@@ -104,9 +104,13 @@ public class AtalhosTestes
         Assert.Equal(ComandosApp.ImoveisImprimir, Atalhos.Comando("Ctrl+P", Modulo.Imoveis));
         Assert.Equal("Ctrl+P", Atalhos.Tecla(ComandosApp.ImoveisImprimir, Modulo.Imoveis));
         Assert.Null(Atalhos.Tecla(ComandosApp.ArquivoImprimir, Modulo.Imoveis));
+        // 2026-11-28 (UI-10): Ctrl+E em Imóveis é o Salvar PDF… do relatório do imóvel (antes exportava o relatório escondido).
+        Assert.Equal(ComandosApp.ImoveisSalvarPdf, Atalhos.Comando("Ctrl+E", Modulo.Imoveis));
+        Assert.Equal("Ctrl+E", Atalhos.Tecla(ComandosApp.ImoveisSalvarPdf, Modulo.Imoveis));
+        Assert.Null(Atalhos.Tecla(ComandosApp.ArquivoExportarPdf, Modulo.Imoveis));
         // O resto do mapa de Imóveis é o de sempre.
         Assert.Equal(Atalhos.Mapa.Keys.Order(StringComparer.Ordinal), Atalhos.MapaImoveis.Keys.Order(StringComparer.Ordinal));
-        Assert.All(Atalhos.MapaImoveis.Where(p => p.Key != "Ctrl+P"), p => Assert.Equal(Atalhos.Mapa[p.Key], p.Value));
+        Assert.All(Atalhos.MapaImoveis.Where(p => p.Key is not ("Ctrl+P" or "Ctrl+E")), p => Assert.Equal(Atalhos.Mapa[p.Key], p.Value));
         Assert.Equal(ComandosApp.ArquivoImprimir, Atalhos.Comando("Ctrl+P", Modulo.Legislacao));
     }
 }

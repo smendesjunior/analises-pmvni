@@ -23,15 +23,11 @@
       <SolidColorBrush x:Key="MnCinzaMedio" Color="#8A8A88"/>
     
   <!-- Formas: arcos dos anéis (Path), barras e faixas (Rectangle) e pontos de legenda (Ellipse). -->
-  <Style x:Key="MnArcoTrilho" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnTrilho}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaTrilho" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnTrilho}"/></Style>
   <Style x:Key="MnPontoTrilho" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnTrilho}"/></Style>
   <Style x:Key="MnArcoVerde" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnVerde}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaVerde" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnVerde}"/></Style>
   <Style x:Key="MnPontoVerde" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnVerde}"/></Style>
-  <Style x:Key="MnArcoVerdeVivo" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnVerdeVivo}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
-  <Style x:Key="MnFormaVerdeVivo" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnVerdeVivo}"/></Style>
-  <Style x:Key="MnPontoVerdeVivo" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnVerdeVivo}"/></Style>
   <Style x:Key="MnArcoOcre" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnOcre}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaOcre" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnOcre}"/></Style>
   <Style x:Key="MnPontoOcre" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnOcre}"/></Style>
@@ -39,29 +35,14 @@
   <Style x:Key="MnFormaLilas" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnLilas}"/></Style>
   <Style x:Key="MnPontoLilas" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnLilas}"/></Style>
   <Style x:Key="MnArcoCinza" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnCinzaMedio}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
-  <Style x:Key="MnFormaCinza" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnCinzaMedio}"/></Style>
   <Style x:Key="MnPontoCinza" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnCinzaMedio}"/></Style>
-  <Style x:Key="MnArcoErro" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource SystemFillColorCriticalBrush}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaErro" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCriticalBrush}"/></Style>
-  <Style x:Key="MnPontoErro" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCriticalBrush}"/></Style>
-  <Style x:Key="MnArcoAtencao" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource SystemFillColorCautionBrush}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaAtencao" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCautionBrush}"/></Style>
-  <Style x:Key="MnPontoAtencao" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCautionBrush}"/></Style>
-  <Style x:Key="MnArcoInfo" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnIaTexto}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaInfo" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnIaTexto}"/></Style>
-  <Style x:Key="MnPontoInfo" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnIaTexto}"/></Style>
-  <Style x:Key="MnArcoAzul" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnAzul}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaAzul" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnAzul}"/></Style>
-  <Style x:Key="MnPontoAzul" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnAzul}"/></Style>
-  <Style x:Key="MnArcoMarca" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnVerdeMarca}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaMarca" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnVerdeMarca}"/></Style>
-  <Style x:Key="MnPontoMarca" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnVerdeMarca}"/></Style>
-  <Style x:Key="MnArcoAmarelo" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnAmarelo}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaAmarelo" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnAmarelo}"/></Style>
-  <Style x:Key="MnPontoAmarelo" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnAmarelo}"/></Style>
-  <Style x:Key="MnArcoDivisoria" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaDivisoria" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/></Style>
-  <Style x:Key="MnPontoDivisoria" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/></Style>
 </ResourceDictionary>
     <ResourceDictionary x:Key="Default">
       <SolidColorBrush x:Key="MnVerde" Color="#3FAE6F"/>
@@ -81,15 +62,11 @@
       <SolidColorBrush x:Key="MnCinzaMedio" Color="#9A9A9A"/>
     
   <!-- Formas: arcos dos anéis (Path), barras e faixas (Rectangle) e pontos de legenda (Ellipse). -->
-  <Style x:Key="MnArcoTrilho" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnTrilho}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaTrilho" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnTrilho}"/></Style>
   <Style x:Key="MnPontoTrilho" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnTrilho}"/></Style>
   <Style x:Key="MnArcoVerde" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnVerde}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaVerde" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnVerde}"/></Style>
   <Style x:Key="MnPontoVerde" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnVerde}"/></Style>
-  <Style x:Key="MnArcoVerdeVivo" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnVerdeVivo}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
-  <Style x:Key="MnFormaVerdeVivo" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnVerdeVivo}"/></Style>
-  <Style x:Key="MnPontoVerdeVivo" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnVerdeVivo}"/></Style>
   <Style x:Key="MnArcoOcre" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnOcre}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaOcre" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnOcre}"/></Style>
   <Style x:Key="MnPontoOcre" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnOcre}"/></Style>
@@ -97,29 +74,14 @@
   <Style x:Key="MnFormaLilas" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnLilas}"/></Style>
   <Style x:Key="MnPontoLilas" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnLilas}"/></Style>
   <Style x:Key="MnArcoCinza" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnCinzaMedio}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
-  <Style x:Key="MnFormaCinza" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnCinzaMedio}"/></Style>
   <Style x:Key="MnPontoCinza" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnCinzaMedio}"/></Style>
-  <Style x:Key="MnArcoErro" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource SystemFillColorCriticalBrush}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaErro" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCriticalBrush}"/></Style>
-  <Style x:Key="MnPontoErro" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCriticalBrush}"/></Style>
-  <Style x:Key="MnArcoAtencao" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource SystemFillColorCautionBrush}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaAtencao" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCautionBrush}"/></Style>
-  <Style x:Key="MnPontoAtencao" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCautionBrush}"/></Style>
-  <Style x:Key="MnArcoInfo" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnIaTexto}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaInfo" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnIaTexto}"/></Style>
-  <Style x:Key="MnPontoInfo" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnIaTexto}"/></Style>
-  <Style x:Key="MnArcoAzul" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnAzul}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaAzul" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnAzul}"/></Style>
-  <Style x:Key="MnPontoAzul" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnAzul}"/></Style>
-  <Style x:Key="MnArcoMarca" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnVerdeMarca}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaMarca" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnVerdeMarca}"/></Style>
-  <Style x:Key="MnPontoMarca" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnVerdeMarca}"/></Style>
-  <Style x:Key="MnArcoAmarelo" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnAmarelo}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaAmarelo" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnAmarelo}"/></Style>
-  <Style x:Key="MnPontoAmarelo" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnAmarelo}"/></Style>
-  <Style x:Key="MnArcoDivisoria" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaDivisoria" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/></Style>
-  <Style x:Key="MnPontoDivisoria" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/></Style>
 </ResourceDictionary>
     <ResourceDictionary x:Key="HighContrast">
       <SolidColorBrush x:Key="MnVerde" Color="{ThemeResource SystemColorHighlightColor}"/>
@@ -139,15 +101,11 @@
       <SolidColorBrush x:Key="MnCinzaMedio" Color="{ThemeResource SystemColorGrayTextColor}"/>
     
   <!-- Formas: arcos dos anéis (Path), barras e faixas (Rectangle) e pontos de legenda (Ellipse). -->
-  <Style x:Key="MnArcoTrilho" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnTrilho}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaTrilho" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnTrilho}"/></Style>
   <Style x:Key="MnPontoTrilho" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnTrilho}"/></Style>
   <Style x:Key="MnArcoVerde" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnVerde}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaVerde" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnVerde}"/></Style>
   <Style x:Key="MnPontoVerde" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnVerde}"/></Style>
-  <Style x:Key="MnArcoVerdeVivo" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnVerdeVivo}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
-  <Style x:Key="MnFormaVerdeVivo" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnVerdeVivo}"/></Style>
-  <Style x:Key="MnPontoVerdeVivo" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnVerdeVivo}"/></Style>
   <Style x:Key="MnArcoOcre" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnOcre}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaOcre" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnOcre}"/></Style>
   <Style x:Key="MnPontoOcre" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnOcre}"/></Style>
@@ -155,29 +113,14 @@
   <Style x:Key="MnFormaLilas" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnLilas}"/></Style>
   <Style x:Key="MnPontoLilas" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnLilas}"/></Style>
   <Style x:Key="MnArcoCinza" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnCinzaMedio}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
-  <Style x:Key="MnFormaCinza" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnCinzaMedio}"/></Style>
   <Style x:Key="MnPontoCinza" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnCinzaMedio}"/></Style>
-  <Style x:Key="MnArcoErro" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource SystemFillColorCriticalBrush}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaErro" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCriticalBrush}"/></Style>
-  <Style x:Key="MnPontoErro" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCriticalBrush}"/></Style>
-  <Style x:Key="MnArcoAtencao" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource SystemFillColorCautionBrush}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaAtencao" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCautionBrush}"/></Style>
-  <Style x:Key="MnPontoAtencao" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCautionBrush}"/></Style>
-  <Style x:Key="MnArcoInfo" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnIaTexto}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaInfo" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnIaTexto}"/></Style>
-  <Style x:Key="MnPontoInfo" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnIaTexto}"/></Style>
-  <Style x:Key="MnArcoAzul" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnAzul}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaAzul" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnAzul}"/></Style>
-  <Style x:Key="MnPontoAzul" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnAzul}"/></Style>
-  <Style x:Key="MnArcoMarca" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnVerdeMarca}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaMarca" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnVerdeMarca}"/></Style>
-  <Style x:Key="MnPontoMarca" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnVerdeMarca}"/></Style>
-  <Style x:Key="MnArcoAmarelo" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnAmarelo}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaAmarelo" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnAmarelo}"/></Style>
-  <Style x:Key="MnPontoAmarelo" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnAmarelo}"/></Style>
-  <Style x:Key="MnArcoDivisoria" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaDivisoria" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/></Style>
-  <Style x:Key="MnPontoDivisoria" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/></Style>
 </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
@@ -192,9 +135,6 @@
   <Style x:Key="MnCorpo" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
     <Setter Property="TextWrapping" Value="NoWrap"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-  </Style>
-  <Style x:Key="MnCorpoQuebra" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
-    <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style x:Key="MnCorpoForte" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
     <Setter Property="TextWrapping" Value="NoWrap"/>
@@ -217,12 +157,6 @@
   <Style x:Key="MnValor" TargetType="TextBlock">
     <Setter Property="FontSize" Value="20"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
-  </Style>
-  <Style x:Key="MnValorGrande" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="26"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="LineHeight" Value="30"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
   </Style>
   <Style x:Key="MnStatus" TargetType="TextBlock">
@@ -287,15 +221,6 @@
     <Setter Property="Height" Value="1"/>
     <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
   </Style>
-  <Style x:Key="MnDivisoriaVertical" TargetType="Border">
-    <Setter Property="Width" Value="1"/>
-    <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-  </Style>
-  <Style x:Key="MnLinha" TargetType="Grid">
-    <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-    <Setter Property="BorderThickness" Value="0,1,0,0"/>
-    <Setter Property="Background" Value="Transparent"/>
-  </Style>
   <Style x:Key="MnCabecalhoTabela" TargetType="Grid">
     <Setter Property="Background" Value="{ThemeResource MnFundoCabecalho}"/>
     <Setter Property="Padding" Value="20,8"/>
@@ -335,9 +260,6 @@
   </Style>
   <Style x:Key="MnTagAtencao" TargetType="Border" BasedOn="{StaticResource MnTag}">
     <Setter Property="Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}"/>
-  </Style>
-  <Style x:Key="MnTagIa" TargetType="Border" BasedOn="{StaticResource MnTag}">
-    <Setter Property="Background" Value="{ThemeResource MnIaFundo}"/>
   </Style>
   <Style x:Key="MnTagTexto" TargetType="TextBlock">
     <Setter Property="FontSize" Value="12"/>
@@ -386,15 +308,11 @@
   </Style>
 
   <!-- Formas: arcos dos anéis (Path), barras e faixas (Rectangle) e pontos de legenda (Ellipse). -->
-  <Style x:Key="MnArcoTrilho" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnTrilho}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaTrilho" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnTrilho}"/></Style>
   <Style x:Key="MnPontoTrilho" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnTrilho}"/></Style>
   <Style x:Key="MnArcoVerde" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnVerde}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaVerde" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnVerde}"/></Style>
   <Style x:Key="MnPontoVerde" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnVerde}"/></Style>
-  <Style x:Key="MnArcoVerdeVivo" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnVerdeVivo}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
-  <Style x:Key="MnFormaVerdeVivo" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnVerdeVivo}"/></Style>
-  <Style x:Key="MnPontoVerdeVivo" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnVerdeVivo}"/></Style>
   <Style x:Key="MnArcoOcre" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnOcre}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaOcre" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnOcre}"/></Style>
   <Style x:Key="MnPontoOcre" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnOcre}"/></Style>
@@ -402,29 +320,14 @@
   <Style x:Key="MnFormaLilas" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnLilas}"/></Style>
   <Style x:Key="MnPontoLilas" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnLilas}"/></Style>
   <Style x:Key="MnArcoCinza" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnCinzaMedio}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
-  <Style x:Key="MnFormaCinza" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnCinzaMedio}"/></Style>
   <Style x:Key="MnPontoCinza" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnCinzaMedio}"/></Style>
-  <Style x:Key="MnArcoErro" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource SystemFillColorCriticalBrush}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaErro" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCriticalBrush}"/></Style>
-  <Style x:Key="MnPontoErro" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCriticalBrush}"/></Style>
-  <Style x:Key="MnArcoAtencao" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource SystemFillColorCautionBrush}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaAtencao" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCautionBrush}"/></Style>
-  <Style x:Key="MnPontoAtencao" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource SystemFillColorCautionBrush}"/></Style>
-  <Style x:Key="MnArcoInfo" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnIaTexto}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaInfo" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnIaTexto}"/></Style>
-  <Style x:Key="MnPontoInfo" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnIaTexto}"/></Style>
-  <Style x:Key="MnArcoAzul" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnAzul}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaAzul" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnAzul}"/></Style>
-  <Style x:Key="MnPontoAzul" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnAzul}"/></Style>
-  <Style x:Key="MnArcoMarca" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnVerdeMarca}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaMarca" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnVerdeMarca}"/></Style>
-  <Style x:Key="MnPontoMarca" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnVerdeMarca}"/></Style>
-  <Style x:Key="MnArcoAmarelo" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource MnAmarelo}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaAmarelo" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource MnAmarelo}"/></Style>
-  <Style x:Key="MnPontoAmarelo" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource MnAmarelo}"/></Style>
-  <Style x:Key="MnArcoDivisoria" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/></Style>
   <Style x:Key="MnFormaDivisoria" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/></Style>
-  <Style x:Key="MnPontoDivisoria" TargetType="Ellipse"><Setter Property="Fill" Value="{ThemeResource DividerStrokeColorDefaultBrush}"/></Style>
 
   <!-- Linha clicável (evidências, etapas, eventos, consumo por etapa): fundo sutil ao passar o mouse e ao pressionar, foco do sistema. -->
   <Style x:Key="MnBotaoLinha" TargetType="Button">

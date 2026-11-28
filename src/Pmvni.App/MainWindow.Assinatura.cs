@@ -15,7 +15,6 @@ public sealed partial class MainWindow
     InfoCertificado? certificadoConferido;
 
     // ---------- acessores do roteiro ----------
-    internal TextBlock TextoAssinaturaNosAjustes => PaginaDeAjustes.TextoAssinatura;
     /// <summary>A hora da assinatura (o roteiro fixa).</summary>
     internal Func<DateTimeOffset> AgoraDaAssinatura { get; set; } = () => DateTimeOffset.Now;
 

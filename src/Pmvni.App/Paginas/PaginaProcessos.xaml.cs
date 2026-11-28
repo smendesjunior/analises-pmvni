@@ -124,8 +124,6 @@ public sealed partial class PaginaProcessos : UserControl
     /// <summary>As três colunas do modo Lista.</summary>
     internal IReadOnlyList<ListView> Colunas => [ColunaRelatorios, ColunaDespachos, ColunaProjeto];
 
-    /// <summary>Os grupos que a grade de miniaturas mostra (vazio no modo Lista).</summary>
-    internal IReadOnlyList<GrupoMiniaturas> GruposDaGrade => gruposDaGrade;
 
     /// <summary>O último menu de contexto de arquivo aberto (o roteiro confere as entradas).</summary>
     internal MenuFlyout? UltimoMenuDeArquivo { get; private set; }
