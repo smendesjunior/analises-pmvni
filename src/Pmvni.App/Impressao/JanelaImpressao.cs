@@ -101,6 +101,8 @@ internal sealed class JanelaImpressao : Window
             core.NavigationCompleted += async (_, e) =>
             {
                 if (fechada) return;
+                // 2026-11-28: navegação cancelada (um link do documento barrado acima) não é falha do documento já aberto.
+                if (!e.IsSuccess && e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
                 if (!e.IsSuccess)
                 {
                     estado.Text = "Não foi possível abrir o arquivo para imprimir (" + e.WebErrorStatus + ").";

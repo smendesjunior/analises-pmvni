@@ -194,6 +194,13 @@ public sealed partial class MainWindow
             }
             MostrarVazioVisor("Preparando o mapa…", true);
             var core = await GarantirVisorAsync();
+            // 2026-11-28: "Ler a base de novo" (ou pasta nova) durante a criação do WebView2 esqueceu as camadas desta base: abre de novo
+            // com a base atual, em vez de navegar com camadas que não existem mais (mapa vazio).
+            if (!ReferenceEquals(baseImoveis, b) || !ReferenceEquals(baseDosDadosVisor, b))
+            {
+                if (VisorAtivo && relatorioAberto is null && !fechada) await AbrirVisorAsync();
+                return;
+            }
             baseDoVisor = b;
             visorPronto = false;
             I.VazioVisor.Visibility = Visibility.Collapsed;
@@ -295,6 +302,16 @@ public sealed partial class MainWindow
             RegistroErros.Gravar("imoveis.visor.navegacao", new InvalidOperationException(e.WebErrorStatus.ToString()));
             MostrarVazioVisor($"O mapa não abriu ({e.WebErrorStatus}). Use Ler a base de novo na faixa.", false);
         };
+        // 2026-11-28: o processo do WebView2 caiu: este mapa é descartado e um novo é criado na próxima abertura da aba.
+        core.ProcessFailed += (_, e) =>
+        {
+            if (e.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited
+                or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)) return;
+            RegistroErros.Gravar("imoveis.visor.processo", new InvalidOperationException("Processo do WebView2 falhou: " + e.ProcessFailedKind + "."));
+            if (!ReferenceEquals(webVisor, web) || fechada) return;
+            DescartarWebDoVisor();
+            MostrarVazioVisor("O mapa parou de responder. Mude para a Pesquisa e volte ao Visualizador QGIS para abri-lo de novo.", false);
+        };
         return core;
     }
 
@@ -324,7 +341,15 @@ public sealed partial class MainWindow
                 I.VazioFichaVisor.Visibility = Visibility.Visible;
                 I.TextoFichaVazia.Text = "Consultando o lote…";
                 I.ProgressoFichaVisor.IsActive = true;
-                var ficha = await Task.Run(() => FichaVisor.Montar(b, indice));
+                FichaLote? ficha;
+                try { ficha = await Task.Run(() => FichaVisor.Montar(b, indice)); }
+                catch (Exception x)
+                {
+                    // 2026-11-28: uma falha ao montar a ficha não deixa o painel preso em "Consultando o lote…".
+                    RegistroErros.Gravar("imoveis.visor.ficha", x);
+                    if (ReferenceEquals(baseDoVisor, b) && pedido == pedidoFichaVisor) MostrarFichaNativa(null, "A ficha não pôde ser montada.");
+                    return;
+                }
                 if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor) return;
                 MostrarFichaNativa(ficha, ficha is null ? "Este lote não tem geometria na base." : null);
                 break;
@@ -390,19 +415,25 @@ public sealed partial class MainWindow
     /// <summary>A base mudou (pasta nova ou "Ler a base de novo"): o mapa esquece as camadas; a página é recarregada na próxima abertura.</summary>
     void InvalidarVisor()
     {
-        baseDoVisor = null;
         baseDosDadosVisor = null;
         dadosVisor = null;
-        visorPronto = false;
         lotesPendentesVisor = null;
+        DescartarWebDoVisor();
+        MostrarVazioVisor("", false);
+    }
+
+    /// <summary>Tira a página do mapa (o WebView2 sai e é fechado); a próxima abertura da aba cria outra. As camadas geradas ficam.</summary>
+    void DescartarWebDoVisor()
+    {
+        baseDoVisor = null;
+        visorPronto = false;
         I.ListaCamadasVisor.Children.Clear();
         MostrarFichaNativa(null);
         if (webVisor is { } web)
         {
             webVisor = null;
             I.HostVisor.Children.Remove(web);
-            web.Close();
+            try { web.Close(); } catch (Exception e) { RegistroErros.Gravar("imoveis.visor", e); }
         }
-        MostrarVazioVisor("", false);
     }
 }

@@ -443,9 +443,10 @@ public static class MapaLocalizacao
         try
         {
             var partes = new Dictionary<string, Geometry>();
+            bool? loteValido = null; // 2026-11-28: a validade do lote é conferida uma vez, não a cada zona
             foreach (var z in zonas.Where(z => z.Tipo == 'A'))
             {
-                if (!z.G.IsValid || !lote.IsValid) return ("", "Geometria inválida na base cartográfica");
+                if (!z.G.IsValid || !(loteValido ??= lote.IsValid)) return ("", "Geometria inválida na base cartográfica");
                 var inter = lote.Intersection(z.G);
                 if (inter.Area <= 0) continue;
                 var nome = z.Campo("ZONA");

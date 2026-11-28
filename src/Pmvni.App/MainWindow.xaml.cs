@@ -274,6 +274,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             try { documento?.Dispose(); } catch { }
             try { gpiOculto?.Close(); } catch { }
             try { leitorImoveis?.Close(); } catch { }
+            try { webVisor?.Close(); } catch { }   // 2026-11-28: o Visualizador QGIS e as janelas soltas (boletim, evidência) também
+            FecharJanelasSoltas();
             try { R.Navegador.Close(); } catch { }
             try { P.Leitor.Close(); } catch { }
             try { P.FecharPortal(); } catch { }

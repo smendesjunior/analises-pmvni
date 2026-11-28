@@ -263,7 +263,8 @@ public sealed partial class MainWindow
         };
         var nomeEstrela = favorita ? "Tirar dos favoritos" : "Marcar como favorita";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(estrela, $"{nomeEstrela}: {l.Titulo}");
-        ToolTipService.SetToolTip(estrela, favorita ? "Favorita (fica no topo da lista). Clique para tirar." : "Marcar como favorita: a lei passa a ficar no topo da lista.");
+        // 2026-11-28: a dica no padrão do app (nome e descrição), como os outros botões.
+        Dicas.Aplicar(estrela, nomeEstrela, favorita ? "A lei deixa de ficar no topo da lista." : "A lei passa a ficar no topo da lista.");
         var id = l.Id;
         estrela.Click += (_, _) =>
         {

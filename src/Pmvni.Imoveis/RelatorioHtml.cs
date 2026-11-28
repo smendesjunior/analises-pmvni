@@ -10,7 +10,7 @@ static class Html
 }
 
 /// <summary>O relatório cadastral e territorial de um imóvel em HTML A4, com o aspecto do relatório técnico de análise do kit: usa o CSS
-/// oficial do modelo (rev. 10, embutido sem alteração) e as mesmas peças — capa com a faixa de identificação e os quatro quadros, o bloco
+/// oficial do modelo (o da revisão ativa de <see cref="Pmvni.Composicao.ModeloOficial"/>, sem alteração) e as mesmas peças — capa com a faixa de identificação e os quatro quadros, o bloco
 /// LOCALIZAÇÃO NA BASE MUNICIPAL (o mapa do kit, aqui 4:3 na largura toda, com a legenda numa linha abaixo; situação, observações e
 /// fonte embaixo) e a ficha em duas colunas com os
 /// grupos Identificação, Cadastro e entorno, Áreas e edificação e Zona e condicionantes, com as etiquetas. Depois vêm os quadros próprios
@@ -25,13 +25,13 @@ public static class RelatorioHtml
 
     static readonly Lazy<string> cssOficial = new(() =>
     {
-        using var f = typeof(RelatorioHtml).Assembly.GetManifestResourceStream("relatorio.css")
-            ?? throw new InvalidOperationException("O CSS oficial do relatório (relatorio.css) não está embutido no módulo Imóveis.");
+        // 2026-11-28: o mesmo arquivo do relatório de análise (revisão ativa do modelo oficial), não mais uma cópia presa à rev. 17.
+        using var f = new MemoryStream(Pmvni.Composicao.ModeloOficial.LerArquivo("relatorio.css"), writable: false);
         using var l = new StreamReader(f, Encoding.UTF8);
         return l.ReadToEnd();
     });
 
-    /// <summary>O CSS oficial do relatório do kit (rev. 10), byte a byte o de <c>Pmvni.Composicao\ModeloOficial</c>.</summary>
+    /// <summary>O CSS oficial do relatório do kit, byte a byte o da revisão ativa de <c>Pmvni.Composicao\ModeloOficial</c>.</summary>
     public static string CssOficial => cssOficial.Value;
 
     /// <summary>Só a moldura que o modelo deixa para o gerador de PDF do kit: a folha na tela, a margem da página (o cabeçalho aqui vai

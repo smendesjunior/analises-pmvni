@@ -170,7 +170,7 @@
           </Grid>
         </ScrollViewer>
         <StackPanel x:Name="AcoesFichaVisor" x:FieldModifier="internal" Grid.Row="2" Margin="16,12,16,0" Spacing="8" Visibility="Collapsed">
-          <Button x:Name="BotaoRelatorioFicha" x:FieldModifier="internal" HorizontalAlignment="Stretch" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False"
+          <Button x:Name="BotaoRelatorioFicha" x:FieldModifier="internal" HorizontalAlignment="Stretch" local:Brilho.Ativo="False"
                   AutomationProperties.Name="Abrir o relatório do lote" local:Dicas.Descricao="Mostra os dados cadastrais e territoriais do imóvel.">
             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16"/><TextBlock Text="Abrir relatório"/></StackPanel>
           </Button>

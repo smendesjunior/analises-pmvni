@@ -37,7 +37,6 @@ public sealed class BaseQgis
     readonly Dictionary<Camada, CamadaCarregada> camadas = [];
     readonly Dictionary<string, List<Feicao>> lotesPorInscricao = new(StringComparer.Ordinal);
     readonly Dictionary<string, List<Feicao>> lotesPorTerreno = new(StringComparer.Ordinal);
-    readonly Dictionary<string, List<Feicao>> edificacoesPorInscricao = new(StringComparer.Ordinal);
     public IReadOnlyList<string> Avisos { get; }
 
     BaseQgis(Inventario inventario, Cadastro cadastro, List<string> avisos)
@@ -107,9 +106,6 @@ public sealed class BaseQgis
                     Acrescentar(b.lotesPorInscricao, Inscricoes.Normalizar(i) ?? i, f);
                     if (Inscricoes.Terreno(i) is { } t) Acrescentar(b.lotesPorTerreno, t, f);
                 }
-        if (b[Camada.Edificacoes] is { } ed)
-            foreach (var f in ed.Feicoes)
-                if (f.Atributo("InscImob") is { Length: > 0 } i) Acrescentar(b.edificacoesPorInscricao, i, f);
         return b;
     }
 
@@ -150,8 +146,6 @@ public sealed class BaseQgis
 
     /// <summary>O vínculo do registro (com a inscrição anterior) sem montar a análise (para a coluna da tabela de resultados).</summary>
     public VinculoMapa VinculoRapido(RegistroCadastro r) => Vincular(r).Vinculo;
-
-    public IReadOnlyList<Feicao> EdificacoesDa(string inscricao) => edificacoesPorInscricao.TryGetValue(inscricao, out var l) ? l : [];
 
     /// <summary>Monta a análise territorial do registro (o que a base mostra; nunca uma conclusão normativa).</summary>
     public AnaliseImovel Analisar(RegistroCadastro r, CancellationToken ct = default) => AnaliseImovel.Montar(this, r, ct);

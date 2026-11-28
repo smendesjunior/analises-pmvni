@@ -51,6 +51,24 @@ public class ComandosLegislacaoTestes
     }
 
     [Fact]
+    public void paginas_desligam_no_limite()
+    {
+        // 2026-11-28 (auditoria UI-20): Página anterior na primeira e Próxima página na última ficavam habilitadas na faixa.
+        var primeira = ComandosLegislacao.Habilitados(true, true, false, false, false, pagina: 1, totalPaginas: 4);
+        Assert.DoesNotContain(ComandosApp.LegislacaoPaginaAnterior, primeira);
+        Assert.Contains(ComandosApp.LegislacaoPaginaProxima, primeira);
+        var meio = ComandosLegislacao.Habilitados(true, true, false, false, false, pagina: 2, totalPaginas: 4);
+        Assert.Contains(ComandosApp.LegislacaoPaginaAnterior, meio);
+        Assert.Contains(ComandosApp.LegislacaoPaginaProxima, meio);
+        var ultima = ComandosLegislacao.Habilitados(true, true, false, false, false, pagina: 4, totalPaginas: 4);
+        Assert.Contains(ComandosApp.LegislacaoPaginaAnterior, ultima);
+        Assert.DoesNotContain(ComandosApp.LegislacaoPaginaProxima, ultima);
+        var unica = ComandosLegislacao.Habilitados(true, true, false, false, false, pagina: 1, totalPaginas: 1);
+        Assert.DoesNotContain(ComandosApp.LegislacaoPaginaAnterior, unica);
+        Assert.DoesNotContain(ComandosApp.LegislacaoPaginaProxima, unica);
+    }
+
+    [Fact]
     public void todo_id_habilitavel_esta_na_faixa_da_legislacao()
     {
         var faixa = Faixas.Comandos(Faixas.Para(Modulo.Legislacao)).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
