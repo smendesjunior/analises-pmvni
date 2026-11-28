@@ -261,9 +261,9 @@ public sealed partial class MainWindow
         I.VistaGoogleMaps.Visibility = google ? Visibility.Visible : Visibility.Collapsed;
         if (google)
         {
-            var url = urlGoogleMapsPendente ?? await UrlGoogleMapsAsync();
-            urlGoogleMapsPendente = null;
-            await NavegarGoogleMapsAsync(url);
+            // Voltar à aba não recarrega: só um pedido novo (a ficha do lote) ou a primeira abertura navega.
+            if (urlGoogleMapsPendente is { } pedido) { urlGoogleMapsPendente = null; await NavegarGoogleMapsAsync(pedido); }
+            else if (I.NavegadorGoogleMaps.CoreWebView2 is null) await NavegarGoogleMapsAsync(await UrlGoogleMapsAsync());
             return;
         }
         if (!visor) return;
@@ -496,18 +496,24 @@ public sealed partial class MainWindow
         var web = I.NavegadorGoogleMaps;
         try
         {
-            if (web.CoreWebView2 is null)
-            {
-                await web.EnsureCoreWebView2Async(await PaginaSites.Ambiente());
-                web.CoreWebView2!.NewWindowRequested += (_, e) => { e.Handled = true; web.CoreWebView2.Navigate(e.Uri); };
-            }
-            web.CoreWebView2.Navigate(u.AbsoluteUri);
+            // Uma inicialização só, mesmo com trocas rápidas de aba.
+            await (iniciandoGoogleMaps ??= IniciarGoogleMapsAsync(web));
+            web.CoreWebView2!.Navigate(u.AbsoluteUri);
         }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException)
+        catch (Exception e)
         {
+            iniciandoGoogleMaps = null;
             RegistroErros.Gravar("imoveis.googlemaps", e);
             MostrarAvisoImoveis(InfoBarSeverity.Warning, "Google Maps", "O navegador interno não abriu o Google Maps: " + e.Message);
         }
+    }
+
+    Task? iniciandoGoogleMaps;
+
+    static async Task IniciarGoogleMapsAsync(WebView2 web)
+    {
+        await web.EnsureCoreWebView2Async(await PaginaSites.Ambiente());
+        web.CoreWebView2!.NewWindowRequested += (_, e) => { e.Handled = true; web.CoreWebView2.Navigate(e.Uri); };
     }
 
     /// <summary>O endereço do Google Maps: o lote selecionado no mapa; sem lote, o centro do mapa; sem mapa, o município.</summary>

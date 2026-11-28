@@ -818,9 +818,42 @@ internal static class Roteiro
             p["fechar_com_pendencia_pergunta_e_descarta"] = descartou;
             await j.SelecionarAsync(item.Id);
             j.AbrirJanelaGrupo();
+
+            // Auditoria final (28/11/2026): com edição não validada, "Voltar" impede fechar o relatório, criar item e ir ao próximo; o ✓
+            // recusado e o Original ⇄ não apagam o texto digitado.
+            async Task<bool> Pendente(string campo, string texto)
+            {
+                j.CaixaDaJanela(campo)!.Text = texto;
+                return await EsperarAteAsync(() => Task.FromResult(j.PendenciasDaJanela == 1), 3000);
+            }
+            await Pendente("verificacao", "Verificação pendente do roteiro (auditoria).");
+            perguntas.Fechamento = RespostaFechamento.Voltar;
+            var totalItens = proj.Incluidos.Count;
+            var fechouComVoltar = await j.FecharSessaoAsync();
+            await j.ExecutarComandoAsync(ComandosApp.InicioNovoItem);
+            await j.ExecutarComandoAsync(ComandosApp.InicioItemProximo);
+            var voltarSegura = !fechouComVoltar && j.Sessao is not null && proj.Incluidos.Count == totalItens && j.Selecionado == item.Id
+                && j.PendenciasDaJanela == 1 && j.CaixaDaJanela("verificacao")?.Text == "Verificação pendente do roteiro (auditoria).";
+            p["voltar_segura_fechar_novo_item_e_proximo"] = voltarSegura;
+            await j.ExecutarComandoAsync(ComandosApp.InicioOriginal);
+            var originalMantem = j.CaixaDaJanela("verificacao")?.Text == "Verificação pendente do roteiro (auditoria).";
+            await j.ExecutarComandoAsync(ComandosApp.InicioOriginal);
+            p["original_mantem_o_texto_pendente"] = originalMantem;
+            perguntas.Fechamento = RespostaFechamento.Descartar;
+            await j.FecharJanelaGrupoAsync();
+            j.AbrirJanelaGrupo();
+            await Pendente("verificacao", "   ");
+            await j.ValidarNaJanelaAsync("verificacao");
+            var recusadoMantem = j.UltimosErros.Count > 0 && j.PendenciasDaJanela == 1 && j.CaixaDaJanela("verificacao")?.Text == "   "
+                && DadosEfetivos.TextoEfetivo(proj, item, "verificacao") == NovaVerificacao;
+            p["validar_recusado_mantem_o_texto"] = recusadoMantem;
+            await j.FecharJanelaGrupoAsync();
+            perguntas.Fechamento = RespostaFechamento.Validar;
+            j.AbrirJanelaGrupo();
+            var auditoriaOk = voltarSegura && originalMantem && recusadoMantem;
             p["ok"] = j.Selecionado == item.Id && j.TextoPropriedadesTitulo == "ITEM 03 · ANÁLISE" && camposNaTela > 0 && abriu && pendenteAntes
                 && efetivo == NovaVerificacao && p["folhas_tem_o_texto_novo"]!.GetValue<bool>() && p["data_campo_fora_do_html_preparado"]!.GetValue<bool>()
-                && j.TextoEstadoAtual == "Não salvo" && p["lista_marca_alterado"]!.GetValue<bool>() && f2Abre && descartou;
+                && j.TextoEstadoAtual == "Não salvo" && p["lista_marca_alterado"]!.GetValue<bool>() && f2Abre && descartou && auditoriaOk;
             await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "13-janela-xaml-propriedades.png"));
             await CapturarWebAsync(j, Path.Combine(pasta, "13-tela-editado.png"));
         });

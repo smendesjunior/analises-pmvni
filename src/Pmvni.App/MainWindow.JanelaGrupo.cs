@@ -97,12 +97,34 @@ public sealed partial class MainWindow
         if (resposta == RespostaFechamento.Voltar) return false;
         var todas = pendentes.Todas();
         pendentes.Limpar();
+        var recusada = false;
         if (resposta == RespostaFechamento.Validar)
             foreach (var (campo, texto) in todas)
+            {
+                var gravado = CaixaDaJanela(campo)?.Tag as string ?? "";
                 await TentarAsync(() => EditarTextoAsync(grupo, campo, texto));
+                // Recusada pela conferência: a edição volta a ficar pendente e a janela fica neste grupo (nada se perde).
+                if (ultimosErros.Count > 0) { pendentes.Digitado(campo, texto, CaixaDaJanela(campo)?.Tag as string ?? gravado); recusada = true; }
+            }
         AtualizarPropriedades();
-        return true;
+        return !recusada;
     }
+
+    /// <summary>O grupo que um clique na folha abre, no formato do <see cref="grupoNaJanela"/>: o bloco do modelo (grupo-…, ou o texto
+    /// avulso), a figura, ou o item/linha; null = área sem grupo.</summary>
+    string? GrupoDoClique(string? refClicado, string? textoModelo)
+    {
+        if (textoModelo is not null && TextosDoRelatorio is { } t && t.TryGetValue(textoModelo, out var tm) && FiguraDoRef(refClicado) is null)
+        {
+            var g = GruposEspeciais.GrupoParaAbrir(t, tm.Grupo ?? textoModelo);
+            return g.StartsWith("grupo-", StringComparison.Ordinal) ? "grupo/" + g : "modelo/" + g;
+        }
+        if (FiguraDoRef(refClicado) is { } fig) return fig;
+        return refClicado;
+    }
+
+    /// <summary>O usuário escolheu "Voltar" na pergunta das edições não validadas feita por Salvar, Exportar ou Fechar: quem chamou para.</summary>
+    internal bool VoltouNasPendencias { get; private set; }
 
     /// <summary>A caixa de um campo na janela (o roteiro digita nela).</summary>
     internal TextBox? CaixaDaJanela(string campo) => camposNoPainel.TryGetValue(campo, out var c) ? c.Caixa : null;
@@ -116,9 +138,10 @@ public sealed partial class MainWindow
     /// quem fecha o relatório pergunta antes de deixar para trás. Devolve se o projeto mudou e a primeira recusa.</summary>
     async Task<(bool Mudou, RecusaDeEdicao? Recusa)> AplicarPendenciasNaVezAsync(SessaoEdicao s)
     {
+        VoltouNasPendencias = false;
         if (pendentes.Quantidade == 0 || grupoNaJanela is not { } grupo) return (false, null);
         var resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade);
-        if (resposta == RespostaFechamento.Voltar) return (false, null);
+        if (resposta == RespostaFechamento.Voltar) { VoltouNasPendencias = true; return (false, null); }
         var todas = pendentes.Todas();
         pendentes.Limpar();
         var mudou = false;
@@ -152,7 +175,8 @@ public sealed partial class MainWindow
         if (area.ActualWidth <= 0 || area.ActualHeight <= 0) return;
         const double margem = 16;
         R.JanelaGrupo.MaxHeight = Math.Max(240, area.ActualHeight - 2 * margem);
-        var largura = Math.Min(R.JanelaGrupo.Width, area.ActualWidth - 2 * margem);
+        var largura = Math.Max(320, Math.Min(560, area.ActualWidth - 2 * margem));
+        if (R.JanelaGrupo.Width != largura) R.JanelaGrupo.Width = largura;
         var padrao = new Point(area.ActualWidth - largura - margem, margem);
         var p = posicaoJanelaGrupo ?? padrao;
         var x = Math.Clamp(p.X, 0, Math.Max(0, area.ActualWidth - largura));
@@ -185,6 +209,7 @@ public sealed partial class MainWindow
         cabecalho.PointerReleased += Soltar;
         cabecalho.PointerCaptureLost += (_, _) => inicio = null;
         R.AreaCentral.SizeChanged += (_, _) => { if (JanelaGrupoAberta) PosicionarJanelaGrupo(); };
+        R.JanelaGrupo.SizeChanged += (_, _) => { if (JanelaGrupoAberta) PosicionarJanelaGrupo(); };
         R.JanelaGrupo.KeyDown += async (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Escape || e.Handled) return;
@@ -400,7 +425,7 @@ public sealed partial class MainWindow
             grupoNaJanela = id;
         }
         var ehGrupo = id.StartsWith("grupo/", StringComparison.Ordinal);
-        var assinatura = id + "|" + editavel + "|" + mostrarOriginal + "|" + string.Join(",", campos.Select(c => c.Campo));
+        var assinatura = id + "|" + editavel + "|" + string.Join(",", campos.Select(c => c.Campo));
         if (assinatura != assinaturaCampos)
         {
             assinaturaCampos = assinatura;
@@ -444,7 +469,12 @@ public sealed partial class MainWindow
                 };
                 linha.AoValidar += (c, texto) => ValidarCampoDaJanelaAsync(id, c, texto, linha);
                 linha.AoPedirIa += (c, pedido) => PedirIaParaCampoAsync(rotulo, c, pedido, linha);
-                linha.AoRestaurar += c => TentarAsync(() => restaurarCampo?.Invoke(c) ?? AplicarAsync(new RestaurarCampo(id, c)));
+                linha.AoRestaurar += c =>
+                {
+                    pendentes.Validado(c);
+                    linha.TrocarTexto(linha.Caixa.Tag as string ?? "");
+                    return TentarAsync(() => restaurarCampo?.Invoke(c) ?? AplicarAsync(new RestaurarCampo(id, c)));
+                };
                 linha.AoMudarVisibilidade += (c, visivel) => TentarAsync(() =>
                     ehGrupo && TextosDoRelatorio?.GetValueOrDefault(c) is { } membro
                         ? AplicarAsync(new DefinirTextoDoModelo(c, membro.Atual == membro.Original ? null : membro.Atual, visivel))
@@ -463,6 +493,8 @@ public sealed partial class MainWindow
             bool? visivel = ehGrupo ? TextosDoRelatorio?.GetValueOrDefault(campo)?.Visivel
                 : projeto is null ? null : TextosRevisados.CampoVisivel(projeto, id, campo);
             linha.Mostrar(efetivo(campo), alterado(campo), visivel, pendentes.Pendente(campo));
+            // Caixa recém-criada (a janela foi remontada) com edição pendente: o texto digitado volta para ela.
+            if (pendentes.Texto(campo) is { } pendente && linha.Caixa.Text != pendente && !TemFoco(linha.Caixa)) linha.TrocarTexto(pendente);
             linha.Restaurar.IsEnabled = editavel;
             linha.MostrarOriginal(mostrarOriginal ? original(campo) : null);
         }
@@ -484,12 +516,14 @@ public sealed partial class MainWindow
     {
         if (atualizandoPropriedades || !Editavel) return;
         var gravado = linha.Caixa.Tag as string ?? "";
-        pendentes.Validado(campo);
+        // A pendência fica até a edição entrar: recusada, o texto digitado continua na caixa, marcado como não validado.
+        pendentes.Digitado(campo, texto, gravado);
         if (TextoEditado.Normalizar(texto) != TextoEditado.Normalizar(gravado))
         {
             await TentarAsync(() => EditarTextoAsync(id, campo, texto));
-            if (ultimosErros.Count > 0) pendentes.Digitado(campo, texto, linha.Caixa.Tag as string ?? gravado);
+            if (ultimosErros.Count == 0) pendentes.Validado(campo);
         }
+        else pendentes.Validado(campo);
         linha.DefinirPendente(pendentes.Pendente(campo));
         AtualizarRodapeDaJanela();
     }
@@ -498,7 +532,10 @@ public sealed partial class MainWindow
     async Task PedirIaParaCampoAsync(string nome, string campo, string pedido, LinhaDeCampo linha)
     {
         var antes = linha.Caixa.Text;
+        var grupo = grupoNaJanela;
         if (await PedirTextoDaIaAsync(nome, pedido, antes) is not { } novo || linha.Caixa.Text != antes) return;
+        // A janela pode ter mudado de grupo durante a consulta: a resposta não vai para outro item.
+        if (grupoNaJanela != grupo || !camposNoPainel.TryGetValue(campo, out var atual) || !ReferenceEquals(atual.Linha, linha)) return;
         linha.TrocarTexto(novo);
         pendentes.Digitado(campo, novo, linha.Caixa.Tag as string ?? "");
         linha.DefinirPendente(pendentes.Pendente(campo));

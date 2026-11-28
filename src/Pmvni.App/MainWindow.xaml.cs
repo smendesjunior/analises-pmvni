@@ -1342,8 +1342,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     async Task SalvarComoAsync()
     {
         if (sessao is null) return;
-        await ConcluirEdicaoAntesAsync(sessao); // o texto digitado no A4 entra na cópia
-        if (sessao is null) return;
+        await ConcluirEdicaoAntesAsync(sessao); // o texto digitado entra na cópia
+        if (sessao is null || VoltouNasPendencias) return;
         var destino = await Perguntas.Atual.SalvarArquivoAsync(Path.GetFileName(sessao.Caminho), ".rpmvni");
         if (destino is null) return;
         if (sessao.RecusaSalvarComo(destino) is { } recusa)
@@ -1561,6 +1561,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (ocupado || aplicando) { AvisarOcupado(); return (false, null, "A janela está ocupada.", null); }
         // O campo em edição no A4 entra antes (como o Enter): o PDF sai com o texto digitado.
         await ConcluirEdicaoAntesAsync(sessao);
+        if (VoltouNasPendencias) return (false, null, "Há edições não validadas na janela do grupo.", null);
         if (sessao?.Atual is not { } r) return (false, null, "Nenhum relatório aberto.", null);
         if (sessao.Desatualizada)
         {

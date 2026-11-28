@@ -281,7 +281,7 @@ function montarLista(){
     return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${op})`;
   };
   const item = (id, nome, e, tipo, visivel) => ({
-    id, nome, visivel, tipo, amostra:e.amostra || "#ffffff", reordenavel:ORDEM_PADRAO.includes(id), cor:!!e.amostra && id !== "rotulos",
+    id, nome, visivel, tipo, amostra:e.amostra || "#ffffff", reordenavel:ORDEM_PADRAO.includes(id), cor:!!e.amostra && id !== "rotulos" && id !== "numeros",
     preenche:e.preenche ? comOpacidade(e.preenche, e.opacPreenche) : null,
     traco:(id === "logradouros" ? e.borda : e.traco) || e.amostra || null,
   });
@@ -330,17 +330,22 @@ function noQuadro(c, v, minPx = 0){
 }
 // Cor escolhida pelo usuário (2026-11-28): nas camadas preenchidas, o preenchimento; nas de linha, o traço; null volta à padrão.
 function estiloDe(id){ return id === "app" ? ESTILO.app : porId[id] && porId[id].est; }
-function mudarCor(id, cor){
+function aplicarCor(id, cor){
   const e = estiloDe(id); if (!e) return;
   if (!e._padrao) e._padrao = { ...e };
   const p = e._padrao;
   e.preenche = p.preenche; e.traco = p.traco; e.amostra = p.amostra;
   if (cor){
-    if (p.preenche && id !== "logradouros") e.preenche = cor; else e.traco = cor;
+    if (p.preenche && id !== "logradouros"){
+      e.preenche = cor;
+      // um preenchimento translúcido (rgba, como o dos loteamentos) continua translúcido na cor nova
+      const a = /rgba\([^)]*,\s*([\d.]+)\)/.exec(p.preenche);
+      if (a && p.opacPreenche === undefined) e.opacPreenche = +a[1]; else e.opacPreenche = p.opacPreenche;
+    } else e.traco = cor;
     e.amostra = cor;
-  }
-  montarLista(); desenhar();
+  } else e.opacPreenche = p.opacPreenche;
 }
+function mudarCor(id, cor){ aplicarCor(id, cor); montarLista(); desenhar(); }
 // A ordem pedida pelo painel vem de cima para baixo; o desenho usa de baixo para cima. Camadas que faltarem ficam onde estavam.
 function mudarOrdem(ids){
   const pedidas = [...new Set((ids || []).filter(id => ORDEM_PADRAO.includes(id)))].reverse();
@@ -419,10 +424,10 @@ function guardarInstante(){
 function desenharMovendo(){
   clearTimeout(esperaQuieto);
   esperaQuieto = setTimeout(desenhar, 140);
-  const o = visInstante;
-  if (!o || o.W !== W || o.H !== H || o.dpr !== dpr){ desenhar(); return; }
+  if (!visInstante || visInstante.W !== W || visInstante.H !== H || visInstante.dpr !== dpr){ desenhar(); return; }
   if (!pedidoRapido) pedidoRapido = requestAnimationFrame(() => {
     pedidoRapido = 0;
+    const o = visInstante;   // lida aqui: um quadro completo no mesmo instante já trocou a imagem e a vista juntas
     const k = vis.s/o.s;
     const tx = dpr*((o.cx - vis.cx)*vis.s + W/2 - k*W/2), ty = dpr*(H/2 - (o.cy - vis.cy)*vis.s - k*H/2);
     ctx.setTransform(1,0,0,1,0,0);
@@ -838,7 +843,7 @@ if (web) web.addEventListener("message", e => {
   else if (m.tipo === "cor") mudarCor(String(m.id), typeof m.cor === "string" && /^#[0-9a-f]{6}$/i.test(m.cor) ? m.cor : null);
   else if (m.tipo === "ordem") mudarOrdem(Array.isArray(m.ids) ? m.ids.map(String) : []);
   else if (m.tipo === "preferencias"){
-    for (const [id, cor] of Object.entries(m.cores || {})) if (/^#[0-9a-f]{6}$/i.test(cor)) { const e = estiloDe(id); if (e){ if (!e._padrao) e._padrao = { ...e }; if (e._padrao.preenche && id !== "logradouros") e.preenche = cor; else e.traco = cor; e.amostra = cor; } }
+    for (const [id, cor] of Object.entries(m.cores || {})) if (/^#[0-9a-f]{6}$/i.test(cor)) aplicarCor(id, cor);
     mudarOrdem(Array.isArray(m.ordem) ? m.ordem.map(String) : []);
   }
   else if (m.tipo === "mostrar") selecionar(m.indices || [], true);

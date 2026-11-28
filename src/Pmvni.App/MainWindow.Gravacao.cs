@@ -98,6 +98,7 @@ public sealed partial class MainWindow
                 return false;
             }
         }
+        if (VoltouNasPendencias) return false;   // "Voltar" na pergunta das edições não validadas: o relatório fica aberto
         if (s.TemAlteracoesNaoGravadas)
         {
             string motivo;
@@ -168,7 +169,11 @@ public sealed partial class MainWindow
     async Task<bool> GravarNaVezAsync(bool concluirEdicao = true)
     {
         if (sessao is not { } s) return false;
-        if (concluirEdicao) await ConcluirEdicaoAntesAsync(s);
+        if (concluirEdicao)
+        {
+            await ConcluirEdicaoAntesAsync(s);
+            if (VoltouNasPendencias) return false;   // "Voltar": não grava sem as edições que o usuário quis rever
+        }
         if (s.SomenteLeitura)
         {
             MostrarMensagem(InfoBarSeverity.Warning, "Não foi possível salvar", (s.MotivoSomenteLeitura ?? "O relatório está aberto somente para leitura.") + " Use Salvar como.");
@@ -296,7 +301,8 @@ public sealed partial class MainWindow
     internal Task<bool> SalvarCopiaDeConflitoAsync() => NaFilaAsync(async () =>
     {
         if (sessao is not { } s) return false;
-        await ConcluirEdicaoAntesAsync(s); // o texto digitado no A4 entra na cópia
+        await ConcluirEdicaoAntesAsync(s); // o texto digitado entra na cópia
+        if (VoltouNasPendencias) return false;
         var destino = NomesArquivo.CopiaDeConflito(s.Caminho, DateTime.Now);
         try
         {

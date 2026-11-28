@@ -557,7 +557,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             AutomationProperties.SetName(t, nome);
             if (atalho is not null) t.KeyboardAcceleratorTextOverride = atalho;
             t.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-            Pilulas.Estilizar(t);
+            Pilulas.EstilizarNaFaixa(t);
             AlinharRotulo(t);
             Dicas.Aplicar(t, dica);
             t.Click += (_, _) => ComandoInvocado?.Invoke(c.Id);

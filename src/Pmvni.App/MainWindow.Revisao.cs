@@ -484,6 +484,7 @@ public sealed partial class MainWindow
     /// null = nada a dizer (sem edição, texto igual ou aplicado).</summary>
     async Task<RecusaDeEdicao?> ConcluirEdicaoAntesAsync(SessaoEdicao s)
     {
+        VoltouNasPendencias = false;   // a resposta de uma pergunta antiga não vale para este comando
         if (s.SomenteLeitura || s.Atual is null || ocupado || !ReferenceEquals(sessao, s)) return null;
         ultimosErros.Clear();
         // 28/11/2026: as edições não validadas da janela do grupo são perguntadas antes (a folha não edita mais).
@@ -495,7 +496,7 @@ public sealed partial class MainWindow
         {
             if (recusaDaJanela is not null)
             {
-                Recusar(ultimosErros.ToList());
+                MostrarMensagem(InfoBarSeverity.Warning, "A alteração não foi aplicada", string.Join(Environment.NewLine, ultimosErros.Distinct().Take(8)));
                 if (mudou == true) MostrarRecomposicao(await s.RecomporAsync());
                 return recusaDaJanela;
             }
@@ -569,6 +570,9 @@ public sealed partial class MainWindow
     /// <summary>Seleciona o item (null = nenhum): nas folhas (com rolagem, se ele está incluído), nas Propriedades e na faixa.</summary>
     internal async Task SelecionarAsync(string? itemId)
     {
+        // Revisão final: trocar de grupo por qualquer caminho (lista, Alt+↑/↓, Próximo pendente, etiqueta, excluídos) pergunta antes pelas
+        // edições não validadas da janela; "Voltar" mantém o grupo.
+        if ((itemId != selecionado || textoModeloSelecionado is not null || figuraSelecionada is not null) && !await ResolverPendenciasAsync()) return;
         textoModeloSelecionado = figuraSelecionada = null;
         if (sessao is not { } s) return;
         var it = itemId is null ? null : s.Revisao.Projeto.Item(itemId);
@@ -627,6 +631,7 @@ public sealed partial class MainWindow
     {
         if (sessao is not { Revisao.Projeto: { } p } s) return;
         if (!Editavel) { AvisarIndisponivel(ComandosApp.InicioNovoItem); return; }
+        if (!await ResolverPendenciasAsync()) return;
         string id;
         using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create())
             do id = IdItem.Novo(DateTimeOffset.UtcNow, rng); while (p.Item(id) is not null);
@@ -679,7 +684,7 @@ public sealed partial class MainWindow
                 // 28/11/2026: clicar num grupo abre a janela dele; clicar fora fecha. Com edições não validadas noutro grupo, a janela
                 // pergunta antes de trocar; "Voltar" devolve a seleção da folha ao grupo da janela.
                 var refClicado = Texto("ref");
-                var outroGrupo = refClicado != selecionado || Texto("textoModelo") is not null || figuraSelecionada is not null;
+                var outroGrupo = GrupoDoClique(refClicado, Texto("campo") is null ? Texto("textoModelo") : null) != grupoNaJanela;
                 if (outroGrupo && !await ResolverPendenciasAsync())
                 {
                     if (sessao is not null) await sessao.EnviarEstadoAsync();
@@ -715,6 +720,7 @@ public sealed partial class MainWindow
                 if (Texto("tecla") is { } tecla && Atalhos.Comando(tecla) is { } id) await ExecutarComandoAsync(id);
                 break;
             case "menuContexto":
+                if (GrupoDoClique(Texto("ref"), null) != grupoNaJanela && !await ResolverPendenciasAsync()) { if (sessao is not null) await sessao.EnviarEstadoAsync(); break; }
                 SelecionadoNaPagina(Texto("ref"), Texto("campo"));
                 if (Texto("ref") is not null) MostrarMenuContexto(new Point(Numero("x"), Numero("y")));
                 break;

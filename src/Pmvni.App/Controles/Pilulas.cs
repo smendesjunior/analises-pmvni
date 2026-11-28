@@ -23,9 +23,15 @@ public static class Pilulas
         b.VerticalAlignment = VerticalAlignment.Center;
     }
 
+    /// <summary>O modo marcado usa os recursos de seleção do tema (ferramentas do editor de figuras).</summary>
+    public static void Estilizar(AppBarToggleButton b)
+    {
+        b.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioFaixa"];
+    }
+
     /// <summary>Os botões de alternar da faixa (Painel lateral, Janela do grupo, Marcas…) têm o formato e o tamanho dos outros botões
     /// (28/11/2026): ligado não pinta o fundo; o estado aparece pelo visto no lugar do ícone (como "Original"), e o hover é o mesmo.</summary>
-    public static void Estilizar(AppBarToggleButton b)
+    public static void EstilizarNaFaixa(AppBarToggleButton b)
     {
         b.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioFaixa"];
         var r = Application.Current.Resources;
