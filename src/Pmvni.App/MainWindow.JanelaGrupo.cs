@@ -18,7 +18,10 @@ namespace Pmvni.App;
 public sealed partial class MainWindow
 {
     /// <summary>Um campo de texto do cartão Conteúdo.</summary>
-    sealed record CampoNoPainel(TextBox Caixa, Border Marca, Button Restaurar, TextBlock? Original, CheckBox? Visibilidade);
+    sealed record CampoNoPainel(LinhaDeCampo Linha)
+    {
+        public TextBox Caixa => Linha.Caixa;
+    }
 
     readonly Dictionary<string, CampoNoPainel> camposNoPainel = new(StringComparer.Ordinal);
     string assinaturaCampos = "";
@@ -340,14 +343,21 @@ public sealed partial class MainWindow
         }
     }
 
-    // ---------- CONTEÚDO: os campos de texto, editáveis no painel ----------
+    // ---------- as caixas da janela do grupo ----------
 
-    /// <summary>Os campos do cartão Conteúdo: o rótulo (com "alterado" e Restaurar, quando revisado), a caixa com o texto — editável aqui
-    /// mesmo: Enter ou sair da caixa aplica, Esc desiste; passa pela mesma rota da edição na folha (<see cref="EditarTextoAsync"/>), com
-    /// o recálculo e o Desfazer de sempre — e, com Original ⇄ ligado, o texto original embaixo.</summary>
+    /// <summary>As caixas do grupo (<see cref="LinhaDeCampo"/>): marca "aparece no relatório" à esquerda, rótulo, caixa, orientação e, à
+    /// direita, ✓ e IA. Digitar não aplica: fica em <see cref="pendentes"/> até o ✓ ou o Enter, que passam pela rota da edição de sempre
+    /// (<see cref="EditarTextoAsync"/>, com o recálculo e o Desfazer). Com Original ⇄ ligado, o texto original aparece embaixo.</summary>
     void MontarCampos(string id, IReadOnlyList<(string Campo, string Nome)> campos, bool editavel, Func<string, string> efetivo, Func<string, string> original,
         Func<string, bool> alterado, string dicaRestaurar, Func<string, Task>? restaurarCampo = null)
     {
+        // Outro grupo na janela: as pendências do anterior já foram resolvidas por quem trocou a seleção (ResolverPendenciasAsync).
+        if (grupoNaJanela != id)
+        {
+            pendentes.Limpar();
+            grupoNaJanela = id;
+        }
+        var ehGrupo = id.StartsWith("grupo/", StringComparison.Ordinal);
         var assinatura = id + "|" + editavel + "|" + mostrarOriginal + "|" + string.Join(",", campos.Select(c => c.Campo));
         if (assinatura != assinaturaCampos)
         {
@@ -357,24 +367,14 @@ public sealed partial class MainWindow
             var gruposDeMarcacao = new Dictionary<string, StackPanel>();
             foreach (var (campo, nome) in campos)
             {
-                var caixa = CartoesDePainel.Caixa("", nome, editavel);
-                var marca = CartoesDePainel.Marca("alterado");
-                var restaurar = CartoesDePainel.BotaoPequeno(Glifos.Restaurar, "Restaurar", "Restaurar o campo " + nome, dicaRestaurar);
-                restaurar.Click += async (_, _) => await TentarAsync(() => restaurarCampo?.Invoke(campo) ?? AplicarAsync(new RestaurarCampo(id, campo)));
-                caixa.KeyDown += async (_, e) =>
-                {
-                    if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; await AplicarCampoDoPainelAsync(id, campo, caixa); }
-                    else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; caixa.Text = caixa.Tag as string ?? ""; }
-                };
-                caixa.LostFocus += async (_, _) => await AplicarCampoDoPainelAsync(id, campo, caixa);
                 var destino = R.PropCampos;
                 var rotulo = nome;
                 var chaveNota = campo.StartsWith("marcacao/", StringComparison.Ordinal) ? campo[..campo.LastIndexOf('/')] : null;
-                CheckBox? inclusaoDaNota = null;
                 if (chaveNota is not null)
                 {
+                    // As notas de uma figura: um cartão por nota (título e texto), com a inclusão da nota inteira no topo.
                     var titulo = nome.Split(" · ")[0];
-                    rotulo = campo.EndsWith("/elemento", StringComparison.Ordinal) ? "Título" : "Texto";
+                    rotulo = campo.EndsWith("/elemento", StringComparison.Ordinal) ? "Título da nota" : "Texto da nota";
                     if (!gruposDeMarcacao.TryGetValue(chaveNota, out var corpo))
                     {
                         var cartao = CartoesDePainel.Cartao(titulo, Glifos.Figuras, out corpo);
@@ -383,81 +383,84 @@ public sealed partial class MainWindow
                         if (editavel)
                         {
                             var gravada = sessao?.Revisao.Projeto is { } proj && FiguraParaPropriedades(proj, id)?.Buscar(chaveNota[9..])?.Gravada == true;
-                            inclusaoDaNota = ControleVisibilidade(id, chaveNota, titulo, gravada ? "Incluir legenda (marca gravada na imagem)" : "Incluir no relatório");
-                            corpo.Children.Add(inclusaoDaNota);
+                            corpo.Children.Add(ControleVisibilidade(id, chaveNota, titulo, gravada ? "Incluir legenda (marca gravada na imagem)" : "Incluir no relatório"));
                         }
                     }
                     destino = corpo;
                 }
-                var bloco = CartoesDePainel.Campo(rotulo, caixa, marca, restaurar);
-                CheckBox? visibilidade = inclusaoDaNota;
-                if (editavel)
+                // A marca "aparece no relatório" da esquerda: nos textos de um bloco do modelo, nos itens, linhas e figuras (não nas notas,
+                // que têm a inclusão no cartão, nem no texto avulso do modelo, que usa a chave da faixa).
+                var podeOcultar = ehGrupo ? TextosDoRelatorio?.ContainsKey(campo) == true
+                    : chaveNota is null && !id.StartsWith("modelo/", StringComparison.Ordinal);
+                var linha = new LinhaDeCampo(campo, rotulo, OrientacaoDosCampos.Para(campo), editavel, podeOcultar);
+                ToolTipService.SetToolTip(linha.Restaurar, dicaRestaurar);
+                linha.AoDigitar += (c, texto) =>
                 {
-                    var ia = CartoesDePainel.BotaoPequeno(Glifos.Ia, "Editar com a IA", "Editar " + nome + " com a IA",
-                        "Aplica a resposta ao campo. A alteração pode ser desfeita.");
-                    ia.Click += async (_, _) => await TentarAsync(() => EditarCampoComIaAsync(id, campo, nome));
-                    bloco.Children.Add(ia);
-                    if (id.StartsWith("grupo/", StringComparison.Ordinal) && TextosDoRelatorio?.GetValueOrDefault(campo) is { } membro)
-                    {
-                        visibilidade = new CheckBox { Content = "Incluir este texto", IsChecked = membro.Visivel };
-                        var controle = visibilidade;
-                        controle.Click += async (_, _) =>
-                        {
-                            if (TextosDoRelatorio?.GetValueOrDefault(campo) is { } atual)
-                                await TentarAsync(() => AplicarAsync(new DefinirTextoDoModelo(campo, atual.Atual == atual.Original ? null : atual.Atual, controle.IsChecked == true)));
-                        };
-                        bloco.Children.Add(controle);
-                    }
-                    else if (chaveNota is null && !id.StartsWith("modelo/", StringComparison.Ordinal))
-                    {
-                        visibilidade = ControleVisibilidade(id, campo, nome);
-                        bloco.Children.Add(visibilidade);
-                    }
-                }
-                TextBlock? textoOriginal = null;
-                if (mostrarOriginal)
-                {
-                    // Original ⇄: o original embaixo do atual (o painel é estreito para lado a lado), com as citações numeradas como hoje.
-                    textoOriginal = CartoesDePainel.Valor("");
-                    var blocoOriginal = new StackPanel { Spacing = 2, Margin = new Thickness(0, 2, 0, 0) };
-                    blocoOriginal.Children.Add(CartoesDePainel.Apoio("Original"));
-                    textoOriginal.Opacity = 0.75;
-                    blocoOriginal.Children.Add(textoOriginal);
-                    bloco.Children.Add(blocoOriginal);
-                }
-                camposNoPainel[campo] = new CampoNoPainel(caixa, marca, restaurar, textoOriginal, visibilidade);
-                destino.Children.Add(bloco);
+                    pendentes.Digitado(c, texto, linha.Caixa.Tag as string ?? "");
+                    linha.DefinirPendente(pendentes.Pendente(c));
+                    AtualizarRodapeDaJanela();
+                };
+                linha.AoValidar += (c, texto) => ValidarCampoDaJanelaAsync(id, c, texto, linha);
+                linha.AoPedirIa += (c, pedido) => PedirIaParaCampoAsync(rotulo, c, pedido, linha);
+                linha.AoRestaurar += c => TentarAsync(() => restaurarCampo?.Invoke(c) ?? AplicarAsync(new RestaurarCampo(id, c)));
+                linha.AoMudarVisibilidade += (c, visivel) => TentarAsync(() =>
+                    ehGrupo && TextosDoRelatorio?.GetValueOrDefault(c) is { } membro
+                        ? AplicarAsync(new DefinirTextoDoModelo(c, membro.Atual == membro.Original ? null : membro.Atual, visivel))
+                        : AplicarAsync(new DefinirVisibilidadeDoCampo(id, c, visivel)));
+                camposNoPainel[campo] = new CampoNoPainel(linha);
+                destino.Children.Add(linha);
             }
         }
-        // Os valores, no lugar: a caixa em que o usuário está digitando fica como está.
+        // Os valores, no lugar: a caixa em que o usuário está digitando (ou com edição pendente) fica como está.
+        var projeto = sessao?.Revisao.Projeto;
         foreach (var (campo, _) in campos)
         {
-            var c = camposNoPainel[campo];
-            var texto = efetivo(campo);
-            c.Caixa.Tag = texto;
-            if (!TemFoco(c.Caixa)) c.Caixa.Text = texto;
-            var mudou = alterado(campo);
-            c.Marca.Visibility = mudou ? Visibility.Visible : Visibility.Collapsed;
-            c.Restaurar.Visibility = mudou ? Visibility.Visible : Visibility.Collapsed;
-            c.Restaurar.IsEnabled = editavel;
-            if (c.Original is not null) c.Original.Text = original(campo);
-            if (c.Visibilidade is { } v && sessao?.Revisao.Projeto is { } p)
-                v.IsChecked = id.StartsWith("grupo/", StringComparison.Ordinal) ? TextosDoRelatorio?.GetValueOrDefault(campo)?.Visivel
-                    : TextosRevisados.CampoVisivel(p, id, campo.StartsWith("marcacao/", StringComparison.Ordinal) ? campo[..campo.LastIndexOf('/')] : campo);
+            var linha = camposNoPainel[campo].Linha;
+            bool? visivel = ehGrupo ? TextosDoRelatorio?.GetValueOrDefault(campo)?.Visivel
+                : projeto is null ? null : TextosRevisados.CampoVisivel(projeto, id, campo);
+            linha.Mostrar(efetivo(campo), alterado(campo), visivel, pendentes.Pendente(campo));
+            linha.Restaurar.IsEnabled = editavel;
+            linha.MostrarOriginal(mostrarOriginal ? original(campo) : null);
         }
+        AtualizarRodapeDaJanela();
     }
 
-    /// <summary>Aplica o texto digitado numa caixa do Conteúdo (se mudou). Recusado (texto vazio, conferência): a caixa volta ao gravado.</summary>
-    async Task AplicarCampoDoPainelAsync(string id, string campo, TextBox caixa)
+    /// <summary>O rodapé da janela: quantas edições esperam o ✓.</summary>
+    void AtualizarRodapeDaJanela()
     {
-        if (atualizandoPropriedades || caixa.IsReadOnly || !Editavel) return;
-        var gravado = caixa.Tag as string ?? "";
-        var texto = caixa.Text;
-        if (TextoEditado.Normalizar(texto) == TextoEditado.Normalizar(gravado)) return;
-        caixa.Tag = texto; // já a caminho: sair da caixa logo depois do Enter não aplica duas vezes
-        await TentarAsync(() => EditarTextoAsync(id, campo, texto));
-        if (ultimosErros.Count > 0 && camposNoPainel.TryGetValue(campo, out var c) && ReferenceEquals(c.Caixa, caixa))
-            caixa.Text = caixa.Tag as string ?? gravado;   // a atualização do painel já pôs em Tag o texto que ficou valendo
+        var n = pendentes.Quantidade;
+        R.JanelaGrupoEstado.Text = OrientacaoDosCampos.RotuloDoRodape(n);
+        R.JanelaGrupoEstadoIcone.Glyph = n > 0 ? Glifos.Avisos : Glifos.Marca;
+        R.JanelaGrupoEstadoIcone.Style = (Style)Application.Current.Resources[n > 0 ? "PmvniIconeAcaoAtencao" : "PmvniIconeAcaoSucesso"];
+    }
+
+    /// <summary>✓ (ou Enter) numa caixa: aplica pela rota da edição de sempre (recálculo, conferência, Desfazer). Recusado, a edição
+    /// continua pendente na caixa.</summary>
+    async Task ValidarCampoDaJanelaAsync(string id, string campo, string texto, LinhaDeCampo linha)
+    {
+        if (atualizandoPropriedades || !Editavel) return;
+        var gravado = linha.Caixa.Tag as string ?? "";
+        pendentes.Validado(campo);
+        if (TextoEditado.Normalizar(texto) != TextoEditado.Normalizar(gravado))
+        {
+            await TentarAsync(() => EditarTextoAsync(id, campo, texto));
+            if (ultimosErros.Count > 0) pendentes.Digitado(campo, texto, linha.Caixa.Tag as string ?? gravado);
+        }
+        linha.DefinirPendente(pendentes.Pendente(campo));
+        AtualizarRodapeDaJanela();
+    }
+
+    /// <summary>"Melhorar" no pedido à IA de uma caixa: a resposta vai para a caixa como edição pendente (o usuário confere e valida).</summary>
+    async Task PedirIaParaCampoAsync(string nome, string campo, string pedido, LinhaDeCampo linha)
+    {
+        var antes = linha.Caixa.Text;
+        if (await PedirTextoDaIaAsync(nome, pedido, antes) is not { } novo || linha.Caixa.Text != antes) return;
+        linha.TrocarTexto(novo);
+        pendentes.Digitado(campo, novo, linha.Caixa.Tag as string ?? "");
+        linha.DefinirPendente(pendentes.Pendente(campo));
+        linha.FecharPedidoIa();
+        AtualizarRodapeDaJanela();
+        linha.Caixa.Focus(FocusState.Programmatic);
     }
 
     // ---------- ESQUADRIAS: janelas e portas do ambiente, com a conta em tempo real ----------
