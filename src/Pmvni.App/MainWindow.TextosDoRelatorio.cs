@@ -32,6 +32,9 @@ public sealed partial class MainWindow
             DispatcherQueue.TryEnqueue(() => entrada.Caixa.Focus(FocusState.Programmatic));
     }
 
+    /// <summary>A visibilidade de agora de um texto do modelo (a janela pode não ter sido remontada depois da marca mudar).</summary>
+    bool VisivelAgora(string chave, bool montado) => TextosDoRelatorio?.GetValueOrDefault(chave)?.Visivel ?? montado;
+
     void MontarPropriedadesTextoDoModelo(string chave, TextoDoModelo texto)
     {
         // Conclusão e Fontes (28/11/2026): só os textos que vêm dos dados, com rótulo e orientação próprios; os títulos do modelo ficam.
@@ -42,8 +45,9 @@ public sealed partial class MainWindow
             var lista = GruposEspeciais.Campos(especiais, chave);
             MontarCampos("grupo/" + chave, lista.Select(c => (c.Chave, c.Rotulo)).ToList(), Editavel, c => especiais[c].Atual, c => especiais[c].Original,
                 c => especiais[c].Atual != especiais[c].Original, "Restaurar texto original",
-                c => AplicarAsync(new DefinirTextoDoModelo(c, null, especiais[c].Visivel)),
+                c => AplicarAsync(new DefinirTextoDoModelo(c, null, VisivelAgora(c, especiais[c].Visivel))),
                 orientacao: c => lista.First(x => x.Chave == c).Orientacao);
+            MontarHistoricoDoPainel(sessao!.Revisao.Projeto, "modelo");
             return;
         }
         if (chave.StartsWith("grupo-", StringComparison.Ordinal) && TextosDoRelatorio is { } catalogo)
@@ -54,7 +58,7 @@ public sealed partial class MainWindow
                 .Select(x => (x.Key, RotuloCurto(x.Value.Original))).ToList();
             MontarCampos("grupo/" + chave, campos, Editavel, c => catalogo[c].Atual, c => catalogo[c].Original,
                 c => catalogo[c].Atual != catalogo[c].Original, "Restaurar texto original",
-                c => AplicarAsync(new DefinirTextoDoModelo(c, null, catalogo[c].Visivel)));
+                c => AplicarAsync(new DefinirTextoDoModelo(c, null, VisivelAgora(c, catalogo[c].Visivel))));
             // A seção pode conter blocos com edição própria: botões no topo do corpo levam a eles e ao bloco de fora.
             foreach (var antigo in R.PropCampos.Children.OfType<Button>().ToArray()) R.PropCampos.Children.Remove(antigo);
             var destinos = catalogo.Where(x => x.Value.Grupo == chave && x.Key.StartsWith("grupo-", StringComparison.Ordinal)).Select(x => x.Key);
@@ -69,6 +73,7 @@ public sealed partial class MainWindow
                 botao.Click += async (_, _) => { if (await ResolverPendenciasAsync()) { textoModeloSelecionado = destino; AtualizarPropriedades(); } };
                 R.PropCampos.Children.Insert(posicao++, botao);
             }
+            MontarHistoricoDoPainel(sessao!.Revisao.Projeto, "modelo");
             return;
         }
         var nome = RotuloTextoDoModelo(chave);
@@ -76,7 +81,7 @@ public sealed partial class MainWindow
         MontarCampos("modelo/" + chave, [("texto", nome)], Editavel,
             _ => texto.Atual, _ => texto.Original, _ => texto.Atual != texto.Original,
             "Restaura o texto do modelo.",
-            restaurarCampo: _ => AplicarAsync(new DefinirTextoDoModelo(chave, null, texto.Visivel)));
+            restaurarCampo: _ => AplicarAsync(new DefinirTextoDoModelo(chave, null, VisivelAgora(chave, texto.Visivel))));
         MontarHistoricoDoPainel(sessao!.Revisao.Projeto, "modelo");
     }
 

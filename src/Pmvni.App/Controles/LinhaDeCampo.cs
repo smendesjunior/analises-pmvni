@@ -27,7 +27,8 @@ public sealed partial class LinhaDeCampo : UserControl
     readonly TextBlock textoOriginal;
     readonly StackPanel blocoOriginal;
     string gravado = "";
-    bool trocando;
+    // TextChanged chega depois (assíncrono no WinUI): guarda o texto posto pela janela e ignora o evento que ele gera.
+    string? trocado;
 
     /// <summary>O texto mudou na caixa por digitação (não pela janela): campo e texto.</summary>
     public event Action<string, string>? AoDigitar;
@@ -76,7 +77,12 @@ public sealed partial class LinhaDeCampo : UserControl
         meio.Children.Add(cabecalho);
 
         Caixa = CartoesDePainel.Caixa("", rotulo, editavel);
-        Caixa.TextChanged += (_, _) => { if (!trocando) AoDigitar?.Invoke(Campo, Caixa.Text); };
+        Caixa.TextChanged += (_, _) =>
+        {
+            if (trocado is not null && Caixa.Text == trocado) { trocado = null; return; }
+            trocado = null;
+            AoDigitar?.Invoke(Campo, Caixa.Text);
+        };
         Caixa.KeyDown += async (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; await ValidarAgoraAsync(); }
@@ -163,9 +169,9 @@ public sealed partial class LinhaDeCampo : UserControl
     /// <summary>Põe na caixa um texto vindo de fora (a resposta da IA) sem passar pelo teclado; a janela o registra como pendente.</summary>
     public void TrocarTexto(string texto)
     {
-        trocando = true;
-        try { Caixa.Text = texto; }
-        finally { trocando = false; }
+        if (Caixa.Text == texto) return;
+        trocado = texto;
+        Caixa.Text = texto;
     }
 
     public void DefinirPendente(bool pendente)

@@ -97,6 +97,7 @@ public sealed partial class MainWindow
         if (resposta == RespostaFechamento.Voltar) return false;
         var todas = pendentes.Todas();
         pendentes.Limpar();
+        if (resposta == RespostaFechamento.Descartar) DescartarNasCaixas(todas);
         var recusada = false;
         if (resposta == RespostaFechamento.Validar)
             foreach (var (campo, texto) in todas)
@@ -108,6 +109,18 @@ public sealed partial class MainWindow
             }
         AtualizarPropriedades();
         return !recusada;
+    }
+
+    /// <summary>"Descartar": as caixas voltam ao texto gravado, inclusive a que está com o cursor (a remontagem não mexe nela).</summary>
+    void DescartarNasCaixas(IEnumerable<(string Campo, string Texto)> descartadas)
+    {
+        foreach (var (campo, _) in descartadas)
+            if (camposNoPainel.TryGetValue(campo, out var c))
+            {
+                c.Linha.TrocarTexto(c.Caixa.Tag as string ?? "");
+                c.Linha.DefinirPendente(false);
+            }
+        AtualizarRodapeDaJanela();
     }
 
     /// <summary>O grupo que um clique na folha abre, no formato do <see cref="grupoNaJanela"/>: o bloco do modelo (grupo-…, ou o texto
@@ -144,6 +157,7 @@ public sealed partial class MainWindow
         if (resposta == RespostaFechamento.Voltar) { VoltouNasPendencias = true; return (false, null); }
         var todas = pendentes.Todas();
         pendentes.Limpar();
+        if (resposta == RespostaFechamento.Descartar) DescartarNasCaixas(todas);
         var mudou = false;
         RecusaDeEdicao? recusa = null;
         if (resposta == RespostaFechamento.Validar)
@@ -290,7 +304,7 @@ public sealed partial class MainWindow
             // A justificativa que o usuário está digitando (com o foco na caixa) não é trocada pelo valor gravado do mesmo item.
             var digitando = itemNasPropriedades == it.Id && TemFoco(R.PropJustificativa);
             if (!digitando) R.PropJustificativa.Text = it.Situacao.Justificativa ?? "";
-            R.PropJustificativa.IsEnabled = editavel;
+            R.PropJustificativa.IsEnabled = editavel && it.Incluido; // item excluído: a instrução da IA fica só para leitura
             R.PropJustificativaAviso.Visibility = Visibility.Collapsed; // a justificativa não é mais exigida (28/11/2026)
             // Correções 2026-11-16: o botão da IA existe em todo item incluído (antes só com a situação revisada); a justificativa é a
             // instrução. Quando ela (ou a situação) muda depois dos textos, o aviso pede o reajuste — nada dispara sozinho.

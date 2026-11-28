@@ -217,6 +217,8 @@ public sealed partial class MainWindow
         Faixa.Habilitar(ComandosApp.EditarRefazer, refazer);
         BotaoDesfazer.IsEnabled = desfazer;
         BotaoRefazer.IsEnabled = refazer;
+        R.JanelaGrupoDesfazer.IsEnabled = desfazer;
+        R.JanelaGrupoRefazer.IsEnabled = refazer;
         AtualizarComandosFiguras(temRelatorio);
     }
 
