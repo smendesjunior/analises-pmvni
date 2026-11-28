@@ -1,4 +1,4 @@
-﻿using System.Text;
+﻿﻿using System.Text;
 using System.Text.Json.Nodes;
 using Pmvni.Composicao;
 using Xunit;
@@ -159,5 +159,33 @@ public class VereditoManualTestes
         var t = DescricaoHistorico.Texto(r, s.Projeto);
         Assert.Contains("Índice 02", t);
         Assert.Contains("Aceitar mesmo assim", t);
+    }
+
+    [Fact]
+    public void restaurar_a_linha_limpa_o_veredito_e_desfazer_devolve()
+    {
+        var s = Indices();
+        s.Aplicar(new DefinirVeredito(TO, Veredito.NaoAtende, "Decisão."));
+        s.Aplicar(new RestaurarItemOriginal(TO));
+        Assert.False(TabelasRevisao.VereditoEhManual(s.Projeto, TO));
+        Assert.False(s.Projeto.Linhas.ContainsKey(TO));
+        Assert.Equal("CONTA_CONFERE", Sit(s, TO));
+        // O recálculo volta a valer.
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, TO, "projeto", "70%").Comando);
+        Assert.Equal("NAO_ATENDE", Sit(s, TO));
+        s.Desfazer();
+        s.Desfazer();
+        Assert.Equal(Veredito.NaoAtende, s.Projeto.Linhas[TO].VereditoManual);
+        Assert.Equal("Decisão.", s.Projeto.Linhas[TO].MotivoManual);
+        Assert.Equal("NAO_ATENDE", Sit(s, TO));
+    }
+
+    [Fact]
+    public void restaurar_linha_ja_original_nao_registra_nada()
+    {
+        var s = Indices();
+        s.Aplicar(new DefinirVeredito(TO, Veredito.Aceitar, "Motivo."));
+        Assert.NotNull(s.Aplicar(new RestaurarItemOriginal(TO)));
+        Assert.Null(s.Aplicar(new RestaurarItemOriginal(TO)));
     }
 }

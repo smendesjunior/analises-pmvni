@@ -570,6 +570,8 @@ internal static class MotorLinhas
                 break;
             case nameof(RestaurarItemOriginal):
                 r.Situacao = valor?["situacao"]?.GetValue<string>();
+                r.VereditoManual = valor?["veredito"]?.GetValue<string>() is { } vr ? Enum.Parse<Veredito>(vr) : null;
+                r.MotivoManual = valor?["motivo"]?.GetValue<string>();
                 r.Campos.Clear();
                 if (valor?["campos"] is JsonObject revisados)
                     foreach (var (caminho, texto) in revisados) DefinirTexto(p, id, r, caminho, texto?.GetValue<string>());
@@ -838,8 +840,8 @@ internal static class MotorLinhas
         if (r is null || !r.Revisada) return null;
         var campos = new JsonObject();
         foreach (var (caminho, texto) in r.Campos) campos[caminho] = texto;
-        var antes = new JsonObject { ["situacao"] = r.Situacao, ["campos"] = campos };
-        var depois = new JsonObject { ["situacao"] = null, ["campos"] = new JsonObject() };
+        var antes = new JsonObject { ["situacao"] = r.Situacao, ["campos"] = campos, ["veredito"] = r.VereditoManual?.ToString(), ["motivo"] = r.MotivoManual };
+        var depois = new JsonObject { ["situacao"] = null, ["campos"] = new JsonObject(), ["veredito"] = null, ["motivo"] = null };
         return new Efeito(nameof(RestaurarItemOriginal), id, null, antes, depois);
     }
 }
