@@ -527,3 +527,16 @@ O desenho aprovado está em `docs/esbocos-janela` (padrões em `0-padroes.png`; 
 - **Folha:** o `paginador.js` não mudou. O app só deixou de chamar `editarCampo`; `pedirEdicao` e F2 abrem a janela com o foco no campo.
 - **Compatibilidade:** o comando `exibir.propriedades` e o ajuste `PainelPropriedades` continuam existindo. O comando abre e fecha a janela; o ajuste é ignorado.
 - **Fora desta fase:** cálculo editável com operadores em menu, veredito com menu e etiqueta "Manual", situação seguindo o veredito, remodelagem dos desenhos pela IA e o mapa simples ligado ao QGIS.
+- **Pendências e seleção (auditoria final):**
+  - Qualquer troca de grupo passa por `ResolverPendenciasAsync`: `SelecionarAsync`, `NovoItemAsync`, o clique e o menu de contexto da folha (`GrupoDoClique`).
+  - Em Salvar, Exportar e Fechar, o "Voltar" liga `VoltouNasPendencias`, e quem chamou para.
+  - A pendência só sai quando a edição entra. Recusada, ela continua na caixa.
+- **Cabeçalho e rodapé:** seguem sempre o modelo. `DefinirTextoDoModelo` recusa as três chaves, `ProjetoJson.Ler` descarta alterações antigas e `ConfigFolhas` usa sempre o padrão.
+- **Conclusão e Fontes:** `TextoDoModelo.Variavel` marca o texto que vem dos dados (`{{ … }}`). `Logica/GruposEspeciais.cs` escolhe as caixas, e uma fonte (`grupo-rf-…`) abre as Fontes inteiras.
+
+## Visualizador QGIS: desempenho, ordem e cor (28/11/2026)
+
+- **Índice espacial por camada:** `indexar`/`noQuadro` em `visor.html`, com uma grade de até 128 × 128 células. Feições menores que `MIN_PX` não são desenhadas.
+- **Arraste e roda do mouse:** `desenharMovendo` desloca e amplia a última imagem completa (`guardarInstante`) e chama o desenho completo 140 ms depois do último movimento.
+- **Ordem do desenho:** `ordem` (de baixo para cima) chama as funções de `desenhos`. O painel mostra a lista de cima para baixo e manda `{tipo:"ordem"}`. A cor vai em `{tipo:"cor"}`, e o app envia `{tipo:"preferencias"}` quando o mapa fica pronto. Tudo é guardado em `Ajustes.VisorCores` e `Ajustes.VisorOrdem`.
+- **Google Maps:** é a terceira aba do Imóveis (`VistaGoogleMaps`), no navegador interno com o perfil dos sites (`PaginaSites.Ambiente()`).
