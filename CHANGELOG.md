@@ -2,6 +2,18 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## Em preparação
+
+Edição do relatório numa janela flutuante, por grupo.
+
+- **Janela do grupo:** a folha não é mais editável. Clicar num item, numa linha de tabela, numa figura ou num bloco de texto abre, ao lado, uma janela com as caixas daquele grupo. A janela pode ser arrastada pelo cabeçalho e fecha com o ✕, o Esc ou "Concluir".
+- **Cada caixa:** à esquerda, a marca que decide se o texto aparece no relatório. Embaixo, uma orientação de como preencher. À direita, o ✓, que aplica a edição, e o botão da IA, que abre um pedido para reescrever só aquele texto.
+- **Digitar não aplica:** o texto só entra no relatório no ✓ (ou com Enter). O Esc volta ao texto gravado. A resposta da IA fica na caixa para você conferir e validar.
+- **Edições não validadas:** fechar a janela, trocar de grupo, salvar, exportar ou fechar o relatório pergunta antes: Validar tudo, Descartar ou Voltar.
+- **Situação e "No relatório":** a situação aparece como a etiqueta do relatório e muda pelo menu dela. A chave "No relatório" tira ou devolve o grupo inteiro.
+- **Justificativa:** mudar a situação não exige mais justificativa. Ela continua opcional, como instrução para a IA rever o grupo inteiro.
+- **Painel Propriedades:** saiu. O comando Exibir › Janela do grupo abre e fecha a janela do grupo selecionado.
+
 ## 5.1.10
 
 Correção urgente da exportação em PDF e remoção do fluxo antigo de análise.

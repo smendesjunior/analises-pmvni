@@ -766,24 +766,30 @@ internal static class Roteiro
             var proj = s.Revisao.Projeto;
             var item = proj.Incluidos[2];
             id3 = item.Id;
-            // Clique (CDP) no título do ITEM 03: a página manda "selecionado" e as Propriedades mostram o item.
+            // Clique (CDP) no título do ITEM 03: a página manda "selecionado" e a janela do grupo abre com o item (28/11/2026).
             var ponto = await PontoDoCampoAsync(j, item.Id, "titulo");
             await CliqueAsync(j, ponto);
-            await EsperarAteAsync(() => Task.FromResult(j.Selecionado == item.Id), 3000);
+            await EsperarAteAsync(() => Task.FromResult(j.Selecionado == item.Id && j.JanelaGrupoAberta), 3000);
             p["selecionado_pelo_clique"] = j.Selecionado == item.Id;
+            p["janela_abre_no_clique"] = j.JanelaGrupoAberta;
             p["propriedades_titulo"] = j.TextoPropriedadesTitulo;
             var camposNaTela = (await Js(j, "document.querySelectorAll('section.folha [data-campo]').length")).GetInt32();
             p["campos_marcados_na_tela"] = camposNaTela;
-            // Duplo clique abre a edição no A4 (pedirEdicao → editarCampo); Esc cancela (edicaoCancelada → estadoEditor).
+            // Duplo clique não edita mais na folha: abre a janela com o foco no campo.
             await GarantirTecladoAsync(j);
             await CliqueAsync(j, ponto, cliques: 2);
-            var abriu = await EsperarAteAsync(async () => (await Js(j, "!!document.querySelector('[data-pmvni-editando]')")).GetBoolean(), 3000);
-            p["duplo_clique_abre_a_edicao"] = abriu;
-            await TeclaAsync(j, "Escape", "Escape", 27);
-            p["esc_cancela_a_edicao"] = await EsperarAteAsync(async () => !(await Js(j, "!!document.querySelector('[data-pmvni-editando]')")).GetBoolean(), 3000);
-            // A edição pelo host (a mesma rota do Enter no A4).
-            await j.EditarTextoAsync(item.Id, "verificacao", NovaVerificacao);
+            await Esperar(500);
+            var naoEditaNaFolha = !(await Js(j, "!!document.querySelector('[data-pmvni-editando]')")).GetBoolean();
+            var abriu = naoEditaNaFolha && j.JanelaGrupoAberta;
+            p["duplo_clique_nao_edita_na_folha"] = naoEditaNaFolha;
+            // Digitar na caixa não aplica: fica pendente até o ✓.
+            var caixa = j.CaixaDaJanela("verificacao") ?? throw new InvalidOperationException("a janela não tem a caixa da verificação");
+            caixa.Text = NovaVerificacao;
+            var pendenteAntes = j.PendenciasDaJanela == 1 && DadosEfetivos.TextoEfetivo(proj, item, "verificacao") != NovaVerificacao;
+            p["digitar_fica_pendente"] = pendenteAntes;
+            await j.ValidarNaJanelaAsync("verificacao");
             var efetivo = DadosEfetivos.TextoEfetivo(proj, item, "verificacao");
+            p["validar_aplica"] = efetivo == NovaVerificacao && j.PendenciasDaJanela == 0;
             var folhas = await j.Documento!.TextoPorFolhaAsync();
             var html = j.Aberto!.Preparado.Render.Html;
             p["erros_da_edicao"] = new JsonArray(j.UltimosErros.Select(e => (JsonNode)e).ToArray());
@@ -793,15 +799,26 @@ internal static class Roteiro
             p["data_campo_fora_do_html_preparado"] = !System.Text.RegularExpressions.Regex.IsMatch(html, @"\sdata-campo=");
             p["estado_de_gravacao"] = j.TextoEstadoAtual;
             p["lista_marca_alterado"] = j.Itens.FirstOrDefault(i => i.Ref == item.Id)?.Alterado == true;
-            // F2: edita o último campo clicado (o título).
+            // F2: abre a janela (não edita na folha).
+            await j.FecharJanelaGrupoAsync();
             await j.ExecutarComandoAsync(ComandosApp.InicioEditarTexto);
-            var campoF2 = await EsperarValorAsync(j, "(() => { const e = document.querySelector('[data-pmvni-editando]'); return e ? e.getAttribute('data-campo') : null; })()", 3000);
-            p["f2_edita_o_ultimo_campo_clicado"] = campoF2;
-            await TeclaAsync(j, "Escape", "Escape", 27);
-            await EsperarAteAsync(async () => !(await Js(j, "!!document.querySelector('[data-pmvni-editando]')")).GetBoolean(), 3000);
-            p["ok"] = j.Selecionado == item.Id && j.TextoPropriedadesTitulo == "Item 03" && camposNaTela > 0 && abriu
+            var f2Abre = j.JanelaGrupoAberta && !(await Js(j, "!!document.querySelector('[data-pmvni-editando]')")).GetBoolean();
+            p["f2_abre_a_janela"] = f2Abre;
+            // Fechar com edição pendente pergunta; "Descartar" fecha sem aplicar.
+            var tituloAntes = DadosEfetivos.TextoEfetivo(proj, item, "titulo");
+            j.CaixaDaJanela("titulo")!.Text = "Título descartado pelo roteiro";
+            var feitasAntes = perguntas.Feitas.Count;
+            perguntas.Fechamento = RespostaFechamento.Descartar;
+            var fechou = await j.FecharJanelaGrupoAsync();
+            perguntas.Fechamento = RespostaFechamento.Validar;
+            var descartou = fechou && !j.JanelaGrupoAberta && perguntas.Feitas.Skip(feitasAntes).Contains("fechamento 1")
+                && DadosEfetivos.TextoEfetivo(proj, item, "titulo") == tituloAntes && j.PendenciasDaJanela == 0;
+            p["fechar_com_pendencia_pergunta_e_descarta"] = descartou;
+            await j.SelecionarAsync(item.Id);
+            j.AbrirJanelaGrupo();
+            p["ok"] = j.Selecionado == item.Id && j.TextoPropriedadesTitulo == "ITEM 03 · ANÁLISE" && camposNaTela > 0 && abriu && pendenteAntes
                 && efetivo == NovaVerificacao && p["folhas_tem_o_texto_novo"]!.GetValue<bool>() && p["data_campo_fora_do_html_preparado"]!.GetValue<bool>()
-                && j.TextoEstadoAtual == "Não salvo" && p["lista_marca_alterado"]!.GetValue<bool>() && campoF2 == "titulo";
+                && j.TextoEstadoAtual == "Não salvo" && p["lista_marca_alterado"]!.GetValue<bool>() && f2Abre && descartou;
             await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "13-janela-xaml-propriedades.png"));
             await CapturarWebAsync(j, Path.Combine(pasta, "13-tela-editado.png"));
         });
@@ -811,30 +828,20 @@ internal static class Roteiro
             var s = j.Sessao ?? throw new InvalidOperationException("nenhum relatório aberto");
             var item = s.Revisao.Projeto.Item(id3 ?? throw new InvalidOperationException("passo 13 não rodou"))!;
             var original = item.Situacao.Original!.GetValue<string>();
+            // 28/11/2026: mudar a situação não exige justificativa; a exportação continua liberada e a Conferência não acusa.
             await j.AplicarAsync(new DefinirSituacao(item.Id, "ATENDE"));
-            var esperado = $"ITEM 03: a situação mudou de {Pmvni.Composicao.Kit.Situacoes.Sit[original].Texto} para ATENDE sem justificativa";
+            var semJustificativa = $"ITEM 03: a situação mudou de {Pmvni.Composicao.Kit.Situacoes.Sit[original].Texto} para ATENDE sem justificativa";
             var erros = j.Aberto!.Preparado.ErrosFinais;
             p["erros_finais"] = new JsonArray(erros.Select(e => (JsonNode)e).ToArray());
-            p["mensagem_esperada"] = esperado;
-            p["mensagem_exata"] = erros.Contains(esperado);
-            p["erros_sem_repeticao"] = erros.Distinct().Count() == erros.Count;
             var habilitadoSem = j.ExportarHabilitado;
             p["exportar_habilitado_sem_justificativa"] = habilitadoSem;
-            var pdf = Path.Combine(pasta, "longo-sem-justificativa.pdf");
-            File.Delete(pdf);
-            var (ok, _, erro, excecao) = await j.ExportarParaAsync(pdf);
-            p["exportacao_recusada"] = !ok && excecao is ConferenciaFinalException && !File.Exists(pdf);
-            p["mensagem_da_recusa"] = erro;
             var conferencia = j.TextoConferencia();
-            await j.ExecutarComandoAsync(ComandosApp.RevisaoConferencia);
-            var mostrada = perguntas.Informados.LastOrDefault();
-            p["conferencia_mostra_o_erro"] = conferencia.Contains(esperado, StringComparison.Ordinal) && mostrada.Titulo == "Conferência" && mostrada.Texto == conferencia;
-            p["propriedades_aviso_de_justificativa"] = j.TextoPropriedadesTitulo;
+            p["conferencia_sem_erro_de_justificativa"] = !conferencia.Contains(semJustificativa, StringComparison.Ordinal);
+            p["janela_mostra_a_situacao"] = j.JanelaGrupoAberta && j.Selecionado == item.Id;
+            // A justificativa continua opcional (é a instrução da IA do grupo inteiro).
             await j.AplicarAsync(new DefinirJustificativa(item.Id, Justificativa));
             p["erros_finais_com_justificativa"] = j.Aberto!.Preparado.ErrosFinais.Count;
-            p["exportar_habilitado_com_justificativa"] = j.ExportarHabilitado;
-            p["ok"] = p["mensagem_exata"]!.GetValue<bool>() && p["erros_sem_repeticao"]!.GetValue<bool>() && !habilitadoSem
-                && p["exportacao_recusada"]!.GetValue<bool>() && p["conferencia_mostra_o_erro"]!.GetValue<bool>()
+            p["ok"] = erros.Count == 0 && habilitadoSem && p["conferencia_sem_erro_de_justificativa"]!.GetValue<bool>()
                 && j.Aberto!.Preparado.ErrosFinais.Count == 0 && j.ExportarHabilitado && item.Situacao.Justificativa == Justificativa;
         });
 
@@ -961,7 +968,7 @@ internal static class Roteiro
                 Microsoft.UI.Xaml.Controls.MenuFlyoutItem mi => mi.Text,
                 _ => i.GetType().Name,
             })).ToArray());
-            var acoesEsperadas = new[] { "Situação ▸", "Editar texto", "Excluir item", "Novo item abaixo", "Original", "Propriedades" };
+            var acoesEsperadas = new[] { "Situação ▸", "Editar…", "Excluir item", "Novo item abaixo", "Original" };
             var acoesDoItem = ((JsonArray)p["menu_entradas"]!).Select(item => item!.GetValue<string>()).ToHashSet();
             var entradasConferem = acoesEsperadas.All(acoesDoItem.Contains);
             menu?.Hide();
@@ -1009,6 +1016,7 @@ internal static class Roteiro
             await j.ExecutarComandoAsync(ComandosApp.RevisaoMarcas);
             await Esperar(300);
             var comMarcas = (await Js(j, "!!document.getElementById('pmvni-camada')")).GetBoolean();
+            if (!j.PropriedadesVisivel) j.AbrirJanelaGrupo();   // 28/11/2026: o comando abre e fecha a janela do grupo selecionado
             await j.ExecutarComandoAsync(ComandosApp.ExibirPropriedades);
             var recolheu = !j.PropriedadesVisivel;
             await j.ExecutarComandoAsync(ComandosApp.ExibirPropriedades);
@@ -2574,16 +2582,16 @@ internal static class Roteiro
         // batimento toca a pasta de trabalho; 44 tempos do LibreOffice com o perfil persistente (<dados>\lo); 45 gravando o despacho não
         // troca de módulo e a troca da pasta de processos fecha (ou mantém) o despacho aberto.
         var pacoteOnda = Path.Combine(pasta, "onda1.rpmvni");
-        async Task<bool> EditandoAsync() => (await Js(j, "!!document.querySelector('[data-pmvni-editando]')")).GetBoolean();
-        // Abre a edição da verificação do item no A4 (Editar texto) e "digita" o texto (sem Enter: a edição continua aberta).
+        // 28/11/2026: "editando" = a janela do grupo aberta com edição não validada (a folha não edita mais).
+        Task<bool> EditandoAsync() => Task.FromResult(j.JanelaGrupoAberta && j.PendenciasDaJanela > 0);
+        // Abre a janela do item (Editar texto) e "digita" a verificação (sem ✓: a edição continua pendente).
         async Task<bool> DigitarAsync(string itemId, string texto)
         {
             await j.SelecionarAsync(itemId);
             await j.ExecutarComandoAsync(ComandosApp.InicioEditarTexto);
-            var abriu = await EsperarAteAsync(EditandoAsync, 3000);
-            await Js(j, "(() => { const e = document.querySelector('[data-pmvni-editando]'); if (!e) return false; e.textContent = "
-                + JsonSerializer.Serialize(texto) + "; return true; })()");
-            return abriu && await EditandoAsync();
+            if (j.CaixaDaJanela("verificacao") is not { } caixa) return false;
+            caixa.Text = texto;
+            return await EditandoAsync();
         }
         string ShaHex(byte[] b) => Convert.ToHexStringLower(SHA256.HashData(b));
 
@@ -2802,7 +2810,7 @@ internal static class Roteiro
             var pergunta = perguntas.Feitas.Skip(feitas).FirstOrDefault(f => f.StartsWith("fechar com texto recusado: ", StringComparison.Ordinal));
             var textoPergunta = perguntas.Fechamentos.LastOrDefault() ?? "";
             var voltou = !fechou1 && j.Sessao is not null && await EsperarAteAsync(EditandoAsync, 3000);
-            var textoNoCampo = (await Js(j, "(() => { const e = document.querySelector('[data-pmvni-editando]'); return e ? e.textContent : null; })()")).GetString();
+            var textoNoCampo = j.CaixaDaJanela("verificacao")?.Text;
             p["pergunta"] = textoPergunta;
             p["voltou_a_edicao"] = voltou;
             p["texto_devolvido_ao_campo"] = textoNoCampo == Branco;
@@ -3969,7 +3977,7 @@ internal static class Roteiro
             const string JustificativaFluxo = "Conferido na planta pelo fluxo completo do roteiro.";
             string? VerificacaoFluxo() => DadosEfetivos.TextoEfetivo(sessao.Revisao.Projeto, sessao.Revisao.Projeto.Item(idsFluxo[0])!, "verificacao");
             var abriuA4 = await DigitarAsync(idsFluxo[0], TextoFluxo);
-            await TeclaAsync(j, "Enter", "Enter", 13);
+            await j.ValidarNaJanelaAsync("verificacao");
             var gravouTexto = abriuA4 && await EsperarAteAsync(() => Task.FromResult(VerificacaoFluxo() == TextoFluxo), 5000);
             var fechouEdicao = gravouTexto && await EsperarAteAsync(async () => !await EditandoAsync(), 3000);
             p["edicao_a4"] = new JsonObject { ["abriu"] = abriuA4, ["texto"] = VerificacaoFluxo(), ["fechou"] = fechouEdicao };
@@ -4385,7 +4393,7 @@ internal static class Roteiro
             var itemComSituacao = j.Itens.FirstOrDefault(i => i.Situacao is not null);
             var situacaoPorExtenso = itemComSituacao is not null && itemComSituacao.NomeAcessivel.Contains(itemComSituacao.TextoSituacao, StringComparison.Ordinal);
             // Correções 2026-11-15: a situação na lista é a etiqueta do relatório (texto do kit) e é modificável: escolher outra no menu dela
-            // usa o comando da faixa (DefinirSituacao, no histórico) e abre as Propriedades para a justificativa; Desfazer volta.
+            // usa o comando da faixa (DefinirSituacao, no histórico); Desfazer volta. (A justificativa não é exigida desde 28/11/2026.)
             var etiquetas = j.EtiquetasNaListaDeSecoes();
             p["etiquetas"] = new JsonArray(etiquetas.Take(4).Select(n => (JsonNode)n).ToArray());
             var etiquetasOk = etiquetas.Count > 0 && etiquetas.All(n => n.StartsWith("Situação: ", StringComparison.Ordinal))
@@ -4399,7 +4407,7 @@ internal static class Roteiro
             await j.MudarSituacaoPelaEtiquetaAsync(alvo.Id, novaPelaEtiqueta);
             var tiposEtiqueta = sessaoLonga.Revisao.HistoricoCompleto.Skip(registrosAntes).Select(r => r.Tipo).ToList();
             var mudouPelaEtiqueta = alvo.Situacao.Revisada == novaPelaEtiqueta && tiposEtiqueta.SequenceEqual(["DefinirSituacao"])
-                && j.Itens.Any(i => i.Ref == alvo.Id && i.Situacao == novaPelaEtiqueta) && j.PropriedadesVisivel;
+                && j.Itens.Any(i => i.Ref == alvo.Id && i.Situacao == novaPelaEtiqueta);
             await j.ExecutarComandoAsync(ComandosApp.EditarDesfazer);
             var desfeitoPelaEtiqueta = alvo.Situacao.Revisada is null;
             if (!propriedadesAntes && j.PropriedadesVisivel) await j.ExecutarComandoAsync(ComandosApp.ExibirPropriedades);

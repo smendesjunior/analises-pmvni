@@ -19,7 +19,8 @@ public sealed class TextosDoRelatorioWebTestes(TelaFixture f) : IClassFixture<Te
         var titulo = Assert.Single(inicial.Render.Textos, t => t.Value.Original == "CONCLUSÃO").Key;
         var sessao = new SessaoRevisao(pacote.Projeto, pacote.Historico, usuario);
         Assert.NotNull(sessao.Aplicar(new DefinirTextoDoModelo(titulo, "Conclusão revisada no teste", true)));
-        Assert.NotNull(sessao.Aplicar(new DefinirTextoDoModelo("rodape-direita", "PÁGINA {n} DE {t} · TESTE", true)));
+        // Cabeçalho e rodapé seguem o modelo (28/11/2026).
+        Assert.Throws<ComandoRecusadoException>(() => sessao.Aplicar(new DefinirTextoDoModelo("rodape-direita", "PÁGINA {n} DE {t} · TESTE", true)));
         foreach (var classe in new[] { "confirm", "ic", "sec" })
         {
             var grupo = inicial.Render.Textos.First(t => t.Key.StartsWith("grupo-" + classe + "-", StringComparison.Ordinal)

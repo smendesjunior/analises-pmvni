@@ -486,10 +486,19 @@ public sealed partial class MainWindow
     {
         if (s.SomenteLeitura || s.Atual is null || ocupado || !ReferenceEquals(sessao, s)) return null;
         ultimosErros.Clear();
+        // 28/11/2026: as edições não validadas da janela do grupo são perguntadas antes (a folha não edita mais).
+        var (daJanela, recusaDaJanela) = await AplicarPendenciasNaVezAsync(s);
         var mudou = await ConcluirEdicaoAbertaAsync(s);
-        if (mudou is null) return null;
+        if (daJanela && mudou is null) mudou = true;
+        if (mudou is null && recusaDaJanela is null) return null;
         try
         {
+            if (recusaDaJanela is not null)
+            {
+                Recusar(ultimosErros.ToList());
+                if (mudou == true) MostrarRecomposicao(await s.RecomporAsync());
+                return recusaDaJanela;
+            }
             if (mudou == false)
             {
                 var recusa = edicaoRecusada is var (item, campo, texto) && ultimosErros.Count > 0
@@ -520,10 +529,10 @@ public sealed partial class MainWindow
     async Task DevolverEdicaoAsync(RecusaDeEdicao r)
     {
         if (documento is null || sessao is null || !Editavel) return;
-        selecionado ??= r.Item;
-        R.Navegador.Focus(FocusState.Programmatic);
-        try { await documento.ChamarAsync("editarCampo", new { @ref = r.Item, campo = r.Campo, texto = r.Texto }, LimiteTela); }
-        catch (Exception e) { Debug.WriteLine("[devolverEdicao] " + e.Message); }
+        // A janela do grupo volta com o texto recusado na caixa, ainda pendente (28/11/2026).
+        if (selecionado != r.Item && (sessao.Revisao.Projeto.Item(r.Item) is not null || TabelasRevisao.EhLinha(r.Item))) await SelecionarAsync(r.Item);
+        AbrirJanelaGrupo(r.Campo);
+        if (CaixaDaJanela(r.Campo) is { } caixa && caixa.Text != r.Texto) caixa.Text = r.Texto;
     }
 
     /// <summary>"Recompor" do aviso de folhas desatualizadas: compõe de novo o relatório como está (a alteração já foi aplicada). true = a tela

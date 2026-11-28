@@ -15,7 +15,7 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
 
 | Módulo | Para quê |
 |---|---|
-| Relatórios | Abrir, revisar e exportar em PDF o relatório técnico (`.rpmvni`); Novo relatório pela IA |
+| Relatórios | Abrir, revisar e exportar em PDF o relatório técnico (`.rpmvni`); clicar num grupo da folha abre a janela de edição dele; Novo relatório pela IA |
 | Despachos | Emitir despachos de correção e de aprovação no modelo do kit (Word e PDF, com assinatura digital opcional) |
 | Processos | As pastas dos processos: relatórios, despachos, projeto e documentos |
 | Legislação | Leis anexadas, leitura padronizada e citação |

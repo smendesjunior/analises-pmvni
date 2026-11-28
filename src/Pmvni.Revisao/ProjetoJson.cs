@@ -36,7 +36,13 @@ public static class ProjetoJson
                     p.Linhas[id] = LerLinha(valor!.AsObject());
                 }
             if (j["figuras"] is { } figuras) p.Figuras = CamadaFiguras.Ler(figuras);
-            if (j["textos_do_modelo"] is JsonObject textos) p.TextosDoModelo = (JsonObject)textos.DeepClone();
+            if (j["textos_do_modelo"] is JsonObject textos)
+            {
+                p.TextosDoModelo = (JsonObject)textos.DeepClone();
+                // Cabeçalho e rodapé seguem o modelo (28/11/2026): alterações gravadas antes saem ao abrir e do arquivo na próxima gravação.
+                foreach (var chave in p.TextosDoModelo.Select(t => t.Key).Where(TextosRevisados.CabecalhoOuRodape).ToList())
+                    p.TextosDoModelo.Remove(chave);
+            }
             return p;
         }
         catch (Exception e) when (e is NullReferenceException or InvalidOperationException or InvalidCastException or FormatException)

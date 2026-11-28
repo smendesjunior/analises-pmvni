@@ -516,3 +516,14 @@ Núcleo (`Pmvni.Legislacao`, `Pmvni.Composicao.Web\Legislacao`, `web\paginador\s
   LibreOffice (correções de 2, 4 e 60 exigências e aprovação) que a aparência fica na última página, entre a data e a linha, sem cobrir
   texto, e que a assinatura confere.
 - **Não feito:** carimbo de tempo (TSA) e LTV (PAdES-LTA); conferência na tela do app (o construtor não abre o app).
+
+## Janela flutuante do grupo (28/11/2026)
+
+O desenho aprovado está em `docs/esbocos-janela` (padrões em `0-padroes.png`; regras em `LEIA-ME.md`). O plano da fase 1 está em `docs/superpowers/plans/2026-11-28-janela-flutuante-grupos.md`.
+
+- **Onde fica:** `PaginaRelatorios.xaml` tem, sobre o `Navegador`, a camada `CamadaJanelaGrupo` (um `Canvas`) com a `JanelaGrupo`. O código está em `MainWindow.JanelaGrupo.cs` (antigo `MainWindow.Propriedades.cs`). A montagem por tipo de grupo continua em `AtualizarPropriedades`, `MontarPropriedadesLinha`, `MontarPropriedadesTextoDoModelo` e `MontarPropriedadesFigura`.
+- **Caixas:** `Controles/LinhaDeCampo.cs`. A lógica sem WinUI (`EdicoesPendentes`, `OrientacaoDosCampos`, `RespostaFechamento`) está em `Logica/JanelaGrupo.cs` e é testada em `JanelaGrupoTestes`.
+- **Pendências:** digitar só registra em `EdicoesPendentes`. O ✓ aplica por `EditarTextoAsync` (fila e Desfazer de sempre). Trocar de grupo ou fechar a janela chama `ResolverPendenciasAsync`, que pergunta. Salvar, Exportar e Fechar chamam `AplicarPendenciasNaVezAsync` dentro de `ConcluirEdicaoAntesAsync`, já na vez do comando: chamar `EditarTextoAsync` ali travaria a fila.
+- **Folha:** o `paginador.js` não mudou. O app só deixou de chamar `editarCampo`; `pedirEdicao` e F2 abrem a janela com o foco no campo.
+- **Compatibilidade:** o comando `exibir.propriedades` e o ajuste `PainelPropriedades` continuam existindo. O comando abre e fecha a janela; o ajuste é ignorado.
+- **Fora desta fase:** cálculo editável com operadores em menu, veredito com menu e etiqueta "Manual", situação seguindo o veredito, remodelagem dos desenhos pela IA e o mapa simples ligado ao QGIS.

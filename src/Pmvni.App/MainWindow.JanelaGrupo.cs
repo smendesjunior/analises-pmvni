@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Pmvni.Composicao.Kit;
+using Pmvni.Composicao.Web;
 using Pmvni.Revisao;
 using Windows.Foundation;
 
@@ -101,6 +102,47 @@ public sealed partial class MainWindow
                 await TentarAsync(() => EditarTextoAsync(grupo, campo, texto));
         AtualizarPropriedades();
         return true;
+    }
+
+    /// <summary>A caixa de um campo na janela (o roteiro digita nela).</summary>
+    internal TextBox? CaixaDaJanela(string campo) => camposNoPainel.TryGetValue(campo, out var c) ? c.Caixa : null;
+
+    /// <summary>O ✓ de um campo da janela (o roteiro usa).</summary>
+    internal Task ValidarNaJanelaAsync(string campo) =>
+        camposNoPainel.TryGetValue(campo, out var c) ? c.Linha.ValidarAsync() : Task.CompletedTask;
+
+    /// <summary>Salvar, Exportar e Fechar com edições não validadas na janela: pergunta (Validar tudo, Descartar, Voltar). Validar aplica
+    /// cada uma já dentro da vez do comando (sem a fila). Uma edição recusada pela conferência volta a ficar pendente e vira a recusa que
+    /// quem fecha o relatório pergunta antes de deixar para trás. Devolve se o projeto mudou e a primeira recusa.</summary>
+    async Task<(bool Mudou, RecusaDeEdicao? Recusa)> AplicarPendenciasNaVezAsync(SessaoEdicao s)
+    {
+        if (pendentes.Quantidade == 0 || grupoNaJanela is not { } grupo) return (false, null);
+        var resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade);
+        if (resposta == RespostaFechamento.Voltar) return (false, null);
+        var todas = pendentes.Todas();
+        pendentes.Limpar();
+        var mudou = false;
+        RecusaDeEdicao? recusa = null;
+        if (resposta == RespostaFechamento.Validar)
+            foreach (var (campo, texto) in todas)
+            {
+                var c = ComandoDeEdicao(s.Revisao.Projeto, grupo, campo, texto);
+                var erros = new List<string>();
+                try
+                {
+                    var candidato = s.Revisao.Testar(c);
+                    await Task.Run(() => s.Recompositor.Preparar(candidato));
+                    mudou |= s.Revisao.Aplicar(c) is not null;
+                    continue;
+                }
+                catch (ComandoRecusadoException e) { erros.Add(e.Message); }
+                catch (RecomposicaoRecusadaException e) { erros.AddRange(e.Erros); }
+                ultimosErros.AddRange(erros);
+                pendentes.Digitado(campo, texto, CaixaDaJanela(campo)?.Tag as string ?? "");
+                recusa ??= new RecusaDeEdicao(grupo, campo, texto, string.Join(" ", erros.Distinct().Take(3)));
+            }
+        AtualizarPropriedades();
+        return (mudou, recusa);
     }
 
     /// <summary>A janela fica junto à borda direita das folhas (ou onde o usuário a arrastou), sempre dentro da área das folhas.</summary>

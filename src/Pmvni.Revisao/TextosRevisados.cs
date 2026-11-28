@@ -14,6 +14,8 @@ public static class TextosRevisados
     {
         if (comando.Chave.Length > 256 || !ChaveValida.IsMatch(comando.Chave))
             throw new ComandoRecusadoException("O campo do modelo não é reconhecido.");
+        if (CabecalhoOuRodape(comando.Chave))
+            throw new ComandoRecusadoException("O cabeçalho e o rodapé seguem o modelo e não se editam.");
         var antes = projeto.TextosDoModelo[comando.Chave];
         var texto = comando.Texto is null ? null : TextoEditado.Normalizar(comando.Texto);
         if (comando.Chave == "rodape-direita" && texto is not null &&
@@ -25,6 +27,9 @@ public static class TextosRevisados
         return JsonNode.DeepEquals(antes, depois) ? null
             : new Efeito(nameof(DefinirTextoDoModelo), comando.Item, comando.Chave, antes?.DeepClone(), depois);
     }
+
+    /// <summary>Cabeçalho e rodapé seguem sempre o modelo (28/11/2026): não se editam, e alterações antigas saem ao abrir o pacote.</summary>
+    public static bool CabecalhoOuRodape(string chave) => chave is "cabecalho" or "rodape-esquerda" or "rodape-direita";
 
     internal static void Definir(Projeto projeto, string chave, JsonNode? valor)
     {

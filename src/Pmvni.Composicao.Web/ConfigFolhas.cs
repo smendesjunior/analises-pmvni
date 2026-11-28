@@ -28,25 +28,9 @@ public sealed record ConfigFolhas(string CabecalhoUri, string RodapeEsquerda, st
             && doc.RootElement.TryGetProperty("config", out var config) && config.ValueKind == JsonValueKind.Object
             && config.TryGetProperty("orgao", out var o) && o.ValueKind == JsonValueKind.String)
             orgao = o.GetString()!;
-        var revisoes = doc.RootElement.TryGetProperty("_textos_da_revisao", out var revisao) ? revisao : default;
-        var cabecalho = Campo("cabecalho", orgao);
-        var esquerda = Campo("rodape-esquerda", RodapeEsquerdaPadrao);
-        var direita = Campo("rodape-direita", RodapeDireitaPadrao);
-        return new ConfigFolhas(Cabecalho.CabecalhoUri(cabecalho.Visivel ? cabecalho.Atual : "", m.Brasao),
-            esquerda.Visivel ? esquerda.Atual : "", direita.Visivel ? direita.Atual : "");
-
-        TextoDoModelo Campo(string chave, string original)
-        {
-            var atual = original;
-            var visivel = true;
-            if (revisoes.ValueKind == JsonValueKind.Object && revisoes.TryGetProperty(chave, out var c) && c.ValueKind == JsonValueKind.Object)
-            {
-                if (c.TryGetProperty("texto", out var texto) && texto.ValueKind == JsonValueKind.String) atual = texto.GetString()!;
-                if (c.TryGetProperty("visivel", out var visao) && visao.ValueKind == JsonValueKind.False) visivel = false;
-            }
-            var campo = new TextoDoModelo(original, atual, visivel);
-            if (textos is not null) textos[chave] = campo;
-            return campo;
-        }
+        // Cabeçalho e rodapé seguem sempre o modelo (28/11/2026): alterações antigas em _textos_da_revisao são ignoradas e os dois
+        // não entram em textos (não são clicáveis para edição). textos fica no parâmetro para quem monta o catálogo do corpo.
+        _ = textos;
+        return Padrao(m, orgao);
     }
 }

@@ -202,6 +202,9 @@ public sealed partial class LinhaDeCampo : UserControl
         await f(Campo, pedido);
     }
 
+    /// <summary>O mesmo que clicar no ✓ (o roteiro usa).</summary>
+    public Task ValidarAsync() => ValidarAgoraAsync();
+
     async Task ValidarAgoraAsync()
     {
         if (Caixa.IsReadOnly || AoValidar is not { } f) return;
