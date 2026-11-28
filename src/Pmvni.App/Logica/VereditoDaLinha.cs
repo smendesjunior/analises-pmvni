@@ -80,7 +80,7 @@ public static partial class VereditoDaLinha
         _ => null,
     };
 
-    static ChipDeVeredito Manual(string baseTexto, Veredito m) => m switch
+    internal static ChipDeVeredito Manual(string baseTexto, Veredito m) => m switch
     {
         Veredito.Aceitar => new ChipDeVeredito("aceito: " + baseTexto, TomDoChip.Atende, true),
         Veredito.Divergente => new ChipDeVeredito("divergente: " + baseTexto, TomDoChip.Difere, true),

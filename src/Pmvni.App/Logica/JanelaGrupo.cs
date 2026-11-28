@@ -98,7 +98,22 @@ public static class OrientacaoDosCampos
         ["limite"] = "Escolha a comparação no menu e digite o limite da zona (PDM, Anexo VI). O menu do resultado permite mudar o veredito.",
     };
 
+    /// <summary>As orientações da janela do ambiente (docs/esbocos-janela/3-ambiente.png): nome, ambientes iguais e piso, cada vão, o
+    /// mínimo (piso ÷ fração), o resultado e a base do mínimo.</summary>
+    static readonly Dictionary<string, string> DasPartesDoAmbiente = new(StringComparer.Ordinal)
+    {
+        ["nome"] = "Nome dos ambientes como no projeto. Ambientes iguais ficam numa linha só.",
+        ["iguais"] = "Quantos ambientes iguais há e a área do piso de um deles, em m².",
+        ["vao"] = "Largura × altura do quadro de esquadrias, em metros. Escolha janela ou porta no menu e descreva a abertura.",
+        ["minimo"] = "Área do piso dividida pela fração da tabela (5 para quartos e salas, 8 para banheiros).",
+        ["resultado"] = "Soma automática das esquadrias marcadas. O menu do resultado permite aceitar mesmo que não atenda.",
+        ["base"] = "Lei e artigo da fração usada no mínimo.",
+    };
+
     public const string Padrao = "Escreva como deve sair no relatório.";
+
+    /// <summary>A orientação de uma parte da janela do ambiente: nome, iguais, vao, minimo, resultado ou base.</summary>
+    public static string DoAmbiente(string parte) => DasPartesDoAmbiente.GetValueOrDefault(parte, Padrao);
 
     /// <summary>A orientação de uma linha de conta (cálculo, no projeto, limite) da janela do índice.</summary>
     public static string DaConta(string campo) => DasContas.GetValueOrDefault(campo, Padrao);
@@ -108,6 +123,12 @@ public static class OrientacaoDosCampos
     public static string Para(string campo, string? grupo = null)
     {
         if (grupo is not null && grupo.StartsWith("indices/", StringComparison.Ordinal) && DoIndice.TryGetValue(campo, out var doIndice)) return doIndice;
+        if (grupo is not null && grupo.StartsWith("ambientes/", StringComparison.Ordinal))
+        {
+            if (campo == "nome") return DoAmbiente("nome");
+            if (campo == "detalhes/0") return DoAmbiente("iguais");
+            if (campo.StartsWith("minimo/", StringComparison.Ordinal)) return DoAmbiente("base");
+        }
         if (campo.StartsWith("marcacao/", StringComparison.Ordinal))
             return campo.EndsWith("/elemento", StringComparison.Ordinal)
                 ? "Título da nota: o elemento e o problema, em uma linha."

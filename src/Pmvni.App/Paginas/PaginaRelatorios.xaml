@@ -271,17 +271,25 @@
                 <TextBlock x:Name="PropVazio" x:FieldModifier="internal" Visibility="Collapsed" TextWrapping="Wrap"
                            Text="Clique num grupo da folha para editá-lo." Style="{StaticResource PmvniSecondaryTextStyle}"/>
 
-                <!-- ESQUADRIAS (só numa linha de AMBIENTE): janelas e portas com largura × altura editáveis e a conta em tempo real. -->
-                <Border x:Name="PropEsquadrias" x:FieldModifier="internal" Style="{StaticResource PmvniPainelCartao}" Visibility="Collapsed">
-                  <StackPanel>
-                    <Border Style="{StaticResource PmvniPainelCartaoCabecalho}">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="Esquadrias" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
-                      </StackPanel>
-                    </Border>
-                    <StackPanel x:Name="PropEsquadriasCorpo" x:FieldModifier="internal" Style="{StaticResource PmvniPainelCartaoCorpo}"/>
+                <!-- AMBIENTE (só numa linha de ambiente, docs/esbocos-janela/3-ambiente.png): nome e ambientes iguais, as esquadrias (vãos)
+                     uma por linha com o ✓ e a lixeira, e o mínimo exigido com o resultado e o veredito. -->
+                <StackPanel x:Name="PropEsquadrias" x:FieldModifier="internal" Spacing="8" Visibility="Collapsed">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="{x:Bind local:Glifos.Texto}" Style="{StaticResource PmvniIconeAcaoSecundario}"/>
+                    <TextBlock Text="Ambiente" Style="{StaticResource PmvniJanelaRotulo}" AutomationProperties.HeadingLevel="Level3"/>
                   </StackPanel>
-                </Border>
+                  <StackPanel x:Name="PropAmbienteCorpo" x:FieldModifier="internal" Spacing="8"/>
+                  <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                    <FontIcon Glyph="{x:Bind local:Glifos.Gerenciar}" Style="{StaticResource PmvniIconeAcaoSecundario}"/>
+                    <TextBlock Text="Esquadrias (vãos)" Style="{StaticResource PmvniJanelaRotulo}" AutomationProperties.HeadingLevel="Level3"/>
+                  </StackPanel>
+                  <StackPanel x:Name="PropEsquadriasCorpo" x:FieldModifier="internal" Spacing="8"/>
+                  <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                    <FontIcon Glyph="{x:Bind local:Glifos.Calculadora}" Style="{StaticResource PmvniIconeAcaoSecundario}"/>
+                    <TextBlock Text="Mínimo exigido" Style="{StaticResource PmvniJanelaRotulo}" AutomationProperties.HeadingLevel="Level3"/>
+                  </StackPanel>
+                  <StackPanel x:Name="PropMinimoCorpo" x:FieldModifier="internal" Spacing="8"/>
+                </StackPanel>
 
                 <!-- VALORES (só num índice): cálculo, no projeto e limite da zona com caixas de número, menus e o veredito. -->
                 <StackPanel x:Name="PropValores" x:FieldModifier="internal" Spacing="8" Visibility="Collapsed">

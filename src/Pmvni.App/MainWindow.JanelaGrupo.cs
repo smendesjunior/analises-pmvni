@@ -135,6 +135,10 @@ public sealed partial class MainWindow
                 c.Linha.DefinirPendente(false);
             }
             else if (contasNoPainel.TryGetValue(campo, out var conta)) conta.Descartar();
+            else if (iguaisNaJanela?.Campo == campo) iguaisNaJanela.Descartar();
+            else if (minimoNaJanela?.Campo == campo) minimoNaJanela.Descartar();
+            else if (vaosNaJanela.Values.FirstOrDefault(v => v.Campos.Contains(campo)) is { } vao) vao.Descartar();
+        AtualizarContaDasEsquadrias();
         AtualizarRodapeDaJanela();
     }
 
@@ -166,7 +170,8 @@ public sealed partial class MainWindow
         if (CaixaDaJanela(campo)?.Tag is string t) return t;
         if (sessao?.Revisao.Projeto is not { } p) return null;
         if (campo == VereditoDaLinha.Campo) return VereditoGravado(p, grupo);
-        return contasNoPainel.ContainsKey(campo) ? TabelasRevisao.TextoEfetivo(p, grupo, campo) : null;
+        return contasNoPainel.ContainsKey(campo) || ambienteDasEsquadrias == grupo && camposDoAmbiente.Contains(campo)
+            ? TabelasRevisao.TextoEfetivo(p, grupo, campo) : null;
     }
 
     /// <summary>O ✓ de um campo da janela (o roteiro usa).</summary>
@@ -272,7 +277,7 @@ public sealed partial class MainWindow
     {
         if (fechada) return;
         atualizandoPropriedades = true;
-        valoresNaJanela = false;
+        valoresNaJanela = ambienteNaJanela = false;
         avisoDoRodape = null;
         try
         {
@@ -348,8 +353,6 @@ public sealed partial class MainWindow
             R.PropAjustarAviso.Visibility = it.Incluido && ReajustePendente(p, it.Id, it.Situacao.Justificativa) ? Visibility.Visible : Visibility.Collapsed;
             itemNasPropriedades = it.Id;
 
-            R.PropEsquadrias.Visibility = Visibility.Collapsed;
-            assinaturaEsquadrias = "";
             var id = it.Id;
             MontarCampos(id, Campos.Editaveis.Select((c, k) => (c, NomesCampos[k])).ToList(), editavel && it.Incluido,
                 efetivo: c => DadosEfetivos.TextoEfetivo(p, it, c) ?? "",
@@ -364,6 +367,7 @@ public sealed partial class MainWindow
         }
         finally
         {
+            if (!ambienteNaJanela) LimparAmbiente();
             if (!valoresNaJanela) LimparValores();
             atualizandoPropriedades = false;
         }
@@ -405,25 +409,33 @@ public sealed partial class MainWindow
         R.PropAjustarAviso.Visibility = pendente ? Visibility.Visible : Visibility.Collapsed;
         itemNasPropriedades = linha;
 
-        // Num ambiente, as esquadrias (vãos) e a conta delas ficam no cartão próprio; o Conteúdo fica com os outros textos.
+        // Num ambiente (docs/esbocos-janela/3-ambiente.png): as seções Ambiente, Esquadrias (vãos) e Mínimo exigido com linhas próprias;
+        // as caixas de texto do nome, da base do mínimo (e dos valores sem número legível) vão para a vaga delas; o resto, para Textos.
         var ambiente = MontarEsquadrias(p, linha, editavel);
         var caminhos = TabelasRevisao.Caminhos(TabelasRevisao.Original(p, linha)!)
-            .Where(c => !ambiente || !(c.StartsWith("vaos/", StringComparison.Ordinal) || c.StartsWith("resultado/", StringComparison.Ordinal)))
-            .Select(c => (c, TabelasRevisao.NomeDoCampo(c))).ToList();
+            .Where(c => !ambiente || !camposDoAmbiente.Contains(c))
+            .Select(c => (c, ambiente ? NomeNoAmbiente(c) : TabelasRevisao.NomeDoCampo(c))).ToList();
         // Num índice (docs/esbocos-janela/2-indice.png): a seção Valores com as contas (caixas de número e menus); um valor sem conta
         // legível fica na mesma seção como caixa de texto. O resto (nome, descrição, texto da situação) vai para Textos.
         Func<string, Panel?>? vagaDe = null;
+        Func<string, string>? orientacao = null;
         if (TabelasRevisao.TentarLer(linha, out var blocoDaLinha, out _) && blocoDaLinha == TabelasRevisao.Indices)
         {
             var contas = MontarValores(p, linha, caminhos.Select(c => c.Item1).ToList(), editavel, rev);
             caminhos = caminhos.Where(c => !contas.Contains(c.Item1)).ToList();
             vagaDe = c => vagasDosValores.GetValueOrDefault(c);
         }
+        else if (ambiente)
+        {
+            vagaDe = c => VagaNoAmbiente(c) is { } vaga ? vagasDoAmbiente.GetValueOrDefault(vaga) : null;
+            orientacao = c => VagaNoAmbiente(c) == "minimo" ? OrientacaoDosCampos.DoAmbiente("minimo") : OrientacaoDosCampos.Para(c, linha);
+            R.PropTextosTitulo.Visibility = caminhos.Any(c => VagaNoAmbiente(c.Item1) is null) ? Visibility.Visible : Visibility.Collapsed;
+        }
         MontarCampos(linha, caminhos, editavel,
             efetivo: c => TabelasRevisao.TextoEfetivo(p, linha, c) ?? "",
             original: c => TabelasRevisao.TextoOriginal(p, linha, c) ?? "",
             alterado: c => rev?.Campos.ContainsKey(c) == true,
-            dicaRestaurar: "Volta este texto ao original recebido da IA.", vagaDe: vagaDe);
+            dicaRestaurar: "Volta este texto ao original recebido da IA.", orientacao: orientacao, vagaDe: vagaDe);
         R.PropRestaurarOriginal.IsEnabled = editavel && rev?.Revisada == true;
         AtualizarDicasDasAcoesDePropriedades();
         MontarHistoricoDoPainel(p, linha);
@@ -749,11 +761,22 @@ public sealed partial class MainWindow
             else if (campo == "limite") conta.MostrarVeredito(VereditoDaLinha.DoLimite(calculo, projeto, limite, aqui ? veredito : null), veredito ?? Veredito.Automatico, aqui && manual, motivo);
             conta.DefinirPendente(pendentes.Pendente(campo) || aqui && vereditoPendente);
         }
+        if (ambienteDasEsquadrias == linha) AtualizarContaDasEsquadrias();
     }
 
     /// <summary>A seção Valores sai (outro tipo de grupo na janela): a faixa e o rodapé voltam ao padrão.</summary>
     void LimparValores()
     {
+        if (ambienteDasEsquadrias is not null)
+        {
+            // A janela do ambiente usa a faixa "pelo cálculo", o título Textos e o aviso do rodapé: só a seção Valores sai.
+            assinaturaValores = "";
+            contasNoPainel.Clear();
+            vagasDosValores.Clear();
+            R.PropValoresCorpo.Children.Clear();
+            R.PropValores.Visibility = Visibility.Collapsed;
+            return;
+        }
         avisoDoRodape = null;
         if (assinaturaValores.Length == 0 && R.PropValores.Visibility == Visibility.Collapsed) return;
         assinaturaValores = "";
@@ -804,339 +827,322 @@ public sealed partial class MainWindow
         pendentes.Digitado(VereditoDaLinha.Campo, VereditoDaLinha.Pendente(v, motivo), VereditoGravado(p, linha));
         AtualizarVereditosDaJanela(p, linha);
         AtualizarRodapeDaJanela();
-        if (contasNoPainel.Values.FirstOrDefault(c => c.Motivo?.Visibility == Visibility.Visible)?.Motivo is { } caixa)
+        if (contasNoPainel.Values.Append(resultadoNaJanela).FirstOrDefault(c => c?.Motivo?.Visibility == Visibility.Visible)?.Motivo is { } caixa)
             DispatcherQueue.TryEnqueue(() => caixa.Focus(FocusState.Programmatic));
     }
 
-    // ---------- ESQUADRIAS: janelas e portas do ambiente, com a conta em tempo real ----------
+    // ---------- AMBIENTE: nome e iguais, esquadrias (vãos), mínimo e resultado (docs/esbocos-janela/3-ambiente.png) ----------
 
-    /// <summary>Uma esquadria no painel: as caixas do código, do tipo, da largura e da altura (as duas últimas só com medidas legíveis) e
-    /// o texto da área.</summary>
-    sealed class EsquadriaNoPainel
-    {
-        public int Indice;
-        public TextBox Codigo = null!, Tipo = null!;
-        public TextBox? Largura, Altura, Medidas;
-        public TextBlock Area = null!;
-        public TextBlock Nota = null!;            // o texto do alerta (embaixo das medidas)
-        public FrameworkElement NotaBloco = null!; // o alerta inteiro (ícone + texto): aparece só quando há o que avisar
-    }
-
-    readonly List<EsquadriaNoPainel> esquadriasNoPainel = [];
+    /// <summary>As linhas da janela do ambiente: um vão por linha (largura × altura = área, tipo em menu, descrição, ✓ e lixeira), a
+    /// linha "Ambientes iguais e piso", o mínimo (piso ÷ fração = mínimo, uma <see cref="LinhaDeConta"/>) e o resultado (vão total ≥ o
+    /// chip do veredito). Digitar não aplica: tudo fica em <see cref="pendentes"/> até o ✓ (ou Enter) da linha, que aplica pelo
+    /// recálculo determinístico do ambiente (<see cref="Esquadrias.Recalcular"/>, um Desfazer). A conta ao vivo usa o que está nas caixas.</summary>
+    readonly Dictionary<int, LinhaDoVao> vaosNaJanela = [];
+    LinhaDosIguais? iguaisNaJanela;
+    LinhaDeConta? minimoNaJanela, resultadoNaJanela;
+    /// <summary>As vagas das caixas de texto do ambiente nas seções do desenho: "nome", "detalhes/0", "minimo" e "base".</summary>
+    readonly Dictionary<string, StackPanel> vagasDoAmbiente = new(StringComparer.Ordinal);
+    /// <summary>Os campos que a janela do ambiente mostra em linha própria (vãos, resultado, iguais, mínimo como conta): saem da lista de caixas.</summary>
+    readonly HashSet<string> camposDoAmbiente = new(StringComparer.Ordinal);
     string assinaturaEsquadrias = "";
-    string? ambienteDasEsquadrias, caminhoDoMinimo;
-    TextBlock? esqTotal, esqConta, esqMinimo, esqResultado, esqAviso;
-    TextBox? esqPiso, esqDivisor;
+    string? ambienteDasEsquadrias, caminhoDoMinimo, minimoPrincipal;
+    /// <summary>A janela do ambiente foi montada nesta atualização (senão sai).</summary>
+    bool ambienteNaJanela;
 
-    static string Num(decimal v) => Esquadrias.TextoDoNumero(v);
+    /// <summary>A linha de um vão na janela do ambiente (o roteiro usa).</summary>
+    internal LinhaDoVao? VaoDaJanela(int indice) => vaosNaJanela.GetValueOrDefault(indice);
+    internal LinhaDeConta? MinimoDaJanela => minimoNaJanela;
+    internal LinhaDeConta? ResultadoDaJanela => resultadoNaJanela;
+    internal LinhaDosIguais? IguaisDaJanela => iguaisNaJanela;
 
-    /// <summary>Monta (ou atualiza no lugar) o cartão Esquadrias da linha; false se a linha não é um ambiente.</summary>
+    /// <summary>A vaga de uma caixa de texto do ambiente; null = vai para "Textos".</summary>
+    string? VagaNoAmbiente(string campo) =>
+        campo == "nome" || campo == "detalhes/0" ? campo
+        : campo.StartsWith("minimo/", StringComparison.Ordinal) ? (campo == minimoPrincipal ? "minimo" : "base")
+        : null;
+
+    string NomeNoAmbiente(string campo) => VagaNoAmbiente(campo) switch
+    {
+        "nome" => "Nome do ambiente",
+        "detalhes/0" => "Ambientes iguais e piso",
+        "minimo" => "Mínimo",
+        "base" => "Base do mínimo",
+        _ => TabelasRevisao.NomeDoCampo(campo),
+    };
+
+    /// <summary>Monta (ou atualiza no lugar) a janela do ambiente; false se a linha não é um ambiente.</summary>
     bool MontarEsquadrias(Projeto p, string linha, bool editavel)
     {
-        if (Esquadrias.Calcular(p, linha) is not { } conta)
+        if (Esquadrias.Calcular(p, linha) is not { } conta || TabelasRevisao.Original(p, linha) is not { } original) return false;
+        ambienteNaJanela = true;
+        // Outro grupo na janela: as pendências do anterior já foram resolvidas por quem trocou a seleção (como em MontarCampos).
+        if (grupoNaJanela != linha)
         {
-            R.PropEsquadrias.Visibility = Visibility.Collapsed;
-            assinaturaEsquadrias = "";
-            ambienteDasEsquadrias = null;
-            return false;
+            pendentes.Limpar();
+            grupoNaJanela = linha;
         }
         R.PropEsquadrias.Visibility = Visibility.Visible;
         ambienteDasEsquadrias = linha;
+        string Texto(string caminho) => TabelasRevisao.TextoEfetivo(p, linha, caminho) ?? "";
+        var caminhos = TabelasRevisao.Caminhos(original);
         caminhoDoMinimo = Esquadrias.CaminhoDaContaDoMinimo(p, linha);
+        var minimoComoConta = caminhoDoMinimo is not null && ContaEditavel.De(Texto(caminhoDoMinimo)) is { Operador: OperadorConta.Divisao };
+        minimoPrincipal = caminhoDoMinimo ?? caminhos.FirstOrDefault(c => c.StartsWith("minimo/", StringComparison.Ordinal) && Esquadrias.LerMinimo([Texto(c)]).Minimo is not null);
+        var iguais = caminhos.Contains("detalhes/0") ? AmbienteDaJanela.LerIguais(Texto("detalhes/0")) : null;
+        camposDoAmbiente.Clear();
+        foreach (var c in caminhos)
+            if (c.StartsWith("vaos/", StringComparison.Ordinal) || c.StartsWith("resultado/", StringComparison.Ordinal)) camposDoAmbiente.Add(c);
+        if (minimoComoConta) camposDoAmbiente.Add(caminhoDoMinimo!);
+        if (iguais is not null) camposDoAmbiente.Add("detalhes/0");
+
         var ultimo = conta.Esquadrias.Count - 1;
-        var assinatura = linha + "|" + editavel + "|" + (caminhoDoMinimo ?? "-") + "|"
-                         + string.Join(";", conta.Esquadrias.Select(e => $"{e.Indice},{e.Categoria},{e.Acrescentada},{e.Largura is not null},{e.TemCampoDeArea}"));
-        assinatura += "|" + string.Join(",", TextosRevisados.CamposOcultos(p).Where(c => c.Alvo == linha).Select(c => c.Campo));
+        var assinatura = linha + "|" + editavel + "|" + (minimoComoConta ? caminhoDoMinimo : "-") + "|" + (minimoPrincipal ?? "-") + "|"
+                         + (iguais is null ? "-" : iguais.Quantidade is null ? "p" : "qp") + "|"
+                         + string.Join(";", conta.Esquadrias.Select(e => $"{e.Indice},{e.Acrescentada},{e.Largura is not null}"))
+                         + "|" + (TabelasRevisao.ProximoAmbiente(p) is not null);
         if (assinatura != assinaturaEsquadrias)
         {
             assinaturaEsquadrias = assinatura;
-            esquadriasNoPainel.Clear();
-            var corpo = R.PropEsquadriasCorpo;
-            corpo.Children.Clear();
-            foreach (var (categoria, titulo) in new[] { (CategoriaEsquadria.Janela, "Janelas"), (CategoriaEsquadria.Porta, "Portas"), (CategoriaEsquadria.Outro, "Outros vãos") })
+            assinaturaCampos = "";   // as caixas de texto do ambiente vão para as vagas novas
+            vaosNaJanela.Clear();
+            vagasDoAmbiente.Clear();
+            R.PropAmbienteCorpo.Children.Clear();
+            R.PropEsquadriasCorpo.Children.Clear();
+            R.PropMinimoCorpo.Children.Clear();
+            StackPanel Vaga(Panel onde, string chave)
             {
-                var doGrupo = conta.Esquadrias.Where(e => e.Categoria == categoria).ToList();
-                if (doGrupo.Count == 0 && categoria == CategoriaEsquadria.Outro) continue;
-                // Cabeçalho do grupo: o nome e, colado nele, a quantidade num selo; as esquadrias; e o botão de acrescentar do grupo.
-                var cabecalhoGrupo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                var tituloGrupo = CartoesDePainel.Rotulo(titulo);
-                tituloGrupo.VerticalAlignment = VerticalAlignment.Center;
-                cabecalhoGrupo.Children.Add(tituloGrupo);
-                var selo = CartoesDePainel.Marca(doGrupo.Count.ToString(CultureInfo.InvariantCulture));
-                selo.VerticalAlignment = VerticalAlignment.Center;
-                cabecalhoGrupo.Children.Add(selo);
-                var grupo = new StackPanel { Spacing = 8 };
-                grupo.Children.Add(cabecalhoGrupo);
-                foreach (var e in doGrupo) grupo.Children.Add(LinhaDaEsquadria(linha, e, editavel, e.Indice == ultimo));
-                if (editavel && categoria != CategoriaEsquadria.Outro) grupo.Children.Add(BotaoAdicionarEsquadria(linha, categoria));
-                corpo.Children.Add(grupo);
-                corpo.Children.Add(CartoesDePainel.Separador());
+                var v = new StackPanel { Spacing = 8 };
+                vagasDoAmbiente[chave] = v;
+                onde.Children.Add(v);
+                return v;
             }
-            // A conta: vão total, mínimo exigido (piso ÷ divisor) e resultado, refeitos a cada tecla.
-            esqTotal = CartoesDePainel.Valor("", forte: true);
-            esqConta = CartoesDePainel.Apoio("");
-            esqMinimo = CartoesDePainel.Valor("", forte: true);
-            esqResultado = new TextBlock();
-            esqAviso = CartoesDePainel.Apoio("");
-            corpo.Children.Add(CartoesDePainel.Linha("Vão total", esqTotal));
-            corpo.Children.Add(esqConta);
-            esqPiso = esqDivisor = null;
-            if (conta.Piso is not null && conta.Divisor is not null && caminhoDoMinimo is not null)
+            Vaga(R.PropAmbienteCorpo, "nome");
+            var vagaIguais = Vaga(R.PropAmbienteCorpo, "detalhes/0");
+            iguaisNaJanela = iguais is null ? null : NovaLinhaDosIguais(linha, iguais.Quantidade is not null, editavel);
+            if (iguaisNaJanela is not null) vagaIguais.Children.Add(iguaisNaJanela);
+            foreach (var e in conta.Esquadrias)
             {
-                esqPiso = CartoesDePainel.CaixaDeNumero("", "Área do piso, em metros quadrados", editavel);
-                esqDivisor = CartoesDePainel.CaixaDeNumero("", "Divisor da área do piso", editavel, 48);
-                var contaMinimo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-                contaMinimo.Children.Add(esqPiso);
-                contaMinimo.Children.Add(new TextBlock { Text = "m² ÷", VerticalAlignment = VerticalAlignment.Center });
-                contaMinimo.Children.Add(esqDivisor);
-                contaMinimo.Children.Add(new TextBlock { Text = "=", VerticalAlignment = VerticalAlignment.Center });
-                esqMinimo.VerticalAlignment = VerticalAlignment.Center;
-                contaMinimo.Children.Add(esqMinimo);
-                corpo.Children.Add(CartoesDePainel.Campo("Mínimo exigido (piso ÷ divisor)", contaMinimo));
-                foreach (var caixa in new[] { esqPiso, esqDivisor })
-                {
-                    caixa.TextChanged += (_, _) => AtualizarContaDasEsquadrias();
-                    caixa.KeyDown += async (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; await AplicarMinimoAsync(); } };
-                    caixa.LostFocus += (_, _) => AoSairDe(() => !TemFoco(esqPiso) && !TemFoco(esqDivisor), AplicarMinimoAsync);
-                }
+                var vao = NovaLinhaDoVao(linha, e, editavel, removivel: e.Acrescentada && e.Indice == ultimo);
+                vaosNaJanela[e.Indice] = vao;
+                R.PropEsquadriasCorpo.Children.Add(vao);
             }
-            else corpo.Children.Add(CartoesDePainel.Linha("Mínimo exigido", esqMinimo));
-            corpo.Children.Add(CartoesDePainel.Linha("Resultado", esqResultado));
-            corpo.Children.Add(esqAviso);
-            if (editavel && TabelasRevisao.ProximoAmbiente(p) is not null)
-            {
-                corpo.Children.Add(CartoesDePainel.Separador());
-                corpo.Children.Add(BotaoNovoAmbiente(conta.Divisor));
-            }
+            if (editavel) R.PropEsquadriasCorpo.Children.Add(BotaoAdicionarEsquadria(linha));
+            var vagaMinimo = Vaga(R.PropMinimoCorpo, "minimo");
+            minimoNaJanela = minimoComoConta ? NovaLinhaDoMinimo(linha, caminhoDoMinimo!, editavel) : null;
+            if (minimoNaJanela is not null) vagaMinimo.Children.Add(minimoNaJanela);
+            resultadoNaJanela = NovaLinhaDoResultado(linha, editavel);
+            R.PropMinimoCorpo.Children.Add(resultadoNaJanela);
+            Vaga(R.PropMinimoCorpo, "base");
+            if (editavel && TabelasRevisao.ProximoAmbiente(p) is not null) R.PropMinimoCorpo.Children.Add(BotaoNovoAmbiente(conta.Divisor));
         }
-        // Os valores gravados, no lugar (a caixa com o foco fica como está).
-        foreach (var n in esquadriasNoPainel)
+
+        // Os valores gravados, no lugar. Uma pendência cujo texto já é o gravado (o ✓ aplicou) deixa de ser pendência.
+        foreach (var (campo, texto) in pendentes.Todas().ToList())
+            if (camposDoAmbiente.Contains(campo)) pendentes.Digitado(campo, texto, Texto(campo));
+        if (pendentes.Texto(VereditoDaLinha.Campo) is { } escolha) pendentes.Digitado(VereditoDaLinha.Campo, escolha, VereditoGravado(p, linha));
+        p.Linhas.TryGetValue(linha, out var rev);
+        foreach (var (i, vao) in vaosNaJanela)
         {
-            var e = conta.Esquadrias[n.Indice];
-            Por(n.Codigo, e.Codigo);
-            Por(n.Tipo, e.Tipo);
-            if (n.Largura is not null && e.Largura is { } l && e.Altura is { } a) { Por(n.Largura, Num(l)); Por(n.Altura!, Num(a)); }
-            if (n.Medidas is not null) Por(n.Medidas, e.Medidas);
+            if (i >= conta.Esquadrias.Count) continue;
+            vao.Mostrar(Texto(vao.CampoCodigo), Texto(vao.CampoTipo), Texto(vao.CampoMedidas), TextosRevisados.CampoVisivel(p, linha, vao.Caminho),
+                c => pendentes.Texto(c), vao.Campos.Any(pendentes.Pendente), pendentes.EhIlegivel(vao.CampoMedidas));
         }
-        if (esqPiso is not null && conta.Piso is { } piso && conta.Divisor is { } divisor)
+        iguaisNaJanela?.Mostrar(Texto("detalhes/0"), TextosRevisados.CampoVisivel(p, linha, "detalhes/0"), pendentes.Pendente("detalhes/0"), pendentes.Texto("detalhes/0"));
+        if (minimoNaJanela is not null)
         {
-            Por(esqPiso, Num(piso));
-            Por(esqDivisor!, divisor.ToString("0.##", Formatos.Cultura));
+            var campo = minimoNaJanela.Campo;
+            minimoNaJanela.Mostrar(Texto(campo), rev?.Campos.ContainsKey(campo) == true, TextosRevisados.CampoVisivel(p, linha, campo), pendentes.Pendente(campo), pendentes.Texto(campo));
+            minimoNaJanela.Restaurar.IsEnabled = editavel;
         }
+        resultadoNaJanela?.Mostrar("resultado", false, TextosRevisados.CampoVisivel(p, linha, "resultado"), pendentes.Pendente(VereditoDaLinha.Campo), null);
         AtualizarContaDasEsquadrias();
+
+        // A faixa do topo diz o que a conta gravada dá; o rodapé, o veredito mudado à mão.
+        var peloCalculo = AmbienteDaJanela.PeloCalculo(conta);
+        R.PropPeloCalculoTexto.Text = peloCalculo ?? "";
+        R.PropPeloCalculo.Visibility = peloCalculo is null ? Visibility.Collapsed : Visibility.Visible;
+        R.PropSituacaoOriginal.Visibility = peloCalculo is null ? Visibility.Visible : Visibility.Collapsed;
+        avisoDoRodape = VereditoDaLinha.Rodape(rev?.VereditoManual);
         return true;
-
-        void Por(TextBox caixa, string texto)
-        {
-            caixa.Tag = texto;
-            if (!TemFoco(caixa)) caixa.Text = texto;
-        }
     }
 
-    /// <summary>Depois de uma caixa perder o foco: se o foco saiu do grupo dela (não foi para a caixa vizinha), aplica.</summary>
-    void AoSairDe(Func<bool> saiuDoGrupo, Func<Task> aplicar) =>
-        DispatcherQueue.TryEnqueue(async () => { if (!fechada && saiuDoGrupo()) await aplicar(); });
-
-    /// <summary>Uma esquadria (redesenho 2026-11-16): bloco com o código num selo de destaque, o tipo como título e a área à direita, em
-    /// destaque; embaixo, só a largura × altura (caixas compactas com legenda) e, quando preciso, um alerta com ícone. Tudo editável no
-    /// lugar: código, tipo e medidas (a conta se refaz a cada tecla).</summary>
-    FrameworkElement LinhaDaEsquadria(string linha, Esquadria e, bool editavel, bool ultima)
+    /// <summary>A janela do ambiente sai (outro tipo de grupo na janela). A faixa e o título "Textos" ficam com a seção Valores, se ela está.</summary>
+    void LimparAmbiente()
     {
-        var res = Application.Current.Resources;
-        var n = new EsquadriaNoPainel { Indice = e.Indice };
-        var ordinal = (e.Indice + 1).ToString(CultureInfo.InvariantCulture);
+        if (ambienteDasEsquadrias is null && assinaturaEsquadrias.Length == 0 && R.PropEsquadrias.Visibility == Visibility.Collapsed) return;
+        ambienteDasEsquadrias = caminhoDoMinimo = minimoPrincipal = null;
+        assinaturaEsquadrias = "";
+        vaosNaJanela.Clear();
+        vagasDoAmbiente.Clear();
+        camposDoAmbiente.Clear();
+        iguaisNaJanela = null;
+        minimoNaJanela = resultadoNaJanela = null;
+        R.PropAmbienteCorpo.Children.Clear();
+        R.PropEsquadriasCorpo.Children.Clear();
+        R.PropMinimoCorpo.Children.Clear();
+        R.PropEsquadrias.Visibility = Visibility.Collapsed;
+        if (valoresNaJanela) return;
+        avisoDoRodape = null;
+        R.PropTextosTitulo.Visibility = Visibility.Collapsed;
+        R.PropPeloCalculo.Visibility = Visibility.Collapsed;
+        R.PropSituacaoOriginal.Visibility = Visibility.Visible;
+    }
 
-        n.Codigo = CartoesDePainel.Caixa("", $"Código da esquadria {ordinal}", editavel);
-        n.Codigo.TextWrapping = TextWrapping.NoWrap;
-        n.Codigo.Width = 46;
-        n.Codigo.MinWidth = 0;
-        n.Codigo.MinHeight = 0;
-        n.Codigo.Height = 32;   // selo, tipo e área numa linha só, centrados na mesma altura (antes cada um tinha a sua)
-        n.Codigo.VerticalContentAlignment = VerticalAlignment.Center;
-        n.Codigo.Padding = new Thickness(5, 5, 0, 0);   // a caixa do WinUI põe o texto no topo: o espaço de cima o centra nos 32
-        n.Codigo.TextAlignment = TextAlignment.Left;
-        n.Codigo.CornerRadius = new CornerRadius(6);
-        n.Codigo.BorderThickness = new Thickness(0);
-        n.Codigo.Background = (Microsoft.UI.Xaml.Media.Brush)res["AccentFillColorDefaultBrush"];
-        n.Codigo.Foreground = (Microsoft.UI.Xaml.Media.Brush)res["TextOnAccentFillColorPrimaryBrush"];
-        n.Codigo.VerticalAlignment = VerticalAlignment.Center;
+    /// <summary>O texto digitado numa linha do ambiente vira pendência (comparado com o gravado) e a conta ao vivo se refaz.</summary>
+    void DigitadoNoAmbiente(string linha, string campo, string texto)
+    {
+        if (sessao?.Revisao.Projeto is not { } pj) return;
+        pendentes.Digitado(campo, texto, TabelasRevisao.TextoEfetivo(pj, linha, campo) ?? "");
+        AtualizarContaDasEsquadrias();
+        AtualizarRodapeDaJanela();
+    }
 
-        n.Tipo = CartoesDePainel.Caixa("", $"Tipo da esquadria {ordinal}", editavel);
-        n.Tipo.TextWrapping = TextWrapping.NoWrap;
-        n.Tipo.MinWidth = 0;
-        n.Tipo.BorderThickness = new Thickness(0);
-        n.Tipo.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        n.Tipo.Padding = new Thickness(6, 5, 6, 0);
-        n.Tipo.MinHeight = 0;
-        n.Tipo.Height = 32;
-        n.Tipo.VerticalContentAlignment = VerticalAlignment.Center;
-        n.Tipo.VerticalAlignment = VerticalAlignment.Center;
+    void IlegivelNoAmbiente(string campo)
+    {
+        pendentes.Ilegivel(campo);
+        AtualizarContaDasEsquadrias();
+        AtualizarRodapeDaJanela();
+    }
 
-        n.Area = new TextBlock { Style = (Style)res["PmvniPainelValorForte"], HorizontalAlignment = HorizontalAlignment.Right };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(n.Area, $"Área da esquadria {ordinal}");
-
-        foreach (var (caixa, parte) in new[] { (n.Codigo, "codigo"), (n.Tipo, "tipo") })
+    LinhaDoVao NovaLinhaDoVao(string linha, Esquadria e, bool editavel, bool removivel)
+    {
+        var vao = new LinhaDoVao(e.Indice, e.Largura is not null, editavel, removivel, OrientacaoDosCampos.DoAmbiente("vao"));
+        vao.AoDigitar += (c, texto) => DigitadoNoAmbiente(linha, c, texto);
+        vao.AoFicarIlegivel += IlegivelNoAmbiente;
+        vao.AoValidar += _ => ValidarNoAmbienteAsync(linha, vao.Campos);
+        vao.AoRemover += async indice =>
         {
-            caixa.KeyDown += async (_, ev) =>
-            {
-                if (ev.Key == Windows.System.VirtualKey.Enter) { ev.Handled = true; await AplicarTextoDaEsquadriaAsync(linha, e.Indice, parte, caixa); }
-                else if (ev.Key == Windows.System.VirtualKey.Escape) { ev.Handled = true; caixa.Text = caixa.Tag as string ?? ""; }
-            };
-            caixa.LostFocus += async (_, _) => await AplicarTextoDaEsquadriaAsync(linha, e.Indice, parte, caixa);
-        }
-
-        var grade = new Grid { ColumnSpacing = 8, RowSpacing = 8 };
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        for (var r = 0; r < 5; r++) grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        void Por(FrameworkElement el, int linhaGrade, int coluna, int vao = 1)
-        {
-            Grid.SetRow(el, linhaGrade);
-            Grid.SetColumn(el, coluna);
-            Grid.SetColumnSpan(el, vao);
-            grade.Children.Add(el);
-        }
-        Por(n.Codigo, 0, 0);
-        Por(n.Tipo, 0, 1);
-        Por(n.Area, 0, 2);
-
-        // Medidas: "largura × altura m", com a legenda pequena em cima de cada caixa; alinhadas com o tipo (o selo fica sozinho à esquerda).
-        TextBlock Legenda(string s) => CartoesDePainel.Rotulo(s);   // LARGURA / ALTURA em maiúsculas, como os outros rótulos do painel
-        TextBlock Sinal(string s) => new() { Text = s, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 7), Foreground = (Microsoft.UI.Xaml.Media.Brush)res["TextFillColorSecondaryBrush"] };
-        var medidas = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(6, 0, 0, 0) };
-        if (e.Largura is not null)
-        {
-            n.Largura = CartoesDePainel.CaixaDeNumero("", $"Largura da esquadria {ordinal}, em metros", editavel, 64);
-            n.Altura = CartoesDePainel.CaixaDeNumero("", $"Altura da esquadria {ordinal}, em metros", editavel, 64);
-            StackPanel ComLegenda(string legenda, TextBox caixa) { var s = new StackPanel { Spacing = 2 }; s.Children.Add(Legenda(legenda)); s.Children.Add(caixa); return s; }
-            medidas.Children.Add(ComLegenda("largura", n.Largura));
-            medidas.Children.Add(Sinal("×"));
-            medidas.Children.Add(ComLegenda("altura", n.Altura));
-            medidas.Children.Add(Sinal("m"));
-            foreach (var caixa in new[] { n.Largura, n.Altura })
-            {
-                caixa.TextChanged += (_, _) => AtualizarContaDasEsquadrias();   // tempo real: nada é gravado enquanto digita
-                caixa.GotFocus += (_, _) => caixa.SelectAll();
-                caixa.KeyDown += async (_, ev) =>
-                {
-                    if (ev.Key == Windows.System.VirtualKey.Enter) { ev.Handled = true; await AplicarMedidasAsync(linha, n); }
-                    else if (ev.Key == Windows.System.VirtualKey.Escape) { ev.Handled = true; n.Largura.Text = n.Largura.Tag as string ?? ""; n.Altura.Text = n.Altura.Tag as string ?? ""; }
-                };
-                caixa.LostFocus += (_, _) => AoSairDe(() => !TemFoco(n.Largura) && !TemFoco(n.Altura), () => AplicarMedidasAsync(linha, n));
-            }
-        }
-        else
-        {
-            // Medidas que não são "largura × altura": o texto inteiro, editável (escrito como 0,80 × 2,10 m, vira conta).
-            n.Medidas = CartoesDePainel.Caixa("", $"Medidas da esquadria {ordinal}", editavel);
-            n.Medidas.PlaceholderText = "largura × altura";
-            n.Medidas.MinWidth = 160;
-            var caixa = n.Medidas;
-            caixa.KeyDown += async (_, ev) => { if (ev.Key == Windows.System.VirtualKey.Enter) { ev.Handled = true; await AplicarTextoDaEsquadriaAsync(linha, e.Indice, "medidas", caixa); } };
-            caixa.LostFocus += async (_, _) => await AplicarTextoDaEsquadriaAsync(linha, e.Indice, "medidas", caixa);
-            var s = new StackPanel { Spacing = 2 };
-            s.Children.Add(Legenda("medidas"));
-            s.Children.Add(caixa);
-            medidas.Children.Add(s);
-        }
-        Por(medidas, 1, 1, 2);   // as medidas usam também a coluna da área: no painel estreito não cabiam ao lado dela
-
-        if (e.Acrescentada)
-        {
-            var extras = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
-            var marca = CartoesDePainel.Marca("novo");
-            marca.HorizontalAlignment = HorizontalAlignment.Right;
-            extras.Children.Add(marca);
-            if (ultima && editavel)
-            {
-                var remover = CartoesDePainel.BotaoPequeno(Glifos.Excluir, "Remover", $"Remover a esquadria {ordinal}", "Tira esta esquadria que você acrescentou e refaz a conta. Desfazer a traz de volta.");
-                remover.Click += async (_, _) => await AplicarNasEsquadriasAsync(linha, _ => [new RemoverAcrescimo(linha, "vaos/" + e.Indice.ToString(CultureInfo.InvariantCulture))],
-                    "Esquadria removida: " + e.Codigo);
-                extras.Children.Add(remover);
-            }
-            Por(extras, 3, 1, 2);
-        }
-
-        // Alerta (só quando há): ícone de atenção + texto, na coluna do conteúdo.
-        n.Nota = CartoesDePainel.Apoio("");
-        var alerta = new Grid { ColumnSpacing = 6, Margin = new Thickness(6, 0, 0, 0), Visibility = Visibility.Collapsed };   // Grid: o texto quebra na largura do bloco
-        alerta.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        alerta.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        alerta.Children.Add(new FontIcon { Glyph = Glifos.Avisos, FontSize = 16, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0), Style = (Style)res["PmvniIconeAtencaoStyle"] });
-        Grid.SetColumn(n.Nota, 1);
-        alerta.Children.Add(n.Nota);
-        n.NotaBloco = alerta;
-        Por(alerta, 2, 1, 2);
-        if (editavel && sessao?.Revisao.Projeto is { } projeto)
-        {
-            var caminho = $"vaos/{e.Indice}";
-            var acoes = new StackPanel { Spacing = 2 };
-            acoes.Children.Add(ControleVisibilidade(linha, caminho, $"Esquadria {ordinal}"));
-            var detalhes = new Expander { Header = "Campos da esquadria" };
-            var opcoes = new StackPanel { Spacing = 4 };
-            foreach (var (parte, nome) in new[] { ("codigo", "Código"), ("tipo", "Tipo"), ("medidas", "Medidas"), ("area", "Área"), ("sem_area", "Aviso") })
-            {
-                var campo = caminho + "/" + parte;
-                if (!TabelasRevisao.Editavel(projeto, linha, campo)) continue;
-                var botoes = new StackPanel { Spacing = 2 };
-                botoes.Children.Add(ControleVisibilidade(linha, campo, nome, "Exibir " + nome.ToLowerInvariant()));
-                var ia = CartoesDePainel.BotaoPequeno(Glifos.Ia, "Rever " + nome.ToLowerInvariant() + " com a IA", nome, "Edita o campo da esquadria.");
-                ia.Click += async (_, _) => await TentarAsync(() => EditarCampoComIaAsync(linha, campo, nome));
-                botoes.Children.Add(ia);
-                opcoes.Children.Add(botoes);
-            }
-            detalhes.Content = opcoes;
-            acoes.Children.Add(detalhes);
-            Por(acoes, 4, 1, 2);
-        }
-
-        esquadriasNoPainel.Add(n);
-        return new Border
-        {
-            Child = grade,
-            Padding = new Thickness(10, 10, 12, 10),
-            CornerRadius = new CornerRadius(8),
-            BorderThickness = new Thickness(1),
-            Background = (Microsoft.UI.Xaml.Media.Brush)res["CardBackgroundFillColorSecondaryBrush"],
-            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)res["CardStrokeColorDefaultBrush"],
+            var codigo = vao.Codigo.Text.Trim();
+            if (await AplicarNasEsquadriasAsync(linha, _ => [new RemoverAcrescimo(linha, "vaos/" + indice.ToString(CultureInfo.InvariantCulture))], "Esquadria removida: " + codigo))
+                foreach (var c in vao.Campos) pendentes.Validado(c);
+            AtualizarPropriedades();
         };
+        vao.AoMudarVisibilidade += (c, visivel) => TentarAsync(() => AplicarAsync(new DefinirVisibilidadeDoCampo(linha, c, visivel)));
+        return vao;
     }
 
-    /// <summary>"Adicionar janela" / "Adicionar porta" no fim do grupo: cria a esquadria com a medida padrão (janela 1,00 × 1,00 m; porta
-    /// 0,80 × 2,10 m) e põe o cursor na largura dela, para ajustar.</summary>
-    FrameworkElement BotaoAdicionarEsquadria(string linha, CategoriaEsquadria cat)
+    LinhaDosIguais NovaLinhaDosIguais(string linha, bool comQuantidade, bool editavel)
     {
-        var janela = cat == CategoriaEsquadria.Janela;
-        var nome = janela ? "Adicionar janela" : "Adicionar porta";
+        var iguais = new LinhaDosIguais("detalhes/0", comQuantidade, editavel, OrientacaoDosCampos.DoAmbiente("iguais"));
+        iguais.AoDigitar += (c, texto) => DigitadoNoAmbiente(linha, c, texto);
+        iguais.AoFicarIlegivel += IlegivelNoAmbiente;
+        // Outro piso: a conta do mínimo acompanha quando usava o piso de antes (e não está sendo editada).
+        iguais.AoValidar += c => ValidarNoAmbienteAsync(linha, [c], extras: () =>
+        {
+            if (sessao?.Revisao.Projeto is not { } pj || caminhoDoMinimo is not { } minimo || pendentes.Pendente(minimo)
+                || pendentes.Texto(c) is not { } novo || AmbienteDaJanela.LerIguais(novo)?.Piso is not { } pisoNovo) return [];
+            var antes = AmbienteDaJanela.LerIguais(TabelasRevisao.TextoEfetivo(pj, linha, c))?.Piso;
+            return AmbienteDaJanela.MinimoQueAcompanha(TabelasRevisao.TextoEfetivo(pj, linha, minimo), antes, pisoNovo) is { } texto
+                ? [new DefinirCampo(linha, minimo, texto)] : [];
+        });
+        iguais.AoMudarVisibilidade += (c, visivel) => TentarAsync(() => AplicarAsync(new DefinirVisibilidadeDoCampo(linha, c, visivel)));
+        return iguais;
+    }
+
+    LinhaDeConta NovaLinhaDoMinimo(string linha, string campo, bool editavel)
+    {
+        var minimo = new LinhaDeConta(campo, LinhaDeConta.Tipo.Calculo, "Mínimo", OrientacaoDosCampos.DoAmbiente("minimo"), editavel, podeOcultar: true,
+            soDivisao: true, unidadeDoResultado: "m²", unidadeDoPrimeiro: "m²");
+        ToolTipService.SetToolTip(minimo.Restaurar, "Volta o mínimo ao original recebido da IA.");
+        minimo.AoDigitar += (c, texto) => DigitadoNoAmbiente(linha, c, texto);
+        minimo.AoFicarIlegivel += IlegivelNoAmbiente;
+        minimo.AoValidar += c => ValidarNoAmbienteAsync(linha, [c]);
+        minimo.AoRestaurar += c =>
+        {
+            pendentes.Validado(c);
+            return TentarAsync(() => AplicarAsync(new RestaurarCampo(linha, c)));
+        };
+        minimo.AoMudarVisibilidade += (c, visivel) => TentarAsync(() => AplicarAsync(new DefinirVisibilidadeDoCampo(linha, c, visivel)));
+        return minimo;
+    }
+
+    LinhaDeConta NovaLinhaDoResultado(string linha, bool editavel)
+    {
+        var resultado = new LinhaDeConta("resultado", LinhaDeConta.Tipo.Resultado, "Resultado", OrientacaoDosCampos.DoAmbiente("resultado"), editavel, podeOcultar: true);
+        resultado.AoValidar += _ => ValidarVereditoDoAmbienteAsync(linha);
+        resultado.AoEscolherVeredito += v => EscolherVereditoNaJanelaAsync(linha, v);
+        resultado.AoDigitarMotivo += motivo =>
+        {
+            if (sessao?.Revisao.Projeto is not { } pj) return;
+            pj.Linhas.TryGetValue(linha, out var r);
+            var escolhido = VereditoDaLinha.LerPendente(pendentes.Texto(VereditoDaLinha.Campo))?.Veredito ?? r?.VereditoManual;
+            if (escolhido is not { } v || v == Veredito.Automatico) return;
+            pendentes.Digitado(VereditoDaLinha.Campo, VereditoDaLinha.Pendente(v, motivo), VereditoGravado(pj, linha));
+            AtualizarContaDasEsquadrias();
+            AtualizarRodapeDaJanela();
+        };
+        resultado.AoMudarVisibilidade += (c, visivel) => TentarAsync(() => AplicarAsync(new DefinirVisibilidadeDoCampo(linha, c, visivel)));
+        return resultado;
+    }
+
+    /// <summary>✓ (ou Enter) numa linha do ambiente: as edições pendentes dos <paramref name="campos"/> (mais as <paramref name="extras"/>)
+    /// entram juntas com o recálculo do ambiente, num Desfazer. Com número ilegível o ✓ está desligado; recusado, tudo continua pendente.</summary>
+    async Task ValidarNoAmbienteAsync(string linha, IReadOnlyList<string> campos, Func<IReadOnlyList<Comando>>? extras = null)
+    {
+        if (atualizandoPropriedades || !Editavel || campos.Any(pendentes.EhIlegivel)) return;
+        var edicoes = campos.Select(c => (Campo: c, Texto: pendentes.Texto(c))).Where(x => x.Texto is not null).Select(x => (x.Campo, Texto: x.Texto!)).ToList();
+        if (edicoes.Count == 0)
+        {
+            foreach (var c in campos) pendentes.Validado(c);
+            AtualizarPropriedades();
+            return;
+        }
+        var descricao = string.Join("; ", edicoes.Select(x => TabelasRevisao.NomeDoCampo(x.Campo) + ": " + TextoEditado.Normalizar(x.Texto)));
+        var mais = extras?.Invoke() ?? [];
+        if (await AplicarNasEsquadriasAsync(linha, _ => [.. edicoes.Select(x => (Comando)new DefinirCampo(linha, x.Campo, x.Texto)), .. mais], descricao))
+            foreach (var c in campos) pendentes.Validado(c);
+        AtualizarPropriedades();
+    }
+
+    /// <summary>✓ do resultado: a escolha de veredito pendente (Aceitar, divergente, não atende, com o motivo) entra (<see cref="DefinirVeredito"/>).</summary>
+    async Task ValidarVereditoDoAmbienteAsync(string linha)
+    {
+        if (atualizandoPropriedades || !Editavel) return;
+        if (pendentes.Texto(VereditoDaLinha.Campo) is { } escolha)
+        {
+            await TentarAsync(() => NaFilaAsync(() => AplicarAsync(ComandoDoVereditoPendente(linha, escolha))));
+            if (ultimosErros.Count == 0) pendentes.Validado(VereditoDaLinha.Campo);
+        }
+        AtualizarPropriedades();
+    }
+
+    /// <summary>"Adicionar esquadria": um menu (Janela 1,00 × 1,00 m ou Porta 0,80 × 2,10 m) cria a esquadria e põe o cursor na largura.</summary>
+    FrameworkElement BotaoAdicionarEsquadria(string linha)
+    {
         var conteudo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         conteudo.Children.Add(new FontIcon { Glyph = Glifos.Adicionar, FontSize = 16 });
-        conteudo.Children.Add(new TextBlock { Text = nome });
-        var b = new Button
+        conteudo.Children.Add(new TextBlock { Text = "Adicionar esquadria" });
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var b = new DropDownButton { Content = conteudo, Flyout = menu, HorizontalAlignment = HorizontalAlignment.Left };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, "Adicionar esquadria");
+        Dicas.Aplicar(b, "Adicionar esquadria", "Acrescenta uma janela ou uma porta; ajuste as medidas e valide.");
+        foreach (var janela in new[] { true, false })
         {
-            Content = conteudo, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center,
-            Padding = new Thickness(10, 6, 10, 7),
-            Style = (Style)Application.Current.Resources["PmvniBotaoTextoDestaqueStyle"],
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, nome);
-        Dicas.Aplicar(b, nome, janela ? "Acrescenta uma janela de 1,00 × 1,00 m; ajuste as medidas e a conta se refaz. Dá para desfazer."
-            : "Acrescenta uma porta de 0,80 × 2,10 m; ajuste as medidas e a conta se refaz. Dá para desfazer.");
-        b.Click += async (_, _) =>
-        {
-            string? codigo = null;
+            var cat = janela ? CategoriaEsquadria.Janela : CategoriaEsquadria.Porta;
             var medidas = janela ? "1,00 × 1,00 m" : "0,80 × 2,10 m";
-            var ok = await AplicarNasEsquadriasAsync(linha, conta =>
-            {
-                codigo = Esquadrias.ProximoCodigo(conta.Esquadrias, cat);
-                return [Esquadrias.Nova(linha, codigo, janela ? "Janela" : "Porta", medidas)];
-            }, "Esquadria acrescentada (" + (janela ? "janela" : "porta") + " " + medidas + ")");
-            if (ok && codigo is not null)
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    if (esquadriasNoPainel.LastOrDefault(x => x.Codigo.Text == codigo)?.Largura is { } l) { l.Focus(FocusState.Programmatic); l.SelectAll(); }
-                });
-        };
+            var item = new MenuFlyoutItem { Text = (janela ? "Janela" : "Porta") + " (" + medidas + ")" };
+            item.Click += async (_, _) => await AdicionarEsquadriaAsync(linha, cat, medidas);
+            menu.Items.Add(item);
+        }
         return b;
+    }
+
+    /// <summary>Cria a esquadria (janela ou porta, com a medida padrão) e põe o cursor na largura dela. O roteiro também usa.</summary>
+    internal async Task<bool> AdicionarEsquadriaAsync(string linha, CategoriaEsquadria cat, string medidas)
+    {
+        string? codigo = null;
+        var janela = cat == CategoriaEsquadria.Janela;
+        var ok = await AplicarNasEsquadriasAsync(linha, conta =>
+        {
+            codigo = Esquadrias.ProximoCodigo(conta.Esquadrias, cat);
+            return [Esquadrias.Nova(linha, codigo, janela ? "Janela" : "Porta", medidas)];
+        }, "Esquadria acrescentada (" + (janela ? "janela" : "porta") + " " + medidas + ")");
+        if (ok && codigo is not null)
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (vaosNaJanela.Values.LastOrDefault(v => v.Codigo.Text == codigo)?.Largura?.Caixa is { } l) { l.Focus(FocusState.Programmatic); l.SelectAll(); }
+            });
+        return ok;
     }
 
     /// <summary>"Adicionar ambiente" (pedido do usuário, 2026-11-16: a conta é por ambiente — janelas + portas do ambiente = vão total):
@@ -1207,61 +1213,38 @@ public sealed partial class MainWindow
         return botao;
     }
 
-    /// <summary>"1,50 × 1,20" das caixas de uma esquadria; null se alguma não é número (a conta mostra "—").</summary>
-    static string? MedidasDigitadas(EsquadriaNoPainel n) =>
-        n.Largura is null ? n.Medidas?.Text : Esquadrias.LerMedidas(n.Largura.Text.Trim() + " × " + n.Altura!.Text.Trim()) is null ? null : n.Largura.Text.Trim() + " × " + n.Altura.Text.Trim();
-
-    /// <summary>O texto da conta do mínimo com o piso e o divisor das caixas; null se não são números (ou o divisor é zero).</summary>
-    string? MinimoDigitado() =>
-        esqPiso is null || esqDivisor is null ? null
-        : RecalculoLinha.LerNumero(esqPiso.Text) is var (piso, _) && RecalculoLinha.LerNumero(esqDivisor.Text) is var (divisor, _) && piso > 0 && divisor > 0
-            ? Esquadrias.TextoDaContaDoMinimo(piso, divisor) : null;
-
-    /// <summary>A conta em tempo real: com o que está digitado nas caixas (nada gravado), a área de cada vão, o vão total, o mínimo e o
-    /// resultado. É determinística (<see cref="Esquadrias.Calcular"/>): sem IA.</summary>
+    /// <summary>A conta em tempo real: com o que está nas caixas (as edições pendentes, nada gravado), a área de cada vão, o vão total, o
+    /// chip do resultado e as marcas "Não validado". É determinística (<see cref="Esquadrias.Calcular"/>): sem IA.</summary>
     void AtualizarContaDasEsquadrias()
     {
-        if (ambienteDasEsquadrias is not { } linha || sessao?.Revisao.Projeto is not { } p || esqTotal is null) return;
+        if (ambienteDasEsquadrias is not { } linha || sessao?.Revisao.Projeto is not { } p) return;
         var emEdicao = new Dictionary<string, string>(StringComparer.Ordinal);
-        var pendente = false;
-        foreach (var n in esquadriasNoPainel)
-        {
-            var caminho = "vaos/" + n.Indice.ToString(CultureInfo.InvariantCulture) + "/medidas";
-            if (n.Largura is not null)
-            {
-                emEdicao[caminho] = MedidasDigitadas(n) ?? "?";
-                pendente |= n.Largura.Text != (n.Largura.Tag as string) || n.Altura!.Text != (n.Altura.Tag as string);
-            }
-        }
-        if (esqPiso is not null && caminhoDoMinimo is not null)
-        {
-            emEdicao[caminhoDoMinimo] = MinimoDigitado() ?? "?";
-            pendente |= esqPiso.Text != (esqPiso.Tag as string) || esqDivisor!.Text != (esqDivisor.Tag as string);
-        }
+        foreach (var (campo, texto) in pendentes.Todas())
+            if (camposDoAmbiente.Contains(campo)) emEdicao[campo] = texto;
+        foreach (var campo in pendentes.Ilegiveis())
+            if (camposDoAmbiente.Contains(campo)) emEdicao[campo] = "?";
         if (Esquadrias.Calcular(p, linha, emEdicao) is not { } conta) return;
-        foreach (var n in esquadriasNoPainel)
+        foreach (var (i, vao) in vaosNaJanela)
         {
-            if (n.Indice >= conta.Esquadrias.Count) continue;
-            var e = conta.Esquadrias[n.Indice];
-            n.Area.Text = e.Area is { } a ? Esquadrias.TextoArea(a) : "—";
-            var semArea = e.Area is not null && !e.TemCampoDeArea;
-            n.Nota.Text = semArea ? "Fora da conta: o relatório não traz a área desta esquadria." : "";
-            n.NotaBloco.Visibility = semArea ? Visibility.Visible : Visibility.Collapsed;
+            if (i >= conta.Esquadrias.Count) continue;
+            var e = conta.Esquadrias[i];
+            vao.MostrarArea(e.Area is { } a ? Esquadrias.TextoArea(a) : "—",
+                e.ForaDaSoma ? "Fora da soma: o tipo diz que esta esquadria não conta."
+                : e.Area is not null && !e.TemCampoDeArea ? "Fora da conta: o relatório não traz a área desta esquadria."
+                : e.FaltaMedida ? "Sem medida legível: o ambiente fica a comprovar." : null);
+            vao.DefinirPendente(vao.Campos.Any(pendentes.Pendente));
         }
-        esqTotal.Text = conta.TextoTotal;
-        esqConta!.Text = conta.TextoConta == "—" ? "Nenhuma esquadria com área." : conta.TextoConta;
-        esqMinimo!.Text = esqPiso is not null ? conta.TextoDoMinimo : conta.TextoMinimo;
-        esqResultado!.Style = CartoesDePainel.EstiloDoResultado(conta.Atende);
-        esqResultado.Text = conta.Situacao == "PENDENTE" ? "FALTA COMPROVAR (falta " + conta.TextoPendencia + ")"
-            : conta.Atende is not { } atende || conta.Total is not { } total || conta.Minimo is not { } minimo
-            ? "Sem como comparar"
-            : atende ? (total == minimo ? "Conta nominal confere (no limite)" : "Conta nominal confere (sobram " + Esquadrias.TextoArea(total - minimo) + ")")
-            : "Conta nominal não confere (faltam " + conta.TextoFalta + ")";
-        var gravada = TabelasRevisao.SituacaoDeItem(TabelasRevisao.SituacaoEfetiva(p, linha));
-        esqAviso!.Text = pendente ? "Conta com o que está digitado. Enter (ou sair da caixa) aplica; Esc desiste."
-            : conta.Atende is { } r && gravada is not null && (gravada == "ATENDE") != r
-                ? "A situação gravada da linha (" + TextoSituacao(gravada) + ") não é a desta conta: ela foi dada na análise. Editar uma medida ou adicionar uma esquadria a recalcula."
-                : "Conta do editor (sem IA): área = largura × altura; vão total = soma das áreas.";
+        iguaisNaJanela?.DefinirPendente(pendentes.Pendente(iguaisNaJanela.Campo));
+        minimoNaJanela?.DefinirPendente(pendentes.Pendente(minimoNaJanela.Campo));
+        if (resultadoNaJanela is null) return;
+        p.Linhas.TryGetValue(linha, out var rev);
+        var escolha = VereditoDaLinha.LerPendente(pendentes.Texto(VereditoDaLinha.Campo));
+        var veredito = escolha?.Veredito ?? rev?.VereditoManual;
+        var motivo = escolha?.Motivo ?? rev?.MotivoManual ?? "";
+        resultadoNaJanela.MostrarTotal(AmbienteDaJanela.TextoDoTotal(conta), conta.TextoConta == "—" ? null : conta.TextoConta);
+        resultadoNaJanela.MostrarVeredito(AmbienteDaJanela.ChipDoResultado(conta, veredito), veredito ?? Veredito.Automatico,
+            veredito is { } v && v != Veredito.Automatico, motivo);
+        resultadoNaJanela.DefinirPendente(pendentes.Pendente(VereditoDaLinha.Campo));
     }
 
     /// <summary>Aplica uma mudança nas esquadrias junto com o recálculo do ambiente (<see cref="Esquadrias.Recalcular"/>), num só
@@ -1290,54 +1273,5 @@ public sealed partial class MainWindow
                 + $"; situação {TextoSituacao(TabelasRevisao.SituacaoDeItem(TabelasRevisao.SituacaoEfetiva(s.Revisao.Projeto, linha)))}. Confira o texto da situação; um Desfazer volta tudo.");
         }));
         return aplicado;
-    }
-
-    /// <summary>Largura × altura digitadas: grava as medidas ("1,70 × 1,20 m") e refaz a conta. Ilegíveis: as caixas voltam ao gravado.</summary>
-    async Task AplicarMedidasAsync(string linha, EsquadriaNoPainel n)
-    {
-        if (n.Largura is null || n.Altura is null || n.Largura.IsReadOnly) return;
-        if (n.Largura.Text == (n.Largura.Tag as string) && n.Altura.Text == (n.Altura.Tag as string)) return;
-        if (Esquadrias.LerMedidas(n.Largura.Text.Trim() + " × " + n.Altura.Text.Trim()) is not var (l, a))
-        {
-            MostrarMensagem(InfoBarSeverity.Warning, "Esquadrias", "Largura e altura têm de ser números (por exemplo, 0,80 e 2,10); as medidas voltaram ao que estava gravado.");
-            n.Largura.Text = n.Largura.Tag as string ?? "";
-            n.Altura.Text = n.Altura.Tag as string ?? "";
-            return;
-        }
-        var texto = Esquadrias.TextoMedidas(l, a);
-        n.Largura.Tag = n.Largura.Text;   // já a caminho: perder o foco logo depois do Enter não aplica duas vezes
-        n.Altura.Tag = n.Altura.Text;
-        var caminho = "vaos/" + n.Indice.ToString(CultureInfo.InvariantCulture) + "/medidas";
-        await AplicarNasEsquadriasAsync(linha, _ => [new DefinirCampo(linha, caminho, texto)], "Medidas de " + n.Codigo.Text.Trim() + ": " + texto);
-    }
-
-    /// <summary>O código, o tipo ou as medidas em texto de uma esquadria: grava e refaz a conta (o código aparece na conta do vão total).</summary>
-    async Task AplicarTextoDaEsquadriaAsync(string linha, int indice, string parte, TextBox caixa)
-    {
-        if (atualizandoPropriedades || caixa.IsReadOnly) return;
-        var gravado = caixa.Tag as string ?? "";
-        var texto = caixa.Text;
-        if (TextoEditado.Normalizar(texto) == TextoEditado.Normalizar(gravado)) return;
-        caixa.Tag = texto;
-        var caminho = "vaos/" + indice.ToString(CultureInfo.InvariantCulture) + "/" + parte;
-        if (!await AplicarNasEsquadriasAsync(linha, _ => [new DefinirCampo(linha, caminho, texto)], TabelasRevisao.NomeDoCampo(caminho) + ": " + TextoEditado.Normalizar(texto)))
-            caixa.Text = caixa.Tag as string == texto ? gravado : caixa.Tag as string ?? gravado;
-    }
-
-    /// <summary>O piso e o divisor digitados: grava a conta do mínimo ("12,00 ÷ 6 = 2,00 m²") e refaz a comparação.</summary>
-    async Task AplicarMinimoAsync()
-    {
-        if (esqPiso is null || esqDivisor is null || esqPiso.IsReadOnly || ambienteDasEsquadrias is not { } linha || caminhoDoMinimo is not { } caminho) return;
-        if (esqPiso.Text == (esqPiso.Tag as string) && esqDivisor.Text == (esqDivisor.Tag as string)) return;
-        if (MinimoDigitado() is not { } texto)
-        {
-            MostrarMensagem(InfoBarSeverity.Warning, "Esquadrias", "A área do piso e o divisor têm de ser números maiores que zero; voltaram ao que estava gravado.");
-            esqPiso.Text = esqPiso.Tag as string ?? "";
-            esqDivisor.Text = esqDivisor.Tag as string ?? "";
-            return;
-        }
-        esqPiso.Tag = esqPiso.Text;
-        esqDivisor.Tag = esqDivisor.Text;
-        await AplicarNasEsquadriasAsync(linha, _ => [new DefinirCampo(linha, caminho, texto)], "Mínimo exigido: " + texto);
     }
 }

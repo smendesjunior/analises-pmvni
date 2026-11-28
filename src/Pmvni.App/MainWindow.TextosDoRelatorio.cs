@@ -197,27 +197,6 @@ public sealed partial class MainWindow
         finally { TerminarEsperaIa(); }
     }
 
-    /// <summary>IA de um texto fora da janela de caixas (as esquadrias): pede no diálogo e aplica direto, como antes.</summary>
-    async Task EditarCampoComIaAsync(string id, string campo, string nome)
-    {
-        if (!Editavel || ajustandoComIa || sessao is not { } s) return;
-        string? Ler()
-        {
-            var p = s.Revisao.Projeto;
-            if (id.StartsWith("grupo/", StringComparison.Ordinal)) return TextosDoRelatorio?.GetValueOrDefault(campo)?.Atual;
-            if (id.StartsWith("modelo/", StringComparison.Ordinal)) return TextosDoRelatorio?.GetValueOrDefault(id[7..])?.Atual;
-            if (FiguraParaPropriedades(p, id) is { } figura) return TextoDaFigura(figura, campo);
-            if (TabelasRevisao.Editavel(p, id, campo)) return TabelasRevisao.TextoEfetivo(p, id, campo);
-            return p.Item(id) is { } item && Campos.Editaveis.Contains(campo) ? DadosEfetivos.TextoEfetivo(p, item, campo) ?? "" : null;
-        }
-        var antes = Ler();
-        if (antes is null) return;
-        var pedido = await Perguntas.Atual.PedirTextoAsync("Editar com a IA", $"O que mudar em {nome}?", "", "Consultar");
-        if (string.IsNullOrWhiteSpace(pedido) || ajustandoComIa || !ReferenceEquals(sessao, s) || Ler() != antes) return;
-        if (await PedirTextoDaIaAsync(nome, pedido, antes) is { } novo && ReferenceEquals(sessao, s) && Ler() == antes)
-            await EditarTextoAsync(id, campo, novo);
-    }
-
     async Task EscolherTextoOcultoAsync()
     {
         if (sessao?.Revisao.Projeto is not { } p) return;

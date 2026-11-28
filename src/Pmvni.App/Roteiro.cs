@@ -4798,6 +4798,83 @@ internal static class Roteiro
             finally { File.Delete(json); }
         });
 
+        await Passo("janela_ambiente_esquadrias", async p =>
+        {
+            // Janela do ambiente (docs/esbocos-janela/3-ambiente.png): a largura de um vão editada na caixa de número fica pendente (o rodapé
+            // conta, a área e o resultado se refazem ao vivo, nada é gravado) até o ✓ do vão, que aplica e refaz o vão total e a situação.
+            // Aceitar mesmo assim no chip do resultado, com motivo, deixa o veredito "Manual".
+            const string Amb = "ambientes/01";
+            const string Motivo = "Vão conferido na prancha 03 pelo roteiro.";
+            var amostra = Path.Combine(pasta, "amostra-janela-ambiente");
+            if (Directory.Exists(amostra)) ApagarArvore(amostra);
+            CopiarArvore(Path.Combine(corpus, "img"), Path.Combine(amostra, "img"));
+            var json = Path.Combine(amostra, "janela-ambiente.json");
+            var no = JsonNode.Parse(await File.ReadAllTextAsync(dadosLongo))!;
+            no["iluminacao"]!["ambientes"]![0] = new JsonObject
+            {
+                ["icone"] = "bed", ["nome"] = "Quartos 01 e 02", ["detalhes"] = new JsonArray("2 ambientes · piso 12,00 m²", "Pavimento tipo"),
+                ["situacao"] = "CONTA_CONFERE",
+                ["vaos"] = new JsonArray(
+                    new JsonObject { ["codigo"] = "J3", ["medidas"] = "2,00 × 1,70 m", ["tipo"] = "Janela de correr", ["area"] = "3,40 m²", ["sem_area"] = "" },
+                    new JsonObject { ["codigo"] = "P3", ["medidas"] = "0,80 × 2,10 m", ["tipo"] = "Porta de abrir", ["area"] = "1,68 m²", ["sem_area"] = "" }),
+                ["minimo"] = new JsonArray(new JsonObject { ["texto"] = "12,00 ÷ 5 = 2,40 m²", ["destaque"] = true },
+                    new JsonObject { ["texto"] = "LC 70/1990, art. 127, tabela", ["destaque"] = false }),
+                ["situacao_titulo"] = "Conferência por ambiente",
+                ["textos"] = new JsonArray("O vão atende a iluminação."),
+                ["resultado"] = new JsonObject { ["total"] = "5,08 m²", ["conta"] = "J3 3,40 + P3 1,68 = 5,08 m²", ["comparacao"] = "Mínimo 2,40 m²; atende." },
+            };
+            await File.WriteAllTextAsync(json, no.ToJsonString());
+            try
+            {
+                if (!await j.ImportarParaAsync(json, Path.Combine(pasta, "janela-ambiente.rpmvni"))) throw new InvalidOperationException("não importou: " + j.InfoMensagem.Message);
+                var s = j.Sessao ?? throw new InvalidOperationException("nenhum relatório aberto");
+                var proj = s.Revisao.Projeto;
+                await j.SelecionarAsync(Amb);
+                j.AbrirJanelaGrupo();
+                var vao = j.VaoDaJanela(0) ?? throw new InvalidOperationException("a janela do ambiente não tem a linha do vão J3");
+                var resultado = j.ResultadoDaJanela ?? throw new InvalidOperationException("a janela do ambiente não tem a linha do resultado");
+                p["linhas_do_desenho"] = vao.Largura is not null && j.VaoDaJanela(1) is not null && j.MinimoDaJanela is not null && j.IguaisDaJanela is not null;
+                p["chip_antes"] = resultado.TextoDoChip;
+
+                vao.Largura!.Caixa.Text = "0,40";   // o TextChanged do WinUI chega depois: espera a pendência
+                var pendente = await EsperarAteAsync(() => Task.FromResult(j.PendenciasDaJanela == 1), 3000)
+                    && TabelasRevisao.TextoEfetivo(proj, Amb, "vaos/0/medidas") == "2,00 × 1,70 m"
+                    && TabelasRevisao.TextoEfetivo(proj, Amb, "resultado/total") == "5,08 m²";
+                p["digitar_fica_pendente"] = pendente;
+                p["area_ao_vivo"] = vao.TextoDaArea;
+                p["resultado_ao_vivo"] = resultado.TextoDoChip;
+                var aoVivo = vao.TextoDaArea == "0,68 m²" && resultado.TextoDoChip == "2,40 m² · falta 0,04";
+                p["conta_ao_vivo"] = aoVivo;
+
+                await vao.ValidarAsync();
+                p["medidas"] = TabelasRevisao.TextoEfetivo(proj, Amb, "vaos/0/medidas");
+                p["total"] = TabelasRevisao.TextoEfetivo(proj, Amb, "resultado/total");
+                p["situacao"] = TabelasRevisao.SituacaoEfetiva(proj, Amb);
+                p["erros"] = new JsonArray(j.UltimosErros.Select(e => (JsonNode)e).ToArray());
+                var aplicou = TabelasRevisao.TextoEfetivo(proj, Amb, "vaos/0/medidas") == "0,40 × 1,70 m"
+                    && TabelasRevisao.TextoEfetivo(proj, Amb, "vaos/0/area") == "0,68 m²"
+                    && TabelasRevisao.TextoEfetivo(proj, Amb, "resultado/total") == "2,36 m²"
+                    && TabelasRevisao.SituacaoEfetiva(proj, Amb) == "NAO_ATENDE" && j.PendenciasDaJanela == 0;
+                p["validar_aplica_e_refaz_o_total"] = aplicou;
+
+                resultado = j.ResultadoDaJanela!;
+                await resultado.EscolherVereditoAsync(Veredito.Aceitar);
+                var pedeMotivo = resultado.Motivo?.Visibility == Visibility.Visible && j.PendenciasDaJanela == 1 && !TabelasRevisao.VereditoEhManual(proj, Amb);
+                p["aceitar_pede_motivo"] = pedeMotivo;
+                resultado.Motivo!.Text = Motivo;
+                await Esperar(300);
+                await resultado.ValidarAsync();
+                resultado = j.ResultadoDaJanela!;
+                p["chip_manual"] = resultado.TextoDoChip;
+                var manual = TabelasRevisao.VereditoEhManual(proj, Amb) && TabelasRevisao.SituacaoEfetiva(proj, Amb) == "CONTA_CONFERE"
+                    && resultado.ChipManual && resultado.TextoDoChip.StartsWith("aceito: ", StringComparison.Ordinal) && j.PendenciasDaJanela == 0;
+                p["aceitar_com_motivo_fica_manual"] = manual;
+                await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-ambiente-manual.png"));
+                p["ok"] = p["linhas_do_desenho"]!.GetValue<bool>() && pendente && aoVivo && aplicou && pedeMotivo && manual;
+            }
+            finally { File.Delete(json); }
+        });
+
         await Passo("plugins_e_ferramentas", async p =>
         {
             // Tarefa 21: o cartão "Plugins e ferramentas" (Ajustes › Kit PMVNI), com uma linha por plugin da análise. As pastas lidas são fictícias

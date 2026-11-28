@@ -15,7 +15,9 @@ namespace Pmvni.App;
 /// valida, pela rota da edição de sempre. Quem decide o que é pendente é a janela (<see cref="EdicoesPendentes"/>).</summary>
 public sealed partial class LinhaDeConta : UserControl
 {
-    public enum Tipo { Calculo, Projeto, Limite }
+    /// <summary>Calculo: a ÷ b = resultado. Projeto: o valor declarado e o chip. Limite: menu ≥/≤, o limite e o chip. Resultado (janela do
+    /// ambiente): o vão total só leitura, "≥" e o chip do veredito (nenhum número a digitar; o ✓ aplica a escolha de veredito).</summary>
+    public enum Tipo { Calculo, Projeto, Limite, Resultado }
 
     static Style Estilo(string chave) => (Style)Application.Current.Resources[chave];
     static Brush Pincel(string chave) => (Brush)Application.Current.Resources[chave];
@@ -92,6 +94,9 @@ public sealed partial class LinhaDeConta : UserControl
     readonly Border? etiquetaManual;
     readonly Border? chipResultado;
     readonly TextBlock? textoVezesCem;
+    readonly TextBlock? textoTotal;
+    readonly Border? chipTotal;
+    readonly string unidadeDoResultado, unidadeDoPrimeiro;
     string gravado = "";
     readonly bool editavel;
     bool legivel = true;
@@ -115,11 +120,17 @@ public sealed partial class LinhaDeConta : UserControl
     public event Func<string, bool, Task>? AoMudarVisibilidade;
     public event Func<string, Task>? AoRestaurar;
 
-    public LinhaDeConta(string campo, Tipo modo, string rotulo, string orientacao, bool editavel, bool podeOcultar)
+    /// <param name="soDivisao">O menu do operador só oferece ÷ (o mínimo do ambiente é sempre piso ÷ fração).</param>
+    /// <param name="unidadeDoResultado">A unidade mostrada no resultado só leitura quando não é porcentagem ("m²" no mínimo).</param>
+    /// <param name="unidadeDoPrimeiro">A unidade mostrada no primeiro número quando o texto não a escreve ("m²" no piso).</param>
+    public LinhaDeConta(string campo, Tipo modo, string rotulo, string orientacao, bool editavel, bool podeOcultar, bool soDivisao = false,
+        string unidadeDoResultado = "", string unidadeDoPrimeiro = "")
     {
         Campo = campo;
         Modo = modo;
         this.editavel = editavel;
+        this.unidadeDoResultado = unidadeDoResultado;
+        this.unidadeDoPrimeiro = unidadeDoPrimeiro;
 
         var grade = new Grid { ColumnSpacing = 12 };
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
@@ -159,8 +170,9 @@ public sealed partial class LinhaDeConta : UserControl
             {
                 CaixaA = new CaixaDeValor("Primeiro número da conta", 130);
                 CaixaB = new CaixaDeValor("Segundo número da conta", 130);
-                MenuDoOperador = Menu("Operador da conta", "Escolhe a operação entre os dois números.",
-                    [("÷", "dividido por", () => MudarOperador(OperadorConta.Divisao)), ("×", "vezes", () => MudarOperador(OperadorConta.Multiplicacao))]);
+                MenuDoOperador = Menu("Operador da conta", "Escolhe a operação entre os dois números.", soDivisao
+                    ? [("÷", "dividido por", () => MudarOperador(OperadorConta.Divisao))]
+                    : [("÷", "dividido por", () => MudarOperador(OperadorConta.Divisao)), ("×", "vezes", () => MudarOperador(OperadorConta.Multiplicacao))]);
                 valores.Children.Add(CaixaA.Raiz);
                 valores.Children.Add(MenuDoOperador);
                 valores.Children.Add(CaixaB.Raiz);
@@ -187,6 +199,25 @@ public sealed partial class LinhaDeConta : UserControl
                 valores.Children.Add(Chip);
                 meio.Children.Add(valores);
                 break;
+            case Tipo.Resultado:
+            {
+                // Nenhum número a digitar: a caixa existe só para a API comum (não entra na tela).
+                CaixaA = new CaixaDeValor("Vão total", 100);
+                textoTotal = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+                var total = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                total.Children.Add(new FontIcon { Glyph = Glifos.Calculadora, Style = Estilo("PmvniIconeAcaoSucesso") });
+                total.Children.Add(textoTotal);
+                chipTotal = new Border { Background = Pincel("SystemFillColorSuccessBackgroundBrush"), BorderBrush = Pincel("CardStrokeColorDefaultBrush"),
+                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 5, 10, 6), MinHeight = 32, Child = total };
+                AutomationProperties.SetName(chipTotal, "Vão total calculado");
+                ToolTipService.SetToolTip(chipTotal, "Valor calculado: só leitura.");
+                valores.Children.Add(chipTotal);
+                valores.Children.Add(new TextBlock { Text = "≥", VerticalAlignment = VerticalAlignment.Center });
+                (Chip, iconeChip, etiquetaManual) = ChipDoVeredito(textoChip);
+                valores.Children.Add(Chip);
+                meio.Children.Add(valores);
+                break;
+            }
             default:
                 CaixaA = new CaixaDeValor("Limite da zona", 110);
                 MenuDaComparacao = Menu("Comparação do limite", "Escolhe se o limite é um mínimo ou um máximo.",
@@ -288,7 +319,7 @@ public sealed partial class LinhaDeConta : UserControl
             menu.Items.Add(item);
         }
         var b = new DropDownButton { Content = conteudo, Flyout = menu, Visibility = Visibility.Collapsed };
-        AutomationProperties.SetName(b, "Veredito de " + (Modo == Tipo.Projeto ? "no projeto" : "limite da zona"));
+        AutomationProperties.SetName(b, "Veredito de " + Modo switch { Tipo.Projeto => "no projeto", Tipo.Resultado => "resultado", _ => "limite da zona" });
         Dicas.Aplicar(b, "Veredito", "Automático pelo cálculo, ou mudado à mão com um motivo.");
         return (b, icone, manual);
     }
@@ -322,6 +353,7 @@ public sealed partial class LinhaDeConta : UserControl
     /// <summary>O texto do campo que as caixas e os menus dizem agora; null se um número não se lê.</summary>
     public string? TextoAtual()
     {
+        if (Modo == Tipo.Resultado) return gravado;
         if (CaixaA.Ler() is not var (a, casasA)) return null;
         switch (Modo)
         {
@@ -360,7 +392,7 @@ public sealed partial class LinhaDeConta : UserControl
         if (conta is null) return;
         var nova = CaixaA.Ler() is var (a, _) && CaixaB!.Ler() is var (b, _) ? conta with { A = a, B = b, Operador = operador, VezesCem = operador == OperadorConta.Divisao && conta.VezesCem } : null;
         var pct = conta.VezesCem || ContaIndice.Ler(gravado)?.Resultado.Unidade == "%";
-        textoChip.Text = nova is null ? "número inválido" : RecalculoLinha.Formatar(nova.Resultado, nova.Casas, pct ? "%" : "");
+        textoChip.Text = nova is null ? "número inválido" : RecalculoLinha.Formatar(nova.Resultado, nova.Casas, pct ? "%" : unidadeDoResultado);
     }
 
     /// <summary>As caixas e os menus a partir de um texto do campo (o gravado, ou o pendente de uma janela remontada).</summary>
@@ -371,7 +403,7 @@ public sealed partial class LinhaDeConta : UserControl
             case Tipo.Calculo when ContaEditavel.De(texto) is { } c:
                 CaixaA.Trocar(Numero(c.A, c.UnidadeA));
                 CaixaB!.Trocar(Numero(c.B, c.UnidadeB));
-                CaixaA.DefinirUnidade(c.UnidadeA);
+                CaixaA.DefinirUnidade(c.UnidadeA.Length > 0 ? c.UnidadeA : unidadeDoPrimeiro);
                 CaixaB.DefinirUnidade(c.UnidadeB);
                 operador = c.Operador;
                 MarcarNoMenu(MenuDoOperador!, c.Operador == OperadorConta.Divisao ? "÷" : "×");
@@ -437,6 +469,14 @@ public sealed partial class LinhaDeConta : UserControl
             motivoTrocado = motivo;
             Motivo.Text = motivo;
         }
+    }
+
+    /// <summary>O vão total (só leitura) da linha do resultado e a conta dele na dica ("J1 1,80 + P1 1,68 = 3,48 m²").</summary>
+    public void MostrarTotal(string texto, string? conta)
+    {
+        if (textoTotal is null || chipTotal is null) return;
+        textoTotal.Text = texto;
+        ToolTipService.SetToolTip(chipTotal, conta is null ? "Valor calculado: só leitura." : "Valor calculado: " + conta);
     }
 
     public void DefinirPendente(bool pendente)
