@@ -44,8 +44,8 @@ public class FluxoNovoRelatorioTestes
         Assert.Equal("Análise — rota Gemini", TextosAgentes.TituloPlugin(PluginsInstalados.AnaliseGoogle));
         Assert.Equal("Análise — rota Claude", TextosAgentes.TituloPlugin(PluginsInstalados.AnalisePro));
         Assert.Equal("Análise — rota ChatGPT", TextosAgentes.TituloPlugin(PluginsInstalados.Analise));
-        Assert.Equal("ChatGPT (Codex · análise, rota ChatGPT)", TextosAgentes.Titulo(Provedor.ChatGpt));
-        Assert.Equal("Claude (Claude Code · análise, rota Claude)", TextosAgentes.Titulo(Provedor.Claude));
+        Assert.Equal("ChatGPT (Codex · plugin analise-chatgpt)", TextosAgentes.Titulo(Provedor.ChatGpt));
+        Assert.Equal("Claude (Claude Code · plugin analise-claude)", TextosAgentes.Titulo(Provedor.Claude));
         Assert.Equal(3, TextosAgentes.OpcoesPerfilGemini.Count);
         foreach (var p in new PerfilGemini?[] { null, PerfilGemini.ApiCreditos, PerfilGemini.ApiGratuita })
             Assert.Equal(p, TextosAgentes.PerfilDoIndice(TextosAgentes.IndiceDoPerfil(p)));
@@ -132,19 +132,22 @@ public class FluxoNovoRelatorioTestes
     {
         Assert.True(FluxoNovoRelatorio.PrecisaAviso(new AjustesAgente()));
         Assert.True(FluxoNovoRelatorio.PrecisaAviso(new AjustesAgente { AvisoVersao = 1 }));
-        Assert.False(FluxoNovoRelatorio.PrecisaAviso(new AjustesAgente { AvisoVersao = 2 }));
-        Assert.Equal(2, Ajustes.VersaoAviso);
+        Assert.True(FluxoNovoRelatorio.PrecisaAviso(new AjustesAgente { AvisoVersao = 2 }));
+        Assert.False(FluxoNovoRelatorio.PrecisaAviso(new AjustesAgente { AvisoVersao = 3 }));
+        Assert.Equal(3, Ajustes.VersaoAviso);
 
         var aviso = FluxoNovoRelatorio.TextoAviso(Provedor.ChatGpt);
         Assert.Contains("analise-chatgpt", aviso);
         Assert.Contains("cota dessa conta", aviso);
         Assert.Contains("OpenAI", aviso);
         Assert.Contains("emitido manualmente", aviso);
-        Assert.Equal("Analisar com o Claude inicia a rota Claude do plugin analise do kit PMVNI, que roda sozinha numa janela minimizada e chama o Claude Code deste computador "
-            + "com a sua conta do Claude ou, se escolhida em Ajustes, com a chave da Anthropic API (Sonnet 5.5 e Opus 5.5, como o kit define). O Claude Code lê os arquivos do processo, usa os programas e as "
-            + "pastas de rede deste computador e envia à Anthropic o conteúdo de que precisar. O editor não envia nada por conta própria: ele só dá a "
-            + "partida, mostra o andamento e importa o relatório no fim.",
-            FluxoNovoRelatorio.TextoAviso(Provedor.Claude));
+        var claude = FluxoNovoRelatorio.TextoAviso(Provedor.Claude);
+        Assert.Contains("analise-claude", claude);
+        Assert.Contains("conta Claude", claude);
+        Assert.Contains("claude-opus-5-5", claude);
+        Assert.Contains("Node.js", claude);
+        Assert.DoesNotContain("janela minimizada", claude);
+        Assert.DoesNotContain("Anthropic API", claude);
     }
 
     [Fact]

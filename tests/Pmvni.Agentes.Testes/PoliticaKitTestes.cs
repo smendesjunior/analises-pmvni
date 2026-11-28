@@ -18,8 +18,9 @@ public class PoliticaKitTestes
     public void kit_instalavel_fornece_somente_o_plugin_chatgpt_com_gerador_proprio()
     {
         var plugins = Path.Combine(Ambiente.RaizKit, "01 - PLUGINS", "plugins");
-        var plugin = Assert.Single(Directory.GetDirectories(plugins));
-        Assert.Equal("analise-chatgpt", Path.GetFileName(plugin));
+        // 2026-11-28: o kit publica os dois plugins da análise (analise-chatgpt e analise-claude); nenhum outro.
+        Assert.Equal(["analise-chatgpt", "analise-claude"], Directory.GetDirectories(plugins).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        var plugin = Path.Combine(plugins, "analise-chatgpt");
         foreach (var manifesto in new[] { "plugin.json", Path.Combine(".codex-plugin", "plugin.json") })
         {
             var dados = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(plugin, manifesto)))!;

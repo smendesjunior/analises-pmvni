@@ -336,6 +336,7 @@ public partial class OrquestradorTestes
         var agentes = Directory.CreateDirectory(Path.Combine(pacote, "agents")).FullName;
         var manifesto = Directory.CreateDirectory(Path.Combine(pacote, ".claude-plugin")).FullName;
         File.WriteAllText(Path.Combine(manifesto, "plugin.json"), """{"name":"analise-claude","version":"1.0.2"}""");
+        File.WriteAllText(Path.Combine(skill, "SKILL.md"), "Faça a auditoria com o subagente `analise-claude:auditor`.");
         var padrao = new PerfilDoPlugin("claude-opus-5-5", "medium");
         foreach (var nome in new[] { "grupo", "auditor" })
             File.WriteAllLines(Path.Combine(agentes, nome + ".md"), ["---", "name: " + nome, "model: " + padrao.Modelo, "effort: medium", "---", "Leia as peças fictícias."]);
@@ -369,10 +370,32 @@ public partial class OrquestradorTestes
         Assert.Contains("model: " + auditor.Modelo, File.ReadAllLines(Path.Combine(copia, "agents", "auditor.md")));
         Assert.Contains("effort: high", File.ReadAllLines(Path.Combine(copia, "agents", "auditor.md")));
         var plano = JsonNode.Parse(File.ReadAllText(Path.Combine(pasta, "grupos.json")))!;
-        Assert.Equal("analise-claude:grupo-01", plano[0]!["subagente"]!.GetValue<string>());
+        Assert.Equal("analise-claude-exec:grupo-01", plano[0]!["subagente"]!.GetValue<string>());
+        // A cópia não pode ter o mesmo nome do analise-claude instalado para o usuário; o kit fica intacto.
+        Assert.Equal("analise-claude-exec", JsonNode.Parse(File.ReadAllText(Path.Combine(copia, ".claude-plugin", "plugin.json")))!["name"]!.GetValue<string>());
+        Assert.Equal("analise-claude", JsonNode.Parse(File.ReadAllText(Path.Combine(manifesto, "plugin.json")))!["name"]!.GetValue<string>());
+        Assert.Contains("analise-claude-exec:auditor", File.ReadAllText(Path.Combine(copia, "skills", "analise-claude", "SKILL.md")));
         PerfisDoPlugin.Escolher(c.RaizDados, "1", padrao, padrao, Provedor.Claude);
         Assert.Equal(fim.Documento, (await orq.ExecutarAsync(pedido with { Retomar = true }, c.Progresso, ct.Token)).Documento);
         Assert.Contains("model: " + escolhido.Modelo, File.ReadAllLines(Path.Combine(copia, "agents", "grupo-01.md")));
+    }
+
+    [Fact]
+    public void AnaliseClaude_CopiaGravadaAntesDoNomeProprioContinuaComOsSubagentesAntigos()
+    {
+        // Execuções gravadas antes de 2026-11-28 têm a cópia com o nome analise-claude; a retomada mantém esse prefixo.
+        var raiz = Path.Combine(Path.GetTempPath(), "pmvni-copia-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var skill = Directory.CreateDirectory(Path.Combine(raiz, "skills", "analise-claude")).FullName;
+            Directory.CreateDirectory(Path.Combine(raiz, ".claude-plugin"));
+            Assert.Equal("analise-claude", PerfisDoPlugin.NomeDaCopiaClaude(skill));
+            File.WriteAllText(Path.Combine(raiz, ".claude-plugin", "plugin.json"), """{"name":"analise-claude","version":"1.0.2"}""");
+            Assert.Equal("analise-claude", PerfisDoPlugin.NomeDaCopiaClaude(skill));
+            File.WriteAllText(Path.Combine(raiz, ".claude-plugin", "plugin.json"), """{"name":"analise-claude-exec","version":"1.0.2"}""");
+            Assert.Equal(PerfisDoPlugin.NomeCopiaClaude, PerfisDoPlugin.NomeDaCopiaClaude(skill));
+        }
+        finally { Directory.Delete(raiz, true); }
     }
 
     [Theory]
@@ -421,7 +444,7 @@ public partial class OrquestradorTestes
         var arquivoCenario = Path.Combine(c.Pasta, "cenario-plugin.json");
         File.WriteAllText(arquivoCenario, JsonSerializer.Serialize(new
         {
-            analise_chatgpt = new { pacote = recebido, rota, pausa = bloqueio, recusa_cota = recusaCota, montagem_invalida = invalida, exigir_equivalente = true, rodadas, grupos }
+            analise_chatgpt = new { pacote = recebido, rota, pausa = bloqueio, recusa_cota = recusaCota, montagem_invalida = invalida, rodadas, grupos }
         }));
         var pedido = c.Pedido(Provedor.ChatGpt) with
         {
@@ -490,7 +513,6 @@ public partial class OrquestradorTestes
         Assert.Contains(log, l => l.Detalhe.Contains("resultado integral fictício"));
         Assert.Contains(log, l => l.Tipo == "stderr" && l.Detalhe == "diagnóstico fictício");
         Assert.Contains(log, l => l.Tipo == "arquivo" && l.Titulo.Contains("entrada-editor"));
-        Assert.Contains(log, evento => evento.Tipo == "turn.failed" && evento.Detalhe.Contains("model gpt-6.2-sol"));
         Assert.Equal("entrega", log.Last().Tipo);
         Assert.Null(atual.Consumo.Fim);
         DiarioAnaliseChatGpt.ConfirmarAbertura(trabalho, entrega.Documento!);

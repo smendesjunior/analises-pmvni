@@ -4,11 +4,7 @@ using System.Text.RegularExpressions;
 namespace Pmvni.Agentes;
 
 /// <summary>O que "Testar" mostra em Ajustes: a linha de situação do provedor e os avisos.</summary>
-public sealed record SituacaoProvedor(string Linha, IReadOnlyList<string> Avisos)
-{
-    /// <summary>Gemini, modo conta: o login do Antigravity respondeu com modelos (true), sem modelos (false) ou não foi possível saber (null).</summary>
-    public bool? ContaConectada { get; init; }
-}
+public sealed record SituacaoProvedor(string Linha, IReadOnlyList<string> Avisos);
 
 /// <summary>"Testar" (desenho §12.8): só comandos locais de cada programa (<c>--version</c>, <c>login status</c>, <c>auth status</c>), 15 s cada, nunca um pedido ao
 /// modelo (não gasta cota). A sessão só informa: login desconhecido não bloqueia a análise.</summary>

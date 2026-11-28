@@ -12,9 +12,7 @@
     <InternalsVisibleTo Include="Pmvni.Agentes.Testes" />
     <InternalsVisibleTo Include="Pmvni.App" />
   </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.14" />
-  </ItemGroup>
+  <!-- 2026-11-28: o ProtectedData (DPAPI do CofreChaves) chega pelo Pmvni.Revisao, que o referencia na mesma versão. -->
   <ItemGroup>
     <ProjectReference Include="..\Pmvni.Revisao\Pmvni.Revisao.csproj" />
     <ProjectReference Include="..\Pmvni.Imoveis\Pmvni.Imoveis.csproj" />

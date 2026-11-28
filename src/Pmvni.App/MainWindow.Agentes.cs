@@ -55,8 +55,6 @@ public sealed partial class MainWindow
     /// <summary>A conta que o cartão mostra: a lida do disco (ChatGPT e Claude) ou, no Gemini, o que o último teste viu do login do Antigravity.</summary>
     ContaLocal ContaDoCartao(Provedor p) => infoLocal.Conta(p);
 
-    internal PerfilGemini? PerfilApiDoGemini => ajustes.Agentes[Provedor.Gemini].PerfilApi;
-
     /// <summary>O perfil do Gemini que vale agora em Ajustes (conta ⇒ conta Ultra; chave ⇒ o perfil escolhido, ou null).</summary>
     internal PerfilGemini? PerfilDoGemini => MatrizGemini.PerfilDoModo(ajustes.Agentes[Provedor.Gemini].Modo, ajustes.Agentes[Provedor.Gemini].PerfilApi);
 
@@ -74,8 +72,7 @@ public sealed partial class MainWindow
             d["botoes"] = rotulos;
             var botoesOk = botoes.Count == 2 && rotulos.All(r => r.Value == "Analisar com o " + Provedores.Nome(Provedores.Ativos.Single(p => Provedores.Sufixo(p) == r.Key)));
             var cartoes = Provedores.Ativos.Select(CartaoDoAgente).ToList();
-            var geminiOculto = NR.CartaoGeminiInativo.Visibility == Visibility.Collapsed && !NR.BotaoGemini.IsEnabled
-                && PaginaDeAjustes.CartaoGemini.Visibility == Visibility.Collapsed;
+            var geminiOculto = !BotaoAnaliseHabilitado(Provedor.Gemini) && PaginaDeAjustes.CartaoGemini.Visibility == Visibility.Collapsed;
             d["cartoes"] = cartoes.Count;
             d["gemini_desativado"] = geminiOculto;
             const string etapaAnalise = "analisar_grupos";
@@ -127,9 +124,6 @@ public sealed partial class MainWindow
     /// <summary>As peças da última leitura (ao abrir Ajustes, ao Testar, ao escolher programa e ao trocar a pasta do kit).</summary>
     internal Pecas PecasAgentes => pecasAgentes;
 
-    /// <summary>A conta e os plugins da última leitura (o roteiro confere).</summary>
-    internal InfoLocalAgentes InfoLocalDosAgentes => infoLocal;
-
     /// <summary>A página de IA está à vista (Ajustes aberto nessa categoria): ler as peças ali também testa sozinho e registra as versões dos plugins.</summary>
     bool IaVisivel => PaginaAjustesVisivel && PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Ia;
 
@@ -148,8 +142,6 @@ public sealed partial class MainWindow
 
     internal string? ProgramaEscolhidoDoAgente(Provedor p) => ajustes.Agentes[p].Executavel;
 
-    internal bool AvisoAceitoDoAgente(Provedor p) => ajustes.Agentes[p].AvisoAceito;
-
     /// <summary>Espera a leitura das peças que a abertura de Ajustes (ou a troca da pasta do kit) começou.</summary>
     internal Task AguardarAgentesAsync() => tarefaDosAgentes;
 
@@ -164,8 +156,22 @@ public sealed partial class MainWindow
     {
         try
         {
-            var programa = string.IsNullOrEmpty(exe) ? nome : "\"" + exe + "\"";
-            var inicio = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + programa + " " + argumento);
+            // 2026-11-28: um .exe abre direto, com os argumentos em lista; um .cmd (ou o nome no PATH) passa pelo cmd com /d /s /c,
+            // e um caminho com aspas ou % é recusado (o cmd os interpretaria).
+            System.Diagnostics.ProcessStartInfo inicio;
+            if (!string.IsNullOrEmpty(exe) && exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                inicio = new System.Diagnostics.ProcessStartInfo(exe);
+                inicio.ArgumentList.Add(argumento);
+            }
+            else
+            {
+                var programa = string.IsNullOrEmpty(exe) ? nome : exe;
+                if (programa.Contains('"') || programa.Contains('%'))
+                    throw new InvalidOperationException("o caminho do programa tem aspas ou %, que o prompt de comando não aceita com segurança.");
+                inicio = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                    "/d /s /c \"\"" + programa + "\" " + argumento + "\"");
+            }
             var console = ProcessoInterno.Iniciar(inicio, consoleInterativo: true);
             _ = AguardarConsoleAsync(console);
             return true;
@@ -329,7 +335,12 @@ public sealed partial class MainWindow
                     pecas, PastaDados.Raiz, CancellationToken.None, rota: conexao.Rota!) ? "Conta ChatGPT confirmada para esta análise." : OrquestradorAnalise.SemContaChatGpt), []);
             }
             else if (!RoteiroLegado && p == Provedor.Claude)
-                resultado = new SituacaoProvedor(pecas.Claude is null ? "Claude Code não encontrado." : "Claude Code encontrado para revisão pontual.", []);
+            {
+                // 2026-11-28: o mesmo critério da análise (plugin, Node.js e conta Claude), não só a presença do Claude Code.
+                var motivo = OrquestradorAnalise.MotivoDoPlugin(Provedor.Claude, pecas);
+                resultado = new SituacaoProvedor(motivo ?? (await OrquestradorAnalise.ContaClaudeConfirmadaAsync(pecas, PastaDados.Raiz, CancellationToken.None)
+                    ? "Conta Claude confirmada para esta análise." : OrquestradorAnalise.SemContaClaude), []);
+            }
             else resultado = await Diagnostico.TestarAsync(p, pecas, ajustes.Agentes[p].Modo,
                 CofreChaves.Existe(PastaDados.Raiz, p), CancellationToken.None);
         }

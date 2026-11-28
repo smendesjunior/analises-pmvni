@@ -37,10 +37,10 @@ public sealed record LinhaComponente(ComponenteDoKit Componente, string? Instala
 {
     public string TextoSituacao => ComponentesDoKit.TextoSituacao(Situacao);
     public string TextoVersoes => ComponentesDoKit.TextoVersoes(this);
-    public string TextoBotao => SoPeloTodos ? "Atualizar (com todos)" : "Atualizar";
+    public string TextoBotao => SoPeloTodos ? "Atualizar (kit completo)" : "Atualizar";
     /// <summary>A dica do botão: o que ele atualiza de fato (as duas linhas do analise são a mesma parte; os quatro motores, também).</summary>
     public string TextoDica => SoPeloTodos || Componente.Parte is null
-        ? "Este componente só se atualiza junto com o kit: roda o Atualizar todos, fora do Editor."
+        ? "Este componente só se atualiza junto com o kit: roda o Atualizar kit completo, fora do Editor."
         : "Atualiza " + ComponentesDoKit.NomeDaParte(Componente.Parte) + ", fora do Editor.";
 }
 
@@ -86,8 +86,9 @@ public static class ComponentesDoKit
 
     internal static ComponenteDoKit AnaliseChatGpt { get; } = new("analise-chatgpt", "Análise de projetos · ChatGPT",
         "O plugin analise-chatgpt confere as 28 seções em 15 grupos, consulta as fontes territoriais, audita as conclusões e gera o relatório editável (.rpmvni).", OrigemComponente.PluginNoCodex, "analise-chatgpt", "analise-chatgpt");
-    internal static IReadOnlyList<ComponenteDoKit> FerramentasPdf { get; } =
-        Lista.Where(c => c.Origem is OrigemComponente.ServidorPdf or OrigemComponente.MotorPdf).ToArray();
+    // 2026-11-28: a página Kit PMVNI também mostra o plugin da rota Claude, instalado no Claude Code pelo modo plugins-claude do instalador do kit.
+    internal static ComponenteDoKit AnaliseClaude { get; } = new("plugin-analise-claude", "Análise de projetos · Claude",
+        "O plugin analise-claude faz a mesma análise no Claude Code, com a conta Claude: 28 seções em 15 grupos, auditoria e relatório editável (.rpmvni).", OrigemComponente.PluginNoClaude, "analise-claude", "analise-claude");
 
     /// <summary>O que uma parte do <c>configurar-plugins.ps1</c> atualiza, para a dica e o resultado: "a análise no Codex e no Claude Code".</summary>
     public static string NomeDaParte(string parte) => parte switch
@@ -95,6 +96,8 @@ public static class ComponentesDoKit
         "analise" => "a análise no Codex e no Claude Code (o mesmo plugin)",
         "motores" => "o leitor de PDF PyMuPDF",
         "pmvni-pdf" => "o servidor de PDF (pmvni-pdf) e o registro dele no Codex, no Claude Code e no Claude Desktop",
+        "analise-chatgpt" => "o plugin analise-chatgpt no Codex",
+        "analise-claude" => "o plugin analise-claude no Claude Code",
         _ => parte,
     };
 
@@ -270,15 +273,16 @@ public static class ComponentesDoKit
                 await Task.Run(() => AmbienteFilho.AplicarKit(inicio.Environment, pastaKitAnalise)).WaitAsync(EsperaDaFonte);
                 espera = TimeSpan.FromSeconds(30);
             }
-            using var processo = Process.Start(inicio);
-            if (processo is null) return null;
-            var saida = processo.StandardOutput.ReadToEndAsync();
-            var erro = processo.StandardError.ReadToEndAsync();
+            // 2026-11-28: pelo ProcessoInterno (grupo de processos e trava de programas), como as demais conferências do kit.
+            using var interno = Pmvni.Revisao.ProcessoInterno.Iniciar(inicio);
+            var processo = interno.Processo;
+            var saida = interno.StandardOutput.ReadToEndAsync();
+            var erro = interno.StandardError.ReadToEndAsync();
             try { await Task.WhenAll(processo.WaitForExitAsync(), saida, erro).WaitAsync(espera); }
             catch (TimeoutException) { if (!processo.HasExited) processo.Kill(entireProcessTree: true); return null; }
             return JsonNode.Parse(await saida) as JsonObject;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or TimeoutException or System.ComponentModel.Win32Exception) { return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or TimeoutException or System.ComponentModel.Win32Exception or InvalidOperationException) { return null; }
     }
 
     static async Task<LinhaComponente> LinhaDePluginAsync(ComponenteDoKit c, OrigensDoKit o, IReadOnlyDictionary<string, string> resumo, IReadOnlyList<string> falhas,
@@ -332,7 +336,7 @@ public static class ComponentesDoKit
             }
         }
         if (soPeloTodos && situacao != SituacaoComponente.EmDia)
-            detalhe += " A versão " + disponivel + " ainda não está na cópia do kit deste computador: o botão roda o \"Atualizar todos\".";
+            detalhe += " A versão " + disponivel + " ainda não está na cópia do kit deste computador: o botão roda o \"Atualizar kit completo\".";
         return new LinhaComponente(c, instalada, disponivel, situacao, detalhe, soPeloTodos || c.Parte is null);
     }
 
@@ -408,7 +412,7 @@ public static class ComponentesDoKit
         var Rodape = tarefaExiste switch
         {
             true => " A tarefa \"PMVNI\\Atualizar kit\" mantém o kit sempre atualizado: roda sozinha ao conectar na rede, a cada 15 minutos e ao entrar no Windows.",
-            false => " A atualização automática não está configurada neste computador (não existe a tarefa \"PMVNI\\Atualizar kit\"): use Atualizar todos ou rode o INSTALAR_KIT_PMVNI.cmd.",
+            false => " A atualização automática não está configurada neste computador (não existe a tarefa \"PMVNI\\Atualizar kit\"): use Atualizar kit completo ou rode o INSTALAR_KIT_PMVNI.cmd.",
             null => " Não foi possível conferir se a atualização automática (tarefa \"PMVNI\\Atualizar kit\") está configurada neste computador.",
         };
         JsonObject? e = null;
@@ -443,7 +447,7 @@ public static class ComponentesDoKit
         ArgumentNullException.ThrowIfNull(analisesEmAndamento);
         ArgumentNullException.ThrowIfNull(iniciar);
         if (analisesEmAndamento.Count > 0) return AtualizacaoKit.AvisoAnaliseEmAndamento(analisesEmAndamento);
-        var script = Path.Combine(pastaScripts, parte is null or "analise-chatgpt" ? "atualizar-kit.ps1" : Script);
+        var script = Path.Combine(pastaScripts, parte is null or "analise-chatgpt" or "analise-claude" ? "atualizar-kit.ps1" : Script);
         if (!File.Exists(script)) return "O script de instalação dos plugins não foi extraído (" + script + "). Nada foi iniciado.";
         if (parte is null && !File.Exists(Path.Combine(kitLocal, InstaladorDoKit)))
             return "Não achei o instalador do kit em " + Path.Combine(kitLocal, InstaladorDoKit) + ". Nada foi iniciado.";
@@ -453,6 +457,7 @@ public static class ComponentesDoKit
             null => "",
             "reparar" => "",
             "analise-chatgpt" => " -SomentePlugin",
+            "analise-claude" => " -SomentePlugin -Claude",
             _ => " -Componente " + parte,
         };
         var texto = "@echo off\r\nsetlocal DisableDelayedExpansion\r\n"
@@ -506,8 +511,10 @@ public static class ComponentesDoKit
         return d;
     }
 
+    // O analise-claude só tem o manifesto do Claude Code (.claude-plugin); os plugins do Codex têm o .codex-plugin.
     internal static string? VersaoDoPlugin(string kit, string plugin) =>
-        Texto(LerJson(Path.Combine(kit, "01 - PLUGINS", "plugins", plugin, ".codex-plugin", "plugin.json")), "version");
+        Texto(LerJson(Path.Combine(kit, "01 - PLUGINS", "plugins", plugin, ".codex-plugin", "plugin.json")), "version")
+        ?? Texto(LerJson(Path.Combine(kit, "01 - PLUGINS", "plugins", plugin, ".claude-plugin", "plugin.json")), "version");
 
     /// <summary>SHA-256 de um arquivo (hexadecimal); null se não existe ou não dá para ler.</summary>
     public static string? HashDe(string arquivo)

@@ -489,9 +489,16 @@ public sealed partial class MainWindow
             };
             foreach (var a in new[] { "/Query", "/TN", @"\PMVNI\Atualizar kit" }) inicio.ArgumentList.Add(a);
             using var consulta = ProcessoInterno.Iniciar(inicio);
-            _ = consulta.StandardOutput.ReadToEnd();
-            _ = consulta.StandardError.ReadToEnd();
-            if (!consulta.Processo.WaitForExit(5000)) return null;
+            // 2026-11-28: os canais são lidos em paralelo; o prazo de 5 s vale mesmo se o schtasks não fechar a saída, e ele é encerrado.
+            var saida = consulta.StandardOutput.ReadToEndAsync();
+            var erro = consulta.StandardError.ReadToEndAsync();
+            if (!consulta.Processo.WaitForExit(5000))
+            {
+                try { consulta.Processo.Kill(entireProcessTree: true); }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                return null;
+            }
+            try { Task.WaitAll([saida, erro], 2000); } catch (AggregateException) { }
             return consulta.Processo.ExitCode switch { 0 => true, 1 => false, _ => null };
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return null; }
@@ -512,27 +519,38 @@ public sealed partial class MainWindow
             if (!RoteiroLegado)
             {
                 await LerPecasAsync();
-                var componente = ComponentesDoKit.AnaliseChatGpt;
-                var motivo = OrquestradorAnalise.MotivoAnaliseChatGpt(pecasAgentes);
-                var codexHome = OrigensDoKitDoComputador().CodexHome;
-                var versao = await Task.Run(() => PluginsInstalados.NoCodex(codexHome, componente.Chave)?.Versao);
-                string? disponivel = null;
-                if (leitura.FonteAcessivel && leitura.Fonte is { } fonte)
-                    try { disponivel = await Task.Run(() => ComponentesDoKit.VersaoDoPlugin(fonte, componente.Chave)).WaitAsync(ComponentesDoKit.EsperaDaFonte); }
-                    catch (TimeoutException) { }
-                if (pecasAgentes.AnaliseChatGpt is { } skill && pecasAgentes.Node is not null)
+                var provedor = ProvedorDaAnalise;
+                var origens = OrigensDoKitDoComputador();
+                var pastaClaude = Argumentos.Atual.Roteiro is null && OrigensDoKitDoRoteiro is null
+                    ? Pmvni.Agentes.OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null, null).PastaClaude
+                    : origens.PastaClaude;
+                // 2026-11-28: uma linha por plugin da análise. O ChatGPT fica no cache do Codex; o Claude, no registro do Claude Code.
+                var linhasPlugins = new List<LinhaComponente>();
+                foreach (var (componente, dono) in new[] { (ComponentesDoKit.AnaliseChatGpt, Provedor.ChatGpt), (ComponentesDoKit.AnaliseClaude, Provedor.Claude) })
                 {
-                    var resolucao = await OrquestradorAnalise.ResolverFontesChatGptAsync(pecasAgentes, ajustes.PastaKit, CancellationToken.None);
-                    var raiz = resolucao["fonte"]?["raiz"]?.ToString();
-                    fontesAnalise = raiz is null ? "Nenhuma origem de fontes acessível." : "Fontes da análise · " + raiz;
-                    if (resolucao["diferem"] is JsonArray { Count: > 0 } divergencias)
-                        motivo = "Origens com fontes divergentes · " + string.Join(" · ", divergencias.Select(d => d?["raiz"]?.ToString()));
-                    else if (raiz is null && resolucao["avisos"] is JsonArray avisos)
-                        motivo = string.Join(Environment.NewLine, avisos.Select(a => a?["raiz"] + " · " + a?["motivo"]));
-                    fontesAnalise += Environment.NewLine + "Plugin em uso · " + skill;
+                    var motivo = OrquestradorAnalise.MotivoDoPlugin(dono, pecasAgentes);
+                    var versao = await Task.Run(() => dono == Provedor.Claude
+                        ? PluginsInstalados.NoClaude(pastaClaude, componente.Chave)?.Versao
+                        : PluginsInstalados.NoCodex(origens.CodexHome, componente.Chave)?.Versao);
+                    string? disponivel = null;
+                    if (leitura.FonteAcessivel && leitura.Fonte is { } fonte)
+                        try { disponivel = await Task.Run(() => ComponentesDoKit.VersaoDoPlugin(fonte, componente.Chave)).WaitAsync(ComponentesDoKit.EsperaDaFonte); }
+                        catch (TimeoutException) { }
+                    if (dono == provedor && pecasAgentes.SkillDoPlugin(provedor) is { } skill && pecasAgentes.Node is not null)
+                    {
+                        var resolucao = await OrquestradorAnalise.ResolverFontesChatGptAsync(pecasAgentes, ajustes.PastaKit, CancellationToken.None, provedor: provedor);
+                        var raiz = resolucao["fonte"]?["raiz"]?.ToString();
+                        fontesAnalise = raiz is null ? "Nenhuma origem de fontes acessível." : "Fontes da análise · " + raiz;
+                        if (resolucao["diferem"] is JsonArray { Count: > 0 } divergencias)
+                            motivo = "Origens com fontes divergentes · " + string.Join(" · ", divergencias.Select(d => d?["raiz"]?.ToString()));
+                        else if (raiz is null && resolucao["avisos"] is JsonArray avisos)
+                            motivo = string.Join(Environment.NewLine, avisos.Select(a => a?["raiz"] + " · " + a?["motivo"]));
+                        fontesAnalise += Environment.NewLine + "Plugin em uso · " + skill;
+                    }
+                    var estado = ComponentesDoKit.Comparar(versao, disponivel, versao is not null && motivo is not null);
+                    linhasPlugins.Add(new LinhaComponente(componente, versao, disponivel, estado, motivo ?? componente.Ajuda, false));
                 }
-                var estado = ComponentesDoKit.Comparar(versao, disponivel, versao is not null && motivo is not null);
-                leitura = leitura with { Linhas = [new LinhaComponente(componente, versao, disponivel, estado, motivo ?? componente.Ajuda, false), .. leitura.Linhas] };
+                leitura = leitura with { Linhas = [.. linhasPlugins, .. leitura.Linhas] };
             }
             if (fechada || geracao != geracaoComponentes) return;
             LeituraDoKitAtual = leitura;
@@ -806,7 +824,6 @@ public sealed partial class MainWindow
     /// <summary>As linhas da seção Legislação dos Ajustes (uma por anexo), como estão na tela.</summary>
     internal IReadOnlyList<LinhaAnexo> LinhasLegislacaoAjustes => linhasLegislacao;
     internal InfoBar AvisoLegislacaoAjustes => PaginaDeAjustes.AvisoLegislacao;
-    internal InfoBar AvisosAcervoAjustes => PaginaDeAjustes.AvisosAcervoLegislacao;
     internal string TotalLegislacaoAjustes => PaginaDeAjustes.TextoTotalLegislacao.Text;
     /// <summary>O índice que está sendo refeito em segundo plano (o roteiro espera antes de mexer na pasta).</summary>
     internal Task ReindexacaoLegislacao => reindexacao;

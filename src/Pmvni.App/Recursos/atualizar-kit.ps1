@@ -1,4 +1,4 @@
-﻿param([switch]$SomentePlugin, [Parameter(Mandatory)][string]$KitLocal, [string]$PastaPmvni = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI'))
+﻿param([switch]$SomentePlugin, [switch]$Claude, [Parameter(Mandatory)][string]$KitLocal, [string]$PastaPmvni = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI'))
 $ErrorActionPreference = 'Stop'
 $instalador = Join-Path $KitLocal 'INSTALAR_KIT_PMVNI.cmd'
 # O instalador da fonte conhece a nova versao fixada. O 4.6.12 local
@@ -13,7 +13,9 @@ if (Test-Path -LiteralPath $cfgPath -PathType Leaf) {
     }
 }
 if ($SomentePlugin) {
-    & $instalador plugins-chatgpt --sem-pausa --pasta-local $PastaPmvni
+    # -Claude: o analise-claude no Claude Code (modo plugins-claude); sem ele, o analise-chatgpt no Codex.
+    $modoPlugin = if ($Claude) { 'plugins-claude' } else { 'plugins-chatgpt' }
+    & $instalador $modoPlugin --sem-pausa --pasta-local $PastaPmvni
     exit $LASTEXITCODE
 }
 $arquivoEstado = Join-Path $PastaPmvni 'estado.json'

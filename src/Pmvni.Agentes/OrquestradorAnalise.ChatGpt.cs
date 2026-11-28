@@ -23,12 +23,14 @@ public sealed partial class OrquestradorAnalise
         if (p == Provedor.ChatGpt) return MotivoAnaliseChatGpt(pecas);
         if (p != Provedor.Claude) return "Plugin indisponível.";
         if (pecas.Claude is null) return "Instale o Claude Code e entre com a conta Claude.";
-        if (pecas.AnaliseClaude is null) return "Instale o plugin analise-claude 1.0.2 ou posterior pelo kit PMVNI.";
+        if (pecas.AnaliseClaude is null) return $"Instale o plugin analise-claude {VersaoMinimaAnaliseClaude} ou posterior pelo kit PMVNI.";
         if (pecas.Node is null) return "Instale o Node.js para gerar o relatório.";
         return null;
     }
 
-    internal const string VersaoMinimaAnaliseChatGpt = "1.1.0";
+    // 2026-11-28: os mínimos acompanham os plugins publicados no kit (analise-chatgpt 1.1.5 e analise-claude 1.0.2).
+    internal const string VersaoMinimaAnaliseChatGpt = "1.1.5";
+    internal const string VersaoMinimaAnaliseClaude = "1.0.2";
     const string NomePacoteChatGpt = "relatorio.rpmvni";
     const string NomeEntradaChatGpt = "entrada-editor.json";
     internal static IReadOnlyList<string> EtapasAnaliseChatGpt { get; } = ["preparar_fontes", "analisar_grupos", "auditar_relatorio", "salvar_relatorio"];
@@ -134,12 +136,7 @@ public sealed partial class OrquestradorAnalise
         {
             if (AmbienteExtra is not null)
                 foreach (var (chave, valor) in AmbienteExtra) env[chave] = valor;
-            if (claude)
-            {
-                AmbienteFilho.Aplicar(env, Provedor.Claude, ModoAcesso.Conta, null);
-                foreach (var chave in new[] { "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_SUBAGENT_MODEL" })
-                    env.Remove(chave);
-            }
+            if (claude) LimparAmbienteClaude(env);
             else LimparAmbienteChatGpt(env, pe.Pecas.CodexHome);
         }
 
@@ -196,10 +193,11 @@ public sealed partial class OrquestradorAnalise
         if (!File.Exists(pacote) || !File.Exists(recibo) || File.ReadAllText(recibo) != EstadoDisco.Ler(pacote).Sha256)
         {
             var resposta = Path.Combine(pasta, "ultima-mensagem.md");
-            var grafico = claude ? "O agente analise-claude:grafico" : "O Terra 6.1 médio";
+            var copiaClaude = claude ? PerfisDoPlugin.NomeDaCopiaClaude(plugin) : null;
+            var grafico = claude ? $"O agente {copiaClaude}:grafico" : "O Terra 6.1 médio";
             var delegacao = claude
-                ? "Use a ferramenta Agent. Para cada grupo pendente chame exatamente o subagent_type indicado em subagente do references/grupos.json da cópia. Use analise-claude:auditor com references/perfil-auditoria.json para a auditoria final. Registre o agentId real em sessao_agente e confirme o modelo e o esforço pelos registros da sessão. Preserve na retomada os resultados já confirmados desta execução."
-                : "Use spawn_agent com fork_turns=none, modelo e esforço explícitos conforme grupos.json. Confirme o modelo e esforço efetivos em turn_context na sessão filha identificada pelo spawn e vinculada à sessão atual. Execute apenas os grupos pendentes. Os perfis de references/grupos.json e references/perfil-auditoria.json da cópia desta execução prevalecem sobre os exemplos textuais do kit, inclusive para o grupo 15 e a auditoria. Para a auditoria final integral, leia references/perfil-auditoria.json e acione o modelo e o esforço ali definidos. Em qualquer etapa, se gpt-6.2-sol estiver indisponível, acione automaticamente gpt-6.1-sol no mesmo esforço e registre o motivo no diário. Passe o UUID ou o caminho /root/... devolvido pelo spawn em sessao_agente ao registrador do grupo. Use a matriz registrada para a conferência. Registre erros operacionais só no log e continue com outras verificações, voltando às afetadas até concluir. Preserve cada verificação já confirmada nesta execução, incluindo a auditoria se o conteúdo conferido permanece idêntico. Para qualquer item divergente, use o resultado confirmado na revisão final e documente a ressalva pertinente.";
+                ? $"Use a ferramenta Agent. Para cada grupo pendente chame exatamente o subagent_type indicado em subagente do references/grupos.json da cópia. Use {copiaClaude}:auditor com references/perfil-auditoria.json para a auditoria final. Registre o agentId real em sessao_agente e confirme o modelo e o esforço pelos registros da sessão. Preserve na retomada os resultados já confirmados desta execução."
+                : "Use spawn_agent com fork_turns=none, modelo e esforço explícitos conforme grupos.json. Confirme o modelo e esforço efetivos em turn_context na sessão filha identificada pelo spawn e vinculada à sessão atual. Execute apenas os grupos pendentes. Os perfis de references/grupos.json e references/perfil-auditoria.json da cópia desta execução prevalecem sobre os exemplos textuais do kit, inclusive para o grupo 15 e a auditoria. Para a auditoria final integral, leia references/perfil-auditoria.json e acione o modelo e o esforço ali definidos. Passe o UUID ou o caminho /root/... devolvido pelo spawn em sessao_agente ao registrador do grupo. Use a matriz registrada para a conferência. Registre erros operacionais só no log e continue com outras verificações, voltando às afetadas até concluir. Preserve cada verificação já confirmada nesta execução, incluindo a auditoria se o conteúdo conferido permanece idêntico. Para qualquer item divergente, use o resultado confirmado na revisão final e documente a ressalva pertinente.";
             var prompt = $"""
                 Recupere a matriz e planeje evidências compartilhadas conforme references/evidencias-compartilhadas.md. Se existir entrada-anterior.json, compare as versões antes de distribuir: confirme as fontes e refaça os grupos afetados e a auditoria. Registre lacunas documentais e prossiga.
                 Execute o plugin {NomeDoPlugin(pe.Provedor)} seguindo integralmente "{Path.Combine(plugin, "SKILL.md")}".
@@ -358,7 +356,6 @@ public sealed partial class OrquestradorAnalise
                 int codigo;
                 int semAvanco = 0;
                 string? pendencia = null;
-                string? modeloAlternativo = null;
                 try
                 {
                     int maiorProgresso = -1;
@@ -371,9 +368,8 @@ public sealed partial class OrquestradorAnalise
                         var pedidoAtual = prompt + (pendencia is null ? "" : "\nRetome exclusivamente os grupos pendentes desta execução e corrija a pendência de entrega: " + pendencia);
                         if (pendenciaGerador is not null) pedidoAtual += "\nCorrija a montagem: " + pendenciaGerador;
                         diario.Registrar("pedido", $"Instruções enviadas ao {servico}", pedidoAtual);
-                        string[] argumentos = modeloAlternativo is null ? args : [.. args[..^1], "--model", modeloAlternativo, "-"];
                         diario.IniciarTentativa();
-                        using var sessao = ExecucaoProcesso.Iniciar(executavel, argumentos, pasta, pedidoAtual, AmbienteCodex,
+                        using var sessao = ExecucaoProcesso.Iniciar(executavel, args, pasta, pedidoAtual, AmbienteCodex,
                             linha => diario.Linha(linha, false), linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: int.MaxValue,
                             aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
                                 "A leitura de um canal não terminou ou houve uma falha ao registrar sua saída."));
@@ -381,7 +377,7 @@ public sealed partial class OrquestradorAnalise
                         codigo = await sessao.Fim.ConfigureAwait(false);
                         diario.Registrar(servico, $"{servico} encerrou com código {codigo}.");
                         ct.ThrowIfCancellationRequested();
-                        if (!claude && diario.ModeloPrincipalIndisponivel) modeloAlternativo = "gpt-6.1-sol";
+                        // 2026-11-28: o coordenador fica no modelo que o plugin define (grupos.json); sem troca fixa por recusa de modelo.
                         if (EntradaChatGpt(pe, EntradasDoProcesso(pe, ct), fontes, ct) != entrada)
                             throw new IOException("Entrada alterada durante a análise. Atualizando o manifesto.");
                         if (!File.Exists(entrega)) await RemontarAuditadoAsync();
@@ -465,6 +461,19 @@ public sealed partial class OrquestradorAnalise
         }
     }
 
+    static void LimparAmbienteClaude(IDictionary<string, string?> env)
+    {
+        AmbienteFilho.Aplicar(env, Provedor.Claude, ModoAcesso.Conta, null);
+        foreach (var chave in new[] { "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_SUBAGENT_MODEL" })
+            env.Remove(chave);
+    }
+
+    /// <summary>2026-11-28: o "Testar" de Ajustes confere a conta Claude como a análise confere, no mesmo ambiente limpo.</summary>
+    internal static Task<bool> ContaClaudeConfirmadaAsync(Pecas pecas, string pasta, CancellationToken ct) =>
+        pecas.Claude is null ? Task.FromResult(false) : ContaClaudeConfirmadaAsync(pecas.Claude, pasta, LimparAmbienteClaude, ct);
+
+    internal const string SemContaClaude = "Entre no Claude Code com sua conta Claude e tente novamente. Esta análise usa a cota da conta Claude.";
+
     static async Task<bool> ContaClaudeConfirmadaAsync(string executavel, string pasta, Action<IDictionary<string, string?>> ambiente, CancellationToken ct)
     {
         var r = await ExecucaoProcesso.RodarAsync(executavel, ["auth", "status", "--json"], pasta, ambiente, TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
@@ -502,10 +511,11 @@ public sealed partial class OrquestradorAnalise
         if (home is not null) env["CODEX_HOME"] = home;
     }
 
+    // 2026-11-28: usa o resolver-kit.mjs do plugin escolhido (analise-chatgpt ou analise-claude), não sempre o do ChatGPT.
     internal static async Task<JsonObject> ResolverFontesChatGptAsync(Pecas pecas, string? pastaKit, CancellationToken ct,
-        Action<IDictionary<string, string?>>? ambiente = null)
+        Action<IDictionary<string, string?>>? ambiente = null, Provedor provedor = Provedor.ChatGpt)
     {
-        var script = Path.Combine(pecas.AnaliseChatGpt!, "scripts", "resolver-kit.mjs");
+        var script = Path.Combine(pecas.SkillDoPlugin(provedor)!, "scripts", "resolver-kit.mjs");
         IReadOnlyList<string> args = string.IsNullOrWhiteSpace(pastaKit) ? [script] : [script, "--kit", pastaKit];
         var resolucao = await ExecucaoProcesso.RodarAsync(pecas.Node!, args, Path.GetDirectoryName(script)!,
             env => { ambiente?.Invoke(env); env.Remove("PMVNI_KIT_ROOT"); }, TimeSpan.FromSeconds(35), ct).ConfigureAwait(false);
@@ -611,9 +621,9 @@ public sealed partial class OrquestradorAnalise
             throw new InvalidDataException("A identificação na capa não corresponde ao processo escolhido no Editor.");
 
         var metadados = aberto.Conteudo.Manifesto;
+        // 2026-11-28: só o CSS da revisão ativa; saiu o hash legado b59b97a5…, que não correspondia a nenhuma revisão do modelo.
         if (metadados.TemplateRevisao.ToString(CultureInfo.InvariantCulture) != ModeloOficial.Revisao ||
-            !(string.Equals(metadados.Sha256Css, ModeloOficial.HashesDoRegistro["relatorio.css"], StringComparison.OrdinalIgnoreCase) ||
-              string.Equals(metadados.Sha256Css, "b59b97a59892a33060bb71cdd4c0ae4f93063a01b8e09f004be49e522628a62a", StringComparison.OrdinalIgnoreCase)))
+            !string.Equals(metadados.Sha256Css, ModeloOficial.HashesDoRegistro["relatorio.css"], StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("O modelo do plugin é incompatível com esta versão do Editor.");
         return (aberto, capa);
     }
@@ -902,15 +912,6 @@ public sealed partial class OrquestradorAnalise
             try { File.Delete(temporario); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Registrar(e); }
         }
-    }
-
-    static List<GrupoChatGpt[]> OrganizarRodadas(IEnumerable<GrupoChatGpt> grupos)
-    {
-        var porPerfil = grupos.Where(g => g.Id != 15).OrderBy(g => g.Id)
-            .GroupBy(g => (g.Modelo, g.Esforco)).Select(g => g.ToArray())
-            .OrderByDescending(rodada => rodada.Any(g => g.Id == 2)).ToList();
-        porPerfil.Add([grupos.Single(g => g.Id == 15)]);
-        return porPerfil;
     }
 
     static bool PerfilSolMigravel(JsonObject grupo, string? modelo, string? esforco) =>
