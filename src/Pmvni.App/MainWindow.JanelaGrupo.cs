@@ -458,6 +458,8 @@ public sealed partial class MainWindow
         foreach (var (campo, _) in campos)
         {
             var linha = camposNoPainel[campo].Linha;
+            // Uma pendência cujo texto já é o gravado (o ✓ aplicou, ou o evento de digitação chegou depois) deixa de ser pendência.
+            if (pendentes.Texto(campo) is { } emEspera) pendentes.Digitado(campo, emEspera, efetivo(campo));
             bool? visivel = ehGrupo ? TextosDoRelatorio?.GetValueOrDefault(campo)?.Visivel
                 : projeto is null ? null : TextosRevisados.CampoVisivel(projeto, id, campo);
             linha.Mostrar(efetivo(campo), alterado(campo), visivel, pendentes.Pendente(campo));

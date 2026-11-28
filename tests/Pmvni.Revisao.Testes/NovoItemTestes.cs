@@ -205,7 +205,7 @@ public class NovoItemTestes
     {
         var inicio = Faixas.Para(Modulo.Relatorios).Abas.Single(a => a.Nome == "Página Inicial");
         var c = inicio.Comandos.Single(x => x.Id == ComandosApp.InicioNovoItem);
-        Assert.Equal("Novo item", c.Rotulo);
+        Assert.Equal("Adicionar item", c.Rotulo);   // 28/11/2026: o botão da faixa para um item novo de pendência
         Assert.Equal(Glifos.NovoItem, c.Glifo);
         Assert.Equal(TipoComando.Botao, c.Tipo);
         Assert.True(ComandosApp.SoDoRelatorio(ComandosApp.InicioNovoItem));

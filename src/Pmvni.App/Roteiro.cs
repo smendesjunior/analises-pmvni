@@ -784,8 +784,9 @@ internal static class Roteiro
             p["duplo_clique_nao_edita_na_folha"] = naoEditaNaFolha;
             // Digitar na caixa não aplica: fica pendente até o ✓.
             var caixa = j.CaixaDaJanela("verificacao") ?? throw new InvalidOperationException("a janela não tem a caixa da verificação");
-            caixa.Text = NovaVerificacao;
-            var pendenteAntes = j.PendenciasDaJanela == 1 && DadosEfetivos.TextoEfetivo(proj, item, "verificacao") != NovaVerificacao;
+            caixa.Text = NovaVerificacao;   // o TextChanged do WinUI chega depois: espera a pendência
+            var pendenteAntes = await EsperarAteAsync(() => Task.FromResult(j.PendenciasDaJanela == 1), 3000)
+                && DadosEfetivos.TextoEfetivo(proj, item, "verificacao") != NovaVerificacao;
             p["digitar_fica_pendente"] = pendenteAntes;
             await j.ValidarNaJanelaAsync("verificacao");
             var efetivo = DadosEfetivos.TextoEfetivo(proj, item, "verificacao");
@@ -807,6 +808,7 @@ internal static class Roteiro
             // Fechar com edição pendente pergunta; "Descartar" fecha sem aplicar.
             var tituloAntes = DadosEfetivos.TextoEfetivo(proj, item, "titulo");
             j.CaixaDaJanela("titulo")!.Text = "Título descartado pelo roteiro";
+            await EsperarAteAsync(() => Task.FromResult(j.PendenciasDaJanela == 1), 3000);
             var feitasAntes = perguntas.Feitas.Count;
             perguntas.Fechamento = RespostaFechamento.Descartar;
             var fechou = await j.FecharJanelaGrupoAsync();
@@ -2455,11 +2457,12 @@ internal static class Roteiro
         {
             Exigir();
             var n = j.NovoDespacho;
-            // (a) Situação mudada sem justificativa no pacote aberto: a mensagem da conferência da revisão e só o passo 1.
+            // (a) Erro da conferência no pacote aberto (desde 28/11/2026 a situação sem justificativa não bloqueia: um item novo por
+            // preencher faz o papel): a mensagem da conferência da revisão e só o passo 1.
             if (!Mesmo(j.Sessao?.Caminho, pmvrelD) && !await j.AbrirPacoteAsync(pmvrelD)) throw new InvalidOperationException("não abriu: " + j.InfoMensagem.Message);
             await j.MudarModuloAsync(Modulo.Relatorios);
             var sessaoA = j.Sessao!;
-            await j.AplicarAsync(new DefinirSituacao(sessaoA.Revisao.Projeto.Incluidos[1].Id, "ATENDE"));
+            await j.AplicarAsync(new CriarItem(IdItem.Novo(DateTimeOffset.UtcNow, RandomNumberGenerator.Create())));
             var erros = ConferenciaRevisao.Erros(sessaoA.Revisao.Projeto);
             await j.ExecutarComandoAsync(ComandosApp.DespachosNovoCorrecao);
             await j.AguardarNovoDespachoAsync();
@@ -2590,8 +2593,8 @@ internal static class Roteiro
             await j.SelecionarAsync(itemId);
             await j.ExecutarComandoAsync(ComandosApp.InicioEditarTexto);
             if (j.CaixaDaJanela("verificacao") is not { } caixa) return false;
-            caixa.Text = texto;
-            return await EditandoAsync();
+            caixa.Text = texto;   // o TextChanged do WinUI chega depois: espera a pendência
+            return await EsperarAteAsync(EditandoAsync, 3000);
         }
         string ShaHex(byte[] b) => Convert.ToHexStringLower(SHA256.HashData(b));
 
@@ -3395,11 +3398,12 @@ internal static class Roteiro
             }
             await GarantirTecladoAsync(j);
             await ClicarNoProtocolo();
-            const string editando = "!!document.querySelector('[data-pmvni-editando][data-campo=protocolo]')";
-            if (!await EsperarAteAsync(async () => (await Js(j, editando)).GetBoolean(), 4000))
-                throw new InvalidOperationException("O primeiro clique no valor do protocolo não abriu a edição.");
-            await j.NucleoWeb.CallDevToolsProtocolMethodAsync("Input.insertText", JsonSerializer.Serialize(new { text = novo }));
-            await TeclaAsync(j, "Enter", "Enter", 13);
+            // 28/11/2026: o clique abre a janela da capa (a folha não edita); digita na caixa do protocolo e valida no ✓.
+            if (!await EsperarAteAsync(() => Task.FromResult(j.JanelaGrupoAberta && j.CaixaDaJanela("protocolo") is not null), 4000))
+                throw new InvalidOperationException("O primeiro clique no valor do protocolo não abriu a janela.");
+            j.CaixaDaJanela("protocolo")!.Text = novo;
+            await EsperarAteAsync(() => Task.FromResult(j.PendenciasDaJanela == 1), 3000);
+            await j.ValidarNaJanelaAsync("protocolo");
             if (!await EsperarAteAsync(() => Task.FromResult(Texto() == novo), 4000))
                 throw new InvalidOperationException("A alteração digitada não foi aplicada ao protocolo: " + Texto());
             await j.ExecutarComandoAsync(ComandosApp.EditarDesfazer);
@@ -3417,7 +3421,7 @@ internal static class Roteiro
             if (await atual.BaterAsync() || !atual.SomenteLeitura) throw new InvalidOperationException("O relatório continuou gravável sem a trava de ensaio.");
             await ClicarNoProtocolo();
             await Esperar(300);
-            if ((await Js(j, editando)).GetBoolean() || Texto() != novo) throw new InvalidOperationException("A capa permitiu edição em somente leitura.");
+            if (j.CaixaDaJanela("protocolo") is { IsReadOnly: false } || Texto() != novo) throw new InvalidOperationException("A capa permitiu edição em somente leitura.");
             p["original"] = anterior;
             p["texto_digitado"] = novo;
             p["desfazer_refazer_reabrir"] = true;
