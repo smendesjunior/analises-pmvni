@@ -22,7 +22,7 @@ public class PadraoInterfaceTestes
         XName nome = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Name";
         XElement Controle(string id) => pagina.Descendants().Single(e => (string?)e.Attribute(nome) == id);
         var abas = Controle("AbasMonitor").Descendants().Where(e => e.Name.LocalName == "NavigationViewItem").Select(e => (string?)e.Attribute("Content"));
-        Assert.Equal(new[] { "Resumo", "Etapas", "Detalhes", "Consumo", "Log" }, abas);
+        Assert.Equal(new[] { "Resumo", "Etapas", "Consumo", "Log" }, abas); // a aba Detalhes saiu em 659f4e3; o painel fica para o monitor nativo
         var log = Controle("PainelLog");
         var detalhes = Controle("PainelDetalhes");
         foreach (var painel in new[] { log, detalhes })

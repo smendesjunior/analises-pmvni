@@ -540,11 +540,11 @@ public sealed partial class MainWindow
 
     static readonly (DestinoAnexo Destino, string Nome, string Glifo, string? Descricao)[] CategoriasDoFormulario =
     [
-        (DestinoAnexo.ProjetoInicial, "Projetos", "\uED5E", "Arquivos de projeto"),
-        (DestinoAnexo.Bci, "BCI", "\uE9F9", null),
-        (DestinoAnexo.ArtRrt, "ART/RRT", "\uEB95", null),
-        (DestinoAnexo.EscrituraCertidao, "Escritura ou certidão de inteiro teor", "\uF28B", null),
-        (DestinoAnexo.OutrosDocumentos, "Outros documentos", "\uE8B7", "Declarações, autorizações e complementares")
+        (DestinoAnexo.ProjetoInicial, "Projetos", Glifos.Projetos, "Arquivos de projeto"),
+        (DestinoAnexo.Bci, "BCI", Glifos.Cadastro, null),
+        (DestinoAnexo.ArtRrt, "ART/RRT", Glifos.Certificado, null),
+        (DestinoAnexo.EscrituraCertidao, "Escritura ou certidão de inteiro teor", Glifos.Escritura, null),
+        (DestinoAnexo.OutrosDocumentos, "Outros documentos", Glifos.Pasta, "Declarações, autorizações e complementares")
     ];
     readonly Dictionary<DestinoAnexo, LinhaCategoriaAnexos> linhasDeAnexos = [];
 

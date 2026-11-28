@@ -21,7 +21,7 @@
       <StackPanel Padding="8" Spacing="4" VerticalAlignment="Center">
         <StackPanel x:Name="Arquivos" Spacing="4"/>
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" HorizontalAlignment="Center">
-          <FontIcon Glyph="&#xE8B5;" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+          <FontIcon Glyph="{x:Bind local:Glifos.Importar}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
           <TextBlock x:Name="Dica" Grid.Column="1" Text="Arraste e solte arquivos aqui" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
         </Grid>
       </StackPanel>

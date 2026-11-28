@@ -94,7 +94,7 @@
           Margin="0,16" RowSpacing="16" RowDefinitions="Auto,Auto,*">
         <Grid x:Name="CabecalhoFormulario" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
           <StackPanel Spacing="4">
-            <TextBlock Text="Análise de projetos" TextAlignment="Left" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
+            <TextBlock Text="Análise de projetos" TextAlignment="Left" Style="{StaticResource PmvniTituloTelaStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
             <TextBlock Text="Selecione um processo, adicione os documentos e inicie a análise." TextAlignment="Left" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
           </StackPanel>
           <local:PainelQuebra x:Name="AcoesFormulario" Grid.Column="1" VerticalAlignment="Top" Espaco="8" EspacoLinhas="4">
@@ -109,7 +109,7 @@
           <StackPanel Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <FontIcon Glyph="{x:Bind local:Glifos.Pasta}" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
-              <TextBlock Text="Processo" FontSize="18" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+              <TextBlock Text="Processo" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
             </StackPanel>
             <Grid x:Name="CamposProcesso" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="2*,4*,Auto" ColumnSpacing="16">
               <AutoSuggestBox x:Name="CaixaFiltro" x:FieldModifier="internal" Header="Buscar processo" QueryIcon="Find" PlaceholderText="Número ou requerente"
@@ -139,7 +139,7 @@
                 <StackPanel Spacing="12">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
-                    <TextBlock Text="Anexos" FontSize="18" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+                    <TextBlock Text="Anexos" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
                   </StackPanel>
                   <TextBlock Text="Arraste arquivos para a categoria correspondente ou utilize o botão Anexar arquivos." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                   <StackPanel>
@@ -159,7 +159,7 @@
                     <TextBlock x:Name="TextoRecusas" x:FieldModifier="internal" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" Style="{StaticResource PmvniTextoErroStyle}"/>
                   </StackPanel>
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="12,8" CornerRadius="4" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                    <FontIcon Glyph="&#xE946;" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                    <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
                     <TextBlock Grid.Column="1" Text="Os originais são arquivados no processo pelo analista. O Editor extrai ZIP, RAR e 7Z para leitura pela IA. O relatório é salvo pelo Editor na pasta de despacho." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                   </Grid>
                 </StackPanel>
@@ -175,7 +175,7 @@
               <StackPanel Spacing="12">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
-                  <TextBlock Text="Analisar" FontSize="18" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+                  <TextBlock Text="Analisar" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
                 </StackPanel>
                 <TextBlock Text="O plugin é escolhido em Ajustes › Modelos da análise." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                 <Border x:Name="CartaoPluginChatGpt" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">

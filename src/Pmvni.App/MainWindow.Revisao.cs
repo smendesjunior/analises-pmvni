@@ -380,6 +380,8 @@ public sealed partial class MainWindow
         [ComandosApp.InicioItemProximo] = "Próximo item",
         [ComandosApp.InicioExcluirRestaurar] = "Excluir ou restaurar o item",
         [ComandosApp.ArquivoImprimir] = "Imprimir ou salvar como PDF",
+        // Fora da faixa de Despachos desde a auditoria 2026-11-28; ficam no menu da lista e no roteiro.
+        [ComandosApp.DespachosAbrirPdf] = "Abrir PDF",
     };
 
     /// <summary><paramref name="testar"/>: o projeto como ficaria (null = não precisa testar: desfazer e refazer voltam a estados que já

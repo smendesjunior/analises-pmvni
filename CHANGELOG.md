@@ -2,6 +2,31 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.1.9
+
+Revisão geral do Editor: correções de funcionamento, textos e botões, alinhamento aos plugins atuais e remoção de código sem uso.
+
+- **Acompanhamento:** a fila de pendentes volta a ser gravada. A planilha não é relida à toa nem lida duas vezes ao mesmo tempo. A busca não trava ao digitar. Editar sem linha escolhida não abre mais "Novo processo".
+- **Faixa e atalhos:** a faixa de Despachos fica só com Novo despacho, Abrir, Imprimir e Ajuda. Novo processo funciona também em Imóveis. Ctrl+E em Imóveis salva o PDF. A lista de atalhos mostra só as teclas válidas no módulo aberto. Rótulos, dicas e nomes de acessibilidade foram revisados.
+- **Despachos:** uma resposta da IA que chega depois de você mudar de passo é descartada, e só uma consulta roda por vez. A instrução troca apenas as exigências marcadas. Os modelos vêm só da pasta atual do kit (02 - MODELOS DE DOCUMENTOS).
+- **Análise:**
+  - Mínimos dos plugins: analise-chatgpt 1.1.5 e analise-claude 1.0.2. O Kit PMVNI mostra e atualiza também o plugin do Claude, e a execução do Claude usa uma cópia isolada do plugin.
+  - O fim da análise fica protegido contra falhas e cancelamentos.
+  - O cartão Gemini saiu da tela.
+- **Imóveis, mapa e legislação:**
+  - O Visualizador QGIS, o boletim GPI e o leitor de leis se recuperam se o navegador interno cair.
+  - O relatório do imóvel usa o estilo da revisão 18 do modelo.
+  - Shapefiles danificados não derrubam a leitura.
+  - O catálogo de leis ilegível não é mais trocado pelo backup.
+  - Página anterior e Próxima param no limite.
+- **Arquivos:**
+  - .zip com nomes inválidos no Windows abrem com o nome limpo.
+  - Os limites de tamanho valem também para compactados dentro de compactados.
+  - O PDF e o recibo vão para o disco antes de substituir os anteriores.
+  - Pastas de processo ilegíveis não derrubam a lista.
+- **Modelo oficial:** o `dados_modelo.json` é o mesmo do kit (revisão 18). As revisões 13 a 17 saíram do Editor.
+- **Limpeza:** saíram o motor de PDF antigo, a ponte Gemini, scripts e manifestos sem uso, e cerca de 60 métodos, estilos e recursos que nada usava.
+
 ## 5.1.8
 
 - A aba Imóveis tem duas vistas: Pesquisa e Visualizador QGIS. O visualizador é um mapa navegável da base QGIS, com zoom pela roda do mouse, arraste, busca pela inscrição e medição de distâncias.

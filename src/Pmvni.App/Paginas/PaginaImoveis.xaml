@@ -137,7 +137,7 @@
         <ScrollViewer Grid.Row="1" Padding="16,0,12,0">
           <StackPanel x:Name="ListaCamadasVisor" x:FieldModifier="internal" Spacing="0" AutomationProperties.Name="Camadas do mapa"/>
         </ScrollViewer>
-        <TextBlock x:Name="NotaCamadasVisor" x:FieldModifier="internal" Grid.Row="2" Margin="16,8,16,0" Style="{StaticResource PmvniSecondaryTextStyle}" FontSize="12" TextWrapping="Wrap"
+        <TextBlock x:Name="NotaCamadasVisor" x:FieldModifier="internal" Grid.Row="2" Margin="16,8,16,0" Style="{StaticResource PmvniLegendaCurtaStyle}" TextWrapping="Wrap"
                    Text="A imagem de satélite precisa de internet. Base: pasta QGIS (somente leitura)."/>
       </Grid>
 

@@ -44,7 +44,7 @@ public sealed partial class MainWindow
             Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.WhiteSmoke),
             FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"), FontSize = 13,
             ItemTemplate = (DataTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
-                """<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="{Binding}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="WhiteSmoke" FontFamily="Consolas" FontSize="13"/></DataTemplate>""")
+                """<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><TextBlock Text="{Binding}" Style="{StaticResource PmvniTextoLogStyle}"/></DataTemplate>""")
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(terminal, "Terminal da análise");
         var estilo = new Style(typeof(ListViewItem));

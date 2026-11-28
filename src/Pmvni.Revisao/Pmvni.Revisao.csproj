@@ -24,7 +24,7 @@
     <PackageReference Include="PDFsharp" Version="[6.2.4]" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
-    <!-- DPAPI: a senha do certificado que o usuário pede para lembrar (a mesma versão que o Pmvni.Agentes já usa no CofreChaves). -->
+    <!-- DPAPI: a senha do certificado que o usuário pede para lembrar (o Pmvni.Agentes a recebe por esta referência, no CofreChaves). -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.14" />
   </ItemGroup>
   <ItemGroup>

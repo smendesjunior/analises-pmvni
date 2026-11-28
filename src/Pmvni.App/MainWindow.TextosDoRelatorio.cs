@@ -152,7 +152,7 @@ public sealed partial class MainWindow
         var antes = Ler();
         if (antes is null) return;
         var pedido = await Perguntas.Atual.PedirTextoAsync("Editar com a IA", $"O que mudar em {nome}?", "", "Consultar");
-        if (string.IsNullOrWhiteSpace(pedido) || !ReferenceEquals(sessao, s) || Ler() != antes) return;
+        if (string.IsNullOrWhiteSpace(pedido) || ajustandoComIa || !ReferenceEquals(sessao, s) || Ler() != antes) return;
         IniciarEsperaIa();
         try
         {

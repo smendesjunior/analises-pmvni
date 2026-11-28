@@ -39,6 +39,15 @@ public sealed class PlanoGoldenTestes(PlanoGoldenFixture f) : IClassFixture<Plan
         await f.Host.Documento.CarregarAsync(r, ConfigFolhas.PadraoDeDados(Modelo, dados));
         var c = await f.Host.Documento.ComporDetalhadoAsync();
 
+        // PMVNI_ATUALIZAR_GOLDEN=1 regrava o golden com a composição atual (mudança intencional do modelo ou do paginador).
+        if (Environment.GetEnvironmentVariable("PMVNI_ATUALIZAR_GOLDEN") == "1")
+        {
+            var novo = new Golden(caso, c.Folhas, c.Plano.Escala, c.Plano.InicioDasFolhas.ToList());
+            File.WriteAllText(Path.Combine(raiz, "tests", "Pmvni.Web.Testes", "golden", "plano-" + caso + ".json"),
+                JsonSerializer.Serialize(novo, new JsonSerializerOptions(Mensagens.Opcoes) { WriteIndented = true }));
+            return;
+        }
+
         Assert.Equal(golden.Folhas, c.Folhas);
         Assert.Equal(golden.Escala, c.Plano.Escala, 9);
         Assert.Equal(golden.InicioDasFolhas.Count, c.Plano.InicioDasFolhas.Count);

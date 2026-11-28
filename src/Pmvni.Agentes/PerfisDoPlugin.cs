@@ -115,7 +115,13 @@ internal static class PerfisDoPlugin
                 ConfigurarAgenteClaude(tmp.FullName, "auditor", "auditor", PerfilDoPlugin.Ler(JsonNode.Parse(File.ReadAllBytes(arquivo))!));
                 RenomearCopiaClaude(tmp.FullName, SkillEm(tmp.FullName));
             }
-            Directory.Move(tmp.FullName, destino);
+            // A troca falha por instantes quando o OneDrive ou o antivírus ainda seguram a pasta recém-escrita: tenta de novo.
+            for (var tentativa = 1; ; tentativa++)
+            {
+                try { Directory.Move(tmp.FullName, destino); break; }
+                catch (Exception e) when (tentativa < 6 && e is IOException or UnauthorizedAccessException && !Directory.Exists(destino))
+                { Thread.Sleep(150 * tentativa); }
+            }
             return SkillEm(destino);
         }
         finally { if (tmp.Exists && Directory.Exists(tmp.FullName)) Directory.Delete(tmp.FullName, true); }

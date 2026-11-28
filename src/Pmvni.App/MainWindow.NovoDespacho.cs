@@ -44,9 +44,6 @@ public sealed partial class MainWindow
     /// <summary>A data local de hoje (a da etapa nova); o roteiro fixa.</summary>
     internal Func<DateOnly> Hoje { get; set; } = () => DateOnly.FromDateTime(DateTime.Now);
     internal ModelosDisponiveis? ModelosDoKit => modelos;
-    /// <summary>Sem efeito desde a auditoria 2026-11-28 (os modelos de despacho vêm só do kit, não mais das cópias instaladas no Codex); fica
-    /// porque o roteiro ainda o define.</summary>
-    internal Func<string>? CodexHomeDosModelos { get; set; }
     internal string PastaKitEfetiva => ajustes.PastaKitEfetiva;
     /// <summary>O DOCX do despacho escolhido em Despachos que o "Gerar PDF" completaria (null = comando desabilitado).</summary>
     internal string? DocxSemPdf => docxSemPdf;

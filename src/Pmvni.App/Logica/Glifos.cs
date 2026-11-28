@@ -5,6 +5,10 @@
 public static class Glifos
 {
     public const string Abrir = "\uE8E5";
+    public const string Cadastro = "\uE9F9";
+    public const string Certificado = "\uEB95";
+    public const string Escritura = "\uF28B";
+    public const string Projetos = "\uED5E";
     public const string Adicionar = "\uE710";
     public const string Ajustar = "\uE745";
     public const string Alterados = "\uE8BC";
