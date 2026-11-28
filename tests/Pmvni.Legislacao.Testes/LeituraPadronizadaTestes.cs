@@ -34,6 +34,19 @@ public sealed class LeituraPadronizadaTestes
     [Fact]
     public void Texto_vazio_nao_gera_blocos() => Assert.Empty(LeituraPadronizada.Estruturar(["", "  "]));
 
+    [Fact]
+    public void Bloco_que_continua_na_pagina_seguinte_guarda_a_ultima_pagina()
+    {
+        // 2026-11-28: o anexo da p. 3 continua o Art. 3º da p. 2; a busca vinda de um resultado da p. 3 precisa achá-lo nesse bloco.
+        var blocos = LeituraPadronizada.Estruturar([
+            "Art. 1º Primeiro artigo.", "Art. 2º Segundo artigo.\nArt. 3º Terceiro artigo.", "ANEXO I quadro de afastamentos"]);
+        var art3 = Assert.Single(blocos, b => b.Rotulo == "Art. 3º");
+        Assert.Equal(2, art3.Pagina);
+        Assert.Equal(3, art3.UltimaPagina);
+        Assert.True(art3.Ocupa(3));
+        Assert.False(Assert.Single(blocos, b => b.Rotulo == "Art. 1º").Ocupa(2));
+    }
+
     // ---- Resumo automático (correções 2026-11-15) ----
 
     [Theory]

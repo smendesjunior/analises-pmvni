@@ -117,6 +117,9 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     /// dela. A exportação fica recusada até uma recomposição dar certo (o PDF sairia velho com o recibo do pacote novo).</summary>
     public bool Desatualizada { get; private set; }
 
+    /// <summary>A exceção da última recomposição que falhou (diagnóstico do roteiro e do registro de erros).</summary>
+    public Exception? UltimaFalhaDeRecomposicao { get; private set; }
+
     /// <summary>"A tela não mostra a última alteração…": o motivo da recusa da exportação com a sessão desatualizada.</summary>
     public const string TextoDesatualizada =
         "As folhas na tela não mostram a última alteração (a recomposição falhou). Use Recompor; o PDF só sai das folhas atualizadas.";
@@ -258,9 +261,10 @@ internal sealed class SessaoEdicao : IAsyncDisposable
             Desatualizada = false;
             return Atual;
         }
-        catch
+        catch (Exception e)
         {
             // O projeto já tem a alteração (o comando foi aplicado antes): a tela e o preparado ficaram de antes dela.
+            UltimaFalhaDeRecomposicao = e;
             if (!primeira) Desatualizada = true;
             throw;
         }
@@ -430,7 +434,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         var p = r.Preparado;
         // A tela tem de ser a do projeto de agora: recomposição que falhou, ou qualquer diferença entre o que foi composto e o dados.json
         // efetivo do projeto, recusa (o recibo levaria o sha do pacote novo com o PDF velho).
-        if (Desatualizada || !p.Dados.AsSpan().SequenceEqual(DadosEfetivos.Gerar(Revisao.Projeto).Json))
+        if (Desatualizada || !p.Dados.AsSpan().SequenceEqual(Recompositor.DadosDaTela(Revisao.Projeto).Json))
             throw new ExportacaoDivergenteException(TextoDesatualizada);
         if (p.ErrosFinais.Count > 0) throw new ConferenciaFinalException(p.ErrosFinais.Distinct().ToList());
         if (Estado == EstadoGravacao.Conflito) throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ArquivoMudou);

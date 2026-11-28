@@ -65,7 +65,7 @@ public sealed partial class MainWindow
     ProcuraLei BuscarNaLeitura(string termo, int passo, int pagina, bool navegar = true)
     {
         var chave = Pmvni.Legislacao.TextoPesquisa.Normalizar(termo);
-        var ocorrencias = new List<(Border Alvo, TextBlock Texto, int Inicio, int Tamanho, int Pagina)>();
+        var ocorrencias = new List<(Border Alvo, TextBlock Texto, int Inicio, int Tamanho, int Pagina, int UltimaPagina)>();
         if (chave.Length > 0)
         {
             foreach (var (bloco, alvo) in blocosDoLeitor)
@@ -78,27 +78,32 @@ public sealed partial class MainWindow
                     for (int i = normal.IndexOf(chave, StringComparison.Ordinal); i >= 0; i = normal.IndexOf(chave, i + chave.Length, StringComparison.Ordinal))
                     {
                         int fim = i + chave.Length;
-                        ocorrencias.Add((alvo, texto, mapa[i], (fim < mapa.Length ? mapa[fim] : texto.Text.Length) - mapa[i], bloco.Pagina));
+                        ocorrencias.Add((alvo, texto, mapa[i], (fim < mapa.Length ? mapa[fim] : texto.Text.Length) - mapa[i], bloco.Pagina,
+                            Math.Max(bloco.Pagina, bloco.UltimaPagina)));
                     }
                 }
             }
         }
         LimparRealce();
         if (ocorrencias.Count == 0) { buscaLeitor = chave; indiceBusca = -1; return new(0, 0, null); }
-        if (buscaLeitor != chave || indiceBusca < 0)
+        var primeira = buscaLeitor != chave || indiceBusca < 0;
+        if (primeira)
         {
-            indiceBusca = ocorrencias.FindIndex(o => o.Pagina >= pagina);
+            // 2026-11-28: a primeira ocorrência em um bloco que chega à página pedida (um bloco pode continuar na página seguinte, como o
+            // anexo depois do último artigo); antes, só a página em que o bloco começa contava e o clique num resultado da p. 3 ia para a 1.
+            indiceBusca = ocorrencias.FindIndex(o => o.UltimaPagina >= pagina);
             if (indiceBusca < 0) indiceBusca = 0;
         }
         else indiceBusca = (indiceBusca + passo + ocorrencias.Count) % ocorrencias.Count;
         buscaLeitor = chave;
         var atual = ocorrencias[indiceBusca];
+        var paginaDaOcorrencia = primeira ? Math.Clamp(pagina, atual.Pagina, atual.UltimaPagina) : atual.Pagina;
         RealcarBloco(atual.Alvo, navegar);
         var marca = new TextHighlighter();
         marca.Ranges.Add(new TextRange { StartIndex = atual.Inicio, Length = atual.Tamanho });
         atual.Texto.TextHighlighters.Add(marca);
         textoRealcado = atual.Texto;
-        return new(ocorrencias.Count, indiceBusca + 1, atual.Pagina);
+        return new(ocorrencias.Count, indiceBusca + 1, paginaDaOcorrencia);
     }
 
     void IniciarLeituraPadronizada()
@@ -178,6 +183,9 @@ public sealed partial class MainWindow
         resumosNaTela.Clear();
         AtualizarTopicosNaLista();
     }
+
+    /// <summary>Roteiro: "PDF original" na barra do modo de leitura, como o clique do usuário (a seleção e a citação são do PDF).</summary>
+    internal void MostrarPdfOriginalDaLei() => P.ModoLeitura.SelectedItem = P.ModoPdf;
 
     void AplicarModoLeitura()
     {

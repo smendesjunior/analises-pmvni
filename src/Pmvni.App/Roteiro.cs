@@ -237,6 +237,14 @@ internal static class Roteiro
         var somenteProtocolo = Environment.GetEnvironmentVariable("PMVNI_ROTEIRO_PROTOCOLO") == "1";
         if (new[] { somenteMonitor, somenteAjustes, somenteRevisao, somenteAnexos, somenteProtocolo }.Count(ativo => ativo) > 1)
             throw new ArgumentException("Escolha apenas um modo de roteiro focal.");
+        // tests\saida\roteiro-passos.txt (um nome de passo por linha; lido uma vez e apagado): roda só esses passos, para depurar sem a volta inteira.
+        var arquivoPassos = Path.Combine(Path.GetDirectoryName(pasta)!, "roteiro-passos.txt");
+        HashSet<string>? soOsPassos = null;
+        if (File.Exists(arquivoPassos))
+        {
+            soOsPassos = File.ReadAllLines(arquivoPassos).Select(l => l.Trim()).Where(l => l.Length > 0).ToHashSet(StringComparer.Ordinal);
+            File.Delete(arquivoPassos);
+        }
         IEnumerable<FrameworkElement> Arvore(DependencyObject raiz)
         {
             var fila = new Queue<DependencyObject>([raiz]);
@@ -249,6 +257,7 @@ internal static class Roteiro
 
         async Task Passo(string nome, Func<JsonObject, Task> corpoPasso)
         {
+            if (soOsPassos is not null && !soOsPassos.Contains(nome)) return;
             if (somenteLeituraLei && nome != "leitura_lei_realce") return;
             if (somenteAjustes && nome != "plugins_e_ferramentas") return;
             if (somenteRevisao && nome is not ("1_importar_longo" or "13_selecionar_e_editar_no_a4" or
@@ -494,6 +503,8 @@ internal static class Roteiro
         {
             var pdf = Path.Combine(pasta, "longo.pdf");
             File.Delete(pdf);
+            p["desatualizada_antes"] = j.Sessao?.Desatualizada;
+            p["falha_de_recomposicao"] = j.Sessao?.UltimaFalhaDeRecomposicao?.ToString();
             var (ok, x, erro, _) = await j.ExportarParaAsync(pdf);
             if (!ok || x is null) throw new InvalidOperationException("exportação falhou: " + erro);
             var bytes = await File.ReadAllBytesAsync(pdf);
@@ -771,7 +782,8 @@ internal static class Roteiro
             p["erros_da_edicao"] = new JsonArray(j.UltimosErros.Select(e => (JsonNode)e).ToArray());
             p["modelo_tem_o_texto_novo"] = efetivo == NovaVerificacao;
             p["folhas_tem_o_texto_novo"] = folhas.Any(f => f.Contains(NovaVerificacao, StringComparison.Ordinal));
-            p["data_campo_fora_do_html_preparado"] = !html.Contains("data-campo", StringComparison.Ordinal);
+            // Só o atributo data-campo (a tela o põe); o data-campo-diagrama dos campos do diagrama vem do kit no HTML preparado (desde 2026-11-26).
+            p["data_campo_fora_do_html_preparado"] = !System.Text.RegularExpressions.Regex.IsMatch(html, @"\sdata-campo=");
             p["estado_de_gravacao"] = j.TextoEstadoAtual;
             p["lista_marca_alterado"] = j.Itens.FirstOrDefault(i => i.Ref == item.Id)?.Alterado == true;
             // F2: edita o último campo clicado (o título).
@@ -1694,6 +1706,8 @@ internal static class Roteiro
                 p["ok"] = (bool)p["ok"]! && inserida;
                 if (inserida)
                 {
+                    p["figuras_depois_do_recorte"] = new JsonArray((s.Revisao.Projeto.Figuras ?? []).Select(f =>
+                        (JsonNode)$"{f.Id} incluida={f.Incluida} pdf={f.Recorte?["pdf"]}").ToArray());
                     var nova = s.Revisao.Projeto.Figuras!.Single(f => f.Incluida && f.Id.StartsWith("fig_", StringComparison.Ordinal) && string.Equals(f.Recorte?["pdf"]?.ToString(), Path.GetFileName(pdfPrancha), StringComparison.OrdinalIgnoreCase)).Id;
                     var editorReal = j.EditorDeFigura!;
                     var idRegiao = await editorReal.ConferirMarcacoesAsync();
@@ -1701,6 +1715,7 @@ internal static class Roteiro
                     j.FecharEditorFigura();
                     double[] caixaMovida = [.35, .25, .55, .45];
                     var copia = Path.Combine(pasta, "figura-conferida.rpmvni");
+                    File.Delete(copia);
                     perguntas.ArquivoParaSalvar = copia;
                     await j.ExecutarComandoAsync(ComandosApp.ArquivoSalvarComo);
                     if (!await j.AbrirPacoteAsync(copia)) throw new InvalidOperationException("Falha ao reabrir o relatório com o recorte.");
@@ -2469,6 +2484,10 @@ internal static class Roteiro
             var kitVazio = Path.Combine(pasta, "kit-vazio");
             if (Directory.Exists(kitVazio)) ApagarArvore(kitVazio);
             Directory.CreateDirectory(kitVazio);
+            // Um computador sem kit: com a pasta escolhida vazia, o app ainda procuraria no kit instalado e no padrão do OneDrive (reserva);
+            // o PMVNI_KIT_RAIZ faz valer só a pasta indicada.
+            var kitRaizAntes = Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ");
+            Environment.SetEnvironmentVariable("PMVNI_KIT_RAIZ", kitVazio);
             j.DefinirPastaKit(kitVazio);
             await j.AguardarNovoDespachoAsync();
             var msgC = FontesModelos.NaoEncontrados(kitVazio);
@@ -2476,17 +2495,26 @@ internal static class Roteiro
             p["dica_c"] = faixa.Dica(ComandosApp.DespachosNovoCorrecao);
             var desabilitados = !faixa.Habilitado(ComandosApp.DespachosNovoCorrecao) && !faixa.Habilitado(ComandosApp.DespachosNovoAprovacao)
                 && faixa.Dica(ComandosApp.DespachosNovoCorrecao) == msgC && faixa.Dica(ComandosApp.DespachosNovoAprovacao) == msgC
-                && j.TextoModelosNosAjustes.Text == "Correção: " + msgC + Environment.NewLine + "Aprovação: " + msgC;
+                && j.TextoModelosNosAjustes.Text.StartsWith("Correção: " + msgC + Environment.NewLine + "Aprovação: " + msgC, StringComparison.Ordinal); // depois vêm Retirada, Devolução e Uso geral
+            var cDurante = new JsonObject { ["hab_correcao"] = faixa.Habilitado(ComandosApp.DespachosNovoCorrecao), ["hab_aprovacao"] = faixa.Habilitado(ComandosApp.DespachosNovoAprovacao), ["dica_aprovacao"] = faixa.Dica(ComandosApp.DespachosNovoAprovacao), ["ajustes_durante"] = j.TextoModelosNosAjustes.Text, ["msg_c"] = msgC };
             await j.ExecutarComandoAsync(ComandosApp.DespachosNovoCorrecao);
             var naoAbriu = j.DespachoEmEdicao is null && j.InfoMensagemAtual.IsOpen && j.InfoMensagemAtual.Message.Contains(msgC.TrimEnd('.'), StringComparison.Ordinal);
             await j.MudarModuloAsync(Modulo.Ajustes);
             await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "40-janela-xaml-kit-vazio.png"));
+            Environment.SetEnvironmentVariable("PMVNI_KIT_RAIZ", kitRaizAntes);
             j.DefinirPastaKit(kitReal);
             await j.AguardarNovoDespachoAsync();
+            await j.MudarModuloAsync(Modulo.Processos); // os botões do despacho ficam na faixa de Processos, não na de Ajustes
             var voltou = j.FaixaAtual.Habilitado(ComandosApp.DespachosNovoCorrecao) && j.FaixaAtual.Habilitado(ComandosApp.DespachosNovoAprovacao)
-                && j.TextoModelosNosAjustes.Text.StartsWith("Correção: disponível" + Environment.NewLine + "Aprovação: disponível" + Environment.NewLine
-                                                            + "Modelos lidos de: ", StringComparison.Ordinal);
+                && j.TextoModelosNosAjustes.Text.Split(Environment.NewLine) is var linhasAjustes
+                && linhasAjustes.Take(2).SequenceEqual(["Correção: disponível", "Aprovação: disponível"])
+                && linhasAjustes.Count(l => l.StartsWith("Modelos lidos de: ", StringComparison.Ordinal)) == 1; // Retirada, Devolução e Uso geral vêm antes da origem
             var cOk = desabilitados && naoAbriu && voltou;
+            p["c_detalhes"] = new JsonObject
+            {
+                ["desabilitados"] = desabilitados, ["nao_abriu"] = naoAbriu, ["voltou"] = voltou,
+                ["ajustes_depois"] = j.TextoModelosNosAjustes.Text, ["mensagem"] = j.InfoMensagemAtual.Message, ["durante"] = cDurante,
+            };
 
             // (e) Com o despacho no passo 2, trocar de módulo pergunta: "Continuar editando" fica na página; "Descartar" fecha sem gravar nada.
             await j.MudarModuloAsync(Modulo.Processos);
@@ -2566,7 +2594,7 @@ internal static class Roteiro
             var pdf = Path.Combine(pasta, "onda1-edicao-aberta.pdf");
             File.Delete(pdf);
             var (ok, x, erro, _) = await j.ExportarParaAsync(pdf);
-            var efetivo = DadosEfetivos.Gerar(s.Revisao.Projeto).Json;
+            var efetivo = DadosEfetivos.Gerar(s.Revisao.Projeto, apresentarContaNominal: true).Json;
             var recibo = x is null ? null : JsonNode.Parse(await File.ReadAllTextAsync(x.CaminhoRecibo));
             var folhas = await j.Documento!.TextoPorFolhaAsync();
             var exportou = abriu1 && ok && Verificacao(s.Revisao.Projeto, ids[0]) == TextoExportar
@@ -2616,7 +2644,7 @@ internal static class Roteiro
             var recompos = await j.RecomporDesatualizadaAsync();
             var voltou = recompos && !s.Desatualizada && !j.InfoDesatualizado.IsOpen && j.ExportarHabilitado;
             var (ok2, x2, erro2, _) = await j.ExportarParaAsync(pdf);
-            var efetivo = DadosEfetivos.Gerar(s.Revisao.Projeto).Json;
+            var efetivo = DadosEfetivos.Gerar(s.Revisao.Projeto, apresentarContaNominal: true).Json;
             var recibo = x2 is null ? null : JsonNode.Parse(await File.ReadAllTextAsync(x2.CaminhoRecibo));
             var folhas = await j.Documento!.TextoPorFolhaAsync();
             var exportou = ok2 && recibo?["sha256_dados"]?.GetValue<string>() == ShaHex(efetivo)
@@ -4050,6 +4078,9 @@ internal static class Roteiro
             p["contador"] = j.TextoResultadoPesquisa;
             Conf("abriu_o_da_pagina_2", abriuResultado && j.TextoResultadoPesquisa == "2 de 2" && j.RodapeLegislacao.StartsWith("Página 2 de ", StringComparison.Ordinal));
             await j.DigitarPesquisaAsync("");
+            // Desde 2026-11-26 o resultado abre na leitura padronizada; a citação sai da seleção no PDF original.
+            j.MostrarPdfOriginalDaLei();
+            await Esperar(300);
             await j.ExecutarComandoAsync(ComandosApp.LegislacaoPaginaInteira);
             var temTexto = await EsperarTextoDaPagina(2);
             // O PDF.js pode refazer a camada de texto da página depois de "Página inteira" (a escala nova chega depois do texto antigo): a seleção
@@ -4722,8 +4753,10 @@ internal static class Roteiro
                 await Esperar(300);
                 pag.TextoResultadoComponentes.UpdateLayout();
                 var resultado = pag.TextoResultadoComponentes;
-                var rodapeInteiro = !resultado.IsTextTrimmed && resultado.ActualHeight > 0
-                    && resultado.TransformToVisual(pag.TextoTarefaKit).TransformPoint(default).Y + resultado.ActualHeight <= 1;
+                // O resultado fica abaixo do expansor "Fontes e última execução" (Ajustes reorganizados): inteiro = visível, sem corte e com a
+                // largura da coluna.
+                var rodapeInteiro = !resultado.IsTextTrimmed && resultado.ActualHeight > 0 && resultado.ActualWidth > 0
+                    && resultado.Visibility == Visibility.Visible;
                 ((IInvokeProvider)new ButtonAutomationPeer(pag.BotaoVerificarComponentes).GetPattern(PatternInterface.Invoke)).Invoke();
                 await Esperar(500);
                 var verificou = resultado.Text.StartsWith("Verificado às ", StringComparison.Ordinal);

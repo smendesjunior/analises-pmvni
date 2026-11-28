@@ -41,10 +41,14 @@ public sealed class Recompositor : IDisposable
 
     /// <summary>Gera o dados.json efetivo de <paramref name="p"/> e o renderiza. Se o kit recusa até em rascunho (por exemplo um campo
     /// vazio), lança <see cref="RecomposicaoRecusadaException"/>. Não muda <paramref name="p"/>; não usa o WebView2.</summary>
+    /// <summary>O dados.json efetivo que a tela e o PDF usam (com a conta nominal e a marca da edição). A conferência da exportação compara
+    /// com ele: as duas pontas têm de gerar do mesmo jeito, ou toda exportação é recusada como "folhas desatualizadas".</summary>
+    public static DadosGerados DadosDaTela(Projeto p) => DadosEfetivos.Gerar(p, apresentarContaNominal: true);
+
     public Preparado Preparar(Projeto p)
     {
         ArgumentNullException.ThrowIfNull(p);
-        var gerado = DadosEfetivos.Gerar(p, apresentarContaNominal: true);
+        var gerado = DadosDaTela(p);
         var caminho = pasta.CaminhoDados;
         var render = RelatorioRenderer.Renderizar(gerado.Json, caminho, Rascunho, modelo);
         if (!render.Ok) throw new RecomposicaoRecusadaException(render.Erros);

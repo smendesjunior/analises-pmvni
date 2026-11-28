@@ -15,6 +15,13 @@ public sealed record BlocoLei(TipoBlocoLei Tipo, string Rotulo, string Texto, in
 
     /// <summary>Artigo: o resumo automático (<see cref="LeituraPadronizada.Resumir"/>), tirado do próprio texto do artigo.</summary>
     public string Resumo { get; init; } = "";
+
+    /// <summary>A última página do PDF que o bloco ocupa (2026-11-28): o texto que continua na página seguinte (um anexo depois do último
+    /// artigo, por exemplo) fica no mesmo bloco. 0 = só a <see cref="Pagina"/>.</summary>
+    public int UltimaPagina { get; init; }
+
+    /// <summary>O bloco ocupa <paramref name="pagina"/>?</summary>
+    public bool Ocupa(int pagina) => pagina >= Pagina && pagina <= Math.Max(Pagina, UltimaPagina);
 }
 
 /// <summary>Processador interno da legislação importada (correções 2026-11-15): do texto extraído do PDF, página a página, monta a leitura
@@ -61,6 +68,7 @@ public static partial class LeituraPadronizada
         string rotulo = "";
         var texto = new StringBuilder();
         var paginaDoBloco = 1;
+        var ultimaDoBloco = 1;
         var viuArtigo = false;
         var viuEpigrafe = false;
 
@@ -69,7 +77,7 @@ public static partial class LeituraPadronizada
             if (atual is { } t && (rotulo.Length > 0 || texto.Length > 0))
             {
                 var corpo = Espacos().Replace(texto.ToString(), " ").Trim();
-                var bloco = new BlocoLei(t, rotulo, corpo, paginaDoBloco);
+                var bloco = new BlocoLei(t, rotulo, corpo, paginaDoBloco) { UltimaPagina = Math.Max(paginaDoBloco, ultimaDoBloco) };
                 if (t == TipoBlocoLei.Artigo)
                 {
                     var n = vezes[rotulo] = vezes.GetValueOrDefault(rotulo) + 1;
@@ -96,7 +104,7 @@ public static partial class LeituraPadronizada
             atual = t;
             rotulo = Espacos().Replace(r, " ").Trim();
             texto.Append(resto);
-            paginaDoBloco = pagina;
+            paginaDoBloco = ultimaDoBloco = pagina;
         }
 
         for (var p = 0; p < paginas.Count; p++)
@@ -114,7 +122,7 @@ public static partial class LeituraPadronizada
                     viuEpigrafe = true;
                     Fechar();
                     atual = TipoBlocoLei.Ementa;
-                    paginaDoBloco = p + 1;
+                    paginaDoBloco = ultimaDoBloco = p + 1;
                     continue;
                 }
                 if ((m = Divisao().Match(linha)).Success)
@@ -155,6 +163,7 @@ public static partial class LeituraPadronizada
                 if (texto.Length > 0 && texto[^1] == '-' && char.IsLower(linha[0])) texto.Length--; // hifenização do PDF
                 else if (texto.Length > 0) texto.Append(' ');
                 texto.Append(linha);
+                ultimaDoBloco = p + 1;
             }
             Enfileirar(p + 1, int.MaxValue); // figuras abaixo da última linha (ou numa página sem texto)
         }

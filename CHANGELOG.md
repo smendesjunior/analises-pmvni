@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.1.10
+
+Correção urgente da exportação em PDF e remoção do fluxo antigo de análise.
+
+- **Exportar PDF:** a exportação voltou a funcionar. Antes, todo PDF era recusado porque o Editor considerava as folhas desatualizadas.
+- **Legislação:** a busca na leitura padronizada leva à página certa quando o artigo começa numa página e continua na seguinte. O botão "PDF original" mostra o PDF da lei.
+- **Análise:** saiu o fluxo antigo do plugin ("analise" / roteiro legado). As análises atuais pelo analise-chatgpt e pelo analise-claude seguem iguais.
+- **Conferência automática da tela:** todos os passos voltaram a passar. Eles foram atualizados para os cinco tipos de despacho e para os anexos por categoria.
+
 ## 5.1.9
 
 Revisão geral do Editor: correções de funcionamento, textos e botões, alinhamento aos plugins atuais e remoção de código sem uso.

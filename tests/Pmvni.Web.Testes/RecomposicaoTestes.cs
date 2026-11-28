@@ -49,6 +49,17 @@ public sealed class RecomposicaoTestes : IClassFixture<TelaFixture>
     }
 
     [Fact]
+    public void dados_preparados_sao_os_que_a_exportacao_confere()
+    {
+        // 2026-11-28: a preparação gerava com a conta nominal e a conferência da exportação sem ela; toda exportação do Editor era
+        // recusada como "folhas desatualizadas". As duas pontas usam Recompositor.DadosDaTela.
+        var pacote = Importar("longo");
+        using var rec = new Recompositor(pacote, Modelo);
+        var e = rec.Preparar(pacote.Projeto);
+        Assert.Equal(Recompositor.DadosDaTela(pacote.Projeto).Json, e.Dados);
+    }
+
+    [Fact]
     public async Task refs_de_sessao_dos_cards_sao_os_ids_estaveis()
     {
         var pacote = Importar("longo");

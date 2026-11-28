@@ -1,6 +1,6 @@
 {
-  "gerado_em": "2026-11-21T20:46:54Z",
-  "webview2": "157.0.4341.60",
+  "gerado_em": "2026-11-28T16:45:28Z",
+  "webview2": "158.0.4370.45",
   "escala_do_monitor": 1.5,
   "janela_px": {
     "largura": 1585.3333740234375,
@@ -21,18 +21,18 @@
     },
     "1_importar_longo": {
       "pacote_criado": true,
-      "folhas": 21,
+      "folhas": 22,
       "escala_de_impressao": 1.0723031142811712,
       "avisos_de_largura": 1,
       "estouros": 0,
       "folhas_que_transbordam_na_tela": [],
       "titulo_da_barra": "Proc. 9001/2026 · CONDOMÍNIO RESIDENCIAL EXEMPLO ALFA",
       "titulo_confere": true,
-      "estado_de_gravacao": "Salvo 17:46",
+      "estado_de_gravacao": "Salvo 13:45",
       "cabecalho": [
         "Proc. 9001/2026",
         "CONDOMÍNIO RESIDENCIAL EXEMPLO ALFA",
-        "Salvo 17:46"
+        "Salvo 13:45"
       ],
       "cabecalho_rotulos": [
         "Desfazer",
@@ -41,31 +41,31 @@
         "Próxima"
       ],
       "cabecalho_confere": true,
-      "composicao": "21 folhas",
+      "composicao": "22 folhas",
       "itens_na_lista": 77,
       "primeiros_itens": [
         "Capa (f. 1)",
-        "LOCALIZAÇÃO NA BASE MUNICIPAL (f. 1)",
+        "LOCALIZAÇÃO NA BASE MUNICIPAL (f. 2)",
         "ANÁLISE (f. 2)",
         "01  Item de teste 001: calçada fachada circulação (f. 2)",
-        "02  Item de teste 002: afastamento cobertura norma (f. 2)",
-        "03  Item de teste 003: afastamento calçada planta (f. 2)"
+        "02  Item de teste 002: afastamento cobertura norma (f. 3)",
+        "03  Item de teste 003: afastamento calçada planta (f. 3)"
       ],
       "indicador_de_layout": "2 avisos de layout",
       "indicador_avisos": [
         "Reducao: Conteúdo mais largo que a página: o documento foi reduzido 7% para caber (como na impressão do kit).",
-        "AlemDaBorda: Folha 14: há conteúdo além da borda lateral da área útil (faixa vermelha). Nada é cortado no PDF do editor."
+        "AlemDaBorda: Folha 15: há conteúdo além da borda lateral da área útil (faixa vermelha). Nada é cortado no PDF do editor."
       ],
       "aviso_largura_aberto": false,
       "aviso_largura_texto": "Conteúdo mais largo que a página: o documento foi reduzido 7% para caber (como na impressão do kit).",
       "aviso_largura_confere": true,
       "nenhuma_infobar_de_layout": true,
       "exportar_habilitado": true,
-      "rodape_folha": "folha 1 de 21",
-      "latencia_recomposicao_ms": 754,
+      "rodape_folha": "folha 1 de 22",
+      "latencia_recomposicao_ms": 677,
       "convivencia_webview2": "tela visível + host oculto de composição abertos no mesmo processo, mesma pasta de dados",
       "folhas_com_conteudo_alem_da_borda": [
-        14
+        15
       ],
       "aviso_fora_da_area_aberto": false,
       "folhas_com_faixa_vermelha": 1,
@@ -75,19 +75,19 @@
       "atalhos_do_navegador_tela": false,
       "atalhos_do_navegador_host_oculto": false,
       "ok": true,
-      "desalinhamento_original_dip": 0
+      "desalinhamento_original_dip": 0.33333301544189453
     },
     "2_rolagem_continua": {
       "geometria": {
         "devicePixelRatio": 1.5,
-        "folhas": 21,
+        "folhas": 22,
         "fundoDaFolha": "rgb(255, 255, 255)",
         "fundoDaPagina": "rgb(228, 228, 228)",
-        "janela": 650,
+        "janela": 676,
         "passoEsperado": 1152.755905511811,
         "passoMax": 923.7021484375,
         "passoMin": 923.7001953125,
-        "rolagemTotal": 19422,
+        "rolagemTotal": 20346,
         "sombraDaFolha": "rgba(0, 0, 0, 0.3) 0px 1px 4px 0px, rgba(0, 0, 0, 0.08) 0px 0px 0px 1px",
         "topos": [
           24.222919464111328,
@@ -100,33 +100,33 @@
       "visitas_por_rolagem": [
         {
           "rolou_para_folha": 1,
-          "indicador": "folha 1 de 21",
+          "indicador": "folha 1 de 22",
           "folha_no_indicador": 1
         },
         {
           "rolou_para_folha": 4,
-          "indicador": "folha 4 de 21",
+          "indicador": "folha 4 de 22",
           "folha_no_indicador": 4
         },
         {
           "rolou_para_folha": 9,
-          "indicador": "folha 9 de 21",
+          "indicador": "folha 9 de 22",
           "folha_no_indicador": 9
         },
         {
-          "rolou_para_folha": 10,
-          "indicador": "folha 10 de 21",
-          "folha_no_indicador": 10
-        },
-        {
-          "rolou_para_folha": 20,
-          "indicador": "folha 20 de 21",
-          "folha_no_indicador": 20
+          "rolou_para_folha": 11,
+          "indicador": "folha 11 de 22",
+          "folha_no_indicador": 11
         },
         {
           "rolou_para_folha": 21,
-          "indicador": "folha 21 de 21",
+          "indicador": "folha 21 de 22",
           "folha_no_indicador": 21
+        },
+        {
+          "rolou_para_folha": 22,
+          "indicador": "folha 22 de 22",
+          "folha_no_indicador": 22
         }
       ],
       "folhas_contiguas_com_8mm": true,
@@ -207,17 +207,17 @@
         },
         {
           "como": "botão Ajustar largura",
-          "zoom": 0.9537599206349205,
+          "zoom": 0.8013095238095237,
           "texto_igual": true,
           "mesmas_folhas_no_dom": true,
-          "largura_da_folha_px": 757
+          "largura_da_folha_px": 636
         },
         {
           "como": "botão Página inteira",
-          "zoom": 0.5933080808080807,
+          "zoom": 0.573709315375982,
           "texto_igual": true,
           "mesmas_folhas_no_dom": true,
-          "largura_da_folha_px": 470.9
+          "largura_da_folha_px": 455.4
         },
         {
           "como": "comando exibir.mais",
@@ -235,17 +235,17 @@
         },
         {
           "como": "comando exibir.pagina",
-          "zoom": 0.5933080808080807,
+          "zoom": 0.573709315375982,
           "texto_igual": true,
           "mesmas_folhas_no_dom": true,
-          "largura_da_folha_px": 470.9
+          "largura_da_folha_px": 455.4
         },
         {
           "como": "comando exibir.largura",
-          "zoom": 0.9537599206349205,
+          "zoom": 0.8013095238095237,
           "texto_igual": true,
           "mesmas_folhas_no_dom": true,
-          "largura_da_folha_px": 757
+          "largura_da_folha_px": 636
         }
       ],
       "plano_igual_depois_do_zoom": true,
@@ -260,78 +260,80 @@
           "folha_na_tela": 1,
           "folha_visivel": true,
           "indicador_da_lista_marcado": true,
-          "rodape": "folha 1 de 21"
+          "rodape": "folha 1 de 22"
         },
         {
           "item": "LOCALIZAÇÃO NA BASE MUNICIPAL",
-          "folha_do_item": 1,
-          "folha_na_tela": 1,
-          "folha_visivel": true,
-          "indicador_da_lista_marcado": true,
-          "rodape": "folha 1 de 21"
-        },
-        {
-          "item": "ANÁLISE",
           "folha_do_item": 2,
           "folha_na_tela": 2,
           "folha_visivel": true,
           "indicador_da_lista_marcado": true,
-          "rodape": "folha 2 de 21"
+          "rodape": "folha 2 de 22"
+        },
+        {
+          "item": "ANÁLISE",
+          "folha_do_item": 2,
+          "folha_na_tela": 3,
+          "folha_visivel": true,
+          "indicador_da_lista_marcado": true,
+          "rodape": "folha 3 de 22"
         },
         {
           "item": "ÍNDICES URBANÍSTICOS",
-          "folha_do_item": 13,
+          "folha_do_item": 14,
           "folha_na_tela": 14,
           "folha_visivel": true,
           "indicador_da_lista_marcado": true,
-          "rodape": "folha 14 de 21"
+          "rodape": "folha 14 de 22"
         },
         {
           "item": "06  Item de teste 006: taxa escada indicada",
           "folha_do_item": 3,
-          "folha_na_tela": 3,
+          "folha_na_tela": 4,
           "folha_visivel": true,
           "indicador_da_lista_marcado": true,
-          "rodape": "folha 3 de 21"
+          "rodape": "folha 4 de 22"
         },
         {
           "item": "17  Item de teste 017: edificação afastamento aproveitamento",
-          "folha_do_item": 5,
-          "folha_na_tela": 5,
+          "folha_do_item": 6,
+          "folha_na_tela": 6,
           "folha_visivel": true,
           "indicador_da_lista_marcado": true,
-          "rodape": "folha 5 de 21"
+          "rodape": "folha 6 de 22"
         },
         {
           "item": "28  Item de teste 028: existente iluminação calçada",
-          "folha_do_item": 7,
-          "folha_na_tela": 7,
+          "folha_do_item": 8,
+          "folha_na_tela": 8,
           "folha_visivel": true,
           "indicador_da_lista_marcado": true,
-          "rodape": "folha 7 de 21"
+          "rodape": "folha 8 de 22"
         },
         {
           "item": "39  Item de teste 039: coeficiente parágrafo carimbo",
-          "folha_do_item": 9,
-          "folha_na_tela": 9,
+          "folha_do_item": 10,
+          "folha_na_tela": 10,
           "folha_visivel": true,
           "indicador_da_lista_marcado": true,
-          "rodape": "folha 9 de 21"
+          "rodape": "folha 10 de 22"
         },
         {
           "item": "CONCLUSÃO",
-          "folha_do_item": 21,
-          "folha_na_tela": 21,
+          "folha_do_item": 22,
+          "folha_na_tela": 22,
           "folha_visivel": true,
           "indicador_da_lista_marcado": true,
-          "rodape": "folha 21 de 21"
+          "rodape": "folha 22 de 22"
         }
       ],
       "ok": true
     },
     "5_exportar_pdf": {
-      "paginas_do_pdf": 21,
-      "folhas_na_tela": 21,
+      "desatualizada_antes": false,
+      "falha_de_recomposicao": null,
+      "paginas_do_pdf": 22,
+      "folhas_na_tela": 22,
       "pagina_mm": "209,89 x 297,01",
       "recibo_sha256_html_confere": true,
       "recibo_sha256_pdf_confere": true,
@@ -363,7 +365,7 @@
         "esquerda": 72,
         "folhaNaTela": 3,
         "sombra": "rgb(196, 43, 28) -5px 0px 0px 0px, rgba(0, 0, 0, 0.3) 0px 1px 4px 0px, rgba(0, 0, 0, 0.08) 0px 0px 0px 1px",
-        "zoom": "0.9537599206349205"
+        "zoom": "0.8013095238095237"
       },
       "faixa_vermelha_na_folha_vista": true
     },
@@ -456,12 +458,12 @@
       "fechado_sem_relatorio": true,
       "plano_igual_ao_da_importacao": true,
       "historico": 1,
-      "estado_de_gravacao": "Salvo 17:46",
+      "estado_de_gravacao": "Salvo 13:45",
       "titulo_da_barra": "Proc. 9001/2026 · CONDOMÍNIO RESIDENCIAL EXEMPLO ALFA",
       "ok": true
     },
     "12_salvar_duas_vezes_sem_conflito": {
-      "estado_de_gravacao": "Salvo 17:47",
+      "estado_de_gravacao": "Salvo 13:46",
       "disco_confere": true,
       "aviso_de_erro": false,
       "exporta_depois": true,
@@ -470,8 +472,8 @@
     },
     "13_selecionar_e_editar_no_a4": {
       "selecionado_pelo_clique": true,
-      "propriedades_titulo": "ITEM 03",
-      "campos_marcados_na_tela": 616,
+      "propriedades_titulo": "Item 03",
+      "campos_marcados_na_tela": 617,
       "duplo_clique_abre_a_edicao": true,
       "esc_cancela_a_edicao": true,
       "erros_da_edicao": [],
@@ -494,7 +496,7 @@
       "exportacao_recusada": true,
       "mensagem_da_recusa": "Exportação recusada pela conferência do kit: ITEM 03: a situação mudou de INFORMAÇÕES DIVERGENTES para ATENDE sem justificativa",
       "conferencia_mostra_o_erro": true,
-      "propriedades_aviso_de_justificativa": "ITEM 03",
+      "propriedades_aviso_de_justificativa": "Item 03",
       "erros_finais_com_justificativa": 0,
       "exportar_habilitado_com_justificativa": true,
       "ok": true
@@ -525,9 +527,9 @@
       "registros_desfeito": 4,
       "registros_refeito": 4,
       "historico_na_tela": [
-        "17:47 · <usuario> · Refeito: Excluído o ITEM 05",
-        "17:47 · <usuario> · Refeito: Justificativa do ITEM 03 definida",
-        "17:47 · <usuario> · Refeito: Situação do ITEM 03: INFORMAÇÕES DIVERGENTES → ATENDE"
+        "13:46 · <usuario> · Refeito: Excluído o ITEM 05",
+        "13:46 · <usuario> · Refeito: Justificativa do ITEM 03 definida",
+        "13:46 · <usuario> · Refeito: Situação do ITEM 03: INFORMAÇÕES DIVERGENTES → ATENDE"
       ],
       "linhas_do_historico": "13 na tela, 13 no histórico",
       "item_05_excluido_de_novo": true,
@@ -547,12 +549,14 @@
     "18_menu_de_contexto_e_atalhos": {
       "menu_aberto": true,
       "menu_entradas": [
+        "Propriedades",
+        "Original",
+        "MenuFlyoutSeparator",
         "Situação ▸",
         "Editar texto",
-        "Excluir item",
         "Novo item abaixo",
-        "Original",
-        "Propriedades"
+        "MenuFlyoutSeparator",
+        "Excluir item"
       ],
       "selecionado_pelo_menu": true,
       "delete_excluiu": true,
@@ -574,11 +578,11 @@
     },
     "19_latencia": {
       "medidas_ms": [
+        707,
         718,
-        693,
-        742,
-        723,
-        695
+        686,
+        727,
+        720
       ],
       "latencia_ms": 718,
       "meta_ms": 1500,
@@ -600,8 +604,8 @@
     "21_autosave": {
       "estado_depois_do_comando": "Não salvo",
       "diario_tem_o_registro": true,
-      "salvo_sozinho_em_s": 15,
-      "estado_de_gravacao": "Salvo 17:48",
+      "salvo_sozinho_em_s": 15.1,
+      "estado_de_gravacao": "Salvo 13:46",
       "pacote_tem_o_registro": true,
       "linhas_do_diario": 1,
       "diario_so_com_o_cabecalho_do_sha_novo": true,
@@ -617,7 +621,7 @@
       "sem_tmp_deixado": true,
       "diario_tem_o_registro": true,
       "solto_grava": true,
-      "estado_de_gravacao": "Salvo 17:48",
+      "estado_de_gravacao": "Salvo 13:46",
       "pacote_tem_o_registro": true,
       "ok": true
     },
@@ -636,12 +640,12 @@
     "24_trava_e_somente_leitura": {
       "trava_solta_ao_fechar": true,
       "estado_de_gravacao": "Somente leitura",
-      "aviso": "Aberto por outro.usuario em OUTRA-MAQUINA desde 17:38: somente leitura.",
+      "aviso": "Aberto por outro.usuario em OUTRA-MAQUINA desde 13:36: somente leitura.",
       "excluir_habilitado": false,
       "salvar_habilitado": false,
       "nada_mudou": true,
       "trava_do_outro_intacta": true,
-      "estado_com_trava_abandonada": "Salvo 17:48",
+      "estado_com_trava_abandonada": "Salvo 13:46",
       "excluir_habilitado_editavel": true,
       "trava_retomada_por_este_app": true,
       "trava_perdida_vira_somente_leitura": true,
@@ -658,17 +662,17 @@
       "disco_com_os_bytes_do_outro": true,
       "exportar_recusa": true,
       "erro_ao_exportar": "O arquivo mudou no disco e as alterações desta sessão não estão nele: o PDF não corresponderia ao pacote do recibo. Use Salvar como cópia e exporte depois.",
-      "copia": "curto-auto (cópia 2026-11-21 17-48).rpmvni",
+      "copia": "CURTO-AUTO (CÓPIA 2026-11-28 13-46).RPMVNI",
       "copia_tem_as_alteracoes": true,
       "original_continua_o_do_outro": true,
-      "estado_depois_da_copia": "Salvo 17:48",
+      "estado_depois_da_copia": "Salvo 13:46",
       "trava_passou_para_a_copia": true,
       "recarregou": true,
       "requerente_depois_de_recarregar": "OUTRO PROGRAMA DE NOVO",
       "orfao_guardado": true,
       "pergunta_ao_fechar_em_conflito": "fechar sem gravar (conflito): o arquivo mudou no disco depois de aberto",
       "texto_ao_fechar_em_conflito": "Não foi possível gravar as alterações no arquivo: o arquivo mudou no disco depois de aberto. Salvar como cópia grava as suas alterações ao lado, sem mexer no arquivo. Se fechar sem salvar, elas ficam guardadas na pasta de recuperação dos dados do app, mas não serão oferecidas de novo ao abrir o arquivo (ele agora é outra versão).",
-      "copia_ao_fechar": "curto-auto (cópia 2026-11-21 17-48) (cópia 2026-11-21 17-48).rpmvni",
+      "copia_ao_fechar": "CURTO-AUTO (CÓPIA 2026-11-28 13-46) (CÓPIA 2026-11-28 13-46).RPMVNI",
       "fechar_em_conflito_salva_copia": true,
       "ok": true
     },
@@ -678,7 +682,7 @@
       "titulo_pesquisado": "Item de teste 011: fachada porta existente",
       "total_do_titulo": 1,
       "resultado_do_titulo": "1 de 1",
-      "ref_do_titulo": "it_01M7ZXSC6RCC9BNBYGF5X65V50",
+      "ref_do_titulo": "it_01M8HGRAE3RARXEMYRYSDGHDB9",
       "rolou_para_o_item_10": true,
       "total_verificacao": 60,
       "contador_independente": 60,
@@ -686,8 +690,8 @@
       "shift_enter_volta": true,
       "volta_ao_fim_e_ao_comeco": true,
       "elementos_do_body_antes_e_depois": [
-        6552,
-        6552
+        7275,
+        7275
       ],
       "ocorrencias_realcadas": 60,
       "pesquisa_refeita_depois_de_recompor": true,
@@ -714,7 +718,7 @@
         "categoria": "relatorios",
         "no_trilho": true,
         "visivel_com_a_faixa_dos_ajustes": true,
-        "versoes": "Versão do app: 3.0.0\r\nModelo do relatório: rev10\r\nWebView2: 157.0.4341.60\r\nPDF.js 6.4.299 (Apache-2.0)\r\nCompilação: local · 21/11/2026 17:48:16\r\nExecutável: .\\tests\\saida\\publicacao-roteiro\\Pmvni.App.exe\r\nDados: <dados>\r\nProcesso: CPU total 36,7s · memória privada 491 MB · working set 609 MB\r\n\r\n— Sistema\r\n  Windows: Microsoft Windows 10.0.26340 (X64)\r\n  Runtime: .NET 10.0.15 · X64\r\n\r\n— Pastas e fontes de dados\r\n  Processos: .\\tests\\saida\\roteiro\\processos\r\n  Kit PMVNI: (padrão)\r\n  Base QGIS: (não escolhida)\r\n  Planilha de acompanhamento: (não escolhida)\r\n  LibreOffice: (automático)",
+        "versoes": "Versão do app: 5.1.9\r\nModelo do relatório: rev18\r\nWebView2: 158.0.4370.45\r\nPDF.js 6.4.299 (Apache-2.0)\r\nCompilação: local · 28/11/2026 13:47:06\r\nExecutável: .\\tests\\saida\\pub-roteiro\\Pmvni.App.exe\r\nDados: <dados>\r\nProcesso: CPU total 32,8s · memória privada 323 MB · working set 456 MB\r\n\r\n— Sistema\r\n  Windows: Microsoft Windows 10.0.26340 (X64)\r\n  Runtime: .NET 10.0.15 · X64\r\n\r\n— Pastas e fontes de dados\r\n  Processos: .\\tests\\saida\\roteiro\\processos\r\n  Kit PMVNI: (padrão)\r\n  Base QGIS: (não escolhida)\r\n  Planilha de acompanhamento: (não escolhida)\r\n  LibreOffice: (automático)",
         "pasta_de_recuperacao": "<dados>\\recuperacao",
         "intervalo_guardado": true
       },
@@ -747,7 +751,7 @@
         "recentes-b.rpmvni  ·  roteiro",
         "recentes-a.rpmvni  ·  roteiro",
         "longo.rpmvni  ·  roteiro",
-        "curto-auto (cópia 2026-11-21 17-48) (cópia 2026-11-21 17-48).rpmvni  ·  roteiro"
+        "CURTO-AUTO (CÓPIA 2026-11-28 13-46) (CÓPIA 2026-11-28 13-46).RPMVNI  ·  roteiro"
       ],
       "os_dois_no_topo_mais_recente_primeiro": true,
       "menu_habilitado": true,
@@ -758,14 +762,14 @@
       "depois_de_apagar_o_b": [
         "recentes-a.rpmvni",
         "longo.rpmvni",
-        "curto-auto (cópia 2026-11-21 17-48) (cópia 2026-11-21 17-48).rpmvni"
+        "CURTO-AUTO (CÓPIA 2026-11-28 13-46) (CÓPIA 2026-11-28 13-46).RPMVNI"
       ],
       "aviso_de_arquivo_ausente": true,
-      "recentes_guardados": 9,
+      "recentes_guardados": 10,
       "ok": true
     },
     "29_comparar_com_o_original": {
-      "texto_mostrado": "2 itens alterados em relação ao original recebido:\n\nITEM 03\n  Situação: INFORMAÇÕES DIVERGENTES → ATENDE\n  Justificativa: Conferido na planta de implantação pelo roteiro.\n  Verificação técnica:\n    Original: Calçada conferida aproveitamento legenda corte exigência alvará iluminação. Parágrafo alvará taxa alvará parâmetro mínimo área escada corrigir confere terreno afastamento medida. Indicar laje permeável cobertura edificação cotar soma garagem escala fachada.\n    Revisado: Verificação refeita pelo roteiro: cota & recuo <conferidos> \"na planta\".\n\nItem excluído (era o 05)\n  Excluído do relatório (não sai no PDF).\n\nCitações convertidas na importação (0):\n  Nenhuma.\n\nFiguras alteradas:\nFigura 3 — Vista 3: vaga quadro legenda\n  Marcação 3 (Complementar corte muro mínimo iluminação vão parágrafo escada): itens «item 05» → «»\nFigura 4 — Vista 4: existente mínimo corrigir\n  Marcação 2 (Mínimo vaga escala legenda circulação ventilação alvará prancha): itens «item 05» → «»\nFigura 5 — Vista 5: muro cálculo alvará\n  Marcação 1 (Taxa planta cálculo taxa taxa testada): itens «item 05» → «»",
+      "texto_mostrado": "2 itens alterados em relação ao original recebido:\n\nITEM 03\n  Situação: INFORMAÇÕES DIVERGENTES → ATENDE\n  Justificativa: Conferido na planta de implantação pelo roteiro.\n  Verificação técnica:\n    Original: Calçada conferida aproveitamento legenda corte exigência alvará iluminação. Parágrafo alvará taxa alvará parâmetro mínimo área escada corrigir confere terreno afastamento medida. Indicar laje permeável cobertura edificação cotar soma garagem escala fachada.\n    Revisado: Verificação refeita pelo roteiro: cota & recuo <conferidos> \"na planta\".\n\nItem excluído (era o 05)\n  Excluído do relatório (não sai no PDF).\n\nCitações convertidas na importação (0):\n  Nenhuma.\n\nFiguras alteradas:\nFigura 3 — Vista 3: vaga quadro legenda\n  Marcação 3 (Complementar corte muro mínimo iluminação vão parágrafo escada): itens «item 05» → «item 03»\nFigura 4 — Vista 4: existente mínimo corrigir\n  Marcação 2 (Mínimo vaga escala legenda circulação ventilação alvará prancha): itens «item 05» → «item 03»\nFigura 5 — Vista 5: muro cálculo alvará\n  Marcação 1 (Taxa planta cálculo taxa taxa testada): itens «item 05» → «item 03»",
       "titulo_do_dialogo": "Comparar com o original",
       "itens_alterados": [
         "ITEM 03",
@@ -788,6 +792,17 @@
       "ok": true,
       "recorte_abriu": true,
       "recorte_inserido": true,
+      "figuras_depois_do_recorte": [
+        "fig-01 incluida=True pdf=",
+        "figura-2 incluida=True pdf=",
+        "fig-03 incluida=True pdf=",
+        "figura-4 incluida=True pdf=",
+        "fig-05 incluida=True pdf=",
+        "figura-6 incluida=True pdf=",
+        "fig-07 incluida=True pdf=",
+        "figura-8 incluida=True pdf=",
+        "fig_5033ca1fe1 incluida=True pdf=LONGO.PDF"
+      ],
       "resolucao_real_200_dpi": true,
       "erro_ao_exportar_recorte": null,
       "recorte_reaberto_com_texto_legenda_e_regiao_movida": true,
@@ -836,8 +851,8 @@
       ],
       "primeira_importacao_itens": 3,
       "arquivos_criados": [
-        "Relatorio_0001_2099.rpmvni",
-        "Relatorio_0001_2099_2.rpmvni"
+        "RELATORIO_0001_2099.RPMVNI",
+        "RELATORIO_0001_2099_2.RPMVNI"
       ],
       "titulo_da_janela": "Proc. 9001/2026 · CONDOMÍNIO RESIDENCIAL EXEMPLO ALFA",
       "conferencias": {
@@ -934,7 +949,6 @@
           "abas": [
             "Arquivo",
             "Página Inicial",
-            "Exibir",
             "Ajuda"
           ],
           "aba_aberta": "Página Inicial",
@@ -978,7 +992,7 @@
         {
           "modulo": "Acompanhamento",
           "primario": "acompanhamento.novo",
-          "rotulo_do_primario": "Novo processo",
+          "rotulo_do_primario": "Novo processo na planilha",
           "abas": [
             "Arquivo",
             "Página Inicial",
@@ -1077,8 +1091,8 @@
       "arquivos_antes": 12,
       "arquivos_depois": 14,
       "novos": [
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2026-11-21\\Relatorio_0001_2099.rpmvni",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2026-11-21\\Relatorio_0001_2099_2.rpmvni"
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2026-11-28\\RELATORIO_0001_2099.RPMVNI",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2026-11-28\\RELATORIO_0001_2099_2.RPMVNI"
       ],
       "sumiram": [],
       "mudaram": [],
@@ -1095,22 +1109,22 @@
       "preparacao": {
         "paginas": 2,
         "fontes": [
-          "Verdana",
-          "Verdana-Bold"
+          "Verdana-Bold",
+          "Verdana"
         ],
         "infopdf": "2",
         "sem_pdf_motivo": null,
         "mensagem": null,
         "erros": [],
-        "texto_fontes": "Fontes do PDF: Verdana, Verdana-Bold · LibreOffice 26.8.3.1 · Sem assinatura digital (escolha o certificado em Ajustes › Despachos e PDF)"
+        "texto_fontes": "Fontes do PDF: Verdana-Bold, Verdana · LibreOffice 26.8.3.1 · Sem assinatura digital (escolha o certificado em Ajustes › Profissional e assinatura)"
       },
       "arquivos": [
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.docx",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.pdf",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.recibo-editor.json"
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.DOCX",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.PDF",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.RECIBO-EDITOR.JSON"
       ],
       "validacao": [],
-      "aviso": "3 arquivos em .\\tests\\saida\\roteiro\\processos-despacho\\2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10. Recibo: Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.recibo-editor.json.",
+      "aviso": "3 arquivos em .\\tests\\saida\\roteiro\\processos-despacho\\2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10. Recibo: DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.RECIBO-EDITOR.JSON.",
       "conferencias": {
         "menu_habilitado": true,
         "origem_sugerida": true,
@@ -1145,12 +1159,12 @@
         "Área total a construir (m², ex.: 210,52)"
       ],
       "arquivos": [
-        "Despacho_Aprovacao_1_2099_Fulano_De_Exemplo_Ficticio.docx",
-        "Despacho_Aprovacao_1_2099_Fulano_De_Exemplo_Ficticio.pdf",
-        "Despacho_Aprovacao_1_2099_Fulano_De_Exemplo_Ficticio.recibo-editor.json",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.docx",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.pdf",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.recibo-editor.json"
+        "DESPACHO_APROVACAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.DOCX",
+        "DESPACHO_APROVACAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.PDF",
+        "DESPACHO_APROVACAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.RECIBO-EDITOR.JSON",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.DOCX",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.PDF",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.RECIBO-EDITOR.JSON"
       ],
       "conferencias": {
         "aviso_confirmado": true,
@@ -1166,9 +1180,9 @@
     "38_despacho_sem_libreoffice": {
       "mensagem": "O LibreOffice não está instalado neste computador. O despacho será gravado só em Word (DOCX). Para o PDF, rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e use Despachos › Gerar PDF.",
       "arquivos": [
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.docx",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.pdf",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.recibo-editor.json"
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.DOCX",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.PDF",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.RECIBO-EDITOR.JSON"
       ],
       "conferencias": {
         "etapa_nova": true,
@@ -1183,15 +1197,15 @@
     },
     "39_despacho_nao_sobrescreve": {
       "arquivos": [
-        "Despacho_Aprovacao_1_2099_Fulano_De_Exemplo_Ficticio.docx",
-        "Despacho_Aprovacao_1_2099_Fulano_De_Exemplo_Ficticio.pdf",
-        "Despacho_Aprovacao_1_2099_Fulano_De_Exemplo_Ficticio.recibo-editor.json",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio (2).docx",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio (2).pdf",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio (2).recibo-editor.json",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.docx",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.pdf",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.recibo-editor.json"
+        "DESPACHO_APROVACAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.DOCX",
+        "DESPACHO_APROVACAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.PDF",
+        "DESPACHO_APROVACAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.RECIBO-EDITOR.JSON",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO (2).DOCX",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO (2).PDF",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO (2).RECIBO-EDITOR.JSON",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.DOCX",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.PDF",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.RECIBO-EDITOR.JSON"
       ],
       "temporarios": [],
       "conferencias": {
@@ -1208,27 +1222,41 @@
       ],
       "bloqueio_a": "ITEM 02: a situação mudou de FALTA COMPROVAR para ATENDE sem justificativa",
       "bloqueio_b": "O processo da capa (9001/2026) não é o da pasta (0001/2099). Confira se o relatório é deste processo.",
-      "dica_c": "Os modelos de despacho não foram encontrados: a pasta do kit (.\\tests\\saida\\roteiro\\kit-vazio) não tem os modelos de despacho, e o plugin analise instalado não traz os modelos. Atualize o kit PMVNI (rode o INSTALAR_KIT_PMVNI.cmd com a opção atualizar) ou escolha a pasta do kit em Ajustes, e abra o Novo despacho de novo.",
+      "dica_c": "Os modelos de despacho não foram encontrados: a pasta do kit (.\\tests\\saida\\roteiro\\kit-vazio) não tem os modelos de despacho (02 - MODELOS DE DOCUMENTOS\\TEMPLATES_OFICIAIS.json e a pasta 02 - MODELOS DE DOCUMENTOS\\DESPACHO\\REFERENCIAS). Atualize o kit PMVNI (rode o INSTALAR_KIT_PMVNI.cmd com a opção atualizar) ou escolha a pasta do kit em Ajustes, e abra o Novo despacho de novo.",
+      "c_detalhes": {
+        "desabilitados": true,
+        "nao_abriu": true,
+        "voltou": true,
+        "ajustes_depois": "Correção: disponível\r\nAprovação: disponível\r\nRetirada de processos/projetos: disponível\r\nDevolução de processos/projetos: disponível\r\nUso geral: disponível\r\nModelos lidos de: pasta do kit, 02 - MODELOS DE DOCUMENTOS (<kit>)",
+        "mensagem": "«Correção» não está disponível agora: Os modelos de despacho não foram encontrados: a pasta do kit (.\\tests\\saida\\roteiro\\kit-vazio) não tem os modelos de despacho (02 - MODELOS DE DOCUMENTOS\\TEMPLATES_OFICIAIS.json e a pasta 02 - MODELOS DE DOCUMENTOS\\DESPACHO\\REFERENCIAS). Atualize o kit PMVNI (rode o INSTALAR_KIT_PMVNI.cmd com a opção atualizar) ou escolha a pasta do kit em Ajustes, e abra o Novo despacho de novo.",
+        "durante": {
+          "hab_correcao": false,
+          "hab_aprovacao": false,
+          "dica_aprovacao": "Os modelos de despacho não foram encontrados: a pasta do kit (.\\tests\\saida\\roteiro\\kit-vazio) não tem os modelos de despacho (02 - MODELOS DE DOCUMENTOS\\TEMPLATES_OFICIAIS.json e a pasta 02 - MODELOS DE DOCUMENTOS\\DESPACHO\\REFERENCIAS). Atualize o kit PMVNI (rode o INSTALAR_KIT_PMVNI.cmd com a opção atualizar) ou escolha a pasta do kit em Ajustes, e abra o Novo despacho de novo.",
+          "ajustes_durante": "Correção: Os modelos de despacho não foram encontrados: a pasta do kit (.\\tests\\saida\\roteiro\\kit-vazio) não tem os modelos de despacho (02 - MODELOS DE DOCUMENTOS\\TEMPLATES_OFICIAIS.json e a pasta 02 - MODELOS DE DOCUMENTOS\\DESPACHO\\REFERENCIAS). Atualize o kit PMVNI (rode o INSTALAR_KIT_PMVNI.cmd com a opção atualizar) ou escolha a pasta do kit em Ajustes, e abra o Novo despacho de novo.\r\nAprovação: Os modelos de despacho não foram encontrados: a pasta do kit (.\\tests\\saida\\roteiro\\kit-vazio) não tem os modelos de despacho (02 - MODELOS DE DOCUMENTOS\\TEMPLATES_OFICIAIS.json e a pasta 02 - MODELOS DE DOCUMENTOS\\DESPACHO\\REFERENCIAS). Atualize o kit PMVNI (rode o INSTALAR_KIT_PMVNI.cmd com a opção atualizar) ou escolha a pasta do kit em Ajustes, e abra o Novo despacho de novo.\r\nRetirada de processos/projetos: Não foi possível ler .\\tests\\saida\\roteiro\\kit-vazio\\02 - MODELOS DE DOCUMENTOS\\DESPACHO\\MODELO DESPACHO RETIRADA DE PROCESSOS E PROJETOS.docx: Could not find a part of the path '.\\tests\\saida\\roteiro\\kit-vazio\\02 - MODELOS DE DOCUMENTOS\\DESPACHO\\MODELO DESPACHO RETIRADA DE PROCESSOS E PROJETOS.docx'.\r\nDevolução de processos/projetos: Não foi possível ler .\\tests\\saida\\roteiro\\kit-vazio\\02 - MODELOS DE DOCUMENTOS\\DESPACHO\\MODELO DESPACHO DEVOLUÇÃO DE PROCESSOS E PROJETOS.docx: Could not find a part of the path '.\\tests\\saida\\roteiro\\kit-vazio\\02 - MODELOS DE DOCUMENTOS\\DESPACHO\\MODELO DESPACHO DEVOLUÇÃO DE PROCESSOS E PROJETOS.docx'.\r\nUso geral: Não foi possível ler .\\tests\\saida\\roteiro\\kit-vazio\\02 - MODELOS DE DOCUMENTOS\\DESPACHO\\MODELO DESPACHO USO GERAL.docx: Could not find a part of the path '.\\tests\\saida\\roteiro\\kit-vazio\\02 - MODELOS DE DOCUMENTOS\\DESPACHO\\MODELO DESPACHO USO GERAL.docx'.",
+          "msg_c": "Os modelos de despacho não foram encontrados: a pasta do kit (.\\tests\\saida\\roteiro\\kit-vazio) não tem os modelos de despacho (02 - MODELOS DE DOCUMENTOS\\TEMPLATES_OFICIAIS.json e a pasta 02 - MODELOS DE DOCUMENTOS\\DESPACHO\\REFERENCIAS). Atualize o kit PMVNI (rode o INSTALAR_KIT_PMVNI.cmd com a opção atualizar) ou escolha a pasta do kit em Ajustes, e abra o Novo despacho de novo."
+        }
+      },
       "novos": [
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\Despacho_Aprovacao_1_2099_Fulano_De_Exemplo_Ficticio.docx",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\Despacho_Aprovacao_1_2099_Fulano_De_Exemplo_Ficticio.pdf",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\Despacho_Aprovacao_1_2099_Fulano_De_Exemplo_Ficticio.recibo-editor.json",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio (2).docx",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio (2).pdf",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio (2).recibo-editor.json",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.docx",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.pdf",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.recibo-editor.json",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 04 - 2099-03-10\\Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.docx",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 04 - 2099-03-10\\Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.pdf",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 04 - 2099-03-10\\Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.recibo-editor.json",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\Relatorio_0001_2099.rpmvni",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\Relatorio_0001_2099.rpmvni.bak",
-        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\Relatorio_0001_2099_2.rpmvni"
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\DESPACHO_APROVACAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.DOCX",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\DESPACHO_APROVACAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.PDF",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\DESPACHO_APROVACAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.RECIBO-EDITOR.JSON",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO (2).DOCX",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO (2).PDF",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO (2).RECIBO-EDITOR.JSON",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.DOCX",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.PDF",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 03 - 2099-03-10\\DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.RECIBO-EDITOR.JSON",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 04 - 2099-03-10\\DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.DOCX",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 04 - 2099-03-10\\DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.PDF",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\DESPACHO 04 - 2099-03-10\\DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.RECIBO-EDITOR.JSON",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\RELATORIO_0001_2099.RPMVNI",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\RELATORIO_0001_2099.RPMVNI.BAK",
+        "2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\RELATORIO_0001_2099_2.RPMVNI"
       ],
       "sumiram": [],
       "mudaram": [],
-      "kit_entradas": 45,
+      "kit_entradas": 40,
       "conferencias": {
         "a_sem_justificativa": true,
         "a_desfeito": true,
@@ -1236,28 +1264,6 @@
         "c_kit_vazio": true,
         "e_descartar_pergunta": true,
         "d_copia_e_kit": true
-      },
-      "ok": true
-    },
-    "40b_despacho_sem_plugin": {
-      "ajustes_a": "Correção: disponível\r\nAprovação: disponível\r\nModelos lidos de: plugin analise instalado (versão 4.0.0)",
-      "preparacao_erros": [],
-      "paginas": 2,
-      "programas_iniciados": [
-        "C:\\Program Files\\LibreOffice\\program\\soffice.com"
-      ],
-      "ajustes_b": "Correção: disponível\r\nAprovação: disponível\r\nModelos lidos de: plugin despacho antigo instalado (versão 2.3.0); atualize o kit PMVNI",
-      "ajustes_c": "Correção: Os modelos de despacho não foram encontrados: a pasta do kit (.\\tests\\saida\\roteiro\\kit-vazio-40b) não tem os modelos de despacho, e o plugin analise instalado não traz os modelos. Atualize o kit PMVNI (rode o INSTALAR_KIT_PMVNI.cmd com a opção atualizar) ou escolha a pasta do kit em Ajustes, e abra o Novo despacho de novo.\r\nAprovação: Os modelos de despacho não foram encontrados: a pasta do kit (.\\tests\\saida\\roteiro\\kit-vazio-40b) não tem os modelos de despacho, e o plugin analise instalado não traz os modelos. Atualize o kit PMVNI (rode o INSTALAR_KIT_PMVNI.cmd com a opção atualizar) ou escolha a pasta do kit em Ajustes, e abra o Novo despacho de novo.",
-      "conferencias": {
-        "a_disponivel_pelo_analise": true,
-        "a_rascunho_em_codigo": true,
-        "a_docx_do_modelo": true,
-        "a_sem_ia": true,
-        "a_descartado": true,
-        "b_kit_antigo": true,
-        "c_atualize_o_kit": true,
-        "kit_real_de_volta": true,
-        "copia_igual": true
       },
       "ok": true
     },
@@ -1296,11 +1302,10 @@
     },
     "44_libreoffice_perfil_persistente": {
       "tempos_das_conversoes_ms": [
-        4282,
-        1611,
-        1618,
-        1587,
-        1625
+        3031,
+        1869,
+        1367,
+        1897
       ],
       "perfil_existe": true,
       "perfil_inicializado": true,
@@ -1335,35 +1340,16 @@
     },
     "49_ajustes_ia": {
       "secao_e_texto": true,
-      "tres_cartoes": true,
+      "dois_cartoes": true,
       "contas_locais": true,
-      "plugins_do_kit": true,
-      "situacao_sozinha": "Codex 0.99.0 · conectado com a conta do ChatGPT · plugin analise 4.0.0 habilitado",
       "so_o_agente_falso": true,
       "trava_de_programas": true,
       "trava_do_catalogo_claude": true,
-      "linha_chatgpt": "Codex 0.99.0 · conectado com a conta do ChatGPT · plugin analise 4.0.0 habilitado",
-      "linha_claude": "Claude Code 2.9.0 · conectado com a conta do Claude · Análise — rota Claude 4.0.0 (kit: 4.0.0) · Python 3.14.0",
-      "avisos_claude": [],
+      "linha_chatgpt": "O plugin precisa do Node.js para gerar o relatório dentro da sessão Codex.",
+      "linha_claude": "Instale o Node.js para gerar o relatório.",
       "testar": true,
-      "claude_so_conta": true,
       "programa_invalido_recusado": true,
       "programa_escolhido_e_padrao": true,
-      "linha_plugin_desabilitado": "Codex 0.99.0 · conectado com a conta do ChatGPT · plugin analise não habilitado no Codex",
-      "plugin_desabilitado_e_de_volta": true,
-      "exportar_com_teste_rodando": {
-        "exportou": true,
-        "teste_ainda_rodando": true,
-        "erro": null
-      },
-      "linha_do_teste_que_travou": "Codex não verificado: não respondeu em 15 s",
-      "testar_fora_da_fila": {
-        "botao_desabilita_no_clique": true,
-        "mesmo_teste_se_repetir": true,
-        "rodando_enquanto_gravava": true,
-        "gravou_na_hora": true,
-        "terminou_com_nao_respondeu": true
-      },
       "ok": true
     },
     "50_chave_api_protegida": {
@@ -1371,11 +1357,10 @@
       "guardou_e_limpou_a_caixa": true,
       "arquivo_protegido": true,
       "ajustes_so_com_o_modo": true,
-      "aviso_no_teste": true,
       "cancelar_mantem": true,
       "remover_apaga": true,
-      "arquivos_varridos": 360,
-      "arquivos_trancados_pulados": 10,
+      "arquivos_varridos": 483,
+      "arquivos_trancados_pulados": 6,
       "chave_em_arquivos": 0,
       "voltou_para_a_conta": true,
       "ok": true
@@ -1386,10 +1371,10 @@
       "criar_de_novo_nao_duplica": true,
       "aviso_ja_existe": "O processo 9998/2099 já existe: .\\tests\\saida\\roteiro\\processos-agentes\\2099\\9998 - 2099 - FULANA DE TAL.",
       "linhas": [
-        "planta-ficticia.pdf → PROJETO\\INICIAL\\planta-ficticia.pdf",
-        "requerimento-ficticio.pdf → PROJETO\\INICIAL\\requerimento-ficticio.pdf",
-        "memorial.docx → PROJETO\\INICIAL\\memorial.docx",
-        "foto.heic → PROJETO\\INICIAL\\foto.heic"
+        "planta-ficticia.pdf → Anexado para leitura pela IA",
+        "requerimento-ficticio.pdf → Anexado para leitura pela IA",
+        "memorial.docx → Anexado para leitura pela IA",
+        "foto.heic → Anexado para leitura pela IA"
       ],
       "recusas": [
         "Arraste arquivos, não pastas: fotos.",
@@ -1397,164 +1382,48 @@
       ],
       "quatro_linhas_e_duas_recusas": true,
       "destino_padrao_primeira_apresentacao": true,
-      "sem_juntar_a_revisao_atual": true,
       "previas": [
-        "PROJETO\\REVISÃO 01\\planta-ficticia.pdf",
-        "DOCUMENTOS\\requerimento-ficticio.pdf",
-        "PROJETO\\REVISÃO 01\\memorial.docx",
-        "PROJETO\\INICIAL\\foto.heic"
+        "Anexado para leitura pela IA",
+        "Anexado para leitura pela IA",
+        "Anexado para leitura pela IA",
+        "Anexado para leitura pela IA"
       ],
       "previas_por_destino": true,
       "nada_gravado_antes_de_analisar": true,
       "ok": true
     },
-    "52_novo_relatorio_chatgpt": {
-      "fim": "concluida",
-      "titulo_durante": "Analisando com o ChatGPT · 0001/2099 · 0 s",
-      "linhas": [
-        "Rota do Codex: OpenAI direto (configuração do Codex neste PC (.\\tests\\saida\\roteiro\\codex-home\\config.toml))",
-        "texto solto do agente"
+    "anexos_por_categoria": {
+      "anexos_herdados": 4,
+      "categorias": [
+        "Projetos",
+        "BCI",
+        "ART/RRT",
+        "Escritura ou certidão de inteiro teor",
+        "Outros documentos"
       ],
-      "anexos_copiados": true,
-      "registro": true,
-      "linha_de_comando_exata": true,
-      "pmvrel": "Relatorio_0001_2099.rpmvni",
-      "infobar": "Relatório da análise com o ChatGPT importado: Relatorio_0001_2099.rpmvni.",
-      "importado_e_aberto": true,
-      "relatorio_pronto": {
-        "nao_interrompeu": true,
-        "abriu_no_botao": true,
-        "infobar": "A análise com o ChatGPT terminou: Relatorio_0001_2099_2.rpmvni foi criado em DESPACHO 03 - 2099-03-10 e está nos Recentes."
-      },
-      "aviso_nao_repetido": true,
-      "segunda_analise": "concluida",
+      "mesmo_arquivo_nas_cinco_categorias": true,
+      "soltura_multipla_sem_duplicata": true,
+      "remocao_pela_janela": true,
       "ok": true
     },
-    "53_novo_relatorio_chatgpt_chave": {
-      "conta_sem_chave_herdada": true,
-      "chave_entregue_so_ao_agente": true,
-      "arquivos_varridos": 2955,
-      "arquivos_trancados_pulados": 10,
-      "chave_em_arquivos": 0,
-      "motivo_sem_chave": "Guarde a chave de API em Ajustes › Inteligência artificial ou use a sua conta.",
-      "ok": true
-    },
-    "54_novo_relatorio_claude": {
-      "fim": "concluida",
-      "etapas_vistas": [
-        "prepare",
-        "analyze",
-        "technical_audit",
-        "produce",
-        "audit",
-        "final_review"
-      ],
-      "situacao_chamadas": 14,
-      "infobar": "Relatório da análise com o Claude importado: Relatorio_0001_2099_5.rpmvni. O PDF do kit continua em .\\tests\\saida\\roteiro\\processos-agentes\\2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\.pmvni-ai\\analise-pro\\relatorio.pdf.",
-      "objecoes": "parou com objeções da revisão final: A revisão final apontou objeções ao relatório.",
-      "continuar_da_outra_partida": true,
-      "ok": true
-    },
-    "54b_novo_relatorio_gemini": {
-      "rotulo_do_botao": "Pelo Antigravity · Análise — rota Gemini v4.0.0",
-      "fim": "concluida",
-      "etapas_vistas": [
-        "prepare",
-        "analyze",
-        "technical_audit",
-        "produce",
-        "audit",
-        "final_review"
-      ],
-      "infobar": "Relatório da análise com o Gemini importado: Relatorio_0001_2099_6.rpmvni. O PDF do kit continua em .\\tests\\saida\\roteiro\\processos-agentes\\2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\.pmvni-ai\\analise-google\\relatorio.pdf.",
-      "etapas_sem_halo": true,
-      "api_gratuita": "concluida",
-      "pausa": "pausada: cota do Claude esgotada: Cota da conta Google esgotada na etapa audit.",
-      "retomada": "concluida",
-      "partes": {
-        "botao": true,
-        "aviso": true,
-        "pendente_durante": true,
-        "partida": true,
-        "registro": true,
-        "importado": true,
-        "sem_pendente": true,
-        "etapas": true,
-        "sem_perfil": true,
-        "sem_chave": true,
-        "com_chave": true,
-        "gratuita_recusada": true,
-        "gratuita_aceita": true,
-        "perfil_guardado": true,
-        "pausou": true,
-        "retomou": true
-      },
-      "ok": true
-    },
-    "55_novo_relatorio_segundo_plano_e_cancelar": {
-      "segue_em_segundo_plano": true,
-      "motivo_no_0001": "Já há uma análise em andamento neste processo.",
-      "segunda_checagem_so_novas": true,
-      "cancelar_ms": 89,
-      "chatgpt_cancelado": true,
-      "fechar_com_claude": {
-        "pode_fechar": true,
-        "informou": true,
-        "pendente": true,
-        "seguiu_sozinha": true,
-        "retomada": true
-      },
-      "claude_cancelado": "interrompida: interrompida (processo encerrado): O processo da análise foi encerrado antes de concluir. Rodar iniciar de novo continua de onde parou.",
-      "registro_fora_do_editor_descartado": true,
-      "retomada_diagnostico_antes": {
-        "status_do_kit": "{\"case\":\"C:\\\\Users\\\\<usuario>\\\\OneDrive\\\\Aplicativos IA\\\\Editor de Relatorios PMVNI\\\\tests\\\\saida\\\\roteiro\\\\processos-agentes\\\\2099\\\\0012-2099 - BELTRANO DE EXEMPLO (FICTICIO)\",\"situacao\":\"CONCLUIDO\",\"pid\":52980,\"inicio\":\"2026-11-21T17:49:44\",\"eventos\":[{\"quando\":\"2026-11-21T17:49:44\",\"texto\":\"Partida pedida pela conversa\"},{\"quando\":\"2026-11-21T17:49:45\",\"texto\":\"Etapa prepare\"},{\"quando\":\"2026-11-21T17:49:46\",\"texto\":\"Etapa analyze\"},{\"quando\":\"2026-11-21T17:49:48\",\"texto\":\"Etapa technical_audit\"},{\"quando\":\"2026-11-21T17:49:49\",\"texto\":\"Etapa produce\"},{\"quando\":\"2026-11-21T17:49:51\",\"texto\":\"Etapa audit\"},{\"quando\":\"2026-11-21T17:49:52\",\"texto\":\"Etapa final_review\"}],\"atualizado_em\":\"2026-11-21T17:49:54\",\"etapa\":\"final_review\",\"pdf\":\"C:\\\\Users\\\\<usuario>\\\\OneDrive\\\\Aplicativos IA\\\\Editor de Relatorios PMVNI\\\\tests\\\\saida\\\\roteiro\\\\processos-agentes\\\\2099\\\\0012-2099 - BELTRANO DE EXEMPLO (FICTICIO)\\\\.pmvni-ai\\\\analise-pro\\\\relatorio.pdf\",\"fim\":\"2026-11-21T17:49:54\"}",
-        "pendentes_nos_ajustes": 1,
-        "em_curso": 0,
-        "situacao_vista": "EM_ANDAMENTO",
-        "fim": "acompanhamento_interrompido"
-      },
-      "retomada_diagnostico_depois": {
-        "para_importar": 1,
-        "pendentes_nos_ajustes": 1,
-        "em_curso": 0,
-        "mensagem": "O registro da análise (.\\tests\\saida\\roteiro\\registro-falso) não fica em .\\tests\\saida\\roteiro\\processos-agentes\\2099\\0012-2099 - BELTRANO DE EXEMPLO (FICTICIO)\\.pmvni-ai\\editor; o editor não grava nele.",
-        "resultado": "A análise com o Claude de 0012/2099 terminou."
-      },
-      "retomada_concluida": {
-        "oferecido": true,
-        "digitou": true,
-        "cancelada_fica": true,
-        "importou_na_segunda": true,
-        "infobar": "Relatório da análise com o Claude importado: Relatorio_0012_2099_3.rpmvni. O PDF do kit continua em .\\tests\\saida\\roteiro\\processos-agentes\\2099\\0012-2099 - BELTRANO DE EXEMPLO (FICTICIO)\\.pmvni-ai\\analise-pro\\relatorio.pdf."
-      },
-      "ok": true
-    },
-    "56_novo_relatorio_falhas": {
-      "resultados": {
-        "sem_resultado": "sem_resultado: A análise terminou, mas não deixou relatório novo (delivery.json não foi atualizado). Veja o registro: .\\tests\\saida\\roteiro\\processos-agentes\\2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\.pmvni-ai\\editor\\2026-11-21_174954-chatgpt.",
-        "falha": "falhou: O controlador do analise parou na etapa Revisão final: falhou de propósito. Veja o registro: .\\tests\\saida\\roteiro\\processos-agentes\\2099\\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)\\.pmvni-ai\\editor\\2026-11-21_174955-chatgpt.",
-        "json_invalido": "sem_resultado: O delivery.json da análise não pôde ser lido: 'i' is an invalid start of a property name. Expected a '\"'. LineNumber: 0 | BytePositionInLine: 2.",
-        "fora_do_processo": "sem_resultado: O relatório indicado pela análise está fora da pasta do processo: .\\tests\\corpus\\agentes\\relatorio_dados_0001.json."
-      },
-      "codex_ausente": true,
-      "aviso_recusado_nada_feito": true,
-      "arquivos_novos": 135,
-      "novos_fora_do_permitido": [],
-      "existentes_alterados": [],
-      "anexos_originais_intactos": true,
-      "programas_iniciados": "agente falso e soffice (trava SomenteExecutaveisEm)",
+    "protocolo_da_capa": {
+      "original": "03/02/2026",
+      "texto_digitado": "PROTO-2707/2026",
+      "desfazer_refazer_reabrir": true,
+      "somente_leitura_recusou_edicao": true,
+      "pdf_sha256": "1fd977a7264a030d7125d47dafaf1fca40e5281af0357fa3127fe52a07d00f59",
       "ok": true
     },
     "57_legislacao_anexar_dois": {
       "resumo": "2 PDFs anexados.",
       "linhas": [
-        "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 21/11/2026 17:49 | ",
-        "LEI 9.999-2099 - FICTICIA | Municipal | LEI 9.999-2099 - FICTICIA.pdf · 3 KB · 3 páginas · anexado em 21/11/2026 17:49 | "
+        "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 28/11/2026 13:47 | ",
+        "LEI 9.999-2099 - FICTICIA | Municipal | LEI 9.999-2099 - FICTICIA.pdf · 3 KB · 3 páginas · anexado em 28/11/2026 13:47 | "
       ],
       "total": "2 leis anexadas · 4 KB",
       "pasta_de_dados": [
-        "9a5e6363ae74c86d7569e82d92e16cfe8ad0b6543c3a460935fd76d49a6f0c58.pdf",
-        "df08aeabfbe1f4f55a2593f0fb6cddda5ebbce064a9f36db1728ff9495762324.pdf"
+        "9A5E6363AE74C86D7569E82D92E16CFE8AD0B6543C3A460935FD76D49A6F0C58.PDF",
+        "DF08AEABFBE1F4F55A2593F0FB6CDDDA5EBBCE064A9F36DB1728FF9495762324.PDF"
       ],
       "originais_intactos": true,
       "ok": true
@@ -1567,9 +1436,9 @@
       },
       "resumo": "1 PDF anexado (1 já estava anexado e foi ignorado); 3 recusados:\n“NAO-E-PDF - FICTICIA.pdf” não é um arquivo PDF.\n“SENHA - FICTICIA.pdf” está protegido por senha e não pode ser aberto pelo editor. Anexe uma cópia sem senha.\n“CORROMPIDO - FICTICIA.pdf” não pôde ser lido como PDF (arquivo danificado ou incompleto).",
       "linhas": [
-        "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 21/11/2026 17:49 | ",
-        "LEI 9.999-2099 - FICTICIA | Municipal | LEI 9.999-2099 - FICTICIA.pdf · 3 KB · 3 páginas · anexado em 21/11/2026 17:49 | ",
-        "DIGITALIZADA - FICTICIA | Outras | DIGITALIZADA - FICTICIA.pdf · 1 KB · 1 página · anexado em 21/11/2026 17:49 | Sem texto pesquisável"
+        "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 28/11/2026 13:47 | ",
+        "LEI 9.999-2099 - FICTICIA | Municipal | LEI 9.999-2099 - FICTICIA.pdf · 3 KB · 3 páginas · anexado em 28/11/2026 13:47 | ",
+        "DIGITALIZADA - FICTICIA | Outras | DIGITALIZADA - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 13:47 | Sem texto pesquisável"
       ],
       "originais_intactos": true,
       "ok": true
@@ -1586,10 +1455,10 @@
       "anexar_de_novo": {
         "resumo": "2 PDFs anexados.",
         "linhas": [
-          "LEI 99.999-2099 - FICTICIA | Federal | LEI 99.999-2099 - FICTICIA.pdf · 1 KB · 1 página · anexado em 21/11/2026 17:49 | ",
-          "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 21/11/2026 17:49 | ",
-          "LEI 9.999-2099 - FICTICIA | Municipal | LEI 9.999-2099 - FICTICIA.pdf · 3 KB · 3 páginas · anexado em 21/11/2026 17:49 | ",
-          "DIGITALIZADA - FICTICIA | Outras | DIGITALIZADA - FICTICIA.pdf · 1 KB · 1 página · anexado em 21/11/2026 17:49 | Sem texto pesquisável"
+          "LEI 99.999-2099 - FICTICIA | Federal | LEI 99.999-2099 - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 13:47 | ",
+          "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 28/11/2026 13:47 | ",
+          "LEI 9.999-2099 - FICTICIA | Municipal | LEI 9.999-2099 - FICTICIA.pdf · 3 KB · 3 páginas · anexado em 28/11/2026 13:47 | ",
+          "DIGITALIZADA - FICTICIA | Outras | DIGITALIZADA - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 13:47 | Sem texto pesquisável"
         ],
         "pesquisa": 4
       },
@@ -1600,14 +1469,14 @@
     "60_legislacao_editar_e_substituir": {
       "substituir": {
         "recusa": null,
-        "linha": "Lei nº 9.999/2099 (fictícia) | LEI 9.999-2099 - FICTICIA (VERSAO 2).pdf · 3 KB · 4 páginas · anexado em 21/11/2026 17:49",
+        "linha": "Lei nº 9.999/2099 (fictícia) | LEI 9.999-2099 - FICTICIA (VERSAO 2).pdf · 3 KB · 4 páginas · anexado em 28/11/2026 13:47",
         "versao_2": 1
       },
       "linhas": [
-        "LEI 99.999-2099 - FICTICIA | Federal | LEI 99.999-2099 - FICTICIA.pdf · 1 KB · 1 página · anexado em 21/11/2026 17:49 | ",
-        "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 21/11/2026 17:49 | ",
-        "Lei nº 9.999/2099 (fictícia) | Municipal | LEI 9.999-2099 - FICTICIA (VERSAO 2).pdf · 3 KB · 4 páginas · anexado em 21/11/2026 17:49 | ",
-        "DIGITALIZADA - FICTICIA | Outras | DIGITALIZADA - FICTICIA.pdf · 1 KB · 1 página · anexado em 21/11/2026 17:49 | Sem texto pesquisável"
+        "LEI 99.999-2099 - FICTICIA | Federal | LEI 99.999-2099 - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 13:47 | ",
+        "NT 99-2099 - FICTICIA | Estadual | NT 99-2099 - FICTICIA.pdf · 2 KB · 2 páginas · anexado em 28/11/2026 13:47 | ",
+        "Lei nº 9.999/2099 (fictícia) | Municipal | LEI 9.999-2099 - FICTICIA (VERSAO 2).pdf · 3 KB · 4 páginas · anexado em 28/11/2026 13:47 | ",
+        "DIGITALIZADA - FICTICIA | Outras | DIGITALIZADA - FICTICIA.pdf · 1 KB · 1 página · anexado em 28/11/2026 13:47 | Sem texto pesquisável"
       ],
       "originais_intactos": true,
       "ok": true
@@ -1632,8 +1501,8 @@
         "Outras: DIGITALIZADA - FICTICIA"
       ],
       "url": "https://leg.pmvni.invalid/leitor.html",
-      "rodape_ao_abrir": "Página 1 de 4 · 145%",
-      "rodape_depois_do_atalho": "Página 3 de 4 · 145%",
+      "rodape_ao_abrir": "Página 1 de 4 · 130%",
+      "rodape_depois_do_atalho": "Página 3 de 4 · 130%",
       "marcadores": [
         "Art. 1º",
         "Art. 2º",
@@ -1642,10 +1511,10 @@
         "Art. 4º"
       ],
       "escalas": {
-        "mais": "Página 3 de 4 · 70%",
-        "menos": "Página 3 de 4 · 60%",
-        "pagina": "Página 3 de 4 · 58%",
-        "largura": "Página 3 de 4 · 145%"
+        "mais": "Página 3 de 4 · 60%",
+        "menos": "Página 3 de 4 · 50%",
+        "pagina": "Página 3 de 4 · 54%",
+        "largura": "Página 3 de 4 · 130%"
       },
       "bloqueadas": 0,
       "csp": 0,
@@ -1676,6 +1545,11 @@
       "dica": "Pesquisar nesta lei",
       "ok": true
     },
+    "leitura_lei_realce": {
+      "termo_destacado": true,
+      "topico_destacado": true,
+      "ok": true
+    },
     "62_legislacao_pesquisa_em_todas": {
       "cabecalho": "4 resultados em 2 leis",
       "resultados": [
@@ -1683,7 +1557,7 @@
         "Lei nº 9.999/2099 (fictícia): p. 1 — LEI Nº 9.999, DE 1º DE JANEIRO DE 2099 (FICTÍCIA) Art. 1º Esta Lei fictícia trata do afastamento frontal das edificações. | p. 2 — Art. 2º O afastamento frontal mínimo é de 3,00 m. Art. 3º A taxa de ocupação máxima é de 60%. | p. 3 — ANEXO I – QUADRO FICTÍCIO Zona ZR1: afastamento de 3,00 m e taxa de ocupação de 60%."
       ],
       "depois_de_clicar": {
-        "rodape": "Página 3 de 4 · 145%",
+        "rodape": "Página 3 de 4 · 130%",
         "contador": "3 de 3",
         "dica": "Pesquisar nesta lei"
       },
@@ -1719,9 +1593,7 @@
       "ok": true
     },
     "64_fluxo_completo": {
-      "previa_do_anexo": "PROJETO\\REVISÃO 01\\planta-ficticia.pdf",
-      "analise": "concluida",
-      "pmvrel": "Relatorio_0001_2099.rpmvni",
+      "pmvrel": "RELATORIO_0001_2099_fluxo.rpmvni",
       "edicao_a4": {
         "abriu": true,
         "texto": "Verificação refeita no fluxo completo do roteiro.",
@@ -1734,18 +1606,19 @@
         "erro": null
       },
       "pesquisa": "1 de 1",
+      "itens_dos_recentes": 11,
       "comparar": "2 itens alterados em relação ao original recebido:",
       "exigencias": [
         "ITEM 03"
       ],
-      "etapa": "DESPACHO 03 - 2099-03-10",
+      "etapa": "DESPACHO 01 - 2099-03-10",
       "despacho": [
-        ".~Relatorio_0001_2099.rpmvni.lock",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.docx",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.pdf",
-        "Despacho_Correcao_1_2099_Fulano_De_Exemplo_Ficticio.recibo-editor.json",
-        "Relatorio_0001_2099.rpmvni",
-        "Relatorio_0001_2099.rpmvni.bak"
+        ".~RELATORIO_0001_2099_FLUXO.RPMVNI.LOCK",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.DOCX",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.PDF",
+        "DESPACHO_CORRECAO_1_2099_FULANO_DE_EXEMPLO_FICTICIO.RECIBO-EDITOR.JSON",
+        "RELATORIO_0001_2099_fluxo.rpmvni",
+        "RELATORIO_0001_2099_FLUXO.RPMVNI.BAK"
       ],
       "anexar": "1 PDF anexado.",
       "pesquisa_em_todas": "2 resultados em 1 lei (p. 1, 2)",
@@ -1756,16 +1629,14 @@
         "tem_texto": true,
         "selecionou": true,
         "copiar_citacao_habilitado": true,
-        "estado": "lei_aberta=lg_72eeb604a88146eeb13a97237dde20b0 leitor=True selecao=True texto=True todas=False modulo=Legislacao aviso=False:Excluído progresso=Collapsed"
+        "estado": "lei_aberta=lg_7430334053794b0a9b5e96716abaa7a4 leitor=True selecao=True texto=True todas=False modulo=Legislacao aviso=False:Excluído progresso=Collapsed"
       },
-      "execucao": "concluida",
-      "chaves_procuradas": 3,
-      "arquivos_varridos": 3111,
-      "arquivos_trancados_pulados": 10,
+      "chaves_procuradas": 2,
+      "arquivos_varridos": 3714,
+      "arquivos_trancados_pulados": 6,
       "chave_em_arquivos": 0,
       "gravados_fora_de_tests_saida": [],
       "conferencias": {
-        "novo_relatorio_pela_faixa": true,
         "importado_e_aberto": true,
         "editou_no_a4": true,
         "situacao_com_justificativa": true,
@@ -1774,7 +1645,7 @@
         "exportou_pdf": true,
         "pesquisa": true,
         "tema": true,
-        "analise_recente_no_topo": true,
+        "relatorio_recente_no_topo": true,
         "comparar_duas_alteracoes": true,
         "origem_pre_escolhida": true,
         "exigencias_do_estado_atual": true,
@@ -1788,8 +1659,6 @@
         "abriu_o_da_pagina_2": true,
         "copiar_citacao": true,
         "excluir_lei": true,
-        "execucao_concluida": true,
-        "anexo_original_intacto": true,
         "nenhuma_chave_em_tests_saida": true,
         "nada_gravado_fora_de_tests_saida": true,
         "so_programas_permitidos_iniciados": true
@@ -1883,9 +1752,9 @@
         "chegou": true
       },
       "alturas": {
-        "indicador": 697.3333129882812,
-        "faixas": 634.6666870117188,
-        "de_volta": 697.3333129882812
+        "indicador": 676,
+        "faixas": 613.3333129882812,
+        "de_volta": 676
       },
       "informativo_fecha_sozinho": true,
       "area_de_avisos": {
@@ -1897,15 +1766,19 @@
     "67_ajustes_categorias": {
       "menu": [
         "Geral",
-        "Aparência",
+        "Profissional e assinatura",
+        "Pastas e fontes de dados",
         "Relatórios e revisão",
-        "Pastas e kit",
-        "Fontes de dados",
-        "Despachos e PDF",
-        "Legislação",
+        "Módulos",
         "Inteligência artificial",
-        "Sobre e suporte"
+        "Modelos da análise",
+        "Kit PMVNI",
+        "Sistema"
       ],
+      "pedido_logo_apos": "",
+      "pedido_na_caixa": "Pedido padrão do roteiro",
+      "pedido_nos_ajustes": "Pedido padrão do roteiro",
+      "caixa_carregada": true,
       "gravadas_em_ajustes_json": {
         "abrir_em": "Processos",
         "recentes_max": "20",
@@ -1951,11 +1824,11 @@
       "itens_despachos": 8,
       "secoes": [
         "Capa, folha 1",
-        "Seção LOCALIZAÇÃO NA BASE MUNICIPAL, folha 1",
+        "Seção LOCALIZAÇÃO NA BASE MUNICIPAL, folha 2",
         "Seção ANÁLISE, folha 2",
         "Item 01, Item de teste 001: calçada fachada circulação, NÃO ATENDE, folha 2",
-        "Item 02, Item de teste 002: afastamento cobertura norma, FALTA COMPROVAR, folha 2",
-        "Item 03, Item de teste 003: afastamento calçada planta, ATENDE, alterado, folha 2"
+        "Item 02, Item de teste 002: afastamento cobertura norma, FALTA COMPROVAR, folha 3",
+        "Item 03, Item de teste 003: afastamento calçada planta, ATENDE, alterado, folha 3"
       ],
       "processos": [
         "BELTRANO DE EXEMPLO (FICTICIO), Processo 0012/2099",
@@ -1980,7 +1853,7 @@
       "ok": true
     },
     "68b_dicas_dos_botoes": {
-      "botoes_conferidos": 227,
+      "botoes_conferidos": 223,
       "sem_dica": [],
       "abrir_com_titulo_e_atalho": true,
       "ok": true
@@ -2026,7 +1899,7 @@
         {
           "modulo": "Acompanhamento",
           "primario": "acompanhamento.novo",
-          "rotulo": "Novo processo",
+          "rotulo": "Novo processo na planilha",
           "tipo_ok": true,
           "desabilitado_com_motivo": true,
           "em_todas_as_abas": true,
@@ -2091,41 +1964,6 @@
       "comandos_sem_manipulador": [],
       "ok": true
     },
-    "progresso_visivel_das_seis_etapas": {
-      "ordem_do_kit": [
-        "prepare",
-        "analyze",
-        "technical_audit",
-        "audit",
-        "produce",
-        "final_review"
-      ],
-      "etapas_de_programa": [
-        "prepare",
-        "produce"
-      ],
-      "percentuais": [
-        0,
-        33.333333333333336,
-        33.333333333333336,
-        48.6,
-        100
-      ],
-      "conferencias": {
-        "pela_contagem": true,
-        "rotulo_dos_itens": true,
-        "rotulo_da_estimativa": true
-      },
-      "ok": true
-    },
-    "escolha_de_pecas_ambiguas": {
-      "partes": {
-        "caminho": true,
-        "abriu": true,
-        "tela": true
-      },
-      "ok": true
-    },
     "historico_das_paginas": {
       "ok": true
     },
@@ -2159,7 +1997,7 @@
           "largura": 1535.3333740234375,
           "indicador": false,
           "centro_y": 46,
-          "largura_pesquisa": 144
+          "largura_pesquisa": 140
         },
         {
           "largura": 1535.3333740234375,
@@ -2168,52 +2006,225 @@
           "largura_pesquisa": 140
         }
       ],
+      "alinhamentos": [
+        {
+          "largura": 985.3333129882812,
+          "elemento": "AreaPaginas",
+          "inicio": 137.3333282470703,
+          "fim": 972.0000152587891,
+          "inicio_faixa": 137.33331298828125,
+          "fim_faixa": 972
+        },
+        {
+          "largura": 985.3333129882812,
+          "elemento": "CorpoRelatorio",
+          "inicio": 137.3333282470703,
+          "fim": 972.0000152587891,
+          "inicio_faixa": 137.33331298828125,
+          "fim_faixa": 972
+        },
+        {
+          "largura": 985.3333129882812,
+          "elemento": "BarraRodape",
+          "inicio": 137.3333282470703,
+          "fim": 972.0000152587891,
+          "inicio_faixa": 137.33331298828125,
+          "fim_faixa": 972
+        },
+        {
+          "largura": 985.3333129882812,
+          "elemento": "AreaAvisos",
+          "inicio": 137.3333282470703,
+          "fim": 972.0000152587891,
+          "inicio_faixa": 137.33331298828125,
+          "fim_faixa": 972
+        },
+        {
+          "largura": 985.3333129882812,
+          "elemento": "AreaPaginas",
+          "inicio": 137.3333282470703,
+          "fim": 972.0000152587891,
+          "inicio_faixa": 137.33331298828125,
+          "fim_faixa": 972
+        },
+        {
+          "largura": 985.3333129882812,
+          "elemento": "CorpoRelatorio",
+          "inicio": 137.3333282470703,
+          "fim": 972.0000152587891,
+          "inicio_faixa": 137.33331298828125,
+          "fim_faixa": 972
+        },
+        {
+          "largura": 985.3333129882812,
+          "elemento": "BarraRodape",
+          "inicio": 137.3333282470703,
+          "fim": 972.0000152587891,
+          "inicio_faixa": 137.33331298828125,
+          "fim_faixa": 972
+        },
+        {
+          "largura": 985.3333129882812,
+          "elemento": "AreaAvisos",
+          "inicio": 137.3333282470703,
+          "fim": 972.0000152587891,
+          "inicio_faixa": 137.33331298828125,
+          "fim_faixa": 972
+        },
+        {
+          "largura": 1265.3333740234375,
+          "elemento": "AreaPaginas",
+          "inicio": 137.3333282470703,
+          "fim": 1251.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1252
+        },
+        {
+          "largura": 1265.3333740234375,
+          "elemento": "CorpoRelatorio",
+          "inicio": 137.3333282470703,
+          "fim": 1251.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1252
+        },
+        {
+          "largura": 1265.3333740234375,
+          "elemento": "BarraRodape",
+          "inicio": 137.3333282470703,
+          "fim": 1251.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1252
+        },
+        {
+          "largura": 1265.3333740234375,
+          "elemento": "AreaAvisos",
+          "inicio": 137.3333282470703,
+          "fim": 1251.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1252
+        },
+        {
+          "largura": 1265.3333740234375,
+          "elemento": "AreaPaginas",
+          "inicio": 137.3333282470703,
+          "fim": 1251.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1252
+        },
+        {
+          "largura": 1265.3333740234375,
+          "elemento": "CorpoRelatorio",
+          "inicio": 137.3333282470703,
+          "fim": 1251.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1252
+        },
+        {
+          "largura": 1265.3333740234375,
+          "elemento": "BarraRodape",
+          "inicio": 137.3333282470703,
+          "fim": 1251.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1252
+        },
+        {
+          "largura": 1265.3333740234375,
+          "elemento": "AreaAvisos",
+          "inicio": 137.3333282470703,
+          "fim": 1251.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1252
+        },
+        {
+          "largura": 1535.3333740234375,
+          "elemento": "AreaPaginas",
+          "inicio": 137.3333282470703,
+          "fim": 1521.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1522
+        },
+        {
+          "largura": 1535.3333740234375,
+          "elemento": "CorpoRelatorio",
+          "inicio": 137.3333282470703,
+          "fim": 1521.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1522
+        },
+        {
+          "largura": 1535.3333740234375,
+          "elemento": "BarraRodape",
+          "inicio": 137.3333282470703,
+          "fim": 1521.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1522
+        },
+        {
+          "largura": 1535.3333740234375,
+          "elemento": "AreaAvisos",
+          "inicio": 137.3333282470703,
+          "fim": 1521.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1522
+        },
+        {
+          "largura": 1535.3333740234375,
+          "elemento": "AreaPaginas",
+          "inicio": 137.3333282470703,
+          "fim": 1521.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1522
+        },
+        {
+          "largura": 1535.3333740234375,
+          "elemento": "CorpoRelatorio",
+          "inicio": 137.3333282470703,
+          "fim": 1521.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1522
+        },
+        {
+          "largura": 1535.3333740234375,
+          "elemento": "BarraRodape",
+          "inicio": 137.3333282470703,
+          "fim": 1521.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1522
+        },
+        {
+          "largura": 1535.3333740234375,
+          "elemento": "AreaAvisos",
+          "inicio": 137.3333282470703,
+          "fim": 1521.9999542236328,
+          "inicio_faixa": 137.3333740234375,
+          "fim_faixa": 1522
+        }
+      ],
       "deslocamento_vertical_dip": 0,
       "recuo_direito_barra_dip": 13.33331298828125,
       "desalinhamento_lateral_dip": 4.57763671875E-05,
       "folga_entre_camadas_dip": 7.9999847412109375,
       "ok": true
     },
-    "rever_tabela_sem_ia": {
-      "aviso": "Rever · Revisto pelo editor, sem IA: ÍNDICE 01 — Cálculo / descrição: 70,00 ÷ 480,00 × 100 = 51% → 70,00 ÷ 480,00 × 100 = 14,6%; ÍNDICE 02 — No projeto: 80,0% → 80,003%; ÍNDICE 02 — Cálculo / descrição: 240,01 ÷ 300,00 × 100 = 80,0% → 240,01 ÷ 300,00 × 100 = 80,003%; ÍNDICE 02 — Texto da situação: Dentro do limite. → Excede em 0,003%.; ÍNDICE 02 — situação: ATENDE → NÃO ATENDE; ÍNDICE 03 — Cálculo / descrição: 290,00 ÷ 480,00 × 100 = 79% → 290,00 ÷ 480,00 × 100 = 60,4%; ÍNDICE 04 — Cálculo / descrição: 227,00 ÷ 480,00 × 100 = 86% → 227,00 ÷ 480,00 × 100 = 47,3%; ÍNDICE 05 — Cálculo / descrição: 108,00 ÷ 480,00 × 100 = 53% → 108,00 ÷ 480,00 × 100 = 22,5%; e mais 1. Um Desfazer volta tudo.",
-      "rotulos": "Rever (sem IA) / Rever (sem IA) + Rever com a IA",
-      "conferencias": {
-        "rotulo_sem_ia": true,
-        "reviu_com_antes_e_depois": true,
-        "nenhuma_ia_chamada": true,
-        "um_desfazer": true,
-        "instrucao_oferece_ia": true
-      },
+    "rever_tabela_com_ia": {
       "ok": true
     },
     "plugins_e_ferramentas": {
-      "resultado": "Atualização de todo o kit iniciada fora do Editor (INSTALAR_KIT_PMVNI.cmd atualizar). Quando terminar, clique em Verificar atualizações.",
+      "bootstrap_recuperado": true,
+      "botoes_das_linhas": true,
+      "verificar": true,
+      "rodape_inteiro": true,
+      "resultado": "Verificado às 13:48.",
       "linhas": [
-        "Análise no Codex: Atualização disponível (Instalada: 4.0.0 · disponível: 4.1.0)",
-        "Análise no Claude Code: Ausente (Instalada: nenhuma · disponível: 4.1.0)",
-        "Servidor de PDF (pmvni-pdf): Em dia (Instalado em 21/11/2026 · igual à versão deste Editor)",
-        "Motor de PDF PyMuPDF: Em dia (Instalada: 2.1 · disponível: 2.1)",
-        "Motor de PDF Docling: Em dia (Instalada: 3.5.0 · disponível: 3.5.0)",
-        "Motor de PDF Blueprint: Em dia (Instalado · versão fixada pelo Editor)",
-        "Motor de PDF FYP: Em dia (Instalado · versão fixada pelo Editor)"
+        "Análise de projetos · ChatGPT: Com erro (Instalada: 1.1.5 · disponível: 1.2.0)",
+        "Análise de projetos · Claude: Ausente (Instalada: nenhuma · disponível: não verificada)"
       ],
       "conferencias": {
         "cartao": true,
         "atualizar_um_so": true,
         "atualizar_todos": true
       },
-      "ok": true
-    },
-    "modelos_da_analise": {
-      "texto": "Padrão do kit restaurado: o ajuste deste computador foi apagado.",
-      "conferencias": {
-        "grade": true,
-        "caixas": 24,
-        "troca_pela_caixa": true,
-        "sem_aviso_no_padrao": true,
-        "restaurar": true,
-        "publicar_oculto_fora_do_kit_mestre": true
-      },
+      "fonte_desconectada_sem_log_de_erro": true,
       "ok": true
     }
   },
@@ -2221,15 +2232,14 @@
     "programas": [
       "AgenteFalso.exe",
       "C:\\Program Files\\LibreOffice\\program\\soffice.com",
-      "agy.exe",
       "claude.exe"
     ],
     "permitidos": [
       ".\\tests\\saida\\agente-falso",
       "C:\\Program Files\\LibreOffice\\program\\soffice.com"
     ],
-    "inicios": 120,
-    "libreoffice": 6,
+    "inicios": 9,
+    "libreoffice": 5,
     "fora_do_agente_falso": 0
   },
   "perguntas_feitas": [
@@ -2251,7 +2261,6 @@
     "confirmar Descartar o despacho em edição?",
     "confirmar Descartar o despacho em edição?",
     "confirmar Descartar o despacho em edição?",
-    "confirmar Descartar o despacho em edição?",
     "salvar onda2-a.rpmvni",
     "fechar com texto recusado: A verificação técnica não pode ficar vazia.",
     "fechar com texto recusado: A verificação técnica não pode ficar vazia.",
@@ -2260,21 +2269,11 @@
     "criar processo",
     "criar processo",
     "anexar arquivos",
-    "confirmar Analisar com o ChatGPT",
-    "confirmar Remover a chave de API do ChatGPT?",
-    "confirmar Analisar com o Claude",
-    "confirmar Analisar com o Gemini",
-    "confirmar API gratuita: só processo fictício",
-    "confirmar API gratuita: só processo fictício",
-    "confirmar Pausar a análise e fechar?",
-    "confirmar Pausar a análise e fechar?",
-    "confirmar Cancelar a análise com o ChatGPT?",
-    "informar A análise com o Claude continua",
-    "confirmar Cancelar a análise com o Claude?",
-    "informar A análise com o Claude continua",
-    "fechar com texto recusado: A verificação técnica não pode ficar vazia.",
-    "fechar com texto recusado: A verificação técnica não pode ficar vazia.",
-    "confirmar Analisar com o ChatGPT",
+    "anexar arquivos",
+    "anexar arquivos",
+    "anexar arquivos",
+    "anexar arquivos",
+    "anexar arquivos",
     "abrir vários .pdf",
     "abrir vários .pdf",
     "confirmar Excluir “NT 99-2099 - FICTICIA”?",
@@ -2283,8 +2282,6 @@
     "abrir .pdf",
     "abrir vários .pdf",
     "confirmar Excluir “COM-SCRIPT - FICTICIA”?",
-    "anexar arquivos",
-    "confirmar Analisar com o ChatGPT",
     "informar Comparar com o original",
     "confirmar Excluir “LEI 99.999-2099 - FICTICIA”?",
     "confirmar Excluir “NT 99-2099 - FICTICIA”?",
@@ -2292,10 +2289,7 @@
     "confirmar Excluir “DIGITALIZADA - FICTICIA”?",
     "abrir vários .pdf",
     "confirmar Excluir “Lei nº 9.999/2099 (fictícia)”?",
-    "confirmar Restaurar os ajustes?",
-    "escolher peça Qual versão da peça vale?",
-    "escolher peça Qual versão da peça vale?",
-    "confirmar Restaurar o padrão do kit?"
+    "confirmar Restaurar os ajustes?"
   ],
   "falhas": [],
   "ok": true
