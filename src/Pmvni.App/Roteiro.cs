@@ -4875,6 +4875,56 @@ internal static class Roteiro
             finally { File.Delete(json); }
         });
 
+        await Passo("janela_chamada_ligada", async p =>
+        {
+            // Janela da chamada do diagrama (docs/esbocos-janela/4-chamada.png): a faixa diz "segue o Índice 02" e a etiqueta "Ligado ao Índice 02"
+            // aparece no Texto; mudar a situação do índice leva a da chamada junto (um Desfazer volta as duas); "Abrir índice" troca a janela
+            // para o índice. Uma chamada cujo título não casa com índice nenhum abre sem faixa nem etiqueta.
+            const string Indice = "indices/02", Chamada = "chamadas/03", Solta = "chamadas/06";
+            var amostra = Path.Combine(pasta, "amostra-janela-chamada");
+            if (Directory.Exists(amostra)) ApagarArvore(amostra);
+            CopiarArvore(Path.Combine(corpus, "img"), Path.Combine(amostra, "img"));
+            var json = Path.Combine(amostra, "janela-chamada.json");
+            var no = JsonNode.Parse(await File.ReadAllTextAsync(dadosLongo))!;
+            var linha = no["indices"]!["linhas"]![1]!.AsObject();
+            linha["icone"] = "to"; linha["nome"] = "Taxa de ocupação"; linha["calculo"] = "126,40 ÷ 360,00 × 100 = 35,1%.";
+            linha["projeto"] = "35,1%"; linha["limite"] = "≤ 60%"; linha["situacao"] = "CONTA_CONFERE"; linha["texto"] = "Dentro do limite.";
+            var chamadas = no["diagrama"]!["chamadas"]!.AsArray();
+            chamadas[2]!["titulo"] = "Taxa de ocupação"; chamadas[2]!["situacao"] = "CONTA_CONFERE";
+            chamadas[5]!["titulo"] = "Afastamento do muro";
+            await File.WriteAllTextAsync(json, no.ToJsonString());
+            try
+            {
+                if (!await j.ImportarParaAsync(json, Path.Combine(pasta, "janela-chamada.rpmvni"))) throw new InvalidOperationException("não importou: " + j.InfoMensagem.Message);
+                var s = j.Sessao ?? throw new InvalidOperationException("nenhum relatório aberto");
+                var proj = s.Revisao.Projeto;
+                await j.SelecionarAsync(Chamada);
+                j.AbrirJanelaGrupo();
+                p["faixa"] = j.LigacaoDaJanela;
+                p["etiqueta"] = j.EtiquetaDoTextoDaJanela;
+                var mostra = j.LigacaoDaJanela == "segue o Índice 02" && j.EtiquetaDoTextoDaJanela == "Ligado ao Índice 02";
+                p["mostra_a_ligacao"] = mostra;
+                await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-chamada.png"));
+
+                await j.AplicarAsync(new DefinirSituacao(Indice, "NAO_ATENDE"));
+                var acompanhou = TabelasRevisao.SituacaoEfetiva(proj, Chamada) == "NAO_ATENDE";
+                p["chamada_acompanha_o_indice"] = acompanhou;
+                await j.ExecutarComandoAsync(ComandosApp.EditarDesfazer);
+                var voltou = TabelasRevisao.SituacaoEfetiva(proj, Indice) == "CONTA_CONFERE" && TabelasRevisao.SituacaoEfetiva(proj, Chamada) == "CONTA_CONFERE";
+                p["um_desfazer_volta_as_duas"] = voltou;
+
+                await j.AbrirIndiceLigadoAsync();
+                var abriu = j.GrupoSelecionado == Indice && j.LigacaoDaJanela is null;
+                p["abrir_indice_troca_a_janela"] = abriu;
+
+                await j.SelecionarAsync(Solta);
+                var semLigacao = j.LigacaoDaJanela is null && j.EtiquetaDoTextoDaJanela is null;
+                p["titulo_sem_indice_abre_sem_ligacao"] = semLigacao;
+                p["ok"] = mostra && acompanhou && voltou && abriu && semLigacao;
+            }
+            finally { File.Delete(json); }
+        });
+
         await Passo("plugins_e_ferramentas", async p =>
         {
             // Tarefa 21: o cartão "Plugins e ferramentas" (Ajustes › Kit PMVNI), com uma linha por plugin da análise. As pastas lidas são fictícias

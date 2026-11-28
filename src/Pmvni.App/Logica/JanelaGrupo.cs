@@ -90,6 +90,13 @@ public static class OrientacaoDosCampos
         ["limite"] = "Limite da zona (PDM, Anexo VI). Ex.: “≥ 10%” ou “≤ 60%”.",
     };
 
+    /// <summary>Os textos de uma chamada do diagrama (docs/esbocos-janela/4-chamada.png).</summary>
+    static readonly Dictionary<string, string> DaChamada = new(StringComparer.Ordinal)
+    {
+        ["titulo"] = "Nome do índice como na tabela de índices.",
+        ["texto"] = "Resumo do índice em uma linha: o valor encontrado e o que falta, com o item entre parênteses.",
+    };
+
     /// <summary>As orientações das linhas com caixas de número e menus (<c>LinhaDeConta</c>) da janela do índice.</summary>
     static readonly Dictionary<string, string> DasContas = new(StringComparer.Ordinal)
     {
@@ -124,6 +131,7 @@ public static class OrientacaoDosCampos
     public static string Para(string campo, string? grupo = null)
     {
         if (grupo is not null && grupo.StartsWith("indices/", StringComparison.Ordinal) && DoIndice.TryGetValue(campo, out var doIndice)) return doIndice;
+        if (grupo is not null && grupo.StartsWith("chamadas/", StringComparison.Ordinal) && DaChamada.TryGetValue(campo, out var daChamada)) return daChamada;
         if (grupo is not null && grupo.StartsWith("ambientes/", StringComparison.Ordinal))
         {
             if (campo == "nome") return DoAmbiente("nome");

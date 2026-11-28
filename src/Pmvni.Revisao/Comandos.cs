@@ -111,7 +111,9 @@ internal sealed record Efeito(string Tipo, string Item, string? Campo, JsonNode?
 /// <c>{situacao, campos{nome: revisado}}</c> com só o que está revisado.</summary>
 internal static class Motor
 {
-    public static Efeito? Calcular(Projeto p, Comando c)
+    /// <param name="seguirIndice">Com true, o comando que muda a situação de um índice leva junto, no mesmo lote, a chamada do diagrama
+    /// ligada a ele (<see cref="LigacaoChamadas"/>); o lote já faz isso por conta própria, então passa false aos comandos dele.</param>
+    public static Efeito? Calcular(Projeto p, Comando c, bool seguirIndice = true)
     {
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(c);
@@ -119,7 +121,20 @@ internal static class Motor
         if (c is DefinirTextoDoModelo texto) return TextosRevisados.Calcular(p, texto);
         if (c is DefinirVisibilidadeDoCampo visibilidade) return TextosRevisados.Calcular(p, visibilidade);
         if (c is DefinirVeredito { Veredito: Veredito.Automatico } auto) return CalcularLote(p, MotorLinhas.LoteAutomatico(p, auto));
-        if (TabelasRevisao.EhLinha(c.Item)) return MotorLinhas.Calcular(p, c); // linha de tabela (Linhas.cs)
+        if (TabelasRevisao.EhLinha(c.Item))
+        {
+            var efeito = MotorLinhas.Calcular(p, c); // linha de tabela (Linhas.cs)
+            if (seguirIndice && efeito is not null && c is DefinirSituacao or DefinirVeredito or LimparVeredito or RestaurarItemOriginal
+                && LigacaoChamadas.IndiceDoComando(c) is { } indice)
+            {
+                var depois = p.Clonar();
+                var antes = TabelasRevisao.SituacaoEfetiva(p, indice);
+                Definir(depois, efeito.Tipo, efeito.Item, efeito.Campo, efeito.Depois);
+                var seguem = LigacaoChamadas.Acompanhar(depois, indice, antes);
+                if (seguem.Count > 0) return CalcularLote(p, new Lote(indice, [c, .. seguem], "Situação do índice e da chamada ligada"));
+            }
+            return efeito;
+        }
         if (c is ComandoFigura cf) return MotorFiguras.Calcular(p, cf);
         if (c is CriarItem criar) return CalcularCriacao(p, criar);
         var it = p.Item(c.Item) ?? throw new ComandoRecusadoException("O item não existe no relatório.");
@@ -234,9 +249,19 @@ internal static class Motor
         var efeitos = new List<Efeito>();
         foreach (var c in l.Comandos)
         {
-            if (Calcular(copia, c) is not { } ef) continue;
+            var indice = LigacaoChamadas.IndiceDoComando(c);
+            var sitAntes = indice is null ? null : TabelasRevisao.SituacaoEfetiva(copia, indice);
+            if (Calcular(copia, c, seguirIndice: false) is not { } ef) continue;
             Definir(copia, ef.Tipo, ef.Item, ef.Campo, ef.Depois);
             efeitos.Add(ef);
+            // A situação do índice mudou: a chamada ligada que a seguia vai junto (no mesmo lote, um Desfazer).
+            if (indice is not null)
+                foreach (var seguir in LigacaoChamadas.Acompanhar(copia, indice, sitAntes))
+                    if (Calcular(copia, seguir, seguirIndice: false) is { } e2)
+                    {
+                        Definir(copia, e2.Tipo, e2.Item, e2.Campo, e2.Depois);
+                        efeitos.Add(e2);
+                    }
         }
         if (efeitos.Count == 0) return null;
         static JsonNode Passo(Efeito e, JsonNode? valor) =>

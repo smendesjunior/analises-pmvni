@@ -132,6 +132,8 @@ public sealed partial class MainWindow
         R.PropAjustarTexto.Click += async (_, _) => await AjustarTextoComIaAsync();
         R.PropAjustarCancelar.Click += (_, _) => CancelarIa();
         R.PropRestaurarOriginal.Click += async (_, _) => await ExecutarComandoAsync(ComandosApp.InicioRestaurarOriginal);
+        // Chamada do diagrama: o índice ligado abre pela seleção de sempre (as edições não validadas desta janela são perguntadas antes).
+        R.PropAbrirIndice.Click += async (_, _) => { if (indiceLigado is { } indice) await NaFilaAsync(() => TentarAsync(() => SelecionarAsync(indice))); };
         BotaoDesfazer.Click += async (_, _) => await ExecutarComandoAsync(ComandosApp.EditarDesfazer);
         BotaoRefazer.Click += async (_, _) => await ExecutarComandoAsync(ComandosApp.EditarRefazer);
         Dicas.AplicarComando(BotaoDesfazer, ComandosApp.EditarDesfazer, "Desfazer");

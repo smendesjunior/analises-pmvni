@@ -257,6 +257,14 @@
                     <FontIcon Glyph="{x:Bind local:Glifos.Calculadora}" Style="{StaticResource PmvniIconeAcaoSucesso}"/>
                     <TextBlock x:Name="PropPeloCalculoTexto" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                   </StackPanel>
+                  <!-- Numa chamada do diagrama: o índice que ela segue e o atalho para abri-lo (docs/esbocos-janela/4-chamada.png). -->
+                  <StackPanel x:Name="PropLigacao" x:FieldModifier="internal" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="Collapsed">
+                    <FontIcon Glyph="{x:Bind local:Glifos.Ligado}" Style="{StaticResource PmvniIconeAcaoSecundario}"/>
+                    <TextBlock x:Name="PropLigacaoTexto" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <Button x:Name="PropAbrirIndice" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirEmOutraJanela}" Content="Abrir índice"
+                          Visibility="Collapsed" VerticalAlignment="Center" AutomationProperties.Name="Abrir o índice que a chamada segue"
+                          local:Dicas.Descricao="Abre a janela do índice que esta chamada segue."/>
                 </StackPanel>
               </StackPanel>
               <ToggleSwitch x:Name="PropNoPdf" x:FieldModifier="internal" Grid.Column="1" Header="No relatório" OnContent="Aparece" OffContent="Fora"

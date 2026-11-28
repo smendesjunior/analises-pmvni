@@ -78,6 +78,8 @@ public static class Glifos
     public const string Enviar = "\uE724";
     /// <summary>Valor calculado (somente leitura) e o grupo Valores da janela de uma linha de taxas (docs/esbocos-janela/0-padroes.png).</summary>
     public const string Calculadora = "\uE8EF";
+    /// <summary>Chamada do diagrama ligada a um índice (28/11/2026, docs/esbocos-janela/4-chamada.png).</summary>
+    public const string Ligado = "\uE71B";
     public const string Tema = "\uE790";
     public const string Inicio = "\uE80F";
     public const string Ia = "\uE99A";

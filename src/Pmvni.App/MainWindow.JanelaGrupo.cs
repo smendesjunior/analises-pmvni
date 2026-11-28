@@ -38,6 +38,17 @@ public sealed partial class MainWindow
 
     internal bool JanelaGrupoAberta => R.JanelaGrupo.Visibility == Visibility.Visible;
     internal int PendenciasDaJanela => pendentes.Quantidade;
+    /// <summary>Roteiro: o grupo que a janela mostra (id da linha ou do item).</summary>
+    internal string? GrupoSelecionado => selecionado;
+    /// <summary>Roteiro: o texto da faixa "segue o Índice NN" da chamada na janela (null = a faixa não aparece).</summary>
+    internal string? LigacaoDaJanela => R.PropLigacao.Visibility == Visibility.Visible && R.PropAbrirIndice.Visibility == Visibility.Visible ? R.PropLigacaoTexto.Text : null;
+    /// <summary>Roteiro: o texto da etiqueta "Ligado ao Índice NN" ao lado do rótulo do Texto da chamada (null = sem etiqueta).</summary>
+    internal string? EtiquetaDoTextoDaJanela => camposNoPainel.TryGetValue("texto", out var c) ? c.Linha.TextoDaLigacao : null;
+    /// <summary>Roteiro: o clique em "Abrir índice".</summary>
+    internal async Task AbrirIndiceLigadoAsync()
+    {
+        if (indiceLigado is { } indice) await NaFilaAsync(() => TentarAsync(() => SelecionarAsync(indice)));
+    }
 
     /// <summary>A largura da lista de seções antes de o app a estreitar (null = não estreitou): volta quando a janela fica larga de novo.</summary>
     double? larguraNavegacaoAntes;
@@ -279,6 +290,13 @@ public sealed partial class MainWindow
         atualizandoPropriedades = true;
         valoresNaJanela = ambienteNaJanela = false;
         avisoDoRodape = null;
+        indiceLigado = null;
+        R.PropLigacao.Visibility = R.PropAbrirIndice.Visibility = Visibility.Collapsed;
+        if (ligacaoNaFaixa)
+        {
+            ligacaoNaFaixa = false;
+            R.PropSituacaoOriginal.Visibility = Visibility.Visible;
+        }
         try
         {
             var p = sessao?.Revisao.Projeto;
@@ -381,7 +399,8 @@ public sealed partial class MainWindow
         R.PropVazio.Visibility = Visibility.Collapsed;
         R.PropRolagem.Visibility = Visibility.Visible;
         R.PropId.Text = TabelasRevisao.Rotulo(linha).ToUpper(Formatos.Cultura);
-        R.PropTitulo.Text = TabelasRevisao.TextoEfetivo(p, linha, "nome") is { Length: > 0 } nome ? nome : TabelasRevisao.Rotulo(linha);
+        R.PropTitulo.Text = TabelasRevisao.TextoEfetivo(p, linha, "nome") is { Length: > 0 } nome ? nome
+            : TabelasRevisao.TextoEfetivo(p, linha, "titulo") is { Length: > 0 } tituloDaChamada ? tituloDaChamada : TabelasRevisao.Rotulo(linha);
         R.PropNoPdf.IsOn = TextosRevisados.CampoVisivel(p, linha, "");
         R.PropNoPdf.IsEnabled = editavel &&
             TabelasRevisao.TentarLer(linha, out var bloco, out _) && bloco is TabelasRevisao.Ambientes or TabelasRevisao.Indices or TabelasRevisao.Chamadas;
@@ -393,6 +412,15 @@ public sealed partial class MainWindow
         p.Linhas.TryGetValue(linha, out var rev);
         R.PropSituacaoOriginal.Text = "original: " + TextoSituacao(TabelasRevisao.SituacaoDeItem(TabelasRevisao.SituacaoOriginal(p, linha)) ?? TabelasRevisao.SituacaoOriginal(p, linha))
                                       + (rev?.Situacao is null ? " (sem revisão)" : " · revisada");
+        // Chamada do diagrama (docs/esbocos-janela/4-chamada.png): a situação segue o índice ligado; o atalho abre a janela dele.
+        indiceLigado = TabelasRevisao.TentarLer(linha, out var blocoDaChamada, out _) && blocoDaChamada == TabelasRevisao.Chamadas ? LigacaoChamadas.IndiceDaChamada(p, linha) : null;
+        if (indiceLigado is not null)
+        {
+            R.PropLigacaoTexto.Text = "segue o " + RotuloDoIndice(indiceLigado);
+            R.PropLigacao.Visibility = R.PropAbrirIndice.Visibility = Visibility.Visible;
+            R.PropSituacaoOriginal.Visibility = Visibility.Collapsed;
+            ligacaoNaFaixa = true;
+        }
 
         var digitando = itemNasPropriedades == linha && TemFoco(R.PropJustificativa);
         if (!digitando) R.PropJustificativa.Text = rev?.Justificativa ?? "";
@@ -437,9 +465,20 @@ public sealed partial class MainWindow
             alterado: c => rev?.Campos.ContainsKey(c) == true,
             dicaRestaurar: "Volta este texto ao original recebido da IA.", orientacao: orientacao, vagaDe: vagaDe);
         R.PropRestaurarOriginal.IsEnabled = editavel && rev?.Revisada == true;
+        // O texto de uma chamada ligada leva a etiqueta "Ligado ao Índice NN" (as outras linhas não têm).
+        if (camposNoPainel.TryGetValue("texto", out var textoLigado))
+            textoLigado.Linha.MostrarLigacao(indiceLigado is null ? null : "Ligado ao " + RotuloDoIndice(indiceLigado));
         AtualizarDicasDasAcoesDePropriedades();
         MontarHistoricoDoPainel(p, linha);
     }
+
+    /// <summary>O índice a que a chamada aberta na janela está ligada (null = sem ligação) e se a faixa trocou o "original:" pela ligação.</summary>
+    string? indiceLigado;
+    bool ligacaoNaFaixa;
+
+    /// <summary>"Índice 03" para <c>indices/03</c>.</summary>
+    static string RotuloDoIndice(string id) =>
+        TabelasRevisao.TentarLer(id, out _, out var n) ? "Índice " + n.ToString("D2", Formatos.Cultura) : id;
 
     void AtualizarDicasDasAcoesDePropriedades(string? motivoOriginal = null)
     {
