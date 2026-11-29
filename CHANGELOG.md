@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.2.5 — Coordenador com modelo fixo
+
+- O coordenador da análise tem modelo próprio e fixo: GPT-6.1 Terra com esforço médio (ChatGPT) e Sonnet 5.5 com esforço médio (Claude). Antes, no ChatGPT, ele herdava o padrão do config.toml do Codex.
+- O cartão do modelo ao vivo diz se é o coordenador ou os grupos.
+
 ## 5.2.4
 
 No Novo relatório, o painel Analisar mostra sempre as duas opções.

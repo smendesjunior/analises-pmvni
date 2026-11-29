@@ -36,6 +36,11 @@ public sealed partial class OrquestradorAnalise
     public const string VersaoMinimaAnaliseClaude = "1.0.5";
     /// <summary>O modelo do coordenador da rota Claude (contrato C7); os grupos, o gráfico e a auditoria seguem os perfis do plugin.</summary>
     internal const string ModeloCoordenadorClaude = "claude-sonnet-5-5";
+    /// <summary>2026-11-29: o coordenador tem modelo fixo nas duas rotas (antes o Codex herdava o config.toml do usuário).
+    /// ChatGPT: GPT-6.1 Terra, esforço médio; Claude: Sonnet 5.5, esforço médio.</summary>
+    internal const string ModeloCoordenadorChatGpt = "gpt-6.1-terra";
+    internal const string EsforcoCoordenador = "medium";
+    static readonly string[] CoordenadorCodex = ["-c", $"model=\"{ModeloCoordenadorChatGpt}\"", "-c", $"model_reasoning_effort=\"{EsforcoCoordenador}\""];
     /// <summary>Sessões seguidas sem entrega aceitável antes de uma pausa (<see cref="EsperaAposLimite"/>); a análise não é encerrada.</summary>
     internal const int LimiteDeTentativas = 8;
     /// <summary>Pausa depois de <see cref="LimiteDeTentativas"/> sessões sem entrega (tempo de a cota ou o serviço voltar); ajustável nos testes.</summary>
@@ -249,12 +254,12 @@ public sealed partial class OrquestradorAnalise
             // Somente a entrega de uma sessão que terminou com sucesso pode ser importada.
 
             string[] args = claude
-                ? ["--print", "--verbose", "--output-format", "stream-json", "--model", ModeloCoordenadorClaude, "--setting-sources", "project,local", "--plugin-dir", Directory.GetParent(plugin)!.Parent!.FullName,
+                ? ["--print", "--verbose", "--output-format", "stream-json", "--model", ModeloCoordenadorClaude, "--effort", EsforcoCoordenador, "--setting-sources", "project,local", "--plugin-dir", Directory.GetParent(plugin)!.Parent!.FullName,
                     "--strict-mcp-config", "--permission-mode", "acceptEdits",
                     "--tools", "Agent,Read,Glob,Grep,Write,Edit,Bash", "--allowedTools", "Agent,Read,Glob,Grep,Write,Edit,Bash"]
                 : ["exec", "--json", "--color", "never", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "--enable", "multi_agent_v2",
                 "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. DesativarApoio(rota, pe.Pecas.CodexHome),
-                "--sandbox", "danger-full-access", "--skip-git-repo-check",
+                "--sandbox", "danger-full-access", "--skip-git-repo-check", .. CoordenadorCodex,
                 .. RotaCodex.ArgumentosConta(rota),
                 "--output-last-message", resposta, "-"];
             // B2: a retomada da mesma sessão do coordenador (o contexto dela já tem o que foi lido e decidido). Claude: --resume <session_id>;
@@ -263,7 +268,7 @@ public sealed partial class OrquestradorAnalise
                 ? [.. args, "--resume", sessao]
                 : ["exec", "resume", "--json", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "--enable", "multi_agent_v2",
                     "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. DesativarApoio(rota, pe.Pecas.CodexHome),
-                    "-c", "sandbox_mode=\"danger-full-access\"", "--skip-git-repo-check",
+                    "-c", "sandbox_mode=\"danger-full-access\"", "--skip-git-repo-check", .. CoordenadorCodex,
                     .. RotaCodex.ArgumentosConta(rota),
                     "--output-last-message", resposta, sessao, "-"];
 

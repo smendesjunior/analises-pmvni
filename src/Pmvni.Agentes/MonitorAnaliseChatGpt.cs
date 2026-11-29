@@ -5,7 +5,9 @@ namespace Pmvni.Agentes;
 
 internal sealed record PerfilRodadaChatGpt(int Numero, string Modelo, string Esforco)
 {
-    public string Texto => Modelo + " · esforço " + DetalhesDasEtapas.NomeDoEsforco(Esforco);
+    /// <summary>"Coordenador" ou "Grupos" quando lido ao vivo do Codex; null no plano.</summary>
+    public string? Papel { get; init; }
+    public string Texto => (Papel is null ? "" : Papel + " · ") + Modelo + " · esforço " + DetalhesDasEtapas.NomeDoEsforco(Esforco);
 }
 
 internal sealed record GrupoDoMonitorChatGpt(int Id, string Nome, int[] Secoes);

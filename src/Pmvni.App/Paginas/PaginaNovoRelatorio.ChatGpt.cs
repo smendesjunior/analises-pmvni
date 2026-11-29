@@ -115,6 +115,7 @@ public sealed partial class PaginaNovoRelatorio
             linha.Children.Add(new Border { Child = logo, Width = 38, Height = 38, CornerRadius = new CornerRadius(19),
                 Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White), VerticalAlignment = VerticalAlignment.Center });
             var rotulo = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            if (perfil?.Papel is { } papel) rotulo.Children.Add(Texto(papel, "MnSecundario"));
             rotulo.Children.Add(Texto(perfil?.Modelo ?? "OpenAI", "MnCorpoForte"));
             rotulo.Children.Add(Texto(perfil is null ? (estadoEtapa == EstadoEtapa.Agora ? "Aguardando perfil ativo" : "Sem modelo ativo")
                 : DetalhesDasEtapas.NomeDoEsforco(perfil.Esforco) is { } nivel ? "Esforço " + nivel : "Esforço não informado", "MnSecundario"));

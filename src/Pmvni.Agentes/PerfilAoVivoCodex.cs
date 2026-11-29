@@ -24,7 +24,7 @@ internal sealed class PerfilAoVivoCodex
             consulta.CommandText = """
                 WITH locais AS (SELECT * FROM threads WHERE cwd COLLATE NOCASE IN ($pasta, $longa) AND archived = 0),
                 pai AS (SELECT id FROM locais WHERE source = 'exec' ORDER BY created_at_ms DESC LIMIT 1)
-                SELECT rollout_path, model, reasoning_effort FROM locais
+                SELECT rollout_path, model, reasoning_effort, source = 'exec' FROM locais
                 WHERE model IS NOT NULL AND (id = (SELECT id FROM pai) OR
                     CASE WHEN json_valid(source) THEN json_extract(source,'$.subagent.thread_spawn.parent_thread_id') END = (SELECT id FROM pai))
                 ORDER BY (source = 'exec'), created_at_ms DESC
@@ -34,7 +34,8 @@ internal sealed class PerfilAoVivoCodex
             using var linhas = consulta.ExecuteReader();
             while (linhas.Read())
                 if (!linhas.IsDBNull(0) && EmAtividade(linhas.GetString(0)))
-                    return new(0, linhas.GetString(1), linhas.IsDBNull(2) ? "" : linhas.GetString(2));
+                    return new(0, linhas.GetString(1), linhas.IsDBNull(2) ? "" : linhas.GetString(2))
+                        { Papel = linhas.GetBoolean(3) ? "Coordenador" : "Grupos" };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SqliteException or JsonException) { }
         return null;
