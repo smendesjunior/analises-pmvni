@@ -100,6 +100,8 @@ public static class DadosEfetivos
                     TabelasRevisao.Chamadas => $"diagrama/chamadas/{posicao - 1}",
                     TabelasRevisao.Planta or TabelasRevisao.Volumetria => $"diagrama/{bloco}",
                     "capa" => "capa",
+                    // A localização: só o texto da seção (a seção inteira e as linhas da ficha saem em MapaDoRelatorio.Aplicar).
+                    TabelasRevisao.Localizacao when campo == "texto" => "localizacao",
                     _ => null,
                 };
             if (baseCampo is not null) caminhos.Add(string.IsNullOrEmpty(propriedade) ? baseCampo : baseCampo + "/" + propriedade);

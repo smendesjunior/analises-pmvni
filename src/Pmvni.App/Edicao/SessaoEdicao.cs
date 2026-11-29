@@ -326,13 +326,24 @@ internal sealed class SessaoEdicao : IAsyncDisposable
 
     readonly Dictionary<string, byte[]> assetsNovos = new(StringComparer.Ordinal);
 
+    /// <summary>As imagens do pacote: as que vieram nele e, das novas, só as que o projeto cita agora (28/11/2026: as versões do mapa que
+    /// não foram validadas, ou que um Desfazer tirou, não vão para o arquivo; continuam na memória para um Refazer e entram na próxima
+    /// gravação se voltarem a ser usadas).</summary>
     IReadOnlyDictionary<string, byte[]> TodosOsAssets()
     {
         if (assetsNovos.Count == 0) return Conteudo.Assets;
+        var citado = System.Text.Encoding.UTF8.GetString(ProjetoJson.Escrever(Revisao.Projeto));
         var todos = new Dictionary<string, byte[]>(Conteudo.Assets, StringComparer.Ordinal);
-        foreach (var (k, v) in assetsNovos) todos[k] = v;
+        foreach (var (k, v) in assetsNovos)
+            if (citado.Contains(k, StringComparison.Ordinal)) todos[k] = v;
         return todos;
     }
+
+    /// <summary>Só o roteiro: as imagens novas desta sessão (as que ainda não estão no arquivo).</summary>
+    internal IReadOnlyCollection<string> ImagensNovas => assetsNovos.Keys;
+
+    /// <summary>Só o roteiro: as imagens que a próxima gravação levaria.</summary>
+    internal IReadOnlyCollection<string> ImagensParaGravar => TodosOsAssets().Keys.ToList();
 
     /// <summary>Pasta onde as imagens novas ficam guardadas até o pacote ser gravado (para a recuperação depois de uma queda).</summary>
     string PastaImagensRecuperacao => Path.Combine(raizDados, "recuperacao-imagens");
@@ -364,13 +375,16 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     /// <summary>Depois de reaplicar o diário: as imagens de recortes que ainda não estavam no pacote voltam da cópia de recuperação.</summary>
     void RecuperarImagens()
     {
-        foreach (var f in Revisao.Projeto.Figuras ?? new List<FiguraRevisao>())
+        // As das figuras (recortes) e a do mapa refeito na janela da localização.
+        var imagens = (Revisao.Projeto.Figuras ?? new List<FiguraRevisao>()).Select(f => f.Imagem)
+            .Append(MapaDoRelatorio.Imagem(Revisao.Projeto) ?? "").Where(i => i.Length > 0);
+        foreach (var imagem in imagens)
         {
-            if (Conteudo.Assets.ContainsKey(f.Imagem) || assetsNovos.ContainsKey(f.Imagem)) continue;
-            var copia = Path.Combine(PastaImagensRecuperacao, Path.GetFileName(f.Imagem));
+            if (Conteudo.Assets.ContainsKey(imagem) || assetsNovos.ContainsKey(imagem)) continue;
+            var copia = Path.Combine(PastaImagensRecuperacao, Path.GetFileName(imagem));
             if (!File.Exists(copia)) continue;
             var bytes = File.ReadAllBytes(copia);
-            if (AdicionarImagem(bytes) != f.Imagem) assetsNovos.Remove(f.Imagem); // hash diferente: não é a mesma imagem
+            if (AdicionarImagem(bytes) != imagem) assetsNovos.Remove(imagem); // hash diferente: não é a mesma imagem
         }
     }
 

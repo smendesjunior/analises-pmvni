@@ -164,6 +164,7 @@ public sealed partial class MainWindow
         };
         manipuladores[ComandosApp.InicioRestaurarOriginal] = () =>
             ItemSelecionado is { } it ? AplicarAsync(new RestaurarItemOriginal(it.Id))
+            : LinhaSelecionada is { } loc && loc == MapaDoRelatorio.Linha && sessao?.Revisao.Projeto is { } pm ? AplicarAsync(MapaDoRelatorio.Restaurar(pm))
             : LinhaSelecionada is { } linha ? AplicarAsync(new RestaurarItemOriginal(linha))
             : Task.CompletedTask;
         manipuladores[ComandosApp.InicioItemAnterior] = () => IrParaItemAsync(-1);
@@ -705,6 +706,13 @@ public sealed partial class MainWindow
                     if (GruposEspeciais.NaCapa(TextosDoRelatorio, chave) && sessao is { } s && TabelasRevisao.Existe(s.Revisao.Projeto, TabelasRevisao.ProtocoloCapa))
                     {
                         SelecionadoNaPagina(TabelasRevisao.ProtocoloCapa, null);
+                        AbrirJanelaGrupo();
+                        break;
+                    }
+                    // 28/11/2026: um texto da localização (ou a imagem do mapa) abre a janela do mapa (docs/esbocos-janela/10-mapa.png).
+                    if (GruposEspeciais.NaLocalizacao(TextosDoRelatorio, chave) && sessao is { } sl && TabelasRevisao.Existe(sl.Revisao.Projeto, MapaDoRelatorio.Linha))
+                    {
+                        SelecionadoNaPagina(MapaDoRelatorio.Linha, null);
                         AbrirJanelaGrupo();
                         break;
                     }

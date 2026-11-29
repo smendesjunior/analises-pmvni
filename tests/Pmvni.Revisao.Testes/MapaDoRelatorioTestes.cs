@@ -73,6 +73,9 @@ public class MapaDoRelatorioTestes
         Assert.Equal("A matrícula e o BCI identificam o mesmo lote.", Gerado(s.Projeto)["localizacao"]!["texto"]!.GetValue<string>());
         Assert.True(JsonNode.DeepEquals(documento, s.Projeto.Documento));
         Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new DefinirCampo(Loc, "fonte", "outra")));
+        // A marca "aparece no relatório" da caixa do texto tira o texto da seção.
+        s.Aplicar(new DefinirVisibilidadeDoCampo(Loc, "texto", false));
+        Assert.Contains("localizacao/texto", Gerado(s.Projeto)["_campos_ocultos"]!.AsArray().Select(x => x!.GetValue<string>()));
     }
 
     [Fact]

@@ -33,6 +33,16 @@ public static class GruposEspeciais
         return false;
     }
 
+    /// <summary>O texto (ou a imagem do mapa, que leva a chave do primeiro texto do bloco) está na LOCALIZAÇÃO NA BASE MUNICIPAL (bloco
+    /// <c>locblk</c>): o clique abre a janela do mapa (a linha <c>localizacao/01</c>, 28/11/2026), não a do texto do modelo.</summary>
+    public static bool NaLocalizacao(IReadOnlyDictionary<string, TextoDoModelo> textos, string chave)
+    {
+        var vistos = new HashSet<string>(StringComparer.Ordinal);
+        for (var c = chave; c is not null && vistos.Add(c); c = textos.TryGetValue(c, out var t) ? t.Grupo : null)
+            if (c.StartsWith("grupo-locblk-", StringComparison.Ordinal) && textos.ContainsKey(c)) return true;
+        return false;
+    }
+
     /// <summary>As caixas da janela de um grupo especial: chave do texto, rótulo e orientação. Vazia para outros grupos.</summary>
     public static IReadOnlyList<(string Chave, string Rotulo, string Orientacao)> Campos(IReadOnlyDictionary<string, TextoDoModelo> textos, string grupo)
     {

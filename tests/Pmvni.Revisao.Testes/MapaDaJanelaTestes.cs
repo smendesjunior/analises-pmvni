@@ -169,4 +169,22 @@ public class MapaDaJanelaTestes
         Assert.Equal("aproxime o lote", MapaDaJanela.RotuloDoPedido("Aproxime   o lote"));
         Assert.True(MapaDaJanela.RotuloDoPedido("Aproxime o lote e mostre os nomes dos vizinhos da quadra").Length <= 40);
     }
+
+    [Fact]
+    public void clique_nos_textos_ou_na_imagem_do_mapa_abre_a_janela_da_localizacao()
+    {
+        var c = Importador.Importar(File.ReadAllBytes(Ambiente.Corpus("longo.json")), Ambiente.Corpus("longo.json"), Modelo, Ambiente.Contexto());
+        using var pasta = Ambiente.PastaDeTeste("mapa-clique");
+        c.ExtrairAssets(pasta);
+        var r = RelatorioRenderer.Renderizar(DadosEfetivos.Gerar(c.Projeto).Json, Path.Combine(pasta, "dados.json"), new OpcoesRender(true, false, EditarTextos: true), Modelo);
+        Assert.True(r.Ok, string.Join("; ", r.Erros));
+        var titulo = Assert.Single(r.Textos, t => t.Value.Original == "LOCALIZAÇÃO NA BASE MUNICIPAL").Key;
+        var fonte = Assert.Single(r.Textos, t => t.Value.Original.StartsWith("Base municipal fict", StringComparison.Ordinal)).Key;
+        Assert.True(GruposEspeciais.NaLocalizacao(r.Textos, titulo));
+        Assert.True(GruposEspeciais.NaLocalizacao(r.Textos, fonte));
+        Assert.Contains("<img data-texto-modelo=\"" + titulo + "\"", r.Html);   // a imagem leva a chave do primeiro texto do bloco
+        var conclusao = Assert.Single(r.Textos, t => t.Value.Original == "CONCLUSÃO").Key;
+        Assert.False(GruposEspeciais.NaLocalizacao(r.Textos, conclusao));
+        Assert.False(GruposEspeciais.NaCapa(r.Textos, titulo));
+    }
 }

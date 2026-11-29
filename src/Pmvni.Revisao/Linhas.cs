@@ -452,7 +452,8 @@ public static class TabelasRevisao
     public static string? Justificativa(Projeto p, string id) => p.Linhas.TryGetValue(id, out var r) ? r.Justificativa : null;
 
     /// <summary>A linha difere do relatório recebido: situação ou texto revisado, ou algo acrescentado a ela.</summary>
-    public static bool Revisada(Projeto p, string id) => p.Linhas.TryGetValue(id, out var r) && r.Revisada || TemAcrescimo(p, id);
+    public static bool Revisada(Projeto p, string id) => p.Linhas.TryGetValue(id, out var r) && r.Revisada || TemAcrescimo(p, id)
+        || id == MapaDoRelatorio.Linha && p.Mapa is not null; // a localização com o mapa refeito na janela do mapa
 
     /// <summary>Situação mudada sem justificativa (erro da conferência final, como nos itens).</summary>
 

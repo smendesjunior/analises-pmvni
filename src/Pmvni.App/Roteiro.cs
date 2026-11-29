@@ -5023,6 +5023,72 @@ internal static class Roteiro
             p["ok"] = estrutura && previa && invalida && pendente && original && validou && desfez && perguntou;
         });
 
+        await Passo("janela_mapa_localizacao", async p =>
+        {
+            // Localização (docs/esbocos-janela/10-mapa.png), sem base QGIS: a janela tem o menu da situação, a prévia do mapa do relatório,
+            // as seis marcas do quadro do terreno (Proprietário desmarcado), os dados da base (16 no longo) e a caixa do texto da seção;
+            // "Atualizar do QGIS" e "Ajustar" ficam desligados com o motivo (o longo não diz a feição nem a inscrição). A IA e o QGIS não
+            // rodam no roteiro: a resposta inválida passa pela mesma leitura (nada muda) e um mapa fixo entra como versão 2 (CriarVersaoDoMapa).
+            const string Loc = MapaDoRelatorio.Linha;
+            if (!await j.AbrirPacoteAsync(pacoteLongo)) throw new InvalidOperationException("não reabriu o longo: " + j.InfoMensagem.Message);
+            var s = j.Sessao!;
+            var imagemAntes = MapaDoRelatorio.Imagem(s.Revisao.Projeto);
+            await j.SelecionarAsync(Loc);
+            j.AbrirJanelaGrupo();
+            var estrutura = j.JanelaGrupoAberta && j.MapaNaJanela && j.MarcasDoQuadro.Count == 6
+                && j.MarcasDoQuadro[Pmvni.Imoveis.CamposDoQuadro.Proprietario].IsChecked == false
+                && j.MarcasDoQuadro[Pmvni.Imoveis.CamposDoQuadro.Inscricao].IsChecked == true
+                && j.SituacaoDoMapaNaJanela == "A_CONFIRMAR" && j.LinhasDosDadosNaJanela == 16 && j.CaixaDaJanela("texto") is not null
+                && j.ImagemDaPreviaDoMapa is { } previa && File.Exists(previa) && j.VersoesDoMapaNaJanela is { Todas.Count: 1 } && j.PendenciasDaJanela == 0;
+            var semQgis = !j.AtualizarDoQgisHabilitado && !j.AjustarMapaHabilitado && j.MotivoSemQgisDoMapa is { Length: > 0 };
+            var invalida = !await j.AplicarRespostaDoMapaAsync("não é JSON", "x") && !await j.AplicarRespostaDoMapaAsync("{\"dados\": []}", "x")
+                && j.VersoesDoMapaNaJanela!.Todas.Count == 1 && j.PendenciasDaJanela == 0;
+            await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-mapa.png"));
+
+            // Um mapa "refeito" fixo: outra imagem (PNG 1 × 1) e a primeira linha da ficha com outro valor.
+            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=");
+            var pj = s.Revisao.Projeto;
+            var dados = MapaDoRelatorio.Dados(pj);
+            dados[0]!["valor"] = "Valor refeito pela base";
+            var chave = s.AdicionarImagem(png);
+            var valor = MapaDoRelatorio.Novo(chave, MapaDoRelatorio.Legenda(pj), dados, MapaDaJanela.Gravar(j.EscolhasDoMapa), MapaDoRelatorio.Fonte(pj));
+            var criou = j.CriarVersaoDoMapa("atualizado do QGIS", valor, png);
+            var pendente = criou && j.PendenciasDaJanela == 1 && j.RodapeDaJanela == "Versão 2 do mapa ainda não validada"
+                && MapaDoRelatorio.Imagem(s.Revisao.Projeto) == imagemAntes && j.ImagemDaPreviaDoMapa?.EndsWith(Path.GetFileName(chave), StringComparison.Ordinal) == true
+                && !s.ImagensParaGravar.Contains(chave);
+            j.EscolherVersaoDoMapa(1);
+            var original = j.PendenciasDaJanela == 0 && j.ImagemDaPreviaDoMapa?.EndsWith(Path.GetFileName(chave), StringComparison.Ordinal) == false;
+            j.EscolherVersaoDoMapa(2);
+            var validou = await j.ValidarVersaoDoMapaAsync() && MapaDoRelatorio.Imagem(s.Revisao.Projeto) == chave && j.PendenciasDaJanela == 0
+                && j.VersoesDoMapaNaJanela!.Todas.Count == 1 && s.ImagensParaGravar.Contains(chave);
+            await j.ExecutarComandoAsync(ComandosApp.EditarDesfazer);
+            var desfez = MapaDoRelatorio.Imagem(s.Revisao.Projeto) == imagemAntes && !s.ImagensParaGravar.Contains(chave);   // sem vazar a imagem
+            var rotulo = dados[1]!["rotulo"]!.GetValue<string>();
+            await j.DefinirDadoNoRelatorioAsync(rotulo, false);
+            var tirou = MapaDoRelatorio.Ocultos(s.Revisao.Projeto).Contains(rotulo);
+            await j.ExecutarComandoAsync(ComandosApp.EditarDesfazer);
+            await j.DefinirSituacaoDoMapaAsync("CONFIRMADO");
+            var situacao = TabelasRevisao.SituacaoEfetiva(s.Revisao.Projeto, Loc) == "CONFIRMADO" && j.SituacaoDoMapaNaJanela == "CONFIRMADO";
+            await j.ExecutarComandoAsync(ComandosApp.EditarDesfazer);
+            j.CriarVersaoDoMapa("de novo", valor, png);
+            var feitasAntes = perguntas.Feitas.Count;
+            perguntas.Fechamento = RespostaFechamento.Descartar;
+            bool perguntou;
+            try { perguntou = await j.FecharJanelaGrupoAsync() && perguntas.Feitas.Skip(feitasAntes).Contains("fechamento 1") && MapaDoRelatorio.Imagem(s.Revisao.Projeto) == imagemAntes; }
+            finally { perguntas.Fechamento = RespostaFechamento.Validar; }
+            p["estrutura"] = estrutura;
+            p["sem_qgis_desligado_com_motivo"] = semQgis;
+            p["resposta_invalida_sem_versao"] = invalida;
+            p["versao_nao_validada"] = pendente;
+            p["original_volta_a_previa"] = original;
+            p["valida_no_check"] = validou;
+            p["um_desfazer_volta_sem_vazar_imagem"] = desfez;
+            p["dado_sai_da_tabela"] = tirou;
+            p["situacao_no_menu"] = situacao;
+            p["fechar_pergunta"] = perguntou;
+            p["ok"] = estrutura && semQgis && invalida && pendente && original && validou && desfez && tirou && situacao && perguntou;
+        });
+
         await Passo("plugins_e_ferramentas", async p =>
         {
             // Tarefa 21: o cartão "Plugins e ferramentas" (Ajustes › Kit PMVNI), com uma linha por plugin da análise. As pastas lidas são fictícias

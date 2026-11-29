@@ -121,10 +121,13 @@ public sealed partial class MainWindow
                     ? NaFilaAsync(() => AplicarAsync(ComandoDoVereditoPendente(grupo, texto)))
                     : campo == VersoesDoDiagrama.Campo
                     ? NaFilaAsync(() => sessao is { } sv && ComandoDaVersaoPendente(sv.Revisao.Projeto) is { } lote ? AplicarAsync(lote) : Task.CompletedTask)
+                    : campo == VersoesDoMapa.Campo
+                    ? NaFilaAsync(() => ComandoDaVersaoDoMapa() is { } loteMapa ? AplicarAsync(loteMapa) : Task.CompletedTask)
                     : EditarTextoAsync(grupo, campo, texto));
                 // Recusada pela conferência: a edição volta a ficar pendente e a janela fica neste grupo (nada se perde).
                 if (ultimosErros.Count > 0) { pendentes.Digitado(campo, texto, GravadoNaJanela(grupo, campo) ?? gravado); recusada = true; }
                 else if (campo == VersoesDoDiagrama.Campo) versoesNaJanela?.Limpar();
+                else if (campo == VersoesDoMapa.Campo) versoesDoMapa?.Limpar();
             }
         AtualizarPropriedades();
         return !recusada;
@@ -144,6 +147,7 @@ public sealed partial class MainWindow
     {
         foreach (var (campo, _) in descartadas)
             if (campo == VersoesDoDiagrama.Campo) DescartarVersaoDoDiagrama();
+            else if (campo == VersoesDoMapa.Campo) DescartarVersaoDoMapa();
             else if (camposNoPainel.TryGetValue(campo, out var c))
             {
                 c.Linha.TrocarTexto(c.Caixa.Tag as string ?? "");
@@ -167,6 +171,9 @@ public sealed partial class MainWindow
             // Os textos da capa se editam na janela da capa (a linha capa/01), não como textos do modelo.
             if (GruposEspeciais.NaCapa(t, textoModelo) && sessao?.Revisao.Projeto is { } pj && TabelasRevisao.Existe(pj, TabelasRevisao.ProtocoloCapa))
                 return TabelasRevisao.ProtocoloCapa;
+            // E os da localização (e a imagem do mapa), na janela do mapa (a linha localizacao/01).
+            if (GruposEspeciais.NaLocalizacao(t, textoModelo) && sessao?.Revisao.Projeto is { } pl && TabelasRevisao.Existe(pl, MapaDoRelatorio.Linha))
+                return MapaDoRelatorio.Linha;
             var g = GruposEspeciais.GrupoParaAbrir(t, tm.Grupo ?? textoModelo);
             return g.StartsWith("grupo-", StringComparison.Ordinal) ? "grupo/" + g : "modelo/" + g;
         }
@@ -219,6 +226,7 @@ public sealed partial class MainWindow
             {
                 var c = campo == VereditoDaLinha.Campo ? ComandoDoVereditoPendente(grupo, texto)
                     : campo == VersoesDoDiagrama.Campo ? ComandoDaVersaoPendente(s.Revisao.Projeto)
+                    : campo == VersoesDoMapa.Campo ? ComandoDaVersaoDoMapa()
                     : ComandoDeEdicao(s.Revisao.Projeto, grupo, campo, texto);
                 if (c is null) continue;
                 var erros = new List<string>();
@@ -228,6 +236,7 @@ public sealed partial class MainWindow
                     await Task.Run(() => s.Recompositor.Preparar(candidato));
                     mudou |= s.Revisao.Aplicar(c) is not null;
                     if (campo == VersoesDoDiagrama.Campo) versoesNaJanela?.Limpar();
+                    if (campo == VersoesDoMapa.Campo) versoesDoMapa?.Limpar();
                     continue;
                 }
                 catch (ComandoRecusadoException e) { erros.Add(e.Message); }
@@ -242,7 +251,7 @@ public sealed partial class MainWindow
 
     /// <summary>A ordem em que as pendências entram ao validar tudo: a versão do desenho primeiro (os textos digitados depois valem sobre
     /// ela), o veredito por último (o recálculo do valor respeita o veredito manual já dado).</summary>
-    static int OrdemDaPendencia(string campo) => campo == VersoesDoDiagrama.Campo ? 0 : campo == VereditoDaLinha.Campo ? 2 : 1;
+    static int OrdemDaPendencia(string campo) => campo is VersoesDoDiagrama.Campo or VersoesDoMapa.Campo ? 0 : campo == VereditoDaLinha.Campo ? 2 : 1;
 
     /// <summary>A janela fica junto à borda direita das folhas (ou onde o usuário a arrastou), sempre dentro da área das folhas.</summary>
     void PosicionarJanelaGrupo()
@@ -306,7 +315,7 @@ public sealed partial class MainWindow
     {
         if (fechada) return;
         atualizandoPropriedades = true;
-        valoresNaJanela = ambienteNaJanela = capaNaJanela = diagramaNaJanela = false;
+        valoresNaJanela = ambienteNaJanela = capaNaJanela = diagramaNaJanela = mapaNaJanela = false;
         avisoDoRodape = null;
         indiceLigado = null;
         R.PropLigacao.Visibility = R.PropAbrirIndice.Visibility = Visibility.Collapsed;
@@ -407,6 +416,8 @@ public sealed partial class MainWindow
             if (!valoresNaJanela) LimparValores();
             if (!capaNaJanela) LimparCapa();
             if (!diagramaNaJanela) LimparDiagrama();
+            if (!mapaNaJanela) LimparMapa();
+            else R.PropSituacao.Visibility = Visibility.Collapsed;   // a localização usa o menu próprio (LimparDiagrama a mostra de novo)
             atualizandoPropriedades = false;
         }
     }
@@ -424,7 +435,7 @@ public sealed partial class MainWindow
             : TabelasRevisao.TextoEfetivo(p, linha, "titulo") is { Length: > 0 } tituloDaChamada ? tituloDaChamada : TabelasRevisao.Rotulo(linha);
         R.PropNoPdf.IsOn = TextosRevisados.CampoVisivel(p, linha, "");
         R.PropNoPdf.IsEnabled = editavel &&
-            TabelasRevisao.TentarLer(linha, out var bloco, out _) && bloco is TabelasRevisao.Ambientes or TabelasRevisao.Indices or TabelasRevisao.Chamadas;
+            TabelasRevisao.TentarLer(linha, out var bloco, out _) && bloco is TabelasRevisao.Ambientes or TabelasRevisao.Indices or TabelasRevisao.Chamadas or TabelasRevisao.Localizacao;
 
         var efetiva = TabelasRevisao.SituacaoDeItem(TabelasRevisao.SituacaoEfetiva(p, linha));
         R.JanelaGrupoFaixaSituacao.Visibility = efetiva is null ? Visibility.Collapsed : Visibility.Visible;
@@ -474,6 +485,15 @@ public sealed partial class MainWindow
             caminhos = caminhos.Where(c => !contas.Contains(c.Item1)).ToList();
             vagaDe = c => vagasDosValores.GetValueOrDefault(c);
         }
+        else if (blocoDaLinha == TabelasRevisao.Localizacao)
+        {
+            // A localização (docs/esbocos-janela/10-mapa.png): situação em menu, prévia do mapa, "Atualizar do QGIS", quadro do terreno,
+            // "Ajustar o mapa com a IA" e os dados da base; a caixa do texto da seção vai para "Texto da seção".
+            var textoDaSecao = MontarMapaNaJanela(p, editavel);
+            vagaDe = _ => textoDaSecao;
+            orientacao = _ => OrientacaoDoTextoDoMapa;
+            caminhos = caminhos.Select(c => (c.Item1, c.Item1 == "texto" ? "Conclusão da localização" : c.Item2)).ToList();
+        }
         else if (blocoDaLinha is TabelasRevisao.Planta or TabelasRevisao.Volumetria)
         {
             // Situação do lote e volumetria (docs/esbocos-janela/8-situacao.png e 9-volumetria.png): prévia, "Remodelar com a IA" e versões;
@@ -492,7 +512,7 @@ public sealed partial class MainWindow
             original: c => TabelasRevisao.TextoOriginal(p, linha, c) ?? "",
             alterado: c => rev?.Campos.ContainsKey(c) == true,
             dicaRestaurar: "Volta este texto ao original recebido da IA.", orientacao: orientacao, vagaDe: vagaDe);
-        R.PropRestaurarOriginal.IsEnabled = editavel && rev?.Revisada == true;
+        R.PropRestaurarOriginal.IsEnabled = editavel && (rev?.Revisada == true || linha == MapaDoRelatorio.Linha && MapaRevisado(p));
         // O texto de uma chamada ligada leva a etiqueta "Ligado ao Índice NN" (as outras linhas não têm).
         if (camposNoPainel.TryGetValue("texto", out var textoLigado))
             textoLigado.Linha.MostrarLigacao(indiceLigado is null ? null : "Ligado ao " + RotuloDoIndice(indiceLigado));
@@ -649,7 +669,8 @@ public sealed partial class MainWindow
         // Sem pendências, um veredito mudado à mão fica dito no rodapé ("Divergência aceita manualmente").
         var aviso = n == 0 ? avisoDoRodape : null;
         // Só a versão do desenho espera o ✓: o rodapé diz qual ("Versão 2 ainda não validada").
-        var versao = n == 1 && pendentes.Pendente(VersoesDoDiagrama.Campo) ? versoesNaJanela?.Rodape : null;
+        var versao = n == 1 && pendentes.Pendente(VersoesDoDiagrama.Campo) ? versoesNaJanela?.Rodape
+            : n == 1 && pendentes.Pendente(VersoesDoMapa.Campo) ? versoesDoMapa?.Rodape : null;
         R.JanelaGrupoEstado.Text = aviso ?? versao ?? OrientacaoDosCampos.RotuloDoRodape(n);
         R.JanelaGrupoEstadoIcone.Glyph = n > 0 || aviso is not null ? Glifos.Avisos : Glifos.Marca;
         R.JanelaGrupoEstadoIcone.Style = (Style)Application.Current.Resources[n > 0 || aviso is not null ? "PmvniIconeAcaoAtencao" : "PmvniIconeAcaoSucesso"];
