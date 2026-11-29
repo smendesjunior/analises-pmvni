@@ -171,8 +171,12 @@ public sealed partial class LinhaDeCampo : UserControl
     /// <summary>O menu editável que substitui a caixa (a prancha da figura); null numa caixa comum.</summary>
     public ComboBox? Menu { get; private set; }
 
-    /// <summary>Troca a caixa por um menu editável com <paramref name="opcoes"/> (docs/esbocos-janela/5-figura.png): escolher ou digitar
-    /// fica pendente como na caixa (a caixa, escondida, continua sendo o texto da linha); Enter ou ✓ aplicam, Esc volta ao gravado.</summary>
+    /// <summary>O texto está sendo posto no menu pela linha (não pelo usuário): os eventos do menu não viram digitação.</summary>
+    bool sincronizandoMenu;
+
+    /// <summary>Troca a caixa por um menu editável com <paramref name="opcoes"/> (docs/esbocos-janela/5-figura.png): escolher, digitar ou
+    /// enviar no menu fica pendente como na caixa; Enter ou ✓ aplicam, Esc volta ao gravado. A caixa escondida guarda o texto da linha,
+    /// mas não é a fonte dos eventos (escondida, ela não avisa a troca de texto): o menu avisa a janela direto.</summary>
     public void UsarMenu(IReadOnlyList<string> opcoes)
     {
         if (Menu is null)
@@ -181,15 +185,20 @@ public sealed partial class LinhaDeCampo : UserControl
             AutomationProperties.SetName(menu, AutomationProperties.GetName(Caixa));
             meio.Children.Insert(meio.Children.IndexOf(Caixa), menu);
             Caixa.Visibility = Visibility.Collapsed;
-            menu.SelectionChanged += (_, _) => { if (menu.SelectedItem is string escolhida && escolhida != Caixa.Text) Caixa.Text = escolhida; };
-            menu.TextSubmitted += (_, e) => { if (e.Text != Caixa.Text) Caixa.Text = e.Text; };
+            menu.SelectionChanged += (_, _) => { if (!sincronizandoMenu && menu.SelectedItem is string escolhida) DigitadoNoMenu(escolhida); };
+            menu.TextSubmitted += (_, e) => { if (!sincronizandoMenu) DigitadoNoMenu(e.Text); };
+            // A digitação letra a letra: a caixa de texto interna do menu (parte "EditableText" do modelo do ComboBox).
+            menu.Loaded += (_, _) =>
+            {
+                if (Descendente<TextBox>(menu) is not { } interna || interna.Tag is "ligada") return;
+                interna.Tag = "ligada";
+                interna.TextChanged += (_, _) => { if (!sincronizandoMenu && interna.FocusState != FocusState.Unfocused) DigitadoNoMenu(interna.Text); };
+            };
             menu.AddHandler(KeyDownEvent, new KeyEventHandler(async (_, e) =>
             {
                 if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; await ValidarAgoraAsync(); }
-                else if (e.Key == Windows.System.VirtualKey.Escape && !menu.IsDropDownOpen) { e.Handled = true; Caixa.Text = gravado; menu.Text = gravado; }
+                else if (e.Key == Windows.System.VirtualKey.Escape && !menu.IsDropDownOpen) { e.Handled = true; DigitadoNoMenu(gravado); }
             }), true);
-            // A caixa (o texto da linha) mudou por fora (gravado, IA, roteiro): o menu mostra o mesmo texto.
-            Caixa.TextChanged += (_, _) => { if (menu.Text != Caixa.Text) menu.Text = Caixa.Text; };
             Menu = menu;
         }
         Menu.IsEnabled = !Caixa.IsReadOnly;
@@ -200,6 +209,40 @@ public sealed partial class LinhaDeCampo : UserControl
             foreach (var o in opcoes) Menu.Items.Add(o);
             Menu.Text = texto;
         }
+    }
+
+    /// <summary>O usuário escolheu ou digitou no menu: o texto vai para a linha e para a janela (pendente até o ✓).</summary>
+    void DigitadoNoMenu(string texto)
+    {
+        MostrarNoMenu(texto);
+        if (Caixa.Text != texto) Caixa.Text = texto;
+        AoDigitar?.Invoke(Campo, texto);
+    }
+
+    /// <summary>O mesmo que o usuário digitar <paramref name="texto"/> no menu e sair dele (o roteiro usa).</summary>
+    public void DigitarNoMenu(string texto) => DigitadoNoMenu(texto);
+
+    void MostrarNoMenu(string texto)
+    {
+        if (Menu is null || Menu.Text == texto) return;
+        sincronizandoMenu = true;
+        try
+        {
+            Menu.SelectedItem = Menu.Items.OfType<string>().FirstOrDefault(o => o == texto);
+            Menu.Text = texto;
+        }
+        finally { sincronizandoMenu = false; }
+    }
+
+    static T? Descendente<T>(DependencyObject raiz) where T : DependencyObject
+    {
+        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(raiz); i++)
+        {
+            var filho = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(raiz, i);
+            if (filho is T t) return t;
+            if (Descendente<T>(filho) is { } achado) return achado;
+        }
+        return null;
     }
 
     bool TemFoco => XamlRoot is not null && ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), Caixa);
@@ -218,7 +261,10 @@ public sealed partial class LinhaDeCampo : UserControl
     /// <summary>Põe na caixa um texto vindo de fora (a resposta da IA) sem passar pelo teclado; a janela o registra como pendente.</summary>
     public void TrocarTexto(string texto)
     {
+        MostrarNoMenu(texto);
         if (Caixa.Text == texto) return;
+        // No modo menu a caixa está escondida e não avisa a troca: não há evento a ignorar.
+        if (Menu is not null) { Caixa.Text = texto; return; }
         trocado = texto;
         Caixa.Text = texto;
     }

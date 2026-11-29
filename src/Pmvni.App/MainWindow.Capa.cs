@@ -38,6 +38,12 @@ public sealed partial class MainWindow
     internal ComboBox? MenuDaJanela(string campo) =>
         menusDaCapa.GetValueOrDefault(campo) ?? (camposNoPainel.TryGetValue(campo, out var c) ? c.Linha.Menu : null);
 
+    /// <summary>Roteiro: digita no menu editável de um campo da janela e sai dele, como o usuário (a prancha da figura).</summary>
+    internal void DigitarNoMenuDaJanela(string campo, string texto)
+    {
+        if (camposNoPainel.TryGetValue(campo, out var c)) c.Linha.DigitarNoMenu(texto);
+    }
+
     /// <summary>A linha da janela (o ✓) a que um campo da capa pertence; null se não é um campo com menu ou caixa própria da capa.</summary>
     static string? LinhaDoCampoDaCapa(string campo) =>
         campo is "rotulo_data" or "data" ? LinhaTipoEData

@@ -4960,7 +4960,7 @@ internal static class Roteiro
             var listaTemAAtual = antes.Trim().Length == 0 || opcoes.Contains(antes.Trim());
             var semRepeticao = opcoes.Distinct(StringComparer.Ordinal).Count() == opcoes.Count;
             const string Nova = "ARQ 09/09";
-            j.CaixaDaJanela("prancha")!.Text = Nova;
+            j.DigitarNoMenuDaJanela("prancha", Nova);   // como o usuário: digita no menu editável e sai dele
             var pendente = await EsperarAteAsync(() => Task.FromResult(j.PendenciasDaJanela == 1), 3000) && Prancha() == antes;
             var menuMostra = menu.Text == Nova;
             await j.ValidarNaJanelaAsync("prancha");
