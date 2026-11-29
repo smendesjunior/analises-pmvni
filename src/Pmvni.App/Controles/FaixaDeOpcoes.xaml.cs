@@ -504,6 +504,59 @@ public sealed partial class FaixaDeOpcoes : UserControl
             medidas.Max(x => Math.Abs(x.yIcone + 8 - x.topo - x.ActualHeight / 2)) }.Max();
     }
 
+    /// <summary>Roteiro (2026-11-29, "nunca mais deixe errados"): compara cada botão de alternar da aba à vista (Painel lateral, Janela do
+    /// grupo…) com o primeiro botão comum da mesma aba. Devolve um texto por desvio (vazio = iguais): estilo único da faixa, altura,
+    /// cantos, borda, fundo interno (margem e altura: o hover e o ligado ocupam a mesma área), tamanho e linha do texto e, ligado e
+    /// habilitado, o fundo igual ao do botão comum em repouso (nada de pílula verde). Sem alternador ou sem botão comum na aba, também é desvio.</summary>
+    internal IReadOnlyList<string> DesviosDosAlternadores()
+    {
+        var desvios = new List<string>();
+        var comuns = Barra.PrimaryCommands.OfType<AppBarButton>().Where(b => b.IsLoaded && b.ActualHeight > 0).ToList();
+        var alternadores = Barra.PrimaryCommands.OfType<AppBarToggleButton>().Where(b => b.IsLoaded && b.ActualHeight > 0).ToList();
+        if (comuns.Count == 0 || alternadores.Count == 0)
+        {
+            desvios.Add($"aba {AbaAtual}: {comuns.Count} botões comuns e {alternadores.Count} alternadores à vista para comparar");
+            return desvios;
+        }
+        var modelo = comuns[0];
+        var estilo = Application.Current.Resources[Pilulas.EstiloNaFaixa] as Style;
+        static bool Perto(double a, double b) => Math.Abs(a - b) <= .5;
+        double Topo(FrameworkElement e) => e.TransformToVisual(Barra).TransformPoint(new Windows.Foundation.Point()).Y;
+        var fundoModelo = Descendente(modelo, "AppBarButtonInnerBorder") as Border;
+        var textoModelo = Descendente(modelo, "TextLabel") as TextBlock;
+        foreach (var t in alternadores)
+        {
+            var nome = $"{t.Label} ({(t.IsChecked == true ? "ligado" : "desligado")}) × {modelo.Label}";
+            if (estilo is null || !ReferenceEquals(t.Style, estilo)) desvios.Add($"{nome}: sem o estilo {Pilulas.EstiloNaFaixa}");
+            if (!Perto(t.ActualHeight, modelo.ActualHeight)) desvios.Add($"{nome}: altura {t.ActualHeight:0.#} × {modelo.ActualHeight:0.#}");
+            if (t.CornerRadius != modelo.CornerRadius) desvios.Add($"{nome}: cantos {t.CornerRadius} × {modelo.CornerRadius}");
+            if (t.BorderThickness != modelo.BorderThickness) desvios.Add($"{nome}: borda {t.BorderThickness} × {modelo.BorderThickness}");
+            var fundo = Descendente(t, "AppBarToggleButtonInnerBorder") as Border;
+            if (fundo is null || fundoModelo is null) desvios.Add($"{nome}: fundo interno não encontrado");
+            else
+            {
+                if (fundo.Margin != fundoModelo.Margin) desvios.Add($"{nome}: margem do fundo {fundo.Margin} × {fundoModelo.Margin}");
+                if (!Perto(fundo.ActualHeight, fundoModelo.ActualHeight) || !Perto(Topo(fundo), Topo(fundoModelo)))
+                    desvios.Add($"{nome}: fundo de {fundo.ActualHeight:0.#} px em y={Topo(fundo):0.#} × {fundoModelo.ActualHeight:0.#} px em y={Topo(fundoModelo):0.#}");
+                if (fundo.CornerRadius != fundoModelo.CornerRadius) desvios.Add($"{nome}: cantos do fundo {fundo.CornerRadius} × {fundoModelo.CornerRadius}");
+                if (fundo.BorderThickness != fundoModelo.BorderThickness) desvios.Add($"{nome}: borda do fundo {fundo.BorderThickness} × {fundoModelo.BorderThickness}");
+                // Ligado em repouso: o mesmo fundo do botão comum em repouso (o estado aparece pelo visto no lugar do ícone).
+                if (t.IsChecked == true && t.IsEnabled && !t.IsPointerOver && !modelo.IsPointerOver
+                    && fundo.Background is Microsoft.UI.Xaml.Media.SolidColorBrush cor && fundoModelo.Background is Microsoft.UI.Xaml.Media.SolidColorBrush corModelo
+                    && (cor.Color != corModelo.Color || !Perto(cor.Opacity, corModelo.Opacity)))
+                    desvios.Add($"{nome}: fundo ligado {cor.Color} × {corModelo.Color} do botão comum");
+            }
+            var texto = Descendente(t, "TextLabel") as TextBlock;
+            if (texto is null || textoModelo is null) desvios.Add($"{nome}: rótulo não encontrado");
+            else
+            {
+                if (!Perto(texto.FontSize, textoModelo.FontSize)) desvios.Add($"{nome}: texto de {texto.FontSize} × {textoModelo.FontSize}");
+                if (!Perto(Topo(texto), Topo(textoModelo))) desvios.Add($"{nome}: rótulo em y={Topo(texto):0.#} × {Topo(textoModelo):0.#}");
+            }
+        }
+        return desvios;
+    }
+
     static void AlinharRotulo(Control controle)
     {
         controle.Loaded += (_, _) =>

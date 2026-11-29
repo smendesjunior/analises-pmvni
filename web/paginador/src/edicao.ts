@@ -308,27 +308,70 @@ function rolarAteLinha(ref: string): void {
 // ---------- âncora de rolagem ----------
 
 interface Ancora { ref: string | null; deslocamentoPx: number; y?: number; texto?: string }
+/** 2026-11-29: um bloco visível além do do topo (mesmo critério), para quando o do topo sai do relatório. */
+interface Marco { ref: string | null; texto?: string; deslocamentoPx: number }
+const MAX_VIZINHOS = 6;
 
 // Prefere o texto que está no topo da tela. Se ele sair do relatório,
 // a posição absoluta continua válida mesmo quando também desaparece sua seção.
-function medirAncora(): Ancora {
+// 2026-11-29: leva também os outros blocos visíveis (os mais perto do topo primeiro, em `vizinhos`): ocultar ou excluir justamente o
+// item do topo deixava só a posição absoluta, e a vista caía noutro trecho (as folhas se recompõem). O host devolve a âncora inteira.
+function medirAncora(): Ancora & { vizinhos: Marco[] } {
   const y = window.scrollY;
-  const topo = Array.from(document.querySelectorAll<HTMLElement>('section.folha .area [data-texto-modelo], section.folha .area [data-ref]'))
+  const z = zoomAtual();
+  const visiveis = Array.from(document.querySelectorAll<HTMLElement>('section.folha .area [data-texto-modelo], section.folha .area [data-ref]'))
     .map(e => ({ e, r: e.getBoundingClientRect() }))
     .filter(({ r }) => r.height > 0 && r.bottom > 0 && r.top < window.innerHeight)
-    .sort((a, b) => Math.abs(a.r.top) - Math.abs(b.r.top))[0];
-  if (!topo) return { ref: null, deslocamentoPx: 0, y };
-  return { ref: topo.e.getAttribute('data-ref'), texto: topo.e.dataset.textoModelo, deslocamentoPx: -topo.r.top / zoomAtual(), y };
+    .sort((a, b) => Math.abs(a.r.top) - Math.abs(b.r.top));
+  const topo = visiveis[0];
+  if (!topo) return { ref: null, deslocamentoPx: 0, y, vizinhos: [] };
+  const marco = ({ e, r }: { e: HTMLElement; r: DOMRect }): Marco => ({ ref: e.getAttribute('data-ref'), texto: e.dataset.textoModelo, deslocamentoPx: -r.top / z });
+  const chave = (m: Marco): string => (m.texto !== undefined ? 't:' + m.texto : 'r:' + (m.ref ?? ''));
+  const vistos = new Set([chave(marco(topo))]);
+  const vizinhos: Marco[] = [];
+  for (const v of visiveis.slice(1)) {
+    const m = marco(v);
+    if (vistos.has(chave(m))) continue; // pedaços do mesmo bloco (outra folha): o primeiro basta
+    vistos.add(chave(m));
+    vizinhos.push(m);
+    if (vizinhos.length >= MAX_VIZINHOS) break;
+  }
+  return { ...marco(topo), y, vizinhos };
 }
 
-function restaurarAncora(a: Ancora): void {
-  const seletor = a.texto ? '[data-texto-modelo="' + CSS.escape(a.texto) + '"]'
-    : a.ref ? '[data-ref="' + CSS.escape(a.ref) + '"]' : null;
+/** Posição de rolagem que põe o bloco do marco onde ele estava (o pedaço mais perto de `y`), ou undefined se ele sumiu. */
+function posicaoDoMarco(m: Marco, y: number | undefined): number | undefined {
+  const seletor = m.texto ? '[data-texto-modelo="' + CSS.escape(m.texto) + '"]'
+    : m.ref ? '[data-ref="' + CSS.escape(m.ref) + '"]' : null;
   const destinos = seletor ? Array.from(document.querySelectorAll<HTMLElement>('section.folha .area ' + seletor))
     .filter(e => e.getClientRects().length > 0) : [];
-  const posicoes = destinos.map(e => window.scrollY + e.getBoundingClientRect().top + a.deslocamentoPx * zoomAtual());
-  const y = posicoes.sort((x, z) => Math.abs(x - (a.y ?? 0)) - Math.abs(z - (a.y ?? 0)))[0] ?? a.y;
+  const posicoes = destinos.map(e => window.scrollY + e.getBoundingClientRect().top + m.deslocamentoPx * zoomAtual());
+  return posicoes.sort((x, z) => Math.abs(x - (y ?? 0)) - Math.abs(z - (y ?? 0)))[0];
+}
+
+function restaurarAncora(a: Ancora, vizinhos: Marco[] = []): void {
+  // 2026-11-29: o bloco do topo; se ele saiu (item oculto ou excluído), o vizinho visível mais perto do topo que continua; só sem
+  // nenhum deles, a posição absoluta de antes.
+  let y = posicaoDoMarco(a, a.y);
+  for (const v of vizinhos) {
+    if (y !== undefined) break;
+    y = posicaoDoMarco(v, a.y);
+  }
+  y ??= a.y;
   if (y !== undefined) window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+}
+
+/** 2026-11-29: os `vizinhos` da âncora que o host devolveu (medirAncora); o que não tiver a forma esperada é ignorado (nunca recusa o
+ * estado: a âncora principal já foi validada em lerEstado). */
+function lerVizinhos(ancora: unknown): Marco[] {
+  if (!ehObjeto(ancora) || !Array.isArray(ancora.vizinhos)) return [];
+  return ancora.vizinhos.flatMap((v: unknown): Marco[] => {
+    if (!ehObjeto(v) || typeof v.deslocamentoPx !== 'number' || !Number.isFinite(v.deslocamentoPx)) return [];
+    const ref = typeof v.ref === 'string' ? v.ref : null;
+    const texto = typeof v.texto === 'string' ? v.texto : undefined;
+    if (ref === null && texto === undefined) return [];
+    return [{ ref, texto, deslocamentoPx: v.deslocamentoPx }];
+  }).slice(0, MAX_VIZINHOS);
 }
 
 // ---------- validação do que o host manda ----------
@@ -347,8 +390,10 @@ function lerEstado(d: Record<string, unknown>): EstadoEditor {
   if (!Array.isArray(m.excluidos)) throw invalido('marcas.excluidos deve ser uma lista.');
   const excluidos: Excluido[] = m.excluidos.map((x: unknown, i) => {
     if (!ehObjeto(x) || typeof x.id !== 'string' || typeof x.rotulo !== 'string' || typeof x.ancora !== 'string'
-      || (x.lado !== 'antes' && x.lado !== 'depois')) throw invalido(`marcas.excluidos[${i}] invalido.`);
-    return { id: x.id, rotulo: x.rotulo, ancora: x.ancora, lado: x.lado };
+      || (x.lado !== 'antes' && x.lado !== 'depois')
+      || (x.texto !== undefined && typeof x.texto !== 'string') || (x.titulo !== undefined && typeof x.titulo !== 'string')) throw invalido(`marcas.excluidos[${i}] invalido.`);
+    return { id: x.id, rotulo: x.rotulo, ancora: x.ancora, lado: x.lado,
+      texto: typeof x.texto === 'string' ? x.texto : undefined, titulo: typeof x.titulo === 'string' ? x.titulo : undefined };
   });
   let ancora: EstadoEditor['ancora'] = null;
   if (d.ancora !== undefined && d.ancora !== null) {
@@ -400,7 +445,7 @@ export function registrarEdicao(registrar: Registrar, enviar: Enviar): void {
     // A margem só cresce além da das marcas quando há etiqueta de excluído para caber (as marcas ficam na camada, que
     // anda junto com as folhas: mudar a margem depois de desenhar não as desalinha).
     definirGola(e.marcas.visiveis ? Math.max(GOLA_COM_MARCAS_PX, golaDosExcluidos()) : GOLA_ESQUERDA_PX);
-    if (e.ancora) restaurarAncora(e.ancora);
+    if (e.ancora) restaurarAncora(e.ancora, lerVizinhos(dados.ancora)); // 2026-11-29: com os vizinhos (o bloco do topo pode ter saído)
     return { tipo: 'estadoAplicado', dados: { camposMarcados, marcasDesenhadas } };
   });
 

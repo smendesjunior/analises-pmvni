@@ -29,26 +29,22 @@ public static class Pilulas
         b.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioFaixa"];
     }
 
+    /// <summary>A chave do estilo único dos botões de alternar da faixa (o teste de padrão e o roteiro conferem por ela).</summary>
+    internal const string EstiloNaFaixa = "PmvniAlternadorFaixa";
+
     /// <summary>Os botões de alternar da faixa (Painel lateral, Janela do grupo, Marcas…) têm o formato e o tamanho dos outros botões
-    /// (28/11/2026): ligado não pinta o fundo; o estado aparece pelo visto no lugar do ícone (como "Original"), e o hover é o mesmo.</summary>
+    /// (28/11/2026): ligado não pinta o fundo; o estado aparece pelo visto no lugar do ícone (como "Original"), e o hover é o mesmo.
+    /// 2026-11-29: a forma vem do estilo único <c>PmvniAlternadorFaixa</c> (Estilos.xaml), uma cópia do modelo do AppBarToggleButton
+    /// com a margem da borda interna, a borda e os pincéis do AppBarButton. Antes os pincéis eram copiados para b.Resources, o que não
+    /// mudava o tamanho do fundo (StaticResource 2,6,2,6 no modelo padrão) e deixava o ligado como uma pílula verde de 20 px.</summary>
     public static void EstilizarNaFaixa(AppBarToggleButton b)
     {
+        b.Style = (Style)Application.Current.Resources[EstiloNaFaixa];
+        b.ClearValue(Control.BackgroundProperty);
+        b.ClearValue(Control.ForegroundProperty);
+        b.ClearValue(Control.BorderBrushProperty);
+        b.ClearValue(Control.BorderThicknessProperty);
         b.CornerRadius = (CornerRadius)Application.Current.Resources["PmvniRaioFaixa"];
-        var r = Application.Current.Resources;
-        foreach (var (marcado, normal) in new[]
-                 {
-                     ("AppBarToggleButtonBackgroundChecked", "AppBarButtonBackground"),
-                     ("AppBarToggleButtonBackgroundCheckedPointerOver", "AppBarButtonBackgroundPointerOver"),
-                     ("AppBarToggleButtonBackgroundCheckedPressed", "AppBarButtonBackgroundPressed"),
-                     ("AppBarToggleButtonBackgroundCheckedDisabled", "AppBarButtonBackgroundDisabled"),
-                     ("AppBarToggleButtonForegroundChecked", "AppBarButtonForeground"),
-                     ("AppBarToggleButtonForegroundCheckedPointerOver", "AppBarButtonForegroundPointerOver"),
-                     ("AppBarToggleButtonForegroundCheckedPressed", "AppBarButtonForegroundPressed"),
-                     ("AppBarToggleButtonBorderBrushChecked", "AppBarButtonBorderBrush"),
-                     ("AppBarToggleButtonBorderBrushCheckedPointerOver", "AppBarButtonBorderBrushPointerOver"),
-                     ("AppBarToggleButtonBorderBrushCheckedPressed", "AppBarButtonBorderBrushPressed"),
-                 })
-            if (r.TryGetValue(normal, out var pincel)) b.Resources[marcado] = pincel;
         if (b.Icon is FontIcon icone)
         {
             var glifo = icone.Glyph;

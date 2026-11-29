@@ -179,7 +179,17 @@ public sealed partial class MainWindow
             return Task.CompletedTask;
         };
         manipuladores[ComandosApp.RevisaoConferencia] = () => Perguntas.Atual.InformarAsync("Conferência", TextoConferencia());
-        manipuladores[ComandosApp.ExibirPropriedades] = async () => { if (PropriedadesVisivel) await FecharJanelaGrupoAsync(); else AbrirJanelaGrupo(); };
+        // 2026-11-29: sem grupo selecionado a janela não tem o que mostrar: avisa o motivo em vez de abrir e fechar no mesmo instante.
+        manipuladores[ComandosApp.ExibirPropriedades] = async () =>
+        {
+            if (PropriedadesVisivel) await FecharJanelaGrupoAsync();
+            else if (HaGrupoParaJanela) AbrirJanelaGrupo(ultimoCampo);
+            else
+            {
+                AtualizarComandoJanelaGrupo();
+                MostrarMensagem(InfoBarSeverity.Informational, "Janela do grupo", MotivoJanelaGrupoSemSelecao);
+            }
+        };
         manipuladores[ComandosApp.EditarDesfazer] = () => ExecutarRevisaoAsync(null, s => s.Revisao.Desfazer());
         manipuladores[ComandosApp.EditarRefazer] = () => ExecutarRevisaoAsync(null, s => s.Revisao.Refazer());
         manipuladores[ComandosApp.JanelaRegioes] = AlternarRegiaoAsync;
@@ -893,6 +903,8 @@ public sealed partial class MainWindow
     /// <summary>Clique na marca "ITEM EXCLUÍDO NN": o título do item excluído e Restaurar.</summary>
     void MostrarFlyoutExcluido(string id, Point ponto)
     {
+        if (id.StartsWith(SessaoEdicao.PrefixoFiguraOculta, StringComparison.Ordinal)
+            || id.StartsWith(SessaoEdicao.PrefixoCampoOculto, StringComparison.Ordinal)) { MostrarFlyoutOculto(id, ponto); return; }
         if (sessao?.Revisao.Projeto is not { } p || p.Item(id) is not { Incluido: false } it) return;
         var painel = new StackPanel { Spacing = 8, MaxWidth = 300 };
         painel.Children.Add(new TextBlock { Text = it.Criado ? "Item novo excluído" : $"Item {it.NumeroOriginal:00} excluído", Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
@@ -906,6 +918,47 @@ public sealed partial class MainWindow
         UltimoFlyoutExcluido = flyout;
         flyout.ShowAt(R.Navegador, new FlyoutShowOptions { Position = ponto });
         _ = NaFilaAsync(() => TentarAsync(() => SelecionarAsync(id)));
+    }
+
+    /// <summary>2026-11-29: a etiqueta "FIGURA OCULTA NN" ou "CAMPO OCULTO" foi clicada: diz o que está fora do relatório e oferece
+    /// mostrar de novo.</summary>
+    void MostrarFlyoutOculto(string id, Point ponto)
+    {
+        if (sessao?.Revisao.Projeto is not { } p) return;
+        string titulo, apoio, acao;
+        Comando comando;
+        if (id.StartsWith(SessaoEdicao.PrefixoFiguraOculta, StringComparison.Ordinal))
+        {
+            var figura = id[SessaoEdicao.PrefixoFiguraOculta.Length..];
+            var figuras = p.Figuras ?? [];
+            var i = figuras.FindIndex(f => f.Id == figura);
+            if (i < 0 || figuras[i].Incluida) return;
+            titulo = $"Figura {i + 1:00} fora do relatório";
+            apoio = figuras[i].TextoBase("titulo") is { Length: > 0 } t ? t : figuras[i].TextoBase("prancha");
+            acao = "Mostrar no relatório";
+            comando = new RestaurarFigura(figura);
+        }
+        else
+        {
+            var resto = id[SessaoEdicao.PrefixoCampoOculto.Length..];
+            var corte = resto.LastIndexOf('|');
+            if (corte <= 0) return;
+            var (alvo, campo) = (resto[..corte], resto[(corte + 1)..]);
+            titulo = $"Campo “{SessaoEdicao.NomeDoCampo(campo)}” oculto";
+            apoio = "Este campo não aparece no relatório.";
+            acao = "Mostrar o campo";
+            comando = new DefinirVisibilidadeDoCampo(alvo, campo, true);
+        }
+        var painel = new StackPanel { Spacing = 8, MaxWidth = 300 };
+        painel.Children.Add(new TextBlock { Text = titulo, Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
+        if (apoio.Length > 0) painel.Children.Add(CartoesDePainel.Apoio(apoio));
+        var mostrar = new Button { Content = acao, IsEnabled = Editavel };
+        IconeDeAcao.SetGlifo(mostrar, Glifos.Restaurar);
+        var flyout = new Flyout { Content = painel };
+        mostrar.Click += async (_, _) => { flyout.Hide(); await TentarAsync(() => AplicarAsync(comando)); };
+        painel.Children.Add(mostrar);
+        UltimoFlyoutExcluido = flyout;
+        flyout.ShowAt(R.Navegador, new FlyoutShowOptions { Position = ponto });
     }
 
     // ---------- Revisão e Exibir ----------

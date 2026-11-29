@@ -65,7 +65,7 @@
       <InfoBar x:Name="AvisoLargura" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True" Tag="fixo"/>
       <InfoBar x:Name="AvisoEstouro" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False"/>
       <InfoBar x:Name="AvisoBloqueio" x:FieldModifier="internal" Severity="Warning" IsOpen="False" IsClosable="True"
-               Title="Exportação bloqueada"/>
+               Title="Relatório incompleto"/>
       <InfoBar x:Name="AvisoForaDaArea" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True" Tag="fixo"/>
       <InfoBar x:Name="AvisoMensagem" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True"/>
     </local:AreaDeAvisos>
@@ -185,6 +185,10 @@
       <!-- Centro: o relatório inteiro, em folhas A4 empilhadas (a página web desenha as folhas sobre o fundo cinza). -->
       <Grid Grid.Column="1" x:Name="AreaCentral" x:FieldModifier="internal">
         <controls:WebView2 x:Name="Navegador" x:FieldModifier="internal"/>
+        <!-- 2026-11-29: vista congelada durante a recomposição (a página é recarregada e nasce no topo): a imagem do que a tela mostrava
+             cobre o WebView até a âncora de rolagem voltar, e a vista não "vai e volta". Ver MainWindow (CongelarAsync/DescongelarAsync). -->
+        <Image x:Name="TelaCongelada" x:FieldModifier="internal" Stretch="Fill" Visibility="Collapsed" IsHitTestVisible="False"
+               AutomationProperties.AccessibilityView="Raw"/>
         <!-- Janela flutuante do grupo (28/11/2026, docs/esbocos-janela): abre ao clicar num grupo da folha, ao lado dele, e pode ser
              arrastada pelo cabeçalho. Substitui o painel Propriedades. Cabeçalho (tipo e título, Desfazer, Refazer, Histórico, Fechar),
              faixa de estado (situação e "No relatório"), corpo com as caixas (montadas pela janela) e rodapé (edições, Restaurar, Concluir). -->

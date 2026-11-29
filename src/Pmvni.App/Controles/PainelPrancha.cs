@@ -36,7 +36,10 @@ internal static class PainelPrancha
     {
         var area = DisplayArea.GetFromWindowId(janela.AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         var escala = (janela.Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1;
-        janela.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)Math.Min(1536 * escala, area.Width * .94),
-            (int)Math.Min(960 * escala, area.Height * .94)));
+        var largura = (int)Math.Min(1536 * escala, area.Width * .94);
+        var altura = (int)Math.Min(960 * escala, area.Height * .94);
+        // 2026-11-29: centraliza na área de trabalho. Só o Resize mantinha o canto da posição padrão do Windows e, com 94% da tela de
+        // largura, a borda direita (painel lateral, "Cancelar") ficava fora do monitor.
+        janela.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(area.X + (area.Width - largura) / 2, area.Y + (area.Height - altura) / 2, largura, altura));
     }
 }

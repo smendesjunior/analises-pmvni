@@ -13,7 +13,8 @@ public sealed class PlanoGoldenFixture : IAsyncLifetime
     public async Task DisposeAsync() => await Host.DisposeAsync();
 }
 
-/// <summary>Tarefa 9: o plano de quebras dos casos com escala de impressão k &gt; 1 (<c>longo</c>, <c>extremos</c>) fica fixado
+/// <summary>Tarefa 9: o plano de quebras dos casos <c>longo</c> e <c>extremos</c> (até 2026-11-28 com escala k &gt; 1, que vinha do selo
+/// da tabela de índices passando da borda; com o modelo corrigido em 2026-11-29 cabem com k = 1) fica fixado
 /// em <c>tests/Pmvni.Web.Testes/golden/plano-&lt;caso&gt;.json</c> (inícios das folhas, inclusive <c>forcada</c>, e escala).
 /// Uma mudança em folha.css ou no paginador que mude a composição falha aqui; se for intencional (e conferida pela V3 contra
 /// o gerador do kit), atualize o golden no mesmo commit e explique a mudança.</summary>
@@ -32,7 +33,6 @@ public sealed class PlanoGoldenTestes(PlanoGoldenFixture f) : IClassFixture<Plan
         var dados = Path.Combine(raiz, "tests", "corpus", caso + ".json");
         var golden = JsonSerializer.Deserialize<Golden>(
             File.ReadAllText(Path.Combine(raiz, "tests", "Pmvni.Web.Testes", "golden", "plano-" + caso + ".json")), Mensagens.Opcoes)!;
-        Assert.True(golden.Escala > 1, "o golden deve ser de um caso com k > 1");
 
         var r = RelatorioRenderer.Renderizar(dados, new OpcoesRender(false, true), Modelo);
         Assert.True(r.Ok, string.Join("; ", r.Erros));

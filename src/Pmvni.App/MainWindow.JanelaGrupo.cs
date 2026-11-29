@@ -93,12 +93,39 @@ public sealed partial class MainWindow
             DispatcherQueue.TryEnqueue(() => entrada.Caixa.Focus(FocusState.Programmatic));
     }
 
+    /// <summary>Há um grupo que a janela pode mostrar: o mesmo teste, na mesma ordem, de <see cref="AtualizarPropriedades"/> (texto do
+    /// modelo, figura, linha de tabela, item). Sem ele, a janela abria e o próprio AtualizarPropriedades a fechava no mesmo instante.</summary>
+    internal bool HaGrupoParaJanela =>
+        sessao?.Atual is not null && sessao.Revisao.Projeto is { } p
+        && (textoModeloSelecionado is { } chave && TextosDoRelatorio?.ContainsKey(chave) == true
+            || FiguraParaPropriedades(p, figuraSelecionada) is not null
+            || LinhaSelecionada is not null
+            || ItemSelecionado is not null);
+
+    /// <summary>"Janela do grupo" na faixa (2026-11-29): antes ficava sempre habilitada e, sem nada selecionado, o clique abria a janela, que
+    /// AtualizarPropriedades fechava na hora ("aparentemente não faz nada"). Agora só fica habilitada com um grupo selecionado (ou com a
+    /// janela aberta, para fechá-la); desabilitada, a dica diz o motivo. Chamado no fim de cada AtualizarPropriedades e de AtualizarComandos.</summary>
+    internal const string MotivoJanelaGrupoSemSelecao =
+        "Selecione um item, uma linha de tabela, uma figura ou um texto nas folhas (ou um item na lista de seções) para abrir a janela dele.";
+
+    void AtualizarComandoJanelaGrupo()
+    {
+        var motivo = novoRelatorioAberto ? "Volte às folhas do relatório para usar este comando."
+            : sessao?.Atual is null ? "Abra ou importe um relatório para usar este comando."
+            : JanelaGrupoAberta || HaGrupoParaJanela ? ""
+            : MotivoJanelaGrupoSemSelecao;
+        Faixa.Habilitar(ComandosApp.ExibirPropriedades, motivo.Length == 0);
+        Faixa.DefinirDica(ComandosApp.ExibirPropriedades, motivo);
+        Faixa.Ligar(ComandosApp.ExibirPropriedades, JanelaGrupoAberta);
+    }
+
     /// <summary>Fecha a janela. Com edições não validadas, pergunta antes (Validar tudo, Descartar ou Voltar); false = o usuário voltou.</summary>
     internal async Task<bool> FecharJanelaGrupoAsync()
     {
         if (!await ResolverPendenciasAsync()) return false;
         R.JanelaGrupo.Visibility = Visibility.Collapsed;
         Faixa.Ligar(ComandosApp.ExibirPropriedades, false);
+        AtualizarComandoJanelaGrupo();
         return true;
     }
 
@@ -481,6 +508,7 @@ public sealed partial class MainWindow
             if (!mapaNaJanela) LimparMapa();
             else R.PropSituacao.Visibility = Visibility.Collapsed;   // a localização usa o menu próprio (LimparDiagrama a mostra de novo)
             atualizandoPropriedades = false;
+            AtualizarComandoJanelaGrupo();
         }
     }
 

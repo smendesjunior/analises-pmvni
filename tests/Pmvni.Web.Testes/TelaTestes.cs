@@ -43,9 +43,10 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
     }
 
     /// <summary>Compõe no host oculto e aplica o mesmo plano na "tela" (como o app faz).</summary>
-    async Task<(ResultadoRender R, ResultadoComposicao C, ResultadoAplicacao A)> AbrirAsync(string caso)
+    async Task<(ResultadoRender R, ResultadoComposicao C, ResultadoAplicacao A)> AbrirAsync(string caso, bool linhaLarga = false)
     {
         var r = RenderCorpus(caso);
+        if (linhaLarga) r = Ambiente.ComLinhaLarga(r);
         await comp.Documento.CarregarAsync(r, Cfg(caso));
         var c = await comp.Documento.ComporDetalhadoAsync();
         await tela.Documento.CarregarAsync(r, Cfg(caso));
@@ -56,8 +57,8 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
     [Fact]
     public async Task zoom_nao_recompoe()
     {
-        var (_, c, _) = await AbrirAsync("longo");
-        Assert.True(c.Plano.Escala > 1, "o longo tem escala de impressão: pior caso para o zoom");
+        var (_, c, _) = await AbrirAsync("longo", linhaLarga: true);
+        Assert.True(c.Plano.Escala > 1, "o longo com a linha larga tem escala de impressão: pior caso para o zoom");
         var composto = await comp.Documento.TextoPorFolhaAsync();
         var textos = await tela.Documento.TextoPorFolhaAsync();
         Assert.Equal(composto, textos);
@@ -94,7 +95,7 @@ public sealed class TelaTestes : IClassFixture<TelaFixture>
     [Fact]
     public async Task aparencia_de_tela_nao_entra_no_pdf()
     {
-        var (r, c, _) = await AbrirAsync("longo");
+        var (r, c, _) = await AbrirAsync("longo", linhaLarga: true); // 2026-11-29: com escala de impressão, como antes da correção do modelo
         var antes = await tela.Documento.ImprimirPdfAsync();      // folhas sem nenhuma aparência de tela
         await tela.Documento.ChamarAsync("definirZoom", new { zoom = 0.5, transbordam = new[] { 1, 2 } }, TimeSpan.FromSeconds(10));
         Assert.Equal("rgb(255, 255, 255)", await JsTexto("getComputedStyle(document.querySelector('section.folha')).backgroundColor")); // a folha segue branca

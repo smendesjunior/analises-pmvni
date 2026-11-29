@@ -145,7 +145,7 @@ public static class Exportador
     /// é um arquivo): <paramref name="caminhoDados"/> só dá a pasta das imagens (não precisa existir). O recibo leva o sha256 de
     /// <paramref name="bytesDados"/> e, se informado, <c>sha256_pacote</c> (<paramref name="sha256Pacote"/>: o .rpmvni de origem).</summary>
     public static async Task<ResultadoExportacao> ExportarFinalAsync(byte[] bytesDados, string caminhoDados, ConfigFolhas cfg, string caminhoPdf,
-        PlanoQuebras planoTela, ModeloCarregado? modelo = null, string? sha256Pacote = null)
+        PlanoQuebras planoTela, ModeloCarregado? modelo = null, string? sha256Pacote = null, bool permitirIncompleto = false)
     {
         ArgumentNullException.ThrowIfNull(bytesDados);
         ArgumentException.ThrowIfNullOrEmpty(caminhoDados);
@@ -155,8 +155,16 @@ public static class Exportador
         // Com o pacote de origem (o app), as imagens só podem vir da pasta de trabalho dele (assets\), nunca de fora.
         var op = new OpcoesRender(false, false, ImagensSoNaPasta: sha256Pacote is not null, EditarTextos: sha256Pacote is not null);
         var final = await Task.Run(() => RelatorioRenderer.Renderizar(bytesDados, caminhoDados, op, m));
+        var rascunho = false;
+        // 2026-11-29: com permitirIncompleto (o app), o relatório incompleto sai assim mesmo, como a tela o mostra (render em rascunho,
+        // com os campos [ ] em aberto); o recibo registra "rascunho": true. Só um erro que nem o rascunho aceita recusa.
+        if (!final.Ok && permitirIncompleto)
+        {
+            var emRascunho = await Task.Run(() => RelatorioRenderer.Renderizar(bytesDados, caminhoDados, op with { Rascunho = true }, m));
+            if (emRascunho.Ok) { final = emRascunho; rascunho = true; }
+        }
         if (!final.Ok) throw new ConferenciaFinalException(final.Erros);
-        return await ExportarRenderAsync(final, cfg, caminhoPdf, bytesDados, m, rascunho: false, planoTela, sha256Pacote);
+        return await ExportarRenderAsync(final, cfg, caminhoPdf, bytesDados, m, rascunho, planoTela, sha256Pacote);
     }
 
     /// <summary>Mesmas folhas: mesmo HTML, mesmos inícios (posição a posição) e mesma escala de impressão.</summary>

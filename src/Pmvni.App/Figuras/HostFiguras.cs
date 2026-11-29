@@ -23,6 +23,9 @@ internal interface IHostFiguras
     /// <summary>Abre o editor de marcações da figura.</summary>
     void AbrirEditorFigura(string figura);
 
+    /// <summary>Abre o editor de marcações da figura já com <paramref name="ferramenta"/> ativa (2026-11-29: logo depois de inserir um recorte).</summary>
+    void AbrirEditorFigura(string figura, FerramentaFigura ferramenta);
+
     /// <summary>Abre a janela "Inserir região da prancha"; a figura nova entra depois de <paramref name="depoisDe"/> (null = no fim).</summary>
     void AbrirRecortePrancha(string? depoisDe);
 }

@@ -113,14 +113,19 @@ public sealed partial class MainWindow : IHostFiguras
     }
 
     /// <summary>Abre (ou traz para a frente) o editor de marcações da figura.</summary>
-    public void AbrirEditorFigura(string figura)
+    public void AbrirEditorFigura(string figura) => AbrirEditorFigura(figura, FerramentaFigura.Selecionar);
+
+    // 2026-11-29: explícita porque FerramentaFigura é interna e a MainWindow é pública.
+    void IHostFiguras.AbrirEditorFigura(string figura, FerramentaFigura ferramenta) => AbrirEditorFigura(figura, ferramenta);
+
+    internal void AbrirEditorFigura(string figura, FerramentaFigura ferramenta)
     {
         if (sessao is not { Atual: not null } s) return;
         if (janelaFigura is { } aberta && aberta.PertenceASessao(s) && aberta.Figura == figura) { aberta.Activate(); return; }
         janelaFigura?.Close();
         try
         {
-            var j = new JanelaFigura(this, s, figura);
+            var j = new JanelaFigura(this, s, figura, ferramenta);
             j.Closed += (_, _) => { if (ReferenceEquals(janelaFigura, j)) janelaFigura = null; };
             janelaFigura = j;
             j.Activate();

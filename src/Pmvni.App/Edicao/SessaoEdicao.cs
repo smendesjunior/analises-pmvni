@@ -15,6 +15,14 @@ internal interface ITelaEdicao
     Task DescartarHostAsync();
     bool MarcasVisiveis { get; }
     Task AjustarZoomAsync(bool primeiraVez, ResultadoAplicacao aplicacao);
+
+    // 2026-11-29: recompor recarrega a página da tela (navegação nova): a página nova nasce no topo, sem folhas nem zoom, e só volta ao
+    // lugar no estadoEditor (âncora). Para a vista não "ir e voltar", a tela mostra por cima uma imagem congelada da vista de antes,
+    // da navegação até a âncora restaurada. Sem implementação (testes), nada acontece.
+    /// <summary>Cobre a tela com a imagem do que ela mostra agora (antes de recarregar a página).</summary>
+    Task CongelarAsync() => Task.CompletedTask;
+    /// <summary>Tira a imagem de <see cref="CongelarAsync"/> (depois que a âncora foi restaurada e pintada).</summary>
+    Task DescongelarAsync() => Task.CompletedTask;
 }
 
 /// <summary>Uma recomposição aplicada na tela: o preparado (dados efetivos, render, erros finais), a composição do host oculto, o
@@ -241,6 +249,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         var relogio = Stopwatch.StartNew();
         var primeira = Atual is null;
         object? ancora = primeira ? null : await AncoraAsync();
+        var congelada = false;
         try
         {
             // A pasta de trabalho é "tocada" a cada preparação: a limpeza de órfãs de outra instância (pela data) nunca a apaga.
@@ -253,6 +262,14 @@ internal sealed class SessaoEdicao : IAsyncDisposable
             try { c = await Recompositor.ComporAsync(p, host); }
             catch { await tela.DescartarHostAsync(); throw; }
 
+            // 2026-11-29: a composição no host oculto leva tempo e o usuário pode ter rolado nesse meio-tempo: a âncora é medida de novo
+            // logo antes de trocar a página (a do início fica se esta falhar). Depois a vista é congelada até o estadoEditor (finally).
+            if (!primeira)
+            {
+                ancora = await AncoraAsync() ?? ancora;
+                try { await tela.CongelarAsync(); congelada = true; }
+                catch (Exception e) { Debug.WriteLine("[congelar] " + e.Message); }
+            }
             await tela.Tela.CarregarAsync(p.Render, p.Config);
             var a = await tela.Tela.AplicarPlanoAsync(c.Plano);
             await tela.AjustarZoomAsync(primeira, a);
@@ -268,7 +285,14 @@ internal sealed class SessaoEdicao : IAsyncDisposable
             if (!primeira) Desatualizada = true;
             throw;
         }
-        finally { await EnviarEstadoAsync(ancora); }
+        finally
+        {
+            await EnviarEstadoAsync(ancora);
+            // 2026-11-29: só depois de a âncora voltar (estadoEditor) a imagem congelada sai; com erro também, para a tela nunca ficar coberta.
+            if (congelada)
+                try { await tela.DescongelarAsync(); }
+                catch (Exception e) { Debug.WriteLine("[descongelar] " + e.Message); }
+        }
     }
 
     /// <summary>Manda <c>estadoEditor</c> (seleção, campos, marcas e âncora). Erro aqui só é registrado: quem chamou já tem o seu.</summary>
@@ -315,8 +339,41 @@ internal sealed class SessaoEdicao : IAsyncDisposable
             if (seguinte is null && anterior is null) continue;
             excluidos.Add(new { id = x.Id, rotulo = x.Criado ? "novo" : x.NumeroOriginal.ToString("00"), ancora = (seguinte ?? anterior)!.Id, lado = seguinte is not null ? "antes" : "depois" });
         }
+        // 2026-11-29: figuras tiradas do relatório: "FIGURA OCULTA NN" onde a figura estava, ancorada na figura incluída seguinte (ou na
+        // anterior). Sem nenhuma figura incluída não há onde ancorar: a figura aparece só na janela das imagens.
+        if (p.Figuras is { } figuras)
+        {
+            var incluidas = figuras.Select((f, i) => (f, i)).Where(x => x.f.Incluida).ToList();
+            for (var i = 0; i < figuras.Count; i++)
+            {
+                if (figuras[i].Incluida) continue;
+                var seguinte = incluidas.FirstOrDefault(x => x.i > i).f;
+                var anterior = incluidas.LastOrDefault(x => x.i < i).f;
+                if ((seguinte ?? anterior) is not { } ancora) continue;
+                var n = (i + 1).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+                excluidos.Add(new { id = PrefixoFiguraOculta + figuras[i].Id, rotulo = n, ancora = ancora.Id, lado = seguinte is not null ? "antes" : "depois",
+                    texto = "FIGURA OCULTA " + n, titulo = $"Figura {n} fora do relatório: clique para ver" });
+            }
+        }
+        // Campos ocultos de um item ou de uma linha que continua no relatório: "CAMPO OCULTO" no alto do bloco.
+        foreach (var (alvo, campo) in TextosRevisados.CamposOcultos(p))
+        {
+            if (p.Item(alvo) is { Incluido: false }) continue;   // o item inteiro já tem a marca de excluído
+            if (p.Item(alvo) is null && !TabelasRevisao.Existe(p, alvo)) continue;
+            excluidos.Add(new { id = PrefixoCampoOculto + alvo + "|" + campo, rotulo = campo, ancora = alvo, lado = "antes",
+                texto = "CAMPO OCULTO", titulo = $"Campo “{NomeDoCampo(campo)}” oculto: clique para ver" });
+        }
         return new { visiveis, alterados, excluidos };
     }
+
+    internal const string PrefixoFiguraOculta = "figura-oculta:";
+    internal const string PrefixoCampoOculto = "campo-oculto:";
+
+    internal static string NomeDoCampo(string campo) => campo switch
+    {
+        "titulo" => "Título", "verificacao" => "Verificação", "providencia" => "Providência", "base_legal" => "Base legal",
+        "referencia" => "Referência", "texto" => "Texto", _ => campo.Replace('_', ' '),
+    };
 
     /// <summary>O pacote como está agora (projeto e histórico da sessão; o resto como foi lido), numa cópia que a gravação pode ler fora da thread da interface.</summary>
     public ConteudoPacote ConteudoAtual() =>
@@ -450,12 +507,12 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         // efetivo do projeto, recusa (o recibo levaria o sha do pacote novo com o PDF velho).
         if (Desatualizada || !p.Dados.AsSpan().SequenceEqual(Recompositor.DadosDaTela(Revisao.Projeto).Json))
             throw new ExportacaoDivergenteException(TextoDesatualizada);
-        if (p.ErrosFinais.Count > 0) throw new ConferenciaFinalException(p.ErrosFinais.Distinct().ToList());
+        // 2026-11-29: itens incompletos (erros finais) não bloqueiam mais: a tela avisa e o PDF sai como está (em rascunho).
         if (Estado == EstadoGravacao.Conflito) throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ArquivoMudou);
         var caminho = Caminho;
         var agora = await Task.Run(() => EstadoDisco.Ler(caminho));
         if (!agora.MesmoConteudo(Disco)) throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ArquivoMudou);
-        return await Exportador.ExportarFinalAsync(p.Dados, p.CaminhoDados, p.Config, pdf, r.Composicao.Plano, modelo, Disco.Sha256);
+        return await Exportador.ExportarFinalAsync(p.Dados, p.CaminhoDados, p.Config, pdf, r.Composicao.Plano, modelo, Disco.Sha256, permitirIncompleto: true);
     }
 
     /// <summary>Gravado: num arquivo novo (Salvar como), solta a trava do antigo e tenta a do novo (sem ela, somente leitura); o diário

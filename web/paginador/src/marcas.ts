@@ -24,7 +24,9 @@ const LINHA_ESPESSURA_PX = 2;
 /** Folga (px de tela) entre a etiqueta do excluído e a borda esquerda da janela. */
 const BOTAO_FOLGA_JANELA_PX = 6;
 
-export interface Excluido { id: string; rotulo: string; ancora: string; lado: 'antes' | 'depois' }
+/** texto/titulo (2026-11-29): a etiqueta e a dica de outras marcas de oculto ("FIGURA OCULTA 03", "CAMPO OCULTO"); sem eles,
+ * "ITEM EXCLUÍDO NN". */
+export interface Excluido { id: string; rotulo: string; ancora: string; lado: 'antes' | 'depois'; texto?: string; titulo?: string }
 export interface EstadoMarcas { visiveis: boolean; alterados: string[]; excluidos: Excluido[] }
 
 /** CSS da camada: só na tela; na impressão a camada inteira some. Os valores de tela usam --pmvni-zoom (da tela.ts). */
@@ -48,7 +50,12 @@ export const CSS_MARCAS = `
 `;
 
 /** Pedaços de um item alterado (cards) ou de uma linha de tabela alterada (linhas.ts). */
-const pedacosDe = (ref: string): HTMLElement[] => pedacosDoBloco(ref);
+// 2026-11-29: a âncora pode ser também uma figura (.fig[data-ref]), para a marca "FIGURA OCULTA".
+const pedacosDe = (ref: string): HTMLElement[] => {
+  const blocos = pedacosDoBloco(ref);
+  if (blocos.length > 0) return blocos;
+  return Array.from(document.querySelectorAll<HTMLElement>('section.folha .fig[data-ref]')).filter((e) => e.getAttribute('data-ref') === ref);
+};
 
 /** Remove a camada (e com ela todas as marcas). */
 export function limparMarcas(): void {
@@ -136,8 +143,8 @@ export function desenharMarcas(m: EstadoMarcas, aoClicarExcluido: (id: string, x
     const b = document.createElement('button');
     b.type = 'button';
     b.className = `${CLASSE_MARCA} ${CLASSE_EXCLUIDO}`;
-    b.textContent = `ITEM EXCLUÍDO ${e.rotulo}`;
-    b.title = `Item ${e.rotulo} excluído: clique para ver`;
+    b.textContent = e.texto ?? `ITEM EXCLUÍDO ${e.rotulo}`;
+    b.title = e.titulo ?? `Item ${e.rotulo} excluído: clique para ver`;
     b.style.left = `calc(${x}px - ${BOTAO_FOLGA_PX}px / var(--pmvni-zoom, 1))`;
     b.style.top = `calc(${topo}px - ${BOTAO_ALTURA_PX / 2}px / var(--pmvni-zoom, 1))`;
     b.addEventListener('click', (ev) => { ev.stopPropagation(); aoClicarExcluido(e.id, ev.clientX, ev.clientY); });

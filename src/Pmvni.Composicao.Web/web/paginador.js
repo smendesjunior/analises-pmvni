@@ -1406,7 +1406,11 @@ var Paginador = (() => {
 }
 @media print { #${ID_CAMADA} { display: none !important; } }
 `;
-  var pedacosDe = (ref) => pedacosDoBloco(ref);
+  var pedacosDe = (ref) => {
+    const blocos = pedacosDoBloco(ref);
+    if (blocos.length > 0) return blocos;
+    return Array.from(document.querySelectorAll("section.folha .fig[data-ref]")).filter((e) => e.getAttribute("data-ref") === ref);
+  };
   function limparMarcas() {
     document.getElementById(ID_CAMADA)?.remove();
   }
@@ -1481,8 +1485,8 @@ var Paginador = (() => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = `${CLASSE_MARCA} ${CLASSE_EXCLUIDO}`;
-      b.textContent = `ITEM EXCLUÍDO ${e.rotulo}`;
-      b.title = `Item ${e.rotulo} excluído: clique para ver`;
+      b.textContent = e.texto ?? `ITEM EXCLUÍDO ${e.rotulo}`;
+      b.title = e.titulo ?? `Item ${e.rotulo} excluído: clique para ver`;
       b.style.left = `calc(${x}px - ${BOTAO_FOLGA_PX}px / var(--pmvni-zoom, 1))`;
       b.style.top = `calc(${topo}px - ${BOTAO_ALTURA_PX / 2}px / var(--pmvni-zoom, 1))`;
       b.addEventListener("click", (ev) => {
@@ -1738,18 +1742,50 @@ ${CSS_MARCAS}`;
     if (r.top >= 0 && r.bottom <= window.innerHeight) return;
     window.scrollTo({ top: Math.max(0, window.scrollY + r.top - 48), behavior: "instant" });
   }
+  var MAX_VIZINHOS = 6;
   function medirAncora() {
     const y = window.scrollY;
-    const topo = Array.from(document.querySelectorAll("section.folha .area [data-texto-modelo], section.folha .area [data-ref]")).map((e) => ({ e, r: e.getBoundingClientRect() })).filter(({ r }) => r.height > 0 && r.bottom > 0 && r.top < window.innerHeight).sort((a, b) => Math.abs(a.r.top) - Math.abs(b.r.top))[0];
-    if (!topo) return { ref: null, deslocamentoPx: 0, y };
-    return { ref: topo.e.getAttribute("data-ref"), texto: topo.e.dataset.textoModelo, deslocamentoPx: -topo.r.top / zoomAtual(), y };
+    const z = zoomAtual();
+    const visiveis = Array.from(document.querySelectorAll("section.folha .area [data-texto-modelo], section.folha .area [data-ref]")).map((e) => ({ e, r: e.getBoundingClientRect() })).filter(({ r }) => r.height > 0 && r.bottom > 0 && r.top < window.innerHeight).sort((a, b) => Math.abs(a.r.top) - Math.abs(b.r.top));
+    const topo = visiveis[0];
+    if (!topo) return { ref: null, deslocamentoPx: 0, y, vizinhos: [] };
+    const marco = ({ e, r }) => ({ ref: e.getAttribute("data-ref"), texto: e.dataset.textoModelo, deslocamentoPx: -r.top / z });
+    const chave = (m) => m.texto !== void 0 ? "t:" + m.texto : "r:" + (m.ref ?? "");
+    const vistos = /* @__PURE__ */ new Set([chave(marco(topo))]);
+    const vizinhos = [];
+    for (const v of visiveis.slice(1)) {
+      const m = marco(v);
+      if (vistos.has(chave(m))) continue;
+      vistos.add(chave(m));
+      vizinhos.push(m);
+      if (vizinhos.length >= MAX_VIZINHOS) break;
+    }
+    return { ...marco(topo), y, vizinhos };
   }
-  function restaurarAncora(a) {
-    const seletor = a.texto ? '[data-texto-modelo="' + CSS.escape(a.texto) + '"]' : a.ref ? '[data-ref="' + CSS.escape(a.ref) + '"]' : null;
+  function posicaoDoMarco(m, y) {
+    const seletor = m.texto ? '[data-texto-modelo="' + CSS.escape(m.texto) + '"]' : m.ref ? '[data-ref="' + CSS.escape(m.ref) + '"]' : null;
     const destinos = seletor ? Array.from(document.querySelectorAll("section.folha .area " + seletor)).filter((e) => e.getClientRects().length > 0) : [];
-    const posicoes = destinos.map((e) => window.scrollY + e.getBoundingClientRect().top + a.deslocamentoPx * zoomAtual());
-    const y = posicoes.sort((x, z) => Math.abs(x - (a.y ?? 0)) - Math.abs(z - (a.y ?? 0)))[0] ?? a.y;
+    const posicoes = destinos.map((e) => window.scrollY + e.getBoundingClientRect().top + m.deslocamentoPx * zoomAtual());
+    return posicoes.sort((x, z) => Math.abs(x - (y ?? 0)) - Math.abs(z - (y ?? 0)))[0];
+  }
+  function restaurarAncora(a, vizinhos = []) {
+    let y = posicaoDoMarco(a, a.y);
+    for (const v of vizinhos) {
+      if (y !== void 0) break;
+      y = posicaoDoMarco(v, a.y);
+    }
+    y ??= a.y;
     if (y !== void 0) window.scrollTo({ top: Math.max(0, y), behavior: "instant" });
+  }
+  function lerVizinhos(ancora) {
+    if (!ehObjeto(ancora) || !Array.isArray(ancora.vizinhos)) return [];
+    return ancora.vizinhos.flatMap((v) => {
+      if (!ehObjeto(v) || typeof v.deslocamentoPx !== "number" || !Number.isFinite(v.deslocamentoPx)) return [];
+      const ref = typeof v.ref === "string" ? v.ref : null;
+      const texto2 = typeof v.texto === "string" ? v.texto : void 0;
+      if (ref === null && texto2 === void 0) return [];
+      return [{ ref, texto: texto2, deslocamentoPx: v.deslocamentoPx }];
+    }).slice(0, MAX_VIZINHOS);
   }
   var ehObjeto = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
   var invalido = (m) => new ErroComposicao("estado_invalido", m);
@@ -1761,8 +1797,15 @@ ${CSS_MARCAS}`;
     if (!Array.isArray(m.alterados) || m.alterados.some((r) => typeof r !== "string")) throw invalido("marcas.alterados deve ser uma lista de refs.");
     if (!Array.isArray(m.excluidos)) throw invalido("marcas.excluidos deve ser uma lista.");
     const excluidos = m.excluidos.map((x, i) => {
-      if (!ehObjeto(x) || typeof x.id !== "string" || typeof x.rotulo !== "string" || typeof x.ancora !== "string" || x.lado !== "antes" && x.lado !== "depois") throw invalido(`marcas.excluidos[${i}] invalido.`);
-      return { id: x.id, rotulo: x.rotulo, ancora: x.ancora, lado: x.lado };
+      if (!ehObjeto(x) || typeof x.id !== "string" || typeof x.rotulo !== "string" || typeof x.ancora !== "string" || x.lado !== "antes" && x.lado !== "depois" || x.texto !== void 0 && typeof x.texto !== "string" || x.titulo !== void 0 && typeof x.titulo !== "string") throw invalido(`marcas.excluidos[${i}] invalido.`);
+      return {
+        id: x.id,
+        rotulo: x.rotulo,
+        ancora: x.ancora,
+        lado: x.lado,
+        texto: typeof x.texto === "string" ? x.texto : void 0,
+        titulo: typeof x.titulo === "string" ? x.titulo : void 0
+      };
     });
     let ancora = null;
     if (d.ancora !== void 0 && d.ancora !== null) {
@@ -1814,7 +1857,7 @@ ${CSS_MARCAS}`;
       aplicarSelecao(e.selecao);
       const marcasDesenhadas = desenharMarcas(e.marcas, (id, x, y) => evento("excluidoClicado", { id, x, y }));
       definirGola(e.marcas.visiveis ? Math.max(GOLA_COM_MARCAS_PX, golaDosExcluidos()) : GOLA_ESQUERDA_PX);
-      if (e.ancora) restaurarAncora(e.ancora);
+      if (e.ancora) restaurarAncora(e.ancora, lerVizinhos(dados.ancora));
       return { tipo: "estadoAplicado", dados: { camposMarcados, marcasDesenhadas } };
     });
     registrar2("selecionar", (dados) => {

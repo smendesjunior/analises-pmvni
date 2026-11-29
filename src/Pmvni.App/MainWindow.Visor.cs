@@ -64,65 +64,72 @@ public sealed partial class MainWindow
     void MontarCamadasDoVisor(JsonElement lista)
     {
         I.ListaCamadasVisor.Children.Clear();
-        // 2026-11-28: a ordem das camadas que podem mudar de lugar, de cima para baixo, como o mapa as desenha agora.
-        var reordenaveis = new List<string>();
+        // 2026-11-28: as camadas que podem mudar de lugar, de cima para baixo, como o mapa as desenha agora (id e linha do painel).
+        var reordenaveis = new List<(string Id, Grid Linha)>();
+        // 2026-11-29: cada linha é [alça de arraste] [caixa de seleção] [amostra da cor] [nome]. A cor muda clicando na amostra; a
+        // posição no mapa, arrastando a linha pela alça. Sem o menu "…".
         void Item(string id, string nome, string? preenche, string? traco, string tipo, bool ligada, bool reordenavel = false, bool temCor = false, string? amostraCor = null)
         {
-            // A amostra é uma miniatura da legenda do mapa (retângulo com o traço e o preenchimento da camada, ou um traço para as
-            // linhas), larga e baixa para não parecer uma segunda caixa de seleção.
+            // A amostra da cor (2026-11-29): um quadrado do tamanho da caixa de seleção (20 × 20, cantos de 4), igual em todas as
+            // camadas: preenchimento e traço da camada; nas linhas, o quadrado cheio com a cor da linha. Rótulos e números (texto, sem
+            // cor própria) ficam sem amostra.
             var amostra = new Border
             {
-                Width = 20, VerticalAlignment = VerticalAlignment.Center,
-                Height = tipo == "linha" ? 4 : tipo == "texto" ? 0 : 12,
-                CornerRadius = new CornerRadius(tipo == "linha" ? 2 : 2),
+                Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+                CornerRadius = new CornerRadius(4),
                 Background = tipo == "linha" ? Pincel(traco ?? preenche) : Pincel(preenche),
-                BorderBrush = tipo == "linha" ? null : Pincel(traco ?? "#888780"),
-                BorderThickness = new Thickness(tipo == "linha" ? 0 : 1.5),
+                BorderBrush = Pincel(tipo == "linha" ? traco ?? preenche : traco ?? "#888780"),
+                BorderThickness = new Thickness(1.5),
+                Visibility = tipo == "texto" ? Visibility.Collapsed : Visibility.Visible,
             };
-            var texto = new TextBlock { Text = nome, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(texto, 1);
-            var conteudo = new Grid { ColumnSpacing = 10, Children = { amostra, texto } };
-            conteudo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
-            conteudo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var caixa = new CheckBox { IsChecked = ligada, MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(8, 0, 0, 0), Content = conteudo };
+            var caixa = new CheckBox { IsChecked = ligada, MinWidth = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(caixa, nome);
             caixa.Checked += (_, _) => EnviarCamada(id, true);
             caixa.Unchecked += (_, _) => EnviarCamada(id, false);
-            if (!reordenavel && !temCor) { I.ListaCamadasVisor.Children.Add(caixa); return; }
-            if (reordenavel) reordenaveis.Add(id);
-            // "…": cor da camada e a ordem dela no mapa (2026-11-28). A escolha fica nos ajustes e volta na próxima abertura.
-            var mais = new Button { Style = (Style)Application.Current.Resources["PmvniJanelaBotaoIcone"], VerticalAlignment = VerticalAlignment.Center,
-                Content = new FontIcon { Glyph = Glifos.MaisOpcoes, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] } };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mais, "Opções da camada " + nome);
-            Dicas.Aplicar(mais, "Opções da camada", "Cor da camada e a posição dela no mapa (por cima ou por baixo das outras).");
-            var menu = new MenuFlyout();
-            FontIcon Icone(string g) => new() { Glyph = g, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] };
+            // o nome também liga e desliga a camada, como o rótulo de uma caixa de seleção
+            var texto = new TextBlock { Text = nome, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 6) };
+            texto.Tapped += (_, _) => caixa.IsChecked = caixa.IsChecked != true;
+
+            FrameworkElement cor;
             if (temCor)
             {
-                var corItem = new MenuFlyoutItem { Text = "Cor…", Icon = Icone(Glifos.Tema) };
-                corItem.Click += (_, _) => EscolherCorDaCamada(id, nome, amostraCor, mais);
-                menu.Items.Add(corItem);
-                var padrao = new MenuFlyoutItem { Text = "Cor padrão", Icon = Icone(Glifos.Restaurar), IsEnabled = ajustes.VisorCores.ContainsKey(id) };
-                padrao.Click += (_, _) => DefinirCorDaCamada(id, null);
-                menu.Items.Add(padrao);
+                var botao = new Button
+                {
+                    Content = amostra, Width = 32, Height = 32, Padding = new Thickness(0),
+                    VerticalAlignment = VerticalAlignment.Center, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    BorderThickness = new Thickness(0),
+                };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botao, "Cor da camada " + nome);
+                Dicas.Aplicar(botao, "Cor da camada", "Clique para escolher a cor desta camada no mapa.");
+                botao.Click += (_, _) => EscolherCorDaCamada(id, nome, amostraCor, botao);
+                cor = botao;
             }
+            else cor = new Grid { Width = 32, Height = 32, VerticalAlignment = VerticalAlignment.Center, Children = { amostra } };
+
+            var linha = new Grid { ColumnSpacing = 4, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             if (reordenavel)
             {
-                if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
-                var subir = new MenuFlyoutItem { Text = "Subir (desenhar por cima)", Icon = Icone(Glifos.Anterior) };
-                subir.Click += (_, _) => MoverCamada(id, -1, reordenaveis);
-                var descer = new MenuFlyoutItem { Text = "Descer (desenhar por baixo)", Icon = Icone(Glifos.Proximo) };
-                descer.Click += (_, _) => MoverCamada(id, +1, reordenaveis);
-                menu.Items.Add(subir);
-                menu.Items.Add(descer);
+                var alca = new Border
+                {
+                    Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), VerticalAlignment = VerticalAlignment.Stretch,
+                    Child = new FontIcon { Glyph = Glifos.Arrastar, FontSize = 14, Style = (Style)Application.Current.Resources["PmvniIconeSecundarioStyle"] },
+                };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(alca, "Mover a camada " + nome);
+                ToolTipService.SetToolTip(alca, "Arraste para mudar a posição da camada no mapa (por cima ou por baixo das outras)");
+                LigarArrasteDaCamada(alca, linha, reordenaveis);
+                linha.Children.Add(alca);
+                reordenaveis.Add((id, linha));
             }
-            mais.Flyout = menu;
-            var linha = new Grid { ColumnSpacing = 4 };
-            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(caixa, 1);
+            Grid.SetColumn(cor, 2);
+            Grid.SetColumn(texto, 3);
             linha.Children.Add(caixa);
-            Grid.SetColumn(mais, 1);
-            linha.Children.Add(mais);
+            linha.Children.Add(cor);
+            linha.Children.Add(texto);
             I.ListaCamadasVisor.Children.Add(linha);
         }
         string? Texto(JsonElement c, string nome) => c.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -176,10 +183,13 @@ public sealed partial class MainWindow
         if (Pincel(atual) is { Color.A: > 0 } p) seletor.Color = p.Color;
         var aplicar = new Button { Content = "Aplicar", Style = (Style)Application.Current.Resources["PmvniBotaoPrimarioStyle"] };
         IconeDeAcao.SetGlifo(aplicar, Glifos.Marca);
+        var padrao = new Button { Content = "Cor padrão", IsEnabled = ajustes.VisorCores.ContainsKey(id) };
+        IconeDeAcao.SetGlifo(padrao, Glifos.Restaurar);
+        var botoes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { aplicar, padrao } };
         var painel = new StackPanel { Spacing = 12, Width = 320 };
         painel.Children.Add(new TextBlock { Text = "Cor de " + nome, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
         painel.Children.Add(seletor);
-        painel.Children.Add(aplicar);
+        painel.Children.Add(botoes);
         var flyout = new Flyout { Content = painel, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Right };
         aplicar.Click += (_, _) =>
         {
@@ -187,6 +197,7 @@ public sealed partial class MainWindow
             DefinirCorDaCamada(id, $"#{c.R:x2}{c.G:x2}{c.B:x2}");
             flyout.Hide();
         };
+        padrao.Click += (_, _) => { DefinirCorDaCamada(id, null); flyout.Hide(); };
         flyout.ShowAt(alvo);
     }
 
@@ -198,14 +209,79 @@ public sealed partial class MainWindow
         CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "cor", id, cor = cor is null ? null : Ajustes.CorDoVisor(cor) }, JsonVisor));
     }
 
-    /// <summary>Sobe (−1) ou desce (+1) uma camada na lista de cima para baixo; o mapa redesenha e devolve a lista nova.</summary>
-    void MoverCamada(string id, int passo, List<string> ordemAtual)
+    /// <summary>Arrastar a linha de uma camada pela alça (2026-11-29): a linha acompanha o ponteiro, as outras abrem espaço e, ao soltar,
+    /// a lista fica na ordem nova e o mapa redesenha (a ordem fica nos ajustes). Esc ou a perda do ponteiro desfaz.</summary>
+    void LigarArrasteDaCamada(Border alca, Grid linha, List<(string Id, Grid Linha)> lista)
     {
-        var ordem = ordemAtual.ToList();
-        var i = ordem.IndexOf(id);
-        var j = i + passo;
-        if (i < 0 || j < 0 || j >= ordem.Count) return;
-        (ordem[i], ordem[j]) = (ordem[j], ordem[i]);
+        uint? ponteiro = null;
+        double inicioY = 0;
+        int destino = -1;
+        var lista2 = I.ListaCamadasVisor;
+        int Indice() => lista.FindIndex(x => ReferenceEquals(x.Linha, linha));
+        double Topo(Grid g) => g.TransformToVisual(lista2).TransformPoint(default).Y - (g.RenderTransform is Microsoft.UI.Xaml.Media.TranslateTransform t ? t.Y : 0);
+        void Deslocar(Grid g, double y)
+        {
+            if (g.RenderTransform is not Microsoft.UI.Xaml.Media.TranslateTransform t) g.RenderTransform = t = new();
+            t.Y = y;
+        }
+        void Limpar()
+        {
+            foreach (var (_, g) in lista) { Deslocar(g, 0); Canvas.SetZIndex(g, 0); g.Opacity = 1; }
+            ponteiro = null; destino = -1;
+        }
+        alca.PointerPressed += (_, e) =>
+        {
+            if (ponteiro is not null || !e.GetCurrentPoint(alca).Properties.IsLeftButtonPressed || !alca.CapturePointer(e.Pointer)) return;
+            ponteiro = e.Pointer.PointerId;
+            inicioY = e.GetCurrentPoint(lista2).Position.Y;
+            destino = Indice();
+            Canvas.SetZIndex(linha, 1);
+            linha.Opacity = .85;
+            e.Handled = true;
+        };
+        alca.PointerMoved += (_, e) =>
+        {
+            if (ponteiro != e.Pointer.PointerId) return;
+            var d = Indice();
+            if (d < 0) return;
+            var dy = e.GetCurrentPoint(lista2).Position.Y - inicioY;
+            Deslocar(linha, dy);
+            // o destino: quantas das outras linhas têm o meio acima do meio da linha arrastada
+            var altura = linha.ActualHeight;
+            var meio = Topo(linha) + altura / 2 + dy;
+            var t = 0;
+            for (var i = 0; i < lista.Count; i++)
+                if (i != d && Topo(lista[i].Linha) + lista[i].Linha.ActualHeight / 2 < meio) t++;
+            destino = t;
+            for (var i = 0; i < lista.Count; i++)
+                if (i != d) Deslocar(lista[i].Linha, t > d && i > d && i <= t ? -altura : t < d && i >= t && i < d ? altura : 0);
+            e.Handled = true;
+        };
+        alca.PointerReleased += (_, e) =>
+        {
+            if (ponteiro != e.Pointer.PointerId) return;
+            var d = Indice();
+            var t = destino;
+            alca.ReleasePointerCapture(e.Pointer);
+            Limpar();
+            e.Handled = true;
+            if (d < 0 || t < 0 || t == d) return;
+            // a linha muda de lugar no painel já (sem esperar a lista nova do mapa) e a ordem vai para o mapa
+            var alvo = lista[t].Linha;
+            var item = lista[d];
+            lista2.Children.Remove(linha);
+            lista2.Children.Insert(lista2.Children.IndexOf(alvo) + (t > d ? 1 : 0), linha);
+            lista.RemoveAt(d);
+            lista.Insert(t, item);
+            DefinirOrdemDasCamadas(lista.Select(x => x.Id).ToList());
+        };
+        alca.PointerCaptureLost += (_, e) => { if (ponteiro == e.Pointer.PointerId) Limpar(); };
+        alca.PointerCanceled += (_, e) => { if (ponteiro == e.Pointer.PointerId) Limpar(); };
+    }
+
+    /// <summary>A ordem das camadas, de cima para baixo: guardada nos ajustes e mandada ao mapa, que redesenha e devolve a lista nova.</summary>
+    void DefinirOrdemDasCamadas(List<string> ordem)
+    {
         ajustes.VisorOrdem.Clear();
         ajustes.VisorOrdem.AddRange(ordem);
         SalvarAjustes();
@@ -513,8 +589,40 @@ public sealed partial class MainWindow
     static async Task IniciarGoogleMapsAsync(WebView2 web)
     {
         await web.EnsureCoreWebView2Async(await PaginaSites.Ambiente());
-        web.CoreWebView2!.NewWindowRequested += (_, e) => { e.Handled = true; web.CoreWebView2.Navigate(e.Uri); };
+        var core = web.CoreWebView2!;
+        core.NewWindowRequested += (_, e) => { e.Handled = true; core.Navigate(e.Uri); };
+        // 2026-11-29: escala automática. O Google Maps é feito para telas largas; no espaço da aba os elementos ficavam grandes demais.
+        // A página é montada com pelo menos LarguraGoogleMaps pixels CSS de largura e a imagem é reduzida para caber na aba (a mesma
+        // emulação do modo dispositivo do navegador: os cliques continuam no lugar certo). Recalculada quando a aba muda de tamanho.
+        async Task Ajustar()
+        {
+            try
+            {
+                var w = web.ActualWidth; var h = web.ActualHeight;
+                if (w < 50 || h < 50) return;
+                var k = EscalaGoogleMaps(w);
+                var dpr = web.XamlRoot?.RasterizationScale ?? 1;
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                var json = k >= 0.999
+                    ? null
+                    : "{\"width\":" + Math.Round(w / k).ToString(inv) + ",\"height\":" + Math.Round(h / k).ToString(inv) +
+                      ",\"deviceScaleFactor\":" + dpr.ToString(inv) + ",\"mobile\":false,\"scale\":" + k.ToString("0.####", inv) + "}";
+                if (json is null) await core.CallDevToolsProtocolMethodAsync("Emulation.clearDeviceMetricsOverride", "{}");
+                else await core.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride", json);
+            }
+            catch (Exception e) { RegistroErros.Gravar("imoveis.googlemaps.escala", e); }
+        }
+        web.SizeChanged += async (_, _) => await Ajustar();
+        core.NavigationCompleted += async (_, _) => await Ajustar();
+        await Ajustar();
     }
+
+    /// <summary>Largura mínima, em pixels CSS, com que o Google Maps é montado (a de um monitor comum de notebook).</summary>
+    const double LarguraGoogleMaps = 1600;
+
+    /// <summary>A redução do Google Maps para a largura da aba (em pixels independentes de dispositivo): 1 quando a aba já é larga; no
+    /// mínimo 0,65, para o texto continuar legível.</summary>
+    internal static double EscalaGoogleMaps(double larguraDip) => Math.Clamp(larguraDip / LarguraGoogleMaps, 0.65, 1);
 
     /// <summary>O endereço do Google Maps: o lote selecionado no mapa; sem lote, o centro do mapa; sem mapa, o município.</summary>
     async Task<string> UrlGoogleMapsAsync()

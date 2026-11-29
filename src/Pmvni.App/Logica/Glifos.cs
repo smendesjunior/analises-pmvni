@@ -27,6 +27,8 @@ public static class Glifos
     public const string Engrenagem = "\uE713";
     public const string Figuras = "\uEB9F";
     public const string MaisOpcoes = "\uE712";
+    /// <summary>Al\u00E7a de arraste (GripperBarHorizontal): mudar a posi\u00E7\u00E3o de um item numa lista.</summary>
+    public const string Arrastar = "\uE76F";
     public const string Globo = "\uE774";
     public const string Mapa = "\uE707";
     public const string Grafico = "\uEB05";

@@ -436,8 +436,9 @@ public sealed class PaginadorTestes : IClassFixture<PaginadorFixture>
             var vistos = c.RefsPorFolha.SelectMany(x => x).ToHashSet();
             Assert.All(r.Refs, x => Assert.Contains(x.Id, vistos));
             if (caso == "estouro") Assert.NotEmpty(c.Plano.Estouros);
-            // Nestes, a etiqueta "INFORMAÇÕES DIVERGENTES" (nowrap) transborda a coluna: documento reduzido, com aviso.
-            if (caso is "longo" or "extremos") Assert.NotEmpty(c.Plano.AvisosLargura);
+            // 2026-11-29: a etiqueta "INFORMAÇÕES DIVERGENTES" quebra linha na tabela de índices (modelo corrigido): nenhum corpus
+            // real precisa mais de redução na largura (antes, longo e extremos eram reduzidos, com aviso).
+            if (caso is "longo" or "extremos") Assert.Empty(c.Plano.AvisosLargura);
             Assert.Equal(c.Plano.Escala > 1, c.Plano.AvisosLargura.Count > 0);
             resumo.Add(new JsonObject
             {

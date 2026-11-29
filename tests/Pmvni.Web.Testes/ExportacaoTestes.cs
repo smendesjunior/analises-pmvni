@@ -312,8 +312,8 @@ public sealed class ExportacaoTestes : IClassFixture<ExportacaoFixture>
             await host.Documento.CarregarAsync(rc, Cfg(caso));
             var x = await host.Documento.AplicarPlanoAsync(await host.Documento.ComporAsync());
             saida.WriteLine($"{caso}: além da borda lateral nas folhas [{string.Join(",", x.FolhasQueTransbordamNaLargura)}]");
-            if (caso == "curto") Assert.Empty(x.FolhasQueTransbordamNaLargura);
-            else Assert.NotEmpty(x.FolhasQueTransbordamNaLargura); // a etiqueta INFORMAÇÕES DIVERGENTES (nowrap) passa da borda
+            // 2026-11-29: o selo INFORMAÇÕES DIVERGENTES quebra linha na tabela de índices (modelo corrigido): nenhum corpus passa da borda.
+            Assert.Empty(x.FolhasQueTransbordamNaLargura);
         }
     }
 
@@ -365,7 +365,7 @@ public sealed class ExportacaoTestes : IClassFixture<ExportacaoFixture>
     [InlineData("extremos")]
     public async Task pdf_com_escala_mostra_as_mesmas_linhas_que_a_tela(string caso)
     {
-        var r = RenderCorpus(caso);
+        var r = Ambiente.ComLinhaLarga(RenderCorpus(caso)); // 2026-11-29: força a escala de impressão (k > 1)
         var pdf = CaminhoSaida("linhas-" + caso + ".pdf");
         var x = await Exportador.ExportarAsync(r, Cfg(caso), pdf, CaminhoCorpus(caso), Modelo);
         Assert.True(x.Plano.Escala > 1);

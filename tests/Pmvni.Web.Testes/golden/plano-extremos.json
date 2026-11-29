@@ -1,7 +1,7 @@
 {
   "caso": "extremos",
   "folhas": 9,
-  "escala": 1.0723031142811712,
+  "escala": 1,
   "inicioDasFolhas": [
     {
       "caminho": [
@@ -22,7 +22,7 @@
     {
       "caminho": [
         3,
-        4
+        3
       ],
       "deslocamentoTexto": null,
       "linha": null,
@@ -42,7 +42,7 @@
         4,
         2
       ],
-      "deslocamentoTexto": 8222,
+      "deslocamentoTexto": 7165,
       "linha": null,
       "forcada": false
     },
@@ -52,7 +52,7 @@
         1
       ],
       "deslocamentoTexto": null,
-      "linha": 5,
+      "linha": 1,
       "forcada": false
     },
     {
@@ -61,7 +61,7 @@
         1
       ],
       "deslocamentoTexto": null,
-      "linha": 20,
+      "linha": 13,
       "forcada": false
     },
     {
@@ -70,14 +70,12 @@
         1
       ],
       "deslocamentoTexto": null,
-      "linha": 35,
+      "linha": 26,
       "forcada": false
     },
     {
       "caminho": [
-        11,
-        1,
-        2
+        8
       ],
       "deslocamentoTexto": null,
       "linha": null,

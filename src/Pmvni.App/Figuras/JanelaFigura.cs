@@ -73,7 +73,8 @@ internal sealed class JanelaFigura : Window
     readonly GestoFigura gesto = new();
     Rectangle? retanguloNovo;
 
-    public JanelaFigura(IHostFiguras host, SessaoEdicao sessao, string figuraId)
+    /// <param name="ferramentaInicial">Ferramenta ativa ao abrir (2026-11-29: a escolhida em "Indicação na figura" na janela do recorte).</param>
+    public JanelaFigura(IHostFiguras host, SessaoEdicao sessao, string figuraId, FerramentaFigura ferramentaInicial = FerramentaFigura.Selecionar)
     {
         this.host = host;
         this.sessao = sessao;
@@ -87,6 +88,7 @@ internal sealed class JanelaFigura : Window
         Closed += (_, _) => { fechada = true; sessao.Revisao.Registrado -= AoRegistrar; };
         raiz.Loaded += (_, _) => PainelPrancha.Dimensionar(this);
         Atualizar();
+        if (ferramentaInicial != FerramentaFigura.Selecionar) Escolher(ferramentaInicial);
     }
 
     /// <summary>Id da figura editada.</summary>
@@ -99,11 +101,28 @@ internal sealed class JanelaFigura : Window
         if (!await AplicarAsync(criar)) throw new InvalidOperationException("A região não foi inserida.");
         Selecionar(criar.Marcacao);
         Escolher(FerramentaFigura.Selecionar);
-        var marca = MarcasAtuais().Single(x => x.Id == criar.Marcacao);
-        gesto.IniciarArrasto(m, marca, AlcaFigura.Caixa, m.ParaPixel(.20, .25));
-        var destino = m.ParaPixel(.45, .35);
-        gesto.Mover(destino);
-        if (!await AplicarAsync(gesto.Concluir(figuraId, destino)!)) throw new InvalidOperationException("A região não se moveu.");
+        // 2026-11-29: pelo mesmo caminho do mouse (acerto da parte sob o ponteiro, arrasto, soltura e um comando por arraste), não mais
+        // começando o gesto direto na caixa. Só a captura do ponteiro fica de fora: o roteiro não tem mouse de verdade.
+        var tolerancia = 12 / Escala;
+        if (PressionarSelecionar(m, m.ParaPixel(.20, .25), tolerancia) is not { Alca: AlcaFigura.Caixa } meio || meio.Marcacao != criar.Marcacao)
+            throw new InvalidOperationException("O clique no meio da região não pegou a caixa.");
+        Desenhar();
+        if (camada.Children.Any(c => c.IsHitTestVisible))
+            throw new InvalidOperationException("Uma forma da camada recebe o clique: redesenhar durante o arraste a tiraria da árvore e cancelaria o gesto.");
+        MoverGesto(m.ParaPixel(.32, .30));
+        if (!await SoltarGestoAsync(m.ParaPixel(.45, .35))) throw new InvalidOperationException("A região não se moveu.");
+        // Redimensiona pela alça do canto e desfaz: a caixa volta à movida ([.35, .25, .55, .45], conferida no roteiro).
+        if (PressionarSelecionar(m, m.ParaPixel(.55, .45), tolerancia) is not { Alca: AlcaFigura.CantoInferiorDireito })
+            throw new InvalidOperationException("A alça do canto da região não foi acertada.");
+        MoverGesto(m.ParaPixel(.58, .48));
+        if (!await SoltarGestoAsync(m.ParaPixel(.60, .50)) || figura?.Buscar(criar.Marcacao)?.Caixa is not { Length: 4 } maior || Math.Abs(maior[2] - .60) > .0001)
+            throw new InvalidOperationException("A região não foi redimensionada pela alça.");
+        await HistoricoAsync(false);
+        if (figura?.Buscar(criar.Marcacao)?.Caixa is not { Length: 4 } desfeita || Math.Abs(desfeita[2] - .55) > .0001 || Math.Abs(desfeita[3] - .45) > .0001)
+            throw new InvalidOperationException("Desfazer não devolveu o tamanho da região.");
+        if (GeometriaFigura.Calcular(m, MarcasAtuais()).FirstOrDefault(f => f.Marca.Id == criar.Marcacao)?.Numero is not { } numero
+            || InteracaoFigura.Acertar(m, MarcasAtuais(), numero, criar.Marcacao, tolerancia) is not { Alca: AlcaFigura.Numero })
+            throw new InvalidOperationException("O número da região não é acertado na margem.");
         await AplicarAsync(new DefinirLegenda(figuraId, criar.Marcacao, "Detalhe da prancha", "Legenda de conferência"));
         Escolher(FerramentaFigura.Seta);
         await AplicarAsync(new IncluirMarcacao(figuraId, "seta_recorte", TiposMarcacao.Seta, Alvo: [.75, .40], Elemento: "Segundo ponto"));
@@ -211,7 +230,8 @@ internal sealed class JanelaFigura : Window
         camada.PointerMoved += AoMover;
         camada.PointerReleased += AoSoltar;
         camada.PointerCanceled += (_, _) => CancelarArrasto();
-        camada.PointerCaptureLost += (_, _) => { if (gesto.Ativo) CancelarArrasto(); };
+        // 2026-11-29: perder a captura com o botão ainda apertado não cancela mais o arrasto (o AoMover descarta se o botão já foi solto).
+        camada.PointerCaptureLost += (_, e) => { if (gesto.Ativo && !e.GetCurrentPoint(camada).Properties.IsLeftButtonPressed) CancelarArrasto(); };
 
         // Painel lateral
         var painel = new StackPanel { Spacing = 12, Padding = new Thickness(16) };
@@ -721,6 +741,11 @@ internal sealed class JanelaFigura : Window
                 camada.Children.Add(contorno);
             }
         }
+        // 2026-11-29: causa do arraste que não acontecia. As formas recebiam o clique (caixa, alças, número, texto) e o Desenhar, chamado
+        // no próprio PointerPressed e a cada PointerMoved, as tirava da árvore com o botão apertado: o WinUI encerra a captura do
+        // ponteiro (ou cancela o ponteiro) quando o elemento apertado sai da árvore, o PointerCaptureLost cancelava o gesto e nada se movia, embora a seleção aparecesse. Quem decide o que está
+        // sob o mouse é a conta do InteracaoFigura.Acertar; as formas só se desenham e o clique cai sempre no fundo da camada, que não sai.
+        foreach (var filho in camada.Children) filho.IsHitTestVisible = false;
         if (retanguloNovo is not null) camada.Children.Add(retanguloNovo);
     }
 
@@ -734,8 +759,16 @@ internal sealed class JanelaFigura : Window
 
     async void AoPressionar(object sender, PointerRoutedEventArgs e)
     {
-        if (medidas is not { } m || figura is not { Incluida: true } || aplicando || sessao.SomenteLeitura) return;
+        if (medidas is not { } m || figura is not { Incluida: true } || sessao.SomenteLeitura) return;
         if (!e.GetCurrentPoint(camada).Properties.IsLeftButtonPressed) return;
+        if (aplicando)
+        {
+            // 2026-11-29: antes saía calado enquanto a alteração anterior era aplicada (a recomposição leva alguns segundos) e o arraste
+            // logo depois de pôr uma marcação parecia não funcionar.
+            e.Handled = true;
+            estado.Text = "Aplicando a alteração anterior… arraste de novo em seguida.";
+            return;
+        }
         e.Handled = true;
         rolagem.Focus(FocusState.Pointer);
         CancelarArrasto();
@@ -743,32 +776,30 @@ internal sealed class JanelaFigura : Window
         var (nx, ny) = m.ParaNormalizado(p);
         var dentro = InteracaoFigura.DentroDaImagem(m, p);
         var tolerancia = 12 / Escala;
-        if (ferramenta is FerramentaFigura.Regiao or FerramentaFigura.Seta or FerramentaFigura.Texto && !dentro)
+        // 2026-11-29: com Marcar região, Seta ou Texto ativos (o editor abre assim pela "Indicação na figura" do recorte), apertar sobre a
+        // marcação selecionada (a que acabou de ser posta) move ou redimensiona como no Selecionar, em vez de pôr outra marcação por cima.
+        var ferramentaDoGesto = ferramenta;
+        if (ferramenta is FerramentaFigura.Regiao or FerramentaFigura.Seta or FerramentaFigura.Texto && selecionada is not null
+            && InteracaoFigura.Acertar(m, CamadaFiguras.Desenho(figura), p, selecionada, tolerancia) is { } sobre && sobre.Marcacao == selecionada)
+            ferramentaDoGesto = FerramentaFigura.Selecionar;
+        if (ferramentaDoGesto is FerramentaFigura.Regiao or FerramentaFigura.Seta or FerramentaFigura.Texto && !dentro)
         {
             estado.Text = "Clique sobre a imagem: as faixas dos lados são as margens onde ficam os números.";
             return;
         }
-        if (ferramenta is FerramentaFigura.Regiao or FerramentaFigura.Seta && SemVagaDeNumero()) return;
-        switch (ferramenta)
+        if (ferramentaDoGesto is FerramentaFigura.Regiao or FerramentaFigura.Seta && SemVagaDeNumero()) return;
+        switch (ferramentaDoGesto)
         {
             case FerramentaFigura.Selecionar:
             {
-                var acerto = InteracaoFigura.Acertar(m, CamadaFiguras.Desenho(figura), p, selecionada, tolerancia);
-                selecionada = acerto?.Marcacao;
-                SincronizarLista();
-                if (acerto is null && figura.TemGravadas)
-                    estado.Text = "Os números desenhados na imagem pelo kit não se selecionam na imagem: escolha-os na lista Marcações, ao lado.";
-                if (acerto is not null && CamadaFiguras.Desenho(figura).FirstOrDefault(x => x.Id == acerto.Marcacao) is { } x)
-                {
-                    gesto.IniciarArrasto(m, x, acerto.Alca, p);
-                    if (!camada.CapturePointer(e.Pointer)) CancelarArrasto();
-                }
+                PressionarSelecionar(m, p, tolerancia);
+                if (gesto.Ativo && !camada.CapturePointer(e.Pointer)) CancelarArrasto();
                 Desenhar();
                 break;
             }
             case FerramentaFigura.Regiao when dentro:
                 gesto.IniciarRegiao(m, p);
-                retanguloNovo = new Rectangle { Stroke = new SolidColorBrush(Vermelho), StrokeThickness = 2 / Escala, StrokeDashArray = { 4, 3 }, Fill = new SolidColorBrush(Color.FromArgb(40, 0xC0, 0, 0)) };
+                retanguloNovo = new Rectangle { Stroke = new SolidColorBrush(Vermelho), StrokeThickness = 2 / Escala, StrokeDashArray = { 4, 3 }, Fill = new SolidColorBrush(Color.FromArgb(40, 0xC0, 0, 0)), IsHitTestVisible = false };
                 if (!camada.CapturePointer(e.Pointer)) { CancelarArrasto(); break; }
                 AtualizarRetangulo(p);
                 break;
@@ -798,10 +829,31 @@ internal sealed class JanelaFigura : Window
         }
     }
 
+    /// <summary>O aperto do Selecionar em <paramref name="p"/> (pixels da figura): acerta a parte sob o mouse, seleciona a marcação e começa
+    /// o arrasto dela. Sem captura nem desenho, para o roteiro passar pelo mesmo caminho do mouse (2026-11-29).</summary>
+    AcertoFigura? PressionarSelecionar(MedidasFigura m, Ponto p, double tolerancia)
+    {
+        if (figura is not { Incluida: true } f) return null;
+        var acerto = InteracaoFigura.Acertar(m, CamadaFiguras.Desenho(f), p, selecionada, tolerancia);
+        selecionada = acerto?.Marcacao;
+        SincronizarLista();
+        if (acerto is null && f.TemGravadas)
+            estado.Text = "Os números desenhados na imagem pelo kit não se selecionam na imagem: escolha-os na lista Marcações, ao lado.";
+        if (acerto is not null && CamadaFiguras.Desenho(f).FirstOrDefault(x => x.Id == acerto.Marcacao) is { } x)
+            gesto.IniciarArrasto(m, x, acerto.Alca, p);
+        return acerto;
+    }
+
     void AoMover(object sender, PointerRoutedEventArgs e)
     {
         if (medidas is null || !gesto.Ativo) return;
-        var p = PontoDe(e);
+        // 2026-11-29: a captura pode ter sido perdida com o botão ainda apertado (o gesto continua); soltou fora da imagem: descarta.
+        if (!e.GetCurrentPoint(camada).Properties.IsLeftButtonPressed) { CancelarArrasto(); return; }
+        MoverGesto(PontoDe(e));
+    }
+
+    void MoverGesto(Ponto p)
+    {
         if (retanguloNovo is not null) { AtualizarRetangulo(p); return; }
         gesto.Mover(p);
         Desenhar();
@@ -811,18 +863,26 @@ internal sealed class JanelaFigura : Window
     {
         if (!gesto.Ativo) return;
         e.Handled = true;
+        await SoltarGestoAsync(PontoDe(e), () => camada.ReleasePointerCapture(e.Pointer));
+    }
+
+    /// <summary>Conclui o gesto em <paramref name="p"/> e aplica o comando (um por arraste: desfazer/refazer). <paramref name="liberar"/> solta
+    /// a captura depois de o gesto consumir o estado, antes de PointerCaptureLost disparar.</summary>
+    async Task<bool> SoltarGestoAsync(Ponto p, Action? liberar = null)
+    {
         var nova = gesto.NovaRegiao;
-        // Consome o estado antes de PointerCaptureLost disparar ao liberar o mouse.
-        var comando = gesto.Concluir(figuraId, PontoDe(e));
+        var comando = gesto.Concluir(figuraId, p);
         retanguloNovo = null;
-        camada.ReleasePointerCapture(e.Pointer);
+        liberar?.Invoke();
         Desenhar();
         if (comando is null)
         {
             if (nova) estado.Text = "Marque a região sobre a imagem (arraste ou clique no elemento).";
-            return;
+            return false;
         }
-        if (await AplicarAsync(comando) && comando is IncluirMarcacao incluir) Selecionar(incluir.Marcacao);
+        var ok = await AplicarAsync(comando);
+        if (ok && comando is IncluirMarcacao incluir) Selecionar(incluir.Marcacao);
+        return ok;
     }
 
     void CancelarArrasto()

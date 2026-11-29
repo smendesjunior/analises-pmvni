@@ -245,19 +245,17 @@ public sealed partial class MainWindow
         cabecalhosDosQuadros[n] = (ponto, titulo, resumo);
 
         var meio = new StackPanel { Spacing = 6 };
-        meio.Children.Add(RotuloDaCapa("Quadro " + (n + 1).ToString(Formatos.Cultura)));
+        // 2026-11-29: o rótulo diz o que a linha é (antes só "Quadro 2", que não se entendia).
+        meio.Children.Add(RotuloDaCapa("Cor e título do quadro " + (n + 1).ToString(Formatos.Cultura) + " da capa"));
         FrameworkElement? menuDaCor = null, caixaDoTitulo = null;
         if (caminhos.Contains(prefixo + "/cor"))
         {
-            var cor = new ComboBox { MinWidth = 120, IsEnabled = editavel };
+            var cor = new ComboBox { MinWidth = 170, IsEnabled = editavel, PlaceholderText = "Cor" };
             AutomationProperties.SetName(cor, "Cor do quadro " + (n + 1).ToString(Formatos.Cultura));
+            // 2026-11-29: itens só com texto. Com um painel (ponto + texto) como conteúdo, a lista aberta saía em branco; a cor já aparece
+            // no ponto do cabeçalho do quadro.
             foreach (var (codigo, nome) in TabelasRevisao.CoresDosQuadros)
-            {
-                var conteudo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                conteudo.Children.Add(new Ellipse { Width = 10, Height = 10, Fill = PincelDaCor(codigo), VerticalAlignment = VerticalAlignment.Center });
-                conteudo.Children.Add(new TextBlock { Text = nome, VerticalAlignment = VerticalAlignment.Center });
-                cor.Items.Add(new ComboBoxItem { Content = conteudo, Tag = codigo });
-            }
+                cor.Items.Add(new ComboBoxItem { Content = nome + (codigo == "g" ? " (confere)" : " (a conferir)"), Tag = codigo });
             cor.SelectionChanged += (_, _) => { if (cor.SelectedItem is ComboBoxItem { Tag: string c }) RegistrarNaCapa(prefixo + "/cor", c); };
             menusDaCapa[prefixo + "/cor"] = cor;
             menuDaCor = cor;

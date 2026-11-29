@@ -38,7 +38,7 @@ public static class ModeloOficial
         new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["modelo_relatorio.html"] = "e8e0703e3bd274154fff9e2fdd0ddf698e4af71c4a8be734822dc356c7633099",
-            ["relatorio.css"] = "fe1bfeacf68ce7ccc19200491107e4d89020a50e980057c40ae0cc6d22cfaa19",
+            ["relatorio.css"] = "7993bda5266ebfe5eac4f4274a5818f5df24ba2c55263a5308d166d0e9e9b21c",
             ["brasao.png"] = "93f35890bd35ddd405ee407f05e5cea059301c7e62634415f19d5c4d9b4092cd",
             ["dados_modelo.json"] = "ed331abff56c389755408a7dbc0f22bdb9f6f96d99d23c939c41342bbc995c4c",
             ["exemplo_figura.png"] = "cbbf837e4eb816a42b642bf7e139090364ea98d6e9f603edcfc8e42a65a2244e",

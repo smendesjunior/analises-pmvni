@@ -115,6 +115,65 @@ public class PadraoInterfaceTestes
         Assert.True(Medida(botao, "MinHeight") <= Medida(grupo, "Height") - 2 * recuo);
     }
 
+    /// <summary>2026-11-29 ("corrija-os definitivamente e nunca mais deixe errados"): os botões de alternar da faixa (Painel lateral,
+    /// Janela do grupo, Marcas…) usam o estilo único PmvniAlternadorFaixa, com a forma do AppBarButton em todos os estados. O modelo
+    /// padrão do WinUI tem a borda interna em StaticResource 2,6,2,6 (o ligado ficava uma pílula de 20 px, menor que o hover de 32 px
+    /// dos botões comuns), borda de 1 px e o ligado na cor de destaque (verde no app). O roteiro mede o mesmo na tela (10_faixa_por_modulo).</summary>
+    [Fact]
+    public void alternador_da_faixa_tem_a_forma_do_botao_comum()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var estilos = XDocument.Load(Path.Combine(Fonte, "Estilos.xaml"));
+        var estilo = estilos.Root!.Elements().SingleOrDefault(e => (string?)e.Attribute(x + "Key") == "PmvniAlternadorFaixa");
+        Assert.NotNull(estilo);
+        Assert.Equal("AppBarToggleButton", (string?)estilo!.Attribute("TargetType"));
+        Assert.Null(estilo.Attribute("BasedOn"));   // modelo próprio: nada herdado do padrão
+        string? Propriedade(string nome) => estilo.Elements().Where(e => e.Name.LocalName == "Setter")
+            .SingleOrDefault(e => (string?)e.Attribute("Property") == nome)?.Attribute("Value")?.Value;
+        Assert.Equal("0", Propriedade("BorderThickness"));
+        Assert.Equal("{ThemeResource PmvniRaioFaixa}", Propriedade("CornerRadius"));
+        Assert.Equal("{ThemeResource AppBarButtonBackground}", Propriedade("Background"));
+        Assert.Equal("{ThemeResource AppBarButtonForeground}", Propriedade("Foreground"));
+        Assert.Equal("{ThemeResource AppBarButtonBorderBrush}", Propriedade("BorderBrush"));
+
+        // O fundo interno usa a mesma margem do AppBarButton, por ThemeResource (a faixa a zera: hover e ligado nos 32 px).
+        var fundo = estilo.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "AppBarToggleButtonInnerBorder");
+        Assert.Equal("{ThemeResource AppBarButtonInnerBorderMargin}", (string?)fundo.Attribute("Margin"));
+        Assert.Equal("{TemplateBinding CornerRadius}", (string?)fundo.Attribute("CornerRadius"));
+        Assert.Equal("{TemplateBinding BorderThickness}", (string?)fundo.Attribute("BorderThickness"));
+
+        // Nenhum pincel próprio do alternador nem de destaque; o ligado não troca o BackgroundSizing (que mudaria a área pintada).
+        var valores = estilo.Descendants().Attributes().Select(a => a.Value).ToList();
+        Assert.DoesNotContain(valores, v => Regex.IsMatch(v, @"AppBarToggleButton(Background|Foreground|BorderBrush)(Checked)?(PointerOver|Pressed|Disabled)?\}"));
+        Assert.DoesNotContain(valores, v => v.Contains("Accent", StringComparison.Ordinal));
+        Assert.DoesNotContain(estilo.Descendants(), e => (string?)e.Attribute("Target") == "AppBarToggleButtonInnerBorder.BackgroundSizing");
+
+        // Cada estado ligado pinta o fundo igual ao estado desligado correspondente (o estado aparece pelo visto no lugar do ícone).
+        string? FundoDoEstado(string nome) => estilo.Descendants().SingleOrDefault(e => e.Name.LocalName == "VisualState" && (string?)e.Attribute(x + "Name") == nome)
+            ?.Descendants().SingleOrDefault(e => (string?)e.Attribute("Target") == "AppBarToggleButtonInnerBorder.Background")?.Attribute("Value")?.Value;
+        Assert.Equal("{ThemeResource AppBarButtonBackground}", FundoDoEstado("Checked"));
+        foreach (var (ligado, desligado) in new[] { ("CheckedPointerOver", "PointerOver"), ("CheckedPressed", "Pressed"), ("CheckedDisabled", "Disabled") })
+        {
+            Assert.NotNull(FundoDoEstado(desligado));
+            Assert.Equal(FundoDoEstado(desligado), FundoDoEstado(ligado));
+        }
+
+        // Todo alternador criado na faixa passa pelo estilo único, com a mesma altura dos botões comuns.
+        var faixa = File.ReadAllText(Path.Combine(Fonte, "Controles", "FaixaDeOpcoes.xaml.cs"));
+        var criados = Regex.Matches(faixa, @"new AppBarToggleButton\s*\{[^}]*\}").Select(m => m.Value).ToList();
+        Assert.NotEmpty(criados);
+        Assert.All(criados, c => Assert.Matches(@"\bHeight\s*=\s*32\b", c));
+        Assert.Matches(@"new AppBarButton\s*\{[^}]*\bHeight\s*=\s*32\b", faixa);
+        Assert.Equal(criados.Count, Regex.Matches(faixa, @"Pilulas\.EstilizarNaFaixa\(").Count);
+        var pilulas = File.ReadAllText(Path.Combine(Fonte, "Controles", "Pilulas.cs"));
+        Assert.Contains(@"EstiloNaFaixa = ""PmvniAlternadorFaixa""", pilulas);
+        Assert.Matches(@"EstilizarNaFaixa\(AppBarToggleButton b\)\s*\{\s*b\.Style = \(Style\)Application\.Current\.Resources\[EstiloNaFaixa\];", pilulas);
+
+        // Recursos AppBarToggleButton…Checked na faixa não valem mais nada (o estilo não os lê) e esconderiam a causa de um desvio.
+        var xamlFaixa = File.ReadAllText(Path.Combine(Fonte, "Controles", "FaixaDeOpcoes.xaml"));
+        Assert.DoesNotMatch(@"x:Key=""AppBarToggleButton\w*Checked\w*""", xamlFaixa);
+    }
+
     [Fact]
     public void estilos_de_botao_usam_a_mesma_altura_e_o_mesmo_raio()
     {

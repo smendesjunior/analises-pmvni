@@ -2,6 +2,22 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.2.2
+
+Exportação sem bloqueio, marcas de oculto, figuras com arraste livre, camadas do mapa mais simples e o modelo do relatório corrigido.
+
+- **Exportar com itens incompletos:** o PDF sai mesmo com campos em aberto. O aviso "Relatório incompleto" continua à vista, e o recibo registra que o PDF é um rascunho.
+- **Marcas de oculto:** além de "ITEM EXCLUÍDO", a margem das folhas mostra "FIGURA OCULTA" e "CAMPO OCULTO" onde algo foi tirado do relatório. Clicar na marca mostra o que é e permite pôr de volta.
+- **Tela parada:** ocultar, excluir, restaurar ou incluir um item não faz mais a folha pular e voltar; a vista fica onde estava.
+- **Editor da figura:** a região, as alças, a seta, o número e o texto se arrastam livremente depois de postos.
+- **Inserir região da prancha:** o PDF abre mais rápido, a janela abre inteira na tela e o painel "Nova figura" tem a escolha da indicação (região, seta e número, texto ou nenhuma), que o editor da figura já abre ativa.
+- **Faixa:** "Painel lateral" e "Janela do grupo" têm o tamanho e o formato dos outros botões; ligados, mostram só o visto. "Janela do grupo" fica ativo só com algo selecionado e diz o motivo quando não está.
+- **Pesquisa global:** a linha acende quando o mouse passa por cima.
+- **Capa:** o menu do quadro diz o que é ("Cor e título do quadro N da capa", com "Verde (confere)" e "Amarelo (a conferir)").
+- **Visualizador QGIS:** cada camada tem a amostra quadrada da cor (clique para trocar) e uma alça para arrastar a camada para cima ou para baixo; o menu "…" saiu.
+- **Google Maps:** a página se ajusta à largura da aba, com os elementos menores em telas estreitas.
+- **Modelo do relatório:** na tabela de índices, a etiqueta da situação (como "INFORMAÇÕES DIVERGENTES") quebra linha em vez de sair da tabela. Os plugins de análise novos (analise-claude 1.0.4 e analise-chatgpt 1.1.7) usam o mesmo modelo e conferem que o mapa traz o quadro do lote no canto superior esquerdo.
+
 ## 5.2.1
 
 Acertos da janela do grupo: nota do diagrama editável, cabeçalho da chamada, prévia sem travar, limite em palavras e janela estreita.

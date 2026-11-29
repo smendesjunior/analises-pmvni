@@ -635,7 +635,7 @@ internal static class Roteiro
         });
 
         // Cópia do curto (sem imagens) na pasta do roteiro: tudo o que este passo grava e apaga fica nela.
-        await Passo("8_campos_em_aberto_bloqueiam_exportar", async p =>
+        await Passo("8_campos_em_aberto_avisam_e_exportam", async p =>
         {
             var copia = Path.Combine(pasta, "curto-colchetes.json");
             var no = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(corpus, "curto.json")))!;
@@ -652,12 +652,13 @@ internal static class Roteiro
                 p["dica_do_botao"] = j.DicaExportar;
                 p["composicao"] = j.TextoComposicaoAtual;
                 var (ok, _, erro, excecao) = await j.ExportarParaAsync(pdf);
-                p["exportacao_bloqueada"] = !ok && excecao is ConferenciaFinalException;
+                // 2026-11-29: campos em aberto só avisam; o PDF sai assim mesmo (o recibo marca rascunho).
+                p["exportou"] = ok;
                 p["mensagem"] = erro;
-                p["aviso_de_bloqueio_aberto"] = j.InfoBloqueio.IsOpen;
-                p["aviso_de_bloqueio_texto"] = j.InfoBloqueio.Message;
-                p["ok"] = j.InfoBloqueio.IsOpen && a.Preparado.ErrosFinais.Count > 0 && !j.ExportarHabilitado && j.DicaExportar.StartsWith("A exportação está bloqueada", StringComparison.Ordinal)
-                    && p["exportacao_bloqueada"]!.GetValue<bool>() && !File.Exists(pdf);
+                p["aviso_aberto"] = j.InfoBloqueio.IsOpen;
+                p["aviso_texto"] = j.InfoBloqueio.Message;
+                p["ok"] = j.InfoBloqueio.IsOpen && a.Preparado.ErrosFinais.Count > 0 && j.ExportarHabilitado && j.DicaExportar.StartsWith("Relatório incompleto", StringComparison.Ordinal)
+                    && ok && File.Exists(pdf);
             }
             finally { File.Delete(copia); }
         });
@@ -711,6 +712,14 @@ internal static class Roteiro
             await j.ExecutarComandoAsync(ComandosApp.ExibirPainel);
             var painelDepois = j.PainelVisivel;
             await j.ExecutarComandoAsync(ComandosApp.ExibirPainel);
+            // 2026-11-29: na aba Exibir, com o Painel lateral ligado, os alternadores têm a forma dos botões comuns (altura, cantos, fundo
+            // interno, texto), e Janela do grupo só fica habilitada com um grupo para mostrar (ou com a janela aberta).
+            await Esperar(200);
+            var desviosAlternadores = faixa.DesviosDosAlternadores();
+            p["alternadores_desvios"] = new JsonArray(desviosAlternadores.Select(s => (JsonNode)s).ToArray());
+            p["janela_do_grupo_coerente"] = faixa.Habilitado(ComandosApp.ExibirPropriedades) == (j.HaGrupoParaJanela || j.PropriedadesVisivel)
+                && (faixa.Habilitado(ComandosApp.ExibirPropriedades) || faixa.Dica(ComandosApp.ExibirPropriedades).Length > 0);
+            await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "10-janela-xaml-exibir.png"));
             p["botoes_aba_ajuda"] = new JsonArray(botoesAjuda.Select(s => (JsonNode)s).ToArray());
             p["botoes_aba_arquivo"] = new JsonArray(botoesArquivo.Select(s => (JsonNode)s).ToArray());
             p["aba_lembrada_em_ajustes"] = new JsonArray(lembradaAjuda, lembradaExibir);
@@ -724,7 +733,8 @@ internal static class Roteiro
             p["pagina_inicial_sem_novo_relatorio"] = !botoesInicio.Contains(ComandosApp.RelatoriosNovo);
             p["ok"] = p["primario_em_todas_as_abas"]!.GetValue<bool>() && p["pagina_inicial_sem_novo_relatorio"]!.GetValue<bool>() && sem.Count == 0 && abasConferem && trilhoConfere && lembradaAjuda == "Ajuda" && lembradaExibir == "Exibir"
                 && botoesAjuda.SequenceEqual(def.Abas[^1].Comandos.Select(c => c.Id)) && botoesArquivo.SequenceEqual(def.Abas[0].Comandos.Select(c => c.Id))
-                && p["painel_alterna"]!.GetValue<bool>();
+                && p["painel_alterna"]!.GetValue<bool>()
+                && desviosAlternadores.Count == 0 && p["janela_do_grupo_coerente"]!.GetValue<bool>();
         });
 
         await Passo("faixas_e_rotulos_do_monitor", async p =>
@@ -732,7 +742,8 @@ internal static class Roteiro
             var faixa = j.FaixaAtual;
             string[] comandos = [ComandosApp.ExibirLargura, ComandosApp.ExibirPagina, ComandosApp.ExibirPainel,
                 ComandosApp.ExibirPropriedades, ComandosApp.RevisaoMarcas, ComandosApp.RevisaoSomenteAlterados];
-            var habilitadosNasFolhas = comandos.All(faixa.Habilitado);
+            // 2026-11-29: Janela do grupo depende de um grupo selecionado (ou da janela aberta), não só de estar nas folhas.
+            var habilitadosNasFolhas = comandos.Where(id => id != ComandosApp.ExibirPropriedades || j.HaGrupoParaJanela || j.PropriedadesVisivel).All(faixa.Habilitado);
             await j.NovoRelatorioAsync();
             var monitor = (PaginaNovoRelatorio)j.ElementoRaiz.FindName("PaginaDeNovoRelatorio");
             try

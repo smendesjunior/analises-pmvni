@@ -1064,7 +1064,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Faixa.Habilitar(ComandosApp.ExibirLargura, folhas);
         Faixa.Habilitar(ComandosApp.ExibirPagina, folhas);
         Faixa.Habilitar(ComandosApp.ExibirPainel, !novoRelatorioAberto);
-        Faixa.Habilitar(ComandosApp.ExibirPropriedades, !novoRelatorioAberto);
         Faixa.Ligar(ComandosApp.ExibirPainel, PainelVisivel);
         AtualizarComandosRevisao(folhas);
         AtualizarComandosPastas(pronto);
@@ -1089,7 +1088,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             ComandosApp.RevisaoMarcas, ComandosApp.RevisaoSomenteAlterados })
             Faixa.DefinirDica(id, motivoFolhas ?? "");
         Faixa.DefinirDica(ComandosApp.ExibirPainel, voltarAsFolhas);
-        Faixa.DefinirDica(ComandosApp.ExibirPropriedades, voltarAsFolhas);
+        // 2026-11-29: Janela do grupo só com um grupo selecionado (ou aberta); habilitado e dica em MainWindow.JanelaGrupo.cs.
+        AtualizarComandoJanelaGrupo();
         AtualizarDicaDeComando(R.BotaoMenos, ComandosApp.ExibirMenos, "Diminuir o zoom", motivoMenos);
         AtualizarDicaDeComando(R.BotaoMais, ComandosApp.ExibirMais, "Aumentar o zoom", motivoMais);
         AtualizarDicaDeComando(R.BotaoLargura, ComandosApp.ExibirLargura, "Ajustar largura", motivoFolhas);
@@ -1412,8 +1412,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         SeloGravacao.Visibility = sessao is not null && textoEstado.Length > 0 && moduloAtual == Modulo.Relatorios ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>Exportar só com o relatório composto sem estouro e sem erros finais (campos [ ] em aberto, conferência da revisão).</summary>
-    static bool PodeExportar(Recomposicao? r) => r is not null && r.Composicao.Plano.Estouros.Count == 0 && r.Preparado.ErrosFinais.Count == 0;
+    /// <summary>Exportar só com o relatório composto sem estouro. 2026-11-29: os erros finais (itens incompletos, campos [ ] em aberto,
+    /// conferência da revisão) só avisam; o PDF sai assim mesmo.</summary>
+    static bool PodeExportar(Recomposicao? r) => r is not null && r.Composicao.Plano.Estouros.Count == 0;
 
     void MostrarRecomposicao(Recomposicao r)
     {
@@ -1462,19 +1463,19 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         }
         else if (r.Preparado.ErrosFinais.Count > 0)
         {
-            Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, "A exportação está bloqueada: " + DescreverRascunho(r.Preparado.ErrosFinais)
-                + ". O PDF final só sai com o relatório completo.");
+            Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, "Relatório incompleto: " + DescreverRascunho(r.Preparado.ErrosFinais)
+                + ". O PDF sai assim mesmo, com os campos em aberto.");
         }
         else
         {
             Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, "");
         }
 
-        // O motivo do bloqueio também à vista (um botão desabilitado não mostra a dica): o estouro já tem o seu aviso.
+        // O que falta também à vista (só aviso: a exportação não é bloqueada): o estouro já tem o seu aviso.
         R.AvisoBloqueio.IsOpen = estouros == 0 && r.Preparado.ErrosFinais.Count > 0;
         if (R.AvisoBloqueio.IsOpen)
         {
-            R.AvisoBloqueio.Message = DescreverRascunho(r.Preparado.ErrosFinais) + ". O PDF final só sai com o relatório completo: "
+            R.AvisoBloqueio.Message = DescreverRascunho(r.Preparado.ErrosFinais) + ". O PDF pode ser exportado assim mesmo: "
                 + string.Join(" ", r.Preparado.ErrosFinais.Distinct().Take(3)) + (r.Preparado.ErrosFinais.Distinct().Count() > 3 ? " …" : "");
         }
         AtualizarBarra();
@@ -1654,6 +1655,31 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         else if (primeiraVez) await ZoomAsync(new { ajustar = "largura", maximo = 1.0, transbordam = a.FolhasMarcadas });
         else if (modoZoom == "manual") await ZoomAsync(new { zoom });
         else await ZoomAsync(new { ajustar = modoZoom });
+    }
+
+    // 2026-11-29: ocultar, excluir, restaurar ou incluir um item recompõe e RECARREGA a página da tela; a página nova era pintada no topo
+    // (sem folhas, depois sem zoom) e só voltava ao lugar no estadoEditor: a vista "ia e voltava". Agora a imagem da vista de antes cobre o
+    // WebView (TelaCongelada, na PaginaRelatorios) da troca de página até a âncora restaurada estar pintada.
+    async Task ITelaEdicao.CongelarAsync()
+    {
+        if (fechada || R.Navegador.CoreWebView2 is not { } web || R.Navegador.ActualWidth < 1 || R.Navegador.ActualHeight < 1) return;
+        using var fluxo = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        await web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fluxo);
+        fluxo.Seek(0);
+        var imagem = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+        await imagem.SetSourceAsync(fluxo);
+        R.TelaCongelada.Source = imagem;
+        R.TelaCongelada.Visibility = Visibility.Visible;
+    }
+
+    async Task ITelaEdicao.DescongelarAsync()
+    {
+        if (R.TelaCongelada.Visibility != Visibility.Visible) return;
+        // A rolagem restaurada pelo estadoEditor é síncrona na página, mas o WebView ainda precisa apresentar o quadro novo: alguns quadros
+        // de folga antes de tirar a imagem, senão aparece por um instante o quadro antigo (a página no topo).
+        await Task.Delay(TimeSpan.FromMilliseconds(60));
+        R.TelaCongelada.Visibility = Visibility.Collapsed;
+        R.TelaCongelada.Source = null;
     }
 
     async Task DescartarHostComposicaoAsync()

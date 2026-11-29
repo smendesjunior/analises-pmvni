@@ -508,7 +508,15 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(linha, item.NomeAcessivel);
         // Pressionar não tira o foco da caixa (a linha não é focável); o resultado abre ao soltar sobre a mesma linha.
         linha.PointerPressed += (_, e) => { SelecionarGeral(indice, anunciar: false); pressionandoLinhaGeral = true; e.Handled = true; };
-        linha.PointerExited += (_, _) => pressionandoLinhaGeral = false;
+        // 2026-11-29: realce ao passar o mouse (mais leve que o da escolha pelo teclado, que fica com opacidade 1 e a marca azul).
+        var realce = (Border)linha.FindName("Realce");
+        const double RealceDoMouse = .6;
+        linha.PointerEntered += (_, _) => { if (realce.Opacity < RealceDoMouse) realce.Opacity = RealceDoMouse; };
+        linha.PointerExited += (_, _) =>
+        {
+            pressionandoLinhaGeral = false;
+            if (realce.Opacity == RealceDoMouse) realce.Opacity = 0;
+        };
         linha.PointerCaptureLost += (_, _) => pressionandoLinhaGeral = false;
         linha.PointerReleased += (_, e) =>
         {

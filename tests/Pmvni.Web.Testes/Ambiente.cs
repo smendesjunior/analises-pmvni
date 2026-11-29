@@ -31,4 +31,15 @@ internal static class Ambiente
             Array.Empty<string>(), Array.Empty<RefElemento>());
 
     internal static readonly ConfigFolhas Cfg = new("data:,", "E", "P {n} DE {t}");
+
+    /// <summary>2026-11-29: os corpus cabiam na largura só por causa do selo "INFORMAÇÕES DIVERGENTES" (sem quebra) que passava da
+    /// borda da tabela de índices; com o modelo corrigido eles cabem. Os testes que precisam de escala de impressão (k &gt; 1) põem aqui,
+    /// logo depois do primeiro título de seção, uma linha sem quebra mais larga que a área.</summary>
+    internal static ResultadoRender ComLinhaLarga(ResultadoRender r)
+    {
+        var i = r.Html.IndexOf("</h2>", StringComparison.Ordinal);
+        Assert.True(i > 0, "o relatório não tem título de seção");
+        var linha = "<p style=\"white-space:nowrap\">" + string.Concat(Enumerable.Repeat("LINHA LARGA ", 9)) + "</p>";
+        return r with { Html = r.Html.Insert(i + 5, linha) };
+    }
 }
