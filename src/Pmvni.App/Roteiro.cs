@@ -4767,6 +4767,7 @@ internal static class Roteiro
             await File.WriteAllTextAsync(json, no.ToJsonString());
             try
             {
+                if (File.Exists(Path.Combine(pasta, "janela-indice.rpmvni"))) File.Delete(Path.Combine(pasta, "janela-indice.rpmvni")); // sobra de uma rodada anterior
                 if (!await j.ImportarParaAsync(json, Path.Combine(pasta, "janela-indice.rpmvni"))) throw new InvalidOperationException("não importou: " + j.InfoMensagem.Message);
                 var s = j.Sessao ?? throw new InvalidOperationException("nenhum relatório aberto");
                 var proj = s.Revisao.Projeto;
@@ -4845,6 +4846,7 @@ internal static class Roteiro
             await File.WriteAllTextAsync(json, no.ToJsonString());
             try
             {
+                if (File.Exists(Path.Combine(pasta, "janela-ambiente.rpmvni"))) File.Delete(Path.Combine(pasta, "janela-ambiente.rpmvni")); // sobra de uma rodada anterior
                 if (!await j.ImportarParaAsync(json, Path.Combine(pasta, "janela-ambiente.rpmvni"))) throw new InvalidOperationException("não importou: " + j.InfoMensagem.Message);
                 var s = j.Sessao ?? throw new InvalidOperationException("nenhum relatório aberto");
                 var proj = s.Revisao.Projeto;
@@ -4914,6 +4916,7 @@ internal static class Roteiro
             await File.WriteAllTextAsync(json, no.ToJsonString());
             try
             {
+                if (File.Exists(Path.Combine(pasta, "janela-chamada.rpmvni"))) File.Delete(Path.Combine(pasta, "janela-chamada.rpmvni")); // sobra de uma rodada anterior
                 if (!await j.ImportarParaAsync(json, Path.Combine(pasta, "janela-chamada.rpmvni"))) throw new InvalidOperationException("não importou: " + j.InfoMensagem.Message);
                 var s = j.Sessao ?? throw new InvalidOperationException("nenhum relatório aberto");
                 var proj = s.Revisao.Projeto;
