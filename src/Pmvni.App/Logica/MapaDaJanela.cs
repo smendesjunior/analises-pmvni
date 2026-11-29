@@ -56,7 +56,7 @@ public sealed class VersoesDoMapa
         Escolhida = todas[0];
     }
 
-    /// <summary>O Lote que aplica a versão escolhida (com a situação da identificação junto, se mudou); null sem versão pendente.</summary>
+    /// <summary>O Lote que aplica a versão escolhida (só a troca do mapa; a situação tem menu próprio); null sem versão pendente.</summary>
     public Lote? Lote(string rotulo) => Pendente ? new Lote(MapaDoRelatorio.Linha, [new TrocarMapa(MapaDoRelatorio.Linha, Escolhida.Mapa)], "Mapa · " + rotulo) : null;
 
     /// <summary>As imagens que alguma versão guarda (as sessões não gravam as das versões descartadas).</summary>
@@ -139,6 +139,23 @@ public static class MapaDaJanela
         if (Feicao(p.Documento) is null && Inscricao(MapaDoRelatorio.Dados(p)) is null) return "O relatório não diz qual é o lote na base (feição ou inscrição).";
         return null;
     }
+
+    /// <summary>O mapa gerado é de outro lote? Como na importação (a inscrição da feição na base atual tem de ser a do relatório): com a
+    /// inscrição na ficha, a do lote gerado tem de ser a mesma (só os dígitos, pela forma normalizada); null = pode seguir. Sem inscrição
+    /// na ficha, segue a feição registrada.</summary>
+    public static string? RecusaDeInscricao(string? doRelatorio, string? doMapa)
+    {
+        if (string.IsNullOrWhiteSpace(doRelatorio)) return null;
+        static string Chave(string? s) => Inscricoes.Normalizar(s) ?? new string((s ?? "").Where(char.IsAsciiDigit).ToArray());
+        if (Chave(doRelatorio) is { Length: > 0 } a && a == Chave(doMapa)) return null;
+        var gerada = string.IsNullOrWhiteSpace(doMapa) ? "sem inscrição" : doMapa.Trim();
+        return "O lote gerado pela base QGIS (inscrição " + gerada + ") não é o do relatório (inscrição " + doRelatorio.Trim()
+            + "). Confira a base em Ajustes. Nada mudou no relatório.";
+    }
+
+    /// <summary>O aviso de uma falha na geração do mapa (qualquer exceção: base, geometria, imagem); null para o cancelamento, que não avisa.</summary>
+    public static string? AvisoDeFalha(Exception e) =>
+        e is OperationCanceledException ? null : "O mapa não pôde ser refeito pelo QGIS: " + e.Message.Trim() + " Nada mudou no relatório.";
 
     /// <summary>As opções do mapa novo para este relatório: as escolhas e a área declarada da ficha.</summary>
     public static OpcoesMapa ParaGerar(Projeto p, OpcoesMapa escolhas)

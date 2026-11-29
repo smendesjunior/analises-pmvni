@@ -22,6 +22,8 @@ public static class TextosRevisados
             throw new ComandoRecusadoException("Os rótulos fixos da capa seguem o modelo e não se editam.");
         if (CapaDoModelo.NaCapa(comando.Chave))
             throw new ComandoRecusadoException("Os textos da capa se editam na janela da capa.");
+        if (LocalizacaoDoModelo.Texto(comando.Chave))
+            throw new ComandoRecusadoException("O texto da localização se edita na janela do mapa.");
         var antes = projeto.TextosDoModelo[comando.Chave];
         var texto = comando.Texto is null ? null : TextoEditado.Normalizar(comando.Texto);
         if (comando.Chave == "rodape-direita" && texto is not null &&
@@ -64,9 +66,33 @@ public static class TextosRevisados
         }
     }
 
+    /// <summary>Pacotes de antes da janela do mapa (28/11/2026): o texto da localização alterado como texto do modelo passa para a linha
+    /// <c>localizacao/01</c> (o texto vira a revisão do campo <c>texto</c>; o oculto vira o campo oculto, que a caixa da janela mostra com a
+    /// marca "aparece"). Na próxima gravação só fica a forma nova.</summary>
+    internal static void MigrarTextoDaLocalizacao(Projeto p)
+    {
+        if (p.TextosDoModelo.Count == 0 || TabelasRevisao.Original(p, MapaDoRelatorio.Linha) is null) return;
+        foreach (var (chave, valor) in p.TextosDoModelo.ToList())
+        {
+            if (!LocalizacaoDoModelo.Texto(chave)) continue;
+            p.TextosDoModelo.Remove(chave);
+            if (valor?["texto"] is JsonValue v && v.TryGetValue<string>(out var texto) && TextoEditado.Normalizar(texto) is { Length: > 0 } revisado)
+            {
+                if (!p.Linhas.TryGetValue(MapaDoRelatorio.Linha, out var r)) p.Linhas[MapaDoRelatorio.Linha] = r = new LinhaRevisao();
+                if (revisado == TabelasRevisao.TextoOriginal(p, MapaDoRelatorio.Linha, "texto")) r.Campos.Remove("texto");
+                else r.Campos["texto"] = revisado;
+                if (r.Vazia) p.Linhas.Remove(MapaDoRelatorio.Linha);
+            }
+            if (valor?["visivel"] is JsonValue vis && vis.TryGetValue<bool>(out var visivel) && !visivel)
+                p.TextosDoModelo[ChaveCampo(MapaDoRelatorio.Linha, "texto")] = false;
+        }
+    }
+
     internal static void Definir(Projeto projeto, string chave, JsonNode? valor)
     {
         if (valor is null) projeto.TextosDoModelo.Remove(chave);
+        // Idem para o texto da localização, migrado para a linha localizacao/01.
+        else if (LocalizacaoDoModelo.Texto(chave)) projeto.TextosDoModelo.Remove(chave);
         // Desfazer ou refazer um registro antigo sobre um texto da capa não traz de volta a alteração pelo modelo (ela foi migrada).
         else if (!chave.StartsWith(PrefixoCampo, StringComparison.Ordinal) && CapaDoModelo.NaCapa(chave)) projeto.TextosDoModelo.Remove(chave);
         else projeto.TextosDoModelo[chave] = valor.DeepClone();

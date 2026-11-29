@@ -249,4 +249,56 @@ public class MapaDoRelatorioTestes
         Assert.Equal(DadosEfetivos.Gerar(s.Projeto).Json, DadosEfetivos.Gerar(outra.Projeto).Json);
         Assert.Contains("Mapa", DescricaoHistorico.Texto(s.HistoricoCompleto.First(r => r.Tipo == nameof(TrocarMapa)), s.Projeto));
     }
+
+    // ---------- fix round 1: pacote antigo com o texto da localização editado como texto do modelo ----------
+
+    static string ChaveDoTexto(ConteudoPacote c, string nomePasta)
+    {
+        using var pasta = Ambiente.PastaDeTeste(nomePasta);
+        c.ExtrairAssets(pasta);
+        var r = RelatorioRenderer.Renderizar(DadosEfetivos.Gerar(c.Projeto).Json, Path.Combine(pasta, "dados.json"), new OpcoesRender(true, false, EditarTextos: true), Modelo);
+        Assert.True(r.Ok, string.Join("; ", r.Erros));
+        var texto = c.Projeto.Documento["localizacao"]!["texto"]!.GetValue<string>();
+        return Assert.Single(r.Textos, t => t.Value.Variavel && t.Value.Original == texto).Key;
+    }
+
+    [Fact]
+    public void o_texto_da_localizacao_no_modelo_e_o_texto_da_linha()
+    {
+        var chave = ChaveDoTexto(Importar(), "loc-chave");
+        Assert.True(LocalizacaoDoModelo.Texto(chave));
+        Assert.False(LocalizacaoDoModelo.Texto(chave + "/1"));
+        Assert.False(LocalizacaoDoModelo.Texto("1"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void pacote_antigo_com_o_texto_no_modelo_abre_com_a_revisao_na_linha_da_localizacao(bool visivel)
+    {
+        var c = Importar();
+        var chave = ChaveDoTexto(c, "loc-migracao");
+        c.Projeto.TextosDoModelo[chave] = new JsonObject { ["texto"] = "Texto editado no pacote antigo.", ["visivel"] = visivel };
+        var lido = ProjetoJson.Ler(ProjetoJson.Escrever(c.Projeto));
+        Assert.False(lido.TextosDoModelo.ContainsKey(chave));
+        Assert.Equal("Texto editado no pacote antigo.", TabelasRevisao.TextoEfetivo(lido, Loc, "texto"));
+        Assert.Equal(visivel, TextosRevisados.CampoVisivel(lido, Loc, "texto"));
+        Assert.Equal("Texto editado no pacote antigo.", Gerado(lido)["localizacao"]!["texto"]!.GetValue<string>());
+        // Só o oculto, sem texto: a linha não ganha revisão de texto.
+        c.Projeto.TextosDoModelo[chave] = new JsonObject { ["texto"] = null, ["visivel"] = false };
+        var soOculto = ProjetoJson.Ler(ProjetoJson.Escrever(c.Projeto));
+        Assert.False(soOculto.Linhas.ContainsKey(Loc));
+        Assert.False(TextosRevisados.CampoVisivel(soOculto, Loc, "texto"));
+    }
+
+    [Fact]
+    public void texto_da_localizacao_como_texto_do_modelo_e_recusado()
+    {
+        var c = Importar();
+        var chave = ChaveDoTexto(c, "loc-recusa");
+        var s = Sessao(c);
+        var e = Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new DefinirTextoDoModelo(chave, "outro", true)));
+        Assert.Equal("O texto da localização se edita na janela do mapa.", e.Message);
+        Assert.False(s.PodeDesfazer);
+    }
 }

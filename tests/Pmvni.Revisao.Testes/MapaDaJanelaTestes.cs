@@ -187,4 +187,34 @@ public class MapaDaJanelaTestes
         Assert.False(GruposEspeciais.NaLocalizacao(r.Textos, conclusao));
         Assert.False(GruposEspeciais.NaCapa(r.Textos, titulo));
     }
+
+    // ---------- fix round 1 ----------
+
+    [Fact]
+    public void mapa_de_outro_lote_e_recusado_pela_inscricao()
+    {
+        Assert.Null(MapaDaJanela.RecusaDeInscricao("01.05.028.0146.001", "01050280146001"));   // a mesma, escrita de outro jeito
+        Assert.Null(MapaDaJanela.RecusaDeInscricao(null, "01050280146001"));                   // a ficha não diz: segue a feição
+        var recusa = MapaDaJanela.RecusaDeInscricao("01050280146001", "01050280999001");
+        Assert.NotNull(recusa);
+        Assert.Contains("01050280146001", recusa);
+        Assert.Contains("01050280999001", recusa);
+        Assert.Contains("Nada mudou no relatório", recusa);
+        Assert.NotNull(MapaDaJanela.RecusaDeInscricao("01050280146001", ""));
+    }
+
+    [Fact]
+    public void falha_qualquer_na_geracao_vira_aviso_e_o_cancelamento_nao()
+    {
+        Assert.Null(MapaDaJanela.AvisoDeFalha(new OperationCanceledException()));
+        Assert.Null(MapaDaJanela.AvisoDeFalha(new TaskCanceledException()));
+        foreach (var e in new Exception[] { new System.Xml.XmlException("xml ruim"), new FormatException("número"), new IndexOutOfRangeException(),
+                     new System.Runtime.InteropServices.COMException("gdi"), new NetTopologySuite.Geometries.TopologyException("topologia") })
+        {
+            var aviso = MapaDaJanela.AvisoDeFalha(e);
+            Assert.NotNull(aviso);
+            Assert.EndsWith("Nada mudou no relatório.", aviso);
+        }
+        Assert.Contains("xml ruim", MapaDaJanela.AvisoDeFalha(new System.Xml.XmlException("xml ruim")));
+    }
 }

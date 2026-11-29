@@ -293,6 +293,7 @@ public sealed partial class MainWindow
             {
                 marca.IsChecked = (escolhasDoMapa.Quadro ?? MapaDaJanela.QuadroPadrao).HasFlag(campo);
                 marca.IsEnabled = editavel && !gerando;
+                ToolTipService.SetToolTip(marca, !editavel ? MotivoRevisaoIndisponivel() : gerando ? "Espere o mapa ser gerado para mudar o quadro." : null);
             }
 
             // Os botões.
@@ -367,7 +368,11 @@ public sealed partial class MainWindow
         legendaDaPreviaDoMapa.Text = geracaoDoMapa is not null ? "Gerando o mapa pelo QGIS… (pode levar alguns segundos)"
             : v.Escolhida.Original ? (p.Mapa is null ? "Mapa do relatório · como veio da análise" : "Mapa do relatório · refeito na revisão")
             : "Prévia da versão " + v.Escolhida.Numero.ToString(Formatos.Cultura) + " · ainda não validada";
-        if (ampliarMapa is not null) ampliarMapa.IsEnabled = caminho is not null;
+        if (ampliarMapa is not null)
+        {
+            ampliarMapa.IsEnabled = caminho is not null;
+            Dicas.Aplicar(ampliarMapa, "Ampliar", "Mostra a prévia do mapa em tamanho maior.", null, caminho is null ? "Não há imagem do mapa para ampliar." : null);
+        }
     }
 
     /// <summary>A lista dos dados da base (todas as linhas da ficha, com a marca de quem sai no relatório) e o resumo recolhido.</summary>
@@ -467,17 +472,21 @@ public sealed partial class MainWindow
             }, ct);
             // A janela pode ter mudado de grupo (ou o relatório fechado) durante a geração: o mapa não vai para outro lugar.
             if (!ReferenceEquals(sessao, s) || !ReferenceEquals(versoesDoMapa, versoes)) return false;
+            // Como na importação: a feição da base atual tem de ser o lote do relatório (a base pode ter mudado e os índices também).
+            if (MapaDaJanela.RecusaDeInscricao(inscricao, mapa.Inscricao) is { } recusa)
+            {
+                MostrarMensagem(InfoBarSeverity.Warning, "Mapa da localização", recusa);
+                return false;
+            }
             return CriarVersaoDoMapa(rotulo, MapaDaJanela.Valor(s.Revisao.Projeto, mapa, s.AdicionarImagem(png), escolhas), png);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) { return false; }   // cancelado pelo usuário: sem aviso, nada mudou
+        catch (Exception e)
         {
-            MostrarMensagem(InfoBarSeverity.Informational, "Mapa da localização", "A geração do mapa foi cancelada. Nada mudou no relatório.");
-            return false;
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
-        {
+            // Qualquer falha com a base externa (geometria, shapefile, imagem, disco): aviso na janela, o relatório fica como estava; o clique
+            // é um async void e uma exceção solta derrubaria o editor.
             RegistroErros.Gravar("mapa.qgis", e);
-            MostrarMensagem(InfoBarSeverity.Warning, "Mapa da localização", "O mapa não pôde ser refeito pelo QGIS: " + e.Message + " Nada mudou no relatório.");
+            if (MapaDaJanela.AvisoDeFalha(e) is { } aviso) MostrarMensagem(InfoBarSeverity.Warning, "Mapa da localização", aviso);
             return false;
         }
         finally
@@ -584,6 +593,7 @@ public sealed partial class MainWindow
         var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = titulo, Content = area, CloseButtonText = "Fechar" };
         d.Resources["ContentDialogMaxWidth"] = 960.0;
         d.Resources["ContentDialogMaxHeight"] = 860.0;
-        await d.ShowAsync();
+        try { await d.ShowAsync(); }
+        catch (Exception e) { RegistroErros.Gravar("mapa.ampliar", e); }   // outro diálogo aberto: o clique não derruba o editor
     }
 }

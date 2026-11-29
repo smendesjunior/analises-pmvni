@@ -46,6 +46,8 @@ public static class ProjetoJson
                     p.TextosDoModelo.Remove(chave);
                 // Os textos da capa (28/11/2026): os que vêm dos dados passam para a linha capa/01; os rótulos fixos seguem o modelo.
                 TextosRevisados.MigrarTextosDaCapa(p);
+                // E o texto da localização (janela do mapa, 28/11/2026) passa para a linha localizacao/01.
+                TextosRevisados.MigrarTextoDaLocalizacao(p);
             }
             return p;
         }
