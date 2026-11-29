@@ -188,4 +188,67 @@ public class VereditoManualTestes
         Assert.NotNull(s.Aplicar(new RestaurarItemOriginal(TO)));
         Assert.Null(s.Aplicar(new RestaurarItemOriginal(TO)));
     }
+
+    [Fact]
+    public void situacao_escolhida_a_mao_vira_veredito_manual_e_resiste_a_edicao()
+    {
+        var s = Indices();
+        s.Aplicar(new DefinirSituacao(TO, "DIVERGENCIA", DaMao: true));
+        Assert.Equal(Veredito.Divergente, s.Projeto.Linhas[TO].VereditoManual);
+        Assert.False(string.IsNullOrWhiteSpace(s.Projeto.Linhas[TO].MotivoManual));
+        s.Aplicar(RecalculoLinha.AoEditar(s.Projeto, TO, "projeto", "70%").Comando);
+        Assert.Equal("DIVERGENCIA", Sit(s, TO));
+        Assert.True(TabelasRevisao.VereditoEhManual(s.Projeto, TO));
+        // Um Desfazer volta a edição; outro volta a situação e o veredito juntos.
+        s.Desfazer();
+        s.Desfazer();
+        Assert.False(TabelasRevisao.VereditoEhManual(s.Projeto, TO));
+        Assert.Equal("CONTA_CONFERE", Sit(s, TO));
+        Assert.False(s.Projeto.Linhas.ContainsKey(TO));
+    }
+
+    [Fact]
+    public void situacao_a_mao_depois_de_aceitar_troca_o_veredito_sem_contradicao()
+    {
+        var s = Indices();
+        s.Aplicar(new DefinirVeredito(TO, Veredito.Aceitar, "Meu motivo."));
+        s.Aplicar(new DefinirSituacao(TO, "NAO_ATENDE", DaMao: true));
+        Assert.Equal(Veredito.NaoAtende, s.Projeto.Linhas[TO].VereditoManual);
+        Assert.Equal("NAO_ATENDE", Sit(s, TO));
+        // Automático volta ao cálculo (35,1% ≤ 60% atende).
+        s.Aplicar(new DefinirVeredito(TO, Veredito.Automatico, null));
+        Assert.False(TabelasRevisao.VereditoEhManual(s.Projeto, TO));
+        Assert.Equal("CONTA_CONFERE", Sit(s, TO));
+    }
+
+    [Fact]
+    public void situacao_a_mao_sem_veredito_equivalente_limpa_o_manual()
+    {
+        var s = Indices();
+        s.Aplicar(new DefinirVeredito(TO, Veredito.Aceitar, "Motivo."));
+        s.Aplicar(new DefinirSituacao(TO, "PENDENTE", DaMao: true));
+        Assert.False(TabelasRevisao.VereditoEhManual(s.Projeto, TO));
+        Assert.Equal("PENDENTE", Sit(s, TO));
+        Assert.Null(s.Projeto.Linhas[TO].MotivoManual);
+        s.Desfazer();
+        Assert.Equal(Veredito.Aceitar, s.Projeto.Linhas[TO].VereditoManual);
+        Assert.Equal("CONTA_CONFERE", Sit(s, TO));
+    }
+
+    [Fact]
+    public void situacao_sem_a_mao_nao_vira_veredito()
+    {
+        var s = Indices();
+        s.Aplicar(new DefinirSituacao(TO, "NAO_ATENDE"));
+        Assert.False(TabelasRevisao.VereditoEhManual(s.Projeto, TO));
+    }
+
+    [Fact]
+    public void rever_com_a_ia_ignora_linhas_com_veredito_manual()
+    {
+        var s = Indices();
+        Assert.True(TabelasRevisao.SituacaoLivreParaIa(s.Projeto, TO));
+        s.Aplicar(new DefinirVeredito(TO, Veredito.Aceitar, "Motivo."));
+        Assert.False(TabelasRevisao.SituacaoLivreParaIa(s.Projeto, TO));
+    }
 }

@@ -438,6 +438,9 @@ public static class TabelasRevisao
     public static string? SituacaoDoVeredito(Projeto p, string linha) =>
         p.Linhas.TryGetValue(linha, out var r) && r.VereditoManual is { } v ? SituacaoDe(v) : null;
 
+    /// <summary>A "Rever com a IA" da tabela só pode mudar a situação de linhas sem veredito manual.</summary>
+    public static bool SituacaoLivreParaIa(Projeto p, string linha) => !VereditoEhManual(p, linha);
+
     /// <summary>A linha tem veredito dado à mão (o recálculo não mexe na situação dela).</summary>
     public static bool VereditoEhManual(Projeto p, string linha) => p.Linhas.TryGetValue(linha, out var r) && r.VereditoManual is not null;
 
@@ -869,6 +872,9 @@ internal static class MotorLinhas
         else r.Campos[caminho] = texto;
     }
 
+    /// <summary>Motivo guardado quando o analista só escolheu a situação no menu (o motivo escrito é opcional nesse caminho).</summary>
+    public const string MotivoAutomatico = "Situação escolhida à mão";
+
     private static Efeito? CalcularSituacao(Projeto p, DefinirSituacao d)
     {
         if (d.Item == MapaDoRelatorio.Linha ? !MapaDoRelatorio.SituacaoValida(d.Situacao) : !Situacoes.SitIndice.Contains(d.Situacao))
@@ -876,6 +882,25 @@ internal static class MotorLinhas
                 ? "Situação inválida para a localização: " + d.Situacao + " (Confirmado ou A confirmar)."
                 : "Situação inválida para a linha da tabela: " + d.Situacao + ".");
         var atual = TabelasRevisao.SituacaoEfetiva(p, d.Item);
+        p.Linhas.TryGetValue(d.Item, out var r);
+        if (d.DaMao && TabelasRevisao.TentarLer(d.Item, out var bloco, out _) && bloco is TabelasRevisao.Indices or TabelasRevisao.Ambientes)
+        {
+            // Situação escolhida à mão (menu da etiqueta): vira veredito manual, no mesmo efeito (um Desfazer), sem exigir motivo.
+            Veredito? v = d.Situacao switch
+            {
+                "CONTA_CONFERE" => Veredito.Aceitar,
+                "DIVERGENCIA" => Veredito.Divergente,
+                "NAO_ATENDE" => Veredito.NaoAtende,
+                _ => null,
+            };
+            if (v is null && r?.VereditoManual is null) goto simples;   // PENDENTE/DECISAO sem manual anterior: regras de sempre
+            if (atual == d.Situacao && r?.VereditoManual == v) return null;
+            var motivo = v is null ? null : r?.VereditoManual == v && !string.IsNullOrWhiteSpace(r.MotivoManual) ? r.MotivoManual : MotivoAutomatico;
+            var guardada = d.Situacao == TabelasRevisao.SituacaoOriginal(p, d.Item) ? null : d.Situacao;
+            return new Efeito(nameof(DefinirVeredito), d.Item, null,
+                EstadoDoVeredito(r?.VereditoManual, r?.MotivoManual, r?.Situacao), EstadoDoVeredito(v, motivo, guardada));
+        }
+    simples:
         if (atual == d.Situacao) return null;
         return new Efeito(nameof(DefinirSituacao), d.Item, null, atual is null ? null : JsonValue.Create(atual), JsonValue.Create(d.Situacao));
     }

@@ -107,4 +107,17 @@ public class ContaEditavelTestes
         Assert.Null(LimiteEditavel.De("entre 1,50 e 3,00 m"));
         Assert.Null(LimiteEditavel.De(null));
     }
+
+    [Fact]
+    public void MilharSemUnidadeEComUnidadeContinuamIguaisAoEditar()
+    {
+        var sem = "44.474,88 ÷ 44.998,00 × 100 = 98,8%";
+        var c = ContaEditavel.De(sem)!;
+        Assert.Equal("", c.UnidadeA);
+        Assert.Equal(sem, c.Texto(sem));
+        Assert.Equal("40.000,00 ÷ 44.998,00 × 100 = 88,9%", (c with { A = 40000m }).Texto(sem));
+        var com = "44.474,88 m² ÷ 44.998,00 m² × 100 = 98,8%";
+        var d = ContaEditavel.De(com)!;
+        Assert.Equal("44.474,88 m² ÷ 50.000,00 m² × 100 = 88,9%", (d with { B = 50000m }).Texto(com));
+    }
 }

@@ -8,7 +8,7 @@ namespace Pmvni.Revisao;
 public abstract record Comando(string Item);
 
 /// <summary>Muda a situação do item (só <see cref="Situacoes.SitItem"/>); voltar à original zera a revisão.</summary>
-public sealed record DefinirSituacao(string Item, string Situacao) : Comando(Item);
+public sealed record DefinirSituacao(string Item, string Situacao, bool DaMao = false) : Comando(Item);
 
 /// <summary>Define (ou, com null/vazio, apaga) a justificativa da mudança de situação.</summary>
 public sealed record DefinirJustificativa(string Item, string? Texto) : Comando(Item);

@@ -148,7 +148,7 @@ public sealed partial class MainWindow
         foreach (var codigo in Faixas.OrdemSituacoes)
             manipuladores[ComandosApp.ComandoDaSituacao(codigo)] = () =>
                 ItemSelecionado is { Incluido: true } it ? AplicarAsync(new DefinirSituacao(it.Id, codigo))
-                : LinhaSelecionada is { } linha ? AplicarAsync(new DefinirSituacao(linha, TabelasRevisao.SituacaoDeLinha(codigo)!))
+                : LinhaSelecionada is { } linha ? AplicarAsync(new DefinirSituacao(linha, TabelasRevisao.SituacaoDeLinha(codigo)!, DaMao: true))
                 : Task.CompletedTask;
         manipuladores[ComandosApp.InicioExcluirRestaurar] = () =>
             ItemSelecionado is { } it ? AplicarAsync(it.Incluido ? new Excluir(it.Id) : new Restaurar(it.Id)) : Task.CompletedTask;
@@ -1447,7 +1447,7 @@ public sealed partial class MainWindow
                     }
                     catch (ComandoRecusadoException) { ignoradas++; continue; }
                 }
-                if (!editorDecide && situacaoDaIa is not null && antes["situacao"].Length > 0 && TabelasRevisao.SituacaoDeLinha(situacaoDaIa) is { } codigoSituacao
+                if (!editorDecide && TabelasRevisao.SituacaoLivreParaIa(trabalho, id) && situacaoDaIa is not null && antes["situacao"].Length > 0 && TabelasRevisao.SituacaoDeLinha(situacaoDaIa) is { } codigoSituacao
                     && situacaoDaIa != antes["situacao"])
                 {
                     daLinha.Add(new DefinirSituacao(id, codigoSituacao));
