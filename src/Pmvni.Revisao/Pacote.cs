@@ -190,6 +190,7 @@ public static class Pacote
         }
 
         Conferir(projeto.Documento["localizacao"], "Localização");
+        Conferir(projeto.Mapa, "Mapa da localização refeito");
         if (projeto.Documento["figuras"] is JsonArray figuras)
             for (var i = 0; i < figuras.Count; i++) Conferir(figuras[i], "Figura " + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
         // A camada de edição das figuras (recortes de prancha incluídos) segue a mesma regra.

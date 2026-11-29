@@ -163,10 +163,27 @@ public static class RelatorioRenderer
         if (temMarcacoesEditaveis)
             html = html.Replace(" <span class=\"ids\">()</span>", "", StringComparison.Ordinal);
         if (textos is not null) html = GruposDoModelo.Aplicar(html, textos.Campos, revisoes);
+        if (editarTextos && textos is not null) html = MarcarMapaDaLocalizacao(html);
         return new ResultadoRender(html, erros, MontarRefs(html, html.Contains("<div class=\"card ") ? itens : [], html.Contains("<div class=\"fig\">") ? figuras : []))
         {
             Textos = textos?.Campos ?? new Dictionary<string, TextoDoModelo>(),
         };
+    }
+
+    static readonly Regex PrimeiroTextoDoModelo = new("data-texto-modelo=\"([^\"]+)\"", RegexOptions.CultureInvariant);
+    const string ImagemDoMapa = "<img alt=\"Mapa de localização do lote na base municipal\"";
+
+    /// <summary>Na tela de edição (28/11/2026, janela do mapa): a imagem do mapa leva a chave do primeiro texto do bloco da localização,
+    /// para o clique nela abrir a janela da localização (como o clique nos textos do bloco). O impresso não muda.</summary>
+    internal static string MarcarMapaDaLocalizacao(string html)
+    {
+        var bloco = html.IndexOf("<div class=\"locblk", StringComparison.Ordinal);
+        if (bloco < 0) return html;
+        var img = html.IndexOf(ImagemDoMapa, bloco, StringComparison.Ordinal);
+        if (img < 0) return html;
+        var chave = PrimeiroTextoDoModelo.Match(html, bloco, img - bloco);
+        if (!chave.Success) return html;
+        return html.Insert(img + "<img".Length, " data-texto-modelo=\"" + chave.Groups[1].Value + "\"");
     }
 
     internal static void AplicarCamposOcultos(Dictionary<string, object?> dados)

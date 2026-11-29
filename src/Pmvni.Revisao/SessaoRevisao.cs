@@ -134,6 +134,9 @@ public sealed class SessaoRevisao
         Projeto.Linhas = trabalho.Linhas;
         Projeto.Figuras = trabalho.Figuras;
         Projeto.Acrescimos = trabalho.Acrescimos;
+        // Os textos do modelo (e a visibilidade dos campos) e o mapa refeito também vêm do diário.
+        Projeto.TextosDoModelo = trabalho.TextosDoModelo;
+        Projeto.Mapa = trabalho.Mapa;
         _historico.Clear();
         _historico.AddRange(historico);
         _desfazer = desfazer;

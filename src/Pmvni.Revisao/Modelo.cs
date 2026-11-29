@@ -93,6 +93,10 @@ public sealed class Projeto
     /// <see cref="Documento"/> nunca muda: os acréscimos só entram no dados.json efetivo (<see cref="TabelasRevisao"/>).</summary>
     public SortedDictionary<string, JsonObject> Acrescimos { get; set; } = new(StringComparer.Ordinal);
 
+    /// <summary>O mapa da localização refeito na janela do mapa (28/11/2026): <c>{imagem, legenda, dados, opcoes?, fonte?}</c>. Null = o
+    /// mapa recebido (o <see cref="Documento"/> nunca muda; ver <see cref="MapaDoRelatorio"/>).</summary>
+    public JsonObject? Mapa { get; set; }
+
     public Projeto Clonar() => new()
     {
         Acrescimos = new SortedDictionary<string, JsonObject>(Acrescimos.ToDictionary(a => a.Key, a => (JsonObject)a.Value.DeepClone()), StringComparer.Ordinal),
@@ -102,6 +106,7 @@ public sealed class Projeto
         Linhas = new SortedDictionary<string, LinhaRevisao>(Linhas.ToDictionary(l => l.Key, l => l.Value.Clonar()), StringComparer.Ordinal),
         Figuras = Figuras?.Select(f => f.Clonar()).ToList(),
         TextosDoModelo = (JsonObject)TextosDoModelo.DeepClone(),
+        Mapa = (JsonObject?)Mapa?.DeepClone(),
     };
 
     public ItemRevisao? Item(string id) => Itens.FirstOrDefault(i => string.Equals(i.Id, id, StringComparison.Ordinal));

@@ -11,9 +11,25 @@ public sealed record ItemLegenda(string Tipo, string Texto);
 /// (<c>chip</c> com <c>alerta</c> r/a/g) e a ressalva curta (<c>nota</c>).</summary>
 public sealed record DadoLocalizacao(string Grupo, string Rotulo, string Valor, string? Chip = null, string? Alerta = null, string? Nota = null);
 
+/// <summary>As linhas que o quadro do terreno (canto superior esquerdo do mapa) pode mostrar (janela do mapa, 28/11/2026).</summary>
+[Flags]
+public enum CamposDoQuadro
+{
+    Nenhum = 0,
+    Inscricao = 1,
+    Proprietario = 2,
+    Endereco = 4,
+    AreaNaBase = 8,
+    AreaDeclarada = 16,
+    Zoneamento = 32,
+    Todos = Inscricao | Proprietario | Endereco | AreaNaBase | AreaDeclarada | Zoneamento,
+}
+
 /// <summary>As opções do mapa (as mesmas da linha de comando do <c>mapa_localizacao.py</c>).</summary>
 public sealed record OpcoesMapa
 {
+    public const double AproximacaoMinima = 0.5, AproximacaoMaxima = 3;
+
     public double? AreaDeclarada { get; init; }
     public string AreaFonte { get; init; } = "";
     public string Endereco { get; init; } = "";
@@ -29,6 +45,18 @@ public sealed record OpcoesMapa
     /// <summary>As cotas do lote do projeto (2026-11-17): lados do lote, domínio do DNIT e eixo → terreno (BR-262 perto) e largura da rua
     /// em frente. Desligadas, o mapa fica como antes.</summary>
     public bool Cotas { get; init; } = true;
+    /// <summary>As linhas do quadro do terreno (janela do mapa, 28/11/2026). Null = como antes: todas, e o proprietário só com
+    /// <see cref="ComDonos"/>. Escolhido, o proprietário vem do cadastro mesmo sem <see cref="ComDonos"/> (só no quadro, não na ficha).</summary>
+    public CamposDoQuadro? Quadro { get; init; }
+    /// <summary>Aproximação do recorte (1 = o enquadramento do kit; 2 = metade da largura mínima; 0,5 = o dobro). O lote inteiro sempre
+    /// cabe; acima de 1, o eixo da BR-262 e a calha do curso d'água deixam de forçar o recorte.</summary>
+    public double Aproximacao { get; init; } = 1;
+    /// <summary>Os nomes do cadastro sobre os lotes vizinhos (dado pessoal) sem ligar <see cref="ComDonos"/>: só o desenho muda; a ficha
+    /// não ganha os confrontantes.</summary>
+    public bool NomesDosVizinhos { get; init; }
+
+    /// <summary>A aproximação dentro da faixa aceita (<see cref="AproximacaoMinima"/> a <see cref="AproximacaoMaxima"/>; inválida = 1).</summary>
+    public double AproximacaoEfetiva => double.IsFinite(Aproximacao) && Aproximacao > 0 ? Math.Clamp(Aproximacao, AproximacaoMinima, AproximacaoMaxima) : 1;
 }
 
 public sealed record CursoDagua(string Tipo, double Distancia, IReadOnlyList<int> App, bool AtingeLote, int Feicao, Coordinate? PontoLote, Coordinate? PontoCalha);
@@ -101,6 +129,29 @@ public static class MapaLocalizacao
     public const string GrupoId = "Identificação", GrupoAreas = "Áreas e edificação", GrupoZona = "Zona e condicionantes", GrupoCadastro = "Cadastro e entorno";
 
     static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+
+    /// <summary>As linhas do quadro do terreno na ordem do desenho, com o nome que a janela mostra.</summary>
+    public static IReadOnlyList<(CamposDoQuadro Campo, string Nome)> NomesDoQuadro { get; } =
+    [
+        (CamposDoQuadro.Inscricao, "Inscrição"), (CamposDoQuadro.Proprietario, "Proprietário"), (CamposDoQuadro.Endereco, "Endereço"),
+        (CamposDoQuadro.AreaNaBase, "Área na base"), (CamposDoQuadro.AreaDeclarada, "Área declarada"), (CamposDoQuadro.Zoneamento, "Zoneamento"),
+    ];
+
+    /// <summary>As linhas do quadro do terreno (<c>MapaSvg.QuadroDoLote</c>). <paramref name="campos"/> null = como antes (o proprietário só
+    /// com <paramref name="comDonos"/>); escolhidos, só eles, e uma linha sem valor (proprietário sem nome, área declarada sem número) não sai.</summary>
+    public static IReadOnlyList<(string Rotulo, string Valor)> LinhasDoQuadro(CamposDoQuadro? campos, bool comDonos, string inscricao, string proprietario,
+        string endereco, double? areaBase, double areaGeometria, double? areaDeclarada, string zona, string motivoZona)
+    {
+        var c = campos ?? (comDonos ? CamposDoQuadro.Todos : CamposDoQuadro.Todos & ~CamposDoQuadro.Proprietario);
+        var q = new List<(string Rotulo, string Valor)>();
+        if (c.HasFlag(CamposDoQuadro.Inscricao)) q.Add(("Inscrição", inscricao));
+        if (c.HasFlag(CamposDoQuadro.Proprietario) && (campos is null || proprietario.Length > 0)) q.Add(("Proprietário", proprietario));
+        if (c.HasFlag(CamposDoQuadro.Endereco)) q.Add(("Endereço", endereco));
+        if (c.HasFlag(CamposDoQuadro.AreaNaBase)) q.Add((areaBase is > 0 ? "Área na base" : "Área calculada", $"{Num(areaBase ?? areaGeometria)} m²"));
+        if (c.HasFlag(CamposDoQuadro.AreaDeclarada) && areaDeclarada is > 0) q.Add(("Área declarada", $"{Num(areaDeclarada.Value)} m²"));
+        if (c.HasFlag(CamposDoQuadro.Zoneamento)) q.Add(("Zoneamento", zona.Length > 0 ? zona : motivoZona));
+        return q;
+    }
 
     internal static string Num(double v, int casas = 2) => v.ToString("N" + casas, Br);
 
@@ -483,15 +534,17 @@ public static class MapaLocalizacao
         var c = new Coordinate((bb.MinX + bb.MaxX) / 2, (bb.MinY + bb.MaxY) / 2);
         var lado = Math.Max(bb.Width, bb.Height);
         // com as cotas, o recorte mínimo cai de 200 para 120 m: o lote fica maior e as cotas dos lados cabem em letra normal
-        var larg = new[] { o.Cotas ? 120.0 : 200.0, lado * 4.0, bb.Width / 0.34, bb.Height / 0.40 * W / H }.Max(); // lote inteiro, com folga
+        // A aproximação (janela do mapa) divide o recorte mínimo; o lote inteiro, com a folga do kit, sempre cabe.
+        var zoom = o.AproximacaoEfetiva;
+        var larg = new[] { (o.Cotas ? 120.0 : 200.0) / zoom, lado * 4.0 / zoom, bb.Width / 0.34, bb.Height / 0.40 * W / H }.Max(); // lote inteiro, com folga
 
         var (cursos, appAtinge, auc, perimetro) = Condicionantes(b, alvo);
         var rio0 = cursos.Count > 0 ? cursos[0] : null;
         var br = FaixaDaBr262(b, alvo, o.FaixaDominio);
         var ver = new List<Coordinate>();
         // os pontos obrigatórios (2026-11-17): o eixo da BR-262 e a calha do curso d'água a até 100 m do lote, para as cotas aparecerem
-        if (br is { DistanciaEixo: <= DistanciaCotas, PontoEixo: { } pe }) ver.Add(pe);
-        if (rio0 is { Distancia: <= DistanciaCotas, PontoCalha: { } pc }) ver.Add(pc);
+        if (zoom <= 1 && br is { DistanciaEixo: <= DistanciaCotas, PontoEixo: { } pe }) ver.Add(pe);
+        if (zoom <= 1 && rio0 is { Distancia: <= DistanciaCotas, PontoCalha: { } pc }) ver.Add(pc);
         var minima = larg;
         foreach (var p in ver) // cada ponto obrigatório dentro do recorte, a 8% da borda
         {
@@ -536,12 +589,13 @@ public static class MapaLocalizacao
 
         var edif = EdificacoesDoLote(b, alvo);
         var areaEdif = edif.Count > 0 ? Math.Round(edif.Sum(e => Numero(e.Campo("area", "AREA")) is { } v && v != 0 ? v : Area(e.Partes)), 2) : 0;
-        var viz = o.ComDonos ? Vizinhos(b, alvo, proprios) : [];
-        var donos = o.ComDonos || o.Candidato ? Proprietarios(b, viz.Select(v => v.Campo("InscImob")).Prepend(ins)) : [];
+        var viz = o.ComDonos || o.NomesDosVizinhos ? Vizinhos(b, alvo, proprios) : [];
+        var donoNoQuadro = o.Quadro?.HasFlag(CamposDoQuadro.Proprietario) == true;
+        var donos = o.ComDonos || o.Candidato || o.NomesDosVizinhos || donoNoQuadro ? Proprietarios(b, viz.Select(v => v.Campo("InscImob")).Prepend(ins)) : [];
         var proprietario = o.ComDonos ? o.Proprietario ?? donos.GetValueOrDefault(ins, "") : "";
         var cad = ins.Length > 0 ? b.Cadastro.PorInscricao(ins).FirstOrDefault() : null;
         var confrontantes = new List<VizinhoMapa>();
-        foreach (var v in viz)
+        foreach (var v in o.ComDonos ? viz : []) // os confrontantes (ficha) só com os nomes do cadastro ligados; os nomes no desenho não bastam
         {
             var vi = v.Campo("InscImob");
             var vn = Em(b, Camada.NumerosLote, v.Bb).Where(n => Dentro(n.Partes[0][0], v.Partes)).Select(n => n.Campo("LOTE")).FirstOrDefault() ?? "";
@@ -584,12 +638,8 @@ public static class MapaLocalizacao
         string endereco = o.Candidato || string.IsNullOrWhiteSpace(o.Endereco)
             ? string.Join(", ", new[] { cad?.Endereco, cad?.Bairro }.Where(v => !string.IsNullOrWhiteSpace(v)))
             : o.Endereco;
-        var quadroLote = new List<(string Rotulo, string Valor)> { ("Inscrição", ins) };
-        if (o.ComDonos) quadroLote.Add(("Proprietário", o.Candidato ? donos.GetValueOrDefault(ins, "") : proprietario));
-        quadroLote.Add(("Endereço", endereco));
-        quadroLote.Add((areaBase is > 0 ? "Área na base" : "Área calculada", $"{Num(areaBase ?? areaGeo)} m²"));
-        if (o.AreaDeclarada is > 0) quadroLote.Add(("Área declarada", $"{Num(o.AreaDeclarada.Value)} m²"));
-        quadroLote.Add(("Zoneamento", zona.Length > 0 ? zona : motivoZona));
+        var donoDoQuadro = o.Candidato || !o.ComDonos ? donos.GetValueOrDefault(ins, "") : proprietario;
+        var quadroLote = LinhasDoQuadro(o.Quadro, o.ComDonos, ins, donoDoQuadro, endereco, areaBase, areaGeo, o.AreaDeclarada, zona, motivoZona);
         var observacoes = new List<string>();
         if (appAtinge) observacoes.Add("A APP indicada na base atinge o lote.");
         if (br is { AtingeDominio: true })

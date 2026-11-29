@@ -10,17 +10,38 @@ public static class MapaParaAnalise
 {
     public const string Comando = "--mapa-qgis";
 
-    public static MapaGerado Gerar(string pastaBase, int indice, bool confirmado, CancellationToken ct = default, bool exigirCompleto = true)
+    /// <summary>As opções do mapa da análise (a importação e a janela do mapa partem delas): cotas ligadas e sem os nomes do cadastro.</summary>
+    public static OpcoesMapa OpcoesPadrao { get; } = new() { Cotas = true, ComDonos = false };
+
+    /// <param name="opcoes">As escolhas da janela do mapa (quadro do terreno, aproximação, nomes dos vizinhos, cotas); null =
+    /// <see cref="OpcoesPadrao"/>. <see cref="OpcoesMapa.Candidato"/> segue sempre <paramref name="confirmado"/>.</param>
+    public static MapaGerado Gerar(string pastaBase, int indice, bool confirmado, CancellationToken ct = default, bool exigirCompleto = true, OpcoesMapa? opcoes = null)
     {
         var b = BaseQgis.Carregar(pastaBase, ct: ct);
         var lote = b[Camada.Lotes]?.Feicoes.FirstOrDefault(f => f.Indice == indice);
         if (lote?.Geometria is not { IsEmpty: false } geometria)
             throw new InvalidDataException($"A feição {indice} não foi encontrada na camada Lotes.");
+        ConferirCamadas(b, exigirCompleto);
+        ct.ThrowIfCancellationRequested();
+        return MapaLocalizacao.Gerar(b, geometria, [lote], (opcoes ?? OpcoesPadrao) with { Candidato = !confirmado });
+    }
+
+    /// <summary>A janela do mapa num relatório sem a feição registrada: o lote pela inscrição (como o kit), com as mesmas opções.</summary>
+    public static MapaGerado PorInscricao(string pastaBase, string inscricao, bool confirmado, OpcoesMapa? opcoes = null, CancellationToken ct = default, bool exigirCompleto = true)
+    {
+        var b = BaseQgis.Carregar(pastaBase, ct: ct);
+        ConferirCamadas(b, exigirCompleto);
+        ct.ThrowIfCancellationRequested();
+        try { return MapaLocalizacao.PorInscricao(b, inscricao, (opcoes ?? OpcoesPadrao) with { Candidato = !confirmado }); }
+        catch (ArgumentException e) { throw new InvalidDataException(e.Message, e); }
+    }
+
+    static void ConferirCamadas(BaseQgis b, bool exigirCompleto)
+    {
         var obrigatorias = new[] { Camada.Edificacoes, Camada.Zoneamento, Camada.Logradouros, Camada.HidroApp };
         var ausentes = obrigatorias.Where(c => b[c] is null).Select(FontesQgis.Rotulo).ToArray();
         if (exigirCompleto && ausentes.Length > 0)
             throw new InvalidDataException("Base incompleta para o mapa de localização. Confira as camadas: " + string.Join(", ", ausentes));
-        return MapaLocalizacao.Gerar(b, geometria, [lote], new OpcoesMapa { Candidato = !confirmado, Cotas = true, ComDonos = false });
     }
 
     public static byte[] ImagemPng(MapaGerado mapa)

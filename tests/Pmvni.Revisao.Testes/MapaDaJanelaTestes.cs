@@ -1,0 +1,172 @@
+using System.Text.Json.Nodes;
+using NetTopologySuite.Geometries;
+using Pmvni.App;
+using Pmvni.Composicao;
+using Pmvni.Imoveis;
+using Xunit;
+
+namespace Pmvni.Revisao.Testes;
+
+/// <summary>Tarefa 8 (docs/esbocos-janela/10-mapa.png): a lógica sem tela da janela do mapa. As versões (a 1 é o mapa do relatório; cada
+/// "Atualizar do QGIS" ou ajuste da IA cria outra, sem aplicar; o ✓ aplica num Lote), as escolhas guardadas com o mapa, o lote na base e a
+/// IA, que só traduz o pedido em escolhas: resposta inválida ou vazia não muda nada (Review Focus 5).</summary>
+public class MapaDaJanelaTestes
+{
+    private static readonly ModeloCarregado Modelo = ModeloOficial.Carregar();
+
+    private static SessaoRevisao Sessao()
+    {
+        var c = Importador.Importar(File.ReadAllBytes(Ambiente.Corpus("longo.json")), Ambiente.Corpus("longo.json"), Modelo, Ambiente.Contexto());
+        return new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+    }
+
+    const string Imagem = "assets/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png";
+
+    static MapaGerado Gerado() => new()
+    {
+        Svg = "<svg/>", Modo = "VERIFIED_LOT", Extensao = new Envelope(0, 1, 0, 1), Ruas = [], Ficha = [],
+        Legenda = [new ItemLegenda("lote", "Lote do projeto"), new ItemLegenda("zona", "Zonas do PDM")],
+        Dados =
+        [
+            new DadoLocalizacao("Identificação", "Inscrição", "01050280146001"),
+            new DadoLocalizacao("Identificação", "Lote / quadra", "18-A / 07"),
+            new DadoLocalizacao("Zona e condicionantes", "APP / rio", "Córrego · calha a 41,1 m", "NÃO ATINGE", "g", "Nome pela AGERH."),
+        ],
+        Camadas = ["Lotes", "Zoneamento_2025_10"],
+    };
+
+    [Fact]
+    public void versoes_comecam_no_mapa_do_relatorio_e_o_lote_so_existe_com_versao_nova()
+    {
+        var v = new VersoesDoMapa();
+        Assert.True(v.Original.Original);
+        Assert.False(v.Pendente);
+        Assert.Null(v.Rodape);
+        Assert.Null(v.Lote("x"));
+        var mapa = new JsonObject { ["imagem"] = Imagem };
+        var dois = v.Adicionar("atualizado do QGIS", mapa, [1, 2]);
+        Assert.Equal("Versão 2 · atualizado do QGIS", dois.Nome);
+        Assert.Same(dois, v.Escolhida);
+        Assert.Equal("Versão 2 do mapa ainda não validada", v.Rodape);
+        mapa["imagem"] = "outra";   // a versão guarda uma cópia
+        Assert.Equal(Imagem, dois.Mapa!["imagem"]!.GetValue<string>());
+        Assert.Equal([Imagem], v.Imagens);
+        var lote = Assert.IsType<Lote>(v.Lote("atualizado"));
+        Assert.IsType<TrocarMapa>(Assert.Single(lote.Comandos));
+        v.Escolher(1);
+        Assert.False(v.Pendente);
+        v.Escolher(2);
+        v.Limpar();
+        Assert.Single(v.Todas);
+        Assert.False(v.Pendente);
+    }
+
+    [Fact]
+    public void escolhas_padrao_e_ida_e_volta_das_gravadas()
+    {
+        var padrao = MapaDaJanela.Opcoes(null);
+        Assert.Equal(MapaDaJanela.QuadroPadrao, padrao.Quadro);
+        Assert.False(padrao.Quadro!.Value.HasFlag(CamposDoQuadro.Proprietario));
+        Assert.True(padrao.Cotas);
+        Assert.False(padrao.ComDonos);
+        var escolhas = padrao with { Quadro = CamposDoQuadro.Inscricao | CamposDoQuadro.Proprietario, Aproximacao = 2, NomesDosVizinhos = true, Cotas = false };
+        var gravadas = MapaDaJanela.Gravar(escolhas);
+        Assert.Equal(["Inscricao", "Proprietario"], gravadas["quadro"]!.AsArray().Select(x => x!.GetValue<string>()));
+        Assert.Equal(escolhas, MapaDaJanela.Opcoes(gravadas));
+        // Uma escolha desconhecida gravada não derruba a janela: fica a padrão.
+        Assert.Equal(MapaDaJanela.QuadroPadrao, MapaDaJanela.Opcoes(new JsonObject { ["quadro"] = new JsonArray("Cor") }).Quadro);
+    }
+
+    [Fact]
+    public void ia_so_traduz_o_pedido_em_escolhas_do_mapa()
+    {
+        var atual = MapaDaJanela.Opcoes(null);
+        var r = MapaDaJanela.LerResposta("Claro! ```json\n{\"aproximacao\": 1.8, \"nomes_vizinhos\": true}\n```", atual);
+        Assert.NotNull(r);
+        Assert.Equal(1.8, r!.Aproximacao);
+        Assert.True(r.NomesDosVizinhos);
+        Assert.Equal(atual.Quadro, r.Quadro);
+        var quadro = MapaDaJanela.LerResposta("{\"quadro\": [\"Inscricao\", \"Zoneamento\"], \"cotas\": false}", atual)!;
+        Assert.Equal(CamposDoQuadro.Inscricao | CamposDoQuadro.Zoneamento, quadro.Quadro);
+        Assert.False(quadro.Cotas);
+        Assert.Equal(atual, MapaDaJanela.LerResposta("{}", atual));   // sem mudança: as mesmas escolhas
+        Assert.Contains("aproximacao", MapaDaJanela.Prompt("Aproxime o lote", atual));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("não entendi")]
+    [InlineData("{\"aproximacao\": 9}")]
+    [InlineData("{\"aproximacao\": \"perto\"}")]
+    [InlineData("{\"cotas\": \"sim\"}")]
+    [InlineData("{\"quadro\": [\"Cor\"]}")]
+    [InlineData("{\"dados\": [{\"rotulo\": \"Inscrição\", \"valor\": \"1\"}]}")]
+    [InlineData("{\"zoom\": 2}")]
+    [InlineData("[1, 2]")]
+    public void resposta_invalida_da_ia_nao_muda_nada(string saida) =>
+        Assert.Null(MapaDaJanela.LerResposta(saida, MapaDaJanela.Opcoes(null)));
+
+    [Fact]
+    public void o_lote_na_base_vem_da_feicao_ou_da_inscricao()
+    {
+        var doc = new JsonObject { ["_conferencia_chatgpt"] = new JsonObject { ["consulta_qgis"] = new JsonObject { ["feicao"] = 812 } } };
+        Assert.Equal(812, MapaDaJanela.Feicao(doc));
+        Assert.Null(MapaDaJanela.Feicao(new JsonObject()));
+        var dados = new JsonArray
+        {
+            new JsonObject { ["rotulo"] = "Inscrição", ["valor"] = "01.05.028.0146.001" },
+            new JsonObject { ["rotulo"] = "Área declarada", ["valor"] = "1.471,50 m² (matrícula)" },
+        };
+        Assert.Equal("01.05.028.0146.001", MapaDaJanela.Inscricao(dados));
+        Assert.Equal((1471.5, "matrícula"), MapaDaJanela.AreaDeclarada(dados));
+        Assert.Equal((null, ""), MapaDaJanela.AreaDeclarada(new JsonArray()));
+        Assert.Null(MapaDaJanela.Inscricao(new JsonArray { new JsonObject { ["rotulo"] = "Inscrição", ["valor"] = "—" } }));
+    }
+
+    [Fact]
+    public void sem_pasta_qgis_ou_sem_lote_os_botoes_ficam_desligados_com_o_motivo()
+    {
+        var p = Sessao().Projeto;
+        Assert.Contains("Ajustes", MapaDaJanela.SemQgis(p, null));
+        Assert.Contains("Ajustes", MapaDaJanela.SemQgis(p, " "));
+        // O corpus não registra a feição nem tem inscrição na ficha.
+        Assert.Contains("qual é o lote", MapaDaJanela.SemQgis(p, @"C:\base"));
+        p.Documento["_conferencia_chatgpt"] = new JsonObject { ["consulta_qgis"] = new JsonObject { ["feicao"] = 3 } };
+        Assert.Null(MapaDaJanela.SemQgis(p, @"C:\base"));
+        p.Documento["localizacao"]!["origem_grafica"] = "relatorio_pdf";
+        Assert.Contains("PDF", MapaDaJanela.SemQgis(p, @"C:\base"));
+    }
+
+    [Fact]
+    public void o_mapa_gerado_vira_a_troca_com_a_ficha_mesclada_e_a_fonte()
+    {
+        var s = Sessao();
+        var escolhas = MapaDaJanela.Opcoes(null) with { Aproximacao = 1.5 };
+        var valor = MapaDaJanela.Valor(s.Projeto, Gerado(), Imagem, escolhas);
+        Assert.Equal(Imagem, valor["imagem"]!.GetValue<string>());
+        Assert.Equal(2, valor["legenda"]!.AsArray().Count);
+        var dados = valor["dados"]!.AsArray();
+        Assert.Equal("Inscrição", dados[0]!["rotulo"]!.GetValue<string>());
+        Assert.Equal("g", dados[2]!["alerta"]!.GetValue<string>());
+        Assert.Null(dados[0]!["chip"]);
+        Assert.Equal(3 + 16, dados.Count);
+        Assert.EndsWith("Base municipal: Lotes, Zoneamento_2025_10. " + MapaLocalizacao.Crs + ".", valor["fonte"]!.GetValue<string>());
+        Assert.Equal(1.5, valor["opcoes"]!["aproximacao"]!.GetValue<double>());
+        s.Aplicar(new TrocarMapa(MapaDoRelatorio.Linha, valor));
+        Assert.Equal(escolhas, MapaDaJanela.Opcoes(MapaDoRelatorio.Opcoes(s.Projeto)));
+    }
+
+    [Fact]
+    public void resumo_conta_o_que_sai_no_relatorio()
+    {
+        var dados = new JsonArray
+        {
+            new JsonObject { ["rotulo"] = "Inscrição" }, new JsonObject { ["rotulo"] = "Lote / quadra" }, new JsonObject { ["rotulo"] = "Zona (2025)" },
+        };
+        Assert.Equal(("3 dados no relatório", "Inscrição · Lote / quadra · Zona (2025)"), MapaDaJanela.Resumo(dados, new HashSet<string>()));
+        Assert.Equal(("2 dados no relatório de 3", "Inscrição · Zona (2025)"), MapaDaJanela.Resumo(dados, new HashSet<string> { "Lote / quadra" }));
+        Assert.Equal("A confirmar", MapaDaJanela.NomeDaSituacao("A_CONFIRMAR"));
+        Assert.Equal("aproxime o lote", MapaDaJanela.RotuloDoPedido("Aproxime   o lote"));
+        Assert.True(MapaDaJanela.RotuloDoPedido("Aproxime o lote e mostre os nomes dos vizinhos da quadra").Length <= 40);
+    }
+}

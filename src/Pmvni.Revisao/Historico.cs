@@ -176,6 +176,8 @@ public static class DescricaoHistorico
                 return rotulo + campo + ": texto restaurado ao original";
             case nameof(RestaurarItemOriginal):
                 return rotulo + "linha restaurada ao original";
+            case nameof(TrocarMapa):
+                return rotulo + (r.Depois is null ? "Mapa recebido de volta" : "Mapa refeito pelo QGIS");
             case MotorLinhas.TipoAcrescimo:
                 var modelo = (r.Depois ?? r.Antes)?["modelo"] as JsonObject;
                 string T(string chave) => modelo?[chave] is JsonValue mv && mv.TryGetValue<string>(out var ms) ? ms : "";

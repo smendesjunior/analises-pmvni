@@ -46,8 +46,11 @@ public static class TabelasRevisao
     public const string Chamadas = "chamadas";
     public const string Planta = "planta";
     public const string Volumetria = "volumetria";
+    /// <summary>A LOCALIZAÇÃO NA BASE MUNICIPAL (janela do mapa, 28/11/2026): uma linha só (<see cref="MapaDoRelatorio.Linha"/>), com a
+    /// situação da identificação e o texto da seção; o mapa refeito fica em <see cref="Projeto.Mapa"/>.</summary>
+    public const string Localizacao = "localizacao";
 
-    public static IReadOnlyList<string> Blocos { get; } = new[] { Indices, Ambientes, Chamadas, Planta, Volumetria, "capa" };
+    public static IReadOnlyList<string> Blocos { get; } = new[] { Indices, Ambientes, Chamadas, Planta, Volumetria, "capa", Localizacao };
 
     /// <summary>Formas da volumetria que o desenho entende; entram na linha "volumetria/01" mesmo que o original não as tenha
     /// (o original do kit desenha 2 pavimentos com telhado de duas águas e nenhum destaque).</summary>
@@ -61,7 +64,7 @@ public static class TabelasRevisao
     private static readonly HashSet<string> NaoEditaveis = new(StringComparer.Ordinal) { "icone", "situacao", "ancora", "vista" };
 
     /// <summary>Campo de texto que a tecla F2 edita quando nenhum foi clicado.</summary>
-    public static string CampoPadrao(string id) => id == ProtocoloCapa ? "protocolo" : Bloco(id) == Ambientes ? "nome" : "calculo";
+    public static string CampoPadrao(string id) => id == ProtocoloCapa ? "protocolo" : Bloco(id) == Ambientes ? "nome" : Bloco(id) == Localizacao ? "texto" : "calculo";
 
     // ---------- ids ----------
 
@@ -103,6 +106,7 @@ public static class TabelasRevisao
         bloco switch
         {
             "capa" => documento["capa"] as JsonObject,
+            Localizacao => documento["localizacao"] as JsonObject,
             Planta or Volumetria => (documento["diagrama"] as JsonObject)?[bloco] as JsonObject,
             _ => null
         };
@@ -119,7 +123,7 @@ public static class TabelasRevisao
     internal static JsonObject? Linha(JsonObject documento, string id)
     {
         if (!TentarLer(id, out var bloco, out var posicao)) return null;
-        if (bloco is Planta or Volumetria or "capa") return posicao == 1 ? Unico(documento, bloco) : null;
+        if (bloco is Planta or Volumetria or "capa" or Localizacao) return posicao == 1 ? Unico(documento, bloco) : null;
         var lista = Lista(documento, bloco);
         return lista is not null && posicao <= lista.Count ? lista[posicao - 1] as JsonObject : null;
     }
@@ -133,6 +137,7 @@ public static class TabelasRevisao
         ArgumentNullException.ThrowIfNull(id);
         var l = Linha(p.Documento, id);
         if (id == ProtocoloCapa && l is not null) return OriginalDaCapa(l);
+        if (id == MapaDoRelatorio.Linha && l is not null) return OriginalDaLocalizacao(l);
         if (p.Acrescimos.Count == 0) return l is not null && id == Id(Volumetria, 1) ? ComForma(l) : l;
         if (l is null && !p.Acrescimos.TryGetValue(id, out l)) return null;
         if (id == Id(Volumetria, 1)) l = ComForma(l);
@@ -189,6 +194,17 @@ public static class TabelasRevisao
         if (Texto(capa["pontos_confirmar"])) o["pontos_confirmar"] = capa["pontos_confirmar"]!.DeepClone();
         return o;
     }
+
+    /// <summary>Marca da linha da localização no original montado: só a situação e o texto da seção (o mapa, a legenda e a ficha vêm do
+    /// QGIS e não se editam como texto).</summary>
+    const string MarcaDaLocalizacao = "_localizacao";
+
+    static JsonObject OriginalDaLocalizacao(JsonObject loc) => new()
+    {
+        [MarcaDaLocalizacao] = true,
+        ["situacao"] = loc["situacao"]?.DeepClone(),
+        ["texto"] = loc["texto"] is JsonValue v && v.TryGetValue<string>(out var t) ? t : "",
+    };
 
     /// <summary>Os caminhos da capa, inclusive os textos vazios (a capa tem lugar fixo para cada um).</summary>
     static List<string> CaminhosDaCapa(JsonObject linha)
@@ -328,6 +344,7 @@ public static class TabelasRevisao
     {
         ArgumentNullException.ThrowIfNull(linha);
         if (linha[MarcaDaCapa] is not null) return CaminhosDaCapa(linha);
+        if (linha[MarcaDaLocalizacao] is not null) return ["texto"];
         var lista = new List<string>();
         foreach (var (chave, valor) in linha)
         {
@@ -472,6 +489,7 @@ public static class TabelasRevisao
             Ambientes => "AMBIENTE " + n.ToString("D2", CultureInfo.InvariantCulture),
             Chamadas => "DIAGRAMA · CHAMADA " + n.ToString("D2", CultureInfo.InvariantCulture),
             "capa" => "CAPA",
+            Localizacao => "LOCALIZAÇÃO",
             Planta => "DIAGRAMA · PLANTA",
             _ => "DIAGRAMA · VOLUMETRIA",
         } : id;
@@ -558,7 +576,7 @@ public static class TabelasRevisao
         {
             if (Linha(documento, id) is not { } linha) continue;
             // A capa: um texto de primeiro nível que o original não tem (o protocolo) entra vazio para receber o revisado.
-            if (id == ProtocoloCapa)
+            if (id == ProtocoloCapa || id == MapaDoRelatorio.Linha)
                 foreach (var caminho in r.Campos.Keys)
                     if (!caminho.Contains('/') && linha[caminho] is null) linha[caminho] = "";
             if (id == Id(Volumetria, 1))
@@ -610,10 +628,13 @@ internal static class MotorLinhas
             case AcrescentarChamada ch: return CalcularChamada(p, ch);
             case AcrescentarAmbiente am: return CalcularAmbiente(p, am);
             case RemoverAcrescimo rm: return CalcularRemocao(p, rm);
+            case TrocarMapa m: return MapaDoRelatorio.Calcular(p, m);
         }
         var original = TabelasRevisao.Original(p, c.Item) ?? throw new ComandoRecusadoException("A linha não existe na tabela do relatório.");
         if (c.Item == TabelasRevisao.ProtocoloCapa && c is not (DefinirCampo or RestaurarCampo or RestaurarItemOriginal))
             throw new ComandoRecusadoException("A capa não tem situação: só os textos dela podem ser alterados.");
+        if (c.Item == MapaDoRelatorio.Linha && c is not (DefinirSituacao or DefinirCampo or RestaurarCampo or RestaurarItemOriginal or DefinirJustificativa))
+            throw new ComandoRecusadoException("Na localização mudam a situação da identificação, o texto da seção e o mapa.");
         p.Linhas.TryGetValue(c.Item, out var r);
         return c switch
         {
@@ -632,6 +653,7 @@ internal static class MotorLinhas
     public static void Definir(Projeto p, string tipo, string id, string? campo, JsonNode? valor)
     {
         if (tipo == TipoAcrescimo) { DefinirAcrescimo(p, id, campo, valor); return; }
+        if (tipo == nameof(TrocarMapa)) { MapaDoRelatorio.Definir(p, valor); return; }
         if (TabelasRevisao.Original(p, id) is null) throw new InvalidOperationException("O registro cita uma linha de tabela que não existe: " + id);
         if (!p.Linhas.TryGetValue(id, out var r)) r = new LinhaRevisao();
         switch (tipo)
@@ -848,8 +870,10 @@ internal static class MotorLinhas
 
     private static Efeito? CalcularSituacao(Projeto p, DefinirSituacao d)
     {
-        if (!Situacoes.SitIndice.Contains(d.Situacao))
-            throw new ComandoRecusadoException("Situação inválida para a linha da tabela: " + d.Situacao + ".");
+        if (d.Item == MapaDoRelatorio.Linha ? !MapaDoRelatorio.SituacaoValida(d.Situacao) : !Situacoes.SitIndice.Contains(d.Situacao))
+            throw new ComandoRecusadoException(d.Item == MapaDoRelatorio.Linha
+                ? "Situação inválida para a localização: " + d.Situacao + " (Confirmado ou A confirmar)."
+                : "Situação inválida para a linha da tabela: " + d.Situacao + ".");
         var atual = TabelasRevisao.SituacaoEfetiva(p, d.Item);
         if (atual == d.Situacao) return null;
         return new Efeito(nameof(DefinirSituacao), d.Item, null, atual is null ? null : JsonValue.Create(atual), JsonValue.Create(d.Situacao));

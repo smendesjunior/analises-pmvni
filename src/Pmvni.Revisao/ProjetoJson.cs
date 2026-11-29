@@ -36,6 +36,8 @@ public static class ProjetoJson
                     p.Linhas[id] = LerLinha(valor!.AsObject());
                 }
             if (j["figuras"] is { } figuras) p.Figuras = CamadaFiguras.Ler(figuras);
+            // O mapa refeito na janela do mapa (28/11/2026): opcional; um .rpmvni anterior não o tem.
+            if (j["mapa"] is JsonObject mapa) p.Mapa = mapa.DeepClone().AsObject();
             if (j["textos_do_modelo"] is JsonObject textos)
             {
                 p.TextosDoModelo = (JsonObject)textos.DeepClone();
@@ -136,6 +138,7 @@ public static class ProjetoJson
         // A camada de figuras só existe depois da primeira edição de figura (um projeto sem ela grava como antes).
         if (p.Figuras is not null) o["figuras"] = CamadaFiguras.Escrever(p.Figuras);
         if (p.TextosDoModelo.Count > 0) o["textos_do_modelo"] = p.TextosDoModelo.DeepClone();
+        if (p.Mapa is not null) o["mapa"] = p.Mapa.DeepClone();
         return JsonFiel.Escrever(o);
     }
 

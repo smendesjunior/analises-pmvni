@@ -63,6 +63,22 @@ public class RelatorioRendererTestes : IDisposable
     }
 
     [Fact]
+    public void na_tela_de_edicao_o_mapa_leva_a_chave_do_bloco_da_localizacao_e_o_impresso_nao()
+    {
+        var arquivo = GravarModelo();
+        var tela = RelatorioRenderer.Renderizar(arquivo, new OpcoesRender(false, true, EditarTextos: true), _modelo);
+        Assert.True(tela.Ok, string.Join("; ", tela.Erros));
+        var bloco = tela.Html.IndexOf("<div class=\"locblk", StringComparison.Ordinal);
+        var img = tela.Html.IndexOf("<img data-texto-modelo=\"", bloco, StringComparison.Ordinal);
+        Assert.True(img > bloco);
+        var chave = tela.Html[(img + "<img data-texto-modelo=\"".Length)..].Split('"')[0];
+        Assert.True(tela.Textos.ContainsKey(chave));
+        Assert.True(tela.Html.IndexOf("data-texto-modelo=\"" + chave + "\"", bloco, StringComparison.Ordinal) < img); // o primeiro texto do bloco
+        var impresso = RelatorioRenderer.Renderizar(arquivo, new OpcoesRender(false, true), _modelo);
+        Assert.Contains("<img alt=\"Mapa de localização do lote na base municipal\"", impresso.Html);
+    }
+
+    [Fact]
     public void tabela_de_vaos_distingue_conta_nominal_da_conclusao_tecnica()
     {
         var r = RelatorioRenderer.Renderizar(GravarModelo(), new OpcoesRender(false, true), _modelo);

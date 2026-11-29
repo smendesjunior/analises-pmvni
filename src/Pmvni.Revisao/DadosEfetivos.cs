@@ -33,6 +33,7 @@ public static class DadosEfetivos
             foreach (var id in notas.Select(n => n.Key).Where(k => !pendentes.Contains(k)).ToList()) notas.Remove(id);
         }
         TabelasRevisao.Aplicar(p, documento); // linhas de tabela revisadas (sem revisão, nada muda)
+        MapaDoRelatorio.Aplicar(p, documento); // o mapa refeito e as linhas da ficha tiradas do relatório (sem revisão, nada muda)
         if (apresentarContaNominal && TabelasRevisao.Lista(documento, TabelasRevisao.Ambientes) is { } ambientes)
             for (var i = 0; i < ambientes.Count; i++)
             {

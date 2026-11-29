@@ -1,0 +1,143 @@
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Pmvni.Revisao;
+
+/// <summary>Troca o mapa da LOCALIZAÇÃO NA BASE MUNICIPAL (janela do mapa, 28/11/2026, docs/esbocos-janela/10-mapa.png) pelo que o QGIS
+/// gerou de novo: <c>{imagem, legenda, dados, opcoes?, fonte?}</c> (a imagem já entre os assets do pacote). <see cref="Item"/> é
+/// <see cref="MapaDoRelatorio.Linha"/>. <see cref="Mapa"/> null volta ao mapa recebido.</summary>
+public sealed record TrocarMapa(string Item, JsonObject? Mapa) : Comando(Item);
+
+/// <summary>A camada de revisão do mapa da localização. O <see cref="Projeto.Documento"/> nunca muda: o mapa novo fica em
+/// <see cref="Projeto.Mapa"/> (null = o recebido) e entra só no dados.json efetivo, com as linhas da ficha que o usuário tirou do relatório
+/// (visibilidade do campo <c>dados/&lt;rótulo&gt;</c> da linha <see cref="Linha"/>). A situação da identificação e o texto da seção são a
+/// revisão de sempre da linha <see cref="Linha"/>.</summary>
+public static class MapaDoRelatorio
+{
+    public const string Linha = "localizacao/01";
+    const string PrefixoDado = "dados/";
+    static readonly Regex NomeAsset = new(@"^assets/[0-9a-f]{64}\.png$", RegexOptions.CultureInvariant);
+
+    /// <summary>As situações da identificação do lote, na ordem do menu da janela: as do kit (<c>SIT_LOCAL</c>). O modelo do relatório
+    /// não tem "divergente" para a localização: o menu mostra a opção desligada com <see cref="MotivoSemDivergente"/>.</summary>
+    public static IReadOnlyList<(string Codigo, string Nome)> Situacoes { get; } = [("CONFIRMADO", "Confirmado"), ("A_CONFIRMAR", "A confirmar")];
+
+    /// <summary>Por que "Divergente" fica desligado no menu da situação da identificação.</summary>
+    public const string MotivoSemDivergente = "O relatório só aceita Confirmado ou A confirmar. Use A confirmar e explique a divergência no texto.";
+
+    /// <summary>O campo de visibilidade de uma linha da ficha (pelo rótulo: segue a linha quando o mapa é refeito).</summary>
+    public static string CampoDoDado(string rotulo) => PrefixoDado + rotulo;
+
+    static JsonObject? Recebida(Projeto p) => p.Documento["localizacao"] as JsonObject;
+
+    /// <summary>O relatório tem a seção de localização (com o mapa).</summary>
+    public static bool Existe(Projeto p) => Recebida(p) is not null;
+
+    static JsonNode? Efetivo(Projeto p, string chave) => p.Mapa is { } m && m.ContainsKey(chave) ? m[chave] : Recebida(p)?[chave];
+
+    /// <summary>A imagem do mapa que sai no relatório (<c>assets/…</c>).</summary>
+    public static string? Imagem(Projeto p) => Efetivo(p, "imagem") is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    /// <summary>A legenda que sai no relatório (cópia).</summary>
+    public static JsonArray Legenda(Projeto p) => Efetivo(p, "legenda")?.DeepClone() as JsonArray ?? [];
+
+    /// <summary>Todas as linhas da ficha (cópia), inclusive as tiradas do relatório.</summary>
+    public static JsonArray Dados(Projeto p) => Efetivo(p, "dados")?.DeepClone() as JsonArray ?? [];
+
+    /// <summary>A fonte que sai no relatório.</summary>
+    public static string? Fonte(Projeto p) => Efetivo(p, "fonte") is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    /// <summary>As escolhas com que o mapa atual foi gerado na janela (quadro, aproximação…); null = o mapa recebido.</summary>
+    public static JsonObject? Opcoes(Projeto p) => p.Mapa?["opcoes"] as JsonObject;
+
+    /// <summary>Os rótulos das linhas da ficha tiradas do relatório.</summary>
+    public static IReadOnlySet<string> Ocultos(Projeto p) =>
+        TextosRevisados.CamposOcultos(p).Where(c => c.Alvo == Linha && c.Campo.StartsWith(PrefixoDado, StringComparison.Ordinal))
+            .Select(c => c.Campo[PrefixoDado.Length..]).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>O valor de <see cref="TrocarMapa.Mapa"/>.</summary>
+    public static JsonObject Novo(string imagem, JsonNode legenda, JsonNode dados, JsonObject? opcoes, string? fonte)
+    {
+        var m = new JsonObject { ["imagem"] = imagem, ["legenda"] = legenda.DeepClone(), ["dados"] = dados.DeepClone() };
+        if (opcoes is not null) m["opcoes"] = opcoes.DeepClone();
+        if (!string.IsNullOrWhiteSpace(fonte)) m["fonte"] = fonte;
+        return m;
+    }
+
+    /// <summary>A ficha do mapa novo: as linhas da base e, depois, as do relatório cujo rótulo a base não tem (as que vieram das peças:
+    /// matrícula, endereço do processo…). Uma linha da base com o mesmo rótulo substitui a antiga. Não muda as listas recebidas.</summary>
+    public static JsonArray Mesclar(JsonArray novos, JsonArray? anteriores)
+    {
+        var r = (JsonArray)novos.DeepClone();
+        var rotulos = novos.Select(Rotulo).ToHashSet(StringComparer.Ordinal);
+        foreach (var linha in (anteriores ?? []).OfType<JsonObject>())
+            if (!rotulos.Contains(Rotulo(linha))) r.Add(linha.DeepClone());
+        return r;
+    }
+
+    /// <summary>A fonte do mapa novo: a do relatório com as camadas da base no fim (como a importação), sem repetir.</summary>
+    public static string FonteCom(string? anterior, string daBase)
+    {
+        var a = anterior ?? "";
+        return a.Contains(daBase, StringComparison.Ordinal) ? a : (a + " " + daBase).Trim();
+    }
+
+    static string Rotulo(JsonNode? d) => d?["rotulo"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+
+    /// <summary>"Restaurar original" da janela: o mapa recebido, a situação e o texto originais e as linhas da ficha de volta, num Lote.</summary>
+    public static Lote Restaurar(Projeto p)
+    {
+        var comandos = new List<Comando> { new TrocarMapa(Linha, null), new RestaurarItemOriginal(Linha) };
+        foreach (var rotulo in Ocultos(p)) comandos.Add(new DefinirVisibilidadeDoCampo(Linha, CampoDoDado(rotulo), true));
+        return new Lote(Linha, comandos, "Localização restaurada ao original");
+    }
+
+    // ---------- motor ----------
+
+    internal static Efeito? Calcular(Projeto p, TrocarMapa c)
+    {
+        if (c.Item != Linha || !Existe(p)) throw new ComandoRecusadoException("O relatório não tem a seção de localização para receber o mapa.");
+        if (c.Mapa is { } m)
+        {
+            if (m["imagem"] is not JsonValue vi || !vi.TryGetValue<string>(out var imagem) || !NomeAsset.IsMatch(imagem))
+                throw new ComandoRecusadoException("O mapa novo não é uma imagem do pacote.");
+            if (m["legenda"] is not JsonArray legenda || legenda.Any(i => i is not JsonObject))
+                throw new ComandoRecusadoException("A legenda do mapa novo é inválida.");
+            if (m["dados"] is not JsonArray dados || dados.Count < 3 || dados.Any(d => d is not JsonObject o || Rotulo(o).Length == 0 || o["valor"] is not JsonValue))
+                throw new ComandoRecusadoException("A ficha do mapa novo precisa de ao menos 3 dados com rótulo e valor.");
+            if (m.ContainsKey("opcoes") && m["opcoes"] is not JsonObject || m.ContainsKey("fonte") && m["fonte"] is not JsonValue)
+                throw new ComandoRecusadoException("As escolhas do mapa novo são inválidas.");
+        }
+        return JsonNode.DeepEquals(p.Mapa, c.Mapa) ? null
+            : new Efeito(nameof(TrocarMapa), Linha, null, p.Mapa?.DeepClone(), c.Mapa?.DeepClone());
+    }
+
+    internal static void Definir(Projeto p, JsonNode? valor) => p.Mapa = valor?.DeepClone().AsObject();
+
+    /// <summary>Põe o mapa revisado e tira as linhas ocultas no documento efetivo; "No relatório" desligado tira a seção.</summary>
+    internal static void Aplicar(Projeto p, JsonObject documento)
+    {
+        if (documento["localizacao"] is not JsonObject loc) return;
+        if (!TextosRevisados.CampoVisivel(p, Linha, ""))
+        {
+            documento.Remove("localizacao");
+            return;
+        }
+        if (p.Mapa is { } m)
+        {
+            foreach (var chave in new[] { "imagem", "legenda", "dados", "fonte" })
+                if (m[chave] is { } valor) loc[chave] = valor.DeepClone();
+            // O quadro de observações posto sobre a imagem recebida (em % dela) e a marca de legenda dentro da imagem não valem para o
+            // mapa novo: o QGIS põe as observações no quadro do terreno e a legenda sai da lista.
+            loc.Remove("obs_mapa");
+            loc.Remove("legenda_na_imagem");
+        }
+        var ocultos = Ocultos(p);
+        if (ocultos.Count > 0 && loc["dados"] is JsonArray dados)
+            for (var i = dados.Count - 1; i >= 0; i--)
+                if (ocultos.Contains(Rotulo(dados[i]))) dados.RemoveAt(i);
+    }
+
+    /// <summary>A situação aceita para a identificação (as do kit).</summary>
+    internal static bool SituacaoValida(string s) => Composicao.Kit.Situacoes.SitLocal.Contains(s);
+}

@@ -49,8 +49,10 @@ public class LinhasTabelaTestes
     {
         var p = Importar("longo").Projeto;
         var ids = TabelasRevisao.Ids(p);
-        // 6 índices, 12 ambientes e, desde 2026-11-16, o diagrama: 6 chamadas, a planta e a volumetria.
-        Assert.Equal(6 + 12 + 6 + 2 + 1, ids.Count);
+        // 6 índices, 12 ambientes e, desde 2026-11-16, o diagrama: 6 chamadas, a planta e a volumetria; a capa e, desde 28/11/2026,
+        // a localização (janela do mapa).
+        Assert.Equal(6 + 12 + 6 + 2 + 1 + 1, ids.Count);
+        Assert.Equal(MapaDoRelatorio.Linha, ids[27]);
         Assert.Equal("indices/01", ids[0]);
         Assert.Equal("indices/06", ids[5]);
         Assert.Equal("ambientes/01", ids[6]);
