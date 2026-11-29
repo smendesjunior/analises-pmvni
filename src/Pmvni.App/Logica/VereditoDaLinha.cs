@@ -143,6 +143,10 @@ public static partial class VereditoDaLinha
     [GeneratedRegex(@"^\s*(%|[mM][²³23](?![0-9])|metros?(?:\s+quadrados)?|[ck]?m|mm|ha|hectares?|pav(?:imentos?|\.)?|andares?|vagas?|unidades?|un\.?|graus|°)(?![\p{L}0-9])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex UnidadeDepois();
 
+    /// <summary>A palavra logo depois do número (o leitor do critério a toma como unidade, mesmo fora da lista de <see cref="UnidadeDepois"/>).</summary>
+    [GeneratedRegex(@"^\s*([\p{L}²³]+\.?)", RegexOptions.CultureInvariant)]
+    private static partial Regex PalavraDepois();
+
     /// <summary>A unidade como o critério a compara (m2 → m², metros → m, pavimentos → pav).</summary>
     static string UnidadeNormal(string u)
     {
@@ -283,6 +287,15 @@ public static partial class VereditoDaLinha
         var prefixo = gravado[..inicio];
         var comparacao = gravado[inicio..m.Index];
         var medida = RecalculoLinha.Formatar(novo.Valor, novo.Valor.Scale, novo.Unidade);
+        // Revisão 5.2.1 (P1): uma unidade fora da lista ("pisos", "pavtos", "ml") que é a mesma do limite novo sai uma vez só, na grafia
+        // do texto ("máximo de 2 pisos" → "mínimo de 3 pisos").
+        if (!u.Success && novo.Unidade.Length > 0 && PalavraDepois().Match(resto) is { Success: true } palavra
+            && UnidadeNormal(palavra.Groups[1].Value) == UnidadeNormal(novo.Unidade))
+        {
+            medida = RecalculoLinha.Formatar(novo.Valor, novo.Valor.Scale, "") + " " + palavra.Groups[1].Value;
+            texto = (novo.Comparacao == SentidoDoLimite.NoMinimo ? "≥ " : "≤ ") + medida;
+            sufixo = resto[palavra.Length..];
+        }
         var (minAntes, maxAntes) = Familias(prefixo);
         var (minNaComparacao, maxNaComparacao) = Familias(comparacao);
         var seguro = !((minAntes || minNaComparacao) && (maxAntes || maxNaComparacao));

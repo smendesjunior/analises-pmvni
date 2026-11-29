@@ -178,6 +178,20 @@ public class VereditoDaLinhaTestes
     public void palavra_com_conector_antes_da_medida_troca(string gravado, SentidoDoLimite sentido, string valor, string esperado) =>
         Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(sentido, decimal.Parse(valor, System.Globalization.CultureInfo.InvariantCulture), "%")));
 
+    // Revisão 5.2.1 (P1): uma unidade fora da lista (a palavra depois do número, que o leitor do critério toma como unidade) sai uma vez só.
+    [Theory]
+    [InlineData("máximo de 2 pisos", "pisos", "mínimo de 3 pisos")]
+    [InlineData("máximo de 2 pavtos (PDM)", "pav", "mínimo de 3 pavtos (PDM)")]
+    [InlineData("máximo de 2 ml", "ml", "mínimo de 3 ml")]
+    public void unidade_fora_da_lista_nao_sai_duas_vezes(string gravado, string unidade, string esperado)
+    {
+        Assert.Equal(unidade, LimiteEditavel.De(gravado)?.Unidade);
+        var novo = new LimiteEditavel(SentidoDoLimite.NoMinimo, 3m, unidade);
+        var texto = VereditoDaLinha.TextoDoLimite(gravado, novo);
+        Assert.Equal(esperado, texto);
+        Assert.Equal(novo, LimiteEditavel.De(texto));
+    }
+
     // Nova revisão 5.2.1 (N2): medida sem unidade seguida de ";" ou "," continua sendo a medida, e o texto se lê de novo no sentido novo.
     [Theory]
     [InlineData("máximo de 1,5; ver Anexo VI", "mínimo de 2,0; ver Anexo VI", true)]
