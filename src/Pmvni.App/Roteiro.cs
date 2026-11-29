@@ -252,6 +252,43 @@ internal static class Roteiro
             soOsPassos = File.ReadAllLines(arquivoPassos).Select(l => l.Trim()).Where(l => l.Length > 0).ToHashSet(StringComparer.Ordinal);
             File.Delete(arquivoPassos);
         }
+        // 5.2.1: a janela do grupo na largura mínima (320 px): nenhuma peça visível passa da borda da janela (o que não cabe quebra linha).
+        // Só a largura conta (a altura rola). O interior de uma caixa de texto (o texto longo rola dentro dela) não é medido.
+        async Task<bool> CabeNaJanelaEstreitaAsync(JsonObject p)
+        {
+            j.ForcarLarguraDaJanelaGrupo(MainWindow.LarguraMinimaJanelaGrupo);
+            try
+            {
+                var janela = j.JanelaGrupoElemento;
+                await EsperarAteAsync(() => Task.FromResult(Math.Abs(janela.ActualWidth - MainWindow.LarguraMinimaJanelaGrupo) < 0.5), 3000);
+                await Esperar(400);
+                janela.UpdateLayout();
+                var fora = new List<string>();
+                var fila = new Queue<DependencyObject>([janela]);
+                while (fila.TryDequeue(out var o))
+                {
+                    if (o is UIElement { Visibility: Visibility.Collapsed }) continue;
+                    if (o is FrameworkElement e && !ReferenceEquals(e, janela) && e.ActualWidth > 0)
+                    {
+                        var x = e.TransformToVisual(janela).TransformPoint(default).X;
+                        if (x < -0.5 || x + e.ActualWidth > janela.ActualWidth + 0.5)
+                        {
+                            var nome = AutomationProperties.GetName(e) is { Length: > 0 } n ? n : e is TextBlock t ? t.Text : e.Name;
+                            fora.Add($"{e.GetType().Name} \"{nome}\" x={x:0} largura={e.ActualWidth:0}");
+                        }
+                    }
+                    if (o is TextBox or RichEditBox or PasswordBox) continue;
+                    for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(o); i++) fila.Enqueue(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(o, i));
+                }
+                p["estreita_largura"] = janela.ActualWidth;
+                p["estreita_fora_da_janela"] = new JsonArray(fora.Take(12).Select(f => (JsonNode)f).ToArray());
+                var ok = fora.Count == 0 && Math.Abs(janela.ActualWidth - MainWindow.LarguraMinimaJanelaGrupo) < 0.5;
+                p["estreita_nada_cortado"] = ok;
+                return ok;
+            }
+            finally { j.ForcarLarguraDaJanelaGrupo(null); }
+        }
+
         IEnumerable<FrameworkElement> Arvore(DependencyObject raiz)
         {
             var fila = new Queue<DependencyObject>([raiz]);
@@ -4813,7 +4850,10 @@ internal static class Roteiro
                 var automatico = !TabelasRevisao.VereditoEhManual(proj, To) && TabelasRevisao.SituacaoEfetiva(proj, To) == "NAO_ATENDE"
                     && j.ContaDaJanela("limite")?.ChipManual == false;
                 p["automatico_volta_ao_calculo"] = automatico;
-                p["ok"] = p["valores_com_contas"]!.GetValue<bool>() && pendente && recalculou && pedeMotivo && manual && automatico;
+                // 5.2.1: na largura mínima, as contas, os menus e os chips quebram linha; nada passa da borda da janela.
+                var estreita = await CabeNaJanelaEstreitaAsync(p);
+                await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-indice-estreita.png"));
+                p["ok"] = p["valores_com_contas"]!.GetValue<bool>() && pendente && recalculou && pedeMotivo && manual && automatico && estreita;
             }
             finally { File.Delete(json); }
         });
@@ -4891,7 +4931,10 @@ internal static class Roteiro
                     && resultado.ChipManual && resultado.TextoDoChip.StartsWith("aceito: ", StringComparison.Ordinal) && j.PendenciasDaJanela == 0;
                 p["aceitar_com_motivo_fica_manual"] = manual;
                 await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-ambiente-manual.png"));
-                p["ok"] = p["linhas_do_desenho"]!.GetValue<bool>() && pendente && aoVivo && aplicou && pedeMotivo && manual;
+                // 5.2.1: na largura mínima, as linhas dos vãos, o mínimo e o resultado quebram linha; nada passa da borda da janela.
+                var estreita = await CabeNaJanelaEstreitaAsync(p);
+                await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-ambiente-estreita.png"));
+                p["ok"] = p["linhas_do_desenho"]!.GetValue<bool>() && pendente && aoVivo && aplicou && pedeMotivo && manual && estreita;
             }
             finally { File.Delete(json); }
         });

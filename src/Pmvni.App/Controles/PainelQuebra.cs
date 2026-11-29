@@ -59,3 +59,30 @@ public sealed partial class PainelQuebra : Panel
         return final;
     }
 }
+
+/// <summary>5.2.1 (a janela do grupo estreita até 320 px): uma linha de duas partes (a primeira na largura dela, a segunda no resto) que,
+/// abaixo de <c>limite</c> px, põe a segunda embaixo da primeira, na largura toda, em vez de espremê-la ou cortá-la.</summary>
+public static class Empilhamento
+{
+    public static Grid Linha(FrameworkElement primeira, FrameworkElement segunda, double limite, double espaco = 8)
+    {
+        var g = new Grid { ColumnSpacing = espaco };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        g.Children.Add(primeira);
+        g.Children.Add(segunda);
+        void Ajustar(double largura)
+        {
+            var estreita = largura > 0 && largura < limite;
+            Grid.SetRow(segunda, estreita ? 1 : 0);
+            Grid.SetColumn(segunda, estreita ? 0 : 1);
+            Grid.SetColumnSpan(segunda, estreita ? 2 : 1);
+            g.RowSpacing = estreita ? espaco : 0;
+        }
+        Ajustar(0);
+        g.SizeChanged += (_, e) => Ajustar(e.NewSize.Width);
+        return g;
+    }
+}

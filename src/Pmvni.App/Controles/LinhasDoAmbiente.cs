@@ -50,11 +50,11 @@ static class MolduraDoAmbiente
     /// <summary>Um valor calculado só leitura num chip verde com a calculadora ("3,40 m²").</summary>
     public static Border Chip(TextBlock texto, string nome)
     {
-        var conteudo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        conteudo.Children.Add(new FontIcon { Glyph = Glifos.Calculadora, Style = Estilo("PmvniIconeAcaoSucesso") });
-        conteudo.Children.Add(texto);
+        texto.TextWrapping = TextWrapping.Wrap;
+        var conteudo = LinhaDeConta.ConteudoDoChip(new FontIcon { Glyph = Glifos.Calculadora, Style = Estilo("PmvniIconeAcaoSucesso") }, texto, null);
         var chip = new Border { Background = Pincel("SystemFillColorSuccessBackgroundBrush"), BorderBrush = Pincel("CardStrokeColorDefaultBrush"),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 5, 10, 6), MinHeight = 32, Child = conteudo };
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 5, 10, 6), MinHeight = 32, Child = conteudo,
+            VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(chip, nome);
         ToolTipService.SetToolTip(chip, "Valor calculado: só leitura.");
         return chip;
@@ -64,6 +64,9 @@ static class MolduraDoAmbiente
         c is not null && dono.XamlRoot is not null && ReferenceEquals(FocusManager.GetFocusedElement(dono.XamlRoot), c);
 
     public static TextBlock Sinal(string s) => new() { Text = s, VerticalAlignment = VerticalAlignment.Center, Foreground = Pincel("TextFillColorSecondaryBrush") };
+
+    /// <summary>5.2.1: uma fileira que quebra para a linha de baixo quando a janela é estreita (no lugar do painel horizontal, que cortava).</summary>
+    public static PainelQuebra Fileira(double espacoLinhas = 8) => new() { Espaco = 8, EspacoLinhas = espacoLinhas, AlturaUniforme = true };
 }
 
 /// <summary>Um vão (esquadria) na janela do ambiente: o código num selo, largura × altura em caixas de número (em metros) = a área só
@@ -119,13 +122,14 @@ public sealed partial class LinhaDoVao : UserControl
 
         var meio = new StackPanel { Spacing = 6 };
         Grid.SetColumn(meio, 1);
-        var cabecalho = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var cabecalho = MolduraDoAmbiente.Fileira(4);
         Codigo = CartoesDePainel.Caixa("", $"Código da esquadria {ordinal}", editavel);
         Codigo.TextWrapping = TextWrapping.NoWrap;
         Codigo.Width = 52;
         Codigo.MinWidth = 0;
         Codigo.MinHeight = 0;
         Codigo.Height = 32;
+        Codigo.VerticalAlignment = VerticalAlignment.Center;
         Codigo.Padding = new Thickness(8, 5, 4, 0);
         Codigo.CornerRadius = new CornerRadius(6);
         Codigo.BorderThickness = new Thickness(0);
@@ -138,7 +142,7 @@ public sealed partial class LinhaDoVao : UserControl
         cabecalho.Children.Add(marcaPendente);
         meio.Children.Add(cabecalho);
 
-        var conta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var conta = MolduraDoAmbiente.Fileira();
         textoArea = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         if (medidasLegiveis)
         {
@@ -158,7 +162,7 @@ public sealed partial class LinhaDoVao : UserControl
         {
             Medidas = CartoesDePainel.Caixa("", $"Medidas da esquadria {ordinal}", editavel);
             Medidas.PlaceholderText = "largura × altura";
-            Medidas.MinWidth = 160;
+            Medidas.MinWidth = 120;
             Medidas.TextChanged += (_, _) => AoDigitar?.Invoke(CampoMedidas, Medidas.Text);
             conta.Children.Add(Medidas);
         }
@@ -166,9 +170,6 @@ public sealed partial class LinhaDoVao : UserControl
         conta.Children.Add(MolduraDoAmbiente.Chip(textoArea, $"Área da esquadria {ordinal}"));
         meio.Children.Add(conta);
 
-        var tipo = new Grid { ColumnSpacing = 8 };
-        tipo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        tipo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         foreach (var c in new[] { CategoriaEsquadria.Janela, CategoriaEsquadria.Porta, CategoriaEsquadria.Outro })
         {
@@ -179,13 +180,11 @@ public sealed partial class LinhaDoVao : UserControl
         MenuDoTipo = new DropDownButton { Content = "Janela", Flyout = menu, MinWidth = 104, IsEnabled = editavel };
         AutomationProperties.SetName(MenuDoTipo, $"Tipo da esquadria {ordinal}");
         Dicas.Aplicar(MenuDoTipo, "Tipo", "Escolhe se o vão é janela, porta ou outro.");
-        tipo.Children.Add(MenuDoTipo);
         Descricao = CartoesDePainel.Caixa("", $"Descrição da esquadria {ordinal}", editavel);
         Descricao.PlaceholderText = "abertura, folhas…";
         Descricao.TextChanged += (_, _) => EmitirTipo();
-        Grid.SetColumn(Descricao, 1);
-        tipo.Children.Add(Descricao);
-        meio.Children.Add(tipo);
+        // 5.2.1: estreita, a descrição desce para baixo do menu do tipo (antes ficava espremida ao lado).
+        meio.Children.Add(Empilhamento.Linha(MenuDoTipo, Descricao, 260));
 
         textoNota = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = MolduraDoAmbiente.Estilo("PmvniJanelaOrientacao") };
         var alerta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Visibility = Visibility.Collapsed };
@@ -349,13 +348,14 @@ public sealed partial class LinhaDosIguais : UserControl
 
         var meio = new StackPanel { Spacing = 6 };
         Grid.SetColumn(meio, 1);
-        var cabecalho = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, MinHeight = 20 };
+        var cabecalho = MolduraDoAmbiente.Fileira(4);
+        cabecalho.MinHeight = 20;
         cabecalho.Children.Add(new TextBlock { Text = "Ambientes iguais e piso", Style = MolduraDoAmbiente.Estilo("PmvniJanelaRotulo") });
         marcaPendente = MolduraDoAmbiente.MarcaPendente();
         cabecalho.Children.Add(marcaPendente);
         meio.Children.Add(cabecalho);
 
-        var valores = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var valores = MolduraDoAmbiente.Fileira();
         if (comQuantidade)
         {
             Quantidade = new LinhaDeConta.CaixaDeValor("Quantidade de ambientes iguais", 64);

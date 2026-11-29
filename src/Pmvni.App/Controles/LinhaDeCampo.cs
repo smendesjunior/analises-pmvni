@@ -74,7 +74,8 @@ public sealed partial class LinhaDeCampo : UserControl
 
         meio = new StackPanel { Spacing = 6 };
         Grid.SetColumn(meio, 1);
-        var cabecalho = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, MinHeight = 20 };
+        // 5.2.1: o rótulo e as etiquetas quebram para a linha de baixo numa janela estreita (antes eram cortados).
+        var cabecalho = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, AlturaUniforme = true, MinHeight = 20 };
         cabecalho.Children.Add(new TextBlock { Text = rotulo, Style = Estilo("PmvniJanelaRotulo") });
         marcaPendente = new Border { Style = Estilo("PmvniJanelaMarcaPendente"), Visibility = Visibility.Collapsed,
             Child = new TextBlock { Text = "Não validado", Style = Estilo("PmvniPainelMarcaTexto") } };
@@ -150,11 +151,16 @@ public sealed partial class LinhaDeCampo : UserControl
     }
 
     /// <summary>A linha de orientação "como preencher" (ícone ⓘ + texto), usada também fora da linha.</summary>
-    public static StackPanel Orientacao(string texto)
+    /// <remarks>5.2.1: uma grade (ícone e texto no resto), para o texto quebrar na largura da janela; num painel horizontal ele não
+    /// quebrava e era cortado na borda.</remarks>
+    public static Grid Orientacao(string texto)
     {
-        var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var p = new Grid { ColumnSpacing = 6 };
+        p.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        p.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         p.Children.Add(new FontIcon { Glyph = Glifos.Sobre, Style = Estilo("PmvniIconeAcaoSecundario"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) });
         var t = new TextBlock { Text = texto, Style = Estilo("PmvniJanelaOrientacao") };
+        Grid.SetColumn(t, 1);
         p.Children.Add(t);
         return p;
     }

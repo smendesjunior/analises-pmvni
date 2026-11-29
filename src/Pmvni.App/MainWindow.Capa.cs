@@ -166,10 +166,11 @@ public sealed partial class MainWindow
         {
             var meio = new StackPanel { Spacing = 6 };
             meio.Children.Add(RotuloDaCapa("Tipo e data"));
-            var escolhas = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            // 5.2.1: o menu do tipo e o calendário quebram para a linha de baixo numa janela estreita (antes o calendário era cortado).
+            var escolhas = new PainelQuebra { Espaco = 8, EspacoLinhas = 8, AlturaUniforme = true };
             if (caminhos.Contains("rotulo_data"))
             {
-                var tipo = new ComboBox { MinWidth = 150, IsEnabled = editavel };
+                var tipo = new ComboBox { MinWidth = 120, IsEnabled = editavel, VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(tipo, "Tipo do relatório");
                 tipo.SelectionChanged += (_, _) => { if (tipo.SelectedItem is string t) RegistrarNaCapa("rotulo_data", t); };
                 menusDaCapa["rotulo_data"] = tipo;
@@ -177,7 +178,7 @@ public sealed partial class MainWindow
             }
             if (caminhos.Contains("data"))
             {
-                var data = new CalendarDatePicker { DateFormat = "{day.integer(2)}/{month.integer(2)}/{year.full}", IsEnabled = editavel, MinWidth = 150 };
+                var data = new CalendarDatePicker { DateFormat = "{day.integer(2)}/{month.integer(2)}/{year.full}", IsEnabled = editavel, MinWidth = 120, VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(data, "Data do relatório");
                 data.DateChanged += (_, e) => { if (e.NewDate is { } d) RegistrarNaCapa("data", TabelasRevisao.DataDaCapa(d.Date)); };
                 dataDaCapa = data;
@@ -219,12 +220,10 @@ public sealed partial class MainWindow
 
         var meio = new StackPanel { Spacing = 6 };
         meio.Children.Add(RotuloDaCapa("Quadro " + (n + 1).ToString(Formatos.Cultura)));
-        var linhaTitulo = new Grid { ColumnSpacing = 8 };
-        linhaTitulo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        linhaTitulo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        FrameworkElement? menuDaCor = null, caixaDoTitulo = null;
         if (caminhos.Contains(prefixo + "/cor"))
         {
-            var cor = new ComboBox { MinWidth = 130, IsEnabled = editavel };
+            var cor = new ComboBox { MinWidth = 120, IsEnabled = editavel };
             AutomationProperties.SetName(cor, "Cor do quadro " + (n + 1).ToString(Formatos.Cultura));
             foreach (var (codigo, nome) in TabelasRevisao.CoresDosQuadros)
             {
@@ -235,15 +234,13 @@ public sealed partial class MainWindow
             }
             cor.SelectionChanged += (_, _) => { if (cor.SelectedItem is ComboBoxItem { Tag: string c }) RegistrarNaCapa(prefixo + "/cor", c); };
             menusDaCapa[prefixo + "/cor"] = cor;
-            linhaTitulo.Children.Add(cor);
+            menuDaCor = cor;
         }
         if (caminhos.Contains(prefixo + "/titulo"))
-        {
-            var caixa = CaixaDoQuadro(prefixo + "/titulo", "Título do quadro " + (n + 1).ToString(Formatos.Cultura), editavel);
-            Grid.SetColumn(caixa, 1);
-            linhaTitulo.Children.Add(caixa);
-        }
-        meio.Children.Add(linhaTitulo);
+            caixaDoTitulo = CaixaDoQuadro(prefixo + "/titulo", "Título do quadro " + (n + 1).ToString(Formatos.Cultura), editavel);
+        // 5.2.1: estreita, a caixa do título desce para baixo do menu da cor.
+        if (menuDaCor is not null && caixaDoTitulo is not null) meio.Children.Add(Empilhamento.Linha(menuDaCor, caixaDoTitulo, 260));
+        else if ((menuDaCor ?? caixaDoTitulo) is { } sozinho) meio.Children.Add(sozinho);
         meio.Children.Add(LinhaDeCampo.Orientacao(OrientacaoDosCampos.DaCapa("quadro")));
         foreach (var (parte, nome) in new[] { ("destaque", "Destaque"), ("apoio", "Apoio") })
         {

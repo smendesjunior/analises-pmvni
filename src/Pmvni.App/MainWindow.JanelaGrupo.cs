@@ -255,6 +255,37 @@ public sealed partial class MainWindow
     /// ela), o veredito por último (o recálculo do valor respeita o veredito manual já dado).</summary>
     static int OrdemDaPendencia(string campo) => campo is VersoesDoDiagrama.Campo or VersoesDoMapa.Campo ? 0 : campo == VereditoDaLinha.Campo ? 2 : 1;
 
+    /// <summary>A largura mínima da janela do grupo (área das folhas estreita); abaixo de <see cref="LarguraEstreitaJanelaGrupo"/> a faixa e
+    /// o rodapé empilham.</summary>
+    internal const double LarguraMinimaJanelaGrupo = 320;
+    const double LarguraEstreitaJanelaGrupo = 460;
+    /// <summary>Roteiro (5.2.1): uma largura fixa para a janela (presa a <see cref="LarguraMinimaJanelaGrupo"/>); null = a largura da área.</summary>
+    double? larguraForcadaJanelaGrupo;
+
+    internal void ForcarLarguraDaJanelaGrupo(double? largura)
+    {
+        larguraForcadaJanelaGrupo = largura is { } l ? Math.Max(LarguraMinimaJanelaGrupo, l) : null;
+        if (JanelaGrupoAberta) PosicionarJanelaGrupo();
+    }
+
+    /// <summary>Roteiro: a janela do grupo (para medir o que cabe nela).</summary>
+    internal FrameworkElement JanelaGrupoElemento => R.JanelaGrupo;
+
+    /// <summary>5.2.1: estreita, a chave "No relatório" desce para baixo da situação e os botões do rodapé, para baixo do estado.</summary>
+    void EstreitarJanelaGrupo(double largura)
+    {
+        var estreita = largura < LarguraEstreitaJanelaGrupo;
+        Grid.SetRow(R.PropNoPdf, estreita ? 1 : 0);
+        Grid.SetColumn(R.PropNoPdf, estreita ? 0 : 1);
+        R.PropNoPdf.Margin = new Thickness(0, estreita ? 8 : 0, 0, 0);
+        R.PropNoPdf.HorizontalAlignment = estreita ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        Grid.SetRow(R.JanelaGrupoRodapeBotoes, estreita ? 1 : 0);
+        Grid.SetColumn(R.JanelaGrupoRodapeBotoes, estreita ? 0 : 1);
+        Grid.SetColumnSpan(R.JanelaGrupoRodapeBotoes, estreita ? 2 : 1);
+        Grid.SetColumnSpan(R.JanelaGrupoRodapeEstado, estreita ? 2 : 1);
+        R.JanelaGrupoRodape.RowSpacing = estreita ? 8 : 0;
+    }
+
     /// <summary>A janela fica junto à borda direita das folhas (ou onde o usuário a arrastou), sempre dentro da área das folhas.</summary>
     void PosicionarJanelaGrupo()
     {
@@ -262,8 +293,9 @@ public sealed partial class MainWindow
         if (area.ActualWidth <= 0 || area.ActualHeight <= 0) return;
         const double margem = 16;
         R.JanelaGrupo.MaxHeight = Math.Max(240, area.ActualHeight - 2 * margem);
-        var largura = Math.Max(320, Math.Min(560, area.ActualWidth - 2 * margem));
+        var largura = larguraForcadaJanelaGrupo ?? Math.Max(LarguraMinimaJanelaGrupo, Math.Min(560, area.ActualWidth - 2 * margem));
         if (R.JanelaGrupo.Width != largura) R.JanelaGrupo.Width = largura;
+        EstreitarJanelaGrupo(largura);
         var padrao = new Point(area.ActualWidth - largura - margem, margem);
         var p = posicaoJanelaGrupo ?? padrao;
         var x = Math.Clamp(p.X, 0, Math.Max(0, area.ActualWidth - largura));
