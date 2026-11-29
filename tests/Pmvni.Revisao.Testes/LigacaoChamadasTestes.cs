@@ -125,4 +125,18 @@ public class LigacaoChamadasTestes
         Assert.Equal("Nome do índice como na tabela de índices.", Pmvni.App.OrientacaoDosCampos.Para("titulo", ChTO));
         Assert.StartsWith("Resumo do índice em uma linha", Pmvni.App.OrientacaoDosCampos.Para("texto", ChTO));
     }
+
+    [Fact]
+    public void cabecalho_da_janela_da_chamada_segue_o_desenho_4()
+    {
+        // docs/esbocos-janela/4-chamada.png: "CHAMADA 5 · DIAGRAMA DOS ÍNDICES" em cima e o nome do índice ligado como título.
+        var s = Relatorio();
+        Assert.Equal(("CHAMADA 5 · DIAGRAMA DOS ÍNDICES", "Coeficiente de aproveitamento"), LigacaoChamadas.CabecalhoDaJanela(s.Projeto, ChCA));
+        Assert.Equal(("CHAMADA 3 · DIAGRAMA DOS ÍNDICES", "Taxa de ocupação"), LigacaoChamadas.CabecalhoDaJanela(s.Projeto, ChTO));
+        // Sem índice ligado, o título é o da chamada.
+        Assert.Equal(("CHAMADA 6 · DIAGRAMA DOS ÍNDICES", "Afastamento do muro"), LigacaoChamadas.CabecalhoDaJanela(s.Projeto, ChSem));
+        // O nome do índice editado aparece no título.
+        s.Aplicar(new DefinirCampo(CA, "nome", "Coeficiente de aproveitamento (CA)"));
+        Assert.Equal("Coeficiente de aproveitamento (CA)", LigacaoChamadas.CabecalhoDaJanela(s.Projeto, ChCA).Titulo);
+    }
 }

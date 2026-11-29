@@ -138,13 +138,37 @@ public static class TabelasRevisao
         var l = Linha(p.Documento, id);
         if (id == ProtocoloCapa && l is not null) return OriginalDaCapa(l);
         if (id == MapaDoRelatorio.Linha && l is not null) return OriginalDaLocalizacao(l);
-        if (p.Acrescimos.Count == 0) return l is not null && id == Id(Volumetria, 1) ? ComForma(l) : l;
+        if (p.Acrescimos.Count == 0) return l is null ? null : ComNota(p, id, id == Id(Volumetria, 1) ? ComForma(l) : l);
         if (l is null && !p.Acrescimos.TryGetValue(id, out l)) return null;
         if (id == Id(Volumetria, 1)) l = ComForma(l);
+        l = ComNota(p, id, l);
         var partes = PartesDe(p, id);
         if (partes.Count == 0) return l;
         var c = (JsonObject)l.DeepClone();
         foreach (var (caminho, modelo) in partes) AcrescentarParte(c, caminho, modelo.DeepClone());
+        return c;
+    }
+
+    // ---------- a nota do diagrama (5.2.1, docs/esbocos-janela/9-volumetria.png) ----------
+
+    /// <summary>O campo da "Nota do diagrama" (<c>diagrama.nota</c>, comum às duas vistas) na linha que a leva.</summary>
+    public const string CampoNota = "nota";
+
+    /// <summary>A linha que leva a nota do diagrama: a volumetria (onde a janela a mostra) ou, sem volumetria, a planta; null se o
+    /// relatório não tem nota. Uma linha só, para o mesmo texto não ter duas revisões.</summary>
+    public static string? LinhaDaNota(Projeto p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        if (p.Documento["diagrama"] is not JsonObject d || d[CampoNota] is not JsonValue v || !v.TryGetValue<string>(out _)) return null;
+        return d[Volumetria] is JsonObject ? Id(Volumetria, 1) : d[Planta] is JsonObject ? Id(Planta, 1) : null;
+    }
+
+    /// <summary>A linha com a nota do diagrama como texto próprio (cópia; o documento não muda), se for a linha da nota.</summary>
+    static JsonObject ComNota(Projeto p, string id, JsonObject linha)
+    {
+        if (LinhaDaNota(p) != id) return linha;
+        var c = ReferenceEquals(linha, Linha(p.Documento, id)) ? (JsonObject)linha.DeepClone() : linha;
+        c[CampoNota] = p.Documento["diagrama"]![CampoNota]!.DeepClone();
         return c;
     }
 
@@ -548,6 +572,7 @@ public static class TabelasRevisao
                 "sem_area" => "aviso sem área",
                 _ => p[2],
             },
+            "nota" when p.Length == 1 => "Nota do diagrama",
             "resultado" when p.Length == 2 => p[1] switch
             {
                 "total" => "Vão total",
@@ -609,7 +634,10 @@ public static class TabelasRevisao
                 }
                 else linha["situacao"] = r.Situacao;
             }
-            foreach (var (caminho, texto) in r.Campos) Trocar(linha, caminho, texto);
+            var daNota = id == LinhaDaNota(p);
+            foreach (var (caminho, texto) in r.Campos)
+                if (daNota && caminho == CampoNota) { if (documento["diagrama"] is JsonObject d) d[CampoNota] = texto; }
+                else Trocar(linha, caminho, texto);
         }
     }
 }

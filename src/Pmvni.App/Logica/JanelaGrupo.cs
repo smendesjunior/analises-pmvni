@@ -149,6 +149,7 @@ public static class OrientacaoDosCampos
         ("pavimentos", "Número de pavimentos do desenho, de 1 a 6."),
         ("telhado", "Escreva “duas águas” ou “sem”."),
         ("destaque", "Frase curta que sai em vermelho embaixo do desenho, ou “nenhum”."),
+        ("nota", "De onde partem as cotas e o que o desenho não mostra."),
     ];
 
     public const string Padrao = "Escreva como deve sair no relatório.";

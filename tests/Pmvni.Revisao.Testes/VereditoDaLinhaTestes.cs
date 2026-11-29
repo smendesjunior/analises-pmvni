@@ -94,18 +94,67 @@ public class VereditoDaLinhaTestes
 
     [Theory]
     [InlineData("≥ 10% (PDM, Anexo VI)", "≤ 20% (PDM, Anexo VI)")]
-    [InlineData("mínimo 10%", "≤ 20%")]
+    [InlineData("mínimo 10%", "máximo 20%")]
     [InlineData("≥ 10 m2", "≤ 20%")]
     public void limite_reescrito_mantem_o_que_vem_depois(string gravado, string esperado) =>
         Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%")));
 
     [Theory]
-    [InlineData("Mínimo exigido: 10% da área", "Mínimo exigido: ≤ 20% da área")]
-    [InlineData("Art. 5: mínimo de 10%", "Art. 5: ≤ 20%")]
+    [InlineData("Mínimo exigido: 10% da área", "Máximo exigido: 20% da área")]
+    [InlineData("Art. 5: mínimo de 10%", "Art. 5: máximo de 20%")]
     [InlineData("≥ 10% (Lei 123/2020)", "≤ 20% (Lei 123/2020)")]
-    [InlineData("PDM, art. 12: no mínimo 10% do lote", "PDM, art. 12: ≤ 20% do lote")]
+    [InlineData("PDM, art. 12: no mínimo 10% do lote", "PDM, art. 12: no máximo 20% do lote")]
     public void limite_reescrito_mantem_o_que_vem_antes(string gravado, string esperado) =>
         Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%")));
+
+    // 5.2.1: o limite escrito em palavras acompanha o sentido escolhido no menu (antes saía "Mínimo exigido: ≤ 20%").
+    [Theory]
+    [InlineData("mínimo de 10% (PDM)", "máximo de 20% (PDM)")]
+    [InlineData("MÍNIMO 10%", "MÁXIMO 20%")]
+    [InlineData("Mín. 10%", "Máx. 20%")]
+    [InlineData("pelo menos 10%", "até 20%")]
+    [InlineData("a partir de 10%", "até 20%")]
+    [InlineData("Mínimo exigido: ≥ 10%", "Máximo exigido: ≤ 20%")]
+    [InlineData("Área mínima: 10%", "Área máxima: 20%")]
+    public void limite_em_palavras_vira_maximo(string gravado, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%")));
+
+    [Theory]
+    [InlineData("máximo de 20%", "mínimo de 10%")]
+    [InlineData("no máximo 20% do lote", "no mínimo 10% do lote")]
+    [InlineData("até 20%", "pelo menos 10%")]
+    [InlineData("Máximo permitido: 20%", "Mínimo permitido: 10%")]
+    [InlineData("≤ 20%", "≥ 10%")]
+    public void limite_em_palavras_vira_minimo(string gravado, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMinimo, 10m, "%")));
+
+    [Theory]
+    [InlineData("mínimo de 10%", "mínimo de 15%")]
+    [InlineData("Mínimo exigido: 10% da área", "Mínimo exigido: 15% da área")]
+    [InlineData("pelo menos 10%", "pelo menos 15%")]
+    public void mesmo_sentido_mantem_as_palavras(string gravado, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMinimo, 15m, "%")));
+
+    [Theory]
+    // Palavras que não têm par seguro: a comparação inteira é reescrita com o símbolo; o resto do texto fica.
+    [InlineData("não inferior a 10% (PDM)", "≤ 20% (PDM)")]
+    [InlineData("Art. 5: igual ou superior a 10%", "Art. 5: ≤ 20%")]
+    [InlineData("Entre o mínimo e o máximo: 10%", "Entre o mínimo e o máximo: ≤ 20%")]
+    public void comparacao_sem_par_seguro_e_reescrita_inteira(string gravado, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%")));
+
+    [Theory]
+    [InlineData("mínimo de 10%")]
+    [InlineData("no mínimo 10%")]
+    [InlineData("pelo menos 10%")]
+    [InlineData("até 30%")]
+    [InlineData("máx. 30%")]
+    [InlineData("≥ 10% (PDM)")]
+    public void o_limite_reescrito_se_le_de_novo_com_o_sentido_novo(string gravado)
+    {
+        foreach (var novo in new[] { new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%"), new LimiteEditavel(SentidoDoLimite.NoMinimo, 15m, "%") })
+            Assert.Equal(novo, LimiteEditavel.De(VereditoDaLinha.TextoDoLimite(gravado, novo)));
+    }
 
     [Fact]
     public void orientacao_do_texto_depende_do_grupo()

@@ -362,31 +362,71 @@ public sealed partial class MainWindow
         AtualizarVersoesNaJanela();
     }
 
-    /// <summary>A prévia da versão escolhida: o projeto candidato (<see cref="SessaoRevisao.Testar"/>) vira o dados.json da tela e o kit
-    /// desenha a vista (<see cref="Diagrama.Previa"/>). Só redesenha quando o histórico ou a versão mudam. Nunca lança: roda também
-    /// dentro de cliques síncronos, então um erro do kit ou do pacote vira o aviso da prévia (e vai para o registro de erros).</summary>
+    /// <summary>A prévia em cálculo (o roteiro espera por ela antes de ler <see cref="PaginaDaPrevia"/>); concluída quando não há cálculo.</summary>
+    Task previaEmCurso = Task.CompletedTask;
+    internal Task PreviaDoDiagramaPronta => previaEmCurso;
+
+    /// <summary>A prévia da versão escolhida: o projeto candidato (<see cref="SessaoRevisao.TestarNaCopia"/>) vira o dados.json da tela e o
+    /// kit desenha a vista (<see cref="Diagrama.Previa"/>). Só redesenha quando o histórico ou a versão mudam. 5.2.1: a cópia do projeto e
+    /// o Lote saem aqui, na thread da interface; o teste da versão, o dados.json e o SVG, fora dela (<see cref="Task.Run(Action)"/>); um
+    /// resultado que chega depois de a janela mudar de grupo, de versão ou de relatório é ignorado. Nunca lança: roda também dentro de
+    /// cliques síncronos, então um erro do kit ou do pacote vira o aviso da prévia (e vai para o registro de erros).</summary>
     void AtualizarPreviaDoDiagrama()
     {
         if (versoesNaJanela is not { } v || sessao is not { } s || previaHost is null || previaLegenda is null || previaAviso is null || previaImagem is null) return;
         var chave = s.Revisao.HistoricoCompleto.Count + "|" + v.Escolhida.Numero + "|" + v.Todas.Count;
         if (chave == chavePrevia) return;
         chavePrevia = chave;
+        previaEmCurso = CalcularPreviaDoDiagramaAsync(s, v, chave, grupoNaJanela);
+    }
+
+    async Task CalcularPreviaDoDiagramaAsync(SessaoEdicao s, VersoesDoDiagrama v, string chave, string? grupo)
+    {
         Diagrama.PreviaDaVista previa;
+        string? pagina = null, imagem = null;
         try
         {
-            var projeto = v.Escolhida.Original ? s.Revisao.Projeto : s.Revisao.Testar(VersoesDoDiagrama.Lote(v.Escolhida, s.Revisao.Projeto, v.Vista));
-            previa = Diagrama.Previa(Recompositor.DadosDaTela(projeto).Json, v.Vista);
-            imagemDaPrevia = previa.Imagem is { } rel ? CaminhoImagem.Resolver(s.Recompositor.PastaTrabalho, rel, true) : null;
-            paginaDaPrevia = previa.Svg is { } svg ? PaginaDaPreviaHtml(svg) : null;
-            previaImagem.Source = imagemDaPrevia is { } caminho ? new BitmapImage(new Uri(caminho)) : null;
+            // Na thread da interface: a cópia do projeto (a sessão pode mudar logo depois), o Lote da versão e o CSS do modelo.
+            var copia = s.Revisao.Projeto.Clonar();
+            var lote = v.Escolhida.Original ? null : VersoesDoDiagrama.Lote(v.Escolhida, copia, v.Vista);
+            var vista = v.Vista;
+            modelo ??= ModeloOficial.Carregar();
+            var css = modelo.Css;
+            (previa, var svg) = await Task.Run(() =>
+            {
+                var projeto = lote is null ? copia : SessaoRevisao.TestarNaCopia(copia, lote);
+                var pv = Diagrama.Previa(Recompositor.DadosDaTela(projeto).Json, vista);
+                return (pv, pv.Svg is { } desenho ? PaginaDaPreviaHtml(css, desenho) : null);
+            });
+            if (!PreviaAindaVale(s, v, chave, grupo)) return;
+            imagem = previa.Imagem is { } rel ? CaminhoImagem.Resolver(s.Recompositor.PastaTrabalho, rel, true) : null;
+            pagina = svg;
         }
         catch (Exception e)
         {
+            if (!PreviaAindaVale(s, v, chave, grupo)) return;
             if (e is not (ComandoRecusadoException or MoldeErro or InvalidOperationException)) RegistroErros.Gravar("diagrama.previa", e);
             previa = new Diagrama.PreviaDaVista(null, null, "A prévia não pôde ser desenhada: " + e.Message);
-            imagemDaPrevia = paginaDaPrevia = null;
-            previaImagem.Source = null;
         }
+        try { MostrarPreviaDoDiagrama(v, previa, pagina, imagem); }
+        catch (Exception e)
+        {
+            // A imagem da análise que não abre (ou outro erro da tela) vira o aviso, como antes.
+            RegistroErros.Gravar("diagrama.previa", e);
+            MostrarPreviaDoDiagrama(v, new Diagrama.PreviaDaVista(null, null, "A prévia não pôde ser desenhada: " + e.Message), null, null);
+        }
+    }
+
+    /// <summary>O resultado ainda é da prévia que a janela mostra: o mesmo relatório, grupo, versões e estado (histórico, versão escolhida).</summary>
+    bool PreviaAindaVale(SessaoEdicao s, VersoesDoDiagrama v, string chave, string? grupo) =>
+        !fechada && ReferenceEquals(sessao, s) && ReferenceEquals(versoesNaJanela, v) && grupoNaJanela == grupo && chavePrevia == chave && previaHost is not null;
+
+    void MostrarPreviaDoDiagrama(VersoesDoDiagrama v, Diagrama.PreviaDaVista previa, string? pagina, string? imagem)
+    {
+        if (previaLegenda is null || previaAviso is null || previaImagem is null) return;
+        imagemDaPrevia = imagem;
+        paginaDaPrevia = pagina;
+        previaImagem.Source = imagem is { } caminho ? new BitmapImage(new Uri(caminho)) : null;
         var oQue = v.Vista == Diagrama.VistaPlanta ? "medidas e áreas" : "níveis e alturas";
         var daVersao = v.Escolhida.Original ? "Prévia" : "Prévia da versão " + v.Escolhida.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
         semRemodelar = previa.Imagem is not null
@@ -400,14 +440,15 @@ public sealed partial class MainWindow
         previaImagem.Visibility = imagemDaPrevia is null ? Visibility.Collapsed : Visibility.Visible;
         if (ampliarPrevia is not null) ampliarPrevia.IsEnabled = paginaDaPrevia is not null || imagemDaPrevia is not null;
         if (previaWeb is not null) previaWeb.Visibility = paginaDaPrevia is null ? Visibility.Collapsed : Visibility.Visible;
-        if (paginaDaPrevia is { } pagina) _ = MostrarNaPreviaWebAsync(pagina);
+        if (paginaDaPrevia is { } html) _ = MostrarNaPreviaWebAsync(html);
+        AtualizarVersoesNaJanela();   // "Remodelar" depende do que a prévia achou (imagem da análise, vista sem esquema)
     }
 
-    /// <summary>A página da prévia: o SVG do kit com o CSS do modelo (as classes do desenho), ajustado à caixa.</summary>
-    string PaginaDaPreviaHtml(string svg)
+    /// <summary>A página da prévia: o SVG do kit com o CSS do modelo (as classes do desenho), ajustado à caixa. Sem estado: roda fora da
+    /// thread da interface.</summary>
+    static string PaginaDaPreviaHtml(string css, string svg)
     {
-        modelo ??= ModeloOficial.Carregar();
-        return "<!doctype html><html><head><meta charset=\"utf-8\"><style>" + modelo.Css + "</style><style>html,body{height:100%;margin:0;"
+        return "<!doctype html><html><head><meta charset=\"utf-8\"><style>" + css + "</style><style>html,body{height:100%;margin:0;"
             + "background:#fff;overflow:hidden}body{padding:6px}svg.dg{width:100%;height:100%;max-height:none}</style></head><body>" + svg + "</body></html>";
     }
 

@@ -44,6 +44,8 @@ public sealed partial class MainWindow
     internal string? LigacaoDaJanela => R.PropLigacao.Visibility == Visibility.Visible && R.PropAbrirIndice.Visibility == Visibility.Visible ? R.PropLigacaoTexto.Text : null;
     /// <summary>Roteiro: o texto da etiqueta "Ligado ao Índice NN" ao lado do rótulo do Texto da chamada (null = sem etiqueta).</summary>
     internal string? EtiquetaDoTextoDaJanela => camposNoPainel.TryGetValue("texto", out var c) ? c.Linha.TextoDaLigacao : null;
+    /// <summary>Roteiro: a etiqueta ao lado do rótulo de uma caixa da janela ("Comum às duas vistas" na nota do diagrama); null = sem etiqueta.</summary>
+    internal string? EtiquetaDaCaixaDaJanela(string campo) => camposNoPainel.TryGetValue(campo, out var c) ? c.Linha.TextoDaLigacao : null;
     /// <summary>Roteiro: o clique em "Abrir índice".</summary>
     internal async Task AbrirIndiceLigadoAsync()
     {
@@ -446,6 +448,8 @@ public sealed partial class MainWindow
                                       + (rev?.Situacao is null ? " (sem revisão)" : " · revisada");
         // Chamada do diagrama (docs/esbocos-janela/4-chamada.png): a situação segue o índice ligado; o atalho abre a janela dele.
         indiceLigado = TabelasRevisao.TentarLer(linha, out var blocoDaChamada, out _) && blocoDaChamada == TabelasRevisao.Chamadas ? LigacaoChamadas.IndiceDaChamada(p, linha) : null;
+        if (blocoDaChamada == TabelasRevisao.Chamadas)
+            (R.PropId.Text, R.PropTitulo.Text) = LigacaoChamadas.CabecalhoDaJanela(p, linha);
         if (indiceLigado is not null)
         {
             R.PropLigacaoTexto.Text = "segue o " + RotuloDoIndice(indiceLigado);
@@ -516,6 +520,9 @@ public sealed partial class MainWindow
         // O texto de uma chamada ligada leva a etiqueta "Ligado ao Índice NN" (as outras linhas não têm).
         if (camposNoPainel.TryGetValue("texto", out var textoLigado))
             textoLigado.Linha.MostrarLigacao(indiceLigado is null ? null : "Ligado ao " + RotuloDoIndice(indiceLigado));
+        // A nota do diagrama (docs/esbocos-janela/9-volumetria.png) sai embaixo das duas vistas: a etiqueta diz isso.
+        if (linha == TabelasRevisao.LinhaDaNota(p) && camposNoPainel.TryGetValue(TabelasRevisao.CampoNota, out var nota))
+            nota.Linha.MostrarLigacao("Comum às duas vistas");
         AtualizarDicasDasAcoesDePropriedades();
         MontarHistoricoDoPainel(p, linha);
     }

@@ -147,6 +147,21 @@ public class VersoesDoDiagramaTestes
         Assert.Equal(antes, DadosEfetivos.Gerar(s.Projeto).Json);
     }
 
+    [Fact]
+    public void a_previa_pode_ser_calculada_numa_copia_feita_antes_fora_da_sessao()
+    {
+        // 5.2.1: a janela copia o projeto na thread da tela e testa a versão fora dela; o resultado é o mesmo de Testar e a sessão não muda.
+        var s = Sessao();
+        var antes = DadosEfetivos.Gerar(s.Projeto).Json;
+        var lote = VersoesDoDiagrama.Lote(new VersoesDoDiagrama(Diagrama.VistaPlanta).Adicionar("a", Um()), s.Projeto, Diagrama.VistaPlanta);
+        var copia = s.Projeto.Clonar();
+        var naCopia = Task.Run(() => SessaoRevisao.TestarNaCopia(copia, lote)).GetAwaiter().GetResult();
+        Assert.Same(copia, naCopia);
+        Assert.Equal(DadosEfetivos.Gerar(s.Testar(lote)).Json, DadosEfetivos.Gerar(naCopia).Json);
+        Assert.Equal(antes, DadosEfetivos.Gerar(s.Projeto).Json);
+        Assert.Equal("frente 6,00 m", TabelasRevisao.TextoEfetivo(naCopia, "planta/01", "frente"));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

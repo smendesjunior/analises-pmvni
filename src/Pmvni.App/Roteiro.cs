@@ -4924,7 +4924,10 @@ internal static class Roteiro
                 j.AbrirJanelaGrupo();
                 p["faixa"] = j.LigacaoDaJanela;
                 p["etiqueta"] = j.EtiquetaDoTextoDaJanela;
-                var mostra = j.LigacaoDaJanela == "segue o Índice 02" && j.EtiquetaDoTextoDaJanela == "Ligado ao Índice 02";
+                // 5.2.1 (desenho 4): "CHAMADA 3 · DIAGRAMA DOS ÍNDICES" em cima e o nome do índice como título.
+                p["cabecalho"] = j.TextoPropriedadesTitulo + " | " + j.TextoJanelaGrupoTitulo;
+                var mostra = j.LigacaoDaJanela == "segue o Índice 02" && j.EtiquetaDoTextoDaJanela == "Ligado ao Índice 02"
+                    && j.TextoPropriedadesTitulo == "CHAMADA 3 · DIAGRAMA DOS ÍNDICES" && j.TextoJanelaGrupoTitulo == "Taxa de ocupação";
                 p["mostra_a_ligacao"] = mostra;
                 await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-chamada.png"));
 
@@ -5000,10 +5003,12 @@ internal static class Roteiro
                 && j.VersoesDaJanela!.Todas.Count == 1 && j.PendenciasDaJanela == 0;
             var resposta = "{\"" + Linha + "\": {\"" + Campo + "\": \"" + Nova + "\"}}";
             var criou = j.CriarVersaoDaResposta(resposta, linhas, "Marque a altura total acima do acesso");
+            await j.PreviaDoDiagramaPronta;   // 5.2.1: a prévia é desenhada fora da thread da interface
             var pendente = criou && j.PendenciasDaJanela == 1 && j.RodapeDaJanela == "Versão 2 ainda não validada" && Texto() == antes
                 && j.PaginaDaPrevia?.Contains(Nova, StringComparison.Ordinal) == true;
             await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-volumetria.png"));
             j.EscolherVersaoDoDiagrama(1);
+            await j.PreviaDoDiagramaPronta;
             var original = j.PendenciasDaJanela == 0 && j.PaginaDaPrevia?.Contains(Nova, StringComparison.Ordinal) == false;
             j.EscolherVersaoDoDiagrama(2);
             var validou = await j.ValidarVersaoDoDiagramaAsync() && Texto() == Nova && j.PendenciasDaJanela == 0 && j.VersoesDaJanela!.Todas.Count == 1;
@@ -5015,6 +5020,29 @@ internal static class Roteiro
             bool perguntou;
             try { perguntou = await j.FecharJanelaGrupoAsync() && perguntas.Feitas.Skip(feitasAntes).Contains("fechamento 1") && Texto() == antes; }
             finally { perguntas.Fechamento = RespostaFechamento.Validar; }
+
+            // 5.2.1: a "Nota do diagrama" (comum às duas vistas) é uma caixa da volumetria: o ✓ a aplica no diagrama.nota, um Desfazer volta.
+            const string NotaNova = "As cotas partem da garagem; a calçada está 2,36 m abaixo desse piso.";
+            string? Nota() => TabelasRevisao.TextoEfetivo(s.Revisao.Projeto, Linha, TabelasRevisao.CampoNota);
+            var notaAntes = Nota();
+            j.AbrirJanelaGrupo();
+            var caixaNota = j.CaixaDaJanela(TabelasRevisao.CampoNota);
+            p["etiqueta_da_nota"] = j.EtiquetaDaCaixaDaJanela(TabelasRevisao.CampoNota);
+            var notaNaJanela = caixaNota is not null && notaAntes is not null && caixaNota.Text == notaAntes
+                && j.EtiquetaDaCaixaDaJanela(TabelasRevisao.CampoNota) == "Comum às duas vistas";
+            var notaAplica = false;
+            var notaDesfaz = false;
+            if (caixaNota is not null)
+            {
+                caixaNota.Text = NotaNova;   // o TextChanged do WinUI chega depois: espera a pendência
+                var notaPendente = await EsperarAteAsync(() => Task.FromResult(j.PendenciasDaJanela == 1), 3000) && Nota() == notaAntes;
+                await j.ValidarNaJanelaAsync(TabelasRevisao.CampoNota);
+                var gerado = JsonNode.Parse(DadosEfetivos.Gerar(s.Revisao.Projeto).Json)!["diagrama"]!;
+                notaAplica = notaPendente && Nota() == NotaNova && gerado["nota"]?.GetValue<string>() == NotaNova && gerado["volumetria"]?["nota"] is null
+                    && j.PendenciasDaJanela == 0;
+                await j.ExecutarComandoAsync(ComandosApp.EditarDesfazer);
+                notaDesfaz = Nota() == notaAntes;
+            }
             p["estrutura"] = estrutura;
             p["previa_svg"] = previa;
             p["resposta_invalida_sem_versao"] = invalida;
@@ -5023,7 +5051,10 @@ internal static class Roteiro
             p["valida_no_check"] = validou;
             p["um_desfazer_volta"] = desfez;
             p["fechar_pergunta"] = perguntou;
-            p["ok"] = estrutura && previa && invalida && pendente && original && validou && desfez && perguntou;
+            p["nota_na_janela"] = notaNaJanela;
+            p["nota_valida_no_check"] = notaAplica;
+            p["nota_um_desfazer_volta"] = notaDesfaz;
+            p["ok"] = estrutura && previa && invalida && pendente && original && validou && desfez && perguntou && notaNaJanela && notaAplica && notaDesfaz;
         });
 
         await Passo("janela_mapa_localizacao", async p =>

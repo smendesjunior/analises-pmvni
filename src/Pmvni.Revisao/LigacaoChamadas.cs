@@ -58,6 +58,18 @@ public static partial class LigacaoChamadas
         return null;
     }
 
+    /// <summary>O cabeçalho da janela de uma chamada (5.2.1, docs/esbocos-janela/4-chamada.png): "CHAMADA 5 · DIAGRAMA DOS ÍNDICES" em
+    /// cima e, como título, o nome do índice ligado (sem ligação, o título da chamada).</summary>
+    public static (string Tipo, string Titulo) CabecalhoDaJanela(Projeto p, string linhaChamada)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        var tipo = TabelasRevisao.TentarLer(linhaChamada, out _, out var n)
+            ? "CHAMADA " + n.ToString(CultureInfo.InvariantCulture) + " · DIAGRAMA DOS ÍNDICES" : TabelasRevisao.Rotulo(linhaChamada);
+        var titulo = IndiceDaChamada(p, linhaChamada) is { } indice && TabelasRevisao.TextoEfetivo(p, indice, "nome") is { Length: > 0 } nome ? nome
+            : TabelasRevisao.TextoEfetivo(p, linhaChamada, "titulo") is { Length: > 0 } t ? t : TabelasRevisao.Rotulo(linhaChamada);
+        return (tipo, titulo.Trim());
+    }
+
     /// <summary>A situação da chamada para uma situação do índice: as duas usam o mesmo vocabulário (<see cref="Situacoes.SitIndice"/>);
     /// o que não é dele vira "falta comprovar".</summary>
     public static string SituacaoDaChamada(string? situacaoIndice) =>

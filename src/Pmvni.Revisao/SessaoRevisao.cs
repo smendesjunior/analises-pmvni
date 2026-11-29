@@ -42,9 +42,14 @@ public sealed class SessaoRevisao
     public event Action<RegistroHistorico>? Registrado;
 
     /// <summary>O projeto como ficaria depois do comando, numa cópia: a sessão, o histórico e as pilhas não mudam. Recusa como <see cref="Aplicar"/>.</summary>
-    public Projeto Testar(Comando c)
+    public Projeto Testar(Comando c) => TestarNaCopia(Projeto.Clonar(), c);
+
+    /// <summary>Como <see cref="Testar"/>, sobre uma cópia já feita (<see cref="Projeto.Clonar"/>), que muda e é devolvida. A cópia é feita
+    /// na thread da sessão; o comando pode rodar em outra (a prévia do diagrama, 5.2.1), porque não toca na sessão.</summary>
+    public static Projeto TestarNaCopia(Projeto copia, Comando c)
     {
-        var copia = Projeto.Clonar();
+        ArgumentNullException.ThrowIfNull(copia);
+        ArgumentNullException.ThrowIfNull(c);
         var ef = Motor.Calcular(copia, c);
         if (ef is not null) Motor.Definir(copia, ef.Tipo, ef.Item, ef.Campo, ef.Depois);
         return copia;

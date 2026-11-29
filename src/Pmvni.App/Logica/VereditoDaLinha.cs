@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Pmvni.Revisao;
 
@@ -158,10 +159,71 @@ public static partial class VereditoDaLinha
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex ComparacaoAntes();
 
-    /// <summary>O limite reescrito ("≥ 10%"): só a comparação, o número e a unidade mudam; o que vinha antes ("Art. 5: ") e depois
-    /// (" (PDM, Anexo VI)") da medida no texto gravado fica. A medida é o número logo depois de uma comparação ("mínimo de 10%",
-    /// "≥ 10%"); sem comparação junto, o único número do texto, e a comparação nova entra antes dele ("Mínimo exigido: ≥ 10% da área").
-    /// Sem como achar a medida (vários números, nenhum junto de uma comparação), só o limite novo.</summary>
+    /// <summary>Comparações escritas que não têm par seguro no outro sentido ("não inferior a", "igual ou superior a", "acima de"): a
+    /// comparação inteira é reescrita com o símbolo.</summary>
+    [GeneratedRegex(@"(?<![\p{L}])(?:(?:igual\s+ou\s+)?(?:n[ãa]o\s+)?(?:superior|inferior|maior|menor)(?:\s+ou\s+igual)?\s+(?:a|que|do\s+que)|acima\s+de|abaixo\s+de|mais\s+de|menos\s+de)\s*:?\s*$",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex OutraComparacaoAntes();
+
+    [GeneratedRegex(@"^\s*(?:≥|>=|=>|≤|<=|=<|>|<)\s*:?\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex SoSimbolo();
+
+    /// <summary>As palavras de sentido: mínimo/máximo (e flexões, "mín.") e, só na comparação junto da medida, "pelo menos", "a partir
+    /// de" (piso) e "até" (teto).</summary>
+    [GeneratedRegex(@"(?<![\p{L}])(?:(?<min>m[íi]nim[oa]s?|m[íi]n\.)|(?<max>m[áa]xim[oa]s?|m[áa]x\.)|(?<piso>pelo\s+menos|a\s+partir\s+de)|(?<teto>at[ée]))(?![\p{L}])",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex PalavraDeSentido();
+
+    static readonly Dictionary<string, string> MinimoParaMaximo = new(StringComparer.Ordinal)
+    {
+        ["mínimo"] = "máximo", ["mínima"] = "máxima", ["mínimos"] = "máximos", ["mínimas"] = "máximas",
+        ["minimo"] = "maximo", ["minima"] = "maxima", ["minimos"] = "maximos", ["minimas"] = "maximas",
+        ["mín."] = "máx.", ["min."] = "max.",
+    };
+    static readonly Dictionary<string, string> MaximoParaMinimo = MinimoParaMaximo.ToDictionary(kv => kv.Value, kv => kv.Key, StringComparer.Ordinal);
+    static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    /// <summary>A palavra nova com a caixa da antiga (MÍNIMO → MÁXIMO, Mínimo → Máximo).</summary>
+    static string NaCaixaDe(string antiga, string nova)
+    {
+        var letras = antiga.Where(char.IsLetter).ToList();
+        if (letras.Count > 1 && letras.All(char.IsUpper)) return nova.ToUpper(PtBr);
+        return char.IsUpper(antiga[0]) ? char.ToUpper(nova[0], PtBr) + nova[1..] : nova;
+    }
+
+    /// <summary>As famílias de palavras de sentido no texto (mínimo, máximo).</summary>
+    static (bool Minimo, bool Maximo) Familias(string texto)
+    {
+        bool min = false, max = false;
+        foreach (Match p in PalavraDeSentido().Matches(texto))
+        {
+            min |= p.Groups["min"].Success;
+            max |= p.Groups["max"].Success;
+        }
+        return (min, max);
+    }
+
+    /// <summary>O texto com as palavras do outro sentido trocadas pelas de <paramref name="alvo"/>; as que já são dele ficam. Com
+    /// <paramref name="comparacao"/>, também "pelo menos"/"a partir de" ↔ "até".</summary>
+    static string NoSentido(string texto, SentidoDoLimite alvo, bool comparacao) =>
+        PalavraDeSentido().Replace(texto, p =>
+        {
+            var v = p.Value;
+            var chave = v.ToLower(PtBr);
+            if (alvo == SentidoDoLimite.NoMaximo && p.Groups["min"].Success && MinimoParaMaximo.TryGetValue(chave, out var max)) return NaCaixaDe(v, max);
+            if (alvo == SentidoDoLimite.NoMinimo && p.Groups["max"].Success && MaximoParaMinimo.TryGetValue(chave, out var min)) return NaCaixaDe(v, min);
+            if (comparacao && alvo == SentidoDoLimite.NoMaximo && p.Groups["piso"].Success) return NaCaixaDe(v, "até");
+            if (comparacao && alvo == SentidoDoLimite.NoMinimo && p.Groups["teto"].Success) return NaCaixaDe(v, "pelo menos");
+            return v;
+        });
+
+    /// <summary>O limite reescrito: a comparação, o número e a unidade mudam; o que vinha antes ("Art. 5: ") e depois (" (PDM, Anexo VI)")
+    /// da medida no texto gravado fica. A medida é o número logo depois de uma comparação ("mínimo de 10%", "≥ 10%"); sem comparação junto,
+    /// o único número do texto. 5.2.1: a comparação escrita em palavras segue o sentido novo nas mesmas palavras ("mínimo de" ↔ "máximo
+    /// de", "no mínimo" ↔ "no máximo", "pelo menos"/"a partir de" ↔ "até"), e o mínimo/máximo do texto antes da medida também ("Mínimo
+    /// exigido: 10%" → "Máximo exigido: 20%"); o símbolo continua símbolo. Comparação sem par seguro ("não inferior a") ou texto antes com
+    /// mínimo e máximo juntos: a comparação inteira vira o símbolo ("≤ 20%") e o resto fica. Sem como achar a medida (vários números,
+    /// nenhum junto de uma comparação), só o limite novo.</summary>
     public static string TextoDoLimite(string? gravado, LimiteEditavel novo)
     {
         ArgumentNullException.ThrowIfNull(novo);
@@ -170,8 +232,13 @@ public static partial class VereditoDaLinha
         var ms = Numero().Matches(gravado);
         Match? m = null;
         var inicio = 0;
+        var emPalavras = false;
         foreach (Match n in ms)
-            if (ComparacaoAntes().Match(gravado[..n.Index]) is { Success: true } c) { m = n; inicio = c.Index; break; }
+        {
+            var antes = gravado[..n.Index];
+            if (ComparacaoAntes().Match(antes) is { Success: true } c) { m = n; inicio = c.Index; emPalavras = true; break; }
+            if (OutraComparacaoAntes().Match(antes) is { Success: true } o) { m = n; inicio = o.Index; break; }
+        }
         if (m is null)
         {
             if (ms.Count != 1) return texto;
@@ -182,6 +249,27 @@ public static partial class VereditoDaLinha
         var resto = gravado[(m.Index + numero.Length)..];
         var u = UnidadeDepois().Match(resto);
         var sufixo = u.Success ? resto[u.Length..] : resto;
-        return gravado[..inicio] + texto + sufixo.TrimEnd();
+        var prefixo = gravado[..inicio];
+        var comparacao = gravado[inicio..m.Index];
+        var medida = RecalculoLinha.Formatar(novo.Valor, novo.Valor.Scale, novo.Unidade);
+        var (minAntes, maxAntes) = Familias(prefixo);
+        var (minNaComparacao, maxNaComparacao) = Familias(comparacao);
+        var seguro = !((minAntes || minNaComparacao) && (maxAntes || maxNaComparacao));
+        if (seguro) prefixo = NoSentido(prefixo, novo.Comparacao, comparacao: false);
+        string meio;
+        if (comparacao.Length == 0)
+            // Sem comparação junto da medida: o mínimo/máximo do texto antes já diz o sentido; senão, o símbolo entra.
+            meio = seguro && (minAntes || maxAntes) ? medida : texto;
+        else if (!seguro && emPalavras)
+            // Mínimo e máximo juntos: as palavras ficam como estão e o símbolo diz o sentido.
+            meio = comparacao + (char.IsWhiteSpace(comparacao[^1]) ? "" : " ") + texto;
+        else if (!emPalavras || SoSimbolo().IsMatch(comparacao))
+            meio = texto;
+        else
+        {
+            var palavras = NoSentido(comparacao, novo.Comparacao, comparacao: true);
+            meio = palavras + (char.IsWhiteSpace(palavras[^1]) ? "" : " ") + medida;
+        }
+        return prefixo + meio + sufixo.TrimEnd();
     }
 }
