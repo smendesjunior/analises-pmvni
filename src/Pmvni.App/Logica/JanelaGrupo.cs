@@ -73,7 +73,7 @@ public static class OrientacaoDosCampos
         ["providencia"] = "O que o requerente deve corrigir ou apresentar. Se não houver nada, comece com “Nenhuma correção”.",
         ["base_legal"] = "Lei, artigo e parágrafo que fundamentam a exigência. Ex.: “Código de Obras (LC nº 70/1990), art. 95”.",
         ["referencia"] = "Prancha e vista onde está a informação, e a figura do relatório. Ex.: “ARQ 02/03, corte BB. Figura 4”.",
-        ["prancha"] = "Prancha de onde a figura foi recortada.",
+        ["prancha"] = "Escolha no menu a prancha de onde a figura foi recortada.",
         ["fonte"] = "De onde veio a imagem.",
         ["texto"] = "O que o leitor deve olhar na figura.",
     };
@@ -118,7 +118,24 @@ public static class OrientacaoDosCampos
         ["sem_area"] = "Por que o vão está sem área. Ex.: “VÃO LIVRE NÃO COTADO”. Sai em destaque no relatório.",
     };
 
+    /// <summary>As orientações da janela da capa (docs/esbocos-janela/7-capa.png): os campos e as partes de cada quadro.</summary>
+    static readonly Dictionary<string, string> DaCapaTextos = new(StringComparer.Ordinal)
+    {
+        ["tipo-e-data"] = "Escolha no menu se é análise ou reanálise, e a data do relatório no calendário.",
+        ["processo"] = "Número e ano do processo, no formato 00000/0000.",
+        ["requerente"] = "Nome completo como no requerimento, em maiúsculas.",
+        ["protocolo"] = "Data do protocolo do processo. Se não estiver nos autos, deixe o aviso.",
+        ["quadro"] = "Escolha a cor no menu: verde quando confere, amarelo quando há algo a conferir. O título fica em maiúsculas.",
+        ["destaque"] = "A informação principal do quadro, em uma linha.",
+        ["apoio"] = "Complemento curto: de onde veio a informação e o que falta conferir.",
+        ["pontos_confirmar"] = "Assuntos que dependem de documento ou visita, separados por •. Desmarque se não houver.",
+    };
+
     public const string Padrao = "Escreva como deve sair no relatório.";
+
+    /// <summary>A orientação de um campo ou parte da janela da capa: tipo-e-data, processo, requerente, protocolo, quadro, destaque, apoio
+    /// ou pontos_confirmar.</summary>
+    public static string DaCapa(string parte) => DaCapaTextos.GetValueOrDefault(parte, Padrao);
 
     /// <summary>A orientação de uma parte da janela do ambiente: nome, iguais, vao, minimo, resultado ou base.</summary>
     public static string DoAmbiente(string parte) => DasPartesDoAmbiente.GetValueOrDefault(parte, Padrao);
@@ -132,6 +149,7 @@ public static class OrientacaoDosCampos
     {
         if (grupo is not null && grupo.StartsWith("indices/", StringComparison.Ordinal) && DoIndice.TryGetValue(campo, out var doIndice)) return doIndice;
         if (grupo is not null && grupo.StartsWith("chamadas/", StringComparison.Ordinal) && DaChamada.TryGetValue(campo, out var daChamada)) return daChamada;
+        if (grupo == TabelasRevisao.ProtocoloCapa) return DaCapa(campo);
         if (grupo is not null && grupo.StartsWith("ambientes/", StringComparison.Ordinal))
         {
             if (campo == "nome") return DoAmbiente("nome");

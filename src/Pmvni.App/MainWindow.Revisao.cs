@@ -697,6 +697,13 @@ public sealed partial class MainWindow
                 if (Texto("textoModelo") is { } chave && TextosDoRelatorio?.ContainsKey(chave) == true &&
                     FiguraDoRef(refClicado) is null && Texto("campo") is null)
                 {
+                    // 28/11/2026: um texto da capa abre a janela da capa (docs/esbocos-janela/7-capa.png).
+                    if (GruposEspeciais.NaCapa(TextosDoRelatorio, chave) && sessao is { } s && TabelasRevisao.Existe(s.Revisao.Projeto, TabelasRevisao.ProtocoloCapa))
+                    {
+                        SelecionadoNaPagina(TabelasRevisao.ProtocoloCapa, null);
+                        AbrirJanelaGrupo();
+                        break;
+                    }
                     SelecionarTextoDoModelo(chave, focar: true);
                     break;
                 }

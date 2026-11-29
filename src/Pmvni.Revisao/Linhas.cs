@@ -132,8 +132,7 @@ public static class TabelasRevisao
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(id);
         var l = Linha(p.Documento, id);
-        if (id == ProtocoloCapa && l is not null)
-            return new JsonObject { ["protocolo"] = l["protocolo"]?.DeepClone() ?? JsonValue.Create("") };
+        if (id == ProtocoloCapa && l is not null) return OriginalDaCapa(l);
         if (p.Acrescimos.Count == 0) return l is not null && id == Id(Volumetria, 1) ? ComForma(l) : l;
         if (l is null && !p.Acrescimos.TryGetValue(id, out l)) return null;
         if (id == Id(Volumetria, 1)) l = ComForma(l);
@@ -142,6 +141,77 @@ public static class TabelasRevisao
         var c = (JsonObject)l.DeepClone();
         foreach (var (caminho, modelo) in partes) AcrescentarParte(c, caminho, modelo.DeepClone());
         return c;
+    }
+
+    // ---------- a capa (docs/esbocos-janela/7-capa.png) ----------
+
+    /// <summary>Os textos de primeiro nível da capa, na ordem da janela (o protocolo existe sempre, mesmo vazio no original).</summary>
+    static readonly string[] CamposDaCapa = ["rotulo_data", "data", "processo", "requerente", "protocolo"];
+    /// <summary>Os textos de cada quadro da capa, na ordem da janela.</summary>
+    static readonly string[] CamposDoQuadro = ["cor", "titulo", "destaque", "apoio"];
+    /// <summary>Marca da linha da capa no original montado (chave de instrução: não é texto editável).</summary>
+    const string MarcaDaCapa = "_capa";
+
+    /// <summary>As cores dos quadros da capa: as classes que o modelo pinta (<c>.ic.g</c> verde e <c>.ic.y</c> amarelo, relatorio.css).</summary>
+    public static IReadOnlyList<(string Codigo, string Nome)> CoresDosQuadros { get; } = [("g", "Verde"), ("y", "Amarelo")];
+
+    /// <summary>O rótulo da data na capa (instrução do modelo: ANÁLISE na primeira, REANÁLISE nas seguintes).</summary>
+    public static IReadOnlyList<string> TiposDaCapa { get; } = ["ANÁLISE", "REANÁLISE"];
+
+    /// <summary>A data da capa no formato do kit (27/11/2026).</summary>
+    public static string DataDaCapa(DateTime data) => data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>A data da capa lida no formato do kit; null se o texto não é uma data dd/mm/aaaa válida.</summary>
+    public static DateTime? LerDataDaCapa(string? texto) =>
+        DateTime.TryParseExact(texto?.Trim(), "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+
+    /// <summary>A capa como linha: os textos de primeiro nível presentes (o protocolo sempre), os quatro quadros e os pontos a confirmar.</summary>
+    static JsonObject OriginalDaCapa(JsonObject capa)
+    {
+        static bool Texto(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out _);
+        var o = new JsonObject { [MarcaDaCapa] = true };
+        foreach (var k in CamposDaCapa)
+            if (Texto(capa[k])) o[k] = capa[k]!.DeepClone();
+            else if (k == "protocolo") o[k] = "";
+        if (capa["quadros"] is JsonArray quadros)
+        {
+            var lista = new JsonArray();
+            foreach (var q in quadros)
+            {
+                var c = new JsonObject();
+                if (q is JsonObject qo)
+                    foreach (var k in CamposDoQuadro)
+                        if (Texto(qo[k])) c[k] = qo[k]!.DeepClone();
+                lista.Add(c);
+            }
+            o["quadros"] = lista;
+        }
+        if (Texto(capa["pontos_confirmar"])) o["pontos_confirmar"] = capa["pontos_confirmar"]!.DeepClone();
+        return o;
+    }
+
+    /// <summary>Os caminhos da capa, inclusive os textos vazios (a capa tem lugar fixo para cada um).</summary>
+    static List<string> CaminhosDaCapa(JsonObject linha)
+    {
+        var lista = CamposDaCapa.Where(linha.ContainsKey).ToList();
+        if (linha["quadros"] is JsonArray quadros)
+            for (var i = 0; i < quadros.Count; i++)
+                foreach (var k in CamposDoQuadro)
+                    if (quadros[i] is JsonObject q && q.ContainsKey(k)) lista.Add("quadros/" + i.ToString(CultureInfo.InvariantCulture) + "/" + k);
+        if (linha.ContainsKey("pontos_confirmar")) lista.Add("pontos_confirmar");
+        return lista;
+    }
+
+    /// <summary>O texto de um campo da capa que o kit e o modelo aceitam; a mensagem da recusa, ou null se aceito.</summary>
+    internal static string? RecusaDaCapa(Projeto p, string campo, string texto)
+    {
+        if (campo.EndsWith("/cor", StringComparison.Ordinal) && !CoresDosQuadros.Any(c => c.Codigo == texto))
+            return "A cor do quadro da capa tem de ser verde ou amarelo.";
+        if (campo == "data" && LerDataDaCapa(texto) is null)
+            return "A data da capa tem de estar no formato dd/mm/aaaa (ex.: 27/11/2026).";
+        if (campo == "rotulo_data" && !TiposDaCapa.Contains(texto) && texto != TextoOriginal(p, ProtocoloCapa, campo))
+            return "O tipo da capa tem de ser ANÁLISE ou REANÁLISE.";
+        return null;
     }
 
     // ---------- acréscimos (esquadrias e chamadas criadas pelo usuário) ----------
@@ -257,8 +327,7 @@ public static class TabelasRevisao
     public static IReadOnlyList<string> Caminhos(JsonObject linha)
     {
         ArgumentNullException.ThrowIfNull(linha);
-        if (linha.Count == 1 && linha["protocolo"] is JsonValue protocolo && protocolo.TryGetValue<string>(out _))
-            return ["protocolo"];
+        if (linha[MarcaDaCapa] is not null) return CaminhosDaCapa(linha);
         var lista = new List<string>();
         foreach (var (chave, valor) in linha)
         {
@@ -402,7 +471,7 @@ public static class TabelasRevisao
             Indices => "ÍNDICE " + n.ToString("D2", CultureInfo.InvariantCulture),
             Ambientes => "AMBIENTE " + n.ToString("D2", CultureInfo.InvariantCulture),
             Chamadas => "DIAGRAMA · CHAMADA " + n.ToString("D2", CultureInfo.InvariantCulture),
-            "capa" => "CAPA · PROTOCOLO",
+            "capa" => "CAPA",
             Planta => "DIAGRAMA · PLANTA",
             _ => "DIAGRAMA · VOLUMETRIA",
         } : id;
@@ -430,6 +499,20 @@ public static class TabelasRevisao
             "projeto" when p.Length == 1 => "No projeto",
             "limite" when p.Length == 1 => "Limite",
             "texto" when p.Length == 1 => "Texto da situação",
+            "protocolo" when p.Length == 1 => "Protocolo",
+            "rotulo_data" when p.Length == 1 => "Tipo",
+            "data" when p.Length == 1 => "Data",
+            "processo" when p.Length == 1 => "Processo",
+            "requerente" when p.Length == 1 => "Requerente",
+            "pontos_confirmar" when p.Length == 1 => "Pontos a confirmar",
+            "quadros" when p.Length == 3 && Indice(1) => "Quadro " + N(1) + " — " + p[2] switch
+            {
+                "cor" => "cor",
+                "titulo" => "título",
+                "destaque" => "destaque",
+                "apoio" => "apoio",
+                _ => p[2],
+            },
             "situacao_titulo" when p.Length == 1 => "Título da situação",
             "detalhes" when p.Length == 2 && Indice(1) => "Detalhe " + N(1),
             "textos" when p.Length == 2 && Indice(1) => "Texto da situação " + N(1),
@@ -474,8 +557,10 @@ public static class TabelasRevisao
         foreach (var (id, r) in p.Linhas)
         {
             if (Linha(documento, id) is not { } linha) continue;
-            if (id == ProtocoloCapa && linha["protocolo"] is null && r.Campos.ContainsKey("protocolo"))
-                linha["protocolo"] = "";
+            // A capa: um texto de primeiro nível que o original não tem (o protocolo) entra vazio para receber o revisado.
+            if (id == ProtocoloCapa)
+                foreach (var caminho in r.Campos.Keys)
+                    if (!caminho.Contains('/') && linha[caminho] is null) linha[caminho] = "";
             if (id == Id(Volumetria, 1))
                 foreach (var (k, valor) in FormaPadraoVolumetria)
                     if (!linha.ContainsKey(k) && r.Campos.ContainsKey(k)) linha[k] = valor;
@@ -528,7 +613,7 @@ internal static class MotorLinhas
         }
         var original = TabelasRevisao.Original(p, c.Item) ?? throw new ComandoRecusadoException("A linha não existe na tabela do relatório.");
         if (c.Item == TabelasRevisao.ProtocoloCapa && c is not (DefinirCampo or RestaurarCampo or RestaurarItemOriginal))
-            throw new ComandoRecusadoException("Somente o texto do protocolo pode ser alterado na capa.");
+            throw new ComandoRecusadoException("A capa não tem situação: só os textos dela podem ser alterados.");
         p.Linhas.TryGetValue(c.Item, out var r);
         return c switch
         {
@@ -823,6 +908,7 @@ internal static class MotorLinhas
             throw new ComandoRecusadoException("Este texto da tabela não pode ser editado (" + d.Campo + ").");
         var texto = TextoEditado.Normalizar(d.Texto ?? "");
         if (texto.Length == 0) throw new ComandoRecusadoException(TabelasRevisao.NomeDoCampo(d.Campo) + ": o texto não pode ficar vazio.");
+        if (d.Item == TabelasRevisao.ProtocoloCapa && TabelasRevisao.RecusaDaCapa(p, d.Campo, texto) is { } recusa) throw new ComandoRecusadoException(recusa);
         var antes = TabelasRevisao.TextoEfetivo(p, d.Item, d.Campo);
         if (antes == texto) return null;
         return new Efeito(nameof(DefinirCampo), d.Item, d.Campo, new JsonObject { ["texto"] = antes }, new JsonObject { ["texto"] = texto });

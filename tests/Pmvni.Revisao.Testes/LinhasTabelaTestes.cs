@@ -25,7 +25,7 @@ public class LinhasTabelaTestes
     [InlineData("03/02/2026")]
     [InlineData("")]
     [InlineData(null)]
-    public void protocolo_da_capa_preserva_original_e_rejeita_os_demais_campos(string? original)
+    public void protocolo_da_capa_preserva_original_e_rejeita_campos_fora_da_capa(string? original)
     {
         var s = Sessao(Importar("curto"));
         const string id = TabelasRevisao.ProtocoloCapa;
@@ -35,7 +35,7 @@ public class LinhasTabelaTestes
         s.Aplicar(new DefinirCampo(id, "protocolo", "PROTO 42/2026"));
         Assert.Equal("PROTO 42/2026", Gerado(s.Projeto)["capa"]!["protocolo"]!.GetValue<string>());
         Assert.True(JsonNode.DeepEquals(antes, capa));
-        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new DefinirCampo(id, "processo", "outro")));
+        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new DefinirCampo(id, "logo", "outro")));
         s.Desfazer();
         Assert.True(JsonNode.DeepEquals(antes, Gerado(s.Projeto)["capa"]));
         s.Refazer();

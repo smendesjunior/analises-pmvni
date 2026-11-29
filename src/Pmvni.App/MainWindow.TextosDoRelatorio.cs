@@ -106,7 +106,39 @@ public sealed partial class MainWindow
             c => inicial is not null && TextoDaFigura(figura, c) != TextoDaFigura(inicial, c),
             "Restaura o texto recebido para esta figura.",
             restaurarCampo: c => AplicarAsync(EdicaoDeFigura(figura.Id, c, TextoDaFigura(inicial, c))));
+        // A prancha em menu editável (docs/esbocos-janela/5-figura.png): os PDFs do processo e as pranchas das outras figuras.
+        if (camposNoPainel.TryGetValue("prancha", out var prancha)) prancha.Linha.UsarMenu(OpcoesDePrancha(projeto));
         MontarHistoricoDoPainel(projeto, figura.Id);
+    }
+
+    /// <summary>As pranchas sugeridas pelos PDFs do processo, lidas uma vez por arquivo aberto, fora da interface.</summary>
+    IReadOnlyList<string> pranchasDoProcesso = [];
+    string? pranchasLidasDe;
+
+    IReadOnlyList<string> OpcoesDePrancha(Projeto projeto)
+    {
+        var existentes = (projeto.Figuras ?? CamadaFiguras.Inicial(projeto)).Select(f => f.TextoBase("prancha"));
+        if (sessao?.Caminho is { } caminho && pranchasLidasDe != caminho)
+        {
+            pranchasLidasDe = caminho;
+            pranchasDoProcesso = [];
+            _ = Task.Run(() => PranchasDaFigura.Opcoes(caminho, [])).ContinueWith(t => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!t.IsCompletedSuccessfully || pranchasLidasDe != caminho) return;
+                pranchasDoProcesso = t.Result;
+                if (JanelaGrupoAberta && figuraSelecionada is not null && textoModeloSelecionado is null) AtualizarPropriedades();
+            }), TaskScheduler.Default);
+        }
+        return PranchasDaFigura.Opcoes(null, pranchasDoProcesso.Concat(existentes));
+    }
+
+    /// <summary>Roteiro: abre a janela de uma figura.</summary>
+    internal void AbrirJanelaDaFigura(string id)
+    {
+        selecionado = ultimoCampo = textoModeloSelecionado = null;
+        if (sessao is { } s) s.Selecao = null;
+        figuraSelecionada = id;
+        AbrirJanelaGrupo();
     }
 
     /// <summary>Cabeçalho e faixa da janela para um grupo sem situação (bloco de texto, texto do modelo, figura): <paramref name="tipo"/>

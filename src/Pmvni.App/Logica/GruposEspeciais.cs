@@ -23,6 +23,16 @@ public static class GruposEspeciais
         chave.StartsWith("grupo-rf-", StringComparison.Ordinal) && textos.TryGetValue(chave, out var g) && g.Grupo is { } pai && pai == Grupo(textos, Fontes)
             ? pai : chave;
 
+    /// <summary>O texto está na capa (dentro do bloco <c>cover</c> do modelo): o clique abre a janela da capa, não a do texto do modelo
+    /// (os textos da capa se editam pela linha <c>capa/01</c>, um só caminho por texto).</summary>
+    public static bool NaCapa(IReadOnlyDictionary<string, TextoDoModelo> textos, string chave)
+    {
+        var vistos = new HashSet<string>(StringComparer.Ordinal);
+        for (var c = chave; c is not null && vistos.Add(c); c = textos.TryGetValue(c, out var t) ? t.Grupo : null)
+            if (c.StartsWith("grupo-cover-", StringComparison.Ordinal) && textos.ContainsKey(c)) return true;
+        return false;
+    }
+
     /// <summary>As caixas da janela de um grupo especial: chave do texto, rótulo e orientação. Vazia para outros grupos.</summary>
     public static IReadOnlyList<(string Chave, string Rotulo, string Orientacao)> Campos(IReadOnlyDictionary<string, TextoDoModelo> textos, string grupo)
     {

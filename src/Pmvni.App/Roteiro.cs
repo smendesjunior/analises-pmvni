@@ -3442,6 +3442,25 @@ internal static class Roteiro
             await j.ExecutarComandoAsync(ComandosApp.EditarDesfazer);
             if (Texto() != anterior) throw new InvalidOperationException("O desfazer não recuperou o protocolo recebido.");
             await j.ExecutarComandoAsync(ComandosApp.EditarRefazer);
+            // 28/11/2026 (7-capa.png): o tipo é um menu (ANÁLISE, REANÁLISE); escolher fica pendente, o ✓ aplica e o Desfazer volta.
+            // A cor de cada quadro também é menu, só com as cores que o modelo pinta (verde e amarelo).
+            string Tipo() => TabelasRevisao.TextoEfetivo(j.Sessao!.Revisao.Projeto, TabelasRevisao.ProtocoloCapa, "rotulo_data") ?? "";
+            var menuTipo = j.MenuDaJanela("rotulo_data") ?? throw new InvalidOperationException("A janela da capa não tem o menu do tipo.");
+            var tipos = menuTipo.Items.OfType<string>().ToList();
+            if (!tipos.Contains("ANÁLISE") || !tipos.Contains("REANÁLISE")) throw new InvalidOperationException("O menu do tipo não oferece ANÁLISE e REANÁLISE: " + string.Join(", ", tipos));
+            var tipoAntes = Tipo();
+            var outroTipo = tipoAntes == "REANÁLISE" ? "ANÁLISE" : "REANÁLISE";
+            menuTipo.SelectedItem = outroTipo;
+            if (!await EsperarAteAsync(() => Task.FromResult(j.PendenciasDaJanela == 1), 3000) || Tipo() != tipoAntes)
+                throw new InvalidOperationException("Escolher o tipo no menu não ficou pendente (ou já aplicou).");
+            await j.ValidarNaJanelaAsync("rotulo_data");
+            if (!await EsperarAteAsync(() => Task.FromResult(Tipo() == outroTipo), 4000)) throw new InvalidOperationException("O ✓ não aplicou o tipo escolhido: " + Tipo());
+            await j.ExecutarComandoAsync(ComandosApp.EditarDesfazer);
+            if (Tipo() != tipoAntes) throw new InvalidOperationException("O desfazer não voltou o tipo da capa.");
+            var cores = j.MenuDaJanela("quadros/0/cor")?.Items.Count ?? 0;
+            if (cores != 2) throw new InvalidOperationException("O menu da cor do quadro deveria ter verde e amarelo; tem " + cores + ".");
+            p["tipo_no_menu"] = true;
+            p["cor_no_menu"] = true;
             await j.ExecutarComandoAsync(ComandosApp.ArquivoSalvar);
             if (!await j.FecharSessaoAsync() || !await j.AbrirPacoteAsync(pacote) || Texto() != novo)
                 throw new InvalidOperationException("O pacote salvo não reabriu com o protocolo esperado.");
@@ -4923,6 +4942,38 @@ internal static class Roteiro
                 p["ok"] = mostra && acompanhou && voltou && abriu && semLigacao;
             }
             finally { File.Delete(json); }
+        });
+
+        await Passo("janela_figura_prancha", async p =>
+        {
+            // Janela da figura (docs/esbocos-janela/5-figura.png): a prancha é um menu editável com as pranchas do processo e das figuras;
+            // digitar uma prancha fora da lista fica pendente, o ✓ aplica e o Desfazer volta.
+            if (!await j.AbrirPacoteAsync(pacoteLongo)) throw new InvalidOperationException("não reabriu o longo: " + j.InfoMensagem.Message);
+            var s = j.Sessao!;
+            var fig = CamadaFiguras.Inicial(s.Revisao.Projeto)[0].Id;
+            string Prancha() => (s.Revisao.Projeto.Figuras ?? CamadaFiguras.Inicial(s.Revisao.Projeto)).Single(f => f.Id == fig).TextoBase("prancha");
+            j.AbrirJanelaDaFigura(fig);
+            var menu = j.MenuDaJanela("prancha") ?? throw new InvalidOperationException("A janela da figura não tem o menu da prancha.");
+            var opcoes = menu.Items.OfType<string>().ToList();
+            var antes = Prancha();
+            p["opcoes"] = string.Join(" | ", opcoes);
+            var listaTemAAtual = antes.Trim().Length == 0 || opcoes.Contains(antes.Trim());
+            var semRepeticao = opcoes.Distinct(StringComparer.Ordinal).Count() == opcoes.Count;
+            const string Nova = "ARQ 09/09";
+            j.CaixaDaJanela("prancha")!.Text = Nova;
+            var pendente = await EsperarAteAsync(() => Task.FromResult(j.PendenciasDaJanela == 1), 3000) && Prancha() == antes;
+            var menuMostra = menu.Text == Nova;
+            await j.ValidarNaJanelaAsync("prancha");
+            var aplicou = await EsperarAteAsync(() => Task.FromResult(Prancha() == Nova), 4000);
+            await j.ExecutarComandoAsync(ComandosApp.EditarDesfazer);
+            var voltou = Prancha() == antes;
+            p["lista_tem_a_prancha_atual"] = listaTemAAtual;
+            p["lista_sem_repeticao"] = semRepeticao;
+            p["digitar_fica_pendente"] = pendente;
+            p["menu_mostra_o_texto"] = menuMostra;
+            p["valida_no_check"] = aplicou;
+            p["desfazer_volta"] = voltou;
+            p["ok"] = listaTemAAtual && semRepeticao && pendente && menuMostra && aplicou && voltou;
         });
 
         await Passo("plugins_e_ferramentas", async p =>

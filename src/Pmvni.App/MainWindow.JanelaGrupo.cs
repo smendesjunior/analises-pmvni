@@ -149,6 +149,7 @@ public sealed partial class MainWindow
             else if (iguaisNaJanela?.Campo == campo) iguaisNaJanela.Descartar();
             else if (minimoNaJanela?.Campo == campo) minimoNaJanela.Descartar();
             else if (vaosNaJanela.Values.FirstOrDefault(v => v.Campos.Contains(campo)) is { } vao) vao.Descartar();
+            else DescartarNaCapa(campo);
         AtualizarContaDasEsquadrias();
         AtualizarRodapeDaJanela();
     }
@@ -159,6 +160,8 @@ public sealed partial class MainWindow
     {
         if (textoModelo is not null && TextosDoRelatorio is { } t && t.TryGetValue(textoModelo, out var tm) && FiguraDoRef(refClicado) is null)
         {
+            // Os textos da capa se editam na janela da capa (a linha capa/01), não como textos do modelo.
+            if (GruposEspeciais.NaCapa(t, textoModelo)) return TabelasRevisao.ProtocoloCapa;
             var g = GruposEspeciais.GrupoParaAbrir(t, tm.Grupo ?? textoModelo);
             return g.StartsWith("grupo-", StringComparison.Ordinal) ? "grupo/" + g : "modelo/" + g;
         }
@@ -170,7 +173,7 @@ public sealed partial class MainWindow
     internal bool VoltouNasPendencias { get; private set; }
 
     /// <summary>A caixa de um campo na janela (o roteiro digita nela).</summary>
-    internal TextBox? CaixaDaJanela(string campo) => camposNoPainel.TryGetValue(campo, out var c) ? c.Caixa : null;
+    internal TextBox? CaixaDaJanela(string campo) => camposNoPainel.TryGetValue(campo, out var c) ? c.Caixa : caixasDosQuadros.GetValueOrDefault(campo);
 
     /// <summary>A linha de conta (cálculo, no projeto, limite) da janela do índice (o roteiro usa).</summary>
     internal LinhaDeConta? ContaDaJanela(string campo) => contasNoPainel.GetValueOrDefault(campo);
@@ -181,13 +184,15 @@ public sealed partial class MainWindow
         if (CaixaDaJanela(campo)?.Tag is string t) return t;
         if (sessao?.Revisao.Projeto is not { } p) return null;
         if (campo == VereditoDaLinha.Campo) return VereditoGravado(p, grupo);
+        if (grupo == TabelasRevisao.ProtocoloCapa) return TabelasRevisao.TextoEfetivo(p, grupo, campo);
         return contasNoPainel.ContainsKey(campo) || ambienteDasEsquadrias == grupo && camposDoAmbiente.Contains(campo)
             ? TabelasRevisao.TextoEfetivo(p, grupo, campo) : null;
     }
 
     /// <summary>O ✓ de um campo da janela (o roteiro usa).</summary>
     internal Task ValidarNaJanelaAsync(string campo) =>
-        camposNoPainel.TryGetValue(campo, out var c) ? c.Linha.ValidarAsync() : Task.CompletedTask;
+        camposNoPainel.TryGetValue(campo, out var c) ? c.Linha.ValidarAsync()
+        : grupoNaJanela == TabelasRevisao.ProtocoloCapa && LinhaDoCampoDaCapa(campo) is { } linha ? ValidarLinhaDaCapaAsync(linha) : Task.CompletedTask;
 
     /// <summary>Salvar, Exportar e Fechar com edições não validadas na janela: pergunta (Validar tudo, Descartar, Voltar). Validar aplica
     /// cada uma já dentro da vez do comando (sem a fila). Uma edição recusada pela conferência volta a ficar pendente e vira a recusa que
@@ -288,7 +293,7 @@ public sealed partial class MainWindow
     {
         if (fechada) return;
         atualizandoPropriedades = true;
-        valoresNaJanela = ambienteNaJanela = false;
+        valoresNaJanela = ambienteNaJanela = capaNaJanela = false;
         avisoDoRodape = null;
         indiceLigado = null;
         R.PropLigacao.Visibility = R.PropAbrirIndice.Visibility = Visibility.Collapsed;
@@ -387,6 +392,7 @@ public sealed partial class MainWindow
         {
             if (!ambienteNaJanela) LimparAmbiente();
             if (!valoresNaJanela) LimparValores();
+            if (!capaNaJanela) LimparCapa();
             atualizandoPropriedades = false;
         }
     }
@@ -395,6 +401,7 @@ public sealed partial class MainWindow
     /// ambiente), cada texto da linha e o histórico dela. "No PDF" fica marcado e desligado: a linha não se exclui.</summary>
     void MontarPropriedadesLinha(Projeto p, string linha)
     {
+        if (linha == TabelasRevisao.ProtocoloCapa) { MontarPropriedadesCapa(p); return; }
         var editavel = Editavel;
         R.PropVazio.Visibility = Visibility.Collapsed;
         R.PropRolagem.Visibility = Visibility.Visible;

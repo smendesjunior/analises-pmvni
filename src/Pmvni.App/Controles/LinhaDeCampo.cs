@@ -27,6 +27,7 @@ public sealed partial class LinhaDeCampo : UserControl
     readonly TextBox caixaPedido;
     readonly TextBlock textoOriginal;
     readonly StackPanel blocoOriginal;
+    readonly StackPanel meio;
     string gravado = "";
     // TextChanged chega depois (assíncrono no WinUI): guarda o texto posto pela janela e ignora o evento que ele gera.
     string? trocado;
@@ -71,7 +72,7 @@ public sealed partial class LinhaDeCampo : UserControl
             grade.Children.Add(Visivel);
         }
 
-        var meio = new StackPanel { Spacing = 6 };
+        meio = new StackPanel { Spacing = 6 };
         Grid.SetColumn(meio, 1);
         var cabecalho = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, MinHeight = 20 };
         cabecalho.Children.Add(new TextBlock { Text = rotulo, Style = Estilo("PmvniJanelaRotulo") });
@@ -167,6 +168,39 @@ public sealed partial class LinhaDeCampo : UserControl
         return b;
     }
 
+    /// <summary>O menu editável que substitui a caixa (a prancha da figura); null numa caixa comum.</summary>
+    public ComboBox? Menu { get; private set; }
+
+    /// <summary>Troca a caixa por um menu editável com <paramref name="opcoes"/> (docs/esbocos-janela/5-figura.png): escolher ou digitar
+    /// fica pendente como na caixa (a caixa, escondida, continua sendo o texto da linha); Enter ou ✓ aplicam, Esc volta ao gravado.</summary>
+    public void UsarMenu(IReadOnlyList<string> opcoes)
+    {
+        if (Menu is null)
+        {
+            var menu = new ComboBox { IsEditable = true, MinWidth = 200, IsEnabled = !Caixa.IsReadOnly, Text = Caixa.Text };
+            AutomationProperties.SetName(menu, AutomationProperties.GetName(Caixa));
+            meio.Children.Insert(meio.Children.IndexOf(Caixa), menu);
+            Caixa.Visibility = Visibility.Collapsed;
+            menu.SelectionChanged += (_, _) => { if (menu.SelectedItem is string escolhida && escolhida != Caixa.Text) Caixa.Text = escolhida; };
+            menu.TextSubmitted += (_, e) => { if (e.Text != Caixa.Text) Caixa.Text = e.Text; };
+            menu.AddHandler(KeyDownEvent, new KeyEventHandler(async (_, e) =>
+            {
+                if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; await ValidarAgoraAsync(); }
+                else if (e.Key == Windows.System.VirtualKey.Escape && !menu.IsDropDownOpen) { e.Handled = true; Caixa.Text = gravado; menu.Text = gravado; }
+            }), true);
+            // A caixa (o texto da linha) mudou por fora (gravado, IA, roteiro): o menu mostra o mesmo texto.
+            Caixa.TextChanged += (_, _) => { if (menu.Text != Caixa.Text) menu.Text = Caixa.Text; };
+            Menu = menu;
+        }
+        if (!Menu.Items.OfType<string>().SequenceEqual(opcoes))
+        {
+            var texto = Caixa.Text;
+            Menu.Items.Clear();
+            foreach (var o in opcoes) Menu.Items.Add(o);
+            Menu.Text = texto;
+        }
+    }
+
     bool TemFoco => XamlRoot is not null && ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), Caixa);
 
     /// <summary>Os valores gravados: a caixa só é trocada se o usuário não estiver nela e sem pendência (quem digita não perde o texto).</summary>
@@ -228,6 +262,8 @@ public sealed partial class LinhaDeCampo : UserControl
     async Task ValidarAgoraAsync()
     {
         if (Caixa.IsReadOnly || AoValidar is not { } f) return;
+        // No menu editável, o texto digitado e ainda não enviado também vale.
+        if (Menu is { Text: { } doMenu } && doMenu != Caixa.Text) Caixa.Text = doMenu;
         await f(Campo, Caixa.Text);
     }
 }
