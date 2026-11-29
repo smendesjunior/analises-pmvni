@@ -62,9 +62,24 @@ static class Program
         int i = Array.IndexOf(args, "--plugin-dir");
         if (!args.Contains("--print") || i < 0 || !File.Exists(Path.Combine(args[i + 1], ".claude-plugin", "plugin.json"))) return Uso();
         var prompt = Console.In.ReadToEnd();
-        // A cópia da execução tem nome próprio; o pedido precisa citar o auditor dela, não o do plugin instalado.
+        // 2026-11-29: cada chamada fica registrada (argumentos e o kit recebido em PMVNI_KIT_RAIZ) para os testes da retomada e do modelo.
+        int r = Array.IndexOf(args, "--resume");
+        var sessao = r >= 0 ? args[r + 1] : Guid.NewGuid().ToString("D");
+        File.AppendAllText("chamadas-claude.jsonl", JsonSerializer.Serialize(new { args, kit = Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ"), pedido = prompt }, Opcoes) + "\n");
+        saida.WriteLine(JsonSerializer.Serialize(new { type = "system", subtype = "init", session_id = sessao }));
+        // A cópia da execução tem nome próprio; o pedido completo precisa citar o auditor dela, não o do plugin instalado (a retomada é curta).
         var nome = JsonNode.Parse(File.ReadAllText(Path.Combine(args[i + 1], ".claude-plugin", "plugin.json")))?["name"]?.ToString();
-        if (prompt.Contains("spawn_agent") || !prompt.Contains($"{nome}:auditor") || !prompt.Contains($"{nome}:grafico") || !prompt.Contains("subagent_type")) return Uso();
+        if (r < 0 && (prompt.Contains("spawn_agent") || !prompt.Contains($"{nome}:auditor") || !prompt.Contains($"{nome}:grafico") || !prompt.Contains("subagent_type"))) return Uso();
+        if (r >= 0 && (!File.Exists("sessao-coordenador.txt") || File.ReadAllText("sessao-coordenador.txt").Trim() != sessao || !prompt.Contains("Continue a execu"))) return Uso();
+        // Cenário "claude_falhar": a primeira sessão sai com erro e sem entrega (a análise não pode parar; a seguinte retoma a sessão).
+        if (cenario["claude_falhar"]?.ToString() is { } falhar && File.Exists(falhar))
+        {
+            File.Delete(falhar);
+            if (cenario["claude_contexto"] is JsonValue contexto && contexto.TryGetValue<long>(out var tokens))
+                saida.WriteLine(JsonSerializer.Serialize(new { type = "result", subtype = "error_during_execution", usage = new { input_tokens = 10, cache_read_input_tokens = tokens } }));
+            Console.Error.WriteLine("falha fictícia da sessão");
+            return 1;
+        }
         var id = File.ReadAllText("id-execucao.txt");
         var grupos = Enumerable.Range(1, 15).Select(n => new { id = n, id_execucao = id });
         GravarJson("conferencia.json", JsonSerializer.SerializeToNode(new { grupos, auditoria = new { id_execucao = id }, consulta_qgis = new { resultado = "SEM_ACESSO" } })!.AsObject());

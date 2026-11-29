@@ -18,6 +18,10 @@ public sealed record Manifesto(
 
     internal const string FormatoData = "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'";
 
+    /// <summary>Campo opcional <c>avisos</c> (contrato C1, 29/11/2026): o que a montagem automática deixou para o analista conferir, só para
+    /// rastreio interno. O que aparece no relatório é o campo <c>conferir</c> de cada item (<see cref="ObsAConferir"/>). Vazio = sem avisos.</summary>
+    public IReadOnlyList<AvisoDoManifesto> Avisos { get; init; } = [];
+
     public static Manifesto Ler(byte[] utf8)
     {
         var j = JsonFiel.Ler(utf8);
@@ -31,7 +35,7 @@ public sealed record Manifesto(
                 j["template_revisao"]!.GetValue<int>(),
                 j["sha256_css"]!.GetValue<string>(),
                 DataUtc(j["criado_em"]!.GetValue<string>()),
-                partes);
+                partes) { Avisos = LerAvisos(j["avisos"]) };
         }
         catch (Exception e) when (e is NullReferenceException or InvalidOperationException or FormatException)
         {
@@ -43,7 +47,7 @@ public sealed record Manifesto(
     {
         var partes = new JsonObject();
         foreach (var (nome, sha) in Partes) partes[nome] = sha;
-        return JsonFiel.Escrever(new JsonObject
+        var j = new JsonObject
         {
             ["versao_esquema"] = VersaoEsquema,
             ["app_versao"] = AppVersao,
@@ -51,7 +55,29 @@ public sealed record Manifesto(
             ["sha256_css"] = Sha256Css,
             ["criado_em"] = TextoUtc(CriadoEm),
             ["partes"] = partes,
-        });
+        };
+        if (Avisos.Count > 0)
+            j["avisos"] = new JsonArray(Avisos.Select(a => (JsonNode)new JsonObject
+            {
+                ["mensagem"] = a.Mensagem,
+                ["itens"] = new JsonArray(a.Itens.Select(i => (JsonNode?)JsonValue.Create(i)).ToArray()),
+            }).ToArray());
+        return JsonFiel.Escrever(j);
+    }
+
+    /// <summary>Lê <c>avisos</c> sem recusar o pacote: entrada que não é <c>{mensagem, itens}</c> legível é ignorada (o campo é só rastreio).</summary>
+    static IReadOnlyList<AvisoDoManifesto> LerAvisos(JsonNode? no)
+    {
+        if (no is not JsonArray lista) return [];
+        var saida = new List<AvisoDoManifesto>();
+        foreach (var a in lista.OfType<JsonObject>())
+        {
+            if (a["mensagem"] is not JsonValue m || !m.TryGetValue<string>(out var mensagem) || string.IsNullOrWhiteSpace(mensagem)) continue;
+            var itens = (a["itens"] as JsonArray)?.OfType<JsonValue>()
+                .Select(v => v.TryGetValue<string>(out var s) ? s : null).OfType<string>().ToArray() ?? [];
+            saida.Add(new AvisoDoManifesto(mensagem, itens));
+        }
+        return saida;
     }
 
     /// <summary>Instante em UTC, com 7 casas de fração (sem perda) e o sufixo Z.</summary>
@@ -60,3 +86,6 @@ public sealed record Manifesto(
     internal static DateTimeOffset DataUtc(string texto) =>
         DateTimeOffset.ParseExact(texto, FormatoData, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
 }
+
+/// <summary>Um aviso do manifesto: a mensagem e os ids internos (<c>id</c> do item no dados.json) dos itens que receberam a Obs.</summary>
+public sealed record AvisoDoManifesto(string Mensagem, IReadOnlyList<string> Itens);

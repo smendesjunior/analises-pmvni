@@ -3170,7 +3170,7 @@ internal static class Roteiro
                 n.MostrarRelogios(TimeSpan.FromMinutes(20),agora);
                 n.MostrarAchados(Enumerable.Range(1,6).Select(i=>new AchadoExecucao("ID"+i,i,"Achado "+i,i==1?"NAO_ATENDE":"ATENDE",i==1)).ToArray());
                 n.MostrarConsumo([new UsoEtapa("analyze","GPT","modelo-teste",1000,120,250,TimeSpan.FromMinutes(20),2,1)
-                    { Usada5h=40,UsadaSemana=12,Plano="Plano específico da execução" }], new OrcamentoDaAnalise(18,7));
+                    { Usada5h=40,UsadaSemana=12,Plano="Plano específico da execução" }]);
                 var linhasMonitor = new System.Collections.ObjectModel.ObservableCollection<string>{ "Mensagem: registro sem hora", $"[{agora:O}] Ação: atividade com hora" };
                 n.LigarLinhas(linhasMonitor);
                 // 3.5.1: o monitor é nativo; cada campo tem o AutomationId do antigo data-field do HTML.
@@ -3220,7 +3220,7 @@ internal static class Roteiro
                     { EtapaEmExecucao = "analyze", ModelosEmExecucao = "gpt-6.2-sol · Médio" };
                 var usoMonitor = new UsoEtapa("analyze", "GPT", "modelo-teste", 1000, 120, 250, TimeSpan.FromMinutes(20), 2, 1)
                     { Usada5h = 40, UsadaSemana = 12, Plano = "Plano específico da execução" };
-                void MostrarModelo(ConsumoAoVivo? amostra) => n.MostrarConsumo([usoMonitor], new OrcamentoDaAnalise(18, 7), amostra);
+                void MostrarModelo(ConsumoAoVivo? amostra) => n.MostrarConsumo([usoMonitor], amostra);
                 var cartoesDeModelo = new JsonObject();
                 foreach (var (marca, tema, leitura) in new[]
                 {
@@ -3298,7 +3298,6 @@ internal static class Roteiro
                 Invocar(Linha(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetHelpText(b) == "Aberta") ?? throw new InvalidOperationException("Etapa aberta"));
                 await Conferir("Recolher etapa", () => Linha(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetHelpText(b) == "Aberta") is null);
                 await AbrirPagina("Consumo");
-                await Conferir("Cota medida separada da parcela sem atribuição", () => Campo("budget").Contains("18 p.p. observados") && Campo("budget").Contains("7 p.p. sem atribuição"));
                 await Conferir("Cache 25%, saída 12%, cotas 40% e 12%",
                     () => Campo("cachePercent") == "25%" && Campo("outputHelp").Contains("12%") && Campo("shortPercent") == "40%" && Campo("weeklyPercent") == "12%");
                 Invocar(Linha(b => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b).Contains("modelo-teste")) ?? throw new InvalidOperationException("Linha de consumo"));

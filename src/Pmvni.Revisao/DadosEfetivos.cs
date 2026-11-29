@@ -157,6 +157,15 @@ public static class DadosEfetivos
             p.Documento["notas_pendencias_normativas"] is JsonObject notas && notas[id]?.ToString() is string nota &&
             o["base_legal"]?.ToString() == nota)
             o["base_legal"] = Imprimir(p, it.Situacao.Justificativa);
+        // C1 (29/11/2026): a Obs. a conferir sai como um parágrafo depois da verificação (o modelo rev18 imprime cada linha de
+        // deficits_calculados num <p> logo abaixo dela), só enquanto o campo estiver visível. O campo em si não vai ao modelo.
+        o.Remove(ObsAConferir.Campo);
+        if (ObsAConferir.Paragrafo(p, it) is { } obs && TextosRevisados.CampoVisivel(p, it.Id, "verificacao"))
+        {
+            if (o["deficits_calculados"] is not JsonArray paragrafos)
+                o["deficits_calculados"] = paragrafos = o["deficits_calculados"] is JsonValue unico ? new JsonArray(unico.DeepClone()) : new JsonArray();
+            paragrafos.Add(obs);
+        }
         return o;
     }
 

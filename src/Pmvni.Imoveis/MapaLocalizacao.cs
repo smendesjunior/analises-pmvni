@@ -48,6 +48,9 @@ public sealed record OpcoesMapa
     /// <summary>As linhas do quadro do terreno (janela do mapa, 28/11/2026). Null = como antes: todas, e o proprietário só com
     /// <see cref="ComDonos"/>. Escolhido, o proprietário vem do cadastro mesmo sem <see cref="ComDonos"/> (só no quadro, não na ficha).</summary>
     public CamposDoQuadro? Quadro { get; init; }
+    /// <summary>Incidências no lote escritas pela análise (2026-11-29: <c>localizacao.obs_mapa.linhas</c>, cada uma com a fonte entre
+    /// parênteses): entram como <b>Obs.</b> no quadro do lote junto com as calculadas da base, sem repetir uma que a base já mostra.</summary>
+    public IReadOnlyList<string> ObservacoesExtras { get; init; } = [];
     /// <summary>Aproximação do recorte (1 = o enquadramento do kit; 2 = metade da largura mínima; 0,5 = o dobro). O lote inteiro sempre
     /// cabe; acima de 1, o eixo da BR-262 e a calha do curso d'água deixam de forçar o recorte.</summary>
     public double Aproximacao { get; init; } = 1;
@@ -650,6 +653,18 @@ public static class MapaLocalizacao
         if (faixaDer is not null) observacoes.Add(faixaDer);
         if (motivoZona.StartsWith("Mais de uma zona (", StringComparison.Ordinal))
             observacoes.Add("O lote abrange mais de uma zona.");
+        // 2026-11-29: as incidências escritas pela análise (obs_mapa da IA), sem repetir o assunto que a base já mostra (APP, BR-262, DER, zona).
+        foreach (var extra in o.ObservacoesExtras)
+        {
+            var t = (extra ?? "").Trim();
+            if (t.Length == 0) continue;
+            if (!t.EndsWith('.')) t += ".";
+            bool Mesmo(string chave) => t.Contains(chave, StringComparison.OrdinalIgnoreCase)
+                && observacoes.Any(x => x.Contains(chave, StringComparison.OrdinalIgnoreCase));
+            if (observacoes.Any(x => string.Equals(x, t, StringComparison.OrdinalIgnoreCase))
+                || Mesmo("APP") || Mesmo("BR-262") || Mesmo("DER") || Mesmo("mais de uma zona")) continue;
+            observacoes.Add(t);
+        }
         if (o.Candidato && observacoes.Count > 0) observacoes.Add("Identificação do lote a confirmar.");
         var idLote = loteN.Length > 0 ? "LOTE " + loteN : "LOTE SEM Nº";
         var cabecalho = quadra.Length > 0 ? $"{idLote} · QUADRA {quadra}" : idLote;

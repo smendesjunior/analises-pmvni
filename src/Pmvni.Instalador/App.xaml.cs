@@ -119,11 +119,11 @@ sealed class Assistente : Window
                 Environment.SetEnvironmentVariable("PATH", Environment.GetEnvironmentVariable("PATH")+";"+ Environment.GetEnvironmentVariable("Path",EnvironmentVariableTarget.User));
             }
             Andamento(60, "Instalando o kit e suas dependências. A janela do kit mostra os detalhes e solicita as confirmações necessárias.");
-            await ExecutarInstaladorDoKit();
+            var notaDoKit = await ExecutarInstaladorDoKit();
             Andamento(95, "Preparando atalhos");
             if (menu.IsChecked == true) Atalho(Pasta(Environment.SpecialFolder.Programs));
             if (desktop.IsChecked == true) Atalho(Pasta(Environment.SpecialFolder.DesktopDirectory));
-            Fim();
+            Fim(notaDoKit);
         } catch {
             Cabecalho("Instalação interrompida");
             painel.Children.Add(Botao("Tentar novamente", Instalar));
@@ -131,7 +131,22 @@ sealed class Assistente : Window
         } finally { instalando = false; }
     }
 
-    async Task ExecutarInstaladorDoKit()
+    /// <summary>O resultado do instalador do kit pela tabela comum de códigos (29/11/2026): 0 concluído; 4 adiado, 10 concluído com pendências e
+    /// 41 sem servidor (kit local usado) não são erro, viram a nota mostrada no fim; 1, 2, 3, 42 e outros interrompem a instalação.</summary>
+    internal static string? NotaDoCodigoDoKit(string codigo) => codigo.Trim() switch
+    {
+        "0" => null,
+        "4" => "Kit adiado: havia uma análise em curso. Ele se atualiza na próxima execução do instalador do kit.",
+        "10" => "Kit concluído com pendências. Confira o registro em Documentos\\PMVNI.",
+        "41" => "Servidor da Prefeitura fora do alcance: foi usado o kit local; ele se atualiza quando a rede voltar.",
+        "1" => throw new IOException("O instalador do kit falhou. Confira o registro em Documentos\\PMVNI."),
+        "2" => throw new IOException("O instalador do kit recusou a chamada (uso incorreto)."),
+        "3" => throw new IOException("A instalação do kit foi cancelada."),
+        "42" => throw new IOException("O pacote do kit é inválido; nada foi trocado. Avise quem publica o kit."),
+        var outro => throw new IOException($"O kit encerrou com código {outro}. Confira o registro em Documentos\\PMVNI."),
+    };
+
+    async Task<string?> ExecutarInstaladorDoKit()
     {
         var pasta = Path.Combine(Pasta(Environment.SpecialFolder.LocalApplicationData), "PMVNI", "EditorInstalador");
         Directory.CreateDirectory(pasta);
@@ -155,7 +170,7 @@ sealed class Assistente : Window
         var codigo = (await File.ReadAllTextAsync(resultado)).Trim();
         File.Delete(resultado);
         File.Delete(comando);
-        if (codigo != "0") throw new IOException($"O kit encerrou com código {codigo}. Confira o registro em Documentos\\PMVNI.");
+        return NotaDoCodigoDoKit(codigo);
     }
     void Andamento(double valor, string etapa)
     {
@@ -200,12 +215,13 @@ sealed class Assistente : Window
         Process.Start(new ProcessStartInfo(arquivo,argumentos) { UseShellExecute = true })?.Dispose();
         return Task.CompletedTask;
     }
-    void Fim()
+    void Fim(string? notaDoKit = null)
     {
-        Cabecalho("Instalação concluída");
+        Cabecalho(notaDoKit is null ? "Instalação concluída" : "Instalação concluída com observações");
         Andamento(100,editor);
         painel.Children.Add(estado);
         painel.Children.Add(progresso);
+        if (notaDoKit is not null) painel.Children.Add(new TextBlock { Text = notaDoKit, TextWrapping = TextWrapping.Wrap });
         if (barra.IsChecked == true) painel.Children.Add(Botao("Mostrar Editor para fixar na barra de tarefas",async () => {
             await Abrir("explorer.exe","/select,\""+editor+"\"");
             await Aviso("No menu do Editor, escolha Mostrar mais opções e Fixar na barra de tarefas.");

@@ -41,7 +41,11 @@ public partial class OrquestradorTestes
         public OrquestradorAnalise Orq() => new()
         {
             AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = Cenario },
+            CaminhoTravaDoKit = TravaDoKit,
         };
+
+        /// <summary>A trava "análise em curso" do kit desta cena (nunca a da pasta do usuário).</summary>
+        public string TravaDoKit => Path.Combine(Pasta, "trava-do-kit.lock");
 
         public PedidoExecucao Pedido(Provedor p, ModoAcesso modo = ModoAcesso.Conta, string? texto = null, IReadOnlyList<ArquivoArquivado>? anexos = null) =>
             new(p, Processo, Pecas, modo, RaizDados, texto, anexos ?? Array.Empty<ArquivoArquivado>(), Registro);

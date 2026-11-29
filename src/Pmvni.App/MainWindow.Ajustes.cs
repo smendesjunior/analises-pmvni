@@ -471,11 +471,13 @@ public sealed partial class MainWindow
         }
         var o = Pmvni.Agentes.OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null);
         var pmvni = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PMVNI");
-        return new OrigensDoKit(o.CodexHome, null, pmvni, ajustes.PastaKitEfetiva, TarefaDoKitExiste);
+        var tarefa = new Lazy<(bool? Existe, bool? Ativa)>(ConsultarTarefaDoKit);
+        return new OrigensDoKit(o.CodexHome, null, pmvni, ajustes.PastaKitEfetiva, () => tarefa.Value.Existe, () => tarefa.Value.Ativa);
     }
 
-    /// <summary>A tarefa "PMVNI\Atualizar kit" existe? (<c>schtasks /Query</c>, só leitura; código 0 = existe, 1 = não existe; outro = não se sabe.)</summary>
-    static bool? TarefaDoKitExiste()
+    /// <summary>A tarefa "PMVNI\Atualizar kit" existe e está habilitada? (<c>schtasks /Query /FO CSV /NH</c>, só leitura; código 0 = existe,
+    /// 1 = não existe; outro = não se sabe. A coluna do status diz "Desabilitado"/"Disabled" quando a tarefa foi desativada.)</summary>
+    static (bool? Existe, bool? Ativa) ConsultarTarefaDoKit()
     {
         try
         {
@@ -483,7 +485,7 @@ public sealed partial class MainWindow
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
             };
-            foreach (var a in new[] { "/Query", "/TN", @"\PMVNI\Atualizar kit" }) inicio.ArgumentList.Add(a);
+            foreach (var a in new[] { "/Query", "/TN", @"\PMVNI\Atualizar kit", "/FO", "CSV", "/NH" }) inicio.ArgumentList.Add(a);
             using var consulta = ProcessoInterno.Iniciar(inicio);
             // 2026-11-28: os canais são lidos em paralelo; o prazo de 5 s vale mesmo se o schtasks não fechar a saída, e ele é encerrado.
             var saida = consulta.StandardOutput.ReadToEndAsync();
@@ -492,12 +494,15 @@ public sealed partial class MainWindow
             {
                 try { consulta.Processo.Kill(entireProcessTree: true); }
                 catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-                return null;
+                return (null, null);
             }
             try { Task.WaitAll([saida, erro], 2000); } catch (AggregateException) { }
-            return consulta.Processo.ExitCode switch { 0 => true, 1 => false, _ => null };
+            var existe = consulta.Processo.ExitCode switch { 0 => true, 1 => false, _ => (bool?)null };
+            if (existe != true || !saida.IsCompletedSuccessfully) return (existe, null);
+            var desativada = saida.Result.Split('\n').Any(l => l.Contains("\"Desabilitado\"", StringComparison.OrdinalIgnoreCase) || l.Contains("\"Disabled\"", StringComparison.OrdinalIgnoreCase));
+            return (true, !desativada);
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return null; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return (null, null); }
     }
 
     /// <summary>"Verificar atualizações": lê as versões (sem travar a janela; a fonte fora do alcance não é erro) e remonta as linhas.</summary>
@@ -641,14 +646,7 @@ public sealed partial class MainWindow
             File.Delete(marcador);
             File.Delete(wrapper);
             await VerificarComponentesAsync();
-            if (codigo != "0") p.TextoResultadoComponentes.Text = codigo switch
-            {
-                "4" => "Atualização adiada. Há uma análise ou manutenção em andamento.",
-                "41" => "A fonte do kit está fora do alcance. A atualização pode ser repetida na rede da Prefeitura.",
-                "42" => "O instalador do kit registrou pendências. Consulte a última execução do instalador.",
-                "43" => "O instalador do kit não confirmou a conclusão desta atualização.",
-                _ => $"O instalador terminou com código {codigo}. Confira as pendências acima.",
-            };
+            if (codigo != "0") p.TextoResultadoComponentes.Text = ComponentesDoKit.TextoDoCodigo(codigo);
 
         }
         catch (Exception e)
@@ -820,9 +818,10 @@ public sealed partial class MainWindow
 
     void IniciarLegislacaoAjustes()
     {
+        // 2026-11-29: o roteiro e o autoteste (pasta de dados própria) nunca publicam normas no kit, nem com PMVNI_KIT_RAIZ apontando para o
+        // kit real: as normas fictícias dos passos 57 a 60 ficavam no inventário do kit (NormaDoKit.Sincronizar).
         legislacao = new SessaoLegislacao(Path.Combine(PastaDados.Itinerante, "legislacao"), CriarExtratorLegislacaoAsync,
-            () => (Argumentos.Atual.Roteiro is not null || Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR") is not null) &&
-                string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ")) ? null : ajustes.PastaKitEfetiva);
+            () => Argumentos.Atual.Roteiro is not null || Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR") is not null ? null : ajustes.PastaKitEfetiva);
         legislacao.Mudou += () => DispatcherQueue.TryEnqueue(() => _ = AtualizarListaLegislacaoAsync());
         var a = PaginaDeAjustes;
         a.ListaAnexos.ItemsSource = linhasNaTela;

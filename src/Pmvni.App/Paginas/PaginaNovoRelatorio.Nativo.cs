@@ -233,7 +233,7 @@ public sealed partial class PaginaNovoRelatorio
             "Detalhes" => string.Join("|", ModelosConfigurados, ChaveEtapas(), ErroDetalhes.Text, TextoUltimaMensagem.Text, PainelUltimaMensagem.Visibility,
                 string.Join(";", detalhesEtapas.Validacoes), string.Join(";", detalhesEtapas.Plano)),
             "Consumo" when MonitorChatGpt is not null || ConsumoDoPlugin is not null => ConsumoDoPlugin?.Texto(),
-            "Consumo" => string.Join("|", ChaveConsumo(), orcamentoExibido),
+            "Consumo" => ChaveConsumo(),
             _ => string.Join("|", string.Join(";", achadosExibidos.Select(a => a.Id + a.Situacao + a.Verificado + a.Titulo)), filtroAchados, todasEvidencias,
                 BotaoEvidenciasPdf.Visibility, TotalAtende.Text, TotalNaoAtende.Text, TotalComprovar.Text, TotalDivergentes.Text),
         };
@@ -1262,20 +1262,6 @@ public sealed partial class PaginaNovoRelatorio
         if (totais.Hora is { } hora)
             fichas.Children.Add(Selo("Medidos às " + hora.ToLocalTime().ToString("HH:mm:ss"), "MnTag", "MnTagTexto"));
         Adicionar(TituloDePagina(Glifos.Grafico, "Consumo e desempenho", "Tokens, cotas e tempo gastos pela análise até agora.", fichas), 0);
-
-        if (!plugin && orcamentoExibido is { } orc)
-        {
-            var nota = Cartao();
-            nota.Padding = new Thickness(16, 10, 16, 10);
-            var pilhaNota = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
-            pilhaNota.Children.Add(Texto(orc.MedicaoCompleta ? "Cota de 5 h desta análise" : "Medição parcial da cota de 5 h", "MnCorpoForte"));
-            pilhaNota.Children.Add(Texto($"{Pontos(orc.Medido)} observados em contas sem compartilhamento detectado", "MnSecundario"));
-            if (orc.SemAtribuicao > 0) pilhaNota.Children.Add(Texto($"{Pontos(orc.SemAtribuicao)} sem atribuição individual", "MnSecundario"));
-            if (!orc.MedicaoCompleta) pilhaNota.Children.Add(Texto("Inclui uso de conta com cota semanal. Consulte os tokens por etapa.", "MnSecundario"));
-            pilhaNota.Children.Add(Texto("Meta por análise completa · 50 p.p.", "MnSecundario"));
-            nota.Child = pilhaNota;
-            Adicionar(Id(nota, "budget"), 14);
-        }
 
         var graficos = new Grid { ColumnSpacing = 12 };
         for (var k = 0; k < 3; k++) graficos.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });

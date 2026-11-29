@@ -48,7 +48,12 @@ public sealed record EstadoDisco(long Tamanho, DateTime GravadoUtc, string Sha25
 public sealed record LimitesPacote(long PorEntrada = 52_428_800, long Total = 524_288_000, double RazaoMaxima = 100);
 
 /// <summary>Um pacote lido: o conteúdo, o estado do arquivo no momento da leitura e se só pode ser aberto para leitura (esquema mais novo).</summary>
-public sealed record PacoteAberto(ConteudoPacote Conteudo, EstadoDisco Disco, bool SomenteLeitura, string? MotivoSomenteLeitura);
+public sealed record PacoteAberto(ConteudoPacote Conteudo, EstadoDisco Disco, bool SomenteLeitura, string? MotivoSomenteLeitura)
+{
+    /// <summary>O que a leitura completou no mapa da localização (29/11/2026, <see cref="MapaAusente"/>): o mapa gerado ou a Obs. a
+    /// conferir posta com o aviso de mapa indisponível; null se nada mudou. A mudança está só em memória até o analista salvar.</summary>
+    public AjusteDoMapa? MapaCompletado { get; init; }
+}
 
 /// <summary>O <c>.rpmvni</c> (um ZIP): leitura que nunca confia no arquivo e gravação que nunca deixa o pacote antigo pela metade.</summary>
 public static class Pacote
@@ -63,7 +68,12 @@ public static class Pacote
 
     private static readonly Regex NomeAsset = new("^assets/(?<sha>[0-9a-f]{64})\\.(?<ext>png|jpg|webp|gif)$", RegexOptions.CultureInvariant);
 
-    public static PacoteAberto Ler(string caminho, LimitesPacote? limites = null)
+    /// <summary>Lê e confere o pacote. A localização sem imagem válida é completada ao ler (29/11/2026, <see cref="MapaAusente"/>): com
+    /// <paramref name="gerarMapa"/>, o mapa nativo é gerado pela base QGIS; sem ele, ou se falhar, entra o aviso de mapa indisponível
+    /// embutido, com a Obs. a conferir no item da localização. Abrir um pacote nunca falha pelo mapa. <paramref name="completarMapa"/>
+    /// false é só para a importação da entrega pelo orquestrador, que completa o mapa com a pasta da análise
+    /// (<c>CompletarMapaDaEntrega</c>): a localização fica como veio, só sem uma imagem que não está no pacote.</summary>
+    public static PacoteAberto Ler(string caminho, LimitesPacote? limites = null, GerarMapaNativo? gerarMapa = null, bool completarMapa = true)
     {
         ArgumentNullException.ThrowIfNull(caminho);
         limites ??= new LimitesPacote();
@@ -74,7 +84,7 @@ public static class Pacote
         try
         {
             using var zip = new ZipArchive(fs, ZipArchiveMode.Read, leaveOpen: true);
-            return Ler(zip, disco, limites);
+            return Ler(zip, disco, limites, gerarMapa, completarMapa);
         }
         catch (Exception e) when (e is InvalidDataException or NotSupportedException or JsonException)
         {
@@ -82,7 +92,7 @@ public static class Pacote
         }
     }
 
-    private static PacoteAberto Ler(ZipArchive zip, EstadoDisco disco, LimitesPacote limites)
+    private static PacoteAberto Ler(ZipArchive zip, EstadoDisco disco, LimitesPacote limites, GerarMapaNativo? gerarMapa, bool completarMapa)
     {
         // 1. Nomes: nada que escape da pasta, nada repetido (o Windows não distingue caixa).
         var entradas = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
@@ -163,6 +173,13 @@ public static class Pacote
             throw new PacoteInvalidoException("O pacote não pôde ser lido" + (maior ? " (versão mais nova do esquema)" : "") + ": " + e.Message);
         }
 
+        // A localização sem imagem válida (29/11/2026): o mapa gerado ou o aviso embutido, antes da conferência das imagens; uma imagem
+        // da localização fora do pacote (caminho absoluto, de rede, asset ausente) é trocada, e nunca chega ao renderizador.
+        AjusteDoMapa? mapaCompletado = null;
+        if (completarMapa) mapaCompletado = MapaAusente.Completar(projeto, imagens, gerarMapa);
+        else if (projeto.Documento["localizacao"] is JsonObject loc && loc.ContainsKey("imagem")
+            && !(loc["imagem"] is JsonValue v && v.TryGetValue<string>(out var nome) && NomeAsset.IsMatch(nome) && imagens.ContainsKey(nome)))
+            loc.Remove("imagem");
         ConferirImagensDoDocumento(projeto, imagens);
         foreach (var id in projeto.Linhas.Keys)
             if (!TabelasRevisao.Existe(projeto, id))
@@ -173,7 +190,7 @@ public static class Pacote
             ? "Este pacote é de uma versão mais nova do editor (esquema " + manifesto.VersaoEsquema + "; este editor conhece o " + Manifesto.VersaoEsquemaAtual
               + "). Ele só pode ser aberto para leitura."
             : null;
-        return new PacoteAberto(new ConteudoPacote(manifesto, recebido, projeto, historico, imagens), disco, maior, motivo);
+        return new PacoteAberto(new ConteudoPacote(manifesto, recebido, projeto, historico, imagens), disco, maior, motivo) { MapaCompletado = mapaCompletado };
     }
 
     /// <summary>Toda imagem do <c>documento</c> (o mapa da localização e cada figura) tem de ser <c>assets/&lt;sha256&gt;.&lt;ext&gt;</c>, um asset

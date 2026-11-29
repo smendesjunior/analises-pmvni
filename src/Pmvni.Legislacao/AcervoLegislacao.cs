@@ -114,7 +114,8 @@ public sealed class AcervoLegislacao
     public IReadOnlyList<string>? TextoPorPagina(string id) => ComTrava(() =>
     {
         var a = Carregar().Anexos.FirstOrDefault(x => x.Id == id);
-        return a is null ? null : LerIndice(a.Sha256);
+        // Índices gravados antes da conversão dos símbolos (2026-11-29) saem já convertidos, sem refazer a extração.
+        return a is null ? null : LerIndice(a.Sha256)?.Select(ConverterSimbolos).ToList();
     });
 
     // ---- Anexar ----
@@ -785,9 +786,19 @@ public sealed class AcervoLegislacao
         validadeIndices.Remove(sha);
     }
 
-    /// <summary>Surrogates soltos (texto de PDF mal formado) não cabem em UTF-8: viram U+FFFD.</summary>
+    /// <summary>Os símbolos da fonte Symbol que o PDF.js devolve na área de uso privado (U+F0xx) viram os caracteres que eles desenham
+    /// (2026-11-29): ≤ ≥ ± × •. Sem isso, "≤ 5,00 m" chegava ao índice e às IAs como " 5,00 m".</summary>
+    public static string ConverterSimbolos(string s)
+    {
+        if (!s.Any(c => c is >= '' and <= '')) return s;
+        return s.Replace('', '≤').Replace('', '≥').Replace('', '±').Replace('', '×').Replace('', '•');
+    }
+
+    /// <summary>Surrogates soltos (texto de PDF mal formado) não cabem em UTF-8: viram U+FFFD. Os símbolos da fonte Symbol são convertidos
+    /// (<see cref="ConverterSimbolos"/>).</summary>
     static string Higienizar(string s)
     {
+        s = ConverterSimbolos(s);
         if (s.All(c => !char.IsSurrogate(c))) return s;
         var sb = new StringBuilder(s.Length);
         for (var i = 0; i < s.Length; i++)

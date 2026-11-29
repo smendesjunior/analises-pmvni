@@ -61,18 +61,22 @@ internal static class PerfisDoPlugin
 
     // O registrador de grupos e o gerador do RPMVNI leem as referências relativas à própria skill.
     // A cópia é publicada de uma vez e compartilhada apenas entre as tentativas da mesma execução.
-    internal static string PrepararExecucao(string skill, string pasta, string raizDados, bool retomadaAntiga, Provedor provedor = Provedor.ChatGpt)
+    /// <summary>Recriada: a retomada não achou a cópia desta execução e ela foi refeita a partir do plugin instalado (o texto vai no pedido).</summary>
+    internal const string CopiaRecriada = "A cópia do plugin desta execução não foi encontrada e foi recriada a partir do plugin instalado, com os modelos escolhidos agora. "
+        + "Aproveite os registros já gravados nesta pasta e confira, nos grupos já concluídos, se o perfil registrado continua o do plano.";
+
+    internal static string PrepararExecucao(string skill, string pasta, string raizDados, bool retomadaAntiga, Provedor provedor = Provedor.ChatGpt,
+        Action<string>? aoRecriar = null)
     {
         var destino = Path.Combine(pasta, "plugin-da-execucao");
         bool claude = provedor == Provedor.Claude;
         string SkillEm(string raiz) => claude ? Path.Combine(raiz, "skills", OrquestradorAnalise.NomeAnaliseClaude) : raiz;
         var origem = claude ? Directory.GetParent(skill)!.Parent!.FullName : skill;
         if (Directory.Exists(destino)) return SkillEm(destino);
-        if (retomadaAntiga)
-        {
-            if (claude) throw new InvalidDataException("A cópia dos perfis Claude desta execução está ausente.");
-            return skill;
-        }
+        // Uma retomada sem a cópia (apagada, ou de antes das cópias): o ChatGPT usa o plugin instalado como antes; o Claude precisa da cópia
+        // com nome próprio (os subagentes dela) e a recria a partir do plugin instalado, avisando no pedido. Nunca para a análise.
+        if (retomadaAntiga && !claude) return skill;
+        if (retomadaAntiga) aoRecriar?.Invoke(CopiaRecriada);
         Directory.CreateDirectory(pasta);
         var tmp = Directory.CreateDirectory(Path.Combine(pasta, ".plugin-" + Guid.NewGuid().ToString("N")));
         try

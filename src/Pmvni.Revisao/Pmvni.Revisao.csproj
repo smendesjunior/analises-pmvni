@@ -11,6 +11,9 @@
     <EmbeddedResource Include="Despachos/Modelos/LogoAssinatura.jpg" LogicalName="Pmvni.LogoAssinatura.jpg" />
     <EmbeddedResource Include="Despachos/Modelos/PMVNI-Emissao-Local.cer" LogicalName="Pmvni.CertificadoEmissaoLocal.cer" />
     <EmbeddedResource Include="Despachos/Modelos/CarimboAprovado.pdf" LogicalName="Pmvni.CarimboAprovado.pdf" />
+    <!-- Aviso de mapa indisponível (29/11/2026): a imagem da localização quando o mapa não pôde ser gerado ao abrir um pacote; embutida
+         para não depender do plugin instalado (é o mesmo PNG do kit, mesmo sha256). -->
+    <EmbeddedResource Include="Recursos/aviso-mapa-indisponivel.png" LogicalName="Pmvni.AvisoMapaIndisponivel.png" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pmvni.Composicao\Pmvni.Composicao.csproj" />

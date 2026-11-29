@@ -206,21 +206,14 @@ public static class UsoDasIas
         return "—";
     }
 
-    static readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlyList<DuracaoEtapa>>>> historicos = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>O <see cref="Historico"/> lido uma vez por sessão do Editor (por pasta de processos), fora da thread de quem chama. A <paramref name="ordemDoKit"/>
-    /// só vale na primeira chamada de cada pasta.</summary>
-    public static Task<IReadOnlyList<DuracaoEtapa>> HistoricoDaSessaoAsync(string pastaProcessos, OrdemDasEtapas? ordemDoKit = null) =>
-        historicos.GetOrAdd(pastaProcessos ?? "", raiz => new Lazy<Task<IReadOnlyList<DuracaoEtapa>>>(() => Task.Run(() => Historico(raiz, ordemDoKit, somenteFluxoLinear: true)))).Value;
 
     /// <summary>As durações das etapas executadas em todas as análises sob a pasta de processos
     /// (<c>&lt;raiz&gt;\…\&lt;processo&gt;\.pmvni-ai\&lt;analise|analise-pro&gt;</c>, até três níveis de pasta), por <see cref="DuracoesDaPasta"/>.</summary>
-    /// <param name="somenteFluxoLinear">Só as amostras do fluxo linear (<see cref="FluxoLinear"/>): controles de provedores com análise marcada pelo Editor,
-    /// e só o que foi gravado a partir do primeiro início marcado. O Monitor usa assim; sem a marca, valem as durações iniciais.</param>
-    public static IReadOnlyList<DuracaoEtapa> Historico(string pastaProcessos, OrdemDasEtapas? ordemDoKit = null, bool somenteFluxoLinear = false) =>
-        Historico(pastaProcessos, ordemDoKit, somenteFluxoLinear, null);
+    public static IReadOnlyList<DuracaoEtapa> Historico(string pastaProcessos, OrdemDasEtapas? ordemDoKit = null) =>
+        Historico(pastaProcessos, ordemDoKit, null);
 
-    internal static IReadOnlyList<DuracaoEtapa> Historico(string pastaProcessos, OrdemDasEtapas? ordemDoKit, bool somenteFluxoLinear, string? documentos)
+    internal static IReadOnlyList<DuracaoEtapa> Historico(string pastaProcessos, OrdemDasEtapas? ordemDoKit, string? documentos)
     {
         var saida = new List<DuracaoEtapa>();
         if (string.IsNullOrWhiteSpace(pastaProcessos) || !Directory.Exists(pastaProcessos)) return saida;
@@ -228,7 +221,8 @@ public static class UsoDasIas
         {
             var pmvni = ControlesDoProcesso.RaizLegada(processo);
             var registros = ControlesDoProcesso.Registros(processo).ToArray();
-            var marcados = somenteFluxoLinear ? FluxoLinear.IniciosMarcados(registros) : null;
+
+
             var locais = new HashSet<(string Id, string Rota)>();
             foreach (var registro in registros)
             {
@@ -238,12 +232,6 @@ public static class UsoDasIas
                         LerJson(Path.Combine(registro, "execucao.json")) is not { ValueKind: JsonValueKind.Object } resumo ||
                         !resumo.TryGetProperty(AreaAnaliseLocal.Marcador, out _)) continue;
                     DateTimeOffset? desde = null;
-                    if (somenteFluxoLinear)
-                    {
-                        if (ProgressoLocal.Texto(resumo, FluxoLinear.Chave) != FluxoLinear.Assinatura ||
-                            !DateTimeOffset.TryParse(ProgressoLocal.Texto(resumo, "inicio"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var inicio)) continue;
-                        desde = inicio;
-                    }
                     var consulta = RecuperacaoAnaliseLocal.Consultar(processo, registro, documentos);
                     if (consulta is null) continue;
                     var id = Path.GetFileName(registro);
@@ -266,11 +254,6 @@ public static class UsoDasIas
             {
                 var controle = Path.Combine(pmvni, plugin);
                 DateTimeOffset? desde = null;
-                if (marcados is not null)
-                {
-                    if (ProgressoLocal.ProvedorDaPasta(controle) is not { } p || !marcados.TryGetValue(p, out var inicio)) continue;
-                    desde = inicio;
-                }
                 var estado = LerJson(Path.Combine(controle, "engine_state.json"));
                 if (estado is { ValueKind: JsonValueKind.Object } e && ProgressoLocal.Texto(e, "editor_execution") is { } id &&
                     locais.Contains((id.ToUpperInvariant(), plugin))) continue;

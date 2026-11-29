@@ -69,8 +69,8 @@ public class FluxoNovoRelatorioTestes
 
         // Um kit que só tem o antigo plugin "analise" não tem nenhum plugin atual: as duas rotas pedem para atualizar o kit PMVNI.
         var kitAntigo = Completas with { AnaliseChatGpt = null, VersaoAnaliseChatGpt = null, AnaliseClaude = null, VersaoAnaliseClaude = null };
-        Assert.StartsWith("O plugin analise-chatgpt (1.1.5 ou posterior) não foi encontrado. Atualize o kit PMVNI", M(Provedor.ChatGpt, P0001, pecas: kitAntigo));
-        Assert.StartsWith("O plugin analise-claude (1.0.2 ou posterior) não foi encontrado. Atualize o kit PMVNI", M(Provedor.Claude, P0001, pecas: kitAntigo));
+        Assert.StartsWith("O plugin analise-chatgpt (1.1.8 ou posterior) não foi encontrado. Atualize o kit PMVNI", M(Provedor.ChatGpt, P0001, pecas: kitAntigo));
+        Assert.StartsWith("O plugin analise-claude (1.0.5 ou posterior) não foi encontrado. Atualize o kit PMVNI", M(Provedor.Claude, P0001, pecas: kitAntigo));
         // As peças de um provedor não contam para o outro.
         Assert.Null(M(Provedor.ChatGpt, P0001, pecas: Completas with { Claude = null, AnaliseClaude = null }));
         Assert.Null(M(Provedor.Claude, P0001, pecas: Completas with { Codex = null, AnaliseChatGpt = null }));

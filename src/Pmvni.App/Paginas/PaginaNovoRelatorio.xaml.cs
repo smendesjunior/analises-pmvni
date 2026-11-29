@@ -490,15 +490,11 @@ public sealed partial class PaginaNovoRelatorio : UserControl
 
     IReadOnlyList<UsoEtapa>? consumoExibido;
 
-    OrcamentoDaAnalise? orcamentoExibido;
-
     ConsumoAoVivo? leituraExibida;
 
-    internal void MostrarConsumo(IReadOnlyList<UsoEtapa> uso, OrcamentoDaAnalise? orcamento = null, ConsumoAoVivo? leitura = null)
+    internal void MostrarConsumo(IReadOnlyList<UsoEtapa> uso, ConsumoAoVivo? leitura = null)
     {
-        if (consumoExibido is not null && consumoExibido.SequenceEqual(uso) &&
-            orcamentoExibido == orcamento && leituraExibida == leitura) return;
-        orcamentoExibido = orcamento;
+        if (consumoExibido is not null && consumoExibido.SequenceEqual(uso) && leituraExibida == leitura) return;
         leituraExibida = leitura;
         ExecutorDetalhes.Text = ExecutorAtual() ?? provedorAtual ?? "Aguardando identificação";
         MostrarEtapas(etapasMostradas, execucaoAtivaNaBarra);

@@ -75,12 +75,7 @@ public sealed class RotaGeminiAntigaTestes
     {
         using var t = Ambiente.PastaDeTeste("gemini-antigo-previsao");
         var processo = Ambiente.NovoProcesso(t);
-        var antigo = RegistroAntigo(processo, mudar: j => j[FluxoLinear.Chave] = FluxoLinear.Assinatura);
-        using var claude = RegistroExecucao.Criar(processo.Pasta, Provedor.Claude, DateTime.Now);
-        claude.Atualizar(j => { j["provedor"] = "claude"; j[FluxoLinear.Chave] = FluxoLinear.Assinatura; j["inicio"] = "2026-11-21T10:00:00Z"; });
-
-        var inicios = FluxoLinear.IniciosMarcados([antigo, claude.Pasta]);
-        Assert.Equal([Provedor.Claude], inicios.Keys);
+        // 2026-11-29: a marca do "fluxo linear" (FluxoLinear) saiu; a rota Gemini antiga continua sem provedor.
         Assert.Equal(Provedores.DoSufixo("claude"), Provedor.Claude);
         Assert.Null(Provedores.DoSufixo(Provedores.SufixoGeminiAntigo));
         // A pasta de controle da antiga rota não tem provedor.

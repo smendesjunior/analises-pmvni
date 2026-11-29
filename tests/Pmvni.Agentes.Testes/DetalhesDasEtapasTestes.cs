@@ -243,56 +243,6 @@ public class DetalhesDasEtapasTestes
         Assert.DoesNotContain(d.Objecoes, o => o.Etapa == "analyze");
     }
 
-    static JsonObject Registro(DateTimeOffset inicio, double minutos) => new()
-    {
-        ["status"] = "EXECUTED", ["started"] = inicio.ToUnixTimeSeconds(), ["ended"] = inicio.AddMinutes(minutos).ToUnixTimeSeconds(),
-    };
-
-    [Fact]
-    public void Previsao_so_usa_amostras_marcadas_com_o_fluxo_linear()
-    {
-        using var pasta = Ambiente.PastaDeTeste("historico-fluxo-linear");
-        var controle = Controle(pasta);
-        var marca = new DateTimeOffset(2026, 11, 22, 10, 0, 0, TimeSpan.Zero);
-        // Ciclo antigo (antes da marca) e um history de etapas substituídas: análise de 60 min. Fluxo linear: análise de 15 min.
-        Gravar(Path.Combine(controle, "engine_state.json"), new JsonObject
-        {
-            ["stages"] = new JsonObject { ["prepare"] = Registro(marca.AddMinutes(1), 3), ["analyze"] = Registro(marca.AddMinutes(5), 15) },
-            ["history"] = new JsonArray(new JsonObject { ["replaced"] = new JsonObject { ["analyze"] = Registro(marca.AddDays(-2), 60) } }),
-        });
-        var raiz = Path.Combine(pasta, "");
-
-        // Sem marca: o histórico da previsão fica vazio (valem as durações iniciais); sem o filtro, as três amostras.
-        Assert.Empty(UsoDasIas.Historico(raiz, somenteFluxoLinear: true));
-        Assert.Equal(3, UsoDasIas.Historico(raiz).Count);
-
-        var registro = Path.Combine(pasta, "processo-ficticio", ".pmvni-ai", "editor", "2026-11-22_100000-chatgpt");
-        Gravar(Path.Combine(registro, "execucao.json"), new JsonObject
-        {
-            ["provedor"] = "chatgpt", ["inicio"] = marca.ToString("o"), [FluxoLinear.Chave] = FluxoLinear.Assinatura,
-        });
-        var h = UsoDasIas.Historico(raiz, somenteFluxoLinear: true);
-        Assert.Equal([("analyze", 15d), ("prepare", 3d)], h.Select(d => (d.Etapa, d.Duracao.TotalMinutes)).OrderBy(d => d.Etapa));
-
-        // A marca de outro provedor não libera este controle.
-        Gravar(Path.Combine(registro, "execucao.json"), new JsonObject
-        {
-            ["provedor"] = "claude", ["inicio"] = marca.ToString("o"), [FluxoLinear.Chave] = FluxoLinear.Assinatura, ["x"] = 1,
-        });
-        Assert.Empty(UsoDasIas.Historico(raiz, somenteFluxoLinear: true));
-    }
-
-    [Fact]
-    public void Kit_linear_pela_versao_do_etapas_json()
-    {
-        using var pasta = Ambiente.PastaDeTeste("fluxo-linear-kit");
-        Assert.True(FluxoLinear.DoKit(EtapasJson(pasta)));
-        var antigo = Path.Combine(pasta, "kit-antigo", "etapas.json");
-        Gravar(antigo, new JsonObject { ["versao"] = 1, ["ordem"] = new JsonArray("prepare") });
-        Assert.False(FluxoLinear.DoKit(antigo));
-        Assert.False(FluxoLinear.DoKit(null));
-    }
-
     [Fact]
     public void Analise_usa_as_frentes_ate_o_manifesto_e_nunca_volta()
     {

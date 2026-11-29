@@ -431,7 +431,7 @@ public class PacoteTestes
     [InlineData("assets/../../fora.png")]
     [InlineData("img/mapa.png")]
     [InlineData("assets/0000000000000000000000000000000000000000000000000000000000000000.png")]
-    public void imagem_do_documento_fora_dos_assets_do_pacote_recusa(string imagem)
+    public void imagem_do_documento_fora_dos_assets_do_pacote_recusa_na_figura_e_vira_aviso_na_localizacao(string imagem)
     {
         using var pasta = Ambiente.PastaDeTeste("pacote-imagem");
         var bom = PacoteBom(pasta, "longo");
@@ -448,8 +448,20 @@ public class PacoteTestes
                 e[i] = ("projeto.json", bytes);
                 NoManifesto(e, m => m with { Partes = new Dictionary<string, string>(m.Partes) { ["projeto.json"] = Sha(bytes) } });
             });
-            var ex = Assert.Throws<PacoteInvalidoException>(() => Pacote.Ler(ruim));
-            Assert.Contains("imagem não é uma das imagens do pacote", ex.Message, StringComparison.Ordinal);
+            if (onde == "figura")
+            {
+                var ex = Assert.Throws<PacoteInvalidoException>(() => Pacote.Ler(ruim));
+                Assert.Contains("imagem não é uma das imagens do pacote", ex.Message, StringComparison.Ordinal);
+                continue;
+            }
+            // Localização (29/11/2026): abrir nunca falha pelo mapa; a imagem de fora do pacote é trocada pelo aviso embutido (nunca
+            // chega ao renderizador) e a falta vira Obs. a conferir. Na importação da entrega (sem completar), a imagem só sai.
+            var aberto = Pacote.Ler(ruim);
+            var loc = aberto.Conteudo.Projeto.Documento["localizacao"]!;
+            Assert.Equal(MapaAusente.ChaveDoAviso, loc["imagem"]!.GetValue<string>());
+            Assert.True(aberto.Conteudo.Assets.ContainsKey(MapaAusente.ChaveDoAviso));
+            Assert.Contains("mapa de localização", aberto.MapaCompletado!.Obs[0], StringComparison.Ordinal);
+            Assert.Null(Pacote.Ler(ruim, completarMapa: false).Conteudo.Projeto.Documento["localizacao"]!["imagem"]);
         }
     }
 

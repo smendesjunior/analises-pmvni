@@ -1237,7 +1237,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         try
         {
             modelo ??= await Task.Run(ModeloOficial.Carregar);
-            nova = await SessaoEdicao.AbrirAsync(pmvrel, modelo, this, PastaDados.Raiz);
+            // Localização sem mapa (gerador novo dos plugins, 29/11/2026): o mapa nativo pela base QGIS dos Ajustes, senão o aviso embutido.
+            nova = await SessaoEdicao.AbrirAsync(pmvrel, modelo, this, PastaDados.Raiz, Pmvni.Agentes.OrquestradorAnalise.MapaNativoAoAbrir(ajustes.PastaQgis));
             // Diário deixado por uma queda: antes de compor (a recuperação muda o projeto) e antes de começar o diário novo.
             var avisoRecuperacao = await RecuperarSeHouverAsync(nova);
             Ocupar("Compondo as folhas…");
@@ -1254,7 +1255,10 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             MostrarRecomposicao(r);
             sessao.IniciarDiario();
             if (sessao.SomenteLeitura) MostrarSomenteLeitura(sessao);
-            if (avisoRecuperacao is not null) MostrarMensagem(InfoBarSeverity.Informational, "Recuperação", avisoRecuperacao);
+            // C1: quantos itens ainda têm "Obs. a conferir" (a recuperação, quando houve, vem antes e leva a contagem junto).
+            if (avisoRecuperacao is not null)
+                MostrarMensagem(InfoBarSeverity.Informational, "Recuperação", avisoRecuperacao + (ObsAConferir.Aviso(sessao.Revisao.Projeto) is { } obs ? " " + obs : ""));
+            else AtualizarAvisoConferir(abrindo: true);
             if (sessao.Estado == EstadoGravacao.NaoSalvo) ReiniciarAutosave(); // o que foi recuperado também é gravado sozinho
             R.Navegador.Opacity = 1;
             R.TextoVazio.Visibility = Visibility.Collapsed;

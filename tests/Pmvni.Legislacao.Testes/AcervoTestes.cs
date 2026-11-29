@@ -34,7 +34,11 @@ public sealed class AcervoTestes : IDisposable
             Assert.Equal(a.Sha256, Sha(pdf));
             Assert.Equal(a.Sha256, indice["sha256"]?.ToString());
             Assert.Equal(a.Paginas, indice["paginas"]!.AsArray().Count);
-            Assert.Equal(2, JsonNode.Parse(File.ReadAllText(inventario))!["arquivos"]!.AsArray().Count);
+            // O consultar-norma.mjs exige "arquivo" = nome do JSON com .pdf; o inventário ganha o gerado_em da publicação.
+            Assert.Equal(Path.GetFileName(pdf), indice["arquivo"]?.ToString());
+            var inv = JsonNode.Parse(File.ReadAllText(inventario))!;
+            Assert.Equal(2, inv["arquivos"]!.AsArray().Count);
+            Assert.True(DateTime.TryParse(inv["gerado_em"]?.ToString(), out var gerado) && (DateTime.Now - gerado).TotalMinutes < 5);
         }
         Conferir(lei);
         var entrada = c.Acervo.Preparar(c.Original(Cenario.Lei2), lei.Id);
@@ -42,6 +46,29 @@ public sealed class AcervoTestes : IDisposable
         Conferir(nova);
         File.Delete(Path.ChangeExtension(Directory.GetFiles(kit, "*.pdf", SearchOption.AllDirectories).Single(), ".json"));
         Conferir(nova);
+    }
+
+    [Fact]
+    public void indice_de_norma_licenciada_referencia_o_pdf_ao_lado_e_diz_que_ele_nao_esta_no_kit()
+    {
+        var bytes = NormaDoKit.Criar("referencia.pdf", new string('a', 64), ["texto que não vai"], licenciada: true, "NBR 9050", pdfNoKit: false, arquivoOriginal: "NBR 9050 - 2020.pdf");
+        var j = JsonNode.Parse(bytes)!;
+        Assert.Equal("pmvni.norma.v1", j["esquema"]!.GetValue<string>());
+        Assert.Equal("referencia.pdf", j["arquivo"]!.GetValue<string>());
+        Assert.Equal("referencia_licenciada", j["modo"]!.GetValue<string>());
+        Assert.False(j["pdf_no_kit"]!.GetValue<bool>());
+        Assert.Equal("NBR 9050 - 2020.pdf", j["arquivo_original"]!.GetValue<string>());
+        Assert.Empty(j["paginas"]!.AsArray());
+        var comum = JsonNode.Parse(NormaDoKit.Criar("norma.pdf", new string('b', 64), ["Art. 1º Texto."], licenciada: false))!;
+        Assert.Null(comum["pdf_no_kit"]);
+        Assert.Null(comum["arquivo_original"]);
+    }
+
+    [Fact]
+    public void simbolos_da_fonte_symbol_viram_os_caracteres_que_desenham()
+    {
+        Assert.Equal("altura ≤ 5,00 m; recuo ≥ 1,50 m; ± 2%; 3 × 4; • item", AcervoLegislacao.ConverterSimbolos("altura  5,00 m; recuo  1,50 m;  2%; 3  4;  item"));
+        Assert.Equal("sem símbolos", AcervoLegislacao.ConverterSimbolos("sem símbolos"));
     }
 
     [Fact]

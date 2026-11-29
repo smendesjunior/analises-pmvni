@@ -208,6 +208,7 @@ public static class DescricaoHistorico
         "providencia" => ("Providência", true),
         "base_legal" => ("Base legal", true),
         "referencia" => ("Referência", true),
+        ObsAConferir.Campo => ("Obs. a conferir", true),
         _ => (campo, false),
     };
 }

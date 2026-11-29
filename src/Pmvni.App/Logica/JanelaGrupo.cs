@@ -73,6 +73,7 @@ public static class OrientacaoDosCampos
         ["providencia"] = "O que o requerente deve corrigir ou apresentar. Se não houver nada, comece com “Nenhuma correção”.",
         ["base_legal"] = "Lei, artigo e parágrafo que fundamentam a exigência. Ex.: “Código de Obras (LC nº 70/1990), art. 95”.",
         ["referencia"] = "Prancha e vista onde está a informação, e a figura do relatório. Ex.: “ARQ 02/03, corte BB. Figura 4”.",
+        [Pmvni.Revisao.ObsAConferir.Campo] = "O que a montagem automática não confirmou. Sai ao fim da verificação como “Obs.: resultado a conferir pelo analista”; desmarque, ou use “Marcar como conferido”, depois de conferir.",
         ["prancha"] = "Escolha no menu a prancha de onde a figura foi recortada.",
         ["fonte"] = "De onde veio a imagem.",
         ["texto"] = "O que o leitor deve olhar na figura.",

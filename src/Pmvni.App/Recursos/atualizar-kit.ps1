@@ -1,17 +1,29 @@
 ﻿param([switch]$SomentePlugin, [switch]$Claude, [Parameter(Mandatory)][string]$KitLocal, [string]$PastaPmvni = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI'))
 $ErrorActionPreference = 'Stop'
+# Codigos de saida (a mesma tabela do instalador do kit, 29/11/2026): 0 concluido, 1 falha, 2 uso incorreto, 3 cancelado,
+# 4 adiado (analise em curso), 10 concluido com pendencias, 41 sem fonte, 42 pacote invalido.
+$COD = @{ OK = 0; FALHA = 1; ADIADO = 4; PENDENCIAS = 10; SEM_FONTE = 41; PACOTE_INVALIDO = 42 }
+
+# Um caminho de rede fora do alcance pode prender o Test-Path por muito tempo: a conferencia tem prazo (e, sem resposta, conta como ausente).
+function Test-CaminhoComPrazo([string]$caminho, [int]$segundos = 15) {
+    $ps = [PowerShell]::Create().AddScript('param($c) [IO.File]::Exists($c)').AddArgument($caminho)
+    $espera = $ps.BeginInvoke()
+    if (-not $espera.AsyncWaitHandle.WaitOne([TimeSpan]::FromSeconds($segundos))) { return $false }
+    try { return [bool]($ps.EndInvoke($espera) | Select-Object -First 1) } finally { $ps.Dispose() }
+}
+
 $instalador = Join-Path $KitLocal 'INSTALAR_KIT_PMVNI.cmd'
-# O instalador da fonte conhece a nova versao fixada. O 4.6.12 local
-# encerraria a atualizacao antes mesmo de copiar o instalador 5.0.0.
+# Fora do PC do kit mestre, vale o instalador publicado na fonte (ele conhece a versao nova); sem a fonte, nada e feito.
 $cfgPath = Join-Path $PastaPmvni 'instalacao.json'
 if (Test-Path -LiteralPath $cfgPath -PathType Leaf) {
     $cfg = [IO.File]::ReadAllText($cfgPath) | ConvertFrom-Json
-    if ($cfg.modo_kit -notin @('local','espelho') -and $cfg.fonte) {
+    if ($cfg.modo_kit -notin @('local', 'espelho') -and $cfg.fonte) {
         $publicado = Join-Path $cfg.fonte 'INSTALAR_KIT_PMVNI.cmd'
-        if (!(Test-Path -LiteralPath $publicado -PathType Leaf)) { exit 41 }
+        if (-not (Test-CaminhoComPrazo $publicado)) { exit $COD.SEM_FONTE }
         $instalador = $publicado
     }
 }
+if (-not (Test-CaminhoComPrazo $instalador)) { exit $COD.SEM_FONTE }
 if ($SomentePlugin) {
     # -Claude: o analise-claude no Claude Code (modo plugins-claude); sem ele, o analise-chatgpt no Codex.
     $modoPlugin = if ($Claude) { 'plugins-claude' } else { 'plugins-chatgpt' }
@@ -19,7 +31,7 @@ if ($SomentePlugin) {
     exit $LASTEXITCODE
 }
 $arquivoEstado = Join-Path $PastaPmvni 'estado.json'
-# O instalador antigo pode copiar seu sucessor enquanto ainda executa a versão anterior.
+# O instalador antigo pode copiar seu sucessor enquanto ainda executa a versao anterior.
 # Nesse caso a segunda passagem usa o novo instalador dentro do mesmo clique.
 for ($passagem = 0; $passagem -lt 2; $passagem++) {
     $assinaturaInicial = (Get-FileHash -LiteralPath $instalador -Algorithm SHA256).Hash
@@ -27,18 +39,17 @@ for ($passagem = 0; $passagem -lt 2; $passagem++) {
     & $instalador atualizar --sem-pausa --pasta-local $PastaPmvni
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if (!(Test-Path -LiteralPath $arquivoEstado -PathType Leaf) -or
-        [IO.File]::GetLastWriteTimeUtc($arquivoEstado) -lt $inicio) { exit 43 }
+        [IO.File]::GetLastWriteTimeUtc($arquivoEstado) -lt $inicio) { exit $COD.FALHA }
     $resultadoKit = [IO.File]::ReadAllText($arquivoEstado) | ConvertFrom-Json
-    if ($resultadoKit.modo -ne 'atualizar') { exit 43 }
+    if ($resultadoKit.modo -ne 'atualizar') { exit $COD.FALHA }
     if ($resultadoKit.situacao -notin @('CONCLUIDO', 'CONCLUIDO_COM_PENDENCIAS') -or
-        $assinaturaInicial -eq (Get-FileHash -LiteralPath $instalador -Algorithm SHA256).Hash -or
-        @($resultadoKit.etapas | Where-Object nome -like 'Limpeza da esta??o').Count -gt 0) { break }
-    if ($passagem -eq 1) { exit 42 }
+        $assinaturaInicial -eq (Get-FileHash -LiteralPath $instalador -Algorithm SHA256).Hash) { break }
+    if ($passagem -eq 1) { exit $COD.FALHA }
 }
 switch ($resultadoKit.situacao) {
-    'ADIADO' { exit 4 }
-    'SEM_FONTE' { exit 41 }
-    'CONCLUIDO_COM_PENDENCIAS' { exit 42 }
-    'CONCLUIDO' {}
-    default { exit 43 }
+    'ADIADO' { exit $COD.ADIADO }
+    'SEM_FONTE' { exit $COD.SEM_FONTE }
+    'CONCLUIDO_COM_PENDENCIAS' { exit $COD.PENDENCIAS }
+    'CONCLUIDO' { exit $COD.OK }
+    default { exit $COD.FALHA }
 }

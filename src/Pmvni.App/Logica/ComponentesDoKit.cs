@@ -35,8 +35,10 @@ public sealed record LinhaComponente(ComponenteDoKit Componente, string? Instala
 
 /// <summary>Onde ler. <paramref name="PastaPmvni"/>: <c>Documentos\PMVNI</c> (o <c>estado.json</c> e o <c>instalacao.json</c> do instalador do kit);
 /// <paramref name="PastaKitPadrao"/>: o kit dos Ajustes, quando o <c>pmvni-kit.json</c> não diz o <c>kit_root</c>. <paramref name="TarefaExiste"/>: confere se a
-/// tarefa "PMVNI\Atualizar kit" existe (true/false; null = não deu para saber; ausente = não confere).</summary>
-public sealed record OrigensDoKit(string CodexHome, string? PastaClaude, string PastaPmvni, string PastaKitPadrao, Func<bool?>? TarefaExiste = null);
+/// tarefa "PMVNI\Atualizar kit" existe (true/false; null = não deu para saber; ausente = não confere). <paramref name="TarefaAtiva"/>: se ela está
+/// habilitada no Agendador (false = desativada; null = não se sabe).</summary>
+public sealed record OrigensDoKit(string CodexHome, string? PastaClaude, string PastaPmvni, string PastaKitPadrao, Func<bool?>? TarefaExiste = null,
+    Func<bool?>? TarefaAtiva = null);
 
 /// <summary>O que o cartão mostra: as linhas, a fonte usada (null = não achada), o kit deste computador e a última execução do instalador do kit.</summary>
 public sealed record LeituraDoKit(IReadOnlyList<LinhaComponente> Linhas, string? Fonte, bool FonteAcessivel, string KitLocal, string TextoTarefa)
@@ -73,6 +75,21 @@ public static class ComponentesDoKit
         "analise-chatgpt" => "o plugin analise-chatgpt no Codex",
         "analise-claude" => "o plugin analise-claude no Claude Code",
         _ => parte,
+    };
+
+    /// <summary>O resultado do instalador do kit (ou do <c>atualizar-kit.ps1</c>) pelo código de saída, na tabela comum (29/11/2026): 0 concluído,
+    /// 1 falha, 2 uso incorreto, 3 cancelado, 4 adiado, 10 concluído com pendências, 41 sem fonte, 42 pacote inválido.</summary>
+    public static string TextoDoCodigo(string codigo) => codigo.Trim() switch
+    {
+        "0" => "Atualização concluída.",
+        "1" => "O instalador do kit falhou. Consulte a última execução do instalador.",
+        "2" => "O instalador do kit recusou a chamada (uso incorreto). Atualize pelo INSTALAR_KIT_PMVNI.cmd.",
+        "3" => "A atualização foi cancelada.",
+        "4" => "Atualização adiada. Há uma análise ou manutenção em andamento.",
+        "10" => "Atualização concluída com pendências. Consulte a última execução do instalador.",
+        "41" => "A fonte do kit está fora do alcance: o kit local continua em uso. A atualização pode ser repetida na rede da Prefeitura.",
+        "42" => "O pacote do kit na fonte é inválido; nada foi trocado. Avise quem publica o kit.",
+        var outro => $"O instalador terminou com código {outro}. Confira as pendências acima.",
     };
 
     public static string TextoSituacao(SituacaoComponente s) => s switch
@@ -125,27 +142,38 @@ public static class ComponentesDoKit
             try { acessivel = await Task.Run(() => Directory.Exists(fonte)).WaitAsync(EsperaDaFonte); }
             catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException) { acessivel = false; }
         }
-        bool? tarefaExiste = null;
+        bool? tarefaExiste = null, tarefaAtiva = null;
         if (o.TarefaExiste is { } conferir)
             try { tarefaExiste = await Task.Run(conferir).WaitAsync(EsperaDaFonte); } catch (TimeoutException) { }
-        var tarefa = await Task.Run(() => TextoDaTarefa(LerTexto(Path.Combine(o.PastaPmvni, "estado.json")), tarefaExiste));
+        if (tarefaExiste == true && o.TarefaAtiva is { } ativa)
+            try { tarefaAtiva = await Task.Run(ativa).WaitAsync(EsperaDaFonte); } catch (TimeoutException) { }
+        var tarefa = await Task.Run(() => TextoDaTarefa(LerTexto(Path.Combine(o.PastaPmvni, "estado.json")), tarefaExiste, tarefaAtiva));
         return new LeituraDoKit([], fonte, fonte is not null && acessivel, kitLocal, tarefa);
     }
 
     /// <summary>"Última execução do instalador do kit: 21/11/2026 às 10:15 (atualizar) · concluída sem pendências", do <c>estado.json</c> que o
     /// <c>INSTALAR_KIT_PMVNI.cmd</c> grava (também quando a tarefa "PMVNI\Atualizar kit" o roda sozinho).</summary>
-    /// <paramref name="tarefaExiste"/>: true = a tarefa existe neste computador; false = não existe; null = não deu para conferir.</summary>
-    public static string TextoDaTarefa(string? estadoJson, bool? tarefaExiste)
+    /// <paramref name="tarefaExiste"/>: true = a tarefa existe neste computador; false = não existe; null = não deu para conferir.
+    /// <paramref name="tarefaAtiva"/>: false = a tarefa existe mas está desativada no Agendador. 2026-11-29: o cartão só diz que a tarefa mantém o kit
+    /// atualizado quando ela está ativa e a última execução registrada no <c>estado.json</c> do kit terminou (concluída, com pendências ou adiada);
+    /// o <c>estado.json</c> também pode dizer que a tarefa está desativada (<c>tarefa_ativa: false</c> ou <c>tarefa.ativa: false</c>).</summary>
+    public static string TextoDaTarefa(string? estadoJson, bool? tarefaExiste, bool? tarefaAtiva = null)
     {
+        JsonObject? e = null;
+        try { e = estadoJson is null ? null : JsonNode.Parse(estadoJson) as JsonObject; }
+        catch (JsonException) { }
+        var desativada = tarefaAtiva == false || e?["tarefa_ativa"] is JsonValue ta && ta.TryGetValue<bool>(out var a1) && !a1
+            || e?["tarefa"]?["ativa"] is JsonValue tb && tb.TryGetValue<bool>(out var a2) && !a2;
+        var terminou = Texto(e, "situacao") is "CONCLUIDO" or "CONCLUIDO_COM_PENDENCIAS" or "ADIADO";
         var Rodape = tarefaExiste switch
         {
+            true when desativada => " A tarefa \"PMVNI\\Atualizar kit\" existe, mas está desativada: o kit não se atualiza sozinho. Use Atualizar kit completo ou rode o INSTALAR_KIT_PMVNI.cmd.",
+            true when e is null => " A tarefa \"PMVNI\\Atualizar kit\" está configurada, mas ainda não registrou nenhuma execução: confira depois de conectar na rede.",
+            true when !terminou => " A tarefa \"PMVNI\\Atualizar kit\" está configurada, mas a última execução não terminou bem: o kit pode estar desatualizado. Use Atualizar kit completo.",
             true => " A tarefa \"PMVNI\\Atualizar kit\" mantém o kit sempre atualizado: roda sozinha ao conectar na rede, a cada 15 minutos e ao entrar no Windows.",
             false => " A atualização automática não está configurada neste computador (não existe a tarefa \"PMVNI\\Atualizar kit\"): use Atualizar kit completo ou rode o INSTALAR_KIT_PMVNI.cmd.",
             null => " Não foi possível conferir se a atualização automática (tarefa \"PMVNI\\Atualizar kit\") está configurada neste computador.",
         };
-        JsonObject? e = null;
-        try { e = estadoJson is null ? null : JsonNode.Parse(estadoJson) as JsonObject; }
-        catch (JsonException) { }
         if (e is null) return "O instalador do kit ainda não registrou nenhuma execução neste computador." + Rodape;
         var quando = Texto(e, "atualizado") is { } t && DateTime.TryParse(t, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var d)
             ? $"{d:dd/MM/yyyy} às {d:HH:mm}" : "data desconhecida";
@@ -180,13 +208,15 @@ public static class ComponentesDoKit
         if (parte is null && !File.Exists(Path.Combine(kitLocal, InstaladorDoKit)))
             return "Não achei o instalador do kit em " + Path.Combine(kitLocal, InstaladorDoKit) + ". Nada foi iniciado.";
         var cmd = Path.Combine(pastaScripts, parte is null ? CmdTodos : CmdDe(parte));
-        var opcoes = parte switch
+        // O atualizar-kit.ps1 só conhece os dois plugins e o kit inteiro (o antigo ramo -Componente, que o script não aceita, saiu).
+        string? opcoes = parte switch
         {
             null => "",
             "analise-chatgpt" => " -SomentePlugin",
             "analise-claude" => " -SomentePlugin -Claude",
-            _ => " -Componente " + parte,
+            _ => null,
         };
+        if (opcoes is null) return "Este componente só se atualiza junto com o kit inteiro. Nada foi iniciado.";
         var texto = "@echo off\r\nsetlocal DisableDelayedExpansion\r\n"
             + "\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \""
             + script.Replace("%", "%%") + "\"" + opcoes + " -KitLocal \"" + kitLocal.Replace("%", "%%") + "\"\r\nexit /b %errorlevel%\r\n";

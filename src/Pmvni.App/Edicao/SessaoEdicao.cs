@@ -154,13 +154,16 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     public event Action? TravaMudou;
 
     /// <summary>Lê o pacote e tenta a trava (fora da thread da interface) e prepara a pasta de trabalho; a tela ainda não muda. O diário
-    /// só começa em <see cref="IniciarDiario"/>, depois de a janela decidir a recuperação.</summary>
-    public static async Task<SessaoEdicao> AbrirAsync(string pmvrel, ModeloCarregado modelo, ITelaEdicao tela, string raizDados)
+    /// só começa em <see cref="IniciarDiario"/>, depois de a janela decidir a recuperação. <paramref name="gerarMapa"/> (29/11/2026): o
+    /// gerador do mapa nativo pela base QGIS dos Ajustes, para um pacote com a localização sem imagem (ver <see cref="MapaAusente"/>);
+    /// sem ele, ou se falhar, a leitura põe o aviso de mapa indisponível e a Obs. a conferir. O relatório abre sempre.</summary>
+    public static async Task<SessaoEdicao> AbrirAsync(string pmvrel, ModeloCarregado modelo, ITelaEdicao tela, string raizDados,
+        GerarMapaNativo? gerarMapa = null)
     {
         var caminho = Path.GetFullPath(pmvrel);
         var (aberto, travou, rec) = await Task.Run(() =>
         {
-            var a = Pacote.Ler(caminho);
+            var a = Pacote.Ler(caminho, gerarMapa: gerarMapa);
             var t = a.SomenteLeitura ? null : Travar(caminho);
             try { return (a, t, new Recompositor(a.Conteudo, modelo)); }
             catch { t?.Adquirida?.Dispose(); throw; }

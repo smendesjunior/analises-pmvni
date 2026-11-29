@@ -2,6 +2,17 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.2.3
+
+Análise que nunca para, relatório sempre final com "Obs." nos itens a conferir, mapa gerado pelo Editor e menos cota gasta pela IA. Requer os plugins analise-claude 1.0.5 e analise-chatgpt 1.1.8.
+
+- **A análise não para:** erro passageiro da IA, conta sem login ou cota esgotada fazem o Editor esperar e tentar de novo (depois de 8 tentativas, pausa de 15 minutos e recomeça). Só o cancelamento encerra.
+- **Relatório sempre final:** o que a IA não conseguiu confirmar (divergência, dado faltando, objeção da auditoria, mapa indisponível) sai no item como "Obs.: resultado a conferir pelo analista — …". Ao abrir, um aviso diz quantos itens têm Obs.; na janela do grupo, o botão "Marcar como conferido" tira a Obs. do relatório (Desfazer volta).
+- **Mapa de localização pelo Editor:** a IA não desenha mais o mapa; o Editor o gera da base QGIS, com o quadro do lote, as cotas e as incidências em vermelho (as calculadas da base e as que a análise apontou). Sem base ou com falha, entra a imagem de "mapa indisponível" e a Obs. no item; o mapa pode ser gerado depois pela janela do mapa. Um relatório aberto direto (sem passar pela importação) também gera ou avisa, nunca deixa de abrir.
+- **Retomada sem retrabalho:** a nova tentativa continua a mesma sessão com um pedido curto, ou abre outra a partir do que está gravado quando o contexto já é grande; o Claude da análise roda sem as diretrizes pessoais do computador e o coordenador em Sonnet.
+- **Kit e instalador:** o Editor segura uma trava durante a análise (o instalador do kit não reinstala nada no meio), passa à IA o kit escolhido nos Ajustes e entende os códigos novos do instalador (concluído com pendências, adiado, sem servidor).
+- **Legislação:** o roteiro de teste não grava mais normas no kit real; "≤", "≥" e "±" das tabelas do Corpo de Bombeiros saem certos.
+
 ## 5.2.2
 
 Exportação sem bloqueio, marcas de oculto, figuras com arraste livre, camadas do mapa mais simples e o modelo do relatório corrigido.

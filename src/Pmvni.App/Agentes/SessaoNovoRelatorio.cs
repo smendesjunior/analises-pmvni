@@ -159,7 +159,7 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
     /// <summary>Trava → registro → anexos copiados → <c>pedido.md</c>/<c>anexos.json</c> → partida. Recusa antes da partida (peça faltando, execução no processo,
     /// falha ao copiar, retomada com outro plugin): <see cref="AnaliseRecusadaException"/> ou a exceção do disco, com a trava solta e nada iniciado.</summary>
     public async Task<ExecucaoEmCurso?> AnalisarAsync(Provedor p, Processo pr, IReadOnlyList<(string Origem, DestinoAnexo Destino)> anexos, string? texto,
-        string? registroAnterior = null, string? pastaQgis = null, string? pastaKit = null)
+        string? registroAnterior = null, string? pastaQgis = null, string? pastaKit = null, string? pastaKitSessao = null)
     {
         var pc = pecas();
         if (FluxoNovoRelatorio.MotivoDesabilitado(p, pr, EmAndamento(pr.Pasta), pc) is { } motivo)
@@ -220,6 +220,7 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
         var pedido = new PedidoExecucao(p, pr, pc, ModoAcesso.Conta, raizDados, texto, arquivados, registro)
         {
             RotaCodex = rotaCodex?.Invoke(), Retomar = registroAnterior is not null, PastaQgis = pastaQgis, PastaKit = pastaKit,
+            PastaKitSessao = pastaKitSessao ?? pastaKit,
             NomeProfissional = Pmvni.Composicao.Profissional.Atual?.NomeLinha,
             CargoProfissional = Pmvni.Composicao.Profissional.Atual?.Cargo(),
         };

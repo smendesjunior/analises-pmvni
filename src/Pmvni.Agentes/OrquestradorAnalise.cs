@@ -18,6 +18,9 @@ public sealed record PedidoExecucao(Provedor Provedor, Processo Processo, Pecas 
     public string? NomeProfissional { get; init; }
     public string? CargoProfissional { get; init; }
     public string? PastaKit { get; init; }
+    /// <summary>O kit que a sessão da IA usa (contrato C5): o dos Ajustes, já resolvido (escolhido ou o padrão). Vai em
+    /// <see cref="AmbienteFilho.VariavelKit"/>. null = <see cref="PastaKit"/>.</summary>
+    public string? PastaKitSessao { get; init; }
 
     /// <summary>Continua a execução gravada no mesmo registro (o mesmo plugin) em vez de começar do zero.</summary>
     public bool Retomar { get; init; }
@@ -40,6 +43,10 @@ public sealed partial class OrquestradorAnalise
 
     /// <summary>Só testes e roteiro (<c>AGENTE_FALSO_CENARIO</c>): variáveis a mais no ambiente do filho, postas ANTES de tirar as chaves herdadas.</summary>
     public IReadOnlyDictionary<string, string>? AmbienteExtra { get; init; }
+
+    /// <summary>A trava "análise em curso" do kit (<see cref="TravaDoKit"/>); null = <see cref="TravaDoKit.CaminhoPadrao"/>. Os testes usam uma
+    /// pasta própria.</summary>
+    public string? CaminhoTravaDoKit { get; init; }
 
     /// <summary>O job em que o Codex entra (encerrado quando o editor termina, até numa queda). Padrão: o do editor; sem job (Windows recusou), segue sem.</summary>
     public TarefaDoEditor? TarefaCodex { get; init; } = TarefaPadrao();
@@ -92,6 +99,8 @@ public sealed partial class OrquestradorAnalise
 
         var inicio = DateTimeOffset.UtcNow;
         FimAnalise fim;
+        // C4: o instalador do kit não troca os plugins enquanto esta trava existir; ela sai em qualquer fim (using).
+        using var travaDoKit = TravaDoKit.Pegar(CaminhoTravaDoKit);
         try
         {
             fim = await Task.Run(() => ExecutarAnaliseChatGptAsync(pe, inicio, progresso, ct), ct).ConfigureAwait(false);

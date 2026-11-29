@@ -1,0 +1,163 @@
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Pmvni.Revisao;
+
+/// <summary>Gera o mapa nativo da localização (contrato C2, 29/11/2026) ao abrir um pacote: devolve o PNG e já pôs na
+/// <paramref name="localizacao"/> a legenda, a ficha e a fonte do mapa gerado; ou null com o <paramref name="motivo"/> curto
+/// ("pasta da base QGIS não configurada", "tempo esgotado"…). Quem chama põe a imagem entre os assets. A implementação do Editor
+/// (base QGIS dos Ajustes, prazo e try/catch da importação) fica no Pmvni.Agentes (<c>MapaNativo.AoAbrir</c>).</summary>
+public delegate byte[]? GerarMapaNativo(JsonObject documento, JsonObject localizacao, out string motivo);
+
+/// <summary>A localização sem imagem ao abrir um pacote (29/11/2026). Um <c>.rpmvni</c> do gerador novo dos plugins traz
+/// <c>origem_grafica = "mapa_nativo"</c> sem <c>imagem</c> (o Editor gera o mapa na importação feita pelo orquestrador); aberto direto
+/// (análise manual, pacote copiado de outro PC), a conferência do modelo recusaria o relatório ("Localização: mapa não encontrado").
+/// Diretriz do contrato: nada impede a abertura, a falta vira <c>conferir</c> no item. Ao ler o pacote, uma localização sem imagem
+/// válida (mapa nativo não gerado, <c>sem_mapa</c> sem imagem, imagem que não está no pacote) recebe o mapa gerado pela base QGIS
+/// (só o mapa nativo, quando há gerador) ou o aviso de mapa indisponível embutido no Editor, com a Obs. a conferir no item da
+/// localização. Como as outras migrações da leitura (<see cref="TextosRevisados.MigrarTextosDaCapa"/>), a mudança fica no projeto
+/// em memória e vai para o arquivo quando o analista salvar; até lá, abrir de novo refaz o mesmo (a Obs. não se repete).</summary>
+public static class MapaAusente
+{
+    /// <summary>O mesmo padrão de nome de asset do pacote (<c>assets/&lt;sha256&gt;.&lt;ext&gt;</c>).</summary>
+    static readonly Regex NomeAsset = new("^assets/[0-9a-f]{64}\\.(png|jpg|webp|gif)$", RegexOptions.CultureInvariant);
+
+    static readonly Lazy<byte[]> aviso = new(() =>
+    {
+        using var s = typeof(MapaAusente).Assembly.GetManifestResourceStream("Pmvni.AvisoMapaIndisponivel.png")
+            ?? throw new InvalidOperationException("O aviso de mapa indisponível não está embutido no Editor.");
+        using var m = new MemoryStream();
+        s.CopyTo(m);
+        return m.ToArray();
+    });
+
+    /// <summary>O PNG "MAPA INDISPONÍVEL" embutido no Editor (o mesmo do kit; cópia).</summary>
+    public static byte[] AvisoPng => (byte[])aviso.Value.Clone();
+
+    /// <summary>A chave do aviso entre os assets (<c>assets/&lt;sha256&gt;.png</c>).</summary>
+    public static string ChaveDoAviso { get; } = Chave(aviso.Value);
+
+    /// <summary><c>assets/&lt;sha256&gt;.png</c> de um PNG.</summary>
+    public static string Chave(byte[] png) => "assets/" + Convert.ToHexStringLower(SHA256.HashData(png)) + ".png";
+
+    /// <summary>Os bytes começam pela assinatura PNG.</summary>
+    public static bool EhPng(byte[]? b) => b is { Length: > 8 } && b[0] == 0x89 && b[1] == (byte)'P' && b[2] == (byte)'N' && b[3] == (byte)'G';
+
+    /// <summary>O item que recebe a Obs. do mapa: o da localização ou do território (os mesmos termos da importação); sem nenhum,
+    /// <see cref="ObsAConferir.Acrescentar"/> usa o último incluído.</summary>
+    public static ItemRevisao? ItemDaLocalizacao(Projeto p) => ObsAConferir.ItemPorAssunto(p, "localiza", "zoneamento", "territ", "lote", "app ");
+
+    /// <summary>Completa a localização sem imagem válida (ver o resumo da classe). <paramref name="imagens"/> são os assets do pacote
+    /// (o mapa gerado ou o aviso entra neles). <paramref name="gerar"/> null: não consulta a base QGIS (o aviso direto). Nunca lança:
+    /// uma falha do gerador vira o aviso. Também tira o quadro de observações <c>obs_mapa</c> que o modelo não consegue pôr na imagem
+    /// (sem a posição em % dela, como o gerador novo manda no mapa nativo, ou de uma imagem que foi trocada): o modelo recusaria o
+    /// relatório; as linhas vão para a Obs. Devolve o que mudou (null se nada).</summary>
+    public static AjusteDoMapa? Completar(Projeto p, IDictionary<string, byte[]> imagens, GerarMapaNativo? gerar)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(imagens);
+        if (p.Documento["localizacao"] is not JsonObject loc) return null;
+        bool Valida(JsonNode? no) => no is JsonValue v && v.TryGetValue<string>(out var s) && NomeAsset.IsMatch(s) && imagens.ContainsKey(s);
+        var obs = new List<string>();
+        var gerado = false;
+        void Obs(string motivo)
+        {
+            obs.Add(motivo);
+            ObsAConferir.Acrescentar(p, null, motivo, ItemDaLocalizacao);
+        }
+
+        // O mapa refeito na janela é o que sai no relatório: com a imagem dele no pacote, só sai a imagem quebrada do recebido.
+        if (p.Mapa is { } refeito && refeito.ContainsKey("imagem") && Valida(refeito["imagem"]))
+        {
+            if (loc.ContainsKey("imagem") && !Valida(loc["imagem"])) loc.Remove("imagem");
+        }
+        else if (!Valida(loc["imagem"]))
+        {
+            var origem = loc["origem_grafica"]?.ToString();
+            var semMapa = loc["sem_mapa"] as JsonObject;
+            string? falta = null;
+            if (origem == "mapa_nativo" && semMapa is null)
+            {
+                string motivo;
+                byte[]? png = null;
+                if (gerar is null) motivo = "a base QGIS não foi consultada ao abrir o relatório";
+                else
+                {
+                    // O gerador já tem prazo e try/catch; este é o último anteparo: nada que ele lance impede a abertura.
+                    var copia = (JsonObject)loc.DeepClone();
+                    try { png = gerar(p.Documento, copia, out motivo); }
+                    catch (Exception e) { motivo = "falha ao gerar o desenho"; System.Diagnostics.Trace.WriteLine("Mapa ao abrir: " + e); }
+                    if (EhPng(png))
+                    {
+                        var chave = Chave(png!);
+                        imagens[chave] = png!;
+                        foreach (var (k, v) in copia) if (k != "imagem") loc[k] = v?.DeepClone();
+                        loc["imagem"] = chave;
+                        loc.Remove("sem_mapa");
+                        loc.Remove("origem_grafica");
+                        gerado = true;
+                    }
+                    else if (string.IsNullOrWhiteSpace(motivo)) motivo = "falha ao gerar o desenho";
+                }
+                if (!gerado) falta = "mapa de localização ainda não gerado (" + motivo.Trim().TrimEnd('.') + "); gere pela janela do mapa";
+            }
+            else if (semMapa is not null)
+                falta = "mapa de localização indisponível (" + (semMapa["motivo"]?.ToString() is { Length: > 0 } m ? m.Trim().TrimEnd('.') : "registrado na análise")
+                    + "); confira a localização do lote";
+            else if (origem == "relatorio_pdf")
+                falta = "mapa de localização indisponível (o recorte do relatório territorial em PDF não está no pacote); confira o relatório territorial";
+            else
+                falta = "mapa de localização ainda não gerado (a imagem do mapa não está no pacote); gere pela janela do mapa";
+
+            if (falta is not null)
+            {
+                imagens[ChaveDoAviso] = AvisoPng;
+                loc["imagem"] = ChaveDoAviso;
+                loc["legenda"] = new JsonArray();
+                loc.Remove("origem_grafica");
+                Obs(falta);
+            }
+            // As observações postas sobre a imagem recebida (em % dela) não valem para a imagem nova (como no mapa refeito na janela).
+            // 2026-11-29: com o mapa nativo gerado, as linhas da IA já estão desenhadas no quadro do lote (com as calculadas da base): saem
+            // sem virar Obs. Sem mapa, elas vão para a Obs. a conferir, para não se perderem.
+            if (loc.ContainsKey("obs_mapa"))
+            {
+                if (gerado) loc.Remove("obs_mapa");
+                else TirarObsDoMapa(loc, Obs);
+            }
+        }
+        if (loc.ContainsKey("obs_mapa") && !ObsDoMapaValida(loc["obs_mapa"])) TirarObsDoMapa(loc, Obs);
+        return gerado || obs.Count > 0 ? new AjusteDoMapa(gerado, obs) : null;
+    }
+
+    /// <summary>Tira o <c>obs_mapa</c>; as linhas com texto vão para a Obs. a conferir (o analista decide onde citá-las).</summary>
+    static void TirarObsDoMapa(JsonObject loc, Action<string> obs)
+    {
+        var linhas = (loc["obs_mapa"]?["linhas"] as JsonArray ?? []).OfType<JsonObject>()
+            .Select(l => (Texto: l["texto"]?.ToString()?.Trim().TrimEnd('.', ';', ' ') ?? "", Fonte: l["fonte"]?.ToString()?.Trim().TrimEnd('.', ';', ' ') ?? ""))
+            .Where(l => l.Texto.Length > 0)
+            .Select(l => l.Fonte.Length > 0 ? l.Texto + " (" + l.Fonte + ")" : l.Texto).ToList();
+        loc.Remove("obs_mapa");
+        if (linhas.Count > 0) obs("observações do mapa que não entraram no desenho: " + string.Join(" / ", linhas).Replace("; ", ", ", StringComparison.Ordinal));
+    }
+
+    /// <summary>O quadro de observações que o modelo põe sobre a imagem (a mesma regra de <c>Localizacao.Agrupar</c> do kit): posição
+    /// inteira em % da imagem e linhas com texto e fonte.</summary>
+    static bool ObsDoMapaValida(JsonNode? no)
+    {
+        static long? Inteiro(JsonNode? n) => n is JsonValue v && v.TryGetValue<long>(out var i) ? i : null;
+        static bool Texto(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s);
+        return no is JsonObject o && Inteiro(o["x_pct"]) is { } x && x is >= 0 and < 100 && Inteiro(o["y_pct"]) is { } y && y is >= 0 and < 100
+            && Inteiro(o["largura_pct"]) is { } largura && largura > 0 && largura <= 100 - x
+            && o["linhas"] is JsonArray { Count: > 0 } linhas && linhas.All(l => l is JsonObject lo && Texto(lo["texto"]) && Texto(lo["fonte"]));
+    }
+}
+
+/// <summary>O que <see cref="MapaAusente.Completar"/> mudou ao abrir: <see cref="MapaGerado"/> = o mapa nativo foi gerado pela base
+/// QGIS; <see cref="Obs"/> = as Obs. a conferir registradas no item da localização (aviso de mapa indisponível, observações do mapa).</summary>
+public sealed record AjusteDoMapa(bool MapaGerado, IReadOnlyList<string> Obs)
+{
+    public override string ToString() =>
+        string.Join("; ", (MapaGerado ? new[] { "mapa de localização gerado pela base QGIS ao abrir o relatório" } : []).Concat(Obs));
+}

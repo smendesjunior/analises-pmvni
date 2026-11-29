@@ -146,6 +146,42 @@ public sealed class ComponentesDoKitTestes : IDisposable
             ComponentesDoKit.TextoDaTarefa("{\"situacao\":\"ADIADO\",\"adiado_processo\":\"2026-00123\",\"adiado_desde\":\"2026-11-21T09:40:00\"}", true));
         Assert.StartsWith("O instalador do kit ainda não registrou", ComponentesDoKit.TextoDaTarefa(null, true));
         Assert.StartsWith("O instalador do kit ainda não registrou", ComponentesDoKit.TextoDaTarefa("não é json", true));
+        // 2026-11-29: tarefa desativada (no Agendador ou no estado.json) ou última execução que não terminou: o cartão não diz que ela mantém o kit em dia.
+        const string concluido = "{\"modo\":\"atualizar\",\"atualizado\":\"2026-11-21T10:15:00\",\"situacao\":\"CONCLUIDO\"}";
+        Assert.Contains("está desativada", ComponentesDoKit.TextoDaTarefa(concluido, true, tarefaAtiva: false));
+        Assert.DoesNotContain("mantém o kit", ComponentesDoKit.TextoDaTarefa(concluido, true, tarefaAtiva: false));
+        Assert.Contains("está desativada", ComponentesDoKit.TextoDaTarefa("{\"situacao\":\"CONCLUIDO\",\"tarefa_ativa\":false}", true));
+        Assert.Contains("está desativada", ComponentesDoKit.TextoDaTarefa("{\"situacao\":\"CONCLUIDO\",\"tarefa\":{\"ativa\":false}}", true));
+        Assert.DoesNotContain("mantém o kit", ComponentesDoKit.TextoDaTarefa("{\"situacao\":\"FALHOU\"}", true, tarefaAtiva: true));
+        Assert.DoesNotContain("mantém o kit", ComponentesDoKit.TextoDaTarefa(null, true));
+        Assert.Contains("mantém o kit", ComponentesDoKit.TextoDaTarefa(concluido, true, tarefaAtiva: true));
+    }
+
+    [Fact]
+    public void Codigos_de_saida_seguem_a_tabela_do_instalador_do_kit()
+    {
+        Assert.Contains("concluída com pendências", ComponentesDoKit.TextoDoCodigo("10"));
+        Assert.Contains("fora do alcance", ComponentesDoKit.TextoDoCodigo("41"));
+        Assert.Contains("inválido", ComponentesDoKit.TextoDoCodigo("42"));
+        Assert.Contains("adiada", ComponentesDoKit.TextoDoCodigo("4"));
+        Assert.Contains("falhou", ComponentesDoKit.TextoDoCodigo("1"));
+        Assert.Contains("cancelada", ComponentesDoKit.TextoDoCodigo("3"));
+        Assert.Contains("código 77", ComponentesDoKit.TextoDoCodigo("77"));
+        // O script do Editor usa a mesma tabela e nada mais (o antigo 43 virou 1; pendências, 10).
+        var script = File.ReadAllText(Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App", "Recursos", "atualizar-kit.ps1"));
+        Assert.DoesNotContain("exit 43", script);
+        Assert.DoesNotContain("esta??o", script);
+        Assert.Contains("PENDENCIAS = 10", script);
+        Assert.Contains("SEM_FONTE = 41", script);
+    }
+
+    [Fact]
+    public void Componente_que_o_script_nao_conhece_nao_gera_cmd()
+    {
+        var chamadas = 0;
+        Assert.Contains("junto com o kit inteiro", ComponentesDoKit.IniciarAtualizacao("outro-componente", [], Scripts, KitLocal, (_, _) => chamadas++));
+        Assert.Equal(0, chamadas);
+        Assert.DoesNotContain(Directory.GetFiles(Scripts, "*.cmd"), f => File.ReadAllText(f).Contains("-Componente"));
     }
 
     /// <summary>Nenhum texto do Editor (literais de texto do C# e atributos do XAML do App e dos Agentes) usa mais os nomes antigos dos plugins:

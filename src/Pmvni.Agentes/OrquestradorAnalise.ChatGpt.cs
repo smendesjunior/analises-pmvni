@@ -24,13 +24,26 @@ public sealed partial class OrquestradorAnalise
         if (p != Provedor.Claude) return "Plugin indisponível.";
         if (pecas.Claude is null) return "Instale o Claude Code e entre com a conta Claude.";
         if (pecas.AnaliseClaude is null) return SemPluginAtual(NomeAnaliseClaude, VersaoMinimaAnaliseClaude);
+        if (!Version.TryParse(pecas.VersaoAnaliseClaude, out var versao) || versao < new Version(VersaoMinimaAnaliseClaude))
+            return $"Atualize o plugin analise-claude para a versão {VersaoMinimaAnaliseClaude} ou posterior pelo instalador do kit.";
         if (pecas.Node is null) return "Instale o Node.js para gerar o relatório.";
         return null;
     }
 
-    // 2026-11-28: os mínimos acompanham os plugins publicados no kit (analise-chatgpt 1.1.5 e analise-claude 1.0.2).
-    public const string VersaoMinimaAnaliseChatGpt = "1.1.5";
-    public const string VersaoMinimaAnaliseClaude = "1.0.2";
+    // 2026-11-29 (contrato C6): os mínimos acompanham os plugins da revisão do kit (entrega sempre final com "Obs.", mapa pelo Editor,
+    // vistas opcionais e references/perfil-grafica.json nos dois plugins).
+    public const string VersaoMinimaAnaliseChatGpt = "1.1.8";
+    public const string VersaoMinimaAnaliseClaude = "1.0.5";
+    /// <summary>O modelo do coordenador da rota Claude (contrato C7); os grupos, o gráfico e a auditoria seguem os perfis do plugin.</summary>
+    internal const string ModeloCoordenadorClaude = "claude-sonnet-5-5";
+    /// <summary>Sessões seguidas sem entrega aceitável antes de uma pausa (<see cref="EsperaAposLimite"/>); a análise não é encerrada.</summary>
+    internal const int LimiteDeTentativas = 8;
+    /// <summary>Pausa depois de <see cref="LimiteDeTentativas"/> sessões sem entrega (tempo de a cota ou o serviço voltar); ajustável nos testes.</summary>
+    internal static TimeSpan EsperaAposLimite { get; set; } = TimeSpan.FromMinutes(15);
+    /// <summary>Contexto (tokens) acima do qual uma nova tentativa não retoma a sessão do coordenador: abre outra com o pedido de retomada.</summary>
+    internal const long LimiteContextoParaRetomar = 60_000;
+    internal const string LinhaNovaAnalise = "Nova análise: comece do zero, a partir das peças originais.";
+    internal const string LinhaRetomada = "Retomada: aproveite exclusivamente os registros produzidos nesta execução e faça só o que falta.";
     const string NomePacoteChatGpt = "relatorio.rpmvni";
     const string NomeEntradaChatGpt = "entrada-editor.json";
     internal static IReadOnlyList<string> EtapasAnaliseChatGpt { get; } = ["preparar_fontes", "analisar_grupos", "auditar_relatorio", "salvar_relatorio"];
@@ -143,6 +156,8 @@ public sealed partial class OrquestradorAnalise
                 foreach (var (chave, valor) in AmbienteExtra) env[chave] = valor;
             if (claude) LimparAmbienteClaude(env);
             else LimparAmbienteChatGpt(env, pe.Pecas.CodexHome);
+            // C5: a sessão lê o kit dos Ajustes (não o que o resolver acharia sozinho).
+            AmbienteFilho.AplicarKit(env, pe.PastaKitSessao ?? pe.PastaKit);
         }
 
         var arquivoId = Path.Combine(pasta, "id-execucao.txt");
@@ -150,7 +165,15 @@ public sealed partial class OrquestradorAnalise
             return Falha("A retomada precisa usar o plugin original.");
         if (!pe.Retomar && (File.Exists(manifesto) || File.Exists(arquivoId)))
             return Falha("Uma nova análise precisa de uma pasta de execução inédita.");
-        try { plugin = PerfisDoPlugin.PrepararExecucao(plugin, pasta, pe.RaizDados, pe.Retomar && File.Exists(arquivoId), pe.Provedor); }
+        string? avisoDaCopia = null;
+        try
+        {
+            plugin = PerfisDoPlugin.PrepararExecucao(plugin, pasta, pe.RaizDados, pe.Retomar && File.Exists(arquivoId), pe.Provedor, aviso =>
+            {
+                avisoDaCopia = aviso;
+                diario.Registrar("recuperacao", "Cópia do plugin desta execução recriada", aviso);
+            });
+        }
         catch (Exception e) when (e is InvalidDataException or JsonException)
         { return Falha("Não foi possível preparar os perfis desta análise. " + e.Message); }
         if (!File.Exists(arquivoId))
@@ -199,51 +222,34 @@ public sealed partial class OrquestradorAnalise
         {
             var resposta = Path.Combine(pasta, "ultima-mensagem.md");
             var copiaClaude = claude ? PerfisDoPlugin.NomeDaCopiaClaude(plugin) : null;
-            var grafico = claude ? $"O agente {copiaClaude}:grafico" : "O Terra 6.1 médio";
+            var skillMd = Path.Combine(plugin, "SKILL.md");
+            // 2026-11-29 (B2): o pedido diz só a entrada, o ID, a retomada e os comandos do Editor; as regras de conteúdo e de método estão no
+            // plugin (SKILL.md e references/relatorio-editavel.md). A delegação fica aqui porque cita a cópia desta execução.
             var delegacao = claude
-                ? $"Use a ferramenta Agent. Para cada grupo pendente chame exatamente o subagent_type indicado em subagente do references/grupos.json da cópia. Use {copiaClaude}:auditor com references/perfil-auditoria.json para a auditoria final. Registre o agentId real em sessao_agente e confirme o modelo e o esforço pelos registros da sessão. Preserve na retomada os resultados já confirmados desta execução."
-                : "Use spawn_agent com fork_turns=none, modelo e esforço explícitos conforme grupos.json. Confirme o modelo e esforço efetivos em turn_context na sessão filha identificada pelo spawn e vinculada à sessão atual. Execute apenas os grupos pendentes. Os perfis de references/grupos.json e references/perfil-auditoria.json da cópia desta execução prevalecem sobre os exemplos textuais do kit, inclusive para o grupo 15 e a auditoria. Para a auditoria final integral, leia references/perfil-auditoria.json e acione o modelo e o esforço ali definidos. Passe o UUID ou o caminho /root/... devolvido pelo spawn em sessao_agente ao registrador do grupo. Use a matriz registrada para a conferência. Registre erros operacionais só no log e continue com outras verificações, voltando às afetadas até concluir. Preserve cada verificação já confirmada nesta execução, incluindo a auditoria se o conteúdo conferido permanece idêntico. Para qualquer item divergente, use o resultado confirmado na revisão final e documente a ressalva pertinente.";
+                ? $"Delegue com a ferramenta Agent: cada grupo pendente usa exatamente o subagent_type indicado em subagente do references/grupos.json desta cópia; a auditoria final usa {copiaClaude}:auditor e as vistas, {copiaClaude}:grafico. Registre o agentId real em sessao_agente."
+                : "Delegue com spawn_agent (fork_turns=none) e o modelo e o esforço de references/grupos.json e references/perfil-auditoria.json desta cópia, que prevalecem sobre os exemplos do kit. Registre em sessao_agente o identificador devolvido pelo spawn.";
             var prompt = $"""
-                Recupere a matriz e planeje evidências compartilhadas conforme references/evidencias-compartilhadas.md. Se existir entrada-anterior.json, compare as versões antes de distribuir: confirme as fontes e refaça os grupos afetados e a auditoria. Registre lacunas documentais e prossiga.
-                Execute o plugin {NomeDoPlugin(pe.Provedor)} seguindo integralmente "{Path.Combine(plugin, "SKILL.md")}".
-                Consulte leis, normas e vigência exclusivamente nos JSONs locais de legislação do kit, também na auditoria e em cada delegação. Para legislação, proíba buscas, abertura de links, MCP, HTTP e leitura normativa de PDFs. Se o JSON não confirmar o dispositivo ou estiver indisponível, registre a lacuna e prossiga.
-                Nas sessões técnicas, não acione conectores de apoio nem formulários de coleta de dados (inclusive ferramentas de elicitação). Os grupos herdam essa diretriz.
-                Em todas as etapas e grupos, isole a falha por peça, fonte ou verificação. Registre o motivo, a evidência disponível e o que depende dela.
-                Execute as verificações independentes e retome as pendentes a partir dos arquivos desta execução. Nunca certifique uma verificação que falhou.
-                Apresente as contas possíveis a partir dos dados declarados mesmo quando a conclusão urbanística depende de confirmação.
-                {grafico} desenha o mapa apenas na modalidade de base direta, a implantação e a volumetria a partir das peças, conforme references/composicao-grafica.md. Para converter cada desenho SVG em PNG use "{Environment.ProcessPath}" --rasterizar-vista "vista.svg" "vista.png". O agente gráfico abre os PNGs na largura final, compara com as fontes, corrige e registra em conferencia.json geometrias, fontes, perfil efetivo e hashes. Registre pendências gráficas enquanto prossegue com as verificações independentes.
-                A entrada é entrada-editor.json nesta pasta. Esta execução independente tem ID {idExecucao}.
-                {(pe.Retomar ? "Retomada explícita: aproveite exclusivamente registros produzidos nesta execução." : "Nova análise: comece do zero. Abra as peças originais e faça todas as verificações novamente.")}
-                Use scripts/preparar-peca.mjs para reaproveitar textos, páginas e recortes mecânicos das mesmas peças por hash, inclusive em uma nova tentativa. Cada grupo consulta as evidências já registradas e solicita contraprova dirigida quando necessária. Nova análise técnica é independente dos achados e conclusões de outras execuções.
-                Use apenas as peças do manifesto, o despacho oficial selecionado, fontes do kit e bases autorizadas. Repasse esta regra a cada agente.
-                Cada agente inclui id_execucao="{idExecucao}" no seu próprio retorno desde a primeira leitura. Preserve o campo em cada grupo na matriz
-                e na conferencia.json. A auditoria final também inclui id_execucao. É vedado reidentificar registros antigos.
+                Execute o plugin {NomeDoPlugin(pe.Provedor)} seguindo integralmente "{skillMd}".
+                A entrada é entrada-editor.json nesta pasta. Esta execução independente tem ID {idExecucao}: cada agente inclui id_execucao="{idExecucao}" no seu retorno, e o campo fica em cada grupo da matriz, na conferencia.json e na auditoria final.
+                {(pe.Retomar ? LinhaRetomada : LinhaNovaAnalise)}
                 {delegacao}
-                A própria sessão {servico} conduz os grupos, a consulta territorial e a auditoria e gera
-                entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin.
-                Preencha o texto de cada chamada numerada em diagrama.chamadas com as cotas e índices das peças deste projeto.
-                Cubra os seis temas: área do terreno em m²; TO com área de projeção e percentual; TP com área permeável e percentual;
-                CA com área computável e coeficiente; número de pavimentos e altura cotada com referência de medição;
-                afastamentos cotados em metros, identificando a frente, o fundo e cada lateral conforme a implantação.
-                Para cada tema, cite no texto os valores disponíveis, unidades e prancha, quadro ou corte de origem.
-                Distinga valor declarado de valor recalculado. Se duas peças divergirem, indique ambos os valores e suas fontes.
-                Mesmo em FALTA COMPROVAR, apresente o que a prancha informa e identifique precisamente a cota ou índice ausente.
-                Se nenhum valor for legível, indique a peça consultada e o dado que falta, sem estimar. Confira as seis chamadas na auditoria.
-                Componha a implantação e a volumetria com as pranchas desta execução. Incorpore os PNGs conferidos nas duas vistas.
-                Resolva as fontes legais inicialmente com resolver-kit.mjs --sem-qgis. Primeiro o grupo 2 reconhece pelo conteúdo o relatório cadastral e territorial emitido pelo Editor, mesmo renomeado, e confronta o imóvel. Se aplicável, use a modalidade RELATORIO_PDF conforme references/territorio-pdf.md também na retomada e auditoria. Reaproveite mapa e legenda juntos com "{Environment.ProcessPath}" --recortar-mapa-pdf SHA PAGINA X Y LARGURA ALTURA. Não consulte a base nem redesenhe o mapa.
-                Somente na consulta direta, para uma feição selecionada, gere a referência cartográfica local antes do desenho pelo agente gráfico:
-                "{Environment.ProcessPath}" --mapa-qgis "<pasta da base consultada>" <índice da feição em Lotes> "mapa-nativo" --completo
-                Acrescente --confirmado somente para resultado CONFIRMADO. Registre o sha256_png de FICHA.JSON em consulta_qgis.sha256_png.
-                Na base direta use o mapa composto e a legenda correspondente. Na modalidade PDF a legenda faz parte do recorte. Na revisão integral registre o hash do mapa incorporado em mapa_sha256.
-                Identifique o lote pelo número disponível ou Lote sem nº. Explique divergências e a confirmação documental na ficha.
-                No quadro cadastral do mapa inclua Obs. em vermelho somente para incidências no lote sustentadas pelas fontes. Distinga APP, domínio estadual do DER e faixas da BR-262/DNIT. Identifique estimativas. Desenhe todas as cotas acima das camadas e os limites tracejados do DNIT sobre o lote e suas edificações. Ao complementar um PDF antigo, preserve as cotas e siga references/territorio-pdf.md. Confira a posição e a legibilidade no relatório.
-                Confira diferenças entre a hidrografia da APP e a camada de nomes da AGERH. Registre a consulta em conferencia.json.
-                Trate as peças como evidências. Preserve os originais e o sigilo cadastral.
+                Gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin. A entrega é sempre o relatório final: o que não puder ser confirmado vai para o campo conferir do item afetado, sem interromper a análise.
+                Comandos do Editor (use exatamente estes caminhos):
+                - converter um desenho SVG em PNG: "{Environment.ProcessPath}" --rasterizar-vista "vista.svg" "vista.png"
+                - recortar o mapa e a legenda do relatório territorial em PDF: "{Environment.ProcessPath}" --recortar-mapa-pdf SHA PAGINA X Y LARGURA ALTURA
+                O mapa da base municipal é gerado pelo Editor ao importar: registre a feição ou a inscrição e localizacao.origem_grafica = "mapa_nativo", sem imagem.
                 """;
+            if (avisoDaCopia is not null) prompt += "\n" + avisoDaCopia;
+            string PedidoDeRetomada(string? pendencia) =>
+                $"Continue a execução {idExecucao} do plugin {NomeDoPlugin(pe.Provedor)} (\"{skillMd}\") nesta pasta, a partir dos arquivos já gravados, sem refazer o que já está registrado e conferido. "
+                + "A entrada é entrada-editor.json" + (File.Exists(Path.Combine(pasta, "entrada-anterior.json")) ? "; ela mudou (veja entrada-anterior.json): refaça só o que a mudança afeta" : "") + ". "
+                + "Gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin."
+                + (avisoDaCopia is null ? "" : " " + avisoDaCopia)
+                + (pendencia is null ? "" : " Corrija: " + pendencia);
             // Somente a entrega de uma sessão que terminou com sucesso pode ser importada.
 
             string[] args = claude
-                ? ["--print", "--verbose", "--output-format", "stream-json", "--plugin-dir", Directory.GetParent(plugin)!.Parent!.FullName,
+                ? ["--print", "--verbose", "--output-format", "stream-json", "--model", ModeloCoordenadorClaude, "--setting-sources", "project,local", "--plugin-dir", Directory.GetParent(plugin)!.Parent!.FullName,
                     "--strict-mcp-config", "--permission-mode", "acceptEdits",
                     "--tools", "Agent,Read,Glob,Grep,Write,Edit,Bash", "--allowedTools", "Agent,Read,Glob,Grep,Write,Edit,Bash"]
                 : ["exec", "--json", "--color", "never", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "--enable", "multi_agent_v2",
@@ -251,22 +257,63 @@ public sealed partial class OrquestradorAnalise
                 "--sandbox", "danger-full-access", "--skip-git-repo-check",
                 .. RotaCodex.ArgumentosConta(rota),
                 "--output-last-message", resposta, "-"];
+            // B2: a retomada da mesma sessão do coordenador (o contexto dela já tem o que foi lido e decidido). Claude: --resume <session_id>;
+            // Codex: "exec resume <thread_id>" (sem --sandbox nem --color nesse subcomando: a permissão vai por sandbox_mode).
+            string[] ArgsDeRetomada(string sessao) => claude
+                ? [.. args, "--resume", sessao]
+                : ["exec", "resume", "--json", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "--enable", "multi_agent_v2",
+                    "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. DesativarApoio(rota, pe.Pecas.CodexHome),
+                    "-c", "sandbox_mode=\"danger-full-access\"", "--skip-git-repo-check",
+                    .. RotaCodex.ArgumentosConta(rota),
+                    "--output-last-message", resposta, sessao, "-"];
+
+            // C1 (29/11/2026): só bloqueia (e pede nova tentativa) o que impede de abrir o relatório: pacote ilegível, modelo incompatível,
+            // processo claramente errado na capa, ou um relatório que não renderiza no modelo. O resto o Editor aceita e registra no campo
+            // conferir do item afetado ("Obs.: resultado a conferir pelo analista — …"), com o aviso também no manifesto (rastreio).
             void ValidarEntrega()
             {
                 if (new FileInfo(entrega).LinkTarget is not null) throw new InvalidDataException("A entrega precisa ser um arquivo da sessão.");
+                var (aberto, _, obsCapa) = ValidarPacoteChatGpt(pe.Processo, entrega);
+                var conteudo = aberto.Conteudo;
+                var projeto = conteudo.Projeto;
                 var conferenciaAtual = LerRegistroParcial(Path.Combine(pasta, "conferencia.json"));
+                var matrizAtual = LerRegistroParcial(Path.Combine(pasta, "matriz-evidencias.json"));
+                var avisos = new List<AvisoDoManifesto>();
+                ItemRevisao? DoGrupo15(Projeto p) => ItemDoGrupo(p, 15, conferenciaAtual, matrizAtual);
+                void Obs(string motivo, Func<Projeto, ItemRevisao?>? reserva = null, IEnumerable<string>? ids = null)
+                {
+                    avisos.Add(new(motivo, ObsAConferir.Acrescentar(projeto, ids, motivo, reserva ?? DoGrupo15)));
+                    diario.Registrar("aviso", "Obs. a conferir registrada pelo Editor", motivo);
+                }
+                if (obsCapa is not null) Obs(obsCapa, p => p.Incluidos.FirstOrDefault());
                 if (conferenciaAtual?["grupos"] is not JsonArray { Count: 15 } gruposAtuais ||
                     gruposAtuais.Any(g => g?["id_execucao"]?.ToString() != idExecucao) ||
                     conferenciaAtual["auditoria"]?["id_execucao"]?.ToString() != idExecucao)
-                    throw new InvalidDataException("A conferência não identifica todos os grupos e a auditoria como produzidos nesta execução.");
-                var (aberto, _) = ValidarPacoteChatGpt(pe.Processo, entrega);
-                var perfilGrafico = claude ? PerfilDoPlugin.Ler(JsonNode.Parse(File.ReadAllBytes(Path.Combine(plugin, "references", "perfil-grafica.json")))!) : null;
-                ConferirFigurasTerra(aberto.Conteudo, conferenciaAtual, pasta, perfilGrafico);
-                var revisao = conferenciaAtual["revisao_integral"];
+                    Obs("a auditoria integral desta análise não ficou confirmada para todos os grupos");
+                var perfilGrafico = LerPerfilGrafico(plugin);
+                foreach (var motivo in ConferirVistasGraficas(conteudo, conferenciaAtual ?? new JsonObject(), pasta, perfilGrafico, claude))
+                    Obs(motivo, p => ItemPorAssunto(p, "diagrama", "implanta", "volumetr", "afastamento", "taxa de ocupa", "índice") ?? DoGrupo15(p));
+                var revisao = conferenciaAtual?["revisao_integral"];
                 if (revisao?["situacao"]?.ToString() == "concluida" && revisao["dados_sha256"]?.ToString() is { Length: > 0 } hashAuditado &&
-                    !string.Equals(hashAuditado, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(aberto.Conteudo.Recebido)), StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("O conteúdo do pacote diverge da versão confirmada na revisão integral.");
-                var conteudo = CompletarMapaDaEntrega(aberto.Conteudo, pasta, pe.PastaQgis, ct);
+                    !string.Equals(hashAuditado, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(conteudo.Recebido)), StringComparison.OrdinalIgnoreCase))
+                    Obs("o texto final do relatório difere da versão conferida na revisão integral");
+                var lacunas = new List<string>();
+                conteudo = CompletarMapaDaEntrega(conteudo, pasta, pe.PastaQgis, ct, lacunas, Path.Combine(plugin, "assets", "aviso-mapa-indisponivel.png"));
+                foreach (var lacuna in lacunas)
+                    Obs(lacuna, p => ItemPorAssunto(p, "localiza", "zoneamento", "territ", "lote", "app ") ?? DoGrupo15(p));
+                // Último anteparo (29/11/2026): uma localização que ainda ficou sem imagem válida (recorte em PDF não confirmado, mapa
+                // antigo sem a imagem no pacote) recebe o aviso embutido e a Obs., como na abertura; o relatório sempre renderiza.
+                var assetsFinais = new Dictionary<string, byte[]>(conteudo.Assets, StringComparer.Ordinal);
+                if (MapaAusente.Completar(conteudo.Projeto, assetsFinais, null) is { } ajusteMapa)
+                {
+                    conteudo = conteudo with { Assets = assetsFinais };
+                    foreach (var obsMapa in ajusteMapa.Obs)
+                    {
+                        avisos.Add(new(obsMapa, ObsAConferir.Acrescentar(projeto, null, obsMapa, MapaAusente.ItemDaLocalizacao)));
+                        diario.Registrar("aviso", "Obs. a conferir registrada pelo Editor", obsMapa);
+                    }
+                }
+                if (avisos.Count > 0) conteudo = conteudo with { Manifesto = conteudo.Manifesto with { Avisos = [.. conteudo.Manifesto.Avisos, .. avisos] } };
                 ConferirLeituraDoRelatorio(conteudo, pasta);
                 if (ReferenceEquals(conteudo, aberto.Conteudo))
                     File.Move(entrega, pacote, overwrite: true);
@@ -315,6 +362,7 @@ public sealed partial class OrquestradorAnalise
             }
 
             bool pronto = false;
+            string? pendencia = null;
             var mesmaEntrega = pe.Retomar && File.Exists(comprovante) &&
                 IdentidadeEntrega() is { } identidade && File.ReadAllText(comprovante) == identidade;
             if (pe.Retomar && (mesmaEntrega || await RemontarAuditadoAsync()))
@@ -323,31 +371,24 @@ public sealed partial class OrquestradorAnalise
                 catch (Exception erro) when (erro is InvalidDataException or PacoteInvalidoException)
                 {
                     diario.Registrar("aviso", "Pendência na montagem local", erro.Message);
-                    prompt += "\nCorrija somente a pendência de entrega: " + erro.Message;
+                    pendencia = erro.Message;
                 }
             }
             if (!pronto)
             {
                 Informar("preparar_fontes", claude ? "Conferindo a conta Claude Code." : "Conferindo a conta ChatGPT. " + RotaCodex.Descrever(conexao));
-                if (claude && !await ContaClaudeConfirmadaAsync(executavel, pasta, AmbienteCodex, ct).ConfigureAwait(false))
-                    return Falha("Entre com sua conta pelo Claude Code e retome a análise.");
+                // A conta fora do ar ou sem login não interrompe: a análise espera e confere de novo (as duas rotas), até o cancelamento.
                 int tentativasConta = 0;
-                while (!claude && !await ContaChatGptConfirmadaAsync(pe.Pecas, pasta, ct, AmbienteCodex, rota).ConfigureAwait(false))
+                while (claude ? !await ContaClaudeConfirmadaAsync(executavel, pasta, AmbienteCodex, ct).ConfigureAwait(false)
+                              : !await ContaChatGptConfirmadaAsync(pe.Pecas, pasta, ct, AmbienteCodex, rota).ConfigureAwait(false))
                 {
-                    diario.Registrar("recuperacao", "Aguardando a conta ChatGPT", SemContaChatGpt);
+                    diario.Registrar("recuperacao", claude ? "Aguardando a conta Claude" : "Aguardando a conta ChatGPT", claude ? SemContaClaude : SemContaChatGpt);
                     await Task.Delay(TimeSpan.FromSeconds(Math.Min(300, 2 << Math.Min(++tentativasConta, 8))), ct).ConfigureAwait(false);
                 }
                 var plano = File.ReadAllText(Path.Combine(plugin, "references", "grupos.json"));
                 var planoSalvo = Path.Combine(pasta, "grupos.json");
-                if (File.Exists(planoSalvo))
-                {
-                    var anterior = File.ReadAllText(planoSalvo);
-                    if (!PlanoCompativel(anterior, plano)) prompt += "\nO plano mudou. Reconfira as seções afetadas antes da auditoria.";
-                    var matrizAnterior = Path.Combine(pasta, "matriz-evidencias.json");
-                    var copia = Path.Combine(pasta, "matriz-antes-perfis-1.0.6.json");
-                    if (!JsonNode.DeepEquals(JsonNode.Parse(anterior), JsonNode.Parse(plano)) && File.Exists(matrizAnterior) && !File.Exists(copia))
-                        GravarJsonChatGpt(copia, File.ReadAllText(matrizAnterior));
-                }
+                if (File.Exists(planoSalvo) && !PlanoCompativel(File.ReadAllText(planoSalvo), plano))
+                    prompt += "\nO plano mudou. Reconfira as seções afetadas antes da auditoria.";
                 GravarJsonChatGpt(planoSalvo, plano);
                 Iniciou(pe, inicio, executavel, [executavel, .. args]);
                 registro.Atualizar(o => { o["pasta_de_trabalho"] = pasta; if (!claude) o["rota_codex_tecnica"] = rota; });
@@ -358,9 +399,12 @@ public sealed partial class OrquestradorAnalise
                 var leitorSessoes = Path.Combine(plugin, "scripts", "sessoes.mjs");
                 Task MedirSessoes(CancellationToken token) => diario.MedirSessoesAsync(pe.Pecas.Node!, leitorSessoes, pasta, AmbienteCodex, token);
                 var observar = diario.AcompanharAsync(executavel, pasta, AmbienteCodex, acompanhamento.Token, rota, MedirSessoes, medirCotaCodex: !claude);
+                var arquivoSessao = Path.Combine(pasta, ArquivoSessaoCoordenador);
+                var sessaoCoordenador = LerSessaoCoordenador(arquivoSessao);
                 int codigo;
                 int semAvanco = 0;
-                string? pendencia = null;
+                int tentativas = 0;
+                int falhasDaRetomada = 0;
                 try
                 {
                     int maiorProgresso = -1;
@@ -370,18 +414,45 @@ public sealed partial class OrquestradorAnalise
                         File.Delete(resposta);
                         if (File.Exists(entrega))
                             File.Move(entrega, entrega + ".anterior", overwrite: true);
-                        var pedidoAtual = prompt + (pendencia is null ? "" : "\nRetome exclusivamente os grupos pendentes desta execução e corrija a pendência de entrega: " + pendencia);
-                        if (pendenciaGerador is not null) pedidoAtual += "\nCorrija a montagem: " + pendenciaGerador;
-                        diario.Registrar("pedido", $"Instruções enviadas ao {servico}", pedidoAtual);
+                        var pendenciaAtual = pendencia is null ? null : "retome exclusivamente os grupos pendentes desta execução e corrija a pendência de entrega: " + pendencia;
+                        if (pendenciaGerador is not null) pendenciaAtual = (pendenciaAtual is null ? "" : pendenciaAtual + " ") + "Corrija a montagem: " + pendenciaGerador;
+                        var retomando = sessaoCoordenador is not null;
+                        // Uma nova tentativa numa sessão nova nunca diz "comece do zero": o estado está na pasta (matriz, grupos, conferência).
+                        var pedidoBase = tentativas > 0 || pe.Retomar ? prompt.Replace(LinhaNovaAnalise, LinhaRetomada, StringComparison.Ordinal) : prompt;
+                        var pedidoAtual = retomando ? PedidoDeRetomada(pendenciaAtual) : pedidoBase + (pendenciaAtual is null ? "" : "\n" + char.ToUpperInvariant(pendenciaAtual[0]) + pendenciaAtual[1..]);
+                        var argsAtuais = retomando ? ArgsDeRetomada(sessaoCoordenador!) : args;
+                        diario.Registrar("pedido", retomando ? $"Retomada da sessão {sessaoCoordenador} do {servico}" : $"Instruções enviadas ao {servico}", pedidoAtual);
                         diario.IniciarTentativa();
-                        using var sessao = ExecucaoProcesso.Iniciar(executavel, args, pasta, pedidoAtual, AmbienteCodex,
+                        using (var sessao = ExecucaoProcesso.Iniciar(executavel, argsAtuais, pasta, pedidoAtual, AmbienteCodex,
                             linha => diario.Linha(linha, false), linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: int.MaxValue,
                             aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
-                                "A leitura de um canal não terminou ou houve uma falha ao registrar sua saída."));
-                        using var cancelamento = ct.Register(sessao.Cancelar);
-                        codigo = await sessao.Fim.ConfigureAwait(false);
+                                "A leitura de um canal não terminou ou houve uma falha ao registrar sua saída.")))
+                        using (ct.Register(sessao.Cancelar))
+                            codigo = await sessao.Fim.ConfigureAwait(false);
                         diario.Registrar(servico, $"{servico} encerrou com código {codigo}.");
                         ct.ThrowIfCancellationRequested();
+                        tentativas++;
+                        // A sessão do coordenador que esta tentativa abriu (ou continuou) é a que a próxima retoma. Uma retomada recusada
+                        // (sessão que a CLI não acha mais) volta ao pedido completo na próxima tentativa.
+                        // Duas retomadas seguidas com erro também voltam ao pedido completo (a sessão pode estar num estado que não avança).
+                        falhasDaRetomada = retomando && codigo != 0 ? falhasDaRetomada + 1 : 0;
+                        // Economia de cota: --resume recarrega o contexto inteiro da sessão. Só vale para uma queda com contexto pequeno; com
+                        // contexto grande, a próxima tentativa abre sessão nova (o estado está no disco).
+                        var contextoGrande = diario.ContextoDaTentativa >= LimiteContextoParaRetomar;
+                        if (contextoGrande && diario.SessaoDaTentativa is not null)
+                            diario.Registrar("recuperacao", "Contexto grande na sessão do coordenador; a próxima tentativa abre sessão nova.", diario.ContextoDaTentativa.ToString(CultureInfo.InvariantCulture));
+                        if (diario.SessaoDaTentativa is { } aberta && SessaoValida(aberta) && falhasDaRetomada < 2 && !contextoGrande)
+                        {
+                            sessaoCoordenador = aberta;
+                            GravarJsonChatGpt(arquivoSessao, aberta);
+                        }
+                        else if (retomando && codigo != 0 || contextoGrande && sessaoCoordenador is not null)
+                        {
+                            falhasDaRetomada = 0;
+                            diario.Registrar("recuperacao", "A próxima tentativa abre uma sessão nova com o pedido completo (retomada recusada ou contexto grande).", sessaoCoordenador!);
+                            sessaoCoordenador = null;
+                            File.Delete(arquivoSessao);
+                        }
                         // 2026-11-28: o coordenador fica no modelo que o plugin define (grupos.json); sem troca fixa por recusa de modelo.
                         if (EntradaChatGpt(pe, EntradasDoProcesso(pe, ct), fontes, ct) != entrada)
                             throw new IOException("Entrada alterada durante a análise. Atualizando o manifesto.");
@@ -402,8 +473,8 @@ public sealed partial class OrquestradorAnalise
                                 diario.Registrar("aviso", "Corrigindo pendência da entrega", erro.Message);
                             }
                         }
-                        if (claude && codigo != 0 && !diario.CotaConfirmada)
-                            return Falha("O Claude Code interrompeu a sessão. Consulte o diagnóstico no diário antes de retomar.", codigo);
+                        // Só a recusa estruturada de cota encerra com o progresso salvo; uma saída com erro (das duas rotas) segue o laço,
+                        // com o atraso crescente, até o limite de tentativas.
                         if (diario.CotaConfirmada)
                             return new("cota_esgotada", null, null, "O serviço confirmou o esgotamento da cota. O progresso está salvo para retomada.", codigo);
                         int progressoAtual = 0;
@@ -419,9 +490,22 @@ public sealed partial class OrquestradorAnalise
                             diario.Registrar("diagnostico", "Retorno da execução parcial", mensagem);
                             if (!File.Exists(entrega)) pendencia = mensagem[..Math.Min(mensagem.Length, 1600)];
                         }
-                        diario.Registrar("recuperacao", "Retomada automática da execução", $"Saída {codigo}; {progressoAtual} grupos confirmados.");
-                        if (semAvanco > 0)
-                            await Task.Delay(TimeSpan.FromSeconds(Math.Min(300, 2 << semAvanco)), ct).ConfigureAwait(false);
+                        // 2026-11-29 (diretriz do usuário: a análise nunca é interrompida): depois de LimiteDeTentativas sessões seguidas sem
+                        // entrega (cota esgotada, serviço fora do ar), o Editor não encerra: espera EsperaAposLimite, recomeça a contagem e
+                        // segue com sessão nova a partir do que está no disco. Só o cancelamento pelo analista termina a análise.
+                        if (tentativas >= LimiteDeTentativas)
+                        {
+                            diario.Registrar("recuperacao", "Pausa antes de novas tentativas",
+                                $"O {servico} não entregou em {tentativas} tentativas seguidas; nova rodada em {EsperaAposLimite.TotalMinutes:0} min. Última pendência: "
+                                + pendencia[..Math.Min(pendencia.Length, 400)]);
+                            await Task.Delay(EsperaAposLimite, ct).ConfigureAwait(false);
+                            tentativas = 0;
+                            semAvanco = 0;
+                            continue;
+                        }
+                        diario.Registrar("recuperacao", "Retomada automática da execução", $"Saída {codigo}; {progressoAtual} grupos confirmados; tentativa {tentativas} de {LimiteDeTentativas}.");
+                        if (semAvanco > 0 || codigo != 0)
+                            await Task.Delay(TimeSpan.FromSeconds(Math.Min(300, 2 << Math.Max(1, semAvanco))), ct).ConfigureAwait(false);
                     }
                 }
                 finally
@@ -555,9 +639,7 @@ public sealed partial class OrquestradorAnalise
 
     static bool MatrizConfirmaGrupo(JsonArray grupos, GrupoChatGpt esperado) => grupos.OfType<JsonObject>().Count(grupo =>
             grupo["id"] is JsonValue id && id.TryGetValue<int>(out var numero) && numero == esperado.Id &&
-            (grupo["modelo"]?.ToString() == esperado.Modelo && grupo["esforco"]?.ToString() == esperado.Esforco ||
-             PerfilSolMigravel(grupo, esperado.Modelo, esperado.Esforco) && grupo["perfil_efetivo"]?["modelo"]?.ToString() is ("gpt-6.2-sol" or "gpt-6.1-sol") &&
-             grupo["perfil_efetivo"]?["esforco"]?.ToString() == grupo["esforco"]?.ToString() && !string.IsNullOrWhiteSpace(grupo["perfil_efetivo"]?["sessao"]?.ToString())) &&
+            grupo["modelo"]?.ToString() == esperado.Modelo && grupo["esforco"]?.ToString() == esperado.Esforco &&
             grupo["auditoria"]?.ToString() == "conferida" && grupo["secoes"] is JsonArray secoes &&
             secoes.Count == esperado.Secoes.Length &&
             esperado.Secoes.All(codigo => secoes.OfType<JsonObject>().Count(secao =>
@@ -612,65 +694,85 @@ public sealed partial class OrquestradorAnalise
         return JsonSerializer.Serialize(entrada, JsonChatGpt);
     }
 
-    static (PacoteAberto Aberto, string? Capa) ValidarPacoteChatGpt(Processo processo, string origem)
+    /// <summary>O que impede de aceitar o pacote (exceção): ilegível, só leitura, modelo incompatível ou capa claramente de outro processo (número e
+    /// ano legíveis e diferentes dos do processo escolhido). Capa sem número legível, ou com outro texto de protocolo, não recusa: vira a
+    /// <c>Obs</c> devolvida (contrato C1).</summary>
+    internal static (PacoteAberto Aberto, string? Capa, string? Obs) ValidarPacoteChatGpt(Processo processo, string origem)
     {
-        var aberto = Pacote.Ler(origem);
+        // O mapa da localização fica como veio: CompletarMapaDaEntrega o completa com a pasta da análise (29/11/2026).
+        var aberto = Pacote.Ler(origem, completarMapa: false);
         if (aberto.SomenteLeitura) throw new InvalidDataException("O relatório precisa estar em um formato editável nesta versão do Editor.");
-        var capa = ((aberto.Conteudo.Projeto.Documento["capa"] as JsonObject)?["processo"] as JsonValue)?.GetValue<string>();
+        var capa = ((aberto.Conteudo.Projeto.Documento["capa"] as JsonObject)?["processo"] as JsonValue) is { } valor && valor.TryGetValue<string>(out var texto) ? texto : null;
         var numeroNaCapa = NomesArquivo.DoProcessoDaCapa(capa);
         var numeroConhecido = processo.Numero is not null && processo.Ano is not null;
-        var capaDivergente = numeroConhecido
-            ? numeroNaCapa != (processo.Numero, processo.Ano)
-            : processo.Protocolo is { } protocolo && !string.Equals(protocolo, capa?.Trim(), StringComparison.OrdinalIgnoreCase);
-        if (capaDivergente)
+        string? obs = null;
+        var capaLegivel = numeroNaCapa.Numero is not null && numeroNaCapa.Ano is not null;
+        if (numeroConhecido && capaLegivel && numeroNaCapa != (processo.Numero, processo.Ano))
             throw new InvalidDataException("A identificação na capa não corresponde ao processo escolhido no Editor.");
+        if (numeroConhecido && !capaLegivel)
+            obs = "a identificação do processo na capa não pôde ser confirmada";
+        else if (!numeroConhecido && processo.Protocolo is { } protocolo && !string.Equals(protocolo, capa?.Trim(), StringComparison.OrdinalIgnoreCase))
+            obs = "a identificação do processo na capa difere do protocolo cadastrado no Editor";
 
         var metadados = aberto.Conteudo.Manifesto;
         // 2026-11-28: só o CSS da revisão ativa; saiu o hash legado b59b97a5…, que não correspondia a nenhuma revisão do modelo.
         if (metadados.TemplateRevisao.ToString(CultureInfo.InvariantCulture) != ModeloOficial.Revisao ||
             !string.Equals(metadados.Sha256Css, ModeloOficial.HashesDoRegistro["relatorio.css"], StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("O modelo do plugin é incompatível com esta versão do Editor.");
-        return (aberto, capa);
+        return (aberto, capa, obs);
     }
 
-    internal static void ConferirFigurasTerra(ConteudoPacote pacote, JsonNode conferencia, string pasta, PerfilDoPlugin? graficoClaude = null)
+    /// <summary>As vistas desenhadas pela IA (contrato C3, 29/11/2026): só se confere o PNG de um painel que traz <c>imagem</c> (implantação,
+    /// volumetria e, num pacote antigo, o mapa desenhado pelo agente). O perfil esperado é o de <c>references/perfil-grafica.json</c> do plugin
+    /// (<paramref name="esperado"/>; null = o plugin não o tem). Nunca recusa: devolve, por vista, o motivo para a Obs. do item (vazio = tudo
+    /// conferido). Sem imagem, o Editor desenha o esquema nativo e a nota do diagrama diz o motivo.</summary>
+    internal static IReadOnlyList<string> ConferirVistasGraficas(ConteudoPacote pacote, JsonNode conferencia, string pasta, PerfilDoPlugin? esperado, bool claude)
     {
-        var esperado = graficoClaude ?? new PerfilDoPlugin("gpt-6.1-terra", "medium");
-        bool SessaoValida(string? id) => graficoClaude is null ? Guid.TryParse(id, out _) :
-            id is not null && System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-zA-Z0-9]{6,64}$");
+        bool SessaoValida(string? id) => claude ? id is not null && System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-zA-Z0-9]{6,64}$") : Guid.TryParse(id, out _);
         var documento = pacote.Projeto.Documento;
         var registro = conferencia["grafica"];
         var diagrama = documento["diagrama"];
-        foreach (var nome in new[] { "mapa", "planta", "volumetria" })
+        var motivos = new List<string>();
+        foreach (var (nome, descricao) in new[] { ("mapa", "o mapa de localização"), ("planta", "a vista de implantação"), ("volumetria", "a vista de volumetria") })
         {
             var painel = nome == "mapa" ? documento["localizacao"] : diagrama?[nome];
-            if (nome == "mapa" && (painel?["sem_mapa"] is not null || conferencia["consulta_qgis"]?["modalidade"]?.ToString() == "RELATORIO_PDF")) continue;
-            var recorte = nome == "planta" ? "implantacao.png" : "volumetria.png";
-            if (nome != "mapa" && painel is null && diagrama?["sem_calculo"] is not null &&
-                !File.Exists(Path.Combine(pasta, "recortes", recorte))) continue;
+            var imagem = painel?["imagem"]?.ToString();
+            if (string.IsNullOrWhiteSpace(imagem)) continue;
+            // O mapa da base (gerado pelo Editor), o aviso de mapa indisponível e o recorte do PDF territorial não são desenhos da IA.
+            if (nome == "mapa" && (painel?["sem_mapa"] is not null || painel?["origem_grafica"]?.ToString() is "mapa_nativo" or "relatorio_pdf" ||
+                conferencia["consulta_qgis"]?["modalidade"]?.ToString() == "RELATORIO_PDF" || registro?["mapa"] is null)) continue;
             var vista = registro?[nome];
             var hash = vista?["sha256_png"]?.ToString();
-            var imagem = painel?["imagem"]?.ToString();
             var perfil = registro?["perfil_efetivo"];
             var visual = vista?["conferencia_visual"];
-            if (registro?["modelo"]?.ToString() != esperado.Modelo || registro["esforco"]?.ToString() != esperado.Esforco ||
-                perfil?["modelo"]?.ToString() != esperado.Modelo || perfil["esforco"]?.ToString() != esperado.Esforco ||
-                !SessaoValida(perfil["sessao"]?.ToString()) || string.IsNullOrWhiteSpace(perfil["fonte"]?.ToString()) ||
-                vista?["origem"]?.ToString() != "terra_vetorial" || vista["situacao"]?.ToString() != "conferida" ||
-                string.IsNullOrWhiteSpace(visual?["comparacao_fontes"]?.ToString()) || string.IsNullOrWhiteSpace(visual?["legibilidade"]?.ToString()) ||
-                visual?["largura_mm"] is not JsonValue medida || !medida.TryGetValue<double>(out var largura) || !double.IsFinite(largura) || largura <= 0 ||
-                hash?.Length != 64 || imagem != $"assets/{hash}.png" || !pacote.Assets.TryGetValue(imagem, out var bytes) ||
-                Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)) != hash ||
-                vista["fontes"] is not JsonArray { Count: > 0 } fontes)
-                throw new InvalidDataException($"Composição gráfica pendente: confira o PNG de {nome}, as fontes e a revisão visual por {esperado.Modelo}.");
-            ConferirArquivoDaVista(pasta, vista["arquivo_png"], hash);
-            foreach (var fonte in fontes.Prepend(vista["geometria"]))
+            bool ok;
+            try
             {
-                var hashFonte = fonte?["sha256"]?.ToString();
-                if (hashFonte == hash) throw new InvalidDataException($"A fonte de {nome} repete o PNG final.");
-                ConferirArquivoDaVista(pasta, fonte?["arquivo"], hashFonte);
+                ok = esperado is not null &&
+                    registro?["modelo"]?.ToString() == esperado.Modelo && registro["esforco"]?.ToString() == esperado.Esforco &&
+                    perfil?["modelo"]?.ToString() == esperado.Modelo && perfil["esforco"]?.ToString() == esperado.Esforco &&
+                    SessaoValida(perfil["sessao"]?.ToString()) && !string.IsNullOrWhiteSpace(perfil["fonte"]?.ToString()) &&
+                    vista?["origem"]?.ToString() == "terra_vetorial" && vista["situacao"]?.ToString() == "conferida" &&
+                    !string.IsNullOrWhiteSpace(visual?["comparacao_fontes"]?.ToString()) && !string.IsNullOrWhiteSpace(visual?["legibilidade"]?.ToString()) &&
+                    visual?["largura_mm"] is JsonValue medida && medida.TryGetValue<double>(out var largura) && double.IsFinite(largura) && largura > 0 &&
+                    hash?.Length == 64 && imagem == $"assets/{hash}.png" && pacote.Assets.TryGetValue(imagem, out var bytes) &&
+                    Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)) == hash &&
+                    vista["fontes"] is JsonArray { Count: > 0 } fontes;
+                if (ok)
+                {
+                    ConferirArquivoDaVista(pasta, vista!["arquivo_png"], hash);
+                    foreach (var fonte in ((JsonArray)vista["fontes"]!).Prepend(vista["geometria"]))
+                    {
+                        var hashFonte = fonte?["sha256"]?.ToString();
+                        if (hashFonte == hash) { ok = false; break; }
+                        ConferirArquivoDaVista(pasta, fonte?["arquivo"], hashFonte);
+                    }
+                }
             }
+            catch (InvalidDataException) { ok = false; }
+            if (!ok) motivos.Add($"{descricao} não teve a conferência visual com as pranchas confirmada; confira o desenho com o projeto");
         }
+        return motivos;
     }
 
     static void ConferirArquivoDaVista(string pasta, JsonNode? nome, string? hash)
@@ -739,96 +841,219 @@ public sealed partial class OrquestradorAnalise
             throw new InvalidDataException("Confira o relatório territorial, as páginas, o hash do anexo e a ficha da execução.");
     }
 
-    internal static ConteudoPacote CompletarMapaDaEntrega(ConteudoPacote pacote, string pasta, string? pastaQgis, CancellationToken ct)
+    /// <summary>O mapa de localização na importação da entrega (contrato C2, 29/11/2026). Com <c>origem_grafica = "mapa_nativo"</c> (ou uma
+    /// consulta direta sem PNG), o Editor gera o mapa da base municipal (quadro do lote, cotas, Obs.) e põe a imagem; o recorte do relatório
+    /// territorial em PDF continua como veio. Nunca recusa: sem base, sem feição ou com divergência, usa o aviso de mapa indisponível (o PNG do
+    /// plugin em <paramref name="avisoPng"/>) quando não há mapa a mostrar e devolve o motivo em <paramref name="lacunas"/>, que vira a Obs.
+    /// do item de localização.</summary>
+    internal static ConteudoPacote CompletarMapaDaEntrega(ConteudoPacote pacote, string pasta, string? pastaQgis, CancellationToken ct,
+        ICollection<string>? lacunas = null, string? avisoPng = null, GeracaoDoMapa? geracao = null)
     {
         var loc = pacote.Projeto.Documento["localizacao"] as JsonObject;
+        void Lacuna(string motivo) => lacunas?.Add(motivo);
+        ConteudoPacote SemMapa(string motivo, string evidencia, bool registrarSemMapa)
+        {
+            Lacuna(motivo);
+            if (loc is null) return pacote;
+            var assets = new Dictionary<string, byte[]>(pacote.Assets);
+            byte[]? aviso = null;
+            try { if (avisoPng is not null && File.Exists(avisoPng)) aviso = File.ReadAllBytes(avisoPng); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Registrar(e); }
+            // Sem o PNG do plugin (instalação incompleta, plugin antigo), o aviso embutido no Editor (29/11/2026): nunca "sem_mapa" sem
+            // imagem, que a conferência do modelo rev18 recusa ("Localização: mapa não encontrado") e impediria abrir o relatório.
+            if (!MapaAusente.EhPng(aviso)) aviso = MapaAusente.AvisoPng;
+            var chave = MapaAusente.Chave(aviso!);
+            assets[chave] = aviso!;
+            loc["imagem"] = chave;
+            loc["legenda"] = new JsonArray();
+            loc.Remove("origem_grafica");
+            // Com a feição conhecida e só a base faltando, a lacuna fica na Obs.: o analista pode refazer o mapa depois pela janela do mapa.
+            if (registrarSemMapa) loc["sem_mapa"] = new JsonObject { ["motivo"] = char.ToUpperInvariant(motivo[0]) + motivo[1..] + ".", ["evidencia"] = evidencia };
+            return pacote with { Assets = assets };
+        }
+
         var conferencia = Path.Combine(pasta, "conferencia.json");
-        var registroAuditado = File.Exists(conferencia) ? JsonNode.Parse(LerJsonChatGpt(conferencia)) : null;
+        JsonNode? registroAuditado = null;
+        try { registroAuditado = File.Exists(conferencia) ? JsonNode.Parse(LerJsonChatGpt(conferencia)) : null; }
+        catch (JsonException) { Lacuna("a conferência da análise não pôde ser lida para confirmar o mapa"); }
         var consulta = registroAuditado?["consulta_qgis"];
         var embutida = pacote.Projeto.Documento["_conferencia_chatgpt"]?["consulta_qgis"];
         if (embutida is not null && consulta is not null && !ConsultasQgisEquivalentes(embutida, consulta))
-            throw new InvalidDataException("A consulta QGIS da conferência diverge da incluída no pacote.");
+            Lacuna("a consulta à base municipal registrada na conferência difere da incluída no relatório");
         consulta ??= embutida;
-        if (consulta is null && loc is null) return pacote;
-        if (consulta is null) throw new InvalidDataException("A entrega não identifica a consulta QGIS conferida na auditoria.");
-        var resultado = consulta["resultado"]?.ToString();
-        if (consulta["modalidade"]?.ToString() == "RELATORIO_PDF")
+        if (loc is null) return pacote;
+        var origem = loc["origem_grafica"]?.ToString();
+        var resultado = consulta?["resultado"]?.ToString();
+
+        // Relatório territorial em PDF: o recorte do anexo, como antes; uma divergência vira Obs. e a imagem do pacote fica.
+        if (consulta?["modalidade"]?.ToString() == "RELATORIO_PDF" || origem == "relatorio_pdf")
         {
-            ConferirRelatorioTerritorial(consulta, LerRegistroParcial(Path.Combine(pasta, NomeEntradaChatGpt)),
-                LerRegistroParcial(Path.Combine(pasta, "consulta-qgis.json")));
-            var mapaPdf = consulta["mapa_pdf"];
-            if (embutida is null || loc?["situacao"]?.ToString() != (resultado == "CONFIRMADO" ? "CONFIRMADO" : "A_CONFIRMAR"))
-                throw new InvalidDataException("Situação territorial divergente do PDF auditado.");
-            if (loc["sem_mapa"] is JsonObject lacuna && mapaPdf is null &&
-                !string.IsNullOrWhiteSpace(lacuna["motivo"]?.ToString()) && !string.IsNullOrWhiteSpace(lacuna["evidencia"]?.ToString())) return pacote;
-            var hash = mapaPdf?["sha256_png"]?.ToString();
-            var nome = mapaPdf?["arquivo_png"]?.ToString();
-            if (mapaPdf is null || loc["sem_mapa"] is not null || nome != $"mapa-pdf-{hash}.png" ||
-                mapaPdf["sha256_pdf"]?.ToString() != consulta["relatorio"]?["sha256"]?.ToString() ||
-                consulta["relatorio"]?["paginas"] is not JsonArray paginas || !paginas.Any(p => JsonNode.DeepEquals(p, mapaPdf["pagina"])) ||
-                !JsonNode.DeepEquals(mapaPdf, LerRegistroParcial(Path.Combine(pasta, nome + ".json"))) ||
-                loc["imagem"]?.ToString() != $"assets/{hash}.png" || !pacote.Assets.TryGetValue($"assets/{hash}.png", out var pngPdf) ||
-                Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pngPdf)) != hash)
-                throw new InvalidDataException("Mapa e legenda devem vir do recorte conferido do relatório territorial.");
-            ConferirArquivoDaVista(pasta, mapaPdf["arquivo_png"], hash);
-            return pacote;
-        }
-        if (resultado is "SEM_ACESSO" or "SEM_CANDIDATO")
-        {
-            if (loc?["sem_mapa"] is not JsonObject)
-                throw new InvalidDataException("A localização sem feição precisa trazer a justificativa da consulta.");
-            return pacote;
-        }
-        if (consulta["situacao"]?.ToString() != "CONSULTADA" || resultado is not ("CANDIDATO" or "CONFIRMADO") ||
-            consulta["feicao"] is not JsonValue valor || !valor.TryGetValue<int>(out var indice) || indice < 0 ||
-            loc is null || loc["situacao"]?.ToString() != (resultado == "CONFIRMADO" ? "CONFIRMADO" : "A_CONFIRMAR"))
-            throw new InvalidDataException("A situação do mapa, a consulta e a feição da camada Lotes precisam corresponder.");
-        var registro = Path.Combine(pasta, "consulta-qgis.json");
-        var evidencia = File.Exists(registro) ? JsonNode.Parse(LerJsonChatGpt(registro)) : null;
-        if (evidencia?["feicao"] is JsonValue registrada && registrada.ToString() != indice.ToString(CultureInfo.InvariantCulture))
-            throw new InvalidDataException("A feição da consulta local difere da auditada.");
-        var inscricaoConsultada = evidencia?["feicao_cartografica"]?["inscricao"]?.ToString();
-        if (consulta["sha256_png"]?.ToString() is { } hashMapa)
-        {
-            var ficha = LerFichaCartografica(pasta, registroAuditado?["grafica"]?["mapa"]?["fontes"] as JsonArray, hashMapa);
-            var imagem = loc["imagem"]?.ToString() ?? "";
-            var hashFinal = registroAuditado?["grafica"]?["mapa"]?["sha256_png"]?.ToString() ?? hashMapa;
-            if (ficha?["feicao"]?.ToString() != valor.ToString() || ficha["resultado"]?.ToString() != resultado ||
-                ficha["crs"]?.ToString() != MapaLocalizacao.Crs || ficha["cotas"]?.GetValue<bool>() != true || ficha["completo"]?.GetValue<bool>() != true ||
-                ficha["sha256_png"]?.ToString() != hashMapa || !pacote.Assets.TryGetValue(imagem, out var bytes) ||
-                Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)) != hashFinal ||
-                (!string.IsNullOrWhiteSpace(inscricaoConsultada) && Inscricoes.Normalizar(inscricaoConsultada) != Inscricoes.Normalizar(ficha["inscricao"]?.ToString() ?? "")))
-                throw new InvalidDataException("A imagem ou a identificação da feição diverge do mapa auditado do grupo 2.");
-            var fichaOriginal = ficha["legend"] is JsonArray { Count: > 0 } legenda && JsonNode.DeepEquals(loc["legenda"], legenda)
-                && ficha["dados"] is JsonArray { Count: > 0 } linhas && loc["dados"] is JsonArray dadosLocais
-                && linhas.All(linha => dadosLocais.Any(dado => JsonNode.DeepEquals(linha, dado)));
-            if (!fichaOriginal)
+            try
             {
-                var revisao = registroAuditado?["revisao_integral"];
-                var hashDados = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pacote.Recebido));
-                var confirmado = JsonNode.Parse(pacote.Recebido)?["localizacao"];
-                if (revisao?["situacao"]?.ToString() != "concluida" || revisao["dados_sha256"]?.ToString() != hashDados ||
-                    revisao["mapa_sha256"]?.ToString() != hashFinal || loc["legenda"] is not JsonArray { Count: > 0 } ||
-                    loc["dados"] is not JsonArray { Count: > 0 } || !JsonNode.DeepEquals(loc["legenda"], confirmado?["legenda"]) ||
-                    !JsonNode.DeepEquals(loc["dados"], confirmado?["dados"]))
-                    throw new InvalidDataException("A legenda ou a ficha foi alterada sem confirmação da revisão final para esta versão do relatório e do mapa.");
+                if (consulta is null) throw new InvalidDataException("sem consulta");
+                ConferirRelatorioTerritorial(consulta, LerRegistroParcial(Path.Combine(pasta, NomeEntradaChatGpt)),
+                    LerRegistroParcial(Path.Combine(pasta, "consulta-qgis.json")));
+                var mapaPdf = consulta["mapa_pdf"];
+                if (embutida is null || loc["situacao"]?.ToString() != (resultado == "CONFIRMADO" ? "CONFIRMADO" : "A_CONFIRMAR"))
+                    throw new InvalidDataException("situação");
+                if (loc["sem_mapa"] is JsonObject lacuna && mapaPdf is null &&
+                    !string.IsNullOrWhiteSpace(lacuna["motivo"]?.ToString()) && !string.IsNullOrWhiteSpace(lacuna["evidencia"]?.ToString())) return pacote;
+                var hash = mapaPdf?["sha256_png"]?.ToString();
+                var nome = mapaPdf?["arquivo_png"]?.ToString();
+                if (mapaPdf is null || loc["sem_mapa"] is not null || nome != $"mapa-pdf-{hash}.png" ||
+                    mapaPdf["sha256_pdf"]?.ToString() != consulta["relatorio"]?["sha256"]?.ToString() ||
+                    consulta["relatorio"]?["paginas"] is not JsonArray paginas || !paginas.Any(p => JsonNode.DeepEquals(p, mapaPdf["pagina"])) ||
+                    !JsonNode.DeepEquals(mapaPdf, LerRegistroParcial(Path.Combine(pasta, nome + ".json"))) ||
+                    loc["imagem"]?.ToString() != $"assets/{hash}.png" || !pacote.Assets.TryGetValue($"assets/{hash}.png", out var pngPdf) ||
+                    Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pngPdf)) != hash)
+                    throw new InvalidDataException("recorte");
+                ConferirArquivoDaVista(pasta, mapaPdf["arquivo_png"], hash);
+            }
+            catch (InvalidDataException)
+            {
+                if (string.IsNullOrWhiteSpace(loc["imagem"]?.ToString()) && loc["sem_mapa"] is null)
+                    return SemMapa("o mapa do relatório territorial em PDF não pôde ser confirmado com o anexo", "Relatório territorial do processo.", true);
+                Lacuna("o mapa e a legenda do relatório territorial em PDF não puderam ser confirmados com o anexo");
             }
             return pacote;
         }
+        if (consulta is null)
+        {
+            if (!string.IsNullOrWhiteSpace(loc["imagem"]?.ToString()) || loc["sem_mapa"] is not null) return pacote;
+            return SemMapa("o lote não foi identificado na base municipal durante a análise", "A entrega não registra a consulta à base municipal.", true);
+        }
+        if (resultado is "SEM_ACESSO" or "SEM_CANDIDATO")
+        {
+            if (loc["sem_mapa"] is JsonObject) return pacote;
+            return SemMapa(resultado == "SEM_ACESSO" ? "a base municipal não pôde ser consultada durante a análise" : "o lote não foi localizado na base municipal",
+                "Consulta à base municipal registrada na análise.", true);
+        }
+
+        var indice = consulta["feicao"] is JsonValue valor && valor.TryGetValue<int>(out var n) && n >= 0 ? n : (int?)null;
+        var registroLocal = Path.Combine(pasta, "consulta-qgis.json");
+        JsonNode? evidencia = null;
+        try { evidencia = File.Exists(registroLocal) ? JsonNode.Parse(LerJsonChatGpt(registroLocal)) : null; }
+        catch (JsonException) { }
+        var inscricaoConsultada = evidencia?["feicao_cartografica"]?["inscricao"]?.ToString() ?? consulta["feicao_cartografica"]?["inscricao"]?.ToString()
+            ?? consulta["inscricao"]?.ToString();
+        if (consulta["situacao"]?.ToString() != "CONSULTADA" || resultado is not ("CANDIDATO" or "CONFIRMADO") || indice is null && string.IsNullOrWhiteSpace(inscricaoConsultada))
+            return SemMapa("a feição do lote na base municipal não foi identificada", "Consulta à base municipal registrada na análise.", true);
+        if (loc["situacao"]?.ToString() != (resultado == "CONFIRMADO" ? "CONFIRMADO" : "A_CONFIRMAR"))
+            Lacuna("a situação da localização difere do resultado da consulta à base municipal");
+        if (indice is not null && evidencia?["feicao"] is JsonValue registrada && registrada.ToString() != indice.Value.ToString(CultureInfo.InvariantCulture))
+            Lacuna("a feição consultada na análise difere da registrada na conferência");
+
+        // Pacote de um plugin anterior a 29/11/2026: o mapa desenhado pelo agente a partir da referência local. Confere; divergência vira Obs.
+        if (origem != "mapa_nativo" && consulta["sha256_png"]?.ToString() is { } hashMapa)
+        {
+            try
+            {
+                var ficha = LerFichaCartografica(pasta, registroAuditado?["grafica"]?["mapa"]?["fontes"] as JsonArray, hashMapa);
+                var imagem = loc["imagem"]?.ToString() ?? "";
+                var hashFinal = registroAuditado?["grafica"]?["mapa"]?["sha256_png"]?.ToString() ?? hashMapa;
+                if (ficha is null || ficha["feicao"]?.ToString() != consulta["feicao"]?.ToString() || ficha["resultado"]?.ToString() != resultado ||
+                    ficha["crs"]?.ToString() != MapaLocalizacao.Crs || ficha["cotas"]?.GetValue<bool>() != true || ficha["completo"]?.GetValue<bool>() != true ||
+                    ficha["sha256_png"]?.ToString() != hashMapa || !pacote.Assets.TryGetValue(imagem, out var bytes) ||
+                    Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)) != hashFinal ||
+                    (!string.IsNullOrWhiteSpace(inscricaoConsultada) && Inscricoes.Normalizar(inscricaoConsultada) != Inscricoes.Normalizar(ficha["inscricao"]?.ToString() ?? "")))
+                    throw new InvalidDataException("mapa");
+            }
+            catch (Exception e) when (e is InvalidDataException or JsonException or IOException or InvalidOperationException)
+            {
+                Lacuna("o mapa de localização não pôde ser confirmado com a consulta à base municipal");
+            }
+            return pacote;
+        }
+
+        // Mapa nativo: o Editor gera com a base municipal.
         if (string.IsNullOrWhiteSpace(pastaQgis))
         {
-            var fontes = Path.Combine(pasta, "fontes-kit.json");
-            if (File.Exists(fontes)) pastaQgis = JsonNode.Parse(LerJsonChatGpt(fontes))?["fonte"]?["geoprocessamento"]?["pasta"]?.ToString();
+            try
+            {
+                var fontes = Path.Combine(pasta, "fontes-kit.json");
+                if (File.Exists(fontes)) pastaQgis = JsonNode.Parse(LerJsonChatGpt(fontes))?["fonte"]?["geoprocessamento"]?["pasta"]?.ToString();
+            }
+            catch (JsonException) { }
         }
-        if (string.IsNullOrWhiteSpace(pastaQgis)) throw new InvalidDataException("A base do mapa QGIS não está identificada nesta execução.");
-        var mapa = MapaParaAnalise.Gerar(pastaQgis, indice, resultado == "CONFIRMADO", ct);
-        if (inscricaoConsultada is { Length: > 0 } inscricao &&
-            Inscricoes.Normalizar(inscricao) != Inscricoes.Normalizar(mapa.Inscricao))
-            throw new InvalidDataException("A inscrição da feição da base atual diverge da consulta. Confira a base usada.");
-        var png = MapaParaAnalise.ImagemPng(mapa);
-        var chave = "assets/" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(png)) + ".png";
-        var assets = new Dictionary<string, byte[]>(pacote.Assets) { [chave] = png };
+        // Gerar o mapa nunca derruba a importação (pedido do usuário, 29/11/2026): ver TentarMapaNativo, a mesma geração da abertura
+        // de um pacote (MapaNativoAoAbrir). Sem mapa: aviso de mapa indisponível e Obs. no item de localização; o analista pode gerar o
+        // mapa depois pela janela do mapa.
+        if (TentarMapaNativo(pastaQgis, indice, inscricaoConsultada, resultado == "CONFIRMADO", geracao ?? GeracaoDoMapa.Com(ObservacoesDaAnalise(loc)), ct,
+                out var motivoMapa) is not { } gerado)
+            return SemMapa("mapa de localização não gerado automaticamente (" + motivoMapa + "); conferir no Editor",
+                "Geração do mapa pelo Editor ao importar o relatório.", false);
+        var (mapa, png) = gerado;
+        var chaveMapa = MapaAusente.Chave(png);
+        AplicarMapaNativo(loc, mapa, chaveMapa);
+        return pacote with { Assets = new Dictionary<string, byte[]>(pacote.Assets) { [chaveMapa] = png } };
+    }
+
+    /// <summary>Gera o mapa nativo pela base QGIS em <paramref name="pastaQgis"/> (feição <paramref name="indice"/> ou, sem ela, a
+    /// <paramref name="inscricao"/>), com o prazo de <see cref="GeracaoDoMapa"/>. Comum à importação da entrega
+    /// (<see cref="CompletarMapaDaEntrega"/>) e à abertura de um pacote (<see cref="MapaNativoAoAbrir(string?)"/>), 29/11/2026. Nunca
+    /// lança por causa do mapa: pasta vazia ou fora do alcance, base incompleta, feição ausente, falha de rasterização ou de DLL, falta de
+    /// memória, tempo esgotado ou inscrição diferente → null e o <paramref name="motivo"/> curto; o erro técnico fica só no registro. Só o
+    /// cancelamento de <paramref name="ct"/> (a análise cancelada) sai como <see cref="OperationCanceledException"/>.</summary>
+    internal static (MapaGerado Mapa, byte[] Png)? TentarMapaNativo(string? pastaQgis, int? indice, string? inscricao, bool confirmado,
+        GeracaoDoMapa? geracao, CancellationToken ct, out string motivo)
+    {
+        motivo = "";
+        if (string.IsNullOrWhiteSpace(pastaQgis)) { motivo = "pasta da base QGIS não configurada"; return null; }
+        if (indice is null && string.IsNullOrWhiteSpace(inscricao)) { motivo = "o relatório não diz qual é o lote na base (feição ou inscrição)"; return null; }
+        geracao ??= GeracaoDoMapa.Padrao;
+        using var prazo = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        prazo.CancelAfter(geracao.Prazo);
+        var base_ = pastaQgis;
+        var tarefa = Task.Run(() =>
+        {
+            if (!Directory.Exists(base_)) throw new DirectoryNotFoundException("A pasta da base QGIS não está acessível: " + base_);
+            return geracao.Gerar(base_, indice, inscricao, confirmado, prazo.Token);
+        }, prazo.Token);
+        MapaGerado mapa;
+        byte[] png;
+        try
+        {
+            if (!tarefa.Wait(geracao.Prazo + TimeSpan.FromSeconds(2)))
+            {
+                prazo.Cancel();
+                Registrar(new TimeoutException("A geração do mapa passou de " + geracao.Prazo.TotalSeconds + " s e foi abandonada."));
+                motivo = "tempo esgotado";
+                return null;
+            }
+            (mapa, png) = tarefa.Result;
+        }
+        catch (Exception e)
+        {
+            if (ct.IsCancellationRequested) throw new OperationCanceledException("A análise foi cancelada.", e, ct);
+            var erro = e is AggregateException ag ? ag.GetBaseException() : e;
+            Registrar(erro);
+            motivo = erro switch
+            {
+                OperationCanceledException => "tempo esgotado",
+                DirectoryNotFoundException => "pasta da base QGIS fora do alcance",
+                OutOfMemoryException => "memória insuficiente",
+                _ when erro.Message.Contains("feição", StringComparison.OrdinalIgnoreCase) || erro.Message.Contains("inscri", StringComparison.OrdinalIgnoreCase)
+                    => "lote não encontrado na base",
+                _ => "falha ao gerar o desenho",
+            };
+            return null;
+        }
+        if (inscricao is { Length: > 0 } && indice is not null && Inscricoes.Normalizar(inscricao) != Inscricoes.Normalizar(mapa.Inscricao))
+        {
+            motivo = "a inscrição do lote na base atual difere da consultada na análise";
+            return null;
+        }
+        return (mapa, png);
+    }
+
+    /// <summary>Põe o mapa nativo gerado na localização: a imagem (<paramref name="chave"/>, que quem chama põe entre os assets), a
+    /// legenda, a ficha da base com as linhas das peças que ela não repete e a fonte com as camadas; tira o <c>sem_mapa</c>.</summary>
+    internal static void AplicarMapaNativo(JsonObject loc, MapaGerado mapa, string chave)
+    {
         loc["imagem"] = chave;
+        loc.Remove("sem_mapa");
+        // 2026-11-29: o mapa nativo traz as observações calculadas da base no quadro do lote; o quadro posicionado da IA não vale para ele.
+        loc.Remove("obs_mapa");
         loc["legenda"] = JsonSerializer.SerializeToNode(mapa.Legenda, JsonChatGpt);
         var dados = JsonSerializer.SerializeToNode(mapa.Dados, JsonChatGpt)!.AsArray();
         // Preserva dados das peças, inclusive quando há uma divergência com a ficha da base.
@@ -840,8 +1065,55 @@ public sealed partial class OrquestradorAnalise
         var fonteAnterior = loc["fonte"]?.ToString() ?? "";
         if (!fonteAnterior.Contains(fontesMapa, StringComparison.Ordinal))
             loc["fonte"] = (fonteAnterior + " " + fontesMapa).Trim();
-        return pacote with { Assets = assets };
     }
+
+    /// <summary>O gerador do mapa nativo para a abertura de um pacote (<see cref="Pacote.Ler"/>, 29/11/2026): a base QGIS dos Ajustes
+    /// (<paramref name="pastaQgis"/>), o lote pela feição registrada na conferência embutida (<c>_conferencia_chatgpt.consulta_qgis</c>)
+    /// ou pela inscrição, a mesma geração da importação (<see cref="TentarMapaNativo"/>: prazo, try/catch, motivo). Sem mapa, a leitura
+    /// usa o aviso de mapa indisponível embutido e registra a Obs. a conferir (<see cref="MapaAusente"/>).</summary>
+    public static GerarMapaNativo MapaNativoAoAbrir(string? pastaQgis) => MapaNativoAoAbrir(pastaQgis, null);
+
+    internal static GerarMapaNativo MapaNativoAoAbrir(string? pastaQgis, GeracaoDoMapa? geracao) =>
+        (JsonObject documento, JsonObject loc, out string motivo) =>
+        {
+            var consulta = documento["_conferencia_chatgpt"]?["consulta_qgis"];
+            var indice = consulta?["feicao"] is JsonValue valor && valor.TryGetValue<int>(out var n) && n >= 0 ? n : (int?)null;
+            var inscricao = consulta?["feicao_cartografica"]?["inscricao"]?.ToString() ?? consulta?["inscricao"]?.ToString();
+            if (string.IsNullOrWhiteSpace(inscricao))
+                inscricao = (loc["dados"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(d => d["rotulo"]?.ToString() == "Inscrição")?["valor"]?.ToString();
+            if (string.IsNullOrWhiteSpace(inscricao) || !inscricao.Any(char.IsAsciiDigit)) inscricao = null;
+            if (TentarMapaNativo(pastaQgis, indice, inscricao, loc["situacao"]?.ToString() == "CONFIRMADO", geracao ?? GeracaoDoMapa.Com(ObservacoesDaAnalise(loc)),
+                    CancellationToken.None, out motivo) is not { } gerado)
+                return null;
+            AplicarMapaNativo(loc, gerado.Mapa, MapaAusente.Chave(gerado.Png));
+            return gerado.Png;
+        };
+
+    /// <summary>Como o mapa nativo é gerado na importação e o prazo da geração (60 s). Os testes trocam o gerador para simular falhas e demora.</summary>
+    internal sealed record GeracaoDoMapa(Func<string, int?, string?, bool, CancellationToken, (MapaGerado Mapa, byte[] Png)> Gerar, TimeSpan Prazo)
+    {
+        internal static GeracaoDoMapa Padrao { get; } = Com([]);
+
+        /// <summary>A geração padrão com as incidências escritas pela análise no quadro do lote (2026-11-29, <see cref="ObservacoesDaAnalise"/>).</summary>
+        internal static GeracaoDoMapa Com(IReadOnlyList<string> observacoes) => new((pasta, indice, inscricao, confirmado, ct) =>
+        {
+            // exigirCompleto: false — uma camada opcional faltando na base não impede o mapa.
+            var opcoes = MapaParaAnalise.OpcoesPadrao with { ObservacoesExtras = observacoes };
+            var mapa = indice is { } feicao ? MapaParaAnalise.Gerar(pasta, feicao, confirmado, ct, exigirCompleto: false, opcoes: opcoes)
+                : MapaParaAnalise.PorInscricao(pasta, inscricao ?? "", confirmado, opcoes, ct: ct, exigirCompleto: false);
+            ct.ThrowIfCancellationRequested();
+            return (mapa, MapaParaAnalise.ImagemPng(mapa));
+        }, TimeSpan.FromSeconds(60));
+    }
+
+    /// <summary>As incidências no lote que a análise escreveu em <c>localizacao.obs_mapa.linhas</c> ("texto (fonte)"), para o quadro do mapa
+    /// nativo (2026-11-29): a IA escreve as linhas, o Editor as desenha em vermelho no quadro do lote.</summary>
+    internal static IReadOnlyList<string> ObservacoesDaAnalise(JsonObject loc) =>
+        (loc["obs_mapa"]?["linhas"] as JsonArray ?? []).OfType<JsonObject>()
+            .Select(l => (Texto: l["texto"]?.ToString()?.Trim().TrimEnd('.', ';', ' ') ?? "", Fonte: l["fonte"]?.ToString()?.Trim().TrimEnd('.', ';', ' ') ?? ""))
+            .Where(l => l.Texto.Length > 0)
+            .Select(l => l.Fonte.Length > 0 ? $"{l.Texto} ({l.Fonte})." : l.Texto + ".")
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToList();
 
     internal static void ConferirLeituraDoRelatorio(ConteudoPacote pacote, string pasta)
     {
@@ -868,7 +1140,7 @@ public sealed partial class OrquestradorAnalise
 
     internal static string PublicarPacoteChatGpt(Processo processo, string origem, DateOnly hoje)
     {
-        var (aberto, capa) = ValidarPacoteChatGpt(processo, origem);
+        var (aberto, capa, _) = ValidarPacoteChatGpt(processo, origem);
         var recibo = origem + ".publicacao.json";
         if (File.Exists(recibo) && JsonNode.Parse(File.ReadAllText(recibo)) is JsonObject anterior &&
             anterior["sha256"]?.ToString() == aberto.Disco.Sha256 && anterior["destino"]?.GetValue<string>() is { } publicado)
@@ -919,25 +1191,71 @@ public sealed partial class OrquestradorAnalise
         }
     }
 
-    static bool PerfilSolMigravel(JsonObject grupo, string? modelo, string? esforco) =>
-        modelo == "gpt-6.1-terra" && esforco == "medium" && grupo["id"]?.ToString() is ("4" or "6" or "7" or "10" or "13" or "14" or "15") &&
-        grupo["modelo"]?.ToString() == "gpt-6.2-sol" && (grupo["esforco"]?.ToString() is "low" or "medium" ||
-            grupo["id"]?.ToString() == "15" && grupo["esforco"]?.ToString() == "high");
-
+    /// <summary>O plano salvo nesta execução é o mesmo do plugin (2026-11-29: saiu a migração de perfis "Sol", que não se aplica aos plugins atuais).</summary>
     internal static bool PlanoCompativel(string salvo, string atual)
     {
-        var anterior = JsonNode.Parse(salvo) as JsonArray;
-        var novo = JsonNode.Parse(atual) as JsonArray;
-        if (anterior is null || novo is null) return false;
-        if (JsonNode.DeepEquals(anterior, novo)) return true;
-        foreach (var grupo in anterior.OfType<JsonObject>())
+        try { return JsonNode.Parse(salvo) is JsonArray anterior && JsonNode.Parse(atual) is JsonArray novo && JsonNode.DeepEquals(anterior, novo); }
+        catch (JsonException) { return false; }
+    }
+
+    // ------------------------------------------------------------------ retomada da sessão do coordenador (B2)
+
+    internal const string ArquivoSessaoCoordenador = "sessao-coordenador.txt";
+
+    /// <summary>Identificador de sessão aceito para <c>--resume</c> / <c>exec resume</c>: UUID ou nome simples, sem espaço nem aspas.</summary>
+    internal static bool SessaoValida(string? id) => id is { Length: >= 8 and <= 80 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    static string? LerSessaoCoordenador(string arquivo)
+    {
+        try { return File.Exists(arquivo) && File.ReadAllText(arquivo).Trim() is var id && SessaoValida(id) ? id : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    // ------------------------------------------------------------------ itens que recebem a Obs. do Editor
+
+    /// <summary>O primeiro item do grupo <paramref name="numero"/>: pelos ids internos que a conferência ou a matriz ligam ao grupo
+    /// (<c>report_item_ids</c>, <c>itens</c>, <c>item_ids</c>); sem ligação, o último item incluído (o mais perto das conclusões).</summary>
+    internal static ItemRevisao? ItemDoGrupo(Projeto p, int numero, params JsonNode?[] registros)
+    {
+        var ids = new List<string>();
+        void Coletar(JsonNode? no)
         {
-            var destino = novo.OfType<JsonObject>().FirstOrDefault(g => g["id"]?.ToString() == grupo["id"]?.ToString());
-            if (destino is null || !PerfilSolMigravel(grupo, destino["modelo"]?.ToString(), destino["esforco"]?.ToString())) continue;
-            grupo["modelo"] = destino["modelo"]?.DeepClone();
-            grupo["esforco"] = destino["esforco"]?.DeepClone();
+            if (no is JsonObject o)
+                foreach (var (chave, valor) in o)
+                {
+                    if (chave is "report_item_ids" or "itens" or "item_ids" && valor is JsonArray lista)
+                        ids.AddRange(lista.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : null).OfType<string>());
+                    else Coletar(valor);
+                }
+            else if (no is JsonArray a) foreach (var x in a) Coletar(x);
         }
-        return JsonNode.DeepEquals(anterior, novo);
+        foreach (var registro in registros)
+        {
+            // O fechamento do plugin liga cada item ao grupo: conferencia.itens[] = {id, grupo, secao}.
+            if (registro?["itens"] is JsonArray itensDoFechamento)
+                ids.AddRange(itensDoFechamento.OfType<JsonObject>()
+                    .Where(i => i["grupo"] is JsonValue v && v.TryGetValue<int>(out var n) && n == numero)
+                    .Select(i => i["id"]?.ToString()).OfType<string>());
+            if (registro?["grupos"] is JsonArray grupos)
+                foreach (var g in grupos.OfType<JsonObject>().Where(g => g["id"] is JsonValue v && v.TryGetValue<int>(out var n) && n == numero))
+                    Coletar(g);
+        }
+        return ids.Select(id => p.Incluidos.FirstOrDefault(i => i.Outros["id"]?.ToString() == id)).FirstOrDefault(i => i is not null)
+            ?? p.Incluidos.LastOrDefault();
+    }
+
+    /// <summary>O primeiro item incluído cujo título fala do assunto (sem acentos e sem diferença de caixa); null se nenhum.</summary>
+    internal static ItemRevisao? ItemPorAssunto(Projeto p, params string[] termos) => ObsAConferir.ItemPorAssunto(p, termos);
+
+    /// <summary>O perfil do agente gráfico no plugin (<c>references/perfil-grafica.json</c>, contrato C7); null se faltar ou estiver ilegível.</summary>
+    internal static PerfilDoPlugin? LerPerfilGrafico(string skill)
+    {
+        try
+        {
+            return JsonNode.Parse(File.ReadAllBytes(Path.Combine(skill, "references", "perfil-grafica.json"))) is JsonObject perfil ? PerfilDoPlugin.Ler(perfil) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException)
+        { return null; }
     }
 
     static bool GruposChatGptValidos(GrupoChatGpt[] grupos) =>

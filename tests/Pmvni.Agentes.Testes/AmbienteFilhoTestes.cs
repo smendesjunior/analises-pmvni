@@ -86,4 +86,35 @@ public class AmbienteFilhoTestes
         Assert.Throws<ArgumentException>(() => AmbienteFilho.Aplicar(Herdado(), Provedor.ChatGpt, ModoAcesso.Chave, null));
         Assert.Throws<ArgumentException>(() => AmbienteFilho.Aplicar(Herdado(), Provedor.ChatGpt, ModoAcesso.Chave, "  "));
     }
+
+    [Fact]
+    public void kit_da_sessao_vai_em_PMVNI_KIT_RAIZ()
+    {
+        // C5 (29/11/2026): o kit dos Ajustes vai em PMVNI_KIT_RAIZ; o legado PMVNI_KIT_ROOT nunca passa; sem pasta válida, a herdada sai.
+        var pasta = Path.GetTempPath();
+        var env = new Dictionary<string, string?> { ["PMVNI_KIT_ROOT"] = "legado", [AmbienteFilho.VariavelKit] = "herdado" };
+        AmbienteFilho.AplicarKit(env, pasta);
+        Assert.Equal(Path.GetFullPath(pasta), env[AmbienteFilho.VariavelKit]);
+        Assert.False(env.ContainsKey("PMVNI_KIT_ROOT"));
+        Assert.Equal("PMVNI_KIT_RAIZ", AmbienteFilho.VariavelKit);
+        AmbienteFilho.AplicarKit(env, Path.Combine(pasta, "nao-existe-" + Guid.NewGuid().ToString("N")));
+        Assert.False(env.ContainsKey(AmbienteFilho.VariavelKit));
+    }
+
+    [Fact]
+    public void trava_do_kit_fica_aberta_ate_a_ultima_analise_terminar()
+    {
+        var arquivo = Path.Combine(Path.GetTempPath(), "pmvni-trava-kit-" + Guid.NewGuid().ToString("N") + ".lock");
+        var primeira = TravaDoKit.Pegar(arquivo)!;
+        var segunda = TravaDoKit.Pegar(arquivo)!;
+        Assert.True(File.Exists(arquivo));
+        // O instalador não consegue abrir em modo exclusivo enquanto ela existe (é assim que ele vê a análise em curso).
+        Assert.ThrowsAny<IOException>(() => new FileStream(arquivo, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose());
+        primeira.Dispose();
+        Assert.True(File.Exists(arquivo));
+        segunda.Dispose();
+        segunda.Dispose();
+        Assert.False(File.Exists(arquivo));
+        Assert.False(TravaDoKit.Aberta(arquivo));
+    }
 }

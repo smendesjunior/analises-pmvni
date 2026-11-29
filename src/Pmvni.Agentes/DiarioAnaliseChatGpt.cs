@@ -160,7 +160,26 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
     static string Limpar(string texto) => Segredos.Replace(texto, "$1$2***");
 
     internal bool CotaConfirmada { get; private set; }
-    internal void IniciarTentativa() { CotaConfirmada = false; }
+    /// <summary>A sessão do coordenador que a tentativa atual abriu ou continuou (B2): o <c>session_id</c> do stream-json do Claude Code ou o
+    /// <c>thread_id</c> do <c>thread.started</c> do Codex; null até a CLI informar.</summary>
+    internal string? SessaoDaTentativa { get; private set; }
+    /// <summary>O maior contexto (tokens de entrada, com o cache lido e gravado) que um turno da tentativa atual levou: é o que um
+    /// <c>--resume</c> recarregaria. Lido do <c>usage</c> dos eventos (Claude: <c>assistant.message.usage</c> e <c>result.usage</c>; Codex:
+    /// <c>turn.completed.usage</c>).</summary>
+    internal long ContextoDaTentativa { get; private set; }
+    internal void IniciarTentativa() { CotaConfirmada = false; SessaoDaTentativa = null; ContextoDaTentativa = 0; }
+
+    internal static long ContextoDoEvento(JsonObject? evento)
+    {
+        var uso = evento?["usage"] as JsonObject ?? evento?["message"]?["usage"] as JsonObject;
+        if (uso is null) return 0;
+        long Ler(string nome) => uso[nome] is JsonValue v && v.TryGetValue<long>(out var n) && n > 0 ? n : 0;
+        return Ler("input_tokens") + Ler("cache_read_input_tokens") + Ler("cache_creation_input_tokens");
+    }
+
+    internal static string? SessaoDoEvento(JsonObject? evento) =>
+        evento?["type"]?.ToString() == "thread.started" && evento["thread_id"] is JsonValue t && t.TryGetValue<string>(out var thread) ? thread
+        : evento?["session_id"] is JsonValue s && s.TryGetValue<string>(out var sessao) ? sessao : null;
 
     internal static bool RecusaCota(JsonObject? evento)
     {
@@ -185,6 +204,8 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
         catch (JsonException) { obj = null; }
         var tipo = obj?["type"]?.ToString() ?? "stdout";
         if (RecusaCota(obj)) CotaConfirmada = true;
+        if (SessaoDoEvento(obj) is { Length: > 0 } sessao) SessaoDaTentativa = sessao;
+        if (ContextoDoEvento(obj) is var contexto && contexto > ContextoDaTentativa) ContextoDaTentativa = contexto;
         if (tipo == "turn.completed" && obj?["usage"] is JsonObject uso &&
             Inteiro(uso,"input_tokens") is { } entrada && Inteiro(uso,"output_tokens") is { } saida)
         {

@@ -10,17 +10,25 @@ public static class NormaDoKit
 {
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    public static byte[] Criar(string arquivo, string hash, IReadOnlyList<string> paginas, bool licenciada, string? titulo = null)
+    /// <summary>O índice <c>pmvni.norma.v1</c> que o <c>consultar-norma.mjs</c> dos plugins lê: <paramref name="arquivo"/> é o nome do PDF ao lado
+    /// do índice (o mesmo nome do JSON com <c>.pdf</c>) e <paramref name="hash"/>, o SHA-256 dele. Numa norma licenciada sem cópia no kit
+    /// (<paramref name="pdfNoKit"/> falso), o índice só referencia a norma: sem páginas, <c>pdf_no_kit: false</c> e o nome do arquivo recebido em
+    /// <c>arquivo_original</c>.</summary>
+    public static byte[] Criar(string arquivo, string hash, IReadOnlyList<string> paginas, bool licenciada, string? titulo = null,
+        bool pdfNoKit = true, string? arquivoOriginal = null)
     {
         var dispositivos = licenciada ? [] : LeituraPadronizada.Estruturar(paginas)
             .Where(b => b.Tipo is not (TipoBlocoLei.Texto or TipoBlocoLei.Figura))
             .Select(b => new { tipo = b.Tipo.ToString(), rotulo = b.Rotulo, pagina = b.Pagina }).ToArray();
-        return JsonSerializer.SerializeToUtf8Bytes(new {
+        var indice = JsonSerializer.SerializeToNode(new {
             esquema = "pmvni.norma.v1", arquivo, titulo = titulo ?? Path.GetFileNameWithoutExtension(arquivo), sha256 = hash, total_paginas = paginas.Count,
             modo = licenciada ? "referencia_licenciada" : "texto_por_pagina",
             paginas = licenciada ? [] : paginas.Select((texto, i) => new { pagina = i + 1, texto, sem_texto_pesquisavel = string.IsNullOrWhiteSpace(texto) }).ToArray(),
             dispositivos
-        }, Json);
+        }, Json)!.AsObject();
+        if (!pdfNoKit) indice["pdf_no_kit"] = false;
+        if (arquivoOriginal is not null && arquivoOriginal != arquivo) indice["arquivo_original"] = arquivoOriginal;
+        return JsonSerializer.SerializeToUtf8Bytes(indice, Json);
     }
 
     static string Hash(string path)
@@ -84,9 +92,14 @@ public static class NormaDoKit
                 Registrar(pdf, "pdf", anexo.Titulo);
             }
             var sidecar = Path.ChangeExtension(pdf, ".json");
-            Gravar(sidecar, Criar(fonte is null && restrita ? anexo.ArquivoOriginal : Path.GetFileName(pdf), anexo.Sha256.ToLowerInvariant(), paginas, restrita, anexo.Titulo));
+            // 2026-11-29: o "arquivo" do índice é sempre o nome do PDF ao lado dele (o consultar-norma.mjs exige <nome do JSON>.pdf). A norma
+            // licenciada importada pelo Editor não tem o PDF copiado no kit: o índice diz isso (pdf_no_kit) e guarda o nome original.
+            var semPdf = fonte is null && restrita;
+            Gravar(sidecar, Criar(Path.GetFileName(pdf), anexo.Sha256.ToLowerInvariant(), paginas, restrita, anexo.Titulo,
+                pdfNoKit: !semPdf, arquivoOriginal: semPdf ? anexo.ArquivoOriginal : null));
             Registrar(sidecar, "json", "Índice de consulta da norma " + anexo.Titulo);
             indice["total_arquivos"] = arquivos.Count;
+            indice["gerado_em"] = DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
             Gravar(inventario, JsonSerializer.SerializeToUtf8Bytes(indice, Json));
             Gravar(recibo, JsonSerializer.SerializeToUtf8Bytes(new { kit, sha256 = anexo.Sha256, esquema = 1,
                 indice = sidecar, bytes = new FileInfo(sidecar).Length, gravado = File.GetLastWriteTimeUtc(sidecar).Ticks }));

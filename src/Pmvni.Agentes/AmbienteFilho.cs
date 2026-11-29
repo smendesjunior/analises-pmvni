@@ -7,9 +7,17 @@ public static class AmbienteFilho
     /// <summary>A variável com que o editor declara ao processo filho do Claude se ele usa a conta (<c>conta</c>) ou a API (<c>api</c>). Nunca é herdada.</summary>
     public const string VariavelRota = "PMVNI_ANALISE_PRO_ROTA";
 
+    /// <summary>A variável com que o editor diz à sessão da IA qual é o kit dos Ajustes (contrato C5); o <c>resolver-kit.mjs</c> dos plugins a lê
+    /// antes de <c>PMVNI_KIT_ROOT</c> (legado) e do <c>pmvni-kit.json</c>.</summary>
+    public const string VariavelKit = "PMVNI_KIT_RAIZ";
+
+    /// <summary>Põe o kit dos Ajustes no ambiente da sessão; sem pasta válida, a variável herdada sai (o plugin cai no <c>pmvni-kit.json</c>).
+    /// O antigo <c>PMVNI_KIT_ROOT</c> nunca passa adiante.</summary>
     public static void AplicarKit(IDictionary<string, string?> env, string? pastaKit)
     {
-        if (!string.IsNullOrWhiteSpace(pastaKit) && Directory.Exists(pastaKit)) env["PMVNI_KIT"] = pastaKit;
+        env.Remove("PMVNI_KIT_ROOT");
+        if (!string.IsNullOrWhiteSpace(pastaKit) && Directory.Exists(pastaKit)) env[VariavelKit] = Path.GetFullPath(pastaKit);
+        else env.Remove(VariavelKit);
     }
 
     static readonly string[] Declaradas =

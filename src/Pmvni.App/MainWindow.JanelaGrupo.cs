@@ -403,6 +403,7 @@ public sealed partial class MainWindow
     void AtualizarPropriedades()
     {
         if (fechada) return;
+        AtualizarAvisoConferir();   // a contagem das Obs. a conferir acompanha cada alteração (marcar como conferido, Desfazer)
         atualizandoPropriedades = true;
         valoresNaJanela = ambienteNaJanela = capaNaJanela = diagramaNaJanela = mapaNaJanela = false;
         avisoDoRodape = null;
@@ -488,13 +489,18 @@ public sealed partial class MainWindow
             itemNasPropriedades = it.Id;
 
             var id = it.Id;
-            MontarCampos(id, Campos.Editaveis.Select((c, k) => (c, NomesCampos[k])).ToList(), editavel && it.Incluido,
-                efetivo: c => DadosEfetivos.TextoEfetivo(p, it, c) ?? "",
-                original: c => !it.Campos.TryGetValue(c, out var ct) || ct.Ausente ? (it.Criado ? "(item criado na revisão)" : "(ausente no original)")
+            // C1 (29/11/2026): a Obs. a conferir do item, quando houver, vem como mais uma caixa (só leitura, com a marca "aparece").
+            var camposDoItem = Campos.Editaveis.Select((c, k) => (c, NomesCampos[k])).ToList();
+            var obs = ObsAConferir.Texto(it);
+            if (obs is not null) camposDoItem.Add((ObsAConferir.Campo, RotuloCampoConferir));
+            MontarCampos(id, camposDoItem, editavel && it.Incluido,
+                efetivo: c => c == ObsAConferir.Campo ? obs ?? "" : DadosEfetivos.TextoEfetivo(p, it, c) ?? "",
+                original: c => c == ObsAConferir.Campo ? obs ?? "" : !it.Campos.TryGetValue(c, out var ct) || ct.Ausente ? (it.Criado ? "(item criado na revisão)" : "(ausente no original)")
                     : ct.Original is JsonValue ov && ov.TryGetValue<string>(out var os) ? Citacoes.Imprimir(os, x => p.NumeroAtual(x), x => p.Item(x)?.NumeroOriginal)
                     : "(sem texto)",
                 alterado: c => !it.Criado && it.Campos.TryGetValue(c, out var ct) && ct.Revisado is not null,
                 dicaRestaurar: "Volta este campo ao texto original recebido da IA.");
+            MostrarObsAConferirNaJanela(p, it, editavel && it.Incluido);
             R.PropRestaurarOriginal.IsEnabled = editavel && !it.Criado && TemRevisao(it);
             AtualizarDicasDasAcoesDePropriedades(it.Criado ? "Este item foi criado na revisão." : null);
             MontarHistoricoDoPainel(p, it.Id);

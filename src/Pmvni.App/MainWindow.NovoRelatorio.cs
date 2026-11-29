@@ -98,7 +98,7 @@ public sealed partial class MainWindow
             return null;
         }
         return await PartirAsync(() => sessaoNR.AnalisarAsync(p, processo, anexos, texto,
-            registroAnterior: registroAnterior, pastaQgis: ajustes.PastaQgis, pastaKit: ajustes.PastaKit), enviados);
+            registroAnterior: registroAnterior, pastaQgis: ajustes.PastaQgis, pastaKit: ajustes.PastaKit, pastaKitSessao: ajustes.PastaKitEfetiva), enviados);
     }
     internal string? AvisoVersaoDoAgente(Provedor p) => ajustes.Agentes[p].AvisoVersao?.ToString(CultureInfo.InvariantCulture);
     internal void EsquecerAviso(Provedor p) { ajustes.Agentes[p].AvisoVersao = null; ajustes.Agentes[p].AvisoEm = null; SalvarAjustes(); }
@@ -1253,14 +1253,8 @@ public sealed partial class MainWindow
         await AtualizarReferenciasDeRegistroAsync(ajustes.ExecucoesChatGpt);
         await CarregarHistoricoAsync();
         if (fechada) return;
-        var anterior = historicoAnalises.DistinctBy(h => h.Processo.Pasta, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault(h => string.Equals(h.Usuario, Environment.UserName, StringComparison.OrdinalIgnoreCase) && OrquestradorAnalise.RegistroAnaliseChatGpt(h.Registro) && h.Situacao == "sem_resultado"
-            && ContinuavelChatGpt(h.Processo.Pasta, h.Registro) && File.Exists(Path.Combine(h.Registro, "continuidade.json")));
-        if (anterior is not null && !ajustes.ExecucoesChatGpt.Any(p => MesmoRegistro(p.Registro, anterior.Registro)))
-        {
-            ajustes.ExecucoesChatGpt.Insert(0, new ExecucaoClaudePendente(anterior.Processo.Pasta, anterior.Registro));
-            SalvarAjustes();
-        }
+        // 2026-11-29: saiu a busca por "continuidade.json" (o fluxo antigo o gravava; o atual nunca grava, e a condição nunca valia).
+        // As análises a continuar são as que o Editor registrou em ExecucoesChatGpt ao parar.
         foreach (var pend in ajustes.ExecucoesChatGpt.ToList())
         {
             if (!OrquestradorAnalise.RegistroAnaliseChatGpt(pend.Registro)) continue;
