@@ -701,7 +701,6 @@ public sealed partial class MainWindow
 
     /// <summary>Por que "Analisar com o …" está desabilitado (desenho §12.11); null = pode analisar.</summary>
     internal string? MotivoBotao(Provedor p) =>
-        p != ProvedorDaAnalise ? "Selecione este plugin em Ajustes › Modelos da análise." :
         FluxoNovoRelatorio.MotivoDesabilitado(p, processoNR, processoNR is not null && sessaoNR.EmAndamento(processoNR.Pasta), pecasAgentes);
 
     bool ProcessoEmExecucao => processoNR is not null && sessaoNR.EmAndamento(processoNR.Pasta);
@@ -732,11 +731,11 @@ public sealed partial class MainWindow
         // 2026-11-29: as duas opções (ChatGPT e Claude) aparecem sempre; a escolhida em Ajustes fica como primária.
         NR.CartaoPluginChatGpt.Visibility = Visibility.Visible;
         NR.CartaoClaude.Visibility = Visibility.Visible;
-        // 2026-11-28 (regra da 5.1.4): só o botão do plugin escolhido em Ajustes › Modelos da análise é o primário verde.
+        // 2026-11-29: os dois botões ficam disponíveis e iguais; Ajustes › Modelos da análise só escolhe os modelos de cada etapa.
         var primario = (Style)Application.Current.Resources["PmvniBotaoPrimarioStyle"];
-        foreach (var (botao, dono) in new[] { (NR.BotaoChatGpt, Provedor.ChatGpt), (NR.BotaoClaude, Provedor.Claude) })
+        foreach (var botao in new[] { NR.BotaoChatGpt, NR.BotaoClaude })
         {
-            var estilo = dono == ProvedorDaAnalise ? primario : null;
+            var estilo = primario;
             if (!ReferenceEquals(botao.Style, estilo)) botao.Style = estilo;
         }
         NR.AnelPartida.IsActive = partindoNR;

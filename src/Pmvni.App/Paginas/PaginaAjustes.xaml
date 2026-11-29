@@ -633,7 +633,7 @@
           <!-- ===== Modelos da análise ===== -->
           <StackPanel x:Name="CategoriaModelos" Tag="modelos" Spacing="12" Visibility="Collapsed">
             <StackPanel x:Name="CartaoPerfisDoPlugin" x:FieldModifier="internal" Spacing="12">
-              <ComboBox x:Name="CaixaPluginDaAnalise" x:FieldModifier="internal" Header="Plugin da análise" MinWidth="210">
+              <ComboBox x:Name="CaixaPluginDaAnalise" x:FieldModifier="internal" Header="Modelos do plugin" MinWidth="210">
                 <ComboBoxItem Content="ChatGPT" Tag="chatgpt"/>
                 <ComboBoxItem Content="Claude" Tag="claude"/>
               </ComboBox>

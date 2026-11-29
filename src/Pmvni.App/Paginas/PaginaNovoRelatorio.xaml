@@ -173,7 +173,7 @@
                   <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="18" AutomationProperties.AccessibilityView="Raw"/>
                   <TextBlock Text="Analisar" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
                 </StackPanel>
-                <TextBlock Text="Escolha com qual plugin analisar. O destaque é o padrão de Ajustes › Modelos da análise." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
+                <TextBlock Text="Escolha com qual plugin analisar. Os modelos de cada etapa ficam em Ajustes › Modelos da análise." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                 <Border x:Name="CartaoPluginChatGpt" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
                   <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
                     <Grid ColumnDefinitions="40,*" ColumnSpacing="12">

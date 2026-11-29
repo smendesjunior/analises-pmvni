@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.2.6 — Claude e ChatGPT sempre disponíveis
+
+- Os dois botões do painel Analisar ficam habilitados e com o mesmo destaque. Ajustes › Modelos da análise só escolhe os modelos de cada etapa (o seletor passa a se chamar “Modelos do plugin”).
+
 ## 5.2.5 — Coordenador com modelo fixo
 
 - O coordenador da análise tem modelo próprio e fixo: GPT-6.1 Terra com esforço médio (ChatGPT) e Sonnet 5.5 com esforço médio (Claude). Antes, no ChatGPT, ele herdava o padrão do config.toml do Codex.
