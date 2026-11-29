@@ -2,9 +2,9 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
-## Em preparação
+## 5.2.0
 
-Edição do relatório numa janela flutuante, por grupo.
+Edição do relatório numa janela flutuante, por grupo, com cálculos, vereditos, capa, figuras, diagramas e mapa editáveis por menus.
 
 - **Janela do grupo:** a folha não é mais editável. Clicar num item, numa linha de tabela, numa figura ou num bloco de texto abre, ao lado, uma janela com as caixas daquele grupo. A janela pode ser arrastada pelo cabeçalho e fecha com o ✕, o Esc ou "Concluir".
 - **Cada caixa:** à esquerda, a marca que decide se o texto aparece no relatório. Embaixo, uma orientação de como preencher. À direita, o ✓, que aplica a edição, e o botão da IA, que abre um pedido para reescrever só aquele texto.
