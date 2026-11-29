@@ -168,17 +168,28 @@ public static partial class VereditoDaLinha
     [GeneratedRegex(@"^\s*(?:≥|>=|=>|≤|<=|=<|>|<)\s*:?\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex SoSimbolo();
 
-    /// <summary>As palavras de sentido: mínimo/máximo (e flexões, "mín.") e, só na comparação junto da medida, "pelo menos", "a partir
-    /// de" (piso) e "até" (teto).</summary>
-    [GeneratedRegex(@"(?<![\p{L}])(?:(?<min>m[íi]nim[oa]s?|m[íi]n\.)|(?<max>m[áa]xim[oa]s?|m[áa]x\.)|(?<piso>pelo\s+menos|a\s+partir\s+de)|(?<teto>at[ée]))(?![\p{L}])",
+    /// <summary>As palavras de sentido: mínimo/máximo (e flexões, "mín", "mín." e as formas sem acento, como o leitor do critério aceita)
+    /// e, só na comparação junto da medida, "pelo menos", "a partir de" (piso) e "até" (teto).</summary>
+    [GeneratedRegex(@"(?<![\p{L}])(?:(?<min>m[íi]nim[oa]s?|m[íi]n\.?)|(?<max>m[áa]xim[oa]s?|m[áa]x\.?)|(?<piso>pelo\s+menos|a\s+partir\s+de)|(?<teto>at[ée]))(?![\p{L}])",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex PalavraDeSentido();
+
+    /// <summary>O mínimo/máximo do texto antes da medida que diz o sentido do limite: junto dela, só com "exigido", "permitido" e afins e
+    /// os dois pontos no meio ("Mínimo exigido: ", "Área mínima: "). Um mínimo mais longe ("Requisitos mínimos (Art. 5): ") não é o
+    /// sentido e não troca (revisão 5.2.1, M2).</summary>
+    [GeneratedRegex(@"(?<![\p{L}])(?:m[íi]nim[oa]s?|m[áa]xim[oa]s?|m[íi]n\.?|m[áa]x\.?)(?![\p{L}])(?:\s+(?:exigid|permitid|admitid|aceit|obrigat[óo]ri)[oa]s?)?\s*:?\s*$",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex SentidoJuntoDaMedida();
+
+    /// <summary>Um ano (1800 a 2099) escrito sozinho: depois de "até" ou "a partir de" é uma data, não a medida (revisão 5.2.1, M3).</summary>
+    [GeneratedRegex(@"^(?:18|19|20)\d{2}$", RegexOptions.CultureInvariant)]
+    private static partial Regex Ano();
 
     static readonly Dictionary<string, string> MinimoParaMaximo = new(StringComparer.Ordinal)
     {
         ["mínimo"] = "máximo", ["mínima"] = "máxima", ["mínimos"] = "máximos", ["mínimas"] = "máximas",
         ["minimo"] = "maximo", ["minima"] = "maxima", ["minimos"] = "maximos", ["minimas"] = "maximas",
-        ["mín."] = "máx.", ["min."] = "max.",
+        ["mín."] = "máx.", ["min."] = "max.", ["mín"] = "máx", ["min"] = "max",
     };
     static readonly Dictionary<string, string> MaximoParaMinimo = MinimoParaMaximo.ToDictionary(kv => kv.Value, kv => kv.Key, StringComparer.Ordinal);
     static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
@@ -235,14 +246,18 @@ public static partial class VereditoDaLinha
         var emPalavras = false;
         foreach (Match n in ms)
         {
+            if (!PareceMedida(gravado, n)) continue;
             var antes = gravado[..n.Index];
             if (ComparacaoAntes().Match(antes) is { Success: true } c) { m = n; inicio = c.Index; emPalavras = true; break; }
             if (OutraComparacaoAntes().Match(antes) is { Success: true } o) { m = n; inicio = o.Index; break; }
         }
         if (m is null)
         {
-            if (ms.Count != 1) return texto;
-            m = ms[0];
+            // Sem comparação junto: o único número do texto ou, com vários, o único com unidade ("Art. 5: 10%" → o 10%).
+            var comUnidade = ms.Where(n => UnidadeDepois().IsMatch(gravado[(n.Index + n.Value.TrimEnd('.', ',').Length)..])).ToList();
+            if (ms.Count == 1) m = ms[0];
+            else if (comUnidade.Count == 1) m = comUnidade[0];
+            else return texto;
             inicio = m.Index;
         }
         var numero = m.Value.TrimEnd('.', ',');
@@ -255,21 +270,37 @@ public static partial class VereditoDaLinha
         var (minAntes, maxAntes) = Familias(prefixo);
         var (minNaComparacao, maxNaComparacao) = Familias(comparacao);
         var seguro = !((minAntes || minNaComparacao) && (maxAntes || maxNaComparacao));
-        if (seguro) prefixo = NoSentido(prefixo, novo.Comparacao, comparacao: false);
+        // Só o mínimo/máximo junto da medida diz o sentido e troca; o resto do texto antes fica.
+        var junto = seguro ? SentidoJuntoDaMedida().Match(prefixo) : Match.Empty;
+        if (junto.Success) prefixo = prefixo[..junto.Index] + NoSentido(prefixo[junto.Index..], novo.Comparacao, comparacao: false);
         string meio;
         if (comparacao.Length == 0)
-            // Sem comparação junto da medida: o mínimo/máximo do texto antes já diz o sentido; senão, o símbolo entra.
-            meio = seguro && (minAntes || maxAntes) ? medida : texto;
-        else if (!seguro && emPalavras)
-            // Mínimo e máximo juntos: as palavras ficam como estão e o símbolo diz o sentido.
-            meio = comparacao + (char.IsWhiteSpace(comparacao[^1]) ? "" : " ") + texto;
+            // Sem comparação junto da medida: o mínimo/máximo junto dela já diz o sentido; senão, o símbolo entra.
+            meio = junto.Success ? medida : texto;
         else if (!emPalavras || SoSimbolo().IsMatch(comparacao))
             meio = texto;
+        else if (!seguro)
+            // Mínimo e máximo juntos: as palavras ficam como estão e o símbolo diz o sentido.
+            meio = comparacao + (char.IsWhiteSpace(comparacao[^1]) ? "" : " ") + texto;
         else
         {
             var palavras = NoSentido(comparacao, novo.Comparacao, comparacao: true);
             meio = palavras + (char.IsWhiteSpace(palavras[^1]) ? "" : " ") + medida;
+            // Rede de segurança (revisão 5.2.1, I1): se as palavras não passaram a dizer o sentido novo, vale o símbolo.
+            if (LimiteEditavel.De(meio) is { } lido && lido.Comparacao != novo.Comparacao) meio = texto;
         }
         return prefixo + meio + sufixo.TrimEnd();
+    }
+
+    /// <summary>O número pode ser a medida do limite: com unidade, sempre; sem unidade, não quando é seguido de ":" ou "," (um rótulo, como
+    /// "até 2030:") nem quando é um ano.</summary>
+    static bool PareceMedida(string gravado, Match n)
+    {
+        var numero = n.Value.TrimEnd('.', ',');
+        var resto = gravado[(n.Index + numero.Length)..];
+        if (UnidadeDepois().IsMatch(resto)) return true;
+        var depois = resto.TrimStart();
+        if (depois.StartsWith(':') || depois.StartsWith(',') || depois.StartsWith(';')) return false;
+        return !Ano().IsMatch(numero);
     }
 }

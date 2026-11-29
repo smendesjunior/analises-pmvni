@@ -167,7 +167,7 @@ public sealed partial class MainWindow
             var meio = new StackPanel { Spacing = 6 };
             meio.Children.Add(RotuloDaCapa("Tipo e data"));
             // 5.2.1: o menu do tipo e o calendário quebram para a linha de baixo numa janela estreita (antes o calendário era cortado).
-            var escolhas = new PainelQuebra { Espaco = 8, EspacoLinhas = 8, AlturaUniforme = true };
+            var escolhas = new PainelQuebra { Espaco = 8, EspacoLinhas = 8, CentrarNaLinha = true };
             if (caminhos.Contains("rotulo_data"))
             {
                 var tipo = new ComboBox { MinWidth = 120, IsEnabled = editavel, VerticalAlignment = VerticalAlignment.Center };
@@ -211,8 +211,9 @@ public sealed partial class MainWindow
         var prefixo = "quadros/" + n.ToString(Formatos.Cultura);
         var ponto = new Ellipse { Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center };
         var titulo = new TextBlock { Style = EstiloDaCapa("PmvniJanelaRotulo"), VerticalAlignment = VerticalAlignment.Center };
-        var resumo = new TextBlock { Style = EstiloDaCapa("PmvniSecondaryTextStyle"), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-        var cabecalho = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var resumo = new TextBlock { Style = EstiloDaCapa("PmvniSecondaryTextStyle"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        // Revisão 5.2.1 (M7): o ponto, o título e o resumo quebram linha numa janela estreita (o resumo era cortado).
+        var cabecalho = new PainelQuebra { Espaco = 10, EspacoLinhas = 2, CentrarNaLinha = true };
         cabecalho.Children.Add(ponto);
         cabecalho.Children.Add(titulo);
         cabecalho.Children.Add(resumo);

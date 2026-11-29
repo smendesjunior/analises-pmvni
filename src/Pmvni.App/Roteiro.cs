@@ -257,6 +257,8 @@ internal static class Roteiro
         async Task<bool> CabeNaJanelaEstreitaAsync(JsonObject p)
         {
             j.ForcarLarguraDaJanelaGrupo(MainWindow.LarguraMinimaJanelaGrupo);
+            // A linha da consulta à IA (recolhida fora de uma consulta) também entra na medida (revisão 5.2.1, M7).
+            using var progresso = j.MostrarProgressoDaIaParaMedir();
             try
             {
                 var janela = j.JanelaGrupoElemento;
@@ -3498,6 +3500,10 @@ internal static class Roteiro
             if (cores != 2) throw new InvalidOperationException("O menu da cor do quadro deveria ter verde e amarelo; tem " + cores + ".");
             p["tipo_no_menu"] = true;
             p["cor_no_menu"] = true;
+            // Revisão 5.2.1 (M7): a janela da capa na largura mínima: tipo e data, cabeçalhos dos quadros (ponto, título e resumo) e o quadro
+            // aberto quebram linha; nada passa da borda da janela.
+            if (!await CabeNaJanelaEstreitaAsync(p))
+                throw new InvalidOperationException("Na largura mínima, peças da janela da capa passam da borda: " + p["estreita_fora_da_janela"]?.ToJsonString());
             await j.ExecutarComandoAsync(ComandosApp.ArquivoSalvar);
             if (!await j.FecharSessaoAsync() || !await j.AbrirPacoteAsync(pacote) || Texto() != novo)
                 throw new InvalidOperationException("O pacote salvo não reabriu com o protocolo esperado.");
@@ -4932,7 +4938,13 @@ internal static class Roteiro
                 p["aceitar_com_motivo_fica_manual"] = manual;
                 await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-ambiente-manual.png"));
                 // 5.2.1: na largura mínima, as linhas dos vãos, o mínimo e o resultado quebram linha; nada passa da borda da janela.
-                var estreita = await CabeNaJanelaEstreitaAsync(p);
+                // O aviso do vão (recolhido quando o vão tem área) aparece durante a medida (revisão 5.2.1, M7).
+                var vaoComAviso = j.VaoDaJanela(0);
+                var avisoAntes = vaoComAviso?.AvisoAtual;
+                vaoComAviso?.MostrarArea(vaoComAviso.TextoDaArea, "O relatório não tem o campo de área desta esquadria; a área sai das medidas.");
+                bool estreita;
+                try { estreita = await CabeNaJanelaEstreitaAsync(p); }
+                finally { vaoComAviso?.MostrarArea(vaoComAviso.TextoDaArea, avisoAntes); }
                 await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-ambiente-estreita.png"));
                 p["ok"] = p["linhas_do_desenho"]!.GetValue<bool>() && pendente && aoVivo && aplicou && pedeMotivo && manual && estreita;
             }

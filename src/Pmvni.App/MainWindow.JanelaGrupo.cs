@@ -284,6 +284,30 @@ public sealed partial class MainWindow
         Grid.SetColumnSpan(R.JanelaGrupoRodapeBotoes, estreita ? 2 : 1);
         Grid.SetColumnSpan(R.JanelaGrupoRodapeEstado, estreita ? 2 : 1);
         R.JanelaGrupoRodape.RowSpacing = estreita ? 8 : 0;
+        // A coluna da direita fica vazia quando estreita: o espaço entre as colunas não sobra (revisão 5.2.1, M7).
+        R.JanelaGrupoFaixa.ColumnSpacing = estreita ? 0 : 12;
+        R.JanelaGrupoRodape.ColumnSpacing = estreita ? 0 : 8;
+    }
+
+    sealed class AoDescartar(Action acao) : IDisposable
+    {
+        public void Dispose() => acao();
+    }
+
+    /// <summary>Roteiro (revisão 5.2.1, M7): mostra a linha da consulta à IA (anel, estado longo e Cancelar), que normalmente fica
+    /// recolhida, para a medida da janela estreita; descartar volta ao que estava.</summary>
+    internal IDisposable MostrarProgressoDaIaParaMedir()
+    {
+        var (vis, texto, cancelar) = (R.PropAjustarProgresso.Visibility, R.PropAjustarEstado.Text, R.PropAjustarCancelar.Visibility);
+        R.PropAjustarProgresso.Visibility = Visibility.Visible;
+        R.PropAjustarEstado.Text = "A IA está revendo o grupo inteiro; isso pode levar alguns minutos. Nada muda no relatório até a resposta.";
+        R.PropAjustarCancelar.Visibility = Visibility.Visible;
+        return new AoDescartar(() =>
+        {
+            R.PropAjustarProgresso.Visibility = vis;
+            R.PropAjustarEstado.Text = texto;
+            R.PropAjustarCancelar.Visibility = cancelar;
+        });
     }
 
     /// <summary>A janela fica junto à borda direita das folhas (ou onde o usuário a arrastou), sempre dentro da área das folhas.</summary>
@@ -553,8 +577,10 @@ public sealed partial class MainWindow
         if (camposNoPainel.TryGetValue("texto", out var textoLigado))
             textoLigado.Linha.MostrarLigacao(indiceLigado is null ? null : "Ligado ao " + RotuloDoIndice(indiceLigado));
         // A nota do diagrama (docs/esbocos-janela/9-volumetria.png) sai embaixo das duas vistas: a etiqueta diz isso.
+        // Só com as duas vistas no relatório (sem volumetria, a nota fica na planta, a única vista).
         if (linha == TabelasRevisao.LinhaDaNota(p) && camposNoPainel.TryGetValue(TabelasRevisao.CampoNota, out var nota))
-            nota.Linha.MostrarLigacao("Comum às duas vistas");
+            nota.Linha.MostrarLigacao(TabelasRevisao.Existe(p, TabelasRevisao.Id(TabelasRevisao.Planta, 1)) && TabelasRevisao.Existe(p, TabelasRevisao.Id(TabelasRevisao.Volumetria, 1))
+                ? "Comum às duas vistas" : null);
         AtualizarDicasDasAcoesDePropriedades();
         MontarHistoricoDoPainel(p, linha);
     }

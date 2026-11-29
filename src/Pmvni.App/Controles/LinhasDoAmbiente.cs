@@ -66,7 +66,7 @@ static class MolduraDoAmbiente
     public static TextBlock Sinal(string s) => new() { Text = s, VerticalAlignment = VerticalAlignment.Center, Foreground = Pincel("TextFillColorSecondaryBrush") };
 
     /// <summary>5.2.1: uma fileira que quebra para a linha de baixo quando a janela é estreita (no lugar do painel horizontal, que cortava).</summary>
-    public static PainelQuebra Fileira(double espacoLinhas = 8) => new() { Espaco = 8, EspacoLinhas = espacoLinhas, AlturaUniforme = true };
+    public static PainelQuebra Fileira(double espacoLinhas = 8) => new() { Espaco = 8, EspacoLinhas = espacoLinhas, CentrarNaLinha = true };
 }
 
 /// <summary>Um vão (esquadria) na janela do ambiente: o código num selo, largura × altura em caixas de número (em metros) = a área só
@@ -94,6 +94,8 @@ public sealed partial class LinhaDoVao : UserControl
     public DropDownButton MenuDoTipo { get; }
     public TextBox Descricao { get; }
     public string TextoDaArea => textoArea.Text;
+    /// <summary>O aviso mostrado embaixo do vão (null = nenhum).</summary>
+    public string? AvisoAtual => nota.Visibility == Visibility.Visible ? textoNota.Text : null;
 
     readonly TextBlock textoArea, textoNota;
     readonly FrameworkElement nota;
@@ -187,8 +189,12 @@ public sealed partial class LinhaDoVao : UserControl
         meio.Children.Add(Empilhamento.Linha(MenuDoTipo, Descricao, 260));
 
         textoNota = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = MolduraDoAmbiente.Estilo("PmvniJanelaOrientacao") };
-        var alerta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Visibility = Visibility.Collapsed };
+        // Revisão 5.2.1 (M7): uma grade (ícone e texto no resto), para o aviso quebrar na largura da janela.
+        var alerta = new Grid { ColumnSpacing = 6, Visibility = Visibility.Collapsed };
+        alerta.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        alerta.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         alerta.Children.Add(new FontIcon { Glyph = Glifos.Avisos, Style = MolduraDoAmbiente.Estilo("PmvniIconeAtencaoStyle"), VerticalAlignment = VerticalAlignment.Top });
+        Grid.SetColumn(textoNota, 1);
         alerta.Children.Add(textoNota);
         nota = alerta;
         meio.Children.Add(alerta);

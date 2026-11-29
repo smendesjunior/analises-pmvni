@@ -148,7 +148,7 @@ public sealed partial class LinhaDeConta : UserControl
 
         var meio = new StackPanel { Spacing = 6 };
         Grid.SetColumn(meio, 1);
-        var cabecalho = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, AlturaUniforme = true, MinHeight = 20 };
+        var cabecalho = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, CentrarNaLinha = true, MinHeight = 20 };
         cabecalho.Children.Add(new TextBlock { Text = rotulo, Style = Estilo("PmvniJanelaRotulo") });
         marcaPendente = new Border { Style = Estilo("PmvniJanelaMarcaPendente"), Visibility = Visibility.Collapsed,
             Child = new TextBlock { Text = "Não validado", Style = Estilo("PmvniPainelMarcaTexto") } };
@@ -163,7 +163,7 @@ public sealed partial class LinhaDeConta : UserControl
         meio.Children.Add(cabecalho);
 
         // 5.2.1: números, menus e chips quebram para a linha de baixo quando a janela é estreita (nada é cortado); o texto do chip quebra.
-        var valores = new PainelQuebra { Espaco = 8, EspacoLinhas = 8, AlturaUniforme = true };
+        var valores = new PainelQuebra { Espaco = 8, EspacoLinhas = 8, CentrarNaLinha = true };
         textoChip = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
         switch (modo)
         {
@@ -177,7 +177,7 @@ public sealed partial class LinhaDeConta : UserControl
                 valores.Children.Add(CaixaA.Raiz);
                 valores.Children.Add(MenuDoOperador);
                 valores.Children.Add(CaixaB.Raiz);
-                var resultado = new PainelQuebra { Espaco = 8, EspacoLinhas = 8, AlturaUniforme = true };
+                var resultado = new PainelQuebra { Espaco = 8, EspacoLinhas = 8, CentrarNaLinha = true };
                 textoVezesCem = new TextBlock { Text = "× 100", VerticalAlignment = VerticalAlignment.Center };
                 resultado.Children.Add(textoVezesCem);
                 resultado.Children.Add(new TextBlock { Text = "=", VerticalAlignment = VerticalAlignment.Center });

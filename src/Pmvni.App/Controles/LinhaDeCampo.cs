@@ -75,7 +75,7 @@ public sealed partial class LinhaDeCampo : UserControl
         meio = new StackPanel { Spacing = 6 };
         Grid.SetColumn(meio, 1);
         // 5.2.1: o rótulo e as etiquetas quebram para a linha de baixo numa janela estreita (antes eram cortados).
-        var cabecalho = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, AlturaUniforme = true, MinHeight = 20 };
+        var cabecalho = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, CentrarNaLinha = true, MinHeight = 20 };
         cabecalho.Children.Add(new TextBlock { Text = rotulo, Style = Estilo("PmvniJanelaRotulo") });
         marcaPendente = new Border { Style = Estilo("PmvniJanelaMarcaPendente"), Visibility = Visibility.Collapsed,
             Child = new TextBlock { Text = "Não validado", Style = Estilo("PmvniPainelMarcaTexto") } };

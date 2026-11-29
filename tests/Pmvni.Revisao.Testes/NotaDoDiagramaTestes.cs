@@ -75,6 +75,12 @@ public class NotaDoDiagramaTestes
         diagrama.Remove("volumetria");
         Assert.Equal("planta/01", TabelasRevisao.LinhaDaNota(p));
         Assert.True(TabelasRevisao.Editavel(p, "planta/01", Nota));
+        // Revisão 5.2.1 (M9): a planta com a nota é copiada uma vez, não a cada leitura, e o documento não ganha a nota.
+        var a = TabelasRevisao.Original(p, "planta/01");
+        Assert.Same(a, TabelasRevisao.Original(p, "planta/01"));
+        Assert.Null(diagrama["planta"]!["nota"]);
+        diagrama["nota"] = "Outra nota.";
+        Assert.Equal("Outra nota.", TabelasRevisao.TextoOriginal(p, "planta/01", Nota));
         diagrama.Remove("nota");
         Assert.Null(TabelasRevisao.LinhaDaNota(p));
         Assert.False(TabelasRevisao.Editavel(p, "planta/01", Nota));

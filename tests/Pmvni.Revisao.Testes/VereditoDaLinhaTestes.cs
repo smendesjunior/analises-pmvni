@@ -135,11 +135,45 @@ public class VereditoDaLinhaTestes
     public void mesmo_sentido_mantem_as_palavras(string gravado, string esperado) =>
         Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMinimo, 15m, "%")));
 
+    // Revisão 5.2.1 (I1): "mín"/"máx"/"min"/"max" sem ponto, com a caixa e o ponto preservados.
+    [Theory]
+    [InlineData("mín 10%", "máx 20%")]
+    [InlineData("min 10%", "max 20%")]
+    [InlineData("Mín: 10%", "Máx: 20%")]
+    [InlineData("MIN. 10%", "MAX. 20%")]
+    public void abreviacao_sem_ponto_vira_maximo(string gravado, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%")));
+
+    [Theory]
+    [InlineData("máx 30%", "mín 15%")]
+    [InlineData("max 30%", "min 15%")]
+    public void abreviacao_sem_ponto_vira_minimo(string gravado, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMinimo, 15m, "%")));
+
+    // Revisão 5.2.1 (M2): mínimo/máximo do texto antes que não diz o sentido do limite (longe da medida) fica como está.
+    [Theory]
+    [InlineData("Requisitos mínimos (Art. 5): ≥ 10%", "Requisitos mínimos (Art. 5): ≤ 20%")]
+    [InlineData("Requisitos mínimos (Art. 5): 10%", "Requisitos mínimos (Art. 5): ≤ 20%")]
+    [InlineData("Área mínima: 10%", "Área máxima: 20%")]
+    [InlineData("Mínimo exigido: 10% da área", "Máximo exigido: 20% da área")]
+    public void so_o_minimo_junto_da_medida_troca(string gravado, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%")));
+
+    // Revisão 5.2.1 (M3): "até 2030:" (um ano, um rótulo) não é a medida; a medida é a que vem depois.
+    [Theory]
+    [InlineData("Válido até 2030: mínimo de 10%", SentidoDoLimite.NoMinimo, 15, "Válido até 2030: mínimo de 15%")]
+    [InlineData("Válido até 2030: mínimo de 10%", SentidoDoLimite.NoMaximo, 20, "Válido até 2030: máximo de 20%")]
+    [InlineData("A partir de 2027, no mínimo 10%", SentidoDoLimite.NoMaximo, 20, "A partir de 2027, no máximo 20%")]
+    public void ano_ou_rotulo_depois_de_ate_nao_e_a_medida(string gravado, SentidoDoLimite sentido, int valor, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(sentido, valor, "%")));
+
     [Theory]
     // Palavras que não têm par seguro: a comparação inteira é reescrita com o símbolo; o resto do texto fica.
     [InlineData("não inferior a 10% (PDM)", "≤ 20% (PDM)")]
     [InlineData("Art. 5: igual ou superior a 10%", "Art. 5: ≤ 20%")]
     [InlineData("Entre o mínimo e o máximo: 10%", "Entre o mínimo e o máximo: ≤ 20%")]
+    // Revisão 5.2.1 (M1): com mínimo e máximo antes e a comparação em símbolo, sai um símbolo só.
+    [InlineData("Entre o mínimo e o máximo: ≥ 10%", "Entre o mínimo e o máximo: ≤ 20%")]
     public void comparacao_sem_par_seguro_e_reescrita_inteira(string gravado, string esperado) =>
         Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%")));
 
@@ -150,6 +184,12 @@ public class VereditoDaLinhaTestes
     [InlineData("até 30%")]
     [InlineData("máx. 30%")]
     [InlineData("≥ 10% (PDM)")]
+    // Revisão 5.2.1 (I1): as formas sem ponto que o leitor aceita também trocam (antes "mín 10%" virava "mín 20%" num máximo).
+    [InlineData("mín 10%")]
+    [InlineData("min 10%")]
+    [InlineData("máx 30%")]
+    [InlineData("max 30%")]
+    [InlineData("MÍN. 10%")]
     public void o_limite_reescrito_se_le_de_novo_com_o_sentido_novo(string gravado)
     {
         foreach (var novo in new[] { new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%"), new LimiteEditavel(SentidoDoLimite.NoMinimo, 15m, "%") })

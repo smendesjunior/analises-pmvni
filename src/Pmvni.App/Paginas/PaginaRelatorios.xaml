@@ -255,7 +255,7 @@
               </Grid.RowDefinitions>
               <StackPanel x:Name="JanelaGrupoFaixaSituacao" x:FieldModifier="internal" Spacing="6">
                 <TextBlock Text="Situação" Style="{StaticResource PmvniPainelRotulo}"/>
-                <local:PainelQuebra Espaco="12" EspacoLinhas="6" AlturaUniforme="True">
+                <local:PainelQuebra Espaco="12" EspacoLinhas="6" CentrarNaLinha="True">
                   <local:EtiquetaSituacao x:Name="PropSituacao" x:FieldModifier="internal" AutomationProperties.Name="Situação do grupo"/>
                   <TextBlock x:Name="PropSituacaoOriginal" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                   <!-- Num índice: o que a conta diz do limite, ao lado da situação (docs/esbocos-janela/2-indice.png). -->
@@ -374,12 +374,12 @@
                   <FontIcon x:Name="JanelaGrupoEstadoIcone" x:FieldModifier="internal" Glyph="{x:Bind local:Glifos.Marca}" Style="{StaticResource PmvniIconeAcaoSucesso}"/>
                   <TextBlock Grid.Column="1" x:Name="JanelaGrupoEstado" x:FieldModifier="internal" Text="Sem edições pendentes" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 </Grid>
-                <StackPanel x:Name="PropAjustarProgresso" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                <local:PainelQuebra x:Name="PropAjustarProgresso" x:FieldModifier="internal" Espaco="8" EspacoLinhas="6" CentrarNaLinha="True" Visibility="Collapsed">
                   <ProgressRing x:Name="PropAjustarAnel" x:FieldModifier="internal" IsActive="False" Width="16" Height="16"/>
                   <TextBlock x:Name="PropAjustarEstado" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                   <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="PropAjustarCancelar" x:FieldModifier="internal" Content="Cancelar" Visibility="Collapsed"
                           AutomationProperties.Name="Cancelar a consulta à IA" local:Dicas.Descricao="Interrompe a consulta à IA; nada muda no relatório."/>
-                </StackPanel>
+                </local:PainelQuebra>
               </StackPanel>
               <local:PainelQuebra x:Name="JanelaGrupoRodapeBotoes" x:FieldModifier="internal" Grid.Column="1" Espaco="8" EspacoLinhas="8" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button x:Name="PropRestaurarOriginal" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" Content="Restaurar original"

@@ -167,10 +167,23 @@ public static class TabelasRevisao
     static JsonObject ComNota(Projeto p, string id, JsonObject linha)
     {
         if (LinhaDaNota(p) != id) return linha;
-        var c = ReferenceEquals(linha, Linha(p.Documento, id)) ? (JsonObject)linha.DeepClone() : linha;
-        c[CampoNota] = p.Documento["diagrama"]![CampoNota]!.DeepClone();
+        var nota = p.Documento["diagrama"]![CampoNota]!.GetValue<string>();
+        if (!ReferenceEquals(linha, Linha(p.Documento, id)))
+        {
+            linha[CampoNota] = nota;   // já é uma cópia (a volumetria com as formas, ou a linha com acréscimos)
+            return linha;
+        }
+        // A linha do documento (a planta sem volumetria): uma cópia só por linha e nota, não uma por chamada (revisão 5.2.1, M9). O
+        // original não muda; quem precisa mudar a linha devolvida faz a própria cópia, como antes.
+        if (CopiasComNota.TryGetValue(linha, out var guardada) && guardada.Nota == nota) return guardada.Linha;
+        var c = (JsonObject)linha.DeepClone();
+        c[CampoNota] = nota;
+        CopiasComNota.AddOrUpdate(linha, new CopiaComNota(nota, c));
         return c;
     }
+
+    sealed record CopiaComNota(string Nota, JsonObject Linha);
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<JsonObject, CopiaComNota> CopiasComNota = new();
 
     // ---------- a capa (docs/esbocos-janela/7-capa.png) ----------
 

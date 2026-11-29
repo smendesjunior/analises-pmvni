@@ -50,6 +50,8 @@ public sealed partial class MainWindow
     internal bool RemodelarHabilitado => remodelarDiagrama?.IsEnabled == true;
     internal string RodapeDaJanela => R.JanelaGrupoEstado.Text;
 
+    const string AguardandoPrevia = "Aguarde: a prévia desta vista está sendo desenhada.";
+
     static string TituloDaVista(string vista) => vista == Diagrama.VistaPlanta ? "Situação do lote" : "Volumetria da edificação";
 
     /// <summary>Monta (ou atualiza no lugar) a janela do diagrama de <paramref name="linha"/>; devolve a vaga dos "Textos do desenho".</summary>
@@ -64,6 +66,13 @@ public sealed partial class MainWindow
             versoesNaJanela = new VersoesDoDiagrama(vista);
             sessaoDasVersoes = sessao;
             chavePrevia = "";
+            // Revisão 5.2.1 (M4): nada da vista anterior vale até a prévia nova chegar (a prévia é calculada em segundo plano):
+            // "Ampliar" e "Remodelar" ficam desligados e o desenho antigo some.
+            paginaDaPrevia = imagemDaPrevia = null;
+            semRemodelar = AguardandoPrevia;
+            if (previaWeb is not null) previaWeb.Visibility = Visibility.Collapsed;
+            if (previaImagem is not null) { previaImagem.Source = null; previaImagem.Visibility = Visibility.Collapsed; }
+            if (ampliarPrevia is not null) ampliarPrevia.IsEnabled = false;
         }
         R.PropId.Text = "DIAGRAMA DOS ÍNDICES · " + (vista == Diagrama.VistaPlanta ? "VISTA SUPERIOR" : "VOLUMETRIA");
         R.PropTitulo.Text = TituloDaVista(vista);
@@ -144,7 +153,7 @@ public sealed partial class MainWindow
         previaLegenda = new TextBlock { Style = EstiloDoDiagrama("PmvniJanelaOrientacao"), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(previaLegenda, 1);
         legenda.Children.Add(previaLegenda);
-        ampliarPrevia = new Button { Content = "Ampliar", VerticalAlignment = VerticalAlignment.Center };
+        ampliarPrevia = new Button { Content = "Ampliar", VerticalAlignment = VerticalAlignment.Center, IsEnabled = paginaDaPrevia is not null || imagemDaPrevia is not null };
         IconeDeAcao.SetGlifo(ampliarPrevia, Glifos.AbrirEmOutraJanela);
         AutomationProperties.SetName(ampliarPrevia, "Ampliar a prévia do desenho");
         Dicas.Aplicar(ampliarPrevia, "Ampliar", "Mostra a prévia do desenho em tamanho maior.");
@@ -229,7 +238,23 @@ public sealed partial class MainWindow
     void AtualizarVersoesNaJanela()
     {
         if (versoesNaJanela is not { } v || versoesDoPainel is null || remodelarDiagrama is null || validarVersao is null) return;
-        var editavel = Editavel;
+        // Revisão 5.2.1 (M5): os botões só são refeitos quando as versões ou a escolhida mudam (a prévia que chega depois não os refaz);
+        // refeitos, o foco do teclado volta ao botão da mesma versão.
+        var assinatura = v.Todas.Count + "|" + v.Escolhida.Numero;
+        if (versoesDoPainel.Tag as string != assinatura)
+        {
+            var focada = versoesDoPainel.Children.OfType<Button>().FirstOrDefault(TemFoco)?.Tag as int?;
+            versoesDoPainel.Tag = assinatura;
+            MontarBotoesDasVersoes(v);
+            if (focada is { } n && versoesDoPainel.Children.OfType<Button>().FirstOrDefault(b => b.Tag as int? == n) is { } botao)
+                botao.Focus(FocusState.Keyboard);
+        }
+        AtualizarEstadoDasVersoes(v);
+    }
+
+    void MontarBotoesDasVersoes(VersoesDoDiagrama v)
+    {
+        if (versoesDoPainel is null) return;
         versoesDoPainel.Children.Clear();
         versoesDoPainel.Children.Add(new TextBlock { Text = "Versões:", Style = EstiloDoDiagrama("PmvniSecondaryTextStyle"), VerticalAlignment = VerticalAlignment.Center });
         foreach (var versao in v.Todas)
@@ -244,9 +269,16 @@ public sealed partial class MainWindow
             AutomationProperties.SetName(b, versao.Nome + (escolhida ? ", escolhida" : ""));
             Dicas.Aplicar(b, versao.Nome, "Mostra a prévia desta versão; o ✓ valida a versão escolhida.");
             var numero = versao.Numero;
+            b.Tag = numero;
             b.Click += (_, _) => EscolherVersaoDoDiagrama(numero);
             versoesDoPainel.Children.Add(b);
         }
+    }
+
+    void AtualizarEstadoDasVersoes(VersoesDoDiagrama v)
+    {
+        if (remodelarDiagrama is null || validarVersao is null) return;
+        var editavel = Editavel;
         remodelarDiagrama.IsEnabled = editavel && !ajustandoComIa && semRemodelar is null;
         Dicas.Aplicar(remodelarDiagrama, "Remodelar", "Pede à IA uma versão nova do desenho, sem mudar o relatório.", "Enter",
             !editavel ? MotivoRevisaoIndisponivel() : ajustandoComIa ? "Já há uma consulta à IA em andamento." : semRemodelar);

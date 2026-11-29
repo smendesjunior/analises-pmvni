@@ -12,6 +12,9 @@ public sealed partial class PainelQuebra : Panel
     public double EspacoLinhas { get; set; } = 6;
 
     public bool AlturaUniforme { get; set; }
+    /// <summary>Cada filho ocupa a altura da linha dele (a maior da linha, não a do painel inteiro), e o alinhamento vertical do filho
+    /// o centra nela (revisão 5.2.1, M8: um chip que quebra em duas linhas não estica as outras linhas da fileira).</summary>
+    public bool CentrarNaLinha { get; set; }
     double alturaMaxima;
 
     protected override Size MeasureOverride(Size disponivel)
@@ -42,6 +45,7 @@ public sealed partial class PainelQuebra : Panel
 
     protected override Size ArrangeOverride(Size final)
     {
+        if (CentrarNaLinha && !AlturaUniforme) return ArrumarPorLinha(final);
         double x = 0, y = 0, alturaLinha = 0;
         foreach (var filho in Children)
         {
@@ -55,6 +59,39 @@ public sealed partial class PainelQuebra : Panel
             filho.Arrange(new Rect(x, y, d.Width, AlturaUniforme ? alturaMaxima : d.Height));
             x += d.Width + Espaco;
             alturaLinha = AlturaUniforme ? alturaMaxima : Math.Max(alturaLinha, d.Height);
+        }
+        return final;
+    }
+
+    Size ArrumarPorLinha(Size final)
+    {
+        var linhas = new List<(List<UIElement> Filhos, double Altura)>();
+        var atual = new List<UIElement>();
+        double x = 0, altura = 0;
+        foreach (var filho in Children)
+        {
+            var d = filho.DesiredSize;
+            if (x > 0 && x + d.Width > final.Width + 0.5)
+            {
+                linhas.Add((atual, altura));
+                atual = [];
+                x = altura = 0;
+            }
+            atual.Add(filho);
+            x += d.Width + Espaco;
+            altura = Math.Max(altura, d.Height);
+        }
+        if (atual.Count > 0) linhas.Add((atual, altura));
+        double y = 0;
+        foreach (var (filhos, alturaDaLinha) in linhas)
+        {
+            x = 0;
+            foreach (var filho in filhos)
+            {
+                filho.Arrange(new Rect(x, y, filho.DesiredSize.Width, alturaDaLinha));
+                x += filho.DesiredSize.Width + Espaco;
+            }
+            y += alturaDaLinha + EspacoLinhas;
         }
         return final;
     }
