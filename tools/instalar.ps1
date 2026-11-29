@@ -102,7 +102,9 @@ try {
             $primeira = -not (Test-Path -LiteralPath $configKit)
             $modo = if ($primeira) { 'instalar' } else { 'atualizar' }
             $janela = if ($primeira) { 'Normal' } else { 'Hidden' }
-            $p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', "`"$instalarKit`" $modo" -WindowStyle $janela -Wait -PassThru
+            # 2026-11-29: em janela oculta ninguém aperta a tecla da pausa final do instalador do kit: sem --sem-pausa, a espera nunca acabava.
+            $argsKit = if ($primeira) { "`"$instalarKit`" $modo" } else { "`"$instalarKit`" $modo --sem-pausa" }
+            $p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', $argsKit -WindowStyle $janela -Wait -PassThru
             $codigo = $p.ExitCode
             $sentido = switch ($codigo) {
                 0 { 'concluído' } 1 { 'falha' } 2 { 'uso incorreto' } 3 { 'cancelado' } 4 { 'adiado: há uma análise em curso' }
