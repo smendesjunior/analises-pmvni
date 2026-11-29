@@ -154,18 +154,34 @@ public static partial class VereditoDaLinha
         return texto[..m.Index] + RecalculoLinha.Formatar(valor, casas, "") + texto[fim..];
     }
 
-    /// <summary>O limite reescrito ("≥ 10%"), com o que vinha depois da medida no texto gravado (" (PDM, Anexo VI)") mantido.</summary>
+    [GeneratedRegex(@"(?<![\p{L}])(?:≥|>=|=>|≤|<=|=<|>|<|no\s+m[íi]nimo(?:\s+de)?|no\s+m[áa]ximo(?:\s+de)?|m[íi]nimo(?:\s+de)?|m[áa]ximo(?:\s+de)?|m[íi]n\.?|m[áa]x\.?|at[ée]|a\s+partir\s+de|pelo\s+menos)\s*:?\s*$",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex ComparacaoAntes();
+
+    /// <summary>O limite reescrito ("≥ 10%"): só a comparação, o número e a unidade mudam; o que vinha antes ("Art. 5: ") e depois
+    /// (" (PDM, Anexo VI)") da medida no texto gravado fica. A medida é o número logo depois de uma comparação ("mínimo de 10%",
+    /// "≥ 10%"); sem comparação junto, o único número do texto, e a comparação nova entra antes dele ("Mínimo exigido: ≥ 10% da área").
+    /// Sem como achar a medida (vários números, nenhum junto de uma comparação), só o limite novo.</summary>
     public static string TextoDoLimite(string? gravado, LimiteEditavel novo)
     {
         ArgumentNullException.ThrowIfNull(novo);
         var texto = novo.Texto();
         if (gravado is null) return texto;
         var ms = Numero().Matches(gravado);
-        if (ms.Count != 1) return texto;
-        var m = ms[0];
-        var resto = gravado[(m.Index + m.Length)..];
+        Match? m = null;
+        var inicio = 0;
+        foreach (Match n in ms)
+            if (ComparacaoAntes().Match(gravado[..n.Index]) is { Success: true } c) { m = n; inicio = c.Index; break; }
+        if (m is null)
+        {
+            if (ms.Count != 1) return texto;
+            m = ms[0];
+            inicio = m.Index;
+        }
+        var numero = m.Value.TrimEnd('.', ',');
+        var resto = gravado[(m.Index + numero.Length)..];
         var u = UnidadeDepois().Match(resto);
         var sufixo = u.Success ? resto[u.Length..] : resto;
-        return texto + sufixo.TrimEnd();
+        return gravado[..inicio] + texto + sufixo.TrimEnd();
     }
 }

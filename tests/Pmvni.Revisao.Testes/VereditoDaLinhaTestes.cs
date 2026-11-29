@@ -99,6 +99,14 @@ public class VereditoDaLinhaTestes
     public void limite_reescrito_mantem_o_que_vem_depois(string gravado, string esperado) =>
         Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%")));
 
+    [Theory]
+    [InlineData("Mínimo exigido: 10% da área", "Mínimo exigido: ≤ 20% da área")]
+    [InlineData("Art. 5: mínimo de 10%", "Art. 5: ≤ 20%")]
+    [InlineData("≥ 10% (Lei 123/2020)", "≤ 20% (Lei 123/2020)")]
+    [InlineData("PDM, art. 12: no mínimo 10% do lote", "PDM, art. 12: ≤ 20% do lote")]
+    public void limite_reescrito_mantem_o_que_vem_antes(string gravado, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%")));
+
     [Fact]
     public void orientacao_do_texto_depende_do_grupo()
     {

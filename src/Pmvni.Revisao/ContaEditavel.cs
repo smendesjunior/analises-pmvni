@@ -49,6 +49,7 @@ public sealed partial record ContaEditavel(decimal A, string UnidadeA, OperadorC
     /// número ao resultado e ao "%") muda; o prefixo e o sufixo ficam. Sem conta no original, a conta vai depois do texto que houver.</summary>
     public string Texto(string? original)
     {
+        if (SoNumerosMudaram(original) is { } trocado) return trocado;
         var o = ContaIndice.Ler(original);
         var porcento = VezesCem || o?.Resultado.Unidade == "%";
         var sb = new System.Text.StringBuilder();
@@ -64,11 +65,31 @@ public sealed partial record ContaEditavel(decimal A, string UnidadeA, OperadorC
         return original[..inicio] + conta + original[fim..];
     }
 
+    /// <summary>Quando a conta tem a mesma forma da do original (operação, "× 100" e unidades), o original com só os números trocados:
+    /// o operando que mudou e o resultado. Unidades como "m2", espaços, um "× 100" escrito ou a falta dele ficam como estavam. Null se a
+    /// forma mudou (aí a conta inteira é reescrita).</summary>
+    string? SoNumerosMudaram(string? original)
+    {
+        if (original is null || ContaIndice.Ler(original) is not { } o || De(original) is not { } antes) return null;
+        if (antes.Operador != Operador || antes.VezesCem != VezesCem || antes.UnidadeA != UnidadeA || antes.UnidadeB != UnidadeB) return null;
+        var t = original;
+        t = Trocar(t, o.PosResultado, RecalculoLinha.Formatar(Resultado, Casas, ""));
+        if (B != antes.B) t = Trocar(t, o.PosDivisor, Numero(B, UnidadeB, o.Divisor.Casas, comUnidade: false));
+        if (A != antes.A) t = Trocar(t, o.PosDividendo, Numero(A, UnidadeA, o.Dividendo.Casas, comUnidade: false));
+        return t;
+    }
+
+    static string Trocar(string texto, Range pos, string novo)
+    {
+        var (inicio, tamanho) = pos.GetOffsetAndLength(texto.Length);
+        return texto[..inicio] + novo + texto[(inicio + tamanho)..];
+    }
+
     /// <summary>Um operando escrito com o mesmo número de casas do original (no mínimo as do valor; uma área tem sempre 2).</summary>
-    static string Numero(decimal valor, string unidade, int casasDoOriginal)
+    static string Numero(decimal valor, string unidade, int casasDoOriginal, bool comUnidade = true)
     {
         var casas = Math.Max(Math.Max(valor.Scale, casasDoOriginal), unidade == "m²" ? ContaIndice.CasasDeArea : 0);
-        return RecalculoLinha.Formatar(valor, casas, unidade);
+        return RecalculoLinha.Formatar(valor, casas, comUnidade ? unidade : "");
     }
 }
 

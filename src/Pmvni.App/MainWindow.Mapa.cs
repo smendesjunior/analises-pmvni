@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         R.JanelaGrupoFaixaSituacao.Visibility = Visibility.Visible;
         R.PropSituacao.Visibility = Visibility.Collapsed;
         R.PropSituacaoOriginal.Visibility = Visibility.Visible;
-        R.PropSituacaoOriginal.Text = "Confirmado · A confirmar · Divergente";
+        R.PropSituacaoOriginal.Text = "O relatório aceita só Confirmado ou A confirmar.";
         R.JanelaGrupoIaDoGrupo.Visibility = Visibility.Collapsed;   // o "Ajustar o mapa com a IA" faz o papel da IA aqui
         semQgis = MapaDaJanela.SemQgis(p, ajustes.PastaQgis);
         var assinatura = editavel + "|" + (semQgis ?? "");
@@ -556,9 +556,19 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Informational, "Ajustar o mapa com a IA", "A IA manteve as escolhas do mapa. Nenhuma versão foi criada.");
             return false;
         }
+        // As marcas mostram as escolhas da IA durante a geração; se o QGIS falha, é cancelado ou a inscrição é recusada, voltam às de antes
+        // (o próximo "Atualizar do QGIS" não pode usar escolhas que nenhuma versão mostrou).
+        var anteriores = escolhasDoMapa;
+        var versoes = versoesDoMapa;
         escolhasDoMapa = novas;
         if (sessao?.Revisao.Projeto is { } p) AtualizarMapaNaJanela(p);
-        return await AtualizarMapaDoQgisAsync(MapaDaJanela.RotuloDoPedido(pedido), novas);
+        if (await AtualizarMapaDoQgisAsync(MapaDaJanela.RotuloDoPedido(pedido), novas)) return true;
+        if (ReferenceEquals(versoesDoMapa, versoes) && escolhasDoMapa == novas)
+        {
+            escolhasDoMapa = anteriores;
+            if (sessao?.Revisao.Projeto is { } p1) AtualizarMapaNaJanela(p1);
+        }
+        return false;
     }
 
     /// <summary>O ✓ da versão: aplica a escolhida num Lote (um Desfazer); as versões voltam a só ter o mapa do relatório.</summary>

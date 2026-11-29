@@ -363,7 +363,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A prévia da versão escolhida: o projeto candidato (<see cref="SessaoRevisao.Testar"/>) vira o dados.json da tela e o kit
-    /// desenha a vista (<see cref="Diagrama.Previa"/>). Só redesenha quando o histórico ou a versão mudam.</summary>
+    /// desenha a vista (<see cref="Diagrama.Previa"/>). Só redesenha quando o histórico ou a versão mudam. Nunca lança: roda também
+    /// dentro de cliques síncronos, então um erro do kit ou do pacote vira o aviso da prévia (e vai para o registro de erros).</summary>
     void AtualizarPreviaDoDiagrama()
     {
         if (versoesNaJanela is not { } v || sessao is not { } s || previaHost is null || previaLegenda is null || previaAviso is null || previaImagem is null) return;
@@ -375,10 +376,16 @@ public sealed partial class MainWindow
         {
             var projeto = v.Escolhida.Original ? s.Revisao.Projeto : s.Revisao.Testar(VersoesDoDiagrama.Lote(v.Escolhida, s.Revisao.Projeto, v.Vista));
             previa = Diagrama.Previa(Recompositor.DadosDaTela(projeto).Json, v.Vista);
+            imagemDaPrevia = previa.Imagem is { } rel ? CaminhoImagem.Resolver(s.Recompositor.PastaTrabalho, rel, true) : null;
+            paginaDaPrevia = previa.Svg is { } svg ? PaginaDaPreviaHtml(svg) : null;
+            previaImagem.Source = imagemDaPrevia is { } caminho ? new BitmapImage(new Uri(caminho)) : null;
         }
-        catch (Exception e) when (e is ComandoRecusadoException or MoldeErro or InvalidOperationException)
+        catch (Exception e)
         {
+            if (e is not (ComandoRecusadoException or MoldeErro or InvalidOperationException)) RegistroErros.Gravar("diagrama.previa", e);
             previa = new Diagrama.PreviaDaVista(null, null, "A prévia não pôde ser desenhada: " + e.Message);
+            imagemDaPrevia = paginaDaPrevia = null;
+            previaImagem.Source = null;
         }
         var oQue = v.Vista == Diagrama.VistaPlanta ? "medidas e áreas" : "níveis e alturas";
         var daVersao = v.Escolhida.Original ? "Prévia" : "Prévia da versão " + v.Escolhida.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -388,12 +395,9 @@ public sealed partial class MainWindow
         previaLegenda.Text = previa.Imagem is not null ? "Desenho da análise (imagem) · sai assim no relatório"
             : previa.Pendente is not null ? "Sem desenho esquemático nesta vista"
             : daVersao + " · sem escala · " + oQue + " vêm sozinhos da tabela de índices";
-        imagemDaPrevia = previa.Imagem is { } rel ? CaminhoImagem.Resolver(s.Recompositor.PastaTrabalho, rel, true) : null;
-        paginaDaPrevia = previa.Svg is { } svg ? PaginaDaPreviaHtml(svg) : null;
         previaAviso.Text = previa.Pendente ?? (previa.Imagem is not null && imagemDaPrevia is null ? "A imagem da análise não foi encontrada no pacote." : "");
         previaAviso.Visibility = previaAviso.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         previaImagem.Visibility = imagemDaPrevia is null ? Visibility.Collapsed : Visibility.Visible;
-        previaImagem.Source = imagemDaPrevia is { } caminho ? new BitmapImage(new Uri(caminho)) : null;
         if (ampliarPrevia is not null) ampliarPrevia.IsEnabled = paginaDaPrevia is not null || imagemDaPrevia is not null;
         if (previaWeb is not null) previaWeb.Visibility = paginaDaPrevia is null ? Visibility.Collapsed : Visibility.Visible;
         if (paginaDaPrevia is { } pagina) _ = MostrarNaPreviaWebAsync(pagina);
@@ -502,6 +506,7 @@ public sealed partial class MainWindow
             catch (Exception e) { RegistroErros.Gravar("diagrama.ampliar", e); }
         };
         try { await d.ShowAsync(); }
+        catch (Exception e) { RegistroErros.Gravar("diagrama.ampliar", e); }   // outro diálogo aberto: o clique não derruba o editor
         finally { web?.Close(); }
     }
 }

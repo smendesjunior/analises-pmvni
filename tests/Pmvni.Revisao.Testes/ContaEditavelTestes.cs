@@ -120,4 +120,32 @@ public class ContaEditavelTestes
         var d = ContaEditavel.De(com)!;
         Assert.Equal("44.474,88 m² ÷ 50.000,00 m² × 100 = 88,9%", (d with { B = 50000m }).Texto(com));
     }
+
+    [Theory]
+    [InlineData("126,40 m2 ÷ 360,00 m2 × 100 = 35,1%", "180,00 m2 ÷ 360,00 m2 × 100 = 50,0%")]
+    [InlineData("126,40÷360,00×100=35,1%", "180,00÷360,00×100=50,0%")]
+    [InlineData("126,40 ÷ 360,00 = 35,1%", "180,00 ÷ 360,00 = 50,0%")]
+    [InlineData("126,40 ÷ 360,00 x 100 = 35,1 %", "180,00 ÷ 360,00 x 100 = 50,0 %")]
+    [InlineData("Taxa: 126,40m² / 360,00m² * 100 = 35,1% (projeto)", "Taxa: 180,00m² / 360,00m² * 100 = 50,0% (projeto)")]
+    public void TrocarUmNumeroMantemORestoDoTextoComoEstava(string original, string esperado)
+    {
+        var c = ContaEditavel.De(original)!;
+        Assert.Equal(esperado, (c with { A = 180m }).Texto(original));
+    }
+
+    [Fact]
+    public void TrocarODivisorMantemONumeradorComoEstava()
+    {
+        var original = "126,4 m2 ÷ 360 m2 = 35,1%";
+        var c = ContaEditavel.De(original)!;
+        Assert.Equal("126,4 m2 ÷ 400,00 m2 = 31,6%", (c with { B = 400m }).Texto(original));
+    }
+
+    [Fact]
+    public void TrocarOOperadorReescreveAConta()
+    {
+        var original = "12,50 m2 ÷ 3,00 m2 = 4,17";
+        var c = ContaEditavel.De(original)!;
+        Assert.Equal("12,50 m² × 3,00 m² = 37,50", (c with { Operador = OperadorConta.Multiplicacao }).Texto(original));
+    }
 }
