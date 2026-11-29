@@ -18,3 +18,7 @@ tools/instalar-resultado.txt
 # Resultados de conferências e instalações (gerados ao rodar as ferramentas)
 tools/*-resultado.txt
 .codex-frentes/
+# Fora do git (28/11/2026): instalador gerado, telas soltas e testes com documentos reais de processos (o repositório é público).
+Aplicativo/Instalador/
+Capturas/
+docs/testes-de-analise/2026-11-2*/
