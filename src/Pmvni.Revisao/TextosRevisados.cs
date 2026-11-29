@@ -56,7 +56,10 @@ public static class TextosRevisados
                 else r.Campos[campo] = revisado;
                 if (r.Vazia) p.Linhas.Remove(TabelasRevisao.ProtocoloCapa);
             }
-            if (valor?["visivel"] is JsonValue vis && vis.TryGetValue<bool>(out var visivel) && !visivel)
+            // O oculto só passa para os campos com a marca "aparece" na janela da capa; nos outros (tipo, data, quadros) o usuário
+            // não teria como mostrar o campo de novo.
+            if (campo is "processo" or "requerente" or "protocolo" or "pontos_confirmar"
+                && valor?["visivel"] is JsonValue vis && vis.TryGetValue<bool>(out var visivel) && !visivel)
                 p.TextosDoModelo[ChaveCampo(TabelasRevisao.ProtocoloCapa, campo)] = false;
         }
     }

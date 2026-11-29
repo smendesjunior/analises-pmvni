@@ -199,6 +199,9 @@ public class CapaEditavelTestes
         antigo.TextosDoModelo[requerente] = new JsonObject { ["texto"] = "REQUERENTE DO PACOTE ANTIGO", ["visivel"] = true };
         antigo.TextosDoModelo[destaque] = new JsonObject { ["texto"] = "Residencial unifamiliar", ["visivel"] = true };
         antigo.TextosDoModelo[pontos] = new JsonObject { ["texto"] = null, ["visivel"] = false };
+        var data = Assert.Single(textos, t => t.Value.Original == "14/11/2026" && t.Value.Variavel).Key;
+        antigo.TextosDoModelo[data] = new JsonObject { ["texto"] = null, ["visivel"] = false };
+        antigo.TextosDoModelo[destaque]!.AsObject()["visivel"] = false;
         antigo.TextosDoModelo[rotulo] = new JsonObject { ["texto"] = "PROTOCOLO ANTIGO", ["visivel"] = true };
         antigo.TextosDoModelo[conclusao] = new JsonObject { ["texto"] = "CONCLUSÃO REVISADA", ["visivel"] = true };
 
@@ -208,6 +211,10 @@ public class CapaEditavelTestes
         Assert.Equal("REQUERENTE DO PACOTE ANTIGO", TabelasRevisao.TextoEfetivo(aberto, Capa, "requerente"));
         Assert.Equal("Residencial unifamiliar", TabelasRevisao.TextoEfetivo(aberto, Capa, "quadros/1/destaque"));
         Assert.False(TextosRevisados.CampoVisivel(aberto, Capa, "pontos_confirmar"));
+        // Sem a marca "aparece" na janela (tipo, data e quadros), o oculto não passa: o campo fica visível e editável.
+        Assert.True(TextosRevisados.CampoVisivel(aberto, Capa, "data"));
+        Assert.True(TextosRevisados.CampoVisivel(aberto, Capa, "quadros/1/destaque"));
+        Assert.False(aberto.TextosDoModelo.ContainsKey(data));
         foreach (var chave in new[] { requerente, destaque, pontos, rotulo }) Assert.False(aberto.TextosDoModelo.ContainsKey(chave), chave);
         Assert.True(aberto.TextosDoModelo.ContainsKey(conclusao));
         var html = Renderizar(aberto, pasta).Html;
