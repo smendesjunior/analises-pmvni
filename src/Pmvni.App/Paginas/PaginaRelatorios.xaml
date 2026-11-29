@@ -310,6 +310,9 @@
                 <!-- CAPA (docs/esbocos-janela/7-capa.png): identificação (tipo e data com menu e calendário), quadros com menu de cor e
                      pontos a confirmar; montada em MainWindow.Capa.cs. -->
                 <StackPanel x:Name="PropCapa" x:FieldModifier="internal" Spacing="8" Visibility="Collapsed"/>
+                <!-- SITUAÇÃO DO LOTE e VOLUMETRIA (docs/esbocos-janela/8-situacao.png e 9-volumetria.png): prévia do desenho com "Ampliar",
+                     "Remodelar com a IA" (pedido, sugestões, versões) e os textos do desenho; montada em MainWindow.Diagrama.cs. -->
+                <StackPanel x:Name="PropDiagrama" x:FieldModifier="internal" Spacing="8" Visibility="Collapsed"/>
                 <StackPanel x:Name="PropTextosTitulo" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0" Visibility="Collapsed">
                   <FontIcon Glyph="{x:Bind local:Glifos.Texto}" Style="{StaticResource PmvniIconeAcaoSecundario}"/>
                   <TextBlock Text="Textos" Style="{StaticResource PmvniJanelaRotulo}" AutomationProperties.HeadingLevel="Level3"/>

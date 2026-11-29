@@ -131,6 +131,26 @@ public static class OrientacaoDosCampos
         ["pontos_confirmar"] = "Assuntos que dependem de documento ou visita, separados por •. Desmarque se não houver.",
     };
 
+    /// <summary>Os textos do desenho da situação do lote e da volumetria (docs/esbocos-janela/8-situacao.png e 9-volumetria.png), pelo
+    /// começo do caminho.</summary>
+    static readonly (string Prefixo, string Texto)[] DoDesenho =
+    [
+        ("via", "Nome da via, como na matrícula ou no BCI."),
+        ("testada", "Medida do lote com a unidade, como na matrícula. Ex.: “Testada (12,00 m)”."),
+        ("profundidade", "Medida do lote com a unidade, como na matrícula. Ex.: “Profundidade (40,00 m)”."),
+        ("permeavel/", "Rótulo da área permeável: o título e os percentuais do projeto e do cálculo."),
+        ("edificacao/", "O que escrever sobre a edificação no desenho, em uma ou duas linhas."),
+        ("frente", "Afastamento mostrado no desenho, com a unidade. Os valores vêm dos índices."),
+        ("fundos", "Afastamento mostrado no desenho, com a unidade. Os valores vêm dos índices."),
+        ("lateral/", "Afastamento mostrado no desenho, com a unidade. Os valores vêm dos índices."),
+        ("beiral", "Beiral mostrado no desenho, com a unidade."),
+        ("altura_esquerda/", "Corte e referência de nível mostrados à esquerda."),
+        ("altura_direita/", "Corte e altura mostrados à direita."),
+        ("pavimentos", "Número de pavimentos do desenho, de 1 a 6."),
+        ("telhado", "Escreva “duas águas” ou “sem”."),
+        ("destaque", "Frase curta que sai em vermelho embaixo do desenho, ou “nenhum”."),
+    ];
+
     public const string Padrao = "Escreva como deve sair no relatório.";
 
     /// <summary>A orientação de um campo ou parte da janela da capa: tipo-e-data, processo, requerente, protocolo, quadro, destaque, apoio
@@ -150,6 +170,9 @@ public static class OrientacaoDosCampos
         if (grupo is not null && grupo.StartsWith("indices/", StringComparison.Ordinal) && DoIndice.TryGetValue(campo, out var doIndice)) return doIndice;
         if (grupo is not null && grupo.StartsWith("chamadas/", StringComparison.Ordinal) && DaChamada.TryGetValue(campo, out var daChamada)) return daChamada;
         if (grupo == TabelasRevisao.ProtocoloCapa) return DaCapa(campo);
+        if (grupo is not null && (grupo.StartsWith(TabelasRevisao.Planta + "/", StringComparison.Ordinal) || grupo.StartsWith(TabelasRevisao.Volumetria + "/", StringComparison.Ordinal)))
+            foreach (var (prefixo, texto) in DoDesenho)
+                if (campo.StartsWith(prefixo, StringComparison.Ordinal)) return texto;
         if (grupo is not null && grupo.StartsWith("ambientes/", StringComparison.Ordinal))
         {
             if (campo == "nome") return DoAmbiente("nome");

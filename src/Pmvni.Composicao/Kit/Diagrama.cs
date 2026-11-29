@@ -351,6 +351,30 @@ public static class Diagrama
         return r;
     }
 
+    /// <summary>A prévia de uma vista na janela do editor (2026-11-28, docs/esbocos-janela/8-situacao.png e 9-volumetria.png): o SVG
+    /// esquemático, como sai no relatório (sem as marcas de edição); ou a imagem da análise que o substitui no relatório
+    /// (<c>planta.imagem</c>/<c>volumetria.imagem</c>, caminho relativo à pasta do dados.json); ou o motivo de não haver desenho.</summary>
+    public sealed record PreviaDaVista(string? Svg, string? Imagem, string? Pendente);
+
+    /// <summary>A prévia de <paramref name="vista"/> ("planta" ou "volumetria") a partir do dados.json efetivo (os bytes que a tela
+    /// renderiza), com as mesmas regras do <c>RelatorioRenderer</c>: campos ocultos fora, imagem no lugar do esquema, "sem cálculo" sem
+    /// chamadas = vista pendente. Lança <see cref="MoldeErro"/> com dados que o kit recusaria.</summary>
+    public static PreviaDaVista Previa(byte[] dadosJson, string vista)
+    {
+        ArgumentNullException.ThrowIfNull(dadosJson);
+        if (NormalizarVista(vista) is not { } v) throw new ArgumentException("Vista desconhecida: " + vista, nameof(vista));
+        var d = new Dictionary<string, object?>(Dados.Dict(JsonModelo.Ler(new System.Text.UTF8Encoding(false, true).GetString(dadosJson))));
+        RelatorioRenderer.AplicarCamposOcultos(d);
+        if (!PythonTexto.Verdadeiro(Dados.Obter(d, "diagrama"))) return new PreviaDaVista(null, null, "O relatório não tem o diagrama dos índices.");
+        var diagrama = Dados.Dict(Dados.Obter(d, "diagrama"));
+        if (Dados.Obter(diagrama, v) is IReadOnlyDictionary<string, object?> campos && Dados.Obter(campos, "imagem") is string imagem && imagem.Length > 0)
+            return new PreviaDaVista(null, imagem, null);
+        if (Dados.Obter(diagrama, "sem_calculo") is IReadOnlyDictionary<string, object?> falta && !PythonTexto.Verdadeiro(Dados.Obter(diagrama, "chamadas")))
+            return new PreviaDaVista(null, null, "Vista pendente de comprovação. " + Dados.Txt(Dados.Obter(falta, "motivo")));
+        var vistas = MontarDiagrama(diagrama);
+        return new PreviaDaVista(((Seguro)vistas[v + "_svg"]!).Valor, null, null);
+    }
+
     const string AvisoVolumetriaInsuficiente = "Cortes e fachadas insuficientes para a volumetria";
 
     static string VistaEditavel(string svg, string vista, bool editar)

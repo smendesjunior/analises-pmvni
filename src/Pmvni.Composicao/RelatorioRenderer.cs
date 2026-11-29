@@ -169,7 +169,7 @@ public static class RelatorioRenderer
         };
     }
 
-    static void AplicarCamposOcultos(Dictionary<string, object?> dados)
+    internal static void AplicarCamposOcultos(Dictionary<string, object?> dados)
     {
         if (Dados.Obter(dados, "_campos_ocultos") is not List<object?> caminhos) return;
         foreach (var caminho in caminhos.OfType<string>())

@@ -688,6 +688,10 @@ public sealed partial class MainWindow
                 // 28/11/2026: clicar num grupo abre a janela dele; clicar fora fecha. Com edições não validadas noutro grupo, a janela
                 // pergunta antes de trocar; "Voltar" devolve a seleção da folha ao grupo da janela.
                 var refClicado = Texto("ref");
+                // 28/11/2026 (docs/esbocos-janela/8-situacao.png e 9-volumetria.png): o clique no desenho abre a janela da vista
+                // (planta/01 ou volumetria/01), com a prévia e o "Remodelar com a IA"; antes abria um pedido solto que aplicava na hora.
+                var vistaClicada = Texto("vista") is { } vista && vista is ("planta" or "volumetria") ? vista : null;
+                if (vistaClicada is not null && !TabelasRevisao.EhLinha(refClicado)) refClicado = TabelasRevisao.Id(vistaClicada, 1);
                 var outroGrupo = GrupoDoClique(refClicado, Texto("campo") is null ? Texto("textoModelo") : null) != grupoNaJanela;
                 if (outroGrupo && !await ResolverPendenciasAsync())
                 {
@@ -708,9 +712,7 @@ public sealed partial class MainWindow
                     break;
                 }
                 SelecionadoNaPagina(refClicado, Texto("campo"));
-                if (Texto("vista") is { } vista && vista is ("planta" or "volumetria"))
-                    MostrarPedidoDiagrama(new Point(Numero("x"), Numero("y")), vista);
-                else if (selecionado is not null || figuraSelecionada is not null) AbrirJanelaGrupo(Texto("campo"));
+                if (selecionado is not null || figuraSelecionada is not null) AbrirJanelaGrupo(Texto("campo"));
                 break;
             }
             case "pedirEdicao":

@@ -92,4 +92,43 @@ public class DiagramaVistaTestes
         Assert.Contains(Marca(x, y), svg, StringComparison.Ordinal);
         Assert.Contains(Marca(x + 20, y), svg, StringComparison.Ordinal);
     }
+
+    static byte[] Json(string diagrama) => System.Text.Encoding.UTF8.GetBytes("{\"diagrama\": " + diagrama + "}");
+
+    const string DiagramaSimples = """
+        {"planta": {"limites_confirmados": true, "testada": "12 m", "profundidade": "30 m", "frente": "3 m", "fundos": "5 m",
+                    "permeavel": {"titulo": "P", "linha1": "a"}, "edificacao": ["E", "e"], "lateral": ["1,50 m", "l"]},
+         "volumetria": {"altura_esquerda": ["Corte AA", "7,97 m"], "altura_direita": ["Corte BB", "7,86 m"]},
+         "chamadas": [{"ancora": "altura", "titulo": "Altura", "situacao": "NAO_ATENDE", "texto": "x"}]}
+        """;
+
+    [Fact]
+    public void previa_da_vista_e_o_esquema_sem_marcas_de_edicao()
+    {
+        var planta = Diagrama.Previa(Json(DiagramaSimples), "planta");
+        Assert.Null(planta.Imagem);
+        Assert.Null(planta.Pendente);
+        Assert.StartsWith("<svg", planta.Svg, StringComparison.Ordinal);
+        Assert.Contains("12 m", planta.Svg, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-campo-diagrama", planta.Svg, StringComparison.Ordinal);
+        var volume = Diagrama.Previa(Json(DiagramaSimples), "volumetria");
+        Assert.Contains("Corte AA", volume.Svg, StringComparison.Ordinal);
+        Assert.Contains(Marca(Diagrama.PosVolume["altura"].X, Diagrama.PosVolume["altura"].Y), volume.Svg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void previa_com_imagem_da_analise_ou_sem_calculo()
+    {
+        var comImagem = DiagramaSimples.Replace("\"altura_direita\"", "\"imagem\": \"assets/volume.png\", \"altura_direita\"", StringComparison.Ordinal);
+        var v = Diagrama.Previa(Json(comImagem), "volumetria");
+        Assert.Equal("assets/volume.png", v.Imagem);
+        Assert.Null(v.Svg);
+        Assert.NotNull(Diagrama.Previa(Json(comImagem), "planta").Svg);   // a imagem é só da volumetria
+
+        var semCalculo = """{"planta": {}, "volumetria": {}, "chamadas": [], "sem_calculo": {"motivo": "Faltam cotas.", "evidencia": "-"}}""";
+        var p = Diagrama.Previa(Json(semCalculo), "planta");
+        Assert.Null(p.Svg);
+        Assert.Contains("Faltam cotas.", p.Pendente, StringComparison.Ordinal);
+        Assert.NotNull(Diagrama.Previa(System.Text.Encoding.UTF8.GetBytes("{}"), "planta").Pendente);
+    }
 }

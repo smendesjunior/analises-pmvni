@@ -4976,6 +4976,53 @@ internal static class Roteiro
             p["ok"] = listaTemAAtual && semRepeticao && pendente && menuMostra && aplicou && voltou;
         });
 
+        await Passo("janela_situacao_volumetria", async p =>
+        {
+            // Situação do lote e volumetria (docs/esbocos-janela/8-situacao.png e 9-volumetria.png): a janela da volumetria tem a prévia do
+            // desenho, o pedido, "Remodelar" e só a versão 1 (original). A IA não roda no roteiro: respostas fixas entram pela mesma leitura
+            // da resposta real (CriarVersaoDaResposta). Resposta inválida não cria versão; a válida vira a versão 2, não validada (rodapé),
+            // com a prévia mudada e o relatório igual; o ✓ aplica (um Desfazer volta); fechar com versão não validada pergunta.
+            const string Linha = "volumetria/01", Campo = "altura_direita/1", Nova = "10,83 m";
+            if (!await j.AbrirPacoteAsync(pacoteLongo)) throw new InvalidOperationException("não reabriu o longo: " + j.InfoMensagem.Message);
+            var s = j.Sessao!;
+            string? Texto() => TabelasRevisao.TextoEfetivo(s.Revisao.Projeto, Linha, Campo);
+            var antes = Texto();
+            await j.SelecionarAsync(Linha);
+            j.AbrirJanelaGrupo();
+            var estrutura = j.JanelaGrupoAberta && j.DiagramaNaJanela && j.PedidoDoDiagrama is not null && j.VersoesDaJanela is { Todas.Count: 1 }
+                && j.VersoesDaJanela.Escolhida.Original && j.RemodelarHabilitado && j.PendenciasDaJanela == 0;
+            var previa = await EsperarAteAsync(() => Task.FromResult(j.PaginaDaPrevia?.Contains("<svg", StringComparison.Ordinal) == true), 4000);
+            var linhas = j.LinhasDoDiagramaNaJanela ?? throw new InvalidOperationException("A janela não está no diagrama.");
+            var invalida = !j.CriarVersaoDaResposta("não é JSON", linhas, "x") && !j.CriarVersaoDaResposta("", linhas, "x")
+                && j.VersoesDaJanela!.Todas.Count == 1 && j.PendenciasDaJanela == 0;
+            var resposta = "{\"" + Linha + "\": {\"" + Campo + "\": \"" + Nova + "\"}}";
+            var criou = j.CriarVersaoDaResposta(resposta, linhas, "Marque a altura total acima do acesso");
+            var pendente = criou && j.PendenciasDaJanela == 1 && j.RodapeDaJanela == "Versão 2 ainda não validada" && Texto() == antes
+                && j.PaginaDaPrevia?.Contains(Nova, StringComparison.Ordinal) == true;
+            await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-volumetria.png"));
+            j.EscolherVersaoDoDiagrama(1);
+            var original = j.PendenciasDaJanela == 0 && j.PaginaDaPrevia?.Contains(Nova, StringComparison.Ordinal) == false;
+            j.EscolherVersaoDoDiagrama(2);
+            var validou = await j.ValidarVersaoDoDiagramaAsync() && Texto() == Nova && j.PendenciasDaJanela == 0 && j.VersoesDaJanela!.Todas.Count == 1;
+            await j.ExecutarComandoAsync(ComandosApp.EditarDesfazer);
+            var desfez = Texto() == antes;
+            j.CriarVersaoDaResposta(resposta, j.LinhasDoDiagramaNaJanela!, "de novo");
+            var feitasAntes = perguntas.Feitas.Count;
+            perguntas.Fechamento = RespostaFechamento.Descartar;
+            bool perguntou;
+            try { perguntou = await j.FecharJanelaGrupoAsync() && perguntas.Feitas.Skip(feitasAntes).Contains("fechamento 1") && Texto() == antes; }
+            finally { perguntas.Fechamento = RespostaFechamento.Validar; }
+            p["estrutura"] = estrutura;
+            p["previa_svg"] = previa;
+            p["resposta_invalida_sem_versao"] = invalida;
+            p["versao_nao_validada"] = pendente;
+            p["original_volta_a_previa"] = original;
+            p["valida_no_check"] = validou;
+            p["um_desfazer_volta"] = desfez;
+            p["fechar_pergunta"] = perguntou;
+            p["ok"] = estrutura && previa && invalida && pendente && original && validou && desfez && perguntou;
+        });
+
         await Passo("plugins_e_ferramentas", async p =>
         {
             // Tarefa 21: o cartão "Plugins e ferramentas" (Ajustes › Kit PMVNI), com uma linha por plugin da análise. As pastas lidas são fictícias

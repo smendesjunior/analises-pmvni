@@ -108,7 +108,7 @@ public sealed partial class MainWindow
         if (resposta == RespostaFechamento.Voltar) return false;
         if (resposta == RespostaFechamento.Validar && !PendenciasLegiveis()) return false;
         // A escolha de veredito entra depois dos valores (o recálculo do valor respeita o veredito manual já dado).
-        var todas = pendentes.Todas().OrderBy(t => t.Campo == VereditoDaLinha.Campo).ToList();
+        var todas = pendentes.Todas().OrderBy(t => OrdemDaPendencia(t.Campo)).ToList();
         var descartadas = todas.Concat(pendentes.Ilegiveis().Select(c => (c, ""))).ToList();
         pendentes.Limpar();
         if (resposta == RespostaFechamento.Descartar) DescartarNasCaixas(descartadas);
@@ -119,9 +119,12 @@ public sealed partial class MainWindow
                 var gravado = GravadoNaJanela(grupo, campo) ?? "";
                 await TentarAsync(() => campo == VereditoDaLinha.Campo
                     ? NaFilaAsync(() => AplicarAsync(ComandoDoVereditoPendente(grupo, texto)))
+                    : campo == VersoesDoDiagrama.Campo
+                    ? NaFilaAsync(() => sessao is { } sv && ComandoDaVersaoPendente(sv.Revisao.Projeto) is { } lote ? AplicarAsync(lote) : Task.CompletedTask)
                     : EditarTextoAsync(grupo, campo, texto));
                 // Recusada pela conferência: a edição volta a ficar pendente e a janela fica neste grupo (nada se perde).
                 if (ultimosErros.Count > 0) { pendentes.Digitado(campo, texto, GravadoNaJanela(grupo, campo) ?? gravado); recusada = true; }
+                else if (campo == VersoesDoDiagrama.Campo) versoesNaJanela?.Limpar();
             }
         AtualizarPropriedades();
         return !recusada;
@@ -140,7 +143,8 @@ public sealed partial class MainWindow
     void DescartarNasCaixas(IEnumerable<(string Campo, string Texto)> descartadas)
     {
         foreach (var (campo, _) in descartadas)
-            if (camposNoPainel.TryGetValue(campo, out var c))
+            if (campo == VersoesDoDiagrama.Campo) DescartarVersaoDoDiagrama();
+            else if (camposNoPainel.TryGetValue(campo, out var c))
             {
                 c.Linha.TrocarTexto(c.Caixa.Tag as string ?? "");
                 c.Linha.DefinirPendente(false);
@@ -204,7 +208,7 @@ public sealed partial class MainWindow
         if (pendentes.Quantidade == 0 || grupoNaJanela is not { } grupo) return (false, null);
         var resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes.Quantidade);
         if (resposta == RespostaFechamento.Voltar || resposta == RespostaFechamento.Validar && !PendenciasLegiveis()) { VoltouNasPendencias = true; return (false, null); }
-        var todas = pendentes.Todas().OrderBy(t => t.Campo == VereditoDaLinha.Campo).ToList();
+        var todas = pendentes.Todas().OrderBy(t => OrdemDaPendencia(t.Campo)).ToList();
         var descartadas = todas.Concat(pendentes.Ilegiveis().Select(c => (c, ""))).ToList();
         pendentes.Limpar();
         if (resposta == RespostaFechamento.Descartar) DescartarNasCaixas(descartadas);
@@ -213,13 +217,17 @@ public sealed partial class MainWindow
         if (resposta == RespostaFechamento.Validar)
             foreach (var (campo, texto) in todas)
             {
-                var c = campo == VereditoDaLinha.Campo ? ComandoDoVereditoPendente(grupo, texto) : ComandoDeEdicao(s.Revisao.Projeto, grupo, campo, texto);
+                var c = campo == VereditoDaLinha.Campo ? ComandoDoVereditoPendente(grupo, texto)
+                    : campo == VersoesDoDiagrama.Campo ? ComandoDaVersaoPendente(s.Revisao.Projeto)
+                    : ComandoDeEdicao(s.Revisao.Projeto, grupo, campo, texto);
+                if (c is null) continue;
                 var erros = new List<string>();
                 try
                 {
                     var candidato = s.Revisao.Testar(c);
                     await Task.Run(() => s.Recompositor.Preparar(candidato));
                     mudou |= s.Revisao.Aplicar(c) is not null;
+                    if (campo == VersoesDoDiagrama.Campo) versoesNaJanela?.Limpar();
                     continue;
                 }
                 catch (ComandoRecusadoException e) { erros.Add(e.Message); }
@@ -231,6 +239,10 @@ public sealed partial class MainWindow
         AtualizarPropriedades();
         return (mudou, recusa);
     }
+
+    /// <summary>A ordem em que as pendências entram ao validar tudo: a versão do desenho primeiro (os textos digitados depois valem sobre
+    /// ela), o veredito por último (o recálculo do valor respeita o veredito manual já dado).</summary>
+    static int OrdemDaPendencia(string campo) => campo == VersoesDoDiagrama.Campo ? 0 : campo == VereditoDaLinha.Campo ? 2 : 1;
 
     /// <summary>A janela fica junto à borda direita das folhas (ou onde o usuário a arrastou), sempre dentro da área das folhas.</summary>
     void PosicionarJanelaGrupo()
@@ -294,7 +306,7 @@ public sealed partial class MainWindow
     {
         if (fechada) return;
         atualizandoPropriedades = true;
-        valoresNaJanela = ambienteNaJanela = capaNaJanela = false;
+        valoresNaJanela = ambienteNaJanela = capaNaJanela = diagramaNaJanela = false;
         avisoDoRodape = null;
         indiceLigado = null;
         R.PropLigacao.Visibility = R.PropAbrirIndice.Visibility = Visibility.Collapsed;
@@ -394,6 +406,7 @@ public sealed partial class MainWindow
             if (!ambienteNaJanela) LimparAmbiente();
             if (!valoresNaJanela) LimparValores();
             if (!capaNaJanela) LimparCapa();
+            if (!diagramaNaJanela) LimparDiagrama();
             atualizandoPropriedades = false;
         }
     }
@@ -460,6 +473,13 @@ public sealed partial class MainWindow
             var contas = MontarValores(p, linha, caminhos.Select(c => c.Item1).ToList(), editavel, rev);
             caminhos = caminhos.Where(c => !contas.Contains(c.Item1)).ToList();
             vagaDe = c => vagasDosValores.GetValueOrDefault(c);
+        }
+        else if (blocoDaLinha is TabelasRevisao.Planta or TabelasRevisao.Volumetria)
+        {
+            // Situação do lote e volumetria (docs/esbocos-janela/8-situacao.png e 9-volumetria.png): prévia, "Remodelar com a IA" e versões;
+            // as caixas vão para "Textos do desenho".
+            var textosDoDesenho = MontarDiagramaNaJanela(p, linha, blocoDaLinha, editavel);
+            vagaDe = _ => textosDoDesenho;
         }
         else if (ambiente)
         {
@@ -628,7 +648,9 @@ public sealed partial class MainWindow
         var n = pendentes.Quantidade;
         // Sem pendências, um veredito mudado à mão fica dito no rodapé ("Divergência aceita manualmente").
         var aviso = n == 0 ? avisoDoRodape : null;
-        R.JanelaGrupoEstado.Text = aviso ?? OrientacaoDosCampos.RotuloDoRodape(n);
+        // Só a versão do desenho espera o ✓: o rodapé diz qual ("Versão 2 ainda não validada").
+        var versao = n == 1 && pendentes.Pendente(VersoesDoDiagrama.Campo) ? versoesNaJanela?.Rodape : null;
+        R.JanelaGrupoEstado.Text = aviso ?? versao ?? OrientacaoDosCampos.RotuloDoRodape(n);
         R.JanelaGrupoEstadoIcone.Glyph = n > 0 || aviso is not null ? Glifos.Avisos : Glifos.Marca;
         R.JanelaGrupoEstadoIcone.Style = (Style)Application.Current.Resources[n > 0 || aviso is not null ? "PmvniIconeAcaoAtencao" : "PmvniIconeAcaoSucesso"];
     }
