@@ -21,14 +21,16 @@ public sealed class TextosDoRelatorioWebTestes(TelaFixture f) : IClassFixture<Te
         Assert.NotNull(sessao.Aplicar(new DefinirTextoDoModelo(titulo, "Conclusão revisada no teste", true)));
         // Cabeçalho e rodapé seguem o modelo (28/11/2026).
         Assert.Throws<ComandoRecusadoException>(() => sessao.Aplicar(new DefinirTextoDoModelo("rodape-direita", "PÁGINA {n} DE {t} · TESTE", true)));
-        foreach (var classe in new[] { "confirm", "ic", "sec" })
+        // Os blocos da capa seguem o modelo (28/11/2026): não saem pelo texto do modelo (a capa se edita na janela da capa).
+        foreach (var classe in new[] { "confirm", "ic" })
         {
-            var grupo = inicial.Render.Textos.First(t => t.Key.StartsWith("grupo-" + classe + "-", StringComparison.Ordinal)
-                && (classe != "sec" || t.Value.Atual.Contains("FONTES E REFERÊNCIAS")));
-            Assert.NotNull(sessao.Aplicar(new DefinirTextoDoModelo(grupo.Key, null, false)));
+            var daCapa = inicial.Render.Textos.First(t => t.Key.StartsWith("grupo-" + classe + "-", StringComparison.Ordinal));
+            Assert.Throws<ComandoRecusadoException>(() => sessao.Aplicar(new DefinirTextoDoModelo(daCapa.Key, null, false)));
         }
+        var grupo = inicial.Render.Textos.First(t => t.Key.StartsWith("grupo-sec-", StringComparison.Ordinal) && t.Value.Atual.Contains("FONTES E REFERÊNCIAS"));
+        Assert.NotNull(sessao.Aplicar(new DefinirTextoDoModelo(grupo.Key, null, false)));
         var preparado = rec.Preparar(sessao.Projeto);
-        Assert.DoesNotContain("PONTOS A CONFIRMAR", preparado.Render.Html);
+        Assert.Contains("PONTOS A CONFIRMAR", preparado.Render.Html);
         Assert.DoesNotContain("FONTES E REFERÊNCIAS", preparado.Render.Html);
         Assert.DoesNotContain("<div class=\"refs\">", preparado.Render.Html);
         Assert.Contains("CONCLUS", preparado.Render.Html.ToUpperInvariant());

@@ -146,4 +146,100 @@ public class CapaEditavelTestes
         Assert.False(GruposEspeciais.NaCapa(r.Textos, conclusao));
         Assert.False(GruposEspeciais.NaCapa(r.Textos, "nao-existe"));
     }
+    // ---------- textos do modelo antigos sobre a capa (correção 1, 28/11/2026) ----------
+
+    static ResultadoRender Renderizar(Projeto p, string pasta)
+    {
+        var json = DadosEfetivos.Gerar(p).Json;
+        var r = RelatorioRenderer.Renderizar(json, Path.Combine(pasta, "dados.json"), new OpcoesRender(true, false, EditarTextos: true), Modelo);
+        Assert.True(r.Ok, string.Join("; ", r.Erros));
+        return r;
+    }
+
+    [Fact]
+    public void o_mapa_da_capa_confere_com_os_textos_impressos()
+    {
+        var c = Importar();
+        using var pasta = Ambiente.PastaDeTeste("capa-mapa");
+        c.ExtrairAssets(pasta);
+        var r = Renderizar(c.Projeto, pasta);
+        var naCapa = r.Textos.Where(t => !t.Key.StartsWith("grupo-", StringComparison.Ordinal) && GruposEspeciais.NaCapa(r.Textos, t.Key)).ToList();
+        Assert.True(naCapa.Count > 15);
+        foreach (var (chave, texto) in naCapa)
+        {
+            Assert.True(CapaDoModelo.NaCapa(chave), chave);
+            if (texto.Variavel)
+            {
+                var campo = CapaDoModelo.Campo(chave);
+                Assert.True(campo is not null, chave + " = " + texto.Original);
+                Assert.Equal(texto.Original, TabelasRevisao.TextoEfetivo(c.Projeto, Capa, campo!));
+                Assert.False(CapaDoModelo.Fixo(chave));
+            }
+            else Assert.True(CapaDoModelo.Fixo(chave), chave + " = " + texto.Original);
+        }
+        Assert.Contains(naCapa, t => t.Value.Original == "PROTOCOLO" && !t.Value.Variavel);
+        var conclusao = Assert.Single(r.Textos, t => t.Value.Original == "CONCLUSÃO").Key;
+        Assert.False(CapaDoModelo.NaCapa(conclusao));
+        Assert.Null(CapaDoModelo.Campo(conclusao));
+    }
+
+    [Fact]
+    public void pacote_antigo_com_texto_do_modelo_na_capa_abre_com_a_revisao_na_linha_da_capa()
+    {
+        var c = Importar();
+        using var pasta = Ambiente.PastaDeTeste("capa-migracao");
+        c.ExtrairAssets(pasta);
+        var textos = Renderizar(c.Projeto, pasta).Textos;
+        var requerente = Assert.Single(textos, t => t.Value.Original == "CONDOMÍNIO RESIDENCIAL EXEMPLO ALFA").Key;
+        var pontos = Assert.Single(textos, t => t.Value.Original == "Afastamentos • Permeabilidade • Autoria").Key;
+        var destaque = Assert.Single(textos, t => t.Value.Original == "Residencial multifamiliar").Key;
+        var rotulo = Assert.Single(textos, t => t.Value.Original == "PROTOCOLO" && !t.Value.Variavel).Key;
+        var conclusao = Assert.Single(textos, t => t.Value.Original == "CONCLUSÃO").Key;
+        var antigo = c.Projeto;
+        antigo.TextosDoModelo[requerente] = new JsonObject { ["texto"] = "REQUERENTE DO PACOTE ANTIGO", ["visivel"] = true };
+        antigo.TextosDoModelo[destaque] = new JsonObject { ["texto"] = "Residencial unifamiliar", ["visivel"] = true };
+        antigo.TextosDoModelo[pontos] = new JsonObject { ["texto"] = null, ["visivel"] = false };
+        antigo.TextosDoModelo[rotulo] = new JsonObject { ["texto"] = "PROTOCOLO ANTIGO", ["visivel"] = true };
+        antigo.TextosDoModelo[conclusao] = new JsonObject { ["texto"] = "CONCLUSÃO REVISADA", ["visivel"] = true };
+
+        var aberto = ProjetoJson.Ler(ProjetoJson.Escrever(antigo));
+
+        // As variáveis viram revisão da linha capa/01; o rótulo fixo segue o modelo; o resto dos textos do modelo fica.
+        Assert.Equal("REQUERENTE DO PACOTE ANTIGO", TabelasRevisao.TextoEfetivo(aberto, Capa, "requerente"));
+        Assert.Equal("Residencial unifamiliar", TabelasRevisao.TextoEfetivo(aberto, Capa, "quadros/1/destaque"));
+        Assert.False(TextosRevisados.CampoVisivel(aberto, Capa, "pontos_confirmar"));
+        foreach (var chave in new[] { requerente, destaque, pontos, rotulo }) Assert.False(aberto.TextosDoModelo.ContainsKey(chave), chave);
+        Assert.True(aberto.TextosDoModelo.ContainsKey(conclusao));
+        var html = Renderizar(aberto, pasta).Html;
+        Assert.Contains("REQUERENTE DO PACOTE ANTIGO", html);
+        Assert.DoesNotContain("PROTOCOLO ANTIGO", html);
+
+        // A janela da capa passa a valer no impresso, com Desfazer e Restaurar.
+        var s = new SessaoRevisao(aberto, [], Ambiente.Contexto());
+        s.Aplicar(new DefinirCampo(Capa, "requerente", "REQUERENTE PELA JANELA"));
+        Assert.Contains("REQUERENTE PELA JANELA", Renderizar(s.Projeto, pasta).Html);
+        s.Desfazer();
+        s.Aplicar(new RestaurarCampo(Capa, "requerente"));
+        Assert.Contains("CONDOMÍNIO RESIDENCIAL EXEMPLO ALFA", Renderizar(s.Projeto, pasta).Html);
+        // Gravar escreve só a forma nova.
+        var gravado = JsonFiel.Ler(ProjetoJson.Escrever(s.Projeto));
+        Assert.Null(gravado["textos_do_modelo"]?[requerente]);
+    }
+
+    [Fact]
+    public void textos_da_capa_nao_se_editam_como_texto_do_modelo()
+    {
+        var c = Importar();
+        using var pasta = Ambiente.PastaDeTeste("capa-recusa");
+        c.ExtrairAssets(pasta);
+        var textos = Renderizar(c.Projeto, pasta).Textos;
+        var rotulo = Assert.Single(textos, t => t.Value.Original == "PROTOCOLO" && !t.Value.Variavel).Key;
+        var requerente = Assert.Single(textos, t => t.Value.Original == "CONDOMÍNIO RESIDENCIAL EXEMPLO ALFA").Key;
+        var s = new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+        var e = Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new DefinirTextoDoModelo(rotulo, "OUTRO", true)));
+        Assert.Contains("seguem o modelo", e.Message);
+        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new DefinirTextoDoModelo(requerente, "OUTRO", true)));
+        var conclusao = Assert.Single(textos, t => t.Value.Original == "CONCLUSÃO").Key;
+        s.Aplicar(new DefinirTextoDoModelo(conclusao, "CONCLUSÃO REVISADA", true));
+    }
 }

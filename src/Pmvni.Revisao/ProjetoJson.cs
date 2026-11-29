@@ -42,6 +42,8 @@ public static class ProjetoJson
                 // Cabeçalho e rodapé seguem o modelo (28/11/2026): alterações gravadas antes saem ao abrir e do arquivo na próxima gravação.
                 foreach (var chave in p.TextosDoModelo.Select(t => t.Key).Where(TextosRevisados.CabecalhoOuRodape).ToList())
                     p.TextosDoModelo.Remove(chave);
+                // Os textos da capa (28/11/2026): os que vêm dos dados passam para a linha capa/01; os rótulos fixos seguem o modelo.
+                TextosRevisados.MigrarTextosDaCapa(p);
             }
             return p;
         }

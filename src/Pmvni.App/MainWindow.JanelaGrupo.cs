@@ -161,7 +161,8 @@ public sealed partial class MainWindow
         if (textoModelo is not null && TextosDoRelatorio is { } t && t.TryGetValue(textoModelo, out var tm) && FiguraDoRef(refClicado) is null)
         {
             // Os textos da capa se editam na janela da capa (a linha capa/01), não como textos do modelo.
-            if (GruposEspeciais.NaCapa(t, textoModelo)) return TabelasRevisao.ProtocoloCapa;
+            if (GruposEspeciais.NaCapa(t, textoModelo) && sessao?.Revisao.Projeto is { } pj && TabelasRevisao.Existe(pj, TabelasRevisao.ProtocoloCapa))
+                return TabelasRevisao.ProtocoloCapa;
             var g = GruposEspeciais.GrupoParaAbrir(t, tm.Grupo ?? textoModelo);
             return g.StartsWith("grupo-", StringComparison.Ordinal) ? "grupo/" + g : "modelo/" + g;
         }

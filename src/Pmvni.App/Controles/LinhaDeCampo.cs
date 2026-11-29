@@ -192,6 +192,7 @@ public sealed partial class LinhaDeCampo : UserControl
             Caixa.TextChanged += (_, _) => { if (menu.Text != Caixa.Text) menu.Text = Caixa.Text; };
             Menu = menu;
         }
+        Menu.IsEnabled = !Caixa.IsReadOnly;
         if (!Menu.Items.OfType<string>().SequenceEqual(opcoes))
         {
             var texto = Caixa.Text;

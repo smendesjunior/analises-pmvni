@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Pmvni.Composicao;
 
 namespace Pmvni.Revisao;
 
@@ -16,6 +17,11 @@ public static class TextosRevisados
             throw new ComandoRecusadoException("O campo do modelo não é reconhecido.");
         if (CabecalhoOuRodape(comando.Chave))
             throw new ComandoRecusadoException("O cabeçalho e o rodapé seguem o modelo e não se editam.");
+        // Capa (28/11/2026): os rótulos fixos seguem o modelo; os textos que vêm dos dados se editam na janela da capa (capa/01).
+        if (CapaDoModelo.Fixo(comando.Chave))
+            throw new ComandoRecusadoException("Os rótulos fixos da capa seguem o modelo e não se editam.");
+        if (CapaDoModelo.NaCapa(comando.Chave))
+            throw new ComandoRecusadoException("Os textos da capa se editam na janela da capa.");
         var antes = projeto.TextosDoModelo[comando.Chave];
         var texto = comando.Texto is null ? null : TextoEditado.Normalizar(comando.Texto);
         if (comando.Chave == "rodape-direita" && texto is not null &&
@@ -31,9 +37,35 @@ public static class TextosRevisados
     /// <summary>Cabeçalho e rodapé seguem sempre o modelo (28/11/2026): não se editam, e alterações antigas saem ao abrir o pacote.</summary>
     public static bool CabecalhoOuRodape(string chave) => chave is "cabecalho" or "rodape-esquerda" or "rodape-direita";
 
+    /// <summary>Pacotes de antes de 28/11/2026: um texto da capa alterado como texto do modelo passa para a linha <c>capa/01</c> (o texto
+    /// vira a revisão do campo, e o oculto vira o campo oculto), para a janela da capa valer no impresso, com Desfazer e Restaurar. Os
+    /// rótulos fixos e os blocos da capa seguem o modelo: a alteração antiga sai. Na próxima gravação só fica a forma nova.</summary>
+    internal static void MigrarTextosDaCapa(Projeto p)
+    {
+        if (p.TextosDoModelo.Count == 0 || TabelasRevisao.Original(p, TabelasRevisao.ProtocoloCapa) is null) return;
+        foreach (var (chave, valor) in p.TextosDoModelo.ToList())
+        {
+            if (chave.StartsWith(PrefixoCampo, StringComparison.Ordinal) || !CapaDoModelo.NaCapa(chave)) continue;
+            p.TextosDoModelo.Remove(chave);
+            if (chave.StartsWith("grupo-", StringComparison.Ordinal) || CapaDoModelo.Campo(chave) is not { } campo
+                || !TabelasRevisao.Editavel(p, TabelasRevisao.ProtocoloCapa, campo)) continue;
+            if (valor?["texto"] is JsonValue v && v.TryGetValue<string>(out var texto) && TextoEditado.Normalizar(texto) is { Length: > 0 } revisado)
+            {
+                if (!p.Linhas.TryGetValue(TabelasRevisao.ProtocoloCapa, out var r)) p.Linhas[TabelasRevisao.ProtocoloCapa] = r = new LinhaRevisao();
+                if (revisado == TabelasRevisao.TextoOriginal(p, TabelasRevisao.ProtocoloCapa, campo)) r.Campos.Remove(campo);
+                else r.Campos[campo] = revisado;
+                if (r.Vazia) p.Linhas.Remove(TabelasRevisao.ProtocoloCapa);
+            }
+            if (valor?["visivel"] is JsonValue vis && vis.TryGetValue<bool>(out var visivel) && !visivel)
+                p.TextosDoModelo[ChaveCampo(TabelasRevisao.ProtocoloCapa, campo)] = false;
+        }
+    }
+
     internal static void Definir(Projeto projeto, string chave, JsonNode? valor)
     {
         if (valor is null) projeto.TextosDoModelo.Remove(chave);
+        // Desfazer ou refazer um registro antigo sobre um texto da capa não traz de volta a alteração pelo modelo (ela foi migrada).
+        else if (!chave.StartsWith(PrefixoCampo, StringComparison.Ordinal) && CapaDoModelo.NaCapa(chave)) projeto.TextosDoModelo.Remove(chave);
         else projeto.TextosDoModelo[chave] = valor.DeepClone();
     }
 
