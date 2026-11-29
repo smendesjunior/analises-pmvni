@@ -16,6 +16,14 @@ Edição do relatório numa janela flutuante, por grupo.
 - **Conclusão e Fontes:** também abrem na janela. Só os textos que vêm da análise se editam; os títulos do modelo ficam. Clicar numa fonte abre todas as fontes.
 - **Cabeçalho e rodapé:** seguem sempre o modelo e não se editam. Alterações antigas gravadas num relatório saem ao abri-lo.
 - **Adicionar item:** o botão da Página Inicial (antes "Novo item") cria um item de pendência e abre a janela dele.
+- **Índices:** a janela mostra o cálculo em caixas de número, com o operador e a comparação do limite em menus. O resultado é calculado sozinho e só se lê. Ao validar, a linha do relatório, o "No projeto", a situação e o diagrama acompanham.
+- **Veredito:** o resultado da comparação tem menu: Automático, Aceitar mesmo assim, Marcar como divergente ou Marcar como não atende. Escolhido à mão, ganha a etiqueta "Manual" e pede o motivo; a situação segue o veredito e não muda mais sozinha com o recálculo. "Restaurar original" volta ao automático.
+- **Ambientes:** cada esquadria tem largura × altura com área calculada, tipo em menu, ✓ e lixeira; o mínimo e o resultado aparecem como conta, com o veredito em menu. Nada mais é aplicado ao sair da caixa, só no ✓. O aviso de vão sem área continua editável.
+- **Chamadas do diagrama:** a chamada se liga ao índice de mesmo nome, mostra "segue o Índice NN" e o botão "Abrir índice", e a situação dela acompanha a do índice (se não foi mudada à mão).
+- **Capa:** tipo (Análise ou Reanálise) em menu, data no calendário, processo, requerente, protocolo, quadros com cor em menu, destaque e apoio, e pontos a confirmar. Os rótulos fixos da capa seguem o modelo; edições antigas de textos da capa passam para a janela ao abrir o relatório.
+- **Figuras:** a prancha é escolhida num menu com as pranchas dos PDFs do processo e das outras figuras (dá para digitar outra).
+- **Situação e volumetria:** a janela mostra a prévia do desenho, com "Ampliar". "Remodelar com a IA" cria versões; clicar numa versão mostra a prévia e o ✓ aplica a escolhida, num só Desfazer.
+- **Mapa:** a janela da localização mostra o mapa com o quadro do terreno no canto superior esquerdo. "Atualizar do QGIS" refaz o mapa com a base atual, as marcas escolhem o que aparece no quadro, "Ajustar com a IA" muda o enquadramento e o que aparece, e os dados da base podem sair da tabela da seção.
 - **Faixa:** os botões de alternar (Painel lateral, Janela do grupo e outros) têm o mesmo formato e tamanho dos demais; ligados, mostram um visto.
 - **Imóveis:**
   - O Google Maps abre numa aba dentro do app, como o GED e o GPI.
