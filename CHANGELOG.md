@@ -2,6 +2,16 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.2.1
+
+Acertos da janela do grupo: nota do diagrama editável, cabeçalho da chamada, prévia sem travar, limite em palavras e janela estreita.
+
+- **Nota do diagrama:** a nota que sai embaixo do diagrama dos índices agora se edita na janela da volumetria, com a etiqueta "Comum às duas vistas". Como as outras caixas, só entra no relatório no ✓, e um Desfazer volta.
+- **Chamadas do diagrama:** o cabeçalho da janela segue o desenho aprovado: "CHAMADA 5 · DIAGRAMA DOS ÍNDICES" em cima e o nome do índice como título.
+- **Prévia da situação e da volumetria:** o desenho da prévia é feito em segundo plano. Trocar de versão ou validar não trava mais a tela enquanto o desenho é refeito.
+- **Limite escrito em palavras:** trocar mínimo por máximo no menu troca também as palavras ("Mínimo exigido: 10%" vira "Máximo exigido: 20%", "pelo menos" vira "até"). Quando não há troca segura, a comparação vira o símbolo (≥ ou ≤) e o resto do texto fica.
+- **Janela estreita:** com a janela na largura mínima, as contas dos índices, os chips, as esquadrias dos ambientes, o tipo e a data da capa, a faixa da situação e os botões do rodapé passam para a linha de baixo em vez de serem cortados.
+
 ## 5.2.0
 
 Edição do relatório numa janela flutuante, por grupo, com cálculos, vereditos, capa, figuras, diagramas e mapa editáveis por menus.
