@@ -259,6 +259,8 @@ public sealed partial class MainWindow
     /// o rodapé empilham.</summary>
     internal const double LarguraMinimaJanelaGrupo = 320;
     const double LarguraEstreitaJanelaGrupo = 460;
+    /// <summary>A janela está abaixo de <see cref="LarguraEstreitaJanelaGrupo"/> (as peças montadas depois já nascem empilhadas).</summary>
+    bool janelaGrupoEstreita;
     /// <summary>Roteiro (5.2.1): uma largura fixa para a janela (presa a <see cref="LarguraMinimaJanelaGrupo"/>); null = a largura da área.</summary>
     double? larguraForcadaJanelaGrupo;
 
@@ -275,6 +277,8 @@ public sealed partial class MainWindow
     void EstreitarJanelaGrupo(double largura)
     {
         var estreita = largura < LarguraEstreitaJanelaGrupo;
+        janelaGrupoEstreita = estreita;
+        foreach (var (_, _, resumo) in cabecalhosDosQuadros.Values) AjustarResumoDoQuadro(resumo, estreita);
         Grid.SetRow(R.PropNoPdf, estreita ? 1 : 0);
         Grid.SetColumn(R.PropNoPdf, estreita ? 0 : 1);
         R.PropNoPdf.Margin = new Thickness(0, estreita ? 8 : 0, 0, 0);

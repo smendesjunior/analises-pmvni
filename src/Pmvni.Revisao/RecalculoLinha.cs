@@ -87,7 +87,8 @@ public static partial class RecalculoLinha
         var depois = texto[(m.Index + m.Length)..].Trim();
         if (m.Value.EndsWith('.') || m.Value.EndsWith(',')) depois = depois.TrimStart();
         // A unidade é a primeira palavra depois do número; o que vier depois dela (um parêntese, uma observação) não muda a medida.
-        var unidade = Regex.Match(depois, @"^(%|[\p{L}²³]+\.?)", RegexOptions.CultureInvariant).Value;
+        // Número seguido de vírgula ("1,5, conforme o PDM"): a palavra depois da vírgula não é unidade (revisão 5.2.1, N2).
+        var unidade = m.Value.EndsWith(',') ? "" : Regex.Match(depois, @"^(%|[\p{L}²³]+\.?)", RegexOptions.CultureInvariant).Value;
         return new Medida(valor, Unidade(unidade), casas);
     }
 

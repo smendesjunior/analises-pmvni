@@ -167,6 +167,39 @@ public class VereditoDaLinhaTestes
     public void ano_ou_rotulo_depois_de_ate_nao_e_a_medida(string gravado, SentidoDoLimite sentido, int valor, string esperado) =>
         Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(sentido, valor, "%")));
 
+    // Nova revisão 5.2.1 (N1): conectores e qualificadores curtos entre a palavra e a medida ("mínima de", "exigida pelo PDM:").
+    [Theory]
+    [InlineData("Área mínima de 10%", SentidoDoLimite.NoMaximo, "20", "Área máxima de 20%")]
+    [InlineData("mínima de 10%", SentidoDoLimite.NoMaximo, "20", "máxima de 20%")]
+    [InlineData("Taxa de permeabilidade mínima de 10% da área do lote", SentidoDoLimite.NoMaximo, "20", "Taxa de permeabilidade máxima de 20% da área do lote")]
+    [InlineData("Taxa de ocupação máxima de 60%", SentidoDoLimite.NoMinimo, "20", "Taxa de ocupação mínima de 20%")]
+    [InlineData("Área mínima exigida pelo PDM: 10%", SentidoDoLimite.NoMaximo, "20", "Área máxima exigida pelo PDM: 20%")]
+    [InlineData("Requisitos mínimos (Art. 5): 10%", SentidoDoLimite.NoMaximo, "20", "Requisitos mínimos (Art. 5): ≤ 20%")]
+    public void palavra_com_conector_antes_da_medida_troca(string gravado, SentidoDoLimite sentido, string valor, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(sentido, decimal.Parse(valor, System.Globalization.CultureInfo.InvariantCulture), "%")));
+
+    // Nova revisão 5.2.1 (N2): medida sem unidade seguida de ";" ou "," continua sendo a medida, e o texto se lê de novo no sentido novo.
+    [Theory]
+    [InlineData("máximo de 1,5; ver Anexo VI", "mínimo de 2,0; ver Anexo VI", true)]
+    [InlineData("no máximo 1,5, conforme o PDM", "no mínimo 2,0, conforme o PDM", true)]
+    [InlineData("Art. 5: máximo de 1,5; ver item 3", "Art. 5: mínimo de 2,0; ver item 3", false)]
+    public void medida_sem_unidade_com_pontuacao_depois(string gravado, string esperado, bool legivel)
+    {
+        var novo = new LimiteEditavel(SentidoDoLimite.NoMinimo, 2.0m, "");
+        var texto = VereditoDaLinha.TextoDoLimite(gravado, novo);
+        Assert.Equal(esperado, texto);
+        if (legivel) Assert.Equal(novo, LimiteEditavel.De(texto));
+    }
+
+    // Nova revisão 5.2.1 (N4): sem comparação junto e com vários números, só vale o número na unidade do limite (uma palavra
+    // qualquer depois do número não é unidade).
+    [Theory]
+    [InlineData("Lote de 360 m², taxa: 10", "≤ 20%")]
+    [InlineData("Art. 5 da Lei: 10%", "Art. 5 da Lei: ≤ 20%")]
+    [InlineData("Art. 5 da Lei: 10 por cento", "≤ 20%")]
+    public void varios_numeros_so_o_da_unidade_do_limite(string gravado, string esperado) =>
+        Assert.Equal(esperado, VereditoDaLinha.TextoDoLimite(gravado, new LimiteEditavel(SentidoDoLimite.NoMaximo, 20m, "%")));
+
     [Theory]
     // Palavras que não têm par seguro: a comparação inteira é reescrita com o símbolo; o resto do texto fica.
     [InlineData("não inferior a 10% (PDM)", "≤ 20% (PDM)")]

@@ -138,8 +138,21 @@ public static partial class VereditoDaLinha
     [GeneratedRegex(@"(?<![\p{L}0-9.,])[-+]?[0-9][0-9.,]*", RegexOptions.CultureInvariant)]
     private static partial Regex Numero();
 
-    [GeneratedRegex(@"^\s*(%|[mM]2(?![0-9])|[\p{L}²³]+\.?)", RegexOptions.CultureInvariant)]
+    /// <summary>A unidade logo depois do número: só unidades de verdade (%, m, m², cm, mm, km, ha, pavimentos, vagas…), não qualquer
+    /// palavra ("Art. 5 da Lei": "da" não é unidade; revisão 5.2.1, N4).</summary>
+    [GeneratedRegex(@"^\s*(%|[mM][²³23](?![0-9])|metros?(?:\s+quadrados)?|[ck]?m|mm|ha|hectares?|pav(?:imentos?|\.)?|andares?|vagas?|unidades?|un\.?|graus|°)(?![\p{L}0-9])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex UnidadeDepois();
+
+    /// <summary>A unidade como o critério a compara (m2 → m², metros → m, pavimentos → pav).</summary>
+    static string UnidadeNormal(string u)
+    {
+        u = u.Trim().TrimEnd('.').ToLower(PtBr).Replace("m2", "m²", StringComparison.Ordinal).Replace("m3", "m³", StringComparison.Ordinal);
+        if (u.StartsWith("metros quadrados", StringComparison.Ordinal)) return "m²";
+        if (u.StartsWith("metro", StringComparison.Ordinal)) return "m";
+        if (u.StartsWith("pav", StringComparison.Ordinal)) return "pav";
+        if (u.StartsWith("vaga", StringComparison.Ordinal)) return "vaga";
+        return u;
+    }
 
     /// <summary>O "No projeto" com outro número: só o número muda ("98,74 %" → "98,8 %"; o resto do texto fica). Null se o texto não tem
     /// exatamente um número.</summary>
@@ -177,7 +190,7 @@ public static partial class VereditoDaLinha
     /// <summary>O mínimo/máximo do texto antes da medida que diz o sentido do limite: junto dela, só com "exigido", "permitido" e afins e
     /// os dois pontos no meio ("Mínimo exigido: ", "Área mínima: "). Um mínimo mais longe ("Requisitos mínimos (Art. 5): ") não é o
     /// sentido e não troca (revisão 5.2.1, M2).</summary>
-    [GeneratedRegex(@"(?<![\p{L}])(?:m[íi]nim[oa]s?|m[áa]xim[oa]s?|m[íi]n\.?|m[áa]x\.?)(?![\p{L}])(?:\s+(?:exigid|permitid|admitid|aceit|obrigat[óo]ri)[oa]s?)?\s*:?\s*$",
+    [GeneratedRegex(@"(?<![\p{L}])(?:m[íi]nim[oa]s?|m[áa]xim[oa]s?|m[íi]n\.?|m[áa]x\.?)(?![\p{L}])(?:\s+(?:exigid|permitid|admitid|aceit|obrigat[óo]ri)[oa]s?)?(?:\s+(?:pel[oa]s?|n[oa]s?|segundo|conforme)\s+[\p{L}\p{N}./º°-]+(?:\s+[\p{L}\p{N}./º°-]+){0,2})?(?:\s+de)?\s*:?\s*$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex SentidoJuntoDaMedida();
 
@@ -253,10 +266,13 @@ public static partial class VereditoDaLinha
         }
         if (m is null)
         {
-            // Sem comparação junto: o único número do texto ou, com vários, o único com unidade ("Art. 5: 10%" → o 10%).
-            var comUnidade = ms.Where(n => UnidadeDepois().IsMatch(gravado[(n.Index + n.Value.TrimEnd('.', ',').Length)..])).ToList();
+            // Sem comparação junto: o único número do texto ou, com vários, o único na unidade do limite ("Art. 5: 10%" → o 10%; num
+            // "Lote de 360 m², taxa: 10" para um limite em %, nenhum: só o limite novo).
+            var naUnidade = novo.Unidade.Length == 0 ? new List<Match>() : ms.Where(n =>
+                UnidadeDepois().Match(gravado[(n.Index + n.Value.TrimEnd('.', ',').Length)..]) is { Success: true } un
+                && UnidadeNormal(un.Groups[1].Value) == UnidadeNormal(novo.Unidade)).ToList();
             if (ms.Count == 1) m = ms[0];
-            else if (comUnidade.Count == 1) m = comUnidade[0];
+            else if (naUnidade.Count == 1) m = naUnidade[0];
             else return texto;
             inicio = m.Index;
         }
@@ -292,15 +308,12 @@ public static partial class VereditoDaLinha
         return prefixo + meio + sufixo.TrimEnd();
     }
 
-    /// <summary>O número pode ser a medida do limite: com unidade, sempre; sem unidade, não quando é seguido de ":" ou "," (um rótulo, como
-    /// "até 2030:") nem quando é um ano.</summary>
+    /// <summary>O número pode ser a medida do limite: com unidade, sempre; sem unidade, não quando é um ano ("até 2030:", "a partir de
+    /// 2027,"). A pontuação depois não conta: "máximo de 1,5; ver Anexo VI" é uma medida sem unidade (revisão 5.2.1, N2).</summary>
     static bool PareceMedida(string gravado, Match n)
     {
         var numero = n.Value.TrimEnd('.', ',');
         var resto = gravado[(n.Index + numero.Length)..];
-        if (UnidadeDepois().IsMatch(resto)) return true;
-        var depois = resto.TrimStart();
-        if (depois.StartsWith(':') || depois.StartsWith(',') || depois.StartsWith(';')) return false;
-        return !Ano().IsMatch(numero);
+        return UnidadeDepois().IsMatch(resto) || !Ano().IsMatch(numero);
     }
 }

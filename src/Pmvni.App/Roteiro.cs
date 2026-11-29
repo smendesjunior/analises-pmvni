@@ -5050,6 +5050,7 @@ internal static class Roteiro
             var antes = Texto();
             await j.SelecionarAsync(Linha);
             j.AbrirJanelaGrupo();
+            await j.PreviaDoDiagramaPronta;   // revisão 5.2.1 (N3): "Remodelar" fica desligado até a prévia desta vista chegar
             var estrutura = j.JanelaGrupoAberta && j.DiagramaNaJanela && j.PedidoDoDiagrama is not null && j.VersoesDaJanela is { Todas.Count: 1 }
                 && j.VersoesDaJanela.Escolhida.Original && j.RemodelarHabilitado && j.PendenciasDaJanela == 0;
             var previa = await EsperarAteAsync(() => Task.FromResult(j.PaginaDaPrevia?.Contains("<svg", StringComparison.Ordinal) == true), 4000);

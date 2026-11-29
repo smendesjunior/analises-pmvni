@@ -112,6 +112,22 @@ public sealed partial class MainWindow
 
     static Style EstiloDaCapa(string chave) => (Style)Application.Current.Resources[chave];
 
+    /// <summary>O resumo do cabeçalho de um quadro: na largura normal, ao lado do título, numa linha com reticências; na janela estreita,
+    /// embaixo do ponto e do título, quebrando linha.</summary>
+    static void AjustarResumoDoQuadro(TextBlock resumo, bool estreita)
+    {
+        Grid.SetRow(resumo, estreita ? 1 : 0);
+        Grid.SetColumn(resumo, estreita ? 0 : 2);
+        Grid.SetColumnSpan(resumo, estreita ? 3 : 1);
+        resumo.TextWrapping = estreita ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        resumo.TextTrimming = TextTrimming.CharacterEllipsis;
+        resumo.MaxLines = estreita ? 0 : 1;   // estreita: sem limite de linhas (nada é cortado)
+        if (resumo.Parent is not Grid g) return;
+        g.RowSpacing = estreita ? 2 : 0;
+        // Estreita, o título também quebra (a coluna dele passa a ocupar o resto da linha).
+        g.ColumnDefinitions[1].Width = estreita ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+    }
+
     static StackPanel TituloDeSecao(string glifo, string texto, bool primeiro = false)
     {
         var s = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, primeiro ? 0 : 8, 0, 0) };
@@ -211,12 +227,21 @@ public sealed partial class MainWindow
         var prefixo = "quadros/" + n.ToString(Formatos.Cultura);
         var ponto = new Ellipse { Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center };
         var titulo = new TextBlock { Style = EstiloDaCapa("PmvniJanelaRotulo"), VerticalAlignment = VerticalAlignment.Center };
-        var resumo = new TextBlock { Style = EstiloDaCapa("PmvniSecondaryTextStyle"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-        // Revisão 5.2.1 (M7): o ponto, o título e o resumo quebram linha numa janela estreita (o resumo era cortado).
-        var cabecalho = new PainelQuebra { Espaco = 10, EspacoLinhas = 2, CentrarNaLinha = true };
+        var resumo = new TextBlock { Style = EstiloDaCapa("PmvniSecondaryTextStyle"), VerticalAlignment = VerticalAlignment.Center };
+        // O ponto, o título e o resumo numa linha; o resumo longo termina em reticências. Na janela estreita (revisão 5.2.1, M7/N5) o
+        // resumo desce para a linha de baixo e quebra, em vez de ser cortado.
+        var cabecalho = new Grid { ColumnSpacing = 10 };
+        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        cabecalho.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        cabecalho.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        titulo.TextWrapping = TextWrapping.Wrap;
+        Grid.SetColumn(titulo, 1);
         cabecalho.Children.Add(ponto);
         cabecalho.Children.Add(titulo);
         cabecalho.Children.Add(resumo);
+        AjustarResumoDoQuadro(resumo, janelaGrupoEstreita);
         cabecalhosDosQuadros[n] = (ponto, titulo, resumo);
 
         var meio = new StackPanel { Spacing = 6 };
