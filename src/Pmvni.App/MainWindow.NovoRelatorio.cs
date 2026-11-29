@@ -729,8 +729,9 @@ public sealed partial class MainWindow
             var vaga = p == Provedor.Claude ? NR.TextoPluginClaude : NR.TextoPluginChatGpt;
             if (vaga.Text != rotulo) vaga.Text = rotulo;
         }
-        NR.CartaoPluginChatGpt.Visibility = ProvedorDaAnalise == Provedor.ChatGpt ? Visibility.Visible : Visibility.Collapsed;
-        NR.CartaoClaude.Visibility = ProvedorDaAnalise == Provedor.Claude ? Visibility.Visible : Visibility.Collapsed;
+        // 2026-11-29: as duas opções (ChatGPT e Claude) aparecem sempre; a escolhida em Ajustes fica como primária.
+        NR.CartaoPluginChatGpt.Visibility = Visibility.Visible;
+        NR.CartaoClaude.Visibility = Visibility.Visible;
         // 2026-11-28 (regra da 5.1.4): só o botão do plugin escolhido em Ajustes › Modelos da análise é o primário verde.
         var primario = (Style)Application.Current.Resources["PmvniBotaoPrimarioStyle"];
         foreach (var (botao, dono) in new[] { (NR.BotaoChatGpt, Provedor.ChatGpt), (NR.BotaoClaude, Provedor.Claude) })

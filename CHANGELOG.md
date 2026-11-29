@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.2.4
+
+No Novo relatório, o painel Analisar mostra sempre as duas opções.
+
+- **ChatGPT e Claude lado a lado:** os dois botões de análise aparecem sempre; o plugin escolhido em Ajustes › Modelos da análise fica em destaque.
+
 ## 5.2.3
 
 Análise que nunca para, relatório sempre final com "Obs." nos itens a conferir, mapa gerado pelo Editor e menos cota gasta pela IA. Requer os plugins analise-claude 1.0.5 e analise-chatgpt 1.1.8.
