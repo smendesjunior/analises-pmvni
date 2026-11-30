@@ -425,7 +425,12 @@ public static class ConteudoDespacho
     {
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(processo);
-        var b = new List<string>(ConferenciaRevisao.Erros(p));
+        // 2026-11-30: citações a figuras e itens excluídos no campo Referência não bloqueiam (o editor as tira ao excluir e ao abrir um
+        // relatório antigo); o despacho confere como se já estivessem tiradas, sem depender de o relatório ter sido reaberto.
+        var conferido = ReferenciasCruzadas.LimparReferencias(p) is { Count: > 0 } limpezas
+            ? SessaoRevisao.TestarNaCopia(p.Clonar(), new Lote(limpezas[0].Item, limpezas, "Referências"))
+            : p;
+        var b = new List<string>(ConferenciaRevisao.Erros(conferido));
         var itens = Itens(p, out var doc);
         var capa = Texto((doc["capa"] as JsonObject)?["processo"]);
         var lido = ProcessoDaCapa(capa);
