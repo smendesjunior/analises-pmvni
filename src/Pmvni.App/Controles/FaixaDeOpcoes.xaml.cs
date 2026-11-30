@@ -194,6 +194,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         ComandosApp.FigurasInserirRegiao => Glifos.Recortar,
         ComandosApp.RevisaoComparar => Glifos.Comparar,
         ComandosApp.RevisaoReauditar => Glifos.Reauditar,
+        ComandosApp.RevisaoRefazerVistas => Glifos.RefazerVistas,
         ComandosApp.EmitirProcessoAprovado => Glifos.EmitirProcessoAprovado,
         ComandosApp.DespachosAbrirPdf => Glifos.Abrir,
         ComandosApp.DespachosNovo => Glifos.NovoDespacho,

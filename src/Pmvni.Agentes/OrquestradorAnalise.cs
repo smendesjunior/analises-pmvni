@@ -178,8 +178,12 @@ public sealed partial class OrquestradorAnalise
                 o["situacao"] = fim.Situacao;
                 o["codigo"] = fim.Codigo;
                 o["mensagem"] = fim.Mensagem;
-                o["document"] = fim.Documento;
-                o["pdf"] = fim.Pdf;
+                // 2026-11-30: a reauditoria não troca o relatório da análise (o pacote dela é aplicado ao relatório aberto).
+                if (pe.Reauditoria is null)
+                {
+                    o["document"] = fim.Documento;
+                    o["pdf"] = fim.Pdf;
+                }
             });
             pe.Registro.Descarregar();
         }

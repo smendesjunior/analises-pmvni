@@ -38,6 +38,7 @@ public static class ProjetoJson
             if (j["figuras"] is { } figuras) p.Figuras = CamadaFiguras.Ler(figuras);
             // O mapa refeito na janela do mapa (28/11/2026): opcional; um .rpmvni anterior não o tem.
             if (j["mapa"] is JsonObject mapa) p.Mapa = mapa.DeepClone().AsObject();
+            if (j["vistas"] is JsonObject vistas) p.Vistas = vistas.DeepClone().AsObject();   // 2026-11-30: opcional
             if (j["textos_do_modelo"] is JsonObject textos)
             {
                 p.TextosDoModelo = (JsonObject)textos.DeepClone();
@@ -141,6 +142,7 @@ public static class ProjetoJson
         if (p.Figuras is not null) o["figuras"] = CamadaFiguras.Escrever(p.Figuras);
         if (p.TextosDoModelo.Count > 0) o["textos_do_modelo"] = p.TextosDoModelo.DeepClone();
         if (p.Mapa is not null) o["mapa"] = p.Mapa.DeepClone();
+        if (p.Vistas is not null) o["vistas"] = p.Vistas.DeepClone();
         return JsonFiel.Escrever(o);
     }
 

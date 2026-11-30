@@ -42,6 +42,8 @@ public static class ComandosApp
     public const string RevisaoComparar = "revisao.comparar";
     /// <summary>2026-11-29: refaz só a auditoria final do relatório aberto (análise com IA cuja pasta de execução ainda existe).</summary>
     public const string RevisaoReauditar = "revisao.reauditar";
+    /// <summary>2026-11-30: refaz só as vistas de implantação e volumetria do Diagrama dos índices (agente gráfico da análise).</summary>
+    public const string RevisaoRefazerVistas = "revisao.refazerVistas";
 
     public const string ExibirMenos = "exibir.menos";
     public const string ExibirMais = "exibir.mais";

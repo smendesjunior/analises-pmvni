@@ -53,5 +53,11 @@ public sealed class FluxoReauditoriaTestes
         Assert.Contains("todos os itens", FluxoReauditoria.Explicacao(0));
         Assert.Contains("o item 07", FluxoReauditoria.Explicacao(1, "07"));
         Assert.Contains("fica como está", FluxoReauditoria.Explicacao(1));
+        Assert.Contains("agente gráfico", FluxoReauditoria.Explicacao(EtapaRefeita.Vistas, 0));
+        Assert.Equal(FluxoReauditoria.TituloVistas, FluxoReauditoria.TituloDa(EtapaRefeita.Vistas, 0));
+        Assert.Equal(FluxoReauditoria.TituloItem, FluxoReauditoria.TituloDa(EtapaRefeita.Auditoria, 1));
+        Assert.Contains("o que você já editou fica como está", FluxoReauditoria.Nota(EtapaRefeita.Auditoria));
+        Assert.Contains("Ficaram como você editou: item 02 (verificacao)", FluxoReauditoria.Aplicado(EtapaRefeita.Auditoria, 1, ["item 02 (verificacao)"], 0));
+        Assert.StartsWith("1 vista refeita", FluxoReauditoria.Aplicado(EtapaRefeita.Vistas, 0, [], 0, 1));
     }
 }

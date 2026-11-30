@@ -513,7 +513,9 @@ public partial class OrquestradorTestes
         var perfil = new PerfilReauditoria(Provedor.Claude, "claude-sonnet-5-5", "high");
         var reauditoria = pedido with { Retomar = true, Reauditoria = new PedidoReauditoria(achada.Pasta, perfil, ["it_07"], fim.Documento) };
         var refeita = await orq.ExecutarAsync(reauditoria, c.Progresso, ct.Token);
-        Assert.True(refeita.Situacao == "aguardando_abertura", refeita.Mensagem);
+        // 2026-11-30: o resultado não vira um arquivo novo na etapa: o pacote fica na pasta da execução para o Editor aplicar.
+        Assert.True(refeita.Situacao == OrquestradorAnalise.AguardandoAplicacao, refeita.Mensagem);
+        Assert.Equal(Path.Combine(pasta, "relatorio.rpmvni"), refeita.Documento);
         Assert.True(File.Exists(refeita.Documento));
 
         var chamadas = File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")).Select(l => JsonNode.Parse(l)!).ToList();
@@ -530,7 +532,17 @@ public partial class OrquestradorTestes
         Assert.Equal("claude-sonnet-5-5", entrada["modelo"]!.GetValue<string>());
         Assert.Equal(fim.Documento, entrada["relatorio_original"]!.GetValue<string>());
         Assert.Equal("analise-claude", registro["plugin"]!.GetValue<string>());
+        Assert.Equal(fim.Documento, registro["document"]!.GetValue<string>());   // o relatório da análise continua o mesmo
         Assert.False(File.Exists(c.TravaDoKit));
+
+        // Refazer as vistas: só o agente gráfico, com o perfil escolhido em perfil-grafica.json e no agente grafico da cópia.
+        File.WriteAllLines(Path.Combine(copia, "agents", "grafico.md"), ["---", "name: grafico", "model: claude-opus-5-5", "effort: medium", "---", "Fictício."]);
+        var vistas = pedido with { Retomar = true, Reauditoria = new PedidoReauditoria(achada.Pasta, new PerfilReauditoria(Provedor.Claude, "claude-fable-5-2", "max"), [], fim.Documento, EtapaRefeita.Vistas) };
+        var refeitas = await orq.ExecutarAsync(vistas, c.Progresso, ct.Token);
+        Assert.True(refeitas.Situacao == OrquestradorAnalise.AguardandoAplicacao, refeitas.Mensagem);
+        Assert.StartsWith("Vistas refeitas na execu", File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")).Select(l => JsonNode.Parse(l)!).Last()["pedido"]!.GetValue<string>());
+        Assert.Contains("model: claude-fable-5-2", File.ReadAllLines(Path.Combine(copia, "agents", "grafico.md")));
+        Assert.Contains("claude-fable-5-2", File.ReadAllText(Path.Combine(copia, "skills", "analise-claude", "references", "perfil-grafica.json")));
     }
 
     [Theory]

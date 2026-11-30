@@ -23,6 +23,8 @@ public static class Glifos
     public const string Conferir = "\uE9D5";
     /// <summary>2026-11-29: Reauditar (refazer a auditoria final): o "processando", distinto do Atualizar e do Conferir.</summary>
     public const string Reauditar = "\uE9F5";
+    /// <summary>2026-11-30: Refazer as vistas do Diagrama dos \u00EDndices (a "imagem").</summary>
+    public const string RefazerVistas = "\uE8B9";
     public const string Copiar = "\uE8C8";
     public const string Diminuir = "\uE71F";
     public const string Editar = "\uE70F";

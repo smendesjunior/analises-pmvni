@@ -70,11 +70,14 @@ static class Program
         // A cópia da execução tem nome próprio; o pedido completo precisa citar o auditor dela, não o do plugin instalado (a retomada é curta).
         var nome = JsonNode.Parse(File.ReadAllText(Path.Combine(args[i + 1], ".claude-plugin", "plugin.json")))?["name"]?.ToString();
         // 2026-11-29: a reauditoria pede só a auditoria final pelo auditor da cópia; grava auditoria-final.json e a nova entrega.
-        if (prompt.StartsWith("Reauditoria da execu", StringComparison.Ordinal))
+        var refazVistas = prompt.StartsWith("Vistas refeitas na execu", StringComparison.Ordinal);
+        if (refazVistas || prompt.StartsWith("Reauditoria da execu", StringComparison.Ordinal))
         {
-            if (!prompt.Contains($"{nome}:auditor") || !prompt.Contains("Rode apenas a auditoria final") || prompt.Contains("spawn_agent")) return Uso();
+            if (refazVistas ? !prompt.Contains($"{nome}:grafico") : !prompt.Contains($"{nome}:auditor") || !prompt.Contains("Rode apenas a auditoria final")) return Uso();
+            if (prompt.Contains("spawn_agent")) return Uso();
             var execucao = File.ReadAllText("id-execucao.txt");
-            GravarJson("auditoria-final.json", JsonSerializer.SerializeToNode(new { situacao = "concluida", id_execucao = execucao, itens = Array.Empty<object>() })!.AsObject());
+            if (refazVistas) GravarJson("grafica.json", JsonSerializer.SerializeToNode(new { modelo = "x", esforco = "y" })!.AsObject());
+            else GravarJson("auditoria-final.json", JsonSerializer.SerializeToNode(new { situacao = "concluida", id_execucao = execucao, itens = Array.Empty<object>() })!.AsObject());
             var todos = Enumerable.Range(1, 15).Select(n => new { id = n, id_execucao = execucao });
             GravarJson("conferencia.json", JsonSerializer.SerializeToNode(new { grupos = todos, auditoria = new { id_execucao = execucao }, consulta_qgis = new { resultado = "SEM_ACESSO" } })!.AsObject());
             File.Copy(pacote, "entrega-plugin.rpmvni");

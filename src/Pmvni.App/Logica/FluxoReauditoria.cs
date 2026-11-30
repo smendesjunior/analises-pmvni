@@ -2,29 +2,58 @@ using Pmvni.Agentes;
 
 namespace Pmvni.App;
 
-/// <summary>2026-11-29 (Reauditar): os textos e as escolhas da janela "Reauditar" (faixa Revisão e janela do item), sem tela (testável).
-/// A escolha vale só para a reauditoria: nada vai para os Ajustes.</summary>
+/// <summary>2026-11-29 (Reauditar) e 2026-11-30 (Refazer as vistas): os textos e as escolhas da janela de escolha (faixa Revisão, janela do item
+/// e janela da vista do diagrama), sem tela (testável). A escolha vale só para essa execução: nada vai para os Ajustes. O resultado entra no
+/// relatório aberto como alteração com histórico, sem desfazer as edições do analista.</summary>
 public static class FluxoReauditoria
 {
     public const string Titulo = "Reauditar";
     public const string TituloItem = "Reauditar este item";
+    public const string TituloVistas = "Refazer as vistas";
     public const string SemExecucao = "Este relatório não veio de uma análise com IA cuja pasta ainda está neste computador. "
-        + "A reauditoria refaz só a auditoria final, a partir dos registros dessa análise.";
-    public const string Nota = "Só a auditoria final é refeita: a análise dos 15 grupos é mantida. A escolha vale só para esta reauditoria "
-        + "(os Ajustes não mudam). Ao terminar, o relatório reauditado é salvo como um novo arquivo na etapa e abre no lugar deste; "
-        + "edições feitas neste relatório depois de pedir a reauditoria ficam só no arquivo atual.";
+        + "A IA refaz a etapa a partir dos registros dessa análise.";
+    public const string SemVistas = "Este relatório não tem as vistas de implantação e volumetria no Diagrama dos índices.";
     public const string SufixoMaisNovo = " · mais novo";
+
+    public static string TituloDa(EtapaRefeita etapa, int itens) =>
+        etapa == EtapaRefeita.Vistas ? TituloVistas : itens == 0 ? Titulo : TituloItem;
+
+    /// <summary>O rótulo dos seletores (o agente cujo modelo se escolhe).</summary>
+    public static string Agente(EtapaRefeita etapa) => etapa == EtapaRefeita.Vistas ? "Agente gráfico" : "Auditoria final";
+
+    public static string Nota(EtapaRefeita etapa) =>
+        (etapa == EtapaRefeita.Vistas ? "Só as vistas são refeitas: a análise dos 15 grupos e a auditoria são mantidas. "
+            : "Só a auditoria final é refeita: a análise dos 15 grupos é mantida. ")
+        + "A escolha vale só para esta execução (os Ajustes não mudam). Ao terminar, o resultado entra neste relatório como alteração com "
+        + "histórico (um Desfazer volta tudo); o que você já editou fica como está.";
 
     public static string Explicacao(int itens, string? item = null) => itens switch
     {
-        0 => "A IA confere de novo todos os itens do relatório, as 28 seções e os oito controles da seção 28.",
+        0 => "A IA confere de novo todos os itens do relatório, em lotes, com as 28 seções e os oito controles da seção 28.",
         1 => "A IA confere de novo " + (item is null ? "este item" : "o item " + item) + " e o que dele depende no grupo; a auditoria dos demais itens fica como está.",
         _ => $"A IA confere de novo {itens} itens e o que deles depende; a auditoria dos demais itens fica como está.",
     };
 
-    public static string Iniciada(int itens) =>
-        (itens == 0 ? "A reauditoria do relatório começou." : "A reauditoria do item começou.")
-        + " Acompanhe pela análise em andamento no título; ao terminar, o relatório reauditado abre aqui.";
+    public static string Explicacao(EtapaRefeita etapa, int itens, string? item = null) => etapa == EtapaRefeita.Vistas
+        ? "O agente gráfico desenha de novo as vistas de implantação e volumetria do Diagrama dos índices, a partir das pranchas. Só as imagens das vistas mudam neste relatório."
+        : Explicacao(itens, item);
+
+    public static string Iniciada(EtapaRefeita etapa, int itens) =>
+        (etapa == EtapaRefeita.Vistas ? "As vistas estão sendo refeitas." : itens == 0 ? "A reauditoria do relatório começou." : "A reauditoria do item começou.")
+        + " Acompanhe pela análise em andamento no título; ao terminar, o resultado entra neste relatório.";
+
+    /// <summary>O aviso ao aplicar: o que mudou e o que ficou como o analista deixou.</summary>
+    public static string Aplicado(EtapaRefeita etapa, int alterados, IReadOnlyList<string> preservados, int semCorrespondencia, int vistas = 0)
+    {
+        var texto = etapa == EtapaRefeita.Vistas
+            ? vistas switch { 0 => "A IA não entregou vista nova; o relatório ficou como estava.", 1 => "1 vista refeita entrou no relatório.", _ => $"{vistas} vistas refeitas entraram no relatório." }
+            : alterados switch { 0 => "A reauditoria não mudou nenhum item.", 1 => "A reauditoria mudou 1 item.", _ => $"A reauditoria mudou {alterados} itens." };
+        if (preservados.Count > 0)
+            texto += " Ficaram como você editou: " + string.Join(", ", preservados.Take(6)) + (preservados.Count > 6 ? $" e mais {preservados.Count - 6}" : "") + ".";
+        if (semCorrespondencia > 0)
+            texto += $" {semCorrespondencia} item(ns) da IA não têm correspondente neste relatório e não entraram.";
+        return texto + (alterados > 0 || vistas > 0 ? " Desfazer volta tudo." : "");
+    }
 
     /// <summary>Os modelos que a janela oferece: no Claude, só os <c>claude-*</c>; no ChatGPT, os do Codex instalado com o Terra e o Sol mais
     /// novos primeiro, marcados "· mais novo".</summary>
@@ -39,7 +68,7 @@ public static class FluxoReauditoria
             .Concat(catalogo.Where(m => !destaques.Contains(m.Id))).ToList();
     }
 
-    /// <summary>O perfil já marcado ao abrir a janela: o da auditoria no plugin (o mais novo da mesma família, se o Codex não tem aquele), com
+    /// <summary>O perfil já marcado ao abrir a janela: o do plugin (o mais novo da mesma família, se o Codex não tem aquele), com
     /// um nível que o modelo aceita; sem perfil no plugin, o primeiro modelo da lista no nível padrão dele.</summary>
     public static (string Modelo, string Esforco)? Padrao(IReadOnlyList<ModeloIa> modelos, string? modeloDoPlugin, string? esforcoDoPlugin)
     {

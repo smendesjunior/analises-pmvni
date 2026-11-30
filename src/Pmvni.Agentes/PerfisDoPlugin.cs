@@ -164,17 +164,25 @@ internal static class PerfisDoPlugin
 
     /// <summary>2026-11-29 (reauditoria): grava o perfil escolhido para a auditoria final só na cópia desta execução
     /// (<c>references/perfil-auditoria.json</c>; no Claude também o agente <c>auditor</c>). Os Ajustes não mudam.</summary>
-    internal static void DefinirAuditoria(string skillDaCopia, Provedor provedor, PerfilDoPlugin perfil)
+    internal static void DefinirAuditoria(string skillDaCopia, Provedor provedor, PerfilDoPlugin perfil) =>
+        DefinirPerfil(skillDaCopia, provedor, perfil, "perfil-auditoria.json", "auditor");
+
+    /// <summary>2026-11-30 (Refazer as vistas): o perfil escolhido para o agente gráfico, só na cópia (<c>references/perfil-grafica.json</c>;
+    /// no Claude também o agente <c>grafico</c>).</summary>
+    internal static void DefinirGrafica(string skillDaCopia, Provedor provedor, PerfilDoPlugin perfil) =>
+        DefinirPerfil(skillDaCopia, provedor, perfil, "perfil-grafica.json", "grafico");
+
+    static void DefinirPerfil(string skillDaCopia, Provedor provedor, PerfilDoPlugin perfil, string nomeArquivo, string agente)
     {
         if (string.IsNullOrWhiteSpace(perfil.Modelo) || !System.Text.RegularExpressions.Regex.IsMatch(perfil.Modelo, @"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,99}$")
             || string.IsNullOrWhiteSpace(perfil.Esforco))
             throw new InvalidDataException("Modelo ou inteligência inválidos para a reauditoria.");
-        var arquivo = Path.Combine(skillDaCopia, "references", "perfil-auditoria.json");
+        var arquivo = Path.Combine(skillDaCopia, "references", nomeArquivo);
         var registro = File.Exists(arquivo) && JsonNode.Parse(File.ReadAllBytes(arquivo)) is JsonObject atual ? atual : new JsonObject();
         perfil.Aplicar(registro);
         File.WriteAllText(arquivo, registro.ToJsonString(Opcoes));
         if (provedor == Provedor.Claude)
-            ConfigurarAgenteClaude(Directory.GetParent(skillDaCopia)!.Parent!.FullName, "auditor", "auditor", perfil);
+            ConfigurarAgenteClaude(Directory.GetParent(skillDaCopia)!.Parent!.FullName, agente, agente, perfil);
     }
 
     // Nome do plugin da cópia, usado como prefixo dos subagent_type. Cópias gravadas antes de 2026-11-28 mantêm "analise-claude".

@@ -1,0 +1,176 @@
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Pmvni.Revisao;
+
+/// <summary>2026-11-30 (Refazer as vistas): troca a imagem de uma vista do Diagrama dos índices (<c>planta</c> ou <c>volumetria</c>) pela que a
+/// IA refez (a imagem já entre os assets do pacote). <see cref="Imagem"/> null volta à recebida. O <see cref="Projeto.Documento"/> não muda:
+/// a troca fica em <see cref="Projeto.Vistas"/> e entra só no dados.json efetivo (<see cref="VistasDoDiagrama"/>).</summary>
+public sealed record TrocarVista(string Item, string? Imagem) : Comando(Item);
+
+/// <summary>2026-11-30 (Reauditar): o texto da "Obs. a conferir" do item (<see cref="ObsAConferir.Campo"/>) que a reauditoria deixou; null tira o
+/// campo. Vai para o histórico como os outros comandos de item (Desfazer devolve a Obs. anterior).</summary>
+public sealed record DefinirObsAConferir(string Item, string? Texto) : Comando(Item);
+
+/// <summary>A camada das vistas refeitas: <c>{planta?: "assets/….png", volumetria?: "assets/….png"}</c>.</summary>
+public static class VistasDoDiagrama
+{
+    public const string Planta = "planta";
+    public const string Volumetria = "volumetria";
+    static readonly Regex NomeAsset = new(@"^assets/[0-9a-f]{64}\.png$", RegexOptions.CultureInvariant);
+
+    public static bool EhVista(string? item) => item is Planta or Volumetria;
+
+    /// <summary>A imagem da vista que sai no relatório (a refeita ou a recebida); null = sem imagem (o Editor desenha o esquema).</summary>
+    public static string? Imagem(Projeto p, string vista) =>
+        p.Vistas?[vista] is JsonValue v && v.TryGetValue<string>(out var s) ? s
+        : (p.Documento["diagrama"] as JsonObject)?[vista]?["imagem"] is JsonValue r && r.TryGetValue<string>(out var recebida) ? recebida : null;
+
+    static string? Recebida(Projeto p, string vista) =>
+        (p.Documento["diagrama"] as JsonObject)?[vista]?["imagem"] is JsonValue r && r.TryGetValue<string>(out var s) ? s : null;
+
+    internal static Efeito? Calcular(Projeto p, TrocarVista c)
+    {
+        if (!EhVista(c.Item) || (p.Documento["diagrama"] as JsonObject)?[c.Item] is not JsonObject)
+            throw new ComandoRecusadoException("O relatório não tem essa vista no Diagrama dos índices.");
+        if (c.Imagem is { } imagem && !NomeAsset.IsMatch(imagem))
+            throw new ComandoRecusadoException("A vista nova não é uma imagem PNG do pacote.");
+        var atual = p.Vistas?[c.Item] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+        var nova = c.Imagem == Recebida(p, c.Item) ? null : c.Imagem;
+        return atual == nova ? null
+            : new Efeito(nameof(TrocarVista), c.Item, null, atual is null ? null : JsonValue.Create(atual), nova is null ? null : JsonValue.Create(nova));
+    }
+
+    internal static void Definir(Projeto p, string vista, JsonNode? valor)
+    {
+        var imagem = valor is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+        if (imagem is null)
+        {
+            p.Vistas?.Remove(vista);
+            if (p.Vistas is { Count: 0 }) p.Vistas = null;
+            return;
+        }
+        p.Vistas ??= new JsonObject();
+        p.Vistas[vista] = imagem;
+    }
+
+    /// <summary>Põe as imagens refeitas no documento efetivo.</summary>
+    internal static void Aplicar(Projeto p, JsonObject documento)
+    {
+        if (p.Vistas is not { Count: > 0 } vistas || documento["diagrama"] is not JsonObject diagrama) return;
+        foreach (var (vista, valor) in vistas)
+            if (diagrama[vista] is JsonObject alvo && valor is JsonValue v && v.TryGetValue<string>(out var imagem)) alvo["imagem"] = imagem;
+    }
+
+    internal static string Descrever(TrocarVista c) => c.Item == Planta ? "Vista de implantação" : "Vista de volumetria";
+}
+
+/// <summary>2026-11-30: o resultado de uma reauditoria ou das vistas refeitas pela IA entra no relatório ABERTO como alterações com histórico
+/// (um Lote, um Desfazer), sem desfazer as edições do analista. Os itens se casam pelo <c>id</c> interno da IA
+/// (<see cref="ItemRevisao.Outros"/>). Campo ou situação que o analista já revisou fica como ele deixou (vai para <see cref="Mescla.Preservados"/>).</summary>
+public static class ResultadoDaIa
+{
+    public sealed record Mescla(Lote? Lote, int Alterados, IReadOnlyList<string> Preservados, int SemCorrespondencia);
+
+    static string? IdDaIa(ItemRevisao it) => it.Outros["id"] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 ? s : null;
+
+    static string? Texto(JsonNode? no) => no is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    static readonly Regex Ref = new(@"\{\{ref:([^:{}]+):([0-9]+)\}\}", RegexOptions.CultureInvariant);
+
+    /// <summary>Os itens auditados de novo (<paramref name="idsDaIa"/>; vazio = todos) do <paramref name="novo"/> sobre o <paramref name="aberto"/>:
+    /// situação, os textos editáveis e a Obs. a conferir. Só muda o que a IA mudou e o analista não revisou.</summary>
+    public static Mescla Mesclar(Projeto aberto, Projeto novo, IReadOnlyCollection<string>? idsDaIa = null)
+    {
+        ArgumentNullException.ThrowIfNull(aberto);
+        ArgumentNullException.ThrowIfNull(novo);
+        var filtro = idsDaIa is { Count: > 0 } ? idsDaIa.ToHashSet(StringComparer.Ordinal) : null;
+        var abertos = aberto.Itens.Where(i => IdDaIa(i) is not null).GroupBy(i => IdDaIa(i)!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        // As citações do pacote novo apontam para os ids do editor dele: passam para os do relatório aberto.
+        var ids = novo.Itens.Where(i => IdDaIa(i) is { } x && abertos.ContainsKey(x))
+            .ToDictionary(i => i.Id, i => abertos[IdDaIa(i)!].Id, StringComparer.Ordinal);
+        string Religar(string texto) => Ref.Replace(texto, m => ids.TryGetValue(m.Groups[1].Value, out var antigo) ? "{{ref:" + antigo + ":" + m.Groups[2].Value + "}}" : m.Value);
+        string Imprimir(string texto) => Citacoes.Imprimir(texto, aberto.NumeroAtual, id => aberto.Item(id)?.NumeroOriginal);
+
+        var comandos = new List<Comando>();
+        var preservados = new List<string>();
+        var semCorrespondencia = 0;
+        var alterados = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var n in novo.Itens.Where(i => i.Incluido))
+        {
+            if (IdDaIa(n) is not { } idIa || filtro is not null && !filtro.Contains(idIa)) continue;
+            if (!abertos.TryGetValue(idIa, out var a)) { semCorrespondencia++; continue; }
+            var rotulo = "item " + (aberto.NumeroAtual(a.Id) ?? a.NumeroOriginal).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
+            var sitNova = Texto(n.Situacao.Original);
+            if (sitNova is not null && sitNova != Texto(a.Situacao.Original))
+            {
+                if (a.Situacao.Revisada is null) { comandos.Add(new DefinirSituacao(a.Id, sitNova)); alterados.Add(a.Id); }
+                else if (a.Situacao.Revisada != sitNova) preservados.Add(rotulo + " (situação)");
+            }
+            foreach (var campo in Campos.Editaveis)
+            {
+                var textoNovo = n.Campos.TryGetValue(campo, out var cn) ? Texto(cn.Original) : null;
+                if (textoNovo is null) continue;
+                textoNovo = Religar(textoNovo);
+                a.Campos.TryGetValue(campo, out var ca);
+                if (textoNovo == Texto(ca?.Original)) continue;
+                if (ca?.Revisado is not null) { preservados.Add(rotulo + " (" + campo.Replace('_', ' ') + ")"); continue; }
+                var impresso = Imprimir(textoNovo);
+                if (impresso.Trim().Length == 0) continue;
+                comandos.Add(new DefinirCampo(a.Id, campo, impresso));
+                alterados.Add(a.Id);
+            }
+            var obsNova = ObsAConferir.Texto(n);
+            if (obsNova != ObsAConferir.Texto(a)) { comandos.Add(new DefinirObsAConferir(a.Id, obsNova)); alterados.Add(a.Id); }
+        }
+        var lote = comandos.Count == 0 ? null : new Lote(comandos[0].Item, comandos, "Resultado da reauditoria pela IA");
+        return new Mescla(lote, alterados.Count, preservados, semCorrespondencia);
+    }
+
+    /// <summary>As vistas refeitas: a imagem nova de <c>diagrama.planta</c>/<c>diagrama.volumetria</c> do pacote, guardada no relatório aberto
+    /// por <paramref name="guardarImagem"/> (bytes → <c>assets/…</c>). Só as imagens mudam. Vista sem imagem nova fica como está.</summary>
+    public static (Lote? Lote, IReadOnlyList<string> Trocadas) Vistas(Projeto aberto, ConteudoPacote novo, Func<byte[], string> guardarImagem)
+    {
+        ArgumentNullException.ThrowIfNull(aberto);
+        ArgumentNullException.ThrowIfNull(novo);
+        ArgumentNullException.ThrowIfNull(guardarImagem);
+        var comandos = new List<Comando>();
+        var trocadas = new List<string>();
+        foreach (var vista in new[] { VistasDoDiagrama.Planta, VistasDoDiagrama.Volumetria })
+        {
+            if ((aberto.Documento["diagrama"] as JsonObject)?[vista] is not JsonObject) continue;
+            if (Texto((novo.Projeto.Documento["diagrama"] as JsonObject)?[vista]?["imagem"]) is not { } imagem || !novo.Assets.TryGetValue(imagem, out var bytes)) continue;
+            var chave = guardarImagem(bytes);
+            if (chave == VistasDoDiagrama.Imagem(aberto, vista)) continue;
+            comandos.Add(new TrocarVista(vista, chave));
+            trocadas.Add(vista);
+        }
+        // O lote leva o id da linha da vista ("planta/01"), para o histórico dizer "Planta · Vistas refeitas pela IA".
+        return (comandos.Count == 0 ? null : new Lote(TabelasRevisao.Id(comandos[0].Item, 1), comandos, "Vistas refeitas pela IA"), trocadas);
+    }
+
+    internal static Efeito? CalcularObs(Projeto p, DefinirObsAConferir c)
+    {
+        var it = p.Item(c.Item) ?? throw new ComandoRecusadoException("O item não existe no relatório.");
+        var novo = string.IsNullOrWhiteSpace(c.Texto) ? null : c.Texto.Trim();
+        var atual = ObsAConferir.Texto(it);
+        return atual == novo ? null
+            : new Efeito(nameof(DefinirObsAConferir), it.Id, ObsAConferir.Campo, atual is null ? null : JsonValue.Create(atual), novo is null ? null : JsonValue.Create(novo));
+    }
+
+    internal static void DefinirObs(Projeto p, string item, JsonNode? valor)
+    {
+        var it = p.Item(item) ?? throw new InvalidOperationException("O registro cita um item que não existe: " + item);
+        if (Texto(valor) is { } texto)
+        {
+            it.Outros[ObsAConferir.Campo] = texto;
+            if (!it.Chaves.Contains(ObsAConferir.Campo)) it.Chaves.Add(ObsAConferir.Campo);
+        }
+        else
+        {
+            it.Outros.Remove(ObsAConferir.Campo);
+            it.Chaves.Remove(ObsAConferir.Campo);
+        }
+    }
+}

@@ -89,8 +89,8 @@ public class FaixasTestes
         Assert.Equal(TipoComando.Alternar, inicio.Comandos.Single(c => c.Id == ComandosApp.InicioOriginal).Tipo);
 
         var revisao = f.Abas.Single(a => a.Nome == "Revisão");
-        Assert.Equal(new[] { ComandosApp.RevisaoMarcas, ComandosApp.RevisaoSomenteAlterados, ComandosApp.RevisaoConferencia, ComandosApp.RevisaoComparar, ComandosApp.RevisaoReauditar }, revisao.Comandos.Select(c => c.Id));
-        Assert.Equal(new[] { TipoComando.Alternar, TipoComando.Alternar, TipoComando.Botao, TipoComando.Botao, TipoComando.Botao }, revisao.Comandos.Select(c => c.Tipo));
+        Assert.Equal(new[] { ComandosApp.RevisaoMarcas, ComandosApp.RevisaoSomenteAlterados, ComandosApp.RevisaoConferencia, ComandosApp.RevisaoComparar, ComandosApp.RevisaoReauditar, ComandosApp.RevisaoRefazerVistas }, revisao.Comandos.Select(c => c.Id));
+        Assert.Equal(new[] { TipoComando.Alternar, TipoComando.Alternar, TipoComando.Botao, TipoComando.Botao, TipoComando.Botao, TipoComando.Botao }, revisao.Comandos.Select(c => c.Tipo));
         Assert.True(ComandosApp.SoDoRelatorio(ComandosApp.RevisaoReauditar));
 
         var exibir = f.Abas.Single(a => a.Nome == "Exibir");

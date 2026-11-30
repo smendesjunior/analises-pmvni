@@ -8,14 +8,24 @@ namespace Pmvni.Agentes;
 /// (ChatGPT pelo Codex ou Claude pelo Claude Code), o modelo e o nível de inteligência do auditor.</summary>
 public sealed record PerfilReauditoria(Provedor Provedor, string Modelo, string Esforco);
 
-/// <summary>2026-11-29: refazer só a auditoria final de uma execução já gravada. <paramref name="Pasta"/>: a pasta da execução
+/// <summary>2026-11-30: o que a execução refaz: a auditoria final (Reauditar) ou as vistas de implantação e volumetria (Refazer as vistas).</summary>
+public enum EtapaRefeita { Auditoria, Vistas }
+
+/// <summary>2026-11-29: refazer só uma etapa (<paramref name="Etapa"/>) de uma execução já gravada. <paramref name="Pasta"/>: a pasta da execução
 /// (<c>pasta_de_trabalho</c> do <c>execucao.json</c>). <paramref name="Itens"/> vazio = o relatório inteiro; senão, só esses ids internos
-/// (com o grupo de cada um). <paramref name="RelatorioOriginal"/>: o <c>.rpmvni</c> aberto quando a reauditoria foi pedida.</summary>
-public sealed record PedidoReauditoria(string Pasta, PerfilReauditoria Perfil, IReadOnlyList<string> Itens, string? RelatorioOriginal);
+/// (com o grupo de cada um; só na auditoria). <paramref name="RelatorioOriginal"/>: o <c>.rpmvni</c> aberto quando foi pedida. 2026-11-30: o
+/// resultado não é publicado como um arquivo novo; o Editor aplica ao relatório aberto (sem desfazer as edições do analista).</summary>
+public sealed record PedidoReauditoria(string Pasta, PerfilReauditoria Perfil, IReadOnlyList<string> Itens, string? RelatorioOriginal,
+    EtapaRefeita Etapa = EtapaRefeita.Auditoria);
 
 public sealed partial class OrquestradorAnalise
 {
     internal const string ArquivoAuditoriaFinal = "auditoria-final.json";
+    internal const string ArquivoGrafica = "grafica.json";
+    /// <summary>A situação com que a reauditoria (ou as vistas refeitas) termina: o pacote está na pasta da execução, para o Editor aplicar.</summary>
+    public const string AguardandoAplicacao = "aguardando_aplicacao";
+    /// <summary>Lote da auditoria do relatório inteiro (references/auditoria-final.md, "Auditoria em lotes").</summary>
+    internal const int ItensPorLote = 15;
 
     /// <summary>O pedido curto ao coordenador: só a auditoria final (references/auditoria-final.md) pelo auditor, sem refazer os grupos, e a nova
     /// entrega pelo gerador do plugin. Com <paramref name="itens"/>, só esses itens (e o grupo deles), mantendo o registro dos demais.</summary>
@@ -27,16 +37,33 @@ public sealed partial class OrquestradorAnalise
             ? $"delegando ao auditor com a ferramenta Agent (subagent_type {copiaClaude ?? PerfisDoPlugin.NomeCopiaClaude}:auditor)"
             : "delegando ao auditor com spawn_agent (fork_turns=none), com o modelo e o esforço de references/perfil-auditoria.json desta cópia";
         string Item(string id) => gruposDosItens.TryGetValue(id, out var g) ? $"{id} (grupo {g:00})" : id;
+        // 2026-11-30: a regra do lote está no kit (auditoria-final.md, "Auditoria em lotes"); o pedido só diz o lote.
         var alcance = itens.Count == 0
-            ? "Audite todos os itens de dados.json, as 28 seções e os oito controles da seção 28."
-            : $"Audite apenas os itens {string.Join(", ", itens.Select(Item))} e o que deles depende no grupo de cada um; "
-              + $"em {ArquivoAuditoriaFinal} substitua só o registro desses itens e mantenha como estão os registros dos demais.";
+            ? $"Audite todos os itens de dados.json em lotes de até {ItensPorLote} itens, um lote por vez, até todos terem auditado true, com as 28 seções e os oito controles da seção 28."
+            : $"O lote desta reauditoria são os itens {string.Join(", ", itens.Select(Item))} (e o que deles depende no grupo de cada um).";
         var texto = $"""
             Reauditoria da execução {idExecucao} do plugin {NomeDoPlugin(provedor)} ("{skillMd}") nesta pasta. Não refaça a análise dos grupos: os registros já gravados (matriz-evidencias.json, grupo-NN.json, itens-grupo-NN.json, dados.json) continuam valendo.
-            Rode apenas a auditoria final conforme references/auditoria-final.md, {auditor}.
+            Rode apenas a auditoria final conforme references/auditoria-final.md (seção "Auditoria em lotes"), {auditor}.
             {alcance}
             Use id_execucao="{idExecucao}". Atualize {ArquivoAuditoriaFinal} e conferencia.json e gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin.
             A entrega é sempre o relatório final: o que não puder ser confirmado vai para o campo conferir do item afetado, sem interromper a reauditoria.
+            """;
+        return pendencia is null ? texto : texto + "\nCorrija: " + pendencia;
+    }
+
+    /// <summary>2026-11-30 (Refazer as vistas): só o agente gráfico (references/composicao-grafica.md, perfil de references/perfil-grafica.json desta
+    /// cópia) e a nova entrega pelo gerador do plugin; nem os grupos nem a auditoria são refeitos.</summary>
+    internal static string PedidoDasVistas(Provedor provedor, string skillMd, string idExecucao, string? copiaClaude, string? pendencia = null)
+    {
+        var grafico = provedor == Provedor.Claude
+            ? $"delegando ao agente gráfico com a ferramenta Agent (subagent_type {copiaClaude ?? PerfisDoPlugin.NomeCopiaClaude}:grafico)"
+            : "delegando ao agente gráfico com spawn_agent (fork_turns=none), com o modelo e o esforço de references/perfil-grafica.json desta cópia";
+        var texto = $"""
+            Vistas refeitas na execução {idExecucao} do plugin {NomeDoPlugin(provedor)} ("{skillMd}") nesta pasta. Não refaça a análise dos grupos nem a auditoria final: os registros já gravados continuam valendo.
+            Refaça apenas as vistas de implantação e volumetria do Diagrama dos índices conforme references/composicao-grafica.md, {grafico}.
+            O agente gráfico grava {ArquivoGrafica}; registre a sessão dele com node scripts/gerar-rpmvni.mjs --anotar-sessao {ArquivoGrafica} <sessão>.
+            Use id_execucao="{idExecucao}" e gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin; corrija na mesma sessão o que a conferência de publicação do gerador apontar.
+            A entrega é sempre o relatório final: a vista que não passar na conferência sai com o motivo no campo conferir do item dos índices, sem interromper.
             """;
         return pendencia is null ? texto : texto + "\nCorrija: " + pendencia;
     }
@@ -69,11 +96,40 @@ public sealed partial class OrquestradorAnalise
         var r = pe.Reauditoria!;
         var instalado = pe.Pecas.SkillDoPlugin(pe.Provedor) ?? throw new InvalidOperationException(SemPluginAtual(NomeDoPlugin(pe.Provedor), "atual"));
         var original = ProvedorDoRegistro(pe.Registro.Pasta);
-        var nome = original == pe.Provedor ? PerfisDoPlugin.PastaDaCopia : PerfisDoPlugin.PastaDaCopiaDaReauditoria(pe.Provedor);
+        // 2026-11-30: a cópia da análise só serve se tem as regras e o gerador do plugin instalado (a "Auditoria em lotes" e a conferência de
+        // publicação do kit 1.1.12/1.0.9); desatualizada, fica intacta e a reauditoria usa uma cópia nova, refeita quando o kit muda.
+        var daAnalise = Path.Combine(pasta, PerfisDoPlugin.PastaDaCopia);
+        var nome = original == pe.Provedor && (!Directory.Exists(daAnalise) || CopiaAtual(SkillDaCopia(daAnalise, pe.Provedor), instalado))
+            ? PerfisDoPlugin.PastaDaCopia : PerfisDoPlugin.PastaDaCopiaDaReauditoria(pe.Provedor);
+        var propria = Path.Combine(pasta, PerfisDoPlugin.PastaDaCopiaDaReauditoria(pe.Provedor));
+        if (nome != PerfisDoPlugin.PastaDaCopia && Directory.Exists(propria) && !CopiaAtual(SkillDaCopia(propria, pe.Provedor), instalado))
+            Directory.Delete(propria, recursive: true);
         var skill = PerfisDoPlugin.PrepararExecucao(instalado, pasta, pe.RaizDados, retomadaAntiga: false, pe.Provedor, aviso,
             pe.Provedor == Provedor.ChatGpt ? ModelosInstalados.Codex(pe.Pecas.CodexHome) : null, nome);
-        PerfisDoPlugin.DefinirAuditoria(skill, pe.Provedor, new PerfilDoPlugin(r.Perfil.Modelo, r.Perfil.Esforco));
+        var perfil = new PerfilDoPlugin(r.Perfil.Modelo, r.Perfil.Esforco);
+        if (r.Etapa == EtapaRefeita.Vistas) PerfisDoPlugin.DefinirGrafica(skill, pe.Provedor, perfil);
+        else PerfisDoPlugin.DefinirAuditoria(skill, pe.Provedor, perfil);
         return skill;
+    }
+
+    static string SkillDaCopia(string copia, Provedor provedor) =>
+        provedor == Provedor.Claude ? Path.Combine(copia, "skills", NomeAnaliseClaude) : copia;
+
+    /// <summary>A cópia tem as mesmas regras de auditoria e de vistas e o mesmo gerador do plugin instalado (na cópia Claude, os nomes dos
+    /// subagentes trocados pela cópia não contam como diferença).</summary>
+    internal static bool CopiaAtual(string skillDaCopia, string skillInstalado)
+    {
+        foreach (var relativo in new[] { Path.Combine("references", "auditoria-final.md"), Path.Combine("references", "composicao-grafica.md"),
+                     Path.Combine("scripts", "gerar-rpmvni.mjs") })
+        {
+            var instalado = Path.Combine(skillInstalado, relativo);
+            var copia = Path.Combine(skillDaCopia, relativo);
+            if (!File.Exists(instalado)) continue;
+            if (!File.Exists(copia)) return false;
+            string Normal(string arquivo) => File.ReadAllText(arquivo).Replace(PerfisDoPlugin.NomeCopiaClaude + ":", NomeAnaliseClaude + ":", StringComparison.Ordinal);
+            if (Normal(copia) != Normal(instalado)) return false;
+        }
+        return true;
     }
 
     async Task<FimAnalise> ExecutarReauditoriaAsync(PedidoExecucao pe, IProgress<ProgressoAnalise> progresso, CancellationToken ct,
@@ -110,18 +166,23 @@ public sealed partial class OrquestradorAnalise
         var entrega = Path.Combine(pasta, "entrega-plugin.rpmvni");
         var pacote = Path.Combine(pasta, NomePacoteChatGpt);
         var resposta = Path.Combine(pasta, "ultima-mensagem.md");
-        var auditoria = Path.Combine(pasta, ArquivoAuditoriaFinal);
+        var vistas = r.Etapa == EtapaRefeita.Vistas;
+        // O registro que a etapa refeita precisa regravar: auditoria-final.json (auditor) ou grafica.json (agente gráfico).
+        var registroDaEtapa = vistas ? ArquivoGrafica : ArquivoAuditoriaFinal;
+        var auditoria = Path.Combine(pasta, registroDaEtapa);
         var inicio = DateTime.UtcNow;
         bool AuditoriaRefeita() => File.Exists(auditoria) && File.GetLastWriteTimeUtc(auditoria) >= inicio;
+        var nomeEtapa = vistas ? "As vistas" : "A reauditoria";
 
         var args = ArgumentosDoCoordenador(claude, plugin, rota, pe.Pecas, resposta);
-        var alcance = r.Itens.Count == 0 ? "do relatório inteiro" : r.Itens.Count == 1 ? "de 1 item" : $"de {r.Itens.Count} itens";
+        var alcance = vistas ? "Vistas de implantação e volumetria refeitas" : "Reauditoria " + (r.Itens.Count == 0 ? "do relatório inteiro" : r.Itens.Count == 1 ? "de 1 item" : $"de {r.Itens.Count} itens");
         pe.Registro.Atualizar(o =>
         {
             if (o["reauditorias"] is not JsonArray lista) o["reauditorias"] = lista = new JsonArray();
             lista.Add(new JsonObject
             {
                 ["inicio"] = DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture),
+                ["etapa"] = vistas ? "vistas" : "auditoria",
                 ["provedor"] = Provedores.Sufixo(pe.Provedor),
                 ["modelo"] = r.Perfil.Modelo,
                 ["esforco"] = r.Perfil.Esforco,
@@ -134,7 +195,7 @@ public sealed partial class OrquestradorAnalise
         });
 
         await AguardarContaAsync(claude, executavel, pe.Pecas, pasta, Ambiente, rota, diario, ct, Informar, conexao).ConfigureAwait(false);
-        Informar("auditar_relatorio", $"Reauditoria {alcance} no {servico} ({r.Perfil.Modelo}, {r.Perfil.Esforco}).");
+        Informar("auditar_relatorio", $"{alcance} no {servico} ({r.Perfil.Modelo}, {r.Perfil.Esforco}).");
         using var acompanhamento = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var leitorSessoes = Path.Combine(plugin, "scripts", "sessoes.mjs");
         Task MedirSessoes(CancellationToken token) => diario.MedirSessoesAsync(pe.Pecas.Node!, leitorSessoes, pasta, Ambiente, token);
@@ -148,9 +209,10 @@ public sealed partial class OrquestradorAnalise
                 ct.ThrowIfCancellationRequested();
                 File.Delete(resposta);
                 if (File.Exists(entrega)) File.Move(entrega, entrega + ".anterior", overwrite: true);
-                var pedido = PedidoDeReauditoria(pe.Provedor, skillMd, idExecucao, claude ? PerfisDoPlugin.NomeDaCopiaClaude(plugin) : null,
-                    r.Itens, gruposDosItens, pendencia);
-                diario.Registrar("pedido", $"Reauditoria enviada ao {servico}", pedido);
+                var copiaClaude = claude ? PerfisDoPlugin.NomeDaCopiaClaude(plugin) : null;
+                var pedido = vistas ? PedidoDasVistas(pe.Provedor, skillMd, idExecucao, copiaClaude, pendencia)
+                    : PedidoDeReauditoria(pe.Provedor, skillMd, idExecucao, copiaClaude, r.Itens, gruposDosItens, pendencia);
+                diario.Registrar("pedido", $"{nomeEtapa}: pedido enviado ao {servico}", pedido);
                 diario.IniciarTentativa();
                 int codigo;
                 using (var sessao = ExecucaoProcesso.Iniciar(executavel, args, pasta, pedido, Ambiente,
@@ -171,11 +233,13 @@ public sealed partial class OrquestradorAnalise
                 if (File.Exists(entrega))
                 {
                     if (!AuditoriaRefeita())
-                        pendencia = $"{ArquivoAuditoriaFinal} não foi regravado nesta reauditoria. Rode a auditoria final pelo auditor antes de gerar a entrega.";
+                        pendencia = vistas
+                            ? $"{ArquivoGrafica} não foi regravado. Refaça as vistas pelo agente gráfico antes de gerar a entrega."
+                            : $"{ArquivoAuditoriaFinal} não foi regravado nesta reauditoria. Rode a auditoria final pelo auditor antes de gerar a entrega.";
                     else
                         try
                         {
-                            Informar("salvar_relatorio", "Conferindo o relatório reauditado.");
+                            Informar("salvar_relatorio", "Conferindo o relatório refeito.");
                             ValidarEntregaChatGpt(pe, pasta, plugin, claude, idExecucao, diario, ct);
                             break;
                         }
@@ -193,7 +257,7 @@ public sealed partial class OrquestradorAnalise
                     diario.Registrar("diagnostico", "Retorno da reauditoria", mensagem);
                     pendencia ??= mensagem[..Math.Min(mensagem.Length, 1600)];
                 }
-                pendencia ??= "Conclua a auditoria final e gere entrega-plugin.rpmvni.";
+                pendencia ??= vistas ? "Conclua as vistas e gere entrega-plugin.rpmvni." : "Conclua a auditoria final e gere entrega-plugin.rpmvni.";
                 // C1: a reauditoria não é interrompida; depois de LimiteDeTentativas sessões sem entrega, espera e tenta de novo.
                 if (tentativas >= LimiteDeTentativas)
                 {
@@ -216,17 +280,16 @@ public sealed partial class OrquestradorAnalise
         }
 
         ct.ThrowIfCancellationRequested();
-        Informar("salvar_relatorio", "Salvando o relatório reauditado na etapa de despacho.");
-        var destino = PublicarPacoteChatGpt(pe.Processo, pacote, DateOnly.FromDateTime(DateTime.Now));
+        // 2026-11-30: nada é publicado na etapa: o Editor aplica o resultado ao relatório aberto, sem desfazer as edições do analista.
+        Informar("salvar_relatorio", "Aplicando o resultado ao relatório aberto.");
         pe.Registro.Atualizar(o =>
         {
-            o["pmvrel"] = destino;
             if (o["reauditorias"] is JsonArray lista && lista.LastOrDefault() is JsonObject ultima)
             {
                 ultima["fim"] = DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture);
-                ultima["relatorio"] = destino;
+                ultima["pacote"] = pacote;
             }
         });
-        return new("aguardando_abertura", destino, null, null, 0);
+        return new(AguardandoAplicacao, pacote, null, null, 0);
     }
 }

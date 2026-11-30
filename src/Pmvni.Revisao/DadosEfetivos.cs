@@ -34,6 +34,7 @@ public static class DadosEfetivos
         }
         TabelasRevisao.Aplicar(p, documento); // linhas de tabela revisadas (sem revisão, nada muda)
         MapaDoRelatorio.Aplicar(p, documento); // o mapa refeito e as linhas da ficha tiradas do relatório (sem revisão, nada muda)
+        VistasDoDiagrama.Aplicar(p, documento); // 2026-11-30: as vistas refeitas pela IA (sem troca, nada muda)
         if (apresentarContaNominal && TabelasRevisao.Lista(documento, TabelasRevisao.Ambientes) is { } ambientes)
             for (var i = 0; i < ambientes.Count; i++)
             {

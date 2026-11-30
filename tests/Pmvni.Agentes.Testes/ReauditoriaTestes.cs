@@ -80,6 +80,8 @@ public sealed class ReauditoriaTestes
         Assert.Contains("spawn_agent", pedido);
         Assert.Contains("references/perfil-auditoria.json", pedido);
         Assert.Contains("Audite todos os itens", pedido);
+        Assert.Contains("lotes de até 15 itens", pedido);
+        Assert.Contains("\"Auditoria em lotes\"", pedido);
         Assert.Contains("auditoria-final.json e conferencia.json", pedido);
         Assert.Contains("entrega-plugin.rpmvni", pedido);
         Assert.Contains("id_execucao=\"id-123\"", pedido);
@@ -92,10 +94,40 @@ public sealed class ReauditoriaTestes
         var pedido = OrquestradorAnalise.PedidoDeReauditoria(Provedor.Claude, @"C:\exec\SKILL.md", "id-9", "analise-claude-exec",
             ["it_07", "it_08"], new Dictionary<string, int> { ["it_07"] = 4 }, pendencia: "faltou o item it_08");
         Assert.Contains("analise-claude-exec:auditor", pedido);
-        Assert.Contains("apenas os itens it_07 (grupo 04), it_08", pedido);
-        Assert.Contains("mantenha como estão os registros dos demais", pedido);
+        Assert.Contains("O lote desta reauditoria são os itens it_07 (grupo 04), it_08", pedido);
+        Assert.Contains("\"Auditoria em lotes\"", pedido);
         Assert.DoesNotContain("Audite todos os itens", pedido);
         Assert.EndsWith("Corrija: faltou o item it_08", pedido);
+    }
+
+    [Fact]
+    public void pedido_das_vistas_roda_so_o_agente_grafico()
+    {
+        var claude = OrquestradorAnalise.PedidoDasVistas(Provedor.Claude, @"C:\exec\SKILL.md", "id-5", "analise-claude-exec");
+        Assert.Contains("analise-claude-exec:grafico", claude);
+        Assert.Contains("references/composicao-grafica.md", claude);
+        Assert.Contains("Não refaça a análise dos grupos nem a auditoria final", claude);
+        Assert.Contains("--anotar-sessao grafica.json", claude);
+        Assert.Contains("entrega-plugin.rpmvni", claude);
+        var codex = OrquestradorAnalise.PedidoDasVistas(Provedor.ChatGpt, @"C:\exec\SKILL.md", "id-5", null, "faltou a volumetria");
+        Assert.Contains("references/perfil-grafica.json", codex);
+        Assert.EndsWith("Corrija: faltou a volumetria", codex);
+    }
+
+    [Fact]
+    public void copia_da_analise_anterior_ao_kit_nao_e_reaproveitada()
+    {
+        using var t = Ambiente.PastaDeTeste("reauditar-copia");
+        string Skill(string nome, string regra)
+        {
+            var s = Directory.CreateDirectory(Path.Combine(t, nome)).FullName;
+            Directory.CreateDirectory(Path.Combine(s, "references"));
+            File.WriteAllText(Path.Combine(s, "references", "auditoria-final.md"), regra);
+            return s;
+        }
+        var instalado = Skill("instalado", "## Auditoria em lotes\nUse analise-claude:auditor.");
+        Assert.True(OrquestradorAnalise.CopiaAtual(Skill("igual", "## Auditoria em lotes\nUse analise-claude-exec:auditor."), instalado));
+        Assert.False(OrquestradorAnalise.CopiaAtual(Skill("antiga", "Regra antiga."), instalado));
     }
 
     [Fact]

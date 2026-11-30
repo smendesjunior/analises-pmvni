@@ -125,6 +125,11 @@ public static class DescricaoHistorico
                 return "Restaurado o " + item;
             case nameof(RestaurarItemOriginal):
                 return item + " restaurado ao original";
+            case nameof(TrocarVista):
+                return (r.Item == VistasDoDiagrama.Planta ? "Vista de implantação" : "Vista de volumetria")
+                       + (r.Depois is null ? " recebida de volta" : " refeita pela IA");
+            case nameof(DefinirObsAConferir):
+                return "Obs. a conferir do " + item + (r.Depois is null ? " removida pela reauditoria" : " atualizada pela reauditoria");
             case Importador.TipoHistorico:
                 var n = r.Depois is JsonArray lista ? lista.Count : 0;
                 return "Importação do dados.json: " + n + (n == 1 ? " citação convertida" : " citações convertidas");

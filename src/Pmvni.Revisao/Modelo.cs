@@ -97,6 +97,10 @@ public sealed class Projeto
     /// mapa recebido (o <see cref="Documento"/> nunca muda; ver <see cref="MapaDoRelatorio"/>).</summary>
     public JsonObject? Mapa { get; set; }
 
+    /// <summary>2026-11-30: as vistas do Diagrama dos índices refeitas pela IA (<c>{planta?, volumetria?}</c> → <c>assets/….png</c>). Null = as
+    /// recebidas (o <see cref="Documento"/> nunca muda; ver <see cref="VistasDoDiagrama"/>).</summary>
+    public JsonObject? Vistas { get; set; }
+
     public Projeto Clonar() => new()
     {
         Acrescimos = new SortedDictionary<string, JsonObject>(Acrescimos.ToDictionary(a => a.Key, a => (JsonObject)a.Value.DeepClone()), StringComparer.Ordinal),
@@ -107,6 +111,7 @@ public sealed class Projeto
         Figuras = Figuras?.Select(f => f.Clonar()).ToList(),
         TextosDoModelo = (JsonObject)TextosDoModelo.DeepClone(),
         Mapa = (JsonObject?)Mapa?.DeepClone(),
+        Vistas = (JsonObject?)Vistas?.DeepClone(),
     };
 
     public ItemRevisao? Item(string id) => Itens.FirstOrDefault(i => string.Equals(i.Id, id, StringComparison.Ordinal));

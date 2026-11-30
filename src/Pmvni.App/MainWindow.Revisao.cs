@@ -180,7 +180,8 @@ public sealed partial class MainWindow
         };
         manipuladores[ComandosApp.RevisaoConferencia] = () => Perguntas.Atual.InformarAsync("Conferência", TextoConferencia());
         manipuladores[ComandosApp.RevisaoReauditar] = () => ReauditarAsync([]);
-        R.PropReauditar.Click += async (_, _) => await TentarAsync(ReauditarItemAsync);
+        manipuladores[ComandosApp.RevisaoRefazerVistas] = () => RefazerAsync(Pmvni.Agentes.EtapaRefeita.Vistas, []);
+        R.PropReauditar.Click += async (_, _) => { if (acaoReauditarNaJanela is { } acao) await TentarAsync(acao); };
         // 2026-11-29: sem grupo selecionado a janela não tem o que mostrar: avisa o motivo em vez de abrir e fechar no mesmo instante.
         manipuladores[ComandosApp.ExibirPropriedades] = async () =>
         {
@@ -225,6 +226,7 @@ public sealed partial class MainWindow
         Faixa.Habilitar(ComandosApp.RevisaoConferencia, temRelatorio);
         Faixa.Habilitar(ComandosApp.RevisaoComparar, temRelatorio);
         Faixa.Habilitar(ComandosApp.RevisaoReauditar, temRelatorio && Reauditavel);
+        Faixa.Habilitar(ComandosApp.RevisaoRefazerVistas, temRelatorio && Reauditavel && TemVistas);
         ProcurarExecucaoDoAberto();
         Faixa.Ligar(ComandosApp.ExibirPropriedades, PropriedadesVisivel);
         // Fora de Relatórios o relatório fica escondido: Desfazer e Refazer (faixa e barra de título) não valem lá (ComandosApp.SoDoRelatorio).

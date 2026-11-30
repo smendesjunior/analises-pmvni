@@ -82,6 +82,7 @@ public sealed partial class MainWindow
         R.PropSituacaoOriginal.Visibility = Visibility.Visible;
         R.PropSituacaoOriginal.Text = VersoesDoDiagrama.TextoDaFaixa(VersoesDoDiagrama.ChamadasDaVista(p, vista));
         R.JanelaGrupoIaDoGrupo.Visibility = Visibility.Collapsed;   // o "Remodelar" faz o papel da IA aqui
+        MostrarRefazerVistasNaJanela();   // 2026-11-30: o agente gráfico da análise desenha de novo as duas vistas
         var assinatura = linha + "|" + editavel;
         if (assinatura != assinaturaDiagrama || textosDoDesenho is null)
         {

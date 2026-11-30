@@ -1148,9 +1148,7 @@ public sealed partial class MainWindow
                         var naJanela = await NaFilaAsync<bool?>(async () =>
                         {
                             if (sessao is not null && MesmoRegistro(sessao.Caminho, destino) && sessao.Disco.Sha256 == hash) return true;
-                            // 2026-11-29 (Reauditar): o relatório reauditado abre no lugar do que estava aberto quando a reauditoria foi pedida.
-                            var substituir = sessao is not null && e.Reauditoria?.RelatorioOriginal is { } original && MesmoRegistro(sessao.Caminho, original);
-                            if (sessao is not null && !substituir || novo is { Passo: PassoNovoDespacho.Conteudo or PassoNovoDespacho.Conferencia } or { Preparando: true } or { Gravando: true })
+                            if (sessao is not null || novo is { Passo: PassoNovoDespacho.Conteudo or PassoNovoDespacho.Conferencia } or { Preparando: true } or { Gravando: true })
                                 return null;
                             return await AbrirPacoteAsync(destino) && sessao is not null &&
                                 MesmoRegistro(sessao.Caminho, destino) && sessao.Disco.Sha256 == hash;
@@ -1173,6 +1171,27 @@ public sealed partial class MainWindow
                 }
             }
             catch (OperationCanceledException) when (e.Cancelamento.IsCancellationRequested) { fim = fim with { Situacao = "cancelada" }; }
+        }
+        // 2026-11-30 (Reauditar e Refazer as vistas): o pacote fica na pasta da execução; o resultado entra no relatório aberto como alteração
+        // com histórico, sem desfazer as edições do analista (nada é publicado na etapa).
+        if (fim.Situacao == OrquestradorAnalise.AguardandoAplicacao && e.Reauditoria is not null && fim.Documento is { } resultado && !fechada && !e.Abandonada)
+        {
+            try
+            {
+                if (await AplicarResultadoDaIaAsync(e, resultado))
+                {
+                    using var registro = RegistroExecucao.Abrir(e.Registro.Pasta, e.Processo.Pasta);
+                    registro.Atualizar(o => { o["situacao"] = "concluida"; o["fim"] = DateTimeOffset.UtcNow.ToString("o"); });
+                    fim = fim with { Situacao = "concluida", Documento = e.Reauditoria.RelatorioOriginal };
+                    EsquecerPendenteChatGpt(e.Registro.Pasta);
+                }
+                else fim = fim with { Mensagem = "O resultado está pronto na pasta da execução, mas o relatório não pôde ser aberto para recebê-lo. Abra o relatório e peça de novo." };
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or PacoteInvalidoException or ComandoRecusadoException)
+            {
+                RegistroErros.Gravar("reauditar.aplicar", ex);
+                fim = fim with { Situacao = "falhou", Mensagem = "O resultado não pôde entrar no relatório: " + Erro(ex) };
+            }
         }
         sessaoNR.Remover(e);
         e.Cancelamento.Dispose();

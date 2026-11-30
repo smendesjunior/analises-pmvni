@@ -118,6 +118,8 @@ internal static class Motor
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(c);
         if (c is Lote lote) return CalcularLote(p, lote);
+        if (c is TrocarVista vista) return VistasDoDiagrama.Calcular(p, vista);      // 2026-11-30: vistas refeitas pela IA
+        if (c is DefinirObsAConferir obs) return ResultadoDaIa.CalcularObs(p, obs);   // 2026-11-30: Obs. da reauditoria
         if (c is DefinirTextoDoModelo texto) return TextosRevisados.Calcular(p, texto);
         if (c is DefinirVisibilidadeDoCampo visibilidade) return TextosRevisados.Calcular(p, visibilidade);
         if (c is DefinirVeredito { Veredito: Veredito.Automatico } auto) return CalcularLote(p, MotorLinhas.LoteAutomatico(p, auto));
@@ -157,6 +159,8 @@ internal static class Motor
     public static void Definir(Projeto p, string tipo, string item, string? campo, JsonNode? valor)
     {
         if (tipo == nameof(Lote)) { DefinirLote(p, valor); return; }
+        if (tipo == nameof(TrocarVista)) { VistasDoDiagrama.Definir(p, item, valor); return; }
+        if (tipo == nameof(DefinirObsAConferir)) { ResultadoDaIa.DefinirObs(p, item, valor); return; }
         if (tipo is nameof(DefinirTextoDoModelo) or nameof(DefinirVisibilidadeDoCampo)) { TextosRevisados.Definir(p, campo!, valor); return; }
         if (TabelasRevisao.EhLinha(item)) { MotorLinhas.Definir(p, tipo, item, campo, valor); return; } // linha de tabela (Linhas.cs)
         if (MotorFiguras.EhTipo(tipo)) { MotorFiguras.Definir(p, valor); return; }
