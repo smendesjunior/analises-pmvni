@@ -118,6 +118,18 @@ internal static class Motor
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(c);
         if (c is Lote lote) return CalcularLote(p, lote);
+        // 2026-11-30: excluir uma figura ou um item tira, no mesmo Desfazer, as citações a ele no campo Referência
+        // (ReferenciasCruzadas.LimparReferencias); dentro de um lote (seguirIndice false) o comando vai sozinho.
+        if (seguirIndice && c is ExcluirFigura or Excluir && !TabelasRevisao.EhLinha(c.Item))
+        {
+            if (Calcular(p, c, seguirIndice: false) is not { } proprio) return null;
+            var depois = p.Clonar();
+            Definir(depois, proprio.Tipo, proprio.Item, proprio.Campo, proprio.Depois);
+            var limpezas = ReferenciasCruzadas.LimparReferencias(depois);
+            if (limpezas.Count == 0) return proprio;
+            var oQue = c is ExcluirFigura ? "Figura excluída" : "Item excluído";
+            return CalcularLote(p, new Lote(c.Item, [c, .. limpezas], oQue + "; citações removidas do campo Referência"));
+        }
         if (c is TrocarVista vista) return VistasDoDiagrama.Calcular(p, vista);      // 2026-11-30: vistas refeitas pela IA
         if (c is DefinirObsAConferir obs) return ResultadoDaIa.CalcularObs(p, obs);   // 2026-11-30: Obs. da reauditoria
         if (c is DefinirTextoDoModelo texto) return TextosRevisados.Calcular(p, texto);

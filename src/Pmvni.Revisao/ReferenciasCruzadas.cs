@@ -135,6 +135,72 @@ public static partial class ReferenciasCruzadas
         return erros.Distinct(StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>2026-11-30: o campo Referência só aponta onde está a informação ("ARQ 02/03, corte BB. Figura 4"). Quando a revisão exclui
+    /// a figura ou o item citado ali, a citação morta sai do campo (e não bloqueia o relatório nem o despacho): devolve um
+    /// <see cref="DefinirCampo"/> por item incluído cuja referência muda. Os outros campos (texto técnico) continuam com o analista.</summary>
+    public static IReadOnlyList<Comando> LimparReferencias(Projeto p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        var figuras = p.Figuras ?? CamadaFiguras.Inicial(p);
+        var comandos = new List<Comando>();
+        foreach (var it in p.Incluidos)
+        {
+            var texto = ConferenciaRevisao.TextosDoItem(it).FirstOrDefault(t => t.Campo == CampoReferencia).Texto;
+            if (texto is null) continue;
+            var novo = ReferenciaSemExcluidos(p, figuras, texto, OriginalDoCampo(it, CampoReferencia));
+            if (novo != texto) comandos.Add(new DefinirCampo(it.Id, CampoReferencia, novo));
+        }
+        return comandos;
+    }
+
+    public const string CampoReferencia = "referencia";
+
+    [GeneratedRegex(@"(?:(?<![\p{L}])(?:item|itens)\s+)?\{\{ref:([^:{}]+):[0-9]+\}\}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex CitacaoDeItem();
+
+    /// <summary>O texto sem as citações a figuras excluídas (número que já estava no original) e a itens excluídos (tokens), com a pontuação
+    /// arrumada. "Figuras 3 e 5" com a 3 excluída vira "Figura 5".</summary>
+    internal static string ReferenciaSemExcluidos(Projeto p, IReadOnlyList<FiguraRevisao> figuras, string texto, string? original)
+    {
+        var doOriginal = original is null ? new HashSet<int>() : NumerosDeFigura(original).ToHashSet();
+        bool Morta(int n) => doOriginal.Contains(n) && figuras.FirstOrDefault(f => f.Origem == n - 1) is { Incluida: false };
+        var mudou = false;
+        var saida = CitacaoFigura().Replace(texto, m =>
+        {
+            if (DeNorma(texto, m.Index, m.Length)) return m.Value;
+            var numeros = Numero().Matches(m.Groups[1].Value).Select(x => int.Parse(x.Value, CultureInfo.InvariantCulture)).ToList();
+            var vivos = numeros.Where(n => !Morta(n)).ToList();
+            if (vivos.Count == numeros.Count) return m.Value;
+            mudou = true;
+            if (vivos.Count == 0) return "";
+            var palavra = char.IsUpper(m.Value[0]) ? "Figura" : "figura";
+            if (vivos.Count == 1) return palavra + " " + vivos[0].ToString(CultureInfo.InvariantCulture);
+            return palavra + "s " + string.Join(", ", vivos.Take(vivos.Count - 1).Select(n => n.ToString(CultureInfo.InvariantCulture)))
+                   + " e " + vivos[^1].ToString(CultureInfo.InvariantCulture);
+        });
+        saida = CitacaoDeItem().Replace(saida, m =>
+        {
+            if (ItemExcluido(p, m.Groups[1].Value) is null) return m.Value;
+            mudou = true;
+            return "";
+        });
+        return mudou ? Arrumar(saida) : texto;
+    }
+
+    /// <summary>A pontuação que sobra depois de tirar uma citação: espaços duplos, separadores seguidos, parênteses vazios e sobras nas pontas.</summary>
+    internal static string Arrumar(string s)
+    {
+        s = Regex.Replace(s, @"\(\s*[,;.]?\s*\)", "");
+        s = Regex.Replace(s, @"[ \t]{2,}", " ");
+        s = Regex.Replace(s, @"\s+([,;.])", "$1");
+        s = Regex.Replace(s, @"([,;])(?:\s*[,;])+", "$1");
+        s = Regex.Replace(s, @"[,;]\s*\.", ".");
+        s = Regex.Replace(s, @"\.(?:\s*\.)+", ".");
+        s = Regex.Replace(s, @"^[\s,;.]+", "");
+        s = Regex.Replace(s, @"[\s,;]+$", "");
+        return s.Trim() is "." ? "" : s.Trim();
+    }
+
     /// <summary>Linha de tabela e item que ela cita com situações opostas (ATENDE × NÃO ATENDE), quando a revisão tocou o par: a situação da
     /// linha ou a do item foi revisada, ou a citação "item NN" foi trazida pela revisão. Uma contradição que já veio do kit não bloqueia
     /// por causa de uma edição que não mexe nela (outro texto da linha, por exemplo).</summary>

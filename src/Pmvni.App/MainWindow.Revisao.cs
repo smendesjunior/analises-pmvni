@@ -245,7 +245,21 @@ public sealed partial class MainWindow
 
     /// <summary>Aplica um comando de revisão (desenho §8.4) e recompõe. Recusado pela sessão ou pela conferência do kit: InfoBar
     /// "A alteração não foi aplicada" com os erros (também em <see cref="UltimosErros"/>) e nada muda.</summary>
-    internal Task AplicarAsync(Comando c) => ExecutarRevisaoAsync(s => s.Revisao.Testar(c), s => s.Revisao.Aplicar(c));
+    /// <summary>2026-11-30: o campo Referência que cita figura ou item excluído perde a citação (um Desfazer). Roda ao abrir um relatório
+    /// gravado antes de a exclusão fazer isso sozinha; sem nada a limpar, não faz nada.</summary>
+    internal async Task LimparReferenciasMortasAsync()
+    {
+        if (sessao is not { SomenteLeitura: false } s) return;
+        var limpezas = ReferenciasCruzadas.LimparReferencias(s.Revisao.Projeto);
+        if (limpezas.Count == 0) return;
+        await AplicarAsync(new Lote(limpezas[0].Item, limpezas, "Citações a figuras e itens excluídos removidas do campo Referência"));
+        if (!ReferenceEquals(sessao, s) || ReferenciasCruzadas.LimparReferencias(s.Revisao.Projeto).Count > 0) return;
+        var quantos = limpezas.Count == 1 ? "1 campo Referência citava" : limpezas.Count + " campos Referência citavam";
+        MostrarMensagem(InfoBarSeverity.Informational, "Referências ajustadas",
+            quantos + " figuras ou itens excluídos; essas citações foram removidas. Desfazer volta o texto anterior.");
+    }
+
+    internal Task AplicarAsync(Comando c) =>ExecutarRevisaoAsync(s => s.Revisao.Testar(c), s => s.Revisao.Aplicar(c));
 
     /// <summary>A edição de um campo pelo host: a mesma rota do <c>editar</c> da página (Enter no A4). Numa linha de tabela, o comando
     /// vem de <see cref="ComandoDeEdicao"/>: a edição do valor (ou do limite) de um índice leva junto o recálculo da situação.</summary>

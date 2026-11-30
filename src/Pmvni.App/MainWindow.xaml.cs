@@ -1263,6 +1263,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             R.Navegador.Opacity = 1;
             R.TextoVazio.Visibility = Visibility.Collapsed;
             RegistrarRecente(sessao.Caminho);
+            // 2026-11-30: relatório gravado antes da limpeza automática do campo Referência: tira as citações mortas depois de liberar a janela.
+            if (!sessao.SomenteLeitura && ReferenciasCruzadas.LimparReferencias(sessao.Revisao.Projeto).Count > 0)
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, async () => await LimparReferenciasMortasAsync());
             return true;
         }
         catch (PacoteInvalidoException e)

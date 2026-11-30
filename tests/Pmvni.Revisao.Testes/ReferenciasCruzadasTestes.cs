@@ -20,6 +20,22 @@ public class ReferenciasCruzadasTestes
 
     private static string Id(SessaoRevisao s, int numero) => s.Projeto.Incluidos[numero - 1].Id;
 
+    private static string Referencia(SessaoRevisao s, string id) =>
+        ConferenciaRevisao.TextosDoItem(s.Projeto.Item(id)!).First(t => t.Campo == "referencia").Texto;
+
+    [Theory]
+    [InlineData("ARQ 02/03, planta. Figura 3.", "ARQ 02/03, planta.")]
+    [InlineData("ARQ 02/03, corte AA. Figuras 3 e 5.", "ARQ 02/03, corte AA. Figura 5.")]
+    [InlineData("Figura 3.", "")]
+    [InlineData("ARQ 01/03 (Figura 3), fachada.", "ARQ 01/03, fachada.")]
+    [InlineData("ABNT NBR 9050, Figura 3; ARQ 02/03.", "ABNT NBR 9050, Figura 3; ARQ 02/03.")]
+    public void referencia_perde_so_a_figura_excluida(string texto, string esperado)
+    {
+        var s = Sessao();
+        s.Aplicar(new ExcluirFigura(CamadaFiguras.Inicial(s.Projeto)[2].Id));
+        Assert.Equal(esperado, ReferenciasCruzadas.ReferenciaSemExcluidos(s.Projeto, s.Projeto.Figuras!, texto, texto));
+    }
+
     [Fact]
     public void importado_sem_revisao_nao_tem_referencia_quebrada_nem_contradicao()
     {
@@ -46,12 +62,16 @@ public class ReferenciasCruzadasTestes
         s.Desfazer();
         Assert.Empty(ReferenciasCruzadas.Quebradas(s.Projeto));
 
-        // Item que cita figura excluída ("Figura 2" na referência do item 01).
+        // 2026-11-30: excluir a figura tira a "Figura 2" do campo Referência do item 01 no mesmo Desfazer (não bloqueia mais).
         var fig2 = CamadaFiguras.Inicial(s.Projeto)[1].Id;
+        var referenciaAntes = Referencia(s, id1);
+        Assert.Contains("Figura 2", referenciaAntes, StringComparison.Ordinal);
         s.Aplicar(new ExcluirFigura(fig2));
-        Assert.Contains("ANÁLISE · ITEM 01 (campo referencia): cita a figura excluída que era a Figura 2", ConferenciaRevisao.Erros(s.Projeto));
-        s.Aplicar(new RestaurarFigura(fig2));
+        Assert.DoesNotContain("Figura 2", Referencia(s, id1), StringComparison.Ordinal);
         Assert.Empty(ReferenciasCruzadas.Quebradas(s.Projeto));
+        s.Desfazer();
+        Assert.Equal(referenciaAntes, Referencia(s, id1));
+        Assert.True((s.Projeto.Figuras ?? CamadaFiguras.Inicial(s.Projeto)).First(f => f.Id == fig2).Incluida);
 
         // Figura nova digitada pelo usuário que não existe no relatório (8 figuras).
         s.Aplicar(new DefinirCampo(id1, "referencia", "ARQ 02/09, planta. Figura 9."));
