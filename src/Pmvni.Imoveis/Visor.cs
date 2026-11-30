@@ -137,9 +137,31 @@ public static class DadosVisor
             w.WriteString("nome", bairro.Key);
             w.WriteNumber("x", Math.Round((ponto.X - ox) * 10));
             w.WriteNumber("y", Math.Round((ponto.Y - oy) * 10));
+            if (ContornoDoBairro(geometrias) is { } contorno) Geometria(w, contorno, ox, oy);
             w.WriteEndObject();
         }
         w.WriteEndArray();
+    }
+
+    /// <summary>Contorno aproximado de um bairro (2026-11-30): a base não tem limites oficiais de bairro, só o nome no cadastro. Os lotes do
+    /// bairro, alargados <see cref="FolgaBairro"/> m (o vão das ruas fecha) e recolhidos de volta, viram uma mancha; partes menores que
+    /// <see cref="ParteMinimaBairro"/> m² (lotes isolados, em geral cadastro fora do lugar) saem, salvo se forem a única. Null se a
+    /// geometria falhar.</summary>
+    static Geometry? ContornoDoBairro(IReadOnlyList<Geometry> lotes)
+    {
+        const double FolgaBairro = 12, ParteMinimaBairro = 2500;
+        try
+        {
+            var alargados = lotes.Where(g => g is { IsEmpty: false }).Select(g => g.Buffer(FolgaBairro, 4)).ToList();
+            if (alargados.Count == 0) return null;
+            var mancha = NetTopologySuite.Operation.Union.CascadedPolygonUnion.Union(alargados).Buffer(-FolgaBairro, 4);
+            var partes = Enumerable.Range(0, mancha.NumGeometries).Select(mancha.GetGeometryN).Where(p => p is Polygon && !p.IsEmpty).ToList();
+            if (partes.Count == 0) return null;
+            var grandes = partes.Where(p => p.Area >= ParteMinimaBairro).ToList();
+            var resultado = Shapefile.Fabrica.BuildGeometry(grandes.Count > 0 ? grandes : [partes.MaxBy(p => p.Area)!]);
+            return NetTopologySuite.Simplify.DouglasPeuckerSimplifier.Simplify(resultado, 1.0);
+        }
+        catch (Exception e) when (e is TopologyException or ArgumentException or InvalidOperationException) { return null; }
     }
 
     /// <summary>O <c>g</c> de uma feição: as partes em decímetros relativos à origem, sem vértice repetido no decímetro.</summary>

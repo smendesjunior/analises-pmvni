@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.14 — Destaque de zonas e bairros no Visualizador QGIS
+
+- Clique no nome de uma zona ou de um bairro para ver o limite dele em vermelho contínuo. Outro clique no mesmo nome, ou Esc, tira o destaque.
+- O limite do bairro é aproximado: a base não tem divisa oficial de bairro, então o contorno junta os lotes cadastrados naquele bairro.
+- Os lotes numerados como área verde ou APP também aparecem em verde, como as quadras desse tipo.
+
 ## 5.3.13 — Área rural em verde no Visualizador QGIS
 
 - No Visualizador QGIS, o município fora do perímetro urbano aparece em verde claro, só onde a base não tem lote, quadra, loteamento nem edificação. Ruas, rodovias e córregos continuam por cima, nas cores de sempre.

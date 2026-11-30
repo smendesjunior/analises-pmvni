@@ -182,8 +182,9 @@ const ROTULOS_LISTA = { app:"Faixa de APP", areasVerdes:"Áreas verdes e APP (qu
 // 2026-11-30: o que cada linha tracejada é, escrito ao longo dela (pedido do usuário). A dnit usa o rótulo da própria faixa.
 const NOME_LIMITE = { zoneamento:"limite de zona", auc:"limite da AUC", perimetro:"perímetro urbano", loteamentos:"limite do loteamento",
   quadras:"limite da quadra", der:"faixa de domínio do DER", limite:"limite municipal" };
-// Quadra documentada como área verde, APP ou qualquer preservação: o nome da quadra (QUADRA), sem acentos.
-const ehAreaVerde = r => /(^|\W)APP(\W|$)|PRESERVACAO|AREA VERDE/.test((r || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase());
+// Quadra ou lote documentado como área verde, APP ou qualquer preservação: o nome (QUADRA, ou o número do lote), sem acentos. Os números
+// dos lotes podem vir sem a letra acentuada ("�REA VERDE") e sem espaço ("ÁREAVERDEPÚBLICA"): por isso "REA ?VERDE" e "PRESERVA".
+const ehAreaVerde = r => /(^|\W)APP(\W|$)|PRESERVA|REA ?VERDE/.test((r || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase());
 // 2026-11-28: a ordem do desenho (de baixo para cima), que o usuário pode mudar no painel de camadas; a padrão é a do MapaSvg. Números
 // dos lotes e rótulos ficam sempre por cima (são texto). 2026-11-30: as áreas verdes (quadras de APP e área verde documentadas) por baixo
 // das ruas e das edificações, como os parques no Apple Maps; a faixa de APP dos córregos continua azul e no mesmo lugar.
@@ -203,6 +204,9 @@ let W = 0, H = 0, dpr = 1, pedido = 0, enquadrado = false;
 let selecao = [];                            // índices de lotes destacados
 let medindo = false, pontosMedida = [], cursorMundo = null;
 let satelite = false;
+// 2026-11-30: a zona ou o bairro destacado pelo clique no nome (o contorno inteiro em vermelho) e os nomes clicáveis desenhados no
+// último quadro ({ f, caixa } em pixels de tela)
+let destaque = null, alvosNaTela = [];
 const ligadas = { app:true, areasVerdes:true, rural:true, rotulos:true, limites:true };
 // 2026-11-29: o seletor do terreno (janela da localização do Editor). Fora dele (aba Imóveis), modoSel fica null e nada muda. "lote": o
 // clique escolhe o lote (como sempre); "poligono": cada clique põe um vértice, duplo clique ou Enter fecha, Backspace tira o último, Esc
@@ -262,6 +266,12 @@ function redimensionar(){
 // ---------- carga ----------
 function montar(d){
   dados = d; origem = d.origem;
+  // contorno aproximado de cada bairro (a mancha dos lotes cadastrados nele, vinda do app), para o destaque pelo clique no nome
+  for (const b of d.bairros || []) if (b.g && b.g.length){
+    const p = new Path2D();
+    for (const parte of b.g){ for (let i = 0; i < parte.length; i += 2) if (i === 0) p.moveTo(parte[i], parte[i+1]); else p.lineTo(parte[i], parte[i+1]); p.closePath(); }
+    b.p = p;
+  }
   for (const c of d.camadas){
     c.est = ESTILO[c.id] || { traco:"#888", largura:1 };
     for (const f of c.f){
@@ -284,11 +294,24 @@ function montar(d){
     porId[c.id] = c;
   }
   camadas = d.camadas;
+  marcarLotesVerdes();
   montarLista();
   $("aviso").style.display = "none";
   redimensionar();
   requestAnimationFrame(redimensionar);
   enviar({ tipo:"pronto" });
+}
+// 2026-11-30: o lote cujo número (NUMERO DO LOTE) é "ÁREA VERDE", "APP" ou de preservação fica verde como as quadras desse nome: o
+// ponto do número cai dentro do lote.
+function marcarLotesVerdes(){
+  const num = porId.numeros, lotes = porId.lotes;
+  if (!num || !lotes) return;
+  const c2 = document.createElement("canvas").getContext("2d");
+  for (const n of num.f){
+    if (!ehAreaVerde(n.r) || !n.g[0] || n.g[0].length < 2) continue;
+    const x = n.g[0][0], y = n.g[0][1];
+    for (const f of noQuadro(lotes, [x, y, x, y])) if (c2.isPointInPath(f.p, x, y, "evenodd")){ f.verde = true; break; }
+  }
 }
 // A lista das camadas (com a cor de cada uma) vai para o painel nativo do app, que devolve as mudanças em mensagens "camada".
 function montarLista(){
@@ -309,7 +332,7 @@ function montarLista(){
   const deCamada = c => item(c.id, c.nome, c.est, c.tipo === "ponto" ? "texto" : c.tipo === "linha" ? "linha" : "poligono", c.visivel);
   lista.push(item("rotulos", ROTULOS_LISTA.rotulos, {}, "texto", ligadas.rotulos));
   lista.push(item("limites", ROTULOS_LISTA.limites, {}, "texto", ligadas.limites));
-  const temVerdes = porId.quadras && porId.quadras.f.some(f => f.verde);
+  const temVerdes = ["quadras", "lotes"].some(id => porId[id] && porId[id].f.some(f => f.verde));
   if (porId.numeros) lista.push(deCamada(porId.numeros));
   for (const id of ordem.slice().reverse()){
     if (id === "rural"){ if (porId.limite) lista.push(item("rural", ROTULOS_LISTA.rural, { ...ESTILO.rural, traco:COR.verdeBorda }, "poligono", ligadas.rural)); continue; }
@@ -602,10 +625,10 @@ function quadro(){
       retracarAntes("rural");
     },
     areasVerdes(){
-      // 2026-11-30: as quadras documentadas como área verde ou APP, cheias no verde de parque (sobre a foto, um véu)
-      const q = porId.quadras, e = ESTILO.areasVerdes;
-      if (!q || !ligadas.areasVerdes) return;
-      encher(q, e.preenche, satelite ? .45 : 1, f => f.verde);
+      // 2026-11-30: as quadras e os lotes documentados como área verde ou APP, cheios no verde de parque (sobre a foto, um véu)
+      const e = ESTILO.areasVerdes;
+      if (!ligadas.areasVerdes) return;
+      for (const id of ["quadras", "lotes"]) if (porId[id]) encher(porId[id], e.preenche, satelite ? .45 : 1, f => f.verde);
       retracarAntes("areasVerdes");
     },
     app(){
@@ -667,6 +690,12 @@ function quadro(){
   }
   // os limites das faixas (DNIT e DER) por cima do lote, como no relatório
   for (const f of faixas) tracar(f, f.est.traco, f.est.largura, f.est.tracejado, f.est.opacTraco);
+  // a zona ou o bairro destacado: o contorno inteiro em vermelho contínuo, traço médio, com o contorno branco do lote do projeto
+  if (destaque){
+    ctx.setLineDash([]); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 5*px; ctx.stroke(destaque.p);
+    ctx.strokeStyle = COR.vermelho; ctx.lineWidth = 2.75*px; ctx.stroke(destaque.p);
+  }
   ctx.lineCap = "round";
   desenharRegiao(px);
   // medição
@@ -677,7 +706,7 @@ function quadro(){
     ctx.fillStyle = "#d85a30";
     for (const p of pontosMedida){ ctx.beginPath(); ctx.arc(p[0], p[1], 4*px, 0, 2*Math.PI); ctx.fill(); }
   }
-  if (ligadas.rotulos) desenharRotulos(v);
+  if (ligadas.rotulos) desenharRotulos(v); else alvosNaTela = [];
   atualizarEscala();
   guardarInstante();
 }
@@ -706,7 +735,7 @@ function desenharRotulos(v){
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     if (halo){ ctx.lineWidth = lh; ctx.strokeStyle = halo; ctx.strokeText(t, 0, 0); }
     ctx.fillStyle = cor; ctx.fillText(t, 0, 0); ctx.restore();
-    return true;
+    return [x - r, y - q, x + r, y + q];
   };
   // a pílula dos nomes das zonas: fundo RotuloZona, letra branca negrito, folga 0,65 × 0,45 da altura (Medida com fundo)
   const pilula = (t, x, y, tam, cor, fundo) => {
@@ -716,7 +745,7 @@ function desenharRotulos(v){
     if (!livre(x - w/2 - 1, y - h/2 - 1, x + w/2 + 1, y + h/2 + 1)) return false;
     ctx.beginPath(); ctx.roundRect(x - w/2, y - h/2, w, h, h/2); ctx.fillStyle = fundo; ctx.fill();
     ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = cor; ctx.fillText(t, x, y + tam*.04);
-    return true;
+    return [x - w/2, y - h/2, x + w/2, y + h/2];
   };
   // nomes de rua e de rio ao longo da linha: nos maiores trechos retos visíveis, só onde o trecho comporta o nome (95% da largura, como
   // o relatório); na falta de lugar, letra menor e, nas ruas, o nome abreviado
@@ -752,8 +781,12 @@ function desenharRotulos(v){
     }
   };
   // Os bairros têm prioridade sobre os demais rótulos para orientar a leitura do mapa.
-  for (const bairro of dados.bairros || [])
-    texto(bairro.nome, telaX(bairro.x), telaY(bairro.y), 13, true, COR.texto);
+  // 2026-11-30: o nome do bairro com contorno é clicável (fica vermelho quando destacado)
+  alvosNaTela = [];
+  for (const bairro of dados.bairros || []){
+    const caixa = texto(bairro.nome, telaX(bairro.x), telaY(bairro.y), 13, true, bairro === destaque ? COR.vermelho : COR.texto);
+    if (caixa && bairro.p) alvosNaTela.push({ f:bairro, caixa });
+  }
   // Depois, nomes de ruas e de rios, números dos lotes e nomes das zonas.
   const ruas = porId.logradouros;
   if (ruas && ruas.visivel && vis.s >= .006) aoLongo(ruas, ROTULO.rua, true);
@@ -762,7 +795,7 @@ function desenharRotulos(v){
   // números dos lotes (de perto): Texto2, normal, halo da cor do fundo
   const num = porId.numeros, n = ROTULO.numero;
   if (num && num.visivel && vis.s >= ESTILO.numeros.minEscala)
-    for (const f of noQuadro(num, v)) if (f.r) texto(f.r, telaX(f.g[0][0]), telaY(f.g[0][1]), n.tam, false, n.cor, satelite ? COR.halo : n.halo, n.larguraHalo);
+    for (const f of noQuadro(num, v)) if (f.r) texto(f.r, telaX(f.g[0][0]), telaY(f.g[0][1]), n.tam, false, ehAreaVerde(f.r) && ligadas.areasVerdes ? COR.verdeTxt : n.cor, satelite ? COR.halo : n.halo, n.larguraHalo);
   // nomes de polígonos no ponto do rótulo (quadras e loteamentos não têm rótulo no relatório: Texto2 negrito com halo, discretos)
   const noPonto = (c, min, desenho) => {
     if (!c || !c.visivel || vis.s < min) return;
@@ -772,7 +805,13 @@ function desenharRotulos(v){
   // as quadras de área verde ou APP com o nome em verde, como os parques do Apple Maps
   noPonto(porId.quadras, .06,(t, x, y) => texto(t, x, y, q.tam, true, ehAreaVerde(t) && ligadas.areasVerdes ? COR.verdeTxt : q.cor));
   noPonto(porId.loteamentos, .02,(t, x, y) => texto(t, x, y, q.tam, true, q.cor, COR.halo, larguraHalo(q.tam), 0, true));
-  noPonto(porId.zoneamento, .0015, (t, x, y) => pilula(t, x, y, z.tam, z.cor, z.fundo));
+  // as pílulas das zonas (a da zona destacada em vermelho) ficam guardadas para o clique
+  const zon = porId.zoneamento;
+  if (zon && zon.visivel && vis.s >= .0015)
+    for (const f of noQuadro(zon, v)) if (f.r && f.l){
+      const caixa = pilula(f.r, telaX(f.l[0]), telaY(f.l[1]), z.tam, z.cor, f === destaque ? COR.vermelho : z.fundo);
+      if (caixa) alvosNaTela.push({ f, caixa });
+    }
   // 2026-11-30: o que cada linha tracejada é, em letra pequena e itálica ao longo dela, na cor da linha (pedido do usuário). Um rótulo
   // por feição, no maior trecho reto visível que comporte o texto; prioridade menor que os demais rótulos, sem sobreposição.
   if (ligadas.limites){
@@ -902,7 +941,15 @@ tela.addEventListener("pointermove", e => {
     if (moveu){ tela.classList.add("arrastando"); vis.cx = arrasto.cx - dx/vis.s; vis.cy = arrasto.cy + dy/vis.s; desenharMovendo(); }
   }
   if (medindo && pontosMedida.length){ mostrarMedida(e.offsetX, e.offsetY); desenhar(); }
+  if (!arrasto) tela.style.cursor = !medindo && alvoEm(e.offsetX, e.offsetY) ? "pointer" : "";
 });
+function alvoEm(px, py){
+  for (let i = alvosNaTela.length - 1; i >= 0; i--){
+    const c = alvosNaTela[i].caixa;
+    if (px >= c[0] && px <= c[2] && py >= c[1] && py <= c[3]) return alvosNaTela[i];
+  }
+  return null;
+}
 tela.addEventListener("pointerup", e => {
   tela.classList.remove("arrastando");
   if (retangulo){
@@ -917,6 +964,9 @@ tela.addEventListener("pointerup", e => {
   arrasto = null;
   if (!clique){ if (moveu){ clearTimeout(esperaQuieto); desenhar(); } return; }
   if (medindo){ pontosMedida.push(mundo(e.offsetX, e.offsetY)); mostrarMedida(e.offsetX, e.offsetY); desenhar(); return; }
+  // clique no nome de uma zona ou de um bairro: destaca o contorno dele (de novo no mesmo nome, ou Esc, tira o destaque)
+  const alvo = alvoEm(e.offsetX, e.offsetY);
+  if (alvo){ destaque = alvo.f === destaque ? null : alvo.f; desenhar(); return; }
   if (modoSel === "poligono"){
     if (regiaoFechada){ regiao = []; regiaoFechada = false; enviar({ tipo:"regiaoLimpa" }); }
     if (regiao.length >= 200) return;
@@ -939,7 +989,7 @@ document.addEventListener("keydown", e => {
     if (e.key === "Backspace" && modoSel === "poligono" && !regiaoFechada && regiao.length){ regiao.pop(); desenhar(); e.preventDefault(); return; }
     if (e.key === "Escape" && (regiao.length || retangulo)){ limparRegiao(true); e.preventDefault(); return; }
   }
-  if (e.key === "Escape"){ if (medindo || pontosMedida.length) terminarMedida(true); }
+  if (e.key === "Escape"){ if (medindo || pontosMedida.length) terminarMedida(true); else if (destaque){ destaque = null; desenhar(); } }
   else if (e.key === "+" || e.key === "="){ zoomEm(W/2, H/2, 1.6); }
   else if (e.key === "-"){ zoomEm(W/2, H/2, 1/1.6); }
 });
