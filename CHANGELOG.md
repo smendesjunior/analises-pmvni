@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.2.11 — Modelos do Codex instalado
+
+- O coordenador da análise ChatGPT usa o Terra mais novo do catálogo do Codex instalado (`models_cache.json`), com esforço médio; sem catálogo, `gpt-6.1-terra`.
+- Na cópia do plugin de cada execução, perfil (grupos, auditoria, gráfica) com modelo que o Codex do PC não conhece vira o mais novo da mesma família (terra, sol, luna). Some o aviso “Model metadata … not found”.
+- Em Ajustes › Modelos da análise, esses perfis já aparecem com o modelo instalado que vai rodar.
+
 ## 5.2.10 — Níveis de inteligência em todos os modelos
 
 - Em Ajustes › Modelos da análise, um modelo que não está no catálogo da rota (o Codex-LB só lista os seus) mostrava só o nível gravado. Agora o menu “Inteligência” oferece Baixo, Médio, Alto, Muito alto e Máximo.

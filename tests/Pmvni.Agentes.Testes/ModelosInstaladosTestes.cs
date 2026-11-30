@@ -1,0 +1,37 @@
+using System.Text.Json.Nodes;
+using Pmvni.Agentes;
+using Xunit;
+
+namespace Pmvni.Agentes.Testes;
+
+public class ModelosInstaladosTestes
+{
+    [Fact]
+    public void MaisNovoDaFamiliaPeloNumeroDaVersao()
+    {
+        string[] slugs = ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.10-terra", "gpt-5.5", "codex-auto-review"];
+        Assert.Equal("gpt-5.10-terra", ModelosInstalados.MaisNovo(slugs, "terra"));
+        Assert.Equal("gpt-5.6-sol", ModelosInstalados.MaisNovo(slugs, "sol"));
+        Assert.Null(ModelosInstalados.MaisNovo(slugs, "luna"));
+        Assert.Equal("terra", ModelosInstalados.FamiliaDe("gpt-6.1-terra"));
+    }
+
+    [Fact]
+    public void PerfisDesconhecidosViramOInstaladoDaMesmaFamilia()
+    {
+        var refs = Directory.CreateTempSubdirectory("pmvni-modelos-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(refs, "grupos.json"),
+                """[{"id":1,"modelo":"gpt-6.1-terra","esforco":"medium"},{"id":2,"modelo":"gpt-5.6-sol","esforco":"high"},{"id":3,"modelo":"gpt-9-astra","esforco":"low"}]""");
+            File.WriteAllText(Path.Combine(refs, "perfil-auditoria.json"), """{"modelo":"gpt-6.2-sol","esforco":"high"}""");
+            PerfisDoPlugin.AjustarAoCodexInstalado(refs, ["gpt-5.6-sol", "gpt-5.6-terra"]);
+            var grupos = JsonNode.Parse(File.ReadAllText(Path.Combine(refs, "grupos.json")))!.AsArray();
+            Assert.Equal("gpt-5.6-terra", grupos[0]!["modelo"]!.GetValue<string>());
+            Assert.Equal("gpt-5.6-sol", grupos[1]!["modelo"]!.GetValue<string>());
+            Assert.Equal("gpt-9-astra", grupos[2]!["modelo"]!.GetValue<string>()); // família ausente: fica
+            Assert.Equal("gpt-5.6-sol", JsonNode.Parse(File.ReadAllText(Path.Combine(refs, "perfil-auditoria.json")))!["modelo"]!.GetValue<string>());
+        }
+        finally { Directory.Delete(refs, true); }
+    }
+}

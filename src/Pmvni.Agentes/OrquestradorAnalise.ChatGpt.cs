@@ -40,7 +40,11 @@ public sealed partial class OrquestradorAnalise
     /// ChatGPT: GPT-6.1 Terra, esforço médio; Claude: Sonnet 5.5, esforço médio.</summary>
     internal const string ModeloCoordenadorChatGpt = "gpt-6.1-terra";
     internal const string EsforcoCoordenador = "medium";
-    static readonly string[] CoordenadorCodex = ["-c", $"model=\"{ModeloCoordenadorChatGpt}\"", "-c", $"model_reasoning_effort=\"{EsforcoCoordenador}\""];
+    /// <summary>O Terra mais novo do Codex instalado (models_cache.json); sem catálogo, <see cref="ModeloCoordenadorChatGpt"/>.</summary>
+    internal static string ModeloDoCoordenador(string? codexHome) =>
+        ModelosInstalados.MaisNovo(ModelosInstalados.Codex(codexHome), "terra") ?? ModeloCoordenadorChatGpt;
+    static string[] CoordenadorCodex(string? codexHome) =>
+        ["-c", $"model=\"{ModeloDoCoordenador(codexHome)}\"", "-c", $"model_reasoning_effort=\"{EsforcoCoordenador}\""];
     /// <summary>Sessões seguidas sem entrega aceitável antes de uma pausa (<see cref="EsperaAposLimite"/>); a análise não é encerrada.</summary>
     internal const int LimiteDeTentativas = 8;
     /// <summary>Pausa depois de <see cref="LimiteDeTentativas"/> sessões sem entrega (tempo de a cota ou o serviço voltar); ajustável nos testes.</summary>
@@ -177,7 +181,7 @@ public sealed partial class OrquestradorAnalise
             {
                 avisoDaCopia = aviso;
                 diario.Registrar("recuperacao", "Cópia do plugin desta execução recriada", aviso);
-            });
+            }, ModelosInstalados.Codex(pe.Pecas.CodexHome));
         }
         catch (Exception e) when (e is InvalidDataException or JsonException)
         { return Falha("Não foi possível preparar os perfis desta análise. " + e.Message); }
@@ -259,7 +263,7 @@ public sealed partial class OrquestradorAnalise
                     "--tools", "Agent,Read,Glob,Grep,Write,Edit,Bash", "--allowedTools", "Agent,Read,Glob,Grep,Write,Edit,Bash"]
                 : ["exec", "--json", "--color", "never", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "--enable", "multi_agent_v2",
                 "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. DesativarApoio(rota, pe.Pecas.CodexHome),
-                "--sandbox", "danger-full-access", "--skip-git-repo-check", .. CoordenadorCodex,
+                "--sandbox", "danger-full-access", "--skip-git-repo-check", .. CoordenadorCodex(pe.Pecas.CodexHome),
                 .. RotaCodex.ArgumentosConta(rota),
                 "--output-last-message", resposta, "-"];
             // B2: a retomada da mesma sessão do coordenador (o contexto dela já tem o que foi lido e decidido). Claude: --resume <session_id>;
@@ -268,7 +272,7 @@ public sealed partial class OrquestradorAnalise
                 ? [.. args, "--resume", sessao]
                 : ["exec", "resume", "--json", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "--enable", "multi_agent_v2",
                     "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. DesativarApoio(rota, pe.Pecas.CodexHome),
-                    "-c", "sandbox_mode=\"danger-full-access\"", "--skip-git-repo-check", .. CoordenadorCodex,
+                    "-c", "sandbox_mode=\"danger-full-access\"", "--skip-git-repo-check", .. CoordenadorCodex(pe.Pecas.CodexHome),
                     .. RotaCodex.ArgumentosConta(rota),
                     "--output-last-message", resposta, sessao, "-"];
 

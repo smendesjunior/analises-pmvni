@@ -65,8 +65,31 @@ internal static class PerfisDoPlugin
     internal const string CopiaRecriada = "A cópia do plugin desta execução não foi encontrada e foi recriada a partir do plugin instalado, com os modelos escolhidos agora. "
         + "Aproveite os registros já gravados nesta pasta e confira, nos grupos já concluídos, se o perfil registrado continua o do plano.";
 
+    /// <summary>2026-11-29: modelo dos perfis (grupos, auditoria, gráfica) que o Codex instalado não conhece vira o mais novo da mesma família
+    /// no catálogo dele ("gpt-6.1-terra" → "gpt-5.6-terra" quando é esse que o Codex do PC lista). Modelo conhecido ou família ausente: fica.</summary>
+    internal static void AjustarAoCodexInstalado(string refs, IReadOnlyList<string> instalados)
+    {
+        string? Trocar(string? modelo) => modelo is null || instalados.Contains(modelo) ? null
+            : ModelosInstalados.FamiliaDe(modelo) is { } f ? ModelosInstalados.MaisNovo(instalados, f) : null;
+        var plano = Path.Combine(refs, "grupos.json");
+        if (File.Exists(plano))
+        {
+            var grupos = JsonNode.Parse(File.ReadAllBytes(plano))!.AsArray();
+            var mudou = false;
+            foreach (var g in grupos.OfType<JsonObject>())
+                if (Trocar(g["modelo"]?.GetValue<string>()) is { } novo) { g["modelo"] = novo; mudou = true; }
+            if (mudou) File.WriteAllText(plano, grupos.ToJsonString(Opcoes));
+        }
+        foreach (var nome in new[] { "perfil-auditoria.json", "perfil-grafica.json" })
+        {
+            var arquivo = Path.Combine(refs, nome);
+            if (!File.Exists(arquivo) || JsonNode.Parse(File.ReadAllBytes(arquivo)) is not JsonObject perfil) continue;
+            if (Trocar(perfil["modelo"]?.GetValue<string>()) is { } novo) { perfil["modelo"] = novo; File.WriteAllText(arquivo, perfil.ToJsonString(Opcoes)); }
+        }
+    }
+
     internal static string PrepararExecucao(string skill, string pasta, string raizDados, bool retomadaAntiga, Provedor provedor = Provedor.ChatGpt,
-        Action<string>? aoRecriar = null)
+        Action<string>? aoRecriar = null, IReadOnlyList<string>? instalados = null)
     {
         var destino = Path.Combine(pasta, "plugin-da-execucao");
         bool claude = provedor == Provedor.Claude;
@@ -113,6 +136,7 @@ internal static class PerfisDoPlugin
                     File.WriteAllText(caminho, registro.ToJsonString(Opcoes));
                 }
             }
+            if (!claude && instalados is { Count: > 0 }) AjustarAoCodexInstalado(Path.Combine(SkillEm(tmp.FullName), "references"), instalados);
             if (claude)
             {
                 var arquivo = Path.Combine(SkillEm(tmp.FullName), "references", "perfil-auditoria.json");

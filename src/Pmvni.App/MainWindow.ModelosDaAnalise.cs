@@ -65,11 +65,16 @@ public sealed partial class MainWindow
             var catalogo = CatalogoDeModelos.Lista(provedor == Provedor.Claude ? FonteIa.ClaudeCode : FonteIa.Codex).Modelos;
             if (provedor == Provedor.Claude)
                 catalogo = catalogo.Where(m => m.Id.StartsWith("claude-", StringComparison.Ordinal) && m.Niveis.Count > 0).ToList();
+            // 2026-11-29: no Codex, os modelos são os do Codex instalado; perfil com modelo que ele não conhece aparece (e roda,
+            // PerfisDoPlugin.AjustarAoCodexInstalado) como o mais novo da mesma família.
+            var ids = catalogo.Select(m => m.Id).ToList();
+            PerfilDoPlugin Instalado(PerfilDoPlugin p) => provedor == Provedor.Claude || ids.Count == 0 || ids.Contains(p.Modelo) ? p
+                : ModelosInstalados.FamiliaDe(p.Modelo) is { } f && ModelosInstalados.MaisNovo(ids, f) is { } novo ? p with { Modelo = novo } : p;
             SeletoresPerfilPlugin Seletores(string chave, string nome, System.Text.Json.JsonElement perfil)
             {
-                var padrao = new PerfilDoPlugin(perfil.GetProperty("modelo").GetString()!, perfil.GetProperty("esforco").GetString()!);
+                var padrao = Instalado(new PerfilDoPlugin(perfil.GetProperty("modelo").GetString()!, perfil.GetProperty("esforco").GetString()!));
                 var seletores = new SeletoresPerfilPlugin();
-                seletores.Configurar(nome, escolhas.GetValueOrDefault(chave) ?? padrao, padrao, catalogo, escolhido =>
+                seletores.Configurar(nome, Instalado(escolhas.GetValueOrDefault(chave) ?? padrao), padrao, catalogo, escolhido =>
                 {
                     try
                     {
