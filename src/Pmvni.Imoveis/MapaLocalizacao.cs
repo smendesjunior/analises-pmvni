@@ -33,6 +33,8 @@ public sealed record OpcoesMapa
     public double? AreaDeclarada { get; init; }
     public string AreaFonte { get; init; } = "";
     public string Endereco { get; init; } = "";
+    /// <summary>Inscrição atual usada para complementar o quadro quando a feição é da inscrição anterior vinculada.</summary>
+    public string? InscricaoCadastro { get; init; }
     /// <summary>A identidade do lote ainda não foi confirmada (traço mais fino no contorno).</summary>
     public bool Candidato { get; init; }
     /// <summary>Mostrar os nomes do cadastro (dado pessoal, uso interno).</summary>
@@ -148,10 +150,11 @@ public static class MapaLocalizacao
         var c = campos ?? (comDonos ? CamposDoQuadro.Todos : CamposDoQuadro.Todos & ~CamposDoQuadro.Proprietario);
         var q = new List<(string Rotulo, string Valor)>();
         if (c.HasFlag(CamposDoQuadro.Inscricao)) q.Add(("Inscrição", inscricao));
-        if (c.HasFlag(CamposDoQuadro.Proprietario) && (campos is null || proprietario.Length > 0)) q.Add(("Proprietário", proprietario));
+        if (c.HasFlag(CamposDoQuadro.Proprietario)) q.Add(("Proprietário", proprietario));
         if (c.HasFlag(CamposDoQuadro.Endereco)) q.Add(("Endereço", endereco));
         if (c.HasFlag(CamposDoQuadro.AreaNaBase)) q.Add((areaBase is > 0 ? "Área na base" : "Área calculada", $"{Num(areaBase ?? areaGeometria)} m²"));
-        if (c.HasFlag(CamposDoQuadro.AreaDeclarada) && areaDeclarada is > 0) q.Add(("Área declarada", $"{Num(areaDeclarada.Value)} m²"));
+        if (c.HasFlag(CamposDoQuadro.AreaDeclarada) && (campos is not null || areaDeclarada is > 0))
+            q.Add(("Área declarada", areaDeclarada is > 0 ? $"{Num(areaDeclarada.Value)} m²" : ""));
         if (c.HasFlag(CamposDoQuadro.Zoneamento)) q.Add(("Zoneamento", zona.Length > 0 ? zona : motivoZona));
         return q;
     }
@@ -520,7 +523,7 @@ public static class MapaLocalizacao
 
     /// <summary>O mapa e a ficha do lote já ligado ao cadastro pelo módulo Imóveis (traço fino enquanto o vínculo não for seguro).</summary>
     public static MapaGerado? DaAnalise(BaseQgis b, AnaliseImovel a, OpcoesMapa? opcoes = null) =>
-        a.Lote is { } lote ? Gerar(b, lote, a.Lotes, (opcoes ?? new OpcoesMapa()) with { Candidato = !a.Conclusivo }) : null;
+        a.Lote is { } lote ? Gerar(b, lote, a.Lotes, (opcoes ?? new OpcoesMapa()) with { Candidato = !a.Conclusivo, InscricaoCadastro = a.Registro.InscricaoMunicipal }) : null;
 
     /// <summary>O <c>gerar()</c> do script para um lote já escolhido: enquadramento, cruzamentos, balão, desenho e ficha.</summary>
     public static MapaGerado Gerar(BaseQgis b, Geometry lote, IReadOnlyList<Feicao> feicoes, OpcoesMapa? opcoes = null)
@@ -637,13 +640,20 @@ public static class MapaLocalizacao
             }
         }
 
-        // A ficha no mapa identifica a feição desenhada. Nos vínculos incertos, seus dados vêm da própria inscrição.
-        string endereco = o.Candidato || string.IsNullOrWhiteSpace(o.Endereco)
-            ? string.Join(", ", new[] { cad?.Endereco, cad?.Bairro }.Where(v => !string.IsNullOrWhiteSpace(v)))
+        // O quadro usa dados cadastrais atuais só quando o vínculo resolve para a própria feição desenhada.
+        RegistroCadastro? cadastroAtual = null;
+        if (alvo.Indice >= 0 && Inscricoes.Normalizar(o.InscricaoCadastro) is { } atual &&
+            b.Cadastro.PorInscricao(atual) is [var registro] &&
+            b.Vincular(registro) is (VinculoMapa.InscricaoAnterior, [var anterior]) && anterior.Indice == alvo.Indice)
+            cadastroAtual = registro;
+        var cadastroDoQuadro = cadastroAtual ?? cad;
+        string endereco = cadastroAtual is not null || o.Candidato || string.IsNullOrWhiteSpace(o.Endereco)
+            ? string.Join(", ", new[] { cadastroDoQuadro?.Endereco, cadastroDoQuadro?.Bairro }.Where(v => !string.IsNullOrWhiteSpace(v)))
             : o.Endereco;
-        var donoDoQuadro = o.Candidato || !o.ComDonos ? donos.GetValueOrDefault(ins, "") : proprietario;
+        var donoDoQuadro = cadastroAtual?.Contribuinte ?? (o.Candidato || !o.ComDonos ? donos.GetValueOrDefault(ins, "") : proprietario);
         var quadroLote = LinhasDoQuadro(o.Quadro, o.ComDonos, ins, donoDoQuadro, endereco, areaBase, areaGeo, o.AreaDeclarada, zona, motivoZona);
         var observacoes = new List<string>();
+        if (cadastroAtual is not null) observacoes.Add("Dados do cadastro atual; geometria da inscrição anterior.");
         if (appAtinge) observacoes.Add("A APP indicada na base atinge o lote.");
         if (br is { AtingeDominio: true })
             observacoes.Add("Domínio estimado da BR-262 atinge o lote. Confirmar com o DNIT.");

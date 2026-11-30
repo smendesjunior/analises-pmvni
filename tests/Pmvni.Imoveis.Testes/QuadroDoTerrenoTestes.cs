@@ -37,9 +37,9 @@ public class QuadroDoTerrenoTestes : IDisposable
         var escolha = CamposDoQuadro.Inscricao | CamposDoQuadro.Endereco | CamposDoQuadro.Zoneamento;
         var q = MapaLocalizacao.LinhasDoQuadro(escolha, comDonos: true, "01", "FULANO", "Rua A, 1", 470.57, 470, 471, "ZRE", "");
         Assert.Equal(["Inscrição", "Endereço", "Zoneamento"], Rotulos(q));
-        // Proprietário escolhido sem dono no cadastro e área declarada escolhida sem valor: a linha não sai vazia.
+        // Campos escolhidos continuam identificáveis quando a fonte não tem o valor.
         var vazio = MapaLocalizacao.LinhasDoQuadro(CamposDoQuadro.Todos, comDonos: false, "01", "", "Rua A, 1", 470.57, 470, null, "ZRE", "");
-        Assert.Equal(["Inscrição", "Endereço", "Área na base", "Zoneamento"], Rotulos(vazio));
+        Assert.Equal(["Inscrição", "Proprietário", "Endereço", "Área na base", "Área declarada", "Zoneamento"], Rotulos(vazio));
         Assert.Empty(MapaLocalizacao.LinhasDoQuadro(CamposDoQuadro.Nenhum, true, "01", "F", "R", 1, 1, 1, "Z", ""));
         Assert.Equal(6, MapaLocalizacao.NomesDoQuadro.Count);
         Assert.Equal("Área declarada", MapaLocalizacao.NomesDoQuadro.Single(n => n.Campo == CamposDoQuadro.AreaDeclarada).Nome);
@@ -67,6 +67,20 @@ public class QuadroDoTerrenoTestes : IDisposable
         // A ficha da seção é a mesma: o quadro é só o que aparece no canto do mapa.
         Assert.Equal(antes.Dados, depois.Dados);
         Assert.Equal(antes.Legenda, depois.Legenda);
+    }
+
+    [Fact]
+    public void o_lote_da_inscricao_anterior_mostra_o_cadastro_atual_vinculado()
+    {
+        var analise = b.Analisar(b.Cadastro.PorInscricao(BaseFicticia.Renumerada).Single());
+        Assert.Equal(VinculoMapa.InscricaoAnterior, analise.Vinculo);
+        var mapa = Assert.IsType<MapaGerado>(MapaLocalizacao.DaAnalise(b, analise,
+            new OpcoesMapa { Quadro = CamposDoQuadro.Todos, AreaDeclarada = 300.12 }));
+        var quadro = TextosDoQuadro(mapa);
+        Assert.Equal("CANDIDATE_POINT", mapa.Modo);
+        Assert.Contains("PESSOA RENUMERADA", quadro);
+        Assert.Contains("PREFEITO FULANO DE TAL", string.Join(" ", quadro));
+        Assert.Contains("300,12 m²", quadro);
     }
 
     [Fact]

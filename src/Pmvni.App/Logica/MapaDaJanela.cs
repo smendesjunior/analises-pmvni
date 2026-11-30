@@ -122,8 +122,11 @@ public static class MapaDaJanela
 
     /// <summary>A área declarada da ficha ("471,00 m² (matrícula)") e a fonte entre parênteses, para o quadro e a ficha do mapa novo.</summary>
     public static (double? Area, string Fonte) AreaDeclarada(JsonArray dados)
+        => LerAreaDeclarada(ValorDaFicha(dados, "Área declarada"));
+
+    static (double? Area, string Fonte) LerAreaDeclarada(string? texto)
     {
-        if (ValorDaFicha(dados, "Área declarada") is not { } s) return (null, "");
+        if (texto is not { } s) return (null, "");
         var m = Regex.Match(s, @"^\s*([\d.]+(?:,\d+)?)\s*m²(?:\s*\(([^)]*)\))?");
         if (!m.Success || !double.TryParse(m.Groups[1].Value, NumberStyles.Number, Br, out var area) || area <= 0) return (null, "");
         return (area, m.Groups[2].Value.Trim());
@@ -163,7 +166,23 @@ public static class MapaDaJanela
     public static OpcoesMapa ParaGerar(Projeto p, OpcoesMapa escolhas)
     {
         var (area, fonte) = AreaDeclarada(MapaDoRelatorio.Dados(p));
-        return escolhas with { AreaDeclarada = area, AreaFonte = fonte };
+        if (area is null)
+        {
+            foreach (var id in TabelasRevisao.Ids(p))
+            {
+                if (!TabelasRevisao.TentarLer(id, out var bloco, out _) || bloco != TabelasRevisao.Indices) continue;
+                var linha = TabelasRevisao.Original(p, id);
+                if (linha?["icone"]?.ToString() != "plot" && linha?["nome"]?.ToString() is not ("Área do terreno" or "Área do lote")) continue;
+                (area, fonte) = LerAreaDeclarada(TabelasRevisao.TextoEfetivo(p, id, "projeto"));
+                if (area is not null)
+                {
+                    if (fonte.Length == 0) fonte = "Quadro de índices do relatório";
+                    break;
+                }
+            }
+        }
+        var inscricaoCadastro = p.Documento["localizacao"]?["dados"] is JsonArray ficha ? Inscricao(ficha) : null;
+        return escolhas with { AreaDeclarada = area, AreaFonte = fonte, InscricaoCadastro = inscricaoCadastro ?? Inscricao(MapaDoRelatorio.Dados(p)) };
     }
 
     /// <summary>O mapa gerado como valor de <see cref="TrocarMapa"/>: a imagem (já guardada na sessão como <paramref name="imagem"/>), a

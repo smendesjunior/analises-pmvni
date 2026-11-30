@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.10 — Campos do quadro do terreno
+
+- O quadro do terreno exibe todos os campos marcados. Quando falta o valor, o quadro mostra “Sem informação”.
+- Quando a geometria é da inscrição anterior, o quadro usa o proprietário e o endereço do cadastro atual se o vínculo apontar para a mesma feição. A área declarada também pode vir do quadro de índices do relatório.
+
 ## 5.3.9 — Seleção de terrenos no mapa
 
 - O seletor destaca o lote da opção escolhida, inclusive quando a camada de lotes tem registros excluídos.
