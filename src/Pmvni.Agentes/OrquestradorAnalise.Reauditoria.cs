@@ -51,6 +51,23 @@ public sealed partial class OrquestradorAnalise
         return pendencia is null ? texto : texto + "\nCorrija: " + pendencia;
     }
 
+    /// <summary>2026-11-30: o pedido da reauditoria de itens quando a própria sessão é o auditor (prática e econômica): lê só o registro de cada
+    /// item e, se ele for decisivo, o recorte já registrado; grava o lote em auditoria-final.json e gera a entrega.</summary>
+    internal static string PedidoDoAuditorDireto(Provedor provedor, string skillMd, string plugin, string idExecucao,
+        IReadOnlyList<string> itens, IReadOnlyDictionary<string, int> gruposDosItens, string? pendencia = null)
+    {
+        string Item(string id) => gruposDosItens.TryGetValue(id, out var g) ? $"{id} (grupo {g:00})" : id;
+        var scripts = Path.Combine(plugin, "scripts");
+        var texto = $"""
+            Reauditoria da execução {idExecucao} do plugin {NomeDoPlugin(provedor)} ("{skillMd}") nesta pasta. Você é o próprio auditor final (não delegue). Reaudite só: {string.Join(", ", itens.Select(Item))}.
+            Siga references/auditoria-final.md, seção "Auditoria em lotes": confira cada item pelo próprio registro (node "{Path.Combine(scripts, "matriz.mjs")}" --resumo --id <ID> e o item em itens-grupo-NN.json); reabra o original pelo recorte registrado no achado só se o item for decisivo; recalcule com conferir-calculos.mjs quando houver conta.
+            Não leia outros grupos, a matriz inteira, o SKILL.md nem outras referências, e não imprima arquivos inteiros. Não refaça a análise.
+            Grave os itens do lote em {ArquivoAuditoriaFinal} (id, auditado, evidencia; id_execucao="{idExecucao}") sem apagar os demais; o que não puder ser confirmado vai para o campo conferir do item.
+            Depois rode node "{Path.Combine(scripts, "gerar-rpmvni.mjs")}" dados.json conferencia.json entrega-plugin.rpmvni e corrija na mesma sessão o que ele apontar. Termine com uma linha de resumo.
+            """;
+        return pendencia is null ? texto : texto + "\nCorrija: " + pendencia;
+    }
+
     /// <summary>2026-11-30 (Refazer as vistas): só o agente gráfico (references/composicao-grafica.md, perfil de references/perfil-grafica.json desta
     /// cópia) e a nova entrega pelo gerador do plugin; nem os grupos nem a auditoria são refeitos.</summary>
     internal static string PedidoDasVistas(Provedor provedor, string skillMd, string idExecucao, string? copiaClaude, string? pendencia = null)
@@ -174,7 +191,10 @@ public sealed partial class OrquestradorAnalise
         bool AuditoriaRefeita() => File.Exists(auditoria) && File.GetLastWriteTimeUtc(auditoria) >= inicio;
         var nomeEtapa = vistas ? "As vistas" : "A reauditoria";
 
-        var args = ArgumentosDoCoordenador(claude, plugin, rota, pe.Pecas, resposta);
+        // 2026-11-30: itens pedidos = a sessão é o próprio auditor (sem coordenador nem subagente), no perfil escolhido.
+        var direto = !vistas && r.Itens.Count > 0;
+        var args = ArgumentosDoCoordenador(claude, plugin, rota, pe.Pecas, resposta,
+            auditorDireto: direto ? new PerfilDoPlugin(r.Perfil.Modelo, r.Perfil.Esforco) : null);
         var alcance = vistas ? "Vistas de implantação e volumetria refeitas" : "Reauditoria " + (r.Itens.Count == 0 ? "do relatório inteiro" : r.Itens.Count == 1 ? "de 1 item" : $"de {r.Itens.Count} itens");
         pe.Registro.Atualizar(o =>
         {
@@ -211,12 +231,14 @@ public sealed partial class OrquestradorAnalise
                 if (File.Exists(entrega)) File.Move(entrega, entrega + ".anterior", overwrite: true);
                 var copiaClaude = claude ? PerfisDoPlugin.NomeDaCopiaClaude(plugin) : null;
                 var pedido = vistas ? PedidoDasVistas(pe.Provedor, skillMd, idExecucao, copiaClaude, pendencia)
+                    : direto ? PedidoDoAuditorDireto(pe.Provedor, skillMd, plugin, idExecucao, r.Itens, gruposDosItens, pendencia)
                     : PedidoDeReauditoria(pe.Provedor, skillMd, idExecucao, copiaClaude, r.Itens, gruposDosItens, pendencia);
+                string? sessaoDaIa = null;
                 diario.Registrar("pedido", $"{nomeEtapa}: pedido enviado ao {servico}", pedido);
                 diario.IniciarTentativa();
                 int codigo;
                 using (var sessao = ExecucaoProcesso.Iniciar(executavel, args, pasta, pedido, Ambiente,
-                    linha => diario.Linha(linha, false), linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: int.MaxValue,
+                    linha => { sessaoDaIa ??= SessaoDaLinha(linha); diario.Linha(linha, false); }, linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: int.MaxValue,
                     aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
                         "A leitura de um canal não terminou ou houve uma falha ao registrar sua saída.")))
                 using (ct.Register(sessao.Cancelar))
@@ -224,6 +246,20 @@ public sealed partial class OrquestradorAnalise
                 diario.Registrar(servico, $"{servico} encerrou com código {codigo}.");
                 ct.ThrowIfCancellationRequested();
                 tentativas++;
+                // Modo direto: a sessão do auditor é esta; o Editor a registra (o gerador confere o perfil efetivo) e remonta a entrega.
+                if (direto && sessaoDaIa is not null && AuditoriaRefeita())
+                {
+                    var gerador = Path.Combine(plugin, "scripts", "gerar-rpmvni.mjs");
+                    var anotada = await ExecucaoProcesso.RodarAsync(pe.Pecas.Node!, [gerador, "--anotar-sessao", ArquivoAuditoriaFinal, sessaoDaIa],
+                        pasta, Ambiente, TimeSpan.FromMinutes(1), ct).ConfigureAwait(false);
+                    if (anotada.Codigo != 0) diario.Registrar("aviso", "Sessão do auditor não registrada", anotada.Saida);
+                    else
+                    {
+                        var montada = await ExecucaoProcesso.RodarAsync(pe.Pecas.Node!, [gerador, "dados.json", "conferencia.json", "entrega-plugin.rpmvni"],
+                            pasta, Ambiente, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
+                        if (montada.Codigo != 0) pendencia = "Corrija a montagem: " + montada.Saida[..Math.Min(montada.Saida.Length, 1600)];
+                    }
+                }
                 // Sem entrega, mas com a auditoria refeita e a revisão integral fechada: o gerador do plugin remonta aqui.
                 if (!File.Exists(entrega) && AuditoriaRefeita())
                 {
@@ -292,4 +328,12 @@ public sealed partial class OrquestradorAnalise
         });
         return new(AguardandoAplicacao, pacote, null, null, 0);
     }
+
+    static readonly System.Text.RegularExpressions.Regex IdDaSessao =
+        new(@"""(?:thread_id|session_id)""\s*:\s*""(?<id>[0-9a-fA-F-]{20,})""", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>O id da sessão na saída do Codex (<c>thread.started</c>) ou do Claude Code (<c>system/init</c>); null nas outras linhas.</summary>
+    internal static string? SessaoDaLinha(string linha) =>
+        linha.Contains("thread_id", StringComparison.Ordinal) || linha.Contains("session_id", StringComparison.Ordinal)
+            ? IdDaSessao.Match(linha) is { Success: true } m ? m.Groups["id"].Value : null : null;
 }

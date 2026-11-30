@@ -20,6 +20,18 @@ public sealed partial class MainWindow
         OpcoesAgentes is null ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex") : OpcoesAgentes().CodexHome,
         () => RotaCodex.Resolver(ModoAcesso.Conta, ajustes.RotaCodex, OpcoesAgentes is null ? null : OpcoesAgentes().CodexHome).Rota);
 
+    /// <summary>2026-11-30: os modelos de um provedor para os seletores da análise. Claude: os do Claude Code instalado, completados com os da
+    /// API da Anthropic já lidos (o Claude Code roda qualquer id pelo --model), com o nome da versão. ChatGPT: os do Codex pela rota da análise.</summary>
+    internal IReadOnlyList<ModeloIa> ModelosDoProvedor(Provedor p)
+    {
+        if (p != Provedor.Claude) return CatalogoDeModelos.Lista(FonteIa.Codex).Modelos;
+        var lista = CatalogoDeModelos.Lista(FonteIa.ClaudeCode).Modelos.Where(m => m.Id.StartsWith("claude-", StringComparison.Ordinal)).ToList();
+        foreach (var m in CatalogoDeModelos.Lista(FonteIa.AnthropicApi).Modelos)
+            if (m.Id.StartsWith("claude-", StringComparison.Ordinal) && m.Niveis.Count > 0 && lista.All(x => x.Id != m.Id))
+                lista.Add(m with { Nome = m.Nome.Replace("Claude ", "", StringComparison.Ordinal) });
+        return lista.Where(m => m.Niveis.Count > 0).ToList();
+    }
+
     /// <summary>A fonte está disponível: o programa foi achado e, nas APIs, há chave guardada (o programa roda com ela).</summary>
     bool FonteDisponivel(FonteIa f) => f switch
     {

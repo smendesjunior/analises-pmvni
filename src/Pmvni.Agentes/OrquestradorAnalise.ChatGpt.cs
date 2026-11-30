@@ -462,15 +462,22 @@ public sealed partial class OrquestradorAnalise
     }
 
     /// <summary>Os argumentos da sessão do coordenador (Codex <c>exec</c> ou Claude Code <c>--print</c>); com <paramref name="sessao"/>, a retomada dela.</summary>
-    static string[] ArgumentosDoCoordenador(bool claude, string plugin, string rota, Pecas pecas, string resposta, string? sessao = null)
+    /// <param name="auditorDireto">2026-11-30: a reauditoria de itens roda o próprio auditor nesta sessão (sem coordenador nem subagente),
+    /// no modelo e no nível escolhidos: um item custava ~590 mil tokens de entrada com o coordenador lendo o plugin e a matriz.</param>
+    static string[] ArgumentosDoCoordenador(bool claude, string plugin, string rota, Pecas pecas, string resposta, string? sessao = null,
+        PerfilDoPlugin? auditorDireto = null)
     {
+        string[] perfilCodex = auditorDireto is { } a
+            ? ["-c", $"model=\"{a.Modelo}\"", "-c", $"model_reasoning_effort=\"{a.Esforco}\"", "-c", $"model_auto_compact_token_limit={LimiteCompactacaoCoordenador}"]
+            : CoordenadorCodex(pecas, rota);
+        var ferramentasClaude = auditorDireto is null ? "Agent,Read,Glob,Grep,Write,Edit,Bash" : "Read,Glob,Grep,Write,Edit,Bash";
         string[] args = claude
-            ? ["--print", "--verbose", "--output-format", "stream-json", "--model", ModeloCoordenadorClaude, "--effort", EsforcoCoordenador, "--setting-sources", "project,local", "--plugin-dir", Directory.GetParent(plugin)!.Parent!.FullName,
+            ? ["--print", "--verbose", "--output-format", "stream-json", "--model", auditorDireto?.Modelo ?? ModeloCoordenadorClaude, "--effort", auditorDireto?.Esforco ?? EsforcoCoordenador, "--setting-sources", "project,local", "--plugin-dir", Directory.GetParent(plugin)!.Parent!.FullName,
                 "--strict-mcp-config", "--permission-mode", "acceptEdits",
-                "--tools", "Agent,Read,Glob,Grep,Write,Edit,Bash", "--allowedTools", "Agent,Read,Glob,Grep,Write,Edit,Bash"]
+                "--tools", ferramentasClaude, "--allowedTools", ferramentasClaude]
             : ["exec", "--json", "--color", "never", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "--enable", "multi_agent_v2",
             "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. DesativarApoio(rota, pecas.CodexHome),
-            "--sandbox", "danger-full-access", "--skip-git-repo-check", .. CoordenadorCodex(pecas, rota),
+            "--sandbox", "danger-full-access", "--skip-git-repo-check", .. perfilCodex,
             .. RotaCodex.ArgumentosConta(rota),
             "--output-last-message", resposta, "-"];
         if (sessao is null) return args;
@@ -480,7 +487,7 @@ public sealed partial class OrquestradorAnalise
             ? [.. args, "--resume", sessao]
             : ["exec", "resume", "--json", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "--enable", "multi_agent_v2",
                 "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. DesativarApoio(rota, pecas.CodexHome),
-                "-c", "sandbox_mode=\"danger-full-access\"", "--skip-git-repo-check", .. CoordenadorCodex(pecas, rota),
+                "-c", "sandbox_mode=\"danger-full-access\"", "--skip-git-repo-check", .. perfilCodex,
                 .. RotaCodex.ArgumentosConta(rota),
                 "--output-last-message", resposta, sessao, "-"];
     }

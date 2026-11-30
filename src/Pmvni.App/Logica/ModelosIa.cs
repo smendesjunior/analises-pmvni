@@ -155,7 +155,8 @@ public static class CatalogoIa
             if (valor == "default") { doApp = id; continue; }
             if (lista.Any(x => x.Id == id)) continue;
             var niveis = (m["supportedEffortLevels"] as JsonArray)?.Select(Texto).OfType<string>().Where(NivelValido).Distinct().ToList() ?? [];
-            var nome = Texto(m["displayName"]) is { Length: > 0 } d ? d : NomeClaude(id);
+            // 2026-11-30: o Claude Code chama o modelo só pela família ("Sonnet"); o nome leva a versão do id ("Sonnet 5.5").
+            var nome = Texto(m["displayName"]) is { Length: > 0 } d && d.Any(char.IsDigit) ? d : NomeClaude(id);
             lista.Add(new ModeloIa(id, nome, Ordenar(niveis), niveis.Contains("medium") ? "medium" : niveis.FirstOrDefault()));
         }
         // O "default" sem entrada própria (ex.: o modelo padrão não aparece em mais nenhum lugar) entra na lista também.

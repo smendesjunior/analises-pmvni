@@ -62,9 +62,7 @@ public sealed partial class MainWindow
         {
             using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(Path.Combine(skill, "references", "grupos.json")));
             var escolhas = PerfisDoPlugin.Ler(PastaDados.Raiz, provedor);
-            var catalogo = CatalogoDeModelos.Lista(provedor == Provedor.Claude ? FonteIa.ClaudeCode : FonteIa.Codex).Modelos;
-            if (provedor == Provedor.Claude)
-                catalogo = catalogo.Where(m => m.Id.StartsWith("claude-", StringComparison.Ordinal) && m.Niveis.Count > 0).ToList();
+            var catalogo = ModelosDoProvedor(provedor);
             // 2026-11-29: no Codex, os modelos são os do Codex instalado; perfil com modelo que ele não conhece aparece (e roda,
             // PerfisDoPlugin.AjustarAoCodexInstalado) como o mais novo da mesma família.
             var ids = catalogo.Select(m => m.Id).ToList();

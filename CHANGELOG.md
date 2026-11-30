@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.2 — Reauditoria rápida, modelos sempre atuais e log legível
+
+- Reauditar um item: a própria sessão é o auditor, no modelo e nível escolhidos, lendo só o registro do item (antes um coordenador lia o plugin e a matriz e chamava o auditor: ~590 mil tokens para um item). O Editor registra a sessão do auditor e remonta a entrega.
+- A reauditoria não fica mais parada em “aguardando aplicação”: o relatório é trazido à frente antes de receber o resultado, a aplicação tem prazo e o Cancelar vale também nessa etapa.
+- Modelos: a lista do Codex guarda a rota pela qual foi lida e é descartada quando a rota muda (uma lista do Codex-LB nunca aparece com a rota OpenAI direta); a lista do Claude junta o Claude Code com os modelos da API da Anthropic e mostra a versão no nome (“Sonnet 5.5”).
+- Log da análise: um texto só, selecionável por inteiro, com respiro entre os registros, detalhe recuado e o JSON dos eventos reduzido ao que interessa.
+
 ## 5.3.1 — Modelos pela rota da análise e relógio da reauditoria
 
 - A lista de modelos do Codex (Ajustes, janela do Reauditar, coordenador e perfis da análise) é lida pela rota da análise (`codex debug models` com o provedor da rota). Com o Codex-LB no config.toml, o `models_cache.json` só tinha os 5.x; pela OpenAI direta aparecem os 6.x (6.2 Sol, 6.2 Astra, 6.1 Terra…). A janela do Reauditar relê a lista quando ela tem mais de 30 minutos.

@@ -135,6 +135,9 @@ public sealed partial class MainWindow
         {
             if (r.RelatorioOriginal is { } original && (sessao is null || !MesmoRegistro(sessao.Caminho, original)))
                 if (!await AbrirPacoteAsync(original)) return false;
+            // 2026-11-30: o resultado só entra com a página do relatório à vista. Com o Monitor de análise na frente, concluir a edição aberta
+            // e recompor esperavam a página escondida sem fim, e a reauditoria ficava parada em "aguardando_aplicacao".
+            FecharPaginaNovoRelatorio();
             if (sessao is not { } s) return false;
             var conteudo = await Task.Run(() => Pacote.Ler(pacote, completarMapa: false).Conteudo);
             string texto;
@@ -158,7 +161,7 @@ public sealed partial class MainWindow
     /// <summary>Os modelos de um provedor para a janela (Codex ou Claude Code instalados) e o perfil já marcado (o do plugin para a etapa).</summary>
     (IReadOnlyList<ModeloIa> Modelos, PerfilDoPlugin? Padrao) ModelosDaReauditoria(Provedor p, EtapaRefeita etapa)
     {
-        var catalogo = CatalogoDeModelos.Lista(p == Provedor.Claude ? FonteIa.ClaudeCode : FonteIa.Codex).Modelos;
+        var catalogo = ModelosDoProvedor(p);
         var modelos = FluxoReauditoria.Modelos(p, catalogo);
         string? modelo = null, esforco = null;
         try

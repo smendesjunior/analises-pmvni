@@ -28,6 +28,10 @@ static class Program
         try
         {
             if (args.Length == 0) return Uso();
+            // 2026-11-30: no papel do node, o registro da sessão do auditor direto e a remontagem da entrega da reauditoria (a entrega
+            // fictícia já está na pasta).
+            if (args[0].EndsWith("gerar-rpmvni.mjs", StringComparison.OrdinalIgnoreCase)
+                && (args.Contains("--anotar-sessao") || args is [_, "dados.json", "conferencia.json", "entrega-plugin.rpmvni"])) return 0;
             if (cenario["analise_claude"] is JsonValue pacoteClaude) return AnaliseClaude(args, pacoteClaude.GetValue<string>());
             if (cenario["analise_chatgpt"] is JsonObject chatgpt) return AnaliseChatGpt(args, chatgpt);
             if (args[0] == "dormir") { Dormir(60000); return 0; }
@@ -73,7 +77,10 @@ static class Program
         var refazVistas = prompt.StartsWith("Vistas refeitas na execu", StringComparison.Ordinal);
         if (refazVistas || prompt.StartsWith("Reauditoria da execu", StringComparison.Ordinal))
         {
-            if (refazVistas ? !prompt.Contains($"{nome}:grafico") : !prompt.Contains($"{nome}:auditor") || !prompt.Contains("Rode apenas a auditoria final")) return Uso();
+            // 2026-11-30: reauditoria de itens = a própria sessão é o auditor (sem subagente); a do relatório inteiro delega ao auditor da cópia.
+            var auditorDireto = !prompt.Contains(":auditor") && prompt.Contains("references/auditoria-final.md") && prompt.Contains("gerar-rpmvni.mjs");
+            if (refazVistas ? !prompt.Contains($"{nome}:grafico")
+                : !auditorDireto && (!prompt.Contains($"{nome}:auditor") || !prompt.Contains("Rode apenas a auditoria final"))) return Uso();
             if (prompt.Contains("spawn_agent")) return Uso();
             var execucao = File.ReadAllText("id-execucao.txt");
             if (refazVistas) GravarJson("grafica.json", JsonSerializer.SerializeToNode(new { modelo = "x", esforco = "y" })!.AsObject());

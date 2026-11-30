@@ -39,6 +39,14 @@ internal sealed class CatalogoModelosIa
     }
 
     string ArquivoCache => Path.Combine(raizDados, "cache", "modelos-ia.json");
+    /// <summary>2026-11-30: a rota pela qual a lista do Codex guardada foi lida; lista de outra rota (ex.: Codex-LB) não vale.</summary>
+    string ArquivoRota => Path.Combine(raizDados, "cache", "modelos-ia-rota-codex.txt");
+
+    string? RotaGuardada()
+    {
+        try { return File.Exists(ArquivoRota) ? File.ReadAllText(ArquivoRota).Trim() : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
 
     internal bool Atualizando => atualizando.CurrentCount == 0;
 
@@ -48,8 +56,11 @@ internal sealed class CatalogoModelosIa
     {
         Carregar();
         listas.TryGetValue(f, out var guardada);
+        var rota = f == FonteIa.Codex ? rotaCodex() : null;
+        if (rota is not null && guardada is not null && RotaGuardada() != rota) guardada = null;
         // 2026-11-30: a lista guardada (lida pela rota da análise) vale antes do models_cache.json, que é do provedor do config.toml.
-        var local = f == FonteIa.Codex && guardada is null ? LerCatalogoDoCodex() : null;
+        // O models_cache.json é do provedor do config.toml: só serve quando não há rota definida para a análise.
+        var local = f == FonteIa.Codex && guardada is null && rota is null ? LerCatalogoDoCodex() : null;
         var lista = guardada ?? local ?? CatalogoIa.Reserva(f);
         if (f != FonteIa.Codex) return lista;
         var (modelo, nivel, _) = LerConfigCodex();
@@ -109,7 +120,13 @@ internal sealed class CatalogoModelosIa
                 try
                 {
                     var lida = await LerAgoraAsync(f, pecas, ct);
-                    if (lida is { Modelos.Count: > 0 }) listas[f] = lida;
+                    if (lida is { Modelos.Count: > 0 })
+                    {
+                        listas[f] = lida;
+                        if (f == FonteIa.Codex)
+                            try { Directory.CreateDirectory(Path.GetDirectoryName(ArquivoRota)!); File.WriteAllText(ArquivoRota, rotaCodex() ?? ""); }
+                            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                    }
                     else lock (falhas) falhas[f] = "a lista veio vazia";
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { lock (falhas) falhas[f] = "não respondeu a tempo"; }
@@ -151,7 +168,7 @@ internal sealed class CatalogoModelosIa
                 string[] args = rota is null ? ["debug", "models"] : [.. RotaCodex.ArgumentosConta(rota), "debug", "models"];
                 var saida = await RodarAsync(pecas.Codex, args, null, TimeSpan.FromSeconds(40), ct);
                 var modelos = CatalogoIa.LerCodex(saida);
-                return modelos.Count > 0 ? new ListaModelos(modelos, "app", agora) : LerCatalogoDoCodex();
+                return modelos.Count > 0 ? new ListaModelos(modelos, "app", agora) : rota is null ? LerCatalogoDoCodex() : null;
             }
             case FonteIa.ClaudeCode:
             {

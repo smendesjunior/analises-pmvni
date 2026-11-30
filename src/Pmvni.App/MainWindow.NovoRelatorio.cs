@@ -1178,7 +1178,20 @@ public sealed partial class MainWindow
         {
             try
             {
-                if (await AplicarResultadoDaIaAsync(e, resultado))
+                // 2026-11-30: a aplicação tem prazo e obedece ao Cancelar (antes o Cancelar só parava a IA, que já tinha terminado). O pacote
+                // continua na pasta da execução; nada se perde.
+                var aplicacao = AplicarResultadoDaIaAsync(e, resultado);
+                var limite = Task.Delay(TimeSpan.FromMinutes(3), e.Cancelamento.Token);
+                if (await Task.WhenAny(aplicacao, limite) != aplicacao)
+                {
+                    fim = fim with
+                    {
+                        Situacao = e.Cancelamento.IsCancellationRequested ? "cancelada" : "falhou",
+                        Mensagem = "O resultado está pronto na pasta da execução, mas não entrou no relatório aberto. Abra o relatório e peça de novo.",
+                    };
+                    _ = aplicacao.ContinueWith(t => { if (t.Exception is { } x) RegistroErros.Gravar("reauditar.aplicar", x); }, TaskScheduler.Default);
+                }
+                else if (await aplicacao)
                 {
                     using var registro = RegistroExecucao.Abrir(e.Registro.Pasta, e.Processo.Pasta);
                     registro.Atualizar(o => { o["situacao"] = "concluida"; o["fim"] = DateTimeOffset.UtcNow.ToString("o"); });

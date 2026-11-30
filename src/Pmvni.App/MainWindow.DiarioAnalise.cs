@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Agentes;
@@ -57,30 +57,36 @@ public sealed partial class MainWindow
 
     internal static FrameworkElement LeitorDoDiario(string arquivo, string resumoInicial)
     {
+        // 2026-11-30: o log é um texto só (selecionável por inteiro, Ctrl+A e copiar), com um respiro entre os registros, o detalhe recuado
+        // e o JSON bruto dos eventos reduzido ao que interessa (comando e saída, mensagem do agente). Antes cada linha era um item de lista.
         var painel = new StackPanel { Spacing = 8 };
         if (!string.IsNullOrEmpty(resumoInicial))
             painel.Children.Add(new TextBlock { Text = resumoInicial, TextWrapping = TextWrapping.Wrap });
         var seguir = new CheckBox { Content = "Acompanhar o fim do log", IsChecked = true };
         painel.Children.Add(seguir);
-        var terminal = TerminalDoMonitor();
-        painel.Children.Add(terminal);
-        ScrollViewer? rolagem = null;
+        var fundo = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 25, 27, 31));
+        var texto = new TextBox
+        {
+            IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, IsSpellCheckEnabled = false,
+            Height = 460, Padding = new Thickness(16, 12, 16, 12), CornerRadius = new CornerRadius(8),
+            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"), FontSize = 12.5,
+            Background = fundo, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 222, 226, 232)),
+            BorderThickness = new Thickness(0),
+        };
+        // O TextBox troca o fundo ao passar o mouse e ao focar: os mesmos tons escuros nos dois estados.
+        foreach (var chave in new[] { "TextControlBackgroundPointerOver", "TextControlBackgroundFocused" }) texto.Resources[chave] = fundo;
+        foreach (var chave in new[] { "TextControlForegroundPointerOver", "TextControlForegroundFocused" }) texto.Resources[chave] = texto.Foreground;
+        ScrollViewer.SetVerticalScrollBarVisibility(texto, ScrollBarVisibility.Auto);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(texto, "Log da análise");
+        painel.Children.Add(texto);
+        var conteudo = new System.Text.StringBuilder();
+        const int Limite = 600_000;   // o fim do log (os primeiros caracteres saem quando passa disso)
         void IrAoFim()
         {
-            if (seguir.IsChecked != true || !terminal.IsLoaded || terminal.Items.Count == 0) return;
-            terminal.ScrollIntoView(terminal.Items[terminal.Items.Count - 1]);
-            rolagem ??= LocalizarRolagem(terminal);
-            rolagem?.ChangeView(null, rolagem.ScrollableHeight, null, true);
+            if (seguir.IsChecked != true) return;
+            texto.SelectionStart = texto.Text.Length;
+            LocalizarRolagem(texto)?.ChangeView(null, double.MaxValue, null, true);
         }
-        double ultimaAltura = -1;
-        terminal.LayoutUpdated += (_, _) =>
-        {
-            if (seguir.IsChecked == true && rolagem is not null && ultimaAltura != rolagem.ScrollableHeight)
-            {
-                ultimaAltura = rolagem.ScrollableHeight;
-                rolagem.ChangeView(null, ultimaAltura, null, true);
-            }
-        };
         seguir.Checked += (_, _) => IrAoFim();
         long posicao = 0;
         bool lendo = false;
@@ -90,26 +96,34 @@ public sealed partial class MainWindow
             lendo = true;
             try
             {
+                var mudou = false;
                 while (painel.IsLoaded)
                 {
                     var lote = await Task.Run(() => LerTrechoDoLog(DiarioAnaliseChatGpt.LogDe(arquivo), posicao));
                     if (!painel.IsLoaded) return;
-                    if (lote.Reiniciar) terminal.Items.Clear();
-                    foreach (var linha in lote.Linhas) terminal.Items.Add(linha);
+                    if (lote.Reiniciar) { conteudo.Clear(); mudou = true; }
+                    foreach (var linha in lote.Linhas) conteudo.Append(linha).Append(Environment.NewLine);
+                    mudou |= lote.Linhas.Count > 0;
                     posicao = lote.Proxima;
-                    if (lote.Linhas.Count > 0) IrAoFim();
                     if (lote.Linhas.Count < 64) break;
                     await Task.Yield();
                 }
+                if (!mudou) return;
+                if (conteudo.Length > Limite) conteudo.Remove(0, conteudo.Length - Limite);
+                // Com o texto selecionado (ou sem acompanhar), só acrescenta no fim e não mexe na seleção nem na rolagem.
+                var selecao = (texto.SelectionStart, texto.SelectionLength);
+                texto.Text = conteudo.ToString();
+                if (seguir.IsChecked == true && selecao.SelectionLength == 0) IrAoFim();
+                else texto.Select(Math.Min(selecao.SelectionStart, texto.Text.Length), Math.Min(selecao.SelectionLength, texto.Text.Length - Math.Min(selecao.SelectionStart, texto.Text.Length)));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 var aviso = "Leitura do log: " + e.Message;
-                if (terminal.Items.LastOrDefault() as string != aviso) terminal.Items.Add(aviso);
+                if (!texto.Text.EndsWith(aviso, StringComparison.Ordinal)) texto.Text += Environment.NewLine + aviso;
             }
             finally { lendo = false; }
         }
-        var pulso = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        var pulso = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         pulso.Tick += async (_, _) => await Atualizar();
         painel.Loaded += async (_, _) => { pulso.Start(); await Atualizar(); };
         painel.Unloaded += (_, _) => pulso.Stop();
@@ -132,6 +146,15 @@ public sealed partial class MainWindow
                     texto += Environment.NewLine + "Código de saída: " + codigo;
                 return texto;
             }
+            // 2026-11-30: os demais eventos em JSON ficam só com o que interessa; o título da linha já diz o tipo.
+            if (json.RootElement.TryGetProperty("item", out var it) && it.ValueKind == JsonValueKind.Object)
+            {
+                if (it.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String) return t.GetString() ?? "";
+                if (it.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String) return m.GetString() ?? "";
+                return "";
+            }
+            if (json.RootElement.TryGetProperty("type", out var tipo) && tipo.ValueKind == JsonValueKind.String
+                && tipo.GetString() is "thread.started" or "turn.started" or "turn.completed" or "turn.failed") return "";
         }
         catch (JsonException) { }
         return detalhe;
@@ -166,7 +189,8 @@ public sealed partial class MainWindow
                 try
                 {
                     if (JsonSerializer.Deserialize<EventoDoPlugin>(texto) is { } e)
-                        texto = $"[{e.Hora.LocalDateTime:T}] {e.Titulo}" + (e.Detalhe.Length == 0 ? "" : Environment.NewLine + DetalheParaTerminal(e.Detalhe));
+                        texto = $"[{e.Hora.LocalDateTime:T}]  {e.Titulo}" + (DetalheParaTerminal(e.Detalhe) is { Length: > 0 } d
+                            ? Environment.NewLine + string.Join(Environment.NewLine, d.ReplaceLineEndings("\n").Split('\n').Select(l => "      " + l)) : "") + Environment.NewLine;
                 }
                 catch (JsonException) { }
                 using var leitor = new StringReader(texto);
