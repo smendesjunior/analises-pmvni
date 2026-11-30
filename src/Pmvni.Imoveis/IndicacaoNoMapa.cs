@@ -125,6 +125,15 @@ public static class IndicacaoNoMapa
         return MapaLocalizacao.Gerar(b, p, [new Feicao(-1, p, atributos)], opcoes);
     }
 
+    /// <summary>A área do terreno indicado (m²): a do atributo AREA do lote (a da base), senão a calculada do desenho; a da região
+    /// desenhada; null se a indicação não serve.</summary>
+    public static double? Area(BaseQgis b, IndicacaoTerreno i)
+    {
+        if (i.Modo == ModoIndicacao.Regiao) return Poligono(i.Vertices, out _)?.Area;
+        if (i.Feicao is not { } f || Lote(b, f) is not { } lote) return null;
+        return AnaliseImovel.Numero(lote.Atributo("AREA")) is double a && a > 0 ? a : lote.Geometria!.Area;
+    }
+
     /// <summary>"região de 340,98 m²" ou "lote 01.02.003.0004.001" (o rótulo da versão do mapa e do histórico).</summary>
     public static string Rotulo(BaseQgis? b, IndicacaoTerreno i)
     {

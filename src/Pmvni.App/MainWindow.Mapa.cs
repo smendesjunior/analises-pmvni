@@ -116,7 +116,7 @@ public sealed partial class MainWindow
         situacaoDoMapa = null;
         previaDoMapa = null;
         avisoDaPreviaDoMapa = legendaDaPreviaDoMapa = motivoSemQgisDoMapa = resumoDosDados = rotulosDosDados = null;
-        atualizarDoQgis = ampliarMapa = cancelarMapa = ajustarMapa = validarMapa = null;
+        atualizarDoQgis = ampliarMapa = cancelarMapa = ajustarMapa = validarMapa = marcarTerreno = null;
         pedidoDoMapa = null;
         versoesDoMapaPainel = null;
         listaDosDados = textoDaSecaoDoMapa = null;
@@ -163,6 +163,8 @@ public sealed partial class MainWindow
         Dicas.Aplicar(ampliarMapa, "Ampliar", "Mostra a prévia do mapa em tamanho maior.");
         ampliarMapa.Click += async (_, _) => await AmpliarMapaAsync();
         botoes.Children.Add(ampliarMapa);
+        // 2026-11-29: só aparece quando a consulta automática não identificou o lote (MainWindow.SeletorTerreno.cs).
+        botoes.Children.Add(CriarBotaoMarcarTerreno());
         cancelarMapa = new Button { Content = "Cancelar", Visibility = Visibility.Collapsed };
         IconeDeAcao.SetGlifo(cancelarMapa, Glifos.Fechar);
         AutomationProperties.SetName(cancelarMapa, "Cancelar a geração do mapa");
@@ -315,6 +317,7 @@ public sealed partial class MainWindow
                     !editavel ? MotivoRevisaoIndisponivel() : !v.Pendente ? "Escolha uma versão refeita para validar." : null);
             }
             if (cancelarMapa is not null) cancelarMapa.Visibility = gerando ? Visibility.Visible : Visibility.Collapsed;
+            AtualizarBotaoMarcarTerreno(p, editavel, gerando);
             if (motivoSemQgisDoMapa is not null)
             {
                 motivoSemQgisDoMapa.Text = semQgis ?? "";
@@ -449,13 +452,22 @@ public sealed partial class MainWindow
 
     /// <summary>"Atualizar do QGIS" (e o fim do ajuste pela IA): refaz o mapa pela base dos Ajustes com <paramref name="escolhas"/>, fora da
     /// thread da interface (com Cancelar); o mapa novo vira uma versão escolhida, sem mudar o relatório.</summary>
-    internal async Task<bool> AtualizarMapaDoQgisAsync(string rotulo, OpcoesMapa escolhas)
+    /// <param name="indicacao">2026-11-29: o terreno marcado agora no seletor do mapa (<see cref="TerrenoNoMapa.Gravar"/>), com a base já lida
+    /// em <paramref name="baseLida"/>. Sem ele, vale o terreno já indicado (o da versão escolhida, senão o do relatório): com a indicação, o
+    /// mapa sai do lote ou da região indicada, e não da consulta automática.</param>
+    internal async Task<bool> AtualizarMapaDoQgisAsync(string rotulo, OpcoesMapa escolhas, JsonObject? indicacao = null, BaseQgis? baseLida = null)
     {
-        if (versoesDoMapa is not { } versoes || geracaoDoMapa is not null || !Editavel || semQgis is not null || sessao is not { Revisao.Projeto: { } p } s
+        if (versoesDoMapa is not { } versoes || geracaoDoMapa is not null || !Editavel || sessao is not { Revisao.Projeto: { } p } s
             || ajustes.PastaQgis is not { } pasta) return false;
+        if (indicacao is null && semQgis is not null) return false;   // o seletor não precisa de feição nem de inscrição
+        indicacao ??= (versoes.Pendente ? versoes.Escolhida.Mapa?["indicacao"] as JsonObject : null) ?? MapaDoRelatorio.Indicacao(p);
+        var terreno = TerrenoNoMapa.Ler(indicacao);
+        if (terreno is null) indicacao = null;
         var feicao = MapaDaJanela.Feicao(p.Documento);
         var inscricao = MapaDaJanela.Inscricao(MapaDoRelatorio.Dados(p));
-        var confirmado = TabelasRevisao.SituacaoEfetiva(p, MapaDoRelatorio.Linha) == "CONFIRMADO";
+        // O terreno indicado à mão é o do processo, pela palavra do analista: o mapa sai com o lote confirmado (traço cheio); a situação da
+        // identificação continua no menu dela.
+        var confirmado = terreno is not null || TabelasRevisao.SituacaoEfetiva(p, MapaDoRelatorio.Linha) == "CONFIRMADO";
         var opcoes = MapaDaJanela.ParaGerar(p, escolhas);
         using var cancelar = new CancellationTokenSource();
         geracaoDoMapa = cancelar;
@@ -465,7 +477,9 @@ public sealed partial class MainWindow
         {
             var (mapa, png) = await Task.Run(() =>
             {
-                var m = feicao is { } f ? MapaParaAnalise.Gerar(pasta, f, confirmado, ct, opcoes: opcoes)
+                var m = terreno is not null
+                    ? IndicacaoNoMapa.Gerar(baseLida ?? BaseQgis.Carregar(pasta, ct: ct), terreno, opcoes with { Candidato = !confirmado }, inscricao)
+                    : feicao is { } f ? MapaParaAnalise.Gerar(pasta, f, confirmado, ct, opcoes: opcoes)
                     : MapaParaAnalise.PorInscricao(pasta, inscricao!, confirmado, opcoes, ct);
                 ct.ThrowIfCancellationRequested();
                 return (m, MapaParaAnalise.ImagemPng(m));
@@ -473,12 +487,13 @@ public sealed partial class MainWindow
             // A janela pode ter mudado de grupo (ou o relatório fechado) durante a geração: o mapa não vai para outro lugar.
             if (!ReferenceEquals(sessao, s) || !ReferenceEquals(versoesDoMapa, versoes)) return false;
             // Como na importação: a feição da base atual tem de ser o lote do relatório (a base pode ter mudado e os índices também).
-            if (MapaDaJanela.RecusaDeInscricao(inscricao, mapa.Inscricao) is { } recusa)
+            // O terreno indicado à mão não passa por essa conferência: o analista escolheu o lote (o seletor avisa quando a inscrição difere).
+            if (terreno is null && MapaDaJanela.RecusaDeInscricao(inscricao, mapa.Inscricao) is { } recusa)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Mapa da localização", recusa);
                 return false;
             }
-            return CriarVersaoDoMapa(rotulo, MapaDaJanela.Valor(s.Revisao.Projeto, mapa, s.AdicionarImagem(png), escolhas), png);
+            return CriarVersaoDoMapa(rotulo, MapaDaJanela.Valor(s.Revisao.Projeto, mapa, s.AdicionarImagem(png), escolhas, indicacao), png);
         }
         catch (OperationCanceledException) { return false; }   // cancelado pelo usuário: sem aviso, nada mudou
         catch (Exception e)
