@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.2.8 — “º” no meio da palavra vira “ç”
+
+- Na importação, um “º” entre duas letras (como em “Licenºas”, escrito pela análise) vira “ç”. Não mexe em “nº”, “1º” nem “2ª”; o original recebido fica como chegou.
+
 ## 5.2.7 — Observações do PDM numa linha só
 
 - Quando o plugin manda as observações do PDM da localização como um texto único (e não como lista), o relatório não sai mais com uma letra por linha: o texto vira uma observação.

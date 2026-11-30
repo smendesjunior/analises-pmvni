@@ -35,6 +35,8 @@ public static class Importador
         try { dados = JsonFiel.Ler(dadosJson); }
         catch (JsonException e) { throw new ImportacaoRecusadaException(new[] { "O arquivo não é um dados.json válido: " + e.Message }) { Sha256 = Sha(dadosJson) }; }
 
+        CorrigirTroca(dados);
+
         ResultadoRender render;
         try { render = RelatorioRenderer.Renderizar(dadosJson, caminhoDados, new OpcoesRender(false, !entrega, UsarProfissionalLocal: false), m); }
         catch (MoldeErro e) { throw new ImportacaoRecusadaException(new[] { "Os dados não têm a estrutura do relatório: " + e.Message }) { Sha256 = Sha(dadosJson) }; }
@@ -183,6 +185,27 @@ public static class Importador
 
         if (erros.Count > 0) throw new ImportacaoRecusadaException(erros) { Sha256 = shaRecebido };
         return assets;
+    }
+
+    // 2026-11-29: a análise escreveu "Licenºas" (º no lugar de ç). Em português, º entre duas letras nunca é válido:
+    // vira ç na importação (o original/recebido.json fica como chegou). Não mexe em "nº", "1º" nem "2ª".
+    static readonly System.Text.RegularExpressions.Regex OrdinalNaPalavra = new(@"(?<=\p{L})º(?=\p{L})", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    internal static void CorrigirTroca(JsonNode? no)
+    {
+        switch (no)
+        {
+            case JsonObject o:
+                foreach (var chave in o.Select(p => p.Key).ToList())
+                    if (o[chave] is JsonValue v && v.TryGetValue<string>(out var t) && OrdinalNaPalavra.IsMatch(t)) o[chave] = OrdinalNaPalavra.Replace(t, "ç");
+                    else CorrigirTroca(o[chave]);
+                break;
+            case JsonArray a:
+                for (var i = 0; i < a.Count; i++)
+                    if (a[i] is JsonValue v && v.TryGetValue<string>(out var t) && OrdinalNaPalavra.IsMatch(t)) a[i] = OrdinalNaPalavra.Replace(t, "ç");
+                    else CorrigirTroca(a[i]);
+                break;
+        }
     }
 
     /// <summary>Extensão normalizada (<c>png</c>, <c>jpg</c>, <c>webp</c>, <c>gif</c>) pela assinatura dos bytes; null se for outro formato.</summary>
