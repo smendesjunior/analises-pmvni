@@ -157,6 +157,21 @@ public class RelatorioRendererTestes : IDisposable
     }
 
     [Fact]
+    public void referencias_de_achados_nao_sao_campos_de_modelo()
+    {
+        var dados = new Dictionary<string, object?>
+        {
+            ["conclusao"] = "[[G03-02]] [Campo obrigatório] [[GXX-02]] [[G04-01]",
+        };
+        var erros = Pmvni.Composicao.Kit.Conferencia.Conferir(dados, _ => true, rascunho: false);
+        var erro = Assert.Single(erros, e => e.StartsWith("Campos ainda não preenchidos", StringComparison.Ordinal));
+        Assert.DoesNotContain("[[G03-02]", erro);
+        Assert.Contains("[Campo obrigatório]", erro);
+        Assert.Contains("[[GXX-02]", erro);
+        Assert.Contains("[[G04-01]", erro);
+    }
+
+    [Fact]
     public void imagem_ausente_e_erro_de_conferencia()
     {
         var caminho = GravarModelo();

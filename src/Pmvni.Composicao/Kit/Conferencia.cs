@@ -283,7 +283,15 @@ public static class Conferencia
             var tam = j - (i + 1);
             if (j < cps.Length && cps[j] == ']' && tam >= 2 && tam <= 80)
             {
-                yield return Dados.DeRunes(cps.Skip(i).Take(j - i + 1));
+                var trecho = Dados.DeRunes(cps.Skip(i).Take(j - i + 1));
+                // A segundo colchete de fechamento distingue a referência de um campo incompleto.
+                if (j + 1 < cps.Length && cps[j + 1] == ']' &&
+                    System.Text.RegularExpressions.Regex.IsMatch(trecho, @"\A\[\[G[0-9]{2}-[0-9]{2}\]\z"))
+                {
+                    i = j + 2;
+                    continue;
+                }
+                yield return trecho;
                 i = j + 1;
             }
             else i++;

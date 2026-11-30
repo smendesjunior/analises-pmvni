@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.7 — Referências de itens em relatórios
+
+- O Editor aceita referências como `[[G03-02]]` sem confundi-las com campos de modelo que ainda precisam ser preenchidos.
+
 ## 5.3.6 — Lotes e bairros no Visualizador QGIS
 
 - O mapa padrão e o modo satélite exibem os lotes cadastrados na vista municipal. Ao aproximar, aparecem também as divisas menores.
