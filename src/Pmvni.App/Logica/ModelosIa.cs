@@ -250,7 +250,7 @@ public static class CatalogoIa
 
     // ---------- reserva e cache ----------
 
-    static readonly string[] NiveisPadrao = ["low", "medium", "high", "xhigh", "max"];
+    internal static readonly string[] NiveisPadrao = ["low", "medium", "high", "xhigh", "max"];
 
     /// <summary>A lista conhecida (2026-11), usada só quando nunca houve leitura e o programa ou a API não responde.</summary>
     public static ListaModelos Reserva(FonteIa f) => f switch

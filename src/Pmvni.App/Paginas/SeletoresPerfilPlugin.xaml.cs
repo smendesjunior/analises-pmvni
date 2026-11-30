@@ -14,7 +14,10 @@ public sealed partial class SeletoresPerfilPlugin : UserControl
         var modelos = catalogo.ToList();
         foreach (var perfil in new[] { atual, padrao })
             if (!modelos.Any(m => m.Id == perfil.Modelo))
-                modelos.Add(new(perfil.Modelo, perfil.Modelo, [perfil.Esforco], perfil.Esforco));
+                // 2026-11-29: modelo fora do catálogo (o Codex-LB só lista os seus) ficava só com o nível gravado e o menu
+                // "Inteligência" tinha uma opção. Ele recebe os níveis padrão, mais o gravado se for outro.
+                modelos.Add(new(perfil.Modelo, perfil.Modelo,
+                    CatalogoIa.NiveisPadrao.Contains(perfil.Esforco) ? CatalogoIa.NiveisPadrao : [.. CatalogoIa.NiveisPadrao, perfil.Esforco], perfil.Esforco));
 
         void Exibir(PerfilDoPlugin ativo)
         {
@@ -35,8 +38,7 @@ public sealed partial class SeletoresPerfilPlugin : UserControl
                 nivel => Aplicar(ativo with { Esforco = nivel }));
         }
 
-        IReadOnlyList<string> Niveis(ModeloIa m) => m.Niveis.Count > 0 ? m.Niveis :
-            m.Id == padrao.Modelo ? [padrao.Esforco] : [m.NivelPadrao ?? atual.Esforco];
+        IReadOnlyList<string> Niveis(ModeloIa m) => m.Niveis.Count > 0 ? m.Niveis : CatalogoIa.NiveisPadrao;
         void Aplicar(PerfilDoPlugin novo) { if (salvar(novo)) Exibir(novo); }
         Exibir(atual);
     }

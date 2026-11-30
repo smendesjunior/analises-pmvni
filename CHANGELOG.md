@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.2.10 — Níveis de inteligência em todos os modelos
+
+- Em Ajustes › Modelos da análise, um modelo que não está no catálogo da rota (o Codex-LB só lista os seus) mostrava só o nível gravado. Agora o menu “Inteligência” oferece Baixo, Médio, Alto, Muito alto e Máximo.
+
 ## 5.2.9 — Marcações acompanham o mouse
 
 - No editor da figura, arrastar seta, número, caixa ou texto redesenha uma vez por quadro da tela, em vez de a cada evento do mouse: a marcação acompanha o ponteiro em tempo real.
