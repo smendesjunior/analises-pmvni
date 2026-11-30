@@ -5128,7 +5128,7 @@ internal static class Roteiro
         {
             // Localização (docs/esbocos-janela/10-mapa.png), sem base QGIS: a janela tem o menu da situação, a prévia do mapa do relatório,
             // as seis marcas do quadro do terreno (Proprietário desmarcado), os dados da base (16 no longo) e a caixa do texto da seção;
-            // "Atualizar do QGIS" e "Ajustar" ficam desligados com o motivo (o longo não diz a feição nem a inscrição). A IA e o QGIS não
+            // Sem feição ou inscrição, "Atualizar do QGIS" fica desligado e a IA pode preparar as preferências. A IA e o QGIS não
             // rodam no roteiro: a resposta inválida passa pela mesma leitura (nada muda) e um mapa fixo entra como versão 2 (CriarVersaoDoMapa).
             const string Loc = MapaDoRelatorio.Linha;
             if (!await j.AbrirPacoteAsync(pacoteLongo)) throw new InvalidOperationException("não reabriu o longo: " + j.InfoMensagem.Message);
@@ -5141,9 +5141,12 @@ internal static class Roteiro
                 && j.MarcasDoQuadro[Pmvni.Imoveis.CamposDoQuadro.Inscricao].IsChecked == true
                 && j.SituacaoDoMapaNaJanela == "A_CONFIRMAR" && j.LinhasDosDadosNaJanela == 16 && j.CaixaDaJanela("texto") is not null
                 && j.ImagemDaPreviaDoMapa is { } previa && File.Exists(previa) && j.VersoesDoMapaNaJanela is { Todas.Count: 1 } && j.PendenciasDaJanela == 0;
-            var semQgis = !j.AtualizarDoQgisHabilitado && !j.AjustarMapaHabilitado && j.MotivoSemQgisDoMapa is { Length: > 0 };
+            var semQgis = !j.AtualizarDoQgisHabilitado && j.AjustarMapaHabilitado && j.MotivoSemQgisDoMapa is { Length: > 0 };
             var invalida = !await j.AplicarRespostaDoMapaAsync("não é JSON", "x") && !await j.AplicarRespostaDoMapaAsync("{\"dados\": []}", "x")
                 && j.VersoesDoMapaNaJanela!.Todas.Count == 1 && j.PendenciasDaJanela == 0;
+            var iaSemQgis = await j.AplicarRespostaDoMapaAsync("{\"cotas\":false}", "Tire as cotas")
+                && !j.EscolhasDoMapa.Cotas && j.VersoesDoMapaNaJanela!.Todas.Count == 1 && j.PendenciasDaJanela == 0;
+            p["ia_prepara_preferencias_sem_qgis"] = iaSemQgis;
             await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-mapa.png"));
 
             // Um mapa "refeito" fixo: outra imagem (PNG 1 × 1) e a primeira linha da ficha com outro valor.
@@ -5187,7 +5190,7 @@ internal static class Roteiro
             p["dado_sai_da_tabela"] = tirou;
             p["situacao_no_menu"] = situacao;
             p["fechar_pergunta"] = perguntou;
-            p["ok"] = estrutura && semQgis && invalida && pendente && original && validou && desfez && tirou && situacao && perguntou;
+            p["ok"] = estrutura && semQgis && invalida && iaSemQgis && pendente && original && validou && desfez && tirou && situacao && perguntou;
         });
 
         await Passo("plugins_e_ferramentas", async p =>

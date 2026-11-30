@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.8 — Ajuste com IA e busca de terrenos
+
+- O ajuste com IA pode preparar as preferências do mapa antes de o terreno ser escolhido.
+- O seletor de terrenos pesquisa por CPF, CNPJ, nome, inscrição, endereço e outros dados do cadastro municipal.
+
 ## 5.3.7 — Referências de itens em relatórios
 
 - O Editor aceita referências como `[[G03-02]]` sem confundi-las com campos de modelo que ainda precisam ser preenchidos.

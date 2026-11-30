@@ -162,7 +162,7 @@ public sealed partial class MainWindow
                 {
                     "poligono" => "Clique nos cantos do terreno; duplo clique ou Enter fecha o polígono. Backspace tira o último ponto, Esc limpa. Arraste para mover o mapa e use a roda para aproximar.",
                     "retangulo" => "Arraste no mapa para desenhar o retângulo do terreno. Esc limpa. Use a roda para aproximar (neste modo o arraste desenha).",
-                    _ => "Aproxime o mapa e clique no lote do terreno. Procure pela inscrição na caixa do mapa. Arraste para mover e use a roda para aproximar.",
+                    _ => "Aproxime o mapa e clique no lote do terreno. Procure por CPF, nome, inscrição, endereço ou outro dado cadastral na caixa do mapa. Arraste para mover e use a roda para aproximar.",
                 };
             }
             Instruir();
@@ -184,6 +184,10 @@ public sealed partial class MainWindow
             };
             satelite.Toggled += (_, _) => Enviar(new { tipo = "camada", id = "satelite", visivel = satelite.IsOn });
 
+            using var fimDaBusca = new CancellationTokenSource();
+            dialogo.Closed += (_, _) => fimDaBusca.Cancel();
+            var tokenBusca = fimDaBusca.Token;
+
             async Task AoReceber(string json)
             {
                 using var doc = JsonDocument.Parse(json);
@@ -202,6 +206,20 @@ public sealed partial class MainWindow
                         else if (feicaoInicial is { } f && IndicacaoNoMapa.Lote(b, f) is not null)
                             Enviar(new { tipo = "mostrar", indices = new[] { f } });   // a página devolve o "lote" e a ficha aparece
                         break;
+                    case "buscarLotes" when m.TryGetProperty("valor", out var valor) && valor.ValueKind == JsonValueKind.String
+                        && m.TryGetProperty("busca", out var busca) && busca.TryGetInt32(out var numeroBusca):
+                    {
+                        try
+                        {
+                            var termo = valor.GetString()!;
+                            var lotes = await Task.Run(() => b.BuscarLotesNoCadastro(termo, tokenBusca), tokenBusca);
+                            if (!tokenBusca.IsCancellationRequested)
+                                Enviar(new { tipo = "lotesDaBusca", busca = numeroBusca,
+                                    lotes = lotes.Select(l => new { indice = l.Indice, rotulo = l.Rotulo }) });
+                        }
+                        catch (OperationCanceledException) when (tokenBusca.IsCancellationRequested) { }
+                        break;
+                    }
                     case "sateliteErro":
                         satelite.IsOn = false;
                         satelite.IsEnabled = false;

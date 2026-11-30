@@ -22,6 +22,22 @@ public class IndicacaoNoMapaTestes : IDisposable
 
     int Feicao(string inscricao) => b[Camada.Lotes]!.Feicoes.Single(f => f.Atributo("InscImob") == inscricao).Indice;
 
+    const string CpfFicticioFormatado = "000." + "000." + "000-" + "01";
+
+    [Theory]
+    [InlineData("fúlano de tal exemplo")]
+    [InlineData(CpfFicticioFormatado)]
+    [InlineData("00000000001")]
+    [InlineData("01.02.003.0004.001")]
+    [InlineData("4321")]
+    [InlineData("Rua das Acácias, 120")]
+    public void busca_do_seletor_encontra_o_lote_por_dados_cadastrais(string valor)
+    {
+        var achado = Assert.Single(b.BuscarLotesNoCadastro(valor));
+        Assert.Equal(Feicao(BaseFicticia.Lote4), achado.Indice);
+        Assert.DoesNotContain(CpfFicticioFormatado, achado.Rotulo);
+    }
+
     static readonly OpcoesMapa Opcoes = MapaParaAnalise.OpcoesPadrao with { Cotas = false };
 
     [Fact]

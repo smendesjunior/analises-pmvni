@@ -141,6 +141,39 @@ public sealed class BaseQgis
         return pelaAnterior.Vinculo == VinculoMapa.SemLote ? v : (VinculoMapa.InscricaoAnterior, pelaAnterior.Lotes);
     }
 
+    /// <summary>Busca local do seletor. Documentos pessoais servem só para localizar o lote e ficam fora do resultado.</summary>
+    public IReadOnlyList<(int Indice, string Rotulo)> BuscarLotesNoCadastro(string valor, CancellationToken ct = default)
+    {
+        valor = valor.Trim();
+        if (valor.Length is 0 or > Pesquisa.MaximoValor) return [];
+        static string Digitos(string? texto) => new((texto ?? "").Where(char.IsAsciiDigit).ToArray());
+        var numero = valor.All(c => char.IsAsciiDigit(c) || char.IsWhiteSpace(c) || c is '.' or '-' or '/')
+            ? Digitos(valor) : "";
+        var documento = numero.Length is 11 or 14;
+        var lotes = new Dictionary<int, string>();
+        foreach (var registro in Cadastro.Registros)
+        {
+            ct.ThrowIfCancellationRequested();
+            var encontrouDocumento = documento && Digitos(registro.Campo("n_documento")) == numero;
+            var encontrouInscricao = numero.Length >= 3 &&
+                Digitos(registro.InscricaoMunicipal).Contains(numero, StringComparison.Ordinal);
+            if (!encontrouDocumento && !encontrouInscricao &&
+                !Pesquisa.Corresponde(registro.Endereco, Condicao.Contem, valor) &&
+                !Cadastro.Campos.Any(c => Pesquisa.Corresponde(registro.Campo(c.Id), Condicao.Contem, valor)))
+                continue;
+
+            foreach (var lote in Vincular(registro).Lotes)
+            {
+                if (lote.Geometria is not { IsEmpty: false, Dimension: NetTopologySuite.Geometries.Dimension.Surface }) continue;
+                var inscricao = Inscricoes.Formatar(lote.Atributo("InscImob") ?? registro.InscricaoMunicipal);
+                var endereco = registro.Endereco;
+                lotes.TryAdd(lote.Indice, string.IsNullOrWhiteSpace(endereco) ? inscricao : $"{inscricao} · {endereco}");
+                if (lotes.Count == 12) return lotes.Select(l => (l.Key, l.Value)).ToArray();
+            }
+        }
+        return lotes.Select(l => (l.Key, l.Value)).ToArray();
+    }
+
     /// <summary>O vínculo sem montar a análise.</summary>
     public VinculoMapa VinculoRapido(string inscricao) => Vincular(inscricao).Vinculo;
 

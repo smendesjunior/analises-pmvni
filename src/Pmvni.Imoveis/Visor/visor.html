@@ -76,7 +76,7 @@ canvas.medindo{cursor:crosshair}
     <canvas id="tela" aria-label="Mapa"></canvas>
     <div id="busca" class="flutua">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg>
-      <input id="campoBusca" placeholder="Inscrição do lote" aria-label="Procurar lote pela inscrição" autocomplete="off" spellcheck="false">
+      <input id="campoBusca" placeholder="Inscrição do lote" aria-label="Procurar lote pela inscrição" maxlength="512" autocomplete="off" spellcheck="false">
       <div id="sugestoes" role="listbox"></div>
     </div>
     <div id="norte"><svg viewBox="0 0 22 26" width="22" height="26"><path d="M11 1l7 20-7-5-7 5z" fill="currentColor"/></svg>N</div>
@@ -775,6 +775,8 @@ function limparRegiao(avisar){
 }
 function mudarModo(m){
   modoSel = m === "lote" || m === "poligono" || m === "retangulo" ? m : null;
+  campo.placeholder = modoSel ? "CPF, nome, inscrição ou endereço" : "Inscrição do lote";
+  campo.setAttribute("aria-label", modoSel ? "Procurar lote por dados cadastrais" : "Procurar lote pela inscrição");
   tela.classList.toggle("medindo", modoSel === "poligono" || modoSel === "retangulo");
   if (modoSel !== "lote") { selecao = []; }
   if (modoSel === "lote") limparRegiao(false); else desenhar();
@@ -903,18 +905,28 @@ $("menos").addEventListener("click", () => zoomEm(W/2, H/2, 1/1.6));
 $("tudo").addEventListener("click", () => enquadrar(dados && dados.extensao.length === 4 ? dados.extensao : null));
 $("aoLote").addEventListener("click", irAoLote);
 
-// ---------- busca pela inscrição ----------
+// ---------- busca de lotes ----------
 const campo = $("campoBusca"), sug = $("sugestoes");
-let achados = [], ativa = 0;
+let achados = [], ativa = 0, numeroBusca = 0, esperaBusca, buscando = false;
 function formatarInsc(d){ return d.length === 14 ? `${d.slice(0,2)}.${d.slice(2,4)}.${d.slice(4,7)}.${d.slice(7,11)}.${d.slice(11)}` : d; }
-campo.addEventListener("input", () => {
-  const q = campo.value.replace(/\D/g, "");
-  achados = [];
-  if (q.length >= 3 && porId.lotes){
-    const f = porId.lotes.f;
-    for (let i = 0; i < f.length && achados.length < 12; i++) if (f[i].d && f[i].d.startsWith(q)) achados.push(i);
-    for (let i = 0; i < f.length && achados.length < 12; i++) if (f[i].d && !f[i].d.startsWith(q) && f[i].d.includes(q)) achados.push(i);
+function buscarNoDesenho(valor){
+  if (!/^[\d.\s/-]+$/.test(valor)) return [];
+  const q = valor.replace(/\D/g, ""), f = porId.lotes?.f;
+  if (q.length < 3 || !f) return [];
+  const prefixos = [], trechos = [];
+  for (let i = 0; i < f.length && prefixos.length < 12; i++){
+    const d = f[i].d;
+    if (d?.startsWith(q)) prefixos.push({ indice:i, rotulo:formatarInsc(d) });
+    else if (trechos.length < 12 && d?.includes(q)) trechos.push({ indice:i, rotulo:formatarInsc(d) });
   }
+  return prefixos.concat(trechos).slice(0, 12);
+}
+campo.addEventListener("input", () => {
+  clearTimeout(esperaBusca);
+  const busca = ++numeroBusca, valor = campo.value.trim();
+  buscando = Boolean(modoSel && valor);
+  achados = buscando ? [] : buscarNoDesenho(valor);
+  if (buscando) esperaBusca = setTimeout(() => enviar({ tipo:"buscarLotes", busca, valor }), 220);
   ativa = 0; mostrarSugestoes();
 });
 function mostrarSugestoes(){
@@ -922,27 +934,28 @@ function mostrarSugestoes(){
   if (!campo.value.trim()){ sug.style.display = "none"; return; }
   if (!achados.length){
     const p = document.createElement("div"); p.style.cssText = "padding:8px 10px;color:var(--texto2)";
-    p.textContent = campo.value.replace(/\D/g, "").length < 3 ? "Digite pelo menos 3 dígitos da inscrição." : "Nenhum lote do desenho com essa inscrição.";
+    p.textContent = buscando ? "Buscando no cadastro…" : modoSel ? "Nenhum lote encontrado para essa busca."
+      : campo.value.replace(/\D/g, "").length < 3 ? "Digite pelo menos 3 dígitos da inscrição." : "Nenhum lote do desenho com essa inscrição.";
     sug.append(p);
   }
-  achados.forEach((i, n) => {
+  achados.forEach(({ rotulo }, n) => {
     const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "option");
-    b.textContent = formatarInsc(porId.lotes.f[i].d); if (n === ativa) b.className = "ativa";
+    b.textContent = rotulo; if (n === ativa) b.className = "ativa";
     b.addEventListener("mousedown", e => { e.preventDefault(); escolherAchado(n); });
     sug.append(b);
   });
   sug.style.display = "block";
 }
 function escolherAchado(n){
-  const i = achados[n]; if (i === undefined) return;
+  const i = achados[n]?.indice; if (i === undefined) return;
   sug.style.display = "none"; campo.blur();
   selecionar([i], true);
 }
 campo.addEventListener("keydown", e => {
-  if (e.key === "ArrowDown"){ ativa = Math.min(ativa + 1, achados.length - 1); mostrarSugestoes(); e.preventDefault(); }
+  if (e.key === "ArrowDown"){ ativa = Math.max(0, Math.min(ativa + 1, achados.length - 1)); mostrarSugestoes(); e.preventDefault(); }
   else if (e.key === "ArrowUp"){ ativa = Math.max(ativa - 1, 0); mostrarSugestoes(); e.preventDefault(); }
   else if (e.key === "Enter"){ escolherAchado(ativa); e.preventDefault(); }
-  else if (e.key === "Escape"){ campo.value = ""; sug.style.display = "none"; }
+  else if (e.key === "Escape"){ campo.value = ""; campo.dispatchEvent(new Event("input")); }
 });
 campo.addEventListener("blur", () => setTimeout(() => sug.style.display = "none", 150));
 campo.addEventListener("focus", () => { if (campo.value.trim()) mostrarSugestoes(); });
@@ -957,6 +970,14 @@ if (web) web.addEventListener("message", e => {
   else if (m.tipo === "preferencias"){
     for (const [id, cor] of Object.entries(m.cores || {})) if (/^#[0-9a-f]{6}$/i.test(cor)) aplicarCor(id, cor);
     mudarOrdem(Array.isArray(m.ordem) ? m.ordem.map(String) : []);
+  }
+  else if (m.tipo === "lotesDaBusca" && m.busca === numeroBusca){
+    buscando = false;
+    achados = Array.isArray(m.lotes) ? m.lotes.filter(l => porId.lotes?.f[l.indice]?.b) : [];
+    const vistos = new Set(achados.map(l => l.indice));
+    achados = achados.concat(buscarNoDesenho(campo.value.trim()).filter(l => !vistos.has(l.indice))).slice(0, 12);
+    ativa = 0;
+    if (document.activeElement === campo) mostrarSugestoes();
   }
   else if (m.tipo === "mostrar") selecionar(m.indices || [], true);
   // 2026-11-29: o seletor do terreno

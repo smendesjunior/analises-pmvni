@@ -64,6 +64,8 @@ static class BaseFicticia
                     (5, '01020090007001', '4324', 'ANTIGA PESSOA', 'RUA', 'DAS ACACIAS', '150', 'CENTRO', 'Baixado', NULL, NULL, NULL, NULL, NULL, NULL),
                     (6, '01020030008001', '4325', 'NOVA PESSOA', 'RUA', 'DAS ACACIAS', '150', 'CENTRO', 'Ativo', 'VAGO', NULL, 'Territorial', NULL, NULL, '01020090007001'),
                     (7, '01029990001001', '4326', 'PESSOA RENUMERADA', 'AVENIDA', 'PREFEITO FULANO DE TAL', '15', 'VILA NOVA', 'Ativo', 'VAGO', NULL, 'Territorial', NULL, 'Loteamento Exemplo', '01020030006001');
+                ALTER TABLE cadastro_imobiliario ADD COLUMN n_documento TEXT;
+                UPDATE cadastro_imobiliario SET n_documento = '00000000001' WHERE linha_fonte = 1;
                 """;
             c.ExecuteNonQuery();
         }

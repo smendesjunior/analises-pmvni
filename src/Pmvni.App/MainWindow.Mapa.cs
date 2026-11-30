@@ -38,7 +38,7 @@ public sealed partial class MainWindow
     readonly Dictionary<CamposDoQuadro, CheckBox> marcasDoQuadro = [];
     /// <summary>A imagem que a prévia mostra (caminho na pasta de trabalho); null = sem imagem.</summary>
     string? imagemDaPreviaDoMapa;
-    /// <summary>Por que "Atualizar do QGIS" e "Ajustar" estão desligados mesmo editável (sem pasta QGIS, mapa do PDF…); null = podem.</summary>
+    /// <summary>Por que o mapa ainda não pode ser refeito pelo QGIS; null = pode.</summary>
     string? semQgis;
     bool montandoMapa;
 
@@ -299,11 +299,11 @@ public sealed partial class MainWindow
             }
 
             // Os botões.
-            var motivo = !editavel ? MotivoRevisaoIndisponivel() : gerando ? "O mapa está sendo gerado." : ajustandoComIa ? "Já há uma consulta à IA em andamento." : semQgis;
+            var motivo = !editavel ? MotivoRevisaoIndisponivel() : gerando ? "O mapa está sendo gerado." : ajustandoComIa ? "Já há uma consulta à IA em andamento." : null;
             if (atualizarDoQgis is not null)
             {
-                atualizarDoQgis.IsEnabled = motivo is null;
-                Dicas.Aplicar(atualizarDoQgis, "Atualizar do QGIS", "Refaz mapa, legenda e quadro com a base atual, sem mudar o relatório.", null, motivo);
+                atualizarDoQgis.IsEnabled = motivo is null && semQgis is null;
+                Dicas.Aplicar(atualizarDoQgis, "Atualizar do QGIS", "Refaz mapa, legenda e quadro com a base atual, sem mudar o relatório.", null, motivo ?? semQgis);
             }
             if (ajustarMapa is not null)
             {
@@ -533,7 +533,7 @@ public sealed partial class MainWindow
     internal async Task<bool> AjustarMapaComIaAsync()
     {
         if (versoesDoMapa is not { } versoes || pedidoDoMapa is not { } caixa || ajustandoComIa || geracaoDoMapa is not null || !Editavel
-            || semQgis is not null || sessao is not { } s) return false;
+            || sessao is not { } s) return false;
         var pedido = caixa.Text.Trim();
         if (pedido.Length == 0)
         {
@@ -577,7 +577,13 @@ public sealed partial class MainWindow
         var versoes = versoesDoMapa;
         escolhasDoMapa = novas;
         if (sessao?.Revisao.Projeto is { } p) AtualizarMapaNaJanela(p);
-        if (await AtualizarMapaDoQgisAsync(MapaDaJanela.RotuloDoPedido(pedido), novas)) return true;
+        var indicacao = versoes is { Pendente: true } ? versoes.Escolhida.Mapa?["indicacao"] as JsonObject : null;
+        if (semQgis is { } motivo && indicacao is null)
+        {
+            MostrarMensagem(InfoBarSeverity.Informational, "Preferências do mapa preparadas", motivo);
+            return true;
+        }
+        if (await AtualizarMapaDoQgisAsync(MapaDaJanela.RotuloDoPedido(pedido), novas, indicacao)) return true;
         if (ReferenceEquals(versoesDoMapa, versoes) && escolhasDoMapa == novas)
         {
             escolhasDoMapa = anteriores;
