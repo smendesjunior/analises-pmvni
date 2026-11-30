@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.0 — Reauditar, vistas refeitas e terreno marcado no mapa
+
+- **Reauditar** (aba Revisão): roda só a auditoria final do relatório aberto, com escolha livre de provedor (ChatGPT ou Claude), modelo e nível, entre os modelos do Codex e do Claude Code instalados. O resultado entra no relatório aberto como alteração com histórico, sem desfazer as edições do analista.
+- **Reauditar este item** (janela flutuante do item): a mesma escolha, só para o item.
+- **Refazer as vistas**: roda só o agente gráfico e aplica as novas vistas de planta e volumetria ao relatório aberto.
+- **Marcar o terreno no mapa** (localização): quando a consulta automática não identifica o lote, o analista clica num lote da base ou desenha a região; mapa sem satélite por padrão, com botão para ligar o satélite. O Editor refaz o mapa e a ficha a partir da indicação.
+- O coordenador do Codex compacta o próprio contexto ao passar de 200 mil tokens (`model_auto_compact_token_limit`), em vez de reenviar o histórico inteiro a cada comando.
+- Kit: analise-chatgpt 1.1.12 e analise-claude 1.0.9 (vistas do diagrama obrigatórias, conferência de publicação no gerador, coordenador só delega e junta, auditoria em lotes).
+
 ## 5.2.11 — Modelos do Codex instalado
 
 - O coordenador da análise ChatGPT usa o Terra mais novo do catálogo do Codex instalado (`models_cache.json`), com esforço médio; sem catálogo, `gpt-6.1-terra`.

@@ -43,8 +43,13 @@ public sealed partial class OrquestradorAnalise
     /// <summary>O Terra mais novo do Codex instalado (models_cache.json); sem catálogo, <see cref="ModeloCoordenadorChatGpt"/>.</summary>
     internal static string ModeloDoCoordenador(string? codexHome) =>
         ModelosInstalados.MaisNovo(ModelosInstalados.Codex(codexHome), "terra") ?? ModeloCoordenadorChatGpt;
+    /// <summary>2026-11-30: o Codex resume o histórico do coordenador quando o contexto passa deste total de tokens, em vez de reenviar tudo
+    /// a cada comando (a análise do processo de Sebastião Lameira acumulou ~12,5 milhões de tokens numa sessão só). Chave conferida no
+    /// codex.exe 0.171 (<c>model_auto_compact_token_limit</c>).</summary>
+    internal const int LimiteCompactacaoCoordenador = 200_000;
     static string[] CoordenadorCodex(string? codexHome) =>
-        ["-c", $"model=\"{ModeloDoCoordenador(codexHome)}\"", "-c", $"model_reasoning_effort=\"{EsforcoCoordenador}\""];
+        ["-c", $"model=\"{ModeloDoCoordenador(codexHome)}\"", "-c", $"model_reasoning_effort=\"{EsforcoCoordenador}\"",
+         "-c", $"model_auto_compact_token_limit={LimiteCompactacaoCoordenador}"];
     /// <summary>Sessões seguidas sem entrega aceitável antes de uma pausa (<see cref="EsperaAposLimite"/>); a análise não é encerrada.</summary>
     internal const int LimiteDeTentativas = 8;
     /// <summary>Pausa depois de <see cref="LimiteDeTentativas"/> sessões sem entrega (tempo de a cota ou o serviço voltar); ajustável nos testes.</summary>
