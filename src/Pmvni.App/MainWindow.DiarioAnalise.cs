@@ -113,7 +113,12 @@ public sealed partial class MainWindow
                 // Com o texto selecionado (ou sem acompanhar), só acrescenta no fim e não mexe na seleção nem na rolagem.
                 var selecao = (texto.SelectionStart, texto.SelectionLength);
                 texto.Text = conteudo.ToString();
-                if (seguir.IsChecked == true && selecao.SelectionLength == 0) IrAoFim();
+                if (seguir.IsChecked == true && selecao.SelectionLength == 0)
+                {
+                    IrAoFim();
+                    // A altura do texto novo só sai na próxima medição: rola de novo depois dela.
+                    texto.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, IrAoFim);
+                }
                 else texto.Select(Math.Min(selecao.SelectionStart, texto.Text.Length), Math.Min(selecao.SelectionLength, texto.Text.Length - Math.Min(selecao.SelectionStart, texto.Text.Length)));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)

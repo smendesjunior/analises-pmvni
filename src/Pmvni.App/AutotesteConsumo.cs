@@ -40,11 +40,12 @@ internal static class AutotesteConsumo
             Abrir("Consumo");
             await Esperar(() => Valor("weeklyPercent") == "11%" && Valor("shortPercent") == "—" && Valor("cachePercent") == "25%");
             Abrir("Log");
-            await Esperar(() => Controles(pagina.ConteudoMonitor).OfType<ListView>().Any(t => t.Items.Count > 200 && t.Items[0].ToString()!.Contains("Evento grande")));
+            // 2026-11-30: o log é um texto só (TextBox somente leitura), com o fim do arquivo quando ele é grande.
+            await Esperar(() => Controles(pagina.ConteudoMonitor).OfType<TextBox>().Any(t => t.IsReadOnly && t.Text.Length > 200_000));
             File.AppendAllText(DiarioAnaliseChatGpt.LogDe(arquivo), JsonSerializer.Serialize(
                 new EventoDoPlugin(agora, "teste", "Última linha", "Fim do terminal")) + "\n");
-            await Esperar(() => Controles(pagina.ConteudoMonitor).OfType<ListView>().Any(t =>
-                Equals(t.Items.LastOrDefault(), "Fim do terminal") && Controles(t).OfType<ScrollViewer>()
+            await Esperar(() => Controles(pagina.ConteudoMonitor).OfType<TextBox>().Any(t =>
+                t.IsReadOnly && t.Text.TrimEnd().EndsWith("Fim do terminal", StringComparison.Ordinal) && Controles(t).OfType<ScrollViewer>()
                     .Any(v => v.ScrollableHeight > 0 && v.VerticalOffset >= v.ScrollableHeight - 2)));
             Abrir("Consumo");
             await Esperar(() => Valor("weeklyPercent") == "11%");
