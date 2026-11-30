@@ -55,14 +55,30 @@ public static class MapaDoRelatorio
         TextosRevisados.CamposOcultos(p).Where(c => c.Alvo == Linha && c.Campo.StartsWith(PrefixoDado, StringComparison.Ordinal))
             .Select(c => c.Campo[PrefixoDado.Length..]).ToHashSet(StringComparer.Ordinal);
 
-    /// <summary>O valor de <see cref="TrocarMapa.Mapa"/>.</summary>
-    public static JsonObject Novo(string imagem, JsonNode legenda, JsonNode dados, JsonObject? opcoes, string? fonte)
+    /// <summary>O valor de <see cref="TrocarMapa.Mapa"/>. <paramref name="indicacao"/> (2026-11-29) é o terreno indicado à mão no seletor do
+    /// mapa (veja <see cref="Indicacao"/>).</summary>
+    public static JsonObject Novo(string imagem, JsonNode legenda, JsonNode dados, JsonObject? opcoes, string? fonte, JsonObject? indicacao = null)
     {
         var m = new JsonObject { ["imagem"] = imagem, ["legenda"] = legenda.DeepClone(), ["dados"] = dados.DeepClone() };
         if (opcoes is not null) m["opcoes"] = opcoes.DeepClone();
         if (!string.IsNullOrWhiteSpace(fonte)) m["fonte"] = fonte;
+        if (indicacao is not null) m["indicacao"] = indicacao.DeepClone();
         return m;
     }
+
+    /// <summary>A chave, em <c>localizacao</c> do dados.json efetivo, do terreno indicado pelo analista no seletor do mapa (2026-11-29): a
+    /// próxima análise ou reanálise lê dali qual é o lote (feição ou região), em vez de repetir a consulta que não o identificou.</summary>
+    public const string ChaveIndicacao = "terreno_indicado";
+
+    /// <summary>A origem gravada na indicação manual (<c>origem</c>).</summary>
+    public const string OrigemIndicacao = "INDICACAO_MANUAL_ANALISTA";
+
+    /// <summary>O terreno indicado à mão no seletor do mapa (2026-11-29): <c>{origem, modo: LOTE | REGIAO, feicao?, inscricao?, area_m2,
+    /// poligono_utm?, crs, data}</c> do mapa refeito na revisão; sem mapa refeito, o que o relatório recebido já trazia (de uma revisão
+    /// anterior); null = o lote é o da consulta automática.</summary>
+    public static JsonObject? Indicacao(Projeto p) =>
+        (p.Mapa is { } m ? m["indicacao"] : Recebida(p)?[ChaveIndicacao]) is JsonObject o && o["origem"]?.ToString() == OrigemIndicacao
+            ? (JsonObject)o.DeepClone() : null;
 
     /// <summary>A ficha do mapa novo: as linhas da base e, depois, as do relatório cujo rótulo a base não tem (as que vieram das peças:
     /// matrícula, endereço do processo…). Uma linha da base com o mesmo rótulo substitui a antiga. Não muda as listas recebidas.</summary>
@@ -107,6 +123,9 @@ public static class MapaDoRelatorio
                 throw new ComandoRecusadoException("A ficha do mapa novo precisa de ao menos 3 dados com rótulo e valor.");
             if (m.ContainsKey("opcoes") && m["opcoes"] is not JsonObject || m.ContainsKey("fonte") && m["fonte"] is not JsonValue)
                 throw new ComandoRecusadoException("As escolhas do mapa novo são inválidas.");
+            if (m.ContainsKey("indicacao") && (m["indicacao"] is not JsonObject ind || ind["origem"]?.ToString() != OrigemIndicacao
+                || ind["modo"]?.ToString() is not ("LOTE" or "REGIAO")))
+                throw new ComandoRecusadoException("A indicação do terreno no mapa é inválida.");
         }
         return JsonNode.DeepEquals(p.Mapa, c.Mapa) ? null
             : new Efeito(nameof(TrocarMapa), Linha, null, p.Mapa?.DeepClone(), c.Mapa?.DeepClone());
@@ -131,6 +150,14 @@ public static class MapaDoRelatorio
             // mapa novo: o QGIS põe as observações no quadro do terreno e a legenda sai da lista.
             loc.Remove("obs_mapa");
             loc.Remove("legenda_na_imagem");
+            // 2026-11-29: o terreno indicado pelo analista vai junto (para a próxima análise); um mapa refeito sem indicação a tira. Com o
+            // mapa feito a partir da indicação, o registro de "não há mapa para este lote" deixa de valer.
+            if (m["indicacao"] is JsonObject ind)
+            {
+                loc[ChaveIndicacao] = ind.DeepClone();
+                loc.Remove("sem_mapa");
+            }
+            else loc.Remove(ChaveIndicacao);
         }
         var ocultos = Ocultos(p);
         if (ocultos.Count > 0 && loc["dados"] is JsonArray dados)

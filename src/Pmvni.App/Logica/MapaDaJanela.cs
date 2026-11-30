@@ -135,8 +135,10 @@ public static class MapaDaJanela
         if (string.IsNullOrWhiteSpace(pastaQgis)) return "Configure a pasta QGIS em Ajustes (módulo Imóveis) para refazer o mapa.";
         if (p.Documento["localizacao"] is not JsonObject loc) return "O relatório não tem a seção de localização.";
         if (loc["origem_grafica"]?.ToString() == "relatorio_pdf") return "O mapa veio do relatório territorial em PDF: ele não se refaz pelo QGIS.";
-        if (loc["sem_mapa"] is not null) return "A análise registrou que não há mapa para este lote.";
-        if (Feicao(p.Documento) is null && Inscricao(MapaDoRelatorio.Dados(p)) is null) return "O relatório não diz qual é o lote na base (feição ou inscrição).";
+        if (loc["sem_mapa"] is not null && MapaDoRelatorio.Indicacao(p) is null) return "A análise registrou que não há mapa para este lote. Use Marcar o terreno no mapa.";
+        // 2026-11-29: o terreno indicado à mão no seletor do mapa também diz qual é o lote.
+        if (Feicao(p.Documento) is null && Inscricao(MapaDoRelatorio.Dados(p)) is null && MapaDoRelatorio.Indicacao(p) is null)
+            return "O relatório não diz qual é o lote na base (feição ou inscrição). Use Marcar o terreno no mapa.";
         return null;
     }
 
@@ -166,7 +168,9 @@ public static class MapaDaJanela
 
     /// <summary>O mapa gerado como valor de <see cref="TrocarMapa"/>: a imagem (já guardada na sessão como <paramref name="imagem"/>), a
     /// legenda, a ficha da base com as linhas das peças que a base não tem, as escolhas e a fonte com as camadas.</summary>
-    public static JsonObject Valor(Projeto p, MapaGerado mapa, string imagem, OpcoesMapa escolhas)
+    /// <param name="indicacao">2026-11-29: o terreno indicado à mão no seletor do mapa (<see cref="TerrenoNoMapa.Gravar"/>): vai junto com o
+    /// mapa e põe na ficha a linha da indicação manual (<see cref="TerrenoNoMapa.ComIndicacao"/>).</param>
+    public static JsonObject Valor(Projeto p, MapaGerado mapa, string imagem, OpcoesMapa escolhas, JsonObject? indicacao = null)
     {
         var legenda = new JsonArray();
         foreach (var i in mapa.Legenda) legenda.Add(new JsonObject { ["tipo"] = i.Tipo, ["texto"] = i.Texto });
@@ -180,7 +184,10 @@ public static class MapaDaJanela
             dados.Add(o);
         }
         var fonte = MapaDoRelatorio.FonteCom(MapaDoRelatorio.Fonte(p), $"Base municipal: {string.Join(", ", mapa.Camadas)}. {MapaLocalizacao.Crs}.");
-        return MapaDoRelatorio.Novo(imagem, legenda, MapaDoRelatorio.Mesclar(dados, MapaDoRelatorio.Dados(p)), Gravar(escolhas), fonte);
+        var ficha = MapaDoRelatorio.Mesclar(dados, MapaDoRelatorio.Dados(p));
+        if (indicacao is not null) ficha = TerrenoNoMapa.ComIndicacao(ficha, indicacao);
+        else ficha = new JsonArray(ficha.Where(d => d?["rotulo"]?.ToString() != TerrenoNoMapa.RotuloDaFicha).Select(d => d?.DeepClone()).ToArray());
+        return MapaDoRelatorio.Novo(imagem, legenda, ficha, Gravar(escolhas), fonte, indicacao);
     }
 
     /// <summary>"13 dados do QGIS" e os rótulos que saem no relatório (para a linha recolhida da lista).</summary>
