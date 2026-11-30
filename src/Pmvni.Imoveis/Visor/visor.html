@@ -119,7 +119,7 @@ const COR = {
   texto:"#2C2C30", texto2:"#6E6860", vermelho:"#E22D28", edifLote:"#5C5650",
   fundoZona:"#EFF2EE", limiteZona:"#89988E", rotuloZona:"#506359", halo:"rgba(255,255,255,.92)",
   // 2026-11-30: o verde dos parques do Apple Maps claro, para as APPs e as áreas verdes documentadas; os cursos d'água seguem azuis
-  verde:"#C4E5AC", verdeBorda:"#94C47C", verdeTxt:"#3B7A34",
+  verde:"#C4E5AC", verdeBorda:"#94C47C", verdeTxt:"#3B7A34", verdeClaro:"#E2F0D5",
 };
 // Larguras em pixels de tela; tracejados em pixels de tela. "amostra" é a cor da camada no mapa (a da legenda do relatório, quando há).
 const ESTILO = {
@@ -144,6 +144,9 @@ const ESTILO = {
   app:{ preenche:COR.agua, opacPreenche:.28, amostra:"#D9ECFB" },   // amostra: Agua a .28 sobre o branco (a .lk.app da legenda), em hexadecimal para o painel do app
   // 2026-11-30: as quadras documentadas como área verde ou APP (QUADRA "ÁREA VERDE", "APP", "PRESERVAÇÃO PERMANENTE"), cheias de verde
   areasVerdes:{ preenche:COR.verde, amostra:COR.verde, rotulo:COR.verdeTxt },
+  // 2026-11-30: o município fora do perímetro urbano, num verde mais claro da mesma paleta, só onde a base não tem nada (sem lote,
+  // quadra, loteamento nem edificação; ruas, rodovias e cursos d'água vêm por cima)
+  rural:{ preenche:COR.verdeClaro, amostra:COR.verdeClaro },
   // nomes oficiais dos cursos d'água (AGERH): só a linha fina; o nome como o do rio no relatório (AguaTxt, 18 negrito)
   agerh:{ traco:COR.aguaLinha, opacTraco:.6, largura:1*R, amostra:COR.aguaTxt, rotulo:COR.aguaTxt },
   // MapaSvg: ruas com borda RuaBorda e miolo Rua; rodovias por cima, borda RodoviaBorda e miolo Rodovia (as cores do relatório). O
@@ -175,7 +178,7 @@ const ROTULO = {
   zona:{ tam:14*R, cor:"#FFFFFF", fundo:COR.rotuloZona },
   quadra:{ tam:13*R, cor:COR.texto2 },
 };
-const ROTULOS_LISTA = { app:"Faixa de APP", areasVerdes:"Áreas verdes e APP (quadras)", rotulos:"Rótulos", limites:"Rótulos dos limites tracejados" };
+const ROTULOS_LISTA = { app:"Faixa de APP", areasVerdes:"Áreas verdes e APP (quadras)", rural:"Área rural (fora do perímetro urbano)", rotulos:"Rótulos", limites:"Rótulos dos limites tracejados" };
 // 2026-11-30: o que cada linha tracejada é, escrito ao longo dela (pedido do usuário). A dnit usa o rótulo da própria faixa.
 const NOME_LIMITE = { zoneamento:"limite de zona", auc:"limite da AUC", perimetro:"perímetro urbano", loteamentos:"limite do loteamento",
   quadras:"limite da quadra", der:"faixa de domínio do DER", limite:"limite municipal" };
@@ -184,7 +187,7 @@ const ehAreaVerde = r => /(^|\W)APP(\W|$)|PRESERVACAO|AREA VERDE/.test((r || "")
 // 2026-11-28: a ordem do desenho (de baixo para cima), que o usuário pode mudar no painel de camadas; a padrão é a do MapaSvg. Números
 // dos lotes e rótulos ficam sempre por cima (são texto). 2026-11-30: as áreas verdes (quadras de APP e área verde documentadas) por baixo
 // das ruas e das edificações, como os parques no Apple Maps; a faixa de APP dos córregos continua azul e no mesmo lugar.
-const ORDEM_PADRAO = ["zoneamento", "auc", "perimetro", "loteamentos", "der", "dnit", "areasVerdes", "logradouros", "edificacoes", "app", "hidro",
+const ORDEM_PADRAO = ["zoneamento", "rural", "auc", "perimetro", "loteamentos", "der", "dnit", "areasVerdes", "logradouros", "edificacoes", "app", "hidro",
   "agerh", "quadras", "lotes", "limite"];
 let ordem = ORDEM_PADRAO.slice();
 // Feições menores que isto (em pixels de tela, largura + altura) não são desenhadas: de longe somem, e o mapa anda mais rápido.
@@ -200,7 +203,7 @@ let W = 0, H = 0, dpr = 1, pedido = 0, enquadrado = false;
 let selecao = [];                            // índices de lotes destacados
 let medindo = false, pontosMedida = [], cursorMundo = null;
 let satelite = false;
-const ligadas = { app:true, areasVerdes:true, rotulos:true, limites:true };
+const ligadas = { app:true, areasVerdes:true, rural:true, rotulos:true, limites:true };
 // 2026-11-29: o seletor do terreno (janela da localização do Editor). Fora dele (aba Imóveis), modoSel fica null e nada muda. "lote": o
 // clique escolhe o lote (como sempre); "poligono": cada clique põe um vértice, duplo clique ou Enter fecha, Backspace tira o último, Esc
 // limpa; "retangulo": arrastar desenha o retângulo (o mapa não anda; a roda continua aproximando). A região fechada vai ao app em UTM.
@@ -309,6 +312,7 @@ function montarLista(){
   const temVerdes = porId.quadras && porId.quadras.f.some(f => f.verde);
   if (porId.numeros) lista.push(deCamada(porId.numeros));
   for (const id of ordem.slice().reverse()){
+    if (id === "rural"){ if (porId.limite) lista.push(item("rural", ROTULOS_LISTA.rural, { ...ESTILO.rural, traco:COR.verdeBorda }, "poligono", ligadas.rural)); continue; }
     if (id === "areasVerdes"){ if (temVerdes) lista.push(item("areasVerdes", ROTULOS_LISTA.areasVerdes, { ...ESTILO.areasVerdes, traco:COR.verdeBorda }, "poligono", ligadas.areasVerdes)); continue; }
     if (id === "app"){ if (temApp) lista.push(item("app", ROTULOS_LISTA.app, { ...ESTILO.app, traco:ESTILO.app.amostra }, "poligono", ligadas.app)); continue; }
     if (porId[id]) lista.push(deCamada(porId[id]));
@@ -347,7 +351,7 @@ function noQuadro(c, v, minPx = 0){
   return saida.map(i => c.f[i]);
 }
 // Cor escolhida pelo usuário (2026-11-28): nas camadas preenchidas, o preenchimento; nas de linha, o traço; null volta à padrão.
-function estiloDe(id){ return id === "app" || id === "areasVerdes" ? ESTILO[id] : porId[id] && porId[id].est; }
+function estiloDe(id){ return id === "app" || id === "areasVerdes" || id === "rural" ? ESTILO[id] : porId[id] && porId[id].est; }
 function aplicarCor(id, cor){
   const e = estiloDe(id); if (!e) return;
   if (!e._padrao) e._padrao = { ...e };
@@ -509,6 +513,13 @@ function quadro(){
   // 2026-11-28: cada camada tem a sua função de desenho, chamadas na ordem escolhida (de baixo para cima; a padrão é a do MapaSvg:
   // zonas, faixas, ruas, edificações, APP e cursos d'água, quadras e lotes). A seleção, os limites das faixas e os rótulos vêm por cima.
   const faixas = ["der", "dnit"].map(ativa).filter(Boolean);
+  // os limites tracejados desenhados antes de um preenchimento (zonas, AUC, perímetro, loteamentos) voltam por cima dele: não somem
+  const retracarAntes = id0 => {
+    for (const id of ordem.slice(0, ordem.indexOf(id0))){
+      const c = ["zoneamento", "auc", "perimetro", "loteamentos"].includes(id) && ativa(id);
+      if (c && c.est.traco) tracar(c, c.est.traco, c.est.largura || 1, c.est.tracejado, c.est.opacTraco ?? 1);
+    }
+  };
   const visiveis = (k, minPx = 0) => noQuadro(k, v, minPx);
   const desenhos = {
     zoneamento(c){
@@ -570,16 +581,32 @@ function quadro(){
       if (!satelite) encher(c, c.est.preenche);                   // sobre a foto, as edificações só com o contorno
       tracar(c, satelite ? "rgba(250,199,117,.9)" : c.est.traco, satelite ? 1 : c.est.largura);
     },
+    rural(){
+      // 2026-11-30: o município (limite municipal) menos o perímetro urbano e tudo o que a base desenha nele (lotes, quadras,
+      // loteamentos, edificações), numa camada à parte; depois os limites das zonas voltam por cima
+      const lim = porId.limite;
+      if (!lim || !ligadas.rural || satelite) return;
+      const camada = quadro.rural || (quadro.rural = document.createElement("canvas"));
+      if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
+      const c2 = camada.getContext("2d");
+      c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
+      c2.setTransform(ctx.getTransform()); c2.fillStyle = ESTILO.rural.preenche;
+      for (const f of visiveis(lim)) c2.fill(f.p, "evenodd");
+      c2.globalCompositeOperation = "destination-out"; c2.fillStyle = "#000";
+      for (const id of ["perimetro", "loteamentos", "quadras", "lotes", "edificacoes"]){
+        const k = porId[id];
+        if (k) for (const f of visiveis(k, id === "perimetro" ? 0 : MIN_PX[id] || 0)) c2.fill(f.p, "nonzero");
+      }
+      c2.globalCompositeOperation = "source-over";
+      ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(camada, 0, 0); ctx.restore();
+      retracarAntes("rural");
+    },
     areasVerdes(){
       // 2026-11-30: as quadras documentadas como área verde ou APP, cheias no verde de parque (sobre a foto, um véu)
       const q = porId.quadras, e = ESTILO.areasVerdes;
       if (!q || !ligadas.areasVerdes) return;
       encher(q, e.preenche, satelite ? .45 : 1, f => f.verde);
-      // os limites tracejados desenhados antes (zonas, AUC, perímetro, loteamentos) voltam por cima do verde: não somem dentro dele
-      for (const id of ordem.slice(0, ordem.indexOf("areasVerdes"))){
-        const c = ["zoneamento", "auc", "perimetro", "loteamentos"].includes(id) && ativa(id);
-        if (c && c.est.traco) tracar(c, c.est.traco, c.est.largura || 1, c.est.tracejado, c.est.opacTraco ?? 1);
-      }
+      retracarAntes("areasVerdes");
     },
     app(){
       // faixa de APP: o eixo com a largura do atributo APP (dos dois lados), em metros, num só véu (o <g opacity=".28"> do SVG: as
@@ -606,7 +633,7 @@ function quadro(){
     lotes: c => tracar(c, satelite ? "rgba(255,255,255,.85)" : c.est.traco, Math.max(1, c.est.largura)),
   };
   for (const id of ordem){
-    if (id === "app" || id === "areasVerdes"){ desenhos[id](); continue; }
+    if (id === "app" || id === "areasVerdes" || id === "rural"){ desenhos[id](); continue; }
     const c = ativa(id);
     if (c && desenhos[id]) desenhos[id](c);
   }

@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.13 — Área rural em verde no Visualizador QGIS
+
+- No Visualizador QGIS, o município fora do perímetro urbano aparece em verde claro, só onde a base não tem lote, quadra, loteamento nem edificação. Ruas, rodovias e córregos continuam por cima, nas cores de sempre.
+- A opção "Área rural (fora do perímetro urbano)" no painel de camadas liga e desliga o verde. Com a imagem de satélite, o verde não é desenhado.
+
 ## 5.3.12 — Áreas verdes e limites identificados no Visualizador QGIS
 
 - As quadras documentadas como área verde, APP ou preservação aparecem em verde no Visualizador QGIS, com o nome em verde. Córregos, rios e a faixa de APP deles continuam azuis.
