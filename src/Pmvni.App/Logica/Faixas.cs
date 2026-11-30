@@ -124,6 +124,7 @@ public static class Faixas
             new(ComandosApp.RevisaoSomenteAlterados, "Somente alterados", Glifos.Alterados, TipoComando.Alternar),
             new(ComandosApp.RevisaoConferencia, "Conferência", Glifos.Conferir),
             new(ComandosApp.RevisaoComparar, "Comparar", Glifos.Original, Descricao: "Comparar com o original"),
+            new(ComandosApp.RevisaoReauditar, "Reauditar", Glifos.Reauditar, Descricao: "Refazer a auditoria final com a IA"),
         ]),
         FigurasDoRelatorio,
         new("Exibir",

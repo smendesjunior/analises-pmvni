@@ -477,6 +477,62 @@ public partial class OrquestradorTestes
         Assert.Contains("model: " + escolhido.Modelo, File.ReadAllLines(Path.Combine(copia, "agents", "grupo-01.md")));
     }
 
+    [Fact]
+    public async Task Reauditoria_RodaSoAAuditoriaNaPastaDaExecucaoComOPerfilEscolhido()
+    {
+        // 2026-11-29: Reauditar. Depois de uma análise Claude, a reauditoria de um item reaproveita a pasta e a cópia do plugin, grava o perfil
+        // escolhido só nessa cópia (não nos Ajustes), manda o pedido curto "só auditoria" e publica pelo mesmo caminho.
+        using var c = new Cena("reauditoria-claude", "ok", Provedor.Claude);
+        var pacote = Path.Combine(c.Pasta, "kit", "analise-claude");
+        var skill = Path.Combine(pacote, "skills", "analise-claude");
+        var refs = Directory.CreateDirectory(Path.Combine(skill, "references")).FullName;
+        var agentes = Directory.CreateDirectory(Path.Combine(pacote, "agents")).FullName;
+        Directory.CreateDirectory(Path.Combine(pacote, ".claude-plugin"));
+        File.WriteAllText(Path.Combine(pacote, ".claude-plugin", "plugin.json"), """{"name":"analise-claude","version":"1.0.5"}""");
+        File.WriteAllText(Path.Combine(skill, "SKILL.md"), "Siga as referências.");
+        foreach (var nome in new[] { "grupo", "auditor" })
+            File.WriteAllLines(Path.Combine(agentes, nome + ".md"), ["---", "name: " + nome, "model: claude-opus-5-5", "effort: medium", "---", "Fictício."]);
+        File.WriteAllText(Path.Combine(refs, "grupos.json"), JsonSerializer.Serialize(Enumerable.Range(1, 15).Select(id => new { id, modelo = "claude-opus-5-5", esforco = "medium" })));
+        foreach (var nome in new[] { "perfil-auditoria.json", "perfil-grafica.json" })
+            File.WriteAllText(Path.Combine(refs, nome), """{"modelo":"claude-opus-5-5","esforco":"medium"}""");
+        var cenario = Path.Combine(c.Pasta, "claude-falso.json");
+        File.WriteAllText(cenario, JsonSerializer.Serialize(new { analise_claude = RelatorioFicticio(c) }));
+        var pedido = c.Pedido(Provedor.Claude) with
+        {
+            Pecas = c.Pecas with { Codex = null, AnaliseClaude = skill, VersaoAnaliseClaude = OrquestradorAnalise.VersaoMinimaAnaliseClaude, Node = c.Pecas.Claude }
+        };
+        var orq = new OrquestradorAnalise { AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = cenario }, CaminhoTravaDoKit = c.TravaDoKit };
+        using var ct = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var fim = await orq.ExecutarAsync(pedido, c.Progresso, ct.Token);
+        Assert.True(fim.Situacao == "aguardando_abertura", fim.Mensagem);
+        var pasta = OrquestradorAnalise.PastaAnaliseChatGpt(c.RaizDados, c.Processo.Pasta, c.Registro.Pasta);
+        File.WriteAllText(Path.Combine(pasta, "dados.json"), "{}");   // o agente falso não grava os dados dos itens
+        var achada = Assert.IsType<ExecucaoDoRelatorio>(ExecucaoDoRelatorio.Localizar(fim.Documento!));
+        Assert.Equal(Path.GetFullPath(pasta), achada.Pasta);
+
+        var perfil = new PerfilReauditoria(Provedor.Claude, "claude-sonnet-5-5", "high");
+        var reauditoria = pedido with { Retomar = true, Reauditoria = new PedidoReauditoria(achada.Pasta, perfil, ["it_07"], fim.Documento) };
+        var refeita = await orq.ExecutarAsync(reauditoria, c.Progresso, ct.Token);
+        Assert.True(refeita.Situacao == "aguardando_abertura", refeita.Mensagem);
+        Assert.True(File.Exists(refeita.Documento));
+
+        var chamadas = File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")).Select(l => JsonNode.Parse(l)!).ToList();
+        var ultimo = chamadas[^1]["pedido"]!.GetValue<string>();
+        Assert.StartsWith("Reauditoria da execu", ultimo);
+        Assert.Contains("it_07", ultimo);
+        var copia = Path.Combine(pasta, "plugin-da-execucao");
+        Assert.Contains("model: claude-sonnet-5-5", File.ReadAllLines(Path.Combine(copia, "agents", "auditor.md")));
+        Assert.Contains("effort: high", File.ReadAllLines(Path.Combine(copia, "agents", "auditor.md")));
+        Assert.Contains("claude-sonnet-5-5", File.ReadAllText(Path.Combine(copia, "skills", "analise-claude", "references", "perfil-auditoria.json")));
+        Assert.Empty(PerfisDoPlugin.Ler(c.RaizDados, Provedor.Claude));   // os Ajustes não mudam
+        var registro = JsonNode.Parse(File.ReadAllText(Path.Combine(c.Registro.Pasta, "execucao.json")))!;
+        var entrada = registro["reauditorias"]!.AsArray().Single()!;
+        Assert.Equal("claude-sonnet-5-5", entrada["modelo"]!.GetValue<string>());
+        Assert.Equal(fim.Documento, entrada["relatorio_original"]!.GetValue<string>());
+        Assert.Equal("analise-claude", registro["plugin"]!.GetValue<string>());
+        Assert.False(File.Exists(c.TravaDoKit));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -69,6 +69,18 @@ static class Program
         saida.WriteLine(JsonSerializer.Serialize(new { type = "system", subtype = "init", session_id = sessao }));
         // A cópia da execução tem nome próprio; o pedido completo precisa citar o auditor dela, não o do plugin instalado (a retomada é curta).
         var nome = JsonNode.Parse(File.ReadAllText(Path.Combine(args[i + 1], ".claude-plugin", "plugin.json")))?["name"]?.ToString();
+        // 2026-11-29: a reauditoria pede só a auditoria final pelo auditor da cópia; grava auditoria-final.json e a nova entrega.
+        if (prompt.StartsWith("Reauditoria da execu", StringComparison.Ordinal))
+        {
+            if (!prompt.Contains($"{nome}:auditor") || !prompt.Contains("Rode apenas a auditoria final") || prompt.Contains("spawn_agent")) return Uso();
+            var execucao = File.ReadAllText("id-execucao.txt");
+            GravarJson("auditoria-final.json", JsonSerializer.SerializeToNode(new { situacao = "concluida", id_execucao = execucao, itens = Array.Empty<object>() })!.AsObject());
+            var todos = Enumerable.Range(1, 15).Select(n => new { id = n, id_execucao = execucao });
+            GravarJson("conferencia.json", JsonSerializer.SerializeToNode(new { grupos = todos, auditoria = new { id_execucao = execucao }, consulta_qgis = new { resultado = "SEM_ACESSO" } })!.AsObject());
+            File.Copy(pacote, "entrega-plugin.rpmvni");
+            saida.WriteLine("""{"type":"result","subtype":"success","result":"Reauditoria fictícia pronta"}""");
+            return 0;
+        }
         if (r < 0 && (prompt.Contains("spawn_agent") || !prompt.Contains($"{nome}:auditor") || !prompt.Contains($"{nome}:grafico") || !prompt.Contains("subagent_type"))) return Uso();
         if (r >= 0 && (!File.Exists("sessao-coordenador.txt") || File.ReadAllText("sessao-coordenador.txt").Trim() != sessao || !prompt.Contains("Continue a execu"))) return Uso();
         // Cenário "claude_falhar": a primeira sessão sai com erro e sem entrega (a análise não pode parar; a seguinte retoma a sessão).

@@ -1148,7 +1148,9 @@ public sealed partial class MainWindow
                         var naJanela = await NaFilaAsync<bool?>(async () =>
                         {
                             if (sessao is not null && MesmoRegistro(sessao.Caminho, destino) && sessao.Disco.Sha256 == hash) return true;
-                            if (sessao is not null || novo is { Passo: PassoNovoDespacho.Conteudo or PassoNovoDespacho.Conferencia } or { Preparando: true } or { Gravando: true })
+                            // 2026-11-29 (Reauditar): o relatório reauditado abre no lugar do que estava aberto quando a reauditoria foi pedida.
+                            var substituir = sessao is not null && e.Reauditoria?.RelatorioOriginal is { } original && MesmoRegistro(sessao.Caminho, original);
+                            if (sessao is not null && !substituir || novo is { Passo: PassoNovoDespacho.Conteudo or PassoNovoDespacho.Conferencia } or { Preparando: true } or { Gravando: true })
                                 return null;
                             return await AbrirPacoteAsync(destino) && sessao is not null &&
                                 MesmoRegistro(sessao.Caminho, destino) && sessao.Disco.Sha256 == hash;
@@ -1174,6 +1176,7 @@ public sealed partial class MainWindow
         }
         sessaoNR.Remover(e);
         e.Cancelamento.Dispose();
+        if (e.Reauditoria is not null && !fechada) AtualizarComandos();   // 2026-11-29: "Reauditar" volta a valer para o relatório aberto
         if (fechada) return fim;
         if (e.Abandonada) { AtualizarTituloAnalise(); AtualizarBotoesNR(); return fim; }
         // 2026-11-28: um registro ilegível ou outra falha depois do fim não pode deixar a pílula, os botões e o formulário presos.
@@ -1190,7 +1193,7 @@ public sealed partial class MainWindow
             // O relatório do plugin já foi aberto pela publicação acima (na janela ou na janela de entrega); aqui só o aviso.
             if (comRelatorio)
             {
-                NotificacoesWindows.Mostrar("Relatório aberto para revisão", Path.GetFileName(fim.Documento!));
+                NotificacoesWindows.Mostrar(e.Reauditoria is null ? "Relatório aberto para revisão" : "Reauditoria concluída", Path.GetFileName(fim.Documento!));
             }
             else
             {

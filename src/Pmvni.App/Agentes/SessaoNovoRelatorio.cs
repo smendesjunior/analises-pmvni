@@ -104,6 +104,8 @@ public sealed class ExecucaoEmCurso
     internal bool Abandonada { get; set; }
 
     internal string? PastaAnaliseChatGpt { get; init; }
+    /// <summary>2026-11-29: a execução é uma reauditoria (só a auditoria final); o relatório que estava aberto quando foi pedida.</summary>
+    internal PedidoReauditoria? Reauditoria { get; init; }
     public string UltimaMensagem => Path.Combine(PastaAnaliseChatGpt ?? RegistroDeTrabalho, "ultima-mensagem.md");
 
     /// <summary>Os anexos recusados no plano do clique (ficaram ilegíveis entre a prévia e a partida): não foram copiados nem enviados.</summary>
@@ -220,6 +222,54 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
         var pedido = new PedidoExecucao(p, pr, pc, ModoAcesso.Conta, raizDados, texto, arquivados, registro)
         {
             RotaCodex = rotaCodex?.Invoke(), Retomar = registroAnterior is not null, PastaQgis = pastaQgis, PastaKit = pastaKit,
+            PastaKitSessao = pastaKitSessao ?? pastaKit,
+            NomeProfissional = Pmvni.Composicao.Profissional.Atual?.NomeLinha,
+            CargoProfissional = Pmvni.Composicao.Profissional.Atual?.Cargo(),
+        };
+        e.Fim = e.AcompanharTempoAsync(() => RodarAsync(() => orq.ExecutarAsync(pedido, progresso, e.Cancelamento.Token, trava), progresso, trava));
+        execucoes.Add(e);
+        return e;
+    }
+
+    /// <summary>2026-11-29 (Reauditar): só a auditoria final da execução <paramref name="execucao"/>, no mesmo registro, com o perfil escolhido
+    /// (vale só para ela). Recusa antes da partida (outra análise no processo, plugin ausente): <see cref="AnaliseRecusadaException"/>.</summary>
+    public async Task<ExecucaoEmCurso> ReauditarAsync(ExecucaoDoRelatorio execucao, PedidoReauditoria reauditoria,
+        string? pastaQgis = null, string? pastaKit = null, string? pastaKitSessao = null)
+    {
+        var p = reauditoria.Perfil.Provedor;
+        var pr = execucao.Processo;
+        var pc = pecas();
+        if (FluxoNovoRelatorio.MotivoDesabilitado(p, pr, EmAndamento(pr.Pasta), pc) is { } motivo)
+            throw new AnaliseRecusadaException(motivo);
+        if (OrquestradorAnalise.MotivoSemReauditoria(reauditoria.Pasta) is { } semPasta)
+            throw new AnaliseRecusadaException(semPasta);
+        var orq = orquestrador();
+        var (trava, registro, anexos) = await Task.Run(() =>
+        {
+            var t = TravaExecucao.Tentar(pr.Pasta, p) ?? throw new AnaliseRecusadaException(FluxoNovoRelatorio.EmAndamento);
+            try
+            {
+                var r = RegistroExecucao.Abrir(execucao.Registro, pr.Pasta);
+                try { return (t, r, r.LerAnexosCategorizados()); }
+                catch { r.Dispose(); throw; }
+            }
+            catch { t.Dispose(); throw; }
+        });
+        if (encerrada)
+        {
+            trava.Dispose();
+            registro.Dispose();
+            throw new AnaliseRecusadaException("A janela foi fechada antes da partida; nada foi iniciado.");
+        }
+        var e = new ExecucaoEmCurso(p, pr, registro, DateTime.UtcNow, pc, null, orq, retomada: true)
+        {
+            PastaAnaliseChatGpt = reauditoria.Pasta,
+            Reauditoria = reauditoria,
+        };
+        var progresso = Progresso(e);
+        var pedido = new PedidoExecucao(p, pr, pc, ModoAcesso.Conta, raizDados, null, anexos, registro)
+        {
+            RotaCodex = rotaCodex?.Invoke(), Retomar = true, Reauditoria = reauditoria, PastaQgis = pastaQgis, PastaKit = pastaKit,
             PastaKitSessao = pastaKitSessao ?? pastaKit,
             NomeProfissional = Pmvni.Composicao.Profissional.Atual?.NomeLinha,
             CargoProfissional = Pmvni.Composicao.Profissional.Atual?.Cargo(),

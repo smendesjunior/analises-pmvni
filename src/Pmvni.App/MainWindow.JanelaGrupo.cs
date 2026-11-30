@@ -409,6 +409,7 @@ public sealed partial class MainWindow
         avisoDoRodape = null;
         indiceLigado = null;
         R.PropLigacao.Visibility = R.PropAbrirIndice.Visibility = Visibility.Collapsed;
+        R.PropReauditar.Visibility = Visibility.Collapsed;   // 2026-11-29: só no item de um relatório reauditável (abaixo)
         if (ligacaoNaFaixa)
         {
             ligacaoNaFaixa = false;
@@ -501,6 +502,7 @@ public sealed partial class MainWindow
                 alterado: c => !it.Criado && it.Campos.TryGetValue(c, out var ct) && ct.Revisado is not null,
                 dicaRestaurar: "Volta este campo ao texto original recebido da IA.");
             MostrarObsAConferirNaJanela(p, it, editavel && it.Incluido);
+            MostrarReauditarNaJanela(it);
             R.PropRestaurarOriginal.IsEnabled = editavel && !it.Criado && TemRevisao(it);
             AtualizarDicasDasAcoesDePropriedades(it.Criado ? "Este item foi criado na revisão." : null);
             MontarHistoricoDoPainel(p, it.Id);

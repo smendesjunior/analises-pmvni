@@ -40,6 +40,8 @@ public static class ComandosApp
     public const string RevisaoSomenteAlterados = "revisao.somenteAlterados";
     public const string RevisaoConferencia = "revisao.conferencia";
     public const string RevisaoComparar = "revisao.comparar";
+    /// <summary>2026-11-29: refaz só a auditoria final do relatório aberto (análise com IA cuja pasta de execução ainda existe).</summary>
+    public const string RevisaoReauditar = "revisao.reauditar";
 
     public const string ExibirMenos = "exibir.menos";
     public const string ExibirMais = "exibir.mais";

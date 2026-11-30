@@ -355,6 +355,11 @@
                     </Button>
                   </StackPanel>
                 </Expander>
+                <!-- 2026-11-29: refaz só a auditoria final deste item (e do grupo dele) com a IA escolhida; montado em MainWindow.Reauditoria.cs. -->
+                <Button x:Name="PropReauditar" x:FieldModifier="internal" HorizontalAlignment="Left" Visibility="Collapsed"
+                        local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Reauditar}" Content="Reauditar este item"
+                        AutomationProperties.Name="Reauditar este item"
+                        local:Dicas.Descricao="A IA refaz só a auditoria final deste item e do grupo dele, com o modelo e o nível que você escolher; a auditoria dos demais itens fica como está."/>
               </StackPanel>
             </ScrollViewer>
 
