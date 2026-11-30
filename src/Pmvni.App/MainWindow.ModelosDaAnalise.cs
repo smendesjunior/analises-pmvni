@@ -19,6 +19,8 @@ public sealed partial class MainWindow
             if (tag != CategoriasAjustes.Modelos) return;
             await LerPecasAsync();
             MostrarModelosDaAnalise();
+            // 2026-11-30: a lista guardada (ou a reserva) aparece na hora; a da conta é relida em seguida e a seção é remontada.
+            if (await AtualizarListasAntigasAsync(FonteIa.Codex, FonteIa.ClaudeCode, FonteIa.AnthropicApi)) MostrarModelosDaAnalise();
         };
     }
 

@@ -178,6 +178,47 @@ public static class CatalogoIa
         return familia + " " + m.Groups[2].Value + (m.Groups[3].Success ? "." + m.Groups[3].Value : "");
     }
 
+    static readonly Regex SlugGpt = new(@"^gpt-(?<v>\d+(?:\.\d+)?)(?:-(?<f>[a-z]+))?$", RegexOptions.CultureInvariant);
+
+    /// <summary>A ordem das famílias dentro de uma versão, como no seletor do app ChatGPT/Codex (GPT-6.2 Astra antes do GPT-6.2 Sol…).</summary>
+    static readonly string[] OrdemFamilias = ["astra", "sol", "terra", "luna"];
+
+    /// <summary>2026-11-30: o nome como o app ChatGPT/Codex mostra: "gpt-6.2-sol" → "GPT-6.2 Sol", "gpt-5.5" → "GPT-5.5". Fora do padrão, o
+    /// nome que veio (ou o id).</summary>
+    public static string NomeCodex(string slug, string? exibido = null)
+    {
+        var m = SlugGpt.Match(slug);
+        if (!m.Success) return exibido is { Length: > 0 } ? exibido : slug;
+        var f = m.Groups["f"].Value;
+        return "GPT-" + m.Groups["v"].Value + (f.Length > 0 ? " " + char.ToUpperInvariant(f[0]) + f[1..] : "");
+    }
+
+    /// <summary>O nome de um id qualquer (modelo gravado num perfil que não está na lista).</summary>
+    public static string NomeDe(string id) => id.StartsWith("claude-", StringComparison.Ordinal) ? NomeClaude(id) : NomeCodex(id);
+
+    /// <summary>2026-11-30: a lista como o app de origem mostra, valha ela da leitura de agora, do cache (gravado por versões antigas, com
+    /// "Opus" sem versão ou "GPT-6.1-Sol") ou da reserva. Codex: nomes "GPT-6.2 Sol" e a ordem do app (versão mais nova primeiro; dentro dela
+    /// Astra, Sol, Terra, Luna). Claude: sempre com a versão ("Opus 5.5"), sem o "Claude " da API.</summary>
+    public static IReadOnlyList<ModeloIa> ComoNoApp(FonteIa fonte, IReadOnlyList<ModeloIa> modelos)
+    {
+        if (FontesIa.PeloCodex(fonte))
+        {
+            var renomeados = modelos.Select(m => m with { Nome = NomeCodex(m.Id, m.Nome) });
+            if (fonte != FonteIa.Codex) return renomeados.ToList();
+            return renomeados.Select((m, i) => (M: m, I: i, G: SlugGpt.Match(m.Id)))
+                .OrderBy(x => x.G.Success ? 0 : 1)
+                .ThenByDescending(x => x.G.Success ? VersaoGpt(x.M.Id) : new Version(0, 0))
+                .ThenBy(x => x.G.Success && Array.IndexOf(OrdemFamilias, x.G.Groups["f"].Value) is var r and >= 0 ? r : OrdemFamilias.Length)
+                .ThenBy(x => x.I)
+                .Select(x => x.M).ToList();
+        }
+        return modelos.Select(m => m with
+        {
+            Nome = m.Id.StartsWith("claude-", StringComparison.Ordinal) && NomeClaude(m.Id) is var n && n != m.Id ? n
+                : m.Nome.Replace("Claude ", "", StringComparison.Ordinal),
+        }).ToList();
+    }
+
     // ---------- APIs ----------
 
     /// <summary><c>GET https://api.openai.com/v1/models</c> (<c>{"data":[{"id"}]}</c>): só os modelos de conversa das duas gerações GPT mais
@@ -256,14 +297,19 @@ public static class CatalogoIa
     /// <summary>A lista conhecida (2026-11), usada só quando nunca houve leitura e o programa ou a API não responde.</summary>
     public static ListaModelos Reserva(FonteIa f) => f switch
     {
+        // 2026-11-30: a lista do app ChatGPT/Codex nesta data (codex debug models pela OpenAI), na ordem do app.
         FonteIa.Codex => new([
-            new("gpt-6.2-sol", "GPT-6.2 Sol", NiveisPadrao, "low"),
             new("gpt-6.2-astra", "GPT-6.2 Astra", NiveisPadrao, "low"),
-            new("gpt-6.1-sol", "GPT-6.1-Sol", NiveisPadrao, "medium"),
+            new("gpt-6.2-sol", "GPT-6.2 Sol", NiveisPadrao, "low"),
+            new("gpt-6.1-sol", "GPT-6.1 Sol", NiveisPadrao, "medium"),
             new("gpt-6.1-terra", "GPT-6.1 Terra", NiveisPadrao, "low"),
-            new("gpt-6-astra", "GPT-6-Astra", NiveisPadrao, "low"),
-            new("gpt-6-sol", "GPT-6-Sol", NiveisPadrao, "medium"),
-            new("gpt-6-luna", "GPT-6-Luna", NiveisPadrao, "medium"),
+            new("gpt-6-astra", "GPT-6 Astra", NiveisPadrao, "low"),
+            new("gpt-6-sol", "GPT-6 Sol", NiveisPadrao, "medium"),
+            new("gpt-6-luna", "GPT-6 Luna", NiveisPadrao, "medium"),
+            new("gpt-5.6-sol", "GPT-5.6 Sol", NiveisPadrao, "medium"),
+            new("gpt-5.6-terra", "GPT-5.6 Terra", NiveisPadrao, "medium"),
+            new("gpt-5.6-luna", "GPT-5.6 Luna", NiveisPadrao, "medium"),
+            new("gpt-5.5", "GPT-5.5", ["low", "medium", "high", "xhigh"], "medium"),
         ], "reserva"),
         FonteIa.OpenAiApi => new([
             new("gpt-6.1-sol", "GPT-6.1-Sol", NiveisOpenAiApi("gpt-6.1-sol"), "medium"),

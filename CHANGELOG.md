@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.4 — Listas de modelos iguais às dos apps
+
+- Modelos da análise e Reauditar mostram os modelos como o app ChatGPT/Codex mostra: mesmos nomes (“GPT-6.2 Astra”), mesma ordem (versão mais nova primeiro; Astra, Sol, Terra, Luna) e todos os listados pela conta, inclusive os 5.6 e o 5.5.
+- Claude: todo modelo aparece com a versão (“Opus 5.5”, “Fable 5.2”, “Sonnet 5.5”, “Haiku 5.5”), também nas listas guardadas por versões anteriores.
+- Ao abrir Modelos da análise, as listas antigas (mais de 30 minutos) ou nunca lidas são relidas da conta em segundo plano e a tela se atualiza sozinha.
+
 ## 5.3.3 — Correções da revisão geral
 
 - A reauditoria não vira análise pendente nem troca a situação da análise: o estado dela fica só em `reauditorias[]`. Antes, se falhasse ou o Editor fechasse, a reabertura retomava a análise inteira (e publicava de novo numa etapa nova). Pendências assim, de versões anteriores, são descartadas na abertura.

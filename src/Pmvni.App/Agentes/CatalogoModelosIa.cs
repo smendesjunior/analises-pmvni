@@ -62,6 +62,7 @@ internal sealed class CatalogoModelosIa
         // O models_cache.json é do provedor do config.toml: só serve quando não há rota definida para a análise.
         var local = f == FonteIa.Codex && guardada is null && rota is null ? LerCatalogoDoCodex() : null;
         var lista = guardada ?? local ?? CatalogoIa.Reserva(f);
+        lista = lista with { Modelos = CatalogoIa.ComoNoApp(f, lista.Modelos) };
         if (f != FonteIa.Codex) return lista;
         var (modelo, nivel, _) = LerConfigCodex();
         return lista with { ModeloDoApp = modelo ?? lista.ModeloDoApp, NivelDoApp = nivel ?? lista.NivelDoApp };

@@ -22,6 +22,22 @@ public sealed partial class MainWindow
 
     /// <summary>2026-11-30: os modelos de um provedor para os seletores da análise. Claude: os do Claude Code instalado, completados com os da
     /// API da Anthropic já lidos (o Claude Code roda qualquer id pelo --model), com o nome da versão. ChatGPT: os do Codex pela rota da análise.</summary>
+    /// <summary>2026-11-30: relê, dos programas e das APIs disponíveis, as listas que nunca foram lidas (reserva) ou têm mais de 30 minutos,
+    /// para os seletores da análise mostrarem o que o app ChatGPT/Codex e o Claude mostram agora. true se alguma foi relida. Sem resposta,
+    /// vale a guardada.</summary>
+    internal async Task<bool> AtualizarListasAntigasAsync(params FonteIa[] fontes)
+    {
+        var antigas = fontes.Where(FonteDisponivel).Where(f => CatalogoDeModelos.Lista(f) is var l
+            && (l.Origem == "reserva" || (l.LidaEm ?? DateTimeOffset.MinValue) < DateTimeOffset.UtcNow.AddMinutes(-30))).ToList();
+        if (antigas.Count == 0 || CatalogoDeModelos.Atualizando) return false;
+        try
+        {
+            var falhas = await Task.Run(() => CatalogoDeModelos.AtualizarAsync(pecasAgentes, antigas, CancellationToken.None));
+            return falhas.Count < antigas.Count;
+        }
+        catch (Exception e) { System.Diagnostics.Debug.WriteLine("[modelos] " + e.Message); return false; }
+    }
+
     internal IReadOnlyList<ModeloIa> ModelosDoProvedor(Provedor p)
     {
         if (p != Provedor.Claude) return CatalogoDeModelos.Lista(FonteIa.Codex).Modelos;

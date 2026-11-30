@@ -185,11 +185,10 @@ public sealed partial class MainWindow
     {
         // 2026-11-30: a lista do Codex é relida pela rota da análise antes de abrir a janela (guardada há mais de 30 min), para mostrar os
         // modelos que a conta oferece agora; sem resposta, vale a guardada.
-        if (pecasAgentes.Codex is not null && (CatalogoDeModelos.Lista(FonteIa.Codex).LidaEm ?? DateTimeOffset.MinValue) < DateTimeOffset.UtcNow.AddMinutes(-30))
+        if (pecasAgentes.Codex is not null || pecasAgentes.Claude is not null)
         {
-            MostrarMensagem(InfoBarSeverity.Informational, "Modelos", "Lendo os modelos da conta pela rota da análise…");
-            try { await Task.Run(() => CatalogoDeModelos.AtualizarAsync(pecasAgentes, [FonteIa.Codex], CancellationToken.None)); }
-            catch (Exception e) { System.Diagnostics.Debug.WriteLine("[modelos] " + e.Message); }
+            MostrarMensagem(InfoBarSeverity.Informational, "Modelos", "Lendo os modelos das contas…");
+            await AtualizarListasAntigasAsync(FonteIa.Codex, FonteIa.ClaudeCode, FonteIa.AnthropicApi);
         }
         var conteudo = new StackPanel { Spacing = 12, MinWidth = 380 };
         conteudo.Children.Add(new TextBlock { Text = FluxoReauditoria.Explicacao(etapa, itens, numeroDoItem), TextWrapping = TextWrapping.Wrap });

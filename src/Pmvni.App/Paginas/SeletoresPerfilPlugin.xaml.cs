@@ -16,7 +16,7 @@ public sealed partial class SeletoresPerfilPlugin : UserControl
             if (!modelos.Any(m => m.Id == perfil.Modelo))
                 // 2026-11-29: modelo fora do catálogo (o Codex-LB só lista os seus) ficava só com o nível gravado e o menu
                 // "Inteligência" tinha uma opção. Ele recebe os níveis padrão, mais o gravado se for outro.
-                modelos.Add(new(perfil.Modelo, perfil.Modelo,
+                modelos.Add(new(perfil.Modelo, CatalogoIa.NomeDe(perfil.Modelo),
                     CatalogoIa.NiveisPadrao.Contains(perfil.Esforco) ? CatalogoIa.NiveisPadrao : [.. CatalogoIa.NiveisPadrao, perfil.Esforco], perfil.Esforco));
 
         void Exibir(PerfilDoPlugin ativo)
@@ -43,8 +43,8 @@ public sealed partial class SeletoresPerfilPlugin : UserControl
         Exibir(atual);
     }
 
-    static string Nome(ModeloIa modelo) => modelo.Nome.Replace("GPT-", "", StringComparison.OrdinalIgnoreCase)
-        .Replace('-', ' ').Trim();
+    /// <summary>2026-11-30: o nome como o app de origem mostra ("GPT-6.2 Sol", "Opus 5.5"; <see cref="CatalogoIa.ComoNoApp"/>).</summary>
+    static string Nome(ModeloIa modelo) => modelo.Nome;
 
     static MenuFlyout Menu(IEnumerable<(string Id, string Nome)> opcoes, string ativo, Action<string> escolher)
     {

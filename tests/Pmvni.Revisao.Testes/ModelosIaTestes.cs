@@ -75,6 +75,27 @@ public class ModelosIaTestes
     }
 
     [Fact]
+    public void as_listas_aparecem_como_no_app_de_origem_mesmo_vindas_do_cache_antigo()
+    {
+        // Codex: a ordem do app ChatGPT (versão mais nova; Astra, Sol, Terra, Luna) e os nomes "GPT-6.2 Sol", vindo na ordem de prioridade.
+        ModeloIa M(string id, string nome) => new(id, nome, ["low"], "low");
+        var codex = CatalogoIa.ComoNoApp(FonteIa.Codex, [
+            M("gpt-6.2-sol", "GPT-6.2-Sol"), M("gpt-6.2-astra", "GPT-6.2-Astra"), M("gpt-6.1-terra", "GPT-6.1 Terra"), M("gpt-6.1-sol", "GPT-6.1-Sol"),
+            M("gpt-6-astra", "GPT-6-Astra"), M("gpt-6-sol", "GPT-6-Sol"), M("gpt-6-luna", "GPT-6-Luna"), M("gpt-5.6-sol", "GPT-5.6-Sol"),
+            M("gpt-5.6-terra", "GPT-5.6-Terra"), M("gpt-5.6-luna", "GPT-5.6-Luna"), M("gpt-5.5", "GPT-5.5")]);
+        Assert.Equal(new[] { "GPT-6.2 Astra", "GPT-6.2 Sol", "GPT-6.1 Sol", "GPT-6.1 Terra", "GPT-6 Astra", "GPT-6 Sol", "GPT-6 Luna",
+            "GPT-5.6 Sol", "GPT-5.6 Terra", "GPT-5.6 Luna", "GPT-5.5" }, codex.Select(m => m.Nome));
+        // A reserva já segue a ordem do app.
+        Assert.Equal(CatalogoIa.ComoNoApp(FonteIa.Codex, CatalogoIa.Reserva(FonteIa.Codex).Modelos).Select(m => m.Id),
+            CatalogoIa.Reserva(FonteIa.Codex).Modelos.Select(m => m.Id));
+        // Claude: o cache gravado antes da correção tinha "Opus" sem versão; a API traz "Claude Opus 4.8".
+        var claude = CatalogoIa.ComoNoApp(FonteIa.ClaudeCode, [M("claude-opus-5-5", "Opus"), M("claude-fable-5-2", "Fable"), M("claude-opus-4-8", "Claude Opus 4.8")]);
+        Assert.Equal(new[] { "Opus 5.5", "Fable 5.2", "Opus 4.8" }, claude.Select(m => m.Nome));
+        Assert.Equal("GPT-6.1 Terra", CatalogoIa.NomeDe("gpt-6.1-terra"));
+        Assert.Equal("Sonnet 5.5", CatalogoIa.NomeDe("claude-sonnet-5-5"));
+    }
+
+    [Fact]
     public void a_api_da_openai_mostra_so_as_duas_geracoes_mais_novas_com_os_niveis_da_api()
     {
         var json = """

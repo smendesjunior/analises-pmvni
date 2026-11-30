@@ -1,4 +1,4 @@
-<Project>
+﻿<Project>
   <!-- Propriedades comuns aos projetos. -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
@@ -11,10 +11,10 @@
     <LangVersion>latest</LangVersion>
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
     <Company>PMVNI</Company>
-    <Product>Editor de Relatórios PMVNI</Product>
-    <Version>5.3.3</Version>
-    <AssemblyVersion>5.3.3.0</AssemblyVersion>
-    <FileVersion>5.3.3.0</FileVersion>
+    <Product>Editor de RelatÃ³rios PMVNI</Product>
+    <Version>5.3.4</Version>
+    <AssemblyVersion>5.3.4.0</AssemblyVersion>
+    <FileVersion>5.3.4.0</FileVersion>
     <VersaoWindowsAppSDK>1.8.260921001</VersaoWindowsAppSDK>
   </PropertyGroup>
   <PropertyGroup Condition="'$(CompilacaoAtualizacao)' != ''">
