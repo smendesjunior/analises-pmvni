@@ -91,7 +91,17 @@ public sealed partial class MainWindow
         var escolha = ajustes.IaModelos[f];
         var modelo = lista.Modelo(escolha.Modelo) ?? (escolha.Modelo.Length == 0 ? lista.Modelo(lista.ModeloDoApp) : null);
         escolha = escolha with { Nivel = EscolhaIa.AjustarNivel(modelo, escolha.Nivel) };
-        var argumentos = EscolhaIa.Argumentos(f, escolha);
+        IReadOnlyList<string> argumentos = EscolhaIa.Argumentos(f, escolha);
+        string? nomeDaRota = null;
+        // 2026-11-30: o Codex pela conta segue a rota de Ajustes › Inteligência artificial (OpenAI direto, Codex-LB ou a do config.toml), como
+        // a análise e a lista de modelos; antes as perguntas curtas (Melhorar, ajustes, despacho) herdavam sempre o model_provider do config.toml.
+        if (f == FonteIa.Codex)
+        {
+            var rota = RotaCodex.Resolver(ModoAcesso.Conta, ajustes.RotaCodex, pecas.CodexHome);
+            if (rota.Recusa is { } recusa) throw new InvalidOperationException(recusa);
+            argumentos = [.. RotaCodex.ArgumentosConta(rota.Rota!), .. argumentos];
+            nomeDaRota = RotaCodex.Nome(rota.Rota!);
+        }
 
         string? chave = null;
         if (FontesIa.PorChave(f))
@@ -104,7 +114,7 @@ public sealed partial class MainWindow
         var codex = FontesIa.PeloCodex(f);
         var opcoes = new IaDespacho.OpcoesIa(PreferirCodex: codex, ArgumentosCodex: codex ? argumentos : null, SemArquivos: true, Limite: limite,
             ArgumentosClaude: codex ? null : argumentos, Ambiente: Ambiente);
-        var descricao = EscolhaIa.Descricao(f, escolha, lista) + (substituida ? "; a IA escolhida não está disponível" : "");
+        var descricao = EscolhaIa.Descricao(f, escolha, lista) + (nomeDaRota is null ? "" : ", " + nomeDaRota) + (substituida ? "; a IA escolhida não está disponível" : "");
         return new PerguntaIa(codex ? null : pecas.Claude, codex ? pecas.Codex : null, opcoes, descricao);
     }
 
