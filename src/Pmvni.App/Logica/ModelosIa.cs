@@ -193,6 +193,10 @@ public static class CatalogoIa
         return "GPT-" + m.Groups["v"].Value + (f.Length > 0 ? " " + char.ToUpperInvariant(f[0]) + f[1..] : "");
     }
 
+    /// <summary>Os modelos de <paramref name="agora"/> e, depois, os de <paramref name="antes"/> que não vieram agora (sem repetir id).</summary>
+    public static IReadOnlyList<ModeloIa> Unir(IReadOnlyList<ModeloIa> agora, IReadOnlyList<ModeloIa> antes) =>
+        [.. agora, .. antes.Where(a => agora.All(m => m.Id != a.Id))];
+
     /// <summary>O nome de um id qualquer (modelo gravado num perfil que não está na lista).</summary>
     public static string NomeDe(string id) => id.StartsWith("claude-", StringComparison.Ordinal) ? NomeClaude(id) : NomeCodex(id);
 

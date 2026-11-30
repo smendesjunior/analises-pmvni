@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.5 — Lista do ChatGPT sempre completa
+
+- A lista do ChatGPT é lida da conta duas vezes ao mesmo tempo e as duas respostas são unidas: uma resposta incompleta da OpenAI (como a das 07:28 de 30/11, sem os GPT-6.2) não derruba mais modelos. Modelo retirado da conta sai da lista na leitura seguinte.
+- Modelos da análise e Reauditar releem a lista sempre que ela tem mais de 1 minuto; a escolha automática do modelo mais novo da análise também usa a leitura dupla.
+
 ## 5.3.4 — Listas de modelos iguais às dos apps
 
 - Modelos da análise e Reauditar mostram os modelos como o app ChatGPT/Codex mostra: mesmos nomes (“GPT-6.2 Astra”), mesma ordem (versão mais nova primeiro; Astra, Sol, Terra, Luna) e todos os listados pela conta, inclusive os 5.6 e o 5.5.

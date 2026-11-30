@@ -93,6 +93,10 @@ public class ModelosIaTestes
         Assert.Equal(new[] { "Opus 5.5", "Fable 5.2", "Opus 4.8" }, claude.Select(m => m.Nome));
         Assert.Equal("GPT-6.1 Terra", CatalogoIa.NomeDe("gpt-6.1-terra"));
         Assert.Equal("Sonnet 5.5", CatalogoIa.NomeDe("claude-sonnet-5-5"));
+        // Uma leitura sem os 6.2 não some com eles: os vistos antes entram depois, sem repetir.
+        var unida = CatalogoIa.Unir([M("gpt-6.1-terra", "a"), M("gpt-5.5", "b")], [M("gpt-6.2-sol", "c"), M("gpt-6.1-terra", "a")]);
+        Assert.Equal(new[] { "gpt-6.1-terra", "gpt-5.5", "gpt-6.2-sol" }, unida.Select(m => m.Id));
+        Assert.Equal("gpt-6.2-sol", CatalogoIa.ComoNoApp(FonteIa.Codex, unida)[0].Id);
     }
 
     [Fact]

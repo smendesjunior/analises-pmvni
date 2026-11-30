@@ -167,8 +167,14 @@ internal sealed class CatalogoModelosIa
                 if (pecas.Codex is null) throw new InvalidOperationException("Codex não encontrado");
                 var rota = rotaCodex();
                 string[] args = rota is null ? ["debug", "models"] : [.. RotaCodex.ArgumentosConta(rota), "debug", "models"];
-                var saida = await RodarAsync(pecas.Codex, args, null, TimeSpan.FromSeconds(40), ct);
-                var modelos = CatalogoIa.LerCodex(saida);
+                // 2026-11-30: a resposta da conta já veio incompleta (às 07:28, sem os 6.2). Duas leituras ao mesmo tempo, unidas: uma resposta
+                // falha isolada não derruba modelos, e nada antigo é mantido (modelo retirado da conta sai da lista na leitura seguinte).
+                var leituras = await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
+                {
+                    try { return CatalogoIa.LerCodex(await RodarAsync(pecas.Codex, args, null, TimeSpan.FromSeconds(40), ct)); }
+                    catch (Exception e) when (e is InvalidOperationException or IOException or System.ComponentModel.Win32Exception) { return []; }
+                }));
+                var modelos = CatalogoIa.Unir(leituras[0], leituras[1]);
                 return modelos.Count > 0 ? new ListaModelos(modelos, "app", agora) : rota is null ? LerCatalogoDoCodex() : null;
             }
             case FonteIa.ClaudeCode:

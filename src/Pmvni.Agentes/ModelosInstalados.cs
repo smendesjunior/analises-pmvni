@@ -42,7 +42,10 @@ public static class ModelosInstalados
         var chave = exe + "|" + codexHome + "|" + rota;
         lock (daRota)
             if (daRota.TryGetValue(chave, out var guardada) && DateTime.UtcNow - guardada.Lida < TimeSpan.FromMinutes(30)) return guardada.Slugs;
-        var lidos = LerDaRota(exe, codexHome, rota);
+        // 2026-11-30: a resposta da conta já veio incompleta (sem os 6.2); duas leituras ao mesmo tempo, unidas.
+        var duas = new[] { Task.Run(() => LerDaRota(exe, codexHome, rota)), Task.Run(() => LerDaRota(exe, codexHome, rota)) };
+        Task.WaitAll(duas);
+        IReadOnlyList<string> lidos = [.. duas[0].Result, .. duas[1].Result.Except(duas[0].Result)];
         if (lidos.Count == 0) return [];
         lock (daRota) daRota[chave] = (DateTime.UtcNow, lidos);
         return lidos;

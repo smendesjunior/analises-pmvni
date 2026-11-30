@@ -28,7 +28,7 @@ public sealed partial class MainWindow
     internal async Task<bool> AtualizarListasAntigasAsync(params FonteIa[] fontes)
     {
         var antigas = fontes.Where(FonteDisponivel).Where(f => CatalogoDeModelos.Lista(f) is var l
-            && (l.Origem == "reserva" || (l.LidaEm ?? DateTimeOffset.MinValue) < DateTimeOffset.UtcNow.AddMinutes(-30))).ToList();
+            && (l.Origem == "reserva" || (l.LidaEm ?? DateTimeOffset.MinValue) < DateTimeOffset.UtcNow.AddMinutes(-1))).ToList();
         if (antigas.Count == 0 || CatalogoDeModelos.Atualizando) return false;
         try
         {
