@@ -61,6 +61,10 @@ public static class Localizacao
 
         var r = new Dictionary<string, object?>();
         foreach (var par in localizacao) r[par.Key] = par.Value;
+        // 2026-11-29: observacoes é lista; um texto único (como veio no relatório do processo de Sebastião Lameira) era percorrido
+        // letra a letra pelo {% for %} e saía uma letra por linha. Texto vira lista de um item; vazios saem.
+        if (r.GetValueOrDefault("observacoes") is string unica)
+            r["observacoes"] = string.IsNullOrWhiteSpace(unica) ? new List<object?>() : new List<object?> { unica.Trim() };
         // Só o texto ausente em um recorte antigo recebe complemento. Coordenadas numéricas em % da imagem.
         if (r.GetValueOrDefault("obs_mapa") is { } complemento)
         {

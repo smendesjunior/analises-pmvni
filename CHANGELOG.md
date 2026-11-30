@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.2.7 — Observações do PDM numa linha só
+
+- Quando o plugin manda as observações do PDM da localização como um texto único (e não como lista), o relatório não sai mais com uma letra por linha: o texto vira uma observação.
+
 ## 5.2.6 — Claude e ChatGPT sempre disponíveis
 
 - Os dois botões do painel Analisar ficam habilitados e com o mesmo destaque. Ajustes › Modelos da análise só escolhe os modelos de cada etapa (o seletor passa a se chamar “Modelos do plugin”).

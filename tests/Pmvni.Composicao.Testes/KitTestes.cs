@@ -232,4 +232,13 @@ public class KitTestes
             Igual(caso["legenda"], r["legenda"]);
         }
     }
+
+    [Fact]
+    public void Localizacao_ObservacoesEmTextoUnicoViramUmaLinha()
+    {
+        // 2026-11-29: o texto solto saía uma letra por linha no relatório.
+        var r = Localizacao.Agrupar(new Dictionary<string, object?> { ["observacoes"] = "  A feição cruza ZCN-2 e ZIE.  " });
+        Assert.Equal(new List<object?> { "A feição cruza ZCN-2 e ZIE." }, r["observacoes"]);
+        Assert.Equal(new List<object?>(), Localizacao.Agrupar(new Dictionary<string, object?> { ["observacoes"] = " " })["observacoes"]);
+    }
 }
