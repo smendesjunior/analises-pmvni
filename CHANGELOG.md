@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.2.9 — Marcações acompanham o mouse
+
+- No editor da figura, arrastar seta, número, caixa ou texto redesenha uma vez por quadro da tela, em vez de a cada evento do mouse: a marcação acompanha o ponteiro em tempo real.
+
 ## 5.2.8 — “º” no meio da palavra vira “ç”
 
 - Na importação, um “º” entre duas letras (como em “Licenºas”, escrito pela análise) vira “ç”. Não mexe em “nº”, “1º” nem “2ª”; o original recebido fica como chegou.

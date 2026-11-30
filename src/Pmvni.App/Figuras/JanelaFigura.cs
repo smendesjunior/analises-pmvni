@@ -856,6 +856,20 @@ internal sealed class JanelaFigura : Window
     {
         if (retanguloNovo is not null) { AtualizarRetangulo(p); return; }
         gesto.Mover(p);
+        // 2026-11-29: o mouse manda dezenas de movimentos por quadro e cada Desenhar refaz todas as formas: a seta ficava para trás.
+        // O movimento só guarda a posição; o desenho sai uma vez por quadro (CompositionTarget.Rendering).
+        if (desenhoPendente) return;
+        desenhoPendente = true;
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += DesenharNoQuadro;
+    }
+
+    bool desenhoPendente;
+
+    void DesenharNoQuadro(object? sender, object e)
+    {
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= DesenharNoQuadro;
+        if (!desenhoPendente) return;
+        desenhoPendente = false;
         Desenhar();
     }
 
