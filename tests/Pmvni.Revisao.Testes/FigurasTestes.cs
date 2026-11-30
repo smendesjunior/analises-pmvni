@@ -152,6 +152,24 @@ public class FigurasTestes
     }
 
     [Fact]
+    public void figura_so_com_texto_livre_usa_o_texto_como_legenda()
+    {
+        var s = Sessao(Importar("longo"));
+        var fig = "figura-texto";
+        s.Aplicar(new IncluirFigura(fig, ExistenteImagem(s), "ARQ 02/03", "Recorte", "ARQ 02/03, planta."));
+        s.Aplicar(new IncluirMarcacao(fig, "mk_t", TiposMarcacao.Texto, Posicao: [.5, .5], Texto: "Cotar altura do peitoril"));
+        var efetiva = CamadaFiguras.Efetivas(s.Projeto).OfType<System.Text.Json.Nodes.JsonObject>()
+            .Single(o => o["id"]?.GetValue<string>() == fig);
+        Assert.Equal("Cotar altura do peitoril.", efetiva["texto"]?.GetValue<string>());
+
+        // Com uma indicação numerada, a legenda é a dela: o texto livre não vira texto da figura.
+        s.Aplicar(new IncluirMarcacao(fig, "mk_s", TiposMarcacao.Seta, Alvo: [.2, .2]));
+        efetiva = CamadaFiguras.Efetivas(s.Projeto).OfType<System.Text.Json.Nodes.JsonObject>()
+            .Single(o => o["id"]?.GetValue<string>() == fig);
+        Assert.Equal("", efetiva["texto"]?.GetValue<string>());
+    }
+
+    [Fact]
     public void numero_visivel_segue_a_ordem_do_kit_e_se_refaz_ao_excluir()
     {
         var s = Sessao(Importar("longo"));

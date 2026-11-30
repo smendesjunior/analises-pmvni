@@ -232,6 +232,11 @@ public static partial class CamadaFiguras
         return lista;
     }
 
+    /// <summary>Os textos livres (marcações sem número) da figura, na ordem, juntos numa frase só; "" se não há.</summary>
+    internal static string LegendaDosTextosLivres(FiguraRevisao f) =>
+        string.Join(" ", f.Marcacoes.Where(m => !m.Gravada && !m.Numerada && !string.IsNullOrWhiteSpace(m.Texto))
+            .Select(m => m.Texto!.Trim()).Select(t => t.EndsWith('.') || t.EndsWith('!') || t.EndsWith('?') ? t : t + "."));
+
     static JsonObject Efetiva(Projeto p, FiguraRevisao f)
     {
         var o = (JsonObject)f.Base.DeepClone();
@@ -250,6 +255,10 @@ public static partial class CamadaFiguras
             notas.Add(nota);
         }
         if (!(o["notas"] is JsonArray atuais && JsonNode.DeepEquals(atuais, notas))) o["notas"] = notas;
+        // 2026-11-30: figura sem legenda nem indicação numerada, só com texto livre desenhado: o texto vira a legenda (o kit exige uma).
+        if (notas.Count == 0 && string.IsNullOrWhiteSpace(TextoDe(o["texto"]))
+            && LegendaDosTextosLivres(f) is { Length: > 0 } legenda)
+            o["texto"] = legenda;
         if (!(o["id"] is JsonValue iv && iv.TryGetValue<string>(out var id) && id == f.Id)) o["id"] = f.Id;
         var desenho = Desenho(f);
         if (desenho.Count == 0) o.Remove("marcacoes");
