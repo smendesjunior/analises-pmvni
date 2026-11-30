@@ -1,0 +1,94 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Venda Nova do Imigrante em 3D</title>
+<style>*{box-sizing:border-box}body{margin:0;font:14px system-ui;color:#162c31}canvas{display:block}aside{position:fixed;bottom:12px;left:12px;background:#fffffff2;padding:8px 12px;border-radius:6px;max-width:90%;pointer-events:none}output{display:block;font-weight:600}nav{position:fixed;right:12px;top:52px;display:grid;grid-template-columns:repeat(2,1fr);gap:3px;background:#ffffffed;border:1px solid #b7c5cc;border-radius:8px;padding:5px}button{font:600 13px system-ui;border:0;border-radius:4px;background:#edf2f4;color:#253c48;min-height:34px;padding:4px 8px;cursor:pointer}button:hover,button:focus-visible{background:#d6e9fa}button:disabled{opacity:.45}</style>
+<body><nav aria-label="Controles do mapa 3D">
+<button id="left" aria-label="Girar à esquerda">↶ Girar</button><button id="right" aria-label="Girar à direita">Girar ↷</button>
+<button id="near" aria-label="Aproximar">+ Zoom</button><button id="far" aria-label="Afastar">− Zoom</button>
+<button id="tilt">Inclinar</button><button id="up">Mais vertical</button>
+<button id="home">Município</button><button id="lot" disabled>Ir ao lote</button></nav><aside>Arraste para girar · botão direito para deslocar · roda para aproximar · clique para selecionar o lote · contorno marrom: edificação sem altura<output id="info">Carregando o município…</output></aside>
+<script src="three.min.js"></script><script src="OrbitControls.js"></script><script>
+"use strict";
+async function iniciar(){
+ const data=window.dadosOffline || await (await fetch('municipio3d.json')).json();
+ const host=window.parent!==window && window.parent.visorTerreno;
+ const lotes=host ? host.lotes(data.ox,data.oy) : window.lotesOffline || [];
+ const {nx,ny,dx,dy}=data;
+ const alt=new Uint16Array(Uint8Array.from(atob(data.terrain),c=>c.charCodeAt(0)).buffer);
+ const scene=new THREE.Scene();scene.background=new THREE.Color(0xe9eef1);
+ const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(renderer.domElement);
+ const cam=new THREE.PerspectiveCamera(42,1,1,100000), orbit=new THREE.OrbitControls(cam,renderer.domElement);
+ orbit.maxPolarAngle=Math.PI*.47;orbit.minDistance=15;orbit.maxDistance=42000;
+ const pos=[],indices=[];
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+  const k=j*nx+i;pos.push((i+.5)*dx,alt[k],(j+.5)*dy);
+  if(i<nx-1 && j<ny-1 && alt[k]&&alt[k+1]&&alt[k+nx]&&alt[k+nx+1]) indices.push(k,k+nx,k+1,k+1,k+nx,k+nx+1);
+ }
+ function geometry(vertices,idx){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));if(idx)g.setIndex(idx);g.computeVertexNormals();return g}
+ const terrain=new THREE.Mesh(geometry(pos,indices),new THREE.MeshLambertMaterial({color:0xaacb85}));scene.add(terrain);
+ function elevation(x,z){
+  const u=Math.max(0,Math.min(nx-1.001,x/dx-.5)),v=Math.max(0,Math.min(ny-1.001,z/dy-.5)),i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,k=j*nx+i;
+  const h=[alt[k],alt[k+1],alt[k+nx],alt[k+nx+1]];if(h.includes(0))return Math.max(...h);
+  return a+b<=1?h[0]*(1-a-b)+h[1]*a+h[2]*b:h[1]*(1-b)+h[2]*(1-a)+h[3]*(a+b-1);
+ }
+ const walls=[],roofs=[],footprints=[];
+ for(const [,height,,rings,profile] of data.buildings){
+  if(height===null){for(const ring of rings)outline({g:[ring.flat()]},footprints,.55);continue;}
+  const points=rings.map(r=>r.slice(0,-1).map(([x,y])=>new THREE.Vector2(x,y)));if(points[0].length<3)continue;
+  const flat=points.flat(),ground=flat.map(p=>elevation(p.x,p.y)),top=ground.reduce((a,b)=>a+b,0)/ground.length+height;
+  const along=p=>profile ? p.x*profile.axis[0]+p.y*profile.axis[1]-profile.mid : 0;
+  const roofY=p=>{
+   if(!profile)return top;
+   const q=along(p);
+   return top+profile.slope*((profile.tipo==="Duas águas"?-Math.abs(q):q)-profile.anchor);
+  };
+  if(profile){
+   for(let i=0;i<profile.tri.length;i+=3)roofs.push(profile.tri[i],top+profile.tri[i+2],profile.tri[i+1]);
+  }else{
+   for(const tri of THREE.ShapeUtils.triangulateShape(points[0],points.slice(1)))
+    for(const k of tri){const p=flat[k];roofs.push(p.x,top,p.y)}
+  }
+  function wall(a,b){
+   const ha=elevation(a.x,a.y)-.3,hb=elevation(b.x,b.y)-.3,ta=roofY(a),tb=roofY(b);
+   walls.push(a.x,ha,a.y,b.x,hb,b.y,a.x,ta,a.y,b.x,hb,b.y,b.x,tb,b.y,a.x,ta,a.y);
+  }
+  for(const ring of points)for(let i=0;i<ring.length;i++){
+   const a=ring[i],b=ring[(i+1)%ring.length],qa=along(a),qb=along(b);
+   if(profile?.tipo==="Duas águas" && qa*qb<0){
+    const ridge=a.clone().lerp(b,qa/(qa-qb));wall(a,ridge);wall(ridge,b);
+   }else wall(a,b);
+  }
+ }
+ function mesh(vertices,color){const m=new THREE.Mesh(geometry(vertices),new THREE.MeshLambertMaterial({color,side:THREE.DoubleSide}));scene.add(m);return m}
+ const wallMesh=mesh(walls,0xd4c5a9),roofMesh=mesh(roofs,0xf3e5ca);
+ const lines=[];function outline(lot,arr,lift){for(const ring of lot.g)for(let i=2;i<ring.length;i+=2){
+  const x=ring[i-2],z=ring[i-1],ex=ring[i],ez=ring[i+1],n=Math.max(1,Math.ceil(Math.hypot(ex-x,ez-z)/12));
+  for(let k=0;k<n;k++)for(const t of [k/n,(k+1)/n]){const px=x+(ex-x)*t,pz=z+(ez-z)*t;arr.push(px,elevation(px,pz)+lift,pz)}
+ }}
+ for(const lot of lotes)outline(lot,lines,.35);
+ function line(arr,color){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));const obj=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color}));scene.add(obj);return obj}
+ line(footprints,0x796d63);line(lines,0x839580);let highlight;
+ function focus(x,z,distance){const y=elevation(x,z)||900;orbit.target.set(x,y,z);cam.position.set(x+distance*.45,y+distance*.72,z+distance*.68);orbit.update()}
+ let selecionados=[];window.selecionar3d=(ids,zoom)=>{selecionados=ids;document.getElementById("lot").disabled=!ids.length;if(highlight){scene.remove(highlight);highlight.geometry.dispose();highlight.material.dispose()}const selected=ids.map(i=>lotes[i]).filter(Boolean),a=[];for(const l of selected)outline(l,a,.9);highlight=line(a,0x007aff);highlight.material.depthTest=false;highlight.renderOrder=3;info.textContent=selected.length?'Lote '+selected.map(l=>l.r||'sem inscrição').join(', '):'';if(zoom&&a.length){const box=highlight.geometry.boundingBox || (highlight.geometry.computeBoundingBox(),highlight.geometry.boundingBox);const mid=box.getCenter(new THREE.Vector3());focus(mid.x,mid.z,Math.max(85,box.max.x-box.min.x,box.max.z-box.min.z)*2)}render()};
+ const light=new THREE.DirectionalLight(0xfff7eb,.60);light.position.set(-2,4,-2);scene.add(light,new THREE.HemisphereLight(0xf5f8ff,0xb2aaa0,.52));
+ function render(){renderer.render(scene,cam)}function resize(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);render()}
+ function ajustar(angulo,inclinacao,fator){
+  const p=new THREE.Spherical().setFromVector3(cam.position.clone().sub(orbit.target));
+  p.theta+=angulo;p.phi=THREE.MathUtils.clamp(p.phi+inclinacao,.04,orbit.maxPolarAngle);
+  p.radius=THREE.MathUtils.clamp(p.radius*fator,orbit.minDistance,orbit.maxDistance);
+  cam.position.copy(orbit.target).add(new THREE.Vector3().setFromSpherical(p));orbit.update();
+ }
+ const commands={left:()=>ajustar(-Math.PI/8,0,1),right:()=>ajustar(Math.PI/8,0,1),
+  near:()=>ajustar(0,0,.67),far:()=>ajustar(0,0,1.5),tilt:()=>ajustar(0,.18,1),up:()=>ajustar(0,-.18,1),
+  home:()=>focus(nx*dx/2,ny*dy/2,20500),lot:()=>window.selecionar3d(selecionados,true)};
+ for(const [id,action] of Object.entries(commands))document.getElementById(id).onclick=action;
+ window.liberarCena=()=>{orbit.dispose();scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});renderer.dispose();renderer.forceContextLoss()};
+ orbit.addEventListener('change',render);window.addEventListener('resize',resize);focus(nx*dx/2,ny*dy/2,20500);resize();
+ const ray=new THREE.Raycaster();let start;
+ function contains(r,x,y){let inside=false;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){if((r[i+1]>y)!=(r[j+1]>y)&&x<(r[j]-r[i])*(y-r[i+1])/(r[j+1]-r[i+1])+r[i])inside=!inside}return inside}
+ renderer.domElement.addEventListener('pointerdown',e=>{start=[e.clientX,e.clientY]});
+ renderer.domElement.addEventListener('pointerup',e=>{if(e.button||!start||Math.hypot(e.clientX-start[0],e.clientY-start[1])>4)return;
+ ray.setFromCamera(new THREE.Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),cam);const hit=ray.intersectObjects([terrain,roofMesh,wallMesh])[0];if(!hit)return;
+ const {x,z}=hit.point;const i=lotes.findIndex(l=>l.g.reduce((inside,r)=>inside!==contains(r,x,z),false));window.selecionar3d(i<0?[]:[i],false);if(host)host.escolher(i)
+ });info.textContent='';if(host)window.selecionar3d(host.selecao(),true);
+}
+iniciar().catch(e=>{document.getElementById('info').textContent='Falha ao abrir a vista 3D: '+e.message;console.error(e)});
+</script></body></html>

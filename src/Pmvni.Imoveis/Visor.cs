@@ -263,9 +263,11 @@ public static class DadosVisor
     }
 
     /// <summary>A página do visualizador (HTML com o script e o estilo), embutida neste assembly.</summary>
-    public static byte[] Pagina()
+    public static byte[] Pagina() => Recurso("visor.html");
+
+    public static byte[] Recurso(string nome)
     {
-        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("visor.html")
+        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(nome)
             ?? throw new InvalidOperationException("A página do Visualizador QGIS não está no programa.");
         using var ms = new MemoryStream();
         s.CopyTo(ms);

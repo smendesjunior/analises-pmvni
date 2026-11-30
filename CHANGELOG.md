@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4 — Venda Nova do Imigrante em 3D
+
+- Na aba Imóveis, abra **3D** para explorar o relevo municipal, contornos dos lotes e edificações. Gire, incline e aproxime o mapa pelos controles. Clique em um lote para consultar sua ficha.
+- A cena inclui 7.978 edificações cadastradas. Há volumes com altura estimada para 7.542 delas e contornos para as outras 436. Em 70 coberturas, a inclinação segue um perfil identificado no levantamento aéreo.
+- O terreno usa o levantamento IEMA/GEOBASES de 2012–2015. As alturas combinam esse levantamento com Google Research Open Buildings Temporal 2023 (Copernicus Sentinel-2, CC BY 4.0). Os modelos representam estimativas históricas.
+- O Editor carrega os recursos 3D ao abrir a cena e libera o contexto gráfico ao voltar ao 2D.
+
 ## 5.3.14 — Destaque de zonas e bairros no Visualizador QGIS
 
 - Clique no nome de uma zona ou de um bairro para ver o limite dele em vermelho contínuo. Outro clique no mesmo nome, ou Esc, tira o destaque.

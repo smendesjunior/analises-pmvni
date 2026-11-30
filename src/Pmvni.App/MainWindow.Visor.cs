@@ -439,6 +439,9 @@ public sealed partial class MainWindow
                 (byte[] Corpo, string Tipo)? r = caminho switch
                 {
                     "/index.html" => (DadosVisor.Pagina(), "text/html; charset=utf-8"),
+                    "/cena3d.html" => (DadosVisor.Recurso("cena3d.html"), "text/html; charset=utf-8"),
+                    "/municipio3d.json" => (DadosVisor.Recurso("municipio3d.json"), "application/json"),
+                    "/three.min.js" or "/OrbitControls.js" => (DadosVisor.Recurso(caminho[1..]), "text/javascript"),
                     "/camadas.json" when dadosVisor is { } t => (await t, "application/json; charset=utf-8"),
                     _ => null,
                 };

@@ -74,6 +74,7 @@ canvas.medindo{cursor:crosshair}
 <div id="app">
   <main id="mapa">
     <canvas id="tela" aria-label="Mapa"></canvas>
+    
     <div id="busca" class="flutua">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg>
       <input id="campoBusca" placeholder="Inscrição do lote" aria-label="Procurar lote pela inscrição" maxlength="512" autocomplete="off" spellcheck="false">
@@ -81,6 +82,7 @@ canvas.medindo{cursor:crosshair}
     </div>
     <div id="norte"><svg viewBox="0 0 22 26" width="22" height="26"><path d="M11 1l7 20-7-5-7 5z" fill="currentColor"/></svg>N</div>
     <div id="ferramentas" class="flutua">
+      <button id="modo3d" aria-pressed="false" title="Alternar vista 3D">3D</button>
       <button id="mais" title="Aproximar" aria-label="Aproximar"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
       <button id="menos" title="Afastar" aria-label="Afastar"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
       <button id="tudo" title="Ver o município inteiro" aria-label="Ver o município inteiro"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
@@ -1005,10 +1007,30 @@ function escolherNoPonto(px, py){
   if (achado < 0){ selecao = []; desenhar(); enviar({ tipo:"lote", i:-1 }); return; }
   selecionar([achado], false);
 }
+window.visorTerreno = {
+  lotes(ox, oy){return (porId.lotes?.f || []).map(f=>({r:f.r,g:f.g.map(r=>r.map((v,i)=>i%2?oy-origem[1]-v/10:origem[0]+v/10-ox))}));},
+  selecao(){return selecao.slice();},
+  escolher(i){if(i>=0)selecionar([i],false);else{selecao=[];desenhar();enviar({tipo:"lote",i:-1});}}
+};
+$("modo3d").onclick=()=>{
+  if(!dados)return;
+  let frame=$("cena3d");const abrir=!frame;
+  if(abrir){
+    frame=document.createElement("iframe");frame.id="cena3d";frame.title="Terreno, lotes e edificações em 3D";
+    frame.style.cssText="position:absolute;inset:0;width:100%;height:100%;border:0";
+    frame.src="cena3d.html";$("tela").after(frame);
+  }else{
+    frame.contentWindow.liberarCena?.();frame.remove();
+  }
+  $("modo3d").textContent=abrir?"2D":"3D";
+  $("modo3d").setAttribute("aria-pressed",String(abrir));
+  for(const id of ["mais","menos","tudo","aoLote","medir","norte","rodape"])$(id).style.visibility=abrir?"hidden":"";
+};
 function selecionar(indices, enquadrarSelecao){
   selecao = indices.filter(i => porId.lotes && porId.lotes.f[i]);
   if (!selecao.length) return;
   if (enquadrarSelecao) irAoLote();
+  $("cena3d")?.contentWindow?.selecionar3d?.(selecao, enquadrarSelecao);
   desenhar();
   enviar({ tipo:"lote", i:selecao[0] });
 }
