@@ -118,6 +118,8 @@ const COR = {
   agua:"#78BAF0", aguaLinha:"#2884DE", aguaTxt:"#1660B0", dnit:"#F29628", bordaFaixa:"#A35B15",
   texto:"#2C2C30", texto2:"#6E6860", vermelho:"#E22D28", edifLote:"#5C5650",
   fundoZona:"#EFF2EE", limiteZona:"#89988E", rotuloZona:"#506359", halo:"rgba(255,255,255,.92)",
+  // 2026-11-30: o verde dos parques do Apple Maps claro, para as APPs e as áreas verdes documentadas; os cursos d'água seguem azuis
+  verde:"#C4E5AC", verdeBorda:"#94C47C", verdeTxt:"#3B7A34",
 };
 // Larguras em pixels de tela; tracejados em pixels de tela. "amostra" é a cor da camada no mapa (a da legenda do relatório, quando há).
 const ESTILO = {
@@ -140,6 +142,8 @@ const ESTILO = {
   // não invade os lotes da margem.
   hidro:{ traco:COR.aguaLinha, largura:4*R, maxM:4, contorno:"#FFFFFF", larguraContorno:7*R, contornoMaxM:1.5, amostra:COR.aguaLinha },
   app:{ preenche:COR.agua, opacPreenche:.28, amostra:"#D9ECFB" },   // amostra: Agua a .28 sobre o branco (a .lk.app da legenda), em hexadecimal para o painel do app
+  // 2026-11-30: as quadras documentadas como área verde ou APP (QUADRA "ÁREA VERDE", "APP", "PRESERVAÇÃO PERMANENTE"), cheias de verde
+  areasVerdes:{ preenche:COR.verde, amostra:COR.verde, rotulo:COR.verdeTxt },
   // nomes oficiais dos cursos d'água (AGERH): só a linha fina; o nome como o do rio no relatório (AguaTxt, 18 negrito)
   agerh:{ traco:COR.aguaLinha, opacTraco:.6, largura:1*R, amostra:COR.aguaTxt, rotulo:COR.aguaTxt },
   // MapaSvg: ruas com borda RuaBorda e miolo Rua; rodovias por cima, borda RodoviaBorda e miolo Rodovia (as cores do relatório). O
@@ -171,11 +175,17 @@ const ROTULO = {
   zona:{ tam:14*R, cor:"#FFFFFF", fundo:COR.rotuloZona },
   quadra:{ tam:13*R, cor:COR.texto2 },
 };
-const ROTULOS_LISTA = { app:"Faixa de APP", rotulos:"Rótulos" };
+const ROTULOS_LISTA = { app:"Faixa de APP", areasVerdes:"Áreas verdes e APP (quadras)", rotulos:"Rótulos", limites:"Rótulos dos limites tracejados" };
+// 2026-11-30: o que cada linha tracejada é, escrito ao longo dela (pedido do usuário). A dnit usa o rótulo da própria faixa.
+const NOME_LIMITE = { zoneamento:"limite de zona", auc:"limite da AUC", perimetro:"perímetro urbano", loteamentos:"limite do loteamento",
+  quadras:"limite da quadra", der:"faixa de domínio do DER", limite:"limite municipal" };
+// Quadra documentada como área verde, APP ou qualquer preservação: o nome da quadra (QUADRA), sem acentos.
+const ehAreaVerde = r => /(^|\W)APP(\W|$)|PRESERVACAO|AREA VERDE/.test((r || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase());
 // 2026-11-28: a ordem do desenho (de baixo para cima), que o usuário pode mudar no painel de camadas; a padrão é a do MapaSvg. Números
-// dos lotes e rótulos ficam sempre por cima (são texto).
-const ORDEM_PADRAO = ["zoneamento", "auc", "perimetro", "loteamentos", "der", "dnit", "logradouros", "edificacoes", "app", "hidro", "agerh",
-  "quadras", "lotes", "limite"];
+// dos lotes e rótulos ficam sempre por cima (são texto). 2026-11-30: as áreas verdes (quadras de APP e área verde documentadas) por baixo
+// das ruas e das edificações, como os parques no Apple Maps; a faixa de APP dos córregos continua azul e no mesmo lugar.
+const ORDEM_PADRAO = ["zoneamento", "auc", "perimetro", "loteamentos", "der", "dnit", "areasVerdes", "logradouros", "edificacoes", "app", "hidro",
+  "agerh", "quadras", "lotes", "limite"];
 let ordem = ORDEM_PADRAO.slice();
 // Feições menores que isto (em pixels de tela, largura + altura) não são desenhadas: de longe somem, e o mapa anda mais rápido.
 const MIN_PX = { lotes:.8, edificacoes:.8, quadras:.8, loteamentos:.5 };
@@ -190,7 +200,7 @@ let W = 0, H = 0, dpr = 1, pedido = 0, enquadrado = false;
 let selecao = [];                            // índices de lotes destacados
 let medindo = false, pontosMedida = [], cursorMundo = null;
 let satelite = false;
-const ligadas = { app:true, rotulos:true };
+const ligadas = { app:true, areasVerdes:true, rotulos:true, limites:true };
 // 2026-11-29: o seletor do terreno (janela da localização do Editor). Fora dele (aba Imóveis), modoSel fica null e nada muda. "lote": o
 // clique escolhe o lote (como sempre); "poligono": cada clique põe um vértice, duplo clique ou Enter fecha, Backspace tira o último, Esc
 // limpa; "retangulo": arrastar desenha o retângulo (o mapa não anda; a roda continua aproximando). A região fechada vai ao app em UTM.
@@ -264,6 +274,7 @@ function montar(d){
       }
       f.p = p; f.b = [x0, y0, x1, y1];
       if (c.id === "lotes" && f.r) f.d = f.r.replace(/\D/g, "");
+      if (c.id === "quadras" && ehAreaVerde(f.r)) f.verde = true;
     }
     c.est._padrao = { ...c.est };
     indexar(c);
@@ -294,8 +305,11 @@ function montarLista(){
   const temApp = porId.hidro && porId.hidro.f.some(f => f.w);
   const deCamada = c => item(c.id, c.nome, c.est, c.tipo === "ponto" ? "texto" : c.tipo === "linha" ? "linha" : "poligono", c.visivel);
   lista.push(item("rotulos", ROTULOS_LISTA.rotulos, {}, "texto", ligadas.rotulos));
+  lista.push(item("limites", ROTULOS_LISTA.limites, {}, "texto", ligadas.limites));
+  const temVerdes = porId.quadras && porId.quadras.f.some(f => f.verde);
   if (porId.numeros) lista.push(deCamada(porId.numeros));
   for (const id of ordem.slice().reverse()){
+    if (id === "areasVerdes"){ if (temVerdes) lista.push(item("areasVerdes", ROTULOS_LISTA.areasVerdes, { ...ESTILO.areasVerdes, traco:COR.verdeBorda }, "poligono", ligadas.areasVerdes)); continue; }
     if (id === "app"){ if (temApp) lista.push(item("app", ROTULOS_LISTA.app, { ...ESTILO.app, traco:ESTILO.app.amostra }, "poligono", ligadas.app)); continue; }
     if (porId[id]) lista.push(deCamada(porId[id]));
   }
@@ -333,7 +347,7 @@ function noQuadro(c, v, minPx = 0){
   return saida.map(i => c.f[i]);
 }
 // Cor escolhida pelo usuário (2026-11-28): nas camadas preenchidas, o preenchimento; nas de linha, o traço; null volta à padrão.
-function estiloDe(id){ return id === "app" ? ESTILO.app : porId[id] && porId[id].est; }
+function estiloDe(id){ return id === "app" || id === "areasVerdes" ? ESTILO[id] : porId[id] && porId[id].est; }
 function aplicarCor(id, cor){
   const e = estiloDe(id); if (!e) return;
   if (!e._padrao) e._padrao = { ...e };
@@ -556,6 +570,17 @@ function quadro(){
       if (!satelite) encher(c, c.est.preenche);                   // sobre a foto, as edificações só com o contorno
       tracar(c, satelite ? "rgba(250,199,117,.9)" : c.est.traco, satelite ? 1 : c.est.largura);
     },
+    areasVerdes(){
+      // 2026-11-30: as quadras documentadas como área verde ou APP, cheias no verde de parque (sobre a foto, um véu)
+      const q = porId.quadras, e = ESTILO.areasVerdes;
+      if (!q || !ligadas.areasVerdes) return;
+      encher(q, e.preenche, satelite ? .45 : 1, f => f.verde);
+      // os limites tracejados desenhados antes (zonas, AUC, perímetro, loteamentos) voltam por cima do verde: não somem dentro dele
+      for (const id of ordem.slice(0, ordem.indexOf("areasVerdes"))){
+        const c = ["zoneamento", "auc", "perimetro", "loteamentos"].includes(id) && ativa(id);
+        if (c && c.est.traco) tracar(c, c.est.traco, c.est.largura || 1, c.est.tracejado, c.est.opacTraco ?? 1);
+      }
+    },
     app(){
       // faixa de APP: o eixo com a largura do atributo APP (dos dois lados), em metros, num só véu (o <g opacity=".28"> do SVG: as
       // faixas que se cruzam não escurecem)
@@ -581,7 +606,7 @@ function quadro(){
     lotes: c => tracar(c, satelite ? "rgba(255,255,255,.85)" : c.est.traco, Math.max(1, c.est.largura)),
   };
   for (const id of ordem){
-    if (id === "app"){ desenhos.app(); continue; }
+    if (id === "app" || id === "areasVerdes"){ desenhos[id](); continue; }
     const c = ativa(id);
     if (c && desenhos[id]) desenhos[id](c);
   }
@@ -717,9 +742,46 @@ function desenharRotulos(v){
     for (const f of noQuadro(c, v)) if (f.r && f.l) desenho(f.r, telaX(f.l[0]), telaY(f.l[1]));
   };
   const q = ROTULO.quadra, z = ROTULO.zona;
-  noPonto(porId.quadras, .06,(t, x, y) => texto(t, x, y, q.tam, true, q.cor));
+  // as quadras de área verde ou APP com o nome em verde, como os parques do Apple Maps
+  noPonto(porId.quadras, .06,(t, x, y) => texto(t, x, y, q.tam, true, ehAreaVerde(t) && ligadas.areasVerdes ? COR.verdeTxt : q.cor));
   noPonto(porId.loteamentos, .02,(t, x, y) => texto(t, x, y, q.tam, true, q.cor, COR.halo, larguraHalo(q.tam), 0, true));
   noPonto(porId.zoneamento, .0015, (t, x, y) => pilula(t, x, y, z.tam, z.cor, z.fundo));
+  // 2026-11-30: o que cada linha tracejada é, em letra pequena e itálica ao longo dela, na cor da linha (pedido do usuário). Um rótulo
+  // por feição, no maior trecho reto visível que comporte o texto; prioridade menor que os demais rótulos, sem sobreposição.
+  if (ligadas.limites){
+    const tam = 10.5;
+    const limites = [["limite", .00001], ["perimetro", .0005], ["auc", .001], ["zoneamento", .002], ["dnit", .004], ["der", .004],
+      ["loteamentos", .008], ["quadras", .06]];
+    for (const [id, min] of limites){
+      const c = porId[id];
+      if (!c || !c.visivel || vis.s < min || (c.est.minEscala && vis.s < c.est.minEscala)) continue;
+      const cor = c.est.traco || COR.texto2;
+      ctx.font = fonte(tam, false, true);
+      const nomeFixo = NOME_LIMITE[id];
+      const larguraFixa = nomeFixo ? ctx.measureText(nomeFixo).width : 0;
+      const cands = [];
+      for (const f of noQuadro(c, v, MIN_PX[id] || 0)){
+        const t = nomeFixo || f.r;
+        if (!t) continue;
+        const lt = nomeFixo ? larguraFixa : ctx.measureText(t).width;
+        let melhor = null, comp = 0;
+        for (const parte of f.g) for (let i = 0; i + 3 < parte.length; i += 2){
+          const ax = telaX(parte[i]), ay = telaY(parte[i+1]), bx = telaX(parte[i+2]), by = telaY(parte[i+3]);
+          const mx = (ax+bx)/2, my = (ay+by)/2;
+          if (mx < 20 || mx > W - 20 || my < 20 || my > H - 20) continue;
+          const l = Math.hypot(bx-ax, by-ay);
+          if (l > comp){ comp = l; melhor = [ax, ay, bx, by]; }
+        }
+        if (melhor && comp > lt*1.3 + 12) cands.push({ t, comp, s:melhor });
+      }
+      cands.sort((a, b) => b.comp - a.comp);
+      for (const { t, s } of cands.slice(0, 60)){
+        let ang = Math.atan2(s[3]-s[1], s[2]-s[0]);
+        if (ang > Math.PI/2) ang -= Math.PI; if (ang < -Math.PI/2) ang += Math.PI;
+        for (const k of [.5, .3, .7]) if (texto(t, s[0] + (s[2]-s[0])*k, s[1] + (s[3]-s[1])*k, tam, false, cor, COR.halo, 3, ang, true)) break;
+      }
+    }
+  }
 }
 
 function atualizarEscala(){

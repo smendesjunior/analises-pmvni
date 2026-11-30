@@ -1,6 +1,12 @@
-﻿# Novidades do Editor de Relatórios PMVNI
+# Novidades do Editor de Relatórios PMVNI
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
+
+## 5.3.12 — Áreas verdes e limites identificados no Visualizador QGIS
+
+- As quadras documentadas como área verde, APP ou preservação aparecem em verde no Visualizador QGIS, com o nome em verde. Córregos, rios e a faixa de APP deles continuam azuis.
+- As linhas tracejadas mostram o que são, em letra pequena ao longo da linha: limite de zona, da AUC, do loteamento, da quadra, perímetro urbano, faixas do DER e da BR-262 e limite municipal.
+- No painel de camadas, as opções "Áreas verdes e APP (quadras)" e "Rótulos dos limites tracejados" ligam e desligam cada novidade.
 
 ## 5.3.11 — Kit sempre atualizado ao abrir
 
