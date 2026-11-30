@@ -131,6 +131,44 @@ public sealed class ComponentesDoKitTestes : IDisposable
     }
 
     [Fact]
+    public void Verificacao_automatica_ao_abrir_roda_sem_janela_e_sem_publicar()
+    {
+        Assert.Null(ComponentesDoKit.InicioAutomatico([], Scripts, KitLocal, Pmvni, out var semKit));
+        Assert.Contains("ainda não foi instalado", semKit);
+
+        File.WriteAllText(Path.Combine(Pmvni, "instalacao.json"), "{}");
+        Assert.Null(ComponentesDoKit.InicioAutomatico(["2026-00123"], Scripts, KitLocal, Pmvni, out var comAnalise));
+        Assert.NotEmpty(comAnalise);
+
+        var inicio = ComponentesDoKit.InicioAutomatico([], Scripts, KitLocal, Pmvni, out _);
+        Assert.NotNull(inicio);
+        Assert.True(inicio.CreateNoWindow);
+        Assert.False(inicio.UseShellExecute);
+        Assert.EndsWith("powershell.exe", inicio.FileName, StringComparison.OrdinalIgnoreCase);
+        var args = inicio.ArgumentList.ToList();
+        Assert.Contains("-Automatico", args);
+        Assert.Contains("-NonInteractive", args);
+        Assert.Equal(Path.Combine(Scripts, "atualizar-kit.ps1"), args[args.IndexOf("-File") + 1]);
+        Assert.Equal(KitLocal, args[args.IndexOf("-KitLocal") + 1]);
+        Assert.Equal(Pmvni, args[args.IndexOf("-PastaPmvni") + 1]);
+
+        foreach (var normal in new[] { 0, 4, 10, 41 }) Assert.True(ComponentesDoKit.CodigoAutomaticoNormal(normal));
+        foreach (var erro in new[] { 1, 2, 42, -1 }) Assert.False(ComponentesDoKit.CodigoAutomaticoNormal(erro));
+    }
+
+    [Fact]
+    public void Script_automatico_passa_nao_interativo_e_sem_espelho_ao_instalador()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !Directory.Exists(Path.Combine(dir, "src", "Pmvni.App"))) dir = Path.GetDirectoryName(dir);
+        Assert.NotNull(dir);
+        var texto = File.ReadAllText(Path.Combine(dir, "src", "Pmvni.App", "Recursos", "atualizar-kit.ps1"));
+        Assert.Contains("[switch]$Automatico", texto);
+        Assert.Contains("@('--nao-interativo', '--sem-espelho')", texto);
+        Assert.Contains("atualizar --sem-pausa --pasta-local $PastaPmvni @extras", texto);
+    }
+
+    [Fact]
     public void Ultima_execucao_da_tarefa_pelo_estado_json()
     {
         var t = ComponentesDoKit.TextoDaTarefa("{\"modo\":\"atualizar\",\"atualizado\":\"2026-11-21T10:15:00\",\"situacao\":\"CONCLUIDO\"}", true);

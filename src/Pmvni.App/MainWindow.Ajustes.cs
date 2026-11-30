@@ -436,6 +436,39 @@ public sealed partial class MainWindow
             : new EstadoAtualizacao(EtapaAtualizacao.Desligada, "Compilação de desenvolvimento: a atualização automática fica desligada.")));
         Atualizador.Iniciar();
         IniciarComponentesDoKit();
+        _ = AtualizarKitAoAbrirAsync();
+    }
+
+    /// <summary>Espera da abertura até a verificação automática do kit (a janela termina de carregar antes).</summary>
+    internal static TimeSpan EsperaKitAoAbrir { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>30/11/2026: toda vez que o Editor abre, confere se o kit e os plugins estão em dia com a fonte e atualiza sozinho, sem janela
+    /// (<see cref="ComponentesDoKit.InicioAutomatico"/>). O instalador do kit faz a comparação: copia só o que mudou, reinstala os plugins só quando
+    /// mudaram, adia com análise em andamento e, fora da rede da Prefeitura, mantém o kit local. Fica de fora no roteiro de testes. O processo segue
+    /// mesmo se o Editor for fechado; um resultado fora do normal vai para o registro de erros.</summary>
+    async Task AtualizarKitAoAbrirAsync()
+    {
+        if (Argumentos.Atual.Roteiro is not null || OrigensDoKitDoRoteiro is not null) return;
+        try
+        {
+            await Task.Delay(EsperaKitAoAbrir);
+            if (fechada || atualizandoComponente) return;
+            var analises = ProcessosComAnaliseEmAndamento();
+            var pasta = await AtualizadorDoKit.ExtrairAsync();
+            var origens = OrigensDoKitDoComputador();
+            var kit = await Task.Run(() => ComponentesDoKit.FonteDoKit(origens).KitLocal);
+            var inicio = ComponentesDoKit.InicioAutomatico(analises, pasta, kit, origens.PastaPmvni, out var motivo);
+            if (inicio is null) { System.Diagnostics.Debug.WriteLine("[kit.automatico] " + motivo); return; }
+            using var processo = TravaDeProgramas.Iniciar(inicio);
+            if (processo is null) return;
+            await processo.WaitForExitAsync();
+            var codigo = processo.ExitCode;
+            if (!ComponentesDoKit.CodigoAutomaticoNormal(codigo))
+                RegistroErros.Gravar("kit.automatico", new InvalidOperationException(
+                    "Verificação automática do kit ao abrir: " + ComponentesDoKit.TextoDoCodigo(codigo.ToString(CultureInfo.InvariantCulture))));
+            if (!fechada) DispatcherQueue.TryEnqueue(() => { if (!fechada && PaginaAjustesVisivel) _ = VerificarComponentesAsync(); });
+        }
+        catch (Exception e) { RegistroErros.Gravar("kit.automatico", e); }
     }
 
     // ---------- Plugins e ferramentas (Tarefa 21; Ajustes › Kit PMVNI) ----------

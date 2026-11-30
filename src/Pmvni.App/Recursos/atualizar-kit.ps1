@@ -1,5 +1,8 @@
-﻿param([switch]$SomentePlugin, [switch]$Claude, [Parameter(Mandatory)][string]$KitLocal, [string]$PastaPmvni = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI'))
+﻿param([switch]$SomentePlugin, [switch]$Claude, [switch]$Automatico, [Parameter(Mandatory)][string]$KitLocal, [string]$PastaPmvni = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI'))
 $ErrorActionPreference = 'Stop'
+# -Automatico (30/11/2026): a verificação que o Editor faz sozinho ao abrir, sem janela. Não faz perguntas e nunca publica o espelho
+# do kit mestre no servidor (a publicação continua manual ou pela tarefa do espelho).
+$extras = if ($Automatico) { @('--nao-interativo', '--sem-espelho') } else { @() }
 # Codigos de saida (a mesma tabela do instalador do kit, 29/11/2026): 0 concluido, 1 falha, 2 uso incorreto, 3 cancelado,
 # 4 adiado (analise em curso), 10 concluido com pendencias, 41 sem fonte, 42 pacote invalido.
 $COD = @{ OK = 0; FALHA = 1; ADIADO = 4; PENDENCIAS = 10; SEM_FONTE = 41; PACOTE_INVALIDO = 42 }
@@ -36,7 +39,7 @@ $arquivoEstado = Join-Path $PastaPmvni 'estado.json'
 for ($passagem = 0; $passagem -lt 2; $passagem++) {
     $assinaturaInicial = (Get-FileHash -LiteralPath $instalador -Algorithm SHA256).Hash
     $inicio = [DateTime]::UtcNow
-    & $instalador atualizar --sem-pausa --pasta-local $PastaPmvni
+    & $instalador atualizar --sem-pausa --pasta-local $PastaPmvni @extras
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if (!(Test-Path -LiteralPath $arquivoEstado -PathType Leaf) -or
         [IO.File]::GetLastWriteTimeUtc($arquivoEstado) -lt $inicio) { exit $COD.FALHA }

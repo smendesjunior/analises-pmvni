@@ -1,6 +1,11 @@
-# Novidades do Editor de Relatórios PMVNI
+﻿# Novidades do Editor de Relatórios PMVNI
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
+
+## 5.3.11 — Kit sempre atualizado ao abrir
+
+- Ao abrir, o Editor confere sozinho se o kit e os plugins da análise estão em dia com a fonte e atualiza o que mudou, em segundo plano e sem janela. Com análise em andamento, a atualização espera; fora da rede da Prefeitura, o kit local continua em uso.
+- O botão Atualizar kit completo (Ajustes › Kit PMVNI) continua igual, com a janela do instalador.
 
 ## 5.3.10 — Campos do quadro do terreno
 

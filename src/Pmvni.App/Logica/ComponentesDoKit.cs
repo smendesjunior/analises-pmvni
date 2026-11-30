@@ -228,6 +228,35 @@ public static class ComponentesDoKit
             : "Atualização iniciada fora do Editor: " + NomeDaParte(parte) + ". O Editor confere os componentes ao terminar.";
     }
 
+    /// <summary>30/11/2026: a verificação automática ao abrir o Editor. Devolve o programa a iniciar (o PowerShell do Windows rodando o
+    /// <c>atualizar-kit.ps1 -Automatico</c>, que chama o <c>INSTALAR_KIT_PMVNI.cmd atualizar</c>: ele confere a fonte e só troca o kit e os plugins
+    /// quando mudaram), sem janela nenhuma (<see cref="System.Diagnostics.ProcessStartInfo.CreateNoWindow"/>: o console oculto vale também para
+    /// o instalador e para os programas que ele chama). Devolve null, com o motivo, quando não há o que iniciar: análise em andamento, kit ainda não
+    /// instalado neste computador (sem o <c>instalacao.json</c>) ou script não extraído. O botão manual continua com a janela do terminal.</summary>
+    public static System.Diagnostics.ProcessStartInfo? InicioAutomatico(IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal,
+        string pastaPmvni, out string motivo)
+    {
+        ArgumentNullException.ThrowIfNull(analisesEmAndamento);
+        if (analisesEmAndamento.Count > 0) { motivo = AtualizacaoKit.AvisoAnaliseEmAndamento(analisesEmAndamento); return null; }
+        if (!File.Exists(Path.Combine(pastaPmvni, "instalacao.json"))) { motivo = "O kit ainda não foi instalado neste computador."; return null; }
+        var script = Path.Combine(pastaScripts, "atualizar-kit.ps1");
+        if (!File.Exists(script)) { motivo = "O script de atualização do kit não foi extraído (" + script + ")."; return null; }
+        var inicio = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
+        {
+            UseShellExecute = false, CreateNoWindow = true, WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+            WorkingDirectory = pastaScripts,
+        };
+        foreach (var a in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script,
+                     "-Automatico", "-KitLocal", kitLocal, "-PastaPmvni", pastaPmvni })
+            inicio.ArgumentList.Add(a);
+        motivo = "";
+        return inicio;
+    }
+
+    /// <summary>O código de saída da verificação automática merece registro? 0 (concluído), 4 (adiado: análise em curso), 10 (com pendências; o
+    /// cartão mostra) e 41 (fora da rede da Prefeitura) são o andamento normal; o resto vai para o registro de erros.</summary>
+    public static bool CodigoAutomaticoNormal(int codigo) => codigo is 0 or 4 or 10 or 41;
+
     /// <summary>O botão "Atualizar" de uma linha (ou "Atualizar todos", com <paramref name="linha"/> null). Uma linha que só se atualiza com o kit
     /// inteiro (<see cref="LinhaComponente.SoPeloTodos"/>) roda o "Atualizar todos", e o texto diz isso.</summary>
     public static string Atualizar(LinhaComponente? linha, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal, Action<string, string> iniciar)
