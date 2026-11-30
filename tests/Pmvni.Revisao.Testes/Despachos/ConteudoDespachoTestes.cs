@@ -228,9 +228,10 @@ public sealed class ConteudoDespachoTestes
         var s = Sessao();
         Assert.Empty(ConteudoDespacho.Bloqueios(TipoDespacho.Correcao, s.Projeto, p, false));
 
-        s.Aplicar(new CriarItem(IdItem.Novo(DateTimeOffset.UnixEpoch, System.Security.Cryptography.RandomNumberGenerator.Create())));   // item novo por preencher: bloqueia (a situação sem justificativa não bloqueia mais)
-        var erros = ConferenciaRevisao.Erros(s.Projeto);
-        Assert.Contains(Assert.Single(erros), ConteudoDespacho.Bloqueios(TipoDespacho.Correcao, s.Projeto, p, false));
+        // 2026-11-30: erros da conferência do relatório (aqui, item novo por preencher) não bloqueiam o despacho.
+        s.Aplicar(new CriarItem(IdItem.Novo(DateTimeOffset.UnixEpoch, System.Security.Cryptography.RandomNumberGenerator.Create())));
+        Assert.NotEmpty(ConferenciaRevisao.Erros(s.Projeto));
+        Assert.Empty(ConteudoDespacho.Bloqueios(TipoDespacho.Correcao, s.Projeto, p, false));
 
         Assert.Equal(new[] { "O processo da capa (9001/2026) não é o da pasta (0001/2099). Confira se o relatório é deste processo." },
             ConteudoDespacho.Bloqueios(TipoDespacho.Correcao, Sessao("9001/2026").Projeto, p, false));

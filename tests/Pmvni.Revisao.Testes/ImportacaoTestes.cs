@@ -32,7 +32,8 @@ public class ImportacaoTestes
         Assert.False(revisavel.Projeto.Documento["capa"]!.AsObject().ContainsKey("pontos_confirmar"));
         var pacote = new PacoteAberto(revisavel, new EstadoDisco(bytes.Length, DateTime.UtcNow, Sha(bytes)), false, null);
         var processo = new Processo(Path.GetDirectoryName(caminho)!, "Fictício", 9001, 2026, null);
-        Assert.Contains(ConteudoDespacho.Bloqueios(TipoDespacho.Correcao, pacote, processo), e => e.Contains("capa.pontos_confirmar"));
+        // 2026-11-30: a conferência do kit não bloqueia mais o despacho (só a exportação do relatório).
+        Assert.DoesNotContain(ConteudoDespacho.Bloqueios(TipoDespacho.Correcao, pacote, processo), e => e.Contains("capa.pontos_confirmar"));
     }
 
     [Fact]

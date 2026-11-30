@@ -2540,8 +2540,8 @@ internal static class Roteiro
         {
             Exigir();
             var n = j.NovoDespacho;
-            // (a) Erro da conferência no pacote aberto (desde 28/11/2026 a situação sem justificativa não bloqueia: um item novo por
-            // preencher faz o papel): a mensagem da conferência da revisão e só o passo 1.
+            // (a) Erro da conferência no pacote aberto (um item novo por preencher): desde 30/11/2026 os erros da conferência do
+            // relatório NÃO bloqueiam o despacho; ele segue para o passo 2 sem aviso de bloqueio.
             if (!Mesmo(j.Sessao?.Caminho, pmvrelD) && !await j.AbrirPacoteAsync(pmvrelD)) throw new InvalidOperationException("não abriu: " + j.InfoMensagem.Message);
             await j.MudarModuloAsync(Modulo.Relatorios);
             var sessaoA = j.Sessao!;
@@ -2550,14 +2550,15 @@ internal static class Roteiro
             await j.ExecutarComandoAsync(ComandosApp.DespachosNovoCorrecao);
             await j.AguardarNovoDespachoAsync();
             var sa = j.DespachoEmEdicao;
-            await j.GerarEConferirAsync(); // não faz nada: não há rascunho
             p["erros_da_revisao"] = new JsonArray(erros.Select(x => (JsonNode)x).ToArray());
             p["bloqueio_a"] = n.AvisoBloqueio.Message;
-            var aOk = erros.Count == 1 && sa is { Passo: PassoNovoDespacho.Origem, Rascunho: null, Preparacao: null } && sa.Bloqueios.Contains(erros[0])
-                && n.AvisoBloqueio.IsOpen && n.AvisoBloqueio.Message.Split(Environment.NewLine).Contains(erros[0])
-                && n.PainelConteudo.Visibility == Visibility.Collapsed && !n.BotaoGerar.IsEnabled;
-            await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "40-janela-xaml-bloqueio-justificativa.png"));
-            await j.MudarModuloAsync(Modulo.Relatorios); // passo 1: sai sem perguntar
+            var aOk = erros.Count == 1 && sa is { Passo: PassoNovoDespacho.Conteudo } && sa.Rascunho is not null && sa.Bloqueios.Count == 0
+                && !n.AvisoBloqueio.IsOpen && n.PainelConteudo.Visibility == Visibility.Visible;
+            await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "40-janela-xaml-erro-nao-bloqueia.png"));
+            var confirmarAntes = perguntas.Confirmar;
+            perguntas.Confirmar = true; // passo 2: "Descartar o despacho em edição?" → Descartar
+            await j.MudarModuloAsync(Modulo.Relatorios);
+            perguntas.Confirmar = confirmarAntes;
             await j.ExecutarComandoAsync(ComandosApp.EditarDesfazer);
             var desfez = ConferenciaRevisao.Erros(sessaoA.Revisao.Projeto).Count == 0 && await j.GravarAgoraAsync() && j.DespachoEmEdicao is null;
 

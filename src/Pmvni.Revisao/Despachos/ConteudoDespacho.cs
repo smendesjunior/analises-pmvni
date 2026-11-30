@@ -409,28 +409,20 @@ public static class ConteudoDespacho
         return new RascunhoDespacho(t, Texto(capa?["processo"]) ?? "", Texto(capa?["requerente"]) ?? "", m.Assunto, etapa.Data, pendencias) { GrupoPadrao = m.TituloGrupo, Formulario = m.Formulario };
     }
 
-    /// <summary>O que não deixa abrir o despacho (desenho §10.3): erros da conferência da revisão, processo da capa diferente do da pasta ou
-    /// fora do formato, pacote somente leitura e correção sem nenhum item pendente.</summary>
-    public static IReadOnlyList<string> Bloqueios(TipoDespacho t, PacoteAberto pacote, Processo processo)
-    {
-        var projeto = pacote.Conteudo.Projeto;
-        var erros = Bloqueios(t, projeto, processo, pacote.SomenteLeitura).ToList();
-        var dados = Encoding.UTF8.GetString(DadosEfetivos.Gerar(projeto).Json);
-        if (Pmvni.Composicao.JsonModelo.Ler(dados) is IReadOnlyDictionary<string, object?> doc)
-            erros.AddRange(Pmvni.Composicao.Kit.Conferencia.Conferir(doc, pacote.Conteudo.Assets.ContainsKey, rascunho: false));
-        return erros.Distinct(StringComparer.Ordinal).ToList();
-    }
+    /// <summary>O que não deixa abrir o despacho: processo da capa diferente do da pasta ou fora do formato, pacote somente leitura e
+    /// correção sem nenhum item pendente.
+    /// <para>2026-11-30 (decisão do usuário, definitiva): os erros da conferência do relatório (citações a itens ou figuras excluídos,
+    /// contradições de tabela, campos por preencher, conferência do kit) NÃO bloqueiam o despacho. Eles continuam bloqueando só a
+    /// exportação do relatório; o despacho é emitido mesmo assim. Não voltar a somar <see cref="ConferenciaRevisao.Erros"/> nem a
+    /// conferência do kit aqui.</para></summary>
+    public static IReadOnlyList<string> Bloqueios(TipoDespacho t, PacoteAberto pacote, Processo processo) =>
+        Bloqueios(t, pacote.Conteudo.Projeto, processo, pacote.SomenteLeitura).Distinct(StringComparer.Ordinal).ToList();
 
     public static IReadOnlyList<string> Bloqueios(TipoDespacho t, Projeto p, Processo processo, bool somenteLeitura)
     {
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(processo);
-        // 2026-11-30: citações a figuras e itens excluídos no campo Referência não bloqueiam (o editor as tira ao excluir e ao abrir um
-        // relatório antigo); o despacho confere como se já estivessem tiradas, sem depender de o relatório ter sido reaberto.
-        var conferido = ReferenciasCruzadas.LimparReferencias(p) is { Count: > 0 } limpezas
-            ? SessaoRevisao.TestarNaCopia(p.Clonar(), new Lote(limpezas[0].Item, limpezas, "Referências"))
-            : p;
-        var b = new List<string>(ConferenciaRevisao.Erros(conferido));
+        var b = new List<string>();
         var itens = Itens(p, out var doc);
         var capa = Texto((doc["capa"] as JsonObject)?["processo"]);
         var lido = ProcessoDaCapa(capa);
