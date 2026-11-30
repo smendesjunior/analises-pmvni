@@ -34,8 +34,25 @@ public class IndicacaoNoMapaTestes : IDisposable
     public void busca_do_seletor_encontra_o_lote_por_dados_cadastrais(string valor)
     {
         var achado = Assert.Single(b.BuscarLotesNoCadastro(valor));
-        Assert.Equal(Feicao(BaseFicticia.Lote4), achado.Indice);
+        Assert.Equal(Feicao(BaseFicticia.Lote4), achado.Posicao);
         Assert.DoesNotContain(CpfFicticioFormatado, achado.Rotulo);
+    }
+
+    [Fact]
+    public void busca_do_seletor_destaca_o_lote_correto_depois_de_registro_excluido()
+    {
+        var caminho = Path.Combine(pasta, "shapes", "Lotes.dbf");
+        var dbf = File.ReadAllBytes(caminho);
+        var primeiroRegistro = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(dbf.AsSpan(8));
+        dbf[primeiroRegistro] = (byte)'*';
+        File.WriteAllBytes(caminho, dbf);
+        var comExclusao = BaseQgis.Carregar(pasta);
+
+        var resultado = Assert.Single(comExclusao.BuscarLotesNoCadastro("Beltrana de Souza"));
+        Assert.Equal(0, resultado.Posicao);
+        var lote = Assert.IsType<Feicao>(IndicacaoNoMapa.Lote(comExclusao, resultado.Posicao));
+        Assert.Equal(1, lote.Indice);
+        Assert.Equal(BaseFicticia.Lote3, lote.Atributo("InscImob"));
     }
 
     static readonly OpcoesMapa Opcoes = MapaParaAnalise.OpcoesPadrao with { Cotas = false };

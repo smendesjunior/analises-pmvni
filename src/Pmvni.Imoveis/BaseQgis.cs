@@ -37,6 +37,7 @@ public sealed class BaseQgis
     readonly Dictionary<Camada, CamadaCarregada> camadas = [];
     readonly Dictionary<string, List<Feicao>> lotesPorInscricao = new(StringComparer.Ordinal);
     readonly Dictionary<string, List<Feicao>> lotesPorTerreno = new(StringComparer.Ordinal);
+    readonly Dictionary<int, int> posicoesDosLotes = [];
     public IReadOnlyList<string> Avisos { get; }
 
     BaseQgis(Inventario inventario, Cadastro cadastro, List<string> avisos)
@@ -99,13 +100,16 @@ public sealed class BaseQgis
             }
         }
         if (b[Camada.Lotes] is { } lotes)
-            foreach (var f in lotes.Feicoes)
-                if (f.Atributo("InscImob") is { Length: > 0 } i)
-                {
-                    // A chave normalizada (2026-11-17): pontos, sufixos e lote com 3 ou 5 dígitos no desenho não impedem a ligação.
-                    Acrescentar(b.lotesPorInscricao, Inscricoes.Normalizar(i) ?? i, f);
-                    if (Inscricoes.Terreno(i) is { } t) Acrescentar(b.lotesPorTerreno, t, f);
-                }
+            for (var posicao = 0; posicao < lotes.Feicoes.Count; posicao++)
+            {
+                var f = lotes.Feicoes[posicao];
+                // O visor e a ficha usam a posição na lista de feições que têm geometria.
+                b.posicoesDosLotes.Add(f.Indice, posicao);
+                if (f.Atributo("InscImob") is not { Length: > 0 } i) continue;
+                // A chave normalizada (2026-11-17): pontos, sufixos e lote com 3 ou 5 dígitos no desenho não impedem a ligação.
+                Acrescentar(b.lotesPorInscricao, Inscricoes.Normalizar(i) ?? i, f);
+                if (Inscricoes.Terreno(i) is { } t) Acrescentar(b.lotesPorTerreno, t, f);
+            }
         return b;
     }
 
@@ -142,7 +146,7 @@ public sealed class BaseQgis
     }
 
     /// <summary>Busca local do seletor. Documentos pessoais servem só para localizar o lote e ficam fora do resultado.</summary>
-    public IReadOnlyList<(int Indice, string Rotulo)> BuscarLotesNoCadastro(string valor, CancellationToken ct = default)
+    public IReadOnlyList<(int Posicao, string Rotulo)> BuscarLotesNoCadastro(string valor, CancellationToken ct = default)
     {
         valor = valor.Trim();
         if (valor.Length is 0 or > Pesquisa.MaximoValor) return [];
@@ -167,7 +171,7 @@ public sealed class BaseQgis
                 if (lote.Geometria is not { IsEmpty: false, Dimension: NetTopologySuite.Geometries.Dimension.Surface }) continue;
                 var inscricao = Inscricoes.Formatar(lote.Atributo("InscImob") ?? registro.InscricaoMunicipal);
                 var endereco = registro.Endereco;
-                lotes.TryAdd(lote.Indice, string.IsNullOrWhiteSpace(endereco) ? inscricao : $"{inscricao} · {endereco}");
+                lotes.TryAdd(posicoesDosLotes[lote.Indice], string.IsNullOrWhiteSpace(endereco) ? inscricao : $"{inscricao} · {endereco}");
                 if (lotes.Count == 12) return lotes.Select(l => (l.Key, l.Value)).ToArray();
             }
         }

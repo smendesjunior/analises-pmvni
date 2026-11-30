@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.9 — Seleção de terrenos no mapa
+
+- O seletor destaca o lote da opção escolhida, inclusive quando a camada de lotes tem registros excluídos.
+
 ## 5.3.8 — Ajuste com IA e busca de terrenos
 
 - O ajuste com IA pode preparar as preferências do mapa antes de o terreno ser escolhido.

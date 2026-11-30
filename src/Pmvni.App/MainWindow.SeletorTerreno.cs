@@ -215,7 +215,7 @@ public sealed partial class MainWindow
                             var lotes = await Task.Run(() => b.BuscarLotesNoCadastro(termo, tokenBusca), tokenBusca);
                             if (!tokenBusca.IsCancellationRequested)
                                 Enviar(new { tipo = "lotesDaBusca", busca = numeroBusca,
-                                    lotes = lotes.Select(l => new { indice = l.Indice, rotulo = l.Rotulo }) });
+                                    lotes = lotes.Select(l => new { indice = l.Posicao, rotulo = l.Rotulo }) });
                         }
                         catch (OperationCanceledException) when (tokenBusca.IsCancellationRequested) { }
                         break;
