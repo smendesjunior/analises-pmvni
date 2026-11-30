@@ -88,10 +88,14 @@ internal static class PerfisDoPlugin
         }
     }
 
+    internal const string PastaDaCopia = "plugin-da-execucao";
+
+    /// <param name="nomeDaCopia">2026-11-29: a pasta da cópia dentro da execução; a reauditoria com outro provedor usa uma cópia própria
+    /// (<see cref="PastaDaCopiaDaReauditoria"/>) e não mexe na da análise.</param>
     internal static string PrepararExecucao(string skill, string pasta, string raizDados, bool retomadaAntiga, Provedor provedor = Provedor.ChatGpt,
-        Action<string>? aoRecriar = null, IReadOnlyList<string>? instalados = null)
+        Action<string>? aoRecriar = null, IReadOnlyList<string>? instalados = null, string nomeDaCopia = PastaDaCopia)
     {
-        var destino = Path.Combine(pasta, "plugin-da-execucao");
+        var destino = Path.Combine(pasta, nomeDaCopia);
         bool claude = provedor == Provedor.Claude;
         string SkillEm(string raiz) => claude ? Path.Combine(raiz, "skills", OrquestradorAnalise.NomeAnaliseClaude) : raiz;
         var origem = claude ? Directory.GetParent(skill)!.Parent!.FullName : skill;
@@ -153,6 +157,24 @@ internal static class PerfisDoPlugin
             return SkillEm(destino);
         }
         finally { if (tmp.Exists && Directory.Exists(tmp.FullName)) Directory.Delete(tmp.FullName, true); }
+    }
+
+    /// <summary>A cópia do plugin de outro provedor que a reauditoria prepara na pasta da execução ("plugin-reauditoria-claude").</summary>
+    internal static string PastaDaCopiaDaReauditoria(Provedor provedor) => "plugin-reauditoria-" + Provedores.Sufixo(provedor);
+
+    /// <summary>2026-11-29 (reauditoria): grava o perfil escolhido para a auditoria final só na cópia desta execução
+    /// (<c>references/perfil-auditoria.json</c>; no Claude também o agente <c>auditor</c>). Os Ajustes não mudam.</summary>
+    internal static void DefinirAuditoria(string skillDaCopia, Provedor provedor, PerfilDoPlugin perfil)
+    {
+        if (string.IsNullOrWhiteSpace(perfil.Modelo) || !System.Text.RegularExpressions.Regex.IsMatch(perfil.Modelo, @"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,99}$")
+            || string.IsNullOrWhiteSpace(perfil.Esforco))
+            throw new InvalidDataException("Modelo ou inteligência inválidos para a reauditoria.");
+        var arquivo = Path.Combine(skillDaCopia, "references", "perfil-auditoria.json");
+        var registro = File.Exists(arquivo) && JsonNode.Parse(File.ReadAllBytes(arquivo)) is JsonObject atual ? atual : new JsonObject();
+        perfil.Aplicar(registro);
+        File.WriteAllText(arquivo, registro.ToJsonString(Opcoes));
+        if (provedor == Provedor.Claude)
+            ConfigurarAgenteClaude(Directory.GetParent(skillDaCopia)!.Parent!.FullName, "auditor", "auditor", perfil);
     }
 
     // Nome do plugin da cópia, usado como prefixo dos subagent_type. Cópias gravadas antes de 2026-11-28 mantêm "analise-claude".

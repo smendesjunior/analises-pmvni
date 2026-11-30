@@ -115,6 +115,9 @@ public static class Processos
         return new Leitura<Processo>(itens, avisos);
     }
 
+    /// <summary>2026-11-29: o processo de uma pasta já conhecida (a avó de um relatório aberto), interpretado pelo nome como na lista.</summary>
+    public static Processo DaPasta(string pasta) => Interpretar(Path.TrimEndingDirectorySeparator(Path.GetFullPath(pasta)));
+
     internal static Processo Interpretar(string pasta)
     {
         return InterpretarNome(pasta, Path.GetFileName(pasta), Path.GetFileName(Path.GetDirectoryName(pasta)));

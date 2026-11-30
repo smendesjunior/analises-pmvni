@@ -1,0 +1,134 @@
+using System.Text.Json.Nodes;
+using Xunit;
+
+namespace Pmvni.Agentes.Testes;
+
+/// <summary>2026-11-29: Reauditar (só a auditoria final de um relatório já gerado): a pasta da execução achada pelo relatório aberto, o pedido
+/// curto ao coordenador e o perfil gravado só na cópia do plugin da execução.</summary>
+[Collection("Ambiente")]
+public sealed class ReauditoriaTestes
+{
+    static string NovaPastaDeExecucao(string raiz)
+    {
+        var pasta = Directory.CreateDirectory(Path.Combine(raiz, "dados", "analise-chatgpt", "ABC", "exec")).FullName;
+        File.WriteAllText(Path.Combine(pasta, "id-execucao.txt"), "\"id-123\"");
+        File.WriteAllText(Path.Combine(pasta, "dados.json"), "{}");
+        return pasta;
+    }
+
+    static string Relatorio(Pmvni.Revisao.Processo processo, string nome)
+    {
+        var etapa = Directory.CreateDirectory(Path.Combine(processo.Pasta, "DESPACHO 01 - 2099-01-01")).FullName;
+        var arquivo = Path.Combine(etapa, nome);
+        File.WriteAllText(arquivo, "x");
+        return arquivo;
+    }
+
+    [Fact]
+    public void acha_a_execucao_pelo_relatorio_publicado_e_pelas_reauditorias_anteriores()
+    {
+        using var t = Ambiente.PastaDeTeste("reauditar-localizar");
+        var processo = Ambiente.NovoProcesso(t);
+        var pasta = NovaPastaDeExecucao(t);
+        var original = Relatorio(processo, "original.rpmvni");
+        var novo = Relatorio(processo, "reauditado.rpmvni");
+        var outro = Relatorio(processo, "outro.rpmvni");
+        using var registro = RegistroExecucao.Criar(processo.Pasta, Provedor.ChatGpt, DateTime.Now);
+        registro.Atualizar(o =>
+        {
+            o["plugin"] = "analise-chatgpt";
+            o["provedor"] = "chatgpt";
+            o["pasta_de_trabalho"] = pasta;
+            o["pmvrel"] = novo;
+            o["reauditorias"] = new JsonArray(new JsonObject { ["relatorio_original"] = original, ["relatorio"] = novo });
+        });
+
+        var achada = Assert.IsType<ExecucaoDoRelatorio>(ExecucaoDoRelatorio.Localizar(novo));
+        Assert.Equal(Path.GetFullPath(pasta), achada.Pasta);
+        Assert.Equal(Provedor.ChatGpt, achada.Provedor);
+        Assert.Equal(processo.Pasta, achada.Processo.Pasta, StringComparer.OrdinalIgnoreCase);
+        Assert.NotNull(ExecucaoDoRelatorio.Localizar(original));
+        Assert.Null(ExecucaoDoRelatorio.Localizar(outro));
+    }
+
+    [Fact]
+    public void acha_pelo_recibo_de_publicacao_e_recusa_pasta_que_sumiu()
+    {
+        using var t = Ambiente.PastaDeTeste("reauditar-recibo");
+        var processo = Ambiente.NovoProcesso(t);
+        var pasta = NovaPastaDeExecucao(t);
+        var relatorio = Relatorio(processo, "publicado.rpmvni");
+        File.WriteAllText(Path.Combine(pasta, "relatorio.rpmvni.publicacao.json"),
+            new JsonObject { ["destino"] = relatorio, ["sha256"] = "00" }.ToJsonString());
+        using var registro = RegistroExecucao.Criar(processo.Pasta, Provedor.Claude, DateTime.Now);
+        registro.Atualizar(o => { o["plugin"] = "analise-claude"; o["provedor"] = "claude"; o["pasta_de_trabalho"] = pasta; });
+
+        Assert.Equal(Provedor.Claude, ExecucaoDoRelatorio.Localizar(relatorio)?.Provedor);
+        File.Delete(Path.Combine(pasta, "dados.json"));
+        Assert.NotNull(OrquestradorAnalise.MotivoSemReauditoria(pasta));
+        Assert.Null(ExecucaoDoRelatorio.Localizar(relatorio));
+        Assert.NotNull(OrquestradorAnalise.MotivoSemReauditoria(Path.Combine(t, "nao-existe")));
+    }
+
+    [Fact]
+    public void pedido_do_relatorio_inteiro_roda_so_a_auditoria_pelo_auditor()
+    {
+        var pedido = OrquestradorAnalise.PedidoDeReauditoria(Provedor.ChatGpt, @"C:\exec\plugin-da-execucao\SKILL.md", "id-123", null,
+            [], new Dictionary<string, int>());
+        Assert.Contains("Rode apenas a auditoria final conforme references/auditoria-final.md", pedido);
+        Assert.Contains("Não refaça a análise dos grupos", pedido);
+        Assert.Contains("spawn_agent", pedido);
+        Assert.Contains("references/perfil-auditoria.json", pedido);
+        Assert.Contains("Audite todos os itens", pedido);
+        Assert.Contains("auditoria-final.json e conferencia.json", pedido);
+        Assert.Contains("entrega-plugin.rpmvni", pedido);
+        Assert.Contains("id_execucao=\"id-123\"", pedido);
+        Assert.DoesNotContain("Corrija:", pedido);
+    }
+
+    [Fact]
+    public void pedido_de_itens_cita_os_grupos_e_mantem_os_demais_registros()
+    {
+        var pedido = OrquestradorAnalise.PedidoDeReauditoria(Provedor.Claude, @"C:\exec\SKILL.md", "id-9", "analise-claude-exec",
+            ["it_07", "it_08"], new Dictionary<string, int> { ["it_07"] = 4 }, pendencia: "faltou o item it_08");
+        Assert.Contains("analise-claude-exec:auditor", pedido);
+        Assert.Contains("apenas os itens it_07 (grupo 04), it_08", pedido);
+        Assert.Contains("mantenha como estão os registros dos demais", pedido);
+        Assert.DoesNotContain("Audite todos os itens", pedido);
+        Assert.EndsWith("Corrija: faltou o item it_08", pedido);
+    }
+
+    [Fact]
+    public void grupos_dos_itens_vem_do_fechamento()
+    {
+        using var t = Ambiente.PastaDeTeste("reauditar-grupos");
+        File.WriteAllText(Path.Combine(t, "conferencia.json"),
+            """{"itens":[{"id":"a","grupo":3},{"id":"b","grupo":15},{"id":"c"}]}""");
+        var grupos = OrquestradorAnalise.GruposDosItens(t, ["a", "c", "z"]);
+        Assert.Equal(3, grupos["a"]);
+        Assert.False(grupos.ContainsKey("b"));
+        Assert.False(grupos.ContainsKey("c"));
+    }
+
+    [Fact]
+    public void perfil_da_reauditoria_vai_so_para_a_copia_e_para_o_agente_claude()
+    {
+        using var t = Ambiente.PastaDeTeste("reauditar-perfil");
+        var skill = Directory.CreateDirectory(Path.Combine(t, "copia", "skills", "analise-claude")).FullName;
+        Directory.CreateDirectory(Path.Combine(skill, "references"));
+        File.WriteAllText(Path.Combine(skill, "references", "perfil-auditoria.json"), """{"modelo":"claude-opus-5-5","esforco":"medium"}""");
+        var agentes = Directory.CreateDirectory(Path.Combine(t, "copia", "agents")).FullName;
+        File.WriteAllLines(Path.Combine(agentes, "auditor.md"), ["---", "name: auditor", "description: x", "model: claude-opus-5-5", "effort: medium", "---", "corpo"]);
+
+        PerfisDoPlugin.DefinirAuditoria(skill, Provedor.Claude, new PerfilDoPlugin("claude-sonnet-5-5", "high"));
+
+        var perfil = JsonNode.Parse(File.ReadAllText(Path.Combine(skill, "references", "perfil-auditoria.json")))!;
+        Assert.Equal("claude-sonnet-5-5", perfil["modelo"]!.GetValue<string>());
+        Assert.Equal("high", perfil["esforco"]!.GetValue<string>());
+        var agente = File.ReadAllLines(Path.Combine(agentes, "auditor.md"));
+        Assert.Contains("model: claude-sonnet-5-5", agente);
+        Assert.Contains("effort: high", agente);
+        Assert.Contains("corpo", agente);
+        Assert.Throws<InvalidDataException>(() => PerfisDoPlugin.DefinirAuditoria(skill, Provedor.ChatGpt, new PerfilDoPlugin("x y", "high")));
+    }
+}

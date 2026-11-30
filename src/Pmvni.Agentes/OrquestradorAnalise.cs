@@ -24,6 +24,10 @@ public sealed record PedidoExecucao(Provedor Provedor, Processo Processo, Pecas 
 
     /// <summary>Continua a execução gravada no mesmo registro (o mesmo plugin) em vez de começar do zero.</summary>
     public bool Retomar { get; init; }
+
+    /// <summary>2026-11-29: roda só a auditoria final da execução já gravada (relatório inteiro ou alguns itens), sem refazer os grupos.
+    /// <see cref="Provedor"/> é o da reauditoria (a CLI do coordenador), que pode ser outro que o da análise original.</summary>
+    public PedidoReauditoria? Reauditoria { get; init; }
 }
 
 /// <summary>Uma linha de andamento para a tela e/ou a situação mais recente da execução.</summary>
