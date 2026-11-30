@@ -21,13 +21,18 @@ public sealed class ExecucaoEmCurso
     const int MaximoDeLinhas = 2000;
     readonly ObservableCollection<string> linhas = [];
 
-    internal ExecucaoEmCurso(Provedor provedor, Processo processo, RegistroExecucao registro, DateTime inicioUtc, Pecas pecas, string? texto, OrquestradorAnalise orquestrador, bool retomada)
+    internal ExecucaoEmCurso(Provedor provedor, Processo processo, RegistroExecucao registro, DateTime inicioUtc, Pecas pecas, string? texto, OrquestradorAnalise orquestrador, bool retomada,
+        bool relogioProprio = false)
     {
         Provedor = provedor;
         Processo = processo;
         Registro = registro;
         InicioUtc = inicioUtc;
-        relogio = new RelogioAnalise(registro.TempoAtivoGravado, TimeProvider.System, RegistroExecucao.LerInicio(registro.Pasta) ?? inicioUtc);
+        // 2026-11-30: a reauditoria tem relógio próprio (começa em zero agora); antes herdava o início e o tempo ativo da análise original
+        // e o monitor mostrava "2 h 06 min" para uma reauditoria de dois minutos. Ela também não grava o tempo no registro da análise.
+        this.relogioProprio = relogioProprio;
+        relogio = relogioProprio ? new RelogioAnalise(TimeSpan.Zero, TimeProvider.System, inicioUtc)
+            : new RelogioAnalise(registro.TempoAtivoGravado, TimeProvider.System, RegistroExecucao.LerInicio(registro.Pasta) ?? inicioUtc);
         Pecas = pecas;
         Texto = texto;
         Orquestrador = orquestrador;
@@ -45,6 +50,7 @@ public sealed class ExecucaoEmCurso
     internal DateTime? InicioDoControleUtc { get; set; }
 
     readonly RelogioAnalise relogio;
+    readonly bool relogioProprio;
     internal TimeSpan TempoAtivo => relogio.TempoAtivo;
     internal TimeSpan TempoDecorrido => relogio.TempoDecorrido;
 
@@ -75,6 +81,7 @@ public sealed class ExecucaoEmCurso
 
     void GravarTempo()
     {
+        if (relogioProprio) return;
         try { Registro.GravarTempoAtivo(TempoAtivo); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { RegistroErros.Gravar("analise.tempo", e); }
     }
@@ -261,7 +268,7 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
             registro.Dispose();
             throw new AnaliseRecusadaException("A janela foi fechada antes da partida; nada foi iniciado.");
         }
-        var e = new ExecucaoEmCurso(p, pr, registro, DateTime.UtcNow, pc, null, orq, retomada: true)
+        var e = new ExecucaoEmCurso(p, pr, registro, DateTime.UtcNow, pc, null, orq, retomada: true, relogioProprio: true)
         {
             PastaAnaliseChatGpt = reauditoria.Pasta,
             Reauditoria = reauditoria,

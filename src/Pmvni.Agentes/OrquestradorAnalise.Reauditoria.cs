@@ -105,7 +105,7 @@ public sealed partial class OrquestradorAnalise
         if (nome != PerfisDoPlugin.PastaDaCopia && Directory.Exists(propria) && !CopiaAtual(SkillDaCopia(propria, pe.Provedor), instalado))
             Directory.Delete(propria, recursive: true);
         var skill = PerfisDoPlugin.PrepararExecucao(instalado, pasta, pe.RaizDados, retomadaAntiga: false, pe.Provedor, aviso,
-            pe.Provedor == Provedor.ChatGpt ? ModelosInstalados.Codex(pe.Pecas.CodexHome) : null, nome);
+            pe.Provedor == Provedor.ChatGpt ? ModelosInstalados.DaRota(pe.Pecas.Codex, pe.Pecas.CodexHome, RotaCodex.Resolver(ModoAcesso.Conta, pe.RotaCodex, pe.Pecas.CodexHome).Rota) : null, nome);
         var perfil = new PerfilDoPlugin(r.Perfil.Modelo, r.Perfil.Esforco);
         if (r.Etapa == EtapaRefeita.Vistas) PerfisDoPlugin.DefinirGrafica(skill, pe.Provedor, perfil);
         else PerfisDoPlugin.DefinirAuditoria(skill, pe.Provedor, perfil);

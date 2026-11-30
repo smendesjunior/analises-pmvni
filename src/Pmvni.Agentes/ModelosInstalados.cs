@@ -29,6 +29,67 @@ public static class ModelosInstalados
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; }
     }
 
+    static readonly Dictionary<string, (DateTime Lida, IReadOnlyList<string> Slugs)> daRota = new();
+
+    /// <summary>2026-11-30: os modelos que a conta oferece <b>pela rota da análise</b> (<c>codex debug models</c> com o provedor da rota).
+    /// O <c>models_cache.json</c> é do provedor do config.toml: com o Codex-LB ali, ele só lista os 5.x, enquanto a análise roda pela
+    /// OpenAI direta, que oferece os 6.x. Guarda por 30 minutos; sem Codex, sem rota ou sem resposta, cai no <see cref="Codex"/>.</summary>
+    public static IReadOnlyList<string> DaRota(string? exe, string? codexHome, string? rota)
+    {
+        if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe) || string.IsNullOrWhiteSpace(rota)) return Codex(codexHome);
+        var chave = exe + "|" + codexHome + "|" + rota;
+        lock (daRota)
+            if (daRota.TryGetValue(chave, out var guardada) && DateTime.UtcNow - guardada.Lida < TimeSpan.FromMinutes(30)) return guardada.Slugs;
+        var lidos = LerDaRota(exe, codexHome, rota);
+        if (lidos.Count == 0) return Codex(codexHome);
+        lock (daRota) daRota[chave] = (DateTime.UtcNow, lidos);
+        return lidos;
+    }
+
+    static IReadOnlyList<string> LerDaRota(string exe, string? codexHome, string rota)
+    {
+        try
+        {
+            var viaCmd = exe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || exe.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
+            var si = new System.Diagnostics.ProcessStartInfo(viaCmd ? Path.Combine(Environment.SystemDirectory, "cmd.exe") : exe)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                RedirectStandardInput = true, StandardOutputEncoding = System.Text.Encoding.UTF8,
+                WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            };
+            if (viaCmd) { si.ArgumentList.Add("/d"); si.ArgumentList.Add("/c"); si.ArgumentList.Add(exe); }
+            foreach (var a in RotaCodex.ArgumentosConta(rota)) si.ArgumentList.Add(a);
+            si.ArgumentList.Add("debug");
+            si.ArgumentList.Add("models");
+            if (!string.IsNullOrWhiteSpace(codexHome)) si.Environment["CODEX_HOME"] = codexHome;
+            using var p = System.Diagnostics.Process.Start(si);
+            if (p is null) return [];
+            p.StandardInput.Close();
+            _ = p.StandardError.ReadToEndAsync();
+            var saida = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(40_000)) { try { p.Kill(entireProcessTree: true); } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } return []; }
+            return Slugs(saida.GetAwaiter().GetResult());
+        }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { return []; }
+    }
+
+    /// <summary>Os slugs de uma resposta no formato do catálogo do Codex (objeto com <c>models</c> ou lista).</summary>
+    internal static IReadOnlyList<string> Slugs(string json)
+    {
+        try
+        {
+            var inicio = json.IndexOfAny(['{', '[']);
+            if (inicio < 0) return [];
+            using var doc = JsonDocument.Parse(json[inicio..]);
+            var lista = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement
+                : doc.RootElement.TryGetProperty("models", out var m) ? m : default;
+            if (lista.ValueKind != JsonValueKind.Array) return [];
+            return lista.EnumerateArray().Select(x => x.TryGetProperty("slug", out var s) ? s.GetString() : null)
+                .OfType<string>().Where(s => s.Length > 0).ToList();
+        }
+        catch (JsonException) { return []; }
+    }
+
     /// <summary>O modelo mais novo da família (<paramref name="familia"/> = "terra", "sol"…) entre <paramref name="slugs"/>; null se não houver.</summary>
     public static string? MaisNovo(IEnumerable<string> slugs, string familia) => slugs
         .Select(s => (Slug: s, M: Familia.Match(s)))

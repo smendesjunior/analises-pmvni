@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.1 — Modelos pela rota da análise e relógio da reauditoria
+
+- A lista de modelos do Codex (Ajustes, janela do Reauditar, coordenador e perfis da análise) é lida pela rota da análise (`codex debug models` com o provedor da rota). Com o Codex-LB no config.toml, o `models_cache.json` só tinha os 5.x; pela OpenAI direta aparecem os 6.x (6.2 Sol, 6.2 Astra, 6.1 Terra…). A janela do Reauditar relê a lista quando ela tem mais de 30 minutos.
+- A reauditoria tem relógio próprio: o monitor conta a partir dela, e não do início da análise original, e o tempo da análise não é sobrescrito.
+
 ## 5.3.0 — Reauditar, vistas refeitas e terreno marcado no mapa
 
 - **Reauditar** (aba Revisão): roda só a auditoria final do relatório aberto, com escolha livre de provedor (ChatGPT ou Claude), modelo e nível, entre os modelos do Codex e do Claude Code instalados. O resultado entra no relatório aberto como alteração com histórico, sem desfazer as edições do analista.

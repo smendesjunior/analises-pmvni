@@ -24,14 +24,18 @@ internal sealed class CatalogoModelosIa
 
     readonly string raizDados;
     readonly Func<string> codexHome;
+    readonly Func<string?> rotaCodex;
     readonly System.Collections.Concurrent.ConcurrentDictionary<FonteIa, ListaModelos> listas = new();
     readonly SemaphoreSlim atualizando = new(1, 1);
     bool carregado;
 
-    internal CatalogoModelosIa(string raizDados, Func<string> codexHome)
+    /// <param name="rotaCodex">2026-11-30: o provedor da rota da análise ("openai" ou "codex-lb"). A lista do Codex é lida por ela, não pelo
+    /// provedor do config.toml: com o Codex-LB no config.toml, o models_cache.json só tinha os 5.x, e a análise roda pela OpenAI direta (6.x).</param>
+    internal CatalogoModelosIa(string raizDados, Func<string> codexHome, Func<string?>? rotaCodex = null)
     {
         this.raizDados = raizDados;
         this.codexHome = codexHome;
+        this.rotaCodex = rotaCodex ?? (() => null);
     }
 
     string ArquivoCache => Path.Combine(raizDados, "cache", "modelos-ia.json");
@@ -44,9 +48,9 @@ internal sealed class CatalogoModelosIa
     {
         Carregar();
         listas.TryGetValue(f, out var guardada);
-        var local = f == FonteIa.Codex ? LerCatalogoDoCodex() : null;
-        var lista = local is not null && (guardada is null || local.LidaEm >= guardada.LidaEm)
-            ? local : guardada ?? local ?? CatalogoIa.Reserva(f);
+        // 2026-11-30: a lista guardada (lida pela rota da análise) vale antes do models_cache.json, que é do provedor do config.toml.
+        var local = f == FonteIa.Codex && guardada is null ? LerCatalogoDoCodex() : null;
+        var lista = guardada ?? local ?? CatalogoIa.Reserva(f);
         if (f != FonteIa.Codex) return lista;
         var (modelo, nivel, _) = LerConfigCodex();
         return lista with { ModeloDoApp = modelo ?? lista.ModeloDoApp, NivelDoApp = nivel ?? lista.NivelDoApp };
@@ -143,7 +147,9 @@ internal sealed class CatalogoModelosIa
             case FonteIa.Codex:
             {
                 if (pecas.Codex is null) throw new InvalidOperationException("Codex não encontrado");
-                var saida = await RodarAsync(pecas.Codex, ["debug", "models"], null, TimeSpan.FromSeconds(40), ct);
+                var rota = rotaCodex();
+                string[] args = rota is null ? ["debug", "models"] : [.. RotaCodex.ArgumentosConta(rota), "debug", "models"];
+                var saida = await RodarAsync(pecas.Codex, args, null, TimeSpan.FromSeconds(40), ct);
                 var modelos = CatalogoIa.LerCodex(saida);
                 return modelos.Count > 0 ? new ListaModelos(modelos, "app", agora) : LerCatalogoDoCodex();
             }

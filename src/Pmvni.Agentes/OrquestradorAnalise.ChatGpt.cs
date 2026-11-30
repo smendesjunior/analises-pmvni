@@ -40,15 +40,16 @@ public sealed partial class OrquestradorAnalise
     /// ChatGPT: GPT-6.1 Terra, esforço médio; Claude: Sonnet 5.5, esforço médio.</summary>
     internal const string ModeloCoordenadorChatGpt = "gpt-6.1-terra";
     internal const string EsforcoCoordenador = "medium";
-    /// <summary>O Terra mais novo do Codex instalado (models_cache.json); sem catálogo, <see cref="ModeloCoordenadorChatGpt"/>.</summary>
-    internal static string ModeloDoCoordenador(string? codexHome) =>
-        ModelosInstalados.MaisNovo(ModelosInstalados.Codex(codexHome), "terra") ?? ModeloCoordenadorChatGpt;
+    /// <summary>O Terra mais novo que a conta oferece pela rota da análise (<see cref="ModelosInstalados.DaRota"/>); sem lista,
+    /// <see cref="ModeloCoordenadorChatGpt"/>.</summary>
+    internal static string ModeloDoCoordenador(Pecas pecas, string rota) =>
+        ModelosInstalados.MaisNovo(ModelosInstalados.DaRota(pecas.Codex, pecas.CodexHome, rota), "terra") ?? ModeloCoordenadorChatGpt;
     /// <summary>2026-11-30: o Codex resume o histórico do coordenador quando o contexto passa deste total de tokens, em vez de reenviar tudo
     /// a cada comando (a análise do processo de Sebastião Lameira acumulou ~12,5 milhões de tokens numa sessão só). Chave conferida no
     /// codex.exe 0.171 (<c>model_auto_compact_token_limit</c>).</summary>
     internal const int LimiteCompactacaoCoordenador = 200_000;
-    static string[] CoordenadorCodex(string? codexHome) =>
-        ["-c", $"model=\"{ModeloDoCoordenador(codexHome)}\"", "-c", $"model_reasoning_effort=\"{EsforcoCoordenador}\"",
+    static string[] CoordenadorCodex(Pecas pecas, string rota) =>
+        ["-c", $"model=\"{ModeloDoCoordenador(pecas, rota)}\"", "-c", $"model_reasoning_effort=\"{EsforcoCoordenador}\"",
          "-c", $"model_auto_compact_token_limit={LimiteCompactacaoCoordenador}"];
     /// <summary>Sessões seguidas sem entrega aceitável antes de uma pausa (<see cref="EsperaAposLimite"/>); a análise não é encerrada.</summary>
     internal const int LimiteDeTentativas = 8;
@@ -188,7 +189,7 @@ public sealed partial class OrquestradorAnalise
             {
                 avisoDaCopia = aviso;
                 diario.Registrar("recuperacao", "Cópia do plugin desta execução recriada", aviso);
-            }, ModelosInstalados.Codex(pe.Pecas.CodexHome));
+            }, ModelosInstalados.DaRota(pe.Pecas.Codex, pe.Pecas.CodexHome, rota));
         }
         catch (Exception e) when (e is InvalidDataException or JsonException)
         { return Falha("Não foi possível preparar os perfis desta análise. " + e.Message); }
@@ -469,7 +470,7 @@ public sealed partial class OrquestradorAnalise
                 "--tools", "Agent,Read,Glob,Grep,Write,Edit,Bash", "--allowedTools", "Agent,Read,Glob,Grep,Write,Edit,Bash"]
             : ["exec", "--json", "--color", "never", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "--enable", "multi_agent_v2",
             "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. DesativarApoio(rota, pecas.CodexHome),
-            "--sandbox", "danger-full-access", "--skip-git-repo-check", .. CoordenadorCodex(pecas.CodexHome),
+            "--sandbox", "danger-full-access", "--skip-git-repo-check", .. CoordenadorCodex(pecas, rota),
             .. RotaCodex.ArgumentosConta(rota),
             "--output-last-message", resposta, "-"];
         if (sessao is null) return args;
@@ -479,7 +480,7 @@ public sealed partial class OrquestradorAnalise
             ? [.. args, "--resume", sessao]
             : ["exec", "resume", "--json", .. (rota == "openai" ? new[] { "--ignore-user-config" } : Array.Empty<string>()), "--enable", "multi_agent_v2",
                 "--disable", "apps", "--disable", "tool_call_mcp_elicitation", .. DesativarApoio(rota, pecas.CodexHome),
-                "-c", "sandbox_mode=\"danger-full-access\"", "--skip-git-repo-check", .. CoordenadorCodex(pecas.CodexHome),
+                "-c", "sandbox_mode=\"danger-full-access\"", "--skip-git-repo-check", .. CoordenadorCodex(pecas, rota),
                 .. RotaCodex.ArgumentosConta(rota),
                 "--output-last-message", resposta, sessao, "-"];
     }

@@ -17,7 +17,8 @@ public sealed partial class MainWindow
     bool atualizandoModelosIa;
 
     CatalogoModelosIa CatalogoDeModelos => catalogoIa ??= new CatalogoModelosIa(PastaDados.Raiz, () =>
-        OpcoesAgentes is null ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex") : OpcoesAgentes().CodexHome);
+        OpcoesAgentes is null ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex") : OpcoesAgentes().CodexHome,
+        () => RotaCodex.Resolver(ModoAcesso.Conta, ajustes.RotaCodex, OpcoesAgentes is null ? null : OpcoesAgentes().CodexHome).Rota);
 
     /// <summary>A fonte está disponível: o programa foi achado e, nas APIs, há chave guardada (o programa roda com ela).</summary>
     bool FonteDisponivel(FonteIa f) => f switch

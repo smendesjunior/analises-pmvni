@@ -34,4 +34,14 @@ public class ModelosInstaladosTestes
         }
         finally { Directory.Delete(refs, true); }
     }
+
+    [Fact]
+    public void SlugsDaRespostaDoCodexDebugModels()
+    {
+        // 2026-11-30: a lista vem de "codex debug models" pela rota da análise; pode haver texto antes do JSON.
+        var lidos = ModelosInstalados.Slugs("aviso qualquer\n{\"models\":[{\"slug\":\"gpt-6.2-sol\"},{\"slug\":\"gpt-6.1-terra\"},{\"slug\":\"gpt-5.6-terra\"}]}");
+        Assert.Equal(["gpt-6.2-sol", "gpt-6.1-terra", "gpt-5.6-terra"], lidos);
+        Assert.Equal("gpt-6.1-terra", ModelosInstalados.MaisNovo(lidos, "terra"));
+        Assert.Empty(ModelosInstalados.Slugs("sem json"));
+    }
 }
