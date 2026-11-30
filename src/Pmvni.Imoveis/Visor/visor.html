@@ -89,7 +89,7 @@ canvas.medindo{cursor:crosshair}
     </div>
     <div id="medida"></div>
     <div id="rodape" class="flutua"><span id="escala"><span id="barra"></span><span id="textoEscala"></span></span><span>SIRGAS 2000 / UTM 24S</span><span id="cursor"></span></div>
-    <div id="atribuicao" class="flutua">Imagem: Esri, Maxar, Earthstar Geographics</div>
+    <div id="atribuicao" class="flutua">Imagem: Google</div>
     <div id="aviso">Carregando as camadas da base QGIS…</div>
   </main>
 </div>
@@ -372,16 +372,34 @@ function mudarCamada(id, visivel){
 }
 window.mudarCamada = mudarCamada;
 
-// ---------- satélite (Esri World Imagery) ----------
+// ---------- satélite (Google Satellite, como a camada XYZ do QGIS; Esri World Imagery como reserva) ----------
+// 2026-11-30: o mesmo endereço XYZ que o projeto QGIS da prefeitura usa ("Google Satellite", zmax 20). Ladrilho que o Google não
+// entrega (bloqueio, sem rede para ele) cai para o Esri, até o nível 18 que o Esri cobre na região.
+const urlGoogle = (z, x, y) => `https://mt1.google.com/vt/lyrs=s&x=${x}&y=${y}&z=${z}`;
+const urlEsri = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+let fonteSatelite = "google";
+function mostrarAtribuicao(){
+  const a = document.getElementById("atribuicao");
+  if (a) a.textContent = fonteSatelite === "google" ? "Imagem: Google" : "Imagem: Esri, Maxar, Earthstar Geographics";
+}
 const ladrilhos = new Map();
 function ladrilho(z, x, y){
   const k = z + "/" + x + "/" + y;
   let t = ladrilhos.get(k);
   if (!t){
-    t = { img:new Image(), ok:false, erro:false };
+    t = { img:new Image(), ok:false, erro:false, reserva:false };
     t.img.onload = () => { t.ok = true; desenhar(); };
-    t.img.onerror = () => { if (!t.erro) enviar({ tipo:"sateliteErro" }); t.erro = true; };
-    t.img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+    t.img.onerror = () => {
+      if (!t.reserva && z <= 18){
+        t.reserva = true;
+        if (fonteSatelite !== "esri"){ fonteSatelite = "esri"; mostrarAtribuicao(); }
+        t.img.src = urlEsri(z, x, y);
+        return;
+      }
+      if (!t.erro) enviar({ tipo:"sateliteErro" });
+      t.erro = true;
+    };
+    t.img.src = fonteSatelite === "esri" && z <= 18 ? (t.reserva = true, urlEsri(z, x, y)) : urlGoogle(z, x, y);
     ladrilhos.set(k, t);
     if (ladrilhos.size > 600) ladrilhos.delete(ladrilhos.keys().next().value);
   }
@@ -396,7 +414,8 @@ function desenharSatelite(){
   const [latC] = paraGraus(cu, cv);
   const mpp = 0.1/vis.s/dpr;                            // metros por pixel do dispositivo
   let z = Math.floor(Math.log2(156543.034*Math.cos(latC*Math.PI/180)/mpp));
-  z = Math.max(3, Math.min(18, z));   // acima de 18 a Esri responde "Map data not yet available" na região: amplia o 18
+  // O Google vai até o 20 (como no QGIS); na reserva Esri, acima de 18 ele responde "Map data not yet available" na região: amplia o 18.
+  z = Math.max(3, Math.min(fonteSatelite === "google" ? 20 : 18, z));
   const n = 2**z;
   const cantos = [[0,0],[W,0],[0,H],[W,H]].map(([px,py]) => { const [wx,wy] = mundo(px,py); const [u,v] = mundoParaUtm(wx,wy); return paraGraus(u,v); });
   const xs = cantos.map(c => lonX(c[1], n)), ys = cantos.map(c => latY(c[0], n));

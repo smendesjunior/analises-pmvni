@@ -104,10 +104,10 @@ public sealed partial class MainWindow
             AutomationProperties.SetName(satelite, "Mostrar a imagem de satélite ao fundo");
             var notaSatelite = new TextBlock { Style = EstiloDoMapa("PmvniJanelaOrientacao"), TextWrapping = TextWrapping.Wrap };
             var semRede = TravaDeProgramas.Permitidos is not null ? "No roteiro e no autoteste o app não usa a internet: o satélite fica desligado."
-                : !System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable() ? "Sem internet: a imagem de satélite (Esri World Imagery) não pode ser carregada. Os lotes, ruas e zonas da base continuam no mapa."
+                : !System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable() ? "Sem internet: a imagem de satélite (Google) não pode ser carregada. Os lotes, ruas e zonas da base continuam no mapa."
                 : null;
             satelite.IsEnabled = semRede is null;
-            notaSatelite.Text = semRede ?? "Imagem: Esri World Imagery (internet). Os dados do terreno vêm sempre da base municipal.";
+            notaSatelite.Text = semRede ?? "Imagem: Google Satellite, como no QGIS (internet; se o Google não responder, Esri World Imagery). Os dados do terreno vêm sempre da base municipal.";
             painel.Children.Add(satelite);
             painel.Children.Add(notaSatelite);
 
