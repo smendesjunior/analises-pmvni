@@ -33,15 +33,17 @@ public static class ModelosInstalados
 
     /// <summary>2026-11-30: os modelos que a conta oferece <b>pela rota da análise</b> (<c>codex debug models</c> com o provedor da rota).
     /// O <c>models_cache.json</c> é do provedor do config.toml: com o Codex-LB ali, ele só lista os 5.x, enquanto a análise roda pela
-    /// OpenAI direta, que oferece os 6.x. Guarda por 30 minutos; sem Codex, sem rota ou sem resposta, cai no <see cref="Codex"/>.</summary>
+    /// OpenAI direta, que oferece os 6.x. Guarda por 30 minutos; sem rota, vale o <see cref="Codex"/>; com rota e sem Codex ou sem resposta, lista vazia (nada é ajustado).</summary>
     public static IReadOnlyList<string> DaRota(string? exe, string? codexHome, string? rota)
     {
-        if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe) || string.IsNullOrWhiteSpace(rota)) return Codex(codexHome);
+        if (string.IsNullOrWhiteSpace(rota)) return Codex(codexHome);
+        // Com rota, o models_cache.json (do provedor do config.toml) não serve: sem Codex ou sem resposta, lista vazia (nada é ajustado).
+        if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) return [];
         var chave = exe + "|" + codexHome + "|" + rota;
         lock (daRota)
             if (daRota.TryGetValue(chave, out var guardada) && DateTime.UtcNow - guardada.Lida < TimeSpan.FromMinutes(30)) return guardada.Slugs;
         var lidos = LerDaRota(exe, codexHome, rota);
-        if (lidos.Count == 0) return Codex(codexHome);
+        if (lidos.Count == 0) return [];
         lock (daRota) daRota[chave] = (DateTime.UtcNow, lidos);
         return lidos;
     }

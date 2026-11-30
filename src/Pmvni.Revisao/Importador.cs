@@ -196,7 +196,8 @@ public static class Importador
         switch (no)
         {
             case JsonObject o:
-                foreach (var chave in o.Select(p => p.Key).ToList())
+                // 2026-11-30: só textos do relatório; caminhos, nomes de arquivo, ids e hashes ficam como vieram.
+                foreach (var chave in o.Select(p => p.Key).Where(k => k is not ("imagem" or "arquivo" or "id" or "caminho" or "recorte" or "fonte_arquivo") && !k.StartsWith("sha", StringComparison.Ordinal)).ToList())
                     if (o[chave] is JsonValue v && v.TryGetValue<string>(out var t) && OrdinalNaPalavra.IsMatch(t)) o[chave] = OrdinalNaPalavra.Replace(t, "ç");
                     else CorrigirTroca(o[chave]);
                 break;

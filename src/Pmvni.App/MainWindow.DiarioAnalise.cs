@@ -80,7 +80,7 @@ public sealed partial class MainWindow
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(texto, "Log da análise");
         painel.Children.Add(texto);
         var conteudo = new System.Text.StringBuilder();
-        const int Limite = 600_000;   // o fim do log (os primeiros caracteres saem quando passa disso)
+        const int Limite = 250_000;   // o fim do log (os primeiros caracteres saem quando passa disso; menos texto, troca mais leve)
         void IrAoFim()
         {
             if (seguir.IsChecked != true) return;
@@ -89,7 +89,8 @@ public sealed partial class MainWindow
         }
         seguir.Checked += (_, _) => IrAoFim();
         long posicao = 0;
-        bool lendo = false;
+        bool lendo = false, pendente = false;
+        texto.SelectionChanged += async (_, _) => { if (pendente && texto.SelectionLength == 0) { pendente = false; await Atualizar(); } };
         async Task Atualizar()
         {
             if (lendo) return;
@@ -109,17 +110,28 @@ public sealed partial class MainWindow
                     await Task.Yield();
                 }
                 if (!mudou) return;
-                if (conteudo.Length > Limite) conteudo.Remove(0, conteudo.Length - Limite);
-                // Com o texto selecionado (ou sem acompanhar), só acrescenta no fim e não mexe na seleção nem na rolagem.
-                var selecao = (texto.SelectionStart, texto.SelectionLength);
+                var cortados = conteudo.Length > Limite ? conteudo.Length - Limite : 0;
+                if (cortados > 0) conteudo.Remove(0, cortados);
+                // Com o texto selecionado: o texto só é trocado quando a seleção acaba (selecionar e copiar não é interrompido).
+                if (texto.SelectionLength > 0 && seguir.IsChecked != true) { pendente = true; return; }
+                // Sem acompanhar: guarda a rolagem e a seleção (deslocadas pelo que saiu do início) e as devolve depois da troca.
+                var rolagem = LocalizarRolagem(texto);
+                var deslocamento = rolagem?.VerticalOffset ?? 0;
+                var inicioSel = Math.Max(0, texto.SelectionStart - cortados);
                 texto.Text = conteudo.ToString();
-                if (seguir.IsChecked == true && selecao.SelectionLength == 0)
+                pendente = false;
+                if (seguir.IsChecked == true)
                 {
                     IrAoFim();
                     // A altura do texto novo só sai na próxima medição: rola de novo depois dela.
                     texto.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, IrAoFim);
                 }
-                else texto.Select(Math.Min(selecao.SelectionStart, texto.Text.Length), Math.Min(selecao.SelectionLength, texto.Text.Length - Math.Min(selecao.SelectionStart, texto.Text.Length)));
+                else
+                {
+                    texto.Select(Math.Min(inicioSel, texto.Text.Length), 0);
+                    texto.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                        () => LocalizarRolagem(texto)?.ChangeView(null, deslocamento, null, true));
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -128,7 +140,7 @@ public sealed partial class MainWindow
             }
             finally { lendo = false; }
         }
-        var pulso = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        var pulso = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         pulso.Tick += async (_, _) => await Atualizar();
         painel.Loaded += async (_, _) => { pulso.Start(); await Atualizar(); };
         painel.Unloaded += (_, _) => pulso.Stop();

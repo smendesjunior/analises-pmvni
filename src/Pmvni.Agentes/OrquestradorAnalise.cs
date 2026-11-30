@@ -133,6 +133,9 @@ public sealed partial class OrquestradorAnalise
 
     static void Iniciou(PedidoExecucao pe, DateTimeOffset inicio, string programa, IReadOnlyList<string> linha)
     {
+        // 2026-11-30: a reauditoria registra só a própria entrada em reauditorias[]; a situação, o provedor e o início da análise ficam como estavam
+        // (antes ela virava "em_andamento"/"falhou" e a reabertura do Editor retomava a análise inteira).
+        if (pe.Reauditoria is not null) return;
         pe.Registro.Atualizar(o =>
         {
             o["provedor_origem"] ??= o["provedor"]?.DeepClone() ?? JsonValue.Create(Provedores.Sufixo(pe.Provedor));
@@ -171,6 +174,16 @@ public sealed partial class OrquestradorAnalise
             pe.Registro.Atualizar(o =>
             {
                 if (aviso is not null) o["aviso_registro"] = aviso;
+                if (pe.Reauditoria is not null)
+                {
+                    if (o["reauditorias"] is JsonArray lista && lista.LastOrDefault() is JsonObject ultima)
+                    {
+                        ultima["situacao"] = fim.Situacao;
+                        ultima["mensagem"] = fim.Mensagem;
+                        ultima["fim"] ??= DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+                    }
+                    return;
+                }
                 o["provedor"] ??= Provedores.Sufixo(pe.Provedor);
                 o["modo"] ??= pe.Modo == ModoAcesso.Chave ? "chave" : "conta";
                 o["inicio"] ??= inicio.ToString("o", CultureInfo.InvariantCulture);

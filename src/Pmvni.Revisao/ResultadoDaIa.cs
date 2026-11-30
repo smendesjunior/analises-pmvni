@@ -80,8 +80,52 @@ public static class ResultadoDaIa
 
     /// <summary>Os itens auditados de novo (<paramref name="idsDaIa"/>; vazio = todos) do <paramref name="novo"/> sobre o <paramref name="aberto"/>:
     /// situação, os textos editáveis e a Obs. a conferir. Só muda o que a IA mudou e o analista não revisou.</summary>
-    public static Mescla Mesclar(Projeto aberto, Projeto novo, IReadOnlyCollection<string>? idsDaIa = null)
+    /// <summary>A descrição do lote que a reauditoria aplica (e pela qual o histórico mostra o que veio da IA).</summary>
+    public const string DescricaoDoLote = "Resultado da reauditoria pela IA";
+
+    /// <summary>2026-11-30: o que as reauditorias anteriores gravaram e ainda vale (desfeitos saem, refeitos voltam): (item, campo) → texto;
+    /// a situação vem com o campo "situacao". Uma segunda reauditoria do mesmo item compara com isto: revisão igual ao que a IA gravou não é
+    /// edição do analista e pode ser atualizada.</summary>
+    public static IReadOnlyDictionary<(string Item, string Campo), string> ValoresDaIa(IReadOnlyList<RegistroHistorico> historico)
     {
+        ArgumentNullException.ThrowIfNull(historico);
+        var ativos = new SortedDictionary<int, RegistroHistorico>();
+        foreach (var r in historico)
+        {
+            if (r.Tipo == "desfeito" && r.Ref is { } d) ativos.Remove(d);
+            else if (r.Tipo == "refeito" && r.Ref is { } f) { if (historico.FirstOrDefault(x => x.N == f) is { } o) ativos[f] = o; }
+            else ativos[r.N] = r;
+        }
+        var valores = new Dictionary<(string, string), string>();
+        foreach (var r in ativos.Values)
+        {
+            // Qualquer alteração posterior do mesmo campo (do analista) tira o valor da IA.
+            if (r.Tipo == nameof(Lote) && r.Depois?["descricao"]?.ToString() == DescricaoDoLote && r.Depois["passos"] is JsonArray passos)
+                foreach (var p in passos.OfType<JsonObject>())
+                {
+                    var item = p["item"]?.ToString();
+                    if (item is null) continue;
+                    if (p["tipo"]?.ToString() == nameof(DefinirSituacao) && p["valor"] is JsonValue v && v.TryGetValue<string>(out var sit)) valores[(item, "situacao")] = sit;
+                    else if (p["tipo"]?.ToString() == nameof(DefinirCampo) && p["campo"]?.ToString() is { } campo && p["valor"]?["texto"]?.ToString() is { } texto)
+                        valores[(item, campo)] = texto;
+                }
+            else if (r.Item is { } outro)
+            {
+                if (r.Tipo == nameof(DefinirSituacao)) valores.Remove((outro, "situacao"));
+                else if (r.Campo is { } c) valores.Remove((outro, c));
+                else if (r.Tipo == nameof(Lote) && r.Depois?["passos"] is JsonArray ps)
+                    foreach (var p in ps.OfType<JsonObject>())
+                        if (p["item"]?.ToString() is { } i) valores.Remove((i, p["tipo"]?.ToString() == nameof(DefinirSituacao) ? "situacao" : p["campo"]?.ToString() ?? ""));
+            }
+        }
+        return valores;
+    }
+
+    public static Mescla Mesclar(Projeto aberto, Projeto novo, IReadOnlyCollection<string>? idsDaIa = null,
+        IReadOnlyDictionary<(string Item, string Campo), string>? valoresDaIa = null)
+    {
+        bool DaIa(string item, string campo, string? revisado) => revisado is not null && valoresDaIa is not null
+            && valoresDaIa.TryGetValue((item, campo), out var v) && v == revisado;
         ArgumentNullException.ThrowIfNull(aberto);
         ArgumentNullException.ThrowIfNull(novo);
         var filtro = idsDaIa is { Count: > 0 } ? idsDaIa.ToHashSet(StringComparer.Ordinal) : null;
@@ -105,7 +149,7 @@ public static class ResultadoDaIa
             var sitNova = Texto(n.Situacao.Original);
             if (sitNova is not null && sitNova != Texto(a.Situacao.Original))
             {
-                if (a.Situacao.Revisada is null) { comandos.Add(new DefinirSituacao(a.Id, sitNova)); alterados.Add(a.Id); }
+                if (a.Situacao.Revisada is null || DaIa(a.Id, "situacao", a.Situacao.Revisada)) { comandos.Add(new DefinirSituacao(a.Id, sitNova)); alterados.Add(a.Id); }
                 else if (a.Situacao.Revisada != sitNova) preservados.Add(rotulo + " (situação)");
             }
             foreach (var campo in Campos.Editaveis)
@@ -115,7 +159,7 @@ public static class ResultadoDaIa
                 textoNovo = Religar(textoNovo);
                 a.Campos.TryGetValue(campo, out var ca);
                 if (textoNovo == Texto(ca?.Original)) continue;
-                if (ca?.Revisado is not null) { preservados.Add(rotulo + " (" + campo.Replace('_', ' ') + ")"); continue; }
+                if (ca?.Revisado is not null && !DaIa(a.Id, campo, ca.Revisado)) { preservados.Add(rotulo + " (" + campo.Replace('_', ' ') + ")"); continue; }
                 var impresso = Imprimir(textoNovo);
                 if (impresso.Trim().Length == 0) continue;
                 comandos.Add(new DefinirCampo(a.Id, campo, impresso));
@@ -124,7 +168,7 @@ public static class ResultadoDaIa
             var obsNova = ObsAConferir.Texto(n);
             if (obsNova != ObsAConferir.Texto(a)) { comandos.Add(new DefinirObsAConferir(a.Id, obsNova)); alterados.Add(a.Id); }
         }
-        var lote = comandos.Count == 0 ? null : new Lote(comandos[0].Item, comandos, "Resultado da reauditoria pela IA");
+        var lote = comandos.Count == 0 ? null : new Lote(comandos[0].Item, comandos, DescricaoDoLote);
         return new Mescla(lote, alterados.Count, preservados, semCorrespondencia);
     }
 

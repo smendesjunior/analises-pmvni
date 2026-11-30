@@ -208,10 +208,9 @@ public sealed partial class OrquestradorAnalise
                 ["esforco"] = r.Perfil.Esforco,
                 ["itens"] = new JsonArray(r.Itens.Select(i => (JsonNode?)JsonValue.Create(i)).ToArray()),
                 ["relatorio_original"] = r.RelatorioOriginal,
+                ["situacao"] = "em_andamento",
                 ["linha_de_comando"] = new JsonArray(new[] { executavel }.Concat(args).Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()),
             });
-            o["situacao"] = "em_andamento";
-            o["fim"] = null;
         });
 
         await AguardarContaAsync(claude, executavel, pe.Pecas, pasta, Ambiente, rota, diario, ct, Informar, conexao).ConfigureAwait(false);
@@ -233,6 +232,8 @@ public sealed partial class OrquestradorAnalise
                 var pedido = vistas ? PedidoDasVistas(pe.Provedor, skillMd, idExecucao, copiaClaude, pendencia)
                     : direto ? PedidoDoAuditorDireto(pe.Provedor, skillMd, plugin, idExecucao, r.Itens, gruposDosItens, pendencia)
                     : PedidoDeReauditoria(pe.Provedor, skillMd, idExecucao, copiaClaude, r.Itens, gruposDosItens, pendencia);
+                // 2026-11-30: cada tentativa começa sem pendência; a que vale é a desta volta (antes a velha voltava no pedido seguinte).
+                pendencia = null;
                 string? sessaoDaIa = null;
                 diario.Registrar("pedido", $"{nomeEtapa}: pedido enviado ao {servico}", pedido);
                 diario.IniciarTentativa();

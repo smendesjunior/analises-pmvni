@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.3 — Correções da revisão geral
+
+- A reauditoria não vira análise pendente nem troca a situação da análise: o estado dela fica só em `reauditorias[]`. Antes, se falhasse ou o Editor fechasse, a reabertura retomava a análise inteira (e publicava de novo numa etapa nova). Pendências assim, de versões anteriores, são descartadas na abertura.
+- A aplicação do resultado não tem mais prazo solto: espera a vez na fila de comandos e obedece ao Cancelar sem aplicar nada depois de dizer que não aplicou.
+- Uma segunda reauditoria do mesmo item atualiza o que a primeira gravou (pelo histórico); só as edições do analista ficam preservadas.
+- Rota Claude não consulta mais o Codex; falha na leitura da lista de modelos pela rota não rebaixa os perfis para a lista do Codex-LB; a pendência de uma tentativa não volta na seguinte; o esforço enviado ao Claude Code é sempre um nível aceito.
+- Log: troca mais leve (menos texto, menos vezes), sem interromper seleção em curso e mantendo a rolagem quando não acompanha o fim.
+- “º” entre letras só vira “ç” em textos (caminhos, ids e hashes ficam como vieram); a janela da figura fechada não redesenha mais.
+
 ## 5.3.2 — Reauditoria rápida, modelos sempre atuais e log legível
 
 - Reauditar um item: a própria sessão é o auditor, no modelo e nível escolhidos, lendo só o registro do item (antes um coordenador lia o plugin e a matriz e chamava o auditor: ~590 mil tokens para um item). O Editor registra a sessão do auditor e remonta a entrega.

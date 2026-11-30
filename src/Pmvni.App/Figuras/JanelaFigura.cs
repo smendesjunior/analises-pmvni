@@ -868,7 +868,7 @@ internal sealed class JanelaFigura : Window
     void DesenharNoQuadro(object? sender, object e)
     {
         Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= DesenharNoQuadro;
-        if (!desenhoPendente) return;
+        if (!desenhoPendente || fechada) { desenhoPendente = false; return; }
         desenhoPendente = false;
         Desenhar();
     }

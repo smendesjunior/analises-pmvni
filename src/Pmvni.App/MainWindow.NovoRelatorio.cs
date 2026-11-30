@@ -811,7 +811,8 @@ public sealed partial class MainWindow
         }
         if (e is null) return null;
         EsquecerImportacaoPendente(e.Registro.Pasta);
-        if (!ajustes.ExecucoesChatGpt.Any(x => MesmoRegistro(x.Registro, e.Registro.Pasta)))
+        // 2026-11-30: a reauditoria não é guardada como análise a continuar: se ela falhar ou o Editor fechar, a reabertura não retoma a análise inteira.
+        if (e.Reauditoria is null && !ajustes.ExecucoesChatGpt.Any(x => MesmoRegistro(x.Registro, e.Registro.Pasta)))
         {
             // Guardada já na partida: se o editor cair, a reabertura oferece continuar de onde parou.
             ajustes.ExecucoesChatGpt.Add(new ExecucaoClaudePendente(e.Processo.Pasta, e.Registro.Pasta));
@@ -1178,25 +1179,24 @@ public sealed partial class MainWindow
         {
             try
             {
-                // 2026-11-30: a aplicação tem prazo e obedece ao Cancelar (antes o Cancelar só parava a IA, que já tinha terminado). O pacote
-                // continua na pasta da execução; nada se perde.
-                var aplicacao = AplicarResultadoDaIaAsync(e, resultado);
-                var limite = Task.Delay(TimeSpan.FromMinutes(3), e.Cancelamento.Token);
-                if (await Task.WhenAny(aplicacao, limite) != aplicacao)
+                // 2026-11-30: a aplicação obedece ao Cancelar (antes o Cancelar só parava a IA, que já tinha terminado). Sem prazo: ela espera
+                // a vez na fila de comandos; cancelada antes da vez, não aplica nada depois (a conferência do token fica dentro da vez).
+                var token = e.Cancelamento.Token;
+                var aplicacao = AplicarResultadoDaIaAsync(e, resultado, token);
+                if (await Task.WhenAny(aplicacao, Task.Delay(Timeout.Infinite, token)) != aplicacao)
                 {
                     fim = fim with
                     {
-                        Situacao = e.Cancelamento.IsCancellationRequested ? "cancelada" : "falhou",
-                        Mensagem = "O resultado está pronto na pasta da execução, mas não entrou no relatório aberto. Abra o relatório e peça de novo.",
+                        Situacao = "cancelada",
+                        Mensagem = "O resultado está pronto na pasta da execução, mas não entrou no relatório aberto. Peça de novo quando quiser.",
                     };
                     _ = aplicacao.ContinueWith(t => { if (t.Exception is { } x) RegistroErros.Gravar("reauditar.aplicar", x); }, TaskScheduler.Default);
                 }
                 else if (await aplicacao)
                 {
                     using var registro = RegistroExecucao.Abrir(e.Registro.Pasta, e.Processo.Pasta);
-                    registro.Atualizar(o => { o["situacao"] = "concluida"; o["fim"] = DateTimeOffset.UtcNow.ToString("o"); });
+                    registro.Atualizar(o => { if (o["reauditorias"] is System.Text.Json.Nodes.JsonArray l && l.LastOrDefault() is System.Text.Json.Nodes.JsonObject u) u["situacao"] = "aplicada"; });
                     fim = fim with { Situacao = "concluida", Documento = e.Reauditoria.RelatorioOriginal };
-                    EsquecerPendenteChatGpt(e.Registro.Pasta);
                 }
                 else fim = fim with { Mensagem = "O resultado está pronto na pasta da execução, mas o relatório não pôde ser aberto para recebê-lo. Abra o relatório e peça de novo." };
             }
@@ -1283,6 +1283,18 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Na abertura (2026-11-17): uma análise do ChatGPT que não terminou (o editor caiu ou a cota acabou) é oferecida para continuar de onde parou.</summary>
+    static bool AnaliseEntregueSoComReauditoria(string registro)
+    {
+        try
+        {
+            var arquivo = Path.Combine(registro, "execucao.json");
+            if (!File.Exists(arquivo) || System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(arquivo)) is not System.Text.Json.Nodes.JsonObject o) return false;
+            return o["reauditorias"] is System.Text.Json.Nodes.JsonArray { Count: > 0 }
+                && o["pmvrel"]?.GetValueKind() == System.Text.Json.JsonValueKind.String && File.Exists(o["pmvrel"]!.GetValue<string>());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { return false; }
+    }
+
     internal async Task RetomarExecucoesChatGptAsync()
     {
         await AtualizarReferenciasDeRegistroAsync(ajustes.ExecucoesChatGpt);
@@ -1296,6 +1308,13 @@ public sealed partial class MainWindow
             if (sessaoNR.EmAndamento(pend.Processo)) continue;
             var historico = historicoAnalises.FirstOrDefault(h => MesmoRegistro(h.Registro, pend.Registro));
             if (historico is { Situacao: "descartada" } or { Situacao: "concluida", Pacote: not null })
+            {
+                EsquecerPendenteChatGpt(pend.Registro);
+                continue;
+            }
+            // 2026-11-30: até a 5.3.2 a reauditoria entrava aqui e trocava a situação da análise; uma análise já entregue (com o relatório
+            // publicado) que só tem reauditorias depois dela não é retomada: refazer seria repetir a análise inteira.
+            if (await Task.Run(() => AnaliseEntregueSoComReauditoria(pend.Registro)))
             {
                 EsquecerPendenteChatGpt(pend.Registro);
                 continue;

@@ -127,12 +127,13 @@ public sealed partial class MainWindow
 
     /// <summary>O fim de uma reauditoria (ou das vistas refeitas): o pacote da pasta da execução entra no relatório pedido (reaberto, se outro
     /// estiver aberto) como um Lote com histórico. true = aplicado (mesmo sem mudança).</summary>
-    async Task<bool> AplicarResultadoDaIaAsync(ExecucaoEmCurso e, string pacote)
+    async Task<bool> AplicarResultadoDaIaAsync(ExecucaoEmCurso e, string pacote, CancellationToken cancelar)
     {
         var r = e.Reauditoria!;
         var titulo = FluxoReauditoria.TituloDa(r.Etapa, r.Itens.Count);
         return await NaFilaAsync(async () =>
         {
+            if (cancelar.IsCancellationRequested) return false;
             if (r.RelatorioOriginal is { } original && (sessao is null || !MesmoRegistro(sessao.Caminho, original)))
                 if (!await AbrirPacoteAsync(original)) return false;
             // 2026-11-30: o resultado só entra com a página do relatório à vista. Com o Monitor de análise na frente, concluir a edição aberta
@@ -140,6 +141,7 @@ public sealed partial class MainWindow
             FecharPaginaNovoRelatorio();
             if (sessao is not { } s) return false;
             var conteudo = await Task.Run(() => Pacote.Ler(pacote, completarMapa: false).Conteudo);
+            if (cancelar.IsCancellationRequested) return false;
             string texto;
             if (r.Etapa == EtapaRefeita.Vistas)
             {
@@ -149,7 +151,7 @@ public sealed partial class MainWindow
             }
             else
             {
-                var mescla = ResultadoDaIa.Mesclar(s.Revisao.Projeto, conteudo.Projeto, r.Itens);
+                var mescla = ResultadoDaIa.Mesclar(s.Revisao.Projeto, conteudo.Projeto, r.Itens, ResultadoDaIa.ValoresDaIa(s.Revisao.HistoricoCompleto));
                 if (mescla.Lote is not null) await AplicarAsync(mescla.Lote);
                 texto = FluxoReauditoria.Aplicado(r.Etapa, mescla.Alterados, mescla.Preservados, mescla.SemCorrespondencia);
             }
