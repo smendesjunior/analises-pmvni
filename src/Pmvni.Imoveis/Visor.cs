@@ -60,6 +60,7 @@ public static class DadosVisor
             if (!inicial.IsNull)
                 foreach (var v in new[] { inicial.MinX - ox, inicial.MinY - oy, inicial.MaxX - ox, inicial.MaxY - oy }) w.WriteNumberValue(Math.Round(v * 10));
             w.WriteEndArray();
+            EscreverBairros(w, b, ox, oy, ct);
             w.WriteStartArray("camadas");
             foreach (var d in presentes)
             {
@@ -103,6 +104,42 @@ public static class DadosVisor
             w.WriteEndObject();
         }
         return ms.ToArray();
+    }
+
+    static void EscreverBairros(Utf8JsonWriter w, BaseQgis b, double ox, double oy, CancellationToken ct)
+    {
+        var nomesPorLote = new Dictionary<Feicao, HashSet<string>>(ReferenceEqualityComparer.Instance);
+        foreach (var r in b.Cadastro.Registros)
+        {
+            ct.ThrowIfCancellationRequested();
+            var nome = r.Bairro.Trim();
+            if (nome.Length == 0) continue;
+            var (vinculo, lotes) = b.Vincular(r.InscricaoMunicipal);
+            if (vinculo is not (VinculoMapa.Confirmado or VinculoMapa.MesmoTerreno) ||
+                lotes[0].Geometria is not { IsEmpty: false }) continue;
+            if (!nomesPorLote.TryGetValue(lotes[0], out var nomes))
+                nomesPorLote[lotes[0]] = nomes = new(StringComparer.OrdinalIgnoreCase);
+            nomes.Add(nome);
+        }
+
+        var bairros = nomesPorLote.Where(p => p.Value.Count == 1)
+            .GroupBy(p => p.Value.Single(), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
+        w.WriteStartArray("bairros");
+        foreach (var bairro in bairros)
+        {
+            var geometrias = bairro.Select(p => p.Key.Geometria!).ToArray();
+            var centros = geometrias.Select(g => g.EnvelopeInternal.Centre).ToArray();
+            var meio = new Coordinate(centros.Average(p => p.X), centros.Average(p => p.Y));
+            var indice = Enumerable.Range(0, centros.Length).MinBy(i => centros[i].Distance(meio));
+            var ponto = PontoDoRotulo(geometrias[indice]);
+            w.WriteStartObject();
+            w.WriteString("nome", bairro.Key);
+            w.WriteNumber("x", Math.Round((ponto.X - ox) * 10));
+            w.WriteNumber("y", Math.Round((ponto.Y - oy) * 10));
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
     }
 
     /// <summary>O <c>g</c> de uma feição: as partes em decímetros relativos à origem, sem vértice repetido no decímetro.</summary>

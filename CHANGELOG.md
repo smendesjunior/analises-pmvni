@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.3.6 — Lotes e bairros no Visualizador QGIS
+
+- O mapa padrão e o modo satélite exibem os lotes cadastrados na vista municipal. Ao aproximar, aparecem também as divisas menores.
+- O mapa exibe os nomes dos bairros do cadastro municipal onde há lotes vinculados.
+
 ## 5.3.5 — Lista do ChatGPT sempre completa
 
 - A lista do ChatGPT é lida da conta duas vezes ao mesmo tempo e as duas respostas são unidas: uma resposta incompleta da OpenAI (como a das 07:28 de 30/11, sem os GPT-6.2) não derruba mais modelos. Modelo retirado da conta sai da lista na leitura seguinte.

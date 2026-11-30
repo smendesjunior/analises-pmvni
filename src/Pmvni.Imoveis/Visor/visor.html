@@ -152,7 +152,7 @@ const ESTILO = {
     rodoviaBorda:COR.rodoviaBorda, bordaRodoviaExtra:4*R, minimo:1.5, amostra:COR.rua, rotulo:COR.texto },
   // MapaSvg: lotes LoteLinha, 2 na grade. Aqui um tom mais escuro (QuadraLinha) e no mínimo 1 px, por cima de ruas, zonas e quadras: o
   // LoteLinha do relatório some sobre o tom das zonas na tela
-  lotes:{ traco:COR.quadraLinha, largura:1, amostra:COR.quadraLinha, minEscala:.012 },
+  lotes:{ traco:COR.quadraLinha, largura:1, amostra:COR.quadraLinha },
   // MapaSvg: edificações Edif com borda EdifBorda 1 na grade
   edificacoes:{ preenche:COR.edif, traco:COR.edifBorda, largura:.5*R, amostra:COR.edif, minEscala:.03 },
   // MapaSvg: números dos lotes em Texto2, 16 normal, halo da cor do fundo 2×2
@@ -699,7 +699,10 @@ function desenharRotulos(v){
       }
     }
   };
-  // prioridade (MapaSvg): nomes de ruas e do rio > números dos lotes > nomes das zonas (por último, só onde sobrou lugar)
+  // Os bairros têm prioridade sobre os demais rótulos para orientar a leitura do mapa.
+  for (const bairro of dados.bairros || [])
+    texto(bairro.nome, telaX(bairro.x), telaY(bairro.y), 13, true, COR.texto);
+  // Depois, nomes de ruas e de rios, números dos lotes e nomes das zonas.
   const ruas = porId.logradouros;
   if (ruas && ruas.visivel && vis.s >= .006) aoLongo(ruas, ROTULO.rua, true);
   const ag = porId.agerh;
@@ -852,11 +855,11 @@ document.addEventListener("keydown", e => {
 
 function escolherNoPonto(px, py){
   const lotes = porId.lotes;
-  if (!lotes || vis.s < ESTILO.lotes.minEscala){ return; }
+  if (!lotes || !lotes.visivel) return;
   const [wx, wy] = mundo(px, py);
   aplicarTransformacao();
   let achado = -1;
-  for (const f of noQuadro(lotes, [wx, wy, wx, wy]).reverse())
+  for (const f of noQuadro(lotes, [wx, wy, wx, wy], MIN_PX.lotes).reverse())
     if (ctx.isPointInPath(f.p, px*dpr, py*dpr, "evenodd")){ achado = lotes.f.indexOf(f); break; }
   if (achado < 0){ selecao = []; desenhar(); enviar({ tipo:"lote", i:-1 }); return; }
   selecionar([achado], false);
