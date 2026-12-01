@@ -51,10 +51,7 @@ public sealed partial class OrquestradorAnalise
     static string[] CoordenadorCodex(Pecas pecas, string rota) =>
         ["-c", $"model=\"{ModeloDoCoordenador(pecas, rota)}\"", "-c", $"model_reasoning_effort=\"{EsforcoCoordenador}\"",
          "-c", $"model_auto_compact_token_limit={LimiteCompactacaoCoordenador}"];
-    /// <summary>Sessões seguidas sem entrega aceitável antes de uma pausa (<see cref="EsperaAposLimite"/>); a análise não é encerrada.</summary>
-    internal const int LimiteDeTentativas = 8;
-    /// <summary>Pausa depois de <see cref="LimiteDeTentativas"/> sessões sem entrega (tempo de a cota ou o serviço voltar); ajustável nos testes.</summary>
-    internal static TimeSpan EsperaAposLimite { get; set; } = TimeSpan.FromMinutes(15);
+
     /// <summary>Contexto (tokens) acima do qual uma nova tentativa não retoma a sessão do coordenador: abre outra com o pedido de retomada.</summary>
     internal const long LimiteContextoParaRetomar = 60_000;
     internal const string LinhaNovaAnalise = "Nova análise: comece do zero, a partir das peças originais.";
@@ -116,34 +113,18 @@ public sealed partial class OrquestradorAnalise
         using var diario = new DiarioAnaliseChatGpt(pasta, pe.Processo.NomePasta, linha => Anunciar(progresso, new(linha, null)), pe.Provedor);
         try
         {
-            var pedido = pe;
-            int falhas = 0;
-            while (true)
-            {
-                ct.ThrowIfCancellationRequested();
-                try
-                {
-                    var fim = pedido.Reauditoria is not null
-                        ? await ExecutarReauditoriaAsync(pedido, progresso, ct, pasta, diario).ConfigureAwait(false)
-                        : await ExecutarComDiarioAsync(pedido, inicio, progresso, ct, pasta, diario).ConfigureAwait(false);
-                    diario.Encerrar(fim.Situacao, fim.Mensagem ?? fim.Documento);
-                    return fim;
-                }
-                catch (Exception erro) when (!ct.IsCancellationRequested &&
-                    (erro is ModeloDoPluginIncompativel || pedido.Reauditoria is { Itens.Count: > 0, Etapa: not EtapaRefeita.Vistas }) &&
-                    erro is not (OutOfMemoryException or AccessViolationException or StackOverflowException))
-                {
-                    diario.Encerrar("Falhou", erro.Message);
-                    return Falha(erro.Message);
-                }
-                catch (Exception erro) when (!ct.IsCancellationRequested &&
-                    erro is not (OutOfMemoryException or AccessViolationException or StackOverflowException))
-                {
-                    diario.Registrar("recuperacao", "Falha operacional durante a execução", erro.Message);
-                    await Task.Delay(TimeSpan.FromSeconds(Math.Min(300, 2 << Math.Min(++falhas, 8))), ct).ConfigureAwait(false);
-                    if (File.Exists(Path.Combine(pasta, "id-execucao.txt"))) pedido = pe with { Retomar = true };
-                }
-            }
+            ct.ThrowIfCancellationRequested();
+            var fim = pe.Reauditoria is not null
+                ? await ExecutarReauditoriaAsync(pe, progresso, ct, pasta, diario).ConfigureAwait(false)
+                : await ExecutarComDiarioAsync(pe, inicio, progresso, ct, pasta, diario).ConfigureAwait(false);
+            diario.Encerrar(fim.Situacao, fim.Mensagem ?? fim.Documento);
+            return fim;
+        }
+        catch (Exception erro) when (!ct.IsCancellationRequested &&
+            erro is not (OutOfMemoryException or AccessViolationException or StackOverflowException))
+        {
+            diario.Encerrar("Falhou", erro.Message);
+            return Falha(erro.Message);
         }
         catch (Exception e)
         {
@@ -325,15 +306,11 @@ public sealed partial class OrquestradorAnalise
                 Task MedirSessoes(CancellationToken token) => diario.MedirSessoesAsync(pe.Pecas.Node!, leitorSessoes, pasta, AmbienteCodex, token);
                 var observar = diario.AcompanharAsync(executavel, pasta, AmbienteCodex, acompanhamento.Token, rota, MedirSessoes, medirCotaCodex: !claude);
                 var arquivoSessao = Path.Combine(pasta, ArquivoSessaoCoordenador);
-                var sessaoCoordenador = LerSessaoCoordenador(arquivoSessao);
+                var sessaoCoordenador = pe.Retomar ? LerSessaoCoordenador(arquivoSessao) : null;
                 int codigo;
-                int semAvanco = 0;
-                int tentativas = 0;
-                int falhasDaRetomada = 0;
                 try
                 {
-                    int maiorProgresso = -1;
-                    while (true)
+                    do
                     {
                         ct.ThrowIfCancellationRequested();
                         File.Delete(resposta);
@@ -343,7 +320,7 @@ public sealed partial class OrquestradorAnalise
                         if (pendenciaGerador is not null) pendenciaAtual = (pendenciaAtual is null ? "" : pendenciaAtual + " ") + "Corrija a montagem: " + pendenciaGerador;
                         var retomando = sessaoCoordenador is not null;
                         // Uma nova tentativa numa sessão nova nunca diz "comece do zero": o estado está na pasta (matriz, grupos, conferência).
-                        var pedidoBase = tentativas > 0 || pe.Retomar ? prompt.Replace(LinhaNovaAnalise, LinhaRetomada, StringComparison.Ordinal) : prompt;
+                        var pedidoBase = pe.Retomar ? prompt.Replace(LinhaNovaAnalise, LinhaRetomada, StringComparison.Ordinal) : prompt;
                         var pedidoAtual = retomando ? PedidoDeRetomada(pendenciaAtual) : pedidoBase + (pendenciaAtual is null ? "" : "\n" + char.ToUpperInvariant(pendenciaAtual[0]) + pendenciaAtual[1..]);
                         var argsAtuais = retomando ? ArgsDeRetomada(sessaoCoordenador!) : args;
                         diario.Registrar("pedido", retomando ? $"Retomada da sessão {sessaoCoordenador} do {servico}" : $"Instruções enviadas ao {servico}", pedidoAtual);
@@ -356,24 +333,18 @@ public sealed partial class OrquestradorAnalise
                             codigo = await sessao.Fim.ConfigureAwait(false);
                         diario.Registrar(servico, $"{servico} encerrou com código {codigo}.");
                         ct.ThrowIfCancellationRequested();
-                        tentativas++;
-                        // A sessão do coordenador que esta tentativa abriu (ou continuou) é a que a próxima retoma. Uma retomada recusada
-                        // (sessão que a CLI não acha mais) volta ao pedido completo na próxima tentativa.
-                        // Duas retomadas seguidas com erro também voltam ao pedido completo (a sessão pode estar num estado que não avança).
-                        falhasDaRetomada = retomando && codigo != 0 ? falhasDaRetomada + 1 : 0;
                         // Economia de cota: --resume recarrega o contexto inteiro da sessão. Só vale para uma queda com contexto pequeno; com
                         // contexto grande, a próxima tentativa abre sessão nova (o estado está no disco).
                         var contextoGrande = diario.ContextoDaTentativa >= LimiteContextoParaRetomar;
                         if (contextoGrande && diario.SessaoDaTentativa is not null)
                             diario.Registrar("recuperacao", "Contexto grande na sessão do coordenador; a próxima tentativa abre sessão nova.", diario.ContextoDaTentativa.ToString(CultureInfo.InvariantCulture));
-                        if (diario.SessaoDaTentativa is { } aberta && SessaoValida(aberta) && falhasDaRetomada < 2 && !contextoGrande)
+                        if (diario.SessaoDaTentativa is { } aberta && SessaoValida(aberta) && !(retomando && codigo != 0) && !contextoGrande)
                         {
                             sessaoCoordenador = aberta;
                             GravarJsonChatGpt(arquivoSessao, aberta);
                         }
                         else if (retomando && codigo != 0 || contextoGrande && sessaoCoordenador is not null)
                         {
-                            falhasDaRetomada = 0;
                             diario.Registrar("recuperacao", "A próxima tentativa abre uma sessão nova com o pedido completo (retomada recusada ou contexto grande).", sessaoCoordenador!);
                             sessaoCoordenador = null;
                             File.Delete(arquivoSessao);
@@ -402,12 +373,6 @@ public sealed partial class OrquestradorAnalise
                         // com o atraso crescente, até o limite de tentativas.
                         if (diario.CotaConfirmada)
                             return new("cota_esgotada", null, null, "O serviço confirmou o esgotamento da cota. O progresso está salvo para retomada.", codigo);
-                        int progressoAtual = 0;
-                        var matriz = Path.Combine(pasta, "matriz-evidencias.json");
-                        if (LerRegistroParcial(matriz)?["grupos"] is JsonArray grupos)
-                            progressoAtual = grupos.OfType<JsonObject>().Count(g => g["perfil_efetivo"] is JsonObject);
-                        semAvanco = progressoAtual > maiorProgresso ? 0 : Math.Min(8, semAvanco + 1);
-                        maiorProgresso = Math.Max(maiorProgresso, progressoAtual);
                         pendencia ??= "Prosseguir pela matriz de evidências e pelos resultados já registrados.";
                         if (File.Exists(resposta) && new FileInfo(resposta).Length > 0)
                         {
@@ -415,23 +380,8 @@ public sealed partial class OrquestradorAnalise
                             diario.Registrar("diagnostico", "Retorno da execução parcial", mensagem);
                             if (!File.Exists(entrega)) pendencia = mensagem[..Math.Min(mensagem.Length, 1600)];
                         }
-                        // 2026-11-29 (diretriz do usuário: a análise nunca é interrompida): depois de LimiteDeTentativas sessões seguidas sem
-                        // entrega (cota esgotada, serviço fora do ar), o Editor não encerra: espera EsperaAposLimite, recomeça a contagem e
-                        // segue com sessão nova a partir do que está no disco. Só o cancelamento pelo analista termina a análise.
-                        if (tentativas >= LimiteDeTentativas)
-                        {
-                            diario.Registrar("recuperacao", "Pausa antes de novas tentativas",
-                                $"O {servico} não entregou em {tentativas} tentativas seguidas; nova rodada em {EsperaAposLimite.TotalMinutes:0} min. Última pendência: "
-                                + pendencia[..Math.Min(pendencia.Length, 400)]);
-                            await Task.Delay(EsperaAposLimite, ct).ConfigureAwait(false);
-                            tentativas = 0;
-                            semAvanco = 0;
-                            continue;
-                        }
-                        diario.Registrar("recuperacao", "Retomada automática da execução", $"Saída {codigo}; {progressoAtual} grupos confirmados; tentativa {tentativas} de {LimiteDeTentativas}.");
-                        if (semAvanco > 0 || codigo != 0)
-                            await Task.Delay(TimeSpan.FromSeconds(Math.Min(300, 2 << Math.Max(1, semAvanco))), ct).ConfigureAwait(false);
-                    }
+                        return new("interrompida", null, null, pendencia + " Use Retomar análise para continuar.", codigo);
+                    } while (false);
                 }
                 finally
                 {

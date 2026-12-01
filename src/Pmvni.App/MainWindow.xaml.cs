@@ -524,7 +524,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 #else
             var demoMonitor = Environment.GetEnvironmentVariable("PMVNI_DEMO_ANALISE") == "1";
 #endif
-            if (args.Roteiro is null && !demoMonitor && args.CanalEntrega is null) _ = TentarAsync(RetomarExecucoesChatGptAsync);
+            if (args.Roteiro is null && !demoMonitor && args.CanalEntrega is null) _ = TentarAsync(MostrarPendenciasDeAnaliseAsync);
 #if !PMVNI_DISTRIBUICAO
             if (args.Roteiro is not null) await Roteiro.ExecutarAsync(this, args);
             else

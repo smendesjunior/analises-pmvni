@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.12 — Retomada manual
+
+Ao abrir o Editor, análises pendentes aguardam a escolha do analista. Pausas, falhas e sessões sem entrega não reiniciam o agente. Análises descartadas ficam no histórico. O Editor deixa de enviar a renovação periódica de sessão ao Essencial.
+
 ## 5.4.11 — Reauditoria pontual
 
 O Editor aceita o CSS oficial da revisão 18 usado pelo kit distribuído. A conferência de itens selecionados usa uma sessão de IA e informa a pendência se a entrega falhar. Incompatibilidades do modelo do relatório encerram a execução.

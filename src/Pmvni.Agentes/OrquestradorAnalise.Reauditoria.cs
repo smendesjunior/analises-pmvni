@@ -220,7 +220,6 @@ public sealed partial class OrquestradorAnalise
         Task MedirSessoes(CancellationToken token) => diario.MedirSessoesAsync(pe.Pecas.Node!, leitorSessoes, pasta, Ambiente, token);
         var observar = diario.AcompanharAsync(executavel, pasta, Ambiente, acompanhamento.Token, rota, MedirSessoes, medirCotaCodex: !claude);
         string? pendencia = null;
-        var tentativas = 0;
         try
         {
             while (true)
@@ -246,7 +245,6 @@ public sealed partial class OrquestradorAnalise
                     codigo = await sessao.Fim.ConfigureAwait(false);
                 diario.Registrar(servico, $"{servico} encerrou com código {codigo}.");
                 ct.ThrowIfCancellationRequested();
-                tentativas++;
                 // Modo direto: a sessão do auditor é esta; o Editor a registra (o gerador confere o perfil efetivo) e remonta a entrega.
                 if (direto && sessaoDaIa is not null && AuditoriaRefeita())
                 {
@@ -300,17 +298,7 @@ public sealed partial class OrquestradorAnalise
                     diario.Registrar("diagnostico", "Reauditoria pontual encerrada após uma sessão", pendencia);
                     return Falha(pendencia);
                 }
-                // C1: a reauditoria não é interrompida; depois de LimiteDeTentativas sessões sem entrega, espera e tenta de novo.
-                if (tentativas >= LimiteDeTentativas)
-                {
-                    diario.Registrar("recuperacao", "Pausa antes de novas tentativas",
-                        $"O {servico} não entregou em {tentativas} tentativas seguidas; nova rodada em {EsperaAposLimite.TotalMinutes:0} min.");
-                    await Task.Delay(EsperaAposLimite, ct).ConfigureAwait(false);
-                    tentativas = 0;
-                    continue;
-                }
-                diario.Registrar("recuperacao", "Nova tentativa da reauditoria", $"Saída {codigo}; tentativa {tentativas} de {LimiteDeTentativas}.");
-                if (codigo != 0) await Task.Delay(TimeSpan.FromSeconds(Math.Min(120, 2 << Math.Min(tentativas, 6))), ct).ConfigureAwait(false);
+                return new("interrompida", null, null, pendencia, codigo);
             }
         }
         finally

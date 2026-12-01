@@ -548,7 +548,7 @@ public partial class OrquestradorTestes
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task AnaliseClaude_SessaoComErroNaoParaERetomaAMesmaSessaoComOModeloDoCoordenador(bool contextoGrande)
+    public async Task AnaliseClaude_SessaoComErroAguardaRetomadaExplicita(bool contextoGrande)
     {
         using var c = new Cena("claude-retomada", "ok", Provedor.Claude);
         var pacote = Path.Combine(c.Pasta, "kit", "analise-claude");
@@ -579,6 +579,9 @@ public partial class OrquestradorTestes
         var pasta = OrquestradorAnalise.PastaAnaliseChatGpt(c.RaizDados, c.Processo.Pasta, c.Registro.Pasta);
         string Diario() => string.Join("\n", Directory.GetFiles(Path.Combine(pasta, DiarioAnaliseChatGpt.Pasta), "*.eventos.jsonl")
             .SelectMany(File.ReadAllLines).Select(l => l.Length > 400 ? l[..400] : l));
+        Assert.Equal("interrompida", fim.Situacao);
+        Assert.Single(File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")));
+        fim = await orq.ExecutarAsync(pedido with { Retomar = true }, c.Progresso, ct.Token);
         Assert.True(fim.Situacao == "aguardando_abertura", fim.Mensagem + "\n" + Diario());
         var chamadas = File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")).Select(l => JsonNode.Parse(l)!).ToList();
         Assert.Equal(2, chamadas.Count);
@@ -759,29 +762,14 @@ public partial class OrquestradorTestes
         Assert.Equal(evidencia, File.ReadAllText(parcialSalvo));
         Assert.Equal(id, File.ReadAllText(Path.Combine(trabalho, "id-execucao.txt")));
         File.Delete(recusaCota);
-        var recuperando = orq.ExecutarAsync(retomar, c.Progresso, prazo.Token);
-        bool IniciouTerceiraRodada()
-        {
-            using var arquivo = new FileStream(rodadas, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var leitor = new StreamReader(arquivo);
-            return leitor.ReadLine() is not null && leitor.ReadLine() is not null && leitor.ReadLine() == "exec";
-        }
-        try
-        {
-            while (!IniciouTerceiraRodada()) await Task.Delay(40, prazo.Token);
-            Assert.Empty(Directory.EnumerateFiles(pedido.Processo.Pasta, "*.rpmvni", SearchOption.AllDirectories));
-            File.Delete(invalida);
-        }
-        catch
-        {
-            await prazo.CancelAsync();
-            await recuperando;
-            throw;
-        }
-        var entrega = await recuperando;
+        var interrompida = await orq.ExecutarAsync(retomar, c.Progresso, prazo.Token);
+        Assert.Equal("interrompida", interrompida.Situacao);
+        Assert.Empty(Directory.EnumerateFiles(pedido.Processo.Pasta, "*.rpmvni", SearchOption.AllDirectories));
+        File.Delete(invalida);
+        var entrega = await orq.ExecutarAsync(retomar, c.Progresso, prazo.Token);
         Assert.True(entrega.Situacao == "aguardando_abertura", entrega.Mensagem);
         var tentativas = DiarioAnaliseChatGpt.Listar(Path.Combine(trabalho, DiarioAnaliseChatGpt.Pasta));
-        Assert.Equal(3, tentativas.Count);
+        Assert.Equal(4, tentativas.Count);
         var atual = tentativas[0];
         Assert.True(atual.Consumo.Entrada >= 120L);
         Assert.True(atual.Consumo.Cache >= 85L);

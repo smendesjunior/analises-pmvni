@@ -97,6 +97,16 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Informational, "Análise indisponível", RetomadaLegada);
             return null;
         }
+        if (registroAnterior is not null)
+        {
+            var anterior = await Task.Run(() => AnaliseHistorica.Ler(processo, registroAnterior));
+            if (anterior is null || anterior.Situacao == "descartada")
+            {
+                MostrarMensagem(InfoBarSeverity.Informational, "Retomada indisponível",
+                    anterior is null ? "Não foi possível conferir o registro da análise." : "Esta análise foi descartada.");
+                return null;
+            }
+        }
         return await PartirAsync(() => sessaoNR.AnalisarAsync(p, processo, anexos, texto,
             registroAnterior: registroAnterior, pastaQgis: ajustes.PastaQgis, pastaKit: ajustes.PastaKit, pastaKitSessao: ajustes.PastaKitEfetiva), enviados);
     }
@@ -1295,7 +1305,7 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException) { return false; }
     }
 
-    internal async Task RetomarExecucoesChatGptAsync()
+    internal async Task MostrarPendenciasDeAnaliseAsync()
     {
         await AtualizarReferenciasDeRegistroAsync(ajustes.ExecucoesChatGpt);
         await CarregarHistoricoAsync();
@@ -1307,6 +1317,7 @@ public sealed partial class MainWindow
             if (!OrquestradorAnalise.RegistroAnaliseChatGpt(pend.Registro)) continue;
             if (sessaoNR.EmAndamento(pend.Processo)) continue;
             var historico = historicoAnalises.FirstOrDefault(h => MesmoRegistro(h.Registro, pend.Registro));
+            if (historico is null) continue;
             if (historico is { Situacao: "descartada" } or { Situacao: "concluida", Pacote: not null })
             {
                 EsquecerPendenteChatGpt(pend.Registro);
@@ -1334,10 +1345,6 @@ public sealed partial class MainWindow
                 break;
             }
             continuarChatGpt = new ContinuacaoChatGpt(processo, pend.Registro, ia);
-            if (historico?.Situacao is not ("cota_esgotada" or "cancelada" or "pausada"))
-            {
-                if (await ContinuarAnaliseAsync() is not null) continue;
-            }
             var aviso = NR.AvisoResultado;
             aviso.Severity = InfoBarSeverity.Warning;
             aviso.Title = $"Uma análise com o {Provedores.Nome(ia)} ficou pela metade";
@@ -1347,15 +1354,7 @@ public sealed partial class MainWindow
             NR.BotaoImportarPendente.Visibility = Visibility.Collapsed;
             NR.BotaoMostrarRegistroResultado.Visibility = Visibility.Collapsed;
             aviso.IsOpen = true;
-            // 2026-11-17 (pedido do usuário): pergunta na hora se retoma, e com qual IA. "Agora não" deixa o aviso com "Continuar a análise".
-            var (escolha, descartada) = await PerguntarRetomadaAsync(processo, pend.Registro, ia);
-            if (descartada) continue;
-            if (escolha == ia) await ContinuarAnaliseAsync();
-            else if (escolha is { } alternativa)
-            {
-                if (await ContinuarComOutraIaAsync(alternativa, processo, pend.Registro) is not null) continuarChatGpt = null;
-            }
-            else if (!PaginaNovoRelatorioVisivel) MostrarAvisoDeRetomada(aviso, processo, pend.Registro);
+            if (!PaginaNovoRelatorioVisivel) MostrarAvisoDeRetomada(aviso, processo, pend.Registro);
             break;   // uma de cada vez: a próxima aparece na próxima abertura
         }
     }

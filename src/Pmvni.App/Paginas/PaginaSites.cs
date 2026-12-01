@@ -403,7 +403,7 @@ public sealed partial class PaginaSites : Grid
     {
         foreach (var (m, w) in navegadores.ToList())
         {
-            if (m != atual || w.CoreWebView2 is not { } core || CofreSites.Saiu(Raiz, m)) continue;
+            if (m == Modulo.Essencial || m != atual || w.CoreWebView2 is not { } core || CofreSites.Saiu(Raiz, m)) continue;
             try
             {
                 await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.ManterViva, null));
