@@ -64,8 +64,8 @@ try {
     $alcance = @('HEAD') + @($publicados | ForEach-Object { "^$_" })
     $padrao = '(?<![A-Za-z0-9])sk-(proj-|svcacct-|admin-|ant-)?[A-Za-z0-9_\-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|AIza[0-9A-Za-z_\-]{35}|AKIA[0-9A-Z]{16}|xox[abpr]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b'
     $achados = @(Nativo git (@('-c', 'core.quotePath=false', 'log', '-p', '--no-color', '--format=commit %h') + $alcance) 'Leitura do histórico' |
-        ForEach-Object { "$_" } | Where-Object { $_.StartsWith('+') -and -not $_.StartsWith('+++') -and $_ -match $padrao })
-    if ($achados.Count) { throw ("Possível segredo ou CPF no que iria para o GitHub; nada foi enviado:`n" + ($achados -join "`n")) }
+        ForEach-Object { "$_" } | Where-Object { $_.StartsWith('+') -and -not $_.StartsWith('+++') -and $_ -cmatch $padrao })
+    if ($achados.Count) { throw "Possível segredo ou CPF em $($achados.Count) linha(s) adicionada(s). Revise a alteração antes de publicar." }
 
     # O que mudou: assuntos dos commits desde a etiqueta anterior (as 40 mais recentes), sem os de merge.
     $anterior = @(Nativo git @('tag', '--list', 'build-*', '--sort=-creatordate') 'Etiquetas locais' | Where-Object { $_ }) | Select-Object -First 1
