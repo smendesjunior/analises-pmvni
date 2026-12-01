@@ -35,7 +35,7 @@ public sealed partial class PaginaSites : Grid
     readonly TextBlock descricao = new() { Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"], TextWrapping = TextWrapping.Wrap };
     readonly TextBlock titulo = new() { Style = (Style)Application.Current.Resources["PmvniTituloPaginaStyle"] };
     Modulo? atual;
-    bool cookiesRestaurados;
+    Task? restauracaoCookies;
     readonly HashSet<Modulo> carregando = [];
 
     /// <summary>O quadro "Carregando a página…" só aparece se o site À VISTA está carregando.</summary>
@@ -308,8 +308,7 @@ public sealed partial class PaginaSites : Grid
     /// <summary>Uma vez por abertura do app: devolve ao perfil dos sites os cookies guardados (o GPI invisível do boletim também chama).</summary>
     public Task PrepararPerfilAsync(CoreWebView2 core)
     {
-        if (!cookiesRestaurados) { cookiesRestaurados = true; RestaurarCookies(core.CookieManager); }
-        return Task.CompletedTask;
+        return restauracaoCookies ??= RestaurarCookiesAsync(core.CookieManager);
     }
 
     static Task? preenchimentoLimpo;
@@ -327,14 +326,22 @@ public sealed partial class PaginaSites : Grid
     static string Host(Modulo m) => new Uri(Modulos.Endereco(m)).Host;
 
     /// <summary>Devolve ao perfil os cookies guardados de cada site (salvo os de quem saiu), como duradouros (10 anos).</summary>
-    void RestaurarCookies(CoreWebView2CookieManager gestor)
+    async Task RestaurarCookiesAsync(CoreWebView2CookieManager gestor)
     {
+        var presentes = new HashSet<(string Dominio, string Caminho, string Nome)>();
+        try
+        {
+            foreach (var cookie in await gestor.GetCookiesAsync(null))
+                presentes.Add((cookie.Domain.ToLowerInvariant(), cookie.Path, cookie.Name));
+        }
+        catch (Exception e) { RegistroErros.Gravar("sites.lerPerfil", e); return; }
         foreach (var m in Sites)
         {
             if (CofreSites.Saiu(Raiz, m)) continue;
             foreach (var c in CofreSites.LerCookies(Raiz, m))
                 try
                 {
+                    if (CofreSites.Saiu(Raiz, m) || !presentes.Add((c.Dominio.ToLowerInvariant(), c.Caminho, c.Nome))) continue;
                     var k = gestor.CreateCookie(c.Nome, c.Valor, c.Dominio, c.Caminho);
                     k.IsSecure = c.Seguro;
                     k.IsHttpOnly = c.SoHttp;
@@ -357,8 +364,7 @@ public sealed partial class PaginaSites : Grid
             var lista = (await core.CookieManager.GetCookiesAsync(null))
                 .Where(c => hosts.Any(h => CofreSites.DoSite(c.Domain, h)))
                 .Select(c => new CookieSite(c.Name, c.Value, c.Domain, c.Path, c.IsSecure, c.IsHttpOnly, (int)c.SameSite)).ToList();
-            if (lista.Count == 0) return;
-            CofreSites.Voltou(Raiz, m);
+            if (lista.Count == 0 || CofreSites.Saiu(Raiz, m)) return;
             CofreSites.GuardarCookies(Raiz, m, lista);
         }
         catch (Exception e) { RegistroErros.Gravar("sites.guardar", e); }

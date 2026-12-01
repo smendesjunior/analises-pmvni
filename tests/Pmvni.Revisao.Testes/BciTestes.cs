@@ -108,6 +108,8 @@ public class BciTestes
             Assert.Single(CofreSites.LerCookies(raiz, Modulo.Gpi));
             Assert.Equal("fulano", CofreSites.LerLogin(raiz, Modulo.Gpi)!.Usuario);
             Assert.DoesNotContain("s3nha", File.ReadAllText(Directory.GetFiles(Path.Combine(raiz, "segredos"), "*login*")[0]));
+            CofreSites.AtualizarLogin(raiz, Modulo.Gpi, "novo.usuario", "");
+            Assert.Equal(new CredencialSite("novo.usuario", "s3nha"), CofreSites.LerLogin(raiz, Modulo.Gpi));
             CofreSites.Sair(raiz, Modulo.Gpi);
             Assert.Empty(CofreSites.LerCookies(raiz, Modulo.Gpi));
             Assert.Null(CofreSites.LerLogin(raiz, Modulo.Gpi));

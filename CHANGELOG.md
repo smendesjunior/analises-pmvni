@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.22 — Logins dos sites da Prefeitura
+
+Os Ajustes mostram o usuário guardado e permitem corrigir seu nome mantendo a senha. Ao abrir o Editor, a recuperação da sessão preserva os cookies já presentes no perfil.
+
 ## 5.4.21 — Camadas municipais
 
 O visor exibe os limites e nomes de bairros e a numeração predial da base QGIS.

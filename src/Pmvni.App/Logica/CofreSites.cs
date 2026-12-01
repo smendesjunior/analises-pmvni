@@ -66,6 +66,13 @@ public static class CofreSites
         Gravar(ArquivoLogin(raiz, m), JsonSerializer.SerializeToUtf8Bytes(c with { Usuario = (c.Usuario ?? "").Trim() }, Json));
     }
 
+    public static void AtualizarLogin(string raiz, Modulo m, string usuario, string senha)
+    {
+        var anterior = LerLogin(raiz, m);
+        if (senha.Length == 0 && anterior is not null) senha = anterior.Senha;
+        GuardarLogin(raiz, m, new(usuario, senha));
+    }
+
     public static CredencialSite? LerLogin(string raiz, Modulo m) => Ler<CredencialSite>(ArquivoLogin(raiz, m));
 
     public static bool TemLogin(string raiz, Modulo m) => File.Exists(ArquivoLogin(raiz, m));

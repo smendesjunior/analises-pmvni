@@ -51,15 +51,16 @@ public sealed partial class MainWindow
             void Atualizar()
             {
                 situacao.Text = PaginaSites.Situacao(m);
-                senha.PlaceholderText = CofreSites.TemLogin(PastaDados.Raiz, m) ? "••••••••" : "Senha";
+                var lembrado = CofreSites.LerLogin(PastaDados.Raiz, m);
+                usuario.Text = lembrado?.Usuario ?? "";
+                senha.PlaceholderText = lembrado is not null ? "••••••••" : "Senha";
             }
             Atualizar();
             guardar.Click += async (_, _) =>
             {
                 try
                 {
-                    if (senha.Password.Length == 0 && CofreSites.TemLogin(PastaDados.Raiz, m)) return;
-                    CofreSites.GuardarLogin(PastaDados.Raiz, m, new CredencialSite(usuario.Text, senha.Password));
+                    CofreSites.AtualizarLogin(PastaDados.Raiz, m, usuario.Text, senha.Password);
                     CofreSites.Voltou(PastaDados.Raiz, m);
                     senha.Password = "";
                 }
