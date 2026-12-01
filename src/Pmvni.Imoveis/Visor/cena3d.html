@@ -48,8 +48,9 @@
  @media(max-height:420px){#paineis{gap:4px;bottom:6px}summary{padding-block:5px}}
  @media(max-width:620px),(max-height:500px){#cuboVista{width:144px}}
  @media(max-height:340px){#cuboVista{width:121px}aside{max-height:36%}}
- #paineis{right:calc(10px + var(--ficha-direita,0px));bottom:calc(10px + var(--ficha-base,0px))}
- #cuboVista{max-width:max(72px,calc((100vh - var(--ficha-base,0px) - 93px)*1.2))}
+ #paineis{right:calc(10px + var(--ficha-direita,0px))}
+ .visor-estreito #paineis{top:96px}
+ .visor-estreito #cuboVista{max-width:min(100%,max(72px,calc((100vh - 155px)*1.2)))}
 </style>
 <body>
 <div id="paineis">

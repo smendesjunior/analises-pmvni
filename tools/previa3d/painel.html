@@ -1,6 +1,6 @@
 <style>
  #pv-ficha{--painel:#f3f3f3;--texto:#1b1b1b;--secundario:#545454;--linha:#ddd;--botao:#fff;
-  position:absolute;z-index:1;top:10px;right:10px;width:300px;max-height:calc(100% - 20px);
+  position:absolute;z-index:1;top:12px;right:12px;width:min(300px,50%);max-height:min(660px,calc(100% - 24px));
   box-sizing:border-box;display:flex;flex-direction:column;min-height:0;padding:12px 15px;overflow:hidden;
   background:var(--painel);color:var(--texto);border:1px solid #b5c2ba;border-radius:8px;box-shadow:0 3px 12px #23352c2b;
   font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
@@ -29,11 +29,12 @@
  #pv-aviso,#pv-retorno{margin:5px 0 8px;color:var(--secundario);font-size:13px}
  #pv-aviso:empty,#pv-retorno:empty{display:none}
  #pv-coordenadas{box-sizing:border-box;width:100%;font:inherit}
- @media(max-width:750px){
-  #pv-ficha{top:auto;right:10px;bottom:10px;left:10px;width:auto;max-height:46%;padding:9px 12px}
-  #pv-ficha header{margin-bottom:4px}
-  #pv-ficha h2{font-size:18px;margin:0}
-  #pv-acoes{grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr))}
+ @media(max-width:540px){
+  #pv-ficha{padding:9px}
+  #pv-ficha header{gap:4px;margin-bottom:4px}
+  #pv-ficha h2{font-size:16px}
+  #pv-linhas>div{grid-template-columns:1fr;gap:2px}
+  #pv-linhas dd{text-align:left}
  }
  @media(max-height:460px){
   #pv-ficha{overflow:auto}
@@ -63,13 +64,13 @@
  'use strict';
  const el=id=>document.getElementById('pv-'+id);
  const painel=el('ficha'),dados=el('dados'),linhas=el('linhas'),acoes=el('acoes'),aviso=el('aviso');
- const cena=document.getElementById('cena'),estreita=matchMedia('(max-width:750px)');
+ const cena=document.getElementById('cena');
  function alinharControles(){
   const raiz=cena.contentDocument?.documentElement;
   if(!raiz)return;
-  const lateral=!painel.hidden&&!estreita.matches,base=!painel.hidden&&estreita.matches;
-  raiz.style.setProperty('--ficha-direita',(lateral?painel.offsetWidth+10:0)+'px');
-  raiz.style.setProperty('--ficha-base',(base?painel.offsetHeight+10:0)+'px');
+  const recuo=(painel.hidden?0:painel.offsetWidth+12)+'px';
+  raiz.style.setProperty('--ficha-direita',recuo);
+  document.documentElement.style.setProperty('--pv-ficha-direita',recuo);
  }
  const tamanho=new ResizeObserver(alinharControles);
  tamanho.observe(painel);tamanho.observe(cena);
@@ -150,7 +151,7 @@
 })();
 </script>
 <style>
-#pv-busca{position:absolute;top:10px;left:10px;z-index:2;width:min(300px,50vw);font:14px "Segoe UI",sans-serif}
+#pv-busca{position:absolute;top:10px;left:10px;z-index:2;width:min(300px,50vw,calc(100% - var(--pv-ficha-direita,0px) - 24px));font:14px "Segoe UI",sans-serif}
 #pv-busca input,#pv-resultados{background:white;color:#21332c;border:1px solid #bbc4be;border-radius:6px;width:100%;box-sizing:border-box}
 #pv-busca input{padding:9px 12px}#pv-resultados{max-height:30vh;overflow:auto}
 #pv-resultados button{display:block;text-align:left;border:0;padding:7px;background:white;color:inherit;width:100%;cursor:pointer}

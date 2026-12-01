@@ -161,7 +161,7 @@
         </Grid>
 
         <!-- Ficha do lote clicado: preenchida pela janela (FichaVisor), com as ações do lote. -->
-        <Grid x:Name="PainelFichaVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="300" HorizontalAlignment="Right" Margin="10" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
+        <Grid x:Name="PainelFichaVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="300" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="16,0,8,8">
             <StackPanel Spacing="2">
               <TextBlock Text="Lote selecionado" Style="{StaticResource PmvniPainelRotulo}"/>

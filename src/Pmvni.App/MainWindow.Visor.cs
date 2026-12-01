@@ -737,13 +737,13 @@ public sealed partial class MainWindow
     {
         var largura = I.SuperficieMapaVisor.ActualWidth;
         var altura = I.SuperficieMapaVisor.ActualHeight;
-        var compacta = largura < 750;
         var ficha = I.PainelFichaVisor;
         var aberta = ficha.Visibility == Visibility.Visible;
-        ficha.Width = compacta ? double.NaN : 300;
-        ficha.Height = compacta ? Math.Min(330, altura * .46) : Math.Max(0, Math.Min(660, altura - 20));
-        ficha.HorizontalAlignment = compacta ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
-        ficha.VerticalAlignment = compacta ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        ficha.Width = Math.Min(300, Math.Floor(largura / 2));
+        ficha.Height = Math.Max(0, Math.Min(660, altura - 24));
+        var direita = aberta ? (int)ficha.Width + 12 : 0;
+        var faixaLivre = largura - direita;
+        var estreita = faixaLivre < 420;
         // Em uma ficha baixa, os comandos rolam junto com os dados. Em uma ficha alta, ficam sempre à vista.
         var acoes = I.AcoesFichaVisor;
         Panel rodape = ficha.Height >= 350 ? ficha : I.ConteudoFichaVisor;
@@ -756,11 +756,12 @@ public sealed partial class MainWindow
         var camadas = visorPronto && !visorEm3d;
         I.AlternarCamadasVisor.Visibility = camadas ? Visibility.Visible : Visibility.Collapsed;
         I.PainelCamadasVisor.Visibility = camadas && I.AlternarCamadasVisor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        I.PainelCamadasVisor.Width = Math.Max(0, Math.Min(264, largura - 20));
-        I.PainelCamadasVisor.Margin = new Thickness(10, 54, 10, compacta && aberta ? ficha.Height + 18 : 38);
+        I.AlternarCamadasVisor.Margin = new Thickness(10, estreita ? 54 : 10, 0, 0);
+        I.AlternarCamadasVisor.Width = Math.Min(100, Math.Max(72, faixaLivre - 66));
+        I.PainelCamadasVisor.Width = Math.Max(0, Math.Min(264, faixaLivre - (estreita ? 59 : 20)));
+        I.PainelCamadasVisor.Margin = new Thickness(10, estreita ? 98 : 54, 10, 38);
         // As ferramentas HTML acompanham a área ocupada pelos cartões XAML. O canvas mantém toda a extensão.
         if (visorPronto)
-            CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "paineis", camadas,
-                direita = aberta && !compacta ? 310 : 0, baseFicha = aberta && compacta ? (int)Math.Ceiling(ficha.Height) + 10 : 0 }, JsonVisor));
+            CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "paineis", camadas, direita, estreita }, JsonVisor));
     }
 }

@@ -70,11 +70,16 @@ canvas.medindo{cursor:crosshair}
 .botao.principal:hover{filter:brightness(1.08)}
 .botao svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .carregando{opacity:.6}
-#mapa{--recuo-busca:10px;--ficha-direita:0px;--ficha-base:0px}
+#mapa{--recuo-busca:10px;--ficha-direita:0px}
 #mapa.com-camadas-nativas{--recuo-busca:119px}
 #busca{left:var(--recuo-busca);width:min(340px,calc(100% - var(--recuo-busca) - var(--ficha-direita) - 60px))}
 #ferramentas,#atribuicao{right:calc(10px + var(--ficha-direita))}
-#rodape,#atribuicao{bottom:calc(10px + var(--ficha-base))}
+#rodape{max-width:calc(100% - var(--ficha-direita) - 20px)}
+#mapa.visor-estreito{--recuo-busca:10px}
+#mapa.visor-estreito #busca{width:min(340px,calc(100% - var(--ficha-direita) - 20px))}
+#mapa.visor-estreito #ferramentas{top:54px}
+#mapa.visor-estreito.em3d #ferramentas{left:10px;right:auto}
+#mapa.visor-estreito #norte{top:98px}
 </style>
 </head>
 <body>
@@ -1023,8 +1028,8 @@ window.visorTerreno = {
 function disporControles3d(){
   const raiz=$("cena3d")?.contentDocument?.documentElement;
   if(!raiz)return;
-  for(const nome of ["--ficha-direita","--ficha-base"])
-    raiz.style.setProperty(nome,$("mapa").style.getPropertyValue(nome));
+  raiz.style.setProperty("--ficha-direita",$("mapa").style.getPropertyValue("--ficha-direita"));
+  raiz.classList.toggle("visor-estreito",$("mapa").classList.contains("visor-estreito"));
 }
 $("modo3d").onclick=()=>{
   if(!dados)return;
@@ -1162,8 +1167,8 @@ if (web) web.addEventListener("message", e => {
   else if (m.tipo === "fecharFicha") escolherLote(-1);
   else if (m.tipo === "paineis"){
     $("mapa").classList.toggle("com-camadas-nativas",!!m.camadas);
+    $("mapa").classList.toggle("visor-estreito",!!m.estreita);
     $("mapa").style.setProperty("--ficha-direita",(m.direita||0)+"px");
-    $("mapa").style.setProperty("--ficha-base",(m.baseFicha||0)+"px");
     disporControles3d();
   }
   // 2026-11-29: o seletor do terreno
