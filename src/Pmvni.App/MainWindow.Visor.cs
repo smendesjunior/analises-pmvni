@@ -573,7 +573,23 @@ public sealed partial class MainWindow
                     return;
                 }
                 if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor) return;
-                MostrarFichaNativa(ficha, ficha is null ? "Este lote não tem geometria na base." : null);
+                if (ficha is not { NoCadastro: true })
+                {
+                    MostrarFichaNativa(ficha, ficha is null ? "Este lote não tem geometria na base." : null);
+                    break;
+                }
+                var linhasBase = ficha.Linhas.Select(l => l with { Valor = "(QGis) " + l.Valor }).ToList();
+                MostrarFichaNativa(ficha with { Linhas = [.. linhasBase, new("BCI", "Consultando…")] });
+                var leitura = await FichaCadastralAsync(ficha.Inscricao);
+                if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor) return;
+                foreach (var medida in RelatorioHtml.MedidasBci(leitura.Dados))
+                {
+                    var posicao = linhasBase.FindIndex(l => l.Rotulo == medida.Rotulo);
+                    if (posicao >= 0) linhasBase[posicao] = medida;
+                    else linhasBase.Add(medida);
+                }
+                if (leitura.Aviso is not null) linhasBase.Add(new("BCI", leitura.Aviso, "alerta"));
+                MostrarFichaNativa(ficha with { Linhas = linhasBase });
                 break;
             case "erro":
                 RegistroErros.Gravar("imoveis.visor.pagina", new InvalidOperationException(m.TryGetProperty("mensagem", out var msg) ? msg.GetString() : "erro"));

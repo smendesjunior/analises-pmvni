@@ -203,7 +203,15 @@ static class ScriptsSites
                 const valores = [];
                 for (const el of todos('input:not([type=hidden]), select, textarea', bloco)) {
                   if (/^(radio|checkbox)$/.test(el.type)) {
-                    if (el.checked) valores.push(txt(el.labels?.[0]) || el.nextSibling?.textContent?.trim() || el.value);
+                    if (el.checked) {
+                      const opcao = el.closest('label, .radio, .checkbox, td') || el.parentElement;
+                      const vizinho = el.nextElementSibling;
+                      const descricao = [txt(el.labels?.[0]), el.nextSibling?.textContent?.trim(),
+                        vizinho && !vizinho.querySelector('input') && txt(vizinho),
+                        opcao?.querySelectorAll('input').length === 1 && txt(opcao),
+                        el.getAttribute('aria-label'), el.value].find(v => v && !/^(on|off|\d+)$/i.test(v));
+                      valores.push(descricao ? descricao.replace(/^\d+\s*-\s*/, '') : 'Opção marcada sem descrição');
+                    }
                   } else if (el.tagName === 'SELECT') valores.push(...[...el.selectedOptions].map(txt));
                   else valores.push(el.value.trim());
                 }

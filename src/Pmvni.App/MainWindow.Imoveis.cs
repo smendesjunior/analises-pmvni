@@ -433,6 +433,69 @@ public sealed partial class MainWindow
         I.Aviso.IsOpen = true;
     }
 
+    sealed record LeituraFicha(Dictionary<string, Dictionary<string, string>> Dados, string? Aviso);
+    readonly Dictionary<string, Task<LeituraFicha>> leiturasFicha = new();
+    readonly SemaphoreSlim filaFicha = new(1, 1);
+
+    async Task<LeituraFicha> FichaCadastralAsync(string inscricao)
+    {
+        if (leiturasFicha.TryGetValue(inscricao, out var pendente)) return await pendente;
+        var tarefa = Consultar();
+        leiturasFicha[inscricao] = tarefa;
+        try { return await tarefa; }
+        finally { leiturasFicha.Remove(inscricao); }
+
+        async Task<LeituraFicha> Consultar()
+        {
+            await filaFicha.WaitAsync();
+            try
+            {
+                var dados = new Dictionary<string, Dictionary<string, string>>();
+                var adaptador = new AdaptadorGpi(this);
+                coordenadorBci ??= new CoordenadorBci(adaptador, e => RegistroErros.Gravar("imoveis.ficha", e));
+                var resultado = await coordenadorBci.GerarAsync(inscricao, CancellationToken.None,
+                    (chave, ct) => adaptador.LerAbasAsync(chave, dados, ct));
+                return new(dados, resultado.Estado == EstadoBci.Aberto ? null : ChaveBci.Texto(resultado));
+            }
+            finally { filaFicha.Release(); }
+        }
+    }
+
+    static Dictionary<string, string> ComplementoDoBoletim(byte[] pdf, string inscricao, Dictionary<string, Dictionary<string, string>> abas)
+    {
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        var texto = string.Join("\n", doc.GetPages().Select(p =>
+            UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor.ContentOrderTextExtractor.GetText(p)));
+        var chave = ChaveBci.Estrita(inscricao);
+        if (chave is null || !System.Text.RegularExpressions.Regex.Matches(texto, @"(?<!\d)\d{2}[. -]?\d{2}[. -]?\d{3}[. -]?\d{4}[. -]?\d{3}(?!\d)")
+            .Any(m => ChaveBci.Estrita(m.Value) == chave))
+            throw new InvalidDataException("Inscrição não confirmada no texto do boletim.");
+        var secoes = new Dictionary<string, string>();
+        var titulo = "Identificação";
+        var linhas = new List<string>();
+        bool numerada = false;
+        void Guardar()
+        {
+            if (numerada || linhas.Count == 0) return;
+            var trecho = string.Join("\n", linhas);
+            secoes[titulo] = secoes.TryGetValue(titulo, out var anterior) ? anterior + "\n" + trecho : trecho;
+        }
+        foreach (var linha in texto.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0))
+        {
+            var cab = System.Text.RegularExpressions.Regex.Match(linha,
+                @"^(MEMORIAL|INFORMA[CÇ][OÕ]ES DA INSCRI[CÇ][AÃ]O|INFORMA[CÇ][OÕ]ES SOBRE O PROPRIET[AÁ]RIO|VALORES DO C[AÁ]LCULO|ZONEAMENTO|V[IÍ]NCULO|\d{1,2}\s*-\s*\D.*)$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!cab.Success) { linhas.Add(linha); continue; }
+            Guardar();
+            linhas.Clear();
+            titulo = linha;
+            numerada = char.IsDigit(linha[0]) && abas.Any(a => a.Key.Split('-')[0].Trim() == linha.Split('-')[0].Trim()
+                && !a.Value.ContainsKey("Consulta"));
+        }
+        Guardar();
+        return secoes;
+    }
+
     // ---------- relatório ----------
 
     async Task AbrirRelatorioDoImovelAsync(RegistroCadastro r)
@@ -459,14 +522,28 @@ public sealed partial class MainWindow
         {
             var brasao = Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png");
             var cotas = cotasImoveis;
-            var dados = new Dictionary<string, Dictionary<string, string>>();
-            var adaptador = new AdaptadorGpi(this);
-            var consulta = coordenadorBci ??= new CoordenadorBci(adaptador, e => RegistroErros.Gravar("imoveis.ficha", e));
-            var resultado = await consulta.GerarAsync(r.InscricaoMunicipal, CancellationToken.None,
-                (inscricao, ct) => adaptador.LerAbasAsync(inscricao, dados, ct));
+            var (dados, aviso) = await FichaCadastralAsync(r.InscricaoMunicipal);
             if (!Atual()) return;
-            var aviso = resultado.Estado == EstadoBci.Aberto ? null : "Consulta à ficha incompleta. " + resultado.Estado;
-            var html = await Task.Run(() => RelatorioHtml.Gerar(b, b.Analisar(r), brasao, DateTimeOffset.Now, cotas, dados, aviso));
+            await filaFicha.WaitAsync();
+            ResultadoBci boletim;
+            try { boletim = await coordenadorBci!.GerarAsync(r.InscricaoMunicipal, CancellationToken.None); }
+            finally { filaFicha.Release(); }
+            var html = await Task.Run(() =>
+            {
+                var complemento = new Dictionary<string, string>();
+                try
+                {
+                    if (boletim.Pdf is { } pdf)
+                        complemento = ComplementoDoBoletim(pdf, r.InscricaoMunicipal, dados);
+                    else complemento["Consulta ao boletim"] = ChaveBci.Texto(boletim);
+                }
+                catch (Exception e)
+                {
+                    RegistroErros.Gravar("imoveis.boletim", e);
+                    complemento["Consulta ao boletim"] = "Não foi possível conferir o texto do BCI.";
+                }
+                return RelatorioHtml.Gerar(b, b.Analisar(r), brasao, DateTimeOffset.Now, cotas, dados, aviso, complemento);
+            });
             if (!Atual()) return;
             var core = await GarantirLeitorImoveisAsync();
             // 2026-11-28: Voltar (ou outro pedido) durante a criação do leitor: nada de navegar; sem relatório à vista, o leitor sai.

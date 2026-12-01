@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.2 — Memorial do BCI e medidas cadastrais no mapa
+
+A ficha lateral prioriza as medidas do BCI. O relatório apresenta as abas cadastrais no padrão das demais tabelas e inclui o memorial e informações complementares do boletim oficial.
+
 ## 5.4.1 — Ficha do Contribuinte no relatório do imóvel
 
 O relatório consulta as abas do GPI para apresentar dimensões e serviços urbanos, identifica a fonte dos dados e distingue lote cadastral e número do endereço.

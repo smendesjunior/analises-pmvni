@@ -61,7 +61,7 @@ public static class RelatorioHtml
         .rodape { margin-top: 12px; border-top: .6pt solid var(--line); padding-top: 5px; display: flex; justify-content: space-between; color: #637083; font-size: 6.2pt; }
         """;
 
-    public static string Gerar(BaseQgis b, AnaliseImovel a, byte[]? brasao, DateTimeOffset geradoEm, bool cotas = true, IReadOnlyDictionary<string, Dictionary<string, string>>? bci = null, string? avisoBci = null)
+    public static string Gerar(BaseQgis b, AnaliseImovel a, byte[]? brasao, DateTimeOffset geradoEm, bool cotas = true, IReadOnlyDictionary<string, Dictionary<string, string>>? bci = null, string? avisoBci = null, IReadOnlyDictionary<string, string>? complemento = null)
     {
         var r = a.Registro;
         var s = new StringBuilder();
@@ -94,8 +94,16 @@ public static class RelatorioHtml
         s.Append($"<div class=\"band\"><div class=\"proc\">INSCRIÇÃO {Html.E(r.InscricaoMunicipal)}</div><div class=\"name\">{Html.E(r.Contribuinte.ToUpper(Br))}</div></div>");
         s.Append("<div class=\"info\">");
         Quadro(s, r.Endereco.Length > 0 ? "g" : "y", "LOCALIZAÇÃO", r.Endereco.Length > 0 ? r.Endereco : "Endereço não informado", r.Bairro);
-        Quadro(s, r.Campo("ultilizacao_do_imovel") is null ? "y" : "g", "CARACTERIZAÇÃO", r.Campo("ultilizacao_do_imovel") ?? "Utilização não informada",
-            Juntar(r.Campo("ocupacao"), mapa is { Edificacoes: > 0 } ? "edificação na base: " + M2(mapa.AreaEdificada) : null));
+        string? Cadastral(string nome)
+        {
+            var valor = bci?.Values.SelectMany(camposBci => camposBci)
+                .FirstOrDefault(c => c.Key.EndsWith(" - " + nome, StringComparison.OrdinalIgnoreCase)).Value;
+            return valor is null or "" or "Sem preenchimento" or "Opção marcada sem descrição" ? null : "(BCI) " + valor;
+        }
+        var uso = Cadastral("UTILIZACAO DO IMOVEL") ?? Cadastral("ULTILIZACAO DO IMOVEL") ?? r.Campo("ultilizacao_do_imovel");
+        var ocupacao = Cadastral("OCUPACAO");
+        Quadro(s, uso is null ? "y" : "g", "CARACTERIZAÇÃO", uso ?? "Utilização não informada",
+            Juntar(ocupacao ?? r.Campo("ocupacao"), mapa is { Edificacoes: > 0 } ? "edificação na base: " + M2(mapa.AreaEdificada) : null));
         Quadro(s, r.Situacao.Length > 0 ? "g" : "y", "CADASTRO IMOBILIÁRIO", r.Situacao.Length > 0 ? "Situação: " + r.Situacao : "Situação não informada",
             Juntar(r.Campo("inscricao_reduzida") is { } red ? "inscrição reduzida " + red : null, r.Campo("matricula") is { } mat ? "matrícula " + mat : null));
         Quadro(s, a.Conclusivo ? "g" : "y", "SITUAÇÃO TERRITORIAL", a.Lote is null || a.Zonas.Count == 0 ? zonaTexto : "Zona " + zonaTexto, a.PerimetroUrbano);
@@ -120,29 +128,29 @@ public static class RelatorioHtml
         }
         else s.Append("<div class=\"note\"><span class=\"bang\">!</span><b>SEM MAPA</b><em></em><span>Sem lote desenhado para esta inscrição: o mapa e os cruzamentos geográficos não podem ser feitos. Confirme a inscrição ou a localização com os documentos do processo.</span></div>");
         var ficha = DadosDaFicha(a, mapa).Select(x => x with { Valor = "(QGis) " + x.Valor }).ToList();
-        if (bci is not null)
+        foreach (var medida in MedidasBci(bci))
         {
-            foreach (var campo in bci.Values.SelectMany(aba => aba))
-            {
-                var nome = campo.Key.Split(" - ", 2).Last().Trim();
-                var area = nome.Equals("AREA DO TERRENO", StringComparison.OrdinalIgnoreCase);
-                var testada = nome.Equals("TESTADA DO IMOVEL", StringComparison.OrdinalIgnoreCase);
-                if ((area || testada) && decimal.TryParse(campo.Value, NumberStyles.Number, Br, out var medida))
-                    ficha.Insert(0, new(MapaLocalizacao.GrupoAreas, area ? "Área do terreno" : "Testada do imóvel",
-                        "(BCI) " + medida.ToString("N2", Br) + (area ? " m²" : " m")));
-            }
+            if (medida.Rotulo == "Área do terreno") ficha.RemoveAll(x => x.Rotulo == "Área na base");
+            if (medida.Rotulo == "Área da unidade") ficha.RemoveAll(x => x.Rotulo == "Área unidade");
+            ficha.Insert(0, new(MapaLocalizacao.GrupoAreas, medida.Rotulo, medida.Valor));
         }
         Ficha(s, ficha);
-        if (avisoBci is not null) s.Append($"<p>{Html.E(avisoBci)}</p>");
-        if (bci is not null)
-            foreach (var (aba, camposDaAba) in bci)
-            {
-                Secao(s, "(BCI) " + aba, "Ficha do Contribuinte");
-                s.Append("<table>");
-                foreach (var (nome, valor) in camposDaAba)
-                    s.Append($"<tr><td>{Html.E(nome)}</td><td>{Html.E(SemDocumentos(valor))}</td></tr>");
-                s.Append("</table>");
-            }
+        if (avisoBci is not null) Fonte(s, "Consulta ao BCI", avisoBci);
+        if (bci is { Count: > 0 } || complemento is { Count: > 0 })
+        {
+            Secao(s, "CADASTRO IMOBILIÁRIO (BCI)", "Ficha do Contribuinte e boletim cadastral do imóvel.");
+            if (complemento is not null)
+                foreach (var (titulo, texto) in complemento)
+                    s.Append($"<div class=\"rf\"><b>{Html.E(titulo)}</b><p style=\"white-space:pre-line\">{Html.E(SemDocumentos(texto))}</p></div>");
+            if (bci is not null)
+                foreach (var (aba, camposDaAba) in bci)
+                {
+                    s.Append($"<table class=\"tb\"><thead><tr><th colspan=\"2\">{Html.E(aba)}</th></tr></thead><tbody>");
+                    foreach (var (nome, valor) in camposDaAba)
+                        s.Append($"<tr><td>{Html.E(nome)}</td><td>{Html.E(SemDocumentos(valor))}</td></tr>");
+                    s.Append("</tbody></table>");
+                }
+        }
         s.Append("</div>");
 
         // ── confrontantes e frente ──
@@ -235,6 +243,25 @@ public static class RelatorioHtml
             $"<text x=\"{wd}\" y=\"26\" text-anchor=\"end\" font-family=\"Verdana\" font-weight=\"bold\" font-size=\"14\" style=\"fill:#1D3D5E\">SECRETARIA MUNICIPAL DE OBRAS</text>" +
             $"<text x=\"{wd}\" y=\"41\" text-anchor=\"end\" font-family=\"Verdana\" font-size=\"9.8\" style=\"fill:#637083\">CONSULTA CADASTRAL E TERRITORIAL</text>" +
             $"<rect x=\"0\" y=\"{hd - 4}\" width=\"{F(wd * .48)}\" height=\"3.5\" fill=\"#2470B3\"/><rect x=\"{F(wd * .48)}\" y=\"{hd - 4}\" width=\"{F(wd * .28)}\" height=\"3.5\" fill=\"#2F9E62\"/><rect x=\"{F(wd * .76)}\" y=\"{hd - 4}\" width=\"{F(wd * .24)}\" height=\"3.5\" fill=\"#F2C43D\"/></svg>";
+    }
+
+    public static IEnumerable<LinhaFicha> MedidasBci(IReadOnlyDictionary<string, Dictionary<string, string>>? dados)
+    {
+        if (dados is null) yield break;
+        foreach (var campo in dados.Values.SelectMany(aba => aba))
+        {
+            var nome = campo.Key.Split(" - ", 2).Last().Trim().ToUpper(Br);
+            var rotulo = nome switch
+            {
+                "AREA DO TERRENO" or "ÁREA DO TERRENO" => "Área do terreno",
+                "TESTADA DO IMOVEL" or "TESTADA DO IMÓVEL" => "Testada",
+                "AREA DA UNIDADE" or "ÁREA DA UNIDADE" => "Área da unidade",
+                "AREA TOTAL DA EDIFICACAO" or "ÁREA TOTAL DA EDIFICAÇÃO" => "Área construída",
+                _ => null
+            };
+            if (rotulo is not null && decimal.TryParse(campo.Value, NumberStyles.Number, Br, out var valor))
+                yield return new(rotulo, "(BCI) " + valor.ToString("N2", Br) + (rotulo == "Testada" ? " m" : " m²"));
+        }
     }
 
     static void Quadro(StringBuilder s, string cor, string titulo, string destaque, string? apoio) =>

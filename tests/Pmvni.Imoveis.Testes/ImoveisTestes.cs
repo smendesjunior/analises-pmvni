@@ -502,6 +502,25 @@ public class MapaLocalizacaoTestes : IDisposable
     }
 
     [Fact]
+    public void ficha_prioriza_medidas_e_imprime_memorial_com_o_template()
+    {
+        var r = Assert.Single(b.Cadastro.PorInscricao(BaseFicticia.Lote4));
+        var dados = new Dictionary<string, Dictionary<string, string>>
+        {
+            ["13 - DIMENSOES DA UNIDADE"] = new() { ["13.65 - AREA DO TERRENO"] = "257,000000", ["13.68 - TESTADA DO IMOVEL"] = "14,000000" }
+        };
+        var medidas = RelatorioHtml.MedidasBci(dados).ToDictionary(x => x.Rotulo, x => x.Valor);
+        Assert.Equal("(BCI) 257,00 m²", medidas["Área do terreno"]);
+        Assert.Equal("(BCI) 14,00 m", medidas["Testada"]);
+        var html = RelatorioHtml.Gerar(b, b.Analisar(r), null, DateTimeOffset.Now, bci: dados,
+            complemento: new Dictionary<string, string> { ["Memorial"] = "Atualização do terreno & histórico" });
+        Assert.Contains("<b>Memorial</b>", html);
+        Assert.Contains("Atualização do terreno &amp; histórico", html);
+        Assert.DoesNotContain(">Área na base<", html);
+        Assert.Contains(">Área calculada<", html);
+    }
+
+    [Fact]
     public void relatorio_do_imovel_tem_o_aspecto_do_relatorio_de_analise()
     {
         var r = Assert.Single(b.Cadastro.PorInscricao(BaseFicticia.Lote4));
