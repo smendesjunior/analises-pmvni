@@ -142,6 +142,7 @@ p.m { color: var(--mu); font-size: 7.5pt; }
 .lfv small { display: block; font-size: 6.2pt; color: var(--mu); line-height: 1.15; margin-top: 0; }
 .lfv .lchip { margin: 0 5px 1px 0; vertical-align: 1px; }
 .lchip { display: inline-block; font-style: normal; font-weight: bold; font-size: 6.2pt; letter-spacing: .3px; border-radius: 5px; padding: 1px 6px; margin: 1px 0 1px; align-self: flex-start; border: 1px solid transparent; }
+.lchip.fonte { background: #E2F0FC; color: #164F82; border-color: #8AB9DE; white-space: nowrap; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .lchip.r { background: #F9D2CE; color: #9B1C12; border-color: #EC9890; } .lchip.a { background: #FDEBB3; color: #7A5600; border-color: #EBC55A; } .lchip.g { background: #D3EFDD; color: #1E6E43; border-color: #8FD0A9; }
 /* iluminação: bloco de resultado */
 .vres { margin-top: 5px; border-radius: 8px; padding: 5px 8px; background: #F6F8FB; border-left: 3px solid var(--line); }

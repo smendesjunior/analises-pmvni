@@ -141,11 +141,11 @@ public static class RelatorioHtml
             Secao(s, "CADASTRO IMOBILIÁRIO (BCI)", "Ficha do Contribuinte e boletim cadastral do imóvel.");
             if (complemento is not null)
                 foreach (var (titulo, texto) in complemento)
-                    s.Append($"<div class=\"rf\"><b>{Html.E(titulo)}</b><p style=\"white-space:pre-line\">{Html.E(SemDocumentos(texto))}</p></div>");
+                    s.Append($"<div class=\"rf\"><i class=\"lchip fonte\">BCI</i> <b>{Html.E(titulo)}</b><p style=\"white-space:pre-line\">{Html.E(SemDocumentos(texto))}</p></div>");
             if (bci is not null)
                 foreach (var (aba, camposDaAba) in bci)
                 {
-                    s.Append($"<table class=\"tb\"><thead><tr><th colspan=\"2\">{Html.E(aba)}</th></tr></thead><tbody>");
+                    s.Append($"<table class=\"tb\"><thead><tr><th colspan=\"2\"><i class=\"lchip fonte\">BCI</i> {Html.E(aba)}</th></tr></thead><tbody>");
                     foreach (var (nome, valor) in camposDaAba)
                         s.Append($"<tr><td>{Html.E(nome)}</td><td>{Html.E(SemDocumentos(valor))}</td></tr>");
                     s.Append("</tbody></table>");
@@ -264,8 +264,16 @@ public static class RelatorioHtml
         }
     }
 
+    static string ValorComFonte(string texto)
+    {
+        var fonte = texto.StartsWith("(BCI) ", StringComparison.Ordinal) ? "BCI"
+            : texto.StartsWith("(QGis) ", StringComparison.OrdinalIgnoreCase) ? "QGIS" : null;
+        if (fonte is null) return $"<b>{Html.E(texto)}</b>";
+        return $"<i class=\"lchip fonte\">{fonte}</i><b>{Html.E(texto[(fonte.Length + 3)..])}</b>";
+    }
+
     static void Quadro(StringBuilder s, string cor, string titulo, string destaque, string? apoio) =>
-        s.Append($"<div class=\"ic {cor}\"><h4>{Html.E(titulo)}</h4><b>{Html.E(destaque)}</b><span>{Html.E(apoio)}</span></div>");
+        s.Append($"<div class=\"ic {cor}\"><h4>{Html.E(titulo)}</h4>{ValorComFonte(destaque)}<span>{Html.E(apoio)}</span></div>");
 
     static void Secao(StringBuilder s, string titulo, string texto) =>
         s.Append($"<div class=\"sec brk\"><div><h2>{Html.E(titulo)}</h2><p>{Html.E(texto)}</p></div></div>");
@@ -342,7 +350,7 @@ public static class RelatorioHtml
             {
                 s.Append($"<tr class=\"lfh\"><th colspan=\"2\">{Html.E(titulo)}</th></tr>");
                 foreach (var x in linhas)
-                    s.Append($"<tr><td class=\"lfl\">{Html.E(x.Rotulo)}</td><td class=\"lfv\">{(x.Chip is null ? "" : $"<i class=\"lchip {x.Alerta}\">{Html.E(x.Chip)}</i>")}<b>{Html.E(x.Valor)}</b>{(x.Nota is null ? "" : $"<small>{Html.E(x.Nota)}</small>")}</td></tr>");
+                    s.Append($"<tr><td class=\"lfl\">{Html.E(x.Rotulo)}</td><td class=\"lfv\">{(x.Chip is null ? "" : $"<i class=\"lchip {x.Alerta}\">{Html.E(x.Chip)}</i>")}{ValorComFonte(x.Valor)}{(x.Nota is null ? "" : $"<small>{Html.E(x.Nota)}</small>")}</td></tr>");
             }
             s.Append("</tbody></table>");
         }

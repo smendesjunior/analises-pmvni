@@ -327,9 +327,28 @@ public sealed partial class MainWindow
                     "alerta" => "SystemFillColorCautionBrush",
                     _ => "SystemFillColorSuccessBrush",
                 }];
-            Grid.SetColumn(valor, 1);
+            FrameworkElement conteudo = valor;
+            var fonte = l.Valor.StartsWith("(BCI) ") ? "BCI" : l.Valor.StartsWith("(QGis) ") ? "QGIS" : null;
+            if (fonte is not null)
+            {
+                valor.Text = l.Valor[(fonte.Length + 3)..];
+                var azul = Microsoft.UI.ColorHelper.FromArgb(255, 22, 79, 130);
+                var selo = new Border
+                {
+                    HorizontalAlignment = HorizontalAlignment.Right, CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(5, 0, 5, 0), BorderThickness = new Thickness(1),
+                    BorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 138, 185, 222)),
+                    Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 226, 240, 252)),
+                    Child = new TextBlock { Text = fonte, FontSize = 10, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(azul) }
+                };
+                var grupo = new StackPanel { Spacing = 2 };
+                grupo.Children.Add(selo);
+                grupo.Children.Add(valor);
+                conteudo = grupo;
+            }
+            Grid.SetColumn(conteudo, 1);
             linha.Children.Add(rotulo);
-            linha.Children.Add(valor);
+            linha.Children.Add(conteudo);
             I.LinhasFichaVisor.Children.Add(linha);
         }
     }
