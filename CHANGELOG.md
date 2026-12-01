@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.9 — Ícones e edição de relatórios
+
+Os dez módulos usam os novos ícones de 27 px na barra lateral e nos cabeçalhos. O painel de edição atualiza os campos ao terminar uma operação. O aviso de somente leitura permite reabrir o relatório para editar depois que a outra sessão liberar o arquivo.
+
 ## 5.4.8 — Glifos dos módulos e memorial do BCI
 
 A barra lateral e os títulos usam glifos vetoriais de 26 × 26 px, com reflexos e sombras internas para destacar as formas nos temas claro e escuro. O relatório remove o timbre repetido e a numeração de página da continuação do memorial do BCI.

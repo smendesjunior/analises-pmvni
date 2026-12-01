@@ -87,7 +87,7 @@
             <StackPanel Spacing="4">
               <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="4">
-                <Image Width="26" Height="26" Margin="-2,0" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"><Image.Source><SvgImageSource UriSource="ms-appx:///Recursos/GlifosFluent/ajustes.svg"/></Image.Source></Image>
+                <Image Width="27" Height="27" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos27/Ajustes.png"/>
                 <TextBlock Grid.Column="1" x:Name="TituloCategoria" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
                 <TextBlock Grid.Column="1" Grid.Row="1" x:Name="DescricaoCategoria" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
               </Grid>

@@ -1868,6 +1868,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         fimDaOperacao = null;
         R.Anel.IsActive = false;
         R.Espera.Visibility = Visibility.Collapsed;
+        if (JanelaGrupoAberta) AtualizarPropriedades();
         AtualizarComandos();
     }
 

@@ -35,6 +35,11 @@ public sealed partial class MainWindow
         batimento.IsRepeating = true;
         batimento.Interval = Trava.Batimento;
         batimento.Tick += async (_, _) => await BaterAsync();
+        R.TentarEdicao.Click += async (_, _) => await NaFilaAsync(async () =>
+        {
+            if (sessao is { SomenteLeitura: true } leitura)
+                await AbrirPacoteAsync(leitura.Caminho);
+        });
         R.BotaoSalvarCopia.Click += async (_, _) => await SalvarCopiaDeConflitoAsync();
         R.BotaoRecarregar.Click += async (_, _) => await RecarregarAsync();
         // T10-C1: órfãos do diário com mais de 30 dias saem na abertura do app (fora da thread da interface; falha só não limpa).

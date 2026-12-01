@@ -32,6 +32,7 @@ public sealed partial class PaginaSites : Grid
     readonly Dictionary<Modulo, HashSet<string>> hostsVistos = new();
     readonly Grid cabecalho = new() { Style = (Style)Application.Current.Resources["PmvniCabecalhoModulo"] };
     readonly ContentPresenter icone = new();
+    readonly TextBlock descricao = new() { Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"], TextWrapping = TextWrapping.Wrap };
     readonly TextBlock titulo = new() { Style = (Style)Application.Current.Resources["PmvniTituloPaginaStyle"] };
     Modulo? atual;
     bool cookiesRestaurados;
@@ -64,10 +65,13 @@ public sealed partial class PaginaSites : Grid
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         AutomationProperties.SetHeadingLevel(titulo, AutomationHeadingLevel.Level1);
-        SetColumn(titulo, 1);
+        var textos = new StackPanel();
+        textos.Children.Add(titulo);
+        textos.Children.Add(descricao);
+        SetColumn(textos, 1);
         AutomationProperties.SetAccessibilityView(icone, AccessibilityView.Raw);
         cabecalho.Children.Add(icone);
-        cabecalho.Children.Add(titulo);
+        cabecalho.Children.Add(textos);
         Children.Add(cabecalho);
         SetRow(progresso, 1);
         SetRow(aviso, 1);
@@ -205,6 +209,7 @@ public sealed partial class PaginaSites : Grid
         {
             icone.Content = Trilho.NovoIcone(m);
             titulo.Text = Modulos.Rotulo(m);
+            descricao.Text = Modulos.Descricao(m);
         }
         atual = m;
         AjustarMemoria();
