@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.19 — Classificação da planilha
+
+Acompanhamento salva a coluna de classificação e o sentido da ordem para a próxima abertura.
+
 ## 5.4.18 — Pastas de relatório e despacho
 
 O Editor grava relatórios em RELATÓRIO NN - AAAA-MM-DD, com numeração independente dos despachos, e continua localizando relatórios antigos.

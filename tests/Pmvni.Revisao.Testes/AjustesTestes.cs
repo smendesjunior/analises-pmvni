@@ -10,6 +10,19 @@ namespace Pmvni.Revisao.Testes;
 /// <summary>Ajustes locais do app (<c>&lt;dados&gt;\ajustes.json</c>, Tarefa 8): lembram módulo e aba; arquivo corrompido volta ao padrão.</summary>
 public class AjustesTestes
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void classificacao_da_planilha_persiste_ao_reabrir(bool decrescente)
+    {
+        using var pasta = Ambiente.PastaDeTeste("classificacao-planilha");
+        var ajustes = new Ajustes { AcompanhamentoClassificacao = "DiasSemAtualizacao", AcompanhamentoDecrescente = decrescente };
+        ajustes.Salvar(pasta);
+        var reaberto = Ajustes.Carregar(pasta);
+        Assert.Equal("DiasSemAtualizacao", reaberto.AcompanhamentoClassificacao);
+        Assert.Equal(decrescente, reaberto.AcompanhamentoDecrescente);
+    }
+
     [Fact]
     public void ajustes_lembram_modulo_e_aba()
     {

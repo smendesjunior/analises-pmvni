@@ -716,8 +716,15 @@ public sealed partial class MainWindow
 
     double LarguraDaTabela => ColunasVisiveis.Sum(Largura) + 48 + 10 * ColunasVisiveis.Count + 24 + 8;
 
+    static string IdentificadorClassificacao(Coluna coluna) => coluna.Chave == ChaveColuna.Outra
+        ? "titulo:" + ChaveColunaAjustes(coluna) : coluna.Chave.ToString();
+
     void MontarCabecalho()
     {
+        var salva = planilha?.Colunas.FirstOrDefault(c => IdentificadorClassificacao(c) == ajustes.AcompanhamentoClassificacao);
+        ordemChave = salva?.Chave == ChaveColuna.Outra ? null : salva?.Chave ?? ChaveColuna.Processo;
+        ordemIndice = salva?.Indice ?? -1;
+        ordemDecrescente = salva is not null && ajustes.AcompanhamentoDecrescente;
         Ac.MenuOrdenacao.Items.Clear();
         Ac.Ordenacao.Content = "Ordenar";
         var g = Ac.CabecalhoTabela;
@@ -747,9 +754,9 @@ public sealed partial class MainWindow
             void OrdenarColuna()
             {
                 var mesma = col.Chave != ChaveColuna.Outra ? ordemChave == col.Chave : ordemIndice == col.Indice;
-                ordemDecrescente = mesma && !ordemDecrescente;
-                ordemChave = col.Chave != ChaveColuna.Outra ? col.Chave : null;
-                ordemIndice = col.Chave == ChaveColuna.Outra ? col.Indice : -1;
+                ajustes.AcompanhamentoClassificacao = IdentificadorClassificacao(col);
+                ajustes.AcompanhamentoDecrescente = mesma && !ordemDecrescente;
+                SalvarAjustes();
                 MontarCabecalho();
                 PreencherLista();
             }

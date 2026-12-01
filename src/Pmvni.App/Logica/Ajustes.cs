@@ -244,6 +244,8 @@ public sealed class Ajustes
         ListaSecoes = p.ListaSecoes;
         AcompanhamentoResumo = p.AcompanhamentoResumo;
         AcompanhamentoLarguras.Clear();
+        AcompanhamentoClassificacao = null;
+        AcompanhamentoDecrescente = false;
         AcompanhamentoColunasOrdem.Clear();
         AcompanhamentoColunasExibidas.Clear();
         AcompanhamentoColunasOcultas.Clear();
@@ -306,6 +308,8 @@ public sealed class Ajustes
     public Dictionary<string, double> AcompanhamentoLarguras { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Colunas do Acompanhamento que o usuário tirou da tabela (título normalizado); continuam no formulário e na planilha.</summary>
+    public string? AcompanhamentoClassificacao { get; set; }
+    public bool AcompanhamentoDecrescente { get; set; }
     public List<string> AcompanhamentoColunasOrdem { get; } = [];
     /// <summary>Visualizador QGIS (28/11/2026): a cor escolhida para cada camada (#rrggbb) e a ordem das camadas (de cima para baixo).</summary>
     public Dictionary<string, string> VisorCores { get; } = new(StringComparer.Ordinal);
@@ -380,6 +384,8 @@ public sealed class Ajustes
         a.PastaKit = Texto(j, "pasta_kit");
         a.PastaQgis = Texto(j, "pasta_qgis");
         a.PlanilhaAcompanhamento = Texto(j, "planilha_acompanhamento");
+        a.AcompanhamentoClassificacao = Texto(j, "acompanhamento_classificacao");
+        a.AcompanhamentoDecrescente = j["acompanhamento_decrescente"] is JsonValue sentido && sentido.TryGetValue<bool>(out var decrescente) && decrescente;
         a.PlanilhaAba = Texto(j, "planilha_aba");
         if (j["acompanhamento_resumo"] is JsonValue jr && jr.TryGetValue<bool>(out var resumo)) a.AcompanhamentoResumo = resumo;
         if (j["acompanhamento_larguras"] is JsonObject larg)
@@ -453,6 +459,8 @@ public sealed class Ajustes
             ["planilha_aba"] = PlanilhaAba,
             ["acompanhamento_resumo"] = AcompanhamentoResumo,
             ["acompanhamento_larguras"] = new JsonObject(AcompanhamentoLarguras.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)Math.Round(p.Value)))),
+            ["acompanhamento_classificacao"] = AcompanhamentoClassificacao,
+            ["acompanhamento_decrescente"] = AcompanhamentoDecrescente,
             ["acompanhamento_colunas_ordem"] = new JsonArray(AcompanhamentoColunasOrdem.Select(c => (JsonNode)c).ToArray()),
             ["visor_cores"] = new JsonObject(VisorCores.Where(p => CorDoVisor(p.Value) is not null).OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => KeyValuePair.Create(p.Key, (JsonNode?)CorDoVisor(p.Value)))),
