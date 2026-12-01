@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.1 — Ficha do Contribuinte no relatório do imóvel
+
+O relatório consulta as abas do GPI para apresentar dimensões e serviços urbanos, identifica a fonte dos dados e distingue lote cadastral e número do endereço.
+
 ## 5.4 — Venda Nova do Imigrante em 3D
 
 - O estádio ganhou gramado demarcado, traves e arquibancadas na vista 3D.
