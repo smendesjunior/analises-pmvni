@@ -399,6 +399,11 @@ public static class FichaVisor
         var ponto = lote.InteriorPoint.Coordinate;
         var (lat, lon) = Utm.ParaGraus(ponto.X, ponto.Y);
         var insc = registro?.InscricaoMunicipal ?? normal ?? noDesenho;
+        if (a is not null && b.Mobilidade.DoImovel(a).ToList() is { Count: > 0 } registrosPmu)
+        {
+            L("SQLink PMU", MobilidadePmu.Granularidade);
+            foreach (var linha in registrosPmu) L("SQLink PMU · " + linha.Rotulo, linha.Valor);
+        }
         return new FichaLote(indice, insc, Inscricoes.Formatar(insc), registro is not null, linhas, ponto.X, ponto.Y, lat, lon);
     }
 

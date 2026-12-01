@@ -1008,13 +1008,26 @@ document.addEventListener("keydown", e => {
 
 function escolherNoPonto(px, py){
   const lotes = porId.lotes;
-  if (!lotes || !lotes.visivel) return;
   const [wx, wy] = mundo(px, py);
   aplicarTransformacao();
   let achado = -1;
-  for (const f of noQuadro(lotes, [wx, wy, wx, wy], MIN_PX.lotes).reverse())
+  for (const f of lotes?.visivel ? noQuadro(lotes, [wx, wy, wx, wy], MIN_PX.lotes).reverse() : [])
     if (ctx.isPointInPath(f.p, px*dpr, py*dpr, "evenodd")){ achado = lotes.f.indexOf(f); break; }
   escolherLote(achado);
+  const ruas = porId.logradouros;
+  if (achado >= 0 || !ruas?.visivel) return;
+  const raio = Math.min(100, 8 / vis.s);
+  let melhor = raio, nome = "";
+  for (const f of noQuadro(ruas, [wx-raio, wy-raio, wx+raio, wy+raio])){
+    if (!f.r) continue;
+    for (const parte of f.g) for (let i = 2; i < parte.length; i += 2){
+      const x = parte[i-2], y = parte[i-1], dx = parte[i]-x, dy = parte[i+1]-y;
+      const t = Math.max(0, Math.min(1, ((wx-x)*dx+(wy-y)*dy)/(dx*dx+dy*dy || 1)));
+      const distancia = Math.hypot(wx-x-t*dx, wy-y-t*dy);
+      if (distancia < melhor){ melhor = distancia; nome = f.r; }
+    }
+  }
+  if (nome) enviar({tipo:"viaPmu", nome});
 }
 // A posição é a mesma na camada desenhada e na base que o Editor usa para montar a ficha nativa.
 function escolherLote(indice){

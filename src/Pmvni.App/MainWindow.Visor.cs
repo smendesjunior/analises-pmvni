@@ -575,6 +575,14 @@ public sealed partial class MainWindow
                     DisporPaineisDoVisor();
                 }
                 break;
+            case "viaPmu" when baseDoVisor is { } baseRua && m.TryGetProperty("nome", out var nomeVia):
+                pedidoFichaVisor++;
+                var ruaPmu = nomeVia.GetString() ?? "";
+                var registros = baseRua.Mobilidade.Registros(ruaPmu);
+                AtualizarVisibilidadeDaFicha(true);
+                MostrarFichaNativa(null, ruaPmu + "\n\nSQLink PMU · " + MobilidadePmu.Granularidade + "\n\n" +
+                    (registros.Count == 0 ? "Sem registros vinculados." : string.Join("\n\n", registros)));
+                break;
             case "lote" when m.TryGetProperty("i", out var i) && i.TryGetInt32(out var indice) && baseDoVisor is { } b:
                 var pedido = ++pedidoFichaVisor;
                 I.RolagemFichaVisor.ChangeView(null, 0, null, true);
@@ -597,7 +605,7 @@ public sealed partial class MainWindow
                     MostrarFichaNativa(ficha, ficha is null ? "Este lote não tem geometria na base." : null);
                     break;
                 }
-                var linhasBase = ficha.Linhas.Select(l => l with { Valor = "(QGis) " + l.Valor }).ToList();
+                var linhasBase = ficha.Linhas.Select(l => l.Rotulo.StartsWith("SQLink PMU") ? l : l with { Valor = "(QGis) " + l.Valor }).ToList();
                 MostrarFichaNativa(ficha with { Linhas = [.. linhasBase, new("BCI", "Consultando…")] });
                 var leitura = await FichaCadastralAsync(ficha.Inscricao);
                 if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor) return;

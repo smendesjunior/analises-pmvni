@@ -153,6 +153,15 @@ public static class RelatorioHtml
         }
         s.Append("</div>");
 
+        if (b.Mobilidade.Totais.Count > 0)
+        {
+            Secao(s, "MOBILIDADE URBANA (SQLink PMU)", MobilidadePmu.Granularidade);
+            var registros = b.Mobilidade.DoImovel(a).ToList();
+            if (registros.Count == 0) Fonte(s, "Via do imóvel", "Sem correspondência nominal nas tabelas de calçadas, infraestrutura viária e pontos de ônibus.");
+            foreach (var linha in registros) Fonte(s, linha.Rotulo, linha.Valor);
+            Fonte(s, "Inventário municipal · SQLink PMU (CSV e GeoJSON da mesma pesquisa não se somam)", string.Join(" · ", b.Mobilidade.Totais.Select(p => $"{p.Key}: {p.Value} registros")));
+        }
+
         // ── confrontantes e frente ──
         if (a.Lote is not null)
         {

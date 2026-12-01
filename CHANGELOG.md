@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.4 — Mobilidade urbana no visualizador e no relatório
+
+Consulte registros de calçadas e infraestrutura do SQLink PMU pela rua do imóvel ou pelo clique no eixo cadastral. O relatório identifica a fonte, os registros por via e os totais municipais.
+
 ## 5.4.3 — Fontes dos dados no modelo do relatório
 
 O modelo-base apresenta as fontes BCI e QGIS em selos azuis e recebe grupos cadastrais com o memorial. A ficha lateral usa as mesmas cores.

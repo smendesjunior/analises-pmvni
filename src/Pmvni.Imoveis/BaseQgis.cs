@@ -31,6 +31,7 @@ public sealed class CamadaCarregada
 /// enquanto a pasta não muda. Camada que falta ou não abre fica de fora com aviso; o relatório diz o que não foi consultado.</summary>
 public sealed class BaseQgis
 {
+    public MobilidadePmu Mobilidade { get; private set; } = new();
     public Inventario Inventario { get; }
     public Cadastro Cadastro { get; }
     public DateTimeOffset LidaEm { get; }
@@ -61,7 +62,7 @@ public sealed class BaseQgis
         progresso?.Report("Lendo a base cadastral…");
         var cad = Cadastro.Carregar(inv.BaseCadastral.Caminho, ct);
         var avisos = new List<string>(inv.Avisos);
-        var b = new BaseQgis(inv, cad, avisos);
+        var b = new BaseQgis(inv, cad, avisos) { Mobilidade = MobilidadePmu.Carregar(inv.Pasta, avisos, ct) };
         foreach (var (camada, fonte) in inv.Camadas)
         {
             ct.ThrowIfCancellationRequested();
