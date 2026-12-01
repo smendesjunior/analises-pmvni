@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.20 — Seleção de edificações
+
+O clique sobre a edificação abre a ficha de sua própria inscrição. No mapa 2D, outro clique no mesmo ponto alterna para o lote ou para a próxima edificação sobreposta.
+
 ## 5.4.19 — Classificação da planilha
 
 Acompanhamento salva a coluna de classificação e o sentido da ordem para a próxima abertura.

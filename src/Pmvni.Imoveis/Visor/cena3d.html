@@ -1288,6 +1288,8 @@ async function iniciar(){
   ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),cam);
   const alvos=[terrain,roofMesh,wallMesh,balconyMesh,landmarkMesh];if(rochaBR)alvos.push(rochaBR);
   const hit=ray.intersectObjects(alvos)[0];if(!hit)return;
+  if (host && hit.object!==terrain && hit.object!==rochaBR &&
+      host.escolherEdificacaoUtm(data.ox+hit.point.x,data.oy-hit.point.z)) return;
   const i=pickedLot(hit);
   if(host)host.escolher(i);
   else window.selecionar3d(i<0?[]:[i],false);

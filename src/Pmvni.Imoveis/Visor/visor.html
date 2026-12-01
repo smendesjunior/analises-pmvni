@@ -220,6 +220,7 @@ let dados = null, camadas = [], porId = {}, origem = [0,0];
 let vis = { cx:0, cy:0, s:0.01 };           // centro em decímetros (relativo à origem); s = pixels de tela por decímetro
 let W = 0, H = 0, dpr = 1, pedido = 0, enquadrado = false;
 let trechoSelecionado = null;
+let edificioSelecionado = null;
 let selecao = [];                            // índices de lotes destacados
 let medindo = false, pontosMedida = [], cursorMundo = null;
 let satelite = false;
@@ -717,6 +718,10 @@ function quadro(){
       for (const f of fs){ ctx.beginPath(); ctx.arc((f.b[0]+f.b[2])/2, (f.b[1]+f.b[3])/2, 9*px, 0, 2*Math.PI); ctx.stroke(); }
     }
   }
+  if (edificioSelecionado && porId.edificacoes?.visivel){
+    ctx.strokeStyle = sel.contorno; ctx.lineWidth = sel.larguraContorno*px; ctx.stroke(edificioSelecionado.p);
+    ctx.strokeStyle = sel.traco; ctx.lineWidth = sel.largura*px; ctx.stroke(edificioSelecionado.p);
+  }
   if (trechoSelecionado){
     ctx.setLineDash([]);
     ctx.lineCap="round";
@@ -1058,6 +1063,13 @@ function escolherNoPonto(px, py){
   let achado = -1;
   for (const f of lotes?.visivel ? noQuadro(lotes, [wx, wy, wx, wy], MIN_PX.lotes).reverse() : [])
     if (ctx.isPointInPath(f.p, px*dpr, py*dpr, "evenodd")){ achado = lotes.f.indexOf(f); break; }
+  const ed = porId.edificacoes;
+  if (!modoSel && ed?.visivel && vis.s >= ed.est.minEscala){
+    const edificios = noQuadro(ed,[wx,wy,wx,wy],MIN_PX.edificacoes).filter(f => ctx.isPointInPath(f.p,px*dpr,py*dpr,"evenodd"));
+    const proximo = edificios[edificios.indexOf(edificioSelecionado)+1];
+    if (proximo){ escolherEdificacao(proximo); return; }
+    if (edificios.length && achado >= 0){ escolherLote(achado); return; }
+  }
   const candidatos = [...ordem].reverse().filter(id => id in coresPmu);
   const pmu = alvoLinear(candidatos,wx,wy,Math.min(100,(achado >= 0 ? 3 : 8)/vis.s));
   if (pmu){ selecionarTrecho(pmu); return; }
@@ -1120,7 +1132,20 @@ function mapaDaVia(trecho){
 function escolherLote(indice){
   selecionar(Number.isInteger(indice) && indice >= 0 ? [indice] : [], false);
 }
+function escolherEdificacao(f){
+  selecao = []; trechoSelecionado = null; edificioSelecionado = f;
+  desenhar();
+  enviar({tipo:"edificacao",i:porId.edificacoes.f.indexOf(f)});
+}
 window.visorTerreno = {
+  escolherEdificacaoUtm(x,y){
+    if (modoSel || !porId.edificacoes?.visivel) return false;
+    const [wx,wy]=utmParaMundo(x,y);
+    aplicarTransformacao();
+    const alvo=noQuadro(porId.edificacoes,[wx,wy,wx,wy]).find(f => ctx.isPointInPath(f.p,telaX(wx)*dpr,telaY(wy)*dpr,"evenodd"));
+    if (!alvo) return false;
+    escolherEdificacao(alvo);return true;
+  },
   lotes(ox, oy){return (porId.lotes?.f || []).map(f=>({r:f.r,g:f.g.map(r=>r.map((v,i)=>i%2?oy-origem[1]-v/10:origem[0]+v/10-ox))}));},
   selecao(){return selecao.slice();},
   escolher: escolherLote
@@ -1144,9 +1169,10 @@ $("modo3d").onclick=()=>{
   $("modo3d").textContent=abrir?"2D":"3D";
   $("modo3d").setAttribute("aria-pressed",String(abrir));
   $("mapa").classList.toggle("em3d", abrir);
-  enviar({ tipo:"modo3d", ativo:abrir, temSelecao:selecao.length > 0 });
+  enviar({ tipo:"modo3d", ativo:abrir, temSelecao:selecao.length > 0 || !!edificioSelecionado });
 };
 function selecionar(indices, enquadrarSelecao){
+  edificioSelecionado=null;
   trechoSelecionado=null;
   selecao = indices.filter(i => porId.lotes && porId.lotes.f[i]);
   if (!selecao.length && enquadrarSelecao) return;

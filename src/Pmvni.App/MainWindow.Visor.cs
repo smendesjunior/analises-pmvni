@@ -332,7 +332,7 @@ public sealed partial class MainWindow
         I.VazioFichaVisor.Visibility = f is null ? Visibility.Visible : Visibility.Collapsed;
         I.TextoFichaVazia.Text = mensagem ?? "Clique num lote do mapa ou procure a inscrição para ver os dados do cadastro e da base.";
         if (f is null) return;
-        I.TituloFichaVisor.Text = f.InscricaoFormatada.Length > 0 ? f.InscricaoFormatada : "Lote sem inscrição";
+        I.TituloFichaVisor.Text = f.InscricaoFormatada.Length > 0 ? f.InscricaoFormatada : "Sem inscrição no desenho";
         I.BotaoRelatorioFicha.Visibility = f.NoCadastro ? Visibility.Visible : Visibility.Collapsed;
         foreach (var l in f.Linhas)
         {
@@ -622,15 +622,16 @@ public sealed partial class MainWindow
                     I.RelatorioVia.Visibility = Visibility.Visible;
                 }
                 break;
-            case "lote" when m.TryGetProperty("i", out var i) && i.TryGetInt32(out var indice) && baseDoVisor is { } b:
+            case "lote" or "edificacao" when m.TryGetProperty("i", out var i) && i.TryGetInt32(out var indice) && baseDoVisor is { } b:
+                var edificacao = m.GetProperty("tipo").GetString() == "edificacao";
                 var pedido = ++pedidoFichaVisor;
                 I.RolagemFichaVisor.ChangeView(null, 0, null, true);
                 AtualizarVisibilidadeDaFicha(indice >= 0);
                 if (indice < 0) { MostrarFichaNativa(null); return; }   // clique fora de um lote
-                MostrarFichaNativa(null, "Consultando o lote…");
+                MostrarFichaNativa(null, edificacao ? "Consultando a edificação…" : "Consultando o lote…");
                 I.ProgressoFichaVisor.IsActive = true;
                 FichaLote? ficha;
-                try { ficha = await Task.Run(() => FichaVisor.Montar(b, indice)); }
+                try { ficha = await Task.Run(() => edificacao ? FichaVisor.MontarEdificacao(b, indice) : FichaVisor.Montar(b, indice)); }
                 catch (Exception x)
                 {
                     // 2026-11-28: uma falha ao montar a ficha não deixa o painel preso em "Consultando o lote…".

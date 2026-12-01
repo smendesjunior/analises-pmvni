@@ -355,6 +355,26 @@ public static class FichaVisor
         return b.Vincular(r).Lotes.Select(f => mapa.TryGetValue(f, out var i) ? i : -1).Where(i => i >= 0).ToList();
     }
 
+    public static FichaLote? MontarEdificacao(BaseQgis b, int indice)
+    {
+        if (b[Camada.Edificacoes] is not { } camada || (uint)indice >= (uint)camada.Feicoes.Count) return null;
+        var edificio = camada.Feicoes[indice];
+        if (edificio.Geometria is not { IsEmpty: false } geo) return null;
+        var inscricao = Inscricoes.Normalizar(edificio.Atributo("InscImob")) ?? "";
+        var cadastro = inscricao.Length > 0 ? b.Cadastro.PorInscricao(inscricao).OrderBy(TextosConsulta.Baixada).FirstOrDefault() : null;
+        var linhas = new List<LinhaFicha> { new("Seleção", "Edificação"), new("Área de projeção", M2(geo.Area)) };
+        if (cadastro is null) linhas.Add(new("Cadastro", "Sem correspondência para a inscrição da edificação.", "alerta"));
+        else
+        {
+            linhas.Add(new("Contribuinte", cadastro.Contribuinte));
+            linhas.Add(new("Endereço", cadastro.Endereco));
+            linhas.Add(new("Situação", cadastro.Situacao));
+        }
+        var ponto = geo.InteriorPoint;
+        var (lat, lon) = Utm.ParaGraus(ponto.X, ponto.Y);
+        return new(indice, inscricao, Inscricoes.Formatar(inscricao), cadastro is not null, linhas, ponto.X, ponto.Y, lat, lon);
+    }
+
     /// <summary>Monta a ficha do lote na posição <paramref name="indice"/> da camada de lotes; null se a posição não existe.</summary>
     public static FichaLote? Montar(BaseQgis b, int indice, CancellationToken ct = default)
     {
