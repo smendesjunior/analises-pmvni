@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>Relatórios</title>
+  <path fill="#2388E7" d="M5 2.5h9.2L20 8.3V20a1.8 1.8 0 0 1-1.8 1.8H5A1.8 1.8 0 0 1 3.2 20V4.3A1.8 1.8 0 0 1 5 2.5Z"/>
+  <path fill="#A7D8FF" d="M14.2 2.5v4a1.8 1.8 0 0 0 1.8 1.8H20Z"/>
+  <path fill="none" stroke="#EAF6FF" stroke-width="1.7" stroke-linecap="round" d="M7 12h9M7 15.5h9M7 19h5.5"/>
+</svg>

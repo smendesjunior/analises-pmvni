@@ -88,6 +88,12 @@ public static class DadosVisor
                         if (MapaLocalizacao.EhRodovia(logra.Trim())) w.WriteNumber("t", 1);
                     }
                     else if (d.CampoRotulo is { } campo && f.Atributo(campo) is { Length: > 0 } rotulo) w.WriteString("r", rotulo.Trim());
+                    if (d.Camada == Camada.NumerosLote && f.Geometria is Point ponto && b[Camada.Lotes] is { } lotesRotulo)
+                    {
+                        var candidatos = lotesRotulo.Perto(ponto.EnvelopeInternal).Where(l => l.Geometria?.Covers(ponto) == true).Take(2).ToList();
+                        if (candidatos.Count == 1 && Inscricoes.Normalizar(candidatos[0].Atributo("InscImob")) is { } inscricao)
+                            w.WriteString("inscricao", Inscricoes.Formatar(inscricao));
+                    }
                     if (d.Tipo == "poligono" && d.CampoRotulo is not null && d.Camada != Camada.Lotes && f.Geometria is { IsEmpty: false } gp)
                     {
                         var p = PontoDoRotulo(gp);
@@ -95,6 +101,32 @@ public static class DadosVisor
                     }
                     if (d.Camada == Camada.HidroApp && MapaLocalizacao.FaixaApp(f.Atributo("APP")) is { Count: > 0 } app && app.Max() is > 0 and <= 200)
                         w.WriteNumber("w", app.Max());
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+            foreach (var grupo in b.Mobilidade.FeicoesDoVisor().GroupBy(f=>f.Tema))
+            {
+                var id = grupo.Key switch {
+                    "Via" => "pmuVias", "Calçada" => "pmuCalcadas", "Ponto de ônibus" => "pmuOnibus",
+                    "Sinalização viária" => "pmuPlacas", "Pesquisa de ciclistas" => "pmuCiclistas",
+                    "Pesquisa de logística urbana" => "pmuLogistica", _ => null
+                };
+                if (id == null) continue;
+                w.WriteStartObject();
+                w.WriteString("id",id);
+                w.WriteString("nome","SQLink · " + grupo.Key);
+                w.WriteString("tipo",grupo.First().Forma is Point ? "ponto" : "linha");
+                w.WriteBoolean("visivel",id == "pmuVias");
+                w.WriteStartArray("f");
+                foreach (var f in grupo)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    w.WriteStartObject();
+                    Geometria(w,f.Forma,ox,oy);
+                    w.WriteNumber("refPmu",f.Indice);
+                    w.WriteString("r",string.IsNullOrWhiteSpace(f.Via) ? grupo.Key : f.Via);
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
@@ -399,11 +431,18 @@ public static class FichaVisor
         var ponto = lote.InteriorPoint.Coordinate;
         var (lat, lon) = Utm.ParaGraus(ponto.X, ponto.Y);
         var insc = registro?.InscricaoMunicipal ?? normal ?? noDesenho;
-        if (a is not null && b.Mobilidade.DoImovel(a).ToList() is { Count: > 0 } registrosPmu)
-        {
-            L("SQLink PMU", MobilidadePmu.Granularidade);
-            foreach (var linha in registrosPmu) L("SQLink PMU · " + linha.Rotulo, linha.Valor);
-        }
+        if (a is not null && b.Mobilidade.Totais.Count > 0)
+            foreach (var via in MobilidadePmu.ViasDoImovel(a))
+            {
+                var testada = b.Mobilidade.NaTestada(b,a,via);
+                if (testada.Count > 0)
+                    foreach (var local in testada) L("SQLink · "+via,local.Resumo);
+                else if (b.Mobilidade.Detalhes(via).Count > 0)
+                {
+                    L("SQLink · "+via,MobilidadePmu.Granularidade);
+                    foreach (var dado in b.Mobilidade.ResumoDaVia(via)) L("SQLink · "+dado.Rotulo,dado.Valor);
+                }
+            }
         return new FichaLote(indice, insc, Inscricoes.Formatar(insc), registro is not null, linhas, ponto.X, ponto.Y, lat, lon);
     }
 

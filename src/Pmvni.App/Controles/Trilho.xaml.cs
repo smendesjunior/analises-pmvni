@@ -40,14 +40,11 @@ public sealed partial class Trilho : UserControl
     /// <summary>O módulo marcado como ativo (fundo, barrinha e "Selecionado" para o Narrador), ou null antes do primeiro <see cref="Marcar"/>.</summary>
     public Modulo? Ativo => atual;
 
-    /// <summary>O ícone colorido do módulo está desenhado: o template de <c>IconesModulos.xaml</c> virou elementos (Viewbox com o desenho), com
-    /// tamanho na tela; false = ficou o glifo de reserva ou o ícone não tem tamanho.</summary>
+    /// <summary>Confere a imagem SVG e o tamanho do glifo no layout do trilho.</summary>
     public bool IconeCarregado(Modulo m) => itens.TryGetValue(m, out var i) && IconeDesenhado(i.Icone);
 
-    /// <summary>Um ícone de <see cref="NovoIcone"/> está desenhado: tem largura e altura no layout e o Viewbox tem o Canvas com as formas.</summary>
     internal static bool IconeDesenhado(FrameworkElement? icone) =>
-        icone is Image { ActualWidth: > 0, ActualHeight: > 0, Source: not null }
-        || icone is Viewbox { ActualWidth: > 0, ActualHeight: > 0, Child: Canvas { Children.Count: > 0 } };
+        icone is Image { ActualWidth: 24, ActualHeight: 24, Source: Microsoft.UI.Xaml.Media.Imaging.SvgImageSource };
 
     /// <summary>O fundo arredondado do item está pintado (só o ativo, fora o "sobre" do mouse).</summary>
     public bool FundoVisivel(Modulo m) => itens.TryGetValue(m, out var i) && i.Fundo.Style == Estilo("PmvniTrilhoFundoAtivoStyle");
@@ -67,12 +64,12 @@ public sealed partial class Trilho : UserControl
         itens.Clear();
         foreach (var m in modulos)
         {
-            var icone = CriarIcone(m);
+            var icone = NovoIcone(m);
             // Como o Gmail (correções 2026-11-15): o fundo arredondado cobre o ícone e o rótulo juntos; a barrinha fica na borda esquerda.
             var conteudo = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Spacing = 3 };
             var rotulo = new TextBlock { Text = RotuloNoTrilho(m), Style = Estilo("PmvniTrilhoRotuloStyle"), TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 110, LineHeight = 15, LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
             var duasLinhas = rotulo.Text.Contains('\n');
-            var faixaIcone = new Grid { Width = 114 };
+            var faixaIcone = new Grid { Width = 114, Height = 30 };
             faixaIcone.Children.Add(icone);
             conteudo.Children.Add(faixaIcone);
             conteudo.Children.Add(rotulo);
@@ -115,58 +112,18 @@ public sealed partial class Trilho : UserControl
         if (atual is { } a) Marcar(a);
     }
 
-    FrameworkElement CriarIcone(Modulo m) => (FrameworkElement)((DataTemplate)Resources["IconeTrilho" + m]).LoadContent();
-
     /// <summary>O rótulo na largura do item do trilho (104): "Acompanhamento de processos" em duas linhas; os outros ficam como são.</summary>
     internal static string RotuloNoTrilho(Modulo m) => m == Modulo.Acompanhamento ? "Acompanhamento\nde processos" : Pmvni.App.Modulos.Rotulo(m);
 
-    /// <summary>O ícone colorido do módulo (o DataTemplate do dicionário, materializado com LoadContent: um Viewbox), <paramref name="lado"/> x
-    /// <paramref name="lado"/>; null se o template não existe. As cores são ThemeResource e seguem o tema do lugar onde o ícone fica.</summary>
-    internal static FrameworkElement? NovoIcone(Modulo m, double lado, bool vetorial)
+    internal static Image NovoIcone(Modulo m)
     {
-        // Correção 2026-11-16: os ícones novos (PNG em alta, do pacote Fluent); o desenho vetorial antigo fica de reserva.
-        if (!vetorial && ImagemDoModulo(m, lado) is { } imagem)
-            return new Image
-            {
-                Source = imagem, Width = lado, Height = lado, Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
-            };
-        if (!Application.Current.Resources.TryGetValue(Pmvni.App.Modulos.ChaveIcone(m), out var t) || t is not DataTemplate template) return null;
-        if (template.LoadContent() is not FrameworkElement icone) return null;
-        icone.Width = lado;
-        icone.Height = lado;
-        icone.HorizontalAlignment = HorizontalAlignment.Center;
-        icone.VerticalAlignment = VerticalAlignment.Center;
-        icone.IsHitTestVisible = false;
-        return icone;
-    }
-
-    static readonly Dictionary<string, Microsoft.UI.Xaml.Media.Imaging.BitmapImage?> imagens = new(StringComparer.Ordinal);
-
-    /// <summary>O PNG embutido do módulo no tamanho que dá nitidez até 200 % de escala (64 px até 32 de lado; 128 acima); null se faltar.</summary>
-    static Microsoft.UI.Xaml.Media.Imaging.BitmapImage? ImagemDoModulo(Modulo m, double lado)
-    {
-        var nome = "Pmvni.App.modulos." + m.ToString().ToLowerInvariant() + (lado <= 32 ? "-64" : "-128") + ".png";
-        if (imagens.TryGetValue(nome, out var pronta)) return pronta;
-        Microsoft.UI.Xaml.Media.Imaging.BitmapImage? imagem = null;
-        try
+        var nome = m == Modulo.Acompanhamento ? "acompanhamento-processos" : m.ToString().ToLowerInvariant();
+        return new Image
         {
-            using var recurso = typeof(Trilho).Assembly.GetManifestResourceStream(nome);
-            if (recurso is not null)
-            {
-                var fluxo = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-                // Sem using: fechar o adaptador fecharia o fluxo que a imagem ainda lê (ObjectDisposedException, 2026-11-16).
-                var escrita = System.IO.WindowsRuntimeStreamExtensions.AsStreamForWrite(fluxo);
-                recurso.CopyTo(escrita);
-                escrita.Flush();
-                fluxo.Seek(0);
-                imagem = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
-                imagem.SetSource(fluxo);
-            }
-        }
-        catch (Exception e) { RegistroErros.Gravar("trilho.icone", e); imagem = null; }
-        imagens[nome] = imagem;
-        return imagem;
+            Source = new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri($"ms-appx:///Recursos/GlifosFluent/{nome}.svg")),
+            Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform, IsHitTestVisible = false
+        };
     }
 
     /// <summary>Marca o módulo ativo (e só ele): fundo arredondado, barrinha, rótulo forte e "Selecionado" para o Narrador.</summary>

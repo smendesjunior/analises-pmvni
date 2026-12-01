@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>Acompanhamento de processos</title>
+  <rect x="3" y="13" width="4.5" height="8" rx="1.1" fill="#8EC9F9"/>
+  <rect x="9.7" y="8.5" width="4.5" height="12.5" rx="1.1" fill="#459EE9"/>
+  <rect x="16.5" y="3" width="4.5" height="18" rx="1.1" fill="#086BCB"/>
+  <path d="M2 21h20" fill="none" stroke="#0864B7" stroke-width="1.6" stroke-linecap="round"/>
+</svg>

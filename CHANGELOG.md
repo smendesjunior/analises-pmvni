@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.6 — Consulta de mobilidade por trecho
+
+O visualizador integra o levantamento SQLink à base QGIS e permite emitir o relatório do trecho selecionado. A ficha do imóvel apresenta os cadastros BCI e QGIS em sequência, seguidos da mobilidade junto à testada e do memorial. Títulos, campos e fontes seguem a mesma hierarquia visual.
+
 ## 5.4.5 — Cadastro em duas colunas
 
 O relatório reúne dois campos por linha, omite itens sem conteúdo e reserva a largura da folha ao memorial. A consulta lê o texto da opção marcada e confere os valores pela posição no boletim.

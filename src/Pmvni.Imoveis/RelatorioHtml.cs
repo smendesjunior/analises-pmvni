@@ -43,6 +43,16 @@ public static class RelatorioHtml
         @media print { html { background: #fff; } .folha { margin: 0; width: auto; padding: 0; box-shadow: none; } }
         .cabp { display: block; width: 100%; height: auto; margin-bottom: 5mm; }
         .tb td.n, .tb th.n { text-align: right; white-space: nowrap; }
+        .rotulo-ilustrado {display:inline-grid;grid-template-columns:1.05em minmax(0,1fr);align-items:baseline;column-gap:.45em;max-width:100%;vertical-align:baseline}
+        .folha .rotulo-ilustrado > span {font:inherit;color:inherit;letter-spacing:inherit}
+        .rotulo-ilustrado .glifo-item {align-self:start;margin:.15em 0 0;}
+        .glifo-item {width:1.05em;height:1.05em;display:inline-block;vertical-align:-.16em;margin-right:.45em;fill:none;stroke:var(--cor-glifo);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;print-color-adjust:exact;}
+        .lft th .glifo-item,.tb th .glifo-item {stroke:currentColor}
+        .pmu {margin:6px 0 12px;table-layout:auto;font-size:8pt}
+        .pmu thead {display:table-header-group}.pmu tr{break-inside:avoid}
+        .pmu .pmu-campos th {background:#e8eff5;color:#25435b;font-size:7pt;padding:5px;letter-spacing:0}
+        .pmu td {padding:4px 5px;line-height:1.3;overflow-wrap:anywhere}
+        .pmu tbody td:first-child {font-weight:bold;color:#354c60;white-space:nowrap}
         .bci-bloco { color:#142d47; }
         .bci-legenda { display:flex; align-items:center; gap:12px; margin:2px 0 8px; font-size:8pt; }
         .bci-legenda span { display:inline-flex; align-items:center; gap:4px; }
@@ -153,14 +163,33 @@ public static class RelatorioHtml
         s.Append("</div>");
         CadastroBci(s, bci, complemento);
 
-        if (b.Mobilidade.Totais.Count > 0)
+        // ── cadastro completo ──
+        s.Append("<section class=\"bci-bloco\">");
+        Secao(s, "CADASTRO IMOBILIÁRIO - QGIS", "Todos os campos preenchidos do registro vigente (documentos pessoais omitidos).");
+        static string Grupo(string k) => k switch {
+            "logradouro" or "tipo_do_logradouro" or "codigo_logradouro" or "bairro" or "codigo_bairro" or "cep" or "complemento" or "complemento_auxiliar" or "municipio" or "n_metrico" or "loteamento" => "Endereço",
+            "nome_do_contribuinte" or "vinculos" or "status_cruzamento_pessoas" or "quantidade_correspondencias_pessoas" or "naturezas_juridicas_encontradas" or "tipos_encontrados" or "nomes_razoes_encontrados" => "Contribuinte e vínculos",
+            "regime_tributario" or "simples_nacional" => "Tributação",
+            "ocupacao" or "ultilizacao_do_imovel" or "situacao_do_terreno" or "estado_de_conservacao" or "area_unidade_m2" or "area_da_unidade" => "Características do imóvel",
+            _ => "Identificação cadastral" };
+        var campos = r.Campos.Where(p => !string.IsNullOrWhiteSpace(p.Value) && !Cadastro.Ocultas.Contains(p.Key)).ToLookup(p => Grupo(p.Key));
+        foreach (var grupo in new[] { "Identificação cadastral", "Endereço", "Contribuinte e vínculos", "Características do imóvel", "Tributação" })
         {
-            Secao(s, "MOBILIDADE URBANA (SQLink PMU)", MobilidadePmu.Granularidade);
-            var registros = b.Mobilidade.DoImovel(a).ToList();
-            if (registros.Count == 0) Fonte(s, "Via do imóvel", "Sem correspondência nominal nas tabelas de calçadas, infraestrutura viária e pontos de ônibus.");
-            foreach (var linha in registros) Fonte(s, linha.Rotulo, linha.Valor);
-            Fonte(s, "Inventário municipal · SQLink PMU (CSV e GeoJSON da mesma pesquisa não se somam)", string.Join(" · ", b.Mobilidade.Totais.Select(p => $"{p.Key}: {p.Value} registros")));
+            if (!campos.Contains(grupo)) continue;
+            s.Append($"<table class=\"lft cadastro-linhas\"><colgroup><col style=\"width:32%\"><col></colgroup><thead><tr><th colspan=\"2\"><i class=\"lchip fonte\">QGIS</i>{RotuloIlustrado(grupo)}</th></tr></thead><tbody>");
+            foreach (var (k, v) in campos[grupo])
+                s.Append($"<tr><td class='lfl'>{RotuloIlustrado(Cadastro.RotuloDe(k))}</td><td class='lfv'><b>{Html.E(SemDocumentos(v))}</b></td></tr>");
+            s.Append("</tbody></table>");
         }
+        s.Append("</section>");
+        if (r.Campo("status_cruzamento_pessoas") is "AMBIGUA")
+            s.Append("<div class=\"note\"><span class=\"bang\">!</span><b>VÍNCULO AMBÍGUO</b><em></em><span>O vínculo com a tabela Pessoas é ambíguo (mais de uma pessoa candidata pelo par código e documento): nenhuma foi escolhida.</span></div>");
+        Secao(s, "MOBILIDADE URBANA", $"Inscrição {r.InscricaoMunicipal} · {r.Endereco}");
+        var via = string.Join(" ", new[]{r.Campo("tipo_do_logradouro"),r.Campo("logradouro")}.Where(x=>!string.IsNullOrWhiteSpace(x)));
+        var locais = b.Mobilidade.NaTestada(b,a,via);
+        if (locais.Count == 0) Fonte(s,"SQLink PMU","Sem trecho georreferenciado confirmado para esta frente.");
+        else QuadrosPmu(s, locais);
+        MemorialBci(s, complemento);
 
         // ── confrontantes e frente ──
         if (a.Lote is not null)
@@ -194,27 +223,12 @@ public static class RelatorioHtml
             }
         }
 
-        // ── cadastro completo ──
-        s.Append("<section class=\"bci-bloco\">");
-        Secao(s, "CADASTRO IMOBILIÁRIO", "Todos os campos preenchidos do registro vigente (documentos pessoais omitidos).");
-        var campos = r.Campos.Where(p => p.Value is not null && !Cadastro.Ocultas.Contains(p.Key)).ToList();
-        var metade = (campos.Count + 1) / 2;
-        s.Append("<div class=\"two\">");
-        foreach (var parte in new[] { campos.Take(metade), campos.Skip(metade) })
-        {
-            s.Append("<div class=\"refs\">");
-            foreach (var (k, v) in parte) s.Append($"<div class=\"rf\"><b>{Html.E(Cadastro.RotuloDe(k))}</b><p>{Html.E(SemDocumentos(v))}</p></div>");
-            s.Append("</div>");
-        }
-        s.Append("</div>");
-        if (r.Campo("status_cruzamento_pessoas") is "AMBIGUA")
-            s.Append("<div class=\"note\"><span class=\"bang\">!</span><b>VÍNCULO AMBÍGUO</b><em></em><span>O vínculo com a tabela Pessoas é ambíguo (mais de uma pessoa candidata pelo par código e documento): nenhuma foi escolhida.</span></div>");
         if (a.UnidadesDoTerreno.Count > 0)
         {
             Secao(s, "OUTRAS UNIDADES DO MESMO TERRENO", "Registros vigentes com os mesmos distrito, setor, quadra e lote.");
             s.Append("<table class=\"tb\"><colgroup><col style=\"width:22%\"><col><col style=\"width:18%\"></colgroup><thead><tr><th>INSCRIÇÃO</th><th>ENDEREÇO</th><th>SITUAÇÃO</th></tr></thead><tbody>");
             var n = 0;
-            foreach (var u in a.UnidadesDoTerreno.Take(30)) s.Append($"<tr{(n++ % 2 == 1 ? " class=\"z\"" : "")}><td>{Html.E(u.InscricaoMunicipal)}</td><td>{Html.E(u.Endereco)}</td><td>{Html.E(u.Situacao)}</td></tr>");
+            foreach (var u in a.UnidadesDoTerreno.OrderBy(u => u.InscricaoMunicipal, StringComparer.Ordinal)) s.Append($"<tr{(n++ % 2 == 1 ? " class=\"z\"" : "")}><td>{Html.E(u.InscricaoMunicipal)}</td><td>{Html.E(u.Endereco)}</td><td>{Html.E(u.Situacao)}</td></tr>");
             s.Append("</tbody></table>");
         }
 
@@ -242,17 +256,17 @@ public static class RelatorioHtml
     }
 
     /// <summary>O cabeçalho do relatório do kit (brasão, órgão e as três faixas), aqui no corpo da primeira página.</summary>
-    public static string GerarVia(string nome, string mapa, IReadOnlyList<string> registros, byte[]? brasao)
+    public static string GerarVia(string nome, string mapa, IReadOnlyList<MobilidadePmu.Registro> registros, byte[]? brasao, string origemSelecao = "Eixo cadastral QGIS")
     {
         var s = new StringBuilder("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><style>");
         s.Append(CssOficial).Append(CssDaFolha).Append("</style><body><div class='folha'>").Append(Cabecalho(brasao));
         s.Append("<div class='cover'><div class='ttl'><h1>RELATÓRIO DO LOGRADOURO</h1></div><div class='band'><div class='name'>")
             .Append(Html.E(nome)).Append("</div></div></div>");
-        Secao(s, "LOCALIZAÇÃO NA BASE MUNICIPAL", "QGIS · O traço vermelho identifica o eixo cadastral selecionado.");
-        s.Append($"<img style='width:100%' alt='Trecho selecionado no cadastro municipal' src='{Html.E(mapa)}'>");
-        Secao(s, "MOBILIDADE URBANA", MobilidadePmu.Granularidade);
-        if (registros.Count == 0) Fonte(s, "SQLink PMU", "Sem correspondência nominal para esta via.");
-        foreach (var registro in registros) Fonte(s, "SQLink PMU", registro);
+        Secao(s, "LOCALIZAÇÃO NA BASE MUNICIPAL", origemSelecao + " · Destaque em vermelho no mapa.");
+        s.Append($"<img style='width:100%' alt='Feição selecionada no mapa' src='{Html.E(mapa)}'>");
+        Secao(s, "MOBILIDADE URBANA", "SQLink · Trecho selecionado no mapa.");
+        if (registros.Count == 0) Fonte(s, "SQLink PMU", "Sem correspondência espacial para o trecho.");
+        QuadrosPmu(s, registros);
         return s.Append("</div></body></html>").ToString();
     }
 
@@ -288,6 +302,50 @@ public static class RelatorioHtml
         }
     }
 
+    static void QuadrosPmu(StringBuilder s, IReadOnlyList<MobilidadePmu.Registro> registros)
+    {
+        var grupos = new Dictionary<string,List<(string Campo,string Valor)>>();
+        void Adicionar(string grupo,string campo,string valor)
+        {
+            if (!grupos.TryGetValue(grupo,out var linhas)) grupos[grupo]=linhas=[];
+            if (!linhas.Contains((campo,valor))) linhas.Add((campo,valor));
+        }
+        foreach(var registro in registros)
+        {
+            var atributos=registro.Atributos;
+            if(registro.Tabela=="Sinalização viária" && atributos.TryGetValue("Placa",out var descricao))
+            {
+                var codigo=atributos.GetValueOrDefault("Código cadastrado","");
+                var grupo=codigo=="R-34" ? "Sinalização cicloviária" : "Sinalização de trânsito";
+                Adicionar(grupo,descricao,string.Join(" · ",new[]{codigo,atributos.GetValueOrDefault("Tipo de Sinalização"),atributos.GetValueOrDefault("Tipo de Placa")}.Where(x=>!string.IsNullOrWhiteSpace(x))));
+                continue;
+            }
+            foreach(var (campo,valor) in atributos)
+            {
+                var grupo=registro.Tabela switch {
+                    "Via" when campo.StartsWith("Existência") || campo.Contains("sanitário") || campo.Contains("potável") || campo.Contains("Gás") => "Redes e serviços da via",
+                    "Via" => "Características da via",
+                    "Calçada" => "Calçada e acessibilidade",
+                    _ => registro.Tabela };
+                Adicionar(grupo,campo.TrimEnd('?'),valor);
+            }
+        }
+        foreach(var (titulo,linhas) in grupos)
+        {
+            s.Append($"<table class='lft bci-pares'><colgroup><col style='width:32%'><col></colgroup><thead><tr><th colspan='2'><i class='lchip fonte'>SQLink</i>{RotuloIlustrado(titulo)}</th></tr></thead><tbody>");
+            foreach(var campo in linhas.GroupBy(x=>x.Campo))
+            {
+                var valor=string.Join(" / ",campo.Select(x=>x.Valor));
+                var conteudo=valor switch {
+                    "Sim" => "<span class='bci-sinal bci-sim' aria-label='Sim' title='Sim'>✓</span>",
+                    "Não" => "<span class='bci-sinal bci-nao' aria-label='Não' title='Não'>✕</span>",
+                    _=>"<b>"+Html.E(valor)+"</b>" };
+                s.Append($"<tr><td class='lfl'>{RotuloIlustrado(campo.Key)}</td><td class='lfv'>{conteudo}</td></tr>");
+            }
+            s.Append("</tbody></table>");
+        }
+    }
+
     static bool Preenchido(string valor) => !string.IsNullOrWhiteSpace(valor) &&
         valor is not ("Sem preenchimento" or "Opção marcada sem descrição" or "on" or "off");
 
@@ -307,21 +365,20 @@ public static class RelatorioHtml
 
     static void CadastroBci(StringBuilder s, IReadOnlyDictionary<string, Dictionary<string, string>>? bci, IReadOnlyDictionary<string, string>? complemento)
     {
-        if (bci is not { Count: > 0 } && complemento is not { Count: > 0 }) return;
+        var secoes = complemento?.Where(p => !EhMemorialBci(p.Key) && Preenchido(p.Value)).ToArray() ?? [];
+        if (bci is not { Count: > 0 } && secoes.Length == 0) return;
         s.Append("<section class=\"bci-bloco\">");
-        Secao(s, "CADASTRO IMOBILIÁRIO", "Ficha do Contribuinte e boletim cadastral do imóvel.");
+        Secao(s, "CADASTRO IMOBILIÁRIO - BCI", "Ficha do Contribuinte e boletim cadastral do imóvel.");
         s.Append("<div class=\"bci-legenda\"><span><i class=\"bci-sinal bci-sim\">✓</i> Sim</span><span><i class=\"bci-sinal bci-nao\">✕</i> Não</span></div>");
         if (bci is not null)
             foreach (var (aba, campos) in bci)
             {
                 var itens = campos.Where(p => Preenchido(p.Value)).ToArray();
                 if (itens.Length == 0) continue;
-                s.Append($"<table class=\"lft bci-pares\"><colgroup><col style=\"width:27%\"><col style=\"width:23%\"><col style=\"width:27%\"><col style=\"width:23%\"></colgroup><thead><tr><th colspan=\"4\"><i class=\"lchip fonte\">BCI</i> {Html.E(LegendaBci(aba))}</th></tr></thead><tbody>");
-                foreach (var par in itens.Chunk(2))
+                s.Append($"<table class=\"lft bci-pares\"><colgroup><col style=\"width:32%\"><col></colgroup><thead><tr><th colspan=\"2\"><i class=\"lchip fonte\">BCI</i> {RotuloIlustrado(LegendaBci(aba))}</th></tr></thead><tbody>");
+                foreach (var item in itens)
                 {
                     s.Append("<tr>");
-                    foreach (var item in par)
-                    {
                         var rotulo = LegendaBci(item.Key);
                         var valor = item.Value.Trim();
                         if (aba.TrimStart().StartsWith("13 -") && decimal.TryParse(valor, NumberStyles.Number, Br, out var numero))
@@ -337,23 +394,93 @@ public static class RelatorioHtml
                             "Não" => "<span class=\"bci-sinal bci-nao\" role=\"img\" aria-label=\"Não\" title=\"Não\">✕</span>",
                             _ => "<b>" + Html.E(SemDocumentos(valor)) + "</b>"
                         };
-                        s.Append($"<td class=\"lfl\">{Html.E(rotulo)}</td><td class=\"lfv\">{resposta}</td>");
-                    }
-                    if (par.Length == 1) s.Append("<td colspan=\"2\"></td>");
+                        s.Append($"<td class=\"lfl\">{RotuloIlustrado(rotulo)}</td><td class=\"lfv\">{resposta}</td>");
                     s.Append("</tr>");
                 }
                 s.Append("</tbody></table>");
             }
-        if (complemento is not null)
-        foreach (var (titulo, texto) in complemento)
+        foreach (var (titulo, texto) in secoes)
         {
-            if (!Preenchido(texto)) continue;
-            s.Append($"<table class=\"lft bci-notas\"><thead><tr><th><i class=\"lchip fonte\">BCI</i> <b>{Html.E(LegendaBci(titulo))}</b></th></tr></thead><tbody>");
+            var legenda = LegendaBci(titulo);
+            var vinculos = legenda is "Vínculo" or "Vínculos";
+            s.Append($"<table class=\"lft bci-pares\"><colgroup><col style=\"width:32%\"><col></colgroup><thead><tr><th colspan=\"2\"><i class=\"lchip fonte\">BCI</i> {RotuloIlustrado(legenda)}</th></tr>");
+            if (vinculos)
+                s.Append($"<tr><th>{RotuloIlustrado("Contribuinte")}</th><th>{RotuloIlustrado("Vínculo")}</th></tr>");
+            s.Append("</thead><tbody>");
             foreach (var linha in texto.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-                s.Append($"<tr><td>{Html.E(SemDocumentos(linha))}</td></tr>");
+                ComplementoLinhaBci(s, linha, legenda, vinculos);
             s.Append("</tbody></table>");
         }
         s.Append("</section>");
+    }
+
+    static void ComplementoLinhaBci(StringBuilder s, string linha, string legenda, bool vinculos)
+    {
+        var partes = System.Text.RegularExpressions.Regex.Split(linha, @"\s{2,}");
+        void Par(string rotulo, string valor) =>
+            s.Append($"<tr><td class=\"lfl\">{RotuloIlustrado(SemDocumentos(rotulo))}</td><td class=\"lfv\"><b>{Html.E(SemDocumentos(valor))}</b></td></tr>");
+        if (vinculos)
+        {
+            if (partes.All(p => LegendaBci(p.TrimEnd(':').Trim()) is "Contribuinte" or "Vínculo")) return;
+            for (int i = 0; i < partes.Length; i += 2)
+                Par(partes[i], i + 1 < partes.Length ? partes[i + 1] : "");
+            return;
+        }
+
+        string? rotulo = null;
+        var valor = new StringBuilder();
+        foreach (var parte in partes)
+        {
+            var doisPontos = parte.IndexOf(':');
+            if (doisPontos > 0 || parte.Equals("UF", StringComparison.OrdinalIgnoreCase))
+            {
+                if (rotulo is not null || valor.Length > 0) Par(rotulo ?? legenda, valor.ToString());
+                rotulo = doisPontos > 0 ? parte[..doisPontos].Trim() : parte;
+                valor.Clear();
+                if (doisPontos > 0) valor.Append(parte[(doisPontos + 1)..].Trim());
+            }
+            else
+            {
+                if (valor.Length > 0) valor.Append(' ');
+                valor.Append(parte);
+            }
+        }
+        Par(rotulo ?? legenda, valor.ToString());
+    }
+
+    static bool EhMemorialBci(string titulo) => titulo.Trim().Equals("Memorial", StringComparison.OrdinalIgnoreCase);
+
+    static void MemorialBci(StringBuilder s, IReadOnlyDictionary<string, string>? complemento)
+    {
+        if (complemento is null) return;
+        foreach (var (titulo, texto) in complemento)
+        {
+            if (!EhMemorialBci(titulo) || !Preenchido(texto)) continue;
+            var linhas = texto.Trim().Split('\n', StringSplitOptions.TrimEntries);
+            s.Append("<section class=\"bci-memorial\">");
+            Secao(s, "MEMORIAL", "Boletim cadastral do imóvel.");
+            var paragrafo = new StringBuilder();
+            var emItem = false;
+            void FecharParagrafo()
+            {
+                if (paragrafo.Length == 0) return;
+                s.Append($"<p>{Html.E(SemDocumentos(paragrafo.ToString()))}</p>");
+                paragrafo.Clear();
+            }
+            for (int i = 0; i < linhas.Length; i++)
+            {
+                var linha = linhas[i];
+                if (i == linhas.Length - 1 && i > 0 && int.TryParse(linha, out _)) break; // numeração no rodapé do PDF
+                var novoItem = linha.StartsWith("- ", StringComparison.Ordinal);
+                if (linha.Length == 0 || novoItem || !emItem) FecharParagrafo();
+                if (linha.Length == 0) { emItem = false; continue; }
+                if (novoItem) emItem = true;
+                if (paragrafo.Length > 0) paragrafo.Append(' ');
+                paragrafo.Append(linha);
+            }
+            FecharParagrafo();
+            s.Append("</section>");
+        }
     }
 
     static string ValorComFonte(string texto)
@@ -364,14 +491,39 @@ public static class RelatorioHtml
         return $"<i class=\"lchip fonte\">{fonte}</i><b>{Html.E(texto[(fonte.Length + 3)..])}</b>";
     }
 
+    // Os desenhos são locais e vetoriais. O rótulo continua sendo o nome acessível.
+    static string RotuloIlustrado(string texto)
+    {
+        var chave = string.Concat(texto.ToLower(Br).Normalize(NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
+        var item = chave.Split('·').Last().Trim();
+        var (cor, desenho) = item switch
+        {
+            _ when item.Contains("largura") || item.Contains("comprimento") || item.Contains("testada") || item.Contains("dimens") || item.Contains("area") || item.Contains("geometria") =>
+                ("#276a9b", "M3 15 15 3l6 6L9 21z M12 6l2 2 M9 9l2 2 M6 12l2 2"),
+            _ when item.Contains("agua") || item == "rio" || item.EndsWith("/ rio") || item.Contains("pluvial") => ("#167595", "M12 2S5 10 5 15a7 7 0 0 0 14 0c0-5-7-13-7-13z M8 15a4 4 0 0 0 4 4"),
+            _ when item.Contains("ilumin") || item.Contains("energia") => ("#946311", "M9 16c0-3-3-3-3-7a6 6 0 1 1 12 0c0 4-3 4-3 7z M9 19h6 M11 22h2"),
+            _ when item.Contains("esgot") || item.Contains("boca de lobo") || item.Contains("encanamento") => ("#386c77", "M2 5h8v6h4V7h8 M2 9h4v6h12v-4h4"),
+            _ when item.Contains("rampa") => ("#745691", "M3 19 20 6v13z M2 22h20"),
+            _ when item.Contains("tatil") || item.Contains("sinaliza") => ("#976218", "M12 3 22 20H2z M12 9v5 M12 16v1"),
+            _ when item.Contains("paviment") || item.Contains("calcamento") => ("#62707a", "M3 5h18v14H3z M3 12h18 M9 5v7 M15 12v7"),
+            _ when item.Contains("onibus") || chave.StartsWith("pontos de onibus") => ("#73538b", "M5 4h14v14H5z M5 12h14 M8 15h1 M15 15h1 M7 18v3 M17 18v3"),
+            _ when item.Contains("propriet") || item.Contains("contribuinte") || item.Contains("vinculo") || item.Contains("confrontante") => ("#78577c", "M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M4 20v-2a8 6 0 0 1 16 0v2z"),
+            _ when item.Contains("endereco") || item.Contains("localiza") || item.Contains("bairro") || item.Contains("zona") || item.Contains("municipio") => ("#38795e", "M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13z M15 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"),
+            _ when item.Contains("via") || item.Contains("mobilidade") || item.Contains("rua") || item.Contains("hierarquia") => ("#356e91", "M8 3 3 21 M16 3l5 18 M12 4v4 M12 11v3 M12 17v4"),
+            _ => ("#476b87", "M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h6")
+        };
+        return $"<span class=\"rotulo-ilustrado\"><svg class=\"glifo-item\" style=\"--cor-glifo:{cor}\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\"><path d=\"{desenho}\"/></svg><span>{Html.E(texto)}</span></span>";
+    }
+
     static void Quadro(StringBuilder s, string cor, string titulo, string destaque, string? apoio) =>
-        s.Append($"<div class=\"ic {cor}\"><h4>{Html.E(titulo)}</h4>{ValorComFonte(destaque)}<span>{Html.E(apoio)}</span></div>");
+        s.Append($"<div class=\"ic {cor}\"><h4>{RotuloIlustrado(titulo)}</h4>{ValorComFonte(destaque)}<span>{Html.E(apoio)}</span></div>");
 
     static void Secao(StringBuilder s, string titulo, string texto) =>
-        s.Append($"<div class=\"sec brk\"><div><h2>{Html.E(titulo)}</h2><p>{Html.E(texto)}</p></div></div>");
+        s.Append($"<div class=\"sec brk\"><div><h2>{RotuloIlustrado(titulo)}</h2><p>{Html.E(texto)}</p></div></div>");
 
     static void Fonte(StringBuilder s, string rotulo, string texto) =>
-        s.Append($"<div class=\"rf\"><b>{Html.E(rotulo)}</b><p>{Html.E(texto)}</p></div>");
+        s.Append($"<div class=\"rf\"><b>{RotuloIlustrado(rotulo)}</b><p>{Html.E(texto)}</p></div>");
 
     /// <summary>A ficha da localização: os dados do mapa do kit, com o que a consulta sabe a mais (inscrição reduzida, áreas calculada e
     /// da unidade, zonas por parte do lote, situação do registro consultado) e a etiqueta do vínculo. Rótulos curtos: o modelo não os quebra.</summary>
@@ -431,19 +583,15 @@ public static class RelatorioHtml
     /// <summary>A ficha em duas tabelas (Identificação + Cadastro e entorno | Áreas e edificação + Zona e condicionantes), como o molde.</summary>
     static void Ficha(StringBuilder s, List<DadoLocalizacao> dados)
     {
-        string[][] colunas = [[MapaLocalizacao.GrupoId, MapaLocalizacao.GrupoCadastro], [MapaLocalizacao.GrupoAreas, MapaLocalizacao.GrupoZona]];
         s.Append("<div class=\"lficha\">");
-        foreach (var col in colunas)
+        foreach (var titulo in new[] { MapaLocalizacao.GrupoId, MapaLocalizacao.GrupoCadastro, MapaLocalizacao.GrupoAreas, MapaLocalizacao.GrupoZona })
         {
-            var grupos = col.Select(g => (Titulo: g, Dados: dados.Where(x => x.Grupo == g).ToList())).Where(g => g.Dados.Count > 0).ToList();
-            if (grupos.Count == 0) continue;
-            s.Append("<table class=\"lft\"><colgroup><col style=\"width:24%\"><col></colgroup><tbody>");
-            foreach (var (titulo, linhas) in grupos)
-            {
-                s.Append($"<tr class=\"lfh\"><th colspan=\"2\">{Html.E(titulo)}</th></tr>");
-                foreach (var x in linhas)
-                    s.Append($"<tr><td class=\"lfl\">{Html.E(x.Rotulo)}</td><td class=\"lfv\">{(x.Chip is null ? "" : $"<i class=\"lchip {x.Alerta}\">{Html.E(x.Chip)}</i>")}{ValorComFonte(x.Valor)}{(x.Nota is null ? "" : $"<small>{Html.E(x.Nota)}</small>")}</td></tr>");
-            }
+            var linhas = dados.Where(x => x.Grupo == titulo).ToList();
+            if (linhas.Count == 0) continue;
+            s.Append("<table class=\"lft\"><colgroup><col style=\"width:32%\"><col></colgroup><tbody>");
+            s.Append($"<tr class=\"lfh\"><th colspan=\"2\">{RotuloIlustrado(titulo)}</th></tr>");
+            foreach (var x in linhas)
+                s.Append($"<tr><td class=\"lfl\">{RotuloIlustrado(x.Rotulo)}</td><td class=\"lfv\">{(x.Chip is null ? "" : $"<i class=\"lchip {x.Alerta}\">{Html.E(x.Chip)}</i>")}{ValorComFonte(x.Valor)}{(x.Nota is null ? "" : $"<small>{Html.E(x.Nota)}</small>")}</td></tr>");
             s.Append("</tbody></table>");
         }
         s.Append("</div>");

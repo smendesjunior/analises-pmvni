@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>GPI</title>
+  <path d="M2 8.7 12 2l10 6.7v2H2Z" fill="#8256C9"/>
+  <path d="M3.5 10.7h17v2.1h-17Z" fill="#BE9FEA"/>
+  <rect x="4.8" y="12.1" width="3.2" height="7.1" rx=".8" fill="#8F6BCC"/>
+  <rect x="10.4" y="12.1" width="3.2" height="7.1" rx=".8" fill="#8F6BCC"/>
+  <rect x="16" y="12.1" width="3.2" height="7.1" rx=".8" fill="#8F6BCC"/>
+  <rect x="2.3" y="19" width="19.4" height="2.4" rx=".8" fill="#6945AE"/>
+  <circle cx="12" cy="7.6" r="1.4" fill="#F0E7FF"/>
+</svg>

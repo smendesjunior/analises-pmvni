@@ -240,3 +240,22 @@ svg .win { fill: #A9CBEA; stroke: #5B7FA6; stroke-width: .7; } svg .door { fill:
 .bci-pares { width:100%; margin:6px 0 9px; } .bci-pares td { overflow-wrap:anywhere; padding:4px 8px; } .bci-pares td:nth-child(3) { border-left:1px solid var(--line); } .bci-pares thead { display:table-header-group; } .bci-pares tr { break-inside:avoid; }
 
 .lft thead th:has(.lchip.fonte),.bci-bloco .lft thead th:has(.lchip.fonte) {position:relative;padding:8px 85px 8px 12px;height:34px;background:#17354d;vertical-align:middle;} .lft thead th .lchip.fonte {position:absolute;right:10px;top:50%;transform:translateY(-50%);display:inline-block;margin:0;border:0;background:white;color:#17354d;font:700 13px/18px "Segoe UI",sans-serif;letter-spacing:.5px;border-radius:20px;padding:2px 13px;}
+
+/* Ficha de localizacao: um grupo por faixa, um campo por linha. */
+.lficha { display:block; break-inside:auto; } .lficha > .lft { margin:10px 0; width:100%; } .lficha .lft th { padding:5px 10px; } .lficha .lft td { padding:5px 10px; line-height:1.45; } .lficha .lfv small { display:block; margin-top:3px; } .lficha tr { break-inside:avoid; } .lficha .lfh { break-after:avoid; }
+
+/* Escala da capa, cabecalhos e tabelas do relatorio. */
+:root { --titulo-secao:17pt; --titulo-quadro:8.1pt; --texto-dado:9.5pt; --texto-apoio:7.6pt; --azul-inscricao:#1E4F86; --faixa-inscricao:linear-gradient(90deg,#1E4F86,#2364A6); }
+.sec h2,.folha .sec h2 { font-size:var(--titulo-secao); color:var(--azul-inscricao); text-transform:uppercase; }
+h1,h2,h3,h4,.lbl,.lft th,.tb th {text-transform:uppercase;}
+.ic h4,.folha .lft th,.folha .tb th,.folha .bci-bloco .lft th {font-size:var(--titulo-quadro);font-weight:700;}
+.folha .ic b,.folha .lft .lfv b,.folha .lft td,.folha .tb td,.folha .rf b,.folha .rf p,.folha .concl,.folha .lside p {font-size:var(--texto-dado);line-height:1.45;}
+.folha .ic span,.folha .sec p,.folha .lfv small,.folha .src,.folha .rodape,.folha .lmapa .lleg,.folha .dates span,.folha .bci-legenda {font-size:var(--texto-apoio);}
+.folha .lft th,.folha .tb thead th,.folha .bci-bloco .lft thead th:has(.lchip.fonte),.folha .lft thead th:has(.lchip.fonte) {background:var(--faixa-inscricao);color:white;}
+.folha table :is(td,th) { overflow-wrap:break-word; }
+.folha table td { padding:5px 10px;vertical-align:top; }
+.folha .cadastro-linhas { margin:8px 0;width:100%; }
+.folha table thead {display:table-header-group;} .folha table tr {break-inside:avoid;}
+
+.folha .lft .lfl {color:#314e65;font-weight:500;text-transform:none;}
+.folha .lft .lfv {color:#122e46;font-weight:650;}

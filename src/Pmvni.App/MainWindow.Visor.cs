@@ -29,7 +29,7 @@ public sealed partial class MainWindow
     IReadOnlyList<int>? lotesPendentesVisor;   // "No mapa" pedido antes de a página ficar pronta
     bool relatorioDoVisor;            // o relatório veio da ficha do mapa: Voltar volta ao mapa
     FichaLote? fichaVisorAtual;       // a ficha à vista no painel nativo (lote selecionado no mapa)
-    (string Nome, string Mapa)? viaDoRelatorio;
+    (string Nome, string Mapa, string Origem, IReadOnlyList<MobilidadePmu.Registro> Registros)? viaDoRelatorio;
     int pedidoFichaVisor;             // descarta fichas atrasadas quando o usuário clica em outro lote
 
     bool VisorAtivo => ReferenceEquals(I.AbasImoveis.SelectedItem, I.AbaVisor);
@@ -53,8 +53,8 @@ public sealed partial class MainWindow
             var pedido = ++pedidoRelatorioImoveis;
             try
             {
-                var html = RelatorioHtml.GerarVia(via.Nome, via.Mapa, baseRua.Mobilidade.Registros(via.Nome),
-                    Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png"));
+                var html = RelatorioHtml.GerarVia(via.Nome, via.Mapa, via.Registros,
+                    Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png"), via.Origem);
                 relatorioDoVisor = true;
                 relatorioAberto = string.Concat(via.Nome.Where(c => !System.IO.Path.GetInvalidFileNameChars().Contains(c)));
                 registroAberto = null;
@@ -603,13 +603,22 @@ public sealed partial class MainWindow
             case "viaPmu" when baseDoVisor is { } baseRua && m.TryGetProperty("nome", out var nomeVia):
                 pedidoFichaVisor++;
                 var ruaPmu = nomeVia.GetString() ?? "";
-                var registros = baseRua.Mobilidade.Registros(ruaPmu);
+                if (!m.TryGetProperty("utm",out var utm) || utm.GetArrayLength()!=2) break;
+                var ponto = new NetTopologySuite.Geometries.Point(utm[0].GetDouble(),utm[1].GetDouble());
+                var origem = m.TryGetProperty("origem",out var fonte) ? fonte.GetString() ?? "Eixo cadastral QGIS" : "Eixo cadastral QGIS";
+                var registros = m.TryGetProperty("refPmu",out var referencia) && referencia.TryGetInt32(out var indicePmu)
+                    ? baseRua.Mobilidade.FeicaoSelecionada(indicePmu,ponto) : baseRua.Mobilidade.NoPonto(ruaPmu,ponto);
+                if (registros.Count == 0 && baseRua.Mobilidade.Detalhes(ruaPmu) is { Count: >0 } peloNome)
+                {
+                    registros = peloNome;
+                    origem += " · " + MobilidadePmu.Granularidade;
+                }
                 AtualizarVisibilidadeDaFicha(true);
-                MostrarFichaNativa(null, ruaPmu + "\n\nSQLink PMU · " + MobilidadePmu.Granularidade + "\n\n" +
-                    (registros.Count == 0 ? "Sem registros vinculados." : string.Join("\n\n", registros)));
+                MostrarFichaNativa(null, ruaPmu + "\n\n" + origem + "\n\n" +
+                    (registros.Count == 0 ? "Sem registros vinculados." : string.Join("\n\n", registros.Select(x=>x.Resumo))));
                 if (m.TryGetProperty("mapa", out var mapaRua) && mapaRua.GetString() is { } png && png.StartsWith("data:image/png;base64,", StringComparison.Ordinal))
                 {
-                    viaDoRelatorio = (ruaPmu, png);
+                    viaDoRelatorio = (ruaPmu, png, origem, registros);
                     I.RelatorioVia.Visibility = Visibility.Visible;
                 }
                 break;
@@ -635,7 +644,7 @@ public sealed partial class MainWindow
                     MostrarFichaNativa(ficha, ficha is null ? "Este lote não tem geometria na base." : null);
                     break;
                 }
-                var linhasBase = ficha.Linhas.Select(l => l.Rotulo.StartsWith("SQLink PMU") ? l : l with { Valor = "(QGis) " + l.Valor }).ToList();
+                var linhasBase = ficha.Linhas.Select(l => l.Rotulo.StartsWith("SQLink") ? l : l with { Valor = "(QGis) " + l.Valor }).ToList();
                 MostrarFichaNativa(ficha with { Linhas = [.. linhasBase, new("BCI", "Consultando…")] });
                 var leitura = await FichaCadastralAsync(ficha.Inscricao);
                 if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor) return;

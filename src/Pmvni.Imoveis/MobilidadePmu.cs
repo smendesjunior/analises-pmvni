@@ -5,9 +5,14 @@ using Microsoft.VisualBasic.FileIO;
 
 namespace Pmvni.Imoveis;
 
-public sealed class MobilidadePmu
+public sealed partial class MobilidadePmu
 {
-    readonly Dictionary<string, List<string>> vias = new();
+    public sealed record Registro(string Tabela, string Id, Dictionary<string, string> Atributos)
+    {
+        public string Resumo => $"{Tabela} · ID {Id} · " + string.Join(" · ", Atributos.Select(p => $"{p.Key}: {p.Value}"));
+    }
+
+    readonly Dictionary<string, List<Registro>> vias = new();
     public Dictionary<string, int> Totais { get; } = new();
     public const string Granularidade = "Vínculo pelo nome da via no cadastro. Cada ID representa um registro do SQLink; a posição do trecho na rua e o atendimento ao lote não estão confirmados.";
 
@@ -50,8 +55,10 @@ public sealed class MobilidadePmu
                     var chave = Chave(valores[via]);
                     if (chave.Length == 0) continue;
                     if (!resultado.vias.TryGetValue(chave, out var linhas)) resultado.vias[chave] = linhas = [];
-                    var atributos = campos.Select((campo, i) => i != id && i != via && valores[i].Length > 0 ? campo + ": " + valores[i] : null).Where(x => x is not null);
-                    linhas.Add($"{nome} · ID {valores[id]} · {string.Join(" · ", atributos)}");
+                    var atributos = new Dictionary<string, string>();
+                    for (var i = 0; i < campos.Length; i++)
+                        if (i != id && i != via && valores[i].Length > 0) atributos[campos[i]] = valores[i];
+                    linhas.Add(new(nome, valores[id], atributos));
                 }
                 resultado.Totais[nome] = contagem;
             }
@@ -72,16 +79,63 @@ public sealed class MobilidadePmu
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             { avisos.Add($"Inventário indisponível para {nome}.geojson."); }
         }
+        resultado.CarregarGeometrias(Path.Combine(pasta, "SQLink PMU"), avisos, ct);
         return resultado;
     }
 
-    public IReadOnlyList<string> Registros(string nome) => vias.TryGetValue(Chave(nome), out var registros) ? registros : [];
+    public IReadOnlyList<string> Registros(string nome) => Detalhes(nome).Select(r => r.Resumo).ToList();
 
-    public IEnumerable<LinhaFicha> DoImovel(AnaliseImovel analise)
+    public IReadOnlyList<Registro> Detalhes(string nome) => vias.TryGetValue(Chave(nome), out var registros) ? registros : [];
+
+    public static IEnumerable<string> ViasDoImovel(AnaliseImovel analise)
     {
         var r = analise.Registro;
         var endereco = string.Join(" ", new[] {r.Campo("tipo_do_logradouro"), r.Campo("logradouro")}.Where(s => !string.IsNullOrWhiteSpace(s)));
-        foreach (var nome in analise.Frentes.Select(f => f.Logradouro).Prepend(endereco).DistinctBy(Chave))
-            foreach (var registro in Registros(nome)) yield return new(nome, registro);
+        return analise.Frentes.Select(f => f.Logradouro).Prepend(endereco).Where(n => !string.IsNullOrWhiteSpace(n)).DistinctBy(Chave);
+    }
+
+    public IEnumerable<LinhaFicha> ResumoDaVia(string via)
+    {
+        foreach (var grupo in Detalhes(via).GroupBy(r => r.Tabela))
+        {
+            var linhas = grupo.ToList();
+            var tema = grupo.Key switch { "Calcadas" => "Calçadas", "Infraestrutura viaria" => "Via", _ => "Pontos de ônibus" };
+            foreach (var campo in linhas.SelectMany(r => r.Atributos.Keys).Distinct())
+            {
+                // O CSV identifica a via, mas não localiza a seção de medição na testada.
+                if (campo.StartsWith("Largura", StringComparison.OrdinalIgnoreCase))
+                {
+                    yield return new(tema == "Calçadas" ? "Largura da calçada em frente ao imóvel" : "Largura da via em frente ao imóvel",
+                        "Sem medição identificada para esta testada");
+                    continue;
+                }
+                var valores = linhas.Select(r => r.Atributos.GetValueOrDefault(campo, "")).Select(v =>
+                    Regex.Replace(v.Trim(), @"^(?:\d+|sim|n[aã]o)\s*:\s*", "", RegexOptions.IgnoreCase)).Where(v => v.Length > 0).ToList();
+                if (valores.Count == 0) continue;
+                var distintos = valores.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                string valor;
+                if (campo.StartsWith("Comprimento") &&
+                    distintos.All(v => decimal.TryParse(v.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out _)))
+                {
+                    var numeros = distintos.Select(v => decimal.Parse(v.Replace(',', '.'), CultureInfo.InvariantCulture)).ToList();
+                    string Medida(decimal n) => n.ToString("N2", CultureInfo.GetCultureInfo("pt-BR")) + " m";
+                    valor = numeros.Min() == numeros.Max() ? Medida(numeros[0]) : Medida(numeros.Min()) + " a " + Medida(numeros.Max());
+                }
+                else if (distintos.Count > 1 && distintos.All(v => v is "Sim" or "Não"))
+                    valor = $"{valores.Count(v => v == "Sim")} sim · {valores.Count(v => v == "Não")} não";
+                else valor = string.Join(" / ", distintos);
+                yield return new(tema + " · " + campo.TrimEnd('?'), valor);
+            }
+        }
+    }
+
+    public LinhaFicha TrechoDoImovel(AnaliseImovel analise)
+    {
+        var nomes = ViasDoImovel(analise).ToList();
+        var valor = Totais.Count == 0 ? "Levantamento SQLink indisponível."
+            : nomes.Any(nome => Detalhes(nome).Count > 0)
+                ? "O SQLink tem registros para esta via. A tabela de calçadas não indica qual registro fica em frente a este número; a largura, o pavimento e as rampas desse ponto ainda estão sem confirmação."
+                : "Trecho não identificado no levantamento disponível para a frente deste lote.";
+        return new("Trecho em frente ao lote", valor);
     }
 }

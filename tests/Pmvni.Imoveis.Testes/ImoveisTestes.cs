@@ -518,7 +518,7 @@ public class MapaLocalizacaoTestes : IDisposable
             complemento: new Dictionary<string, string> { ["Memorial"] = "Atualização do terreno & histórico" });
         Assert.Contains("aria-label=\"Sim\"", html);
         Assert.Contains("aria-label=\"Não\"", html);
-        Assert.Contains("<b>Memorial</b>", html);
+        Assert.Contains("MEMORIAL", html);
         Assert.Contains("Atualização do terreno &amp; histórico", html);
         Assert.DoesNotContain(">Área na base<", html);
         Assert.Contains(">Área calculada<", html);
@@ -536,6 +536,9 @@ public class MapaLocalizacaoTestes : IDisposable
         Assert.Contains(".lmrow { display: grid;", RelatorioHtml.CssOficial);
         // 2026-11-28: o CSS é o da revisão ativa do modelo oficial (o mesmo do relatório de análise), não uma cópia de revisão antiga.
         Assert.Equal(Encoding.UTF8.GetString(Pmvni.Composicao.ModeloOficial.LerArquivo("relatorio.css")), RelatorioHtml.CssOficial);
+        Assert.Contains("class=\"glifo-item\"", html);
+        var semGlifos = System.Text.RegularExpressions.Regex.Replace(html,
+            """<span class="rotulo-ilustrado"><svg[^>]*><path[^>]*></svg><span>([^<]*)</span></span>""", "$1");
         foreach (var t in new[]
         {
             "<h1>RELATÓRIO CADASTRAL<br>E TERRITORIAL</h1>", "<div class=\"band\"><div class=\"proc\">INSCRIÇÃO " + BaseFicticia.Lote4, "<div class=\"name\">FULANO DE TAL EXEMPLO</div>",
@@ -546,7 +549,7 @@ public class MapaLocalizacaoTestes : IDisposable
             "<tr class=\"lfh\"><th colspan=\"2\">Áreas e edificação</th></tr>", "<tr class=\"lfh\"><th colspan=\"2\">Zona e condicionantes</th></tr>",
             "<i class=\"lchip r\">ATINGE O LOTE</i>", "<i class=\"lchip g\">CONFERE</i>", "<td class=\"lfl\">Área calculada</td><td class=\"lfv\"><i class=\"lchip fonte\">QGIS</i><b>1.200,00 m²</b>",
         })
-            Assert.Contains(t, html);
+            Assert.Contains(t, semGlifos);
         // A legenda fica numa linha logo abaixo do mapa (2026-11-17), antes da situação do lote.
         Assert.Matches("<div class=\"lmap\"><img [^>]+></div><div class=\"lleg\"><span><i class=\"lk lote\"></i>", html);
         Assert.True(html.IndexOf("class=\"lleg\"", StringComparison.Ordinal) < html.IndexOf("SITUAÇÃO DO LOTE NA BASE", StringComparison.Ordinal));

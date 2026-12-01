@@ -23,6 +23,10 @@ public class MobilidadeTestes
         Assert.True(via.Count > 2);
         Assert.Equal(via, pmu.Registros("Av. Domingos Perim"));
         Assert.Contains(via, x => x.StartsWith("Pontos de onibus · ID 18"));
+        var calcada = Assert.Single(pmu.Detalhes("Av. Domingos Perim"), r => r.Tabela == "Calcadas" && r.Id == "81");
+        Assert.Equal("1.2", calcada.Atributos["Largura das Calçadas (média)"]);
+        Assert.Contains("Concreto", calcada.Atributos["Tipo de Pavimento"]);
+        Assert.Contains("Não", calcada.Atributos["Sinalização Tátil?"]);
         Assert.All(via, x => Assert.DoesNotContain("Pesquisa", x));
     }
 }

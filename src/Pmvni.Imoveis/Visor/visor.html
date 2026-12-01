@@ -202,8 +202,12 @@ const ehAreaVerde = r => /(^|\W)APP(\W|$)|PRESERVA|REA ?VERDE/.test((r || "").no
 // 2026-11-28: a ordem do desenho (de baixo para cima), que o usuário pode mudar no painel de camadas; a padrão é a do MapaSvg. Números
 // dos lotes e rótulos ficam sempre por cima (são texto). 2026-11-30: as áreas verdes (quadras de APP e área verde documentadas) por baixo
 // das ruas e das edificações, como os parques no Apple Maps; a faixa de APP dos córregos continua azul e no mesmo lugar.
+const coresPmu = {pmuVias:"#337c78", pmuCalcadas:"#a66025", pmuOnibus:"#245ca2",
+  pmuPlacas:"#865087", pmuCiclistas:"#31874a", pmuLogistica:"#7c6438"};
+for (const [id,cor] of Object.entries(coresPmu))
+  ESTILO[id] = {traco:cor, amostra:cor, largura:2};
 const ORDEM_PADRAO = ["zoneamento", "rural", "auc", "perimetro", "loteamentos", "der", "dnit", "areasVerdes", "logradouros", "edificacoes", "app", "hidro",
-  "agerh", "quadras", "lotes", "limite"];
+  "agerh", "quadras", "lotes", "limite", ...Object.keys(coresPmu)];
 let ordem = ORDEM_PADRAO.slice();
 // Feições menores que isto (em pixels de tela, largura + altura) não são desenhadas: de longe somem, e o mapa anda mais rápido.
 const MIN_PX = { lotes:.8, edificacoes:.8, quadras:.8, loteamentos:.5 };
@@ -215,6 +219,7 @@ const corZona = nome => { let h = 0; for (const c of nome) h = (h * 31 + c.charC
 let dados = null, camadas = [], porId = {}, origem = [0,0];
 let vis = { cx:0, cy:0, s:0.01 };           // centro em decímetros (relativo à origem); s = pixels de tela por decímetro
 let W = 0, H = 0, dpr = 1, pedido = 0, enquadrado = false;
+let trechoSelecionado = null;
 let selecao = [];                            // índices de lotes destacados
 let medindo = false, pontosMedida = [], cursorMundo = null;
 let satelite = false;
@@ -673,6 +678,10 @@ function quadro(){
     if (id === "app" || id === "areasVerdes" || id === "rural"){ desenhos[id](); continue; }
     const c = ativa(id);
     if (c && desenhos[id]) desenhos[id](c);
+    else if (c && id in coresPmu){
+      if (c.tipo === "linha") tracar(c,c.est.traco,c.est.largura);
+      else for (const f of noQuadro(c,v)) marcarPontoPmu(ctx,f,px,c.est.traco);
+    }
   }
   // seleção: o lote do projeto do relatório (véu vermelho .10, contorno branco, linha vermelha) com as suas edificações em EdifLote
   const lotes = porId.lotes, sel = ESTILO.selecao;
@@ -700,6 +709,15 @@ function quadro(){
     if (vis.s < .012){                          // de longe, um alvo no lote
       ctx.strokeStyle = sel.traco; ctx.lineWidth = 3*px;
       for (const f of fs){ ctx.beginPath(); ctx.arc((f.b[0]+f.b[2])/2, (f.b[1]+f.b[3])/2, 9*px, 0, 2*Math.PI); ctx.stroke(); }
+    }
+  }
+  if (trechoSelecionado){
+    ctx.setLineDash([]);
+    ctx.lineCap="round";
+    if (trechoSelecionado.g[0].length === 2) marcarPontoPmu(ctx,trechoSelecionado,px,"#bd322e",6);
+    else {
+      ctx.strokeStyle="#fff"; ctx.lineWidth=7*px; ctx.stroke(trechoSelecionado.p);
+      ctx.strokeStyle="#bd322e"; ctx.lineWidth=4*px; ctx.stroke(trechoSelecionado.p);
     }
   }
   // os limites das faixas (DNIT e DER) por cima do lote, como no relatório
@@ -809,7 +827,28 @@ function desenharRotulos(v){
   // números dos lotes (de perto): Texto2, normal, halo da cor do fundo
   const num = porId.numeros, n = ROTULO.numero;
   if (num && num.visivel && vis.s >= ESTILO.numeros.minEscala)
-    for (const f of noQuadro(num, v)) if (f.r) texto(f.r, telaX(f.g[0][0]), telaY(f.g[0][1]), n.tam, false, ehAreaVerde(f.r) && ligadas.areasVerdes ? COR.verdeTxt : n.cor, satelite ? COR.halo : n.halo, n.larguraHalo);
+    for (const f of noQuadro(num, v)){
+      if (!f.r) continue;
+      const x = telaX(f.g[0][0]), y = telaY(f.g[0][1]);
+      const cor = ehAreaVerde(f.r) && ligadas.areasVerdes ? COR.verdeTxt : n.cor;
+      const halo = satelite ? COR.halo : n.halo;
+      if (f.inscricao && porId.lotes?.visivel){
+        const menor = Math.max(10, n.tam * .78);
+        ctx.font = fonte(menor, false);
+        const larguraInscricao = ctx.measureText(f.inscricao).width;
+        ctx.font = fonte(n.tam, false);
+        const metade = Math.max(ctx.measureText(f.r).width, larguraInscricao) / 2 + 4;
+        const segunda = y + (n.tam + menor) / 2 + 3;
+        if (livre(x-metade, y-n.tam*.6-3, x+metade, segunda+menor*.6+3)){
+          ctx.save(); ctx.textAlign="center"; ctx.textBaseline="middle";
+          ctx.strokeStyle=halo; ctx.fillStyle=cor; ctx.lineWidth=n.larguraHalo;
+          ctx.strokeText(f.r,x,y); ctx.fillText(f.r,x,y);
+          ctx.font=fonte(menor,false); ctx.strokeText(f.inscricao,x,segunda); ctx.fillText(f.inscricao,x,segunda);
+          ctx.restore(); continue;
+        }
+      }
+      texto(f.r,x,y,n.tam,false,cor,halo,n.larguraHalo);
+    }
   // nomes de polígonos no ponto do rótulo (quadras e loteamentos não têm rótulo no relatório: Texto2 negrito com halo, discretos)
   const noPonto = (c, min, desenho) => {
     if (!c || !c.visivel || vis.s < min) return;
@@ -1013,21 +1052,45 @@ function escolherNoPonto(px, py){
   let achado = -1;
   for (const f of lotes?.visivel ? noQuadro(lotes, [wx, wy, wx, wy], MIN_PX.lotes).reverse() : [])
     if (ctx.isPointInPath(f.p, px*dpr, py*dpr, "evenodd")){ achado = lotes.f.indexOf(f); break; }
+  const candidatos = [...ordem].reverse().filter(id => id in coresPmu);
+  const pmu = alvoLinear(candidatos,wx,wy,Math.min(100,(achado >= 0 ? 3 : 8)/vis.s));
+  if (pmu){ selecionarTrecho(pmu); return; }
   escolherLote(achado);
   const ruas = porId.logradouros;
   if (achado >= 0 || !ruas?.visivel) return;
-  const raio = Math.min(100, 8 / vis.s);
-  let melhor = raio, trecho = null;
-  for (const f of noQuadro(ruas, [wx-raio, wy-raio, wx+raio, wy+raio])){
-    if (!f.r) continue;
-    for (const parte of f.g) for (let i = 2; i < parte.length; i += 2){
-      const x = parte[i-2], y = parte[i-1], dx = parte[i]-x, dy = parte[i+1]-y;
-      const t = Math.max(0, Math.min(1, ((wx-x)*dx+(wy-y)*dy)/(dx*dx+dy*dy || 1)));
-      const distancia = Math.hypot(wx-x-t*dx, wy-y-t*dy);
-      if (distancia < melhor){ melhor = distancia; trecho = f; }
+  const eixo = alvoLinear(["logradouros"],wx,wy,Math.min(100,8/vis.s));
+  if (eixo) selecionarTrecho(eixo);
+}
+function alvoLinear(ids,wx,wy,raio){
+  let melhor = raio, alvo = null;
+  for (const id of ids){
+    const camada = porId[id];
+    if (!camada?.visivel) continue;
+    for (const f of noQuadro(camada,[wx-raio,wy-raio,wx+raio,wy+raio])){
+      if (!f.r) continue;
+      for (const parte of f.g){
+        for (let i=0; i<parte.length; i+=2){
+          const x=parte[i], y=parte[i+1];
+          const dx=(parte[i+2] ?? x)-x, dy=(parte[i+3] ?? y)-y;
+          const t=Math.max(0,Math.min(1,((wx-x)*dx+(wy-y)*dy)/(dx*dx+dy*dy || 1)));
+          const u=x+t*dx,v=y+t*dy,dist=Math.hypot(wx-u,wy-v);
+          if (dist < melhor){melhor=dist; alvo={f,camada,u,v};}
+        }
+      }
     }
   }
-  if (trecho) enviar({tipo:"viaPmu", nome:trecho.r, mapa:mapaDaVia(trecho)});
+  return alvo;
+}
+function selecionarTrecho({f,camada,u,v}){
+  escolherLote(-1);
+  trechoSelecionado=f;
+  desenhar();
+  enviar({tipo:"viaPmu", nome:f.r, refPmu:f.refPmu, origem:camada.id==="logradouros" ? "Eixo cadastral QGIS" : camada.nome,
+    utm:mundoParaUtm(u,v), mapa:mapaDaVia(f)});
+}
+function marcarPontoPmu(c,f,px,cor,raio=3.5){
+  c.beginPath(); c.arc(f.g[0][0],f.g[0][1],raio*px,0,2*Math.PI);
+  c.fillStyle=cor; c.fill(); c.strokeStyle="#fff"; c.lineWidth=px; c.stroke();
 }
 function mapaDaVia(trecho){
   const canvas = document.createElement("canvas");
@@ -1042,8 +1105,9 @@ function mapaDaVia(trecho){
     c.fillStyle="#f0eee7"; c.fill(f.p,"evenodd"); c.lineWidth=1/escala; c.strokeStyle="#c7c4b9"; c.stroke(f.p);
   }
   c.strokeStyle="#a9afb4"; c.lineWidth=2/escala;
-  for (const f of noQuadro(porId.logradouros,limite)) c.stroke(f.p);
-  c.strokeStyle="#b82e2f"; c.lineWidth=4/escala; c.stroke(trecho.p);
+  if (porId.logradouros) for (const f of noQuadro(porId.logradouros,limite)) c.stroke(f.p);
+  if (trecho.g[0].length === 2) marcarPontoPmu(c,trecho,1/escala,"#b82e2f",6);
+  else {c.strokeStyle="#b82e2f"; c.lineWidth=4/escala; c.stroke(trecho.p);}
   return canvas.toDataURL("image/png");
 }
 // A posição é a mesma na camada desenhada e na base que o Editor usa para montar a ficha nativa.
@@ -1077,6 +1141,7 @@ $("modo3d").onclick=()=>{
   enviar({ tipo:"modo3d", ativo:abrir, temSelecao:selecao.length > 0 });
 };
 function selecionar(indices, enquadrarSelecao){
+  trechoSelecionado=null;
   selecao = indices.filter(i => porId.lotes && porId.lotes.f[i]);
   if (!selecao.length && enquadrarSelecao) return;
   if (enquadrarSelecao) irAoLote();
