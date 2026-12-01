@@ -521,7 +521,7 @@ public class MapaLocalizacaoTestes : IDisposable
             "<span><i class=\"lk dnit\"></i>Domínio DNIT 40 m (a confirmar) + 15 m não edificáveis</span>", "<div class=\"lficha\"><table class=\"lft\">",
             "<tr class=\"lfh\"><th colspan=\"2\">Identificação</th></tr>", "<tr class=\"lfh\"><th colspan=\"2\">Cadastro e entorno</th></tr>",
             "<tr class=\"lfh\"><th colspan=\"2\">Áreas e edificação</th></tr>", "<tr class=\"lfh\"><th colspan=\"2\">Zona e condicionantes</th></tr>",
-            "<i class=\"lchip r\">ATINGE O LOTE</i>", "<i class=\"lchip g\">CONFERE</i>", "<td class=\"lfl\">Área calculada</td><td class=\"lfv\"><b>1.200,00 m²</b>",
+            "<i class=\"lchip r\">ATINGE O LOTE</i>", "<i class=\"lchip g\">CONFERE</i>", "<td class=\"lfl\">Área calculada</td><td class=\"lfv\"><b>(QGis) 1.200,00 m²</b>",
         })
             Assert.Contains(t, html);
         // A legenda fica numa linha logo abaixo do mapa (2026-11-17), antes da situação do lote.

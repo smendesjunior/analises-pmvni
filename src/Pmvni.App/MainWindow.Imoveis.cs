@@ -459,7 +459,14 @@ public sealed partial class MainWindow
         {
             var brasao = Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png");
             var cotas = cotasImoveis;
-            var html = await Task.Run(() => RelatorioHtml.Gerar(b, b.Analisar(r), brasao, DateTimeOffset.Now, cotas));
+            var dados = new Dictionary<string, Dictionary<string, string>>();
+            var adaptador = new AdaptadorGpi(this);
+            var consulta = coordenadorBci ??= new CoordenadorBci(adaptador, e => RegistroErros.Gravar("imoveis.ficha", e));
+            var resultado = await consulta.GerarAsync(r.InscricaoMunicipal, CancellationToken.None,
+                (inscricao, ct) => adaptador.LerAbasAsync(inscricao, dados, ct));
+            if (!Atual()) return;
+            var aviso = resultado.Estado == EstadoBci.Aberto ? null : "Consulta à ficha incompleta. " + resultado.Estado;
+            var html = await Task.Run(() => RelatorioHtml.Gerar(b, b.Analisar(r), brasao, DateTimeOffset.Now, cotas, dados, aviso));
             if (!Atual()) return;
             var core = await GarantirLeitorImoveisAsync();
             // 2026-11-28: Voltar (ou outro pedido) durante a criação do leitor: nada de navegar; sem relatório à vista, o leitor sai.

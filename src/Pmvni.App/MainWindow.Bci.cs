@@ -468,6 +468,23 @@ public sealed partial class MainWindow
             return f is { } v ? new FichaGpi(S(v, "inscricao"), S(v, "ano"), B(v, "consulta")) : null;
         }
 
+        public async Task LerAbasAsync(string inscricao, Dictionary<string, Dictionary<string, string>> dados, CancellationToken ct)
+        {
+            var lista = await EsperarAsync(async t => {
+                var x = await Op(new { op = "dadosFicha", insc = inscricao }, t);
+                return x.TryGetProperty("abas", out _) ? x : null;
+            }, TimeSpan.FromSeconds(10), ct) ?? throw new TimeoutException("Ficha do Contribuinte indisponível");
+            foreach (var item in lista.GetProperty("abas").EnumerateArray())
+            {
+                var aba = item.GetString()!;
+                var painel = await EsperarAsync(async t => {
+                    var x = await Op(new { op = "dadosFicha", insc = inscricao, aba }, t);
+                    return x.TryGetProperty("campos", out _) ? x : null;
+                }, TimeSpan.FromSeconds(6), ct);
+                dados[aba] = painel?.GetProperty("campos").Deserialize<Dictionary<string, string>>() ?? new() { ["Consulta"] = "Aba sem campos legíveis" };
+            }
+        }
+
         public async Task<byte[]?> EmitirAsync(string inscricao, CancellationToken ct)
         {
             // No ensaio, um clique logo que a ficha apareceu foi ignorado pelo GPI: espera um pouco e, sem PDF em 15 s, clica mais uma vez

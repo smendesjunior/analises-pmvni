@@ -63,7 +63,7 @@ public sealed class CoordenadorBci(IAdaptadorGpi gpi, Action<Exception> registra
     readonly SemaphoreSlim exclusao = new(1, 1);
     public static TimeSpan Limite { get; set; } = TimeSpan.FromSeconds(120);
 
-    public async Task<ResultadoBci> GerarAsync(string inscricaoDaLinha, CancellationToken ct)
+    public async Task<ResultadoBci> GerarAsync(string inscricaoDaLinha, CancellationToken ct, Func<string, CancellationToken, Task>? lerFicha = null)
     {
         var chave = ChaveBci.Estrita(inscricaoDaLinha);
         if (chave is null) return new(EstadoBci.InscricaoInvalida);
@@ -87,6 +87,12 @@ public sealed class CoordenadorBci(IAdaptadorGpi gpi, Action<Exception> registra
             if (ficha is null) return new(EstadoBci.ConferenciaFalhou, Detalhe: "A ficha não abriu.");
             if (ChaveBci.Estrita(ficha.InscricaoMunicipal) != chave) return new(EstadoBci.ConferenciaFalhou, Detalhe: "Inscrição da ficha: " + ficha.InscricaoMunicipal + ".");
             if (!ficha.SomenteConsulta) return new(EstadoBci.ConferenciaFalhou, Detalhe: "A ficha não está em modo Consulta.");
+            if (lerFicha is not null)
+            {
+                passo = "leitura da ficha";
+                await lerFicha(chave, token);
+                return new(EstadoBci.Aberto, ficha.Ano, Passo: passo);
+            }
             passo = "emissão";
             var pdf = await gpi.EmitirAsync(chave, token);
             return pdf is { Length: > 4 } && pdf[0] == '%' && pdf[1] == 'P' && pdf[2] == 'D' && pdf[3] == 'F'
