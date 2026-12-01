@@ -41,6 +41,7 @@ public sealed partial class MobilidadePmu
         var alvo=SemTipo(Chave(nome));
         if(alvo.Length==0) return null;
         var opcoes=alternativas.Select(Chave).Where(c=>c.Length>0).Distinct().ToArray();
+        if (alvo != Chave(nome) && opcoes.Contains(Chave(nome))) return Chave(nome);
         var exatos=opcoes.Where(c=>SemTipo(c)==alvo).ToArray();
         if(exatos.Length>0) return exatos.Length==1 ? exatos[0] : null;
         var proximos=opcoes.Where(c=>GrafiaCompativel(alvo,SemTipo(c))).Take(2).ToArray();
@@ -84,26 +85,28 @@ public sealed partial class MobilidadePmu
                 using var csv = new TextFieldParser(arquivo, Encoding.UTF8, true);
                 csv.SetDelimiters(";");
                 var campos = csv.ReadFields() ?? [];
-                var via = Array.IndexOf(campos, nome == "Pontos de onibus" ? "Localização" : "Nome da Via");
-                var id = Array.IndexOf(campos, "ID");
+                var via = Array.FindIndex(campos, campo => Chave(campo) == (nome == "Pontos de onibus" ? "LOCALIZACAO" : "NOME DA VIA"));
+                var id = Array.FindIndex(campos, campo => Chave(campo) == "ID");
                 var contagem = 0;
                 while (!csv.EndOfData)
                 {
                     ct.ThrowIfCancellationRequested();
-                    var valores = csv.ReadFields();
-                    if (valores is null) continue;
+                    string[] valores;
+                    try { valores = csv.ReadFields() ?? []; }
+                    catch (MalformedLineException) { avisos.Add($"Linha SQLink inválida: {csv.ErrorLineNumber}."); continue; }
+                    
                     if (nome == "Pontos de onibus" && valores.Length > campos.Length)
                         valores = [.. valores.Take(campos.Length - 1), string.Join("; ", valores.Skip(campos.Length - 1))];
                     if (valores.Length != campos.Length) continue;
                     contagem++;
-                    if (nome is not ("Calcadas" or "Infraestrutura viaria" or "Pontos de onibus") || via < 0 || id < 0) continue;
+                    if (nome is not ("Calcadas" or "Infraestrutura viaria" or "Pontos de onibus") || via < 0) continue;
                     var chave = Chave(valores[via]);
                     if (chave.Length == 0) continue;
                     if (!resultado.vias.TryGetValue(chave, out var linhas)) resultado.vias[chave] = linhas = [];
                     var atributos = new Dictionary<string, string>();
                     for (var i = 0; i < campos.Length; i++)
                         if (i != id && i != via && valores[i].Length > 0) atributos[campos[i]] = valores[i];
-                    linhas.Add(new(nome, valores[id], atributos));
+                    linhas.Add(new(nome, id >= 0 ? valores[id].Trim() : "", atributos));
                 }
                 resultado.Totais[nome] = contagem;
             }
@@ -131,6 +134,29 @@ public sealed partial class MobilidadePmu
     public IReadOnlyList<string> Registros(string nome) => Detalhes(nome).Select(r => r.Resumo).ToList();
 
     public IReadOnlyList<Registro> Detalhes(string nome) => ResolverNome(nome,vias.Keys) is {} chave ? vias[chave] : [];
+
+    public IReadOnlyList<Registro> RegistrosDoLogradouro(string nome)
+    {
+        var chave = ResolverNome(nome, vias.Keys.Concat(feicoes.Select(f => f.Via)));
+        if (chave is null) return [];
+        var registros = feicoes.Where(f => Chave(f.Via) == chave).Select(f => f.Registro).ToList();
+        foreach (var linha in vias.GetValueOrDefault(chave) ?? [])
+        {
+            var tema = linha.Tabela switch { "Infraestrutura viaria" => "Via", "Calcadas" => "Calçada", _ => "Ponto de ônibus" };
+            if (linha.Id.Length > 0 && registros.Any(r => r.Tabela == tema && r.Id == linha.Id)) continue;
+            var atributos = new Dictionary<string, string>();
+            foreach (var (campo, bruto) in linha.Atributos)
+            {
+                var valor = Regex.Replace(bruto.Trim(), @"^(?:\d+|sim|n[aã]o)\s*:\s*", "", RegexOptions.IgnoreCase);
+                if ((campo.StartsWith("Comprimento") || campo.StartsWith("Largura")) &&
+                    decimal.TryParse(valor.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var medida))
+                    valor = medida.ToString("N2", CultureInfo.GetCultureInfo("pt-BR")) + " m";
+                atributos[campo] = valor;
+            }
+            registros.Add(new(tema, linha.Id, atributos));
+        }
+        return registros;
+    }
 
     public static IEnumerable<string> ViasDoImovel(AnaliseImovel analise)
     {

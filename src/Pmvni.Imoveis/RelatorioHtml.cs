@@ -187,8 +187,7 @@ public static class RelatorioHtml
         Secao(s, "MOBILIDADE URBANA", $"Inscrição {r.InscricaoMunicipal} · {r.Endereco}");
         var via = string.Join(" ", new[]{r.Campo("tipo_do_logradouro"),r.Campo("logradouro")}.Where(x=>!string.IsNullOrWhiteSpace(x)));
         var locais = b.Mobilidade.NaTestada(b, a, via, aceitarInscricaoAnterior: true);
-        if (locais.Count == 0) Fonte(s,"SQLink PMU","Sem trecho georreferenciado confirmado para esta frente.");
-        else
+        if (locais.Count > 0)
         {
             if (a.Vinculo == VinculoMapa.InscricaoAnterior)
             {
@@ -197,6 +196,21 @@ public static class RelatorioHtml
                     "Trecho localizado pela geometria da inscrição anterior. Correspondência com o lote atual pendente de confirmação.");
             }
             QuadrosPmu(s, locais);
+        }
+        if (!locais.Any(t => t.Tabela == "Via"))
+        {
+            var referencias = b.Mobilidade.RegistrosDoLogradouro(via);
+            if (referencias.Count > 0)
+            {
+                Fonte(s, "Referência por logradouro", via + ". " + MobilidadePmu.Granularidade);
+                foreach (var referencia in referencias)
+                {
+                    if (locais.Contains(referencia)) continue;
+                    Fonte(s, referencia.Tabela, referencia.Id.Length > 0 ? $"ID {referencia.Id}" : "Registro sem ID");
+                    QuadrosPmu(s, [referencia]);
+                }
+            }
+            else if (locais.Count == 0) Fonte(s, "SQLink PMU", "Sem trecho georreferenciado confirmado para esta frente e sem correspondência inequívoca pelo nome da via.");
         }
         MemorialBci(s, complemento);
 

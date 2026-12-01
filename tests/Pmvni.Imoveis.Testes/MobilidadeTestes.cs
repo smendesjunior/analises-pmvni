@@ -57,6 +57,21 @@ public class MobilidadeTestes
     }
 
     [Fact]
+    public void antonieta_com_lote_ambiguo_exibe_via_e_calcada_com_ressalva()
+    {
+        var kit = Environment.GetEnvironmentVariable("PMVNI_TESTE_SQLINK");
+        if (kit is null) return;
+        var b = BaseQgis.Carregar(kit);
+        var a = b.Analisar(Assert.Single(b.Cadastro.PorInscricao("02010350369001")));
+        var html = RelatorioHtml.Gerar(b, a, null, DateTimeOffset.Now);
+        Assert.Contains("ID 330", html);
+        Assert.Contains("ID 329", html);
+        Assert.Contains("9,00 m", html);
+        Assert.Contains("206,74 m", html);
+        Assert.Contains("Referência por logradouro", html);
+    }
+
+    [Fact]
     public void garagem_gabriel_zandonadi_seleciona_o_segmento_da_testada()
     {
         var kit = Environment.GetEnvironmentVariable("PMVNI_TESTE_SQLINK");

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.15 — SQLink no relatório do imóvel
+
+O relatório apresenta os registros da rua por ID quando a testada não puder ser confirmada. Linhas inválidas são sinalizadas durante a leitura.
+
 ## 5.4.14 — Remodelagem da volumetria
 
 Remodelar a volumetria envia o pedido ao agente gráfico da execução, com leitura de plantas, cobertura, cortes e fachadas. A aplicação atualiza apenas a vista volumétrica.

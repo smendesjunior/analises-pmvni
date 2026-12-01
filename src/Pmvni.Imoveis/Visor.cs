@@ -424,16 +424,17 @@ public static class FichaVisor
         var ponto = lote.InteriorPoint.Coordinate;
         var (lat, lon) = Utm.ParaGraus(ponto.X, ponto.Y);
         var insc = registro?.InscricaoMunicipal ?? normal ?? noDesenho;
-        if (a is not null && b.Mobilidade.Totais.Count > 0)
+        if (a is not null)
             foreach (var via in MobilidadePmu.ViasDoImovel(a))
             {
-                var testada = b.Mobilidade.NaTestada(b,a,via);
+                var testada = b.Mobilidade.NaTestada(b,a,via, aceitarInscricaoAnterior: true);
+                if (testada.Count > 0 && a.Vinculo == VinculoMapa.InscricaoAnterior) L("Referência SQLink","Geometria da inscrição anterior, pendente de confirmação.");
                 if (testada.Count > 0)
                     foreach (var local in testada) L("SQLink · "+via,local.Resumo);
-                else if (b.Mobilidade.Detalhes(via).Count > 0)
+                if (!testada.Any(t => t.Tabela == "Via") && b.Mobilidade.RegistrosDoLogradouro(via) is { Count: > 0 } referencias)
                 {
                     L("SQLink · "+via,MobilidadePmu.Granularidade);
-                    foreach (var dado in b.Mobilidade.ResumoDaVia(via)) L("SQLink · "+dado.Rotulo,dado.Valor);
+                    foreach (var dado in referencias) L("SQLink · "+via,dado.Resumo);
                 }
             }
         return new FichaLote(indice, insc, Inscricoes.Formatar(insc), registro is not null, linhas, ponto.X, ponto.Y, lat, lon);

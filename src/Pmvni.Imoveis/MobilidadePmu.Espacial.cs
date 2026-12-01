@@ -53,7 +53,9 @@ public sealed partial class MobilidadePmu
                     for(int i=0;i<campos.Length && inicio+i<titulos.Length;i++) rotulos[i]=titulos[inicio+i];
                     while(!leitor.EndOfData)
                     {
-                        var linha=leitor.ReadFields() ?? [];
+                        string[] linha;
+                        try { linha = leitor.ReadFields() ?? []; }
+                        catch (MalformedLineException) { avisos.Add($"Linha SQLink inválida: {leitor.ErrorLineNumber}."); continue; }
                         for(int i=0;i<campos.Length && inicio+i<linha.Length;i++)
                         {
                             var par=linha[inicio+i].Split(':',2);
@@ -69,49 +71,54 @@ public sealed partial class MobilidadePmu
                 foreach(var f in doc.RootElement.GetProperty("features").EnumerateArray())
                 {
                     ct.ThrowIfCancellationRequested();
-                    var g=f.GetProperty("geometry");
-                    if(g.ValueKind!=JsonValueKind.Object) continue;
-                    var coords=g.GetProperty("coordinates");
-                    Coordinate P(JsonElement v)=> pesquisa ? Utm.DeGraus(v[1].GetDouble(),v[0].GetDouble()) : new(v[0].GetDouble(),v[1].GetDouble());
-                    Geometry? forma=g.GetProperty("type").GetString() switch
+                    try
                     {
-                        "Point"=>new Point(P(coords)),
-                        "LineString"=>new LineString(coords.EnumerateArray().Select(P).ToArray()),
-                        _=>null
-                    };
-                    if(forma is null || forma.IsEmpty || (pesquisa && !pontosPesquisa.Add(forma.Coordinate))) continue;
-                    var p=f.GetProperty("properties");
-                    string Campo(string k)=>p.TryGetProperty(k,out var v)?v.ToString():"";
-                    var valores=new Dictionary<string,string>();
-                    for(int i=0;i<campos.Length;i++)
-                    {
-                        var valor=Campo(campos[i]);
-                        if(valor.Length==0) continue;
-                        if(campos[i] is "larg_calca" or "larg_via" or "dist" && double.TryParse(valor,NumberStyles.Float,CultureInfo.InvariantCulture,out var n))
-                            valor=n.ToString("N2",CultureInfo.GetCultureInfo("pt-BR"))+" m";
-                        else valor=dominios[i].GetValueOrDefault(valor,valor);
-                        var rotulo = campos[i] == "larg_calca" ? "Largura levantada no trecho" : rotulos[i];
-                        if(tema=="Sinalização viária" && campos[i]=="placa")
-                            valor=Campo("icone")!=Campo("placa") && Campo("icone").Length>0 ? Campo("icone") : valor;
-                        if(tema=="Sinalização viária" && campos[i]=="icone")
+                        var g=f.GetProperty("geometry");
+                        if(g.ValueKind!=JsonValueKind.Object) continue;
+                        var coords=g.GetProperty("coordinates");
+                        Coordinate P(JsonElement v)=> pesquisa ? Utm.DeGraus(v[1].GetDouble(),v[0].GetDouble()) : new(v[0].GetDouble(),v[1].GetDouble());
+                        Geometry? forma=g.GetProperty("type").GetString() switch
                         {
-                            rotulo="Código cadastrado";
-                            valor=Campo("placa");
+                            "Point"=>new Point(P(coords)),
+                            "LineString"=>new LineString(coords.EnumerateArray().Select(P).ToArray()),
+                            _=>null
+                        };
+                        if(forma is null || forma.IsEmpty || (pesquisa && !pontosPesquisa.Add(forma.Coordinate))) continue;
+                        var p=f.GetProperty("properties");
+                        string Campo(string k)=>p.TryGetProperty(k,out var v)?v.ToString():"";
+                        var valores=new Dictionary<string,string>();
+                        for(int i=0;i<campos.Length;i++)
+                        {
+                            var valor=Campo(campos[i]);
+                            if(valor.Length==0) continue;
+                            if(campos[i] is "larg_calca" or "larg_via" or "dist" && double.TryParse(valor,NumberStyles.Float,CultureInfo.InvariantCulture,out var n))
+                                valor=n.ToString("N2",CultureInfo.GetCultureInfo("pt-BR"))+" m";
+                            else valor=dominios[i].GetValueOrDefault(valor,valor);
+                            var rotulo = campos[i] == "larg_calca" ? "Largura levantada no trecho" : rotulos[i];
+                            if(tema=="Sinalização viária" && campos[i]=="placa")
+                                valor=Campo("icone")!=Campo("placa") && Campo("icone").Length>0 ? Campo("icone") : valor;
+                            if(tema=="Sinalização viária" && campos[i]=="icone")
+                            {
+                                rotulo="Código cadastrado";
+                                valor=Campo("placa");
+                            }
+                            valores[rotulo]=valor;
                         }
-                        valores[rotulo]=valor;
+                        if(tema=="Sinalização viária" && Campo("placa")=="R-34") valores["Sinalização cicloviária"]="R-34 · Circulação exclusiva de bicicletas";
+                        if(pesquisa) valores["Local da pesquisa"]="Ponto de coleta";
+                        var via=Campo("nm_via");
+                        if(via.Length==0) via=Campo("local");
+                        var id=Campo("id2");
+                        if(pesquisa) { via = ""; id = ""; }
+                        var registro = new Registro(tema,id,valores);
+                        feicoes.Add((tema,via,forma,registro));
+                        espacial.Insert(forma.EnvelopeInternal,new(Chave(via),forma,registro));
                     }
-                    if(tema=="Sinalização viária" && Campo("placa")=="R-34") valores["Sinalização cicloviária"]="R-34 · Circulação exclusiva de bicicletas";
-                    if(pesquisa) valores["Local da pesquisa"]="Ponto de coleta";
-                    var via=Campo("nm_via");
-                    if(via.Length==0) via=Campo("local");
-                    var id=Campo("id2");
-                    if(pesquisa) { via = ""; id = ""; }
-                    var registro = new Registro(tema,id,valores);
-                    feicoes.Add((tema,via,forma,registro));
-                    espacial.Insert(forma.EnvelopeInternal,new(Chave(via),forma,registro));
+                    catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException or FormatException or ArgumentException)
+                    { avisos.Add($"Feição inválida na camada SQLink {arquivo}."); }
                 }
             }
-            catch(Exception e) when(e is IOException or JsonException or InvalidDataException or KeyNotFoundException)
+            catch(Exception e) when(e is IOException or JsonException or InvalidDataException or KeyNotFoundException or UnauthorizedAccessException or InvalidOperationException)
             { avisos.Add($"Falha na camada SQLink {arquivo}: {e.Message}"); }
         }
     }
