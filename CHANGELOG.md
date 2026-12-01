@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.13 — Mobilidade na inscrição anterior
+
+O relatório cadastral mostra os dados SQLink do trecho identificado pelo endereço e pela geometria da inscrição anterior, com ressalva sobre a correspondência com o lote atual.
+
 ## 5.4.12 — Retomada manual
 
 Ao abrir o Editor, análises pendentes aguardam a escolha do analista. Pausas, falhas e sessões sem entrega não reiniciam o agente. Análises descartadas ficam no histórico. O Editor deixa de enviar a renovação periódica de sessão ao Essencial.

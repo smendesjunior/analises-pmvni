@@ -186,9 +186,18 @@ public static class RelatorioHtml
             s.Append("<div class=\"note\"><span class=\"bang\">!</span><b>VÍNCULO AMBÍGUO</b><em></em><span>O vínculo com a tabela Pessoas é ambíguo (mais de uma pessoa candidata pelo par código e documento): nenhuma foi escolhida.</span></div>");
         Secao(s, "MOBILIDADE URBANA", $"Inscrição {r.InscricaoMunicipal} · {r.Endereco}");
         var via = string.Join(" ", new[]{r.Campo("tipo_do_logradouro"),r.Campo("logradouro")}.Where(x=>!string.IsNullOrWhiteSpace(x)));
-        var locais = b.Mobilidade.NaTestada(b,a,via);
+        var locais = b.Mobilidade.NaTestada(b, a, via, aceitarInscricaoAnterior: true);
         if (locais.Count == 0) Fonte(s,"SQLink PMU","Sem trecho georreferenciado confirmado para esta frente.");
-        else QuadrosPmu(s, locais);
+        else
+        {
+            if (a.Vinculo == VinculoMapa.InscricaoAnterior)
+            {
+                var ids = locais.Where(t => t.Tabela == "Via").Select(t => t.Id).Distinct().Order().ToArray();
+                Fonte(s, "Referência SQLink", (ids.Length > 0 ? $"Trecho(s) {string.Join(", ", ids)}. " : "") +
+                    "Trecho localizado pela geometria da inscrição anterior. Correspondência com o lote atual pendente de confirmação.");
+            }
+            QuadrosPmu(s, locais);
+        }
         MemorialBci(s, complemento);
 
         // ── confrontantes e frente ──

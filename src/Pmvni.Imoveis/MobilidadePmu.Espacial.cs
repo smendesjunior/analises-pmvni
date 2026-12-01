@@ -185,9 +185,10 @@ public sealed partial class MobilidadePmu
         return melhor is null ? null : (melhor,distancia);
     }
 
-    public IReadOnlyList<Registro> NaTestada(BaseQgis b,AnaliseImovel a,string via)
+    public IReadOnlyList<Registro> NaTestada(BaseQgis b,AnaliseImovel a,string via, bool aceitarInscricaoAnterior = false)
     {
-        if(!a.Conclusivo || a.Lote is not {} lote || b[Camada.Logradouros] is not {} ruas) return [];
+        var referenciaAnterior = aceitarInscricaoAnterior && a.Vinculo == VinculoMapa.InscricaoAnterior;
+        if((!a.Conclusivo && !referenciaAnterior) || a.Lote is not {} lote || b[Camada.Logradouros] is not {} ruas) return [];
         var area=lote.EnvelopeInternal.Copy();
         area.ExpandBy(AlcanceVia);
         var candidatos=ruas.Perto(area).Where(f=>f.Geometria!.IsWithinDistance(lote,AlcanceVia)).ToList();
@@ -245,7 +246,7 @@ public sealed partial class MobilidadePmu
         if(cadastro!=null) encontrados.RemoveAll(g=>g.Rua!=cadastro);
         else if(ResolverNome(chave,encontrados.SelectMany(g=>g.Linhas).Select(e=>e.Via)) is {} nomePmu)
             encontrados.RemoveAll(g=>!g.Linhas.Any(e=>e.Via==nomePmu));
-        else if(frentesPossiveis.Count!=1) return [];
+        else if(referenciaAnterior || frentesPossiveis.Count!=1) return [];
         if(encontrados.Select(g=>g.Rua).Distinct().Count()!=1) return [];
         var resultado=encontrados.SelectMany(g=>g.Linhas).ToHashSet();
         foreach(var v in resultado.Where(e=>e.Dados.Tabela=="Via").ToArray()) resultado.UnionWith(PontosDoTrecho(v));
