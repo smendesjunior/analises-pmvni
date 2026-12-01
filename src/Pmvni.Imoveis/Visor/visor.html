@@ -29,6 +29,8 @@ h2{font-size:13px;font-weight:600;margin:0 0 10px}
 .amostra{width:14px;height:14px;border-radius:3px;border:1px solid var(--borda2);flex:none}
 .nota{font-size:11.5px;color:var(--texto3);margin:12px 2px 0;line-height:1.45}
 #mapa{position:relative;overflow:hidden;background:var(--mapa)}
+#cena3d{position:absolute;inset:0;width:100%;height:100%;border:0}
+#mapa.em3d #ferramentas button:not(#modo3d),#mapa.em3d :is(#norte,#rodape,#medida,#atribuicao){display:none!important}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
 canvas.arrastando{cursor:grabbing}
 canvas.medindo{cursor:crosshair}
@@ -77,7 +79,7 @@ canvas.medindo{cursor:crosshair}
     
     <div id="busca" class="flutua">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg>
-      <input id="campoBusca" placeholder="Inscrição do lote" aria-label="Procurar lote pela inscrição" maxlength="512" autocomplete="off" spellcheck="false">
+      <input id="campoBusca" placeholder="CPF, nome, inscrição ou endereço" aria-label="Pesquisar no cadastro de imóveis" maxlength="512" autocomplete="off" spellcheck="false">
       <div id="sugestoes" role="listbox"></div>
     </div>
     <div id="norte"><svg viewBox="0 0 22 26" width="22" height="26"><path d="M11 1l7 20-7-5-7 5z" fill="currentColor"/></svg>N</div>
@@ -905,8 +907,6 @@ function limparRegiao(avisar){
 }
 function mudarModo(m){
   modoSel = m === "lote" || m === "poligono" || m === "retangulo" ? m : null;
-  campo.placeholder = modoSel ? "CPF, nome, inscrição ou endereço" : "Inscrição do lote";
-  campo.setAttribute("aria-label", modoSel ? "Procurar lote por dados cadastrais" : "Procurar lote pela inscrição");
   tela.classList.toggle("medindo", modoSel === "poligono" || modoSel === "retangulo");
   if (modoSel !== "lote") { selecao = []; }
   if (modoSel === "lote") limparRegiao(false); else desenhar();
@@ -1004,35 +1004,38 @@ function escolherNoPonto(px, py){
   let achado = -1;
   for (const f of noQuadro(lotes, [wx, wy, wx, wy], MIN_PX.lotes).reverse())
     if (ctx.isPointInPath(f.p, px*dpr, py*dpr, "evenodd")){ achado = lotes.f.indexOf(f); break; }
-  if (achado < 0){ selecao = []; desenhar(); enviar({ tipo:"lote", i:-1 }); return; }
-  selecionar([achado], false);
+  escolherLote(achado);
+}
+// A posição é a mesma na camada desenhada e na base que o Editor usa para montar a ficha nativa.
+function escolherLote(indice){
+  selecionar(Number.isInteger(indice) && indice >= 0 ? [indice] : [], false);
 }
 window.visorTerreno = {
   lotes(ox, oy){return (porId.lotes?.f || []).map(f=>({r:f.r,g:f.g.map(r=>r.map((v,i)=>i%2?oy-origem[1]-v/10:origem[0]+v/10-ox))}));},
   selecao(){return selecao.slice();},
-  escolher(i){if(i>=0)selecionar([i],false);else{selecao=[];desenhar();enviar({tipo:"lote",i:-1});}}
+  escolher: escolherLote
 };
 $("modo3d").onclick=()=>{
   if(!dados)return;
   let frame=$("cena3d");const abrir=!frame;
   if(abrir){
     frame=document.createElement("iframe");frame.id="cena3d";frame.title="Terreno, lotes e edificações em 3D";
-    frame.style.cssText="position:absolute;inset:0;width:100%;height:100%;border:0";
     frame.src="cena3d.html";$("tela").after(frame);
   }else{
     frame.contentWindow.liberarCena?.();frame.remove();
   }
   $("modo3d").textContent=abrir?"2D":"3D";
   $("modo3d").setAttribute("aria-pressed",String(abrir));
-  for(const id of ["mais","menos","tudo","aoLote","medir","norte","rodape"])$(id).style.visibility=abrir?"hidden":"";
+  $("mapa").classList.toggle("em3d", abrir);
+  enviar({ tipo:"modo3d", ativo:abrir, temSelecao:selecao.length > 0 });
 };
 function selecionar(indices, enquadrarSelecao){
   selecao = indices.filter(i => porId.lotes && porId.lotes.f[i]);
-  if (!selecao.length) return;
+  if (!selecao.length && enquadrarSelecao) return;
   if (enquadrarSelecao) irAoLote();
   $("cena3d")?.contentWindow?.selecionar3d?.(selecao, enquadrarSelecao);
   desenhar();
-  enviar({ tipo:"lote", i:selecao[0] });
+  enviar({ tipo:"lote", i:selecao[0] ?? -1 });
 }
 function irAoLote(){
   if (!selecao.length) return;
@@ -1085,7 +1088,7 @@ function buscarNoDesenho(valor){
 campo.addEventListener("input", () => {
   clearTimeout(esperaBusca);
   const busca = ++numeroBusca, valor = campo.value.trim();
-  buscando = Boolean(modoSel && valor);
+  buscando = Boolean(web && valor);
   achados = buscando ? [] : buscarNoDesenho(valor);
   if (buscando) esperaBusca = setTimeout(() => enviar({ tipo:"buscarLotes", busca, valor }), 220);
   ativa = 0; mostrarSugestoes();
@@ -1095,7 +1098,7 @@ function mostrarSugestoes(){
   if (!campo.value.trim()){ sug.style.display = "none"; return; }
   if (!achados.length){
     const p = document.createElement("div"); p.style.cssText = "padding:8px 10px;color:var(--texto2)";
-    p.textContent = buscando ? "Buscando no cadastro…" : modoSel ? "Nenhum lote encontrado para essa busca."
+    p.textContent = buscando ? "Buscando no cadastro…" : web ? "Nenhum lote encontrado para essa busca."
       : campo.value.replace(/\D/g, "").length < 3 ? "Digite pelo menos 3 dígitos da inscrição." : "Nenhum lote do desenho com essa inscrição.";
     sug.append(p);
   }

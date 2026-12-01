@@ -4,10 +4,12 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 5.4 — Venda Nova do Imigrante em 3D
 
-- Na aba Imóveis, abra **3D** para explorar o relevo municipal, contornos dos lotes e edificações. Gire, incline e aproxime o mapa pelos controles. Clique em um lote para consultar sua ficha.
-- A cena inclui 7.978 edificações cadastradas. Há volumes com altura estimada para 7.542 delas e contornos para as outras 436. Em 70 coberturas, a inclinação segue um perfil identificado no levantamento aéreo.
-- O terreno usa o levantamento IEMA/GEOBASES de 2012–2015. As alturas combinam esse levantamento com Google Research Open Buildings Temporal 2023 (Copernicus Sentinel-2, CC BY 4.0). Os modelos representam estimativas históricas.
-- O Editor carrega os recursos 3D ao abrir a cena e libera o contexto gráfico ao voltar ao 2D.
+- No Visualizador QGIS da aba Imóveis, abra **3D**. Arraste para mover o mapa, segure Shift e arraste para girar, use a roda para aproximar e arraste o cubo para mudar a orientação.
+- Pesquise por CPF, CNPJ, nome, inscrição ou endereço nas duas vistas. A seleção de um lote ou edificação no 3D destaca o imóvel em vermelho e abre a mesma ficha cadastral do 2D.
+- O relevo acompanha o levantamento IEMA/GEOBASES de 2012–2015. A cena representa volumes com altura disponível e mantém em contorno as edificações sem altura ou sem vínculo espacial seguro. As estimativas incorporam Google Research Open Buildings Temporal 2023 (Copernicus Sentinel-2, CC BY 4.0).
+- Modelos específicos representam a Prefeitura e seus vizinhos, a Matriz São Pedro Apóstolo, o Centro de Eventos, o Ifes, a rodoviária, o Alpes Hotel e outros marcos urbanos. Plantas, ortofotos e referências visuais orientam a volumetria. Fachadas, coberturas, vegetação e detalhes de acabamento são aproximações cartográficas.
+- Os 449 trechos de logradouros percorrem 158,32 km dentro do município. As duas avenidas paralelas à BR-262 têm pavimento de paralelepípedo. Jardins e árvores acompanham os limites das pistas.
+- Os arquivos da vista 3D ficam em **2 - QGIS / Visor 3D** no kit. O Editor abre esses recursos ao entrar no modo 3D e também inclui uma cópia para instalações sem o pacote local.
 
 ## 5.3.14 — Destaque de zonas e bairros no Visualizador QGIS
 

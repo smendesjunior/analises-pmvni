@@ -25,6 +25,7 @@ public sealed partial class MainWindow
     Task<byte[]>? dadosVisor;
     Task? abrindoVisor;
     bool visorPronto;
+    bool visorEm3d;
     IReadOnlyList<int>? lotesPendentesVisor;   // "No mapa" pedido antes de a página ficar pronta
     bool relatorioDoVisor;            // o relatório veio da ficha do mapa: Voltar volta ao mapa
     FichaLote? fichaVisorAtual;       // a ficha à vista no painel nativo (lote selecionado no mapa)
@@ -440,7 +441,7 @@ public sealed partial class MainWindow
                 {
                     "/index.html" => (DadosVisor.Pagina(), "text/html; charset=utf-8"),
                     "/cena3d.html" => (DadosVisor.Recurso("cena3d.html"), "text/html; charset=utf-8"),
-                    "/municipio3d.json" => (DadosVisor.Recurso("municipio3d.json"), "application/json"),
+                    "/municipio3d.json" => (await DadosVisor.Municipio3dAsync(ajustes.PastaQgis), "application/json"),
                     "/three.min.js" or "/OrbitControls.js" => (DadosVisor.Recurso(caminho[1..]), "text/javascript"),
                     "/camadas.json" when dadosVisor is { } t => (await t, "application/json; charset=utf-8"),
                     _ => null,
@@ -462,7 +463,14 @@ public sealed partial class MainWindow
             if (string.Equals(e.Uri, UrlDoVisor, StringComparison.Ordinal) || e.Uri.StartsWith("about:", StringComparison.Ordinal)) return;
             e.Cancel = true;
         };
-        core.NewWindowRequested += (_, e) => e.Handled = true;
+        core.NewWindowRequested += async (_, e) =>
+        {
+            e.Handled = true;
+            if (e.IsUserInitiated && Uri.TryCreate(e.Uri, UriKind.Absolute, out var url)
+                && url.Scheme == "https" && url.Host == "www.google.com" && url.AbsolutePath == "/maps/@"
+                && url.Query.StartsWith("?api=1&map_action=pano&viewpoint=", StringComparison.Ordinal))
+                await Windows.System.Launcher.LaunchUriAsync(url);
+        };
         core.DownloadStarting += (_, e) => { e.Cancel = true; e.Handled = true; };
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         core.WebMessageReceived += async (_, e) =>
@@ -490,6 +498,8 @@ public sealed partial class MainWindow
         return core;
     }
 
+    CancellationTokenSource? buscaCadastroVisor;
+
     async Task AoReceberDoVisorAsync(string json)
     {
         using var doc = JsonDocument.Parse(json);
@@ -497,6 +507,29 @@ public sealed partial class MainWindow
         if (m.ValueKind != JsonValueKind.Object || !m.TryGetProperty("tipo", out var tipo)) return;
         switch (tipo.GetString())
         {
+            case "buscarLotes" when baseDoVisor is { } cadastro &&
+                m.TryGetProperty("valor", out var valor) && valor.ValueKind == JsonValueKind.String &&
+                m.TryGetProperty("busca", out var busca) && busca.TryGetInt32(out var numeroBusca):
+            {
+                buscaCadastroVisor?.Cancel();
+                using var consulta = new CancellationTokenSource();
+                buscaCadastroVisor = consulta;
+                var termo = valor.GetString()!;
+                try
+                {
+                    var lotes = await Task.Run(() => cadastro.BuscarLotesNoCadastro(termo, consulta.Token), consulta.Token);
+                    if (!consulta.IsCancellationRequested && ReferenceEquals(cadastro, baseDoVisor))
+                        CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "lotesDaBusca", busca = numeroBusca,
+                            lotes = lotes.Select(l => new { indice = l.Posicao, rotulo = l.Rotulo }) }, JsonVisor));
+                }
+                catch (OperationCanceledException) when (consulta.IsCancellationRequested) { }
+                finally { if (ReferenceEquals(buscaCadastroVisor, consulta)) buscaCadastroVisor = null; }
+                break;
+            }
+            case "modo3d":
+                visorEm3d = m.GetProperty("ativo").GetBoolean();
+                AtualizarVisibilidadeDaFicha(m.GetProperty("temSelecao").GetBoolean());
+                break;
             case "pronto":
                 visorPronto = true;
                 if (ajustes.VisorCores.Count > 0 || ajustes.VisorOrdem.Count > 0) EnviarPreferenciasDoVisor();
@@ -510,12 +543,9 @@ public sealed partial class MainWindow
                 break;
             case "lote" when m.TryGetProperty("i", out var i) && i.TryGetInt32(out var indice) && baseDoVisor is { } b:
                 var pedido = ++pedidoFichaVisor;
+                AtualizarVisibilidadeDaFicha(indice >= 0);
                 if (indice < 0) { MostrarFichaNativa(null); return; }   // clique fora de um lote
-                I.LinhasFichaVisor.Children.Clear();
-                I.TituloFichaVisor.Visibility = Visibility.Collapsed;
-                I.AcoesFichaVisor.Visibility = Visibility.Collapsed;
-                I.VazioFichaVisor.Visibility = Visibility.Visible;
-                I.TextoFichaVazia.Text = "Consultando o lote…";
+                MostrarFichaNativa(null, "Consultando o lote…");
                 I.ProgressoFichaVisor.IsActive = true;
                 FichaLote? ficha;
                 try { ficha = await Task.Run(() => FichaVisor.Montar(b, indice)); }
@@ -664,6 +694,10 @@ public sealed partial class MainWindow
     /// <summary>Tira a página do mapa (o WebView2 sai e é fechado); a próxima abertura da aba cria outra. As camadas geradas ficam.</summary>
     void DescartarWebDoVisor()
     {
+        buscaCadastroVisor?.Cancel();
+        pedidoFichaVisor++;
+        visorEm3d = false;
+        AtualizarVisibilidadeDaFicha(false);
         baseDoVisor = null;
         visorPronto = false;
         I.ListaCamadasVisor.Children.Clear();
@@ -675,4 +709,7 @@ public sealed partial class MainWindow
             try { web.Close(); } catch (Exception e) { RegistroErros.Gravar("imoveis.visor", e); }
         }
     }
+
+    void AtualizarVisibilidadeDaFicha(bool temSelecao) =>
+        I.PainelFichaVisor.Visibility = visorEm3d && !temSelecao ? Visibility.Collapsed : Visibility.Visible;
 }

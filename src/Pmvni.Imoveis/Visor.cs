@@ -265,6 +265,34 @@ public static class DadosVisor
     /// <summary>A página do visualizador (HTML com o script e o estilo), embutida neste assembly.</summary>
     public static byte[] Pagina() => Recurso("visor.html");
 
+    public static async Task<byte[]> Municipio3dAsync(string? pastaQgis)
+    {
+        if (!string.IsNullOrWhiteSpace(pastaQgis))
+        {
+            var pasta = Path.Combine(pastaQgis, "Visor 3D");
+            try
+            {
+                using var manifesto = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(pasta, "versao.json")));
+                var raiz = manifesto.RootElement;
+                if (raiz.ValueKind == JsonValueKind.Object &&
+                    raiz.TryGetProperty("versao", out var versao) && versao.ToString() == "5.4" &&
+                    raiz.TryGetProperty("schema", out var schema) && schema.ValueKind == JsonValueKind.Number &&
+                    schema.TryGetInt32(out var formato) && formato == 1 &&
+                    raiz.TryGetProperty("sha256", out var hash) && hash.ValueKind == JsonValueKind.String)
+                {
+                    var dados = await File.ReadAllBytesAsync(Path.Combine(pasta, "municipio3d.json"));
+                    if (string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(dados)),
+                        hash.GetString(), StringComparison.OrdinalIgnoreCase)) return dados;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
+                System.Diagnostics.Debug.WriteLine(e.Message);
+            }
+        }
+        return Recurso("municipio3d.json");
+    }
+
     public static byte[] Recurso(string nome)
     {
         using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(nome)

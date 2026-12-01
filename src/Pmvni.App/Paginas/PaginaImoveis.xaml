@@ -130,9 +130,9 @@
 
     <!-- O mapa navegável da base já lida: o WebView2 é criado por código na primeira abertura, com a vista já visível. A página
          (Pmvni.Imoveis/Visor/visor.html) desenha o mapa, a busca pela inscrição e a medição; camadas e ficha são nativas. -->
-    <Grid x:Name="VistaVisor" x:FieldModifier="internal" Grid.Row="1" Padding="24,12,24,12" ColumnSpacing="12" Visibility="Collapsed">
+    <Grid x:Name="VistaVisor" x:FieldModifier="internal" Grid.Row="1" Padding="24,12,24,12" Visibility="Collapsed">
       <!-- 2026-11-28: as camadas e a ficha são controles nativos (como o resto do app); só o mapa é desenhado no WebView2. -->
-      <Grid.ColumnDefinitions><ColumnDefinition Width="264"/><ColumnDefinition Width="*"/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="264"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 
       <!-- Camadas: a lista vem da página quando as camadas carregam (cada uma com a cor que o mapa usa). -->
       <Grid Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
@@ -147,7 +147,7 @@
                    Text="A imagem de satélite precisa de internet. Base: pasta QGIS (somente leitura)."/>
       </Grid>
 
-      <Border Grid.Column="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+      <Border Grid.Column="1" Margin="12,0,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
         <Grid>
           <Grid x:Name="HostVisor" x:FieldModifier="internal" Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"/>
           <StackPanel x:Name="VazioVisor" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="460" Padding="16">
@@ -159,7 +159,7 @@
       </Border>
 
       <!-- Ficha do lote clicado: preenchida pela janela (FichaVisor), com as ações do lote. -->
-      <Grid Grid.Column="2" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
+      <Grid x:Name="PainelFichaVisor" x:FieldModifier="internal" Grid.Column="2" Width="300" Margin="12,0,0,0" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
         <StackPanel Margin="16,0,16,8" Spacing="2">
           <TextBlock Text="Lote selecionado" Style="{StaticResource PmvniPainelRotulo}"/>
           <TextBlock x:Name="TituloFichaVisor" x:FieldModifier="internal" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"

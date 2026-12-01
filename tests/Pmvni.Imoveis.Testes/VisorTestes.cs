@@ -17,6 +17,20 @@ public class VisorTestes : IDisposable
         try { Directory.Delete(pasta, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
+    [Fact]
+    public async Task cena_usa_dados_do_kit_compativel_e_recupera_embutidos_se_o_arquivo_divergir()
+    {
+        var diretorio = Directory.CreateDirectory(Path.Combine(pasta, "Visor 3D")).FullName;
+        var bytes = "{}"u8.ToArray();
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        await File.WriteAllTextAsync(Path.Combine(diretorio, "versao.json"), JsonSerializer.Serialize(new { versao = "5.4", schema = 1, sha256 = hash }));
+        var arquivo = Path.Combine(diretorio, "municipio3d.json");
+        await File.WriteAllBytesAsync(arquivo, bytes);
+        Assert.Equal(bytes, await DadosVisor.Municipio3dAsync(pasta));
+        await File.WriteAllTextAsync(arquivo, "[]");
+        Assert.Equal(DadosVisor.Recurso("municipio3d.json"), await DadosVisor.Municipio3dAsync(pasta));
+    }
+
     [Theory]
     [InlineData(-20.3389, -41.1353)]   // Venda Nova do Imigrante
     [InlineData(-19.5, -39.0)]

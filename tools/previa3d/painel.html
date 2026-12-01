@@ -1,0 +1,198 @@
+<style>
+ .pv-layout{display:flex;box-sizing:border-box;width:100%;height:100vh;height:100dvh;margin:0;overflow:hidden}
+ .pv-layout>#cena{position:static;flex:1 1 0%;min-width:0;min-height:0;width:0;height:100%;display:block;border:0}
+ #pv-ficha{--painel:#f3f3f3;--texto:#1b1b1b;--secundario:#545454;--linha:#ddd;--botao:#fff;
+  box-sizing:border-box;display:flex;flex-direction:column;flex:0 0 clamp(285px,26vw,365px);min-height:0;
+  padding:14px 16px;overflow:hidden;background:var(--painel);color:var(--texto);border-left:1px solid var(--linha);
+  font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+ #pv-ficha [hidden],#pv-ficha[hidden]{display:none}
+ #pv-ficha header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 0 8px}
+ #pv-ficha header p{margin:0;color:var(--secundario);font-size:13px;font-weight:600}
+ #pv-ficha h2{font:600 20px/1.3 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;margin:3px 0 0;overflow-wrap:anywhere}
+ #pv-dados{flex:1;overflow:auto;min-height:0;scrollbar-gutter:stable}
+ #pv-linhas{margin:0}
+ #pv-linhas>div{display:grid;align-items:center;grid-template-columns:minmax(0,42fr) minmax(0,58fr);
+  gap:12px;padding:8px 0;border-bottom:1px solid var(--linha)}
+ #pv-linhas dt{font-size:13px;font-weight:600;color:var(--secundario)}
+ #pv-linhas dd{margin:0;text-align:right;overflow-wrap:anywhere}
+ #pv-linhas .ok{color:#116c21}#pv-linhas .alerta{color:#815000}#pv-linhas .erro{color:#a52626}
+ #pv-linhas dd:is(.ok,.alerta,.erro){font-weight:600}
+ #pv-ficha button,#pv-ficha a{display:flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;min-height:33px;
+  padding:5px 8px;border:1px solid #c9c9c9;border-radius:5px;color:var(--texto);background:var(--botao);
+  font:inherit;line-height:1.25;text-decoration:none;cursor:pointer}
+ #pv-ficha :is(button,a):hover{background:#e9edeb}
+ #pv-ficha :is(button,a):focus-visible{outline:2px solid #185fa5;outline-offset:-2px}
+ #pv-ficha :is([aria-disabled=true],button:disabled){opacity:.55;cursor:default;background:var(--botao)}
+ #pv-ficha #pv-fechar{width:29px;min-height:29px;padding:4px;flex:none;background:transparent;border-color:transparent}
+ #pv-ficha #pv-fechar:hover{background:#dedede}
+ #pv-ficha svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+ #pv-acoes{display:grid;gap:6px;flex:none;margin-top:10px}
+ #pv-aviso,#pv-retorno{margin:5px 0 8px;color:var(--secundario);font-size:13px}
+ #pv-aviso:empty,#pv-retorno:empty{display:none}
+ #pv-coordenadas{box-sizing:border-box;width:100%;font:inherit}
+ @media(max-width:725px){
+  .pv-layout{flex-direction:column}
+  .pv-layout>#cena{width:100%;height:0}
+  #pv-ficha{flex:0 0 auto;width:100%;height:44vh;height:44dvh;max-height:50%;padding:0 14px 12px;overflow:auto;
+   border-left:0;border-top:1px solid var(--linha)}
+  #pv-ficha header{position:sticky;z-index:1;top:0;margin:0;background:var(--painel);padding:8px 0;border-bottom:1px solid var(--linha)}
+  #pv-ficha h2{font-size:18px;margin:0}#pv-dados{flex:none;overflow:visible}
+  #pv-acoes{grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr))}
+ }
+</style>
+<aside id="pv-ficha" aria-label="Ficha do lote selecionado" hidden>
+ <header>
+  <div><p>Lote selecionado</p><h2 id="pv-titulo" aria-live="polite"></h2></div>
+  <button type="button" id="pv-fechar" title="Fechar ficha" aria-label="Fechar ficha"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+ </header>
+ <div id="pv-dados">
+  <p id="pv-aviso" role="status"></p>
+  <button type="button" id="pv-repetir" hidden>Tentar novamente</button>
+  <dl id="pv-linhas" aria-label="Dados do lote"></dl>
+ </div>
+ <div id="pv-acoes" hidden>
+  <a id="pv-relatorio" target="_blank" rel="noopener"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2h7l4 4v12H5zM11 2v5h5"/></svg>Abrir relatório</a>
+  <a id="pv-maps" target="_blank" rel="noopener"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 8c0 4-6 10-6 10S4 12 4 8a6 6 0 1 1 12 0Z"/><circle cx="10" cy="8" r="2"/></svg>Ver no Google Maps</a>
+  <button type="button" id="pv-copiar"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="2" width="10" height="12" rx="2"/><path d="M4 6H3v12h10v-1"/></svg>Copiar coordenadas</button>
+  <p id="pv-retorno" role="status"></p>
+  <textarea id="pv-coordenadas" aria-label="Coordenadas para copiar" rows="2" readonly hidden></textarea>
+ </div>
+</aside>
+<script>
+(()=>{
+ 'use strict';
+ const el=id=>document.getElementById('pv-'+id);
+ const painel=el('ficha'),dados=el('dados'),linhas=el('linhas'),acoes=el('acoes'),aviso=el('aviso');
+ const blocos=new Map(),pendentes=new Set();
+ let atual=-1,ficha=null,registro=null;
+ function montar(){
+  const cena=document.getElementById('cena');
+  if(cena){cena.parentElement.classList.add('pv-layout');cena.after(painel)}
+ }
+ if(document.getElementById('cena'))montar();else document.addEventListener('DOMContentLoaded',montar,{once:true});
+ function link(id,url){
+  const a=el(id);if(url)a.href=url;else a.removeAttribute('href');
+  a.setAttribute('aria-disabled',String(!url));
+ }
+ function mostrar(){
+  const inicio=Math.floor(atual/100)*100;
+  ficha=blocos.get(inicio)?.[atual-inicio]??null;
+  aviso.textContent='';
+  el('repetir').hidden=true;
+  el('titulo').textContent=ficha?.titulo||ficha?.inscricao||registro?.r||'Lote sem inscrição';
+  linhas.replaceChildren();
+  acoes.hidden=!ficha;
+  if(!ficha){aviso.textContent='Ficha indisponível para este lote.';return}
+  for(const [rotulo,valor,tom] of ficha.linhas||[]){
+   const linha=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
+   dt.textContent=rotulo;dd.textContent=valor;
+   if(['ok','alerta','erro'].includes(tom))dd.className=tom;
+   linha.append(dt,dd);linhas.append(linha);
+  }
+  link('relatorio',ficha.relatorio?new URL(ficha.relatorio,window.pastaCadastro).href:null);
+  const {latitude,longitude}=ficha;
+  const temPonto=Number.isFinite(latitude)&&Number.isFinite(longitude);
+  link('maps',temPonto?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(latitude+','+longitude):null);
+  el('copiar').disabled=!ficha.coordenadas;
+ }
+ function carregar(){
+  const bloco=Math.floor(atual/100),inicio=bloco*100;
+  if(blocos.has(inicio)){mostrar();return}
+  aviso.textContent='Carregando a ficha…';el('repetir').hidden=true;
+  if(pendentes.has(inicio))return;
+  pendentes.add(inicio);
+  const script=document.createElement('script');
+  function concluir(){
+   script.remove();pendentes.delete(inicio);
+   if(Math.floor(atual/100)===bloco&&!blocos.has(inicio)){
+    aviso.textContent='Não foi possível carregar o arquivo da ficha.';el('repetir').hidden=false;
+   }
+  }
+  script.onload=concluir;script.onerror=concluir;
+  try{script.src=new URL('lotes-'+bloco+'.js',window.pastaCadastro).href;document.head.append(script)}
+  catch{concluir()}
+ }
+ window.receberFichas3D=(inicio,rows)=>{
+  if(!Number.isInteger(inicio)||inicio<0||inicio%100||!Array.isArray(rows))return;
+  blocos.set(inicio,rows);
+  if(atual>=inicio&&atual<inicio+100)mostrar();
+ };
+ window.exibirFichaPrevia=(indice,registroDoLote)=>{
+  atual=Number.isInteger(indice)&&indice>=0?indice:-1;
+  registro=registroDoLote;ficha=null;painel.hidden=atual<0;
+  linhas.replaceChildren();acoes.hidden=true;el('coordenadas').hidden=true;el('retorno').textContent='';
+  if(atual<0)return;
+  el('titulo').textContent=registro?.r||'Lote sem inscrição';
+  painel.scrollTop=0;dados.scrollTop=0;carregar();
+ };
+ el('fechar').onclick=()=>{window.visorTerreno.escolher(-1);document.getElementById('cena')?.focus()};
+ el('repetir').onclick=carregar;
+ el('copiar').onclick=async()=>{
+  if(!ficha?.coordenadas)return;
+  const origem=ficha,texto=origem.coordenadas,campo=el('coordenadas');
+  try{
+   if(!navigator.clipboard)throw new Error();
+   await navigator.clipboard.writeText(texto);
+  }catch{
+   if(ficha!==origem)return;
+   campo.hidden=false;campo.value=texto;campo.select();
+   if(!document.execCommand('copy')){el('retorno').textContent='Pressione Ctrl+C para copiar.';return}
+   campo.hidden=true;el('copiar').focus();
+  }
+  if(ficha===origem)el('retorno').textContent='Coordenadas copiadas.';
+ };
+})();
+</script>
+<style>
+#pv-busca{position:absolute;top:10px;left:10px;z-index:2;width:min(300px,50vw);font:14px "Segoe UI",sans-serif}
+#pv-busca input,#pv-resultados{background:white;color:#21332c;border:1px solid #bbc4be;border-radius:6px;width:100%;box-sizing:border-box}
+#pv-busca input{padding:9px 12px}#pv-resultados{max-height:30vh;overflow:auto}
+#pv-resultados button{display:block;text-align:left;border:0;padding:7px;background:white;color:inherit;width:100%;cursor:pointer}
+#pv-resultados button:is(:hover,:focus){background:#e5efe8}
+</style>
+<div id="pv-busca"><input type="search" autocomplete="off" aria-label="Pesquisar no cadastro de imóveis" placeholder="CPF, nome, inscrição ou endereço"><div id="pv-resultados" aria-live="polite" hidden></div></div>
+<script>
+(()=>{
+ const caixa=document.querySelector('#pv-busca input'),lista=document.getElementById('pv-resultados');
+ const normal=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ let carregando;
+ function carregar(){
+  if(!carregando)carregando=new Promise((resolve,reject)=>{
+   const s=document.createElement('script');s.onload=resolve;s.onerror=()=>{carregando=null;reject()};
+   s.src=new URL('pesquisa.js',window.pastaCadastro).href;document.head.append(s);
+  });
+  return carregando;
+ }
+ let seq=0;
+ async function procurar(){
+  const id=++seq,q=normal(caixa.value.trim());lista.replaceChildren();lista.hidden=!q;if(!q)return;
+  lista.textContent='Pesquisando…';
+  try{
+   await carregar();
+   const [rows,docs]=window.indiceLocal,num=/^[\d. /-]+$/.test(q)?q.replace(/\D/g,''):'';
+   let ids=new Set();
+   if(num.length===11||num.length===14){
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(num));
+    const chave=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+    ids=new Set(docs[chave]||[]);
+   }
+   if(seq!==id)return;
+   lista.replaceChildren();const vistos=new Set();
+   for(const [indices,insc,endereco,campos] of rows){
+    const texto=normal([insc,endereco,campos].join(' | '));
+    if(!texto.includes(q)&&!(num&&insc.replace(/\D/g,'').includes(num))&&!indices.some(i=>ids.has(i)))continue;
+    for(const i of indices){
+     if(vistos.has(i))continue;vistos.add(i);
+     const b=document.createElement('button');b.textContent=insc+' · '+endereco;
+     b.onclick=()=>{lista.hidden=true;window.visorTerreno.escolher(i);document.getElementById('cena').contentWindow.selecionar3d([i],true)};lista.append(b);
+     if(vistos.size===12)return;
+    }
+   }
+   if(!vistos.size)lista.textContent='Nenhum imóvel encontrado.';
+  }catch{if(seq===id)lista.textContent='Índice da pesquisa local indisponível.'}
+ }
+ caixa.oninput=procurar;caixa.onfocus=()=>{if(caixa.value)procurar()};
+ caixa.onkeydown=e=>{if(e.key==='Enter')lista.querySelector('button')?.click();if(e.key==='ArrowDown')lista.querySelector('button')?.focus();if(e.key==='Escape'){++seq;lista.hidden=true}};
+ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#pv-busca'))lista.hidden=true});
+})();
+</script>
