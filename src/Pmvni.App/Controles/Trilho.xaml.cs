@@ -44,7 +44,7 @@ public sealed partial class Trilho : UserControl
     public bool IconeCarregado(Modulo m) => itens.TryGetValue(m, out var i) && IconeDesenhado(i.Icone);
 
     internal static bool IconeDesenhado(FrameworkElement? icone) =>
-        icone is Image { ActualWidth: 24, ActualHeight: 24, Source: Microsoft.UI.Xaml.Media.Imaging.SvgImageSource };
+        icone is Image { ActualWidth: 26, ActualHeight: 26, Source: Microsoft.UI.Xaml.Media.Imaging.SvgImageSource };
 
     /// <summary>O fundo arredondado do item está pintado (só o ativo, fora o "sobre" do mouse).</summary>
     public bool FundoVisivel(Modulo m) => itens.TryGetValue(m, out var i) && i.Fundo.Style == Estilo("PmvniTrilhoFundoAtivoStyle");
@@ -121,7 +121,7 @@ public sealed partial class Trilho : UserControl
         return new Image
         {
             Source = new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri($"ms-appx:///Recursos/GlifosFluent/{nome}.svg")),
-            Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Width = 26, Height = 26, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform, IsHitTestVisible = false
         };
     }

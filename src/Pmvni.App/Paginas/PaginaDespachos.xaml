@@ -37,7 +37,7 @@
     </local:AreaDeAvisos>
 
     <Grid Grid.Row="1" Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto,Auto">
-      <Image Width="24" Height="24" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"><Image.Source><SvgImageSource UriSource="ms-appx:///Recursos/GlifosFluent/despachos.svg"/></Image.Source></Image>
+      <Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"><Image.Source><SvgImageSource UriSource="ms-appx:///Recursos/GlifosFluent/despachos.svg"/></Image.Source></Image>
       <TextBlock Grid.Column="1" Text="Despachos" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
       <TextBlock Grid.Column="2" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"
                  TextTrimming="CharacterEllipsis" AutomationProperties.Name="Quantidade de despachos"/>

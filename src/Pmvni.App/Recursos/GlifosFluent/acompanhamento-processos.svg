@@ -1,7 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24">
   <title>Acompanhamento de processos</title>
-  <rect x="3" y="13" width="4.5" height="8" rx="1.1" fill="#8EC9F9"/>
-  <rect x="9.7" y="8.5" width="4.5" height="12.5" rx="1.1" fill="#459EE9"/>
-  <rect x="16.5" y="3" width="4.5" height="18" rx="1.1" fill="#086BCB"/>
-  <path d="M2 21h20" fill="none" stroke="#0864B7" stroke-width="1.6" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="baixa" x1="0%" y1="0%" x2="82%" y2="100%"><stop offset="0%" stop-color="#B5E5FF"/><stop offset="52%" stop-color="#80C8F8"/><stop offset="100%" stop-color="#58A0EA"/></linearGradient>
+    <linearGradient id="media" x1="0%" y1="0%" x2="82%" y2="100%"><stop offset="0%" stop-color="#84CCFD"/><stop offset="52%" stop-color="#4B9DEB"/><stop offset="100%" stop-color="#3478D3"/></linearGradient>
+    <linearGradient id="alta" x1="0%" y1="0%" x2="82%" y2="100%"><stop offset="0%" stop-color="#53A8F5"/><stop offset="52%" stop-color="#237FD9"/><stop offset="100%" stop-color="#1B58B7"/></linearGradient>
+    <linearGradient id="base" x1="0%" y1="0%" x2="82%" y2="100%"><stop offset="0%" stop-color="#58A4E5"/><stop offset="100%" stop-color="#1957A0"/></linearGradient>
+  </defs>
+  <rect x="2.5" y="13" width="4.9" height="7.95" rx="1.05" fill="url(#baixa)" fill-opacity="1"/>
+  <rect x="9.5" y="8.4" width="4.9" height="12.55" rx="1.05" fill="url(#media)" fill-opacity="1"/>
+  <rect x="16.5" y="2.75" width="4.9" height="18.2" rx="1.05" fill="url(#alta)" fill-opacity="1"/>
+  <path d="M3.1 14.2q0-.65.65-.65h2.9l-3.55 4.1Z" fill="#FFFFFF" fill-opacity="0.25"/>
+  <path d="M10.1 9.6q0-.65.65-.65h2.9v2.4l-3.55 4.1Z" fill="#FFFFFF" fill-opacity="0.23"/>
+  <path d="M17.1 4q0-.65.65-.65h2.9V8.6l-3.55 4Z" fill="#FFFFFF" fill-opacity="0.2"/>
+  <path d="M3.5 14.2h2.2m4.8-4.6h2.2m4.8-5.7h2.2" fill="none" stroke="#E7F6FF" stroke-opacity="0.8" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="1.8" y="20.45" width="20.4" height="1.35" rx="0.65" fill="url(#base)" fill-opacity="1"/>
 </svg>

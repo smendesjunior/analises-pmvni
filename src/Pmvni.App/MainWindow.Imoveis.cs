@@ -476,12 +476,22 @@ public sealed partial class MainWindow
         foreach (var pagina in doc.GetPages())
         {
             var palavras = pagina.GetWords().OrderByDescending(w => w.BoundingBox.Bottom).ToArray();
+            // O timbre do GPI reaparece antes da continuação do memorial nas páginas seguintes.
+            // Na faixa superior, o CNPJ identifica o timbre e o CEP encerra seu endereço.
+            var topo = palavras.Where(w => w.BoundingBox.Bottom > pagina.Height * 0.85).ToArray();
+            var fimDoTimbre = topo.Any(w => w.Text.Equals("CNPJ:", StringComparison.OrdinalIgnoreCase))
+                ? topo.FirstOrDefault(w => w.Text.Equals("CEP:", StringComparison.OrdinalIgnoreCase))?.BoundingBox.Bottom
+                : null;
             for (var i = 0; i < palavras.Length;)
             {
                 var inicio = i++;
                 while (i < palavras.Length && palavras[inicio].BoundingBox.Bottom - palavras[i].BoundingBox.Bottom <= 2) i++;
                 var linha = palavras[inicio..i].OrderBy(w => w.BoundingBox.Left).ToArray();
                 var textoLinha = string.Join(" ", linha.Select(w => w.Text)).Trim();
+                var altura = linha[0].BoundingBox.Bottom;
+                if (fimDoTimbre is double limite && altura >= limite - 2) continue;
+                if (altura < pagina.Height * 0.05 && textoLinha == pagina.Number.ToString(CultureInfo.InvariantCulture)
+                    && Math.Abs(linha[0].BoundingBox.Left - pagina.Width / 2) < pagina.Width * 0.10) continue;
                 var cab = System.Text.RegularExpressions.Regex.Match(textoLinha,
                     @"^(MEMORIAL|INFORMA[CÇ][OÕ]ES DA INSCRI[CÇ][AÃ]O|INFORMA[CÇ][OÕ]ES SOBRE O PROPRIET[AÁ]RIO|VALORES DO C[AÁ]LCULO|ZONEAMENTO|V[IÍ]NCULO|\d{1,2}\s*-\s*\D.*)$",
                     System.Text.RegularExpressions.RegexOptions.IgnoreCase);

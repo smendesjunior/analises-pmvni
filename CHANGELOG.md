@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.8 — Glifos dos módulos e memorial do BCI
+
+A barra lateral e os títulos usam glifos vetoriais de 26 × 26 px, com reflexos e sombras internas para destacar as formas nos temas claro e escuro. O relatório remove o timbre repetido e a numeração de página da continuação do memorial do BCI.
+
 ## 5.4.7 — Faixa da BR-262 e vínculo da mobilidade
 
 O mapa distingue a referência cartográfica de domínio da BR-262 das restrições legais. A referência cartográfica de 40 m permanece, e o mapa deixa de traçar os 15 m adicionais. A consulta de mobilidade confronta a testada com os eixos das duas bases, considera abreviações e pequenas diferenças de grafia e mantém pendentes as associações ambíguas. Os módulos usam um cabeçalho comum.
