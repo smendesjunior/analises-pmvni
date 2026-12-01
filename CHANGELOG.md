@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.10 — Nitidez dos ícones
+
+Os ícones da barra lateral e dos cabeçalhos passam a 26 px, com imagens preparadas para diferentes escalas do Windows.
+
 ## 5.4.9 — Ícones e edição de relatórios
 
 Os dez módulos usam os novos ícones de 27 px na barra lateral e nos cabeçalhos. O painel de edição atualiza os campos ao terminar uma operação. O aviso de somente leitura permite reabrir o relatório para editar depois que a outra sessão liberar o arquivo.

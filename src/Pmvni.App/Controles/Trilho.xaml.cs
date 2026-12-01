@@ -44,7 +44,7 @@ public sealed partial class Trilho : UserControl
     public bool IconeCarregado(Modulo m) => itens.TryGetValue(m, out var i) && IconeDesenhado(i.Icone);
 
     internal static bool IconeDesenhado(FrameworkElement? icone) =>
-        icone is Image { ActualWidth: 27, ActualHeight: 27, Source: Microsoft.UI.Xaml.Media.Imaging.BitmapImage };
+        icone is Image { ActualWidth: 26, ActualHeight: 26, Source: Microsoft.UI.Xaml.Media.Imaging.BitmapImage };
 
     /// <summary>O fundo arredondado do item está pintado (só o ativo, fora o "sobre" do mouse).</summary>
     public bool FundoVisivel(Modulo m) => itens.TryGetValue(m, out var i) && i.Fundo.Style == Estilo("PmvniTrilhoFundoAtivoStyle");
@@ -119,8 +119,8 @@ public sealed partial class Trilho : UserControl
     {
         return new Image
         {
-            Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri($"ms-appx:///Recursos/Modulos27/{m}.png")),
-            Width = 27, Height = 27, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri($"ms-appx:///Recursos/Modulos26/{m}.png")),
+            Width = 26, Height = 26, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform, IsHitTestVisible = false
         };
     }
