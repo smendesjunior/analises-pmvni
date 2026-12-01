@@ -295,6 +295,11 @@ public sealed partial class OrquestradorAnalise
                     pendencia ??= mensagem[..Math.Min(mensagem.Length, 1600)];
                 }
                 pendencia ??= vistas ? "Conclua as vistas e gere entrega-plugin.rpmvni." : "Conclua a auditoria final e gere entrega-plugin.rpmvni.";
+                if (direto)
+                {
+                    diario.Registrar("diagnostico", "Reauditoria pontual encerrada após uma sessão", pendencia);
+                    return Falha(pendencia);
+                }
                 // C1: a reauditoria não é interrompida; depois de LimiteDeTentativas sessões sem entrega, espera e tenta de novo.
                 if (tentativas >= LimiteDeTentativas)
                 {

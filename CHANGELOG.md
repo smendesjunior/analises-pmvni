@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.11 — Reauditoria pontual
+
+O Editor aceita o CSS oficial da revisão 18 usado pelo kit distribuído. A conferência de itens selecionados usa uma sessão de IA e informa a pendência se a entrega falhar. Incompatibilidades do modelo do relatório encerram a execução.
+
 ## 5.4.10 — Nitidez dos ícones
 
 Os ícones da barra lateral e dos cabeçalhos passam a 26 px, com imagens preparadas para diferentes escalas do Windows.

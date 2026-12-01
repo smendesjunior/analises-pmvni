@@ -130,6 +130,13 @@ public sealed partial class OrquestradorAnalise
                     return fim;
                 }
                 catch (Exception erro) when (!ct.IsCancellationRequested &&
+                    (erro is ModeloDoPluginIncompativel || pedido.Reauditoria is { Itens.Count: > 0, Etapa: not EtapaRefeita.Vistas }) &&
+                    erro is not (OutOfMemoryException or AccessViolationException or StackOverflowException))
+                {
+                    diario.Encerrar("Falhou", erro.Message);
+                    return Falha(erro.Message);
+                }
+                catch (Exception erro) when (!ct.IsCancellationRequested &&
                     erro is not (OutOfMemoryException or AccessViolationException or StackOverflowException))
                 {
                     diario.Registrar("recuperacao", "Falha operacional durante a execução", erro.Message);
@@ -760,6 +767,8 @@ public sealed partial class OrquestradorAnalise
         return JsonSerializer.Serialize(entrada, JsonChatGpt);
     }
 
+    sealed class ModeloDoPluginIncompativel() : IOException("O modelo do plugin é incompatível com esta versão do Editor. Confira as atualizações do kit e do Editor.");
+
     /// <summary>O que impede de aceitar o pacote (exceção): ilegível, só leitura, modelo incompatível ou capa claramente de outro processo (número e
     /// ano legíveis e diferentes dos do processo escolhido). Capa sem número legível, ou com outro texto de protocolo, não recusa: vira a
     /// <c>Obs</c> devolvida (contrato C1).</summary>
@@ -781,10 +790,12 @@ public sealed partial class OrquestradorAnalise
             obs = "a identificação do processo na capa difere do protocolo cadastrado no Editor";
 
         var metadados = aberto.Conteudo.Manifesto;
-        // 2026-11-28: só o CSS da revisão ativa; saiu o hash legado b59b97a5…, que não correspondia a nenhuma revisão do modelo.
+        // O kit distribuído também gera pacotes com o CSS oficial da revisão 18 anterior à 5.4.3.
+        const string cssAnteriorRev18 = "7993bda5266ebfe5eac4f4274a5818f5df24ba2c55263a5308d166d0e9e9b21c";
+        var cssDoKitRev18 = metadados.TemplateRevisao == 18 && string.Equals(metadados.Sha256Css, cssAnteriorRev18, StringComparison.OrdinalIgnoreCase);
         if (metadados.TemplateRevisao.ToString(CultureInfo.InvariantCulture) != ModeloOficial.Revisao ||
-            !string.Equals(metadados.Sha256Css, ModeloOficial.HashesDoRegistro["relatorio.css"], StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("O modelo do plugin é incompatível com esta versão do Editor.");
+            !cssDoKitRev18 && !string.Equals(metadados.Sha256Css, ModeloOficial.HashesDoRegistro["relatorio.css"], StringComparison.OrdinalIgnoreCase))
+            throw new ModeloDoPluginIncompativel();
         return (aberto, capa, obs);
     }
 
