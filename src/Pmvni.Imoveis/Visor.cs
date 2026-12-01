@@ -23,6 +23,8 @@ public static class DadosVisor
         new(Camada.Auc, "auc", "Áreas urbanas consolidadas", "poligono", null, true),
         new(Camada.PerimetroUrbano, "perimetro", "Perímetro urbano", "poligono", null, true),
         new(Camada.Loteamentos, "loteamentos", "Loteamentos", "poligono", "nome", true),
+        new(Camada.Bairros, "bairros", "Bairros", "poligono", "BAIRRO", true),
+        new(Camada.Numeracao, "numeracao", "Numeração predial", "ponto", "NUMERO", true),
         new(Camada.Quadras, "quadras", "Quadras", "poligono", "QUADRA", true), // ligada, como no mapa do relatório
         new(Camada.FaixaDominioDer, "der", "Faixa de domínio do DER", "poligono", null, true),
         new(Camada.HidroApp, "hidro", "Hidrografia", "linha", null, true),

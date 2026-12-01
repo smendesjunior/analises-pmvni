@@ -144,6 +144,8 @@ const ESTILO = {
   perimetro:{ traco:COR.texto2, largura:1.5*R, tracejado:[8*R, 4*R], amostra:COR.texto2 },
   // 2026-11-28: quadras e loteamentos vêm das plantas dos loteamentos (SHAPE_LOTEAMENTOS), que não coincidem em toda parte com o
   // cadastro dos lotes; tracejados, para não serem lidos como divisas de lote.
+  bairros:{traco:"#674b87", largura:1.25*R, tracejado:[5*R,3*R], amostra:"#674b87"},
+  numeracao:{amostra:"#714528", minEscala:.12},
   loteamentos:{ preenche:"rgba(140,132,120,.06)", traco:COR.quadraLinha, largura:1*R, tracejado:[6*R, 4*R], amostra:COR.quadraLinha, rotulo:COR.texto2 },
   // MapaSvg: quadras QuadraLinha, 2 na grade (1 px da imagem); aqui Texto2, um pouco mais escuro que os lotes, que ficam por cima
   quadras:{ traco:COR.texto2, largura:1, tracejado:[4*R, 3*R], opacTraco:.7, amostra:COR.texto2, rotulo:COR.texto2, minEscala:.02 },
@@ -206,7 +208,7 @@ const coresPmu = {pmuVias:"#337c78", pmuCalcadas:"#a66025", pmuOnibus:"#245ca2",
   pmuPlacas:"#865087", pmuCiclistas:"#31874a", pmuLogistica:"#7c6438"};
 for (const [id,cor] of Object.entries(coresPmu))
   ESTILO[id] = {traco:cor, amostra:cor, largura:2};
-const ORDEM_PADRAO = ["zoneamento", "rural", "auc", "perimetro", "loteamentos", "der", "dnit", "areasVerdes", "logradouros", "edificacoes", "app", "hidro",
+const ORDEM_PADRAO = ["zoneamento", "rural", "auc", "perimetro", "bairros", "loteamentos", "der", "dnit", "areasVerdes", "logradouros", "edificacoes", "app", "hidro",
   "agerh", "quadras", "lotes", "limite", ...Object.keys(coresPmu)];
 let ordem = ORDEM_PADRAO.slice();
 // Feições menores que isto (em pixels de tela, largura + altura) não são desenhadas: de longe somem, e o mapa anda mais rápido.
@@ -590,6 +592,7 @@ function quadro(){
       else encher(c, c.est.preenche, satelite ? .18 : 1);
       tracar(c, c.est.traco, c.est.largura, c.est.tracejado);
     },
+    bairros: c => tracar(c,c.est.traco,c.est.largura,c.est.tracejado),
     auc: c => generica(c), perimetro: c => generica(c), loteamentos: c => generica(c), limite: c => generica(c),
     // na BR-262, o véu só no domínio (a feição de menor distância); a faixa do DER inteira
     der: c => encher(c, c.est.preenche, c.est.opacPreenche),
@@ -836,6 +839,10 @@ function desenharRotulos(v){
   const ag = porId.agerh;
   if (ag && ag.visivel && vis.s >= .002) aoLongo(ag, ROTULO.rio, false);
   // números dos lotes (de perto): Texto2, normal, halo da cor do fundo
+  const predial = porId.numeracao;
+  if (predial?.visivel && vis.s >= predial.est.minEscala)
+    for (const f of noQuadro(predial,v)) if (f.r && f.g[0]?.length)
+      texto(f.r,telaX(f.g[0][0]),telaY(f.g[0][1]),ROTULO.numero.tam,true,predial.est.amostra,COR.halo);
   const num = porId.numeros, n = ROTULO.numero;
   if (num && num.visivel && vis.s >= ESTILO.numeros.minEscala)
     for (const f of noQuadro(num, v)){
@@ -868,6 +875,7 @@ function desenharRotulos(v){
   const q = ROTULO.quadra, z = ROTULO.zona;
   // as quadras de área verde ou APP com o nome em verde, como os parques do Apple Maps
   noPonto(porId.quadras, .06,(t, x, y) => texto(t, x, y, q.tam, true, ehAreaVerde(t) && ligadas.areasVerdes ? COR.verdeTxt : q.cor));
+  noPonto(porId.bairros,.006,(t,x,y) => texto(t,x,y,q.tam,true,"#674b87",COR.halo));
   noPonto(porId.loteamentos, .02,(t, x, y) => texto(t, x, y, q.tam, true, q.cor, COR.halo, larguraHalo(q.tam), 0, true));
   // as pílulas das zonas (a da zona destacada em vermelho) ficam guardadas para o clique
   const zon = porId.zoneamento;

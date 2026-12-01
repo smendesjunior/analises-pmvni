@@ -1,7 +1,7 @@
 namespace Pmvni.Imoveis;
 
 /// <summary>As camadas que o módulo usa, pelo nome lógico.</summary>
-public enum Camada { Lotes, Edificacoes, Zoneamento, Logradouros, HidroApp, PerimetroUrbano, Auc, Limite, Loteamentos, Quadras, NumerosLote, CursosAgerh, FaixaDominioDer }
+public enum Camada { Lotes, Edificacoes, Zoneamento, Logradouros, HidroApp, PerimetroUrbano, Auc, Limite, Loteamentos, Quadras, NumerosLote, CursosAgerh, FaixaDominioDer, Bairros, Numeracao }
 
 /// <summary>Um arquivo encontrado na pasta QGIS (somente metadados).</summary>
 public sealed record ArquivoFonte(string Caminho, string Relativo, long Tamanho, DateTime ModificadoUtc);
@@ -20,6 +20,7 @@ public static class FontesQgis
 {
     public static string Rotulo(Camada c) => c switch
     {
+        Camada.Numeracao => "Numeração predial",
         Camada.Lotes => "Lotes",
         Camada.Edificacoes => "Edificações (projeção)",
         Camada.Zoneamento => "Zoneamento",
@@ -39,6 +40,8 @@ public static class FontesQgis
     /// <summary>Caminhos conhecidos (relativos à pasta QGIS) e, depois da barra, o padrão de nome para a busca nas subpastas.</summary>
     static readonly Dictionary<Camada, (string Relativo, string Padrao)> Conhecidos = new()
     {
+        [Camada.Bairros] = (@"shapes\Bairros.shp", "Bairros.shp"),
+        [Camada.Numeracao] = (@"shapes\numeracao.shp", "numeracao.shp"),
         [Camada.Lotes] = (@"shapes\Lotes.shp", "Lotes.shp"),
         [Camada.Edificacoes] = (@"shapes\Edificacao.shp", "Edificacao.shp"),
         [Camada.Zoneamento] = (@"2025_10\Zoneamento_2025_10.shp", "Zoneamento*.shp"),
@@ -97,7 +100,7 @@ public static class FontesQgis
             var achado = porCaminho.GetValueOrDefault(Path.Combine(raiz, rel))
                 ?? arquivos.Where(a => Path.GetExtension(a.Caminho).Equals(".shp", StringComparison.OrdinalIgnoreCase) && Casa(Path.GetFileName(a.Caminho), padrao))
                            .OrderByDescending(a => a.Caminho, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-            if (camada == Camada.FaixaDominioDer && achado is null) continue; // complemento opcional da base municipal
+            if (achado is null && camada is (Camada.FaixaDominioDer or Camada.Numeracao or Camada.Bairros)) continue; // complemento opcional da base municipal
             camadas[camada] = achado;
             if (achado is null) { avisos.Add($"Camada não encontrada: {Rotulo(camada)} ({Path.GetFileName(rel)})."); continue; }
             foreach (var ext in new[] { ".shx", ".dbf", ".prj" })
