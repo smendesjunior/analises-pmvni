@@ -43,6 +43,20 @@ public static class RelatorioHtml
         @media print { html { background: #fff; } .folha { margin: 0; width: auto; padding: 0; box-shadow: none; } }
         .cabp { display: block; width: 100%; height: auto; margin-bottom: 5mm; }
         .tb td.n, .tb th.n { text-align: right; white-space: nowrap; }
+        .bci-bloco { color:#142d47; }
+        .bci-legenda { display:flex; align-items:center; gap:12px; margin:2px 0 8px; font-size:8pt; }
+        .bci-legenda span { display:inline-flex; align-items:center; gap:4px; }
+        .bci-sinal { display:inline-flex; justify-content:center; align-items:center; width:16px; height:16px; border-radius:50%; font: bold 12px/1 "Segoe UI Symbol",sans-serif; print-color-adjust:exact; }
+        .bci-sim { color:#14633b; background:#dff2e6; } .bci-nao { color:#a82b30; background:#fbe4e4; }
+        .bci-bloco .lft th { font-size:8pt; padding:4px 8px; }
+        .bci-bloco .lfl { text-transform:none; font-size:8pt; color:#28425a; }
+        .bci-bloco .lfv,.bci-notas td { font-size:8pt; }
+        .bci-pares, .bci-notas { margin: 6px 0 9px; width: 100%; }
+        .bci-pares td, .bci-notas td { overflow-wrap: anywhere; padding: 4px 8px; }
+        .bci-pares td:nth-child(3) { border-left: 1px solid var(--line); }
+        .bci-notas td { white-space: pre-wrap; line-height: 1.45; }
+        .bci-pares thead, .bci-notas thead { display: table-header-group; }
+        .bci-pares tr, .bci-notas tr { break-inside: avoid; }
         .rf b { overflow-wrap: anywhere; }
         .locblk { break-inside: auto; } .locblk > .sec { break-after: avoid; }
         .lmapa { break-inside: avoid; margin-top: 2px; }
@@ -136,22 +150,8 @@ public static class RelatorioHtml
         }
         Ficha(s, ficha);
         if (avisoBci is not null) Fonte(s, "Consulta ao BCI", avisoBci);
-        if (bci is { Count: > 0 } || complemento is { Count: > 0 })
-        {
-            Secao(s, "CADASTRO IMOBILIÁRIO (BCI)", "Ficha do Contribuinte e boletim cadastral do imóvel.");
-            if (complemento is not null)
-                foreach (var (titulo, texto) in complemento)
-                    s.Append($"<div class=\"rf\"><i class=\"lchip fonte\">BCI</i> <b>{Html.E(titulo)}</b><p style=\"white-space:pre-line\">{Html.E(SemDocumentos(texto))}</p></div>");
-            if (bci is not null)
-                foreach (var (aba, camposDaAba) in bci)
-                {
-                    s.Append($"<table class=\"tb\"><thead><tr><th colspan=\"2\"><i class=\"lchip fonte\">BCI</i> {Html.E(aba)}</th></tr></thead><tbody>");
-                    foreach (var (nome, valor) in camposDaAba)
-                        s.Append($"<tr><td>{Html.E(nome)}</td><td>{Html.E(SemDocumentos(valor))}</td></tr>");
-                    s.Append("</tbody></table>");
-                }
-        }
         s.Append("</div>");
+        CadastroBci(s, bci, complemento);
 
         if (b.Mobilidade.Totais.Count > 0)
         {
@@ -195,6 +195,7 @@ public static class RelatorioHtml
         }
 
         // ── cadastro completo ──
+        s.Append("<section class=\"bci-bloco\">");
         Secao(s, "CADASTRO IMOBILIÁRIO", "Todos os campos preenchidos do registro vigente (documentos pessoais omitidos).");
         var campos = r.Campos.Where(p => p.Value is not null && !Cadastro.Ocultas.Contains(p.Key)).ToList();
         var metade = (campos.Count + 1) / 2;
@@ -241,6 +242,20 @@ public static class RelatorioHtml
     }
 
     /// <summary>O cabeçalho do relatório do kit (brasão, órgão e as três faixas), aqui no corpo da primeira página.</summary>
+    public static string GerarVia(string nome, string mapa, IReadOnlyList<string> registros, byte[]? brasao)
+    {
+        var s = new StringBuilder("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><style>");
+        s.Append(CssOficial).Append(CssDaFolha).Append("</style><body><div class='folha'>").Append(Cabecalho(brasao));
+        s.Append("<div class='cover'><div class='ttl'><h1>RELATÓRIO DO LOGRADOURO</h1></div><div class='band'><div class='name'>")
+            .Append(Html.E(nome)).Append("</div></div></div>");
+        Secao(s, "LOCALIZAÇÃO NA BASE MUNICIPAL", "QGIS · O traço vermelho identifica o eixo cadastral selecionado.");
+        s.Append($"<img style='width:100%' alt='Trecho selecionado no cadastro municipal' src='{Html.E(mapa)}'>");
+        Secao(s, "MOBILIDADE URBANA", MobilidadePmu.Granularidade);
+        if (registros.Count == 0) Fonte(s, "SQLink PMU", "Sem correspondência nominal para esta via.");
+        foreach (var registro in registros) Fonte(s, "SQLink PMU", registro);
+        return s.Append("</div></body></html>").ToString();
+    }
+
     static string Cabecalho(byte[]? brasao)
     {
         const int wd = 688, hd = 64;
@@ -271,6 +286,74 @@ public static class RelatorioHtml
             if (rotulo is not null && decimal.TryParse(campo.Value, NumberStyles.Number, Br, out var valor))
                 yield return new(rotulo, "(BCI) " + valor.ToString("N2", Br) + (rotulo == "Testada" ? " m" : " m²"));
         }
+    }
+
+    static bool Preenchido(string valor) => !string.IsNullOrWhiteSpace(valor) &&
+        valor is not ("Sem preenchimento" or "Opção marcada sem descrição" or "on" or "off");
+
+    static string LegendaBci(string nome)
+    {
+        var n = System.Text.RegularExpressions.Regex.Replace(nome.Trim(), @"^\d+(?:\.\d+)?\s*-\s*", "");
+        n = n.ToLower(Br);
+        foreach (var (de, para) in new[] { ("informacoes gerais do terreno", "Terreno"), ("informacoes gerais da edificacao", "Edificação"),
+            ("servicos urbanos", "Serviços urbanos"), ("dimensoes", "Dimensões"), ("agua", "água"), ("iluminacao", "iluminação"),
+            ("publica", "pública"), ("calcamento", "calçamento"), ("galeria pluvial", "galeria pluvial"),
+            ("conservacao", "conservação"), ("situacao", "situação"), ("ocupacao", "ocupação"), ("imovel", "imóvel"),
+            ("utilizacao", "utilização"), ("edificacao", "edificação"), ("area", "área"), ("informacoes", "informações"),
+            ("inscricao", "inscrição"), ("proprietario", "proprietário"), ("vinculo", "vínculo"), ("calculo", "cálculo") })
+            n = n.Replace(de, para, StringComparison.Ordinal);
+        return n.Length == 0 ? n : char.ToUpper(n[0], Br) + n[1..];
+    }
+
+    static void CadastroBci(StringBuilder s, IReadOnlyDictionary<string, Dictionary<string, string>>? bci, IReadOnlyDictionary<string, string>? complemento)
+    {
+        if (bci is not { Count: > 0 } && complemento is not { Count: > 0 }) return;
+        s.Append("<section class=\"bci-bloco\">");
+        Secao(s, "CADASTRO IMOBILIÁRIO", "Ficha do Contribuinte e boletim cadastral do imóvel.");
+        s.Append("<div class=\"bci-legenda\"><span><i class=\"bci-sinal bci-sim\">✓</i> Sim</span><span><i class=\"bci-sinal bci-nao\">✕</i> Não</span></div>");
+        if (bci is not null)
+            foreach (var (aba, campos) in bci)
+            {
+                var itens = campos.Where(p => Preenchido(p.Value)).ToArray();
+                if (itens.Length == 0) continue;
+                s.Append($"<table class=\"lft bci-pares\"><colgroup><col style=\"width:27%\"><col style=\"width:23%\"><col style=\"width:27%\"><col style=\"width:23%\"></colgroup><thead><tr><th colspan=\"4\"><i class=\"lchip fonte\">BCI</i> {Html.E(LegendaBci(aba))}</th></tr></thead><tbody>");
+                foreach (var par in itens.Chunk(2))
+                {
+                    s.Append("<tr>");
+                    foreach (var item in par)
+                    {
+                        var rotulo = LegendaBci(item.Key);
+                        var valor = item.Value.Trim();
+                        if (aba.TrimStart().StartsWith("13 -") && decimal.TryParse(valor, NumberStyles.Number, Br, out var numero))
+                        {
+                            var unidade = rotulo.StartsWith("Área") ? " m²" : rotulo.StartsWith("Testada") ? " m" : "";
+                            valor = numero.ToString(unidade.Length > 0 ? "N2" : "0.######", Br) + unidade;
+                        }
+                        if (valor.Equals("SIM", StringComparison.OrdinalIgnoreCase)) valor = "Sim";
+                        if (valor.Equals("NAO", StringComparison.OrdinalIgnoreCase) || valor.Equals("NÃO", StringComparison.OrdinalIgnoreCase)) valor = "Não";
+                        var resposta = valor switch
+                        {
+                            "Sim" => "<span class=\"bci-sinal bci-sim\" role=\"img\" aria-label=\"Sim\" title=\"Sim\">✓</span>",
+                            "Não" => "<span class=\"bci-sinal bci-nao\" role=\"img\" aria-label=\"Não\" title=\"Não\">✕</span>",
+                            _ => "<b>" + Html.E(SemDocumentos(valor)) + "</b>"
+                        };
+                        s.Append($"<td class=\"lfl\">{Html.E(rotulo)}</td><td class=\"lfv\">{resposta}</td>");
+                    }
+                    if (par.Length == 1) s.Append("<td colspan=\"2\"></td>");
+                    s.Append("</tr>");
+                }
+                s.Append("</tbody></table>");
+            }
+        if (complemento is not null)
+        foreach (var (titulo, texto) in complemento)
+        {
+            if (!Preenchido(texto)) continue;
+            s.Append($"<table class=\"lft bci-notas\"><thead><tr><th><i class=\"lchip fonte\">BCI</i> <b>{Html.E(LegendaBci(titulo))}</b></th></tr></thead><tbody>");
+            foreach (var linha in texto.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                s.Append($"<tr><td>{Html.E(SemDocumentos(linha))}</td></tr>");
+            s.Append("</tbody></table>");
+        }
+        s.Append("</section>");
     }
 
     static string ValorComFonte(string texto)

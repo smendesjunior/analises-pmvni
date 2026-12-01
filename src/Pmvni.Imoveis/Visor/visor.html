@@ -1017,17 +1017,34 @@ function escolherNoPonto(px, py){
   const ruas = porId.logradouros;
   if (achado >= 0 || !ruas?.visivel) return;
   const raio = Math.min(100, 8 / vis.s);
-  let melhor = raio, nome = "";
+  let melhor = raio, trecho = null;
   for (const f of noQuadro(ruas, [wx-raio, wy-raio, wx+raio, wy+raio])){
     if (!f.r) continue;
     for (const parte of f.g) for (let i = 2; i < parte.length; i += 2){
       const x = parte[i-2], y = parte[i-1], dx = parte[i]-x, dy = parte[i+1]-y;
       const t = Math.max(0, Math.min(1, ((wx-x)*dx+(wy-y)*dy)/(dx*dx+dy*dy || 1)));
       const distancia = Math.hypot(wx-x-t*dx, wy-y-t*dy);
-      if (distancia < melhor){ melhor = distancia; nome = f.r; }
+      if (distancia < melhor){ melhor = distancia; trecho = f; }
     }
   }
-  if (nome) enviar({tipo:"viaPmu", nome});
+  if (trecho) enviar({tipo:"viaPmu", nome:trecho.r, mapa:mapaDaVia(trecho)});
+}
+function mapaDaVia(trecho){
+  const canvas = document.createElement("canvas");
+  canvas.width=960; canvas.height=430;
+  const c=canvas.getContext("2d"), b=trecho.b;
+  const escala=Math.min(880/Math.max(b[2]-b[0],400),350/Math.max(b[3]-b[1],400));
+  const x=(b[0]+b[2])/2, y=(b[1]+b[3])/2;
+  const limite=[x-480/escala,y-215/escala,x+480/escala,y+215/escala];
+  c.fillStyle="#faf9f4"; c.fillRect(0,0,960,430);
+  c.setTransform(escala,0,0,-escala,480-x*escala,215+y*escala);
+  if (porId.lotes) for (const f of noQuadro(porId.lotes,limite)){
+    c.fillStyle="#f0eee7"; c.fill(f.p,"evenodd"); c.lineWidth=1/escala; c.strokeStyle="#c7c4b9"; c.stroke(f.p);
+  }
+  c.strokeStyle="#a9afb4"; c.lineWidth=2/escala;
+  for (const f of noQuadro(porId.logradouros,limite)) c.stroke(f.p);
+  c.strokeStyle="#b82e2f"; c.lineWidth=4/escala; c.stroke(trecho.p);
+  return canvas.toDataURL("image/png");
 }
 // A posição é a mesma na camada desenhada e na base que o Editor usa para montar a ficha nativa.
 function escolherLote(indice){

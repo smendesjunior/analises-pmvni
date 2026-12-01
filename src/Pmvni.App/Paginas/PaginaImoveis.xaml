@@ -177,6 +177,7 @@
             <StackPanel x:Name="ConteudoFichaVisor" x:FieldModifier="internal">
               <StackPanel x:Name="LinhasFichaVisor" x:FieldModifier="internal" AutomationProperties.Name="Dados do lote"/>
               <StackPanel x:Name="VazioFichaVisor" x:FieldModifier="internal" Spacing="8" Margin="0,8,0,0">
+                <Button x:Name="RelatorioVia" x:FieldModifier="internal" Content="Abrir relatório da rua" Visibility="Collapsed"/>
                 <TextBlock x:Name="TextoFichaVazia" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"
                            Text="Clique num lote do mapa ou procure a inscrição para ver os dados do cadastro e da base."/>
                 <ProgressRing x:Name="ProgressoFichaVisor" x:FieldModifier="internal" IsActive="False" Width="24" Height="24" HorizontalAlignment="Left" local:Trabalhando.Automatico="False"/>

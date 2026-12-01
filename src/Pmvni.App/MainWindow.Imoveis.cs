@@ -471,28 +471,52 @@ public sealed partial class MainWindow
             .Any(m => ChaveBci.Estrita(m.Value) == chave))
             throw new InvalidDataException("Inscrição não confirmada no texto do boletim.");
         var secoes = new Dictionary<string, string>();
-        var titulo = "Identificação";
-        var linhas = new List<string>();
-        bool numerada = false;
-        void Guardar()
+        var titulo = "";
+        Dictionary<string, string>? campos = null;
+        foreach (var pagina in doc.GetPages())
         {
-            if (numerada || linhas.Count == 0) return;
-            var trecho = string.Join("\n", linhas);
-            secoes[titulo] = secoes.TryGetValue(titulo, out var anterior) ? anterior + "\n" + trecho : trecho;
+            var palavras = pagina.GetWords().OrderByDescending(w => w.BoundingBox.Bottom).ToArray();
+            for (var i = 0; i < palavras.Length;)
+            {
+                var inicio = i++;
+                while (i < palavras.Length && palavras[inicio].BoundingBox.Bottom - palavras[i].BoundingBox.Bottom <= 2) i++;
+                var linha = palavras[inicio..i].OrderBy(w => w.BoundingBox.Left).ToArray();
+                var textoLinha = string.Join(" ", linha.Select(w => w.Text)).Trim();
+                var cab = System.Text.RegularExpressions.Regex.Match(textoLinha,
+                    @"^(MEMORIAL|INFORMA[CÇ][OÕ]ES DA INSCRI[CÇ][AÃ]O|INFORMA[CÇ][OÕ]ES SOBRE O PROPRIET[AÁ]RIO|VALORES DO C[AÁ]LCULO|ZONEAMENTO|V[IÍ]NCULO|\d{1,2}\s*-\s*\D.*)$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (cab.Success)
+                {
+                    titulo = textoLinha;
+                    campos = char.IsDigit(titulo[0]) ? abas.FirstOrDefault(a => a.Key.Split('-')[0].Trim() == titulo.Split('-')[0].Trim()).Value : null;
+                    continue;
+                }
+                if (titulo.Length == 0) continue;
+                if (campos is not null)
+                {
+                    // Cada metade da ficha numerada contém um par rótulo/valor na mesma linha.
+                    foreach (var metade in linha.GroupBy(w => w.BoundingBox.Left >= pagina.Width / 2 - 4))
+                    {
+                        var par = string.Join(" ", metade.Select(w => w.Text)).Trim();
+                        var chaveCampo = campos.Keys.OrderByDescending(k => k.Length).FirstOrDefault(k =>
+                            par.StartsWith(k.Split(" - ", 2).Last().Trim() + " ", StringComparison.OrdinalIgnoreCase));
+                        if (chaveCampo is null) continue;
+                        var valor = par[chaveCampo.Split(" - ", 2).Last().Trim().Length..].Trim();
+                        if (valor.Length > 0) campos[chaveCampo] = valor;
+                    }
+                    continue;
+                }
+                // A distância horizontal separa os campos do cabeçalho cadastral.
+                var partes = new System.Text.StringBuilder();
+                for (var j = 0; j < linha.Length; j++)
+                {
+                    if (j > 0) partes.Append(linha[j].BoundingBox.Left - linha[j-1].BoundingBox.Right > 20 ? "   " : " ");
+                    partes.Append(linha[j].Text);
+                }
+                var trecho = partes.ToString();
+                secoes[titulo] = secoes.TryGetValue(titulo, out var anterior) ? anterior + "\n" + trecho : trecho;
+            }
         }
-        foreach (var linha in texto.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0))
-        {
-            var cab = System.Text.RegularExpressions.Regex.Match(linha,
-                @"^(MEMORIAL|INFORMA[CÇ][OÕ]ES DA INSCRI[CÇ][AÃ]O|INFORMA[CÇ][OÕ]ES SOBRE O PROPRIET[AÁ]RIO|VALORES DO C[AÁ]LCULO|ZONEAMENTO|V[IÍ]NCULO|\d{1,2}\s*-\s*\D.*)$",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            if (!cab.Success) { linhas.Add(linha); continue; }
-            Guardar();
-            linhas.Clear();
-            titulo = linha;
-            numerada = char.IsDigit(linha[0]) && abas.Any(a => a.Key.Split('-')[0].Trim() == linha.Split('-')[0].Trim()
-                && !a.Value.ContainsKey("Consulta"));
-        }
-        Guardar();
         return secoes;
     }
 
@@ -514,6 +538,7 @@ public sealed partial class MainWindow
         I.ProgressoRelatorio.IsActive = true;
         relatorioAberto = r.InscricaoMunicipal;
         registroAberto = r;
+        I.BotaoCotas.Visibility = Visibility.Visible;
         I.BotaoCotas.IsChecked = cotasImoveis;
         AtualizarComandosDeImoveis();
         var pedido = ++pedidoRelatorioImoveis;

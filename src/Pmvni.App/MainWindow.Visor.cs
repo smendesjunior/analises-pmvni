@@ -29,6 +29,7 @@ public sealed partial class MainWindow
     IReadOnlyList<int>? lotesPendentesVisor;   // "No mapa" pedido antes de a página ficar pronta
     bool relatorioDoVisor;            // o relatório veio da ficha do mapa: Voltar volta ao mapa
     FichaLote? fichaVisorAtual;       // a ficha à vista no painel nativo (lote selecionado no mapa)
+    (string Nome, string Mapa)? viaDoRelatorio;
     int pedidoFichaVisor;             // descarta fichas atrasadas quando o usuário clica em outro lote
 
     bool VisorAtivo => ReferenceEquals(I.AbasImoveis.SelectedItem, I.AbaVisor);
@@ -45,6 +46,28 @@ public sealed partial class MainWindow
         {
             CoreVisor?.PostWebMessageAsJson("""{"tipo":"fecharFicha"}""");
             webVisor?.Focus(FocusState.Programmatic);
+        };
+        I.RelatorioVia.Click += async (_, _) =>
+        {
+            if (viaDoRelatorio is not { } via || baseDoVisor is not { } baseRua) return;
+            var pedido = ++pedidoRelatorioImoveis;
+            try
+            {
+                var html = RelatorioHtml.GerarVia(via.Nome, via.Mapa, baseRua.Mobilidade.Registros(via.Nome),
+                    Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png"));
+                relatorioDoVisor = true;
+                relatorioAberto = string.Concat(via.Nome.Where(c => !System.IO.Path.GetInvalidFileNameChars().Contains(c)));
+                registroAberto = null;
+                I.CabecalhoImoveis.Visibility = I.VistaVisor.Visibility = Visibility.Collapsed;
+                I.VistaRelatorio.Visibility = Visibility.Visible;
+                I.TituloRelatorio.Text = "Relatório da rua • " + via.Nome;
+                I.TextoVoltar.Text = "Voltar ao mapa";
+                I.BotaoCotas.Visibility = Visibility.Collapsed;
+                AtualizarComandosDeImoveis();
+                var leitor = await GarantirLeitorImoveisAsync();
+                if (pedido == pedidoRelatorioImoveis) leitor.NavigateToString(html);
+            }
+            catch (Exception e) { VoltarAPesquisaDeImoveis(); MostrarAvisoImoveis(InfoBarSeverity.Error, "Relatório da rua", e.Message); }
         };
         // Ações da ficha nativa do lote.
         I.BotaoRelatorioFicha.Click += async (_, _) =>
@@ -299,6 +322,8 @@ public sealed partial class MainWindow
     /// <summary>Mostra a ficha no painel nativo (null limpa: nenhum lote selecionado).</summary>
     void MostrarFichaNativa(FichaLote? f, string? mensagem = null)
     {
+        viaDoRelatorio = null;
+        I.RelatorioVia.Visibility = Visibility.Collapsed;
         fichaVisorAtual = f;
         I.ProgressoFichaVisor.IsActive = false;
         I.LinhasFichaVisor.Children.Clear();
@@ -582,6 +607,11 @@ public sealed partial class MainWindow
                 AtualizarVisibilidadeDaFicha(true);
                 MostrarFichaNativa(null, ruaPmu + "\n\nSQLink PMU · " + MobilidadePmu.Granularidade + "\n\n" +
                     (registros.Count == 0 ? "Sem registros vinculados." : string.Join("\n\n", registros)));
+                if (m.TryGetProperty("mapa", out var mapaRua) && mapaRua.GetString() is { } png && png.StartsWith("data:image/png;base64,", StringComparison.Ordinal))
+                {
+                    viaDoRelatorio = (ruaPmu, png);
+                    I.RelatorioVia.Visibility = Visibility.Visible;
+                }
                 break;
             case "lote" when m.TryGetProperty("i", out var i) && i.TryGetInt32(out var indice) && baseDoVisor is { } b:
                 var pedido = ++pedidoFichaVisor;

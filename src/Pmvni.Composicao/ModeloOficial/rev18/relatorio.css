@@ -236,3 +236,7 @@ svg .win { fill: #A9CBEA; stroke: #5B7FA6; stroke-width: .7; } svg .door { fill:
 /* URLs e fontes extensas devem caber nas células e colunas impressas. */
 .ilu td, .rf p { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
 .rf { grid-template-columns: 27% minmax(0, 1fr); }
+
+.bci-pares { width:100%; margin:6px 0 9px; } .bci-pares td { overflow-wrap:anywhere; padding:4px 8px; } .bci-pares td:nth-child(3) { border-left:1px solid var(--line); } .bci-pares thead { display:table-header-group; } .bci-pares tr { break-inside:avoid; }
+
+.lft thead th:has(.lchip.fonte),.bci-bloco .lft thead th:has(.lchip.fonte) {position:relative;padding:8px 85px 8px 12px;height:34px;background:#17354d;vertical-align:middle;} .lft thead th .lchip.fonte {position:absolute;right:10px;top:50%;transform:translateY(-50%);display:inline-block;margin:0;border:0;background:white;color:#17354d;font:700 13px/18px "Segoe UI",sans-serif;letter-spacing:.5px;border-radius:20px;padding:2px 13px;}

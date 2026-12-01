@@ -507,6 +507,8 @@ public class MapaLocalizacaoTestes : IDisposable
         var r = Assert.Single(b.Cadastro.PorInscricao(BaseFicticia.Lote4));
         var dados = new Dictionary<string, Dictionary<string, string>>
         {
+            ["9 - INFORMACOES GERAIS DO TERRENO"] = new() { ["9.25 - OCUPACAO"] = "Não construído", ["9.26 - SITUACAO DO TERRENO"] = "Uma frente", ["9.29 - TOPOGRAFIA"] = "Plano", ["9.33 - ISENTO IPTU"] = "NAO" },
+            ["11 - SERVICOS URBANOS NO LOGRADOURO"] = new() { ["11.49 - ESGOTO"] = "SIM", ["11.50 - AGUA"] = "SIM", ["11.51 - ILUMINACAO PUBLICA"] = "SIM", ["11.52 - CALCAMENTO"] = "SIM", ["11.53 - LIMPEZA PUBLICA"] = "SIM", ["11.54 - GALERIA PLUVIAL"] = "SIM", ["11.55 - REDE TELEFONICA"] = "SIM", ["11.56 - GUIAS SARJETAS"] = "SIM", ["11.57 - COLETA DE LIXO"] = "SIM" },
             ["13 - DIMENSOES DA UNIDADE"] = new() { ["13.65 - AREA DO TERRENO"] = "257,000000", ["13.68 - TESTADA DO IMOVEL"] = "14,000000" }
         };
         var medidas = RelatorioHtml.MedidasBci(dados).ToDictionary(x => x.Rotulo, x => x.Valor);
@@ -514,6 +516,8 @@ public class MapaLocalizacaoTestes : IDisposable
         Assert.Equal("(BCI) 14,00 m", medidas["Testada"]);
         var html = RelatorioHtml.Gerar(b, b.Analisar(r), null, DateTimeOffset.Now, bci: dados,
             complemento: new Dictionary<string, string> { ["Memorial"] = "Atualização do terreno & histórico" });
+        Assert.Contains("aria-label=\"Sim\"", html);
+        Assert.Contains("aria-label=\"Não\"", html);
         Assert.Contains("<b>Memorial</b>", html);
         Assert.Contains("Atualização do terreno &amp; histórico", html);
         Assert.DoesNotContain(">Área na base<", html);

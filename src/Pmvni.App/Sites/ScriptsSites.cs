@@ -204,13 +204,25 @@ static class ScriptsSites
                 for (const el of todos('input:not([type=hidden]), select, textarea', bloco)) {
                   if (/^(radio|checkbox)$/.test(el.type)) {
                     if (el.checked) {
-                      const opcao = el.closest('label, .radio, .checkbox, td') || el.parentElement;
-                      const vizinho = el.nextElementSibling;
-                      const descricao = [txt(el.labels?.[0]), el.nextSibling?.textContent?.trim(),
-                        vizinho && !vizinho.querySelector('input') && txt(vizinho),
-                        opcao?.querySelectorAll('input').length === 1 && txt(opcao),
-                        el.getAttribute('aria-label'), el.value].find(v => v && !/^(on|off|\d+)$/i.test(v));
-                      valores.push(descricao ? descricao.replace(/^\d+\s*-\s*/, '') : 'Opção marcada sem descrição');
+                      // O GPI também monta o rádio dentro de um span e coloca o texto em outro.
+                      let container = el, descricao = txt(el.labels?.[0]) || el.getAttribute('aria-label');
+                      while (!descricao && container.parentElement && container.parentElement !== bloco.parentElement) {
+                        container = container.parentElement;
+                        if (container.querySelectorAll('input[type=radio],input[type=checkbox]').length !== 1) break;
+                        const texto = txt(container);
+                        if (texto && !/^\d+\.\d+\s*-/.test(texto)) descricao = texto;
+                      }
+                      if (!descricao) {
+                        const range = document.createRange();
+                        range.selectNodeContents(bloco);
+                        range.setStartAfter(el);
+                        const opcoes = [...bloco.querySelectorAll('input[type=radio],input[type=checkbox]')];
+                        const proxima = opcoes[opcoes.indexOf(el) + 1];
+                        if (proxima) range.setEndBefore(proxima);
+                        descricao = range.toString().trim();
+                      }
+                      descricao = (descricao || '').replace(/^\d+\s*-\s*/, '').trim();
+                      valores.push(descricao && !/^(on|off|\d+)$/i.test(descricao) ? descricao : 'Opção marcada sem descrição');
                     }
                   } else if (el.tagName === 'SELECT') valores.push(...[...el.selectedOptions].map(txt));
                   else valores.push(el.value.trim());

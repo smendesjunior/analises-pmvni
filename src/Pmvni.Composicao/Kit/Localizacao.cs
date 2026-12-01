@@ -79,6 +79,17 @@ public static class Localizacao
                 throw new MoldeErro("Confira a posição, o texto e a fonte das observações no quadro do mapa.");
         }
         if (Equals(Dados.Obter(localizacao, "origem_grafica"), "relatorio_pdf")) r["legenda_na_imagem"] = true;
+        var blocos = new List<object?>();
+        foreach (var grupo in Dados.Lista(Dados.Obter(localizacao, "grupos_bci", new List<object?>())))
+        {
+            var linhas = Dados.Lista(Dados.Obter(grupo, "dados")).Where(d =>
+                Dados.Obter(d, "valor") is string v && !string.IsNullOrWhiteSpace(v) &&
+                v is not ("Sem preenchimento" or "Opção marcada sem descrição" or "on" or "off")).ToList();
+            if (linhas.Count == 0) continue;
+            blocos.Add(new Dictionary<string, object?> { ["titulo"] = Dados.Obter(grupo, "titulo"),
+                ["pares"] = linhas.Chunk(2).Select(par => (object?)par.ToList()).ToList() });
+        }
+        if (blocos.Count > 0 || localizacao.ContainsKey("grupos_bci")) r["grupos_bci"] = blocos;
         r["legenda"] = legenda;
         r["grupos"] = grupos.Cast<object?>().ToList();
         r["colunas"] = colunas.Where(c => c.Count > 0).Select(c => (object?)c.Cast<object?>().ToList()).ToList();

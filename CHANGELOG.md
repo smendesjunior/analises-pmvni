@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.5 — Cadastro em duas colunas
+
+O relatório reúne dois campos por linha, omite itens sem conteúdo e reserva a largura da folha ao memorial. A consulta lê o texto da opção marcada e confere os valores pela posição no boletim.
+
 ## 5.4.4 — Mobilidade urbana no visualizador e no relatório
 
 Consulte registros de calçadas e infraestrutura do SQLink PMU pela rua do imóvel ou pelo clique no eixo cadastral. O relatório identifica a fonte, os registros por via e os totais municipais.
