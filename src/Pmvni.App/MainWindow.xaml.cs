@@ -1603,7 +1603,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             var x = await sessao.ExportarAsync(caminhoPdf);
             if (!paraImprimir)
             {
-                MostrarMensagem(InfoBarSeverity.Success, "PDF exportado", $"{x.Folhas} folhas em {x.CaminhoPdf}. Recibo: {Path.GetFileName(x.CaminhoRecibo)}.");
+                MostrarMensagem(x.Avisos.Count > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success, "PDF exportado", string.Join(" ", x.Avisos) + $" {x.Folhas} folhas em {x.CaminhoPdf}. Recibo: {Path.GetFileName(x.CaminhoRecibo)}.");
                 NotificacoesWindows.Mostrar("Exportação concluída", x.Folhas == 1
                     ? "O PDF de 1 folha e o recibo foram gravados."
                     : $"O PDF de {x.Folhas} folhas e o recibo foram gravados.");

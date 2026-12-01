@@ -27,6 +27,11 @@ public static class Exportador
         return await ExportarRenderAsync(render, cfg, caminhoPdf, bytes, modelo, false, null, null, impressaoNativa);
     }
 
+    public static Task<ResultadoExportacao> ExportarPreparadoAsync(Preparado preparado, string destino,
+        ModeloCarregado modelo, string sha256Pacote) =>
+        ExportarRenderAsync(preparado.Render, preparado.Config, destino, preparado.Dados, modelo,
+            preparado.ErrosFinais.Count > 0, null, sha256Pacote, conferenciaConsultiva: true);
+
     public static async Task ConferirPdfAnaliseAsync(string caminhoDados, string caminhoPdf)
     {
         var bytes = await File.ReadAllBytesAsync(caminhoDados);
@@ -64,7 +69,7 @@ public static class Exportador
     /// outra escala). <paramref name="dados"/>: os bytes exatos que geraram <paramref name="r"/> (sha256 do recibo);
     /// <paramref name="sha256Pacote"/>, quando vem, entra no recibo (o pacote .rpmvni de onde os dados efetivos saíram).</summary>
     static async Task<ResultadoExportacao> ExportarRenderAsync(ResultadoRender r, ConfigFolhas cfg, string caminhoPdf, byte[] dados,
-        ModeloCarregado modelo, bool rascunho, PlanoQuebras? planoTela, string? sha256Pacote, bool impressaoNativa = false)
+        ModeloCarregado modelo, bool rascunho, PlanoQuebras? planoTela, string? sha256Pacote, bool impressaoNativa = false, bool conferenciaConsultiva = false)
     {
         ArgumentNullException.ThrowIfNull(r);
         ArgumentNullException.ThrowIfNull(cfg);
@@ -76,6 +81,7 @@ public static class Exportador
         var pdfFinal = Path.GetFullPath(caminhoPdf);
         var reciboFinal = CaminhoReciboDe(pdfFinal);
 
+        var avisos = new List<string>();
         byte[] pdf;
         PlanoQuebras plano;
         int folhas;
@@ -88,18 +94,28 @@ public static class Exportador
             // A tela é o que o usuário viu: o PDF sai com as mesmas folhas ou não sai.
             if (planoTela is not null && !MesmasFolhas(planoTela, c.Plano))
                 throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ComposicaoDiferente);
-            if (c.Plano.Estouros.Count > 0) throw new ExportacaoRecusadaException(c.Plano.Estouros);
+            if (c.Plano.Estouros.Count > 0)
+            {
+                var excesso = new ExportacaoRecusadaException(c.Plano.Estouros);
+                if (!conferenciaConsultiva) throw excesso;
+                avisos.Add("Há conteúdo que excede os limites da folha.");
+            }
             plano = c.Plano;
             folhas = c.Folhas;
             webview2 = await doc.VersaoWebView2Async();
-            var campos = rascunho ? null : await doc.CamposParaImpressaoAsync();
+            TrechoImpresso[][]? campos = null;
+            try { if (!rascunho) campos = await doc.CamposParaImpressaoAsync(); }
+            catch (Exception) when (conferenciaConsultiva) { avisos.Add("Não foi possível medir os campos para conferência."); }
             pdf = impressaoNativa ? await doc.ImprimirPelaApiNativaAsync()
                                   : await doc.ImprimirPdfAsync();
-            if (campos is not null) await Task.Run(() => ConferenciaImpressao.Conferir(pdf, campos));
+            try { if (campos is not null) await Task.Run(() => ConferenciaImpressao.Conferir(pdf, campos)); }
+            catch (Exception) when (conferenciaConsultiva) { avisos.Add("Confira visualmente a posição dos campos no PDF."); }
         }
 
         var info = InfoPdf.Ler(pdf);
-        if (info.Paginas != folhas)
+        if (info.Paginas != folhas && conferenciaConsultiva)
+            avisos.Add($"A composição contém {folhas} folhas e o PDF contém {info.Paginas} páginas.");
+        else if (info.Paginas != folhas)
             throw new InvalidDataException($"O PDF saiu com {info.Paginas} página(s) para {folhas} folha(s) compostas; nada foi gravado.");
         var sha256Pdf = Hex(SHA256.HashData(pdf));
 
@@ -117,13 +133,14 @@ public static class Exportador
         recibo["plano_versao"] = plano.Versao;
         recibo["webview2"] = webview2;
         recibo["sha256_pdf"] = sha256Pdf;
-        recibo["folhas"] = folhas;
+        recibo["folhas"] = info.Paginas;
+        if (avisos.Count > 0) recibo["avisos_impressao"] = avisos;
         recibo["gerado_em"] = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
         // Tamanho medido no MediaBox do PDF (não faz parte da lista do brief; registrado para a calibração da página).
         recibo["pagina_mm"] = new { largura = Math.Round(info.LarguraMm, 3), altura = Math.Round(info.AlturaMm, 3) };
         Directory.CreateDirectory(Path.GetDirectoryName(pdfFinal)!);
         await GravarAsync([(pdfFinal, pdf), (reciboFinal, JsonSerializer.SerializeToUtf8Bytes(recibo, new JsonSerializerOptions { WriteIndented = true }))]);
-        return new ResultadoExportacao(pdfFinal, reciboFinal, folhas, info.LarguraMm, info.AlturaMm, sha256Pdf, plano);
+        return new ResultadoExportacao(pdfFinal, reciboFinal, info.Paginas, info.LarguraMm, info.AlturaMm, sha256Pdf, plano) { Avisos = avisos };
     }
 
     /// <summary>Exportação final (a do app): lê o dados.json UMA vez, renderiza esses bytes SEM rascunho (a conferência do kit
@@ -200,7 +217,10 @@ public static class Exportador
 
 /// <summary>PDF exportado: caminhos, folhas (= páginas), tamanho da página medido no PDF (mm), sha256 do PDF e o plano usado.</summary>
 public sealed record ResultadoExportacao(string CaminhoPdf, string CaminhoRecibo, int Folhas, double LarguraPaginaMm, double AlturaPaginaMm,
-    string Sha256Pdf, PlanoQuebras Plano);
+    string Sha256Pdf, PlanoQuebras Plano)
+{
+    public IReadOnlyList<string> Avisos { get; init; } = [];
+}
 
 /// <summary>Exportação final recusada: a conferência do kit (sem rascunho) achou erros, como campos [ ] não preenchidos.</summary>
 public sealed class ConferenciaFinalException(IReadOnlyList<string> erros) : InvalidOperationException("Exportação recusada pela conferência do kit: " + string.Join(" ", erros))

@@ -515,7 +515,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         var caminho = Caminho;
         var agora = await Task.Run(() => EstadoDisco.Ler(caminho));
         if (!agora.MesmoConteudo(Disco)) throw new ExportacaoDivergenteException(ExportacaoDivergenteException.ArquivoMudou);
-        return await Exportador.ExportarFinalAsync(p.Dados, p.CaminhoDados, p.Config, pdf, r.Composicao.Plano, modelo, Disco.Sha256, permitirIncompleto: true);
+        return await Exportador.ExportarPreparadoAsync(p, pdf, modelo, Disco.Sha256);
     }
 
     /// <summary>Gravado: num arquivo novo (Salvar como), solta a trava do antigo e tenta a do novo (sem ela, somente leitura); o diário

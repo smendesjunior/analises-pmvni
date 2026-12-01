@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.16 — Emissão do relatório em PDF
+
+A exportação usa a composição do relatório revisado. Divergências de paginação e de posição dos campos são avisos no Editor e no recibo.
+
 ## 5.4.15 — SQLink no relatório do imóvel
 
 O relatório apresenta os registros da rua por ID quando a testada não puder ser confirmada. Linhas inválidas são sinalizadas durante a leitura.

@@ -20,6 +20,14 @@ internal static class Program
                 var pdf = Path.GetFullPath(args[2]);
                 if (args[0] == "--conferir-pdf-analise")
                     Pmvni.Composicao.Web.Exportador.ConferirPdfAnaliseAsync(dados, pdf).GetAwaiter().GetResult();
+                else if (Path.GetExtension(dados).Equals(".rpmvni", StringComparison.OrdinalIgnoreCase))
+                {
+                    var pacote = Pmvni.Revisao.Pacote.Ler(dados);
+                    var modelo = Pmvni.Composicao.ModeloOficial.Carregar();
+                    using var compositor = new Pmvni.Composicao.Web.Recompositor(pacote.Conteudo, modelo);
+                    var preparado = compositor.Preparar(pacote.Conteudo.Projeto);
+                    Pmvni.Composicao.Web.Exportador.ExportarPreparadoAsync(preparado, pdf, modelo, pacote.Disco.Sha256).GetAwaiter().GetResult();
+                }
                 else
                     Pmvni.Composicao.Web.Exportador.ExportarAnaliseAsync(dados, pdf, impressaoNativa).GetAwaiter().GetResult();
                 return 0;
