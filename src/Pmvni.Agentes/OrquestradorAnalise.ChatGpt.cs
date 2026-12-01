@@ -1174,7 +1174,7 @@ public sealed partial class OrquestradorAnalise
         {
             var etapa = Path.GetDirectoryName(publicado);
             if (etapa is not null && string.Equals(Path.GetDirectoryName(etapa), processo.Pasta, StringComparison.OrdinalIgnoreCase) &&
-                Etapas.Existentes(processo.Pasta).Any(e => string.Equals(e.Pasta, etapa, StringComparison.OrdinalIgnoreCase)) &&
+                (Etapas.PastaDeRelatorio(etapa) || Etapas.Existentes(processo.Pasta).Any(e => string.Equals(e.Pasta, etapa, StringComparison.OrdinalIgnoreCase))) &&
                 new DirectoryInfo(etapa).LinkTarget is null && File.Exists(publicado) && new FileInfo(publicado).LinkTarget is null &&
                 EstadoDisco.Ler(publicado).MesmoConteudo(aberto.Disco))
                 return publicado;

@@ -1854,7 +1854,7 @@ internal static class Roteiro
         // Tudo sobre a CÓPIA da árvore fictícia (<pasta>\processos, feita no início); nenhuma abertura externa acontece (só é registrada).
         var processo0001 = Path.Combine(copiaProcessos, "2099", "0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)");
         // Correção 2026-11-16: a importação grava na pasta DESPACHO NN - AAAA-MM-DD sugerida pela regra do kit (a mesma conta aqui).
-        var etapaImportacao = Pmvni.Revisao.Etapas.Sugerida(processo0001, j.Hoje()).Pasta;
+        var etapaImportacao = Pmvni.Revisao.Etapas.SugerirPastaRelatorio(processo0001, j.Hoje());
         var pmvrel1 = Path.Combine(etapaImportacao, "RELATORIO_0001_2099.RPMVNI");
         var pmvrel2 = Path.Combine(etapaImportacao, "RELATORIO_0001_2099_2.RPMVNI");
         var nomesDosProcessos = new[]
@@ -3124,7 +3124,7 @@ internal static class Roteiro
             string.Equals(Path.GetFullPath(Path.GetDirectoryName(Path.GetDirectoryName(pmvrel)!)!), Path.GetFullPath(processo), StringComparison.OrdinalIgnoreCase)
             && Path.GetFileName(Path.GetDirectoryName(pmvrel)!).StartsWith("DESPACHO ", StringComparison.Ordinal);
         static string[] Pmvrels(string processo) =>
-            Directory.GetFiles(processo, "*.rpmvni").Concat(Directory.GetDirectories(processo, "DESPACHO *").SelectMany(d => Directory.GetFiles(d, "*.rpmvni"))).ToArray();
+            Directory.GetFiles(processo, "*.rpmvni").Concat(Directory.GetDirectories(processo).Where(Pmvni.Revisao.Etapas.PastaDeRelatorio).SelectMany(d => Directory.GetFiles(d, "*.rpmvni"))).ToArray();
 
         void Concluir()
         {

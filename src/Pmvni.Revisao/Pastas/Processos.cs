@@ -226,7 +226,7 @@ public static class Processos
             // Os relatórios ficam nas pastas DESPACHO NN - AAAA-MM-DD (regra do kit); os antigos, na raiz do processo, continuam valendo.
             var pastasDeRelatorio = new List<string> { p.Pasta };
             foreach (var d in Directory.EnumerateDirectories(p.Pasta))
-                if (NomeDespacho.IsMatch(Path.GetFileName(d)) && !EhLink(d)) pastasDeRelatorio.Add(d);
+                if ((NomeDespacho.IsMatch(Path.GetFileName(d)) || Etapas.PastaDeRelatorio(d)) && !EhLink(d)) pastasDeRelatorio.Add(d);
             foreach (var pasta in pastasDeRelatorio)
                 foreach (var f in Directory.EnumerateFiles(pasta, "*.rpmvni").Concat(Directory.EnumerateFiles(pasta, "*.pmvrel")))  // .pmvrel: formato antigo
                 {
@@ -328,7 +328,7 @@ public static class Processos
             sub =>
             {
                 var nome = Normalizar(Path.GetFileName(sub));
-                if (nome.StartsWith('.') || nome.StartsWith("despacho ", StringComparison.Ordinal) ||
+                if (nome.StartsWith('.') || nome.StartsWith("despacho ", StringComparison.Ordinal) || Etapas.PastaDeRelatorio(nome) ||
                     nome is "historico" or "backup" or "temp" or "temporarios" or "__pycache__" or "saida ia" or "relatorios" or "despachos" or "relatorios de analise")
                     return false;
                 var categoria = CategoriaDaPasta(Path.GetRelativePath(processo.Pasta, sub));
@@ -459,8 +459,8 @@ public static class Processos
     public static string NomeImportacao(Processo p, string? processoDaCapa, DateOnly hoje)
     {
         var (numero, ano) = p.Numero is not null && p.Ano is not null ? (p.Numero, p.Ano) : NomesArquivo.DoProcessoDaCapa(processoDaCapa);
-        var etapa = Etapas.Sugerida(p.Pasta, hoje);
-        Directory.CreateDirectory(etapa.Pasta);
-        return NomesArquivo.Livre(etapa.Pasta, NomesArquivo.Importacao(numero, ano));
+        var etapa = Etapas.SugerirPastaRelatorio(p.Pasta, hoje);
+        Directory.CreateDirectory(etapa);
+        return NomesArquivo.Livre(etapa, NomesArquivo.Importacao(numero, ano));
     }
 }

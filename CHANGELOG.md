@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.18 — Pastas de relatório e despacho
+
+O Editor grava relatórios em RELATÓRIO NN - AAAA-MM-DD, com numeração independente dos despachos, e continua localizando relatórios antigos.
+
 ## 5.4.17 — Página final da impressão
 
 O Editor descarta a página excedente quando o mecanismo de impressão desenhou somente seu fundo branco.

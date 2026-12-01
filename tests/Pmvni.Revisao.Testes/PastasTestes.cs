@@ -144,14 +144,14 @@ public class PastasTestes
         var p = Processos.Listar(t, CancellationToken.None).Itens.Single(x => x.Numero == 1);
         // Desde 2026-11-16 o relatório fica na pasta da etapa (DESPACHO NN - AAAA-MM-DD), pela regra do kit.
         var hoje = new DateOnly(2099, 3, 10);
-        var etapa = Etapas.Sugerida(p.Pasta, hoje).Pasta;
+        var etapa = Path.Combine(p.Pasta, "RELATÓRIO 01 - 2099-03-10");
         var primeiro = Processos.NomeImportacao(p, null, hoje);
         Assert.Equal(Path.Combine(etapa, "RELATORIO_0001_2099.RPMVNI"), primeiro);
         File.WriteAllText(primeiro, "x");
         Assert.Equal(Path.Combine(etapa, "RELATORIO_0001_2099_2.RPMVNI"), Processos.NomeImportacao(p, null, hoje));
 
         var fora = Processos.Listar(t, CancellationToken.None).Itens.Single(x => x.Numero is null);
-        var etapaFora = Etapas.Sugerida(fora.Pasta, hoje).Pasta;
+        var etapaFora = Path.Combine(fora.Pasta, "RELATÓRIO 01 - 2099-03-10");
         Assert.Equal(Path.Combine(etapaFora, "RELATORIO_9001_2026.RPMVNI"), Processos.NomeImportacao(fora, "9001/2026", hoje));
         Assert.Equal(Path.Combine(etapaFora, "RELATORIO.RPMVNI"), Processos.NomeImportacao(fora, null, hoje));
     }

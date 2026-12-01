@@ -368,7 +368,7 @@ public sealed partial class MainWindow
                 foreach (var d in Directory.EnumerateDirectories(p.Pasta))
                 {
                     if (Link(new DirectoryInfo(d))) continue;
-                    var etapa = Path.GetFileName(d).StartsWith("DESPACHO", StringComparison.OrdinalIgnoreCase);
+                    var etapa = Pmvni.Revisao.Etapas.PastaDeRelatorio(d) || Path.GetFileName(d).StartsWith("DESPACHO", StringComparison.OrdinalIgnoreCase);
                     foreach (var f in Directory.EnumerateFiles(d))
                     {
                         if (lista.Count >= MaximoDeArquivos) break;

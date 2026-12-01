@@ -368,7 +368,7 @@ public partial class OrquestradorTestes
         using var c = new Cena("analise-chatgpt-pacote", "ok", Provedor.ChatGpt);
         var hoje = new DateOnly(2099, 2, 3);
         var anterior = Directory.CreateDirectory(Path.Combine(c.Processo.Pasta, "DESPACHO 01 - 2099-02-02")).FullName;
-        var aberto = Directory.CreateDirectory(Path.Combine(c.Processo.Pasta, "DESPACHO 02 - 2099-02-03")).FullName;
+        var aberto = Directory.CreateDirectory(Path.Combine(c.Processo.Pasta, "RELATÓRIO 01 - 2099-02-03")).FullName;
         var recebido = Path.Combine(c.Pasta, "resultado.rpmvni");
         var modelo = ModeloOficial.Carregar();
         var exemplo = Ambiente.Corpus("curto.json");
@@ -398,8 +398,8 @@ public partial class OrquestradorTestes
         Assert.Equal(segundo, OrquestradorAnalise.PublicarPacoteChatGpt(c.Processo, outraEntrega, hoje));
         var terceiraEntrega = Path.Combine(c.Pasta, "terceiro-resultado.rpmvni");
         File.Copy(outraEntrega, terceiraEntrega);
-        var terceiro = OrquestradorAnalise.PublicarPacoteChatGpt(c.Processo, terceiraEntrega, hoje);
-        Assert.Equal("DESPACHO 03 - 2099-02-03", Path.GetFileName(Path.GetDirectoryName(terceiro)));
+        var terceiro = OrquestradorAnalise.PublicarPacoteChatGpt(c.Processo, terceiraEntrega, hoje.AddDays(1));
+        Assert.Equal("RELATÓRIO 02 - 2099-02-04", Path.GetFileName(Path.GetDirectoryName(terceiro)));
         Assert.Empty(Directory.EnumerateFiles(anterior));
     }
 

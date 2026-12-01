@@ -29,7 +29,7 @@ public static class RecortePrancha
                 {
                     var rel = System.IO.Path.GetRelativePath(pasta, f);
                     var partes = rel.Split(sep);
-                    if (partes.Any(x => x.StartsWith(".pmvni-ai", StringComparison.OrdinalIgnoreCase) || x.StartsWith("DESPACHO", StringComparison.OrdinalIgnoreCase))) return false;
+                    if (partes.Any(x => x.StartsWith(".pmvni-ai", StringComparison.OrdinalIgnoreCase) || Pmvni.Revisao.Etapas.PastaDeRelatorio(x) || x.StartsWith("DESPACHO", StringComparison.OrdinalIgnoreCase))) return false;
                     return Grupo(rel) < 2 || partes.Length <= 3;
                 })
                 .ToList();

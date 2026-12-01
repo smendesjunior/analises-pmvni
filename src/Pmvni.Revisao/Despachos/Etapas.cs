@@ -14,6 +14,22 @@ public static class Etapas
     static readonly Regex QualquerDespacho = new(@"^DESPACHO\s+(\d+)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     static readonly Regex ComData = new(@"^DESPACHO\s+(\d{1,3})\s+-\s+(\d{4}-\d{2}-\d{2})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
+    static readonly Regex RelatorioComData = new(@"^RELAT[ÓO]RIO\s+(\d+)\s+-\s+(\d{4}-\d{2}-\d{2})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    public static bool PastaDeRelatorio(string pasta) => RelatorioComData.IsMatch(Path.GetFileName(pasta));
+
+    public static string SugerirPastaRelatorio(string processo, DateOnly hoje)
+    {
+        var etapas = Subpastas(processo).Select(p => (Pasta: p, Nome: RelatorioComData.Match(Path.GetFileName(p))))
+            .Where(e => e.Nome.Success && int.TryParse(e.Nome.Groups[1].Value, out _))
+            .OrderByDescending(e => int.Parse(e.Nome.Groups[1].Value, CultureInfo.InvariantCulture)).ToList();
+        var data = hoje.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        foreach (var etapa in etapas)
+            if (etapa.Nome.Groups[2].Value == data) return etapa.Pasta;
+        var numero = etapas.Count == 0 ? 1 : checked(int.Parse(etapas[0].Nome.Groups[1].Value, CultureInfo.InvariantCulture) + 1);
+        return Path.Combine(processo, $"RELATÓRIO {numero:00} - {data}");
+    }
+
     static readonly string[] Meses =
         { "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro" };
 
