@@ -48,6 +48,8 @@
  @media(max-height:420px){#paineis{gap:4px;bottom:6px}summary{padding-block:5px}}
  @media(max-width:620px),(max-height:500px){#cuboVista{width:144px}}
  @media(max-height:340px){#cuboVista{width:121px}aside{max-height:36%}}
+ #paineis{right:calc(10px + var(--ficha-direita,0px));bottom:calc(10px + var(--ficha-base,0px))}
+ #cuboVista{max-width:max(72px,calc((100vh - var(--ficha-base,0px) - 93px)*1.2))}
 </style>
 <body>
 <div id="paineis">
@@ -784,12 +786,20 @@ async function iniciar(){
   buildingRanges.get(fid).push([type,start/3,array.length/3]);
   partEnds[type].push({end:array.length/3,fid});
  }
+ const estadio=(data.lotBuildings||[]).find(([r])=>r==='01010270421001');
+ const fidsEstadio=new Set(estadio?.[3]||[]);
+ if(estadio){
+  const inicio=landmarkVertices.length;
+  construirEstadio(landmarkVertices,landmarkColors,elevation);
+  recordPart(4455,landmarkVertices,inicio,4);
+ }
  const unassignedBuildingIds=new Set(data.unassignedBuildingIds||[]);
  for(const [fid,height,,rings,profile] of data.buildings){
   const b0=balcony.length,w0=walls.length,r0=roofs.length,f0=footprints.length;
   if(height===null||unassignedBuildingIds.has(fid)){for(const ring of rings)outline({g:[ring.flat()]},footprints,.55);recordPart(fid,footprints,f0,2);continue;}
   const candidates=pickCandidatesByFid.get(fid);
   if(candidates?.length)pickParcelByFid.set(fid,choosePickParcel(candidates,rings));
+  if(fidsEstadio.has(fid)&&(fid===4454||fid===4455||(fid>=3837&&fid<=3856)))continue;
   const points=rings.map(r=>r.slice(0,-1).map(([x,y])=>new THREE.Vector2(x,y)));if(points[0].length<3)continue;
   const flat=points.flat(),ground=flat.map(p=>elevation(p.x,p.y)),top=ground.reduce((a,b)=>a+b,0)/ground.length+height;
   const landmark=data.landmarks?.[fid];
@@ -996,7 +1006,7 @@ async function iniciar(){
    if(lot.g.reduce((inside,r)=>inside!==contains(r,row.x,row.z),false)){view=view||row.pano;labels=labels||row.labels;for(const fid of row.fids)next.add(fid);}
   }
   function paint(fid,value){for(const [type,start,end] of buildingRanges.get(fid)||[]){
-   const attr=selectable[type];attr.array.fill(value,start,end);attr.needsUpdate=true;
+   const attr=selectable[type];attr.array.fill(fid===4455&&estadio?value*.065:value,start,end);attr.needsUpdate=true;
   }}
   for(const fid of previousFids)if(!next.has(fid))paint(fid,0);
   for(const fid of next)if(!previousFids.has(fid))paint(fid,1);
@@ -1281,6 +1291,199 @@ async function iniciar(){
   if(host)host.escolher(i);
   else window.selecionar3d(i<0?[]:[i],false);
  });info.textContent='';if(host)window.selecionar3d(host.selecao(),true);
+}
+// Eixo local do campo em metros, medido na ortofoto municipal. U aponta para a Av. Domingos Perim e V para o gol sul.
+function construirEstadio(vertices,cores,elevation){
+ const eixoV=new THREE.Vector2(18.4,98.5).normalize(),cx=9230.2,cz=6274.85;
+ const pos=(u,v,h)=>[cx+eixoV.y*u+eixoV.x*v,729.12+h,cz-eixoV.x*u+eixoV.y*v];
+ const tintas=new Map();
+ function triangulo(a,b,c,tinta){
+  if(!tintas.has(tinta))tintas.set(tinta,new THREE.Color(tinta));
+  const tom=tintas.get(tinta);
+  for(const p of [a,b,c]){vertices.push(...pos(...p));cores.push(tom.r,tom.g,tom.b)}
+ }
+ function face(a,b,c,d,tinta){triangulo(a,b,c,tinta);triangulo(a,c,d,tinta)}
+ function piso(u0,v0,u1,v1,h,tinta){face([u0,v0,h],[u0,v1,h],[u1,v1,h],[u1,v0,h],tinta)}
+ function haste(a,b,largura,tinta){
+  // Prisma em torno do eixo, inclusive para as diagonais das tesouras e as redes dos gols.
+  const direcao=new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize();
+  const p=new THREE.Vector3().crossVectors(direcao,Math.abs(direcao.z)>.95?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1)).normalize().multiplyScalar(largura/2);
+  const q=new THREE.Vector3().crossVectors(direcao,p).normalize().multiplyScalar(largura/2);
+  const cantos=(base)=>[[-1,-1],[-1,1],[1,1],[1,-1]].map(([s,t])=>[base[0]+s*p.x+t*q.x,base[1]+s*p.y+t*q.y,base[2]+s*p.z+t*q.z]);
+  const e=cantos(a),f=cantos(b);
+  for(let i=0;i<4;i++)face(e[i],f[i],f[(i+1)%4],e[(i+1)%4],tinta);
+ }
+ const branco='#f6f2db',grama=['#7d9b59','#789553'];
+ for(let i=0;i<12;i++){
+  const v=-52.35+i*104.7/12;
+  piso(-34.1,v,33.7,v+104.7/12,0,grama[i%2]);
+ }
+ // A plataforma fecha no relevo entre o gramado nivelado e o passeio.
+ const cantos=[[-34.1,-52.35],[33.7,-52.35],[33.7,52.35],[-34.1,52.35]];
+ for(let i=0;i<4;i++){
+  const a=cantos[i],b=cantos[(i+1)%4],n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/6);
+  for(let j=0;j<n;j++){
+   const ponto=t=>[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])];
+   const p=ponto(j/n),q=ponto((j+1)/n);
+   const pe=([u,v])=>{const [x,,z]=pos(u,v,0);return[u,v,elevation(x,z)-729.22]};
+   face([...p,0],[...q,0],pe(q),pe(p),'#82785a');
+  }
+ }
+ function risco(x,z,xx,zz,w=.16){
+  const len=Math.hypot(xx-x,zz-z),u=-(zz-z)*w/(2*len),v=(xx-x)*w/(2*len),h=.035;
+  face([x+u,z+v,h],[xx+u,zz+v,h],[xx-u,zz-v,h],[x-u,z-v,h],branco);
+ }
+ function arco(u,v,raio,a,b,n){
+  for(let j=0;j<n;j++){
+   const t=a+(b-a)*j/n,s=a+(b-a)*(j+1)/n;
+   risco(u+raio*Math.cos(t),v+raio*Math.sin(t),u+raio*Math.cos(s),v+raio*Math.sin(s));
+  }
+ }
+ function ponto(u,v){
+  for(let j=0;j<10;j++){
+   const a=j*Math.PI/5,b=(j+1)*Math.PI/5;
+   triangulo([u,v,.04],[u+.19*Math.cos(a),v+.19*Math.sin(a),.04],[u+.19*Math.cos(b),v+.19*Math.sin(b),.04],branco);
+  }
+ }
+ const lado=31.7,fundo=50.1;
+ risco(-lado,0,lado,0);arco(0,0,9.15,0,2*Math.PI,64);ponto(0,0);
+ for(const s of [-1,1]){
+  risco(s*lado,-fundo,s*lado,fundo);risco(-lado,s*fundo,lado,s*fundo);
+  for(const [meia,prof] of [[20.16,16.5],[9.16,5.5]]){
+   const v=s*(fundo-prof);
+   risco(-meia,s*fundo,-meia,v);risco(-meia,v,meia,v);risco(meia,v,meia,s*fundo);
+  }
+  const penal=s*(fundo-11),angulo=Math.asin(5.5/9.15);
+  ponto(0,penal);arco(0,penal,9.15,s<0?angulo:Math.PI+angulo,s<0?Math.PI-angulo:2*Math.PI-angulo,24);
+  for(const l of [-1,1]){
+   const ang=Math.atan2(-s,-l);
+   arco(l*lado,s*fundo,1,ang-Math.PI/4,ang+Math.PI/4,10);
+  }
+  const gol=(x,d,h)=>[x,s*(fundo+d),h],rede='#dbdace';
+  haste(gol(-3.66,0,2.44),gol(3.66,0,2.44),.12,branco);
+  for(const l of [-3.66,3.66]){
+   haste(gol(l,0,0),gol(l,0,2.44),.12,branco);
+   haste(gol(l,0,2.44),gol(l,.9,2.35),.055,rede);
+   haste(gol(l,.9,2.35),gol(l,1.85,.02),.055,rede);
+   for(let j=1;j<7;j++){const t=j/7;haste(gol(l,0,t*2.44),gol(l,1.85-.95*t,t*2.35),.025,rede)}
+  }
+  for(let i=0;i<=22;i++){
+   const x=-3.66+7.32*i/22;
+   haste(gol(x,0,2.44),gol(x,.9,2.35),.024,rede);haste(gol(x,.9,2.35),gol(x,1.85,.02),.024,rede);
+  }
+  for(let j=0;j<=7;j++){const t=j/7;haste(gol(-3.66,1.85-.95*t,t*2.35),gol(3.66,1.85-.95*t,t*2.35),.024,rede)}
+ }
+ const grená='#994953',verde='#38614e',gelo='#deddd2',aco='#596467',zinco='#c4c6bf';
+ function arquibancada(at,comprimento,profundidade,pisoFrente,subida,secoes,coresSetores){
+  const superficie=(a,b,c,d,cor)=>face(at(...a),at(...b),at(...c),at(...d),cor);
+  const barra=(a,b,esp,cor)=>haste(at(...a),at(...b),esp,cor);
+  const passo=profundidade/9,largura=comprimento/secoes;
+  const hFrente=pisoFrente+subida+2.85,hAtras=hFrente-.60;
+  const nivel=d=>hFrente+(hAtras-hFrente)*d/profundidade;
+  const painel=(s0,s1,d,h0,h1,cor)=>superficie([s0,d,h0],[s1,d,h0],[s1,d,h1],[s0,d,h1],cor);
+  function setor(s0,s1,tinta){
+   for(let j=0;j<9;j++){
+    const d0=j*passo,d1=(j+1)*passo,h=pisoFrente+subida*(j+1)/9;
+    superficie([s0,d0,h],[s1,d0,h],[s1,d1,h],[s0,d1,h],tinta);
+    painel(s0,s1,d0,h-subida/9,h,tinta);
+   }
+  }
+  for(let i=0;i<secoes;i++){
+   const s0=i*largura,s1=s0+largura,tinta=coresSetores[i%coresSetores.length];
+   const escada=i%3===0?.88:0;
+   if(escada)setor(s0,s0+escada,'#c3a75c');
+   setor(s0+escada,s1,tinta);
+   if(pisoFrente>1){
+    painel(s0,s1,0,-1.7,pisoFrente,[grená,gelo,verde][Math.floor(i/2)%3]);
+    const meio=(s0+s1)/2;
+    painel(meio-.54,meio+.54,-.018,.05,2.18,'#424f49');
+    for(const k of [-1,1])barra([meio+k*.55,-.04,.06],[meio+k*.55,-.04,2.19],.055,gelo);
+    painel(meio+1.65,meio+2.52,-.025,1,1.95,'#6a7b76');
+    barra([meio+2.08,-.045,1],[meio+2.08,-.045,1.95],.04,gelo);
+   }
+   for(const s of [s0,s0+largura/2]){
+    if(pisoFrente>1)barra([s,-.08,pisoFrente],[s,-.08,pisoFrente+1.02],.055,gelo);
+   }
+   if(pisoFrente>1)for(const h of [.38,1.02])barra([s0,-.08,pisoFrente+h],[s1,-.08,pisoFrente+h],.045,gelo);
+   // Face para a rua, com rodapé cinza, porta e esquadria gradeada no pavimento térreo.
+   painel(s0,s1,profundidade,-1.7,pisoFrente+subida+.35,gelo);
+   painel(s0,s1,profundidade+.015,-1.7,.72,'#656b6d');
+   if(pisoFrente>1){
+    painel(s0,s1,profundidade+.024,3.32,5.02,'#777d7a');
+    painel(s0+.06,s1-.06,profundidade+.029,5.02,pisoFrente+subida+.30,'#d6d9d1');
+    superficie([s0,profundidade,3.34],[s1,profundidade,3.34],[s1,profundidade+.53,3.18],[s0,profundidade+.53,3.18],'#a2967e');
+    painel(s0,s1,profundidade+.53,3.11,3.18,'#877f6f');
+   }
+   const porta=s0+largura*.27,janela=s0+largura*.70;
+   painel(porta-.56,porta+.56,profundidade+.03,-.75,2.16,'#525e5b');
+   painel(janela-.71,janela+.71,profundidade+.03,1.05,2.13,'#7b8b88');
+   for(let m=-2;m<=2;m++)barra([janela+m*.25,profundidade+.06,1.05],[janela+m*.25,profundidade+.06,2.13],.038,gelo);
+  }
+  const tetoFrente=-.27,tetoFundo=profundidade+.18;
+  const chapas=Math.round(comprimento/1.045);
+  for(let j=0;j<chapas;j++){
+   const a=comprimento*j/chapas,b=comprimento*(j+1)/chapas;
+   superficie([a,tetoFrente,nivel(tetoFrente)],[b,tetoFrente,nivel(tetoFrente)],[b,tetoFundo,nivel(tetoFundo)],[a,tetoFundo,nivel(tetoFundo)],j%5===1?'#c6c8c2':'#cdd0cb');
+  }
+  for(const d of [tetoFrente,tetoFundo])painel(0,comprimento,d,nivel(d)-.18,nivel(d),zinco);
+  for(let i=0;i<=secoes;i++){
+   const s=Math.max(.09,Math.min(comprimento-.09,largura*i));
+   for(const d of [.37,profundidade-.25]){
+    const base=d<1?pisoFrente:pisoFrente+subida;
+    barra([s,d,base],[s,d,nivel(d)-.10],.115,aco);
+   }
+   barra([s,tetoFrente,nivel(tetoFrente)-.12],[s,tetoFundo,nivel(tetoFundo)-.12],.10,aco);
+   barra([s,tetoFrente,nivel(tetoFrente)-.50],[s,tetoFundo,nivel(tetoFundo)-.50],.085,aco);
+   for(let j=0;j<7;j++){
+    const d=tetoFrente+(tetoFundo-tetoFrente)*j/7,e=tetoFrente+(tetoFundo-tetoFrente)*(j+1)/7;
+    barra([s,d,nivel(d)-(j%2?.12:.5)],[s,e,nivel(e)-(j%2?.5:.12)],.064,aco);
+   }
+  }
+  for(const s of [0,comprimento]){
+   superficie([s,0,-1.7],[s,profundidade,-1.7],[s,profundidade,pisoFrente+subida],[s,0,pisoFrente],gelo);
+   barra([s,0,pisoFrente+.80],[s,profundidade,pisoFrente+subida+.80],.063,aco);
+  }
+ }
+ // Os dois setores abrem para o gramado. O setor oeste tem vestiários no térreo.
+ arquibancada((s,d,h)=>[-34.30-d,31.0-s,h],53,8.15,3.05,4.05,6,[grená,gelo,verde]);
+ arquibancada((s,d,h)=>[-31.3+s,-52.80-d,h],40.5,6.07,.18,3.72,3,[gelo,verde,grená]);
+ // Fachada da Avenida Domingos Perim: módulos comerciais térreos e muro voltado ao campo.
+ const inicio=-48.0,fim=54.4,modulos=20;
+ for(let i=0;i<modulos;i++){
+  const v=inicio+(fim-inicio)*i/modulos,vv=inicio+(fim-inicio)*(i+1)/modulos,meio=(v+vv)/2;
+  const exterior=43.25-(v-inicio)*.0052,exterior2=43.25-(vv-inicio)*.0052,interior=39.55;
+  const parede=(x,z,x2,z2,h0,h1,cor)=>face([x,z,h0],[x2,z2,h0],[x2,z2,h1],[x,z,h1],cor);
+  parede(exterior,v,exterior2,vv,-1.7,3.24,'#e1e0d7');
+  parede(exterior+.016,v,exterior2+.016,vv,-1.7,.67,'#656b6d');
+  parede(exterior+.022,meio-.96,exterior+.022,meio+.05,-.6,2.3,i%4===0?'#4b5957':'#64716c');
+  parede(exterior+.023,meio+.57,exterior+.023,meio+1.56,.91,2.21,'#87918b');
+  for(let j=0;j<5;j++)haste([exterior+.042,meio+.59+.235*j,.91],[exterior+.042,meio+.59+.235*j,2.21],.035,gelo);
+  parede(interior,v,interior,vv,-1.7,3.76,grená);
+  parede(interior-.019,v,interior-.019,vv,2.65,3.45,'#e0dfd0');
+  face([interior-.09,v,3.79],[exterior+.09,v,3.27],[exterior2+.09,vv,3.27],[interior-.09,vv,3.79],i%4===0?'#a79884':'#b0a18d');
+  if(i===0||i===modulos-1){
+   const d=i===0?v:vv,x=i===0?exterior:exterior2;
+   face([interior,d,-1.7],[x,d,-1.7],[x,d,3.26],[interior,d,3.76],gelo);
+  }
+ }
+ // Muros de fechamento fora das arquibancadas e da faixa comercial.
+ function muro(u0,v0,u1,v1,h,cor){
+  face([u0,v0,-1.7],[u1,v1,-1.7],[u1,v1,h],[u0,v0,h],cor);
+  haste([u0,v0,h],[u1,v1,h],.14,'#aaa89d');
+ }
+ muro(-42.75,31,-42.75,57.4,2.30,'#d4d4c9');muro(-42.75,-22,-42.75,-53.4,2.30,'#d4d4c9');
+ muro(-42.75,57.4,42.66,57.1,2.30,'#dadbd1');muro(9.5,-58.7,36.2,-58.7,2.16,'#d8d9ce');
+ // Torres de iluminação e baterias de refletores inclinados para o campo.
+ for(const [u,v] of [[-38.35,-46.0],[-38.5,48.6],[36.65,-44],[36.9,48.6]]){
+  const sinal=Math.sign(u),h=15.0;
+  haste([u,v,-1.4],[u,v,h],.29,'#96968a');
+  haste([u,v-1.18,h-.25],[u,v+1.18,h-.25],.15,aco);
+  for(let i=-1;i<=1;i++)for(let j=0;j<2;j++){
+   const a=v+i*.78,b=h+j*.61;
+   haste([u,a,b-.24],[u-.20*sinal,a,b],.33,aco);
+   face([u-.43*sinal,a-.30,b+.21],[u-.43*sinal,a+.30,b+.21],[u-.29*sinal,a+.30,b-.16],[u-.29*sinal,a-.30,b-.16],'#e2ddbb');
+  }
+ }
 }
 iniciar().catch(e=>{document.getElementById('info').textContent='Falha ao abrir a vista 3D: '+e.message;console.error(e)});
 </script></body></html>

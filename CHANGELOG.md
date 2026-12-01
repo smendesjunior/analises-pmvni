@@ -4,6 +4,8 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 5.4 — Venda Nova do Imigrante em 3D
 
+- O estádio ganhou gramado demarcado, traves e arquibancadas na vista 3D.
+- O mapa ocupa a área do visualizador. O botão **Camadas** abre a lista no 2D. Ao selecionar um imóvel no 2D ou no 3D, a ficha se abre sobre o mapa e pode ser fechada para retomar a consulta.
 - No Visualizador QGIS da aba Imóveis, abra **3D**. Arraste para mover o mapa, segure Shift e arraste para girar, use a roda para aproximar e arraste o cubo para mudar a orientação.
 - Pesquise por CPF, CNPJ, nome, inscrição ou endereço nas duas vistas. A seleção de um lote ou edificação no 3D destaca o imóvel em vermelho e abre a mesma ficha cadastral do 2D.
 - O relevo acompanha o levantamento IEMA/GEOBASES de 2012–2015. A cena representa volumes com altura disponível e mantém em contorno as edificações sem altura ou sem vínculo espacial seguro. As estimativas incorporam Google Research Open Buildings Temporal 2023 (Copernicus Sentinel-2, CC BY 4.0).

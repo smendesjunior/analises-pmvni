@@ -39,6 +39,13 @@ public sealed partial class MainWindow
     void IniciarVisor()
     {
         I.AbasImoveis.SelectionChanged += async (_, _) => await MostrarVistaDeImoveisAsync();
+        I.SuperficieMapaVisor.SizeChanged += (_, _) => DisporPaineisDoVisor();
+        I.AlternarCamadasVisor.Click += (_, _) => DisporPaineisDoVisor();
+        I.FecharFichaVisor.Click += (_, _) =>
+        {
+            CoreVisor?.PostWebMessageAsJson("""{"tipo":"fecharFicha"}""");
+            webVisor?.Focus(FocusState.Programmatic);
+        };
         // Ações da ficha nativa do lote.
         I.BotaoRelatorioFicha.Click += async (_, _) =>
         {
@@ -532,6 +539,7 @@ public sealed partial class MainWindow
                 break;
             case "pronto":
                 visorPronto = true;
+                DisporPaineisDoVisor();
                 if (ajustes.VisorCores.Count > 0 || ajustes.VisorOrdem.Count > 0) EnviarPreferenciasDoVisor();
                 EnviarLotesPendentesAoVisor();
                 break;
@@ -541,8 +549,16 @@ public sealed partial class MainWindow
             case "sateliteErro":
                 I.NotaCamadasVisor.Text = "A imagem de satélite não carregou. Confira a internet.";
                 break;
+            case "focarBusca":
+                if (I.AlternarCamadasVisor.IsChecked == true)
+                {
+                    I.AlternarCamadasVisor.IsChecked = false;
+                    DisporPaineisDoVisor();
+                }
+                break;
             case "lote" when m.TryGetProperty("i", out var i) && i.TryGetInt32(out var indice) && baseDoVisor is { } b:
                 var pedido = ++pedidoFichaVisor;
+                I.RolagemFichaVisor.ChangeView(null, 0, null, true);
                 AtualizarVisibilidadeDaFicha(indice >= 0);
                 if (indice < 0) { MostrarFichaNativa(null); return; }   // clique fora de um lote
                 MostrarFichaNativa(null, "Consultando o lote…");
@@ -697,9 +713,10 @@ public sealed partial class MainWindow
         buscaCadastroVisor?.Cancel();
         pedidoFichaVisor++;
         visorEm3d = false;
+        visorPronto = false;
+        I.AlternarCamadasVisor.IsChecked = false;
         AtualizarVisibilidadeDaFicha(false);
         baseDoVisor = null;
-        visorPronto = false;
         I.ListaCamadasVisor.Children.Clear();
         MostrarFichaNativa(null);
         if (webVisor is { } web)
@@ -710,6 +727,40 @@ public sealed partial class MainWindow
         }
     }
 
-    void AtualizarVisibilidadeDaFicha(bool temSelecao) =>
-        I.PainelFichaVisor.Visibility = visorEm3d && !temSelecao ? Visibility.Collapsed : Visibility.Visible;
+    void AtualizarVisibilidadeDaFicha(bool temSelecao)
+    {
+        I.PainelFichaVisor.Visibility = temSelecao ? Visibility.Visible : Visibility.Collapsed;
+        DisporPaineisDoVisor();
+    }
+
+    void DisporPaineisDoVisor()
+    {
+        var largura = I.SuperficieMapaVisor.ActualWidth;
+        var altura = I.SuperficieMapaVisor.ActualHeight;
+        var compacta = largura < 750;
+        var ficha = I.PainelFichaVisor;
+        var aberta = ficha.Visibility == Visibility.Visible;
+        ficha.Width = compacta ? double.NaN : 300;
+        ficha.Height = compacta ? Math.Min(330, altura * .46) : Math.Max(0, Math.Min(660, altura - 20));
+        ficha.HorizontalAlignment = compacta ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+        ficha.VerticalAlignment = compacta ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        // Em uma ficha baixa, os comandos rolam junto com os dados. Em uma ficha alta, ficam sempre à vista.
+        var acoes = I.AcoesFichaVisor;
+        Panel rodape = ficha.Height >= 350 ? ficha : I.ConteudoFichaVisor;
+        if (acoes.Parent is Panel origem && !ReferenceEquals(origem, rodape))
+        {
+            origem.Children.Remove(acoes);
+            rodape.Children.Add(acoes);
+            acoes.Margin = ReferenceEquals(rodape, ficha) ? new Thickness(16, 12, 16, 0) : new Thickness(0, 12, 0, 0);
+        }
+        var camadas = visorPronto && !visorEm3d;
+        I.AlternarCamadasVisor.Visibility = camadas ? Visibility.Visible : Visibility.Collapsed;
+        I.PainelCamadasVisor.Visibility = camadas && I.AlternarCamadasVisor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        I.PainelCamadasVisor.Width = Math.Max(0, Math.Min(264, largura - 20));
+        I.PainelCamadasVisor.Margin = new Thickness(10, 54, 10, compacta && aberta ? ficha.Height + 18 : 38);
+        // As ferramentas HTML acompanham a área ocupada pelos cartões XAML. O canvas mantém toda a extensão.
+        if (visorPronto)
+            CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "paineis", camadas,
+                direita = aberta && !compacta ? 310 : 0, baseFicha = aberta && compacta ? (int)Math.Ceiling(ficha.Height) + 10 : 0 }, JsonVisor));
+    }
 }

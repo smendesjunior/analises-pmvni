@@ -1,9 +1,8 @@
 <style>
- .pv-layout{display:flex;box-sizing:border-box;width:100%;height:100vh;height:100dvh;margin:0;overflow:hidden}
- .pv-layout>#cena{position:static;flex:1 1 0%;min-width:0;min-height:0;width:0;height:100%;display:block;border:0}
  #pv-ficha{--painel:#f3f3f3;--texto:#1b1b1b;--secundario:#545454;--linha:#ddd;--botao:#fff;
-  box-sizing:border-box;display:flex;flex-direction:column;flex:0 0 clamp(285px,26vw,365px);min-height:0;
-  padding:14px 16px;overflow:hidden;background:var(--painel);color:var(--texto);border-left:1px solid var(--linha);
+  position:absolute;z-index:1;top:10px;right:10px;width:300px;max-height:calc(100% - 20px);
+  box-sizing:border-box;display:flex;flex-direction:column;min-height:0;padding:12px 15px;overflow:hidden;
+  background:var(--painel);color:var(--texto);border:1px solid #b5c2ba;border-radius:8px;box-shadow:0 3px 12px #23352c2b;
   font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
  #pv-ficha [hidden],#pv-ficha[hidden]{display:none}
  #pv-ficha header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 0 8px}
@@ -30,14 +29,15 @@
  #pv-aviso,#pv-retorno{margin:5px 0 8px;color:var(--secundario);font-size:13px}
  #pv-aviso:empty,#pv-retorno:empty{display:none}
  #pv-coordenadas{box-sizing:border-box;width:100%;font:inherit}
- @media(max-width:725px){
-  .pv-layout{flex-direction:column}
-  .pv-layout>#cena{width:100%;height:0}
-  #pv-ficha{flex:0 0 auto;width:100%;height:44vh;height:44dvh;max-height:50%;padding:0 14px 12px;overflow:auto;
-   border-left:0;border-top:1px solid var(--linha)}
-  #pv-ficha header{position:sticky;z-index:1;top:0;margin:0;background:var(--painel);padding:8px 0;border-bottom:1px solid var(--linha)}
-  #pv-ficha h2{font-size:18px;margin:0}#pv-dados{flex:none;overflow:visible}
+ @media(max-width:750px){
+  #pv-ficha{top:auto;right:10px;bottom:10px;left:10px;width:auto;max-height:46%;padding:9px 12px}
+  #pv-ficha header{margin-bottom:4px}
+  #pv-ficha h2{font-size:18px;margin:0}
   #pv-acoes{grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr))}
+ }
+ @media(max-height:460px){
+  #pv-ficha{overflow:auto}
+  #pv-dados{flex:none;overflow:visible}
  }
 </style>
 <aside id="pv-ficha" aria-label="Ficha do lote selecionado" hidden>
@@ -63,13 +63,19 @@
  'use strict';
  const el=id=>document.getElementById('pv-'+id);
  const painel=el('ficha'),dados=el('dados'),linhas=el('linhas'),acoes=el('acoes'),aviso=el('aviso');
+ const cena=document.getElementById('cena'),estreita=matchMedia('(max-width:750px)');
+ function alinharControles(){
+  const raiz=cena.contentDocument?.documentElement;
+  if(!raiz)return;
+  const lateral=!painel.hidden&&!estreita.matches,base=!painel.hidden&&estreita.matches;
+  raiz.style.setProperty('--ficha-direita',(lateral?painel.offsetWidth+10:0)+'px');
+  raiz.style.setProperty('--ficha-base',(base?painel.offsetHeight+10:0)+'px');
+ }
+ const tamanho=new ResizeObserver(alinharControles);
+ tamanho.observe(painel);tamanho.observe(cena);
+ cena.addEventListener('load',alinharControles);
  const blocos=new Map(),pendentes=new Set();
  let atual=-1,ficha=null,registro=null;
- function montar(){
-  const cena=document.getElementById('cena');
-  if(cena){cena.parentElement.classList.add('pv-layout');cena.after(painel)}
- }
- if(document.getElementById('cena'))montar();else document.addEventListener('DOMContentLoaded',montar,{once:true});
  function link(id,url){
   const a=el(id);if(url)a.href=url;else a.removeAttribute('href');
   a.setAttribute('aria-disabled',String(!url));

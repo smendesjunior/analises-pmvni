@@ -19,7 +19,7 @@ def exportar(cena, lotes, cadastro, destino):
     parcelas = lotes.read_text(encoding="utf-8-sig").replace("<", r"\u003c")
     pagina = f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Venda Nova do Imigrante em 3D</title>
-<style>html,body{{margin:0;height:100%;overflow:hidden}}#previa{{display:flex;height:100%;width:100%}}#cena{{flex:1;min-width:0;min-height:0;border:0}}</style>
+<style>html,body{{margin:0;height:100%;overflow:hidden}}#previa{{position:relative;width:100%;height:100%;overflow:hidden}}#cena{{display:block;width:100%;height:100%;border:0}}</style>
 </head><body><main id="previa"><iframe id="cena" title="Mapa municipal em 3D"></iframe>
 <script>
 window.dadosOffline={dados};window.lotesOffline={parcelas};
