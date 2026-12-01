@@ -7,6 +7,23 @@ internal sealed record TrechoImpresso(string Texto, string Campo, double X, doub
 
 internal static class ConferenciaImpressao
 {
+    // O Chromium às vezes fragmenta o fundo branco da última folha numa página extra.
+    // Reconhece exclusivamente o desenho de fundo, sem texto, imagens ou outros traçados.
+    internal static bool SobraFundoBranco(byte[] pdf, int folhas)
+    {
+        using var documento = PdfDocument.Open(pdf);
+        if (folhas < 1 || documento.NumberOfPages != folhas + 1) return false;
+        var pagina = documento.GetPage(folhas + 1);
+        using var comandos = new MemoryStream();
+        foreach (var op in pagina.Operations) op.Write(comandos);
+        var texto = Encoding.ASCII.GetString(comandos.ToArray());
+        const string numero = @"[-+0-9.]+\s+";
+        var matriz = "(?:" + numero + "){6}cm\\s+";
+        return System.Text.RegularExpressions.Regex.IsMatch(texto,
+            @"^\s*" + matriz + @"q\s+" + matriz + @"1 1 1 RG\s+1 1 1 rg\s+/[^\s]+ gs\s+0 0 " +
+            numero + numero + @"re\s+f\s+Q\s*$");
+    }
+
     static string Compactar(string texto) => string.Concat(texto.Normalize(NormalizationForm.FormKC)
         .Where(c => !char.IsWhiteSpace(c) && c != '\u00ad')).Replace('−', '-').ToUpperInvariant();
 

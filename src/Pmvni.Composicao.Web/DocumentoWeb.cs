@@ -339,12 +339,12 @@ public sealed class DocumentoWeb : IDisposable
 
     /// <summary>Imprime o DOM atual (as folhas compostas) com CDP <c>Page.printToPDF</c>: tamanho da regra @page de folha.css,
     /// fundos, sem cabeçalho/rodapé do navegador, margens 0.</summary>
-    internal Task<byte[]> ImprimirPdfAsync() =>
+    internal Task<byte[]> ImprimirPdfAsync(string paginas = "") =>
         NaThreadAsync(async () =>
         {
             var r = await core.CallDevToolsProtocolMethodAsync("Page.printToPDF", JsonSerializer.Serialize(new
             {
-                preferCSSPageSize = true, printBackground = true, displayHeaderFooter = false,
+                pageRanges = paginas, preferCSSPageSize = true, printBackground = true, displayHeaderFooter = false,
                 marginTop = 0, marginBottom = 0, marginLeft = 0, marginRight = 0,
             }));
             using var doc = JsonDocument.Parse(r);

@@ -108,6 +108,18 @@ public static class Exportador
             catch (Exception) when (conferenciaConsultiva) { avisos.Add("Não foi possível medir os campos para conferência."); }
             pdf = impressaoNativa ? await doc.ImprimirPelaApiNativaAsync()
                                   : await doc.ImprimirPdfAsync();
+            if (conferenciaConsultiva && InfoPdf.Ler(pdf).Paginas == folhas + 1)
+            {
+                try
+                {
+                    if (ConferenciaImpressao.SobraFundoBranco(pdf, folhas))
+                    {
+                        var semSobra = await doc.ImprimirPdfAsync($"1-{folhas}");
+                        if (InfoPdf.Ler(semSobra).Paginas == folhas) pdf = semSobra;
+                    }
+                }
+                catch (Exception) { avisos.Add("Confira a última página do PDF."); }
+            }
             try { if (campos is not null) await Task.Run(() => ConferenciaImpressao.Conferir(pdf, campos)); }
             catch (Exception) when (conferenciaConsultiva) { avisos.Add("Confira visualmente a posição dos campos no PDF."); }
         }
