@@ -324,14 +324,14 @@ public class MapaLocalizacaoTestes : IDisposable
         Assert.All(obrigatorios, p => Assert.True(Folga(p) >= 0.08 - 1e-9));
         Assert.True(Folga(new NetTopologySuite.Geometries.Coordinate(300_115, 7_750_120)) >= 0.08); // o lote (centro) bem dentro do recorte
 
-        Assert.Equal(["LOTE 4 · QUADRA Q7", "FULANO DE TAL EXEMPLO", "Inscrição " + BaseFicticia.Lote4, "Zona ZCN2 · base 1.200,00 m² · declarada 1.500,00 m²", "APP ATINGE O LOTE", "FAIXA DA BR-262 ATINGE O LOTE"], m.Ficha);
+        Assert.Equal(["LOTE 4 · QUADRA Q7", "FULANO DE TAL EXEMPLO", "Inscrição " + BaseFicticia.Lote4, "Zona ZCN2 · base 1.200,00 m² · declarada 1.500,00 m²", "APP ATINGE O LOTE"], m.Ficha);
         Assert.Equal(["lote", "edif", "app", "rio", "dnit", "zona"], m.Legenda.Select(i => i.Tipo));
-        Assert.Equal(["Lote do projeto", "Edificação no lote", "Faixa de APP", "Curso d'água", "Domínio DNIT 40 m (a confirmar) + 15 m não edificáveis", "Zonas do PDM"], m.Legenda.Select(i => i.Texto));
+        Assert.Equal(["Lote do projeto", "Edificação no lote", "Faixa de APP", "Curso d'água", "BR-262: referência estimada de 40 m do eixo (confirmar com o DNIT)", "Zonas do PDM"], m.Legenda.Select(i => i.Texto));
         Assert.Equal("Córrego Fictício", m.NomeRio);
         Assert.True(m.AppAtingeLote);
         Assert.Equal(41.8, m.Br262!.DistanciaEixo);
-        Assert.False(m.Br262.AtingeDominio);
-        Assert.True(m.Br262.AtingeNaoEdificavel);
+        Assert.False(m.Br262.DentroDaReferencia);
+        Assert.DoesNotContain(m.Ficha, linha => linha.Contains("BR-262"));
         Assert.Equal(1, m.Edificacoes);
         Assert.Equal(300, m.AreaEdificada);
         Assert.Equal(25.0, m.DiferencaAreaPct);
@@ -366,7 +366,7 @@ public class MapaLocalizacaoTestes : IDisposable
         var notas = quadroLote.Descendants().Where(e => (string?)e.Attribute("fill") == "#A52323").Select(e => e.Value);
         Assert.Equal("Obs. " + string.Join(" ", m.ObservacoesMapa), string.Join(" ", notas));
         Assert.Contains("A APP indicada na base atinge o lote.", m.ObservacoesMapa);
-        Assert.Contains(m.ObservacoesMapa, n => n.Contains("não edificável estimada da BR-262"));
+        Assert.DoesNotContain(m.ObservacoesMapa, n => n.Contains("BR-262"));
         // os nomes dos vizinhos têm a prioridade mais baixa (depois das cotas, das ruas e dos números): sem lugar, ficam ocultos
         Assert.Empty(VerificadorSvg.Sobreposicoes(svg));
         Assert.Contains("stroke=\"#E22D28\" stroke-width=\"8\"", svg);   // lote confirmado: contorno vermelho de 4 px
@@ -387,8 +387,8 @@ public class MapaLocalizacaoTestes : IDisposable
         Assert.Equal(("ATINGE O LOTE", "r"), (d["APP / rio"].Chip, d["APP / rio"].Alerta));
         Assert.StartsWith("Córrego Fictício · calha a ", d["APP / rio"].Valor);
         Assert.EndsWith(" m · APP de 15 m / 30 m na base", d["APP / rio"].Valor);
-        Assert.Equal("Eixo a 41,8 m · domínio 40 m + 15 m não edificáveis", d["BR-262"].Valor);
-        Assert.Equal("ATINGE O LOTE", d["BR-262"].Chip);
+        Assert.Equal("Eixo a 41,8 m · referência estimada de 40 m a partir do eixo", d["BR-262"].Valor);
+        Assert.Equal("A CONFIRMAR", d["BR-262"].Chip);
         Assert.Equal("Sim — AUC Sede", d["AUC"].Valor);
         Assert.Equal("SEDE", d["Perímetro"].Valor);
         Assert.Equal("Ativo · Construido · matrícula 9.999", d["Situação"].Valor);
@@ -424,14 +424,14 @@ public class MapaLocalizacaoTestes : IDisposable
         if (Environment.GetEnvironmentVariable("PMVNI_MAPA_SAIDA") is { Length: > 0 } saida) File.WriteAllText(Path.Combine(saida, "mapa-exemplo-cotas.svg"), m.Svg);
         var cotas = System.Xml.Linq.XDocument.Parse(m.Svg).Root!.Elements().Last();
         Assert.Equal("cotas", (string?)cotas.Attribute("id"));
-        foreach (var valor in new[] { "30,00 m", "Domínio DNIT 40,00 m", "Eixo → alinhamento 10,00 m" })
+        foreach (var valor in new[] { "30,00 m", "Referência estimada 40,00 m", "Eixo → alinhamento 10,00 m" })
             Assert.Contains(cotas.Descendants(), e => e.Name.LocalName == "text" && e.Value == valor);
-        foreach (var t in new[] { ">30,00 m<", ">40,00 m<", ">Domínio DNIT 40,00 m<", ">Eixo → terreno 41,79 m<", ">Eixo → alinhamento 10,00 m<", ">LOTE 4<" })
+        foreach (var t in new[] { ">30,00 m<", ">40,00 m<", ">Referência estimada 40,00 m<", ">Eixo → terreno 41,79 m<", ">Eixo → alinhamento 10,00 m<", ">LOTE 4<" })
             Assert.Contains(t, m.Svg);
         var textos = System.Xml.Linq.XDocument.Parse(m.Svg).Descendants().Where(e => e.Name.LocalName == "text" && e.Value.EndsWith(" m"));
         Assert.All(textos, texto => Assert.DoesNotContain(texto.AncestorsAndSelf(), e => ((string?)e.Attribute("transform"))?.Contains("rotate") == true));
         Assert.Empty(VerificadorSvg.Sobreposicoes(m.Svg));
-        Assert.Contains("<title>Domínio a confirmar no DNIT para o trecho; faixa não edificável: Lei 6.766/1979, art. 4º, III.", m.Svg);
+        Assert.Contains("<title>Eixo da base municipal de logradouros. Confirmar a faixa de domínio do trecho com o DNIT.", m.Svg);
     }
 
     [Fact]
@@ -441,7 +441,7 @@ public class MapaLocalizacaoTestes : IDisposable
         Assert.Equal("CANDIDATE_POINT", m.Modo);
         Assert.Contains("stroke=\"#E22D28\" stroke-width=\"6\"", m.Svg); // identidade a confirmar: traço mais fino
         Assert.Equal("FULANO DE TAL EXEMPLO", m.Ficha[0]);
-        Assert.Contains("A CONFIRMAR", m.Ficha);
+        Assert.Contains("APP NA BASE: SOBREPOSIÇÃO A CONFERIR", m.Ficha);
         Assert.DoesNotContain("Beltrana", m.Svg);
         Assert.DoesNotContain(m.Dados, x => x.Rotulo is "Proprietário" or "Confrontantes");
         Assert.Throws<ArgumentException>(() => MapaLocalizacao.PorInscricao(b, "99999999999999"));
@@ -544,7 +544,7 @@ public class MapaLocalizacaoTestes : IDisposable
             "<h1>RELATÓRIO CADASTRAL<br>E TERRITORIAL</h1>", "<div class=\"band\"><div class=\"proc\">INSCRIÇÃO " + BaseFicticia.Lote4, "<div class=\"name\">FULANO DE TAL EXEMPLO</div>",
             "<div class=\"ic g\"><h4>LOCALIZAÇÃO</h4>", "<h2>LOCALIZAÇÃO NA BASE MUNICIPAL</h2>", "<span class=\"pill g\"><i></i>LOTE IDENTIFICADO</span>",
             "<div class=\"lmapa\"><div class=\"lmap\"><img alt=\"Mapa de localização do lote na base municipal\" src=\"data:image/svg+xml;base64,", "<div class=\"lbl\">SITUAÇÃO DO LOTE NA BASE</div>",
-            "<span><i class=\"lk dnit\"></i>Domínio DNIT 40 m (a confirmar) + 15 m não edificáveis</span>", "<div class=\"lficha\"><table class=\"lft\">",
+            "<span><i class=\"lk dnit\"></i>BR-262: referência estimada de 40 m do eixo (confirmar com o DNIT)</span>", "<div class=\"lficha\"><table class=\"lft\">",
             "<tr class=\"lfh\"><th colspan=\"2\">Identificação</th></tr>", "<tr class=\"lfh\"><th colspan=\"2\">Cadastro e entorno</th></tr>",
             "<tr class=\"lfh\"><th colspan=\"2\">Áreas e edificação</th></tr>", "<tr class=\"lfh\"><th colspan=\"2\">Zona e condicionantes</th></tr>",
             "<i class=\"lchip r\">ATINGE O LOTE</i>", "<i class=\"lchip g\">CONFERE</i>", "<td class=\"lfl\">Área calculada</td><td class=\"lfv\"><i class=\"lchip fonte\">QGIS</i><b>1.200,00 m²</b>",

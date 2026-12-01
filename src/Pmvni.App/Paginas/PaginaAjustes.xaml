@@ -82,13 +82,14 @@
         <!-- Conteúdo alinhado à esquerda, logo depois do menu, até 1000 px (como as Configurações do Windows e o WinStatusBar). -->
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="1280"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Spacing="16">
-          <local:LinhaComAcoes>
+          <Grid Style="{StaticResource PmvniCabecalhoModulo}">
+            <local:LinhaComAcoes>
             <StackPanel Spacing="4">
               <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="4">
                 <Image Width="24" Height="24" Margin="-2,0" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"><Image.Source><SvgImageSource UriSource="ms-appx:///Recursos/GlifosFluent/ajustes.svg"/></Image.Source></Image>
                 <TextBlock Grid.Column="1" x:Name="TituloCategoria" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-                <TextBlock Grid.Column="1" Grid.Row="1" x:Name="DescricaoCategoria" Style="{StaticResource PmvniAjusteAjuda}"/>
+                <TextBlock Grid.Column="1" Grid.Row="1" x:Name="DescricaoCategoria" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
               </Grid>
             </StackPanel>
             <Grid>
@@ -96,7 +97,8 @@
                 <TextBlock TextAlignment="Left" Text="{Binding Text, ElementName=TextoSalvo}" Style="{StaticResource CaptionTextBlockStyle}"/>
               </Border>
             </Grid>
-          </local:LinhaComAcoes>
+            </local:LinhaComAcoes>
+          </Grid>
           <Grid x:Name="Paginas">
 
           <!-- ===== 1. Geral: como o editor abre e a aparência da janela ===== -->

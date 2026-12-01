@@ -244,7 +244,7 @@ public static class RelatorioHtml
         if (a.NaoConsultadas.Count > 0) Fonte(s, "Não consultadas", $"Ausentes na pasta: {string.Join(", ", a.NaoConsultadas)}.");
         Fonte(s, "Ligação com o desenho", "Inscrição municipal (texto, com os zeros) igual ao campo InscImob dos lotes; sem ela, o lote do mesmo terreno (11 primeiros dígitos).");
         Fonte(s, "Cursos d'água", "Geometria municipal (Hidro_app, eixo); nome pela camada AGERH/GEOBASES só quando um trecho está a até 60 m.");
-        Fonte(s, "Mapa", "Mesmo desenho do mapa de localização do relatório técnico de análise (kit PMVNI): zonas, lotes, edificações, ruas, APP e faixas da BR-262 (domínio de 40 m a confirmar no DNIT; faixa não edificável de 15 m, Lei 6.766/1979, art. 4º, III).");
+        Fonte(s, "Mapa", "Mesmo desenho do mapa de localização do relatório técnico de análise (kit PMVNI): zonas, lotes, edificações, ruas, APP indicada na base e referência estimada de 40 m a partir do eixo cadastrado da BR-262. Confirmar a faixa de domínio do trecho com o DNIT.");
         s.Append("</div>");
         Secao(s, "RESSALVAS", "Alcance desta consulta.");
         s.Append("<div class=\"concl\">Relatório de consulta à base municipal: não substitui matrícula, BCI, levantamento topográfico nem análise de projeto. " +

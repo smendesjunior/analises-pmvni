@@ -67,7 +67,7 @@ public sealed record OpcoesMapa
 public sealed record CursoDagua(string Tipo, double Distancia, IReadOnlyList<int> App, bool AtingeLote, int Feicao, Coordinate? PontoLote, Coordinate? PontoCalha);
 /// <summary>A BR-262 em relação ao lote. <see cref="PontoEixo"/> e <see cref="PontoLote"/>: o par de pontos mais próximos (eixo e borda do
 /// lote), para as cotas do mapa; nulos quando o eixo cruza o lote.</summary>
-public sealed record FaixaBr262(double DistanciaEixo, double Dominio, double NaoEdificavel, Coordinate? PontoEixo, bool AtingeDominio, bool AtingeNaoEdificavel, Coordinate? PontoLote = null);
+public sealed record FaixaBr262(double DistanciaEixo, double Dominio, Coordinate? PontoEixo, bool DentroDaReferencia, Coordinate? PontoLote = null);
 public sealed record VizinhoMapa(string Inscricao, string Lote, string Proprietario);
 
 /// <summary>O que o <c>mapa_localizacao.py</c> devolve: a imagem (aqui em SVG, 840 × 630, 4:3; o kit usa 840 × 525), a legenda, a ficha e os dados do lote.</summary>
@@ -125,7 +125,7 @@ public static class MapaLocalizacao
 {
     public const string Crs = "EPSG:31984 — SIRGAS 2000 / UTM 24S";
     public const double FaixaDominioBr262 = 40.0;   // DNIT: distância a partir do eixo (a confirmar com o DNIT para o trecho)
-    public const double FaixaNaoEdificavel = 15.0;  // Lei 6.766/1979, art. 4º, III (redutível por lei municipal até 5 m)
+
     // 4:3 por decisão do usuário (2026-11-17): o kit desenha 840 × 525 (16:10); aqui o mapa ocupa a largura toda do relatório e fica
     // mais alto, com o mesmo enquadramento (centro do lote a 60% / 58%, larguras mínimas) e o recorte seguindo a proporção 4:3.
     public const int Largura = 840, Altura = 630;
@@ -436,13 +436,13 @@ public static class MapaLocalizacao
         return (rios.Take(3).ToList(), rios.Any(r => r.AtingeLote), auc, per);
     }
 
-    /// <summary>Distância do lote ao eixo da BR-262 e se as faixas (domínio DNIT e não edificável) atingem o lote.</summary>
-    static FaixaBr262? FaixaDaBr262(BaseQgis b, Fe alvo, double dominio, double naoEdif = FaixaNaoEdificavel, double raio = 250.0)
+    /// <summary>Distância do lote ao eixo da BR-262 e comparação com a referência indicativa medida a partir do eixo.</summary>
+    static FaixaBr262? FaixaDaBr262(BaseQgis b, Fe alvo, double dominio, double raio = 250.0)
     {
         var eixos = Em(b, Camada.Logradouros, Expandido(alvo.Bb, raio)).Where(r => r.Tipo == 'L' && EhBr262(r.Campo("NomeLogra"))).ToList();
         if (eixos.Count == 0) return null;
         var (dist, par) = eixos.Select(r => DistanciaLinhaLote(r.Partes, alvo.Partes)).MinBy(t => t.Dist);
-        return new FaixaBr262(Math.Round(dist, 1), dominio, naoEdif, par?.Linha, dist < dominio, dist < dominio + naoEdif, par?.Lote);
+        return new FaixaBr262(Math.Round(dist, 1), dominio, par?.Linha, dist < dominio, par?.Lote);
     }
 
     /// <summary>Edificações da base cujo centro fica dentro do lote do projeto.</summary>
@@ -622,9 +622,7 @@ public static class MapaLocalizacao
         var areas = string.Join(" · ", new[] { areaBase is > 0 ? $"base {Num(areaBase.Value)} m²" : $"calculada {Num(Area(alvo.Partes))} m²", o.AreaDeclarada is > 0 ? $"declarada {Num(o.AreaDeclarada.Value)} m²" : "" }.Where(x => x.Length > 0));
         ficha.Add(string.Join(" · ", new[] { zona.Length > 0 ? $"Zona {zona}" : "", areas }.Where(x => x.Length > 0)));
         if (appAtinge) ficha.Add(o.Candidato ? "APP NA BASE: SOBREPOSIÇÃO A CONFERIR" : "APP ATINGE O LOTE");
-        // como o kit (atinge_dominio / atinge_nao_edificavel): o domínio do DNIT (< 40 m do eixo) é o caso mais grave
-        if (br is { AtingeDominio: true }) ficha.Add(o.Candidato ? "A CONFIRMAR" : "DOMÍNIO DNIT DA BR-262 ATINGE O LOTE");
-        else if (br is { AtingeNaoEdificavel: true }) ficha.Add(o.Candidato ? "A CONFIRMAR" : "FAIXA DA BR-262 ATINGE O LOTE");
+        if (br is { DentroDaReferencia: true }) ficha.Add("BR-262: CONFERIR DOMÍNIO NO DNIT");
 
         var nomeRio = o.NomeRio;
         var nomeInformado = nomeRio.Length > 0;
@@ -656,10 +654,8 @@ public static class MapaLocalizacao
         var observacoes = new List<string>();
         if (cadastroAtual is not null) observacoes.Add("Dados do cadastro atual; geometria da inscrição anterior.");
         if (appAtinge) observacoes.Add("A APP indicada na base atinge o lote.");
-        if (br is { AtingeDominio: true })
-            observacoes.Add("Domínio estimado da BR-262 atinge o lote. Confirmar com o DNIT.");
-        else if (br is { AtingeNaoEdificavel: true })
-            observacoes.Add("Faixa não edificável estimada da BR-262 atinge o lote.");
+        if (br is { DentroDaReferencia: true })
+            observacoes.Add($"BR-262: lote a menos de {Num(br.Dominio, 0)} m do eixo cadastrado. Confirmar a faixa de domínio do trecho com o DNIT.");
         var faixaDer = SituacaoFaixaDer(b, lote);
         if (faixaDer is not null) observacoes.Add(faixaDer);
         if (motivoZona.StartsWith("Mais de uma zona (", StringComparison.Ordinal))
@@ -717,9 +713,8 @@ public static class MapaLocalizacao
         else if (b[Camada.HidroApp] is null) Dado(GrupoZona, "APP / rio", indisponivel);
         else Dado(GrupoZona, "APP / rio", "Nenhum curso d'água na base num raio de 250 m", "NÃO ATINGE", "g");
         if (br is not null)
-            Dado(GrupoZona, "BR-262", $"Eixo a {Num(br.DistanciaEixo, 1)} m · domínio {Num(br.Dominio, 0)} m + {Num(br.NaoEdificavel, 0)} m não edificáveis",
-                o.Candidato ? "A CONFIRMAR" : br.AtingeNaoEdificavel ? "ATINGE O LOTE" : "NÃO ATINGE", o.Candidato ? "a" : br.AtingeNaoEdificavel ? "r" : "g",
-                "Domínio a confirmar no DNIT; faixa não edificável: Lei 6.766/1979, art. 4º, III.");
+            Dado(GrupoZona, "BR-262", $"Eixo a {Num(br.DistanciaEixo, 1)} m · referência estimada de {Num(br.Dominio, 0)} m a partir do eixo",
+                "A CONFIRMAR", "a", "Eixo da base municipal de logradouros. Confirmar a faixa de domínio do trecho com o DNIT.");
         Dado(GrupoZona, "AUC", b[Camada.Auc] is null ? indisponivel : auc.Length > 0 ? $"Sim — AUC {auc}" : "Não (fora das AUCs da base)");
         Dado(GrupoZona, "Perímetro", b[Camada.PerimetroUrbano] is null ? indisponivel : perimetro.Length > 0 ? perimetro : "Fora do perímetro urbano de 2022");
         if (cad is not null)

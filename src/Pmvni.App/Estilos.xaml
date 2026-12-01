@@ -998,6 +998,14 @@
   <Style x:Key="PmvniFundoJanelaStyle" TargetType="Grid">
     <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
   </Style>
+  <Style x:Key="PmvniCabecalhoModulo" TargetType="Grid">
+    <Setter Property="Padding" Value="14,10"/>
+    <Setter Property="ColumnSpacing" Value="12"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+  </Style>
   <Style x:Key="PmvniTituloPaginaStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>

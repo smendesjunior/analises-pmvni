@@ -37,10 +37,10 @@ public static class ModeloOficial
     public static IReadOnlyDictionary<string, string> HashesDoRegistro { get; } =
         new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["modelo_relatorio.html"] = "650bc2fb7f01188de9ac13212471e0965a3b9ec725718ca70aa5be02fbfe1ed7",
+            ["modelo_relatorio.html"] = "ec5afa5e4d51a8d5a953554238fa198e3a08f3cba0e37c0a5d6eb46a989ac0e8",
             ["relatorio.css"] = "602068b76684b960f45fac8cfcfa07fde82ab68839a4d7a8bed785438f59ac22",
             ["brasao.png"] = "93f35890bd35ddd405ee407f05e5cea059301c7e62634415f19d5c4d9b4092cd",
-            ["dados_modelo.json"] = "ed331abff56c389755408a7dbc0f22bdb9f6f96d99d23c939c41342bbc995c4c",
+            ["dados_modelo.json"] = "7273aecbe218dddbdd3e954ec44d9a422f364bd3c89ab55e412cda71734495b2",
             ["exemplo_figura.png"] = "cbbf837e4eb816a42b642bf7e139090364ea98d6e9f603edcfc8e42a65a2244e",
             ["exemplo_mapa.png"] = "eb394af4244712323ece453db1296f48617fd3e47a3a815ac27deabbe1e50eea",
         });

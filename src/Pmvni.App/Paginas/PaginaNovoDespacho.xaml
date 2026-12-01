@@ -28,7 +28,7 @@
       <Grid Grid.Column="1" Style="{StaticResource PmvniPainelLateral}" Margin="6" RowDefinitions="*,Auto"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
         <!-- Cartões de origem e conteúdo com os estilos de painel de Estilos.xaml. -->
         <StackPanel Padding="16,14,16,20" Spacing="12">
-          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+          <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" Style="{StaticResource PmvniCabecalhoModulo}">
             <Image Width="24" Height="24" Margin="-2,0" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"><Image.Source><SvgImageSource UriSource="ms-appx:///Recursos/GlifosFluent/despachos.svg"/></Image.Source></Image>
             <TextBlock Grid.Column="1" x:Name="TextoTitulo" x:FieldModifier="internal" Text="Novo despacho" Style="{StaticResource PmvniTituloPaginaStyle}"
                        AutomationProperties.HeadingLevel="Level1"/>
@@ -39,8 +39,8 @@
                 <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
               </Button>
             </Border>
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="Defina a origem e os documentos de referência." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
           </Grid>
-          <TextBlock Margin="32,0,0,0" Text="Defina a origem e os documentos de referência." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
 
           <Border Style="{StaticResource PmvniPainelCartao}">
             <StackPanel>
@@ -197,10 +197,10 @@
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
       <StackPanel Grid.Row="0" Padding="20,12,20,6" Spacing="8">
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
+        <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*">
           <Border x:Name="SeloConferencia" x:FieldModifier="internal" Style="{StaticResource PmvniSeloPasso}"><TextBlock Text="3" Style="{StaticResource PmvniNumeroPasso}"/></Border>
-          <TextBlock TextAlignment="Center" x:Name="TextoTituloConferencia" x:FieldModifier="internal" Text="Conferência" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-        </StackPanel>
+          <TextBlock Grid.Column="1" x:Name="TextoTituloConferencia" x:FieldModifier="internal" Text="Conferência" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+        </Grid>
         <InfoBar x:Name="AvisoErros" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False" Title="O despacho gerado não passou na validação"/>
         <InfoBar x:Name="AvisoSemPdf" x:FieldModifier="internal" Severity="Warning" IsOpen="False" IsClosable="False" Title="Sem PDF"/>
         <TextBlock x:Name="TextoFontes" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>

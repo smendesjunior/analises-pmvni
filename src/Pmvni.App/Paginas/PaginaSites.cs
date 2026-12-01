@@ -30,6 +30,9 @@ public sealed partial class PaginaSites : Grid
     // minuto e logo depois de cada mudança de endereço, e de todos os domínios por onde o site passou (o login pode estar em outro).
     readonly DispatcherTimer guardar = new() { Interval = TimeSpan.FromMinutes(1) };
     readonly Dictionary<Modulo, HashSet<string>> hostsVistos = new();
+    readonly Grid cabecalho = new() { Style = (Style)Application.Current.Resources["PmvniCabecalhoModulo"] };
+    readonly ContentPresenter icone = new();
+    readonly TextBlock titulo = new() { Style = (Style)Application.Current.Resources["PmvniTituloPaginaStyle"] };
     Modulo? atual;
     bool cookiesRestaurados;
     readonly HashSet<Modulo> carregando = [];
@@ -56,6 +59,19 @@ public sealed partial class PaginaSites : Grid
 
     public PaginaSites()
     {
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        AutomationProperties.SetHeadingLevel(titulo, AutomationHeadingLevel.Level1);
+        SetColumn(titulo, 1);
+        AutomationProperties.SetAccessibilityView(icone, AccessibilityView.Raw);
+        cabecalho.Children.Add(icone);
+        cabecalho.Children.Add(titulo);
+        Children.Add(cabecalho);
+        SetRow(progresso, 1);
+        SetRow(aviso, 1);
+        SetRow(AvisoBci, 1);
         progresso.VerticalAlignment = VerticalAlignment.Top;
         progresso.HorizontalAlignment = HorizontalAlignment.Center;
         progresso.Margin = new Thickness(12);
@@ -185,6 +201,11 @@ public sealed partial class PaginaSites : Grid
     /// <summary>Mostra o site do módulo (cria o navegador na primeira vez).</summary>
     public async Task MostrarAsync(Modulo m)
     {
+        if (atual != m)
+        {
+            icone.Content = Trilho.NovoIcone(m);
+            titulo.Text = Modulos.Rotulo(m);
+        }
         atual = m;
         AjustarMemoria();
         foreach (var (mod, w) in navegadores) w.Visibility = mod == m ? Visibility.Visible : Visibility.Collapsed;
@@ -215,6 +236,7 @@ public sealed partial class PaginaSites : Grid
         var web = new WebView2 { AllowDrop = true, Visibility = atual == m ? Visibility.Visible : Visibility.Collapsed };
         AutomationProperties.SetName(web, Modulos.Rotulo(m));
         navegadores[m] = web;
+        SetRow(web, 1);
         Children.Insert(0, web);
         try
         {

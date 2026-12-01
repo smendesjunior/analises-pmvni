@@ -219,11 +219,7 @@ public static class DadosVisor
         w.WriteEndArray();
     }
 
-    /// <summary>A faixa da BR-262 do mapa do relatório (<see cref="MapaSvg"/>): o eixo (Logradouro.shp, NomeLogra "BR 262") ± a faixa de
-    /// domínio do DNIT (<see cref="MapaLocalizacao.FaixaDominioBr262"/>, a confirmar) e ± o domínio mais a faixa não edificável
-    /// (<see cref="MapaLocalizacao.FaixaNaoEdificavel"/>), com o mesmo <c>Buffer(metros, 8)</c>. Vira a camada <c>dnit</c> da página, com duas
-    /// feições: a faixa não edificável (só o limite) e o domínio (véu e limite); <c>w</c> é a distância do eixo em metros. Sem a BR-262 na
-    /// base, nada é escrito.</summary>
+    /// <summary>Referência estimada da BR-262 a partir do eixo da base de logradouros, sujeita à confirmação pelo DNIT.</summary>
     static void FaixaBr262(Utf8JsonWriter w, CamadaCarregada ruas, double ox, double oy)
     {
         var eixos = ruas.Feicoes.Where(f => f.Geometria is LineString or MultiLineString && MapaLocalizacao.EhBr262(f.Atributo("NomeLogra") ?? ""))
@@ -232,24 +228,21 @@ public static class DadosVisor
         Geometry eixo;
         try { eixo = Shapefile.Fabrica.BuildGeometry(eixos).Union(); }
         catch (TopologyException) { eixo = Shapefile.Fabrica.BuildGeometry(eixos); }
-        const double dominio = MapaLocalizacao.FaixaDominioBr262, naoEdif = MapaLocalizacao.FaixaNaoEdificavel;
+        const double dominio = MapaLocalizacao.FaixaDominioBr262;
+        Geometry faixa;
+        try { faixa = eixo.Buffer(dominio, 8); }
+        catch (TopologyException) { return; }
         w.WriteStartObject();
         w.WriteString("id", "dnit");
-        w.WriteString("nome", "Faixa da BR-262 (DNIT)");
+        w.WriteString("nome", "BR-262 · referência estimada de 40 m (confirmar com o DNIT)");
         w.WriteString("tipo", "poligono");
         w.WriteBoolean("visivel", true);
         w.WriteStartArray("f");
-        foreach (var (metros, rotulo) in new[] { (dominio + naoEdif, $"Faixa não edificável ({naoEdif:0} m)"), (dominio, $"Domínio DNIT ({dominio:0} m, a confirmar)") })
-        {
-            Geometry faixa;
-            try { faixa = eixo.Buffer(metros, 8); }
-            catch (TopologyException) { continue; }
-            w.WriteStartObject();
-            Geometria(w, faixa, ox, oy);
-            w.WriteString("r", rotulo);
-            w.WriteNumber("w", metros);
-            w.WriteEndObject();
-        }
+        w.WriteStartObject();
+        Geometria(w, faixa, ox, oy);
+        w.WriteString("r", $"BR-262: referência estimada de {dominio:0} m do eixo (confirmar com o DNIT)");
+        w.WriteNumber("w", dominio);
+        w.WriteEndObject();
         w.WriteEndArray();
         w.WriteEndObject();
     }

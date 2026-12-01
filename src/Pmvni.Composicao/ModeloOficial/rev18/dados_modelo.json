@@ -102,10 +102,10 @@
       {
         "grupo": "Zona e condicionantes",
         "rotulo": "BR-262",
-        "valor": "Eixo a [x] m · domínio 40 m + 15 m não edificáveis",
-        "chip": "NÃO ATINGE",
-        "alerta": "g",
-        "nota": "Domínio a confirmar no DNIT; faixa não edificável: Lei 6.766/1979, art. 4º, III."
+        "valor": "Eixo a [x] m · referência cartográfica de 40 m",
+        "chip": "A CONFIRMAR",
+        "alerta": "a",
+        "nota": "Confirmar o limite oficial do domínio no DNIT. O art. 92 da Lei Municipal 1.382/2020 prevê reserva mínima de 5 m além do domínio, ressalvadas exigências específicas."
       },
       {
         "grupo": "Zona e condicionantes",
@@ -159,7 +159,7 @@
       },
       {
         "tipo": "dnit",
-        "texto": "Faixas da BR-262"
+        "texto": "BR-262 · referência de domínio (40 m do eixo, a confirmar)"
       },
       {
         "tipo": "zona",

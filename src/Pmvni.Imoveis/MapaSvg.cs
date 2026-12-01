@@ -149,23 +149,21 @@ public static class MapaSvg
         s.Append("</g>");
 
         var ruas = MapaLocalizacao.Em(b, Camada.Logradouros, ext).Where(r => r.Tipo == 'L').ToList();
-        // faixa de domínio (DNIT) e faixa não edificável da BR-262, quando aparecem no recorte
         var br = ruas.Where(r => MapaLocalizacao.EhBr262(r.Campo("NomeLogra"))).ToList();
         var limitesDnit = new StringBuilder();
         if (br.Count > 0 && dnit is not null)
         {
             var moldura = Shapefile.Fabrica.ToGeometry(ext);
-            foreach (var (metros, veu) in new[] { (dnit.Dominio + dnit.NaoEdificavel, false), (dnit.Dominio, true) })
-                try
-                {
-                    var eixo = Shapefile.Fabrica.BuildGeometry(br.Select(r => Cortar(r.G, metros + 5)).ToList()).Union();
-                    var faixa = eixo.Buffer(metros, 8);
-                    if (veu) s.Append($"<path d=\"{Caminho(faixa.Intersection(moldura))}\" fill=\"{Dnit}\" fill-opacity=\".09\" fill-rule=\"evenodd\"/>");
-                    var limite = Caminho(faixa.Boundary.Intersection(moldura));
-                    if (limite.Length > 0)
-                        limitesDnit.Append($"<path d=\"{limite}\" fill=\"none\" stroke=\"{DnitBorda}\" stroke-opacity=\".824\" stroke-width=\"3\" stroke-dasharray=\"10 6\" stroke-linejoin=\"round\"/>");
-                }
-                catch (TopologyException) { }
+            try
+            {
+                var eixo = Shapefile.Fabrica.BuildGeometry(br.Select(r => Cortar(r.G, dnit.Dominio + 5)).ToList()).Union();
+                var faixa = eixo.Buffer(dnit.Dominio, 8);
+                s.Append($"<path d=\"{Caminho(faixa.Intersection(moldura))}\" fill=\"{Dnit}\" fill-opacity=\".09\" fill-rule=\"evenodd\"/>");
+                var limite = Caminho(faixa.Boundary.Intersection(moldura));
+                if (limite.Length > 0)
+                    limitesDnit.Append($"<path d=\"{limite}\" fill=\"none\" stroke=\"{DnitBorda}\" stroke-opacity=\".824\" stroke-width=\"3\" stroke-dasharray=\"10 6\" stroke-linejoin=\"round\"/>");
+            }
+            catch (TopologyException) { }
         }
         // ruas: borda e miolo; as rodovias por cima, em amarelo
         foreach (var (rod, larg, cor) in new[] { (false, 13 * S, RuaBorda), (false, 10 * S, Rua), (true, 17 * S, RodoviaBorda), (true, 13 * S, Rodovia) })
@@ -446,7 +444,7 @@ public static class MapaSvg
         // Cotas da BR-262, como o kit: o domínio do DNIT medido do eixo (FaixaDominioBr262, a confirmar com o DNIT para o trecho) e a
         // distância do eixo ao ponto mais próximo do lote (perpendicular ao eixo). A base não tem a faixa desenhada nem a largura como
         // atributo: só o eixo (Logradouro.shp, NomeLogra "BR 262"); a faixa sai do eixo ± a distância. Só com o ponto do eixo na imagem.
-        const string DicaDnit = "Domínio a confirmar no DNIT para o trecho; faixa não edificável: Lei 6.766/1979, art. 4º, III.";
+        const string DicaDnit = "Eixo da base municipal de logradouros. Confirmar a faixa de domínio do trecho com o DNIT.";
         // as duas cotas paralelas, afastadas 10 px uma da outra: o domínio de um lado, o terreno do outro (calculadas antes, para as linhas
         // entrarem no quadro como obstáculos)
         (P A, P C, string Texto, string Dica, int Lado)[] cotasDnitLinhas = [];
@@ -463,7 +461,7 @@ public static class MapaSvg
                 P Desl(P p, double k) => new(p.X + nx * d * k, p.Y + ny * d * k);
                 cotasDnitLinhas =
                 [
-                    (Desl(pa0, 1), Desl(pDom, 1), $"Domínio DNIT {MapaLocalizacao.Num(dnit.Dominio)} m", DicaDnit + " Medido do eixo da rodovia.", 1),
+                    (Desl(pa0, 1), Desl(pDom, 1), $"Referência estimada {MapaLocalizacao.Num(dnit.Dominio)} m", DicaDnit + " Medido do eixo da rodovia.", 1),
                     (Desl(pa0, -1), Desl(pt, -1), $"Eixo → terreno {MapaLocalizacao.Num(dEixo)} m", DicaDnit + " Do eixo ao ponto mais próximo do lote, perpendicular ao eixo.", -1),
                 ];
             }
@@ -654,7 +652,7 @@ public static class MapaSvg
         if (edifLote.Count > 0) legenda.Add(new("edif", "Edificação no lote"));
         if (hidro.Any(h => MapaLocalizacao.FaixaApp(h.Campo("APP")).Count > 0)) legenda.Add(new("app", "Faixa de APP"));
         if (hidro.Count > 0) legenda.Add(new("rio", "Curso d'água"));
-        if (br.Count > 0 && dnit is not null) legenda.Add(new("dnit", $"Domínio DNIT {MapaLocalizacao.Num(dnit.Dominio, 0)} m (a confirmar) + {MapaLocalizacao.Num(dnit.NaoEdificavel, 0)} m não edificáveis"));
+        if (br.Count > 0 && dnit is not null) legenda.Add(new("dnit", $"BR-262: referência estimada de {MapaLocalizacao.Num(dnit.Dominio, 0)} m do eixo (confirmar com o DNIT)"));
         if (zonas.Count > 0) legenda.Add(new("zona", "Zonas do PDM"));
         return (s.ToString(), nomesRuas, legenda);
     }

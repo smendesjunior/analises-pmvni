@@ -9,7 +9,7 @@ public sealed partial class MobilidadePmu
 {
     public sealed record Registro(string Tabela, string Id, Dictionary<string, string> Atributos)
     {
-        public string Resumo => $"{Tabela} · ID {Id} · " + string.Join(" · ", Atributos.Select(p => $"{p.Key}: {p.Value}"));
+        public string Resumo => (Id.Length>0 ? $"{Tabela} · ID {Id} · " : $"{Tabela} · ") + string.Join(" · ", Atributos.Select(p => $"{p.Key}: {p.Value}"));
     }
 
     readonly Dictionary<string, List<Registro>> vias = new();
@@ -20,12 +20,57 @@ public sealed partial class MobilidadePmu
     {
         var texto = string.Concat(nome.Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)).ToUpperInvariant();
         texto = Regex.Replace(texto, @"[^A-Z0-9]+", " ").Trim();
-        texto = Regex.Replace(texto, @"^R ", "RUA ");
-        texto = Regex.Replace(texto, @"^AV ", "AVENIDA ");
-        texto = Regex.Replace(texto, @"^ESTR ", "ESTRADA ");
-        texto = Regex.Replace(texto, @"^ROD ", "RODOVIA ");
-        return texto.Contains("SEM NOME") || texto.Contains("SEM DENOMINACAO") ? "" : texto;
+        if (texto.Contains("SEM NOME") || texto.Contains("SEM DENOMINACAO")) return "";
+        var partes = texto.Split(' ',2);
+        if (partes.Length < 2) return texto;
+        var tipo = partes[0] switch
+        {
+            "R" => "RUA", "AV" or "AVN" => "AVENIDA", "EST" or "ESTR" => "ESTRADA",
+            "ROD" => "RODOVIA", "TV" or "TRAV" => "TRAVESSA", "PCA" => "PRACA",
+            "AL" => "ALAMEDA", _ => partes[0]
+        };
+        return tipo + " " + partes[1];
     }
+
+    static string SemTipo(string chave) =>
+        Regex.Replace(chave, @"^(?:RUA|AVENIDA|ESTRADA|RODOVIA|TRAVESSA|PRACA|ALAMEDA|LARGO|VIELA|BECO)(?: |$)", "");
+
+    // As chaves guardam o tipo original para detectar homônimos mesmo após retirar o prefixo.
+    internal static string? ResolverNome(string nome,IEnumerable<string> alternativas)
+    {
+        var alvo=SemTipo(Chave(nome));
+        if(alvo.Length==0) return null;
+        var opcoes=alternativas.Select(Chave).Where(c=>c.Length>0).Distinct().ToArray();
+        var exatos=opcoes.Where(c=>SemTipo(c)==alvo).ToArray();
+        if(exatos.Length>0) return exatos.Length==1 ? exatos[0] : null;
+        var proximos=opcoes.Where(c=>GrafiaCompativel(alvo,SemTipo(c))).Take(2).ToArray();
+        return proximos.Length==1 ? proximos[0] : null;
+    }
+
+    static bool GrafiaCompativel(string alvo,string opcao)
+    {
+        // Uma única substituição da vogal final de uma palavra longa, ancorada por outra
+        // palavra idêntica. Números, pontos cardeais e abreviações permanecem literais.
+        var a=alvo.Split(' '); var b=opcao.Split(' ');
+        if(a.Length!=b.Length || a.Length<2) return false;
+        var diferencas=0;
+        var ancora=false;
+        for(int i=0;i<a.Length;i++)
+        {
+            if(a[i]==b[i])
+            {
+                if(a[i].Length>=4 && a[i].All(char.IsAsciiLetter) && !Direcao(a[i])) ancora=true;
+                continue;
+            }
+            if(++diferencas>1 || a[i].Length<6 || a[i].Length!=b[i].Length ||
+                !a[i].All(char.IsAsciiLetter) || Direcao(a[i]) || Direcao(b[i]) ||
+                a[i][..^1]!=b[i][..^1] || !"AEIOU".Contains(a[i][^1]) || !"AEIOU".Contains(b[i][^1])) return false;
+        }
+        return ancora && diferencas==1;
+    }
+
+    static bool Direcao(string palavra) =>
+        palavra is "NORTE" or "SUL" or "LESTE" or "OESTE" or "NORDESTE" or "NOROESTE" or "SUDESTE" or "SUDOESTE";
 
     public static MobilidadePmu Carregar(string pasta, List<string> avisos, CancellationToken ct)
     {
@@ -85,7 +130,7 @@ public sealed partial class MobilidadePmu
 
     public IReadOnlyList<string> Registros(string nome) => Detalhes(nome).Select(r => r.Resumo).ToList();
 
-    public IReadOnlyList<Registro> Detalhes(string nome) => vias.TryGetValue(Chave(nome), out var registros) ? registros : [];
+    public IReadOnlyList<Registro> Detalhes(string nome) => ResolverNome(nome,vias.Keys) is {} chave ? vias[chave] : [];
 
     public static IEnumerable<string> ViasDoImovel(AnaliseImovel analise)
     {

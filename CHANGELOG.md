@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.7 — Faixa da BR-262 e vínculo da mobilidade
+
+O mapa distingue a referência cartográfica de domínio da BR-262 das restrições legais. A referência cartográfica de 40 m permanece, e o mapa deixa de traçar os 15 m adicionais. A consulta de mobilidade confronta a testada com os eixos das duas bases, considera abreviações e pequenas diferenças de grafia e mantém pendentes as associações ambíguas. Os módulos usam um cabeçalho comum.
+
 ## 5.4.6 — Consulta de mobilidade por trecho
 
 O visualizador integra o levantamento SQLink à base QGIS e permite emitir o relatório do trecho selecionado. A ficha do imóvel apresenta os cadastros BCI e QGIS em sequência, seguidos da mobilidade junto à testada e do memorial. Títulos, campos e fontes seguem a mesma hierarquia visual.

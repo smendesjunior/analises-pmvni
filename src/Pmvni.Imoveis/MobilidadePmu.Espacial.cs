@@ -18,7 +18,7 @@ public sealed partial class MobilidadePmu
     {
         if ((uint)indice >= (uint)feicoes.Count) return [];
         var f = feicoes[indice];
-        if (f.Forma is Point || Chave(f.Via).Length == 0) return [f.Registro];
+        if (f.Forma is Point) return [f.Registro];
         var selecionado = new Elemento(Chave(f.Via),f.Forma,f.Registro);
         return ConsultarPonto(f.Via,ponto,selecionado);
     }
@@ -123,26 +123,66 @@ public sealed partial class MobilidadePmu
         var env=ponto.EnvelopeInternal.Copy();
         env.ExpandBy(AlcanceVia);
         var candidatos=espacial.Query(env);
-        var linhas=candidatos.Where(e=>e.Forma is LineString && e.Via==Chave(via) && e.Forma.IsWithinDistance(ponto,AlcanceVia))
-            .GroupBy(e=>e.Dados.Tabela).Select(g=>g.MinBy(e=>e.Forma.Distance(ponto))!).ToList();
+        var chave=Chave(via);
+        var linhas=new List<Elemento>();
+        foreach(var grupo in candidatos.Where(e=>e.Forma is LineString).GroupBy(e=>e.Dados.Tabela))
+        {
+            var perto=grupo.Select(e=>(Elemento:e,Dist:e.Forma.Distance(ponto))).Where(x=>x.Dist<=6)
+                .OrderBy(x=>x.Dist).ToList();
+            if(perto.Count==0) continue;
+            var equivalentes=perto.TakeWhile(x=>x.Dist-perto[0].Dist<1).ToList();
+            var nome=ResolverNome(chave,equivalentes.Select(x=>x.Elemento.Via));
+            var nomes=equivalentes.Where(x=>x.Elemento.Via==nome).ToList();
+            if(equivalentes.Count==1) linhas.Add(perto[0].Elemento);
+            else if(nomes.Count==1) linhas.Add(nomes[0].Elemento);
+        }
         if(selecionado!=null)
         {
             linhas.RemoveAll(e=>e.Dados.Tabela==selecionado.Dados.Tabela);
             linhas.Insert(0,selecionado);
         }
         var eixo=linhas.FirstOrDefault(e=>e.Dados.Tabela=="Via");
-        if(eixo!=null)
+        if(eixo!=null) linhas.AddRange(PontosDoTrecho(eixo));
+        return linhas.Select(e=>e.Dados).ToArray();
+    }
+
+    IEnumerable<Elemento> PontosDoTrecho(Elemento eixo)
+    {
+        var entorno=eixo.Forma.EnvelopeInternal.Copy();
+        entorno.ExpandBy(12);
+        foreach(var p in espacial.Query(entorno).Where(e=>e.Forma is Point && e.Forma.IsWithinDistance(eixo.Forma,12)))
         {
-            var entorno=eixo.Forma.EnvelopeInternal.Copy();
-            entorno.ExpandBy(12);
-            var proximos=espacial.Query(entorno);
-            foreach(var p in proximos.Where(e=>e.Forma is Point && (e.Via.Length==0 || e.Via==eixo.Via) && e.Forma.IsWithinDistance(eixo.Forma,12)))
+            var busca=p.Forma.EnvelopeInternal.Copy();
+            busca.ExpandBy(12);
+            var eixos=espacial.Query(busca).Where(e=>e.Dados.Tabela=="Via")
+                .Select(e=>(Elemento:e, Dist:e.Forma.Distance(p.Forma))).OrderBy(x=>x.Dist).Take(2).ToArray();
+            if(eixos.Length>0 && eixos[0].Elemento.Dados==eixo.Dados &&
+                (eixos.Length==1 || eixos[1].Dist-eixos[0].Dist>0.5)) yield return p;
+        }
+    }
+
+    // Projeção ortogonal no interior do segmento, com diferença angular de até 30°.
+    // Uma rua transversal ou o prolongamento imaginário de uma rua não caracteriza uma frente.
+    static (Coordinate Ponto,double Distancia)? Projetar(Geometry linha,Coordinate origem,LineSegment frente,double limite)
+    {
+        Coordinate? melhor=null;
+        var distancia=limite;
+        for(int j=0;j<linha.NumGeometries;j++)
+        {
+            var c=linha.GetGeometryN(j).Coordinates;
+            for(int i=1;i<c.Length;i++)
             {
-                var maisPerto=proximos.Where(e=>e.Dados.Tabela=="Via").Min(e=>e.Forma.Distance(p.Forma));
-                if(eixo.Forma.Distance(p.Forma)<=maisPerto+0.05) linhas.Add(p);
+                var s=new LineSegment(c[i-1],c[i]);
+                var produto=(s.P1.X-s.P0.X)*(frente.P1.X-frente.P0.X)+(s.P1.Y-s.P0.Y)*(frente.P1.Y-frente.P0.Y);
+                if(s.Length<0.01 || Math.Abs(produto)<0.8660254*s.Length*frente.Length) continue;
+                var t=s.ProjectionFactor(origem);
+                if(t<0 || t>1) continue;
+                var proj=s.PointAlong(t);
+                var d=proj.Distance(origem);
+                if(d<distancia) { distancia=d; melhor=proj; }
             }
         }
-        return linhas.Select(e=>e.Dados).ToArray();
+        return melhor is null ? null : (melhor,distancia);
     }
 
     public IReadOnlyList<Registro> NaTestada(BaseQgis b,AnaliseImovel a,string via)
@@ -150,23 +190,65 @@ public sealed partial class MobilidadePmu
         if(!a.Conclusivo || a.Lote is not {} lote || b[Camada.Logradouros] is not {} ruas) return [];
         var area=lote.EnvelopeInternal.Copy();
         area.ExpandBy(AlcanceVia);
-        var eixo=ruas.Perto(area).Where(f=>Chave(f.Atributo("NomeLogra")??"")==Chave(via)).Select(f=>f.Geometria!)
-            .OrderBy(g=>g.Distance(lote)).FirstOrDefault();
-        if(eixo==null || eixo.Distance(lote)>AlcanceVia) return [];
-        var resultado=new HashSet<Registro>();
-        var limite=eixo.Distance(lote)+3;
-        for(int j=0;j<lote.Boundary.NumGeometries;j++)
+        var candidatos=ruas.Perto(area).Where(f=>f.Geometria!.IsWithinDistance(lote,AlcanceVia)).ToList();
+        var chave=Chave(via);
+
+        var frentesPossiveis=new HashSet<Feicao>();
+        var encontrados=new List<(string Rua,HashSet<Elemento> Linhas)>();
+        var vizinhos=b[Camada.Lotes]?.Perto(area).Where(f=>!a.Lotes.Contains(f)).ToArray() ?? [];
+        foreach(var f in candidatos)
         {
-            var c=lote.Boundary.GetGeometryN(j).Coordinates;
-            for(int i=1;i<c.Length;i++)
+            var eixo=f.Geometria!;
+            var linhas=new HashSet<Elemento>();
+            var limite=Math.Min(AlcanceVia,eixo.Distance(lote)+3);
+            var borda=lote.Boundary;
+            for(int j=0;j<borda.NumGeometries;j++)
             {
-                if(c[i].Distance(c[i-1])<1 || eixo.Distance(new Point(c[i]))>limite || eixo.Distance(new Point(c[i-1]))>limite) continue;
-                var lado=new LineSegment(c[i-1],c[i]);
-                var partes=(int)Math.Ceiling(lado.Length/2);
-                for(int n=0;n<partes;n++)
-                    foreach(var reg in NoPonto(via,new Point(lado.PointAlong((n+0.5)/partes)))) resultado.Add(reg);
+                var c=borda.GetGeometryN(j).Coordinates;
+                for(int i=1;i<c.Length;i++)
+                {
+                    var lado=new LineSegment(c[i-1],c[i]);
+                    if(lado.Length<1) continue;
+                    var partes=(int)Math.Ceiling(lado.Length/2);
+                    for(int n=0;n<partes;n++)
+                    {
+                        var meio=lado.PointAlong((n+0.5)/partes);
+                        var proj=Projetar(eixo,meio,lado,limite);
+                        if(proj is null) continue;
+                        var (pe,dist)=proj.Value;
+                        if(dist>0.5)
+                        {
+                            var travessia=new LineString([meio,pe]);
+                            if(lote.Contains(travessia.InteriorPoint) ||
+                                vizinhos.Any(v=>v.Geometria!.Intersects(travessia) && v.Geometria.Intersection(travessia).Length>0.5)) continue;
+                        }
+                        frentesPossiveis.Add(f);
+                        var busca=new Envelope(pe);
+                        const double toleranciaEntreBases=6;
+                        busca.ExpandBy(toleranciaEntreBases);
+                        foreach(var grupo in espacial.Query(busca).Where(e=>e.Forma is LineString).GroupBy(e=>e.Dados.Tabela))
+                        {
+                            var correspondencias=grupo.Select(e=>(Elemento:e,Projecao:Projetar(e.Forma,pe,lado,toleranciaEntreBases)))
+                                .Where(x=>x.Projecao.HasValue).OrderBy(x=>x.Projecao!.Value.Distancia).Take(2).ToArray();
+                            if(correspondencias.Length==0 || (correspondencias.Length==2 &&
+                                correspondencias[1].Projecao!.Value.Distancia-correspondencias[0].Projecao!.Value.Distancia<1)) continue;
+                            linhas.Add(correspondencias[0].Elemento);
+                        }
+                    }
+                }
             }
+            if(linhas.Count>0) encontrados.Add((Chave(f.Atributo("NomeLogra")??""),linhas));
         }
-        return resultado.ToList();
+        // Na esquina, a geometria pode confirmar duas frentes. O endereço escolhe entre elas.
+        // Se os nomes divergem em ambas as bases, só há vínculo com uma única frente possível.
+        var cadastro=ResolverNome(chave,candidatos.Select(f=>f.Atributo("NomeLogra")??""));
+        if(cadastro!=null) encontrados.RemoveAll(g=>g.Rua!=cadastro);
+        else if(ResolverNome(chave,encontrados.SelectMany(g=>g.Linhas).Select(e=>e.Via)) is {} nomePmu)
+            encontrados.RemoveAll(g=>!g.Linhas.Any(e=>e.Via==nomePmu));
+        else if(frentesPossiveis.Count!=1) return [];
+        if(encontrados.Select(g=>g.Rua).Distinct().Count()!=1) return [];
+        var resultado=encontrados.SelectMany(g=>g.Linhas).ToHashSet();
+        foreach(var v in resultado.Where(e=>e.Dados.Tabela=="Via").ToArray()) resultado.UnionWith(PontosDoTrecho(v));
+        return resultado.Select(e=>e.Dados).ToArray();
     }
 }

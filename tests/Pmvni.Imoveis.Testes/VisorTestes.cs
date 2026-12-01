@@ -73,8 +73,8 @@ public class VisorTestes : IDisposable
         var lista = doc.RootElement.GetProperty("camadas").EnumerateArray().Select(c => c.GetProperty("id").GetString()).ToList();
         Assert.Equal(lista.IndexOf("logradouros") - 1, lista.IndexOf("dnit"));   // logo antes das ruas
         var camadas = doc.RootElement.GetProperty("camadas").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetString()!);
-        // as duas faixas a partir do eixo: domínio + não edificável (55 m) e domínio (40 m)
-        Assert.Equal([MapaLocalizacao.FaixaDominioBr262 + MapaLocalizacao.FaixaNaoEdificavel, MapaLocalizacao.FaixaDominioBr262],
+        // A referência do eixo é estimada. O visor não delimita faixa adicional.
+        Assert.Equal([MapaLocalizacao.FaixaDominioBr262],
             camadas["dnit"].GetProperty("f").EnumerateArray().Select(f => f.GetProperty("w").GetDouble()).ToArray());
         var ruas = camadas["logradouros"].GetProperty("f").EnumerateArray().ToList();
         var br = ruas.Single(f => f.GetProperty("r").GetString() == "BR-262");

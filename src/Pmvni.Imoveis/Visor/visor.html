@@ -292,6 +292,12 @@ function montar(d){
     b.p = p;
   }
   for (const c of d.camadas){
+    // Dados salvos por versões anteriores incluíam um segundo limite de 55 m.
+    if (c.id === "dnit") {
+      c.nome = "BR-262 · referência estimada de 40 m (confirmar com o DNIT)";
+      c.f = c.f.filter(f => f.w === 40);
+      for (const f of c.f) f.r = "BR-262: referência estimada de 40 m do eixo (confirmar com o DNIT)";
+    }
     c.est = ESTILO[c.id] || { traco:"#888", largura:1 };
     for (const f of c.f){
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
