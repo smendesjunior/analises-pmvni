@@ -319,7 +319,7 @@ public sealed partial class MainWindow
         }
         if (versoes.Vista == VistasDoDiagrama.Volumetria)
         {
-            await RefazerAsync(EtapaRefeita.Vistas, [], vista: versoes.Vista, instrucaoGrafica: pedido);
+            await RefazerAsync(Pmvni.Agentes.EtapaRefeita.Vistas, [], vista: versoes.Vista, instrucaoGrafica: pedido);
             return true;
         }
         var grupo = grupoNaJanela;
