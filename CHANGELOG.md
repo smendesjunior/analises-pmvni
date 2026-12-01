@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.4.14 — Remodelagem da volumetria
+
+Remodelar a volumetria envia o pedido ao agente gráfico da execução, com leitura de plantas, cobertura, cortes e fachadas. A aplicação atualiza apenas a vista volumétrica.
+
 ## 5.4.13 — Mobilidade na inscrição anterior
 
 O relatório cadastral mostra os dados SQLink do trecho identificado pelo endereço e pela geometria da inscrição anterior, com ressalva sobre a correspondência com o lote atual.

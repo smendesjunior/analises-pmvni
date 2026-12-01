@@ -92,7 +92,7 @@ public sealed partial class MainWindow
     Task ReauditarAsync(IReadOnlyList<string> itens) => RefazerAsync(EtapaRefeita.Auditoria, itens);
 
     /// <summary>A partida: a janela de escolha e a execução (no mesmo registro da análise).</summary>
-    async Task RefazerAsync(EtapaRefeita etapa, IReadOnlyList<string> itens, string? numeroDoItem = null)
+    async Task RefazerAsync(EtapaRefeita etapa, IReadOnlyList<string> itens, string? numeroDoItem = null, string? vista = null, string? instrucaoGrafica = null)
     {
         if (sessao is null) return;
         var caminho = sessao.Caminho;
@@ -117,7 +117,7 @@ public sealed partial class MainWindow
         if (await EscolherPerfilAsync(execucao, etapa, itens.Count, numeroDoItem) is not { } perfil) return;
         // O resultado entra neste relatório: o que estava sem gravar é gravado antes (a aplicação vai para o histórico depois dele).
         if (sessao is { TemAlteracoesNaoGravadas: true }) await GravarAgoraAsync();
-        var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, caminho, etapa);
+        var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, caminho, etapa, vista, instrucaoGrafica);
         var iniciada = await PartirAsync(async () => await sessaoNR.ReauditarAsync(execucao, pedido, ajustes.PastaQgis, ajustes.PastaKit, ajustes.PastaKitEfetiva), null);
         if (iniciada is null) return;
         MostrarMensagem(InfoBarSeverity.Informational, titulo, FluxoReauditoria.Iniciada(etapa, itens.Count));
@@ -145,7 +145,7 @@ public sealed partial class MainWindow
             string texto;
             if (r.Etapa == EtapaRefeita.Vistas)
             {
-                var (lote, trocadas) = ResultadoDaIa.Vistas(s.Revisao.Projeto, conteudo, s.AdicionarImagem);
+                var (lote, trocadas) = ResultadoDaIa.Vistas(s.Revisao.Projeto, conteudo, s.AdicionarImagem, r.Vista);
                 if (lote is not null) await AplicarAsync(lote);
                 texto = FluxoReauditoria.Aplicado(r.Etapa, 0, [], 0, trocadas.Count);
             }

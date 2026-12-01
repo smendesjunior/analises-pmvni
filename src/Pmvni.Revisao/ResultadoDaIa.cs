@@ -174,7 +174,7 @@ public static class ResultadoDaIa
 
     /// <summary>As vistas refeitas: a imagem nova de <c>diagrama.planta</c>/<c>diagrama.volumetria</c> do pacote, guardada no relatório aberto
     /// por <paramref name="guardarImagem"/> (bytes → <c>assets/…</c>). Só as imagens mudam. Vista sem imagem nova fica como está.</summary>
-    public static (Lote? Lote, IReadOnlyList<string> Trocadas) Vistas(Projeto aberto, ConteudoPacote novo, Func<byte[], string> guardarImagem)
+    public static (Lote? Lote, IReadOnlyList<string> Trocadas) Vistas(Projeto aberto, ConteudoPacote novo, Func<byte[], string> guardarImagem, string? vistaEscolhida = null)
     {
         ArgumentNullException.ThrowIfNull(aberto);
         ArgumentNullException.ThrowIfNull(novo);
@@ -183,6 +183,7 @@ public static class ResultadoDaIa
         var trocadas = new List<string>();
         foreach (var vista in new[] { VistasDoDiagrama.Planta, VistasDoDiagrama.Volumetria })
         {
+            if (vistaEscolhida is not null && vista != vistaEscolhida) continue;
             if ((aberto.Documento["diagrama"] as JsonObject)?[vista] is not JsonObject) continue;
             if (Texto((novo.Projeto.Documento["diagrama"] as JsonObject)?[vista]?["imagem"]) is not { } imagem || !novo.Assets.TryGetValue(imagem, out var bytes)) continue;
             var chave = guardarImagem(bytes);

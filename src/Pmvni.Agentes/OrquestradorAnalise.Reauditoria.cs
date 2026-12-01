@@ -16,7 +16,7 @@ public enum EtapaRefeita { Auditoria, Vistas }
 /// (com o grupo de cada um; só na auditoria). <paramref name="RelatorioOriginal"/>: o <c>.rpmvni</c> aberto quando foi pedida. 2026-11-30: o
 /// resultado não é publicado como um arquivo novo; o Editor aplica ao relatório aberto (sem desfazer as edições do analista).</summary>
 public sealed record PedidoReauditoria(string Pasta, PerfilReauditoria Perfil, IReadOnlyList<string> Itens, string? RelatorioOriginal,
-    EtapaRefeita Etapa = EtapaRefeita.Auditoria);
+    EtapaRefeita Etapa = EtapaRefeita.Auditoria, string? Vista = null, string? InstrucaoGrafica = null);
 
 public sealed partial class OrquestradorAnalise
 {
@@ -231,6 +231,8 @@ public sealed partial class OrquestradorAnalise
                 var pedido = vistas ? PedidoDasVistas(pe.Provedor, skillMd, idExecucao, copiaClaude, pendencia)
                     : direto ? PedidoDoAuditorDireto(pe.Provedor, skillMd, plugin, idExecucao, r.Itens, gruposDosItens, pendencia)
                     : PedidoDeReauditoria(pe.Provedor, skillMd, idExecucao, copiaClaude, r.Itens, gruposDosItens, pendencia);
+                if (vistas && r.Vista == VistasDoDiagrama.Volumetria)
+                    pedido += "\nRemodele somente a volumetria. Abra a planta baixa, a cobertura, os cortes e as fachadas nas pranchas originais do projeto. Reconstrua livremente o contorno, os níveis, a cobertura e os volumes técnicos com base nessas vistas. Registre a prancha e as evidências usadas. Se faltarem fontes, informe a limitação; não entregue uma casa genérica. Pedido do analista: " + r.InstrucaoGrafica;
                 // 2026-11-30: cada tentativa começa sem pendência; a que vale é a desta volta (antes a velha voltava no pedido seguinte).
                 pendencia = null;
                 string? sessaoDaIa = null;

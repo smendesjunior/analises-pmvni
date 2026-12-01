@@ -281,7 +281,7 @@ public sealed partial class MainWindow
         if (remodelarDiagrama is null || validarVersao is null) return;
         var editavel = Editavel;
         remodelarDiagrama.IsEnabled = editavel && !ajustandoComIa && semRemodelar is null;
-        Dicas.Aplicar(remodelarDiagrama, "Remodelar", "Pede à IA uma versão nova do desenho, sem mudar o relatório.", "Enter",
+        Dicas.Aplicar(remodelarDiagrama, "Remodelar", v.Vista == VistasDoDiagrama.Volumetria ? "Escolha o perfil para reconstruir a volumetria pelas pranchas do projeto." : "Pede à IA uma versão nova do desenho, sem mudar o relatório.", "Enter",
             !editavel ? MotivoRevisaoIndisponivel() : ajustandoComIa ? "Já há uma consulta à IA em andamento." : semRemodelar);
         validarVersao.IsEnabled = editavel && v.Pendente && !ajustandoComIa;
         Dicas.Aplicar(validarVersao, "Validar", "Aplica a versão escolhida ao relatório. Um Desfazer volta o desenho anterior.", null,
@@ -316,6 +316,11 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Informational, "Remodelar com a IA", "Escreva no pedido o desenho que você quer (ou escolha uma sugestão).");
             caixa.Focus(FocusState.Programmatic);
             return false;
+        }
+        if (versoes.Vista == VistasDoDiagrama.Volumetria)
+        {
+            await RefazerAsync(EtapaRefeita.Vistas, [], vista: versoes.Vista, instrucaoGrafica: pedido);
+            return true;
         }
         var grupo = grupoNaJanela;
         var linhas = VersoesDoDiagrama.LinhasDaVista(p, versoes.Vista);
@@ -462,7 +467,7 @@ public sealed partial class MainWindow
         previaImagem.Source = imagem is { } caminho ? new BitmapImage(new Uri(caminho)) : null;
         var oQue = v.Vista == Diagrama.VistaPlanta ? "medidas e áreas" : "níveis e alturas";
         var daVersao = v.Escolhida.Original ? "Prévia" : "Prévia da versão " + v.Escolhida.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        semRemodelar = previa.Imagem is not null
+        semRemodelar = v.Vista == VistasDoDiagrama.Volumetria ? null : previa.Imagem is not null
             ? "O desenho desta vista é a imagem da análise: a remodelação só vale para o esquema."
             : previa.Pendente is not null ? "Esta vista não tem o esquema para remodelar." : null;
         previaLegenda.Text = previa.Imagem is not null ? "Desenho da análise (imagem) · sai assim no relatório"
