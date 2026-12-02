@@ -99,7 +99,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     internal ListView ListaDeProcessos => PaginaDeProcessos.ListaProcessos;
     internal ListView ListaDeDespachos => PaginaDeDespachos.ListaDespachos;
     internal EstadoVazio EstadoVazioProcessos => PaginaDeProcessos.Vazio;
-    internal EstadoVazio EstadoVazioDespachos => PaginaDeDespachos.Vazio;
+    internal TelaInicial EstadoVazioDespachos => PaginaDeDespachos.Vazio;
     internal TextBlock TextoListaVaziaProcessos => PaginaDeProcessos.TextoListaVazia;
     internal bool ExportarHabilitado => Faixa.Habilitado(ComandosApp.ArquivoExportarPdf);
     internal string DicaExportar => Faixa.Dica(ComandosApp.ArquivoExportarPdf);
@@ -651,6 +651,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     File.WriteAllText(Path.Combine(pastaCaptura, "trilho.json"), trilho.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 }
                 catch (Exception e) { RegistroErros.Gravar("captura", e); }
+                try { await CapturarTelasIniciaisAsync(pastaCaptura); } catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 // 5.5.0: a faixa "Você sabia?" em três larguras e nos dois temas, com as bordas medidas (faixa x Anterior e Refazer).
                 try
                 {
@@ -1217,25 +1218,50 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         AplicarEstadoDaWeb(d);
     }
 
-    /// <summary>A tela vazia de Relatórios (M5): Novo relatório, Abrir e os recentes que ainda existem.</summary>
+    /// <summary>As telas iniciais: Relatórios (Novo relatório, Abrir relatório, Importar análise da IA e os recentes que ainda existem),
+    /// Processos (tela vazia M5) e Despachos (os tipos do menu Novo despacho da faixa, em cartões).</summary>
     void IniciarEstadoVazio()
     {
-        R.TextoVazio.Definir(Modulo.Relatorios, "Nenhum relatório aberto",
-            "Peça um relatório novo à IA, importe o dados.json do kit (Arquivo › Importar análise da IA…) ou abra um relatório (.rpmvni).",
-            ("Novo relatório", Glifos.Adicionar, ComandosApp.RelatoriosNovo), ("Abrir…", ComandosApp.ArquivoAbrir));
+        R.TextoVazio.Definir(Modulo.Relatorios, "Nenhum relatório aberto", "Comece um novo relatório ou continue um trabalho existente.");
+        R.TextoVazio.AdicionarSecao("Começar",
+        [
+            new(ComandosApp.RelatoriosNovo, "Novo relatório", "Solicitar um novo relatório à IA.", "relatorio-novo"),
+            new(ComandosApp.ArquivoAbrir, "Abrir relatório", "Selecionar um arquivo .rpmvni.", "relatorio-abrir"),
+            new(ComandosApp.ArquivoImportar, "Importar análise da IA", "Importar o dados.json do kit de análise.", "relatorio-importar-ia"),
+        ], maxColunas: 3, larguraMinima: 200, vertical: true);
+        R.TextoVazio.MostrarRecentes();
+        R.TextoVazio.DefinirRecentes([]);
+        R.TextoVazio.DefinirRodape("Os relatórios são abertos no editor para consulta e edição.");
         R.TextoVazio.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
         R.TextoVazio.RecenteEscolhido += async caminho => await AbrirRecenteAsync(caminho);
-        // Processos e Despachos (M5 completo): título, frase (o texto da lista vazia) e os botões de atualizar e de onde vêm os itens.
+        // Processos (M5 completo): título, frase (o texto da lista vazia) e os botões de atualizar e de onde vêm os itens.
         PaginaDeProcessos.Vazio.Definir(Modulo.Processos, "Nenhum processo", "",
             ("Atualizar lista", Glifos.Atualizar, ComandosApp.ProcessosAtualizar), ("Abrir Ajustes", ComandosApp.ModuloAjustes));
-        PaginaDeDespachos.Vazio.Definir(Modulo.Despachos, "Criar um despacho",
-            "Escolha o tipo de despacho. Para correção ou aprovação, você pode anexar um relatório. Consulte os despachos já emitidos em Processos.",
-            null, null);
+        // Despachos: os tipos do menu Novo despacho da faixa (os mesmos ids e rótulos), agrupados como no protótipo; a correção automática
+        // continua só no menu. Correção e Aprovação mantêm a escolha do relatório anexado no fluxo do Novo despacho.
+        var d = PaginaDeDespachos.Vazio;
+        d.Definir(Modulo.Despachos, "Criar despacho", "Selecione o tipo de despacho. Em Correção e Aprovação, é possível anexar um relatório.");
         var menuDespachos = Faixas.Comandos(Faixas.Para(Modulo.Despachos)).Single(c => c.Id == ComandosApp.DespachosNovo);
-        PaginaDeDespachos.Vazio.DefinirAcoesAdicionais(Modulo.Despachos, menuDespachos.Itens!.Where(c =>
-            c.Id != ComandosApp.DespachosNovoCorrecaoAutomatica));
+        string Rotulo(string id) => menuDespachos.Itens!.Single(c => c.Id == id).Rotulo;
+        CartaoAcao Cartao(string id, string descricao, string glifo) => new(id, Rotulo(id), descricao, glifo);
+        d.AdicionarSecao("Análise de projetos",
+        [
+            Cartao(ComandosApp.DespachosNovoCorrecao, "Solicitar ajustes e complementações ao projeto.", "despacho-correcao"),
+            Cartao(ComandosApp.DespachosNovoAprovacao, "Formalizar a aprovação do projeto analisado.", "despacho-aprovacao"),
+        ], maxColunas: 2, larguraMinima: 300);
+        d.AdicionarSecao("Movimentação de processos",
+        [
+            Cartao(ComandosApp.DespachosNovoEntrega, "Registrar a retirada de documentos do setor.", "despacho-retirada"),
+            Cartao(ComandosApp.DespachosNovoDevolucao, "Registrar o retorno de documentos ao setor.", "despacho-devolucao"),
+        ], maxColunas: 2, larguraMinima: 300);
+        d.AdicionarSecao("Outros despachos",
+        [
+            Cartao(ComandosApp.DespachosNovoGenerico, "Elaborar um despacho personalizado para outras finalidades.", "despacho-uso-geral"),
+        ], maxColunas: 1, larguraMinima: 300);
+        d.DefinirRodape("Os despachos emitidos ficam disponíveis nas respectivas pastas dos processos.",
+            ("Consultar em Processos", Glifos.Avancar, ComandosApp.ModuloProcessos));
         PaginaDeProcessos.Vazio.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
-        PaginaDeDespachos.Vazio.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
+        d.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
     }
 
     // ---------- importar e abrir ----------

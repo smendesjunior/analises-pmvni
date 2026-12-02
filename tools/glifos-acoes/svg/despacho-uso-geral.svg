@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><title>Uso geral</title><defs>
+    <linearGradient id="reflexo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".4"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".05"/></linearGradient>
+    <linearGradient id="aro" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".9"/><stop offset=".55" stop-color="#FFFFFF" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".6"/></linearGradient>
+    <linearGradient id="d-face" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#C98BFF" stop-opacity="1.0"/><stop offset=".48" stop-color="#9446F2" stop-opacity="1.0"/>
+      <stop offset="1" stop-color="#5E1FCB" stop-opacity="1.0"/></linearGradient>
+    <linearGradient id="d-pilula" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".97"/><stop offset="1" stop-color="#C98BFF" stop-opacity=".9"/></linearGradient>
+    <filter id="d-sombra" x="-35%" y="-30%" width="170%" height="175%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#5E1FCB" flood-opacity=".38"/></filter>
+    <filter id="d-relevo" x="-30%" y="-40%" width="160%" height="200%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy=".7" stdDeviation=".45" flood-color="#5E1FCB" flood-opacity=".5"/></filter>
+    <linearGradient id="f-face" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#F4E8FF" stop-opacity="0.78"/><stop offset=".48" stop-color="#DABDFF" stop-opacity="0.78"/>
+      <stop offset="1" stop-color="#B386F4" stop-opacity="0.78"/></linearGradient>
+    <linearGradient id="f-pilula" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".97"/><stop offset="1" stop-color="#F4E8FF" stop-opacity=".9"/></linearGradient>
+    <filter id="f-sombra" x="-35%" y="-30%" width="170%" height="175%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#B386F4" flood-opacity=".38"/></filter>
+    <filter id="f-relevo" x="-30%" y="-40%" width="160%" height="200%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy=".7" stdDeviation=".45" flood-color="#B386F4" flood-opacity=".5"/></filter></defs><g>
+      <path d="M16 5H42Q48 5 48 11V49Q48 55 42 55H16Q10 55 10 49V11Q10 5 16 5Z" fill="url(#d-face)" filter="url(#d-sombra)"/>
+      <clipPath id="capa"><path d="M16 5H42Q48 5 48 11V49Q48 55 42 55H16Q10 55 10 49V11Q10 5 16 5Z"/></clipPath>
+      <g clip-path="url(#capa)">
+        <path d="M6 1H52V18Q30 22 6 40Z" fill="url(#reflexo)"/>
+        <path d="M16 5H42Q48 5 48 11V49Q48 55 42 55H16Q10 55 10 49V11Q10 5 16 5Z" fill="none" stroke="url(#aro)" stroke-width="1.9"/>
+      </g>
+      <path d="M16 5H42Q48 5 48 11V49Q48 55 42 55H16Q10 55 10 49V11Q10 5 16 5Z" fill="none" stroke="#000000" stroke-opacity=".08" stroke-width=".6"/>
+    </g><g>
+      <path d="M21 11H39L50 22V53Q50 58 45 58H21Q16 58 16 53V16Q16 11 21 11Z" fill="url(#f-face)" filter="url(#f-sombra)"/>
+      <clipPath id="folha"><path d="M21 11H39L50 22V53Q50 58 45 58H21Q16 58 16 53V16Q16 11 21 11Z"/></clipPath>
+      <g clip-path="url(#folha)">
+        <path d="M12 7H54V26Q32 29 12 47Z" fill="url(#reflexo)"/>
+        <path d="M21 11H39L50 22V53Q50 58 45 58H21Q16 58 16 53V16Q16 11 21 11Z" fill="none" stroke="url(#aro)" stroke-width="2.2"/>
+      </g>
+      <path d="M21 11H39L50 22V53Q50 58 45 58H21Q16 58 16 53V16Q16 11 21 11Z" fill="none" stroke="#000000" stroke-opacity=".08" stroke-width=".6"/>
+    </g><path d="M39 11L50 22H43Q39 22 39 18Z" fill="#FFFFFF" fill-opacity=".7" stroke="#FFFFFF" stroke-width=".8"/><g filter="url(#d-relevo)"><rect x="21.5" y="30" width="20" height="3.6" rx="1.8" fill="url(#d-pilula)" stroke="#FFFFFF" stroke-opacity=".9" stroke-width=".6"/><rect x="21.5" y="37.5" width="20" height="3.6" rx="1.8" fill="url(#d-pilula)" stroke="#FFFFFF" stroke-opacity=".9" stroke-width=".6"/><rect x="21.5" y="45" width="13" height="3.6" rx="1.8" fill="url(#d-pilula)" stroke="#FFFFFF" stroke-opacity=".9" stroke-width=".6"/></g></svg>
