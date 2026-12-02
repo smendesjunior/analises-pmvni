@@ -54,7 +54,10 @@ public static class EmissaoDespacho
         try { modelo = File.ReadAllBytes(m.Caminho); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Erro(ModeloMudou); }
         if (!string.Equals(RegistroModelos.Sha(modelo), m.Sha256, StringComparison.OrdinalIgnoreCase)) return Erro(ModeloMudou);
-        if (!FormularioDespacho.UsaFormulario(d.Tipo)) modelo = PreenchimentoDocx.ComProfissional(modelo, Pmvni.Composicao.Profissional.Atual);   // assinatura do profissional dos Ajustes
+        // Assinatura do profissional dos Ajustes; nos formulários, o fecho padronizado (o mesmo de Correção e Aprovação) é parte do modelo
+        // com que o despacho é preenchido e conferido.
+        modelo = FormularioDespacho.UsaFormulario(d.Tipo) ? FormularioDespacho.ComFecho(modelo)
+            : PreenchimentoDocx.ComProfissional(modelo, Pmvni.Composicao.Profissional.Atual);
 
         var docx = PreenchimentoDocx.Preencher(modelo, d);
         var erros = ValidacaoDespacho.Comparar(modelo, docx, d.TamanhosDoEditor).Concat(ValidacaoDespacho.Conteudo(modelo, docx, d)).ToList();

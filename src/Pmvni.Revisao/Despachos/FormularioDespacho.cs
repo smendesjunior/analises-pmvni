@@ -30,23 +30,30 @@ public sealed class FormularioDespacho
         if (Campos.Count == 0) throw new InvalidDataException("O modelo não contém campos editáveis.");
     }
 
-    /// <summary>O fecho que todo despacho precisa para a assinatura digital, igual ao do modelo de Devolução do kit: a data à direita, a
-    /// linha "____" (onde a assinatura visível é posta) e, centralizados, o responsável em negrito e o cargo, com as linhas em branco do
-    /// modelo. Só os parágrafos; a seção, o cabeçalho e o rodapé ficam os do modelo.</summary>
+    /// <summary>O fecho que todo despacho precisa para a assinatura digital, igual ao dos modelos de Correção e Aprovação do kit: a data à
+    /// direita, a linha "____" (onde a assinatura visível é posta) e, centralizados, o nome em negrito, a profissão, o registro e a matrícula
+    /// (os dois em corpo 9), trocados pelos do profissional dos Ajustes. Só os parágrafos; a seção, o cabeçalho e o rodapé ficam os do modelo.</summary>
     static readonly string[] Fecho =
     [
         """<w:p><w:pPr><w:spacing w:before="200" w:after="320" w:line="360" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:p>""",
         """<w:p><w:pPr><w:spacing w:before="240" w:after="520" w:line="360" w:lineRule="auto"/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">Venda Nova do Imigrante/ES, </w:t></w:r><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>[Data]</w:t></w:r></w:p>""",
         """<w:p><w:pPr><w:spacing w:before="200" w:after="320" w:line="360" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:p>""",
         """<w:p><w:pPr><w:keepNext/><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:t>___________________________________</w:t></w:r></w:p>""",
-        """<w:p><w:pPr><w:keepNext/><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/><w:rPr><w:b/><w:bCs/></w:rPr></w:pPr><w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t>[Responsável]</w:t></w:r></w:p>""",
-        """<w:p><w:pPr><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:t>[Cargo]</w:t></w:r></w:p>""",
+        """<w:p><w:pPr><w:keepNext/><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/><w:rPr><w:b/><w:bCs/></w:rPr></w:pPr><w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t>NOME DO PROFISSIONAL</w:t></w:r></w:p>""",
+        """<w:p><w:pPr><w:keepNext/><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:t>PROFISSÃO</w:t></w:r></w:p>""",
+        """<w:p><w:pPr><w:keepNext/><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t>CAU/ES</w:t></w:r></w:p>""",
+        """<w:p><w:pPr><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t>MATRÍCULA</w:t></w:r></w:p>""",
+        """<w:p><w:pPr><w:keepNext/><w:spacing w:before="360" w:after="20" w:line="360" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr></w:p>""",
     ];
 
-    /// <summary>O modelo de formulário com o fecho de assinatura (2026-12-02): o modelo de Uso geral do kit termina no texto livre, sem data
-    /// nem linha "____", e a assinatura digital, que vai em cima dessa linha, não tinha onde ficar (o despacho era recusado com
-    /// <see cref="AssinaturaPdf.SemLinha"/>). Sem linha de assinatura no corpo, o <see cref="Fecho"/> entra depois do último parágrafo, e
-    /// a data, o responsável e o cargo viram campos do formulário como nos outros modelos. Com a linha (ou DOCX ilegível): os mesmos bytes.</summary>
+    /// <summary>Quantos parágrafos do <see cref="Fecho"/> vêm antes da linha "____" (o espaço, a data e o espaço).</summary>
+    const int AntesDaLinha = 3;
+
+    /// <summary>O modelo de formulário com o fecho de assinatura padronizado (2026-12-02), o mesmo dos despachos de Correção e Aprovação.
+    /// O modelo de Uso geral do kit termina no texto livre, sem data nem linha "____" (a assinatura digital, que vai em cima da linha, não
+    /// tinha onde ficar: <see cref="AssinaturaPdf.SemLinha"/>): o <see cref="Fecho"/> inteiro entra depois do último parágrafo. Os modelos
+    /// com a linha (Devolução, com [Responsável] e [Cargo]; Retirada, com REQUERENTE) ficam com tudo o que vem depois dela trocado pelo bloco
+    /// do profissional. O bloco sai preenchido com o profissional dos Ajustes. DOCX ilegível: os mesmos bytes.</summary>
     internal static byte[] ComFecho(byte[] modelo)
     {
         ArgumentNullException.ThrowIfNull(modelo);
@@ -54,13 +61,26 @@ public sealed class FormularioDespacho
         try { (doc, declaracao) = PreenchimentoDocx.LerDocumentoComDeclaracao(modelo); }
         catch (ModeloForaDoPadraoException) { return modelo; }
         var corpo = doc.Root?.Element(W + "body");
-        var ultimo = corpo?.Elements(W + "p").LastOrDefault();
-        if (ultimo is null) return modelo;
-        if (corpo!.Elements(W + "p").Any(p => PreenchimentoDocx.Texto(p).Trim() is { Length: >= 10 } t && t.All(c => c == '_'))) return modelo;
+        var paragrafos = corpo?.Elements(W + "p").ToList() ?? [];
+        if (paragrafos.Count == 0) return modelo;
         var ns = $"<w:x xmlns:w=\"{W.NamespaceName}\">";
-        var novos = XElement.Parse(ns + string.Concat(Fecho) + "</w:x>").Elements().ToList();
-        ultimo.AddAfterSelf(novos);
-        return PreenchimentoDocx.GravarDocx(modelo, declaracao + doc.Root!.ToString(SaveOptions.DisableFormatting));
+        var linha = paragrafos.FindIndex(p => PreenchimentoDocx.Texto(p).Trim() is { Length: >= 10 } t && t.All(c => c == '_'));
+        if (linha < 0)
+            paragrafos[^1].AddAfterSelf(XElement.Parse(ns + string.Concat(Fecho) + "</w:x>").Elements().ToList());
+        else
+        {
+            // A linha fica (é nela que a assinatura visível é posta); o que vem depois dela vira o bloco padrão. A seção que estiver
+            // num dos parágrafos removidos passa para o último parágrafo novo.
+            var removidos = paragrafos.Skip(linha + 1).ToList();
+            var secao = removidos.Select(p => p.Element(W + "pPr")?.Element(W + "sectPr")).LastOrDefault(s => s is not null);
+            foreach (var p in removidos) p.Remove();
+            var bloco = XElement.Parse(ns + string.Concat(Fecho.Skip(AntesDaLinha + 1)) + "</w:x>").Elements().ToList();
+            if (secao is not null) bloco[^1].Element(W + "pPr")!.Add(new XElement(secao));
+            paragrafos[linha].AddAfterSelf(bloco);
+        }
+        // O bloco do profissional dos Ajustes (nome, profissão, registro e matrícula), como nos despachos de Correção e Aprovação.
+        return PreenchimentoDocx.ComProfissional(PreenchimentoDocx.GravarDocx(modelo, declaracao + doc.Root!.ToString(SaveOptions.DisableFormatting)),
+            Pmvni.Composicao.Profissional.Atual);
     }
 
     public static bool UsaFormulario(TipoDespacho tipo) => tipo is TipoDespacho.Entrega or TipoDespacho.Devolucao or TipoDespacho.Generico;

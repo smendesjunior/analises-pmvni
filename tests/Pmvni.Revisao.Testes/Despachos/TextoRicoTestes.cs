@@ -183,8 +183,8 @@ public sealed class TextoRicoTestes
         var d = r.Congelar(textos);
         Assert.NotNull(d.FormularioRico);
         var docx = PreenchimentoDocx.Preencher(bytes, d);
-        Assert.Empty(ValidacaoDespacho.Comparar(bytes, docx, d.TamanhosDoEditor));
-        Assert.Empty(ValidacaoDespacho.Conteudo(bytes, docx, d));
+        Assert.Empty(ValidacaoDespacho.Comparar(FormularioDespacho.ComFecho(bytes), docx, d.TamanhosDoEditor));
+        Assert.Empty(ValidacaoDespacho.Conteudo(FormularioDespacho.ComFecho(bytes), docx, d));
         var ps = Paragrafos(docx);
         var p = ps.First(x => Texto(x).Contains("Apresentar a planta", StringComparison.Ordinal));
         Assert.NotNull(RunCom(p, "planta").Element(W + "rPr")!.Element(W + "b"));
@@ -264,8 +264,8 @@ public sealed class TextoRicoTestes
         Assert.True(ConteudoDespacho.AplicarEdicaoRica(r, "formulario:Texto", ComTabela()));
         var d = r.Congelar(textos);
         var docx = PreenchimentoDocx.Preencher(bytes, d);
-        Assert.Empty(ValidacaoDespacho.Comparar(bytes, docx, d.TamanhosDoEditor));
-        Assert.Empty(ValidacaoDespacho.Conteudo(bytes, docx, d));
+        Assert.Empty(ValidacaoDespacho.Comparar(FormularioDespacho.ComFecho(bytes), docx, d.TamanhosDoEditor));
+        Assert.Empty(ValidacaoDespacho.Conteudo(FormularioDespacho.ComFecho(bytes), docx, d));
         var corpo = PreenchimentoDocxTestes.Documento(docx).Root!.Element(W + "body")!;
         Assert.Single(corpo.Elements(W + "tbl"));
     }

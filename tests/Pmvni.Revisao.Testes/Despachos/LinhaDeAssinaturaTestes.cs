@@ -24,6 +24,28 @@ public class LinhaDeAssinaturaTestes
         return (r.Congelar(textos), modelo);
     }
 
+    /// <summary>2026-12-02: a assinatura de todo tipo segue a de Correção (e Aprovação): a data à direita e, depois da linha, os mesmos
+    /// parágrafos (nome em negrito, profissão, registro, matrícula e o espaço final), centralizados. Nada de [Responsável], [Cargo] ou REQUERENTE.</summary>
+    [Theory]
+    [MemberData(nameof(Tipos))]
+    public void a_assinatura_de_todo_tipo_e_a_de_correcao(TipoDespacho tipo)
+    {
+        var kit = Ambiente.ExigirKit();
+        var modelos = FormularioDespacho.IncluirModelos(RegistroModelos.Ler(kit), kit).Modelos;
+        static List<ParagrafoModelo> Fecho(ModeloDespacho m)
+        {
+            var ps = PreenchimentoDocx.LerModelo(File.ReadAllBytes(m.Caminho), m.Tipo).Paragrafos.ToList();
+            var linha = ps.FindLastIndex(p => p.Texto.Trim() is { Length: >= 10 } t && t.All(c => c == '_'));
+            Assert.True(linha > 0);
+            return ps.Skip(linha - 2).ToList();   // a data, o espaço, a linha e o que vem depois
+        }
+        var padrao = Fecho(modelos.Single(m => m.Tipo == TipoDespacho.Correcao));
+        var fecho = Fecho(modelos.Single(m => m.Tipo == tipo));
+        Assert.Equal(padrao.Select(p => (p.Negrito, p.Alinhamento, p.Texto.Trim().Length > 0)), fecho.Select(p => (p.Negrito, p.Alinhamento, p.Texto.Trim().Length > 0)));
+        Assert.DoesNotContain(fecho, p => p.Texto.Contains("[Responsável]", StringComparison.Ordinal) || p.Texto.Contains("[Cargo]", StringComparison.Ordinal)
+            || p.Texto.Trim() == "REQUERENTE");
+    }
+
     [Theory]
     [MemberData(nameof(Tipos))]
     public void todo_tipo_tem_data_linha_responsavel_e_cargo_no_modelo_lido(TipoDespacho tipo)

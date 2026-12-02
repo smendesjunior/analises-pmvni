@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.7.1 — Assinatura padronizada
+
+- Todos os despachos saem com a mesma assinatura dos despachos de Correção e Aprovação: a data à direita, a linha e, centralizados, o nome em negrito, a profissão, o registro e a matrícula do profissional dos Ajustes. Uso geral, Devolução e Retirada deixam de ter os campos Responsável e Cargo e a linha do requerente.
+- No Uso geral, a data e o bloco da assinatura aparecem na prévia na mesma posição do documento (antes ficavam alinhados à esquerda).
+
 ## 5.7.0 — Consulta de alvarás
 
 - Nova página Consulta de alvarás, com botão no trilho lateral: os alvarás expedidos desde 1978, da lista do cadastro municipal no kit (a LISTA DE ALVARÁ mais recente). Pesquise por nome, protocolo, tipo de projeto ou endereço, filtre pelo ano e veja a área ou a situação de cada um. A página só consulta: nada é gravado na lista.

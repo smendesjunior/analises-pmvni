@@ -27,14 +27,14 @@ public class FormularioDespachoTestes
         Assert.Empty(r.Faltando());
         var final = r.Congelar(textos);
         var documento = PreenchimentoDocx.Preencher(bytes, final);
-        Assert.Empty(ValidacaoDespacho.Comparar(bytes, documento));
-        Assert.Empty(ValidacaoDespacho.Conteudo(bytes, documento, final));
+        Assert.Empty(ValidacaoDespacho.Comparar(FormularioDespacho.ComFecho(bytes), documento));
+        Assert.Empty(ValidacaoDespacho.Conteudo(FormularioDespacho.ComFecho(bytes), documento, final));
     }
 
     [Theory]
     [InlineData("RETIRADA DE PROCESSOS E PROJETOS", 7)]
-    [InlineData("DEVOLUÇÃO DE PROCESSOS E PROJETOS", 9)]
-    [InlineData("USO GERAL", 8)] // 5 do modelo + o fecho que o editor completa (Data, Responsável, Cargo)
+    [InlineData("DEVOLUÇÃO DE PROCESSOS E PROJETOS", 7)] // sem [Responsável] e [Cargo]: o fecho é o padrão, com o profissional dos Ajustes
+    [InlineData("USO GERAL", 6)] // 5 do modelo + a Data do fecho padrão
     public void EmiteModeloComCamposPreenchidos(string tipo, int quantidade)
     {
         var caminho = Path.Combine(Ambiente.ExigirKit(), "02 - MODELOS DE DOCUMENTOS", "DESPACHO", $"MODELO DESPACHO {tipo}.docx");
