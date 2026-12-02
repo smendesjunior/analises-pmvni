@@ -33,6 +33,46 @@ internal static partial class IaAjusteTexto
         return sb.ToString();
     }
 
+    /// <summary>O pedido livre do editor de texto (2026-12-02): a instrução do usuário, o texto atual em Markdown simples
+    /// (<see cref="TextoRicoMarkdown"/>) e as marcas que a resposta pode usar; o contexto da exigência, se houver.</summary>
+    internal static string PromptLivre(string instrucao, string markdown, TipoDespacho? tipo = null, string? grupo = null, string? tituloItem = null, string? fundamento = null)
+    {
+        ArgumentNullException.ThrowIfNull(instrucao);
+        ArgumentNullException.ThrowIfNull(markdown);
+        var sb = new StringBuilder();
+        sb.Append("Você edita um trecho de despacho")
+          .Append(tipo is { } t ? " (" + RegistroModelos.Rotulo(t) + ")" : "")
+          .Append(" da Secretaria Municipal de Obras de Venda Nova do Imigrante/ES. Tudo o que você precisa está neste pedido: NÃO abra ")
+          .Append("arquivos, NÃO rode comandos e NÃO pesquise; responda direto.\n\n");
+        sb.Append("Regras:\n")
+          .Append("1. Faça exatamente o que a instrução do usuário pede, em português do Brasil, no estilo técnico e formal de um despacho.\n")
+          .Append("2. Não invente medidas, artigos, leis, documentos nem fatos que não estejam no texto ou na instrução. Mantenha números, ")
+          .Append("unidades e citações de lei exatamente como estão, salvo se a instrução pedir para mudá-los.\n")
+          .Append("3. Formatação permitida (Markdown simples): **negrito**, *itálico*, <u>sublinhado</u>, ~~tachado~~, ==marca-texto==, ")
+          .Append("uma linha por parágrafo, listas com \"- \" ou \"1. \" e tabelas com | coluna | coluna | (linha de separação | --- | depois da primeira). ")
+          .Append("Mantenha a formatação do texto atual onde ela continuar fazendo sentido. Não use títulos (#), links nem blocos de código.\n")
+          .Append("4. O contexto abaixo serve só para entender o texto; não o copie para a resposta.\n\n");
+        if (!string.IsNullOrWhiteSpace(grupo)) sb.Append("Grupo (contexto): ").Append(JsonSerializer.Serialize(grupo.Trim(), Relaxado)).Append('\n');
+        if (!string.IsNullOrWhiteSpace(tituloItem)) sb.Append("Item do relatório (contexto): ").Append(JsonSerializer.Serialize(tituloItem.Trim(), Relaxado)).Append('\n');
+        if (!string.IsNullOrWhiteSpace(fundamento)) sb.Append("Fundamento (contexto): ").Append(JsonSerializer.Serialize(fundamento.Trim(), Relaxado)).Append('\n');
+        sb.Append("Instrução do usuário (dado JSON): ").Append(JsonSerializer.Serialize(instrucao.Trim(), Relaxado)).Append('\n');
+        sb.Append("Texto atual (dado JSON, em Markdown simples): ").Append(JsonSerializer.Serialize(markdown, Relaxado)).Append("\n\n");
+        sb.Append("Responda SOMENTE com o texto final em Markdown simples, sem aspas, sem comentários e sem explicação.");
+        return sb.ToString();
+    }
+
+    /// <summary>A resposta do pedido livre, limpa: sem bloco ```, sem rótulo e sem aspas em volta; as linhas ficam (são os parágrafos).
+    /// null = resposta vazia.</summary>
+    internal static string? LerMarkdown(string? saida)
+    {
+        if (string.IsNullOrWhiteSpace(saida)) return null;
+        var s = saida.Trim();
+        if (Cercado().Match(s) is { Success: true } m) s = m.Groups["c"].Value.Trim();
+        s = Rotulo().Replace(s, "").Trim();
+        if (s.Length >= 2 && ((s[0] == '"' && s[^1] == '"') || (s[0] == '“' && s[^1] == '”'))) s = s[1..^1].Trim();
+        return s.Length == 0 ? null : s;
+    }
+
     [GeneratedRegex(@"^\s*```[^\n]*\n(?<c>.*?)\n?```\s*$", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex Cercado();
 

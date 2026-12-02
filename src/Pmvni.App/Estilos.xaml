@@ -10,7 +10,8 @@
   <CornerRadius x:Key="PmvniRaioFaixa">4</CornerRadius>
   <Style x:Key="PmvniSuperficieElevada" TargetType="FrameworkElement">
     <Setter Property="Shadow"><Setter.Value><ThemeShadow/></Setter.Value></Setter>
-    <Setter Property="local:Elevacao.Altura" Value="8"/>
+    <!-- 2026-12-02: um pouco mais de sombra (8 → 12), a mesma em todos os cartões: barra de botões, cabeçalhos, painéis e tabelas. -->
+    <Setter Property="local:Elevacao.Altura" Value="12"/>
   </Style>
 
   <Style TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
@@ -258,7 +259,7 @@
     <Setter Property="BorderBrush" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Width" Value="108"/>
-    <Setter Property="MinHeight" Value="54"/>
+    <Setter Property="MinHeight" Value="0"/>   <!-- a altura vem do fundo (Trilho.AjustarAlturaDosItens) -->
     <Setter Property="Padding" Value="0"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
     <Setter Property="FocusVisualMargin" Value="-2"/>
@@ -1014,7 +1015,7 @@
        primeiro bloco e entre blocos, na vertical e na horizontal. Mesma altura em todos os módulos (MinHeight). -->
   <x:Double x:Key="PmvniEspacoModulo">12</x:Double>
   <Thickness x:Key="PmvniRecuoPaginaModulo">0,6,0,0</Thickness>
-  <Style x:Key="PmvniCabecalhoModulo" TargetType="Grid">
+  <Style x:Key="PmvniCabecalhoModulo" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficieElevada}">
     <Setter Property="MinHeight" Value="76"/>
     <Setter Property="Padding" Value="14,10"/>
     <Setter Property="ColumnSpacing" Value="12"/>

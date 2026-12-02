@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="Pmvni.App.Trilho"
+<UserControl x:Class="Pmvni.App.Trilho"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- Trilho de módulos (como o Gmail): ícone colorido sobre um fundo arredondado no módulo ativo, barrinha 3 x 16 e rótulo; Ajustes
@@ -16,7 +16,8 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
     <!-- Correção 2026-11-17 (auditoria de interface): em janelas baixas os módulos rolam; Ajustes fica sempre à vista no pé. -->
-    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto" HorizontalScrollMode="Disabled" IsTabStop="False">
+    <!-- 2026-12-02: a altura dos itens se ajusta para todos caberem (Trilho.AjustarAlturaDosItens); a rolagem só sobra em janelas muito baixas. -->
+    <ScrollViewer x:Name="Rolagem" Grid.Row="0" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto" HorizontalScrollMode="Disabled" IsTabStop="False">
       <StackPanel x:Name="Cima" Spacing="2" VerticalAlignment="Top" XYFocusKeyboardNavigation="Enabled"/>
     </ScrollViewer>
     <Border Grid.Row="1" VerticalAlignment="Top" Margin="8,0" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>

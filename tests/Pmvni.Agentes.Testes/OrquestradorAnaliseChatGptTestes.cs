@@ -329,6 +329,18 @@ public partial class OrquestradorTestes
     }
 
     [Fact]
+    public void PedidoDoAnalista_PrevaleceERepassaAosAgentes()
+    {
+        Assert.Equal("", OrquestradorAnalise.BlocoDoPedidoDoAnalista(null));
+        Assert.Equal("", OrquestradorAnalise.BlocoDoPedidoDoAnalista("  \n "));
+        var bloco = OrquestradorAnalise.BlocoDoPedidoDoAnalista("  Comparação entre arquitetura e projeto de incêndio.  ");
+        Assert.Contains("\"Comparação entre arquitetura e projeto de incêndio.\"", bloco);
+        Assert.Contains("prevalece sobre o roteiro padrão do plugin", bloco);
+        Assert.Contains("Repasse este pedido", bloco);
+        Assert.True(bloco.TrimStart('\r', '\n').Length < bloco.Length, "o bloco começa em linha nova");
+    }
+
+    [Fact]
     public void AnaliseChatGpt_EntradaUsaProcessoPedidoEAnexosArquivados()
     {
         using var c = new Cena("analise-chatgpt-entrada", "ok", Provedor.ChatGpt);

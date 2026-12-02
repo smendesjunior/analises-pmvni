@@ -141,6 +141,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         BarraTitulo.LayoutUpdated += (_, _) => AtualizarRegioesDaBarraDeTitulo();
         Perguntas.Atual = new PerguntasDaJanela(this, () => Raiz.XamlRoot);
         ajustes = CarregarAjustes();
+        // 2026-12-02: a largura dos painéis laterais ajustada pela alça fica nos Ajustes (NaN = voltou à de fábrica).
+        AlcaDeLargura.LarguraGuardada = chave => ajustes.LargurasPaineis.TryGetValue(chave, out var l) ? l : null;
+        AlcaDeLargura.LarguraMudou = (chave, largura) =>
+        {
+            if (double.IsNaN(largura)) ajustes.LargurasPaineis.Remove(chave); else ajustes.LargurasPaineis[chave] = largura;
+            SalvarAjustes();
+        };
         Pmvni.Composicao.Profissional.Atual = ajustes.Profissional;   // assinatura de despachos e relatórios (Ajustes)
         AplicarTemaDosAjustes();
         Raiz.Loaded += (_, _) => DimensionarJanela();
@@ -219,6 +226,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         IniciarLegislacao();
         IniciarImoveis();
         IniciarAcompanhamento();
+        IniciarAlvaras();
         IniciarPastas();
         IniciarNovoDespacho();
         IniciarAssinatura();
@@ -627,6 +635,22 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 }
                 File.WriteAllText(Path.Combine(pastaCaptura, "cabecalhos.json"), cabecalhos.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                // 2026-12-02: o trilho cabe sem rolagem em janelas de 700 a 1000 DIP de altura?
+                try
+                {
+                    var tamanhoTrilho = AppWindow.Size;
+                    var escalaTrilho = Raiz.XamlRoot?.RasterizationScale ?? 1.0;
+                    var trilho = new System.Text.Json.Nodes.JsonArray();
+                    foreach (var alturaJanela in new[] { 1000, 900, 800, 750, 700 })
+                    {
+                        AppWindow.Resize(new Windows.Graphics.SizeInt32(tamanhoTrilho.Width, (int)(alturaJanela * escalaTrilho)));
+                        await Task.Delay(500);
+                        trilho.Add(new System.Text.Json.Nodes.JsonObject { ["altura_janela"] = Raiz.ActualHeight, ["sobra_rolagem"] = TrilhoModulos.SobraDeRolagem });
+                    }
+                    AppWindow.Resize(tamanhoTrilho);
+                    File.WriteAllText(Path.Combine(pastaCaptura, "trilho.json"), trilho.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                }
+                catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 try { await CapturarTelasIniciaisAsync(pastaCaptura); } catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 // 5.5.0: a faixa "Você sabia?" em três larguras e nos dois temas, com as bordas medidas (faixa x Anterior e Refazer).
                 try
@@ -850,6 +874,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "novo-despacho.png"));
                 }
                 catch (Exception e) { RegistroErros.Gravar("captura", e); }
+                try { await CapturarEditorDeTextoAsync(pastaCaptura); } catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 Application.Current.Exit();
             }
             else if (args.AnexarLeis is { } pastaLeis && Directory.Exists(pastaLeis))
@@ -956,6 +981,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         PaginaDeSites.Visibility = Modulos.EhSite(m) ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeImoveis.Visibility = m == Modulo.Imoveis ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAcompanhamento.Visibility = m == Modulo.Acompanhamento ? Visibility.Visible : Visibility.Collapsed;
+        PaginaDeAlvaras.Visibility = m == Modulo.Alvaras ? Visibility.Visible : Visibility.Collapsed;
         if (Modulos.EhSite(m) && TravaDeProgramas.Permitidos is null) Soltar(() => PaginaDeSites.MostrarAsync(m));
         if (m == Modulo.Ajustes)
         {
@@ -977,6 +1003,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (m == Modulo.Legislacao) Soltar(() => NaFilaAsync(EntrarNaLegislacaoAsync));
         if (m == Modulo.Imoveis) Soltar(EntrarEmImoveisAsync);
         if (m == Modulo.Acompanhamento) Soltar(EntrarNoAcompanhamentoAsync);
+        if (m == Modulo.Alvaras) Soltar(EntrarEmAlvarasAsync);
         RegistrarPaginaVisitada();
         if (ajustes.Modulo != m) { ajustes.Modulo = m; SalvarAjustes(); }
     }

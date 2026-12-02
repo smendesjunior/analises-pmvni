@@ -48,6 +48,7 @@
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
+        <local:AlcaDeLargura Borda="Right" Chave="legislacao.painel" Minimo="240" Margin="0,-4,-4,-4"/>
         <SelectorBar x:Name="AbasPainel" x:FieldModifier="internal" Margin="8,0,8,2">
           <SelectorBarItem x:Name="AbaLeis" x:FieldModifier="internal" Text="Leis" IsSelected="True"/>
           <SelectorBarItem x:Name="AbaMarcadores" x:FieldModifier="internal" Text="Marcadores" IsEnabled="False" AutomationProperties.Name="Marcadores" local:Dicas.Descricao="Abra um PDF que tenha marcadores para habilitar esta aba."/>
@@ -81,15 +82,17 @@
           <TextBlock x:Name="NenhumaLeiFiltro" x:FieldModifier="internal" Grid.Row="3" Margin="14,12" TextWrapping="Wrap" Visibility="Collapsed"
                      Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhuma lei com este filtro."/>
           <StackPanel x:Name="VazioLeis" x:FieldModifier="internal" Grid.Row="3" Visibility="Collapsed" Padding="14,8" Spacing="10">
-            <FontIcon Glyph="{x:Bind local:Glifos.Livro}" FontSize="64" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+            <!-- 2026-12-02: o ícone colorido do módulo, como nas outras telas vazias (antes, um glifo cinza genérico). -->
+            <Image Width="48" Height="48" Source="ms-appx:///Recursos/Modulos26/Legislacao.png" HorizontalAlignment="Left" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
             <TextBlock TextWrapping="Wrap" Text="Nenhuma lei anexada ainda." Style="{StaticResource PmvniSecondaryTextStyle}"/>
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <Button HorizontalAlignment="Stretch" Padding="5,3" x:Name="BotaoAnexar" x:FieldModifier="internal" AutomationProperties.Name="Anexar PDFs…">
+            <!-- 2026-12-02: um botão embaixo do outro, na largura do painel ("Gerenciar anexos" não cabia na metade). -->
+            <StackPanel Spacing="8">
+              <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,3" x:Name="BotaoAnexar" x:FieldModifier="internal" AutomationProperties.Name="Anexar PDFs…">
                 <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="16"/><TextBlock Text="Anexar PDFs…"/></StackPanel>
               </Button>
-              <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Gerenciar}" Grid.Column="1" HorizontalAlignment="Stretch" Padding="5,3" x:Name="BotaoAbrirAjustes" x:FieldModifier="internal" Content="Gerenciar anexos"
+              <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Gerenciar}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,3" x:Name="BotaoAbrirAjustes" x:FieldModifier="internal" Content="Gerenciar anexos"
                       AutomationProperties.Name="Gerenciar anexos" local:Dicas.Descricao="Abre os ajustes da Legislação para renomear, reler ou remover leis anexadas."/>
-            </Grid>
+            </StackPanel>
           </StackPanel>
         </Grid>
 

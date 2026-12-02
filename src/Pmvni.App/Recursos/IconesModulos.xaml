@@ -132,6 +132,17 @@
       <Path Fill="#1E8E4E" Data="M12,13 L17,13 A5,5 0 0 1 9.2,17.1 Z"/>
     </Canvas></Viewbox>
   </DataTemplate>
+  <!-- 2026-12-02: Consulta de alvarás: a folha do alvará (azul, com as linhas do texto) e o selo verde de aprovado com o visto. -->
+  <DataTemplate x:Key="PmvniIconeAlvaras">
+    <Viewbox Stretch="Uniform"><Canvas Width="24" Height="24">
+      <Rectangle Canvas.Left="3.5" Canvas.Top="2" Width="15" Height="19" RadiusX="2.5" RadiusY="2.5" Fill="#1689D6"/>
+      <Rectangle Canvas.Left="6.5" Canvas.Top="6" Width="9" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="White"/>
+      <Rectangle Canvas.Left="6.5" Canvas.Top="9.5" Width="9" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="White"/>
+      <Rectangle Canvas.Left="6.5" Canvas.Top="13" Width="5" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="White"/>
+      <Ellipse Canvas.Left="12" Canvas.Top="12" Width="10" Height="10" Fill="#1E8E4E" Stroke="White" StrokeThickness="1.2"/>
+      <Path Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M14.6,17.1 L16.4,18.9 L19.6,15.4"/>
+    </Canvas></Viewbox>
+  </DataTemplate>
 </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="PmvniConferirFundo" Color="#6B21A8"/>
@@ -256,6 +267,17 @@
       <Ellipse Canvas.Left="7" Canvas.Top="8" Width="10" Height="10" Fill="White"/>
       <Path Fill="#F2C230" Data="M12,13 L12,8 A5,5 0 0 1 17,13 Z"/>
       <Path Fill="#1E8E4E" Data="M12,13 L17,13 A5,5 0 0 1 9.2,17.1 Z"/>
+    </Canvas></Viewbox>
+  </DataTemplate>
+  <!-- 2026-12-02: Consulta de alvarás: a folha do alvará (azul, com as linhas do texto) e o selo verde de aprovado com o visto. -->
+  <DataTemplate x:Key="PmvniIconeAlvaras">
+    <Viewbox Stretch="Uniform"><Canvas Width="24" Height="24">
+      <Rectangle Canvas.Left="3.5" Canvas.Top="2" Width="15" Height="19" RadiusX="2.5" RadiusY="2.5" Fill="#1689D6"/>
+      <Rectangle Canvas.Left="6.5" Canvas.Top="6" Width="9" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="White"/>
+      <Rectangle Canvas.Left="6.5" Canvas.Top="9.5" Width="9" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="White"/>
+      <Rectangle Canvas.Left="6.5" Canvas.Top="13" Width="5" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="White"/>
+      <Ellipse Canvas.Left="12" Canvas.Top="12" Width="10" Height="10" Fill="#1E8E4E" Stroke="White" StrokeThickness="1.2"/>
+      <Path Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M14.6,17.1 L16.4,18.9 L19.6,15.4"/>
     </Canvas></Viewbox>
   </DataTemplate>
 </ResourceDictionary>
@@ -385,6 +407,17 @@
       <Path Fill="#1E8E4E" Data="M12,13 L17,13 A5,5 0 0 1 9.2,17.1 Z"/>
     </Canvas></Viewbox>
   </DataTemplate>
+  <!-- 2026-12-02: Consulta de alvarás: a folha do alvará (azul, com as linhas do texto) e o selo verde de aprovado com o visto. -->
+  <DataTemplate x:Key="PmvniIconeAlvaras">
+    <Viewbox Stretch="Uniform"><Canvas Width="24" Height="24">
+      <Rectangle Canvas.Left="3.5" Canvas.Top="2" Width="15" Height="19" RadiusX="2.5" RadiusY="2.5" Fill="#1689D6"/>
+      <Rectangle Canvas.Left="6.5" Canvas.Top="6" Width="9" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="White"/>
+      <Rectangle Canvas.Left="6.5" Canvas.Top="9.5" Width="9" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="White"/>
+      <Rectangle Canvas.Left="6.5" Canvas.Top="13" Width="5" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="White"/>
+      <Ellipse Canvas.Left="12" Canvas.Top="12" Width="10" Height="10" Fill="#1E8E4E" Stroke="White" StrokeThickness="1.2"/>
+      <Path Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M14.6,17.1 L16.4,18.9 L19.6,15.4"/>
+    </Canvas></Viewbox>
+  </DataTemplate>
 </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
@@ -484,6 +517,17 @@
       <Ellipse Canvas.Left="7" Canvas.Top="8" Width="10" Height="10" Fill="White"/>
       <Path Fill="#F2C230" Data="M12,13 L12,8 A5,5 0 0 1 17,13 Z"/>
       <Path Fill="#1E8E4E" Data="M12,13 L17,13 A5,5 0 0 1 9.2,17.1 Z"/>
+    </Canvas></Viewbox>
+  </DataTemplate>
+  <!-- 2026-12-02: Consulta de alvarás: a folha do alvará (azul, com as linhas do texto) e o selo verde de aprovado com o visto. -->
+  <DataTemplate x:Key="PmvniIconeAlvaras">
+    <Viewbox Stretch="Uniform"><Canvas Width="24" Height="24">
+      <Rectangle Canvas.Left="3.5" Canvas.Top="2" Width="15" Height="19" RadiusX="2.5" RadiusY="2.5" Fill="#1689D6"/>
+      <Rectangle Canvas.Left="6.5" Canvas.Top="6" Width="9" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="White"/>
+      <Rectangle Canvas.Left="6.5" Canvas.Top="9.5" Width="9" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="White"/>
+      <Rectangle Canvas.Left="6.5" Canvas.Top="13" Width="5" Height="1.6" RadiusX="0.8" RadiusY="0.8" Fill="White"/>
+      <Ellipse Canvas.Left="12" Canvas.Top="12" Width="10" Height="10" Fill="#1E8E4E" Stroke="White" StrokeThickness="1.2"/>
+      <Path Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M14.6,17.1 L16.4,18.9 L19.6,15.4"/>
     </Canvas></Viewbox>
   </DataTemplate>
 </ResourceDictionary>

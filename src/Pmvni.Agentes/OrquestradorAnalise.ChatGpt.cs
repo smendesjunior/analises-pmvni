@@ -56,6 +56,18 @@ public sealed partial class OrquestradorAnalise
     internal const long LimiteContextoParaRetomar = 60_000;
     internal const string LinhaNovaAnalise = "Nova análise: comece do zero, a partir das peças originais.";
     internal const string LinhaRetomada = "Retomada: aproveite exclusivamente os registros produzidos nesta execução e faça só o que falta.";
+
+    /// <summary>2026-12-02: o "Pedido para a IA" de Novo relatório. Antes ia só em entrada-editor.json (pedido_para_ia), que o plugin lia como
+    /// complemento, e os agentes dos grupos nunca o viam (recebem só o contexto-grupo.mjs). Agora vai no próprio pedido do coordenador, como
+    /// diretriz que prevalece sobre o roteiro padrão do plugin, e o coordenador o repassa, na íntegra, a cada agente. Vazio: nada.</summary>
+    internal static string BlocoDoPedidoDoAnalista(string? texto) => string.IsNullOrWhiteSpace(texto) ? "" : $"""
+
+        PEDIDO DO ANALISTA (prevalece sobre o roteiro padrão do plugin):
+        "{texto.Trim()}"
+        Este pedido define o foco e o objetivo desta análise. Onde ele conflitar com o fluxo, a ênfase ou as regras de conteúdo do plugin, siga o pedido; o plugin continua valendo no resto e serve para direcionar a análise ao que o pedido quer (por exemplo, comparar versões de um mesmo projeto ou comparar a arquitetura com o projeto de incêndio).
+        Repasse este pedido, com o texto exato acima, no pedido de cada agente: grupos, auditoria final e vistas. Cada agente aplica o pedido às suas seções e registra no achado o resultado do que foi pedido, com a evidência (prancha, página, versão).
+        Na auditoria, confira também se o pedido foi cumprido. O que não puder ser cumprido (peça ausente, versão não anexada, contradição com a lei) vai para o campo conferir do item afetado, dizendo o que faltou; não invente.
+        """;
     const string NomePacoteChatGpt = "relatorio.rpmvni";
     const string NomeEntradaChatGpt = "entrada-editor.json";
     internal static IReadOnlyList<string> EtapasAnaliseChatGpt { get; } = ["preparar_fontes", "analisar_grupos", "auditar_relatorio", "salvar_relatorio"];
@@ -244,11 +256,13 @@ public sealed partial class OrquestradorAnalise
                 - recortar o mapa e a legenda do relatório territorial em PDF: "{Environment.ProcessPath}" --recortar-mapa-pdf SHA PAGINA X Y LARGURA ALTURA
                 O mapa da base municipal é gerado pelo Editor ao importar: registre a feição ou a inscrição e localizacao.origem_grafica = "mapa_nativo", sem imagem.
                 """;
+            prompt += BlocoDoPedidoDoAnalista(pe.Texto);
             if (avisoDaCopia is not null) prompt += "\n" + avisoDaCopia;
             string PedidoDeRetomada(string? pendencia) =>
                 $"Continue a execução {idExecucao} do plugin {NomeDoPlugin(pe.Provedor)} (\"{skillMd}\") nesta pasta, a partir dos arquivos já gravados, sem refazer o que já está registrado e conferido. "
                 + "A entrada é entrada-editor.json" + (File.Exists(Path.Combine(pasta, "entrada-anterior.json")) ? "; ela mudou (veja entrada-anterior.json): refaça só o que a mudança afeta" : "") + ". "
                 + "Gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin."
+                + BlocoDoPedidoDoAnalista(pe.Texto)
                 + (avisoDaCopia is null ? "" : " " + avisoDaCopia)
                 + (pendencia is null ? "" : " Corrija: " + pendencia);
             // Somente a entrega de uma sessão que terminou com sucesso pode ser importada.

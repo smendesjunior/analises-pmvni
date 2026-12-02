@@ -3,7 +3,8 @@ namespace Pmvni.App;
 /// <summary>Módulos principais do app, na ordem do trilho (desenho §9). Ajustes fica embaixo.</summary>
 /// Os sistemas da Prefeitura (2026-11-16) vêm depois de Ajustes no enum, para Ctrl+1 … Ctrl+5 e o número de Ajustes não mudarem.
 /// Imóveis (consulta à base QGIS, 2026-11-16) e Acompanhamento de processos (2026-11-17) também vêm no fim do enum, sem atalho.
-public enum Modulo { Relatorios, Despachos, Processos, Legislacao, Ajustes, Essencial, Gpi, Alfresco, Imoveis, Acompanhamento }
+/// Consulta de alvarás (2026-12-02) entra no fim, sem atalho.
+public enum Modulo { Relatorios, Despachos, Processos, Legislacao, Ajustes, Essencial, Gpi, Alfresco, Imoveis, Acompanhamento, Alvaras }
 
 /// <summary>Rótulo, ícone e atalho de cada módulo no trilho. Sem tipos WinUI: compilado também nos testes.</summary>
 public static class Modulos
@@ -20,6 +21,7 @@ public static class Modulos
         Modulo.Alfresco => "Alfresco",
         Modulo.Imoveis => "Imóveis",
         Modulo.Acompanhamento => "Acompanhamento",
+        Modulo.Alvaras => "Consulta de alvarás",
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
 
@@ -34,6 +36,7 @@ public static class Modulos
         Modulo.Essencial or Modulo.Gpi or Modulo.Alfresco => Glifos.Globo,
         Modulo.Imoveis => Glifos.Mapa,
         Modulo.Acompanhamento => Glifos.Grafico,
+        Modulo.Alvaras => Glifos.Certificado,
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
 
@@ -56,6 +59,7 @@ public static class Modulos
         Modulo.Alfresco => ComandosApp.ModuloAlfresco,
         Modulo.Imoveis => ComandosApp.ModuloImoveis,
         Modulo.Acompanhamento => ComandosApp.ModuloAcompanhamento,
+        Modulo.Alvaras => ComandosApp.ModuloAlvaras,
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
 
@@ -82,11 +86,13 @@ public static class Modulos
 
     public static string Descricao(Modulo m) => m switch
     {
-        Modulo.Essencial => "processos e protocolos (Essencial BPMS)",
-        Modulo.Gpi => "gestão pública integrada (GPI)",
-        Modulo.Alfresco => "documentos de Obras no Alfresco",
-        Modulo.Imoveis => "consulta de imóveis na base QGIS",
-        Modulo.Acompanhamento => "acompanhamento de processos (planilha de tramitação)",
+        // 2026-12-02: com maiúscula: o texto é o subtítulo do cabeçalho dos sites e da dica do trilho.
+        Modulo.Essencial => "Processos e protocolos (Essencial BPMS)",
+        Modulo.Gpi => "Gestão pública integrada (GPI)",
+        Modulo.Alfresco => "Documentos de Obras no Alfresco",
+        Modulo.Imoveis => "Consulta de imóveis na base QGIS",
+        Modulo.Acompanhamento => "Acompanhamento de processos (planilha de tramitação)",
+        Modulo.Alvaras => "Alvarás expedidos desde 1978 (lista do cadastro municipal)",
         _ => "",
     };
 

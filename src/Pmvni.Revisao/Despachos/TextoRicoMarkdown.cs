@@ -1,0 +1,161 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Pmvni.Revisao;
+
+/// <summary>O <see cref="TextoRico"/> num Markdown simples, para a IA ler e devolver o texto já formatado ("Ajustar com IA" do editor,
+/// 2026-12-02): <c>**negrito**</c>, <c>*itálico*</c>, <c>&lt;u&gt;sublinhado&lt;/u&gt;</c>, <c>~~tachado~~</c>, <c>==marca-texto==</c>,
+/// listas (<c>- item</c>, <c>1. item</c>) e tabelas (<c>| a | b |</c>). Tamanho e alinhamento não passam pelo Markdown: o alinhamento de
+/// cada parágrafo volta do original quando a IA mantém a quantidade de parágrafos (<see cref="Ler(string, TextoRico?)"/>).</summary>
+public static partial class TextoRicoMarkdown
+{
+    public static string Escrever(TextoRico texto)
+    {
+        ArgumentNullException.ThrowIfNull(texto);
+        var sb = new StringBuilder();
+        var marcadores = texto.Marcadores();
+        for (var i = 0; i < texto.Paragrafos.Count; i++)
+        {
+            var p = texto.Paragrafos[i];
+            if (i > 0) sb.Append('\n');
+            if (p.Tabela is { } tabela)
+            {
+                for (var l = 0; l < tabela.Count; l++)
+                {
+                    if (l > 0) sb.Append('\n');
+                    sb.Append("| ").Append(string.Join(" | ", tabela[l].Select(c => Inline(c).Replace("|", "\\|", StringComparison.Ordinal)))).Append(" |");
+                    if (l == 0) sb.Append('\n').Append('|').Append(string.Concat(tabela[0].Select(_ => " --- |")));
+                }
+                continue;
+            }
+            if (p.Lista == ListaRica.Marcadores) sb.Append("- ");
+            else if (p.Lista == ListaRica.Numerada) sb.Append(marcadores[i]).Append(' ');
+            sb.Append(Inline(p.Trechos));
+        }
+        return sb.ToString();
+    }
+
+    static string Inline(IEnumerable<TrechoRico> trechos)
+    {
+        var sb = new StringBuilder();
+        foreach (var t in trechos)
+        {
+            var texto = t.Texto;
+            // O espaço fica de fora das marcas ("**a** b", nunca "**a **b").
+            var antes = texto[..(texto.Length - texto.TrimStart().Length)];
+            var depois = texto[texto.TrimEnd().Length..];
+            var miolo = texto.Trim();
+            if (miolo.Length == 0) { sb.Append(texto); continue; }
+            if (t.Marca != CorMarcaTexto.Nenhuma) miolo = "==" + miolo + "==";
+            if (t.Tachado) miolo = "~~" + miolo + "~~";
+            if (t.Sublinhado) miolo = "<u>" + miolo + "</u>";
+            if (t.Italico) miolo = "*" + miolo + "*";
+            if (t.Negrito) miolo = "**" + miolo + "**";
+            sb.Append(antes).Append(miolo).Append(depois);
+        }
+        return sb.ToString();
+    }
+
+    [GeneratedRegex(@"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex Separador();
+
+    [GeneratedRegex(@"^\s*(?:[-*•]\s+)", RegexOptions.CultureInvariant)]
+    private static partial Regex Marcador();
+
+    [GeneratedRegex(@"^\s*\d{1,3}[.)]\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex Numero();
+
+    [GeneratedRegex(@"(?<!\\)\|", RegexOptions.CultureInvariant)]
+    private static partial Regex Barra();
+
+    /// <summary>O texto em Markdown como <see cref="TextoRico"/>. Com <paramref name="original"/> e a mesma quantidade de parágrafos, cada
+    /// parágrafo fica com o alinhamento do original (a IA não vê alinhamento). Linha vazia não vira parágrafo.</summary>
+    public static TextoRico Ler(string markdown, TextoRico? original = null)
+    {
+        ArgumentNullException.ThrowIfNull(markdown);
+        var linhas = markdown.ReplaceLineEndings("\n").Split('\n');
+        var paragrafos = new List<ParagrafoRico>();
+        for (var i = 0; i < linhas.Length; i++)
+        {
+            var linha = linhas[i];
+            if (linha.Trim().Length == 0) continue;
+            if (linha.TrimStart().StartsWith('|'))
+            {
+                var tabela = new List<List<IEnumerable<TrechoRico>>>();
+                for (; i < linhas.Length && linhas[i].TrimStart().StartsWith('|'); i++)
+                {
+                    if (Separador().IsMatch(linhas[i])) continue;
+                    var conteudo = linhas[i].Trim();
+                    conteudo = conteudo[1..];
+                    if (conteudo.EndsWith('|') && !conteudo.EndsWith("\\|", StringComparison.Ordinal)) conteudo = conteudo[..^1];
+                    tabela.Add(Barra().Split(conteudo).Select(c => (IEnumerable<TrechoRico>)Trechos(c.Trim().Replace("\\|", "|", StringComparison.Ordinal))).ToList());
+                }
+                i--;
+                var colunas = tabela.Count == 0 ? 0 : tabela.Max(l => l.Count);
+                foreach (var l in tabela) while (l.Count < colunas) l.Add([]);
+                if (tabela.Count > 0) paragrafos.Add(ParagrafoRico.DeTabela(tabela));
+                continue;
+            }
+            var lista = ListaRica.Nenhuma;
+            if (Marcador().Match(linha) is { Success: true } m) { lista = ListaRica.Marcadores; linha = linha[m.Length..]; }
+            else if (Numero().Match(linha) is { Success: true } n) { lista = ListaRica.Numerada; linha = linha[n.Length..]; }
+            paragrafos.Add(new ParagrafoRico(Trechos(linha.Trim()), Lista: lista));
+        }
+        if (original is not null && original.Paragrafos.Count == paragrafos.Count)
+            for (var i = 0; i < paragrafos.Count; i++)
+                if (paragrafos[i].Tabela is null) paragrafos[i] = paragrafos[i] with { Alinhamento = original.Paragrafos[i].Alinhamento };
+        return new TextoRico(paragrafos);
+    }
+
+    /// <summary>Os trechos de uma linha: cada marca liga ou desliga a formatação dela; marca sem par fica como texto.</summary>
+    static List<TrechoRico> Trechos(string linha)
+    {
+        string[] marcas = ["**", "~~", "==", "<u>", "</u>", "*", "_"];
+        // Marca sem par (um "*" solto, um "==" único) é texto: conta antes quantas há de cada uma.
+        int Conta(string m) => m switch
+        {
+            "<u>" => Regex.Matches(linha, "<u>").Count, "</u>" => Regex.Matches(linha, "</u>").Count,
+            "*" => Regex.Matches(linha.Replace("**", "", StringComparison.Ordinal), @"\*").Count,
+            "_" => Regex.Matches(linha, @"(?<![\p{L}\d])_|_(?![\p{L}\d])").Count,
+            _ => Regex.Matches(linha, Regex.Escape(m)).Count,
+        };
+        var validas = marcas.Where(m => m is "<u>" or "</u>" ? Conta("<u>") > 0 && Conta("<u>") == Conta("</u>") : Conta(m) % 2 == 0 && Conta(m) > 0).ToHashSet();
+        var lista = new List<TrechoRico>();
+        var atual = new StringBuilder();
+        bool b = false, it = false, u = false, s = false, h = false;
+        void Fechar()
+        {
+            if (atual.Length == 0) return;
+            lista.Add(new TrechoRico(atual.ToString(), b, it, u, s, null, h ? CorMarcaTexto.Amarelo : CorMarcaTexto.Nenhuma));
+            atual.Clear();
+        }
+        for (var i = 0; i < linha.Length;)
+        {
+            var achou = false;
+            foreach (var m in marcas)
+            {
+                if (!validas.Contains(m) || string.CompareOrdinal(linha, i, m, 0, m.Length) != 0) continue;
+                // "_" só como marca na borda de palavra (não em "nome_do_arquivo").
+                if (m == "_" && i > 0 && i < linha.Length - 1 && char.IsLetterOrDigit(linha[i - 1]) && char.IsLetterOrDigit(linha[i + 1])) continue;
+                Fechar();
+                switch (m)
+                {
+                    case "**": b = !b; break;
+                    case "~~": s = !s; break;
+                    case "==": h = !h; break;
+                    case "<u>": u = true; break;
+                    case "</u>": u = false; break;
+                    default: it = !it; break;
+                }
+                i += m.Length;
+                achou = true;
+                break;
+            }
+            if (achou) continue;
+            atual.Append(linha[i]);
+            i++;
+        }
+        Fechar();
+        return lista;
+    }
+}

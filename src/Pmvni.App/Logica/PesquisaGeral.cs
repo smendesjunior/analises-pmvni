@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 using Pmvni.Legislacao;
 using Pmvni.Revisao;
@@ -267,6 +267,7 @@ public static class PesquisaGeral
         Modulo.Ajustes => "configurações preferências opções",
         Modulo.Legislacao => "leis normas",
         Modulo.Acompanhamento => "planilha tramitação",
+        Modulo.Alvaras => "alvará alvaras licença obra projeto aprovado lista",
         Modulo.Imoveis => "qgis cadastro lotes",
         _ => "",
     };

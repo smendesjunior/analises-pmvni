@@ -57,6 +57,17 @@
                 </StackPanel>
                 <StackPanel Spacing="4">
                   <TextBlock Text="Processo" Style="{StaticResource PmvniPainelRotulo}"/>
+                  <!-- 2026-12-02: busca do processo por número, ano ou nome (o mesmo filtro do Novo relatório); escolher a sugestão
+                       seleciona o processo na lista abaixo. -->
+                  <AutoSuggestBox x:Name="CaixaBuscaProcesso" x:FieldModifier="internal" QueryIcon="Find" PlaceholderText="Buscar por número ou nome"
+                      AutomationProperties.Name="Buscar processo" UpdateTextOnSelect="False" Margin="0,0,0,6"
+                      ToolTipService.ToolTip="Digite o número, o ano ou parte do nome e escolha o processo na lista de sugestões.">
+                    <AutoSuggestBox.ItemTemplate>
+                      <DataTemplate x:DataType="local:SugestaoProcesso">
+                        <TextBlock TextAlignment="Left" Text="{x:Bind Rotulo}" TextWrapping="Wrap"/>
+                      </DataTemplate>
+                    </AutoSuggestBox.ItemTemplate>
+                  </AutoSuggestBox>
                   <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" HorizontalAlignment="Stretch" AutomationProperties.Name="Processo"/>
                   <Grid ColumnSpacing="6" Margin="0,6,0,0">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -142,7 +153,7 @@
                   <CheckBox x:Name="CaixaAlteracao" x:FieldModifier="internal" Content="alteração de obra"/>
                   <CheckBox x:Name="CaixaAmpliacao" x:FieldModifier="internal" Content="ampliação de obra"/>
                   <TextBlock Text="Área total a construir (m²)" Style="{StaticResource PmvniPainelRotulo}" Margin="0,6,0,0"/>
-                  <TextBox x:Name="CaixaArea" x:FieldModifier="internal" PlaceholderText="ex.: 210,52" AutomationProperties.Name="Área total a construir"/>
+                  <TextBox x:Name="CaixaArea" x:FieldModifier="internal" PlaceholderText="Ex.: 210,52" AutomationProperties.Name="Área total a construir"/>
                   <TextBlock Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"
                              Text="O editor não preenche o tipo de obra nem a área: os dois vêm do projeto aprovado."/>
                 </StackPanel>

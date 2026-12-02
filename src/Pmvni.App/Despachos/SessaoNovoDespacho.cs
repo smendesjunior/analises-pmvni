@@ -86,7 +86,9 @@ internal sealed class SessaoNovoDespacho
         var modelo = m.Modelos.Single(x => x.Tipo == t);
         var bytes = File.ReadAllBytes(modelo.Caminho);
         if (FormularioDespacho.UsaFormulario(t))
-            return (modelo, PreenchimentoDocx.LerModelo(bytes, t), new TextosFixos(t, modelo.CaminhoRelativo, modelo.Sha256, []), LayoutDespacho.Ler(bytes));
+            // O layout sai do modelo já com o fecho de assinatura: sem ele, os parágrafos acrescentados ficavam sem formato (à esquerda).
+            return (modelo, PreenchimentoDocx.LerModelo(bytes, t), new TextosFixos(t, modelo.CaminhoRelativo, modelo.Sha256, []),
+                LayoutDespacho.Ler(FormularioDespacho.ComFecho(bytes)));
         var fonte = m.Fonte ?? throw new InvalidOperationException(FontesModelos.AtualizeOKit);
         bytes = PreenchimentoDocx.ComProfissional(bytes, Pmvni.Composicao.Profissional.Atual);
         var info = PreenchimentoDocx.LerModelo(bytes, t);

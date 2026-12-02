@@ -179,6 +179,10 @@ public static class ComandosApp
     public const string ImoveisSalvarPdf = "imoveis.salvarpdf";
     public const string ImoveisImprimir = "imoveis.imprimir";
     public const string ModuloAcompanhamento = "modulo.acompanhamento";
+    // 2026-12-02: Consulta de alvarás.
+    public const string ModuloAlvaras = "modulo.alvaras";
+    public const string AlvarasRecarregar = "alvaras.recarregar";
+    public const string AlvarasAbrirExcel = "alvaras.abrir-excel";
     public const string AcompanhamentoNovo = "acompanhamento.novo";
     public const string AcompanhamentoEditar = "acompanhamento.editar";
     public const string AcompanhamentoExcluir = "acompanhamento.excluir";

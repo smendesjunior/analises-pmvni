@@ -1,0 +1,44 @@
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+
+namespace Pmvni.App;
+
+/// <summary>A alça de redimensionar do editor de texto do despacho (2026-12-02, "essa caixa precisa ser redimensionável"): três riscos em
+/// diagonal no canto de baixo, à direita, com o cursor de redimensionar; arrastar informa o deslocamento (<see cref="Arrastou"/>).</summary>
+internal sealed partial class AlcaRedimensionar : Grid
+{
+    Windows.Foundation.Point? anterior;
+
+    /// <summary>Deslocamento horizontal e vertical desde o último movimento (DIP).</summary>
+    public event Action<double, double>? Arrastou;
+
+    public AlcaRedimensionar()
+    {
+        Width = 16;
+        Height = 16;
+        Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeNorthwestSoutheast);
+        var traco = (Brush)Application.Current.Resources["ControlStrongStrokeColorDefaultBrush"];
+        foreach (var (x1, y1, x2, y2) in new[] { (14.0, 4.0, 4.0, 14.0), (14.0, 8.0, 8.0, 14.0), (14.0, 12.0, 12.0, 14.0) })
+            Children.Add(new Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = traco, StrokeThickness = 1.2, IsHitTestVisible = false });
+        PointerPressed += (_, e) =>
+        {
+            if (CapturePointer(e.Pointer)) anterior = e.GetCurrentPoint(null).Position;
+            e.Handled = true;
+        };
+        PointerMoved += (_, e) =>
+        {
+            if (anterior is not { } a) return;
+            var agora = e.GetCurrentPoint(null).Position;
+            anterior = agora;
+            Arrastou?.Invoke(agora.X - a.X, agora.Y - a.Y);
+            e.Handled = true;
+        };
+        PointerReleased += (_, e) => { anterior = null; ReleasePointerCapture(e.Pointer); e.Handled = true; };
+        PointerCaptureLost += (_, _) => anterior = null;
+    }
+}

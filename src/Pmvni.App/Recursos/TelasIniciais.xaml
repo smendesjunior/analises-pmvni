@@ -2,7 +2,7 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- Telas iniciais de Despachos e Relatórios (sem documento aberto), no padrão dos cartões de configuração do Windows 11: superfície de
-       cartão sobre a Mica, cantos de 8, borda sutil, sombra discreta que sobe um pouco no "sobre" e os estados Normal, PointerOver, Pressed,
+       cartão sobre a Mica, cantos de 8, borda sutil, sombra igual à dos outros cartões (elevação 12, como PmvniSuperficieElevada; 18 no "sobre", 6 pressionado) e os estados Normal, PointerOver, Pressed,
        Focused (o foco do sistema) e Disabled. As cores vêm só dos recursos de tema (claro, escuro e alto contraste). Usado por TelaInicial. -->
 
   <x:Double x:Key="PmvniTelaInicialLarguraMaxima">960</x:Double>
@@ -30,7 +30,7 @@
       <Setter.Value>
         <ControlTemplate TargetType="Button">
           <Grid x:Name="Raiz" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Translation="0,0,2">
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Translation="0,0,12">
             <Grid.Shadow>
               <ThemeShadow/>
             </Grid.Shadow>
@@ -47,13 +47,13 @@
                   <VisualState.Setters>
                     <Setter Target="Raiz.Background" Value="{ThemeResource ControlFillColorSecondaryBrush}"/>
                     <Setter Target="Raiz.BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
-                    <Setter Target="Raiz.Translation" Value="0,0,8"/>
+                    <Setter Target="Raiz.Translation" Value="0,0,18"/>
                   </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="Pressed">
                   <VisualState.Setters>
                     <Setter Target="Raiz.Background" Value="{ThemeResource ControlFillColorTertiaryBrush}"/>
-                    <Setter Target="Raiz.Translation" Value="0,0,1"/>
+                    <Setter Target="Raiz.Translation" Value="0,0,6"/>
                     <Setter Target="Conteudo.Opacity" Value="0.8"/>
                   </VisualState.Setters>
                 </VisualState>

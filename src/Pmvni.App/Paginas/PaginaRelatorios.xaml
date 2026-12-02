@@ -62,7 +62,7 @@
         </InfoBar.Content>
       </InfoBar>
       <InfoBar x:Name="AvisoSomenteLeitura" x:FieldModifier="internal" Severity="Warning" IsOpen="False" IsClosable="True"
-               Title="Somente leitura"><InfoBar.ActionButton><Button x:Name="TentarEdicao" x:FieldModifier="internal" Content="Reabrir para editar"/></InfoBar.ActionButton></InfoBar>
+               Title="Somente leitura"><InfoBar.ActionButton><Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Editar}" x:Name="TentarEdicao" x:FieldModifier="internal" Content="Reabrir para editar"/></InfoBar.ActionButton></InfoBar>
       <InfoBar x:Name="AvisoDiario" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="True"
                Title="O diário de recuperação não está sendo gravado"/>
       <InfoBar x:Name="AvisoLargura" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True" Tag="fixo"/>
@@ -88,7 +88,7 @@
           <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <!-- Arrastar a borda muda a largura do painel (correção 2026-11-16). -->
-        <local:AlcaDeLargura Borda="Right"/>
+        <local:AlcaDeLargura Borda="Right" Chave="relatorios.secoes"/>
         <SelectorBar x:Name="AbasPainel" x:FieldModifier="internal" Grid.Row="0" Margin="12,0,12,2">
           <SelectorBarItem x:Name="AbaSecoes" x:FieldModifier="internal" Text="Seções" IsSelected="True"/>
           <SelectorBarItem x:Name="AbaExcluidos" x:FieldModifier="internal" Text="Excluídos (0)"/>

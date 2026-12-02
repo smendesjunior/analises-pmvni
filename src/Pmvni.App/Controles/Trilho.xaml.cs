@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -11,7 +11,7 @@ namespace Pmvni.App;
 /// <see cref="Marcar"/>.</summary>
 public sealed partial class Trilho : UserControl
 {
-    sealed record Item(Button Botao, Border Fundo, Border Indicador, TextBlock Rotulo, FrameworkElement? Icone);
+    sealed record Item(Button Botao, Border Fundo, Border Indicador, TextBlock Rotulo, FrameworkElement? Icone, Grid FaixaIcone, StackPanel Conteudo);
 
     readonly Dictionary<Modulo, Item> itens = new();
     readonly HashSet<Modulo> sob = new();
@@ -21,15 +21,40 @@ public sealed partial class Trilho : UserControl
     public Trilho()
     {
         InitializeComponent();
-        SizeChanged += (_, _) => AjustarAlturaDosItens();
+        Rolagem.SizeChanged += (_, _) => AjustarAlturaDosItens();
     }
 
+    /// <summary>Quanto o trilho ainda rola (0 = todos os módulos cabem). Para o modo --captura.</summary>
+    internal double SobraDeRolagem => Rolagem.ScrollableHeight;
+
+    /// <summary>Rótulo em duas linhas: o item ganha 12 de altura.</summary>
+    static bool DuasLinhas(Modulo m) => m is Modulo.Acompanhamento or Modulo.Alvaras;
+
+    /// <summary>2026-12-02: a altura dos itens de cima é a que faz todos caberem na área do trilho (descontados os itens de duas linhas
+    /// e os espaços entre eles), entre 48 (ícone + rótulo) e 68; Ajustes, no pé, fica com 60.</summary>
     void AjustarAlturaDosItens()
     {
-        if (itens.Count == 0 || ActualHeight <= 0) return;
-        var altura = Math.Clamp(Math.Floor((ActualHeight - 48) / itens.Count), 54, 68);
+        if (itens.Count == 0 || Rolagem.ActualHeight <= 0) return;
+        var cima = itens.Where(p => !Pmvni.App.Modulos.Embaixo(p.Key)).ToList();
+        if (cima.Count == 0) return;
+        var duas = cima.Count(p => DuasLinhas(p.Key));
+        var espacos = Cima.Spacing * (cima.Count - 1);
+        // 8 de folga para os arredondamentos da escala do monitor (sem ela sobravam 3 px de rolagem).
+        double Altura(double extraPorItem) => Math.Floor((Rolagem.ActualHeight - 8 - duas * extraPorItem - espacos) / cima.Count);
+        var altura = Altura(12);
+        // Abaixo de 48 (ícone 30 + 3 + rótulo 15) o item compacta: a faixa do ícone cai para 26 e o espaço some; o rótulo de duas
+        // linhas (26 + 30) ganha 18 em vez de 12.
+        var compacto = altura < 48;
+        var extraDuas = compacto ? 18 : 12;
+        altura = Math.Clamp(compacto ? Altura(18) : altura, 38, 68);
         foreach (var (modulo, item) in itens)
-            item.Fundo.Height = modulo == Modulo.Acompanhamento ? altura + 12 : altura;
+        {
+            var base_ = Pmvni.App.Modulos.Embaixo(modulo) ? 60 : altura;
+            item.Fundo.Height = DuasLinhas(modulo) ? base_ + (Pmvni.App.Modulos.Embaixo(modulo) ? 12 : extraDuas) : base_;
+            var compactar = compacto && !Pmvni.App.Modulos.Embaixo(modulo);
+            item.FaixaIcone.Height = compactar ? 26 : 30;
+            item.Conteudo.Spacing = compactar ? 0 : 3;
+        }
     }
 
     public event Action<Modulo>? ModuloEscolhido;
@@ -106,14 +131,19 @@ public sealed partial class Trilho : UserControl
             botao.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => { pressionados.Add(m); Pintar(m); }), true);
             botao.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => { pressionados.Remove(m); Pintar(m); }), true);
             (Pmvni.App.Modulos.Embaixo(m) ? Baixo : Cima).Children.Add(botao);
-            itens[m] = new Item(botao, fundo, indicador, rotulo, icone);
+            itens[m] = new Item(botao, fundo, indicador, rotulo, icone, faixaIcone, conteudo);
         }
         AjustarAlturaDosItens();
         if (atual is { } a) Marcar(a);
     }
 
     /// <summary>O rótulo na largura do item do trilho (104): "Acompanhamento de processos" em duas linhas; os outros ficam como são.</summary>
-    internal static string RotuloNoTrilho(Modulo m) => m == Modulo.Acompanhamento ? "Acompanhamento\nde processos" : Pmvni.App.Modulos.Rotulo(m);
+    internal static string RotuloNoTrilho(Modulo m) => m switch
+    {
+        Modulo.Acompanhamento => "Acompanhamento\nde processos",
+        Modulo.Alvaras => "Consulta\nde alvarás",
+        _ => Pmvni.App.Modulos.Rotulo(m),
+    };
 
     internal static Image NovoIcone(Modulo m)
     {

@@ -2,6 +2,28 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.7.1 — Assinatura padronizada
+
+- Todos os despachos saem com a mesma assinatura dos despachos de Correção e Aprovação: a data à direita, a linha e, centralizados, o nome em negrito, a profissão, o registro e a matrícula do profissional dos Ajustes. Uso geral, Devolução e Retirada deixam de ter os campos Responsável e Cargo e a linha do requerente.
+- No texto do Uso geral (e nos outros campos que ocupam o parágrafo inteiro), cada linha vira um parágrafo próprio: antes, numa linha justificada seguida de quebra, as palavras ficavam esticadas até a margem.
+- No Uso geral, a data e o bloco da assinatura aparecem na prévia na mesma posição do documento (antes ficavam alinhados à esquerda).
+
+## 5.7.0 — Consulta de alvarás
+
+- Nova página Consulta de alvarás, com botão no trilho lateral: os alvarás expedidos desde 1978, da lista do cadastro municipal no kit (a LISTA DE ALVARÁ mais recente). Pesquise por nome, protocolo, tipo de projeto ou endereço, filtre pelo ano e veja a área ou a situação de cada um. A página só consulta: nada é gravado na lista.
+- O Pedido para a IA do Novo relatório passou a valer de fato: o texto vai no próprio pedido da análise, prevalece sobre o roteiro padrão do plugin e é repassado a todos os agentes (grupos, auditoria e vistas). Exemplos: comparar versões de um mesmo projeto, comparar a arquitetura com o projeto de incêndio. O que não puder ser cumprido aparece no campo Conferir do item.
+- O texto dos despachos (Correção, Aprovação, Retirada, Devolução e Uso geral) abre num editor completo, com negrito, itálico, sublinhado, tachado, marca-texto, tamanho, alinhamento, listas e tabelas, e os atalhos do Word. A formatação vai para o Word e o PDF. A caixa é maior e redimensionável, e "Ajustar com IA" reescreve o texto a partir de uma instrução livre. Corrigido: a caixa antiga abria com tudo selecionado e a primeira tecla apagava o texto.
+- O despacho de Uso geral ganhou o fecho com data, linha de assinatura, responsável e cargo, e agora pode ser assinado digitalmente (antes era recusado por falta da linha).
+- Em Ajustes › Modelos da análise, o seletor Pré-definição preenche de uma vez o modelo e a inteligência dos 15 grupos e da auditoria: no ChatGPT, Terra (as definições atuais), Sol e Astra; no Claude, Sonnet (as atuais), Opus e Fable. Mexer num grupo à mão mostra Personalizada.
+- No Novo despacho, o processo pode ser buscado pelo número, pelo ano ou pelo nome, sem rolar a lista inteira.
+- Os painéis laterais (Seções dos relatórios, lista de processos, painel das leis e painel do processo no Acompanhamento) podem ser redimensionados arrastando a borda; a largura fica guardada, e o duplo clique na borda volta ao tamanho padrão.
+- Na Consulta de imóveis, as abas Pesquisa, Visualizador QGIS e Google Maps ficam no cabeçalho, e o espaço liberado vai para o conteúdo.
+- Cabeçalhos, painéis e tabelas ganharam a mesma sombra da barra de botões, um pouco mais marcada.
+- Os subtítulos dos sites (Essencial, GPI e Alfresco) começam com maiúscula.
+- As telas iniciais de Despachos e Relatórios foram refeitas em cartões: em Despachos, Correção, Aprovação, Retirada, Devolução e Uso geral; em Relatórios, Novo relatório, Abrir relatório e Importar análise da IA, com os três relatórios mais recentes logo abaixo.
+- Os comandos Abrir, Abrir relatório e Abrir arquivo usam o ícone de pasta aberta; Abrir no Excel e Abrir PDF usam o de abrir fora do app; Novo despacho usa o + como os outros comandos Novo.
+- Textos que começavam com minúscula (por exemplo Alterado, Ex.:, Original:) agora começam com maiúscula.
+
 ## 5.6.1 — Páginas alinhadas
 
 - O cabeçalho e os blocos de todas as páginas (Relatórios, Despachos, Processos, Legislação, Acompanhamento, Imóveis, Essencial, GPI, Alfresco e Ajustes) ficaram alinhados com as bordas da barra de botões, com o mesmo espaço entre a barra e o cabeçalho, entre o cabeçalho e o primeiro bloco e entre os blocos.

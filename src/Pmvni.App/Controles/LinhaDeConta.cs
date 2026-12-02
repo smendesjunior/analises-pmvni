@@ -153,7 +153,7 @@ public sealed partial class LinhaDeConta : UserControl
         marcaPendente = new Border { Style = Estilo("PmvniJanelaMarcaPendente"), Visibility = Visibility.Collapsed,
             Child = new TextBlock { Text = "Não validado", Style = Estilo("PmvniPainelMarcaTexto") } };
         marcaAlterado = new Border { Style = Estilo("PmvniPainelMarca"), Visibility = Visibility.Collapsed,
-            Child = new TextBlock { Text = "alterado", Style = Estilo("PmvniPainelMarcaTexto") } };
+            Child = new TextBlock { Text = "Alterado", Style = Estilo("PmvniPainelMarcaTexto") } };
         cabecalho.Children.Add(marcaPendente);
         cabecalho.Children.Add(marcaAlterado);
         Restaurar = CartoesDePainel.BotaoPequeno(Glifos.Restaurar, "Restaurar", "Restaurar " + rotulo, "Volta este valor ao original recebido.");
@@ -407,7 +407,7 @@ public sealed partial class LinhaDeConta : UserControl
         if (conta is null) return;
         var nova = CaixaA.Ler() is var (a, _) && CaixaB!.Ler() is var (b, _) ? conta with { A = a, B = b, Operador = operador, VezesCem = operador == OperadorConta.Divisao && conta.VezesCem } : null;
         var pct = conta.VezesCem || ContaIndice.Ler(gravado)?.Resultado.Unidade == "%";
-        textoChip.Text = nova is null ? "número inválido" : RecalculoLinha.Formatar(nova.Resultado, nova.Casas, pct ? "%" : unidadeDoResultado);
+        textoChip.Text = nova is null ? "Número inválido" : RecalculoLinha.Formatar(nova.Resultado, nova.Casas, pct ? "%" : unidadeDoResultado);
     }
 
     /// <summary>As caixas e os menus a partir de um texto do campo (o gravado, ou o pendente de uma janela remontada).</summary>

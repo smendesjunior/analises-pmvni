@@ -469,8 +469,8 @@ public sealed partial class MainWindow
             R.PropSituacao.Situacao = efetiva;
             R.PropSituacao.IsEnabled = editavel && it.Incluido;
             var original = it.Situacao.Original is JsonValue v && v.TryGetValue<string>(out var so) ? so : null;
-            R.PropSituacaoOriginal.Text = it.Criado ? "item criado na revisão (sem original)"
-                : "original: " + TextoSituacao(original) + (it.Situacao.Revisada is null ? " (sem revisão)" : " · revisada");
+            R.PropSituacaoOriginal.Text = it.Criado ? "Item criado na revisão (sem original)"
+                : "Original: " + TextoSituacao(original) + (it.Situacao.Revisada is null ? " (sem revisão)" : " · revisada");
 
             // A justificativa que o usuário está digitando (com o foco na caixa) não é trocada pelo valor gravado do mesmo item.
             var digitando = itemNasPropriedades == it.Id && TemFoco(R.PropJustificativa);
@@ -540,7 +540,7 @@ public sealed partial class MainWindow
         R.PropSituacao.Situacao = efetiva;
         R.PropSituacao.IsEnabled = editavel;
         p.Linhas.TryGetValue(linha, out var rev);
-        R.PropSituacaoOriginal.Text = "original: " + TextoSituacao(TabelasRevisao.SituacaoDeItem(TabelasRevisao.SituacaoOriginal(p, linha)) ?? TabelasRevisao.SituacaoOriginal(p, linha))
+        R.PropSituacaoOriginal.Text = "Original: " + TextoSituacao(TabelasRevisao.SituacaoDeItem(TabelasRevisao.SituacaoOriginal(p, linha)) ?? TabelasRevisao.SituacaoOriginal(p, linha))
                                       + (rev?.Situacao is null ? " (sem revisão)" : " · revisada");
         // Chamada do diagrama (docs/esbocos-janela/4-chamada.png): a situação segue o índice ligado; o atalho abre a janela dele.
         indiceLigado = TabelasRevisao.TentarLer(linha, out var blocoDaChamada, out _) && blocoDaChamada == TabelasRevisao.Chamadas ? LigacaoChamadas.IndiceDaChamada(p, linha) : null;
@@ -548,7 +548,7 @@ public sealed partial class MainWindow
             (R.PropId.Text, R.PropTitulo.Text) = LigacaoChamadas.CabecalhoDaJanela(p, linha);
         if (indiceLigado is not null)
         {
-            R.PropLigacaoTexto.Text = "segue o " + RotuloDoIndice(indiceLigado);
+            R.PropLigacaoTexto.Text = "Segue o " + RotuloDoIndice(indiceLigado);
             R.PropLigacao.Visibility = R.PropAbrirIndice.Visibility = Visibility.Visible;
             R.PropSituacaoOriginal.Visibility = Visibility.Collapsed;
             ligacaoNaFaixa = true;

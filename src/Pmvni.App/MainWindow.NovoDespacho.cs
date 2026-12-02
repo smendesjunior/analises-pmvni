@@ -82,6 +82,27 @@ public sealed partial class MainWindow
         {
             if (!preenchendoNovo && n.CaixaProcesso.SelectedItem is ComboBoxItem { Tag: Processo p }) NaOrigem(() => TrocarProcessoNaVezAsync(p));
         };
+        // 2026-12-02: busca do processo (número, ano ou nome), com o filtro do Novo relatório sobre os processos da lista.
+        n.CaixaBuscaProcesso.TextChanged += (_, e) =>
+        {
+            if (e.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+            var todos = n.CaixaProcesso.Items.OfType<ComboBoxItem>().Select(i => i.Tag).OfType<Processo>().ToList();
+            var termo = n.CaixaBuscaProcesso.Text;
+            var achados = termo.Trim().Length == 0 ? []
+                : ListasPastas.FiltrarNovoRelatorio(todos, termo, null).Itens.Select(i => new SugestaoProcesso(i.Processo)).ToArray();
+            n.CaixaBuscaProcesso.ItemsSource = achados;
+            n.CaixaBuscaProcesso.IsSuggestionListOpen = achados.Length > 0;
+        };
+        n.CaixaBuscaProcesso.QuerySubmitted += (_, e) =>
+        {
+            var escolhido = e.ChosenSuggestion as SugestaoProcesso
+                ?? (n.CaixaBuscaProcesso.ItemsSource as SugestaoProcesso[] is { Length: 1 } unico ? unico[0] : null);
+            if (escolhido is null) return;
+            // Selecionar na lista dispara a troca de processo (SelectionChanged), como a escolha à mão.
+            n.CaixaProcesso.SelectedItem = n.CaixaProcesso.Items.OfType<ComboBoxItem>().FirstOrDefault(i => ReferenceEquals(i.Tag, escolhido.Processo));
+            n.CaixaBuscaProcesso.Text = "";
+            n.CaixaBuscaProcesso.ItemsSource = null;
+        };
         n.BotaoNovoProcesso.Click += (_, _) => NaOrigem(NovoProcessoNoDespachoAsync);
         n.BotaoSemProcesso.Click += (_, _) => NaOrigem(DespachoSemProcessoAsync);
         n.CaixaRelatorio.SelectionChanged += (_, _) =>
@@ -95,7 +116,9 @@ public sealed partial class MainWindow
         n.CaixaProtocolo.TextChanged += (_, _) => Editar(r => r.DefinirCabecalho("protocolo", n.CaixaProtocolo.Text));
         // Correções 2026-11-15: editar direto na prévia, exigência escrita à mão, pasta nova e instrução para a IA.
         n.PreviaEditada += (chave, texto) => EditarPelaPrevia(chave, texto);
+        n.PreviaEditadaRica += (chave, rico) => EditarPelaPreviaRica(chave, rico);
         n.AjustarTextoComIa = AjustarTextoDaExigenciaAsync;
+        n.PedirAIaNoEditor = PedirAIaNoEditorAsync;
         n.BotaoAdicionarExigencia.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () =>
         {
             if (novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } sessaoAtual) return;
@@ -676,7 +699,7 @@ public sealed partial class MainWindow
             foreach (var e in s.Etapas)
                 n.CaixaEtapa.Items.Add(new ComboBoxItem { Content = e.Nome + (e.Nova ? "  (nova)" : ""), Tag = e });
             n.CaixaEtapa.SelectedItem = n.CaixaEtapa.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag is EtapaDespacho e && e.Nome == s.Etapa?.Nome);
-            n.CaixaProcesso.IsEnabled = n.CaixaRelatorio.IsEnabled = n.CaixaEtapa.IsEnabled = n.BotaoEscolherRelatorio.IsEnabled = !s.SoPdf;
+            n.CaixaBuscaProcesso.IsEnabled = n.CaixaProcesso.IsEnabled = n.CaixaRelatorio.IsEnabled = n.CaixaEtapa.IsEnabled = n.BotaoEscolherRelatorio.IsEnabled = !s.SoPdf;
             n.BotaoAutomatico.Visibility = !s.SoPdf && s.Tipo == TipoDespacho.Correcao ? Visibility.Visible : Visibility.Collapsed;
         }
         finally { preenchendoNovo = false; }
@@ -757,6 +780,14 @@ public sealed partial class MainWindow
         if (ConteudoDespacho.AplicarEdicao(r, chave, texto)) PreencherConteudo(s);
     }
 
+    /// <summary>O texto editado no editor de texto formatado (2026-12-02): o texto puro e a formatação vão ao rascunho, que leva os dois
+    /// ao DOCX e ao PDF (<see cref="ConteudoDespacho.AplicarEdicaoRica"/>).</summary>
+    internal void EditarPelaPreviaRica(string chave, TextoRico rico)
+    {
+        if (novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } s) return;
+        if (ConteudoDespacho.AplicarEdicaoRica(r, chave, rico)) PreencherConteudo(s);
+    }
+
     /// <summary>"Ajustar com IA" na caixa do texto da exigência: a mesma IA do "Ajustar o item com a IA" (Codex com o modelo e o esforço
     /// de Ajustes › Inteligência artificial, sem abrir arquivos; sem o Codex, o Claude Code), com o grupo, o título do item e o fundamento
     /// como contexto. Devolve a resposta crua; a caixa a limpa (<see cref="IaAjusteTexto.Ler"/>) e o usuário confere antes de gravar.</summary>
@@ -769,6 +800,19 @@ public sealed partial class MainWindow
         ct.ThrowIfCancellationRequested();
         // A IA, o modelo e o nível escolhidos em Ajustes › Inteligência artificial › Modelos de IA (2026-11-17).
         var ia = PrepararIa(pecas, ModeloIaAjuste.Limite);
+        return await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, prompt, ct, null, null, ia.Opcoes);
+    }
+
+    /// <summary>"Ajustar com IA" do editor de texto (2026-12-02): a instrução livre do usuário e o texto em Markdown simples vão ao Luna 6
+    /// no esforço alto (<see cref="PrepararIaFixa"/>); a resposta volta crua (o editor a limpa e a lê como texto formatado).</summary>
+    async Task<string> PedirAIaNoEditorAsync(string chave, string instrucao, string markdown, CancellationToken ct)
+    {
+        var partes = chave.Split(':', 3);
+        var pendencia = novo?.Rascunho?.Pendencias.FirstOrDefault(p => partes.Length >= 2 && p.ItemId == partes[1]);
+        var prompt = IaAjusteTexto.PromptLivre(instrucao, markdown, novo?.Tipo, pendencia?.Grupo, pendencia?.Titulo, pendencia?.Fundamento);
+        var pecas = await LerPecasAsync();
+        ct.ThrowIfCancellationRequested();
+        var ia = PrepararIaFixa(pecas, ModeloEditorTexto, EsforcoEditorTexto, IaDespacho.Limite);
         return await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, prompt, ct, null, null, ia.Opcoes);
     }
 

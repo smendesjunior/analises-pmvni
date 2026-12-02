@@ -71,6 +71,24 @@ public sealed partial class MainWindow
     /// <summary>A pergunta pronta para <see cref="IaDespacho.PerguntarAsync"/>: o programa (só o da fonte escolhida), as opções e o que a tela mostra.</summary>
     internal sealed record PerguntaIa(string? Claude, string? Codex, IaDespacho.OpcoesIa Opcoes, string Descricao);
 
+    /// <summary>O modelo do "Ajustar com IA" do editor de texto do despacho (2026-12-02, pedido do usuário: "usando Luna 6 alto").</summary>
+    internal const string ModeloEditorTexto = "gpt-6-luna", EsforcoEditorTexto = "high";
+
+    /// <summary>A pergunta com modelo e esforço fixos pelo Codex (conta do usuário, na rota de Ajustes › Inteligência artificial), sem a
+    /// escolha de Ajustes: o editor de texto do despacho usa sempre o Luna 6 no esforço alto.</summary>
+    internal PerguntaIa PrepararIaFixa(Pecas pecas, string modelo, string esforco, TimeSpan? limite)
+    {
+        if (pecas.Codex is null)
+            throw new InvalidOperationException("O ajuste com IA do editor usa o Luna 6, que roda pelo Codex, e o Codex não foi encontrado neste computador.");
+        var rota = RotaCodex.Resolver(ModoAcesso.Conta, ajustes.RotaCodex, pecas.CodexHome);
+        if (rota.Recusa is { } recusa) throw new InvalidOperationException(recusa);
+        IReadOnlyList<string> argumentos = [.. RotaCodex.ArgumentosConta(rota.Rota!), "-m", modelo, "-c", "model_reasoning_effort=\"" + esforco + "\""];
+        var provedor = FontesIa.Provedor(FonteIa.Codex);
+        void Ambiente(IDictionary<string, string?> env) => AmbienteFilho.Aplicar(env, provedor, ModoAcesso.Conta, null);
+        var opcoes = new IaDespacho.OpcoesIa(PreferirCodex: true, ArgumentosCodex: argumentos, SemArquivos: true, Limite: limite, ArgumentosClaude: null, Ambiente: Ambiente);
+        return new PerguntaIa(null, pecas.Codex, opcoes, "Luna 6, esforço alto, " + RotaCodex.Nome(rota.Rota!));
+    }
+
     /// <summary>A fábrica única das perguntas curtas (revisão, ajustes, esquadrias, volumetria, instrução do despacho): resolve a fonte
     /// (<see cref="EscolhaIa.Resolver"/>), o modelo e o nível escolhidos em Ajustes, e o ambiente do processo (conta do app; nas APIs, só a chave
     /// daquela fonte, lida do cofre do Windows agora e passada só ao processo filho). Sem fonte nenhuma: os dois programas nulos (a pergunta

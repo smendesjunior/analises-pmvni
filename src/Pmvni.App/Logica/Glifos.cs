@@ -1,10 +1,11 @@
-﻿namespace Pmvni.App;
+namespace Pmvni.App;
 
 /// <summary>Glifos Segoe Fluent Icons usados na faixa, no trilho e nos menus, com nome (antes eram caracteres de uso privado
 /// literais, invisíveis no editor e no diff). Sem tipos WinUI: compilado também nos testes.</summary>
 public static class Glifos
 {
-    public const string Abrir = "\uE8E5";
+    /// <summary>2026-12-02: pasta aberta, de linha (OpenFolderHorizontal), no lugar da folha com seta preenchida (OpenFile, destoava da faixa).</summary>
+    public const string Abrir = "\uED25";
     public const string Cadastro = "\uE9F9";
     public const string Certificado = "\uEB95";
     public const string Escritura = "\uF28B";
@@ -104,7 +105,6 @@ public static class Glifos
     public const string ExpandirLinha = "\uE76C";
     public const string Comparar = "\uE89A";
     public const string EmitirProcessoAprovado = "\uEA18";
-    public const string NovoDespacho = "\uEA1A";
     public const string GestaoMunicipal = "\uEC06";
 
     public const string Chave = "\uE8D7";
@@ -130,6 +130,17 @@ public static class Glifos
     public const string Sincronizar = "\uE895";
     /// <summary>2026-12-02: a l\u00E2mpada (Lightbulb) do selo "Voc\u00EA sabia?" do cabe\u00E7alho.</summary>
     public const string Lampada = "\uE82F";
+    // Editor de texto do despacho (2026-12-02): formatação de caractere e de parágrafo.
+    public const string Negrito = "\uE8DD";
+    public const string Italico = "\uE8DB";
+    public const string Sublinhado = "\uE8DC";
+    public const string Tachado = "\uEDE0";
+    public const string MarcaTexto = "\uED63";
+    public const string AlinharEsquerda = "\uE8E4";
+    public const string Centralizar = "\uE8E3";
+    public const string AlinharDireita = "\uE8E2";
+    public const string LimparFormatacao = "\uE75C";
+    public const string Tabela = "\uE80A";
 
     internal static string DoModulo(Modulo m) => m switch
     {
