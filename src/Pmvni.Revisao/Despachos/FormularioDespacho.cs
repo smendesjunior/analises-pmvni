@@ -54,7 +54,7 @@ public sealed class FormularioDespacho
     /// tinha onde ficar: <see cref="AssinaturaPdf.SemLinha"/>): o <see cref="Fecho"/> inteiro entra depois do último parágrafo. Os modelos
     /// com a linha (Devolução, com [Responsável] e [Cargo]; Retirada, com REQUERENTE) ficam com tudo o que vem depois dela trocado pelo bloco
     /// do profissional. O bloco sai preenchido com o profissional dos Ajustes. DOCX ilegível: os mesmos bytes.</summary>
-    internal static byte[] ComFecho(byte[] modelo)
+    public static byte[] ComFecho(byte[] modelo)
     {
         ArgumentNullException.ThrowIfNull(modelo);
         XDocument doc; string declaracao;
