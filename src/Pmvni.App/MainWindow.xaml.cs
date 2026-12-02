@@ -206,6 +206,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         RegistrarAtalhos();
         IniciarGravacao();
         IniciarPesquisa();
+        IniciarVoceSabia();
         BotaoDesfazer.IsEnabledChanged += (_, _) => AtualizarDicasEdicao();
         BotaoRefazer.IsEnabledChanged += (_, _) => AtualizarDicasEdicao();
         AtualizarDicasEdicao();
@@ -383,7 +384,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (direita <= esquerda) return;
 
         controlesDaBarraDeTitulo ??= [BotaoAnalise, BotaoDesfazer, BotaoRefazer, MolduraPesquisa,
-            BotaoPesquisaAnterior, BotaoPesquisaProxima];
+            BotaoPesquisaAnterior, BotaoPesquisaProxima, FaixaVoceSabia];   // a faixa recebe o cursor (pausa e dica)
         var regioes = new List<RectInt32>(controlesDaBarraDeTitulo.Length);
         foreach (var controle in controlesDaBarraDeTitulo)
         {
@@ -622,6 +623,30 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     }
                     catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 }
+                // 5.5.0: a faixa "Você sabia?" em três larguras e nos dois temas, com as bordas medidas (faixa x Anterior e Refazer).
+                try
+                {
+                    await MudarModuloAsync(Modulo.Relatorios);
+                    var tamanho = AppWindow.Size;
+                    var escala = Raiz.XamlRoot?.RasterizationScale ?? 1.0;
+                    var medidas = new System.Text.Json.Nodes.JsonArray();
+                    foreach (var tema in new[] { ElementTheme.Light, ElementTheme.Dark })
+                        foreach (var largura in new[] { 1000, 1280, 1600 })
+                        {
+                            Raiz.RequestedTheme = tema;
+                            AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(largura * escala), tamanho.Height));
+                            await Task.Delay(700);
+                            var b = BordasDaFaixaVoceSabia;
+                            medidas.Add(new System.Text.Json.Nodes.JsonObject { ["tema"] = tema.ToString(), ["largura"] = Raiz.ActualWidth,
+                                ["faixa_inicio"] = b.Faixa0, ["faixa_fim"] = b.Faixa1, ["anterior_inicio"] = b.Anterior0, ["refazer_fim"] = b.Refazer1,
+                                ["dica"] = TextoDaDicaAtual });
+                            await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, $"voce-sabia-{tema.ToString().ToLowerInvariant()}-{largura}.png"));
+                        }
+                    Raiz.RequestedTheme = ElementTheme.Default;
+                    AppWindow.Resize(tamanho);
+                    File.WriteAllText(Path.Combine(pastaCaptura, "voce-sabia.json"), medidas.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                }
+                catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 await MudarModuloAsync(Modulo.Ajustes);
                 foreach (var categoria in CategoriasAjustes.Menu)
                 {

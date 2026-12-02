@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.5.0 — Você sabia? no cabeçalho
+
+- O alto do cabeçalho mostra uma faixa "Você sabia?" com 50 curiosidades das normas do município: 25 do Código de Obras e 25 do PDM, cada uma com o artigo para conferir.
+- A curiosidade muda sozinha a cada 30 segundos, sem repetir a mesma em seguida. Com o cursor sobre a faixa ela não muda, e passar o mouse mostra o texto inteiro quando a janela está estreita.
+- Navegação, Pesquisa global e Edição desceram um pouco, com os nomes embaixo dos botões. A faixa vai do botão Anterior ao Refazer e acompanha a largura da janela.
+
 ## 5.4.22 — Logins dos sites da Prefeitura
 
 Os Ajustes mostram o usuário guardado e permitem corrigir seu nome mantendo a senha. Ao abrir o Editor, a recuperação da sessão preserva os cookies já presentes no perfil.

@@ -124,6 +124,8 @@ public static class Glifos
     public const string Atividade = "\uE975";
     public const string Bloqueado = "\uE72E";
     public const string Sincronizar = "\uE895";
+    /// <summary>2026-12-02: a l\u00E2mpada (Lightbulb) do selo "Voc\u00EA sabia?" do cabe\u00E7alho.</summary>
+    public const string Lampada = "\uE82F";
 
     internal static string DoModulo(Modulo m) => m switch
     {

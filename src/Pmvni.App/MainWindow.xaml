@@ -15,9 +15,44 @@
         <ResourceDictionary.ThemeDictionaries>
           <ResourceDictionary x:Key="Light">
             <SvgImageSource x:Key="ImagemCabecalhoPmvni" UriSource="ms-appx:///Recursos/cabecalho-pmvni.svg"/>
+            <!-- Faixa "Você sabia?" (2026-12-02): vidro do branco translúcido ao champanhe; selo em degradê dourado suave. -->
+            <LinearGradientBrush x:Key="VoceSabiaFundo" StartPoint="0,0" EndPoint="1,1">
+              <GradientStop Color="#C8FFFFFF" Offset="0"/>
+              <GradientStop Color="#B0FBF5EA" Offset="0.55"/>
+              <GradientStop Color="#A8F3E6CC" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="VoceSabiaBrilho" StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#99FFFFFF" Offset="0"/>
+              <GradientStop Color="#00FFFFFF" Offset="0.55"/>
+            </LinearGradientBrush>
+            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#40A8884F"/>
+            <LinearGradientBrush x:Key="VoceSabiaSeloFundo" StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#FFFBF1DC" Offset="0"/>
+              <GradientStop Color="#FFF1DDB0" Offset="1"/>
+            </LinearGradientBrush>
+            <SolidColorBrush x:Key="VoceSabiaSeloBorda" Color="#8CBF9A55"/>
+            <SolidColorBrush x:Key="VoceSabiaLampada" Color="#FFB27F1E"/>
+            <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FF5C4214"/>
           </ResourceDictionary>
           <ResourceDictionary x:Key="Default">
             <SvgImageSource x:Key="ImagemCabecalhoPmvni" UriSource="ms-appx:///Recursos/cabecalho-pmvni-escuro.svg"/>
+            <LinearGradientBrush x:Key="VoceSabiaFundo" StartPoint="0,0" EndPoint="1,1">
+              <GradientStop Color="#1FFFFFFF" Offset="0"/>
+              <GradientStop Color="#1AE8D3A8" Offset="0.55"/>
+              <GradientStop Color="#26D9BE85" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="VoceSabiaBrilho" StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#1FFFFFFF" Offset="0"/>
+              <GradientStop Color="#00FFFFFF" Offset="0.55"/>
+            </LinearGradientBrush>
+            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#33E3C98F"/>
+            <LinearGradientBrush x:Key="VoceSabiaSeloFundo" StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#4D8C7240" Offset="0"/>
+              <GradientStop Color="#33735A2C" Offset="1"/>
+            </LinearGradientBrush>
+            <SolidColorBrush x:Key="VoceSabiaSeloBorda" Color="#80D4B06A"/>
+            <SolidColorBrush x:Key="VoceSabiaLampada" Color="#FFEBC673"/>
+            <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FFF5E3BC"/>
           </ResourceDictionary>
         </ResourceDictionary.ThemeDictionaries>
       </ResourceDictionary>
@@ -90,10 +125,36 @@
         </Button>
         </Border>
         </Grid>
+        <!-- 2026-12-02: a faixa "Você sabia?" ocupa o alto da barra (mesma altura de 92), do início de Anterior ao fim de Refazer, e
+             Navegação, Pesquisa global e Edição descem, com os rótulos embaixo das pílulas. A largura da faixa segue a dos grupos
+             (GruposDoCabecalho.SizeChanged; os grupos ficam à esquerda para não esticarem junto com a faixa); começa em 0 para o texto
+             nunca alargar o bloco. -->
+        <Grid x:Name="BlocoFerramentas" RowDefinitions="Auto,Auto" VerticalAlignment="Center">
+        <Grid x:Name="FaixaVoceSabia" Grid.Row="0" Width="0" Height="28" Margin="0,0,0,8" HorizontalAlignment="Left" CornerRadius="14"
+              Background="{ThemeResource VoceSabiaFundo}" BorderBrush="{ThemeResource VoceSabiaBorda}" BorderThickness="1"
+              Translation="0,0,6" ColumnDefinitions="Auto,*"
+              AutomationProperties.Name="Você sabia?" AutomationProperties.HelpText="Curiosidades do Código de Obras e do PDM; mudam a cada 30 segundos.">
+          <Grid.Shadow><ThemeShadow/></Grid.Shadow>
+          <!-- O brilho de vidro: luz que cai do alto, sem cobrir o texto. -->
+          <Border Grid.ColumnSpan="2" CornerRadius="13" Background="{ThemeResource VoceSabiaBrilho}" IsHitTestVisible="False"/>
+          <Border x:Name="SeloVoceSabia" Grid.Column="0" Margin="2" Padding="9,0,11,0" CornerRadius="11"
+                  Background="{ThemeResource VoceSabiaSeloFundo}" BorderBrush="{ThemeResource VoceSabiaSeloBorda}" BorderThickness="1">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <FontIcon Glyph="{x:Bind local:Glifos.Lampada}" FontSize="13" Foreground="{ThemeResource VoceSabiaLampada}" VerticalAlignment="Center"
+                        AutomationProperties.AccessibilityView="Raw"/>
+              <TextBlock Text="Você sabia?" FontFamily="Segoe UI" FontSize="12" FontWeight="Bold" Foreground="{ThemeResource VoceSabiaTitulo}"
+                         VerticalAlignment="Center" TextWrapping="NoWrap"/>
+            </StackPanel>
+          </Border>
+          <TextBlock x:Name="TextoVoceSabia" Grid.Column="1" Margin="10,0,14,1" TextAlignment="Left" HorizontalAlignment="Stretch" FontFamily="Segoe UI" FontSize="12" FontWeight="Medium"
+                     Foreground="{ThemeResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" TextWrapping="NoWrap"
+                     TextTrimming="CharacterEllipsis" MaxLines="1" AutomationProperties.Name="Dica"/>
+        </Grid>
+        <StackPanel x:Name="GruposDoCabecalho" Grid.Row="1" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Left">
         <!-- 1.0.0: Desfazer | Refazer numa pílula segmentada só (uma moldura, cantos totalmente redondos, divisória central), como a
              pesquisa; só ícones Fluent, o nome e o atalho ficam na dica e no Narrador. -->
-        <Grid RowDefinitions="20,32,20" VerticalAlignment="Center"><TextBlock Text="Navegação" TextWrapping="NoWrap" Style="{StaticResource PmvniPainelRotulo}"/>
-        <Border Grid.Row="1" x:Name="GrupoOcorrencias" Style="{StaticResource PmvniGrupoCabecalho}">
+        <Grid RowDefinitions="32,18" VerticalAlignment="Center"><TextBlock Grid.Row="1" Text="Navegação" Margin="12,2,0,0" TextWrapping="NoWrap" Style="{StaticResource PmvniPainelRotulo}"/>
+        <Border Grid.Row="0" x:Name="GrupoOcorrencias" Style="{StaticResource PmvniGrupoCabecalho}">
           <Border.Resources><SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent"/></Border.Resources>
           <StackPanel Orientation="Horizontal">
             <Button x:Name="BotaoPesquisaAnterior" Style="{StaticResource PmvniBotaoGrupoCabecalhoStyle}" IsEnabled="False"
@@ -114,8 +175,8 @@
           </StackPanel>
         </Border>
         </Grid>
-        <Grid RowDefinitions="20,32,20" VerticalAlignment="Center"><TextBlock Text="Pesquisa global" TextWrapping="NoWrap" Style="{StaticResource PmvniPainelRotulo}"/>
-        <Grid Grid.Row="1" x:Name="MolduraPesquisa" Width="340" CornerRadius="16" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}" VerticalAlignment="Center">
+        <Grid RowDefinitions="32,18" ColumnDefinitions="Auto,*" VerticalAlignment="Center"><TextBlock Grid.Row="1" Text="Pesquisa global" Margin="12,2,0,0" TextWrapping="NoWrap" Style="{StaticResource PmvniPainelRotulo}"/>
+        <Grid Grid.Row="0" Grid.ColumnSpan="2" x:Name="MolduraPesquisa" Width="340" CornerRadius="16" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}" VerticalAlignment="Center">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <!-- Pesquisa geral (2026-11-17): além do módulo à vista, acha ajustes, funções, arquivos e leis (lista abaixo da caixa). TextBox nativo
                em pílula: a borda de foco é a do tema (cor de destaque do Windows). -->
@@ -132,11 +193,11 @@
           <FontIcon x:Name="IconePesquisa" Glyph="{x:Bind local:Glifos.Pesquisar}" Style="{StaticResource PmvniIconeAcaoSecundario}" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
                     IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
         </Grid>
-        <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Grid.Row="2" x:Name="TextoPesquisa" TextTrimming="CharacterEllipsis" MaxLines="1" Width="{Binding Width, ElementName=MolduraPesquisa}" VerticalAlignment="Center" TextAlignment="Center" Visibility="Collapsed"
+        <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Grid.Row="1" Grid.Column="1" x:Name="TextoPesquisa" Margin="12,2,14,0" TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center" HorizontalAlignment="Right" TextAlignment="Right" Visibility="Collapsed"
                    Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.Name="Resultado da pesquisa"/>
         </Grid>
-        <Grid RowDefinitions="20,32,20" VerticalAlignment="Center"><TextBlock Text="Edição" TextWrapping="NoWrap" Style="{StaticResource PmvniPainelRotulo}"/>
-        <Border Grid.Row="1" x:Name="GrupoHistorico" Style="{StaticResource PmvniGrupoCabecalho}">
+        <Grid RowDefinitions="32,18" VerticalAlignment="Center"><TextBlock Grid.Row="1" Text="Edição" Margin="12,2,0,0" TextWrapping="NoWrap" Style="{StaticResource PmvniPainelRotulo}"/>
+        <Border Grid.Row="0" x:Name="GrupoHistorico" Style="{StaticResource PmvniGrupoCabecalho}">
           <Border.Resources><SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent"/></Border.Resources>
           <StackPanel Orientation="Horizontal">
             <Button x:Name="BotaoDesfazer" Style="{StaticResource PmvniBotaoGrupoCabecalhoStyle}" IsEnabled="False"
@@ -150,6 +211,8 @@
             </Button>
           </StackPanel>
         </Border>
+        </Grid>
+        </StackPanel>
         </Grid>
       </StackPanel>
     </Grid>
