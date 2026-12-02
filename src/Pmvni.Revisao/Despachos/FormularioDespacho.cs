@@ -20,6 +20,7 @@ public sealed class FormularioDespacho
 
     public FormularioDespacho(byte[] modelo)
     {
+        modelo = ComFecho(modelo);
         this.modelo = modelo;
         using var pacote = new ZipArchive(new MemoryStream(modelo));
         using var stream = pacote.GetEntry(Parte)!.Open();
@@ -27,6 +28,39 @@ public sealed class FormularioDespacho
         Campos = xml.Descendants(W + "t").SelectMany(t => Campo.Matches(t.Value))
             .Select(NomeCampo).Distinct().ToArray();
         if (Campos.Count == 0) throw new InvalidDataException("O modelo não contém campos editáveis.");
+    }
+
+    /// <summary>O fecho que todo despacho precisa para a assinatura digital, igual ao do modelo de Devolução do kit: a data à direita, a
+    /// linha "____" (onde a assinatura visível é posta) e, centralizados, o responsável em negrito e o cargo, com as linhas em branco do
+    /// modelo. Só os parágrafos; a seção, o cabeçalho e o rodapé ficam os do modelo.</summary>
+    static readonly string[] Fecho =
+    [
+        """<w:p><w:pPr><w:spacing w:before="200" w:after="320" w:line="360" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:p>""",
+        """<w:p><w:pPr><w:spacing w:before="240" w:after="520" w:line="360" w:lineRule="auto"/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">Venda Nova do Imigrante/ES, </w:t></w:r><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>[Data]</w:t></w:r></w:p>""",
+        """<w:p><w:pPr><w:spacing w:before="200" w:after="320" w:line="360" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:p>""",
+        """<w:p><w:pPr><w:keepNext/><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:t>___________________________________</w:t></w:r></w:p>""",
+        """<w:p><w:pPr><w:keepNext/><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/><w:rPr><w:b/><w:bCs/></w:rPr></w:pPr><w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t>[Responsável]</w:t></w:r></w:p>""",
+        """<w:p><w:pPr><w:spacing w:line="360" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:t>[Cargo]</w:t></w:r></w:p>""",
+    ];
+
+    /// <summary>O modelo de formulário com o fecho de assinatura (2026-12-02): o modelo de Uso geral do kit termina no texto livre, sem data
+    /// nem linha "____", e a assinatura digital, que vai em cima dessa linha, não tinha onde ficar (o despacho era recusado com
+    /// <see cref="AssinaturaPdf.SemLinha"/>). Sem linha de assinatura no corpo, o <see cref="Fecho"/> entra depois do último parágrafo, e
+    /// a data, o responsável e o cargo viram campos do formulário como nos outros modelos. Com a linha (ou DOCX ilegível): os mesmos bytes.</summary>
+    internal static byte[] ComFecho(byte[] modelo)
+    {
+        ArgumentNullException.ThrowIfNull(modelo);
+        XDocument doc; string declaracao;
+        try { (doc, declaracao) = PreenchimentoDocx.LerDocumentoComDeclaracao(modelo); }
+        catch (ModeloForaDoPadraoException) { return modelo; }
+        var corpo = doc.Root?.Element(W + "body");
+        var ultimo = corpo?.Elements(W + "p").LastOrDefault();
+        if (ultimo is null) return modelo;
+        if (corpo!.Elements(W + "p").Any(p => PreenchimentoDocx.Texto(p).Trim() is { Length: >= 10 } t && t.All(c => c == '_'))) return modelo;
+        var ns = $"<w:x xmlns:w=\"{W.NamespaceName}\">";
+        var novos = XElement.Parse(ns + string.Concat(Fecho) + "</w:x>").Elements().ToList();
+        ultimo.AddAfterSelf(novos);
+        return PreenchimentoDocx.GravarDocx(modelo, declaracao + doc.Root!.ToString(SaveOptions.DisableFormatting));
     }
 
     public static bool UsaFormulario(TipoDespacho tipo) => tipo is TipoDespacho.Entrega or TipoDespacho.Devolucao or TipoDespacho.Generico;

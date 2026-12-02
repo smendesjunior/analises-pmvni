@@ -47,6 +47,7 @@ public static class PreenchimentoDocx
     public static InfoModelo LerModelo(byte[] docx, TipoDespacho t)
     {
         ArgumentNullException.ThrowIfNull(docx);
+        if (FormularioDespacho.UsaFormulario(t)) docx = FormularioDespacho.ComFecho(docx);   // a prévia mostra o fecho que vai ser gerado
         var doc = LerDocumento(docx);
         if (FormularioDespacho.UsaFormulario(t))
         {
@@ -164,7 +165,7 @@ public static class PreenchimentoDocx
 
     internal static XDocument LerDocumento(byte[] docx) => LerDocumentoComDeclaracao(docx).Doc;
 
-    static (XDocument Doc, string Declaracao) LerDocumentoComDeclaracao(byte[] docx)
+    internal static (XDocument Doc, string Declaracao) LerDocumentoComDeclaracao(byte[] docx)
     {
         try
         {
@@ -423,7 +424,7 @@ public static class PreenchimentoDocx
     // ---------- zip ----------
 
     /// <summary>Um ZIP novo com as entradas do modelo na mesma ordem, mesma data e conteúdo copiado, exceto o <c>document.xml</c>.</summary>
-    static byte[] GravarDocx(byte[] modelo, string documentoXml)
+    internal static byte[] GravarDocx(byte[] modelo, string documentoXml)
     {
         using var origem = new ZipArchive(new MemoryStream(modelo), ZipArchiveMode.Read);
         using var ms = new MemoryStream();
