@@ -172,6 +172,71 @@ public static class ResultadoDaIa
         return new Mescla(lote, alterados.Count, preservados, semCorrespondencia);
     }
 
+    /// <summary>2026-12-02 (Reauditar com instrução): as tabelas que o resultado também atualiza: índices urbanísticos, iluminação e
+    /// ventilação (ambientes) e as chamadas do diagrama.</summary>
+    public static IReadOnlyList<string> BlocosDaInstrucao { get; } = [TabelasRevisao.Indices, TabelasRevisao.Ambientes, TabelasRevisao.Chamadas];
+
+    /// <summary>2026-12-02: o resultado nas linhas das tabelas (<paramref name="blocos"/>), casadas pela posição (a IA mantém a ordem e a
+    /// quantidade). Como nos itens: muda só o que o analista não revisou (ou o que a IA revisou antes); o resto fica em
+    /// <see cref="Mescla.Preservados"/>. Linhas que só existem de um lado contam em <see cref="Mescla.SemCorrespondencia"/>.</summary>
+    public static Mescla MesclarTabelas(Projeto aberto, Projeto novo, IReadOnlyCollection<string> blocos,
+        IReadOnlyDictionary<(string Item, string Campo), string>? valoresDaIa = null)
+    {
+        ArgumentNullException.ThrowIfNull(aberto);
+        ArgumentNullException.ThrowIfNull(novo);
+        ArgumentNullException.ThrowIfNull(blocos);
+        bool DaIa(string item, string campo, string? revisado) => revisado is not null && valoresDaIa is not null
+            && valoresDaIa.TryGetValue((item, campo), out var v) && v == revisado;
+        var comandos = new List<Comando>();
+        var preservados = new List<string>();
+        var alterados = new HashSet<string>(StringComparer.Ordinal);
+        var semCorrespondencia = 0;
+        var doNovo = TabelasRevisao.Ids(novo).Where(id => !novo.Acrescimos.ContainsKey(id)
+            && TabelasRevisao.TentarLer(id, out var b, out _) && blocos.Contains(b)).ToList();
+        foreach (var id in doNovo)
+        {
+            if (!TabelasRevisao.Existe(aberto, id) || aberto.Acrescimos.ContainsKey(id) || TabelasRevisao.Original(novo, id) is not { } linhaNova)
+            { semCorrespondencia++; continue; }
+            aberto.Linhas.TryGetValue(id, out var rev);
+            var rotulo = TabelasRevisao.Rotulo(id);
+            foreach (var campo in TabelasRevisao.Caminhos(linhaNova))
+            {
+                if (!TabelasRevisao.Editavel(aberto, id, campo)) continue;
+                var textoNovo = TabelasRevisao.TextoOriginal(novo, id, campo);
+                if (textoNovo is null || TextoEditado.Normalizar(textoNovo).Length == 0) continue;
+                if (textoNovo == TabelasRevisao.TextoOriginal(aberto, id, campo)) continue;
+                var revisado = rev is not null && rev.Campos.TryGetValue(campo, out var rv) ? rv : null;
+                if (revisado == textoNovo) continue;
+                if (revisado is not null && !DaIa(id, campo, revisado)) { preservados.Add(rotulo + " (" + TabelasRevisao.NomeDoCampo(campo) + ")"); continue; }
+                comandos.Add(new DefinirCampo(id, campo, textoNovo));
+                alterados.Add(id);
+            }
+            var sitNova = TabelasRevisao.SituacaoOriginal(novo, id);
+            if (sitNova is not null && Pmvni.Composicao.Kit.Situacoes.SitIndice.Contains(sitNova) && sitNova != TabelasRevisao.SituacaoOriginal(aberto, id)
+                && sitNova != TabelasRevisao.SituacaoEfetiva(aberto, id))
+            {
+                if (TabelasRevisao.SituacaoLivreParaIa(aberto, id) && (rev?.Situacao is null || DaIa(id, "situacao", rev.Situacao)))
+                { comandos.Add(new DefinirSituacao(id, sitNova)); alterados.Add(id); }
+                else preservados.Add(rotulo + " (situação)");
+            }
+        }
+        if (TabelasRevisao.Ids(aberto).Count(id => !aberto.Acrescimos.ContainsKey(id) && TabelasRevisao.TentarLer(id, out var b, out _) && blocos.Contains(b)) > doNovo.Count)
+            semCorrespondencia++;
+        var lote = comandos.Count == 0 ? null : new Lote(comandos[0].Item, comandos, DescricaoDoLote);
+        return new Mescla(lote, alterados.Count, preservados, semCorrespondencia);
+    }
+
+    /// <summary>Junta a mescla dos itens e a das tabelas num lote só (um Desfazer volta tudo).</summary>
+    public static Mescla Juntar(Mescla itens, Mescla tabelas)
+    {
+        ArgumentNullException.ThrowIfNull(itens);
+        ArgumentNullException.ThrowIfNull(tabelas);
+        var comandos = (itens.Lote?.Comandos ?? []).Concat(tabelas.Lote?.Comandos ?? []).ToList();
+        var lote = comandos.Count == 0 ? null : new Lote(comandos[0].Item, comandos, DescricaoDoLote);
+        return new Mescla(lote, itens.Alterados + tabelas.Alterados, itens.Preservados.Concat(tabelas.Preservados).ToList(),
+            itens.SemCorrespondencia + tabelas.SemCorrespondencia);
+    }
+
     /// <summary>As vistas refeitas: a imagem nova de <c>diagrama.planta</c>/<c>diagrama.volumetria</c> do pacote, guardada no relatório aberto
     /// por <paramref name="guardarImagem"/> (bytes → <c>assets/…</c>). Só as imagens mudam. Vista sem imagem nova fica como está.</summary>
     public static (Lote? Lote, IReadOnlyList<string> Trocadas) Vistas(Projeto aberto, ConteudoPacote novo, Func<byte[], string> guardarImagem, string? vistaEscolhida = null)

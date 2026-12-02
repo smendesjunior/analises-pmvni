@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.6.0 — Reauditar com instrução
+
+- Nas tabelas do relatório (índices urbanísticos, iluminação e ventilação e chamadas do diagrama), a janela de cada linha tem o botão "Reauditar com instrução". Escreva o que a IA deve fazer, por exemplo: "Corrija os cálculos usando a zona ZR2 como base, porque a zona indicada no projeto está errada".
+- A IA interpreta o pedido, refaz o que ele exigir nos itens e nas tabelas e audita o relatório inteiro. O resultado entra no relatório com um Desfazer, e o que você já editou fica como está. O que mudou por causa do pedido fica anotado no "conferir" do item.
+- A zona do cabeçalho da tabela dos índices não muda por esse caminho.
+- A faixa "Você sabia?" e os botões do cabeçalho ficaram com a mesma distância entre si, até o topo da janela e até a faixa de opções.
+- A faixa "Você sabia?" ganhou tons de verde, como o "Projetos" da marca, nos temas claro e escuro.
+
 ## 5.5.2 — Você sabia? sempre em movimento
 
 - A curiosidade muda a cada 30 segundos o tempo todo, também com o Editor em segundo plano ou minimizado. Antes ela parava quando o Editor não estava em primeiro plano e podia ficar presa na mesma dica.

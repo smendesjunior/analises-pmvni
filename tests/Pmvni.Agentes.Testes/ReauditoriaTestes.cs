@@ -89,6 +89,19 @@ public sealed class ReauditoriaTestes
     }
 
     [Fact]
+    public void instrucao_do_analista_vai_no_pedido_e_prevalece_so_no_que_pedir()
+    {
+        var instrucao = OrquestradorAnalise.PedidoDaInstrucao("  Corrija os cálculos usando a zona ZR2 como base.  ");
+        Assert.Contains("\"Corrija os cálculos usando a zona ZR2 como base.\"", instrucao);
+        Assert.Contains("prevalece sobre a regra de não refazer a análise, só no que pedir", instrucao);
+        Assert.Contains("índices urbanísticos, iluminação e ventilação e as chamadas do diagrama", instrucao);
+        Assert.Contains("ordem e a quantidade das linhas", instrucao);
+        Assert.Contains("veio do pedido do analista", instrucao);
+        Assert.Contains("não invente", instrucao);
+        Assert.Contains("audite o relatório inteiro", instrucao);
+    }
+
+    [Fact]
     public void pedido_de_itens_cita_os_grupos_e_mantem_os_demais_registros()
     {
         var pedido = OrquestradorAnalise.PedidoDeReauditoria(Provedor.Claude, @"C:\exec\SKILL.md", "id-9", "analise-claude-exec",

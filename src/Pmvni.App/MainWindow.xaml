@@ -15,44 +15,44 @@
         <ResourceDictionary.ThemeDictionaries>
           <ResourceDictionary x:Key="Light">
             <SvgImageSource x:Key="ImagemCabecalhoPmvni" UriSource="ms-appx:///Recursos/cabecalho-pmvni.svg"/>
-            <!-- Faixa "Você sabia?" (2026-12-02): vidro do branco translúcido ao champanhe; selo em degradê dourado suave. -->
+            <!-- Faixa "Você sabia?" (2026-12-02; verde na 5.5.3): vidro do branco translúcido ao verde-menta; selo em degradê verde suave. -->
             <LinearGradientBrush x:Key="VoceSabiaFundo" StartPoint="0,0" EndPoint="1,1">
               <GradientStop Color="#C8FFFFFF" Offset="0"/>
-              <GradientStop Color="#B0FBF5EA" Offset="0.55"/>
-              <GradientStop Color="#A8F3E6CC" Offset="1"/>
+              <GradientStop Color="#B0EEF6F0" Offset="0.55"/>
+              <GradientStop Color="#A8DCEEE2" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="VoceSabiaBrilho" StartPoint="0,0" EndPoint="0,1">
               <GradientStop Color="#99FFFFFF" Offset="0"/>
               <GradientStop Color="#00FFFFFF" Offset="0.55"/>
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#40A8884F"/>
+            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#4D5E9C74"/>
             <LinearGradientBrush x:Key="VoceSabiaSeloFundo" StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Color="#FFFBF1DC" Offset="0"/>
-              <GradientStop Color="#FFF1DDB0" Offset="1"/>
+              <GradientStop Color="#FFE9F5ED" Offset="0"/>
+              <GradientStop Color="#FFCFE7D7" Offset="1"/>
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="VoceSabiaSeloBorda" Color="#8CBF9A55"/>
-            <SolidColorBrush x:Key="VoceSabiaLampada" Color="#FFB27F1E"/>
-            <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FF5C4214"/>
+            <SolidColorBrush x:Key="VoceSabiaSeloBorda" Color="#8C6FA885"/>
+            <SolidColorBrush x:Key="VoceSabiaLampada" Color="#FF2F7D4F"/>
+            <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FF1E5236"/>
           </ResourceDictionary>
           <ResourceDictionary x:Key="Default">
             <SvgImageSource x:Key="ImagemCabecalhoPmvni" UriSource="ms-appx:///Recursos/cabecalho-pmvni-escuro.svg"/>
             <LinearGradientBrush x:Key="VoceSabiaFundo" StartPoint="0,0" EndPoint="1,1">
               <GradientStop Color="#1FFFFFFF" Offset="0"/>
-              <GradientStop Color="#1AE8D3A8" Offset="0.55"/>
-              <GradientStop Color="#26D9BE85" Offset="1"/>
+              <GradientStop Color="#1A9FD3B3" Offset="0.55"/>
+              <GradientStop Color="#2678C49A" Offset="1"/>
             </LinearGradientBrush>
             <LinearGradientBrush x:Key="VoceSabiaBrilho" StartPoint="0,0" EndPoint="0,1">
               <GradientStop Color="#1FFFFFFF" Offset="0"/>
               <GradientStop Color="#00FFFFFF" Offset="0.55"/>
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#33E3C98F"/>
+            <SolidColorBrush x:Key="VoceSabiaBorda" Color="#3392D6AE"/>
             <LinearGradientBrush x:Key="VoceSabiaSeloFundo" StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Color="#4D8C7240" Offset="0"/>
-              <GradientStop Color="#33735A2C" Offset="1"/>
+              <GradientStop Color="#4D3F7A57" Offset="0"/>
+              <GradientStop Color="#33285C3F" Offset="1"/>
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="VoceSabiaSeloBorda" Color="#80D4B06A"/>
-            <SolidColorBrush x:Key="VoceSabiaLampada" Color="#FFEBC673"/>
-            <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FFF5E3BC"/>
+            <SolidColorBrush x:Key="VoceSabiaSeloBorda" Color="#8070C493"/>
+            <SolidColorBrush x:Key="VoceSabiaLampada" Color="#FF8FD9AE"/>
+            <SolidColorBrush x:Key="VoceSabiaTitulo" Color="#FFD3F0DE"/>
           </ResourceDictionary>
         </ResourceDictionary.ThemeDictionaries>
       </ResourceDictionary>
@@ -128,29 +128,31 @@
         <!-- 2026-12-02: a faixa "Você sabia?" ocupa o alto da barra (mesma altura de 92), do início de Anterior ao fim de Refazer, e
              Navegação, Pesquisa global e Edição descem para perto da faixa de opções. A largura da faixa segue a dos grupos
              (GruposDoCabecalho.SizeChanged; os grupos ficam à esquerda para não esticarem junto com a faixa); começa em 0 para o texto
-             nunca alargar o bloco. 5.5.1: sem os rótulos dos grupos (o nome fica na dica e no Narrador) e faixa mais alta (34). -->
-        <Grid x:Name="BlocoFerramentas" RowDefinitions="Auto,Auto" VerticalAlignment="Top" Margin="0,6,0,0">
-        <Grid x:Name="FaixaVoceSabia" Grid.Row="0" Width="0" Height="34" Margin="0,0,0,12" HorizontalAlignment="Left" CornerRadius="17"
+             nunca alargar o bloco. 5.5.1: sem os rótulos dos grupos (o nome fica na dica e no Narrador). 5.5.3: distâncias iguais de 8 px
+             (topo da janela | faixa de 36 | botões de 32 | borda da faixa de opções), somando os 92 da barra; 8 e 36 caem em pixel inteiro
+             em 100, 150 e 200% (9 virava 9,3 e 8 em 150%). Faixa e selo em tons de verde, como o "Projetos" da marca. -->
+        <Grid x:Name="BlocoFerramentas" RowDefinitions="Auto,Auto" VerticalAlignment="Top" Margin="0,0,0,8">
+        <Grid x:Name="FaixaVoceSabia" Grid.Row="0" Width="0" Height="36" Margin="0,8,0,8" HorizontalAlignment="Left" CornerRadius="18"
               Background="{ThemeResource VoceSabiaFundo}" BorderBrush="{ThemeResource VoceSabiaBorda}" BorderThickness="1"
               Translation="0,0,6" ColumnDefinitions="Auto,*"
               AutomationProperties.Name="Você sabia?" AutomationProperties.HelpText="Curiosidades do Código de Obras e do PDM; mudam a cada 30 segundos.">
           <Grid.Shadow><ThemeShadow/></Grid.Shadow>
           <!-- O brilho de vidro: luz que cai do alto, sem cobrir o texto. -->
-          <Border Grid.ColumnSpan="2" CornerRadius="16" Background="{ThemeResource VoceSabiaBrilho}" IsHitTestVisible="False"/>
-          <Border x:Name="SeloVoceSabia" Grid.Column="0" Margin="3" Padding="11,0,13,0" CornerRadius="14"
+          <Border Grid.ColumnSpan="2" CornerRadius="17" Background="{ThemeResource VoceSabiaBrilho}" IsHitTestVisible="False"/>
+          <Border x:Name="SeloVoceSabia" Grid.Column="0" Margin="3" Padding="11,0,13,0" CornerRadius="15"
                   Background="{ThemeResource VoceSabiaSeloFundo}" BorderBrush="{ThemeResource VoceSabiaSeloBorda}" BorderThickness="1">
             <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
               <FontIcon Glyph="{x:Bind local:Glifos.Lampada}" FontSize="15" Foreground="{ThemeResource VoceSabiaLampada}" VerticalAlignment="Center"
                         AutomationProperties.AccessibilityView="Raw"/>
-              <TextBlock Text="Você sabia?" FontFamily="Segoe UI" FontSize="13" FontWeight="Bold" Foreground="{ThemeResource VoceSabiaTitulo}"
+              <TextBlock Text="Você sabia?" Style="{StaticResource PmvniVoceSabiaSelo}" Foreground="{ThemeResource VoceSabiaTitulo}"
                          VerticalAlignment="Center" TextWrapping="NoWrap"/>
             </StackPanel>
           </Border>
-          <TextBlock x:Name="TextoVoceSabia" Grid.Column="1" Margin="12,0,16,1" TextAlignment="Left" HorizontalAlignment="Stretch" FontFamily="Segoe UI" FontSize="14" FontWeight="Medium"
+          <TextBlock x:Name="TextoVoceSabia" Grid.Column="1" Margin="12,0,16,1" TextAlignment="Left" HorizontalAlignment="Stretch" Style="{StaticResource PmvniVoceSabiaTexto}"
                      Foreground="{ThemeResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" TextWrapping="NoWrap"
                      TextTrimming="CharacterEllipsis" MaxLines="1" AutomationProperties.Name="Dica"/>
         </Grid>
-        <StackPanel x:Name="GruposDoCabecalho" Grid.Row="1" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Left">
+        <StackPanel x:Name="GruposDoCabecalho" Grid.Row="1" Height="32" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Left">
         <!-- 1.0.0: Desfazer | Refazer numa pílula segmentada só (uma moldura, cantos totalmente redondos, divisória central), como a
              pesquisa; só ícones Fluent, o nome e o atalho ficam na dica e no Narrador. -->
         <Grid VerticalAlignment="Center">

@@ -623,6 +623,7 @@ public sealed partial class MainWindow
                 ? "Comum às duas vistas" : null);
         AtualizarDicasDasAcoesDePropriedades();
         MontarHistoricoDoPainel(p, linha);
+        MostrarReauditarComInstrucaoNaJanela(linha);   // 2026-12-02: só nas tabelas grandes, num relatório reauditável
     }
 
     /// <summary>O índice a que a chamada aberta na janela está ligada (null = sem ligação) e se a faixa trocou o "original:" pela ligação.</summary>

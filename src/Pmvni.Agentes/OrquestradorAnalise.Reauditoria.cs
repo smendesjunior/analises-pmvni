@@ -16,7 +16,7 @@ public enum EtapaRefeita { Auditoria, Vistas }
 /// (com o grupo de cada um; só na auditoria). <paramref name="RelatorioOriginal"/>: o <c>.rpmvni</c> aberto quando foi pedida. 2026-11-30: o
 /// resultado não é publicado como um arquivo novo; o Editor aplica ao relatório aberto (sem desfazer as edições do analista).</summary>
 public sealed record PedidoReauditoria(string Pasta, PerfilReauditoria Perfil, IReadOnlyList<string> Itens, string? RelatorioOriginal,
-    EtapaRefeita Etapa = EtapaRefeita.Auditoria, string? Vista = null, string? InstrucaoGrafica = null);
+    EtapaRefeita Etapa = EtapaRefeita.Auditoria, string? Vista = null, string? InstrucaoGrafica = null, string? Instrucao = null);
 
 public sealed partial class OrquestradorAnalise
 {
@@ -84,6 +84,18 @@ public sealed partial class OrquestradorAnalise
             """;
         return pendencia is null ? texto : texto + "\nCorrija: " + pendencia;
     }
+
+    /// <summary>2026-12-02 (Reauditar com instrução): o pedido livre do analista, acrescentado ao pedido da reauditoria do relatório inteiro. Ele
+    /// prevalece sobre o "não refaça a análise" só no que pedir; o que mudar por causa dele fica dito no conferir de cada item.</summary>
+    internal static string PedidoDaInstrucao(string instrucao) => $"""
+
+        Pedido do analista para esta reauditoria (siga-o; ele prevalece sobre a regra de não refazer a análise, só no que pedir):
+        "{instrucao.Trim()}"
+        Interprete o pedido e aplique-o ao relatório inteiro: refaça o que ele exigir (contas, valores, enquadramento, limites, situação e textos) nos itens de dados.json e nas tabelas do relatório (índices urbanísticos, iluminação e ventilação e as chamadas do diagrama), com base nos documentos do processo e na legislação do kit.
+        Mantenha os ids dos itens e a ordem e a quantidade das linhas das tabelas. No campo conferir de cada item mudado por causa do pedido, diga em uma frase que a mudança veio do pedido do analista.
+        Se o pedido não puder ser cumprido (falta de dado, contradição com a lei ou com os documentos), não invente: explique no conferir do item afetado.
+        Depois audite o relatório inteiro e gere a entrega.
+        """;
 
     /// <summary>Os grupos dos itens pelo fechamento (<c>conferencia.itens[] = {id, grupo}</c>); item sem grupo registrado fica de fora.</summary>
     internal static IReadOnlyDictionary<string, int> GruposDosItens(string pasta, IEnumerable<string> ids)
@@ -192,10 +204,13 @@ public sealed partial class OrquestradorAnalise
         var nomeEtapa = vistas ? "As vistas" : "A reauditoria";
 
         // 2026-11-30: itens pedidos = a sessão é o próprio auditor (sem coordenador nem subagente), no perfil escolhido.
-        var direto = !vistas && r.Itens.Count > 0;
+        // 2026-12-02: com instrução do analista, o coordenador conduz (o pedido pode exigir refazer contas e tabelas, não só conferir).
+        var direto = !vistas && r.Itens.Count > 0 && string.IsNullOrWhiteSpace(r.Instrucao);
         var args = ArgumentosDoCoordenador(claude, plugin, rota, pe.Pecas, resposta,
             auditorDireto: direto ? new PerfilDoPlugin(r.Perfil.Modelo, r.Perfil.Esforco) : null);
-        var alcance = vistas ? "Vistas de implantação e volumetria refeitas" : "Reauditoria " + (r.Itens.Count == 0 ? "do relatório inteiro" : r.Itens.Count == 1 ? "de 1 item" : $"de {r.Itens.Count} itens");
+        var comInstrucao = !vistas && !string.IsNullOrWhiteSpace(r.Instrucao);
+        var alcance = vistas ? "Vistas de implantação e volumetria refeitas"
+            : (comInstrucao ? "Reauditoria com instrução " : "Reauditoria ") + (r.Itens.Count == 0 ? "do relatório inteiro" : r.Itens.Count == 1 ? "de 1 item" : $"de {r.Itens.Count} itens");
         pe.Registro.Atualizar(o =>
         {
             if (o["reauditorias"] is not JsonArray lista) o["reauditorias"] = lista = new JsonArray();
@@ -208,6 +223,7 @@ public sealed partial class OrquestradorAnalise
                 ["esforco"] = r.Perfil.Esforco,
                 ["itens"] = new JsonArray(r.Itens.Select(i => (JsonNode?)JsonValue.Create(i)).ToArray()),
                 ["relatorio_original"] = r.RelatorioOriginal,
+                ["instrucao"] = comInstrucao ? r.Instrucao!.Trim() : null,
                 ["situacao"] = "em_andamento",
                 ["linha_de_comando"] = new JsonArray(new[] { executavel }.Concat(args).Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()),
             });
@@ -231,6 +247,7 @@ public sealed partial class OrquestradorAnalise
                 var pedido = vistas ? PedidoDasVistas(pe.Provedor, skillMd, idExecucao, copiaClaude, pendencia)
                     : direto ? PedidoDoAuditorDireto(pe.Provedor, skillMd, plugin, idExecucao, r.Itens, gruposDosItens, pendencia)
                     : PedidoDeReauditoria(pe.Provedor, skillMd, idExecucao, copiaClaude, r.Itens, gruposDosItens, pendencia);
+                if (comInstrucao) pedido += PedidoDaInstrucao(r.Instrucao!);
                 if (vistas && r.Vista == VistasDoDiagrama.Volumetria)
                     pedido += "\nRemodele somente a volumetria. Abra a planta baixa, a cobertura, os cortes e as fachadas nas pranchas originais do projeto. Reconstrua livremente o contorno, os níveis, a cobertura e os volumes técnicos com base nessas vistas. Registre a prancha e as evidências usadas. Se faltarem fontes, informe a limitação; não entregue uma casa genérica. Pedido do analista: " + r.InstrucaoGrafica;
                 // 2026-11-30: cada tentativa começa sem pendência; a que vale é a desta volta (antes a velha voltava no pedido seguinte).

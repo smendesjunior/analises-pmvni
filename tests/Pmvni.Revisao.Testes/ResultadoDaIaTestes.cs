@@ -61,6 +61,39 @@ public class ResultadoDaIaTestes
     }
 
     [Fact]
+    public void instrucao_atualiza_as_linhas_das_tabelas_sem_desfazer_o_analista()
+    {
+        const string Linha = "indices/02";
+        var s = Sessao(Importar());
+        var contaAntes = TabelasRevisao.TextoEfetivo(s.Projeto, Linha, "calculo");
+        s.Aplicar(new DefinirCampo(Linha, "texto", "Texto do analista."));
+        var novo = Importar(d =>
+        {
+            var linhas = d["indices"]!["linhas"]!.AsArray();
+            linhas[1]!["calculo"] = "188,00 ÷ 300,00 × 100 = 63%";
+            linhas[1]!["texto"] = "Texto refeito pela IA com a zona nova.";
+            linhas[1]!["situacao"] = "CONTA_CONFERE";
+        }).Projeto;
+
+        var tabelas = ResultadoDaIa.MesclarTabelas(s.Projeto, novo, ResultadoDaIa.BlocosDaInstrucao);
+        Assert.NotNull(tabelas.Lote);
+        Assert.Equal(1, tabelas.Alterados);
+        Assert.Single(tabelas.Preservados);
+        Assert.Equal(0, tabelas.SemCorrespondencia);
+        // Itens e tabelas num lote só: um Desfazer volta tudo.
+        var juntos = ResultadoDaIa.Juntar(ResultadoDaIa.Mesclar(s.Projeto, novo), tabelas);
+        s.Aplicar(juntos.Lote!);
+        Assert.Equal("188,00 ÷ 300,00 × 100 = 63%", TabelasRevisao.TextoEfetivo(s.Projeto, Linha, "calculo"));
+        Assert.Equal("Texto do analista.", TabelasRevisao.TextoEfetivo(s.Projeto, Linha, "texto"));
+        Assert.Equal("CONTA_CONFERE", TabelasRevisao.SituacaoEfetiva(s.Projeto, Linha));
+        s.Desfazer();
+        Assert.Equal(contaAntes, TabelasRevisao.TextoEfetivo(s.Projeto, Linha, "calculo"));
+        Assert.Equal("Texto do analista.", TabelasRevisao.TextoEfetivo(s.Projeto, Linha, "texto"));
+        // Sem diferença, nada a aplicar.
+        Assert.Null(ResultadoDaIa.MesclarTabelas(s.Projeto, s.Projeto.Clonar(), ResultadoDaIa.BlocosDaInstrucao).Lote);
+    }
+
+    [Fact]
     public void reauditoria_de_um_item_nao_mexe_nos_outros()
     {
         var s = Sessao(Importar());

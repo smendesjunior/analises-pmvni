@@ -81,6 +81,17 @@ public sealed partial class MainWindow
             () => RefazerAsync(EtapaRefeita.Vistas, []));
     }
 
+    /// <summary>2026-12-02: "Reauditar com instrução" na janela de uma linha das tabelas grandes (índices urbanísticos, iluminação e
+    /// ventilação, chamadas do diagrama): o relatório inteiro, com o pedido livre do analista.</summary>
+    void MostrarReauditarComInstrucaoNaJanela(string linha)
+    {
+        // Outras linhas (planta e volumetria usam o botão para "Refazer as vistas") ficam como estão.
+        if (!TabelasRevisao.TentarLer(linha, out var bloco, out _) || !ResultadoDaIa.BlocosDaInstrucao.Contains(bloco)) return;
+        if (!Reauditavel) { R.PropReauditar.Visibility = Visibility.Collapsed; return; }
+        MostrarBotaoDaJanela(FluxoReauditoria.TituloInstrucao, FluxoReauditoria.DicaInstrucao,
+            () => RefazerAsync(EtapaRefeita.Auditoria, [], comInstrucao: true));
+    }
+
     Task ReauditarItemAsync()
     {
         if (ItemSelecionado is not { } it || IdDaIa(it) is not { } id) return Task.CompletedTask;
@@ -92,12 +103,13 @@ public sealed partial class MainWindow
     Task ReauditarAsync(IReadOnlyList<string> itens) => RefazerAsync(EtapaRefeita.Auditoria, itens);
 
     /// <summary>A partida: a janela de escolha e a execução (no mesmo registro da análise).</summary>
-    async Task RefazerAsync(EtapaRefeita etapa, IReadOnlyList<string> itens, string? numeroDoItem = null, string? vista = null, string? instrucaoGrafica = null)
+    async Task RefazerAsync(EtapaRefeita etapa, IReadOnlyList<string> itens, string? numeroDoItem = null, string? vista = null, string? instrucaoGrafica = null,
+        bool comInstrucao = false)
     {
         if (sessao is null) return;
         var caminho = sessao.Caminho;
         var execucao = execucaoDoAberto ?? await Task.Run(() => ExecucaoDoRelatorio.Localizar(caminho));
-        var titulo = FluxoReauditoria.TituloDa(etapa, itens.Count);
+        var titulo = comInstrucao ? FluxoReauditoria.TituloInstrucao : FluxoReauditoria.TituloDa(etapa, itens.Count);
         if (execucao is null)
         {
             MostrarMensagem(InfoBarSeverity.Informational, titulo, FluxoReauditoria.SemExecucao);
@@ -114,13 +126,14 @@ public sealed partial class MainWindow
             return;
         }
         await LerPecasAsync();
-        if (await EscolherPerfilAsync(execucao, etapa, itens.Count, numeroDoItem) is not { } perfil) return;
+        if (await EscolherPerfilAsync(execucao, etapa, itens.Count, numeroDoItem, comInstrucao) is not { } escolha) return;
+        var (perfil, instrucao) = escolha;
         // O resultado entra neste relatório: o que estava sem gravar é gravado antes (a aplicação vai para o histórico depois dele).
         if (sessao is { TemAlteracoesNaoGravadas: true }) await GravarAgoraAsync();
-        var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, caminho, etapa, vista, instrucaoGrafica);
+        var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, caminho, etapa, vista, instrucaoGrafica, instrucao);
         var iniciada = await PartirAsync(async () => await sessaoNR.ReauditarAsync(execucao, pedido, ajustes.PastaQgis, ajustes.PastaKit, ajustes.PastaKitEfetiva), null);
         if (iniciada is null) return;
-        MostrarMensagem(InfoBarSeverity.Informational, titulo, FluxoReauditoria.Iniciada(etapa, itens.Count));
+        MostrarMensagem(InfoBarSeverity.Informational, titulo, instrucao is not null ? FluxoReauditoria.IniciadaInstrucao : FluxoReauditoria.Iniciada(etapa, itens.Count));
         AtualizarComandos();
         if (JanelaGrupoAberta) AtualizarPropriedades();
     }
@@ -130,7 +143,7 @@ public sealed partial class MainWindow
     async Task<bool> AplicarResultadoDaIaAsync(ExecucaoEmCurso e, string pacote, CancellationToken cancelar)
     {
         var r = e.Reauditoria!;
-        var titulo = FluxoReauditoria.TituloDa(r.Etapa, r.Itens.Count);
+        var titulo = string.IsNullOrWhiteSpace(r.Instrucao) ? FluxoReauditoria.TituloDa(r.Etapa, r.Itens.Count) : FluxoReauditoria.TituloInstrucao;
         return await NaFilaAsync(async () =>
         {
             if (cancelar.IsCancellationRequested) return false;
@@ -151,7 +164,11 @@ public sealed partial class MainWindow
             }
             else
             {
-                var mescla = ResultadoDaIa.Mesclar(s.Revisao.Projeto, conteudo.Projeto, r.Itens, ResultadoDaIa.ValoresDaIa(s.Revisao.HistoricoCompleto));
+                var valoresDaIa = ResultadoDaIa.ValoresDaIa(s.Revisao.HistoricoCompleto);
+                var mescla = ResultadoDaIa.Mesclar(s.Revisao.Projeto, conteudo.Projeto, r.Itens, valoresDaIa);
+                // 2026-12-02: com a instrução do analista, as tabelas (índices, iluminação e ventilação, chamadas) também entram, no mesmo lote.
+                if (!string.IsNullOrWhiteSpace(r.Instrucao))
+                    mescla = ResultadoDaIa.Juntar(mescla, ResultadoDaIa.MesclarTabelas(s.Revisao.Projeto, conteudo.Projeto, ResultadoDaIa.BlocosDaInstrucao, valoresDaIa));
                 if (mescla.Lote is not null) await AplicarAsync(mescla.Lote);
                 texto = FluxoReauditoria.Aplicado(r.Etapa, mescla.Alterados, mescla.Preservados, mescla.SemCorrespondencia);
             }
@@ -181,7 +198,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A janela de escolha: ChatGPT ou Claude, o modelo e a inteligência. null = cancelada. A escolha não vai para os Ajustes.</summary>
-    async Task<PerfilReauditoria?> EscolherPerfilAsync(ExecucaoDoRelatorio execucao, EtapaRefeita etapa, int itens, string? numeroDoItem)
+    async Task<(PerfilReauditoria Perfil, string? Instrucao)?> EscolherPerfilAsync(ExecucaoDoRelatorio execucao, EtapaRefeita etapa, int itens, string? numeroDoItem,
+        bool comInstrucao = false)
     {
         // 2026-11-30: a lista do Codex é relida pela rota da análise antes de abrir a janela (guardada há mais de 30 min), para mostrar os
         // modelos que a conta oferece agora; sem resposta, vale a guardada.
@@ -191,7 +209,15 @@ public sealed partial class MainWindow
             await AtualizarListasAntigasAsync(FonteIa.Codex, FonteIa.ClaudeCode, FonteIa.AnthropicApi);
         }
         var conteudo = new StackPanel { Spacing = 12, MinWidth = 380 };
-        conteudo.Children.Add(new TextBlock { Text = FluxoReauditoria.Explicacao(etapa, itens, numeroDoItem), TextWrapping = TextWrapping.Wrap });
+        conteudo.Children.Add(new TextBlock { Text = comInstrucao ? FluxoReauditoria.ExplicacaoInstrucao : FluxoReauditoria.Explicacao(etapa, itens, numeroDoItem), TextWrapping = TextWrapping.Wrap });
+        // 2026-12-02: o pedido livre do analista (obrigatório neste caminho); a IA interpreta o comando.
+        var caixaInstrucao = new TextBox
+        {
+            Header = FluxoReauditoria.RotuloInstrucao, PlaceholderText = FluxoReauditoria.ExemploInstrucao, AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap, MinHeight = 96, MaxHeight = 220, TextAlignment = TextAlignment.Left,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(caixaInstrucao, FluxoReauditoria.RotuloInstrucao);
+        if (comInstrucao) conteudo.Children.Add(caixaInstrucao);
         var provedores = new RadioButtons { Header = "Inteligência artificial", MaxColumns = 2 };
         foreach (var p in new[] { Provedor.ChatGpt, Provedor.Claude })
             provedores.Items.Add(new RadioButton { Content = Provedores.Nome(p), Tag = p });
@@ -202,18 +228,21 @@ public sealed partial class MainWindow
         if (Application.Current.Resources.TryGetValue("SystemFillColorCautionBrush", out var cor) && cor is Microsoft.UI.Xaml.Media.Brush pincel)
             aviso.Foreground = pincel;
         conteudo.Children.Add(aviso);
-        var nota = new TextBlock { Text = FluxoReauditoria.Nota(etapa), TextWrapping = TextWrapping.Wrap };
+        var nota = new TextBlock { Text = comInstrucao ? FluxoReauditoria.NotaInstrucao : FluxoReauditoria.Nota(etapa), TextWrapping = TextWrapping.Wrap };
         if (Application.Current.Resources.TryGetValue("PmvniSecondaryTextStyle", out var estilo) && estilo is Style est) nota.Style = est;
         conteudo.Children.Add(nota);
         var dlg = new ContentDialog
         {
-            XamlRoot = Raiz.XamlRoot, Title = FluxoReauditoria.TituloDa(etapa, itens),
+            XamlRoot = Raiz.XamlRoot, Title = comInstrucao ? FluxoReauditoria.TituloInstrucao : FluxoReauditoria.TituloDa(etapa, itens),
             Content = new ScrollViewer { Content = conteudo, MaxHeight = 560, Padding = new Thickness(0, 0, 14, 0) },
             PrimaryButtonText = etapa == EtapaRefeita.Vistas ? "Refazer" : "Reauditar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
             RequestedTheme = Raiz.ActualTheme,
         };
         Provedor provedor = execucao.Provedor;
         PerfilDoPlugin? escolhido = null;
+        var modeloOk = false;
+        void Liberar() => dlg.IsPrimaryButtonEnabled = modeloOk && (!comInstrucao || FluxoReauditoria.Instrucao(caixaInstrucao.Text) is not null);
+        caixaInstrucao.TextChanged += (_, _) => Liberar();
         void Mostrar(Provedor p)
         {
             provedor = p;
@@ -223,16 +252,19 @@ public sealed partial class MainWindow
             aviso.Text = motivo ?? "";
             aviso.Visibility = motivo is null ? Visibility.Collapsed : Visibility.Visible;
             escolhido = padrao;
-            if (padrao is null) { lugar.Content = null; dlg.IsPrimaryButtonEnabled = false; return; }
+            if (padrao is null) { lugar.Content = null; modeloOk = false; Liberar(); return; }
             var seletores = new SeletoresPerfilPlugin();
             seletores.Configurar(FluxoReauditoria.Agente(etapa), padrao, padrao, modelos, novo => { escolhido = novo; return true; });
             lugar.Content = seletores;
-            dlg.IsPrimaryButtonEnabled = motivo is null;
+            modeloOk = motivo is null;
+            Liberar();
         }
         provedores.SelectionChanged += (_, _) => { if (provedores.SelectedItem is RadioButton { Tag: Provedor p }) Mostrar(p); };
         provedores.SelectedIndex = execucao.Provedor == Provedor.Claude ? 1 : 0;
         Mostrar(execucao.Provedor);
         if (await dlg.ShowAsync() != ContentDialogResult.Primary || escolhido is null) return null;
-        return new PerfilReauditoria(provedor, escolhido.Modelo, escolhido.Esforco);
+        var instrucao = comInstrucao ? FluxoReauditoria.Instrucao(caixaInstrucao.Text) : null;
+        if (comInstrucao && instrucao is null) return null;
+        return (new PerfilReauditoria(provedor, escolhido.Modelo, escolhido.Esforco), instrucao);
     }
 }

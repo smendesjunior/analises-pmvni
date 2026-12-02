@@ -15,6 +15,21 @@ public static class FluxoReauditoria
     public const string SemVistas = "Este relatório não tem as vistas de implantação e volumetria no Diagrama dos índices.";
     public const string SufixoMaisNovo = " · mais novo";
 
+    // ---------- 2026-12-02: Reauditar com instrução (janela das tabelas) ----------
+    public const string TituloInstrucao = "Reauditar com instrução";
+    public const string DicaInstrucao = "A IA reaudita o relatório inteiro seguindo o que você escrever (por exemplo, refazer as contas com outra zona). "
+        + "O resultado entra nos itens e nas tabelas como alteração com histórico; o que você editou fica como está.";
+    public const string RotuloInstrucao = "O que a IA deve fazer";
+    public const string ExemploInstrucao = "Ex.: Corrija os cálculos usando a zona ZR2 como base, porque a zona indicada no projeto está errada.";
+    public const string ExplicacaoInstrucao = "A IA lê o seu pedido, refaz o que ele exigir nos itens e nas tabelas (índices urbanísticos, iluminação e ventilação "
+        + "e chamadas do diagrama) e depois audita o relatório inteiro. O que mudar por causa do pedido fica anotado no \"conferir\" do item.";
+    public const string NotaInstrucao = "A escolha vale só para esta execução (os Ajustes não mudam). Ao terminar, o resultado entra neste relatório como "
+        + "alteração com histórico (um Desfazer volta tudo); o que você já editou fica como está. A zona do cabeçalho da tabela dos índices não muda por aqui.";
+    public const string IniciadaInstrucao = "A reauditoria com a sua instrução começou. Acompanhe pela análise em andamento no título; ao terminar, o resultado entra neste relatório.";
+
+    /// <summary>A instrução que serve: sem espaços nas pontas; null se vazia.</summary>
+    public static string? Instrucao(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+
     public static string TituloDa(EtapaRefeita etapa, int itens) =>
         etapa == EtapaRefeita.Vistas ? TituloVistas : itens == 0 ? Titulo : TituloItem;
 
