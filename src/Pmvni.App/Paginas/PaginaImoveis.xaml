@@ -7,6 +7,17 @@
        e Visualizador QGIS (mapa navegável), escolhidas no seletor abaixo do título, com o botão Google Maps ao lado. A pesquisa é uma linha só (Parâmetro ›
        Condição › valor digitável › lupa); cada resultado tem "Abrir relatório", que mostra o relatório cadastral e territorial (HTML A4)
        num WebView2 desta página. A pesquisa e os resultados ficam como estavam ao voltar. Quem preenche é a janela (MainWindow.Imoveis.cs). -->
+  <UserControl.Resources>
+    <!-- Abas com aspecto de botão (02/12/2026, pedido do usuário: "não parecem clicáveis"): fundo, contorno e cantos do Button padrão;
+         a aba ativa ganha fundo de destaque suave (PaginaImoveis.xaml.cs) e mantém o traço verde do SelectorBar. -->
+    <Style x:Key="AbaComoBotao" TargetType="SelectorBarItem">
+      <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}"/>
+      <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+    </Style>
+  </UserControl.Resources>
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <!-- ===== Cabeçalho comum à Pesquisa e ao Visualizador QGIS (2026-11-28) ===== -->
@@ -15,7 +26,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <!-- Título da página no padrão dos módulos: ícone de 20 px à esquerda e, ao lado, o título com o subtítulo alinhado a ele. -->
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-          <FontIcon Glyph="{x:Bind local:Glifos.Mapa}" Style="{StaticResource PmvniIconeTituloPagina}" AutomationProperties.AccessibilityView="Raw"/>
+          <Image Width="27" Height="27" VerticalAlignment="Center" Stretch="Uniform" Source="ms-appx:///Recursos/Modulos27/Imoveis.png" AutomationProperties.AccessibilityView="Raw"/>
           <StackPanel Grid.Column="1" Spacing="2">
             <TextBlock Text="Consulta de imóveis" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
             <TextBlock Text="Localize inscrições municipais, consulte a situação cadastral e acesse os dados geográficos." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
@@ -28,13 +39,13 @@
       <!-- As três vistas da aba: a pesquisa, o mapa navegável da base e o Google Maps, aberto dentro do app (como o GED e o GPI). -->
       <StackPanel Orientation="Horizontal" Spacing="12">
         <SelectorBar x:Name="AbasImoveis" x:FieldModifier="internal" Padding="0" AutomationProperties.Name="Vistas da consulta de imóveis">
-          <SelectorBarItem x:Name="AbaPesquisa" x:FieldModifier="internal" Text="Pesquisa" IsSelected="True" local:Dicas.Descricao="Pesquisa no cadastro, com os resultados em tabela.">
+          <SelectorBarItem x:Name="AbaPesquisa" x:FieldModifier="internal" Style="{StaticResource AbaComoBotao}" Text="Pesquisa" IsSelected="True" local:Dicas.Descricao="Pesquisa no cadastro, com os resultados em tabela.">
             <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}"/></SelectorBarItem.Icon>
           </SelectorBarItem>
-          <SelectorBarItem x:Name="AbaVisor" x:FieldModifier="internal" Text="Visualizador QGIS" local:Dicas.Descricao="Mapa navegável da base QGIS: camadas, lotes, zoneamento, APP e faixa do DER.">
+          <SelectorBarItem x:Name="AbaVisor" x:FieldModifier="internal" Style="{StaticResource AbaComoBotao}" Text="Visualizador QGIS" local:Dicas.Descricao="Mapa navegável da base QGIS: camadas, lotes, zoneamento, APP e faixa do DER.">
             <SelectorBarItem.Icon><local:IconeMarca Marca="Qgis"/></SelectorBarItem.Icon>
           </SelectorBarItem>
-          <SelectorBarItem x:Name="AbaGoogleMaps" x:FieldModifier="internal" Text="Google Maps" local:Dicas.Descricao="Google Maps dentro do app: no lote selecionado no Visualizador QGIS, no centro do mapa ou no município.">
+          <SelectorBarItem x:Name="AbaGoogleMaps" x:FieldModifier="internal" Style="{StaticResource AbaComoBotao}" Text="Google Maps" local:Dicas.Descricao="Google Maps dentro do app: no lote selecionado no Visualizador QGIS, no centro do mapa ou no município.">
             <SelectorBarItem.Icon><local:IconeMarca Marca="GoogleMaps"/></SelectorBarItem.Icon>
           </SelectorBarItem>
         </SelectorBar>

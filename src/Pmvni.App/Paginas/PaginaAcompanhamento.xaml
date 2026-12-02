@@ -81,7 +81,7 @@
         </ToggleButton>
         </Grid>
       </local:PainelQuebra>
-      <FontIcon Glyph="{x:Bind local:Glifos.Situacao}" Style="{StaticResource PmvniIconeTituloPagina}" AutomationProperties.AccessibilityView="Raw"/>
+      <Image Width="27" Height="27" VerticalAlignment="Center" Stretch="Uniform" Source="ms-appx:///Recursos/Modulos27/Acompanhamento.png" AutomationProperties.AccessibilityView="Raw"/>
       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
         <TextBlock Text="Acompanhamento de processos" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
         <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoSubtitulo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>

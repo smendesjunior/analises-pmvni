@@ -86,7 +86,7 @@
             <StackPanel Spacing="4">
               <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="4">
-                <FontIcon x:Name="IconeCategoria" Style="{StaticResource PmvniIconeTituloPagina}" AutomationProperties.AccessibilityView="Raw"/>
+                <Image Width="27" Height="27" VerticalAlignment="Center" Stretch="Uniform" Source="ms-appx:///Recursos/Modulos27/Ajustes.png" AutomationProperties.AccessibilityView="Raw"/>
                 <TextBlock Grid.Column="1" x:Name="TituloCategoria" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
                 <TextBlock Grid.Column="1" Grid.Row="1" x:Name="DescricaoCategoria" Style="{StaticResource PmvniAjusteAjuda}"/>
               </Grid>

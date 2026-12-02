@@ -13,7 +13,7 @@
     </Grid.RowDefinitions>
 
     <!-- Avisos (no máximo 2 à vista; o resto em "+n"; informativos fecham sozinhos). -->
-    <local:AreaDeAvisos x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="0">
+    <StackPanel Grid.Row="0"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Padding="14,10"><Image Width="27" Height="27" VerticalAlignment="Center" Stretch="Uniform" Source="ms-appx:///Recursos/Modulos27/Despachos.png" AutomationProperties.AccessibilityView="Raw"/><StackPanel Grid.Column="1"><TextBlock Text="Despachos" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Consulte os despachos gravados nas pastas dos processos." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel></Grid><local:AreaDeAvisos x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="0">
       <InfoBar x:Name="AvisoPasta" x:FieldModifier="internal" Severity="Warning" IsOpen="False" IsClosable="False" Title="">
         <InfoBar.ActionButton>
           <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Engrenagem}" x:Name="BotaoAbrirAjustes" x:FieldModifier="internal" Content="Abrir Ajustes"
@@ -34,7 +34,7 @@
           </StackPanel>
         </InfoBar.Content>
       </InfoBar>
-    </local:AreaDeAvisos>
+    </local:AreaDeAvisos></StackPanel>
 
     <Grid Grid.Row="1" Visibility="Collapsed" Padding="20,10,16,6" ColumnSpacing="8">
       <Grid.ColumnDefinitions>

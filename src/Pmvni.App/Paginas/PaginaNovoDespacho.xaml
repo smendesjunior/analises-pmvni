@@ -29,9 +29,9 @@
         <!-- Cartões de origem e conteúdo com os estilos de painel de Estilos.xaml. -->
         <StackPanel Padding="16,14,16,20" Spacing="12">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-            <FontIcon Glyph="{x:Bind local:Glifos.NovoDespacho}" Style="{StaticResource PmvniIconeTituloPagina}" AutomationProperties.AccessibilityView="Raw"/>
-            <TextBlock Grid.Column="1" x:Name="TextoTitulo" x:FieldModifier="internal" Text="Novo despacho" Style="{StaticResource PmvniTituloPaginaStyle}"
-                       AutomationProperties.HeadingLevel="Level1"/>
+            <Image Width="27" Height="27" VerticalAlignment="Center" Stretch="Uniform" Source="ms-appx:///Recursos/Modulos27/Despachos.png" AutomationProperties.AccessibilityView="Raw"/>
+            <StackPanel Grid.Column="1"><TextBlock x:Name="TextoTitulo" x:FieldModifier="internal" Text="Novo despacho" Style="{StaticResource PmvniTituloPaginaStyle}"
+                       AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Defina a origem e os documentos de referência." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel>
             <Border Grid.Column="2" Background="Transparent">
               <Button x:Name="FecharOrigem" x:FieldModifier="internal" Width="32" Height="32" Padding="0"
                       IsEnabled="{Binding IsEnabled, ElementName=BotaoCancelar}" AutomationProperties.Name="Fechar novo despacho"
@@ -40,7 +40,7 @@
               </Button>
             </Border>
           </Grid>
-          <TextBlock Margin="32,0,0,0" Text="Defina a origem e os documentos de referência." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
+          
 
           <Border Style="{StaticResource PmvniPainelCartao}">
             <StackPanel>

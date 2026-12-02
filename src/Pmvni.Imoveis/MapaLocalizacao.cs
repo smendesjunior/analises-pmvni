@@ -610,7 +610,8 @@ public static class MapaLocalizacao
         var rotulos = viz.Where(v => donos.ContainsKey(v.Campo("InscImob"))).Select(v => (v, Curto(donos[v.Campo("InscImob")]))).ToList();
 
         // o balão do lote
-        var titulo = "LOTE " + (loteN.Length > 0 ? loteN : "s/ nº") + (quadra.Length > 0 ? $" · QUADRA {quadra}" : "");
+        var identificacaoCadastral = loteN.Length == 0 && ins.Length == 14 && ins.All(char.IsAsciiDigit) ? "LOTE CADASTRAL " + ins.Substring(7, 4) : null;
+        var titulo = (identificacaoCadastral ?? "LOTE " + (loteN.Length > 0 ? loteN : "s/ nº")) + (quadra.Length > 0 ? $" · QUADRA {quadra}" : "");
         if (o.Candidato)
         {
             var nome = donos.GetValueOrDefault(ins, "");
@@ -676,7 +677,7 @@ public static class MapaLocalizacao
             observacoes.Add(t);
         }
         if (o.Candidato && observacoes.Count > 0) observacoes.Add("Identificação do lote a confirmar.");
-        var idLote = loteN.Length > 0 ? "LOTE " + loteN : "LOTE SEM Nº";
+        var idLote = loteN.Length > 0 ? "LOTE " + loteN : identificacaoCadastral ?? "LOTE SEM Nº";
         var cabecalho = quadra.Length > 0 ? $"{idLote} · QUADRA {quadra}" : idLote;
         var (svg, ruas, legenda) = MapaSvg.Desenhar(b, ext, alvo, modo, idLote, cabecalho, quadroLote, observacoes, rotulos, rio0, nomeRio, br, o.Cotas, o.Cotas, o.Cotas);
 

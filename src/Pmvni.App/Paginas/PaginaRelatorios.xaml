@@ -35,7 +35,7 @@
          blocos que não cabem, conteúdo além da borda) vão para o indicador do rodapé; com Ajustes › Geral › Aparência › "Faixas no topo", voltam
          para cá (AvisoLargura, AvisoEstouro, AvisoForaDaArea). -->
     <!-- Correções 2026-11-15: afastada da borda arredondada da área das páginas (antes encostava no canto e no trilho). -->
-    <local:AreaDeAvisos RecuoAberto="0,0,0,12" x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="0">
+    <StackPanel Grid.Row="0"><Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Padding="14,10"><Image Width="27" Height="27" VerticalAlignment="Center" Stretch="Uniform" Source="ms-appx:///Recursos/Modulos27/Relatorios.png" AutomationProperties.AccessibilityView="Raw"/><StackPanel Grid.Column="1"><TextBlock Text="Relatórios" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Edite as seções e revise o relatório do processo." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel></Grid><local:AreaDeAvisos RecuoAberto="0,0,0,12" x:Name="AreaAvisos" x:FieldModifier="internal" Grid.Row="0">
       <!-- Tarefa 10: conflito na gravação (com as duas saídas), somente leitura (trava de outro, perdida, esquema novo) e diário com falha. -->
       <InfoBar x:Name="AvisoConflito" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False"
                Title="Conflito: o arquivo mudou no disco">
@@ -59,7 +59,11 @@
         </InfoBar.Content>
       </InfoBar>
       <InfoBar x:Name="AvisoSomenteLeitura" x:FieldModifier="internal" Severity="Warning" IsOpen="False" IsClosable="True"
-               Title="Somente leitura"/>
+               Title="Somente leitura">
+        <InfoBar.ActionButton>
+          <Button x:Name="TentarEdicao" x:FieldModifier="internal" Content="Reabrir para editar"/>
+        </InfoBar.ActionButton>
+      </InfoBar>
       <InfoBar x:Name="AvisoDiario" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="True"
                Title="O diário de recuperação não está sendo gravado"/>
       <InfoBar x:Name="AvisoLargura" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True" Tag="fixo"/>
@@ -68,7 +72,7 @@
                Title="Relatório incompleto"/>
       <InfoBar x:Name="AvisoForaDaArea" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True" Tag="fixo"/>
       <InfoBar x:Name="AvisoMensagem" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True"/>
-    </local:AreaDeAvisos>
+    </local:AreaDeAvisos></StackPanel>
 
     <Grid x:Name="CorpoRelatorio" Grid.Row="1" ColumnSpacing="8">
       <Grid.ColumnDefinitions>

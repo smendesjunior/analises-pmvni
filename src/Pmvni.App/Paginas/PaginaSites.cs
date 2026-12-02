@@ -54,8 +54,30 @@ public sealed partial class PaginaSites : Grid
     /// auxiliar de verdade (<see cref="JanelaPopupSite"/>), com window.opener e a sessão do site, e a página de origem fica como estava.</summary>
     public Func<Modulo, CoreWebView2NewWindowRequestedEventArgs, bool>? InterceptarJanela { get; set; }
 
+    readonly Image iconeSite = new() { Width = 27, Height = 27 };
+    readonly TextBlock tituloSite = new();
+    readonly TextBlock descricaoSite = new() { TextWrapping = TextWrapping.Wrap };
+
     public PaginaSites()
     {
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var cabecalho = new Grid { ColumnSpacing = 12, Padding = new Thickness(14, 10, 14, 10) };
+        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var textos = new StackPanel();
+        SetColumn(textos, 1);
+        tituloSite.Style = (Style)Application.Current.Resources["PmvniTituloPaginaStyle"];
+        descricaoSite.Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"];
+        AutomationProperties.SetHeadingLevel(tituloSite, AutomationHeadingLevel.Level1);
+        textos.Children.Add(tituloSite);
+        textos.Children.Add(descricaoSite);
+        cabecalho.Children.Add(iconeSite);
+        cabecalho.Children.Add(textos);
+        Children.Add(cabecalho);
+        SetRow(progresso, 1);
+        SetRow(aviso, 1);
+        SetRow(AvisoBci, 1);
         progresso.VerticalAlignment = VerticalAlignment.Top;
         progresso.HorizontalAlignment = HorizontalAlignment.Center;
         progresso.Margin = new Thickness(12);
@@ -186,6 +208,9 @@ public sealed partial class PaginaSites : Grid
     public async Task MostrarAsync(Modulo m)
     {
         atual = m;
+        tituloSite.Text = Modulos.Rotulo(m);
+        descricaoSite.Text = Modulos.Descricao(m);
+        iconeSite.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri($"ms-appx:///Recursos/Modulos27/{m}.png"));
         AjustarMemoria();
         foreach (var (mod, w) in navegadores) w.Visibility = mod == m ? Visibility.Visible : Visibility.Collapsed;
         MostrarProgresso();
@@ -215,6 +240,7 @@ public sealed partial class PaginaSites : Grid
         var web = new WebView2 { AllowDrop = true, Visibility = atual == m ? Visibility.Visible : Visibility.Collapsed };
         AutomationProperties.SetName(web, Modulos.Rotulo(m));
         navegadores[m] = web;
+        SetRow(web, 1);
         Children.Insert(0, web);
         try
         {

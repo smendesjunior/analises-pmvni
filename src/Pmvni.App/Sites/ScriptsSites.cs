@@ -177,6 +177,40 @@ static class ScriptsSites
               const consulta = f[0].disabled || f[0].readOnly || todos('span, a, div, label').some(e => e.children.length <= 1 && txt(e) === 'Consulta');
               return { ok: true, pronto: !carregando(), inscricao: f[0].value, ano: lerAno(), consulta, bci: botaoBci().length };
             }
+            case 'dadosFicha': {
+              const inscricoes = [...document.querySelectorAll('input[tid="TrbContribuinteCadastro.inscricaoMunicipal"]')];
+              if (inscricoes.length !== 1 || chave(inscricoes[0].value) !== a.insc || carregando()) return {};
+              const links = todos('a, [role=tab]');
+              const abas = links.filter(e => /^\d+\s*-\s*\S/.test(txt(e)));
+              if (!abas.length) {
+                const ficha = links.find(e => txt(e) === 'Ficha do Contribuinte');
+                if (ficha) clicar(ficha);
+                return {};
+              }
+              if (!a.aba) return { abas: [...new Set(abas.map(txt))] };
+              const alvo = abas.find(e => txt(e) === a.aba);
+              if (!alvo) return {};
+              const prefixo = a.aba.match(/^\d+/)[0] + '.';
+              const rotulos = todos('label, strong, b, span, div').filter(e =>
+                txt(e).startsWith(prefixo) && /^\d+\.\d+\s*-/.test(txt(e)) &&
+                ![...e.children].some(c => txt(c).startsWith(prefixo)) && !e.querySelector('input, select, textarea'));
+              if (!rotulos.length) { clicar(alvo); return {}; }
+              const campos = {};
+              for (const rotulo of rotulos) {
+                let bloco = rotulo;
+                while (bloco && !bloco.querySelector('input:not([type=hidden]), select, textarea')) bloco = bloco.parentElement;
+                if (!bloco || rotulos.some(r => r !== rotulo && bloco.contains(r))) return {};
+                const valores = [];
+                for (const el of todos('input:not([type=hidden]), select, textarea', bloco)) {
+                  if (/^(radio|checkbox)$/.test(el.type)) {
+                    if (el.checked) valores.push(txt(el.labels?.[0]) || el.nextSibling?.textContent?.trim() || el.value);
+                  } else if (el.tagName === 'SELECT') valores.push(...[...el.selectedOptions].map(txt));
+                  else valores.push(el.value.trim());
+                }
+                campos[txt(rotulo)] = valores.filter(Boolean).join(', ') || 'Sem preenchimento';
+              }
+              return { campos };
+            }
             case 'emitir': {
               const f = fichaInsc(), b = botaoBci();
               if (f.length !== 1 || chave(f[0].value) !== a.insc) return { ok: false, erro: 'ficha' };

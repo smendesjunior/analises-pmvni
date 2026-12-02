@@ -61,7 +61,7 @@ public static class RelatorioHtml
         .rodape { margin-top: 12px; border-top: .6pt solid var(--line); padding-top: 5px; display: flex; justify-content: space-between; color: #637083; font-size: 6.2pt; }
         """;
 
-    public static string Gerar(BaseQgis b, AnaliseImovel a, byte[]? brasao, DateTimeOffset geradoEm, bool cotas = true)
+    public static string Gerar(BaseQgis b, AnaliseImovel a, byte[]? brasao, DateTimeOffset geradoEm, bool cotas = true, IReadOnlyDictionary<string, Dictionary<string, string>>? bci = null, string? avisoBci = null)
     {
         var r = a.Registro;
         var s = new StringBuilder();
@@ -119,7 +119,30 @@ public static class RelatorioHtml
             s.Append($"<div class=\"src\">FONTE: Base municipal: {Html.E(string.Join(", ", mapa.Camadas))}; cadastro imobiliário vigente; {Html.E(MapaLocalizacao.Crs)}.</div></div>");
         }
         else s.Append("<div class=\"note\"><span class=\"bang\">!</span><b>SEM MAPA</b><em></em><span>Sem lote desenhado para esta inscrição: o mapa e os cruzamentos geográficos não podem ser feitos. Confirme a inscrição ou a localização com os documentos do processo.</span></div>");
-        Ficha(s, DadosDaFicha(a, mapa));
+        var ficha = DadosDaFicha(a, mapa).Select(x => x with { Valor = "(QGis) " + x.Valor }).ToList();
+        if (bci is not null)
+        {
+            foreach (var campo in bci.Values.SelectMany(aba => aba))
+            {
+                var nome = campo.Key.Split(" - ", 2).Last().Trim();
+                var area = nome.Equals("AREA DO TERRENO", StringComparison.OrdinalIgnoreCase);
+                var testada = nome.Equals("TESTADA DO IMOVEL", StringComparison.OrdinalIgnoreCase);
+                if ((area || testada) && decimal.TryParse(campo.Value, NumberStyles.Number, Br, out var medida))
+                    ficha.Insert(0, new(MapaLocalizacao.GrupoAreas, area ? "Área do terreno" : "Testada do imóvel",
+                        "(BCI) " + medida.ToString("N2", Br) + (area ? " m²" : " m")));
+            }
+        }
+        Ficha(s, ficha);
+        if (avisoBci is not null) s.Append($"<p>{Html.E(avisoBci)}</p>");
+        if (bci is not null)
+            foreach (var (aba, camposDaAba) in bci)
+            {
+                Secao(s, "(BCI) " + aba, "Ficha do Contribuinte");
+                s.Append("<table>");
+                foreach (var (nome, valor) in camposDaAba)
+                    s.Append($"<tr><td>{Html.E(nome)}</td><td>{Html.E(SemDocumentos(valor))}</td></tr>");
+                s.Append("</table>");
+            }
         s.Append("</div>");
 
         // ── confrontantes e frente ──
@@ -270,6 +293,11 @@ public static class RelatorioHtml
             else d.Add(novo);
         }
         if (a.UnidadesDoTerreno.Count > 0) d.Add(new(ce, "Unidades", $"{a.UnidadesDoTerreno.Count + 1} no mesmo terreno"));
+        var lote = Onde(id, "Lote / quadra");
+        if (lote >= 0 && d[lote].Valor.StartsWith("s/ nº", StringComparison.Ordinal) &&
+            r.InscricaoMunicipal is { Length: 14 } inscricaoLote && inscricaoLote.All(char.IsAsciiDigit))
+            d[lote] = new(id, "Lote / quadra cadastral", $"{inscricaoLote.Substring(7, 4)} / {inscricaoLote.Substring(4, 3)}",
+                Nota: "Conforme a inscrição municipal. Número do endereço: " + (r.Campo("n_metrico") ?? "sem informação") + ".");
         return d;
     }
 

@@ -19,7 +19,9 @@ public sealed class FatoComLibreOfficeAttribute : FactAttribute
 
 /// <summary>O corpo do despacho nunca entra na faixa do cabeçalho nem no rodapé (defeito de 2026-11-16: no modelo do kit a margem de cima,
 /// 2,5 cm, é menor que o fim da faixa do cabeçalho, 2,82 cm; da 2ª folha em diante a primeira linha saía por cima do brasão — medido no PDF
-/// do LibreOffice: faixa de 17,0 a 80,0 pt e primeira linha de 70,8 a 85,4 pt). A correção é só na cópia gerada: o modelo do kit não muda.</summary>
+/// do LibreOffice: faixa de 17,0 a 80,0 pt e primeira linha de 70,8 a 85,4 pt). Desde 2026-12-02 os modelos do kit já vêm corrigidos (margem
+/// de cima 1691 twips, espaçador inicial com 6 twips depois); a correção da cópia gerada continua como rede de segurança e é testada num
+/// modelo com o defeito antigo (<see cref="ComDefeitoAntigo"/>).</summary>
 public sealed class CabecalhoRodapeTestes(ITestOutputHelper saida)
 {
     static readonly XNamespace W = PreenchimentoDocxTestes.W;
@@ -27,12 +29,40 @@ public sealed class CabecalhoRodapeTestes(ITestOutputHelper saida)
     static XElement Margens(byte[] docx) =>
         PreenchimentoDocxTestes.Documento(docx).Root!.Element(W + "body")!.Elements(W + "sectPr").Last().Element(W + "pgMar")!;
 
+    /// <summary>O modelo do kit com a margem de cima e o espaçador de antes de 2026-12-02 (2,5 cm e 14 pt): a faixa passa da margem.</summary>
+    internal static byte[] ComDefeitoAntigo(byte[] modelo) =>
+        ValidacaoDespachoTestes.TrocarXml(ValidacaoDespachoTestes.TrocarXml(modelo, "<w:pgMar w:top=\"1691\"", "<w:pgMar w:top=\"1417\""),
+            "<w:spacing w:after=\"6\" w:line=\"360\" w:lineRule=\"auto\"/>", "<w:spacing w:after=\"280\" w:line=\"360\" w:lineRule=\"auto\"/>");
+
+    static byte[] ModeloComDefeito(TipoDespacho t) => ComDefeitoAntigo(PreenchimentoDocxTestes.Modelo(t));
+
+    /// <summary>Todos os modelos de despacho do kit (inclusive os de formulário) já começam o corpo abaixo da faixa do cabeçalho.</summary>
     [Theory]
     [InlineData("Correcao")]
     [InlineData("Aprovacao")]
-    public void no_modelo_do_kit_a_faixa_do_cabecalho_passa_da_margem_de_cima(string tipo)
+    [InlineData("Entrega")]
+    [InlineData("Devolucao")]
+    [InlineData("Generico")]
+    public void no_modelo_do_kit_o_corpo_comeca_abaixo_da_faixa_do_cabecalho(string tipo)
     {
-        var l = LayoutDespacho.Ler(PreenchimentoDocxTestes.Modelo(Enum.Parse<TipoDespacho>(tipo)));
+        var t = Enum.Parse<TipoDespacho>(tipo);
+        var kit = Ambiente.ExigirKit();
+        var m = FormularioDespacho.IncluirModelos(RegistroModelos.Ler(kit), kit).Modelos.Single(x => x.Tipo == t);
+        var l = LayoutDespacho.Ler(File.ReadAllBytes(m.Caminho));
+
+        Assert.Equal(80.0, l.FimDoCabecalhoPt, 0);
+        Assert.True(l.MargemTopoPt >= l.FimDoCabecalhoPt + LayoutDespacho.FolgaCabecalhoPt,
+            string.Create(CultureInfo.InvariantCulture, $"margem {l.MargemTopoPt} pt, faixa até {l.FimDoCabecalhoPt} pt"));
+        Assert.Equal(l.MargemTopoPt, l.TopoDoCorpoPt, 6);   // nada a afastar
+        Assert.Equal(0, l.CompensacaoInicialPt, 6);
+    }
+
+    [Theory]
+    [InlineData("Correcao")]
+    [InlineData("Aprovacao")]
+    public void no_modelo_com_o_defeito_antigo_a_faixa_do_cabecalho_passa_da_margem_de_cima(string tipo)
+    {
+        var l = LayoutDespacho.Ler(ModeloComDefeito(Enum.Parse<TipoDespacho>(tipo)));
 
         // A causa do defeito, medida no modelo: a faixa (imagem flutuante, não empurra o texto) termina abaixo da margem de cima.
         Assert.Equal(80.0, l.FimDoCabecalhoPt, 0);
@@ -91,7 +121,7 @@ public sealed class CabecalhoRodapeTestes(ITestOutputHelper saida)
     public void o_docx_gerado_comeca_o_corpo_abaixo_da_faixa_e_a_primeira_folha_fica_igual(string tipo, int exigencias)
     {
         var t = Enum.Parse<TipoDespacho>(tipo);
-        var modelo = PreenchimentoDocxTestes.Modelo(t);
+        var modelo = ModeloComDefeito(t);
         var d = PreenchimentoDocxTestes.Final(t, exigencias);
 
         var docx = PreenchimentoDocx.Preencher(modelo, d);
@@ -130,7 +160,7 @@ public sealed class CabecalhoRodapeTestes(ITestOutputHelper saida)
     [Fact]
     public void outra_margem_de_cima_continua_sendo_erro()
     {
-        var modelo = PreenchimentoDocxTestes.Modelo(TipoDespacho.Correcao);
+        var modelo = ModeloComDefeito(TipoDespacho.Correcao);
         var docx = PreenchimentoDocx.Preencher(modelo, PreenchimentoDocxTestes.Final(TipoDespacho.Correcao));
         var corrigida = Margens(docx).Attribute(W + "top")!.Value;
         var outra = (int.Parse(corrigida, CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture);
