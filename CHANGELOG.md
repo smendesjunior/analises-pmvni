@@ -5,6 +5,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 ## 5.7.0 — Consulta de alvarás
 
 - Nova página Consulta de alvarás, com botão no trilho lateral: os alvarás expedidos desde 1978, da lista do cadastro municipal no kit (a LISTA DE ALVARÁ mais recente). Pesquise por nome, protocolo, tipo de projeto ou endereço, filtre pelo ano e veja a área ou a situação de cada um. A página só consulta: nada é gravado na lista.
+- O Pedido para a IA do Novo relatório passou a valer de fato: o texto vai no próprio pedido da análise, prevalece sobre o roteiro padrão do plugin e é repassado a todos os agentes (grupos, auditoria e vistas). Exemplos: comparar versões de um mesmo projeto, comparar a arquitetura com o projeto de incêndio. O que não puder ser cumprido aparece no campo Conferir do item.
 - No Novo despacho, o processo pode ser buscado pelo número, pelo ano ou pelo nome, sem rolar a lista inteira.
 - Os painéis laterais (Seções dos relatórios, lista de processos, painel das leis e painel do processo no Acompanhamento) podem ser redimensionados arrastando a borda; a largura fica guardada, e o duplo clique na borda volta ao tamanho padrão.
 - Na Consulta de imóveis, as abas Pesquisa, Visualizador QGIS e Google Maps ficam no cabeçalho, e o espaço liberado vai para o conteúdo.
