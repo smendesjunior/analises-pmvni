@@ -2,6 +2,16 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.7.2 — Ficha do lote com o BCI
+
+- No Visualizador QGIS, a ficha do lote mostra no alto "Consultando GPI…" enquanto busca o BCI e, depois, de quando são os dados ("Dados do BCI (GPI) de hoje, 14:32"). Se o GPI não responder, o aviso aparece nesse mesmo lugar.
+- Os dados do BCI agora prevalecem sobre os da base QGIS, que são mais antigos: contribuinte, endereço, bairro, situação, quadra e lote, loteamento, utilização, ocupação, área do terreno e testada aparecem com o selo BCI no lugar do selo QGIS.
+- A consulta ao GPI ficou mais rápida: o lote consultado nas últimas 12 horas abre na hora, sem esperar o GPI; ao clicar em outro lote, a consulta anterior é cancelada; o GPI já fica aberto e pronto enquanto o mapa carrega e depois de cada consulta; e, quando a lista do GPI não responde, a pesquisa é refeita sozinha em vez de falhar depois de 40 segundos.
+- A ficha da rua tem o mesmo aspecto da ficha do lote: um grupo por registro do SQLink, com o nome do campo à esquerda e o valor à direita, e "Abrir relatório da rua" junto com os outros botões.
+- Novo botão Satélite ao lado de Camadas, que liga a imagem de satélite por baixo do mapa. Camadas, Satélite e a busca do mapa têm a mesma altura.
+- As abas Visualizador QGIS e Google Maps usam os ícones padrão, como a Pesquisa.
+- A inscrição aparece em mais lotes: o número posto na divisa do lote passa a valer para o lote mais próximo, e, quando falta espaço, a inscrição usa letra menor antes de sumir.
+
 ## 5.7.1 — Assinatura padronizada
 
 - Todos os despachos saem com a mesma assinatura dos despachos de Correção e Aprovação: a data à direita, a linha e, centralizados, o nome em negrito, a profissão, o registro e a matrícula do profissional dos Ajustes. Uso geral, Devolução e Retirada deixam de ter os campos Responsável e Cargo e a linha do requerente.
