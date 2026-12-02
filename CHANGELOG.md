@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.5.2 — Você sabia? sempre em movimento
+
+- A curiosidade muda a cada 30 segundos o tempo todo, também com o Editor em segundo plano ou minimizado. Antes ela parava quando o Editor não estava em primeiro plano e podia ficar presa na mesma dica.
+- A troca só espera enquanto o cursor está de fato sobre a faixa, para você terminar de ler.
+
 ## 5.5.1 — Cabeçalho mais limpo
 
 - A faixa "Você sabia?" ficou mais alta, com letra maior.

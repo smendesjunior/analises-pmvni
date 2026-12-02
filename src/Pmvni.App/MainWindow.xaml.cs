@@ -651,6 +651,35 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "voce-sabia-pesquisa.png"));
                     TextoPesquisa.Text = "";
                     AppWindow.Resize(tamanho);
+                    // 5.5.2: a troca continua com a janela minimizada e em segundo plano (relógio acelerado para 2 s só aqui).
+                    MudarIntervaloDasDicas(TimeSpan.FromSeconds(2));
+                    async Task<int> ContarTrocas(int segundos)
+                    {
+                        var vistas = new List<string> { TextoDaDicaAtual };
+                        for (var i = 0; i < segundos * 2; i++)
+                        {
+                            await Task.Delay(500);
+                            if (TextoDaDicaAtual != vistas[^1]) vistas.Add(TextoDaDicaAtual);
+                        }
+                        return vistas.Count - 1;
+                    }
+                    var presenter = AppWindow.Presenter as OverlappedPresenter;
+                    var antes = ContadoresDasDicas;
+                    presenter?.Minimize();
+                    var minimizada = await ContarTrocas(9);
+                    var estavaMinimizada = presenter?.State == OverlappedPresenterState.Minimized;
+                    var durante = ContadoresDasDicas;
+                    medidas.Add(new System.Text.Json.Nodes.JsonObject { ["teste"] = "contadores_minimizada",
+                        ["batidas"] = durante.Batidas - antes.Batidas, ["puladas_troca"] = durante.PuladasTroca - antes.PuladasTroca,
+                        ["puladas_cursor"] = durante.PuladasCursor - antes.PuladasCursor, ["diretas"] = durante.Diretas - antes.Diretas,
+                        ["texto_atual"] = TextoDaDicaAtual });
+                    presenter?.Restore();
+                    await Task.Delay(800);
+                    var restaurada = await ContarTrocas(9);
+                    medidas.Add(new System.Text.Json.Nodes.JsonObject { ["teste"] = "troca_continua", ["trocas_minimizada_9s"] = minimizada,
+                        ["estava_minimizada"] = estavaMinimizada, ["trocas_restaurada_9s"] = restaurada, ["janela_ativa"] = janelaAtiva,
+                        ["opacidade_final"] = TextoVoceSabia.Opacity });
+                    MudarIntervaloDasDicas(TimeSpan.FromSeconds(30));
                     File.WriteAllText(Path.Combine(pastaCaptura, "voce-sabia.json"), medidas.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 }
                 catch (Exception e) { RegistroErros.Gravar("captura", e); }
