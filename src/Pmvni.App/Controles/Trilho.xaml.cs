@@ -114,7 +114,6 @@ public sealed partial class Trilho : UserControl
             var botao = new Button
             {
                 Width = 118,
-                MinHeight = 0,   // a altura vem do fundo (AjustarAlturaDosItens), que pode ficar abaixo dos 54 do estilo
                 Content = grade,
                 Style = Estilo("PmvniTrilhoItemStyle"),
                 Tag = m,
