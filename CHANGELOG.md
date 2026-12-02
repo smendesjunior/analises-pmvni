@@ -10,6 +10,9 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 - Na Consulta de imóveis, as abas Pesquisa, Visualizador QGIS e Google Maps ficam no cabeçalho, e o espaço liberado vai para o conteúdo.
 - Cabeçalhos, painéis e tabelas ganharam a mesma sombra da barra de botões, um pouco mais marcada.
 - Os subtítulos dos sites (Essencial, GPI e Alfresco) começam com maiúscula.
+- As telas iniciais de Despachos e Relatórios foram refeitas em cartões: em Despachos, Correção, Aprovação, Retirada, Devolução e Uso geral; em Relatórios, Novo relatório, Abrir relatório e Importar análise da IA, com os três relatórios mais recentes logo abaixo.
+- Os comandos Abrir, Abrir relatório e Abrir arquivo usam o ícone de pasta aberta; Abrir no Excel e Abrir PDF usam o de abrir fora do app; Novo despacho usa o + como os outros comandos Novo.
+- Textos que começavam com minúscula (por exemplo Alterado, Ex.:, Original:) agora começam com maiúscula.
 
 ## 5.6.1 — Páginas alinhadas
 
