@@ -5,6 +5,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 ## 5.7.1 — Assinatura padronizada
 
 - Todos os despachos saem com a mesma assinatura dos despachos de Correção e Aprovação: a data à direita, a linha e, centralizados, o nome em negrito, a profissão, o registro e a matrícula do profissional dos Ajustes. Uso geral, Devolução e Retirada deixam de ter os campos Responsável e Cargo e a linha do requerente.
+- No texto do Uso geral (e nos outros campos que ocupam o parágrafo inteiro), cada linha vira um parágrafo próprio: antes, numa linha justificada seguida de quebra, as palavras ficavam esticadas até a margem.
 - No Uso geral, a data e o bloco da assinatura aparecem na prévia na mesma posição do documento (antes ficavam alinhados à esquerda).
 
 ## 5.7.0 — Consulta de alvarás

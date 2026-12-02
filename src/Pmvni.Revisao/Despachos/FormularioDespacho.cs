@@ -159,9 +159,26 @@ public sealed class FormularioDespacho
                     PreencherRico(t, valores, ricos);
                     continue;
                 }
+                // 2026-12-02: o campo que é o parágrafo inteiro (ex.: o texto do uso geral) vira um parágrafo por linha, com o formato do
+                // parágrafo do modelo. Com quebra de linha (w:br) num parágrafo justificado, o Word e o LibreOffice esticavam a linha anterior.
+                var soOCampo = Campo.Match(t.Value.Trim()) is { Success: true } unico && unico.Length == t.Value.Trim().Length
+                    && t.Parent?.Parent is { } dono && dono.Name == W + "p" && dono.Descendants(W + "t").Count() == 1;
                 var linhas = Campo.Replace(t.Value, m => valores[NomeCampo(m)].Trim()).ReplaceLineEndings("\n").Split('\n');
                 t.Value = linhas[0];
                 t.SetAttributeValue(XNamespace.Xml + "space", "preserve");
+                if (soOCampo && linhas.Length > 1 && t.Parent!.Parent is { } par)
+                {
+                    XElement anteriorP = par;
+                    foreach (var linha in linhas.Skip(1))
+                    {
+                        var novo = new XElement(par);
+                        novo.Element(W + "pPr")?.Element(W + "sectPr")?.Remove();
+                        novo.Descendants(W + "t").Single().Value = linha;
+                        anteriorP.AddAfterSelf(novo);
+                        anteriorP = novo;
+                    }
+                    continue;
+                }
                 XNode anterior = t;
                 foreach (var linha in linhas.Skip(1))
                 {

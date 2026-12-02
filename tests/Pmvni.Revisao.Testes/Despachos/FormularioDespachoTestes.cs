@@ -52,6 +52,9 @@ public class FormularioDespachoTestes
             Assert.Contains("Exemplo & " + campo, texto);
             Assert.DoesNotContain("[" + campo + "]", texto);
         }
-        Assert.True(xml.Descendants(w + "br").Count() >= quantidade);
+        // A segunda linha de cada campo: quebra de linha no meio de uma frase, parágrafo próprio quando o campo é o parágrafo inteiro.
+        Assert.Equal(quantidade, System.Text.RegularExpressions.Regex.Matches(texto, "Segunda linha").Count);
+        var paragrafos = xml.Descendants(w + "p").Select(p => string.Concat(p.Descendants(w + "t").Select(t => t.Value))).ToList();
+        Assert.Equal(quantidade, xml.Descendants(w + "br").Count() + paragrafos.Count(p => p == "Segunda linha"));
     }
 }
