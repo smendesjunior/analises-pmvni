@@ -5,7 +5,7 @@
   xmlns:local="using:Pmvni.App">
   <!-- Módulo Relatórios: avisos, painel lateral (Seções | Excluídos | Histórico), as folhas A4 (WebView2, criado uma vez),
        Propriedades do item selecionado e o rodapé (zoom, folha X de Y). -->
-  <Grid Padding="0,12,0,0">
+  <Grid Padding="{StaticResource PmvniRecuoPaginaModulo}">
     <VisualStateManager.VisualStateGroups>
       <VisualStateGroup>
         <VisualState x:Name="RodapeEmUmaLinha">
@@ -32,7 +32,7 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Relatorios.png"/><StackPanel Grid.Column="1"><TextBlock Text="Relatórios" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Edite as seções e revise o relatório do processo." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel></Grid>
+    <Grid Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,0,0,12" ColumnDefinitions="Auto,*"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Relatorios.png"/><StackPanel Grid.Column="1"><TextBlock Text="Relatórios" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Edite as seções e revise o relatório do processo." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel></Grid>
 
     <!-- Avisos (InfoBar) que pedem ação imediata e o resultado das operações (no máximo 2 à vista; o resto em "+n"). Os de layout (largura,
          blocos que não cabem, conteúdo além da borda) vão para o indicador do rodapé; com Ajustes › Geral › Aparência › "Faixas no topo", voltam
@@ -73,7 +73,7 @@
       <InfoBar x:Name="AvisoMensagem" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True"/>
     </local:AreaDeAvisos>
 
-    <Grid x:Name="CorpoRelatorio" Grid.Row="2" ColumnSpacing="8">
+    <Grid x:Name="CorpoRelatorio" Grid.Row="2" ColumnSpacing="{StaticResource PmvniEspacoModulo}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>

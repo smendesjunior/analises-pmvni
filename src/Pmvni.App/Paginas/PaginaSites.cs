@@ -72,7 +72,11 @@ public sealed partial class PaginaSites : Grid
         AutomationProperties.SetAccessibilityView(icone, AccessibilityView.Raw);
         cabecalho.Children.Add(icone);
         cabecalho.Children.Add(textos);
+        // 2026-12-02: padrão dos módulos (Estilos.xaml, PmvniEspacoModulo): 12 da barra de botões ao cabeçalho (6 da faixa + 6 aqui) e 12
+        // do cabeçalho ao site.
+        cabecalho.Margin = (Thickness)Application.Current.Resources["PmvniRecuoPaginaModulo"];
         Children.Add(cabecalho);
+        GarantirMoldura();   // a moldura aparece já, antes de o site carregar
         SetRow(progresso, 1);
         SetRow(aviso, 1);
         SetRow(AvisoBci, 1);
@@ -235,6 +239,30 @@ public sealed partial class PaginaSites : Grid
         return criando[m] = CriarAsync(m);
     }
 
+    Border? moldura;
+    /// <summary>A borda (1) mais a folga (2) entre a moldura e o site.</summary>
+    const double FolgaDaMoldura = 3;
+
+    /// <summary>A moldura do site (2026-12-02): cartão em Mica (camada translúcida sobre o Mica da janela), com a sombra da barra de botões
+    /// (PmvniSuperficieElevada) e a borda dos cartões; fica por trás do navegador, que entra 2 px para dentro. Criada uma vez.</summary>
+    void GarantirMoldura()
+    {
+        if (moldura is not null) return;
+        var r = Application.Current.Resources;
+        moldura = new Border
+        {
+            CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), IsHitTestVisible = false,
+            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)r["CardStrokeColorDefaultBrush"],
+            Background = (Microsoft.UI.Xaml.Media.Brush)(r.TryGetValue("LayerOnMicaBaseAltFillColorDefaultBrush", out var mica) ? mica : r["LayerFillColorDefaultBrush"]),
+            Margin = new Thickness(0, (double)r["PmvniEspacoModulo"], 0, 0),
+            Style = (Style)r["PmvniSuperficieElevada"],
+        };
+        AutomationProperties.SetAccessibilityView(moldura, AccessibilityView.Raw);
+        SetRow(moldura, 1);
+        Canvas.SetZIndex(moldura, -1);
+        Children.Insert(0, moldura);
+    }
+
     async Task<CoreWebView2> CriarAsync(Modulo m)
     {
         if (navegadores.Remove(m, out var velho)) { Children.Remove(velho); try { velho.Close(); } catch (Exception) { } }
@@ -242,7 +270,14 @@ public sealed partial class PaginaSites : Grid
         AutomationProperties.SetName(web, Modulos.Rotulo(m));
         navegadores[m] = web;
         SetRow(web, 1);
+        // 2026-12-02: o site é um cartão como os blocos dos módulos: 12 abaixo do cabeçalho, bordas alinhadas e cantos de 8 (recorte na
+        // composição, porque o WebView2 desenha por conta própria; a moldura é desenhada por cima).
+        // A moldura (Mica, sombra, borda) fica por trás; o site entra 2 px para dentro dela (1 da borda + 2 de folga), com cantos de 6.
+        var espaco = (double)Application.Current.Resources["PmvniEspacoModulo"];
+        web.Margin = new Thickness(FolgaDaMoldura, espaco + FolgaDaMoldura, FolgaDaMoldura, FolgaDaMoldura);
+        CantosArredondados.Aplicar(web, 8 - FolgaDaMoldura);   // concêntrico com a moldura
         Children.Insert(0, web);
+        GarantirMoldura();
         try
         {
             await web.EnsureCoreWebView2Async(await Ambiente());

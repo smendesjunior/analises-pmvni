@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.6.1 — Páginas alinhadas
+
+- O cabeçalho e os blocos de todas as páginas (Relatórios, Despachos, Processos, Legislação, Acompanhamento, Imóveis, Essencial, GPI, Alfresco e Ajustes) ficaram alinhados com as bordas da barra de botões, com o mesmo espaço entre a barra e o cabeçalho, entre o cabeçalho e o primeiro bloco e entre os blocos.
+- Os cabeçalhos têm a mesma altura, o mesmo ícone e os mesmos textos em todas as páginas.
+- Nas páginas da web (Essencial, GPI e Alfresco), o site aparece dentro de uma moldura em Mica, com sombra e cantos arredondados.
+- No Acompanhamento, sumiu o espaço vazio entre a pesquisa e a tabela, e a tabela vai até a borda quando o painel do processo está fechado.
+
 ## 5.6.0 — Reauditar com instrução
 
 - Nas tabelas do relatório (índices urbanísticos, iluminação e ventilação e chamadas do diagrama), a janela de cada linha tem o botão "Reauditar com instrução". Escreva o que a IA deve fazer, por exemplo: "Corrija os cálculos usando a zona ZR2 como base, porque a zona indicada no projeto está errada".

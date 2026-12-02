@@ -36,7 +36,7 @@
       </InfoBar>
     </local:AreaDeAvisos>
 
-    <Grid Grid.Row="1" Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto,Auto">
+    <Grid Grid.Row="1" Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,6,0,12" ColumnDefinitions="Auto,*,Auto,Auto">
       <Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Despachos.png"/>
       <StackPanel Grid.Column="1"><TextBlock Text="Despachos" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Consulte os despachos gravados nas pastas dos processos." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel>
       <TextBlock Grid.Column="2" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"

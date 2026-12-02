@@ -48,7 +48,7 @@
       <InfoBar x:Name="AvisoMensagem" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True"/>
     </local:AreaDeAvisos>
 
-    <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="12" ColumnSpacing="12" Padding="16,12">
+    <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="{StaticResource PmvniEspacoModulo}" ColumnSpacing="{StaticResource PmvniEspacoModulo}" Padding="{StaticResource PmvniRecuoPaginaModulo}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="284" MinWidth="240"/>
         <ColumnDefinition Width="*"/>

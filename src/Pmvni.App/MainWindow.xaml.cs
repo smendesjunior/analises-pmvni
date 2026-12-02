@@ -609,6 +609,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             {
                 // Desenvolvimento: um PNG da janela em cada módulo, e fecha.
                 Directory.CreateDirectory(pastaCaptura);
+                var cabecalhos = new System.Text.Json.Nodes.JsonArray();
                 foreach (var m in Faixas.Disponiveis)
                 {
                     try
@@ -621,9 +622,11 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         }
                         await Task.Delay(900);
                         await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "janela-" + m.ToString().ToLowerInvariant() + ".png"));
+                        cabecalhos.Add(MedirCabecalhoDoModulo());   // 2026-12-02: alinhamento e espaços do cabeçalho do módulo
                     }
                     catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 }
+                File.WriteAllText(Path.Combine(pastaCaptura, "cabecalhos.json"), cabecalhos.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 // 5.5.0: a faixa "Você sabia?" em três larguras e nos dois temas, com as bordas medidas (faixa x Anterior e Refazer).
                 try
                 {

@@ -5,7 +5,7 @@
   <!-- Acompanhamento de processos (2026-11-17): a planilha padrão de tramitação (Ajustes › Pastas e fontes de dados) vira esta página: título,
        resumo por status com gráfico de pizza, ações, a tabela com todas as colunas da planilha e o painel do processo escolhido.
        Tudo o que muda aqui é gravado na planilha. Quem preenche e reage é a janela (MainWindow.Acompanhamento.cs). -->
-  <Grid x:Name="RaizPagina" x:FieldModifier="internal" Padding="24,16,24,8" RowSpacing="12">
+  <Grid x:Name="RaizPagina" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoPaginaModulo}">
     <Grid.Resources>
       <!-- Fundo das colunas fixas (Nº e Processo) quando a tabela rola para o lado: segue o tema do app (lido daqui, nunca do Application). -->
       <!-- Colunas fixas ao rolar para o lado: três camadas que repetem as da tabela (fundo da página + cartão + faixa do título), para a
@@ -88,7 +88,8 @@
       </StackPanel>
     </Grid>
 
-    <Grid x:Name="Resumo" x:FieldModifier="internal" Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+    <!-- 2026-12-02: os blocos levam o espaço de 12 na margem de cima (o resumo escondido não soma espaço, como somava o RowSpacing). -->
+    <Grid x:Name="Resumo" x:FieldModifier="internal" Grid.Row="1" Margin="0,12,0,0" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource PmvniEspacoModulo}">
       <Grid Style="{StaticResource PmvniPainelLateral}" Padding="16,12" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
           <FontIcon Glyph="{x:Bind local:Glifos.Grafico}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
@@ -109,8 +110,9 @@
       </Grid>
     </Grid>
 
-    <StackPanel Grid.Row="2" Spacing="6">
-      <Grid x:Name="BarraBusca" x:FieldModifier="internal" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="8,5" Style="{StaticResource PmvniPainelLateral}">
+    <!-- 2026-12-02: sem espaço fixo entre a pesquisa e os avisos (fechados, somavam espaço vazio): eles ganham o espaço só quando abertos. -->
+    <StackPanel Grid.Row="2">
+      <Grid x:Name="BarraBusca" x:FieldModifier="internal" Margin="0,12,0,0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="8,5" Style="{StaticResource PmvniPainelLateral}">
         <TextBox x:Name="CaixaBusca" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}" Background="Transparent" BorderThickness="0" PlaceholderText="Pesquisar processo, requerente ou local" AutomationProperties.Name="Pesquisar na planilha"/>
         <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" Margin="12,0" HorizontalAlignment="Left" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
         <DropDownButton Grid.Column="1" x:Name="StatusRapido" x:FieldModifier="internal" Content="Todos os status" AutomationProperties.Name="Filtrar por status" local:Dicas.Descricao="Filtra a tabela por um status da planilha.">
@@ -120,9 +122,11 @@
           <DropDownButton.Flyout><MenuFlyout x:Name="MenuOrdenacao" x:FieldModifier="internal"/></DropDownButton.Flyout>
         </DropDownButton>
       </Grid>
-      <InfoBar x:Name="AvisoPendentes" x:FieldModifier="internal" Severity="Error" IsClosable="False" IsOpen="False"/>
-      <InfoBar x:Name="Aviso" x:FieldModifier="internal" IsClosable="True" IsOpen="False"/>
-      <Border x:Name="Progresso" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="24" Padding="24,10"
+      <local:AreaDeAvisos RecuoAberto="0,12,0,0">
+        <InfoBar x:Name="AvisoPendentes" x:FieldModifier="internal" Severity="Error" IsClosable="False" IsOpen="False"/>
+        <InfoBar x:Name="Aviso" x:FieldModifier="internal" IsClosable="True" IsOpen="False"/>
+      </local:AreaDeAvisos>
+      <Border x:Name="Progresso" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="24" Padding="24,10" Margin="0,12,0,0"
               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
         <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
           <ProgressRing IsActive="True" Width="20" Height="20" VerticalAlignment="Center" local:Trabalhando.Automatico="False"/>
@@ -132,7 +136,7 @@
     </StackPanel>
 
     <!-- Tabela e painel do processo -->
-    <Grid x:Name="GradeTabela" x:FieldModifier="internal" Grid.Row="3" ColumnSpacing="12">
+    <Grid x:Name="GradeTabela" x:FieldModifier="internal" Grid.Row="3" Margin="0,12,0,0">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="ColunaPainel" x:FieldModifier="internal" Width="0"/></Grid.ColumnDefinitions>
       <Border CornerRadius="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}">
         <Grid>
@@ -180,7 +184,7 @@
     </Grid>
 
       <!-- Painel do processo escolhido -->
-      <Border x:Name="Painel" x:FieldModifier="internal" Grid.Row="3" Width="340" HorizontalAlignment="Right" CornerRadius="8" Visibility="Collapsed"
+      <Border x:Name="Painel" x:FieldModifier="internal" Grid.Row="3" Margin="0,12,0,0" Width="340" HorizontalAlignment="Right" CornerRadius="8" Visibility="Collapsed"
               BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
         <!-- Fundo opaco por baixo do cartão: sobreposto à tabela (janela estreita) nada vaza; as duas cores seguem o tema do app. -->
         <Grid Padding="18,14" RowSpacing="10" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
@@ -209,6 +213,6 @@
         </Grid>
       </Border>
 
-    <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="Rodape" x:FieldModifier="internal" Grid.Row="4" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
+    <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="Rodape" x:FieldModifier="internal" Grid.Row="4" Margin="0,12,0,0" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
   </Grid>
 </UserControl>

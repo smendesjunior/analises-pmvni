@@ -36,7 +36,7 @@
       </Grid>
     </local:AreaDeAvisos>
 
-    <Grid Grid.Row="1" Margin="8" ColumnSpacing="10" RowDefinitions="Auto,*" RowSpacing="8">
+    <Grid Grid.Row="1" Margin="{StaticResource PmvniRecuoPaginaModulo}" ColumnSpacing="{StaticResource PmvniEspacoModulo}" RowDefinitions="Auto,*" RowSpacing="{StaticResource PmvniEspacoModulo}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>

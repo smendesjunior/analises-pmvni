@@ -10,7 +10,7 @@
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <!-- ===== Cabeçalho comum à Pesquisa e ao Visualizador QGIS (2026-11-28) ===== -->
-    <StackPanel x:Name="CabecalhoImoveis" x:FieldModifier="internal" Padding="24,16,24,0" Spacing="10">
+    <StackPanel x:Name="CabecalhoImoveis" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoPaginaModulo}" Spacing="{StaticResource PmvniEspacoModulo}">
       <Grid Style="{StaticResource PmvniCabecalhoModulo}">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <!-- Título da página no padrão dos módulos: ícone de 20 px à esquerda e, ao lado, o título com o subtítulo alinhado a ele. -->
@@ -42,7 +42,7 @@
     </StackPanel>
 
     <!-- ===== Pesquisa ===== -->
-    <Grid x:Name="VistaPesquisa" x:FieldModifier="internal" Grid.Row="1" Padding="24,12,24,12" RowSpacing="12">
+    <Grid x:Name="VistaPesquisa" x:FieldModifier="internal" Grid.Row="1" Padding="0,12,0,0" RowSpacing="12">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
@@ -122,7 +122,7 @@
 
     <!-- ===== Visualizador QGIS (2026-11-28) ===== -->
     <!-- ===== Google Maps (dentro do app, 28/11/2026) ===== -->
-    <Grid x:Name="VistaGoogleMaps" x:FieldModifier="internal" Grid.Row="1" Padding="24,12,24,12" Visibility="Collapsed">
+    <Grid x:Name="VistaGoogleMaps" x:FieldModifier="internal" Grid.Row="1" Padding="0,12,0,0" Visibility="Collapsed">
       <Border CornerRadius="10" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
         <controls:WebView2 x:Name="NavegadorGoogleMaps" x:FieldModifier="internal" AutomationProperties.Name="Google Maps"/>
       </Border>
@@ -130,7 +130,7 @@
 
     <!-- O mapa navegável da base já lida: o WebView2 é criado por código na primeira abertura, com a vista já visível. A página
          (Pmvni.Imoveis/Visor/visor.html) desenha o mapa, a busca pela inscrição e a medição; camadas e ficha são nativas. -->
-    <Grid x:Name="VistaVisor" x:FieldModifier="internal" Grid.Row="1" Padding="24,12,24,12" Visibility="Collapsed">
+    <Grid x:Name="VistaVisor" x:FieldModifier="internal" Grid.Row="1" Padding="0,12,0,0" Visibility="Collapsed">
       <Grid x:Name="SuperficieMapaVisor" x:FieldModifier="internal">
         <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
           <Grid>
