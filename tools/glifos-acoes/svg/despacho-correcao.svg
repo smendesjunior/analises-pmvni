@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><title>Correção</title><defs>
+    <linearGradient id="reflexo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".4"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".05"/></linearGradient>
+    <linearGradient id="aro" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".9"/><stop offset=".55" stop-color="#FFFFFF" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".6"/></linearGradient>
+    <linearGradient id="d-face" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#FFB739" stop-opacity="1.0"/><stop offset=".48" stop-color="#FF8A1E" stop-opacity="1.0"/>
+      <stop offset="1" stop-color="#E8501A" stop-opacity="1.0"/></linearGradient>
+    <linearGradient id="d-pilula" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".97"/><stop offset="1" stop-color="#FFB739" stop-opacity=".9"/></linearGradient>
+    <filter id="d-sombra" x="-35%" y="-30%" width="170%" height="175%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#E8501A" flood-opacity=".38"/></filter>
+    <filter id="d-relevo" x="-30%" y="-40%" width="160%" height="200%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy=".7" stdDeviation=".45" flood-color="#E8501A" flood-opacity=".5"/></filter>
+    <linearGradient id="l-face" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#FFF08A" stop-opacity="0.95"/><stop offset=".48" stop-color="#FFC62E" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#F08A10" stop-opacity="0.95"/></linearGradient>
+    <linearGradient id="l-pilula" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".97"/><stop offset="1" stop-color="#FFF08A" stop-opacity=".9"/></linearGradient>
+    <filter id="l-sombra" x="-35%" y="-30%" width="170%" height="175%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#F08A10" flood-opacity=".38"/></filter>
+    <filter id="l-relevo" x="-30%" y="-40%" width="160%" height="200%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy=".7" stdDeviation=".45" flood-color="#F08A10" flood-opacity=".5"/></filter>
+    <linearGradient id="ponta" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFF7E6"/><stop offset="1" stop-color="#FFD9A3"/></linearGradient></defs><g transform="translate(-4 0)"><g>
+      <path d="M18 5H35L48 18V51Q48 57 42 57H18Q12 57 12 51V11Q12 5 18 5Z" fill="url(#d-face)" filter="url(#d-sombra)"/>
+      <clipPath id="doc"><path d="M18 5H35L48 18V51Q48 57 42 57H18Q12 57 12 51V11Q12 5 18 5Z"/></clipPath>
+      <g clip-path="url(#doc)">
+        <path d="M8 1H54V24Q32 27 8 47Z" fill="url(#reflexo)"/>
+        <path d="M18 5H35L48 18V51Q48 57 42 57H18Q12 57 12 51V11Q12 5 18 5Z" fill="none" stroke="url(#aro)" stroke-width="1.9"/>
+      </g>
+      <path d="M18 5H35L48 18V51Q48 57 42 57H18Q12 57 12 51V11Q12 5 18 5Z" fill="none" stroke="#000000" stroke-opacity=".08" stroke-width=".6"/>
+    </g><path d="M35 5L48 18H40Q35 18 35 13Z" fill="#FFFFFF" fill-opacity=".55" stroke="#FFFFFF" stroke-opacity=".9" stroke-width=".9"/><g filter="url(#d-relevo)"><rect x="18.5" y="26" width="22" height="3.8" rx="1.9" fill="url(#d-pilula)" stroke="#FFFFFF" stroke-opacity=".9" stroke-width=".6"/><rect x="18.5" y="33.5" width="15" height="3.8" rx="1.9" fill="url(#d-pilula)" stroke="#FFFFFF" stroke-opacity=".9" stroke-width=".6"/><rect x="18.5" y="41" width="10" height="3.8" rx="1.9" fill="url(#d-pilula)" stroke="#FFFFFF" stroke-opacity=".9" stroke-width=".6"/></g><g transform="translate(44 36) rotate(40)">
+        <g>
+      <path d="M-5 -16H5V12H-5Z" fill="url(#l-face)" filter="url(#l-sombra)"/>
+      <clipPath id="lapis"><path d="M-5 -16H5V12H-5Z"/></clipPath>
+      <g clip-path="url(#lapis)">
+        <path d="M-6 -20H0V14H-6Z" fill="url(#reflexo)"/>
+        <path d="M-5 -16H5V12H-5Z" fill="none" stroke="url(#aro)" stroke-width="2"/>
+      </g>
+      <path d="M-5 -16H5V12H-5Z" fill="none" stroke="#000000" stroke-opacity=".08" stroke-width=".6"/>
+    </g>
+        <path d="M-5 -16H5V-19Q5 -23 1 -23H-1Q-5 -23 -5 -19Z" fill="url(#d-face)" stroke="#FFFFFF" stroke-opacity=".8" stroke-width=".8"/>
+        <path d="M-5 12H5L0 21.5Z" fill="url(#ponta)" stroke="#FFFFFF" stroke-opacity=".8" stroke-width=".6" stroke-linejoin="round"/>
+        <path d="M-1.7 18.3H1.7L0 21.5Z" fill="#7A4A1E"/>
+      </g></g></svg>

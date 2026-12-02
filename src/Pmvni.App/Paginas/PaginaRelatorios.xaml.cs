@@ -10,9 +10,24 @@ public sealed partial class PaginaRelatorios : UserControl
     public PaginaRelatorios()
     {
         InitializeComponent();
-        TextoVazio.Titulo.Style = (Style)Application.Current.Resources["PmvniTituloPaginaStyle"];
+        // Tela inicial à vista: o painel de seções (vazio) fica escondido e o subtítulo do cabeçalho fala do que dá para fazer; enquanto
+        // a espera de abrir um relatório está à vista, a tela inicial sai da frente dela.
+        TextoVazio.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => AtualizarTelaInicial());
+        Espera.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => AtualizarTelaInicial());
+        AtualizarTelaInicial();
         ListaNavegacao.LayoutUpdated += (_, _) => AtualizarRodape();
         foreach (var aba in AbasPainel.Items) FaixaDeOpcoes.AjustarIndicador(aba);
+    }
+
+    void AtualizarTelaInicial()
+    {
+        var vazio = TextoVazio.Visibility == Visibility.Visible;
+        var esperando = Espera.Visibility == Visibility.Visible;
+        PainelNavegacao.Opacity = vazio ? 0 : 1;
+        PainelNavegacao.IsHitTestVisible = !vazio;
+        TextoVazio.Opacity = esperando ? 0 : 1;
+        TextoVazio.IsHitTestVisible = !esperando;
+        SubtituloModulo.Text = vazio ? "Crie, importe ou abra relatórios de análise." : "Edite as seções e revise o relatório do processo.";
     }
 
     internal static Style EstiloDoTitulo(bool secao) =>

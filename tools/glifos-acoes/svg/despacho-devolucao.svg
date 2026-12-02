@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><title>Devolução de processos/projetos</title><defs>
+    <linearGradient id="reflexo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".4"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".05"/></linearGradient>
+    <linearGradient id="aro" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".9"/><stop offset=".55" stop-color="#FFFFFF" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".6"/></linearGradient>
+    <linearGradient id="pasta-fundo" x1="0" y1="0" x2="1" y2="0.7">
+      <stop offset="0" stop-color="#FFA000"/><stop offset=".6" stop-color="#F57A12"/><stop offset="1" stop-color="#DC4330"/></linearGradient>
+    <linearGradient id="pasta-frente" x1="0" y1="0.2" x2="1" y2="0.8">
+      <stop offset="0" stop-color="#FFB800" stop-opacity=".97"/><stop offset=".5" stop-color="#FF961F" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#F2604E" stop-opacity=".74"/></linearGradient>
+    <linearGradient id="folha" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FAD3C8"/></linearGradient>
+    <filter id="pasta-sombra" x="-30%" y="-30%" width="160%" height="175%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#C2410C" flood-opacity=".36"/></filter>
+    <linearGradient id="v-face" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#52EAD3" stop-opacity="0.94"/><stop offset=".48" stop-color="#0FB6A4" stop-opacity="0.94"/>
+      <stop offset="1" stop-color="#077A80" stop-opacity="0.94"/></linearGradient>
+    <linearGradient id="v-pilula" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".97"/><stop offset="1" stop-color="#52EAD3" stop-opacity=".9"/></linearGradient>
+    <filter id="v-sombra" x="-35%" y="-30%" width="170%" height="175%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#077A80" flood-opacity=".38"/></filter>
+    <filter id="v-relevo" x="-30%" y="-40%" width="160%" height="200%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy=".7" stdDeviation=".45" flood-color="#077A80" flood-opacity=".5"/></filter></defs><g transform="translate(-3 -3)"><g>
+      <path d="M7 16Q7 10 13 10H23Q25.8 10 27.6 12.2L30.4 15.4H50Q56 15.4 56 21.4V47Q56 53 50 53H13Q7 53 7 47Z" fill="url(#pasta-fundo)" filter="url(#pasta-sombra)"/>
+      <clipPath id="pasta-fundo-clip"><path d="M7 16Q7 10 13 10H23Q25.8 10 27.6 12.2L30.4 15.4H50Q56 15.4 56 21.4V47Q56 53 50 53H13Q7 53 7 47Z"/></clipPath>
+      <g clip-path="url(#pasta-fundo-clip)">
+        <path d="M2 6H60V14Q30 18 2 30Z" fill="url(#reflexo)"/>
+        <path d="M7 16Q7 10 13 10H23Q25.8 10 27.6 12.2L30.4 15.4H50Q56 15.4 56 21.4V47Q56 53 50 53H13Q7 53 7 47Z" fill="none" stroke="url(#aro)" stroke-width="2.2"/>
+      </g>
+      <path d="M7 16Q7 10 13 10H23Q25.8 10 27.6 12.2L30.4 15.4H50Q56 15.4 56 21.4V47Q56 53 50 53H13Q7 53 7 47Z" fill="none" stroke="#000000" stroke-opacity=".08" stroke-width=".6"/>
+    </g><rect x="13.5" y="15" width="35" height="24" rx="3" fill="url(#folha)" stroke="#FFFFFF" stroke-width=".8"/><rect x="11" y="19" width="35" height="22" rx="3" fill="url(#folha)" stroke="#FFFFFF" stroke-width=".8"/><g>
+      <path d="M5.2 29Q5 24 10 24H53.4Q58.4 24 57.8 29L55.4 47.6Q54.6 53 49 53H13.6Q8 53 7.4 47.6Z" fill="url(#pasta-frente)" />
+      <clipPath id="pasta-frente-clip"><path d="M5.2 29Q5 24 10 24H53.4Q58.4 24 57.8 29L55.4 47.6Q54.6 53 49 53H13.6Q8 53 7.4 47.6Z"/></clipPath>
+      <g clip-path="url(#pasta-frente-clip)">
+        <path d="M2 20H62V31Q46 28 33 37Q20 46 2 44Z" fill="url(#reflexo)"/>
+        <path d="M5.2 29Q5 24 10 24H53.4Q58.4 24 57.8 29L55.4 47.6Q54.6 53 49 53H13.6Q8 53 7.4 47.6Z" fill="none" stroke="url(#aro)" stroke-width="2.4"/>
+      </g>
+      <path d="M5.2 29Q5 24 10 24H53.4Q58.4 24 57.8 29L55.4 47.6Q54.6 53 49 53H13.6Q8 53 7.4 47.6Z" fill="none" stroke="#000000" stroke-opacity=".08" stroke-width=".6"/>
+    </g><g>
+      <path d="M36.5 48.5A12 12 0 1 0 60.5 48.5A12 12 0 1 0 36.5 48.5Z" fill="url(#v-face)" filter="url(#v-sombra)"/>
+      <clipPath id="v-placa"><path d="M36.5 48.5A12 12 0 1 0 60.5 48.5A12 12 0 1 0 36.5 48.5Z"/></clipPath>
+      <g clip-path="url(#v-placa)">
+        <path d="M34.5 34.5H62.5V46.7Q48.5 49.1 34.5 52.1Z" fill="url(#reflexo)"/>
+        <path d="M36.5 48.5A12 12 0 1 0 60.5 48.5A12 12 0 1 0 36.5 48.5Z" fill="none" stroke="url(#aro)" stroke-width="2.2"/>
+      </g>
+      <path d="M36.5 48.5A12 12 0 1 0 60.5 48.5A12 12 0 1 0 36.5 48.5Z" fill="none" stroke="#000000" stroke-opacity=".08" stroke-width=".6"/>
+    </g><g filter="url(#v-relevo)" transform="translate(1.5 2.5)"><path d="M51.8 40.4V43.6Q51.8 47.2 48.2 47.2H41.8M45.2 43.8L41.8 47.2L45.2 50.6" fill="none" stroke="#FFFFFF" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/></g></g></svg>

@@ -32,7 +32,7 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <Grid Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,0,0,12" ColumnDefinitions="Auto,*"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Relatorios.png"/><StackPanel Grid.Column="1"><TextBlock Text="Relatórios" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Edite as seções e revise o relatório do processo." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel></Grid>
+    <Grid Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,0,0,12" ColumnDefinitions="Auto,*"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Relatorios.png"/><StackPanel Grid.Column="1"><TextBlock Text="Relatórios" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock x:Name="SubtituloModulo" Text="Edite as seções e revise o relatório do processo." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel></Grid>
 
     <!-- Avisos (InfoBar) que pedem ação imediata e o resultado das operações (no máximo 2 à vista; o resto em "+n"). Os de layout (largura,
          blocos que não cabem, conteúdo além da borda) vão para o indicador do rodapé; com Ajustes › Geral › Aparência › "Faixas no topo", voltam
@@ -412,11 +412,13 @@
             </StackPanel>
           </Border>
         </Grid>
-        <!-- Nada aberto (M5): ícone do módulo, Novo relatório, Abrir e os recentes. -->
-        <local:EstadoVazio x:Name="TextoVazio" x:FieldModifier="internal"/>
       </Grid>
 
     </Grid>
+
+    <!-- Nada aberto: a tela inicial (Novo relatório, Abrir relatório, Importar análise da IA e Recentes) ocupa a área inteira, com o painel
+         de seções escondido enquanto ela está à vista (PaginaRelatorios.xaml.cs); montada pela janela (IniciarEstadoVazio). -->
+    <local:TelaInicial x:Name="TextoVazio" x:FieldModifier="internal" Grid.Row="2"/>
 
     <!-- Rodapé (o mesmo padrão da Legislação, M4): zoom com ícones e atalhos na dica, o indicador de layout (A2), a situação da composição e
          "Folha n de M" com caixa para ir direto à folha. -->

@@ -774,8 +774,8 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
         if (fechada || geracao != geracaoRecentes) return;
         haRecentes = existentes.Count > 0 || HistoricoRecente.Any();
-        // A tela vazia de Relatórios (M5) mostra os 5 mais recentes que ainda existem.
-        R.TextoVazio.DefinirRecentes(existentes.Take(5).Select(c => (Path.GetFileName(c), c)).ToList());
+        // A tela inicial de Relatórios mostra os 3 mais recentes que ainda existem (do acesso mais recente ao mais antigo).
+        R.TextoVazio.DefinirRecentes(existentes.Take(3).Select(c => (Path.GetFileName(c), c)).ToList());
         AtualizarComandos();
     }
 
