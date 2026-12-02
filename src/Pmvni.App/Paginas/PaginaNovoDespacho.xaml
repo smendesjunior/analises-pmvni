@@ -153,7 +153,7 @@
                   <CheckBox x:Name="CaixaAlteracao" x:FieldModifier="internal" Content="alteração de obra"/>
                   <CheckBox x:Name="CaixaAmpliacao" x:FieldModifier="internal" Content="ampliação de obra"/>
                   <TextBlock Text="Área total a construir (m²)" Style="{StaticResource PmvniPainelRotulo}" Margin="0,6,0,0"/>
-                  <TextBox x:Name="CaixaArea" x:FieldModifier="internal" PlaceholderText="ex.: 210,52" AutomationProperties.Name="Área total a construir"/>
+                  <TextBox x:Name="CaixaArea" x:FieldModifier="internal" PlaceholderText="Ex.: 210,52" AutomationProperties.Name="Área total a construir"/>
                   <TextBlock Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"
                              Text="O editor não preenche o tipo de obra nem a área: os dois vêm do projeto aprovado."/>
                 </StackPanel>

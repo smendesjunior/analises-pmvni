@@ -82,7 +82,8 @@
           <TextBlock x:Name="NenhumaLeiFiltro" x:FieldModifier="internal" Grid.Row="3" Margin="14,12" TextWrapping="Wrap" Visibility="Collapsed"
                      Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhuma lei com este filtro."/>
           <StackPanel x:Name="VazioLeis" x:FieldModifier="internal" Grid.Row="3" Visibility="Collapsed" Padding="14,8" Spacing="10">
-            <FontIcon Glyph="{x:Bind local:Glifos.Livro}" FontSize="64" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+            <!-- 2026-12-02: o ícone colorido do módulo, como nas outras telas vazias (antes, um glifo cinza genérico). -->
+            <Image Width="48" Height="48" Source="ms-appx:///Recursos/Modulos26/Legislacao.png" HorizontalAlignment="Left" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
             <TextBlock TextWrapping="Wrap" Text="Nenhuma lei anexada ainda." Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <Button HorizontalAlignment="Stretch" Padding="5,3" x:Name="BotaoAnexar" x:FieldModifier="internal" AutomationProperties.Name="Anexar PDFs…">

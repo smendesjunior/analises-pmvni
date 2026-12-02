@@ -42,7 +42,7 @@
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Exportar}" FontSize="16"/><TextBlock Text="Exportar"/></StackPanel>
         <DropDownButton.Flyout>
           <MenuFlyout Placement="Bottom">
-            <MenuFlyoutItem x:Name="MenuAbrirExcel" x:FieldModifier="internal" Visibility="Collapsed" Text="Abrir no Excel"><MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Abrir}" FontSize="16"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutItem x:Name="MenuAbrirExcel" x:FieldModifier="internal" Visibility="Collapsed" Text="Abrir no Excel"><MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.AbrirEmOutraJanela}" FontSize="16"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
             <MenuFlyoutSeparator Visibility="{x:Bind MenuAbrirExcel.Visibility, Mode=OneWay}"/>
             <MenuFlyoutItem x:Name="MenuExportarCsv" x:FieldModifier="internal" Text="Exportar lista filtrada (CSV)…"><MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Exportar}" FontSize="16"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
             <MenuFlyoutItem x:Name="MenuCopiarLista" x:FieldModifier="internal" Text="Copiar lista filtrada"><MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Copiar}" FontSize="16"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
@@ -165,7 +165,7 @@
           </StackPanel>
           <StackPanel x:Name="Vazio" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="480" Padding="16" Visibility="Collapsed">
             <ContentPresenter x:Name="IconeVazio" x:FieldModifier="internal" Width="64" Height="64" HorizontalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
-              <FontIcon Glyph="{x:Bind local:Glifos.Situacao}" FontSize="64" Style="{StaticResource PmvniIconeSecundarioStyle}"/>
+              <Image Width="48" Height="48" Source="ms-appx:///Recursos/Modulos26/Acompanhamento.png" HorizontalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
             </ContentPresenter>
             <TextBlock x:Name="TextoVazio" x:FieldModifier="internal" TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <StackPanel x:Name="AcoesVazio" x:FieldModifier="internal" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">

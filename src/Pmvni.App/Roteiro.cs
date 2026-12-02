@@ -4992,7 +4992,7 @@ internal static class Roteiro
                 p["etiqueta"] = j.EtiquetaDoTextoDaJanela;
                 // 5.2.1 (desenho 4): "CHAMADA 3 · DIAGRAMA DOS ÍNDICES" em cima e o nome do índice como título.
                 p["cabecalho"] = j.TextoPropriedadesTitulo + " | " + j.TextoJanelaGrupoTitulo;
-                var mostra = j.LigacaoDaJanela == "segue o Índice 02" && j.EtiquetaDoTextoDaJanela == "Ligado ao Índice 02"
+                var mostra = j.LigacaoDaJanela == "Segue o Índice 02" && j.EtiquetaDoTextoDaJanela == "Ligado ao Índice 02"
                     && j.TextoPropriedadesTitulo == "CHAMADA 3 · DIAGRAMA DOS ÍNDICES" && j.TextoJanelaGrupoTitulo == "Taxa de ocupação";
                 p["mostra_a_ligacao"] = mostra;
                 await CapturarXamlAsync(j.ElementoRaiz, Path.Combine(pasta, "janela-chamada.png"));

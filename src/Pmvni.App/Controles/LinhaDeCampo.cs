@@ -80,7 +80,7 @@ public sealed partial class LinhaDeCampo : UserControl
         marcaPendente = new Border { Style = Estilo("PmvniJanelaMarcaPendente"), Visibility = Visibility.Collapsed,
             Child = new TextBlock { Text = "Não validado", Style = Estilo("PmvniPainelMarcaTexto") } };
         marcaAlterado = new Border { Style = Estilo("PmvniPainelMarca"), Visibility = Visibility.Collapsed,
-            Child = new TextBlock { Text = "alterado", Style = Estilo("PmvniPainelMarcaTexto") } };
+            Child = new TextBlock { Text = "Alterado", Style = Estilo("PmvniPainelMarcaTexto") } };
         textoLigado = new TextBlock { Style = Estilo("PmvniPainelMarcaTexto") };
         marcaLigado = new Border { Style = Estilo("PmvniPainelMarca"), Visibility = Visibility.Collapsed, Child = textoLigado };
         cabecalho.Children.Add(marcaLigado);

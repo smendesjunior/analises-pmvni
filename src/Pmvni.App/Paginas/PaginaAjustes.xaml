@@ -172,10 +172,10 @@
                           local:Dicas.Titulo="Salvar dados" local:Dicas.Descricao="Grava nome, profissão, registro e matrícula; valem a partir do próximo despacho e relatório."/>
               </local:LinhaComAcoes>
               <local:PainelCartoesAjustes>
-                <TextBox x:Name="CaixaProfissionalNome" MaxWidth="360" HorizontalAlignment="Left" MinWidth="200" x:FieldModifier="internal" Header="Nome" PlaceholderText="ex.: FULANO DE TAL" AutomationProperties.Name="Nome do profissional"/>
-                <TextBox x:Name="CaixaProfissionalProfissao" MaxWidth="360" HorizontalAlignment="Left" MinWidth="200" x:FieldModifier="internal" Header="Profissão" PlaceholderText="ex.: ARQUITETO E URBANISTA" AutomationProperties.Name="Profissão"/>
-                <TextBox x:Name="CaixaProfissionalRegistro" MaxWidth="360" HorizontalAlignment="Left" MinWidth="200" x:FieldModifier="internal" Header="Registro profissional" PlaceholderText="ex.: CAU/ES A000000-0" AutomationProperties.Name="Registro profissional (CAU ou CREA)"/>
-                <TextBox x:Name="CaixaProfissionalMatricula" MaxWidth="360" HorizontalAlignment="Left" MinWidth="200" x:FieldModifier="internal" Header="Matrícula" PlaceholderText="ex.: 123456" AutomationProperties.Name="Matrícula"/>
+                <TextBox x:Name="CaixaProfissionalNome" MaxWidth="360" HorizontalAlignment="Left" MinWidth="200" x:FieldModifier="internal" Header="Nome" PlaceholderText="Ex.: FULANO DE TAL" AutomationProperties.Name="Nome do profissional"/>
+                <TextBox x:Name="CaixaProfissionalProfissao" MaxWidth="360" HorizontalAlignment="Left" MinWidth="200" x:FieldModifier="internal" Header="Profissão" PlaceholderText="Ex.: ARQUITETO E URBANISTA" AutomationProperties.Name="Profissão"/>
+                <TextBox x:Name="CaixaProfissionalRegistro" MaxWidth="360" HorizontalAlignment="Left" MinWidth="200" x:FieldModifier="internal" Header="Registro profissional" PlaceholderText="Ex.: CAU/ES A000000-0" AutomationProperties.Name="Registro profissional (CAU ou CREA)"/>
+                <TextBox x:Name="CaixaProfissionalMatricula" MaxWidth="360" HorizontalAlignment="Left" MinWidth="200" x:FieldModifier="internal" Header="Matrícula" PlaceholderText="Ex.: 123456" AutomationProperties.Name="Matrícula"/>
               </local:PainelCartoesAjustes>
                 <TextBlock TextAlignment="Left" x:Name="TextoProfissionalSalvo" x:FieldModifier="internal" VerticalAlignment="Center" Style="{StaticResource PmvniAjusteAjuda}"/>
             </StackPanel></Border>

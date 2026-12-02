@@ -196,8 +196,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
         ComandosApp.RevisaoReauditar => Glifos.Reauditar,
         ComandosApp.RevisaoRefazerVistas => Glifos.RefazerVistas,
         ComandosApp.EmitirProcessoAprovado => Glifos.EmitirProcessoAprovado,
-        ComandosApp.DespachosAbrirPdf => Glifos.Abrir,
-        ComandosApp.DespachosNovo => Glifos.NovoDespacho,
+        ComandosApp.DespachosAbrirPdf => Glifos.AbrirEmOutraJanela,
+        ComandosApp.DespachosNovo => Glifos.Adicionar,   // 2026-12-02: o "+" dos outros "Novo …"
         _ => glifo,
     };
 

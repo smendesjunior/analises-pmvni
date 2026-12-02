@@ -163,7 +163,7 @@ public sealed partial class LinhaDoVao : UserControl
         else
         {
             Medidas = CartoesDePainel.Caixa("", $"Medidas da esquadria {ordinal}", editavel);
-            Medidas.PlaceholderText = "largura × altura";
+            Medidas.PlaceholderText = "Largura × altura";
             Medidas.MinWidth = 120;
             Medidas.TextChanged += (_, _) => AoDigitar?.Invoke(CampoMedidas, Medidas.Text);
             conta.Children.Add(Medidas);
@@ -183,7 +183,7 @@ public sealed partial class LinhaDoVao : UserControl
         AutomationProperties.SetName(MenuDoTipo, $"Tipo da esquadria {ordinal}");
         Dicas.Aplicar(MenuDoTipo, "Tipo", "Escolhe se o vão é janela, porta ou outro.");
         Descricao = CartoesDePainel.Caixa("", $"Descrição da esquadria {ordinal}", editavel);
-        Descricao.PlaceholderText = "abertura, folhas…";
+        Descricao.PlaceholderText = "Abertura, folhas…";
         Descricao.TextChanged += (_, _) => EmitirTipo();
         // 5.2.1: estreita, a descrição desce para baixo do menu do tipo (antes ficava espremida ao lado).
         meio.Children.Add(Empilhamento.Linha(MenuDoTipo, Descricao, 260));

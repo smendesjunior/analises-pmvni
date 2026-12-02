@@ -1,10 +1,11 @@
-﻿namespace Pmvni.App;
+namespace Pmvni.App;
 
 /// <summary>Glifos Segoe Fluent Icons usados na faixa, no trilho e nos menus, com nome (antes eram caracteres de uso privado
 /// literais, invisíveis no editor e no diff). Sem tipos WinUI: compilado também nos testes.</summary>
 public static class Glifos
 {
-    public const string Abrir = "\uE8E5";
+    /// <summary>2026-12-02: pasta aberta, de linha (OpenFolderHorizontal), no lugar da folha com seta preenchida (OpenFile, destoava da faixa).</summary>
+    public const string Abrir = "\uED25";
     public const string Cadastro = "\uE9F9";
     public const string Certificado = "\uEB95";
     public const string Escritura = "\uF28B";
@@ -100,7 +101,6 @@ public static class Glifos
     public const string ExpandirLinha = "\uE76C";
     public const string Comparar = "\uE89A";
     public const string EmitirProcessoAprovado = "\uEA18";
-    public const string NovoDespacho = "\uEA1A";
     public const string GestaoMunicipal = "\uEC06";
 
     public const string Chave = "\uE8D7";

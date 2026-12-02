@@ -268,7 +268,7 @@ public static class Faixas
             new(ComandosApp.AcompanhamentoExcluir, "Excluir processo", Glifos.Excluir),
             new(ComandosApp.AcompanhamentoDetectar, "Detectar local e autor", Glifos.Conferir),
             new(ComandosApp.AcompanhamentoRecarregar, "Ler a planilha de novo", Glifos.Atualizar),
-            new(ComandosApp.AcompanhamentoAbrirExcel, "Abrir no Excel", Glifos.Abrir),
+            new(ComandosApp.AcompanhamentoAbrirExcel, "Abrir no Excel", Glifos.AbrirEmOutraJanela),
             new(ComandosApp.AcompanhamentoImportar, "Escolher planilha…", Glifos.Importar),
             new(ComandosApp.AcompanhamentoConfigurar, "Local da planilha", Glifos.Pasta),
         ]),
@@ -282,7 +282,7 @@ public static class Faixas
         new("Página Inicial",
         [
             new(ComandosApp.AlvarasRecarregar, "Ler a lista de novo", Glifos.Atualizar),
-            new(ComandosApp.AlvarasAbrirExcel, "Abrir no Excel", Glifos.Abrir),
+            new(ComandosApp.AlvarasAbrirExcel, "Abrir no Excel", Glifos.AbrirEmOutraJanela),
         ]),
         Ajuda,
     ], AbaPadrao: 1);

@@ -379,7 +379,7 @@ public sealed partial class PaginaNovoDespacho
             // Opção manual (2026-11-17, pedido do usuário): outro tipo de obra, digitado.
             var outro = new TextBox
             {
-                Header = "Outro (digitar)", PlaceholderText = "ex.: regularização de obra",
+                Header = "Outro (digitar)", PlaceholderText = "Ex.: regularização de obra",
                 Text = string.Join(", ", marcadas.Where(n => !ConteudoDespacho.NomesDasIntervencoes.Contains(n, StringComparer.OrdinalIgnoreCase))),
             };
             AutomationProperties.SetName(outro, "Outro tipo de obra");
