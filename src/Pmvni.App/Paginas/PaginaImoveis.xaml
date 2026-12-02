@@ -22,18 +22,25 @@
           </StackPanel>
         </Grid>
         <!-- 2026-12-02: as três vistas (a pesquisa, o mapa navegável da base e o Google Maps) ficam no próprio cabeçalho, ao lado de
-             "Configurar pasta QGIS"; o espaço da linha das abas foi para o conteúdo. -->
-        <SelectorBar x:Name="AbasImoveis" x:FieldModifier="internal" Grid.Column="1" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="Vistas da consulta de imóveis">
-          <SelectorBarItem x:Name="AbaPesquisa" x:FieldModifier="internal" Text="Pesquisa" IsSelected="True" local:Dicas.Descricao="Pesquisa no cadastro, com os resultados em tabela.">
-            <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}"/></SelectorBarItem.Icon>
-          </SelectorBarItem>
-          <SelectorBarItem x:Name="AbaVisor" x:FieldModifier="internal" Text="Visualizador QGIS" local:Dicas.Descricao="Mapa navegável da base QGIS: camadas, lotes, zoneamento, APP e faixa do DER.">
-            <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.CamadasMapa}"/></SelectorBarItem.Icon>
-          </SelectorBarItem>
-          <SelectorBarItem x:Name="AbaGoogleMaps" x:FieldModifier="internal" Text="Google Maps" local:Dicas.Descricao="Google Maps dentro do app: no lote selecionado no Visualizador QGIS, no centro do mapa ou no município.">
-            <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Mapa}"/></SelectorBarItem.Icon>
-          </SelectorBarItem>
+             "Configurar pasta QGIS"; o espaço da linha das abas foi para o conteúdo. Pedido do usuário (02/12/2026): as vistas aparecem como
+             botões, no mesmo estilo de "Configurar pasta QGIS", e a ativa fica marcada (ToggleButton). O SelectorBar continua, oculto, como
+             o estado da vista que a janela lê e muda (MainWindow.Visor.cs); os botões só o espelham (PaginaImoveis.xaml.cs). -->
+        <SelectorBar x:Name="AbasImoveis" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw">
+          <SelectorBarItem x:Name="AbaPesquisa" x:FieldModifier="internal" Text="Pesquisa" IsSelected="True"/>
+          <SelectorBarItem x:Name="AbaVisor" x:FieldModifier="internal" Text="Visualizador QGIS"/>
+          <SelectorBarItem x:Name="AbaGoogleMaps" x:FieldModifier="internal" Text="Google Maps"/>
         </SelectorBar>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,0,8,0" VerticalAlignment="Center" AutomationProperties.Name="Vistas da consulta de imóveis">
+          <ToggleButton x:Name="BotaoVistaPesquisa" IsChecked="True" AutomationProperties.Name="Pesquisa" local:Dicas.Descricao="Pesquisa no cadastro, com os resultados em tabela.">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16"/><TextBlock Text="Pesquisa"/></StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="BotaoVistaVisor" AutomationProperties.Name="Visualizador QGIS" local:Dicas.Descricao="Mapa navegável da base QGIS: camadas, lotes, zoneamento, APP e faixa do DER.">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.CamadasMapa}" FontSize="16"/><TextBlock Text="Visualizador QGIS"/></StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="BotaoVistaGoogleMaps" AutomationProperties.Name="Google Maps" local:Dicas.Descricao="Google Maps dentro do app: no lote selecionado no Visualizador QGIS, no centro do mapa ou no município.">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Mapa}" FontSize="16"/><TextBlock Text="Google Maps"/></StackPanel>
+          </ToggleButton>
+        </StackPanel>
         <Button x:Name="BotaoConfigurar" x:FieldModifier="internal" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Configurar pasta QGIS" local:Dicas.Descricao="Abre Ajustes › Pastas e fontes de dados para escolher a pasta dos arquivos QGIS.">
           <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Gerenciar}" FontSize="16"/><TextBlock Text="Configurar pasta QGIS"/></StackPanel>
         </Button>

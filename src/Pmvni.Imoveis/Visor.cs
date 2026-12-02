@@ -110,7 +110,8 @@ public static class DadosVisor
                         w.WriteString("i", ri.Texto);
                         w.WriteStartArray("li"); w.WriteNumberValue(Math.Round((ri.X - ox) * 10)); w.WriteNumberValue(Math.Round((ri.Y - oy) * 10)); w.WriteEndArray();
                         if (ri.Angulo != 0) w.WriteNumber("ai", ri.Angulo);
-                        if (ri.Varias) w.WriteNumber("m", 1);
+                        w.WriteNumber("ti", Math.Round(ri.LadoMaior, 1));
+                        w.WriteNumber("tc", Math.Round(ri.LadoMenor, 1));
                     }
                     if (d.Tipo == "poligono" && d.CampoRotulo is not null && d.Camada != Camada.Lotes && f.Geometria is { IsEmpty: false } gp)
                     {
@@ -157,64 +158,72 @@ public static class DadosVisor
     }
 
     /// <summary>O rótulo da inscrição imobiliária desenhado no lote ou na edificação: o texto formatado, o ponto (dentro da forma), o
-    /// ângulo do lado maior em graus (0 quando a forma é quase quadrada) e se há outra inscrição no mesmo lugar.</summary>
-    sealed record RotuloInscricao(string Texto, double X, double Y, int Angulo, bool Varias);
+    /// ângulo do lado maior em graus (0 quando a forma é quase quadrada) e os lados do menor retângulo que contém a forma, em metros.</summary>
+    sealed record RotuloInscricao(string Texto, double X, double Y, int Angulo, double LadoMaior, double LadoMenor);
 
-    /// <summary>2026-12-02 (pedido do usuário): a inscrição de cada lote e de cada edificação, no próprio polígono, e não só junto ao ponto
-    /// do número do lote (lotes sem ponto de número ficavam sem inscrição). A edificação com a mesma inscrição do lote onde está não ganha
-    /// rótulo próprio (repetiria o do lote); a que tem inscrição diferente (outra unidade) ganha, e então os dois rótulos levam "(Lote)" e
-    /// "(Edificação)" na frente (<see cref="RotuloInscricao.Varias"/>), para diferenciar.</summary>
+    /// <summary>2026-12-02 (pedido do usuário): a inscrição de cada lote e de cada edificação no próprio polígono, e não só junto ao ponto
+    /// do número do lote (lotes sem ponto de número ficavam sem inscrição). A página escreve "Lote …" e "Edif. …" (pedido do usuário:
+    /// prefixo em todas). A edificação com a mesma inscrição do lote onde está não ganha rótulo (repetiria o do lote), e cada inscrição de
+    /// edificação aparece uma vez por lote, na maior edificação que a tem.</summary>
     static Dictionary<Feicao, RotuloInscricao> RotulosDeInscricao(BaseQgis b, CancellationToken ct)
     {
         var saida = new Dictionary<Feicao, RotuloInscricao>(ReferenceEqualityComparer.Instance);
         static string? Texto(Feicao f) => f.Atributo("InscImob")?.Trim() is { Length: > 0 } t ? Inscricoes.Formatar(t) : null;
-        RotuloInscricao? Rotulo(Feicao f, bool varias)
+        static string Chave(Feicao f) => Inscricoes.Normalizar(f.Atributo("InscImob")) ?? f.Atributo("InscImob")?.Trim() ?? "";
+        static RotuloInscricao? Rotulo(Feicao f)
         {
             if (Texto(f) is not { } t || f.Geometria is not { IsEmpty: false } g) return null;
             var p = PontoDoRotulo(g);
-            return new(t, p.X, p.Y, AnguloMaior(g), varias);
+            var (angulo, maior, menor) = Retangulo(g);
+            return new(t, p.X, p.Y, angulo, maior, menor);
         }
         if (b[Camada.Lotes] is { } lotes)
             foreach (var f in lotes.Feicoes)
-                if (Rotulo(f, false) is { } r) saida[f] = r;
-        if (b[Camada.Edificacoes] is { } edificacoes)
-            foreach (var e in edificacoes.Feicoes)
+                if (Rotulo(f) is { } r) saida[f] = r;
+        if (b[Camada.Edificacoes] is not { } edificacoes) return saida;
+        // a maior edificação de cada inscrição em cada lote (o lote é o que contém o ponto do rótulo da edificação; fora de lote, null)
+        var escolhidas = new Dictionary<(Feicao? Lote, string Insc), Feicao>();
+        foreach (var e in edificacoes.Feicoes)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Texto(e) is null || e.Geometria is not { IsEmpty: false } ge) continue;
+            Feicao? lote = null;
+            if (b[Camada.Lotes] is { } cl)
             {
-                ct.ThrowIfCancellationRequested();
-                if (Texto(e) is null || e.Geometria is not { IsEmpty: false } ge) continue;
-                Feicao? lote = null;
-                if (b[Camada.Lotes] is { } cl)
-                {
-                    var centro = Shapefile.Fabrica.CreatePoint(PontoDoRotulo(ge));
-                    lote = cl.Perto(centro.EnvelopeInternal).FirstOrDefault(l => l.Geometria?.Covers(centro) == true);
-                }
-                var inscEdif = Inscricoes.Normalizar(e.Atributo("InscImob")) ?? e.Atributo("InscImob")!.Trim();
-                var inscLote = lote is null ? null : Inscricoes.Normalizar(lote.Atributo("InscImob")) ?? lote.Atributo("InscImob")?.Trim();
-                if (inscLote is { Length: > 0 } && inscLote == inscEdif) continue; // a mesma do lote: o rótulo do lote basta
-                var varias = lote is not null && saida.ContainsKey(lote);
-                if (varias) saida[lote!] = saida[lote!] with { Varias = true };
-                if (Rotulo(e, varias) is { } re) saida[e] = re;
+                var centro = Shapefile.Fabrica.CreatePoint(PontoDoRotulo(ge));
+                lote = cl.Perto(centro.EnvelopeInternal).FirstOrDefault(l => l.Geometria?.Covers(centro) == true);
             }
+            var insc = Chave(e);
+            if (lote is not null && Chave(lote) is { Length: > 0 } inscLote && inscLote == insc) continue; // a mesma do lote
+            var chave = (lote, insc);
+            if (!escolhidas.TryGetValue(chave, out var atual) || ge.Area > atual.Geometria!.Area) escolhidas[chave] = e;
+        }
+        foreach (var e in escolhidas.Values)
+            if (Rotulo(e) is { } re) saida[e] = re;
         return saida;
     }
 
-    /// <summary>A direção do lado maior do menor retângulo que contém a forma, em graus no sentido anti-horário (−90 a 90); 0 quando o
-    /// retângulo é quase quadrado. A página gira o rótulo nessa direção quando ele não cabe deitado.</summary>
-    static int AnguloMaior(Geometry g)
+    /// <summary>O menor retângulo que contém a forma: a direção do lado maior em graus no sentido anti-horário (−90 a 90; 0 quando o
+    /// retângulo é quase quadrado) e os dois lados em metros. A página gira o rótulo nessa direção quando ele não cabe deitado e, na
+    /// edificação, só escreve a inscrição se ela couber dentro do prédio.</summary>
+    static (int Angulo, double Maior, double Menor) Retangulo(Geometry g)
     {
+        var env = g.EnvelopeInternal;
+        var padrao = (0, Math.Max(env.Width, env.Height), Math.Min(env.Width, env.Height));
         try
         {
-            if (NetTopologySuite.Algorithm.MinimumDiameter.GetMinimumRectangle(g) is not Polygon ret) return 0;
+            if (NetTopologySuite.Algorithm.MinimumDiameter.GetMinimumRectangle(g) is not Polygon ret) return padrao;
             var c = ret.ExteriorRing.Coordinates;
-            if (c.Length < 4) return 0;
+            if (c.Length < 4) return padrao;
             double l1 = c[0].Distance(c[1]), l2 = c[1].Distance(c[2]);
-            if (Math.Max(l1, l2) < 1.3 * Math.Min(l1, l2)) return 0;
+            var maior = Math.Max(l1, l2); var menor = Math.Min(l1, l2);
+            if (maior < 1.3 * menor) return (0, maior, menor);
             var (a, z) = l1 >= l2 ? (c[0], c[1]) : (c[1], c[2]);
             var ang = Math.Atan2(z.Y - a.Y, z.X - a.X) * 180 / Math.PI;
             if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
-            return (int)Math.Round(ang);
+            return ((int)Math.Round(ang), maior, menor);
         }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or TopologyException) { return 0; }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or TopologyException) { return padrao; }
     }
 
     static void EscreverBairros(Utf8JsonWriter w, BaseQgis b, double ox, double oy, CancellationToken ct)
