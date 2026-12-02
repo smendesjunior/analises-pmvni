@@ -50,18 +50,20 @@
 
     <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="{StaticResource PmvniEspacoModulo}" ColumnSpacing="{StaticResource PmvniEspacoModulo}" Padding="{StaticResource PmvniRecuoPaginaModulo}">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="284" MinWidth="240"/>
+        <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
       <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PmvniCabecalhoModulo}"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Processos.png"/><StackPanel Grid.Column="1"><TextBlock TextAlignment="Left" Text="Acervo de processos" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource PmvniTituloPaginaStyle}"/><TextBlock TextAlignment="Left" Text="Gestão de documentos e histórico" Style="{StaticResource PmvniSecondaryTextStyle}"/></StackPanel><TextBlock TextAlignment="Left" Grid.Column="2" VerticalAlignment="Center" Text="{Binding Text, ElementName=TextoContagem}" Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.AccessibilityView="Raw"/></Grid>
 
 
       <!-- Lista de processos. -->
-      <Grid Grid.Row="1" Grid.Column="0" Style="{StaticResource PmvniPainelLateral}">
+      <!-- 2026-12-02: a lista tem largura ajustável pela alça da borda direita (guardada nos Ajustes). -->
+      <Grid Grid.Row="1" Grid.Column="0" Width="284" Style="{StaticResource PmvniPainelLateral}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
+        <local:AlcaDeLargura Borda="Right" Chave="processos.lista" Minimo="200"/>
         <Grid Grid.Row="0" Padding="16,10,12,6" ColumnSpacing="8">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>

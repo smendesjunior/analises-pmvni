@@ -48,6 +48,7 @@
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
+        <local:AlcaDeLargura Borda="Right" Chave="legislacao.painel" Minimo="240" Margin="0,-4,-4,-4"/>
         <SelectorBar x:Name="AbasPainel" x:FieldModifier="internal" Margin="8,0,8,2">
           <SelectorBarItem x:Name="AbaLeis" x:FieldModifier="internal" Text="Leis" IsSelected="True"/>
           <SelectorBarItem x:Name="AbaMarcadores" x:FieldModifier="internal" Text="Marcadores" IsEnabled="False" AutomationProperties.Name="Marcadores" local:Dicas.Descricao="Abra um PDF que tenha marcadores para habilitar esta aba."/>

@@ -88,7 +88,7 @@
           <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <!-- Arrastar a borda muda a largura do painel (correção 2026-11-16). -->
-        <local:AlcaDeLargura Borda="Right"/>
+        <local:AlcaDeLargura Borda="Right" Chave="relatorios.secoes"/>
         <SelectorBar x:Name="AbasPainel" x:FieldModifier="internal" Grid.Row="0" Margin="12,0,12,2">
           <SelectorBarItem x:Name="AbaSecoes" x:FieldModifier="internal" Text="Seções" IsSelected="True"/>
           <SelectorBarItem x:Name="AbaExcluidos" x:FieldModifier="internal" Text="Excluídos (0)"/>

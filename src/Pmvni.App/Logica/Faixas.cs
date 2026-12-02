@@ -34,7 +34,7 @@ public static class Faixas
     public static IReadOnlyList<string> OrdemSituacoes { get; } = ["ATENDE", "NAO_ATENDE", "NAO_COMPROVADO", "DIVERGENCIA_INTERNA", "DECISAO_DO_ANALISTA"];
 
     /// <summary>Módulos que já funcionam, na ordem do trilho (Ajustes, se presente, embaixo).</summary>
-    public static IReadOnlyList<Modulo> Disponiveis { get; } = [Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes];
+    public static IReadOnlyList<Modulo> Disponiveis { get; } = [Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes];
 
     /// <summary>Menu de recentes: <see cref="ComandoFaixa.Itens"/> vazio de propósito; a faixa pede os itens a quem a monta
     /// (<see cref="FaixaDeOpcoes.ItensDinamicos"/>) cada vez que o menu abre, porque eles vêm dos ajustes e dos arquivos que ainda existem.</summary>
@@ -275,6 +275,18 @@ public static class Faixas
         Ajuda,
     ], AbaPadrao: 1, Primario: new(ComandosApp.AcompanhamentoNovo, "Novo processo na planilha", Glifos.Adicionar));
 
+    /// <summary>Consulta de alvarás (2026-12-02): a lista do cadastro, só para consulta (nada é gravado na planilha).</summary>
+    static readonly DefinicaoFaixa Alvaras = new(Modulo.Alvaras,
+    [
+        ArquivoDeModulo,
+        new("Página Inicial",
+        [
+            new(ComandosApp.AlvarasRecarregar, "Ler a lista de novo", Glifos.Atualizar),
+            new(ComandosApp.AlvarasAbrirExcel, "Abrir no Excel", Glifos.Abrir),
+        ]),
+        Ajuda,
+    ], AbaPadrao: 1);
+
     /// <summary>Ajustes não abre relatórios: só a Ajuda (auditoria de interface, 2026-11-17: a aba Arquivo aqui confundia).</summary>
     static readonly DefinicaoFaixa Ajustes = new(Modulo.Ajustes,
     [
@@ -294,6 +306,7 @@ public static class Faixas
         Modulo.Alfresco => SiteAlfresco,
         Modulo.Imoveis => Imoveis,
         Modulo.Acompanhamento => Acompanhamento,
+        Modulo.Alvaras => Alvaras,
         _ => throw new ArgumentOutOfRangeException(nameof(m), m, "Módulo ainda sem faixa de opções."),
     };
 

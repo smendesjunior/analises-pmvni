@@ -49,7 +49,7 @@ public sealed class Ajustes
     public static readonly IReadOnlyList<int> OpcoesRecentes = [5, 10, 20];
 
     // Opções da tela de Ajustes (auditoria da interface, §3.3). Cada lista tem o padrão primeiro: o comportamento de antes desta rodada.
-    public static readonly IReadOnlyList<string> OpcoesAbrirEm = ["ultimo", nameof(Modulo.Relatorios), nameof(Modulo.Despachos), nameof(Modulo.Processos), nameof(Modulo.Legislacao), nameof(Modulo.Imoveis), nameof(Modulo.Acompanhamento)];
+    public static readonly IReadOnlyList<string> OpcoesAbrirEm = ["ultimo", nameof(Modulo.Relatorios), nameof(Modulo.Despachos), nameof(Modulo.Processos), nameof(Modulo.Legislacao), nameof(Modulo.Imoveis), nameof(Modulo.Acompanhamento), nameof(Modulo.Alvaras)];
     public static readonly IReadOnlyList<string> OpcoesFaixaRotulos = ["automatico", "sempre", "icones"];
     public static readonly IReadOnlyList<string> OpcoesZoomInicial = ["largura", "pagina", "100"];
     public static readonly IReadOnlyList<int> OpcoesRecuperacaoDias = [30, 7, 90];
@@ -87,6 +87,8 @@ public sealed class Ajustes
 
     public Modulo Modulo { get; set; } = Modulo.Relatorios;
     public Dictionary<Modulo, string> AbaPorModulo { get; } = new();
+    /// <summary>2026-12-02: a largura de cada painel lateral ajustada pela alça (chave da AlcaDeLargura → DIPs).</summary>
+    public Dictionary<string, double> LargurasPaineis { get; } = new(StringComparer.Ordinal);
     public string Tema { get; set; } = "sistema";
     public int IntervaloAutosaveS { get; set; } = 30;
     public bool MarcasRevisao { get; set; } = true;
@@ -371,6 +373,9 @@ public sealed class Ajustes
             foreach (var (chave, valor) in abas)
                 if (Enum.TryParse<Modulo>(chave, out var mm) && Enum.IsDefined(mm) && valor is JsonValue v && v.TryGetValue<string>(out var aba))
                     a.AbaPorModulo[mm] = aba;
+        if (j["larguras_paineis"] is JsonObject larguras)
+            foreach (var (chave, valor) in larguras)
+                if (valor is JsonValue lv && lv.TryGetValue<double>(out var largura) && largura is >= 80 and <= 2000) a.LargurasPaineis[chave] = largura;
         if (Texto(j, "tema") is { } t && Temas.Contains(t)) a.Tema = t;
         if (j["intervalo_autosave_s"] is JsonValue iv && iv.TryGetValue<int>(out var s) && Intervalos.Contains(s)) a.IntervaloAutosaveS = s;
         if (j["marcas_revisao"] is JsonValue mv && mv.TryGetValue<bool>(out var marcas)) a.MarcasRevisao = marcas;
@@ -442,10 +447,13 @@ public sealed class Ajustes
         Directory.CreateDirectory(raizDados);
         var abas = new JsonObject();
         foreach (var (m, aba) in AbaPorModulo.OrderBy(p => p.Key)) abas[m.ToString()] = aba;
+        var larguras = new JsonObject();
+        foreach (var (chave, largura) in LargurasPaineis.OrderBy(p => p.Key, StringComparer.Ordinal)) larguras[chave] = Math.Round(largura);
         var j = new JsonObject
         {
             ["modulo"] = Modulo.ToString(),
             ["aba_por_modulo"] = abas,
+            ["larguras_paineis"] = larguras,
             ["tema"] = Tema,
             ["intervalo_autosave_s"] = IntervaloAutosaveS,
             ["marcas_revisao"] = MarcasRevisao,

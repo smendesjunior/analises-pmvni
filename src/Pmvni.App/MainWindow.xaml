@@ -238,6 +238,7 @@
       <local:PaginaSites x:Name="PaginaDeSites" Visibility="Collapsed"/>
       <local:PaginaImoveis x:Name="PaginaDeImoveis" Visibility="Collapsed"/>
       <local:PaginaAcompanhamento x:Name="PaginaDeAcompanhamento" Visibility="Collapsed"/>
+      <local:PaginaAlvaras x:Name="PaginaDeAlvaras" Visibility="Collapsed"/>
     </Grid>
   </Grid>
 </Window>

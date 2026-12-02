@@ -82,6 +82,27 @@ public sealed partial class MainWindow
         {
             if (!preenchendoNovo && n.CaixaProcesso.SelectedItem is ComboBoxItem { Tag: Processo p }) NaOrigem(() => TrocarProcessoNaVezAsync(p));
         };
+        // 2026-12-02: busca do processo (número, ano ou nome), com o filtro do Novo relatório sobre os processos da lista.
+        n.CaixaBuscaProcesso.TextChanged += (_, e) =>
+        {
+            if (e.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+            var todos = n.CaixaProcesso.Items.OfType<ComboBoxItem>().Select(i => i.Tag).OfType<Processo>().ToList();
+            var termo = n.CaixaBuscaProcesso.Text;
+            var achados = termo.Trim().Length == 0 ? []
+                : ListasPastas.FiltrarNovoRelatorio(todos, termo, null).Itens.Select(i => new SugestaoProcesso(i.Processo)).ToArray();
+            n.CaixaBuscaProcesso.ItemsSource = achados;
+            n.CaixaBuscaProcesso.IsSuggestionListOpen = achados.Length > 0;
+        };
+        n.CaixaBuscaProcesso.QuerySubmitted += (_, e) =>
+        {
+            var escolhido = e.ChosenSuggestion as SugestaoProcesso
+                ?? (n.CaixaBuscaProcesso.ItemsSource as SugestaoProcesso[] is { Length: 1 } unico ? unico[0] : null);
+            if (escolhido is null) return;
+            // Selecionar na lista dispara a troca de processo (SelectionChanged), como a escolha à mão.
+            n.CaixaProcesso.SelectedItem = n.CaixaProcesso.Items.OfType<ComboBoxItem>().FirstOrDefault(i => ReferenceEquals(i.Tag, escolhido.Processo));
+            n.CaixaBuscaProcesso.Text = "";
+            n.CaixaBuscaProcesso.ItemsSource = null;
+        };
         n.BotaoNovoProcesso.Click += (_, _) => NaOrigem(NovoProcessoNoDespachoAsync);
         n.BotaoSemProcesso.Click += (_, _) => NaOrigem(DespachoSemProcessoAsync);
         n.CaixaRelatorio.SelectionChanged += (_, _) =>
@@ -676,7 +697,7 @@ public sealed partial class MainWindow
             foreach (var e in s.Etapas)
                 n.CaixaEtapa.Items.Add(new ComboBoxItem { Content = e.Nome + (e.Nova ? "  (nova)" : ""), Tag = e });
             n.CaixaEtapa.SelectedItem = n.CaixaEtapa.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag is EtapaDespacho e && e.Nome == s.Etapa?.Nome);
-            n.CaixaProcesso.IsEnabled = n.CaixaRelatorio.IsEnabled = n.CaixaEtapa.IsEnabled = n.BotaoEscolherRelatorio.IsEnabled = !s.SoPdf;
+            n.CaixaBuscaProcesso.IsEnabled = n.CaixaProcesso.IsEnabled = n.CaixaRelatorio.IsEnabled = n.CaixaEtapa.IsEnabled = n.BotaoEscolherRelatorio.IsEnabled = !s.SoPdf;
             n.BotaoAutomatico.Visibility = !s.SoPdf && s.Tipo == TipoDespacho.Correcao ? Visibility.Visible : Visibility.Collapsed;
         }
         finally { preenchendoNovo = false; }

@@ -102,6 +102,9 @@ public sealed partial class MainWindow
 
     void IniciarAcompanhamento()
     {
+        // 2026-12-02: o painel do processo tem largura ajustável; a coluna reservada a ele (com o espaço de 12) acompanha.
+        Ac.AlcaPainel.Alvo = Ac.Painel;
+        Ac.AlcaPainel.Redimensionado += largura => { if (Ac.ColunaPainel.Width.Value > 0) Ac.ColunaPainel.Width = new GridLength(largura + 12); };
         Ac.AddHandler(UIElement.PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
         {
             if (origemMovimento == null) return;
@@ -1205,7 +1208,7 @@ public sealed partial class MainWindow
     {
         var aberto = linhaEscolhida is not null;
         var sobreposto = Ac.ActualWidth is > 0 and < 1300;
-        Ac.ColunaPainel.Width = aberto && !sobreposto ? new GridLength(340 + 12) : new GridLength(0);   // 2026-12-02: 12 = PmvniEspacoModulo
+        Ac.ColunaPainel.Width = aberto && !sobreposto ? new GridLength(Ac.Painel.Width + 12) : new GridLength(0);   // 2026-12-02: 12 = PmvniEspacoModulo
         // Sobreposto, o painel sai da área da tabela e cobre da faixa dos avisos até o rodapé (no notebook a área da tabela é baixa demais
         // e o painel ficava só com o título e os botões).
         Grid.SetRow(Ac.Painel, sobreposto ? 1 : 3);

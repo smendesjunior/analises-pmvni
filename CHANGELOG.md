@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.7.0 — Consulta de alvarás
+
+- Nova página Consulta de alvarás, com botão no trilho lateral: os alvarás expedidos desde 1978, da lista do cadastro municipal no kit (a LISTA DE ALVARÁ mais recente). Pesquise por nome, protocolo, tipo de projeto ou endereço, filtre pelo ano e veja a área ou a situação de cada um. A página só consulta: nada é gravado na lista.
+- No Novo despacho, o processo pode ser buscado pelo número, pelo ano ou pelo nome, sem rolar a lista inteira.
+- Os painéis laterais (Seções dos relatórios, lista de processos, painel das leis e painel do processo no Acompanhamento) podem ser redimensionados arrastando a borda; a largura fica guardada, e o duplo clique na borda volta ao tamanho padrão.
+- Na Consulta de imóveis, as abas Pesquisa, Visualizador QGIS e Google Maps ficam no cabeçalho, e o espaço liberado vai para o conteúdo.
+- Cabeçalhos, painéis e tabelas ganharam a mesma sombra da barra de botões, um pouco mais marcada.
+- Os subtítulos dos sites (Essencial, GPI e Alfresco) começam com maiúscula.
+
 ## 5.6.1 — Páginas alinhadas
 
 - O cabeçalho e os blocos de todas as páginas (Relatórios, Despachos, Processos, Legislação, Acompanhamento, Imóveis, Essencial, GPI, Alfresco e Ajustes) ficaram alinhados com as bordas da barra de botões, com o mesmo espaço entre a barra e o cabeçalho, entre o cabeçalho e o primeiro bloco e entre os blocos.

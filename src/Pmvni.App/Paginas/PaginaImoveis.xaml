@@ -12,22 +12,18 @@
     <!-- ===== Cabeçalho comum à Pesquisa e ao Visualizador QGIS (2026-11-28) ===== -->
     <StackPanel x:Name="CabecalhoImoveis" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoPaginaModulo}" Spacing="{StaticResource PmvniEspacoModulo}">
       <Grid Style="{StaticResource PmvniCabecalhoModulo}">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <!-- Título da página no padrão dos módulos: ícone de 20 px à esquerda e, ao lado, o título com o subtítulo alinhado a ele. -->
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <!-- Título da página no padrão dos módulos: ícone de 26 px à esquerda e, ao lado, o título com o subtítulo alinhado a ele. -->
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
           <Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Imoveis.png"/>
-          <StackPanel Grid.Column="1" Spacing="2">
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
             <TextBlock Text="Consulta de imóveis" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
             <TextBlock Text="Localize inscrições municipais, consulte a situação cadastral e acesse os dados geográficos." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
           </StackPanel>
         </Grid>
-        <Button x:Name="BotaoConfigurar" x:FieldModifier="internal" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Configurar pasta QGIS" local:Dicas.Descricao="Abre Ajustes › Pastas e fontes de dados para escolher a pasta dos arquivos QGIS.">
-          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Gerenciar}" FontSize="16"/><TextBlock Text="Configurar pasta QGIS"/></StackPanel>
-        </Button>
-      </Grid>
-      <!-- As três vistas da aba: a pesquisa, o mapa navegável da base e o Google Maps, aberto dentro do app (como o GED e o GPI). -->
-      <StackPanel Orientation="Horizontal" Spacing="12">
-        <SelectorBar x:Name="AbasImoveis" x:FieldModifier="internal" Padding="0" AutomationProperties.Name="Vistas da consulta de imóveis">
+        <!-- 2026-12-02: as três vistas (a pesquisa, o mapa navegável da base e o Google Maps) ficam no próprio cabeçalho, ao lado de
+             "Configurar pasta QGIS"; o espaço da linha das abas foi para o conteúdo. -->
+        <SelectorBar x:Name="AbasImoveis" x:FieldModifier="internal" Grid.Column="1" Padding="0" VerticalAlignment="Center" AutomationProperties.Name="Vistas da consulta de imóveis">
           <SelectorBarItem x:Name="AbaPesquisa" x:FieldModifier="internal" Text="Pesquisa" IsSelected="True" local:Dicas.Descricao="Pesquisa no cadastro, com os resultados em tabela.">
             <SelectorBarItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}"/></SelectorBarItem.Icon>
           </SelectorBarItem>
@@ -38,7 +34,10 @@
             <SelectorBarItem.Icon><local:IconeMarca Marca="GoogleMaps"/></SelectorBarItem.Icon>
           </SelectorBarItem>
         </SelectorBar>
-      </StackPanel>
+        <Button x:Name="BotaoConfigurar" x:FieldModifier="internal" Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Configurar pasta QGIS" local:Dicas.Descricao="Abre Ajustes › Pastas e fontes de dados para escolher a pasta dos arquivos QGIS.">
+          <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Gerenciar}" FontSize="16"/><TextBlock Text="Configurar pasta QGIS"/></StackPanel>
+        </Button>
+      </Grid>
     </StackPanel>
 
     <!-- ===== Pesquisa ===== -->
@@ -51,7 +50,7 @@
       </Grid.RowDefinitions>
 
       <!-- Uma linha só: dois ComboBox e um TextBox livre, e a lupa (Enter também pesquisa). -->
-      <Grid RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="8" Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10">
+      <Grid Style="{StaticResource PmvniSuperficieElevada}" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="8" Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="2*" MaxWidth="280"/><ColumnDefinition Width="1.3*" MaxWidth="170"/><ColumnDefinition Width="4*"/><ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
@@ -90,7 +89,7 @@
         <local:PainelQuebra Grid.Column="1" HorizontalAlignment="Right" x:Name="ResumoVinculos" x:FieldModifier="internal" Espaco="8" EspacoLinhas="4" Visibility="Collapsed"/></Grid>
       </StackPanel>
 
-      <Grid Grid.Row="2" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+      <Grid Grid.Row="2" Style="{StaticResource PmvniSuperficieElevada}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <Grid x:Name="CabecalhoTabela" x:FieldModifier="internal" Padding="12,8" ColumnSpacing="12" Background="{ThemeResource SubtleFillColorSecondaryBrush}"/>
         <ListView x:Name="ListaResultados" x:FieldModifier="internal" Grid.Row="1" SelectionMode="None" AutomationProperties.Name="Imóveis encontrados">
@@ -132,7 +131,7 @@
          (Pmvni.Imoveis/Visor/visor.html) desenha o mapa, a busca pela inscrição e a medição; camadas e ficha são nativas. -->
     <Grid x:Name="VistaVisor" x:FieldModifier="internal" Grid.Row="1" Padding="0,12,0,0" Visibility="Collapsed">
       <Grid x:Name="SuperficieMapaVisor" x:FieldModifier="internal">
-        <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+        <Border Style="{StaticResource PmvniSuperficieElevada}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
           <Grid>
             <Grid x:Name="HostVisor" x:FieldModifier="internal" Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"/>
             <StackPanel x:Name="VazioVisor" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="460" Padding="16">
