@@ -190,7 +190,11 @@ public sealed partial class MainWindow
         CaixaPesquisa.IsEnabled = true;
         var comPesquisa = TemPesquisaPropria(moduloAtual);
         CaixaPesquisa.Visibility = IconePesquisa.Visibility = Visibility.Visible;
-        if (!comPesquisa) TextoPesquisa.Visibility = Visibility.Collapsed;
+        if (!comPesquisa && TextoPesquisa.Visibility == Visibility.Visible)
+        {
+            TextoPesquisa.Visibility = Visibility.Collapsed;
+            AjustarPesquisa(Raiz.ActualWidth);   // 5.5.1: o "Ctrl + K" volta para o lugar do resultado
+        }
         AtualizarCabecalhoDoModulo();
         // Sem pesquisa no módulo, a dica diz o motivo (auditoria M6) e que a caixa ainda acha o resto do app.
         var motivo = habilitada ? "" : moduloAtual == Modulo.Relatorios ? "Abra um relatório para pesquisar nas folhas dele." : "";

@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.5.1 — Cabeçalho mais limpo
+
+- A faixa "Você sabia?" ficou mais alta, com letra maior.
+- Os nomes Navegação, Pesquisa global e Edição saíram de baixo dos botões, e os botões desceram. O nome de cada um continua na dica ao passar o mouse.
+- O resultado da pesquisa ("3 de 12", "Nenhum resultado") aparece dentro da caixa de pesquisa, no lugar do "Ctrl + K".
+
 ## 5.5.0 — Você sabia? no cabeçalho
 
 - O alto do cabeçalho mostra uma faixa "Você sabia?" com 50 curiosidades das normas do município: 25 do Código de Obras e 25 do PDM, cada uma com o artigo para conferir.

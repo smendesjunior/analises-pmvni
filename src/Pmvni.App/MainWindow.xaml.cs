@@ -434,7 +434,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         BotaoAnalise.Padding = analiseCompacta ? new Thickness(0) : new Thickness(12, 0, 12, 0);
         // Só muda com diferença visível: larguras que oscilam frações de pixel entre monitores não refazem o layout sem parar.
         var nova = Math.Round(Math.Clamp(sobra, 140, 640));
-        AtalhoPesquisa.Visibility = nova >= 300 ? Visibility.Visible : Visibility.Collapsed;
+        // 5.5.1: o resultado da pesquisa ocupa o lugar do "Ctrl + K" dentro da caixa.
+        AtalhoPesquisa.Visibility = nova >= 300 && TextoPesquisa.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
         if (Math.Abs(MolduraPesquisa.Width - nova) >= 1) MolduraPesquisa.Width = nova;
     }
 
@@ -639,10 +640,16 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                             var b = BordasDaFaixaVoceSabia;
                             medidas.Add(new System.Text.Json.Nodes.JsonObject { ["tema"] = tema.ToString(), ["largura"] = Raiz.ActualWidth,
                                 ["faixa_inicio"] = b.Faixa0, ["faixa_fim"] = b.Faixa1, ["anterior_inicio"] = b.Anterior0, ["refazer_fim"] = b.Refazer1,
-                                ["dica"] = TextoDaDicaAtual });
+                                ["faixa_topo"] = FaixaVoceSabia.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point()).Y, ["faixa_altura"] = FaixaVoceSabia.ActualHeight,
+                                ["controles_topo"] = GrupoHistorico.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point()).Y,
+                                ["barra_altura"] = BarraTitulo.ActualHeight, ["dica"] = TextoDaDicaAtual });
                             await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, $"voce-sabia-{tema.ToString().ToLowerInvariant()}-{largura}.png"));
                         }
                     Raiz.RequestedTheme = ElementTheme.Default;
+                    TextoPesquisa.Text = "3 de 12";   // 5.5.1: o resultado dentro da caixa, no lugar do "Ctrl + K"
+                    await Task.Delay(500);
+                    await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "voce-sabia-pesquisa.png"));
+                    TextoPesquisa.Text = "";
                     AppWindow.Resize(tamanho);
                     File.WriteAllText(Path.Combine(pastaCaptura, "voce-sabia.json"), medidas.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 }
