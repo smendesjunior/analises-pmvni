@@ -36,9 +36,9 @@ canvas.arrastando{cursor:grabbing}
 canvas.medindo{cursor:crosshair}
 .flutua{position:absolute;background:var(--cartao);border:1px solid var(--borda2);border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
 #busca{z-index:1;top:10px;left:10px;width:min(340px,calc(100% - 80px));padding:0}
-#busca input{width:100%;border:0;background:transparent;color:var(--texto);font:inherit;padding:8px 10px 8px 32px;outline:none;border-radius:6px}
+#busca input{width:100%;height:36px;border:0;background:transparent;color:var(--texto);font:inherit;padding:0 10px 0 32px;outline:none;border-radius:6px}
 #busca input:focus{box-shadow:0 0 0 2px var(--acento)}
-#busca svg{position:absolute;left:10px;top:10px;width:14px;height:14px;fill:none;stroke:var(--texto2);stroke-width:2}
+#busca svg{position:absolute;left:10px;top:12px;width:14px;height:14px;fill:none;stroke:var(--texto2);stroke-width:2}
 #sugestoes{border-top:1px solid var(--borda);max-height:280px;overflow:auto;display:none}
 #sugestoes button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--texto);font:inherit;padding:6px 10px;cursor:pointer}
 #sugestoes button:hover,#sugestoes button.ativa{background:var(--acento-fundo)}
@@ -71,7 +71,7 @@ canvas.medindo{cursor:crosshair}
 .botao svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .carregando{opacity:.6}
 #mapa{--recuo-busca:10px;--ficha-direita:0px}
-#mapa.com-camadas-nativas{--recuo-busca:119px}
+#mapa.com-camadas-nativas{--recuo-busca:222px}  /* Camadas (até 100 px) e Satélite (96 px), botões nativos de 38 px como a busca */
 #busca{left:var(--recuo-busca);width:min(340px,calc(100% - var(--recuo-busca) - var(--ficha-direita) - 60px))}
 #ferramentas,#atribuicao{right:calc(10px + var(--ficha-direita))}
 #rodape{max-width:calc(100% - var(--ficha-direita) - 20px)}
@@ -851,19 +851,23 @@ function desenharRotulos(v){
       const cor = ehAreaVerde(f.r) && ligadas.areasVerdes ? COR.verdeTxt : n.cor;
       const halo = satelite ? COR.halo : n.halo;
       if (f.inscricao && porId.lotes?.visivel){
-        const menor = Math.max(10, n.tam * .78);
-        ctx.font = fonte(menor, false);
-        const larguraInscricao = ctx.measureText(f.inscricao).width;
-        ctx.font = fonte(n.tam, false);
-        const metade = Math.max(ctx.measureText(f.r).width, larguraInscricao) / 2 + 4;
-        const segunda = y + (n.tam + menor) / 2 + 3;
-        if (livre(x-metade, y-n.tam*.6-3, x+metade, segunda+menor*.6+3)){
+        // 2026-12-02: sem lugar para a inscrição no tamanho normal, tenta letra menor (até 8,5 px) e folga justa antes de mostrar só o número
+        let posto = false;
+        for (const menor of [Math.max(10, n.tam * .78), 9, 8.5]){
+          ctx.font = fonte(menor, false);
+          const larguraInscricao = ctx.measureText(f.inscricao).width;
+          ctx.font = fonte(n.tam, false);
+          const folga = menor >= 10 ? 4 : 2;
+          const metade = Math.max(ctx.measureText(f.r).width, larguraInscricao) / 2 + folga;
+          const segunda = y + (n.tam + menor) / 2 + (menor >= 10 ? 3 : 1);
+          if (!livre(x-metade, y-n.tam*.6-folga+1, x+metade, segunda+menor*.6+folga-1)) continue;
           ctx.save(); ctx.textAlign="center"; ctx.textBaseline="middle";
           ctx.strokeStyle=halo; ctx.fillStyle=cor; ctx.lineWidth=n.larguraHalo;
           ctx.strokeText(f.r,x,y); ctx.fillText(f.r,x,y);
           ctx.font=fonte(menor,false); ctx.strokeText(f.inscricao,x,segunda); ctx.fillText(f.inscricao,x,segunda);
-          ctx.restore(); continue;
+          ctx.restore(); posto = true; break;
         }
+        if (posto) continue;
       }
       texto(f.r,x,y,n.tam,false,cor,halo,n.larguraHalo);
     }

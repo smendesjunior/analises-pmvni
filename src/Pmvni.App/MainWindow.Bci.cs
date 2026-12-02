@@ -380,7 +380,7 @@ public sealed partial class MainWindow
             while (DateTime.UtcNow < fim)
             {
                 if (await cond(ct) is { } ok) return ok;
-                await Task.Delay(400, ct);
+                await Task.Delay(150, ct);   // 2026-12-02: 400 → 150 ms; cada conferência é um script curto, e a espera somava segundos
             }
             return null;
         }
@@ -433,7 +433,7 @@ public sealed partial class MainWindow
                 var viu = false;
                 await EsperarAsync(async t => { var x = await Op(new { op = "estado" }, t); if (B(x, "carregando")) viu = true; return viu && !B(x, "carregando") ? x : null; },
                     TimeSpan.FromSeconds(4), ct);
-                await Task.Delay(500, ct);
+                await Task.Delay(250, ct);
             }
             return ok;
         }
@@ -455,9 +455,20 @@ public sealed partial class MainWindow
                 p = await Op(new { op = "pesquisar", insc = inscricao, cond }, ct);
             }
             if (!B(p, "ok") || B(p, "mudou")) throw new InvalidOperationException("a pesquisa do GPI não aceitou o filtro (" + S(p, "erro") + ")");
-            var r = await EsperarAsync(async t => { var x = await Op(new { op = "linhas", insc = inscricao, cond }, t); return B(x, "pronto") ? x : null; }, TimeSpan.FromSeconds(40), ct)
-                ?? throw new TimeoutException("a lista do GPI não respondeu");
-            return r.GetProperty("linhas").EnumerateArray().Select(l => new CandidatoGpi(S(l, "inscricao"), S(l, "tipo"))).ToList();
+            async Task<JsonElement?> Lista(TimeSpan limite) =>
+                await EsperarAsync(async t => { var x = await Op(new { op = "linhas", insc = inscricao, cond }, t); return B(x, "pronto") ? x : null; }, limite, ct);
+            // 2026-12-02: às vezes o GPI ignora o clique na lupa (a lista não carrega nem esvazia) e a espera ia até 40 s para falhar.
+            // Sem resposta em 8 s, a pesquisa é refeita uma vez (a tela da manutenção reaberta, se o GPI a fechou) antes de desistir.
+            var r = await Lista(TimeSpan.FromSeconds(8));
+            if (r is null)
+            {
+                await AbrirManutencaoAsync(ct);
+                p = await Op(new { op = "pesquisar", insc = inscricao, cond }, ct);
+                if (B(p, "mudou")) { await Task.Delay(1200, ct); p = await Op(new { op = "pesquisar", insc = inscricao, cond }, ct); }
+                r = B(p, "ok") ? await Lista(TimeSpan.FromSeconds(25)) : null;
+            }
+            if (r is null) throw new TimeoutException("a lista do GPI não respondeu");
+            return r.Value.GetProperty("linhas").EnumerateArray().Select(l => new CandidatoGpi(S(l, "inscricao"), S(l, "tipo"))).ToList();
         }
 
         public async Task<FichaGpi?> AbrirConsultaAsync(string inscricao, CancellationToken ct)
@@ -474,6 +485,9 @@ public sealed partial class MainWindow
                 var x = await Op(new { op = "dadosFicha", insc = inscricao }, t);
                 return x.TryGetProperty("abas", out _) ? x : null;
             }, TimeSpan.FromSeconds(10), ct) ?? throw new TimeoutException("Ficha do Contribuinte indisponível");
+            if (lista.TryGetProperty("cabecalho", out var cab) && cab.ValueKind == JsonValueKind.Object)
+                dados[DadosBci.AbaCadastro] = cab.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String)
+                    .ToDictionary(p => "GPI - " + p.Name, p => p.Value.GetString()!);
             foreach (var item in lista.GetProperty("abas").EnumerateArray())
             {
                 var aba = item.GetString()!;

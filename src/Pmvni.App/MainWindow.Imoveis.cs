@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -433,11 +434,51 @@ public sealed partial class MainWindow
         I.Aviso.IsOpen = true;
     }
 
-    sealed record LeituraFicha(Dictionary<string, Dictionary<string, string>> Dados, string? Aviso);
+    /// <summary>A leitura da Ficha do Contribuinte no GPI. <see cref="LidaEm"/> é quando o GPI respondeu (as do cache são de antes).</summary>
+    sealed record LeituraFicha(Dictionary<string, Dictionary<string, string>> Dados, string? Aviso, DateTime LidaEm = default);
     readonly Dictionary<string, Task<LeituraFicha>> leiturasFicha = new();
     readonly SemaphoreSlim filaFicha = new(1, 1);
 
-    async Task<LeituraFicha> FichaCadastralAsync(string inscricao)
+    // 2026-12-02 (consulta quase em tempo real): as fichas lidas ficam guardadas em disco por inscrição. Clicar de novo num lote já
+    // consultado mostra o BCI na hora; com menos de ValidadeCacheBci, nem consulta o GPI; mais velha, mostra a guardada e atualiza.
+    static readonly TimeSpan ValidadeCacheBci = TimeSpan.FromHours(12);
+    static string ArquivoCacheBci => Path.Combine(PastaDados.Raiz, "imoveis", "bci-fichas.json");
+    Dictionary<string, LeituraFicha>? cacheBci;
+
+    Dictionary<string, LeituraFicha> CacheBci()
+    {
+        if (cacheBci is not null) return cacheBci;
+        cacheBci = new(StringComparer.Ordinal);
+        try
+        {
+            if (File.Exists(ArquivoCacheBci))
+                foreach (var (k, v) in JsonSerializer.Deserialize<Dictionary<string, LeituraFicha>>(File.ReadAllBytes(ArquivoCacheBci)) ?? [])
+                    if (DateTime.UtcNow - v.LidaEm < TimeSpan.FromDays(30)) cacheBci[k] = v;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { RegistroErros.Gravar("imoveis.cacheBci", e); }
+        return cacheBci;
+    }
+
+    /// <summary>A ficha guardada da inscrição (null se nunca foi lida com sucesso).</summary>
+    LeituraFicha? FichaGuardada(string inscricao) =>
+        ChaveBci.Estrita(inscricao) is { } k && CacheBci().TryGetValue(k, out var l) ? l : null;
+
+    void GuardarFicha(string inscricao, LeituraFicha l)
+    {
+        if (l.Aviso is not null || l.Dados.Count == 0 || ChaveBci.Estrita(inscricao) is not { } k) return;
+        var cache = CacheBci();
+        cache[k] = l;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ArquivoCacheBci)!);
+            var temp = ArquivoCacheBci + ".tmp";
+            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(cache));
+            File.Move(temp, ArquivoCacheBci, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { RegistroErros.Gravar("imoveis.cacheBci", e); }
+    }
+
+    async Task<LeituraFicha> FichaCadastralAsync(string inscricao, CancellationToken cancelar = default)
     {
         if (leiturasFicha.TryGetValue(inscricao, out var pendente)) return await pendente;
         var tarefa = Consultar();
@@ -447,17 +488,51 @@ public sealed partial class MainWindow
 
         async Task<LeituraFicha> Consultar()
         {
-            await filaFicha.WaitAsync();
+            cancelaPreparo?.Cancel();   // a preparação em segundo plano cede a vez a quem está esperando
+            try { await filaFicha.WaitAsync(cancelar); }
+            catch (OperationCanceledException) { return new([], "Consulta trocada por outro lote."); }
             try
             {
                 var dados = new Dictionary<string, Dictionary<string, string>>();
                 var adaptador = new AdaptadorGpi(this);
                 coordenadorBci ??= new CoordenadorBci(adaptador, e => RegistroErros.Gravar("imoveis.ficha", e));
-                var resultado = await coordenadorBci.GerarAsync(inscricao, CancellationToken.None,
+                var resultado = await coordenadorBci.GerarAsync(inscricao, cancelar,
                     (chave, ct) => adaptador.LerAbasAsync(chave, dados, ct));
-                return new(dados, resultado.Estado == EstadoBci.Aberto ? null : ChaveBci.Texto(resultado));
+                var leitura = new LeituraFicha(dados, resultado.Estado == EstadoBci.Aberto ? null : ChaveBci.Texto(resultado), DateTime.UtcNow);
+                GuardarFicha(inscricao, leitura);
+                return leitura;
             }
-            finally { filaFicha.Release(); }
+            finally
+            {
+                filaFicha.Release();
+                PrepararGpiEmSegundoPlano();
+            }
+        }
+    }
+
+    Task? preparandoGpi;
+    CancellationTokenSource? cancelaPreparo;
+
+    /// <summary>Deixa o GPI pronto para a próxima consulta sem ninguém esperando: sessão aberta, ficha anterior fechada e a tela
+    /// Contribuintes Manutenção já recarregada (a recarga de ~2 s depois de fechar a ficha deixa de cair no próximo clique).</summary>
+    void PrepararGpiEmSegundoPlano()
+    {
+        if (TravaDeProgramas.Permitidos is not null || preparandoGpi is { IsCompleted: false }) return;
+        preparandoGpi = Preparar();
+
+        async Task Preparar()
+        {
+            await Task.Yield();
+            if (!await filaFicha.WaitAsync(0)) return;   // há consulta em curso: ela mesma deixa o GPI pronto
+            using var limite = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            cancelaPreparo = limite;
+            try
+            {
+                var adaptador = new AdaptadorGpi(this);
+                if (await adaptador.GarantirSessaoAsync(limite.Token)) await adaptador.AbrirManutencaoAsync(limite.Token);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException) { System.Diagnostics.Debug.WriteLine("GPI: " + e.Message); }
+            finally { cancelaPreparo = null; filaFicha.Release(); }
         }
     }
 
@@ -557,7 +632,9 @@ public sealed partial class MainWindow
         {
             var brasao = Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png");
             var cotas = cotasImoveis;
-            var (dados, aviso) = await FichaCadastralAsync(r.InscricaoMunicipal);
+            // a ficha do BCI lida há pouco (no Visualizador, por exemplo) serve ao relatório sem consultar o GPI de novo
+            var (dados, aviso, _) = FichaGuardada(r.InscricaoMunicipal) is { } guardada && DateTime.UtcNow - guardada.LidaEm < ValidadeCacheBci
+                ? guardada : await FichaCadastralAsync(r.InscricaoMunicipal);
             if (!Atual()) return;
             await filaFicha.WaitAsync();
             ResultadoBci boletim;

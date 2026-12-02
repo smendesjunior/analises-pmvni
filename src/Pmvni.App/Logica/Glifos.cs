@@ -35,6 +35,10 @@ public static class Glifos
     public const string Arrastar = "\uE76F";
     public const string Globo = "\uE774";
     public const string Mapa = "\uE707";
+    /// <summary>Camadas de mapa (MapLayers): aba Visualizador QGIS (2026-12-02, no lugar do logotipo do QGIS).</summary>
+    public const string CamadasMapa = "\uE81E";
+    /// <summary>Aviso (Warning): estado da consulta ao GPI que n\u00E3o trouxe o BCI.</summary>
+    public const string Alerta = "\uE7BA";
     public const string Grafico = "\uEB05";
     public const string Imprimir = "\uE749";
     public const string Voltar = "\uE72B";

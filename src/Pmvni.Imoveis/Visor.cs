@@ -93,6 +93,14 @@ public static class DadosVisor
                     if (d.Camada == Camada.NumerosLote && f.Geometria is Point ponto && b[Camada.Lotes] is { } lotesRotulo)
                     {
                         var candidatos = lotesRotulo.Perto(ponto.EnvelopeInternal).Where(l => l.Geometria?.Covers(ponto) == true).Take(2).ToList();
+                        if (candidatos.Count == 0)
+                        {
+                            // 2026-12-02: o ponto do número caído na divisa ou um pouco fora do lote (até 2 m) fica com o lote mais perto
+                            var arredor = ponto.EnvelopeInternal.Copy();
+                            arredor.ExpandBy(2);
+                            candidatos = lotesRotulo.Perto(arredor).Where(l => l.Geometria is { IsEmpty: false })
+                                .Select(l => (l, d: l.Geometria!.Distance(ponto))).Where(x => x.d <= 2).OrderBy(x => x.d).Take(1).Select(x => x.l).ToList();
+                        }
                         if (candidatos.Count == 1 && Inscricoes.Normalizar(candidatos[0].Atributo("InscImob")) is { } inscricao)
                             w.WriteString("inscricao", Inscricoes.Formatar(inscricao));
                     }

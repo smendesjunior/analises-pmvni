@@ -187,7 +187,18 @@ static class ScriptsSites
                 if (ficha) clicar(ficha);
                 return {};
               }
-              if (!a.aba) return { abas: [...new Set(abas.map(txt))] };
+              if (!a.aba) {
+                // 2026-12-02: os campos do cadastro fora das abas numeradas (contribuinte, endereço, bairro, distrito/setor/quadra/lote,
+                // loteamento, estado do cadastro) têm o atributo tid do GPI ("TrbContribuinteCadastro.…"): vão juntos, tid → valor.
+                const cabecalho = {};
+                for (const el of document.querySelectorAll('input[tid], select[tid], textarea[tid]')) {
+                  const t = el.getAttribute('tid');
+                  if (!t || t in cabecalho || /^(radio|checkbox|hidden|password)$/.test(el.type)) continue;
+                  const v = el.tagName === 'SELECT' ? [...el.selectedOptions].map(txt).join(', ') : String(el.value ?? '').trim();
+                  if (v) cabecalho[t] = v;
+                }
+                return { abas: [...new Set(abas.map(txt))], cabecalho };
+              }
               const alvo = abas.find(e => txt(e) === a.aba);
               if (!alvo) return {};
               const prefixo = a.aba.match(/^\d+/)[0] + '.';

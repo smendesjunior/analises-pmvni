@@ -29,6 +29,16 @@ public sealed partial class MainWindow
     IReadOnlyList<int>? lotesPendentesVisor;   // "No mapa" pedido antes de a página ficar pronta
     bool relatorioDoVisor;            // o relatório veio da ficha do mapa: Voltar volta ao mapa
     FichaLote? fichaVisorAtual;       // a ficha à vista no painel nativo (lote selecionado no mapa)
+    CancellationTokenSource? consultaFichaVisor;   // a consulta ao GPI do lote à vista (cancelada quando outro lote é escolhido)
+    CheckBox? caixaSatelite;                        // a caixa "Imagem de satélite" da lista de camadas
+
+    /// <summary>"Dados do BCI (GPI) de hoje, 14:32" para o rótulo de estado da ficha.</summary>
+    static string TextoBci(DateTime lidaEmUtc)
+    {
+        var local = lidaEmUtc.ToLocalTime();
+        var dia = local.Date == DateTime.Today ? "hoje" : local.Date == DateTime.Today.AddDays(-1) ? "ontem" : local.ToString("dd/MM", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+        return $"Dados do BCI (GPI) de {dia}, {local:HH\\:mm}";
+    }
     (string Nome, string Mapa, string Origem, IReadOnlyList<MobilidadePmu.Registro> Registros)? viaDoRelatorio;
     int pedidoFichaVisor;             // descarta fichas atrasadas quando o usuário clica em outro lote
 
@@ -42,6 +52,12 @@ public sealed partial class MainWindow
         I.AbasImoveis.SelectionChanged += async (_, _) => await MostrarVistaDeImoveisAsync();
         I.SuperficieMapaVisor.SizeChanged += (_, _) => DisporPaineisDoVisor();
         I.AlternarCamadasVisor.Click += (_, _) => DisporPaineisDoVisor();
+        I.AlternarSateliteVisor.Click += (_, _) =>
+        {
+            var ligar = I.AlternarSateliteVisor.IsChecked == true;
+            if (caixaSatelite is { } c && c.IsChecked != ligar) c.IsChecked = ligar;   // a caixa manda a camada ao mapa
+            else EnviarCamada("satelite", ligar);
+        };
         I.FecharFichaVisor.Click += (_, _) =>
         {
             CoreVisor?.PostWebMessageAsJson("""{"tipo":"fecharFicha"}""");
@@ -117,6 +133,14 @@ public sealed partial class MainWindow
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(caixa, nome);
             caixa.Checked += (_, _) => EnviarCamada(id, true);
             caixa.Unchecked += (_, _) => EnviarCamada(id, false);
+            if (id == "satelite")
+            {
+                // 2026-12-02: o botão Satélite, ao lado de Camadas, e esta caixa mostram o mesmo estado
+                caixaSatelite = caixa;
+                caixa.IsChecked = I.AlternarSateliteVisor.IsChecked == true;
+                caixa.Checked += (_, _) => I.AlternarSateliteVisor.IsChecked = true;
+                caixa.Unchecked += (_, _) => I.AlternarSateliteVisor.IsChecked = false;
+            }
             // o nome também liga e desliga a camada, como o rótulo de uma caixa de seleção
             var texto = new TextBlock { Text = nome, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 6) };
             texto.Tapped += (_, _) => caixa.IsChecked = caixa.IsChecked != true;
@@ -324,6 +348,9 @@ public sealed partial class MainWindow
     {
         viaDoRelatorio = null;
         I.RelatorioVia.Visibility = Visibility.Collapsed;
+        I.RotuloFichaVisor.Text = "Lote selecionado";
+        I.BotaoGoogleFicha.Visibility = I.BotaoCopiarFicha.Visibility = Visibility.Visible;
+        StatusDaFicha(null);
         fichaVisorAtual = f;
         I.ProgressoFichaVisor.IsActive = false;
         I.LinhasFichaVisor.Children.Clear();
@@ -334,7 +361,52 @@ public sealed partial class MainWindow
         if (f is null) return;
         I.TituloFichaVisor.Text = f.InscricaoFormatada.Length > 0 ? f.InscricaoFormatada : "Sem inscrição no desenho";
         I.BotaoRelatorioFicha.Visibility = f.NoCadastro ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var l in f.Linhas)
+        foreach (var l in f.Linhas) AdicionarLinhaFicha(l);
+    }
+
+    /// <summary>Estado da consulta ao GPI no alto da ficha: com <paramref name="consultando"/>, o anel e "Consultando GPI…"; sem texto, some.</summary>
+    void StatusDaFicha(string? texto, bool consultando = false, bool alerta = false)
+    {
+        I.StatusFichaVisor.Visibility = texto is null ? Visibility.Collapsed : Visibility.Visible;
+        I.AnelStatusFichaVisor.IsActive = consultando;
+        I.AnelStatusFichaVisor.Visibility = consultando ? Visibility.Visible : Visibility.Collapsed;
+        I.IconeStatusFichaVisor.Visibility = consultando ? Visibility.Collapsed : Visibility.Visible;
+        I.IconeStatusFichaVisor.Glyph = alerta ? Glifos.Alerta : Glifos.Cadastro;
+        I.IconeStatusFichaVisor.Foreground = alerta ? (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCautionBrush"] : null;
+        if (!alerta) I.IconeStatusFichaVisor.ClearValue(FontIcon.ForegroundProperty);
+        I.TextoStatusFichaVisor.Text = texto ?? "";
+    }
+
+    /// <summary>A ficha do logradouro clicado (2026-12-02): o mesmo painel e o mesmo layout da ficha do lote (rótulo à esquerda, valor
+    /// à direita com o selo da fonte), um grupo por registro do SQLink e o relatório da rua nas ações.</summary>
+    void MostrarFichaVia(string nome, string origem, IReadOnlyList<MobilidadePmu.Registro> registros)
+    {
+        MostrarFichaNativa(null);
+        I.RotuloFichaVisor.Text = "Logradouro selecionado";
+        I.TituloFichaVisor.Text = nome;
+        I.TituloFichaVisor.Visibility = Visibility.Visible;
+        I.VazioFichaVisor.Visibility = Visibility.Collapsed;
+        I.AcoesFichaVisor.Visibility = Visibility.Visible;
+        I.BotaoRelatorioFicha.Visibility = I.BotaoGoogleFicha.Visibility = I.BotaoCopiarFicha.Visibility = Visibility.Collapsed;
+        AdicionarLinhaFicha(new("Origem", origem));
+        if (registros.Count == 0) AdicionarLinhaFicha(new("SQLink", "Sem registros vinculados.", "alerta"));
+        foreach (var r in registros)
+        {
+            AdicionarGrupoFicha(r.Id.Length > 0 ? $"{r.Tabela} · ID {r.Id}" : r.Tabela);
+            foreach (var (campo, valor) in r.Atributos)
+                if (!string.IsNullOrWhiteSpace(valor)) AdicionarLinhaFicha(new(campo.TrimEnd('?', ' '), "(SQLink) " + valor));
+        }
+    }
+
+    void AdicionarGrupoFicha(string titulo) =>
+        I.LinhasFichaVisor.Children.Add(new TextBlock
+        {
+            Text = titulo, Margin = new Thickness(0, 14, 0, 2), TextWrapping = TextWrapping.Wrap,
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+        });
+
+    void AdicionarLinhaFicha(LinhaFicha l)
+    {
         {
             var linha = new Grid
             {
@@ -353,7 +425,7 @@ public sealed partial class MainWindow
                     _ => "SystemFillColorSuccessBrush",
                 }];
             FrameworkElement conteudo = valor;
-            var fonte = l.Valor.StartsWith("(BCI) ") ? "BCI" : l.Valor.StartsWith("(QGis) ") ? "QGIS" : null;
+            var fonte = l.Valor.StartsWith("(BCI) ") ? "BCI" : l.Valor.StartsWith("(QGis) ") ? "QGIS" : l.Valor.StartsWith("(SQLink) ") ? "SQLink" : null;
             if (fonte is not null)
             {
                 valor.Text = l.Valor[(fonte.Length + 3)..];
@@ -427,6 +499,7 @@ public sealed partial class MainWindow
             }
             baseDoVisor = b;
             visorPronto = false;
+            PrepararGpiEmSegundoPlano();   // 2026-12-02: o GPI abre e fica na tela da manutenção enquanto o mapa carrega (1º clique mais rápido)
             I.VazioVisor.Visibility = Visibility.Collapsed;
             core.Navigate(UrlDoVisor);
         }
@@ -614,8 +687,7 @@ public sealed partial class MainWindow
                     origem += " · " + MobilidadePmu.Granularidade;
                 }
                 AtualizarVisibilidadeDaFicha(true);
-                MostrarFichaNativa(null, ruaPmu + "\n\n" + origem + "\n\n" +
-                    (registros.Count == 0 ? "Sem registros vinculados." : string.Join("\n\n", registros.Select(x=>x.Resumo))));
+                MostrarFichaVia(ruaPmu, origem, registros);
                 if (m.TryGetProperty("mapa", out var mapaRua) && mapaRua.GetString() is { } png && png.StartsWith("data:image/png;base64,", StringComparison.Ordinal))
                 {
                     viaDoRelatorio = (ruaPmu, png, origem, registros);
@@ -646,17 +718,31 @@ public sealed partial class MainWindow
                     break;
                 }
                 var linhasBase = ficha.Linhas.Select(l => l.Rotulo.StartsWith("SQLink") ? l : l with { Valor = "(QGis) " + l.Valor }).ToList();
-                MostrarFichaNativa(ficha with { Linhas = [.. linhasBase, new("BCI", "Consultando…")] });
-                var leitura = await FichaCadastralAsync(ficha.Inscricao);
+                // 2026-12-02: o BCI (GPI) é mais novo que a base QGIS: cada dado que ele traz substitui o da base, e o estado da consulta
+                // fica no rótulo do alto da ficha. A ficha guardada aparece na hora; a consulta ao GPI só roda se ela for velha ou não existir.
+                var guardada = FichaGuardada(ficha.Inscricao);
+                var fresca = guardada is not null && DateTime.UtcNow - guardada.LidaEm < ValidadeCacheBci;
+                MostrarFichaNativa(ficha with { Linhas = guardada is null ? linhasBase : DadosBci.Sobrepor(linhasBase, DadosBci.Linhas(guardada.Dados)) });
+                if (fresca) { StatusDaFicha(TextoBci(guardada!.LidaEm)); break; }
+                StatusDaFicha(guardada is null ? "Consultando GPI…" : TextoBci(guardada.LidaEm) + " · atualizando pelo GPI…", consultando: true);
+                consultaFichaVisor?.Cancel();   // o lote anterior não segura mais a fila do GPI
+                var cancelar = consultaFichaVisor = new CancellationTokenSource();
+                var leitura = await FichaCadastralAsync(ficha.Inscricao, cancelar.Token);
                 if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor) return;
-                foreach (var medida in RelatorioHtml.MedidasBci(leitura.Dados))
+                var rolagem = I.RolagemFichaVisor.VerticalOffset;
+                if (leitura.Aviso is null)
                 {
-                    var posicao = linhasBase.FindIndex(l => l.Rotulo == medida.Rotulo);
-                    if (posicao >= 0) linhasBase[posicao] = medida;
-                    else linhasBase.Add(medida);
+                    MostrarFichaNativa(ficha with { Linhas = DadosBci.Sobrepor(linhasBase, DadosBci.Linhas(leitura.Dados)) });
+                    StatusDaFicha(TextoBci(leitura.LidaEm));
                 }
-                if (leitura.Aviso is not null) linhasBase.Add(new("BCI", leitura.Aviso, "alerta"));
-                MostrarFichaNativa(ficha with { Linhas = linhasBase });
+                else
+                {
+                    if (guardada is null) MostrarFichaNativa(ficha with { Linhas = linhasBase });
+                    else MostrarFichaNativa(ficha with { Linhas = DadosBci.Sobrepor(linhasBase, DadosBci.Linhas(guardada.Dados)) });
+                    StatusDaFicha((guardada is null ? "GPI sem resposta: dados da base QGIS. " : TextoBci(guardada.LidaEm) + ". GPI sem resposta agora: ")
+                        + leitura.Aviso.Replace("Não foi possível gerar o boletim. ", ""), alerta: true);
+                }
+                I.RolagemFichaVisor.ChangeView(null, rolagem, null, true);
                 break;
             case "erro":
                 RegistroErros.Gravar("imoveis.visor.pagina", new InvalidOperationException(m.TryGetProperty("mensagem", out var msg) ? msg.GetString() : "erro"));
@@ -841,6 +927,9 @@ public sealed partial class MainWindow
         I.PainelCamadasVisor.Visibility = camadas && I.AlternarCamadasVisor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         I.AlternarCamadasVisor.Margin = new Thickness(10, estreita ? 54 : 10, 0, 0);
         I.AlternarCamadasVisor.Width = Math.Min(100, Math.Max(72, faixaLivre - 66));
+        // 2026-12-02: Satélite logo à direita de Camadas, na mesma altura (a busca do mapa começa depois dos dois: recuo 214 px na página)
+        I.AlternarSateliteVisor.Visibility = I.AlternarCamadasVisor.Visibility;
+        I.AlternarSateliteVisor.Margin = new Thickness(10 + I.AlternarCamadasVisor.Width + 8, estreita ? 54 : 10, 0, 0);
         I.PainelCamadasVisor.Width = Math.Max(0, Math.Min(264, faixaLivre - (estreita ? 59 : 20)));
         I.PainelCamadasVisor.Margin = new Thickness(10, estreita ? 98 : 54, 10, 38);
         // As ferramentas HTML acompanham a área ocupada pelos cartões XAML. O canvas mantém toda a extensão.
