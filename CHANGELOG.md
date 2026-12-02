@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.7.5 — Número da versão correto
+
+- Ajustes › Sistema volta a mostrar o número certo da versão instalada: desde a 5.7.0, o editor atualizava normalmente, mas continuava aparecendo "5.7.0".
+
 ## 5.7.4 — Inscrições organizadas e vistas em botões
 
 - No Visualizador QGIS, as inscrições seguem um padrão só: cada lote mostra o número e, embaixo, "Lote 01.01.…" em cinza; as edificações com inscrição diferente da do lote mostram "Edif. 01.01.…" em marrom, sempre dentro do próprio prédio e uma vez só por lote (na maior edificação que tem a inscrição). Quando não cabe dentro do prédio, a inscrição da edificação aparece na ficha, ao clicar.
