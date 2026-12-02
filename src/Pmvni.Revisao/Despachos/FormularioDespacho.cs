@@ -106,7 +106,7 @@ public sealed class FormularioDespacho
                     "Protocolo" or "Requerente" or "Assunto" or "Data" => "cabecalho:" + campo.ToLowerInvariant(),
                     _ => "formulario:" + campo
                 };
-                trechos.Add(new(valor.Length > 0 ? valor : marca.Value, p.Negrito, chave, valor.Length == 0 ? campo : null, valor));
+                trechos.Add(new(valor.Length > 0 ? valor : marca.Value, p.Negrito, chave, valor.Length == 0 ? campo : null, valor) { Rico = r.Rico(chave, valor) });
                 inicio = marca.Index + marca.Length;
             }
             if (inicio < p.Texto.Length) trechos.Add(new(p.Texto[inicio..], p.Negrito));
@@ -115,7 +115,12 @@ public sealed class FormularioDespacho
         return lista;
     }
 
-    public byte[] Preencher(IReadOnlyDictionary<string, string> valores)
+    public byte[] Preencher(IReadOnlyDictionary<string, string> valores) => Preencher(valores, null);
+
+    /// <param name="ricos">Os campos formatados no editor (pelo nome do campo): o campo que ocupa o parágrafo inteiro vira um parágrafo do
+    /// DOCX por parágrafo do editor (alinhamento e lista inclusos); o campo no meio de uma frase recebe os runs formatados, com quebra de
+    /// linha entre os parágrafos e o alinhamento do primeiro no parágrafo do modelo. Sem <paramref name="ricos"/>, como antes.</param>
+    public byte[] Preencher(IReadOnlyDictionary<string, string> valores, IReadOnlyDictionary<string, TextoRico>? ricos)
     {
         foreach (var campo in Campos)
             if (!valores.TryGetValue(campo, out var v) || string.IsNullOrWhiteSpace(v))
@@ -129,6 +134,11 @@ public sealed class FormularioDespacho
             using (var entrada = parte.Open()) xml = XDocument.Load(entrada, LoadOptions.PreserveWhitespace);
             foreach (var t in xml.Descendants(W + "t").Where(t => Campo.IsMatch(t.Value)).ToList())
             {
+                if (ricos is { Count: > 0 } && Campo.Matches(t.Value).Any(m => ricos.ContainsKey(NomeCampo(m))))
+                {
+                    PreencherRico(t, valores, ricos);
+                    continue;
+                }
                 var linhas = Campo.Replace(t.Value, m => valores[NomeCampo(m)].Trim()).ReplaceLineEndings("\n").Split('\n');
                 t.Value = linhas[0];
                 t.SetAttributeValue(XNamespace.Xml + "space", "preserve");
@@ -145,5 +155,102 @@ public sealed class FormularioDespacho
             xml.Save(destino, SaveOptions.DisableFormatting);
         }
         return saida.ToArray();
+    }
+
+    /// <summary>Troca o run do <paramref name="t"/> pelos runs do texto: literais e campos puros com o formato do run do modelo; campos
+    /// formatados com os runs do editor.</summary>
+    void PreencherRico(XElement t, IReadOnlyDictionary<string, string> valores, IReadOnlyDictionary<string, TextoRico> ricos)
+    {
+        var run = t.Parent!;
+        var paragrafo = run.Parent!;
+        var rPr = run.Element(W + "rPr");
+        var negrito = rPr?.Element(W + "b") is { } b && (string?)b.Attribute(W + "val") is null or "1" or "true" or "on";
+        var rPrBase = rPr is null ? null : new XElement(rPr);
+        rPrBase?.Element(W + "b")?.Remove(); // o negrito do modelo volta pelo negritoBase de cada run
+        var marcas = Campo.Matches(t.Value).ToList();
+        int largura;
+        try { largura = (int)Math.Round(LayoutDespacho.Ler(modelo).LarguraUtilPt * 20); }
+        catch (ModeloForaDoPadraoException) { largura = 9000; }
+        // O campo é o parágrafo inteiro (ex.: o texto do uso geral): um parágrafo por parágrafo do editor.
+        if (marcas.Count == 1 && marcas[0].Length == t.Value.Length && ricos.TryGetValue(NomeCampo(marcas[0]), out var inteiro)
+            && string.Concat(paragrafo.Descendants(W + "t").Select(x => x.Value)) == t.Value)
+        {
+            XElement anterior = paragrafo;
+            foreach (var bloco in TextoRicoDocx.Blocos(inteiro))
+            {
+                XElement novo;
+                if (bloco.Paragrafo.Tabela is { } tabela) novo = TextoRicoDocx.Tabela(rPrBase, tabela, largura);
+                else
+                {
+                    novo = new XElement(paragrafo);
+                    foreach (var r in novo.Elements(W + "r").ToList()) r.Remove();
+                    foreach (var a in novo.DescendantsAndSelf()) { a.Attribute(W14 + "paraId")?.Remove(); a.Attribute(W14 + "textId")?.Remove(); }
+                    TextoRicoDocx.FormatarParagrafo(novo, bloco.Paragrafo.Alinhamento, bloco.Paragrafo.Lista);
+                    novo.Add(TextoRicoDocx.Runs(rPrBase, bloco.Paragrafo, bloco.Marcador, negrito));
+                }
+                anterior.AddAfterSelf(novo);
+                anterior = novo;
+            }
+            paragrafo.Remove();
+            return;
+        }
+        var novos = new List<XElement>();
+        var tabelas = new List<XElement>(); // tabelas de um campo no meio da frase: logo depois do parágrafo
+        var inicio = 0;
+        void Literal(string texto)
+        {
+            if (texto.Length == 0) return;
+            var linhas = texto.ReplaceLineEndings("\n").Split('\n');
+            for (var i = 0; i < linhas.Length; i++)
+            {
+                if (i > 0) novos.Add(Quebra(rPrBase));
+                if (linhas[i].Length > 0) novos.Add(TextoRicoDocx.Run(rPrBase, new TrechoRico(linhas[i]), negrito));
+            }
+        }
+        foreach (var m in marcas)
+        {
+            Literal(t.Value[inicio..m.Index]);
+            var campo = NomeCampo(m);
+            if (ricos.TryGetValue(campo, out var rico))
+            {
+                var marcadores = rico.Marcadores();
+                var primeiro = true;
+                for (var i = 0; i < rico.Paragrafos.Count; i++)
+                {
+                    var pr = rico.Paragrafos[i];
+                    if (pr.Tabela is { } tabela) { tabelas.Add(TextoRicoDocx.Tabela(rPrBase, tabela, largura)); continue; }
+                    if (!primeiro) novos.Add(Quebra(rPrBase));
+                    if (primeiro) TextoRicoDocx.FormatarParagrafo(paragrafo, pr.Alinhamento, ListaRica.Nenhuma);
+                    primeiro = false;
+                    novos.AddRange(TextoRicoDocx.Runs(rPrBase, pr, marcadores[i], negrito));
+                }
+            }
+            else Literal(valores[campo].Trim());
+            inicio = m.Index + m.Length;
+        }
+        Literal(t.Value[inicio..]);
+        if (novos.Count == 0) novos.Add(TextoRicoDocx.Run(rPrBase, new TrechoRico(""), negrito));
+        // Outros w:t do mesmo run (raro) ficam num run próprio, depois.
+        var resto = run.Elements().Where(e => e.Name != W + "rPr" && e != t).ToList();
+        run.AddAfterSelf(novos);
+        if (resto.Count > 0)
+        {
+            var r = new XElement(W + "r");
+            if (rPr is not null) r.Add(new XElement(rPr));
+            foreach (var e in resto) { e.Remove(); r.Add(e); }
+            novos[^1].AddAfterSelf(r);
+        }
+        run.Remove();
+        if (tabelas.Count > 0) paragrafo.AddAfterSelf(tabelas);
+    }
+
+    static readonly XNamespace W14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+
+    static XElement Quebra(XElement? rPr)
+    {
+        var r = new XElement(W + "r");
+        if (rPr is not null) r.Add(new XElement(rPr));
+        r.Add(new XElement(W + "br"));
+        return r;
     }
 }

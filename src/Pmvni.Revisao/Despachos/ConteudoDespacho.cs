@@ -36,7 +36,11 @@ public sealed class DespachoIncompletoException(IReadOnlyList<string> faltando) 
 }
 
 /// <summary>Exigência pronta para o DOCX: o texto e, num segundo run, o fundamento (<c>" (fundamento)."</c>).</summary>
-public sealed record ExigenciaFinal(string Texto, string Fundamento);
+public sealed record ExigenciaFinal(string Texto, string Fundamento)
+{
+    /// <summary>O texto formatado no editor (sem o ponto final, que vai depois do fundamento); null = texto puro.</summary>
+    public TextoRico? Rico { get; init; }
+}
 
 public sealed record GrupoFinal(string Titulo, IReadOnlyList<ExigenciaFinal> Exigencias);
 
@@ -45,6 +49,18 @@ public sealed record DespachoFinal(TipoDespacho Tipo, string Protocolo, string R
     IReadOnlyList<GrupoFinal> Grupos, IReadOnlyList<string> Corpo, string? Destinatario = null)
 {
     public IReadOnlyDictionary<string, string>? ValoresFormulario { get; init; }
+
+    /// <summary>Os parágrafos do <see cref="Corpo"/> formatados no editor (mesma ordem; null = texto puro). Um item pode virar vários
+    /// parágrafos no DOCX (as quebras e listas do editor).</summary>
+    public IReadOnlyList<TextoRico?>? CorpoRico { get; init; }
+
+    /// <summary>Os campos do formulário (retirada, devolução, uso geral) formatados no editor, pelo nome do campo.</summary>
+    public IReadOnlyDictionary<string, TextoRico>? FormularioRico { get; init; }
+
+    /// <summary>Os tamanhos de letra escolhidos no editor (a validação aceita o <c>w:sz</c> deles).</summary>
+    public IEnumerable<double> TamanhosDoEditor =>
+        Grupos.SelectMany(g => g.Exigencias).Select(e => e.Rico).Concat(CorpoRico ?? []).Concat(FormularioRico?.Values ?? [])
+            .OfType<TextoRico>().SelectMany(r => r.Tamanhos).Distinct();
 }
 
 public enum EstiloPrevia { Titulo, Rotulo, Destinatario, Grupo, Corpo, Data, Assinatura, Vazio }
@@ -63,7 +79,11 @@ public sealed record ParagrafoPrevia(string Texto, EstiloPrevia Estilo, string? 
 
 /// <summary>Um trecho de um parágrafo da prévia. <see cref="Chave"/> preenchida = editável na folha (ver <see cref="ConteudoDespacho.AplicarEdicao"/>);
 /// <see cref="Valor"/> é o texto que o editor recebe (sem o "[preencher: …]" nem a pontuação do fundamento); <see cref="Faltando"/> = a preencher.</summary>
-public sealed record TrechoPrevia(string Texto, bool Negrito = false, string? Chave = null, string? Faltando = null, string? Valor = null);
+public sealed record TrechoPrevia(string Texto, bool Negrito = false, string? Chave = null, string? Faltando = null, string? Valor = null)
+{
+    /// <summary>O texto formatado no editor (o que a folha mostra no lugar de <see cref="Texto"/>); null = texto puro.</summary>
+    public TextoRico? Rico { get; init; }
+}
 
 /// <summary>O despacho em edição. Todo texto do usuário passa por <see cref="TextoEditado.Normalizar"/> (texto puro, uma linha).</summary>
 public sealed class RascunhoDespacho
@@ -92,7 +112,26 @@ public sealed class RascunhoDespacho
     public IReadOnlySet<Intervencao> Intervencoes => _intervencoes;
     readonly Dictionary<string, string> textosDoCorpo = new(StringComparer.Ordinal);
     public IReadOnlyDictionary<string, string> TextosDoCorpo => textosDoCorpo;
-    public void EditarTrechoDoCorpo(string chave, string texto) => textosDoCorpo[chave] = chave == "formulario:Texto" ? texto.Trim() : TextoEditado.Normalizar(texto);
+    public void EditarTrechoDoCorpo(string chave, string texto) => textosDoCorpo[chave] = Puro(chave, texto);
+
+    /// <summary>O texto puro como o campo guarda: o texto do uso geral mantém as linhas; os outros viram uma linha só.</summary>
+    internal static string Puro(string chave, string texto) =>
+        chave == "formulario:Texto" ? texto.ReplaceLineEndings("\n").Trim() : TextoEditado.Normalizar(texto);
+
+    readonly Dictionary<string, TextoRico> ricos = new(StringComparer.Ordinal);
+
+    /// <summary>Guarda a formatação do editor para o campo <paramref name="chave"/> (null ou sem formatação = tira).</summary>
+    public void DefinirRico(string chave, TextoRico? rico)
+    {
+        ArgumentNullException.ThrowIfNull(chave);
+        if (rico is null || !rico.TemFormatacao) ricos.Remove(chave);
+        else ricos[chave] = rico;
+    }
+
+    /// <summary>A formatação do campo, se ainda vale: o texto puro dela é o texto atual do campo (<paramref name="valorAtual"/>). Mudou
+    /// o texto por outro caminho (cartão do passo 2, IA), a formatação deixa de valer e o campo volta a texto puro.</summary>
+    public TextoRico? Rico(string chave, string valorAtual) =>
+        ricos.TryGetValue(chave, out var r) && Puro(chave, r.TextoPlano) == valorAtual ? r : null;
 
     internal IReadOnlyList<TrechoPrevia> TrechosDoCorpo(ParagrafoFixo paragrafo)
     {
@@ -111,7 +150,7 @@ public sealed class RascunhoDespacho
             var valor = textosDoCorpo.GetValueOrDefault(chave, original.Trim());
             var texto = (char.IsWhiteSpace(original[0]) ? " " : "") + valor
                 + (char.IsWhiteSpace(original[^1]) ? " " : "");
-            trechos.Add(new TrechoPrevia(texto, Chave: chave, Valor: valor));
+            trechos.Add(new TrechoPrevia(texto, Chave: chave, Valor: valor) { Rico = Rico(chave, valor) });
         }
         return trechos;
     }
@@ -295,14 +334,74 @@ public sealed class RascunhoDespacho
             var marcadas = _pendencias.Where(p => p.Incluida).ToList();
             foreach (var titulo in marcadas.Select(p => p.Grupo).Distinct(StringComparer.Ordinal))
                 grupos.Add(new GrupoFinal(titulo,
-                    marcadas.Where(p => p.Grupo == titulo).Select(p => ConteudoDespacho.Exigencia(p.Texto, p.Fundamento)).ToList()));
+                    marcadas.Where(p => p.Grupo == titulo).Select(p => ConteudoDespacho.Exigencia(p.Texto, p.Fundamento) with
+                    {
+                        Rico = Rico("exigencia:" + p.ItemId + ":texto", p.Texto)?.Aparado(semPontoFinal: p.Fundamento.Trim().TrimEnd('.').Length > 0),
+                    }).ToList()));
 
         }
+        var corpoRico = new List<TextoRico?>();
         foreach (var p in tx.Paragrafos)
-            corpo.Add(string.Concat(TrechosDoCorpo(p).Select(t => t.Chave is null
-                ? ConteudoDespacho.Resolver(t.Texto, TextoIntervencao, AreaTotal) : t.Texto)));
+        {
+            var trechos = TrechosDoCorpo(p);
+            string Resolvido(TrechoPrevia t) => t.Chave is null ? ConteudoDespacho.Resolver(t.Texto, TextoIntervencao, AreaTotal) : t.Texto;
+            corpo.Add(string.Concat(trechos.Select(Resolvido)));
+            corpoRico.Add(trechos.Any(t => t.Rico is not null) ? CorpoFormatado(trechos, Resolvido) : null);
+        }
+        var formularioRico = Formulario?.Campos.Select(c => (c, Rico("formulario:" + c, ValorFormulario(c))))
+            .Where(x => x.Item2 is not null).ToDictionary(x => x.c, x => x.Item2!, StringComparer.Ordinal);
         return new DespachoFinal(Tipo, Protocolo, Requerente, Assunto, DataPorExtenso, grupos, corpo, Destinatario)
-        { ValoresFormulario = Formulario?.Campos.ToDictionary(c => c, ValorFormulario) };
+        {
+            ValoresFormulario = Formulario?.Campos.ToDictionary(c => c, ValorFormulario),
+            CorpoRico = corpoRico.Any(c => c is not null) ? corpoRico : null,
+            FormularioRico = formularioRico is { Count: > 0 } ? formularioRico : null,
+        };
+    }
+
+    /// <summary>Um parágrafo fixo com trechos formatados: os textos fixos entram como texto puro; o primeiro parágrafo de cada trecho
+    /// formatado continua o parágrafo corrente e os seguintes abrem parágrafos novos. O alinhamento e a lista do primeiro parágrafo
+    /// formatado valem para o parágrafo em que ele cai.</summary>
+    static TextoRico CorpoFormatado(IReadOnlyList<TrechoPrevia> trechos, Func<TrechoPrevia, string> resolvido)
+    {
+        var paragrafos = new List<ParagrafoRico>();
+        var atual = new List<TrechoRico>();
+        var alinhamento = AlinhamentoRico.Padrao;
+        var lista = ListaRica.Nenhuma;
+        foreach (var t in trechos)
+        {
+            if (t.Rico is not { } rico) { atual.Add(new TrechoRico(resolvido(t))); continue; }
+            // Os espaços que separam o trecho dos fixos vizinhos (o trecho guarda o valor aparado).
+            var antes = t.Texto.Length > 0 && char.IsWhiteSpace(t.Texto[0]) ? " " : "";
+            var depois = t.Texto.Length > 0 && char.IsWhiteSpace(t.Texto[^1]) ? " " : "";
+            for (var i = 0; i < rico.Paragrafos.Count; i++)
+            {
+                var p = rico.Paragrafos[i];
+                if (p.Tabela is not null)
+                {
+                    // A tabela fica entre parágrafos: fecha o corrente (se tiver algo) e entra inteira.
+                    if (atual.Count > 0) paragrafos.Add(new ParagrafoRico(atual, alinhamento, lista));
+                    paragrafos.Add(p);
+                    atual = [];
+                    alinhamento = AlinhamentoRico.Padrao;
+                    lista = ListaRica.Nenhuma;
+                    continue;
+                }
+                if (i > 0 && rico.Paragrafos[i - 1].Tabela is null)
+                {
+                    paragrafos.Add(new ParagrafoRico(atual, alinhamento, lista));
+                    atual = [];
+                    alinhamento = AlinhamentoRico.Padrao;
+                    lista = ListaRica.Nenhuma;
+                }
+                if (p.Alinhamento != AlinhamentoRico.Padrao) alinhamento = p.Alinhamento;
+                if (p.Lista != ListaRica.Nenhuma) lista = p.Lista;
+                if (i == 0 && antes.Length > 0) atual.Add(new TrechoRico(antes));
+                atual.AddRange(p.Trechos);
+            }
+            if (depois.Length > 0) atual.Add(new TrechoRico(depois));
+        }
+        paragrafos.Add(new ParagrafoRico(atual, alinhamento, lista));
+        return new TextoRico(paragrafos);
     }
 }
 
@@ -511,6 +610,29 @@ public static class ConteudoDespacho
         }
     }
 
+    /// <summary>As chaves editadas no editor de texto formatado (negrito, tamanho, alinhamento, listas…): o texto da exigência, os
+    /// trechos do corpo e os campos do formulário que não são do cabeçalho. Os demais (protocolo, data, grupo, fundamento, tipo de obra,
+    /// área) continuam na caixa de uma linha.</summary>
+    public static bool AceitaFormatacao(string chave) =>
+        chave is not null
+        && ((chave.StartsWith("exigencia:", StringComparison.Ordinal) && chave.EndsWith(":texto", StringComparison.Ordinal))
+            || chave.StartsWith("corpo:", StringComparison.Ordinal)
+            || (chave.StartsWith("formulario:", StringComparison.Ordinal) && chave != "formulario:Título"));
+
+    /// <summary>Aplica o texto formatado do editor: o texto puro vai ao rascunho como em <see cref="AplicarEdicao"/> e a formatação fica
+    /// guardada para a prévia e o DOCX. false = chave desconhecida ou sem formatação aceita (nada muda).</summary>
+    public static bool AplicarEdicaoRica(RascunhoDespacho r, string chave, TextoRico rico)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        ArgumentNullException.ThrowIfNull(rico);
+        if (!AceitaFormatacao(chave)) return false;
+        // A exigência guarda uma linha só: os parágrafos do editor viram espaços no texto puro (a formatação mantém as quebras).
+        var chaveTexto = chave.StartsWith("exigencia:", StringComparison.Ordinal) ? chave[..^":texto".Length] + ":texto" : chave;
+        if (!AplicarEdicao(r, chaveTexto, rico.TextoPlano)) return false;
+        r.DefinirRico(chave, rico);
+        return true;
+    }
+
     /// <summary>A prévia: os parágrafos na ordem do DOCX (textos do modelo, valores, grupos, exigências numeradas, textos fixos, data e
     /// assinatura), em trechos como no DOCX, com o índice do parágrafo do modelo cuja formatação vale. O que falta aparece como
     /// "[preencher: …]" com <see cref="ParagrafoPrevia.Faltando"/>. Os trechos variáveis levam a chave para editar na folha.</summary>
@@ -608,7 +730,8 @@ public static class ConteudoDespacho
                     continue;
                 }
                 var e = Exigencia(p.Texto, p.Fundamento);
-                var trechos = new List<TrechoPrevia> { new(numero, true), new(e.Texto, false, chave + ":texto", null, p.Texto) };
+                var rico = r.Rico(chave + ":texto", p.Texto)?.Aparado(semPontoFinal: e.Texto != p.Texto.Trim());
+                var trechos = new List<TrechoPrevia> { new(numero, true), new(e.Texto, false, chave + ":texto", null, p.Texto) { Rico = rico } };
                 if (e.Fundamento.Length > 0) trechos.Add(new TrechoPrevia(e.Fundamento, false, chave + ":fundamento", null, p.Fundamento));
                 lista.Add(new ParagrafoPrevia(numero + e.Texto + e.Fundamento, EstiloPrevia.Corpo, null, chave, p.Texto, trechos, iVaga));
             }

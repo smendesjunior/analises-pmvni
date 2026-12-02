@@ -107,7 +107,7 @@ public static class PreenchimentoDocx
     {
         ArgumentNullException.ThrowIfNull(modelo);
         ArgumentNullException.ThrowIfNull(d);
-        if (d.ValoresFormulario is { } valores) return new FormularioDespacho(modelo).Preencher(valores);
+        if (d.ValoresFormulario is { } valores) return new FormularioDespacho(modelo).Preencher(valores, d.FormularioRico);
         var (doc, declaracao) = LerDocumentoComDeclaracao(modelo);
         var mapa = Mapear(doc, d.Tipo);
 
@@ -119,18 +119,37 @@ public static class PreenchimentoDocx
         TrocarAssunto(mapa.Um(PapelParagrafo.Assunto), d.Assunto);
         TrocarData(mapa.Um(PapelParagrafo.Data), d.DataPorExtenso);
         ManterFechoJunto(mapa.Um(PapelParagrafo.Data));
-        AfastarDoCabecalho(doc, LayoutDespacho.Ler(modelo));
+        var layout = LayoutDespacho.Ler(modelo);
+        AfastarDoCabecalho(doc, layout);
+        var larguraTabela = (int)Math.Round(layout.LarguraUtilPt * 20);
 
         var vagas = mapa.Todos(PapelParagrafo.Vaga);
+        var vagaLimpa = new XElement(vagas[0]); // as vagas extras saem da vaga como está no modelo (sem o alinhamento de um texto formatado)
         var novos = new List<XElement>();
         var usadas = 0;
         XElement Vaga(IEnumerable<(string Texto, bool Negrito)> textos)
         {
-            var p = usadas < vagas.Count ? vagas[usadas] : Clonar(vagas[0]);
+            var p = usadas < vagas.Count ? vagas[usadas] : Clonar(vagaLimpa);
             usadas++;
             foreach (var r in p.Elements(W + "r").ToList()) r.Remove();
             foreach (var (texto, negrito) in textos.Where(x => x.Texto.Length > 0)) p.Add(NovoRun(rPrRotulo, texto, negrito));
             return p;
+        }
+
+        // Texto formatado no editor (2026-12-02): um parágrafo do DOCX por parágrafo do editor, nas vagas (clonadas se faltarem), com
+        // alinhamento, lista e os runs formatados; antes = o número da exigência, depois = o fundamento.
+        IEnumerable<XElement> VagasRicas(TextoRico rico, TrechoRico? antes, TrechoRico? depois)
+        {
+            foreach (var b in TextoRicoDocx.Blocos(rico, antes, depois))
+            {
+                if (b.Paragrafo.Tabela is { } tabela) { yield return TextoRicoDocx.Tabela(rPrRotulo, tabela, larguraTabela); continue; }
+                var p = Vaga([]);
+                TextoRicoDocx.FormatarParagrafo(p, b.Paragrafo.Alinhamento, b.Paragrafo.Lista);
+                if (b.Antes is { } a) p.Add(TextoRicoDocx.Run(rPrRotulo, a));
+                p.Add(TextoRicoDocx.Runs(rPrRotulo, b.Paragrafo, b.Marcador));
+                if (b.Depois is { } d2) p.Add(TextoRicoDocx.Run(rPrRotulo, d2));
+                yield return p;
+            }
         }
 
         XElement ancora;
@@ -147,13 +166,22 @@ public static class PreenchimentoDocx
                 TrocarTexto(titulo, g.Titulo);
                 novos.Add(titulo);
                 // Cada exigência começa pelo número em negrito ("01. "), seguido do texto e do fundamento (correções 2026-11-15).
-                foreach (var e in g.Exigencias) novos.Add(Vaga(new[] { (ConteudoDespacho.Numero(++numero), true), (e.Texto, false), (e.Fundamento, false) }));
+                foreach (var e in g.Exigencias)
+                {
+                    var numeroTexto = ConteudoDespacho.Numero(++numero);
+                    if (e.Rico is { } rico) novos.AddRange(VagasRicas(rico, new TrechoRico(numeroTexto, Negrito: true), new TrechoRico(e.Fundamento)).ToList());
+                    else novos.Add(Vaga(new[] { (numeroTexto, true), (e.Texto, false), (e.Fundamento, false) }));
+                }
             }
             if (primeiro) grupo.Remove();
         }
         else
             ancora = vagas[0].ElementsBeforeSelf().Last();
-        foreach (var c in d.Corpo) novos.Add(Vaga(new[] { (c, false) }));
+        for (var i = 0; i < d.Corpo.Count; i++)
+        {
+            if (d.CorpoRico?[i] is { } rico) novos.AddRange(VagasRicas(rico, null, null).ToList());
+            else novos.Add(Vaga(new[] { (d.Corpo[i], false) }));
+        }
 
         foreach (var p in novos.Concat(vagas).Distinct().Where(p => p.Parent is not null).ToList()) p.Remove();
         ancora.AddAfterSelf(novos);

@@ -874,6 +874,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "novo-despacho.png"));
                 }
                 catch (Exception e) { RegistroErros.Gravar("captura", e); }
+                try { await CapturarEditorDeTextoAsync(pastaCaptura); } catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 Application.Current.Exit();
             }
             else if (args.AnexarLeis is { } pastaLeis && Directory.Exists(pastaLeis))

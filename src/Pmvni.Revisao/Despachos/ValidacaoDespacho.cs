@@ -11,7 +11,11 @@ public static class ValidacaoDespacho
 
     /// <summary>Porta de <c>validate()</c> do <c>validate_template_fidelity.py</c> do kit, com as mesmas mensagens: partes fixas idênticas,
     /// seções preservadas, fontes e tamanhos diretos só com valores que o modelo já tem, tabelas iguais.</summary>
-    public static IReadOnlyList<string> Comparar(byte[] modelo, byte[] documento)
+    public static IReadOnlyList<string> Comparar(byte[] modelo, byte[] documento) => Comparar(modelo, documento, null);
+
+    /// <param name="tamanhosDoEditor">Os tamanhos de letra (pt) escolhidos no editor de texto do despacho (<see cref="DespachoFinal.TamanhosDoEditor"/>):
+    /// o <c>w:sz</c>/<c>w:szCs</c> deles é aceito além dos que o modelo já tem.</param>
+    public static IReadOnlyList<string> Comparar(byte[] modelo, byte[] documento, IEnumerable<double>? tamanhosDoEditor)
     {
         ArgumentNullException.ThrowIfNull(modelo);
         ArgumentNullException.ThrowIfNull(documento);
@@ -50,6 +54,9 @@ public static class ValidacaoDespacho
                 foreach (var t in tags)
                     foreach (var e in x.Descendants(W + t)) permitidos[t].Add(Atributos(e));
             }
+            foreach (var pt in tamanhosDoEditor ?? [])
+                foreach (var t in new[] { "sz", "szCs" })
+                    permitidos[t].Add(Atributos(new XElement(W + t, new XAttribute(W + "val", TextoRicoDocx.MeiosPontos(pt)))));
             foreach (var t in tags)
                 if (xmlSaida.Descendants(W + t).Any(e => !permitidos[t].Contains(Atributos(e))))
                     erros.Add("Fonte ou tamanho direto não existente no template: " + t);
@@ -80,7 +87,7 @@ public static class ValidacaoDespacho
             var saida = Entradas(documento);
             if (d.ValoresFormulario is { } campos)
             {
-                var esperado = new FormularioDespacho(modelo).Preencher(campos);
+                var esperado = new FormularioDespacho(modelo).Preencher(campos, d.FormularioRico);
                 if (!XNode.DeepEquals(PreenchimentoDocx.LerDocumento(esperado), PreenchimentoDocx.LerDocumento(documento)))
                     erros.Add("Os campos do despacho diferem da prévia conferida.");
             }
@@ -110,20 +117,33 @@ public static class ValidacaoDespacho
                         if (textos[i] == texto) return i;
                     return -1;
                 }
+                // Texto formatado: os parágrafos dele em seguida, a partir do primeiro (o último devolvido).
+                int AcharSequencia(IReadOnlyList<string> esperados)
+                {
+                    var i = Achar(esperados[0]);
+                    if (i < 0) return -1;
+                    for (var k = 1; k < esperados.Count; k++)
+                        if (i + k >= textos.Count || textos[i + k] != esperados[k]) return -1;
+                    return i + esperados.Count - 1;
+                }
                 foreach (var g in d.Grupos)
                 {
                     var titulo = Achar(g.Titulo);
                     if (titulo >= 0) cursor = titulo + 1;
                     for (var n = 0; n < g.Exigencias.Count; n++)
                     {
-                        var i = titulo < 0 ? -1 : Achar(ConteudoDespacho.Numero(++numero) + g.Exigencias[n].Texto + g.Exigencias[n].Fundamento);
+                        var e = g.Exigencias[n];
+                        var num = ConteudoDespacho.Numero(++numero);
+                        var i = titulo < 0 ? -1
+                            : e.Rico is { } rico ? AcharSequencia(TextoRicoDocx.Textos(rico, num, e.Fundamento))
+                            : Achar(num + e.Texto + e.Fundamento);
                         if (i < 0) erros.Add("O despacho não traz a exigência " + (n + 1) + " do grupo " + g.Titulo + ".");
                         else cursor = i + 1;
                     }
                 }
                 for (var n = 0; n < d.Corpo.Count; n++)
                 {
-                    var i = Achar(d.Corpo[n]);
+                    var i = d.CorpoRico?[n] is { } rico ? AcharSequencia(TextoRicoDocx.Textos(rico)) : Achar(d.Corpo[n]);
                     if (i < 0) erros.Add("O despacho não traz o parágrafo " + (n + 1) + " do corpo.");
                     else cursor = i + 1;
                 }

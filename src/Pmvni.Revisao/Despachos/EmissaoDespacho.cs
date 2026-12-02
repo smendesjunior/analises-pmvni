@@ -57,7 +57,7 @@ public static class EmissaoDespacho
         if (!FormularioDespacho.UsaFormulario(d.Tipo)) modelo = PreenchimentoDocx.ComProfissional(modelo, Pmvni.Composicao.Profissional.Atual);   // assinatura do profissional dos Ajustes
 
         var docx = PreenchimentoDocx.Preencher(modelo, d);
-        var erros = ValidacaoDespacho.Comparar(modelo, docx).Concat(ValidacaoDespacho.Conteudo(modelo, docx, d)).ToList();
+        var erros = ValidacaoDespacho.Comparar(modelo, docx, d.TamanhosDoEditor).Concat(ValidacaoDespacho.Conteudo(modelo, docx, d)).ToList();
         if (erros.Count > 0) return Erro(erros.ToArray());
 
         var caminho = Path.Combine(pastaTrabalho, "despacho.docx");
@@ -69,7 +69,7 @@ public static class EmissaoDespacho
             relido = File.ReadAllBytes(caminho);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Erro(Trabalho(e)); }
-        erros = ValidacaoDespacho.Comparar(modelo, relido).Concat(ValidacaoDespacho.Conteudo(modelo, relido, d)).ToList();
+        erros = ValidacaoDespacho.Comparar(modelo, relido, d.TamanhosDoEditor).Concat(ValidacaoDespacho.Conteudo(modelo, relido, d)).ToList();
         if (erros.Count > 0 || !relido.AsSpan().SequenceEqual(docx)) return Erro(erros.Count > 0 ? erros.ToArray() : new[] { DocxMudou });
 
         return Converter(pastaTrabalho, caminho, docx, conv, assinador, ct);

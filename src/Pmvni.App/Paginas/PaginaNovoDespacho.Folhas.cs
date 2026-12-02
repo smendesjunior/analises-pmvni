@@ -46,9 +46,23 @@ public sealed partial class PaginaNovoDespacho
     /// (ver <see cref="ConteudoDespacho.AplicarEdicao"/>).</summary>
     internal event Action<string, string>? PreviaEditada;
 
+    /// <summary>Edição no editor de texto formatado (<see cref="EditorTextoDespacho"/>): a chave do trecho e o texto com a formatação
+    /// (ver <see cref="ConteudoDespacho.AplicarEdicaoRica"/>).</summary>
+    internal event Action<string, TextoRico>? PreviaEditadaRica;
+
+    /// <summary>Os realces (marca-texto) do bloco em montagem: cada run realçado e a cor; viram <see cref="TextHighlighter"/> no bloco.</summary>
+    readonly List<(Run Run, CorMarcaTexto Cor)> realcesPendentes = [];
+
+    /// <summary>Os realces do último bloco desenhado (início, tamanho, total do bloco, texto): a captura confere as posições.</summary>
+    internal List<(int Inicio, int Tamanho, int Total, string Texto)> UltimosRealces { get; } = [];
+
     /// <summary>"Ajustar com IA" na caixa do texto da exigência: recebe a chave do trecho e o texto atual e devolve o texto melhorado
     /// (a janela liga à IA da revisão; ver <see cref="IaAjusteTexto"/>). null = o botão não aparece.</summary>
     internal Func<string, string, CancellationToken, Task<string>>? AjustarTextoComIa { get; set; }
+
+    /// <summary>"Ajustar com IA" do editor de texto formatado (2026-12-02): chave do trecho, instrução livre e texto em Markdown simples;
+    /// devolve a resposta crua (a janela liga ao Luna 6, esforço alto). null = o editor abre sem a faixa da IA.</summary>
+    internal Func<string, string, string, CancellationToken, Task<string>>? PedirAIaNoEditor { get; set; }
 
     /// <summary>O texto de uma exigência (não o fundamento nem o título do grupo): só ele ganha o "Ajustar com IA".</summary>
     static bool EhTextoDeExigencia(string chave) =>
@@ -117,6 +131,7 @@ public sealed partial class PaginaNovoDespacho
         if (Visibility != Visibility.Visible || PainelEdicao.Visibility != Visibility.Visible) return;
         ultimoDesenho = Environment.TickCount64;
         Folhas.Children.Clear();
+        UltimosRealces.Clear();
         if (layout is not { } l || previa.Count == 0) return;
         var largura = l.LarguraUtilPt * K;
         var altura = l.AlturaUtilPt * K;
@@ -168,8 +183,46 @@ public sealed partial class PaginaNovoDespacho
             IsTextSelectionEnabled = false, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Width = largura,
             TextLineBounds = TextLineBounds.Full, VerticalAlignment = VerticalAlignment.Top,
         };
+        realcesPendentes.Clear();
         foreach (var p in paragrafos) b.Blocks.Add(Paragrafo(p, l));
+        var indices = IndicesDosRuns(b);
+        // Marca-texto na folha: um realce por cor, nos trechos de cada run (posições contadas no conteúdo do bloco).
+        foreach (var grupo in realcesPendentes.GroupBy(x => x.Cor))
+        {
+            var h = new TextHighlighter { Background = new SolidColorBrush(EditorTextoDespacho.Cor(grupo.Key)), Foreground = Preto };
+            var total = indices.Total;
+            foreach (var (run, _) in grupo)
+            {
+                if (!indices.Inicio.TryGetValue(run, out var inicio)) continue;
+                UltimosRealces.Add((inicio, run.Text.Length, total, run.Text));
+                if (run.Text.Length > 0 && inicio + run.Text.Length <= total)
+                    h.Ranges.Add(new TextRange { StartIndex = inicio, Length = run.Text.Length });
+            }
+            if (h.Ranges.Count > 0) b.TextHighlighters.Add(h);
+        }
+        realcesPendentes.Clear();
         return b;
+    }
+
+    /// <summary>A posição de cada run no texto do bloco, como o <see cref="TextHighlighter"/> conta: só os caracteres dos runs (e um por
+    /// <see cref="LineBreak"/>); a passagem de um parágrafo para o outro não conta (conferido na captura). O <see cref="TextPointer.Offset"/>
+    /// conta também as bordas dos elementos e não serve.</summary>
+    static (Dictionary<Run, int> Inicio, int Total) IndicesDosRuns(RichTextBlock b)
+    {
+        var mapa = new Dictionary<Run, int>(ReferenceEqualityComparer.Instance);
+        var n = 0;
+        void Visitar(IEnumerable<Inline> inlines)
+        {
+            foreach (var i in inlines)
+                switch (i)
+                {
+                    case Run r: mapa[r] = n; n += r.Text.Length; break;
+                    case LineBreak: n += 1; break;
+                    case Span s: Visitar(s.Inlines); break;
+                }
+        }
+        foreach (var bloco in b.Blocks.OfType<Paragraph>()) Visitar(bloco.Inlines);
+        return (mapa, n);
     }
 
     /// <summary>A área do corpo numa folha: o texto dentro dela ocupa só a altura das linhas que couberam (o resto transborda).</summary>
@@ -323,17 +376,60 @@ public sealed partial class PaginaNovoDespacho
                 Foreground = t.Faltando is null ? Preto : Vermelho,
             };
             if (f.Sublinhado) run.TextDecorations = Windows.UI.Text.TextDecorations.Underline;
-            if (t.Chave is null) { par.Inlines.Add(run); continue; }
+            // Texto formatado no editor: os runs com a formatação; o alinhamento do primeiro parágrafo vale para o parágrafo da folha.
+            var inlines = t.Rico is { } rico ? InlinesFormatados(rico, t, f, par) : [run];
+            if (t.Chave is null) { foreach (var i in inlines) par.Inlines.Add(i); continue; }
             var link = new Hyperlink { UnderlineStyle = UnderlineStyle.None, Foreground = run.Foreground };
-            link.Inlines.Add(run);
+            foreach (var i in inlines) link.Inlines.Add(i);
             AutomationProperties.SetName(link, "Editar " + NomeDoCampo(t.Chave).ToLower(CultureInfo.GetCultureInfo("pt-BR")));
             Dicas.Aplicar(link, "Editar " + NomeDoCampo(t.Chave).ToLower(CultureInfo.GetCultureInfo("pt-BR")),
                 "Clique para mudar este trecho do despacho.");
             var trecho = t;
-            link.Click += (_, _) => Editar(trecho);
+            var formato = f;
+            link.Click += (_, _) => Editar(trecho, formato);
             par.Inlines.Add(link);
         }
         return par;
+    }
+
+    /// <summary>Os inlines de um trecho formatado: negrito, itálico, sublinhado, tachado, tamanho e marca-texto em cada run; os parágrafos
+    /// do editor viram quebras de linha (com "•" ou "1." nas listas). Os espaços que separam o trecho do texto fixo vizinho continuam.</summary>
+    List<Inline> InlinesFormatados(TextoRico rico, TrechoPrevia t, FormatoParagrafo f, Paragraph par)
+    {
+        var lista = new List<Inline>();
+        if (t.Texto.Length > 0 && char.IsWhiteSpace(t.Texto[0])) lista.Add(new Run { Text = " " });
+        var marcadores = rico.Marcadores();
+        for (var i = 0; i < rico.Paragrafos.Count; i++)
+        {
+            var p = rico.Paragrafos[i];
+            if (i == 0 && p.Alinhamento != AlinhamentoRico.Padrao) par.TextAlignment = Alinhamento(TextoRicoDocx.Jc(p.Alinhamento));
+            // Os parágrafos do editor viram quebras de linha no próprio texto (um LineBreak não pode ficar dentro do link do trecho).
+            var quebra = i > 0 ? "\n" : "";
+            if (quebra.Length > 0 || marcadores[i].Length > 0) lista.Add(new Run { Text = quebra + (marcadores[i].Length > 0 ? marcadores[i] + "  " : ""), Foreground = Preto });
+            // A tabela na folha: uma linha de texto por linha da tabela, as células separadas por "│" (a grade de verdade sai no PDF).
+            var trechosDaFolha = p.Tabela is { } tabela
+                ? tabela.SelectMany((l, k) => (k > 0 ? [new TrechoRico("\n")] : Enumerable.Empty<TrechoRico>())
+                    .Concat(l.SelectMany((c, j) => (j > 0 ? [new TrechoRico("  │  ")] : Enumerable.Empty<TrechoRico>()).Concat(c))))
+                : p.Trechos;
+            foreach (var x in trechosDaFolha)
+            {
+                var r = new Run
+                {
+                    Text = x.Texto, Foreground = Preto,
+                    FontWeight = f.Negrito || t.Negrito || x.Negrito ? FontWeights.Bold : FontWeights.Normal,
+                    FontStyle = x.Italico ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal,
+                };
+                if (x.TamanhoPt is { } pt) r.FontSize = pt * K;
+                var deco = Windows.UI.Text.TextDecorations.None;
+                if (x.Sublinhado || f.Sublinhado) deco |= Windows.UI.Text.TextDecorations.Underline;
+                if (x.Tachado) deco |= Windows.UI.Text.TextDecorations.Strikethrough;
+                r.TextDecorations = deco;
+                if (x.Marca != CorMarcaTexto.Nenhuma) realcesPendentes.Add((r, x.Marca));
+                lista.Add(r);
+            }
+        }
+        if (t.Texto.Length > 0 && char.IsWhiteSpace(t.Texto[^1])) lista.Add(new Run { Text = " " });
+        return lista;
     }
 
     static string NomeDoCampo(string chave) => chave switch
@@ -352,10 +448,12 @@ public sealed partial class PaginaNovoDespacho
         _ => "Texto da exigência",
     };
 
-    /// <summary>A caixa de edição do trecho, aberta no ponto do clique: Enter grava, Esc desiste; o tipo de obra abre as três caixas.</summary>
-    void Editar(TrechoPrevia t)
+    /// <summary>A caixa de edição do trecho, aberta no ponto do clique: Enter grava, Esc desiste; o tipo de obra abre as três caixas.
+    /// O texto do despacho (exigência, corpo, campos do formulário) abre o editor de texto formatado (<see cref="EditarFormatado"/>).</summary>
+    void Editar(TrechoPrevia t, FormatoParagrafo f)
     {
         if (t.Chave is not { } chave) return;
+        if (ConteudoDespacho.AceitaFormatacao(chave)) { EditarFormatado(t, f); return; }
         var valor = t.Valor ?? "";
         // O cartão do Flyout tem largura máxima própria (456) e rolagem interna: conteúdo e cartão recebem medidas que combinam e cabem
         // na janela (antes, um conteúdo de 640 saía cortado à direita, com a rolagem horizontal aparecendo embaixo).
@@ -416,7 +514,15 @@ public sealed partial class PaginaNovoDespacho
                 if (e.Key == Windows.System.VirtualKey.Escape) desistiu = true;
             }), true);
             Action? cancelarIa = null;
-            if (AjustarTextoComIa is { } ajustar && EhTextoDeExigencia(chave)) cancelarIa = AdicionarAjusteComIa(painel, caixa, chave, ajustar);
+            if (AjustarTextoComIa is { } ajustar && EhTextoDeExigencia(chave))
+                cancelarIa = AdicionarAjusteComIa(painel, caixa, chave, ajustar, () => caixa.Text, novo =>
+                {
+                    // Pela seleção (e não por Text): a troca entra no Desfazer da caixa, e o Ctrl+Z volta o texto anterior.
+                    caixa.Focus(FocusState.Programmatic);
+                    caixa.SelectAll();
+                    caixa.SelectedText = novo;
+                    caixa.Select(0, caixa.Text.Length);
+                }, sim => caixa.IsReadOnly = sim);
             fly.Opened += (_, _) => { caixa.Focus(FocusState.Programmatic); caixa.SelectAll(); };
             fly.Closed += (_, _) =>
             {
@@ -430,10 +536,92 @@ public sealed partial class PaginaNovoDespacho
         ultimoToque = null;
     }
 
+    /// <summary>O editor de texto formatado (2026-12-02) no cartão aberto no ponto do clique: barra de formatação, a caixa com o texto
+    /// e a formatação atuais e, na exigência, o "Ajustar com IA". Clicar fora ou Ctrl+Enter aplica; Esc descarta. Correção do erro de
+    /// edição: a caixa antiga abria com o texto inteiro selecionado, e a primeira tecla apagava o trecho; agora o cursor vai para o fim.</summary>
+    void EditarFormatado(TrechoPrevia t, FormatoParagrafo f)
+    {
+        var chave = t.Chave!;
+        var janela = XamlRoot?.Size ?? default;
+        var m = CaixaEdicaoPrevia.MedirEditor(janela.Width, janela.Height);
+        var cartao = new Style(typeof(FlyoutPresenter));
+        if (Application.Current.Resources.TryGetValue("DefaultFlyoutPresenterStyle", out var padrao) && padrao is Style estiloPadrao) cartao.BasedOn = estiloPadrao;
+        var maximo = CaixaEdicaoPrevia.MaximoEditor(janela.Width, janela.Height);
+        // O cartão acompanha a alça do editor (largura até a da janela, altura até a da janela).
+        cartao.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty, maximo.Largura + CaixaEdicaoPrevia.MolduraCartao));
+        cartao.Setters.Add(new Setter(FrameworkElement.MaxHeightProperty, double.IsFinite(janela.Height) && janela.Height > 0 ? janela.Height - 2 * CaixaEdicaoPrevia.FolgaJanela : 2000));
+        cartao.Setters.Add(new Setter(ScrollViewer.HorizontalScrollModeProperty, ScrollMode.Disabled));
+        cartao.Setters.Add(new Setter(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled));
+        Func<string, string, CancellationToken, Task<string>>? ia = PedirAIaNoEditor is { } pedir ? (instrucao, md, ct) => pedir(chave, instrucao, md, ct) : null;
+        var editor = new EditorTextoDespacho(NomeDoCampo(chave), layout?.Fonte ?? "Verdana", f.TamanhoPt, m.LarguraConteudo, (m.AlturaMinima, m.AlturaMaxima), maximo, ia)
+        {
+            AlinhamentoBase = TextoRicoDocx.Jc(AlinhamentoRico.Justificado) == f.Alinhamento || f.Alinhamento == "distribute" ? AlinhamentoRico.Justificado
+                : f.Alinhamento == "center" ? AlinhamentoRico.Centro : f.Alinhamento is "right" or "end" ? AlinhamentoRico.Direita : AlinhamentoRico.Esquerda,
+        };
+        var valor = t.Valor ?? "";
+        var original = t.Rico ?? TextoRico.DeTexto(valor);
+        var fly = new Flyout { Content = editor.Painel, Placement = FlyoutPlacementMode.Bottom, FlyoutPresenterStyle = cartao, ShouldConstrainToRootBounds = true };
+        // Só o ✓ (ou Ctrl+Enter) põe o texto no despacho; ✗ ou Esc descartam. Clicar fora com o texto mudado não fecha: o rodapé avisa.
+        var confirmado = false;
+        var descartado = false;
+        var carregado = false;
+        editor.Painel.AddHandler(KeyDownEvent, new KeyEventHandler((_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Escape) descartado = true;
+        }), true);
+        editor.Confirmar += () => { confirmado = true; fly.Hide(); };
+        editor.Descartar += () => { descartado = true; fly.Hide(); };
+        fly.Opened += (_, _) =>
+        {
+            if (carregado) return;
+            carregado = true;
+            editor.Carregar(original);
+            editor.Caixa.Focus(FocusState.Programmatic);
+        };
+        fly.Closing += (_, e) =>
+        {
+            if (confirmado || descartado || !carregado) return;
+            var atual = editor.Ler();
+            if (atual.ToString() == original.ToString()) return;
+            e.Cancel = true;
+            editor.AvisarPendente();
+        };
+        fly.Closed += (_, _) =>
+        {
+            editor.CancelarIa(); // fechou com a IA ainda trabalhando: encerra o programa; a resposta não entra mais
+            if (!confirmado) return;
+            var novo = editor.Ler();
+            if (novo.ToString() != original.ToString() || novo.TextoPlano != original.TextoPlano) PreviaEditadaRica?.Invoke(chave, novo);
+        };
+        editorAberto = editor;
+        fly.Closed += (_, _) => { if (ReferenceEquals(editorAberto, editor)) editorAberto = null; };
+        if (ultimoToque is { } toque) fly.ShowAt(toque.Folha, new FlyoutShowOptions { Position = toque.Ponto });
+        else fly.ShowAt(Folhas);
+        ultimoToque = null;
+    }
+
+    /// <summary>O editor aberto agora (captura do roteiro); null = nenhum.</summary>
+    internal EditorTextoDespacho? editorAberto;
+
+    /// <summary>Captura (--captura): abre o editor no primeiro trecho de texto formatável da folha, como se o usuário clicasse nele.</summary>
+    internal bool AbrirEditorParaCaptura()
+    {
+        foreach (var p in previa)
+            foreach (var t in p.TrechosOuTexto)
+                if (t.Chave is { } c && ConteudoDespacho.AceitaFormatacao(c) && layout is { } l)
+                {
+                    ultimoToque = null; // abre preso à prévia, como no clique sem ponto
+                    EditarFormatado(t, l.Formato(p.Modelo));
+                    return true;
+                }
+        return false;
+    }
+
     /// <summary>O "Ajustar com IA" logo abaixo da caixa: manda o texto à IA e põe a resposta na caixa, selecionada (Enter grava;
     /// Ctrl+Z ou Esc desfaz). Enquanto espera: anel, "Ajustando…" e o botão vira "Cancelar". O erro aparece ali mesmo, em português.
     /// Devolve o que cancela a espera (ao fechar o cartão).</summary>
-    Action AdicionarAjusteComIa(StackPanel painel, TextBox caixa, string chave, Func<string, string, CancellationToken, Task<string>> ajustar)
+    Action AdicionarAjusteComIa(StackPanel painel, FrameworkElement caixa, string chave, Func<string, string, CancellationToken, Task<string>> ajustar,
+        Func<string> ler, Action<string> escrever, Action<bool> somenteLeitura)
     {
         const string Rotulo = "Ajustar com IA", Dica = "A IA deixa o texto mais claro e formal, com o mesmo sentido e sem fatos novos. " +
             "A resposta fica selecionada. Enter aplica, Ctrl+Z desfaz e Esc descarta a edição.";
@@ -470,12 +658,12 @@ public sealed partial class PaginaNovoDespacho
             AutomationProperties.SetName(botao, sim ? "Cancelar o ajuste com IA" : Rotulo);
             icone.Glyph = sim ? Glifos.Fechar : Glifos.Ia;
             Dicas.Aplicar(botao, rotulo.Text, sim ? "Interrompe o ajuste com IA." : Dica);
-            caixa.IsReadOnly = sim; // a resposta substitui o texto: nada de editar no meio da espera
+            somenteLeitura(sim); // a resposta substitui o texto: nada de editar no meio da espera
         }
         botao.Click += async (_, _) =>
         {
             if (espera is { } atual) { atual.Cancel(); return; }
-            var texto = caixa.Text;
+            var texto = ler();
             if (texto.Trim().Length == 0)
             {
                 erro.Text = "Escreva o texto da exigência antes de pedir o ajuste.";
@@ -497,11 +685,7 @@ public sealed partial class PaginaNovoDespacho
                     return;
                 }
                 Esperando(false);
-                // Pela seleção (e não por Text): a troca entra no Desfazer da caixa, e o Ctrl+Z volta o texto anterior.
-                caixa.Focus(FocusState.Programmatic);
-                caixa.SelectAll();
-                caixa.SelectedText = novo;
-                caixa.Select(0, caixa.Text.Length);
+                escrever(novo);
             }
             catch (OperationCanceledException) { }
             catch (Exception e)

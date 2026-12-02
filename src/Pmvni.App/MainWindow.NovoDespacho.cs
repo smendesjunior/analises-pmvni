@@ -116,7 +116,9 @@ public sealed partial class MainWindow
         n.CaixaProtocolo.TextChanged += (_, _) => Editar(r => r.DefinirCabecalho("protocolo", n.CaixaProtocolo.Text));
         // Correções 2026-11-15: editar direto na prévia, exigência escrita à mão, pasta nova e instrução para a IA.
         n.PreviaEditada += (chave, texto) => EditarPelaPrevia(chave, texto);
+        n.PreviaEditadaRica += (chave, rico) => EditarPelaPreviaRica(chave, rico);
         n.AjustarTextoComIa = AjustarTextoDaExigenciaAsync;
+        n.PedirAIaNoEditor = PedirAIaNoEditorAsync;
         n.BotaoAdicionarExigencia.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () =>
         {
             if (novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } sessaoAtual) return;
@@ -778,6 +780,14 @@ public sealed partial class MainWindow
         if (ConteudoDespacho.AplicarEdicao(r, chave, texto)) PreencherConteudo(s);
     }
 
+    /// <summary>O texto editado no editor de texto formatado (2026-12-02): o texto puro e a formatação vão ao rascunho, que leva os dois
+    /// ao DOCX e ao PDF (<see cref="ConteudoDespacho.AplicarEdicaoRica"/>).</summary>
+    internal void EditarPelaPreviaRica(string chave, TextoRico rico)
+    {
+        if (novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } s) return;
+        if (ConteudoDespacho.AplicarEdicaoRica(r, chave, rico)) PreencherConteudo(s);
+    }
+
     /// <summary>"Ajustar com IA" na caixa do texto da exigência: a mesma IA do "Ajustar o item com a IA" (Codex com o modelo e o esforço
     /// de Ajustes › Inteligência artificial, sem abrir arquivos; sem o Codex, o Claude Code), com o grupo, o título do item e o fundamento
     /// como contexto. Devolve a resposta crua; a caixa a limpa (<see cref="IaAjusteTexto.Ler"/>) e o usuário confere antes de gravar.</summary>
@@ -790,6 +800,19 @@ public sealed partial class MainWindow
         ct.ThrowIfCancellationRequested();
         // A IA, o modelo e o nível escolhidos em Ajustes › Inteligência artificial › Modelos de IA (2026-11-17).
         var ia = PrepararIa(pecas, ModeloIaAjuste.Limite);
+        return await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, prompt, ct, null, null, ia.Opcoes);
+    }
+
+    /// <summary>"Ajustar com IA" do editor de texto (2026-12-02): a instrução livre do usuário e o texto em Markdown simples vão ao Luna 6
+    /// no esforço alto (<see cref="PrepararIaFixa"/>); a resposta volta crua (o editor a limpa e a lê como texto formatado).</summary>
+    async Task<string> PedirAIaNoEditorAsync(string chave, string instrucao, string markdown, CancellationToken ct)
+    {
+        var partes = chave.Split(':', 3);
+        var pendencia = novo?.Rascunho?.Pendencias.FirstOrDefault(p => partes.Length >= 2 && p.ItemId == partes[1]);
+        var prompt = IaAjusteTexto.PromptLivre(instrucao, markdown, novo?.Tipo, pendencia?.Grupo, pendencia?.Titulo, pendencia?.Fundamento);
+        var pecas = await LerPecasAsync();
+        ct.ThrowIfCancellationRequested();
+        var ia = PrepararIaFixa(pecas, ModeloEditorTexto, EsforcoEditorTexto, IaDespacho.Limite);
         return await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, prompt, ct, null, null, ia.Opcoes);
     }
 
