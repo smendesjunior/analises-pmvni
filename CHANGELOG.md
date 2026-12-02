@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.7.3 — Inscrição em todos os lotes do Visualizador
+
+- No Visualizador QGIS, cada lote mostra a sua inscrição imobiliária, mesmo sem o ponto do número do lote ou quando o número não deixa espaço para ela. Na falta de lugar, a inscrição usa letra menor, gira ao longo do lote ou vai logo acima ou abaixo; o número sozinho fica por último.
+- De perto, as edificações com inscrição diferente da do lote (outras unidades) mostram a sua inscrição em marrom. Quando o lote e a edificação aparecem juntos, as inscrições levam "(Lote)" e "(Edificação)" na frente. A edificação com a mesma inscrição do lote não repete o rótulo.
+
 ## 5.7.2 — Ficha do lote com o BCI
 
 - No Visualizador QGIS, a ficha do lote mostra no alto "Consultando GPI…" enquanto busca o BCI e, depois, de quando são os dados ("Dados do BCI (GPI) de hoje, 14:32"). Se o GPI não responder, o aviso aparece nesse mesmo lugar.

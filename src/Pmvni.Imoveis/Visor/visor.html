@@ -128,7 +128,7 @@ const escuro = matchMedia("(prefers-color-scheme: dark)");
 const R = 688/840;
 const COR = {
   fundo:"#FAFAF8", rua:"#FFFFFF", ruaBorda:"#D6CFC3", rodovia:"#FAD470", rodoviaBorda:"#E2AA3A",
-  edif:"#DED8CF", edifBorda:"#C6BEB3", loteLinha:"#B2AA9E", quadraLinha:"#8C8478",
+  edif:"#DED8CF", inscEdif:"#7A5230", edifBorda:"#C6BEB3", loteLinha:"#B2AA9E", quadraLinha:"#8C8478",
   agua:"#78BAF0", aguaLinha:"#2884DE", aguaTxt:"#1660B0", dnit:"#F29628", bordaFaixa:"#A35B15",
   texto:"#2C2C30", texto2:"#6E6860", vermelho:"#E22D28", edifLote:"#5C5650",
   fundoZona:"#EFF2EE", limiteZona:"#89988E", rotuloZona:"#506359", halo:"rgba(255,255,255,.92)",
@@ -219,6 +219,10 @@ const corZona = nome => { let h = 0; for (const c of nome) h = (h * 31 + c.charC
 
 // ---------- estado ----------
 let dados = null, camadas = [], porId = {}, origem = [0,0];
+// 2026-12-02: o lote pela inscrição formatada (f.i, do app), para saber se o rótulo junto ao número do lote leva "(Lote)" na frente
+const lotePorInscricao = new Map();
+// Escalas (pixels de tela por decímetro) a partir das quais as inscrições aparecem no lote e na edificação.
+const ESCALA_INSC_LOTE = .12, ESCALA_INSC_EDIF = .5;
 let vis = { cx:0, cy:0, s:0.01 };           // centro em decímetros (relativo à origem); s = pixels de tela por decímetro
 let W = 0, H = 0, dpr = 1, pedido = 0, enquadrado = false;
 let trechoSelecionado = null;
@@ -315,6 +319,7 @@ function montar(d){
       }
       f.p = p; f.b = [x0, y0, x1, y1];
       if (c.id === "lotes" && f.r) f.d = f.r.replace(/\D/g, "");
+      if (c.id === "lotes" && f.i) lotePorInscricao.set(f.i, f);
       if (c.id === "quadras" && ehAreaVerde(f.r)) f.verde = true;
     }
     c.est._padrao = { ...c.est };
@@ -843,6 +848,11 @@ function desenharRotulos(v){
   if (predial?.visivel && vis.s >= predial.est.minEscala)
     for (const f of noQuadro(predial,v)) if (f.r && f.g[0]?.length)
       texto(f.r,telaX(f.g[0][0]),telaY(f.g[0][1]),ROTULO.numero.tam,true,predial.est.amostra,COR.halo);
+  // 2026-12-02: inscrições já escritas junto ao número do lote (o rótulo próprio do lote não as repete) e o prefixo quando a edificação
+  // do lote tem outra inscrição e as inscrições das edificações aparecem nesta escala (pedido do usuário: "(Lote)" e "(Edificação)")
+  const inscPostas = new Set(), soNumero = [];
+  const edifInsc = porId.edificacoes?.visivel && vis.s >= Math.max(ESCALA_INSC_EDIF, porId.edificacoes.est.minEscala || 0);
+  const comPrefixo = (f, tipo) => f.m && edifInsc ? `(${tipo}) ${f.i}` : f.i;
   const num = porId.numeros, n = ROTULO.numero;
   if (num && num.visivel && vis.s >= ESTILO.numeros.minEscala)
     for (const f of noQuadro(num, v)){
@@ -850,12 +860,14 @@ function desenharRotulos(v){
       const x = telaX(f.g[0][0]), y = telaY(f.g[0][1]);
       const cor = ehAreaVerde(f.r) && ligadas.areasVerdes ? COR.verdeTxt : n.cor;
       const halo = satelite ? COR.halo : n.halo;
-      if (f.inscricao && porId.lotes?.visivel){
+      const loteDoNumero = f.inscricao ? lotePorInscricao.get(f.inscricao) : null;
+      const inscricao = loteDoNumero ? comPrefixo(loteDoNumero, "Lote") : f.inscricao;
+      if (inscricao && porId.lotes?.visivel){
         // 2026-12-02: sem lugar para a inscrição no tamanho normal, tenta letra menor (até 8,5 px) e folga justa antes de mostrar só o número
         let posto = false;
         for (const menor of [Math.max(10, n.tam * .78), 9, 8.5]){
           ctx.font = fonte(menor, false);
-          const larguraInscricao = ctx.measureText(f.inscricao).width;
+          const larguraInscricao = ctx.measureText(inscricao).width;
           ctx.font = fonte(n.tam, false);
           const folga = menor >= 10 ? 4 : 2;
           const metade = Math.max(ctx.measureText(f.r).width, larguraInscricao) / 2 + folga;
@@ -864,13 +876,31 @@ function desenharRotulos(v){
           ctx.save(); ctx.textAlign="center"; ctx.textBaseline="middle";
           ctx.strokeStyle=halo; ctx.fillStyle=cor; ctx.lineWidth=n.larguraHalo;
           ctx.strokeText(f.r,x,y); ctx.fillText(f.r,x,y);
-          ctx.font=fonte(menor,false); ctx.strokeText(f.inscricao,x,segunda); ctx.fillText(f.inscricao,x,segunda);
-          ctx.restore(); posto = true; break;
+          ctx.font=fonte(menor,false); ctx.strokeText(inscricao,x,segunda); ctx.fillText(inscricao,x,segunda);
+          ctx.restore(); posto = true; if (f.inscricao) inscPostas.add(f.inscricao); break;
         }
         if (posto) continue;
       }
-      texto(f.r,x,y,n.tam,false,cor,halo,n.larguraHalo);
+      // 2026-12-02: o número sozinho fica para depois das inscrições dos lotes, para não tirar o lugar da inscrição do lote vizinho
+      soNumero.push([f.r,x,y,cor,halo]);
     }
+  // 2026-12-02: a inscrição no próprio lote e na edificação (o app manda f.i, o ponto f.li dentro da forma e f.ai, a direção do lado
+  // maior). Antes só saía junto ao ponto do número do lote: lote sem ponto de número, ou sem lugar para as duas linhas, ficava sem ela.
+  // Tenta deitada no ponto, em letra 10 e 9; depois girada ao longo do lado maior; por fim logo acima ou abaixo do ponto.
+  const inscNoPoligono = (f, t, cor) => {
+    const x = telaX(f.li[0]), y = telaY(f.li[1]), ang = f.ai ? -f.ai*Math.PI/180 : 0, halo = COR.halo;
+    for (const tam of [10, 9]) if (texto(t, x, y, tam, false, cor, halo, 3)) return;
+    if (ang) for (const tam of [10, 9]) if (texto(t, x, y, tam, false, cor, halo, 3, ang)) return;
+    for (const dy of [12, -12]) if (texto(t, x, y + dy, 9, false, cor, halo, 3)) return;
+    if (texto(t, x, y, 8, false, cor, halo, 2.5)) return;
+  };
+  const lt = porId.lotes;
+  if (lt?.visivel && vis.s >= ESCALA_INSC_LOTE)
+    for (const f of noQuadro(lt, v, MIN_PX.lotes)) if (f.i && f.li && !inscPostas.has(f.i)) inscNoPoligono(f, comPrefixo(f, "Lote"), n.cor);
+  for (const [t,x,y,cor,halo] of soNumero) texto(t,x,y,n.tam,false,cor,halo,n.larguraHalo);
+  const edf = porId.edificacoes;
+  if (edifInsc)
+    for (const f of noQuadro(edf, v, MIN_PX.edificacoes)) if (f.i && f.li) inscNoPoligono(f, f.m ? `(Edificação) ${f.i}` : f.i, COR.inscEdif);
   // nomes de polígonos no ponto do rótulo (quadras e loteamentos não têm rótulo no relatório: Texto2 negrito com halo, discretos)
   const noPonto = (c, min, desenho) => {
     if (!c || !c.visivel || vis.s < min) return;

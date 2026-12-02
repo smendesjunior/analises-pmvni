@@ -52,6 +52,7 @@ public static class DadosVisor
         var oy = env.IsNull ? 0 : Math.Floor(env.MinY);
         // A vista inicial: o limite municipal; sem ele, os lotes; sem eles, tudo.
         var inicial = Extensao(b[Camada.Limite]) ?? Extensao(b[Camada.Lotes]) ?? env;
+        var rotulosInscricao = RotulosDeInscricao(b, ct);
 
         using var ms = new MemoryStream();
         using (var w = new Utf8JsonWriter(ms))
@@ -104,6 +105,13 @@ public static class DadosVisor
                         if (candidatos.Count == 1 && Inscricoes.Normalizar(candidatos[0].Atributo("InscImob")) is { } inscricao)
                             w.WriteString("inscricao", Inscricoes.Formatar(inscricao));
                     }
+                    if (d.Camada is Camada.Lotes or Camada.Edificacoes && rotulosInscricao.TryGetValue(f, out var ri))
+                    {
+                        w.WriteString("i", ri.Texto);
+                        w.WriteStartArray("li"); w.WriteNumberValue(Math.Round((ri.X - ox) * 10)); w.WriteNumberValue(Math.Round((ri.Y - oy) * 10)); w.WriteEndArray();
+                        if (ri.Angulo != 0) w.WriteNumber("ai", ri.Angulo);
+                        if (ri.Varias) w.WriteNumber("m", 1);
+                    }
                     if (d.Tipo == "poligono" && d.CampoRotulo is not null && d.Camada != Camada.Lotes && f.Geometria is { IsEmpty: false } gp)
                     {
                         var p = PontoDoRotulo(gp);
@@ -146,6 +154,67 @@ public static class DadosVisor
             w.WriteEndObject();
         }
         return ms.ToArray();
+    }
+
+    /// <summary>O rótulo da inscrição imobiliária desenhado no lote ou na edificação: o texto formatado, o ponto (dentro da forma), o
+    /// ângulo do lado maior em graus (0 quando a forma é quase quadrada) e se há outra inscrição no mesmo lugar.</summary>
+    sealed record RotuloInscricao(string Texto, double X, double Y, int Angulo, bool Varias);
+
+    /// <summary>2026-12-02 (pedido do usuário): a inscrição de cada lote e de cada edificação, no próprio polígono, e não só junto ao ponto
+    /// do número do lote (lotes sem ponto de número ficavam sem inscrição). A edificação com a mesma inscrição do lote onde está não ganha
+    /// rótulo próprio (repetiria o do lote); a que tem inscrição diferente (outra unidade) ganha, e então os dois rótulos levam "(Lote)" e
+    /// "(Edificação)" na frente (<see cref="RotuloInscricao.Varias"/>), para diferenciar.</summary>
+    static Dictionary<Feicao, RotuloInscricao> RotulosDeInscricao(BaseQgis b, CancellationToken ct)
+    {
+        var saida = new Dictionary<Feicao, RotuloInscricao>(ReferenceEqualityComparer.Instance);
+        static string? Texto(Feicao f) => f.Atributo("InscImob")?.Trim() is { Length: > 0 } t ? Inscricoes.Formatar(t) : null;
+        RotuloInscricao? Rotulo(Feicao f, bool varias)
+        {
+            if (Texto(f) is not { } t || f.Geometria is not { IsEmpty: false } g) return null;
+            var p = PontoDoRotulo(g);
+            return new(t, p.X, p.Y, AnguloMaior(g), varias);
+        }
+        if (b[Camada.Lotes] is { } lotes)
+            foreach (var f in lotes.Feicoes)
+                if (Rotulo(f, false) is { } r) saida[f] = r;
+        if (b[Camada.Edificacoes] is { } edificacoes)
+            foreach (var e in edificacoes.Feicoes)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (Texto(e) is null || e.Geometria is not { IsEmpty: false } ge) continue;
+                Feicao? lote = null;
+                if (b[Camada.Lotes] is { } cl)
+                {
+                    var centro = Shapefile.Fabrica.CreatePoint(PontoDoRotulo(ge));
+                    lote = cl.Perto(centro.EnvelopeInternal).FirstOrDefault(l => l.Geometria?.Covers(centro) == true);
+                }
+                var inscEdif = Inscricoes.Normalizar(e.Atributo("InscImob")) ?? e.Atributo("InscImob")!.Trim();
+                var inscLote = lote is null ? null : Inscricoes.Normalizar(lote.Atributo("InscImob")) ?? lote.Atributo("InscImob")?.Trim();
+                if (inscLote is { Length: > 0 } && inscLote == inscEdif) continue; // a mesma do lote: o rótulo do lote basta
+                var varias = lote is not null && saida.ContainsKey(lote);
+                if (varias) saida[lote!] = saida[lote!] with { Varias = true };
+                if (Rotulo(e, varias) is { } re) saida[e] = re;
+            }
+        return saida;
+    }
+
+    /// <summary>A direção do lado maior do menor retângulo que contém a forma, em graus no sentido anti-horário (−90 a 90); 0 quando o
+    /// retângulo é quase quadrado. A página gira o rótulo nessa direção quando ele não cabe deitado.</summary>
+    static int AnguloMaior(Geometry g)
+    {
+        try
+        {
+            if (NetTopologySuite.Algorithm.MinimumDiameter.GetMinimumRectangle(g) is not Polygon ret) return 0;
+            var c = ret.ExteriorRing.Coordinates;
+            if (c.Length < 4) return 0;
+            double l1 = c[0].Distance(c[1]), l2 = c[1].Distance(c[2]);
+            if (Math.Max(l1, l2) < 1.3 * Math.Min(l1, l2)) return 0;
+            var (a, z) = l1 >= l2 ? (c[0], c[1]) : (c[1], c[2]);
+            var ang = Math.Atan2(z.Y - a.Y, z.X - a.X) * 180 / Math.PI;
+            if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
+            return (int)Math.Round(ang);
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or TopologyException) { return 0; }
     }
 
     static void EscreverBairros(Utf8JsonWriter w, BaseQgis b, double ox, double oy, CancellationToken ct)
