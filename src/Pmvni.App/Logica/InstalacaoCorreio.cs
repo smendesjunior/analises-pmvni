@@ -7,6 +7,8 @@ namespace Pmvni.App;
 
 internal static class InstalacaoCorreio
 {
+    internal static string Executavel(string raiz) => Path.Combine(raiz, "Editor-5.7.8-Correio-1", "Correio", "thunderbird.exe");
+
     internal static async Task<string> PrepararAsync(string kit, string dadosLocais)
     {
         var complemento = Path.Combine(kit, "06 - COMPLEMENTOS", "Correio");
@@ -15,7 +17,7 @@ internal static class InstalacaoCorreio
         var raiz = Path.Combine(dadosLocais, "PMVNI", "Correio");
         var script = Path.Combine(complemento, "Correio.ps1");
         var arqHash = Path.Combine(complemento, "Aplicativo.sha256");
-        var executavel = Path.Combine(raiz, "Editor-5.7.8-Correio-1", "Correio", "thunderbird.exe");
+        var executavel = Executavel(raiz);
         var perfil = Path.Combine(raiz, "Perfil");
         var marcador = Path.Combine(raiz, "correio-pmvni-v1.json");
         bool Instalado() => File.Exists(executavel)
@@ -59,7 +61,7 @@ internal static class InstalacaoCorreio
         return ConfigurarServidorMunicipal(executavel);
     }
 
-    static string ConfigurarServidorMunicipal(string executavel)
+    internal static string ConfigurarServidorMunicipal(string executavel)
     {
         // O assistente do Thunderbird consulta isp/<domínio>.xml na pasta do executável.
         const string xml = """

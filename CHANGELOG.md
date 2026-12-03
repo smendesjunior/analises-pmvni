@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.9.7
+
+- O módulo E-mail recupera a janela do Correio que ficou oculta após a saída do Editor e volta a usar o perfil aberto.
+
 ## 5.9.6
 
 - Ao adicionar uma conta @vendanova.es.gov.br no Correio do Editor, o assistente usa automaticamente os servidores IMAP e SMTP da Locaweb.

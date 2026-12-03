@@ -277,6 +277,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             GuardarJanelaNosAjustes();
             fechada = true;
+            LiberarCorreio();
             fimDaOperacao?.TrySetResult();
             cancelarBase?.Cancel();
             cancelarPesquisa?.Cancel();

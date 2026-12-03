@@ -63,6 +63,13 @@ public sealed partial class MainWindow
         {
             EstadoDoCorreio.Text = "Preparando o e-mail…";
             AbrirCorreio.Visibility = Visibility.Collapsed;
+            // Uma saída inesperada pode deixar a janela incorporada invisível e o perfil travado.
+            // Reassociar essa sessão antes de preparar o pacote evita atualizar arquivos em uso.
+            if (RecuperarCorreioOculto())
+            {
+                IniciarRelogioCorreio();
+                return;
+            }
             var perfil = Path.Combine(RaizCorreio, "Perfil");
             var exe = await Task.Run(() => InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio));
             if (fechada || moduloAtual != Modulo.Correio) return;
@@ -78,16 +85,49 @@ public sealed partial class MainWindow
             inicioCorreio = DateTime.UtcNow;
             EstadoDoCorreio.Text = "Abrindo e-mail…";
             AbrirCorreio.Visibility = Visibility.Collapsed;
-            if (relogioCorreio == null)
-            {
-                relogioCorreio = DispatcherQueue.CreateTimer();
-                relogioCorreio.Interval = TimeSpan.FromMilliseconds(200);
-                relogioCorreio.Tick += (_, _) => AtualizarJanelaCorreio();
-            }
-            relogioCorreio.Start();
+            IniciarRelogioCorreio();
         }
         catch (Exception ex) { if (!fechada) MostrarFalhaCorreio(ex.Message); }
         finally { preparandoCorreio = false; }
+    }
+
+    void IniciarRelogioCorreio()
+    {
+        if (relogioCorreio == null)
+        {
+            relogioCorreio = DispatcherQueue.CreateTimer();
+            relogioCorreio.Interval = TimeSpan.FromMilliseconds(200);
+            relogioCorreio.Tick += (_, _) => AtualizarJanelaCorreio();
+        }
+        relogioCorreio.Start();
+    }
+
+    bool RecuperarCorreioOculto()
+    {
+        var exe = InstalacaoCorreio.Executavel(RaizCorreio);
+        foreach (var candidato in Process.GetProcessesByName("thunderbird"))
+        {
+            using (candidato)
+            {
+                try
+                {
+                    if (!string.Equals(candidato.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase)) continue;
+                    var h = CorreioWin.Principal(candidato.Id, ocultaDoEditor: true);
+                    if (h == 0) continue;
+                    InstalacaoCorreio.ConfigurarServidorMunicipal(exe);
+                    processoCorreio?.Dispose();
+                    processoCorreio = Process.GetProcessById(candidato.Id);
+                    inicioCorreio = DateTime.UtcNow;
+                    AtualizarJanelaCorreio(h);
+                    return true;
+                }
+                catch (Exception erro) when (erro is Win32Exception or InvalidOperationException or ArgumentException)
+                {
+                    // O processo pode terminar durante a enumeração.
+                }
+            }
+        }
+        return false;
     }
 
     void MostrarFalhaCorreio(string mensagem)
@@ -100,7 +140,7 @@ public sealed partial class MainWindow
 
     void RaizCorreioMudou(XamlRoot sender, XamlRootChangedEventArgs args) => AjustarGeometriaCorreio();
 
-    void AtualizarJanelaCorreio()
+    void AtualizarJanelaCorreio(nint recuperada = 0)
     {
         try
         {
@@ -114,7 +154,7 @@ public sealed partial class MainWindow
             if (janelaCorreio != 0 && !CorreioWin.IsWindow(janelaCorreio)) janelaCorreio = 0;
             if (janelaCorreio == 0)
             {
-                nint h = CorreioWin.Principal(processoCorreio.Id);
+                nint h = recuperada != 0 ? recuperada : CorreioWin.Principal(processoCorreio.Id);
                 if (h == 0)
                 {
                     if (DateTime.UtcNow - inicioCorreio > TimeSpan.FromSeconds(60))
@@ -254,12 +294,18 @@ public sealed partial class MainWindow
         [DllImport("user32")] internal static extern bool SetWindowPos(nint h,nint depois,int x,int y,int w,int altura,uint flags);
         [DllImport("user32")] internal static extern bool ShowWindow(nint h,int cmd);
         [DllImport("user32")] internal static extern bool PostMessage(nint h,uint msg,nint w,nint l);
-        internal static nint Principal(int pid)
+        internal static nint Principal(int pid, bool ocultaDoEditor = false)
         {
             nint found=0;
             EnumWindows((h,_) => {
                 GetWindowThreadProcessId(h,out int owner);
-                if (pid!=owner || !IsWindowVisible(h) || GetWindow(h,4)!=0) return true;
+                if (pid != owner || GetWindow(h, 4) != 0 || IsWindowVisible(h) == ocultaDoEditor) return true;
+                if (ocultaDoEditor)
+                {
+                    // O Editor retira a moldura WS_OVERLAPPEDWINDOW e aplica WS_POPUP ao incorporar.
+                    var estilo = GetWindowLong(h, -16);
+                    if ((estilo & unchecked((int)0x80CF0000)) != unchecked((int)0x80000000)) return true;
+                }
                 var classe=new StringBuilder(80);
                 GetClassName(h,classe,classe.Capacity);
                 if (classe.ToString()!="MozillaWindowClass") return true;
