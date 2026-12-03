@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 
@@ -49,6 +50,41 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     public event Action<string>? ComandoInvocado;
 
+    internal Windows.Foundation.Rect? AncoraDoComando { get; private set; }
+
+    void LigarClique(Microsoft.UI.Xaml.Controls.Primitives.ButtonBase botao, string id)
+    {
+        if (!id.StartsWith("correio.ui.", StringComparison.Ordinal))
+        {
+            botao.Click += (_, _) => ComandoInvocado?.Invoke(id);
+            return;
+        }
+        // O overflow pode fechar durante o Click. O retângulo de automação é
+        // medido na tela antes do fechamento, inclusive para Enter/Espaço.
+        Windows.Foundation.Rect? antes = null;
+        Windows.Foundation.Rect? Medir()
+        {
+            var peer = FrameworkElementAutomationPeer.FromElement(botao) ??
+                FrameworkElementAutomationPeer.CreatePeerForElement(botao);
+            var caixa = peer?.GetBoundingRectangle();
+            return caixa is { Width: > 0, Height: > 0 } ? caixa : null;
+        }
+        botao.AddHandler(UIElement.PointerPressedEvent,
+            new PointerEventHandler((_, _) => antes = Medir()), true);
+        botao.AddHandler(UIElement.PreviewKeyDownEvent,
+            new KeyEventHandler((_, e) =>
+            {
+                if (e.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space) antes = Medir();
+            }), true);
+        botao.Click += (_, _) =>
+        {
+            AncoraDoComando = antes ?? Medir();
+            antes = null;
+            try { ComandoInvocado?.Invoke(id); }
+            finally { AncoraDoComando = null; }
+        };
+    }
+
     /// <summary>Os itens de um menu que a definição deixa vazio (ex.: Recentes), pedidos a quem monta a faixa cada vez que o menu abre:
     /// texto, valor (o caminho) e dica. Sem este provedor ou sem itens, o menu mostra "Nenhum item".</summary>
     public Func<string, IReadOnlyList<(string Texto, string Valor, string Dica)>>? ItensDinamicos { get; set; }
@@ -64,7 +100,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     public string? AbaAtual => definicao is null || Abas.SelectedItem is not SelectorBarItem i ? null : (string)i.Tag;
 
     /// <summary>Ids dos comandos da aba à vista, na ordem dos botões.</summary>
-    public IReadOnlyList<string> IdsVisiveis => Barra.PrimaryCommands.OfType<FrameworkElement>().Select(e => (string)e.Tag).ToList();
+    public IReadOnlyList<string> IdsVisiveis => Barra.PrimaryCommands.OfType<FrameworkElement>().Select(e => e.Tag).OfType<string>().ToList();
 
     /// <summary>O id do botão primário à vista (o mesmo em todas as abas do módulo), ou null se o módulo não tem primário.</summary>
     public string? IdPrimario => primario?.Tag as string;
@@ -102,6 +138,29 @@ public sealed partial class FaixaDeOpcoes : UserControl
             MontarPrimario();
         }
         finally { montando = false; }
+    }
+
+    // Conserva a aba aberta, o overflow e o foco quando somente a seleção da mensagem muda.
+    internal void AtualizarAbasDoCorreio(DefinicaoFaixa nova)
+    {
+        if (definicao?.Modulo != Modulo.Correio) return;
+        string? aba = AbaAtual;
+        var anterior = definicao.Abas.FirstOrDefault(a => a.Nome == aba);
+        var atual = nova.Abas.FirstOrDefault(a => a.Nome == aba);
+        var focado = XamlRoot != null ? FocusManager.GetFocusedElement(XamlRoot) as Control : null;
+        string? idFocado = focado?.Tag as string;
+        if (!definicao.Abas.Select(a => a.Nome).SequenceEqual(nova.Abas.Select(a => a.Nome)))
+            Montar(nova, Faixas.IndiceDaAba(nova, aba));
+        else
+        {
+            definicao = nova;
+            if (atual == null || anterior?.Comandos.SequenceEqual(atual.Comandos) == true) return;
+            MontarBotoes();
+        }
+        if (idFocado != null && visiveis.TryGetValue(idFocado, out var botao) && botao.IsEnabled)
+            botao.Focus(FocusState.Programmatic);
+        else if (idFocado != null && alternaveis.TryGetValue(idFocado, out var alternador) && alternador.IsEnabled)
+            alternador.Focus(FocusState.Programmatic);
     }
 
     /// <summary>Um só verde à vista: com um fluxo aberto (Novo relatório, Novo despacho) o verde é o botão do fluxo, e o primário da faixa
@@ -326,7 +385,17 @@ public sealed partial class FaixaDeOpcoes : UserControl
         foreach (var (id, mi) in itensDoPrimario) itensMenu[id] = mi;
         if (definicao is null || AbaAtual is not { } nome) return;
         var aba = definicao.Abas.First(a => a.Nome == nome);
-        foreach (var c in aba.Comandos.OrderBy(c => AcaoPerigosa(c.Id))) Barra.PrimaryCommands.Add(Botao(c));
+        string? grupoAnterior = null;
+        foreach (var c in aba.Comandos.OrderBy(c => AcaoPerigosa(c.Id)))
+        {
+            if (grupoAnterior != null && c.Grupo != null && grupoAnterior != c.Grupo)
+                Barra.PrimaryCommands.Add(new AppBarSeparator());
+            var botao = Botao(c);
+            if (c.Grupo != null && botao is FrameworkElement elemento)
+                AutomationProperties.SetItemType(elemento, c.Grupo);
+            Barra.PrimaryCommands.Add(botao);
+            grupoAnterior = c.Grupo;
+        }
     }
 
     static bool AcaoPerigosa(string id) => id is ComandosApp.InicioExcluirRestaurar or ComandosApp.FigurasExcluir or ComandosApp.AcompanhamentoExcluir;
@@ -615,7 +684,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             Pilulas.EstilizarNaFaixa(t);
             AlinharRotulo(t);
             Dicas.Aplicar(t, dica);
-            t.Click += (_, _) => ComandoInvocado?.Invoke(c.Id);
+            LigarClique(t, c.Id);
             alternaveis[c.Id] = t;
             return t;
         }
@@ -642,7 +711,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             foreach (var i in itens) menu.Items.Add(CriarItemMenu(c, i));
             b.Flyout = menu;
         }
-        else b.Click += (_, _) => ComandoInvocado?.Invoke(c.Id);
+        else LigarClique(b, c.Id);
         if (c.Id == ComandosApp.InicioOriginal) IndicarOriginal(b, Ligado(c.Id));
         visiveis[c.Id] = b;
         return b;

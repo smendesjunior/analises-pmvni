@@ -19,7 +19,8 @@ public class FaixasTestes
         {
             var f = Faixas.Para(m);
             Assert.Equal(m, f.Modulo);
-            if (m != Modulo.Ajustes) Assert.Equal("Arquivo", f.Abas[0].Nome); // Ajustes não abre relatórios: só a Ajuda (2026-11-17)
+            if (m == Modulo.Correio) Assert.Equal("Página Inicial", f.Abas[0].Nome);
+            else if (m != Modulo.Ajustes) Assert.Equal("Arquivo", f.Abas[0].Nome); // Ajustes não abre relatórios: só a Ajuda (2026-11-17)
             Assert.Equal("Ajuda", f.Abas[^1].Nome);
             Assert.All(f.Abas, a => Assert.NotEmpty(a.Comandos));
         }
@@ -43,7 +44,7 @@ public class FaixasTestes
         foreach (var m in ComFaixa())
         {
             var f = Faixas.Para(m);
-            Assert.Equal(m == Modulo.Ajustes ? 0 : 1, f.AbaPadrao);
+            Assert.Equal(m is Modulo.Ajustes or Modulo.Correio ? 0 : 1, f.AbaPadrao);
             Assert.InRange(f.AbaPadrao, 0, f.Abas.Count - 1);
         }
     }
@@ -101,7 +102,7 @@ public class FaixasTestes
     public void ajustes_no_trilho_e_comandos_de_pesquisa_tema_recentes_e_comparar()
     {
         // Ajustes é módulo do trilho (embaixo) e tem faixa própria, só com a Ajuda (auditoria de interface 2026-11-17: a aba Arquivo confundia).
-        Assert.Equal(new[] { Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
+        Assert.Equal(new[] { Modulo.Relatorios, Modulo.Correio, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.True(Modulos.Embaixo(Modulo.Ajustes));
         Assert.Equal(new[] { ComandosApp.AjudaAtalhos, ComandosApp.AjudaSobre }, Faixas.Para(Modulo.Ajustes).Abas[0].Comandos.Select(c => c.Id));
 
@@ -143,7 +144,7 @@ public class FaixasTestes
     public void trilho_na_ordem_do_desenho()
     {
         // Relatórios, Despachos, Processos, Legislação (Tarefa 18; desenho §11.4) e, embaixo, Ajustes.
-        Assert.Equal(new[] { Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
+        Assert.Equal(new[] { Modulo.Relatorios, Modulo.Correio, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.Equal(new[] { Modulo.Ajustes }, Faixas.Disponiveis.Where(Modulos.Embaixo));
     }
 
@@ -155,6 +156,7 @@ public class FaixasTestes
         Assert.Equal(new[] { "Arquivo", "Página Inicial", "Ajuda" }, Abas(Modulo.Despachos));
         Assert.Equal(new[] { "Arquivo", "Página Inicial", "Exibir", "Ajuda" }, Abas(Modulo.Processos));
         Assert.Equal(new[] { "Ajuda" }, Abas(Modulo.Ajustes));
+        Assert.Equal(new[] { "Página Inicial", "Navegação", "Ajuda" }, Abas(Modulo.Correio));
         Assert.Equal(new[] { "Arquivo", "Página Inicial", "Exibir", "Ajuda" }, Abas(Modulo.Legislacao));
 
         // Processos (desenho §9.1).

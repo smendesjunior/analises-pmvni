@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.8.0 — E-mail no Editor
+
+- O módulo E-mail reúne mensagens, contatos, agenda, tarefas e configurações. Os comandos da faixa acompanham a pasta ou mensagem aberta.
+- Na primeira abertura, o Editor prepara o Thunderbird e o tema do complemento Correio do kit PMVNI. Quem já utilizava o módulo continua com o perfil local. Em uma instalação nova, cada usuário configura a sua conta.
+- A certificação das pranchas reconhece a pasta numerada do certificado de emissão no kit.
+
 ## 5.7.8 — Contribuinte e endereço do BCI na ficha do lote
 
 - Na ficha do lote, o contribuinte, o endereço, o bairro e a situação passam a vir do BCI (GPI), e não mais da base QGIS: a leitura do GPI não encontrava esses campos no cabeçalho da ficha. As fichas guardadas antes disso são lidas de novo no próximo clique.

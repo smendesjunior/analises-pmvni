@@ -181,6 +181,16 @@ public static class ComandosApp
     public const string ModuloAcompanhamento = "modulo.acompanhamento";
     // 2026-12-02: Consulta de alvarás.
     public const string ModuloCorreio = "modulo.correio";
+    public const string CorreioResponder = "correio.reply";
+    public const string CorreioEncaminhar = "correio.forward";
+    public const string CorreioArquivar = "correio.archive";
+    public const string CorreioExcluir = "correio.delete";
+    public const string CorreioEmail = "correio.email";
+    public const string CorreioPessoas = "correio.pessoas";
+    public const string CorreioCalendario = "correio.calendario";
+    public const string CorreioTarefas = "correio.tarefas";
+    public const string CorreioConversa = "correio.conversa";
+    public const string CorreioAjustes = "correio.ajustes";
     public const string ModuloAlvaras = "modulo.alvaras";
     public const string AlvarasRecarregar = "alvaras.recarregar";
     public const string AlvarasAbrirExcel = "alvaras.abrir-excel";

@@ -238,11 +238,36 @@
       <local:PaginaSites x:Name="PaginaDeSites" Visibility="Collapsed"/>
       <local:PaginaImoveis x:Name="PaginaDeImoveis" Visibility="Collapsed"/>
       <local:PaginaAcompanhamento x:Name="PaginaDeAcompanhamento" Visibility="Collapsed"/>
-      <Grid x:Name="PainelDoCorreio" Visibility="Collapsed" Background="{ThemeResource LayerFillColorDefaultBrush}">
+      <Grid x:Name="PainelDoCorreio" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
+        <Grid Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,0,0,12" ColumnDefinitions="Auto,*,Auto" SizeChanged="AoRedimensionarCabecalhoCorreio">
+          <Image Width="26" Height="26" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Correio.png"/>
+          <StackPanel Grid.Column="1">
+            <TextBlock x:Name="TituloPastaCorreio" TextTrimming="CharacterEllipsis" Text="E-mail" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+            <TextBlock x:Name="ResumoPastaCorreio" Text="Consulte mensagens, contatos e compromissos." Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button x:Name="BotaoAtualizarCorreio" IsEnabled="False" Click="AoAtualizarCorreio"
+                    AutomationProperties.Name="Atualizar" ToolTipService.ToolTip="Atualizar mensagens">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <FontIcon Glyph="&#xE72C;" FontSize="16"/>
+                <TextBlock x:Name="RotuloAtualizarCorreio" Text="Atualizar"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="BotaoNovoCorreio" IsEnabled="False" Click="AoCriarCorreio"
+                    Style="{StaticResource PmvniBotaoPrimarioStyle}" AutomationProperties.Name="Novo e-mail" ToolTipService.ToolTip="Novo e-mail">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <FontIcon Glyph="&#xE710;" FontSize="16"/>
+                <TextBlock x:Name="RotuloNovoCorreio" Text="Novo e-mail"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+        <Grid Grid.Row="1" x:Name="AreaDeLeituraCorreio">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
           <TextBlock x:Name="EstadoDoCorreio" TextWrapping="Wrap" MaxWidth="460"/>
           <Button x:Name="AbrirCorreio" Content="Abrir e-mail" HorizontalAlignment="Center" Click="ReabrirCorreio"/>
         </StackPanel>
+      </Grid>
       </Grid>
       <local:PaginaAlvaras x:Name="PaginaDeAlvaras" Visibility="Collapsed"/>
     </Grid>
