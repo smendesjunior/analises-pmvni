@@ -48,26 +48,30 @@ public sealed partial class MainWindow
         buscaGlobalDisponivel = disponivel && contextoDoCorreio.Length > 0 &&
             categoriaDoCorreio is "mail-list" or "account" or "message" or "search";
         if (contextoDaBuscaAberta != null && (!buscaGlobalDisponivel || contextoDaBuscaAberta != contextoDoCorreio))
-            BuscaDoCorreio.Hide();
-        BotaoBuscarCorreio.Visibility = buscaGlobalDisponivel ? Visibility.Visible : Visibility.Collapsed;
+            FecharBuscaDoCorreio();
+        BotaoBuscarCorreio.Visibility = buscaGlobalDisponivel && contextoDaBuscaAberta == null ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    void AoAbrirBuscaDoCorreio(object sender, object e)
+    void AoAbrirBuscaDoCorreio(object sender, RoutedEventArgs e)
     {
         LerEstadoDoCorreio();
         if (!buscaGlobalDisponivel || moduloAtual != Modulo.Correio || !exibindoCorreio)
         {
-            BuscaDoCorreio.Hide();
+            FecharBuscaDoCorreio();
             return;
         }
         contextoDaBuscaAberta = contextoDoCorreio;
+        BotaoBuscarCorreio.Visibility = Visibility.Collapsed;
+        TermoDeBuscaCorreio.Visibility = Visibility.Visible;
         TermoDeBuscaCorreio.Focus(FocusState.Programmatic);
     }
 
-    void AoFecharBuscaDoCorreio(object sender, object e)
+    void FecharBuscaDoCorreio()
     {
         contextoDaBuscaAberta = null;
         TermoDeBuscaCorreio.Text = "";
+        TermoDeBuscaCorreio.Visibility = Visibility.Collapsed;
+        BotaoBuscarCorreio.Visibility = buscaGlobalDisponivel ? Visibility.Visible : Visibility.Collapsed;
     }
 
     async void AoTeclarBuscaDoCorreio(object sender, KeyRoutedEventArgs e)
@@ -75,7 +79,8 @@ public sealed partial class MainWindow
         if (e.Key == VirtualKey.Escape)
         {
             e.Handled = true;
-            BuscaDoCorreio.Hide();
+            FecharBuscaDoCorreio();
+            BotaoBuscarCorreio.Focus(FocusState.Keyboard);
             return;
         }
         if (e.Key != VirtualKey.Enter) return;
@@ -83,13 +88,14 @@ public sealed partial class MainWindow
         string termo = TermoDeBuscaCorreio.Text;
         if (contextoDaBuscaAberta is not { } contexto || string.IsNullOrWhiteSpace(termo)) return;
         contextoDaBuscaAberta = null;
-        BuscaDoCorreio.Hide();
+        FecharBuscaDoCorreio();
         await EnviarAcaoDoCorreioAsync("global-search", contexto, termo);
     }
 
     void AoRedimensionarCabecalhoCorreio(object sender, SizeChangedEventArgs e)
     {
         if (RotuloNovoCorreio is null || RotuloAtualizarCorreio is null || RotuloBuscarCorreio is null) return;
+        TermoDeBuscaCorreio.Width = Math.Clamp(e.NewSize.Width - 270, 80, 320);
         var visibilidade = e.NewSize.Width < 560 ? Visibility.Collapsed : Visibility.Visible;
         RotuloBuscarCorreio.Visibility = visibilidade;
         RotuloAtualizarCorreio.Visibility = visibilidade;

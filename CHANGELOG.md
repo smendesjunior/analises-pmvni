@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.9.0
+
+- No Correio, o botão Buscar se expande no cabeçalho. A atualização do complemento do kit inclui a nova apresentação da caixa de entrada, leitura, composição e agenda.
+
 ## 5.8.2 — Busca no E-mail
 
 - O botão Buscar no cabeçalho do E-mail abre a pesquisa em todas as mensagens indexadas. Digite o termo e pressione Enter para abrir os resultados.
