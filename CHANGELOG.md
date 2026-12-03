@@ -8,7 +8,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 - Na composição de e-mails, o botão Assinatura insere o cartão institucional do analista escolhido.
 - As contas IMAP novas começam a carregar a Entrada após a configuração. A lista exibe nomes de anexos disponíveis no servidor e a conversa indica arquivos repetidos.
 - O carimbo de aprovação usa a nova arte institucional e preenche data e petição nos campos correspondentes.
-- A conferência da análise distingue os identificadores de achados dos campos do modelo que precisam ser preenchidos.
+- A entrega da análise fica disponível para revisão mesmo quando há campos por preencher, reservas ou conferências pendentes. O Editor registra os avisos junto ao relatório.
 
 ## 5.9.3
 
