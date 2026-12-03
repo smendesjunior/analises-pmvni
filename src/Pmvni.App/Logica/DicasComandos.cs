@@ -147,6 +147,7 @@ public static class DicasComandos
         [ComandosApp.ImoveisRecarregar] = "Lê de novo a pasta QGIS configurada (depois de atualizar a base).",
         [ComandosApp.ImoveisVoltar] = "Volta à pesquisa, com os resultados como estavam.",
         [ComandosApp.ImoveisSalvarPdf] = "Grava o relatório aberto em PDF.",
+        [ComandosApp.ImoveisDemarcar] = "Clique nos vértices no Visualizador QGIS e pressione Enter para gerar o relatório do terreno.",
         [ComandosApp.ImoveisImprimir] = "Abre as opções de impressão do relatório.",
         [ComandosApp.ModuloAcompanhamento] = "Acompanha a tramitação dos processos pela planilha padrão, com resumo e gráfico.",
         [ComandosApp.AcompanhamentoNovo] = "Acrescenta um processo novo na planilha.",

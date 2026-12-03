@@ -177,6 +177,7 @@ public static class ComandosApp
     public const string ImoveisRecarregar = "imoveis.recarregar";
     public const string ImoveisVoltar = "imoveis.voltar";
     public const string ImoveisSalvarPdf = "imoveis.salvarpdf";
+    public const string ImoveisDemarcar = "imoveis.demarcar";
     public const string ImoveisImprimir = "imoveis.imprimir";
     public const string ModuloAcompanhamento = "modulo.acompanhamento";
     // 2026-12-02: Consulta de alvarás.

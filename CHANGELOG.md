@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.9.8
+
+- No Visualizador QGIS, o botão **Demarcar terreno e gerar relatório** fica na barra Página Inicial, ao lado de **Pasta QGIS**.
+
 ## 5.9.7
 
 - O módulo E-mail recupera a janela do Correio que ficou oculta após a saída do Editor e volta a usar o perfil aberto.

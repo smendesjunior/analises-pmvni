@@ -43,6 +43,7 @@ public sealed partial class MainWindow
     int pedidoFichaVisor;             // descarta fichas atrasadas quando o usuário clica em outro lote
 
     bool VisorAtivo => ReferenceEquals(I.AbasImoveis.SelectedItem, I.AbaVisor);
+    bool PodeDemarcarTerreno => VisorAtivo && visorPronto && !visorEm3d && relatorioAberto is null;
     bool GoogleMapsAtivo => ReferenceEquals(I.AbasImoveis.SelectedItem, I.AbaGoogleMaps);
     /// <summary>O endereço que a aba Google Maps deve abrir quando ficar à vista (a ficha do lote pede um ponto).</summary>
     string? urlGoogleMapsPendente;
@@ -455,6 +456,7 @@ public sealed partial class MainWindow
     {
         if (relatorioAberto is not null) return; // com o relatório à vista, o seletor fica escondido
         var visor = VisorAtivo;
+        Faixa.Habilitar(ComandosApp.ImoveisDemarcar, PodeDemarcarTerreno);
         var google = GoogleMapsAtivo;
         I.VistaPesquisa.Visibility = visor || google ? Visibility.Collapsed : Visibility.Visible;
         I.VistaVisor.Visibility = visor ? Visibility.Visible : Visibility.Collapsed;
@@ -966,6 +968,7 @@ public sealed partial class MainWindow
             acoes.Margin = ReferenceEquals(rodape, ficha) ? new Thickness(16, 12, 16, 0) : new Thickness(0, 12, 0, 0);
         }
         var camadas = visorPronto && !visorEm3d;
+        Faixa.Habilitar(ComandosApp.ImoveisDemarcar, PodeDemarcarTerreno);
         I.AlternarCamadasVisor.Visibility = camadas ? Visibility.Visible : Visibility.Collapsed;
         I.PainelCamadasVisor.Visibility = camadas && I.AlternarCamadasVisor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         I.AlternarCamadasVisor.Margin = new Thickness(10, estreita ? 54 : 10, 0, 0);

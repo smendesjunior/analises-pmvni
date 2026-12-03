@@ -407,6 +407,8 @@ public class FaixasTestes
         Assert.Equal(arquivo.IndexOf(ComandosApp.ArquivoExportarPdf) + 1, arquivo.IndexOf(ComandosApp.ArquivoImprimir));
         // Imóveis segue com o seu Imprimir (relatório do imóvel).
         Assert.Contains(Faixas.Comandos(Faixas.Para(Modulo.Imoveis)), c => c.Id == ComandosApp.ImoveisImprimir);
+        var comandos = Faixas.Comandos(Faixas.Para(Modulo.Imoveis)).Select(c => c.Id).ToList();
+        Assert.Equal(ComandosApp.ImoveisDemarcar, comandos[comandos.IndexOf(ComandosApp.ImoveisConfigurar) + 1]);
         Assert.False(ComandosApp.SoDoRelatorio(ComandosApp.ArquivoImprimir));
         Assert.NotEqual("", DicasComandos.Descricao(ComandosApp.ArquivoImprimir));
     }

@@ -80,6 +80,15 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.ImoveisRecarregar] = () => { InvalidarBaseImoveis(); return EntrarEmImoveisAsync(); };
         manipuladores[ComandosApp.ImoveisVoltar] = () => { VoltarAPesquisaDeImoveis(); return Task.CompletedTask; };
         manipuladores[ComandosApp.ImoveisSalvarPdf] = SalvarPdfDoImovelAsync;
+        manipuladores[ComandosApp.ImoveisDemarcar] = () =>
+        {
+            if (PodeDemarcarTerreno)
+            {
+                CoreVisor?.PostWebMessageAsJson("""{"tipo":"demarcarTerreno"}""");
+                webVisor?.Focus(FocusState.Programmatic);
+            }
+            return Task.CompletedTask;
+        };
         manipuladores[ComandosApp.ImoveisImprimir] = () => { CoreImoveis?.ShowPrintUI(CoreWebView2PrintDialogKind.Browser); return Task.CompletedTask; };
 
         // Ajustes › Pastas e fontes de dados
@@ -803,6 +812,7 @@ public sealed partial class MainWindow
         Faixa.Habilitar(ComandosApp.ImoveisImprimir, comRelatorio);
         Faixa.Habilitar(ComandosApp.ImoveisRecarregar, !string.IsNullOrWhiteSpace(ajustes.PastaQgis) && carregandoBase is not { IsCompleted: false });
         Faixa.Habilitar(ComandosApp.ImoveisConfigurar, true);
+        Faixa.Habilitar(ComandosApp.ImoveisDemarcar, PodeDemarcarTerreno);
     }
 
     // ---------- Ajustes › Pastas e fontes de dados ----------

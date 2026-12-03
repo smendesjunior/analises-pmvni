@@ -253,6 +253,7 @@ public static class Faixas
             new(ComandosApp.ImoveisImprimir, "Imprimir", Glifos.Imprimir),
             new(ComandosApp.ImoveisRecarregar, "Ler a base de novo", Glifos.Atualizar),
             new(ComandosApp.ImoveisConfigurar, "Pasta QGIS", Glifos.Pasta),
+            new(ComandosApp.ImoveisDemarcar, "Demarcar terreno e gerar relatório", Glifos.Mapa),
         ]),
         Ajuda,
     ], AbaPadrao: 1, Primario: NovoProcesso, DestaquePrimario: false);
