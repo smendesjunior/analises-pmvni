@@ -284,9 +284,9 @@ public static class Conferencia
             if (j < cps.Length && cps[j] == ']' && tam >= 2 && tam <= 80)
             {
                 var trecho = Dados.DeRunes(cps.Skip(i).Take(j - i + 1));
-                // A segundo colchete de fechamento distingue a referência de um campo incompleto.
+                // O segundo fechamento distingue IDs de achados, como G03-02 e G01-VERSAO, de campos incompletos.
                 if (j + 1 < cps.Length && cps[j + 1] == ']' &&
-                    System.Text.RegularExpressions.Regex.IsMatch(trecho, @"\A\[\[G[0-9]{2}-[0-9]{2}\]\z"))
+                    System.Text.RegularExpressions.Regex.IsMatch(trecho, @"\A\[\[G[0-9]{2}-(?:[0-9]{2}|[A-Z][A-Z0-9]*(?:[._-][A-Z0-9]+)*)\]\z"))
                 {
                     i = j + 2;
                     continue;

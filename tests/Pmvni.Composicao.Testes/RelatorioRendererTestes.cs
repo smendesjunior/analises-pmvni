@@ -161,11 +161,13 @@ public class RelatorioRendererTestes : IDisposable
     {
         var dados = new Dictionary<string, object?>
         {
-            ["conclusao"] = "[[G03-02]] [Campo obrigatório] [[GXX-02]] [[G04-01]",
+            ["conclusao"] = "Ver [[G03-02]]. [Campo obrigatório] [[GXX-02]] [[G04-01]",
+            ["_conferencia_chatgpt"] = new Dictionary<string, object?> { ["evidencia"] = "Correspondência a confirmar; ver [[G01-VERSAO]]." },
         };
         var erros = Pmvni.Composicao.Kit.Conferencia.Conferir(dados, _ => true, rascunho: false);
         var erro = Assert.Single(erros, e => e.StartsWith("Campos ainda não preenchidos", StringComparison.Ordinal));
         Assert.DoesNotContain("[[G03-02]", erro);
+        Assert.DoesNotContain("G01-VERSAO", erro);
         Assert.Contains("[Campo obrigatório]", erro);
         Assert.Contains("[[GXX-02]", erro);
         Assert.Contains("[[G04-01]", erro);
