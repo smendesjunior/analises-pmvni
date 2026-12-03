@@ -1,0 +1,130 @@
+using System.Globalization;
+using System.Text.Json;
+using Microsoft.UI.Xaml;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    static readonly string[] AcoesCorreio = ["compose", "refresh", "reply", "forward", "archive", "delete"];
+    static readonly string CaminhoEstadoCorreio = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "PMVNI", "Correio", "Perfil", "pmvni-ui-status.json");
+    readonly bool[] acoesCorreioDisponiveis = new bool[AcoesCorreio.Length];
+    DateTime ultimaGravacaoEstadoCorreio;
+
+    void RegistrarAcoesDoCorreio()
+    {
+        for (int i = 0; i < AcoesCorreio.Length; i++)
+        {
+            int indice = i;
+            manipuladores["correio." + AcoesCorreio[indice]] = () =>
+            {
+                ExecutarAcaoDoCorreio(indice);
+                return Task.CompletedTask;
+            };
+        }
+        LimparEstadoDoCorreio();
+    }
+
+    void ExecutarAcaoDoCorreio(int indice)
+    {
+        if (moduloAtual != Modulo.Correio || janelaCorreio == 0 || !exibindoCorreio) return;
+        LerEstadoDoCorreio();
+        if (acoesCorreioDisponiveis[indice]) SelecionarDestinoCorreio(6 + indice);
+    }
+
+    void AoCriarCorreio(object sender, RoutedEventArgs e) => ExecutarAcaoDoCorreio(0);
+    void AoAtualizarCorreio(object sender, RoutedEventArgs e) => ExecutarAcaoDoCorreio(1);
+
+    void AoRedimensionarCabecalhoCorreio(object sender, SizeChangedEventArgs e)
+    {
+        if (RotuloNovoCorreio is null || RotuloAtualizarCorreio is null) return;
+        var visibilidade = e.NewSize.Width < 560 ? Visibility.Collapsed : Visibility.Visible;
+        RotuloAtualizarCorreio.Visibility = visibilidade;
+        RotuloNovoCorreio.Visibility = visibilidade;
+    }
+
+    void ReiniciarEstadoDoCorreio()
+    {
+        LimparEstadoDoCorreio();
+        // O arquivo existente pode corresponder a outra execução e seleção de mensagens.
+        try { ultimaGravacaoEstadoCorreio = File.GetLastWriteTimeUtc(CaminhoEstadoCorreio); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    void LimparEstadoDoCorreio()
+    {
+        contextoDoCorreio = "";
+        categoriaDoCorreio = "";
+        acoesDoContexto = [];
+        faixaContextual = null;
+        if (Faixa.Definicao?.Modulo == Modulo.Correio && moduloAtual == Modulo.Correio)
+            Faixa.AtualizarAbasDoCorreio(Faixas.Para(Modulo.Correio));
+        ultimaGravacaoEstadoCorreio = default;
+        AjustarAcoesDoCabecalho("account");
+        AtualizarCabecalhoDoCorreio("E-mail", "Consulte mensagens, contatos e compromissos.");
+        for (int i = 0; i < AcoesCorreio.Length; i++) HabilitarAcaoDoCorreio(i, false);
+    }
+
+    void HabilitarAcaoDoCorreio(int indice, bool habilitar)
+    {
+        acoesCorreioDisponiveis[indice] = habilitar;
+        if (indice == 0) BotaoNovoCorreio.IsEnabled = habilitar;
+        else if (indice == 1) BotaoAtualizarCorreio.IsEnabled = habilitar;
+        else Faixa.Habilitar("correio." + AcoesCorreio[indice], habilitar);
+    }
+
+    void AtualizarCabecalhoDoCorreio(string titulo, string resumo)
+    {
+        TituloPastaCorreio.Text = titulo;
+        ResumoPastaCorreio.Text = resumo;
+        ResumoPastaCorreio.Visibility = resumo.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void LerEstadoDoCorreio()
+    {
+        if (moduloAtual != Modulo.Correio) return;
+        try
+        {
+            var arquivo = new FileInfo(CaminhoEstadoCorreio);
+            if (!arquivo.Exists)
+            {
+                if (ultimaGravacaoEstadoCorreio != default) LimparEstadoDoCorreio();
+                return;
+            }
+            if (arquivo.LastWriteTimeUtc == ultimaGravacaoEstadoCorreio) return;
+            using var fluxo = new FileStream(arquivo.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var doc = JsonDocument.Parse(fluxo);
+            var dados = doc.RootElement;
+            if (dados.ValueKind != JsonValueKind.Object ||
+                !dados.TryGetProperty("version", out var versao) || versao.ValueKind != JsonValueKind.Number ||
+                !versao.TryGetInt32(out int numero) || numero != 1 ||
+                !dados.TryGetProperty("commands", out var comandos) || comandos.ValueKind != JsonValueKind.Object)
+            {
+                LimparEstadoDoCorreio();
+                return;
+            }
+            string titulo = dados.TryGetProperty("folder", out var pasta) && pasta.ValueKind == JsonValueKind.String
+                ? pasta.GetString()?.Trim() ?? "" : "";
+            if (titulo.Length == 0 && dados.TryGetProperty("title", out var secao) &&
+                secao.ValueKind == JsonValueKind.String) titulo = secao.GetString()?.Trim() ?? "";
+            string resumo = dados.TryGetProperty("sender", out var remetente) && remetente.ValueKind == JsonValueKind.String ? remetente.GetString()?.Trim() ?? "" : "";
+            if (dados.TryGetProperty("count", out var total) && total.ValueKind == JsonValueKind.Number &&
+                total.TryGetInt32(out int quantidade) && quantidade >= 0)
+            {
+                var formato = CultureInfo.GetCultureInfo("pt-BR");
+                resumo = quantidade == 1 ? "1 mensagem" : quantidade.ToString("N0", formato) + " mensagens";
+            }
+            AtualizarCabecalhoDoCorreio(titulo.Length == 0 ? "E-mail" : titulo, resumo);
+            for (int i = 0; i < AcoesCorreio.Length; i++)
+                HabilitarAcaoDoCorreio(i, comandos.TryGetProperty(AcoesCorreio[i], out var ativo) && ativo.ValueKind == JsonValueKind.True);
+            LerFaixaContextual(dados);
+            ultimaGravacaoEstadoCorreio = arquivo.LastWriteTimeUtc;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            LimparEstadoDoCorreio();
+        }
+    }
+}

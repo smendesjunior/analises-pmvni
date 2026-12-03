@@ -9,7 +9,7 @@ public enum TipoComando { Botao, Alternar, Menu }
 /// menu e, quando o rótulo é encurtado para caber na faixa, o texto completo (<see cref="Descricao"/>: dica e nome acessível). O atalho de
 /// teclado não fica aqui: vem de <see cref="Atalhos.Mapa"/> (um mapa só para a faixa, a janela e a página).</summary>
 public sealed record ComandoFaixa(string Id, string Rotulo, string Glifo, TipoComando Tipo = TipoComando.Botao,
-    IReadOnlyList<ComandoFaixa>? Itens = null, string? Descricao = null)
+    IReadOnlyList<ComandoFaixa>? Itens = null, string? Descricao = null, string? Grupo = null)
 {
     /// <summary>O texto completo do comando: a descrição, se houver, senão o rótulo.</summary>
     public string TextoCompleto => Descricao ?? Rotulo;
@@ -304,7 +304,22 @@ public static class Faixas
         Modulo.Essencial => SiteEssencial,
         Modulo.Gpi => SiteGpi,
         Modulo.Alfresco => SiteAlfresco,
-        Modulo.Correio => new(Modulo.Correio, [Ajuda], 0),
+        Modulo.Correio => new(Modulo.Correio, [
+            new("Página Inicial", [
+                new("correio.reply", "Responder", "\uE97A"),
+                new("correio.forward", "Encaminhar", "\uE72A"),
+                new("correio.archive", "Arquivar", "\uE7B8"),
+                new("correio.delete", "Excluir", Glifos.Excluir)
+            ]),
+            new("Navegação", [
+                new("correio.email", "E-mail", "\uE715"),
+                new("correio.pessoas", "Pessoas", "\uE716"),
+                new("correio.calendario", "Calendário", "\uE787"),
+                new("correio.tarefas", "Tarefas", "\uE9D5"),
+                new("correio.conversa", "Conversa", "\uE8BD"),
+                new("correio.ajustes", "Ajustes", Glifos.Engrenagem)
+            ]), Ajuda
+        ], 0),
         Modulo.Imoveis => Imoveis,
         Modulo.Acompanhamento => Acompanhamento,
         Modulo.Alvaras => Alvaras,

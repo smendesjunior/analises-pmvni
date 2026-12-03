@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     void AlternarCorreio(bool ativo)
     {
         PainelDoCorreio.Visibility = ativo ? Visibility.Visible : Visibility.Collapsed;
-        Faixa.Visibility = ativo ? Visibility.Collapsed : Visibility.Visible;
+        Faixa.Visibility = Visibility.Visible;
         limitesCorreio = null;
         if (!ativo)
         {
@@ -33,6 +33,23 @@ public sealed partial class MainWindow
         if (TravaDeProgramas.Permitidos != null) return;
         if (processoCorreio == null || processoCorreio.HasExited) IniciarCorreio();
         else relogioCorreio?.Start();
+    }
+
+    int? destinoCorreioPendente;
+
+    void SelecionarDestinoCorreio(int indice)
+    {
+        if (moduloAtual != Modulo.Correio) return;
+        if (janelaCorreio == 0 || !exibindoCorreio)
+        {
+            destinoCorreioPendente = indice;
+            return;
+        }
+        // F13–F18 são tratados pela extensão do kit apenas na janela principal.
+        CorreioWin.SetForegroundWindow(janelaCorreio);
+        int tecla = 0x7c + indice;
+        CorreioWin.PostMessage(janelaCorreio, 0x100, tecla, 1);
+        CorreioWin.PostMessage(janelaCorreio, 0x101, tecla, unchecked((int)0xc0000001));
     }
 
     void ReabrirCorreio(object sender, RoutedEventArgs e) => AlternarCorreio(true);
@@ -49,9 +66,11 @@ public sealed partial class MainWindow
                 throw new IOException("Execute Instalar correio.cmd do complemento para preparar o perfil e o aplicativo.");
             processoCorreio?.Dispose();
             var info = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! };
+            info.Environment["PMVNI_EDITOR_NAV"] = "1";
             info.ArgumentList.Add("-no-remote");
             info.ArgumentList.Add("-profile");
             info.ArgumentList.Add(perfil);
+            ReiniciarEstadoDoCorreio();
             processoCorreio = Process.Start(info) ?? throw new IOException("O Windows não conseguiu iniciar o correio.");
             inicioCorreio = DateTime.UtcNow;
             EstadoDoCorreio.Text = "Abrindo e-mail…";
@@ -70,6 +89,7 @@ public sealed partial class MainWindow
     void MostrarFalhaCorreio(string mensagem)
     {
         relogioCorreio?.Stop();
+        LimparEstadoDoCorreio();
         EstadoDoCorreio.Text = mensagem;
         AbrirCorreio.Visibility = Visibility.Visible;
     }
@@ -97,26 +117,55 @@ public sealed partial class MainWindow
                 }
                 var pai = WinRT.Interop.WindowNative.GetWindowHandle(this);
                 estiloCorreio = CorreioWin.GetWindowLong(h,-16);
-                CorreioWin.SetWindowLong(h,-16,(estiloCorreio & ~unchecked((int)0x80CF0000)) | 0x40000000);
-                CorreioWin.SetParent(h,pai);
-                if (CorreioWin.GetParent(h) != pai)
-                {
-                    CorreioWin.SetWindowLong(h,-16,estiloCorreio);
-                    throw new Win32Exception("O Windows não permitiu encaixar a janela do correio.");
-                }
+                // Gecko precisa de uma janela de nível superior para receber cliques físicos.
+                // A janela proprietária mantém o painel junto do Editor na ordem das janelas.
+                CorreioWin.SetWindowLongPtr(h, -8, pai);
+                if (CorreioWin.GetWindow(h, 4) != pai)
+                    throw new Win32Exception("O Windows não permitiu associar a janela do correio.");
+                CorreioWin.SetWindowLong(h, -16, (estiloCorreio & ~0x40CF0000) | unchecked((int)0x80000000));
+                int semBorda = -2; // DWMWA_COLOR_NONE
+                CorreioWin.DwmSetWindowAttribute(h, 34, ref semBorda, sizeof(int));
                 janelaCorreio = h;
                 limitesCorreio = null;
                 if (moduloAtual != Modulo.Correio) { AlternarCorreio(false); return; }
             }
-            if (PainelDoCorreio.XamlRoot is not { } raiz || PainelDoCorreio.ActualWidth < 1 || PainelDoCorreio.ActualHeight < 1) return;
-            var canto = PainelDoCorreio.TransformToVisual(Raiz).TransformPoint(default);
+            LerEstadoDoCorreio();
+            if (AreaDeLeituraCorreio.XamlRoot is not { } raiz || AreaDeLeituraCorreio.ActualWidth < 1 || AreaDeLeituraCorreio.ActualHeight < 1) return;
+            var canto = AreaDeLeituraCorreio.TransformToVisual(Raiz).TransformPoint(default);
             int Px(double n) => (int)Math.Round(n * raiz.RasterizationScale);
-            var caixa = (Px(canto.X), Px(canto.Y), Px(PainelDoCorreio.ActualWidth), Px(PainelDoCorreio.ActualHeight));
-            if (limitesCorreio != caixa || !exibindoCorreio)
+            var editor = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            if (CorreioWin.IsIconic(editor)) return;
+            var origem = new CorreioWin.Ponto { X = Px(canto.X), Y = Px(canto.Y) };
+            if (!CorreioWin.ClientToScreen(editor, ref origem)) return;
+            if (!CorreioWin.GetWindowRect(janelaCorreio, out var externa) ||
+                !CorreioWin.GetClientRect(janelaCorreio, out var cliente)) return;
+            var inicioCliente = new CorreioWin.Ponto();
+            if (!CorreioWin.ClientToScreen(janelaCorreio, ref inicioCliente)) return;
+            int margemX = inicioCliente.X - externa.Left;
+            int margemY = inicioCliente.Y - externa.Top;
+            int largura = Px(AreaDeLeituraCorreio.ActualWidth);
+            int altura = Px(AreaDeLeituraCorreio.ActualHeight);
+            var caixa = (origem.X, origem.Y, largura, altura);
+            if (limitesCorreio != caixa || !exibindoCorreio ||
+                inicioCliente.X != origem.X || inicioCliente.Y != origem.Y ||
+                cliente.Right != largura || cliente.Bottom != altura)
             {
-                CorreioWin.SetWindowPos(janelaCorreio,0,caixa.Item1,caixa.Item2,caixa.Item3,caixa.Item4,0x70);
+                int larguraExterna = largura + externa.Right - externa.Left - cliente.Right;
+                int alturaExterna = altura + externa.Bottom - externa.Top - cliente.Bottom;
+                if (!CorreioWin.SetWindowPos(janelaCorreio, 0, origem.X - margemX, origem.Y - margemY,
+                    larguraExterna, alturaExterna, 0x74)) return;
+                // O contorno não cliente do Gecko não participa do layout do WinUI.
+                // Recorte só esse contorno, preservando o tamanho e os cliques na área cliente.
+                nint regiao = CorreioWin.CreateRectRgn(margemX, margemY, margemX + largura, margemY + altura);
+                if (regiao != 0 && CorreioWin.SetWindowRgn(janelaCorreio, regiao, true) == 0)
+                    CorreioWin.DeleteObject(regiao);
                 limitesCorreio = caixa;
                 exibindoCorreio = true;
+                if (destinoCorreioPendente is int indice)
+                {
+                    destinoCorreioPendente = null;
+                    SelecionarDestinoCorreio(indice);
+                }
             }
         }
         catch (Exception ex) { MostrarFalhaCorreio(ex.Message); }
@@ -127,7 +176,8 @@ public sealed partial class MainWindow
         relogioCorreio?.Stop();
         if (janelaCorreio != 0 && CorreioWin.IsWindow(janelaCorreio))
         {
-            CorreioWin.SetParent(janelaCorreio,0);
+            CorreioWin.SetWindowRgn(janelaCorreio, 0, true);
+            CorreioWin.SetWindowLongPtr(janelaCorreio, -8, 0);
             CorreioWin.SetWindowLong(janelaCorreio,-16,estiloCorreio);
             CorreioWin.SetWindowPos(janelaCorreio,0,80,80,1000,700,0x70);
             CorreioWin.PostMessage(janelaCorreio,0x10,0,0);
@@ -139,15 +189,25 @@ public sealed partial class MainWindow
 
     static class CorreioWin
     {
+        [StructLayout(LayoutKind.Sequential)] internal struct Retangulo { internal int Left, Top, Right, Bottom; }
+        [DllImport("user32")] internal static extern bool GetWindowRect(nint h, out Retangulo retangulo);
+        [DllImport("user32")] internal static extern bool GetClientRect(nint h, out Retangulo retangulo);
+        [DllImport("user32")] internal static extern int SetWindowRgn(nint h, nint regiao, bool redesenhar);
+        [DllImport("gdi32")] internal static extern nint CreateRectRgn(int x, int y, int direita, int inferior);
+        [DllImport("gdi32")] internal static extern bool DeleteObject(nint objeto);
+        [DllImport("dwmapi")] internal static extern int DwmSetWindowAttribute(nint h, int atributo, ref int valor, int tamanho);
+        [DllImport("user32")] internal static extern bool SetForegroundWindow(nint h);
         delegate bool Enumerador(nint h,nint estado);
         [DllImport("user32")] static extern bool EnumWindows(Enumerador callback,nint estado);
         [DllImport("user32")] static extern uint GetWindowThreadProcessId(nint h,out int pid);
         [DllImport("user32",CharSet=CharSet.Unicode)] static extern int GetClassName(nint h,StringBuilder classe,int tamanho);
-        [DllImport("user32")] static extern nint GetWindow(nint h,uint cmd);
+        [DllImport("user32")] internal static extern nint GetWindow(nint h,uint cmd);
         [DllImport("user32")] static extern bool IsWindowVisible(nint h);
         [DllImport("user32")] internal static extern bool IsWindow(nint h);
-        [DllImport("user32")] internal static extern nint GetParent(nint h);
-        [DllImport("user32")] internal static extern nint SetParent(nint h,nint pai);
+        [StructLayout(LayoutKind.Sequential)] internal struct Ponto { internal int X, Y; }
+        [DllImport("user32")] internal static extern bool ClientToScreen(nint h, ref Ponto ponto);
+        [DllImport("user32")] internal static extern bool IsIconic(nint h);
+        [DllImport("user32", EntryPoint="SetWindowLongPtrW")] internal static extern nint SetWindowLongPtr(nint h,int indice,nint valor);
         [DllImport("user32")] internal static extern int GetWindowLong(nint h,int n);
         [DllImport("user32")] internal static extern int SetWindowLong(nint h,int n,int v);
         [DllImport("user32")] internal static extern bool SetWindowPos(nint h,nint depois,int x,int y,int w,int altura,uint flags);

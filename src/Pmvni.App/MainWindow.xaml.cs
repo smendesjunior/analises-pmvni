@@ -994,6 +994,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         var f = Faixas.Para(m);
         ajustes.AbaPorModulo.TryGetValue(m, out var aba);
         Faixa.Montar(f, Faixas.IndiceDaAba(f, aba));
+        if (m == Modulo.Correio)
+        {
+            SincronizarFaixaContextual();
+            if (Faixa.Definicao?.Abas.Any(a => a.Nome == "Página Inicial") == true)
+                Faixa.EscolherAba("Página Inicial");
+        }
         Soltar(() => AtualizarModelosAsync(forcar: false)); // o registro de modelos do kit, lido uma vez por pasta do kit (habilita o Novo despacho)
         TrilhoModulos.Marcar(m);
         TrocarPesquisaDeModulo(anterior, m);
@@ -1035,6 +1041,17 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         manipuladores[ComandosApp.ExibirLargura] = () => AjustarAsync("largura");
         manipuladores[ComandosApp.ExibirPagina] = () => AjustarAsync("pagina");
         manipuladores[ComandosApp.ExibirPainel] = () => { AlternarPainel(); return Task.CompletedTask; };
+        var destinosCorreio = new[] { "email", "pessoas", "calendario", "tarefas", "conversa", "ajustes" };
+        for (int i = 0; i < destinosCorreio.Length; i++)
+        {
+            int indice = i;
+            manipuladores["correio." + destinosCorreio[i]] = () =>
+            {
+                SelecionarDestinoCorreio(indice);
+                return Task.CompletedTask;
+            };
+        }
+        RegistrarAcoesDoCorreio();
         manipuladores[ComandosApp.AjudaAtalhos] = MostrarAtalhosAsync;
         manipuladores[ComandosApp.AjudaSobre] = MostrarSobreAsync;
         // Ctrl+1 … Ctrl+5: o módulo do trilho (como clicar nele).
@@ -1048,7 +1065,11 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// <summary>Executa o comando da faixa (ou do atalho) pelo id, se ele existe e está habilitado.</summary>
     /// <summary>Na fila de comandos (<see cref="NaFilaAsync"/>): espera o anterior terminar e, na sua vez, confere se está habilitado (o
     /// motivo aparece se não estiver). Ctrl+F foca a caixa de pesquisa da barra de título.</summary>
-    internal Task ExecutarComandoAsync(string id) => NaFilaAsync(async () =>
+    internal Task ExecutarComandoAsync(string id) => id.StartsWith(PrefixoAcaoContextual, StringComparison.Ordinal)
+        ? PedirAcaoContextualAsync(id[PrefixoAcaoContextual.Length..])
+        : ExecutarComandoRegistradoAsync(id);
+
+    Task ExecutarComandoRegistradoAsync(string id) => NaFilaAsync(async () =>
     {
         if (!manipuladores.TryGetValue(id, out var acao)) return;
         // Delete, Ctrl+Z, zoom e os outros comandos do relatório não valem com a lista de processos à vista: o relatório fica escondido.
