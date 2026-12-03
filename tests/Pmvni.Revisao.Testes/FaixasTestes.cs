@@ -102,7 +102,7 @@ public class FaixasTestes
     public void ajustes_no_trilho_e_comandos_de_pesquisa_tema_recentes_e_comparar()
     {
         // Ajustes é módulo do trilho (embaixo) e tem faixa própria, só com a Ajuda (auditoria de interface 2026-11-17: a aba Arquivo confundia).
-        Assert.Equal(new[] { Modulo.Relatorios, Modulo.Correio, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
+        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.True(Modulos.Embaixo(Modulo.Ajustes));
         Assert.Equal(new[] { ComandosApp.AjudaAtalhos, ComandosApp.AjudaSobre }, Faixas.Para(Modulo.Ajustes).Abas[0].Comandos.Select(c => c.Id));
 
@@ -143,8 +143,8 @@ public class FaixasTestes
     [Fact]
     public void trilho_na_ordem_do_desenho()
     {
-        // Relatórios, Despachos, Processos, Legislação (Tarefa 18; desenho §11.4) e, embaixo, Ajustes.
-        Assert.Equal(new[] { Modulo.Relatorios, Modulo.Correio, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
+        // E-mail e Relatórios abrem o trilho. Ajustes fica embaixo.
+        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.Equal(new[] { Modulo.Ajustes }, Faixas.Disponiveis.Where(Modulos.Embaixo));
     }
 

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.8.1 — Ordem dos módulos
+
+- E-mail aparece em primeiro lugar no trilho lateral, seguido de Relatórios.
+
 ## 5.8.0 — E-mail no Editor
 
 - O módulo E-mail reúne mensagens, contatos, agenda, tarefas e configurações. Os comandos da faixa acompanham a pasta ou mensagem aberta.

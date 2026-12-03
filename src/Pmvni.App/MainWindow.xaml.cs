@@ -238,7 +238,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         TrilhoModulos.ModuloEscolhido += async m => await TentarAsync(() => MudarModuloAsync(m));
         // Ajustes › Geral › "Ao abrir o editor": o último módulo usado (padrão) ou o escolhido.
         var inicial = ajustes.ModuloAoAbrir();
-        MontarModulo(Faixas.Disponiveis.Contains(inicial) ? inicial : Faixas.Disponiveis[0]);
+        MontarModulo(Faixas.Disponiveis.Contains(inicial) ? inicial : Modulo.Relatorios);
         AplicarPaineisDosAjustes();
         AppWindow.Changed += (_, e) => { if (e.DidSizeChange || e.DidPositionChange || e.DidPresenterChange) GuardarRetanguloDaJanela(); };
 
