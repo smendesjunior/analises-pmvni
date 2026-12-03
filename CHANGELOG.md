@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.7.6 — Novo ícone da Consulta de alvarás
+
+- A Consulta de alvarás ganha um ícone novo: as folhas do alvará em vidro azul com o selo dourado de aprovado, nítido em todas as escalas de tela.
+
 ## 5.7.5 — Número da versão correto
 
 - Ajustes › Sistema volta a mostrar o número certo da versão instalada: desde a 5.7.0, o editor atualizava normalmente, mas continuava aparecendo "5.7.0".
