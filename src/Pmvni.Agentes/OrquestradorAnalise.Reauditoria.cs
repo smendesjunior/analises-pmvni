@@ -265,7 +265,7 @@ public sealed partial class OrquestradorAnalise
                 diario.Registrar(servico, $"{servico} encerrou com código {codigo}.");
                 ct.ThrowIfCancellationRequested();
                 // Modo direto: a sessão do auditor é esta; o Editor a registra (o gerador confere o perfil efetivo) e remonta a entrega.
-                if (direto && sessaoDaIa is not null && AuditoriaRefeita())
+                if (!File.Exists(entrega) && direto && sessaoDaIa is not null && AuditoriaRefeita())
                 {
                     var gerador = Path.Combine(plugin, "scripts", "gerar-rpmvni.mjs");
                     var anotada = await ExecucaoProcesso.RodarAsync(pe.Pecas.Node!, [gerador, "--anotar-sessao", ArquivoAuditoriaFinal, sessaoDaIa],
@@ -279,22 +279,18 @@ public sealed partial class OrquestradorAnalise
                     }
                 }
                 // Sem entrega, mas com a auditoria refeita e a revisão integral fechada: o gerador do plugin remonta aqui.
-                if (!File.Exists(entrega) && AuditoriaRefeita())
+                if (!File.Exists(entrega) && (AuditoriaRefeita() || File.GetLastWriteTimeUtc(Path.Combine(pasta, "dados.json")) >= inicio))
                 {
                     var (_, saida) = await RemontarAuditadoChatGptAsync(pe, pasta, plugin, idExecucao, Ambiente, diario, ct).ConfigureAwait(false);
                     if (saida is not null) pendencia = "Corrija a montagem: " + saida;
                 }
                 if (File.Exists(entrega))
                 {
-                    if (!AuditoriaRefeita())
-                        pendencia = vistas
-                            ? $"{ArquivoGrafica} não foi regravado. Refaça as vistas pelo agente gráfico antes de gerar a entrega."
-                            : $"{ArquivoAuditoriaFinal} não foi regravado nesta reauditoria. Rode a auditoria final pelo auditor antes de gerar a entrega.";
-                    else
+                    var aviso = AuditoriaRefeita() ? null : $"O registro {registroDaEtapa} não foi atualizado nesta etapa. Confira o resultado.";
                         try
                         {
                             Informar("salvar_relatorio", "Conferindo o relatório refeito.");
-                            ValidarEntregaChatGpt(pe, pasta, plugin, claude, idExecucao, diario, ct);
+                            ValidarEntregaChatGpt(pe, pasta, plugin, claude, idExecucao, diario, ct, aviso);
                             break;
                         }
                         catch (Exception erro) when (erro is InvalidDataException or PacoteInvalidoException)
@@ -339,6 +335,8 @@ public sealed partial class OrquestradorAnalise
                 ultima["pacote"] = pacote;
             }
         });
+        var (_, capa, avisoCapa) = ValidarPacoteChatGpt(pe.Processo, pacote, paraRevisao: true);
+        if (CapaDeOutroProcesso(pe.Processo, capa)) return new("aguardando_abertura", pacote, null, avisoCapa, 0);
         return new(AguardandoAplicacao, pacote, null, null, 0);
     }
 

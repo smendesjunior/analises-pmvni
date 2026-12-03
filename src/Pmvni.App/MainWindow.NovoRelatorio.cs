@@ -1153,7 +1153,7 @@ public sealed partial class MainWindow
                     }
                     try
                     {
-                        var destino = await Task.Run(() => OrquestradorAnalise.PublicarPacoteChatGpt(e.Processo, pacote, DateOnly.FromDateTime(DateTime.Now)));
+                        var destino = await Task.Run(() => OrquestradorAnalise.PublicarPacoteChatGpt(e.Processo, pacote, DateOnly.FromDateTime(DateTime.Now), entregaDaExecucao: true));
                         destinoSalvo = destino;
                         var hash = await Task.Run(() => EstadoDisco.Ler(pacote).Sha256);
                         var naJanela = await NaFilaAsync<bool?>(async () =>

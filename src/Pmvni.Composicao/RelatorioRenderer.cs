@@ -33,7 +33,26 @@ public static class RelatorioRenderer
     /// <summary>Como <see cref="Renderizar(string, OpcoesRender, ModeloCarregado)"/>, com os bytes do dados.json já lidos
     /// (<paramref name="caminhoDados"/> só dá a pasta das imagens): quem precisa do sha256 dos bytes exatos que geraram o
     /// HTML lê o arquivo uma vez só.</summary>
-    public static ResultadoRender Renderizar(byte[] bytesDados, string caminhoDados, OpcoesRender op, ModeloCarregado m)
+    public static ResultadoRender Renderizar(byte[] bytesDados, string caminhoDados, OpcoesRender op, ModeloCarregado m) =>
+        Renderizar(bytesDados, caminhoDados, op, m, previaComAvisos: false);
+
+    public static ResultadoRender PreviaParaRevisao(byte[] bytesDados, string caminhoDados, OpcoesRender op, ModeloCarregado m)
+    {
+        try { return Renderizar(bytesDados, caminhoDados, op with { Rascunho = true, ImagensSoNaPasta = true }, m, previaComAvisos: true); }
+        catch (MoldeErro)
+        {
+            // A seção recebida pode não caber no molde. Exibe os campos como texto sem interpretar HTML ou carregar imagens.
+            using var recebido = System.Text.Json.JsonDocument.Parse(bytesDados);
+            var campos = recebido.RootElement.EnumerateObject().Select(campo =>
+                "<div class='sec'><div><h2>" + System.Net.WebUtility.HtmlEncode(campo.Name) +
+                "</h2></div></div><pre style='white-space:pre-wrap;overflow-wrap:anywhere'>" +
+                System.Net.WebUtility.HtmlEncode(campo.Value.ToString()) + "</pre>");
+            return new ResultadoRender("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><body><h1>Relatório para revisão</h1>" +
+                string.Concat(campos) + "</body></html>", [], []);
+        }
+    }
+
+    static ResultadoRender Renderizar(byte[] bytesDados, string caminhoDados, OpcoesRender op, ModeloCarregado m, bool previaComAvisos)
     {
         ArgumentNullException.ThrowIfNull(bytesDados);
         var arquivo = Path.GetFullPath(caminhoDados);
@@ -51,7 +70,7 @@ public static class RelatorioRenderer
 
         var estrito = op.ImagensSoNaPasta;
         var erros = Conferencia.Conferir(d, rel => CaminhoImagem.Resolver(baseDir, rel, estrito) is { } c && CaminhoImagem.ImagemAceita(rel, c), op.Rascunho || op.Instrucoes);
-        if (erros.Count > 0) return new ResultadoRender("", erros, Array.Empty<RefElemento>());
+        if (!previaComAvisos && erros.Count > 0) return new ResultadoRender("", erros, Array.Empty<RefElemento>());
         AplicarCamposOcultos(d);
 
         var ctx = new Dictionary<string, object?>();
@@ -164,7 +183,7 @@ public static class RelatorioRenderer
             html = html.Replace(" <span class=\"ids\">()</span>", "", StringComparison.Ordinal);
         if (textos is not null) html = GruposDoModelo.Aplicar(html, textos.Campos, revisoes);
         if (editarTextos && textos is not null) html = MarcarMapaDaLocalizacao(html);
-        return new ResultadoRender(html, erros, MontarRefs(html, html.Contains("<div class=\"card ") ? itens : [], html.Contains("<div class=\"fig\">") ? figuras : []))
+        return new ResultadoRender(html, previaComAvisos ? [] : erros, MontarRefs(html, html.Contains("<div class=\"card ") ? itens : [], html.Contains("<div class=\"fig\">") ? figuras : []))
         {
             Textos = textos?.Campos ?? new Dictionary<string, TextoDoModelo>(),
         };

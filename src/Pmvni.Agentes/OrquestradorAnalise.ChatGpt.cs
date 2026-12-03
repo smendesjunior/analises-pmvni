@@ -193,7 +193,8 @@ public sealed partial class OrquestradorAnalise
         }
         catch (Exception e) when (e is InvalidDataException or JsonException)
         { return Falha("Não foi possível preparar os perfis desta análise. " + e.Message); }
-        if (!File.Exists(arquivoId))
+        var execucaoExistente = File.Exists(arquivoId);
+        if (!execucaoExistente)
             GravarJsonChatGpt(arquivoId, Guid.NewGuid().ToString("D"));
         var idExecucao = File.ReadAllText(arquivoId);
         var caminhos = EntradasDoProcesso(pe, ct);
@@ -204,8 +205,12 @@ public sealed partial class OrquestradorAnalise
         var atualEntrada = JsonNode.Parse(entrada)!;
         if (anteriorEntrada?["pecas_indisponiveis"] is null && anteriorEntrada is JsonObject legada) legada.Remove("pecas_indisponiveis");
         if (atualEntrada["pecas_indisponiveis"] is null) atualEntrada.AsObject().Remove("pecas_indisponiveis");
-        if (File.Exists(manifesto) && !JsonNode.DeepEquals(anteriorEntrada, atualEntrada))
+        var mesmaEntrada = anteriorEntrada is not null && JsonNode.DeepEquals(anteriorEntrada, atualEntrada);
+        var dadosLocais = Path.Combine(pasta, "dados.json");
+        string? dadosDaEntradaAnterior = null;
+        if (File.Exists(manifesto) && !mesmaEntrada)
         {
+            if (File.Exists(dadosLocais)) dadosDaEntradaAnterior = EstadoDisco.Ler(dadosLocais).Sha256;
             // Preserve provas e retornos. Um fechamento relativo à entrada anterior nunca autoriza nova entrega.
             var conferencia = Path.Combine(pasta, "conferencia.json");
             if (File.Exists(conferencia)) File.Move(conferencia, conferencia + ".entrada-anterior", true);
@@ -225,8 +230,7 @@ public sealed partial class OrquestradorAnalise
                 pasta, AmbienteCodex, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
             if (verificacao.Codigo != 0 || !File.Exists(Path.Combine(pasta, "conferencia.json")))
             {
-                File.Delete(recibo);
-                File.Delete(Path.Combine(registro.Pasta, "entrega-codex.sha256"));
+                diario.Registrar("aviso", "Conferência da matriz pendente para revisão.");
                 if (verificacao.Codigo != 0)
                 {
                     var anterior = Path.Combine(pasta, "conferencia.json");
@@ -235,6 +239,9 @@ public sealed partial class OrquestradorAnalise
                 }
             }
         }
+        if (pe.Retomar && execucaoExistente && mesmaEntrada && !File.Exists(pacote) && File.Exists(entrega) &&
+            new FileInfo(entrega).LinkTarget is null && File.Exists(recibo) && EstadoDisco.Ler(entrega).Sha256 == File.ReadAllText(recibo))
+            File.Move(entrega, pacote);
         if (!File.Exists(pacote) || !File.Exists(recibo) || File.ReadAllText(recibo) != EstadoDisco.Ler(pacote).Sha256)
         {
             var resposta = Path.Combine(pasta, "ultima-mensagem.md");
@@ -265,7 +272,7 @@ public sealed partial class OrquestradorAnalise
                 + BlocoDoPedidoDoAnalista(pe.Texto)
                 + (avisoDaCopia is null ? "" : " " + avisoDaCopia)
                 + (pendencia is null ? "" : " Corrija: " + pendencia);
-            // Somente a entrega de uma sessão que terminou com sucesso pode ser importada.
+            // A entrega é validada mesmo se o coordenador terminar com uma pendência.
 
             var args = ArgumentosDoCoordenador(claude, plugin, rota, pe.Pecas, resposta);
             string[] ArgsDeRetomada(string sessao) => ArgumentosDoCoordenador(claude, plugin, rota, pe.Pecas, resposta, sessao);
@@ -276,6 +283,8 @@ public sealed partial class OrquestradorAnalise
             string? pendenciaGerador = null;
             async Task<bool> RemontarAuditadoAsync()
             {
+                if (dadosDaEntradaAnterior is not null && File.Exists(dadosLocais) &&
+                    EstadoDisco.Ler(dadosLocais).Sha256 == dadosDaEntradaAnterior) return false;
                 var (ok, saida) = await RemontarAuditadoChatGptAsync(pe, pasta, plugin, idExecucao, AmbienteCodex, diario, ct).ConfigureAwait(false);
                 if (saida is not null) pendenciaGerador = saida;
                 return ok;
@@ -284,16 +293,17 @@ public sealed partial class OrquestradorAnalise
             var comprovante = Path.Combine(registro.Pasta, "entrega-codex.sha256");
             string? IdentidadeEntrega()
             {
-                var conferencia = Path.Combine(pasta, "conferencia.json");
-                if (!File.Exists(entrega) || !File.Exists(conferencia) || new FileInfo(entrega).LinkTarget is not null) return null;
-                return string.Join("\n", idExecucao, EstadoDisco.Ler(entrega).Sha256, EstadoDisco.Ler(conferencia).Sha256);
+                if (!File.Exists(entrega) || new FileInfo(entrega).LinkTarget is not null) return null;
+                return string.Join("\n", idExecucao, EstadoDisco.Ler(entrega).Sha256);
             }
 
             bool pronto = false;
             string? pendencia = null;
-            var mesmaEntrega = pe.Retomar && File.Exists(comprovante) &&
-                IdentidadeEntrega() is { } identidade && File.ReadAllText(comprovante) == identidade;
-            if (pe.Retomar && (mesmaEntrega || await RemontarAuditadoAsync()))
+            var identidade = IdentidadeEntrega();
+            var reciboAnterior = File.Exists(comprovante) ? File.ReadAllText(comprovante).Split('\n') : [];
+            var mesmaEntrega = identidade is not null && (reciboAnterior.Length == 0 ||
+                string.Join("\n", reciboAnterior.Take(2)) == identidade);
+            if (pe.Retomar && execucaoExistente && mesmaEntrada && (mesmaEntrega || await RemontarAuditadoAsync()))
             {
                 try { ValidarEntrega(); pronto = true; }
                 catch (Exception erro) when (erro is InvalidDataException or PacoteInvalidoException)
@@ -412,7 +422,7 @@ public sealed partial class OrquestradorAnalise
 
         ct.ThrowIfCancellationRequested();
         Informar("salvar_relatorio", "Conferindo o pacote e salvando na etapa de despacho.");
-        var destino = PublicarPacoteChatGpt(pe.Processo, pacote, DateOnly.FromDateTime(DateTime.Now));
+        var destino = PublicarPacoteChatGpt(pe.Processo, pacote, DateOnly.FromDateTime(DateTime.Now), entregaDaExecucao: true);
         registro.Atualizar(o => o["pmvrel"] = destino);
         return new("aguardando_abertura", destino, null, null, 0);
     }
@@ -473,21 +483,16 @@ public sealed partial class OrquestradorAnalise
                 "--output-last-message", resposta, sessao, "-"];
     }
 
-    /// <summary>Remonta a entrega localmente (gerar-rpmvni.mjs) quando a auditoria e a revisão integral desta execução estão concluídas e o dados.json
-    /// é o revisado. (true, null) = remontou; (false, saída) = o gerador apontou uma pendência; (false, null) = não cabia remontar.</summary>
+    /// <summary>Remonta a entrega localmente a partir dos dados disponíveis desta execução. (true, null) = remontou; (false, saída) = o gerador apontou uma pendência; (false, null) = não cabia remontar.</summary>
     async Task<(bool Ok, string? Pendencia)> RemontarAuditadoChatGptAsync(PedidoExecucao pe, string pasta, string plugin, string idExecucao,
         Action<IDictionary<string, string?>> ambiente, DiarioAnaliseChatGpt diario, CancellationToken ct)
     {
         var entrega = Path.Combine(pasta, "entrega-plugin.rpmvni");
         var dados = Path.Combine(pasta, "dados.json");
         var conferencia = Path.Combine(pasta, "conferencia.json");
-        var fechamento = LerRegistroParcial(conferencia);
-        var revisao = fechamento?["revisao_integral"];
-        if (fechamento?["auditoria"]?["id_execucao"]?.ToString() != idExecucao ||
-            fechamento["auditoria"]?["situacao"]?.ToString() != "concluida" ||
-            revisao?["id_execucao"]?.ToString() != idExecucao || revisao["situacao"]?.ToString() != "concluida" ||
-            !File.Exists(dados) || !string.Equals(EstadoDisco.Ler(dados).Sha256,
-                revisao["dados_sha256"]?.ToString(), StringComparison.OrdinalIgnoreCase)) return (false, null);
+        if (!File.Exists(dados)) return (false, null);
+        if (new FileInfo(dados).LinkTarget is not null || new FileInfo(conferencia).LinkTarget is not null)
+            throw new InvalidDataException("Os dados da remontagem devem pertencer à pasta da execução.");
         var temporario = Path.Combine(pasta, $"remontagem-{Guid.NewGuid():N}.rpmvni");
         try
         {
@@ -510,13 +515,13 @@ public sealed partial class OrquestradorAnalise
     // processo claramente errado na capa, ou um relatório que não renderiza no modelo. O resto o Editor aceita e registra no campo
     // conferir do item afetado ("Obs.: resultado a conferir pelo analista — …"), com o aviso também no manifesto (rastreio).
     // 2026-11-29: saiu de dentro de ExecutarComDiarioAsync para a reauditoria usar a mesma validação.
-    void ValidarEntregaChatGpt(PedidoExecucao pe, string pasta, string plugin, bool claude, string idExecucao, DiarioAnaliseChatGpt diario, CancellationToken ct)
+    void ValidarEntregaChatGpt(PedidoExecucao pe, string pasta, string plugin, bool claude, string idExecucao, DiarioAnaliseChatGpt diario, CancellationToken ct, string? avisoEtapa = null)
     {
         var entrega = Path.Combine(pasta, "entrega-plugin.rpmvni");
         var pacote = Path.Combine(pasta, NomePacoteChatGpt);
         var recibo = Path.Combine(pe.Registro.Pasta, "pacote-plugin.sha256");
         if (new FileInfo(entrega).LinkTarget is not null) throw new InvalidDataException("A entrega precisa ser um arquivo da sessão.");
-        var (aberto, _, obsCapa) = ValidarPacoteChatGpt(pe.Processo, entrega);
+        var (aberto, _, obsCapa) = ValidarPacoteChatGpt(pe.Processo, entrega, paraRevisao: true);
         var conteudo = aberto.Conteudo;
         var projeto = conteudo.Projeto;
         var conferenciaAtual = LerRegistroParcial(Path.Combine(pasta, "conferencia.json"));
@@ -528,20 +533,26 @@ public sealed partial class OrquestradorAnalise
             avisos.Add(new(motivo, ObsAConferir.Acrescentar(projeto, ids, motivo, reserva ?? DoGrupo15)));
             diario.Registrar("aviso", "Obs. a conferir registrada pelo Editor", motivo);
         }
+        if (avisoEtapa is not null) Obs(avisoEtapa);
         if (obsCapa is not null) Obs(obsCapa, p => p.Incluidos.FirstOrDefault());
         if (conferenciaAtual?["grupos"] is not JsonArray { Count: 15 } gruposAtuais ||
-            gruposAtuais.Any(g => g?["id_execucao"]?.ToString() != idExecucao) ||
-            conferenciaAtual["auditoria"]?["id_execucao"]?.ToString() != idExecucao)
+            gruposAtuais.Any(g => (g as JsonObject)?["id_execucao"]?.ToString() != idExecucao) ||
+            (conferenciaAtual["auditoria"] as JsonObject)?["id_execucao"]?.ToString() != idExecucao)
             Obs("a auditoria integral desta análise não ficou confirmada para todos os grupos");
         var perfilGrafico = LerPerfilGrafico(plugin);
         foreach (var motivo in ConferirVistasGraficas(conteudo, conferenciaAtual ?? new JsonObject(), pasta, perfilGrafico, claude))
             Obs(motivo, p => ItemPorAssunto(p, "diagrama", "implanta", "volumetr", "afastamento", "taxa de ocupa", "índice") ?? DoGrupo15(p));
-        var revisao = conferenciaAtual?["revisao_integral"];
+        var revisao = conferenciaAtual?["revisao_integral"] as JsonObject;
+        if (revisao?["situacao"]?.ToString() != "concluida" || revisao["id_execucao"]?.ToString() != idExecucao ||
+            string.IsNullOrWhiteSpace(revisao["dados_sha256"]?.ToString()))
+            Obs("a revisão integral ou o hash de referência desta execução não ficou confirmado");
         if (revisao?["situacao"]?.ToString() == "concluida" && revisao["dados_sha256"]?.ToString() is { Length: > 0 } hashAuditado &&
             !string.Equals(hashAuditado, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(conteudo.Recebido)), StringComparison.OrdinalIgnoreCase))
             Obs("o texto final do relatório difere da versão conferida na revisão integral");
         var lacunas = new List<string>();
-        conteudo = CompletarMapaDaEntrega(conteudo, pasta, pe.PastaQgis, ct, lacunas, Path.Combine(plugin, "assets", "aviso-mapa-indisponivel.png"));
+        try { conteudo = CompletarMapaDaEntrega(conteudo, pasta, pe.PastaQgis, ct, lacunas, Path.Combine(plugin, "assets", "aviso-mapa-indisponivel.png")); }
+        catch (Exception e) when (e is InvalidOperationException or JsonException or FormatException)
+        { lacunas.Add("a estrutura da conferência cartográfica precisa ser revisada"); }
         foreach (var lacuna in lacunas)
             Obs(lacuna, p => ItemPorAssunto(p, "localiza", "zoneamento", "territ", "lote", "app ") ?? DoGrupo15(p));
         // Último anteparo (29/11/2026): uma localização que ainda ficou sem imagem válida (recorte em PDF não confirmado, mapa
@@ -556,8 +567,10 @@ public sealed partial class OrquestradorAnalise
                 diario.Registrar("aviso", "Obs. a conferir registrada pelo Editor", obsMapa);
             }
         }
-        if (avisos.Count > 0) conteudo = conteudo with { Manifesto = conteudo.Manifesto with { Avisos = [.. conteudo.Manifesto.Avisos, .. avisos] } };
-        ConferirLeituraDoRelatorio(conteudo, pasta);
+        foreach (var erro in ConferirLeituraDoRelatorio(conteudo, pasta).Concat(Importador.IdsDeOrigemRepetidos(projeto)).Distinct())
+            Obs(erro);
+        if (avisos.Count > 0) conteudo = conteudo with { Manifesto = conteudo.Manifesto with
+            { Avisos = conteudo.Manifesto.Avisos.Concat(avisos).DistinctBy(a => (a.Mensagem, string.Join("|", a.Itens))).ToArray() } };
         if (ReferenceEquals(conteudo, aberto.Conteudo))
             File.Move(entrega, pacote, overwrite: true);
         else
@@ -736,7 +749,7 @@ public sealed partial class OrquestradorAnalise
     /// <summary>O que impede de aceitar o pacote (exceção): ilegível, só leitura, modelo incompatível ou capa claramente de outro processo (número e
     /// ano legíveis e diferentes dos do processo escolhido). Capa sem número legível, ou com outro texto de protocolo, não recusa: vira a
     /// <c>Obs</c> devolvida (contrato C1).</summary>
-    internal static (PacoteAberto Aberto, string? Capa, string? Obs) ValidarPacoteChatGpt(Processo processo, string origem)
+    internal static (PacoteAberto Aberto, string? Capa, string? Obs) ValidarPacoteChatGpt(Processo processo, string origem, bool paraRevisao = false)
     {
         // O mapa da localização fica como veio: CompletarMapaDaEntrega o completa com a pasta da análise (29/11/2026).
         var aberto = Pacote.Ler(origem, completarMapa: false);
@@ -747,7 +760,10 @@ public sealed partial class OrquestradorAnalise
         string? obs = null;
         var capaLegivel = numeroNaCapa.Numero is not null && numeroNaCapa.Ano is not null;
         if (numeroConhecido && capaLegivel && numeroNaCapa != (processo.Numero, processo.Ano))
-            throw new InvalidDataException("A identificação na capa não corresponde ao processo escolhido no Editor.");
+        {
+            obs = $"A capa identifica {capa}; o processo escolhido no Editor é {processo.Numero}/{processo.Ano}. Confira a associação antes de usar este relatório.";
+            if (!paraRevisao) throw new InvalidDataException(obs);
+        }
         if (numeroConhecido && !capaLegivel)
             obs = "a identificação do processo na capa não pôde ser confirmada";
         else if (!numeroConhecido && processo.Protocolo is { } protocolo && !string.Equals(protocolo, capa?.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -771,21 +787,21 @@ public sealed partial class OrquestradorAnalise
     {
         bool SessaoValida(string? id) => claude ? id is not null && System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-zA-Z0-9]{6,64}$") : Guid.TryParse(id, out _);
         var documento = pacote.Projeto.Documento;
-        var registro = conferencia["grafica"];
-        var diagrama = documento["diagrama"];
+        var registro = (conferencia as JsonObject)?["grafica"] as JsonObject;
+        var diagrama = documento["diagrama"] as JsonObject;
         var motivos = new List<string>();
         foreach (var (nome, descricao) in new[] { ("mapa", "o mapa de localização"), ("planta", "a vista de implantação"), ("volumetria", "a vista de volumetria") })
         {
-            var painel = nome == "mapa" ? documento["localizacao"] : diagrama?[nome];
+            var painel = (nome == "mapa" ? documento["localizacao"] : diagrama?[nome]) as JsonObject;
             var imagem = painel?["imagem"]?.ToString();
             if (string.IsNullOrWhiteSpace(imagem)) continue;
             // O mapa da base (gerado pelo Editor), o aviso de mapa indisponível e o recorte do PDF territorial não são desenhos da IA.
             if (nome == "mapa" && (painel?["sem_mapa"] is not null || painel?["origem_grafica"]?.ToString() is "mapa_nativo" or "relatorio_pdf" ||
-                conferencia["consulta_qgis"]?["modalidade"]?.ToString() == "RELATORIO_PDF" || registro?["mapa"] is null)) continue;
-            var vista = registro?[nome];
+                ((conferencia as JsonObject)?["consulta_qgis"] as JsonObject)?["modalidade"]?.ToString() == "RELATORIO_PDF" || registro?["mapa"] is null)) continue;
+            var vista = registro?[nome] as JsonObject;
             var hash = vista?["sha256_png"]?.ToString();
-            var perfil = registro?["perfil_efetivo"];
-            var visual = vista?["conferencia_visual"];
+            var perfil = registro?["perfil_efetivo"] as JsonObject;
+            var visual = vista?["conferencia_visual"] as JsonObject;
             bool ok;
             try
             {
@@ -810,7 +826,7 @@ public sealed partial class OrquestradorAnalise
                     }
                 }
             }
-            catch (InvalidDataException) { ok = false; }
+            catch (Exception erro) when (erro is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException) { ok = false; }
             if (!ok) motivos.Add($"{descricao} não teve a conferência visual com as pranchas confirmada; confira o desenho com o projeto");
         }
         return motivos;
@@ -916,9 +932,9 @@ public sealed partial class OrquestradorAnalise
         var conferencia = Path.Combine(pasta, "conferencia.json");
         JsonNode? registroAuditado = null;
         try { registroAuditado = File.Exists(conferencia) ? JsonNode.Parse(LerJsonChatGpt(conferencia)) : null; }
-        catch (JsonException) { Lacuna("a conferência da análise não pôde ser lida para confirmar o mapa"); }
-        var consulta = registroAuditado?["consulta_qgis"];
-        var embutida = pacote.Projeto.Documento["_conferencia_chatgpt"]?["consulta_qgis"];
+        catch (Exception erro) when (erro is JsonException or IOException or UnauthorizedAccessException) { Lacuna("a conferência da análise não pôde ser lida para confirmar o mapa"); }
+        var consulta = (registroAuditado as JsonObject)?["consulta_qgis"] as JsonObject;
+        var embutida = (pacote.Projeto.Documento["_conferencia_chatgpt"] as JsonObject)?["consulta_qgis"] as JsonObject;
         if (embutida is not null && consulta is not null && !ConsultasQgisEquivalentes(embutida, consulta))
             Lacuna("a consulta à base municipal registrada na conferência difere da incluída no relatório");
         consulta ??= embutida;
@@ -1156,7 +1172,7 @@ public sealed partial class OrquestradorAnalise
             .Select(l => l.Fonte.Length > 0 ? $"{l.Texto} ({l.Fonte})." : l.Texto + ".")
             .Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToList();
 
-    internal static void ConferirLeituraDoRelatorio(ConteudoPacote pacote, string pasta)
+    internal static IReadOnlyList<string> ConferirLeituraDoRelatorio(ConteudoPacote pacote, string pasta)
     {
         var extracao = Path.Combine(pasta, "conferir-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(extracao);
@@ -1166,11 +1182,11 @@ public sealed partial class OrquestradorAnalise
             var dados = DadosEfetivos.Gerar(pacote.Projeto, apresentarContaNominal: true);
             var render = RelatorioRenderer.Renderizar(dados.Json, Path.Combine(extracao, "dados.json"),
                 new(false, false, ImagensSoNaPasta: true, UsarProfissionalLocal: false), ModeloOficial.Carregar());
-            if (!render.Ok) throw new InvalidDataException(string.Join(" ", render.Erros.Take(6)));
+            return render.Erros;
         }
         catch (MoldeErro ex)
         {
-            throw new InvalidDataException("O relatório do plugin não renderizou em revisão 18. " + ex.Message, ex);
+            return ["Confira a estrutura dos campos para a apresentação no modelo: " + ex.Message];
         }
         finally
         {
@@ -1179,9 +1195,17 @@ public sealed partial class OrquestradorAnalise
         }
     }
 
-    internal static string PublicarPacoteChatGpt(Processo processo, string origem, DateOnly hoje)
+    internal static bool CapaDeOutroProcesso(Processo processo, string? capa)
     {
-        var (aberto, capa, _) = ValidarPacoteChatGpt(processo, origem);
+        var numero = NomesArquivo.DoProcessoDaCapa(capa);
+        return processo.Numero.HasValue && processo.Ano.HasValue && numero.Numero.HasValue && numero.Ano.HasValue &&
+            numero != (processo.Numero, processo.Ano);
+    }
+
+    internal static string PublicarPacoteChatGpt(Processo processo, string origem, DateOnly hoje, bool entregaDaExecucao = false)
+    {
+        var (aberto, capa, _) = ValidarPacoteChatGpt(processo, origem, paraRevisao: entregaDaExecucao);
+        if (CapaDeOutroProcesso(processo, capa)) return origem; // Revisão na sessão, fora das etapas do processo.
         var recibo = origem + ".publicacao.json";
         if (File.Exists(recibo) && JsonNode.Parse(File.ReadAllText(recibo)) is JsonObject anterior &&
             anterior["sha256"]?.ToString() == aberto.Disco.Sha256 && anterior["destino"]?.GetValue<string>() is { } publicado)
@@ -1273,11 +1297,11 @@ public sealed partial class OrquestradorAnalise
         foreach (var registro in registros)
         {
             // O fechamento do plugin liga cada item ao grupo: conferencia.itens[] = {id, grupo, secao}.
-            if (registro?["itens"] is JsonArray itensDoFechamento)
+            if ((registro as JsonObject)?["itens"] is JsonArray itensDoFechamento)
                 ids.AddRange(itensDoFechamento.OfType<JsonObject>()
                     .Where(i => i["grupo"] is JsonValue v && v.TryGetValue<int>(out var n) && n == numero)
                     .Select(i => i["id"]?.ToString()).OfType<string>());
-            if (registro?["grupos"] is JsonArray grupos)
+            if ((registro as JsonObject)?["grupos"] is JsonArray grupos)
                 foreach (var g in grupos.OfType<JsonObject>().Where(g => g["id"] is JsonValue v && v.TryGetValue<int>(out var n) && n == numero))
                     Coletar(g);
         }

@@ -1413,6 +1413,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             // C1: quantos itens ainda têm "Obs. a conferir" (a recuperação, quando houve, vem antes e leva a contagem junto).
             if (avisoRecuperacao is not null)
                 MostrarMensagem(InfoBarSeverity.Informational, "Recuperação", avisoRecuperacao + (ObsAConferir.Aviso(sessao.Revisao.Projeto) is { } obs ? " " + obs : ""));
+            else if (sessao.Conteudo.Manifesto.Avisos.Count > 0)
+                MostrarMensagem(InfoBarSeverity.Warning, "Relatório para revisão",
+                    string.Join(Environment.NewLine, sessao.Conteudo.Manifesto.Avisos.Select(a => a.Mensagem).Distinct()));
             else AtualizarAvisoConferir(abrindo: true);
             if (sessao.Estado == EstadoGravacao.NaoSalvo) ReiniciarAutosave(); // o que foi recuperado também é gravado sozinho
             R.Navegador.Opacity = 1;

@@ -26,12 +26,14 @@ public sealed class Recompositor : IDisposable
     static readonly OpcoesRender Rascunho = new(false, true, ImagensSoNaPasta: true, EditarTextos: true);
     static readonly OpcoesRender Final = new(false, false, ImagensSoNaPasta: true, EditarTextos: true);
 
+    readonly bool entregaComAvisos;
     readonly ModeloCarregado modelo;
     readonly Pmvni.Composicao.Web.PastaTrabalho pasta;
 
     public Recompositor(ConteudoPacote pacote, ModeloCarregado m)
     {
         ArgumentNullException.ThrowIfNull(pacote);
+        entregaComAvisos = pacote.Manifesto.Avisos.Count > 0;
         modelo = m ?? throw new ArgumentNullException(nameof(m));
         pasta = Pmvni.Composicao.Web.PastaTrabalho.Criar(pacote);
     }
@@ -50,15 +52,22 @@ public sealed class Recompositor : IDisposable
         ArgumentNullException.ThrowIfNull(p);
         var gerado = DadosDaTela(p);
         var caminho = pasta.CaminhoDados;
-        var render = RelatorioRenderer.Renderizar(gerado.Json, caminho, Rascunho, modelo);
+        var render = entregaComAvisos ? RelatorioRenderer.PreviaParaRevisao(gerado.Json, caminho, Rascunho, modelo)
+            : RelatorioRenderer.Renderizar(gerado.Json, caminho, Rascunho, modelo);
         if (!render.Ok) throw new RecomposicaoRecusadaException(render.Erros);
         render = DadosEfetivos.RefsDeSessao(render, gerado.IdsDosItens);
         var textos = new Dictionary<string, Pmvni.Composicao.TextoDoModelo>(render.Textos, StringComparer.Ordinal);
         var config = ConfigFolhas.PadraoDeBytes(modelo, gerado.Json, textos);
         render = render with { Textos = textos };
 
-        var erros = new List<string>(RelatorioRenderer.Renderizar(gerado.Json, caminho, Final, modelo).Erros);
-        erros.AddRange(ConferenciaRevisao.Erros(p));
+        var erros = new List<string>();
+        try
+        {
+            erros.AddRange(RelatorioRenderer.Renderizar(gerado.Json, caminho, Final, modelo).Erros);
+            erros.AddRange(ConferenciaRevisao.Erros(p));
+        }
+        catch (Exception ex) when (entregaComAvisos && ex is MoldeErro or InvalidOperationException)
+        { erros.Add("Confira a estrutura dos campos antes de exportar: " + ex.Message); }
         // A conferência do kit e a da revisão podem repetir uma mensagem: cada uma aparece uma vez.
         return new Preparado(gerado.Json, caminho, render, config, erros.Distinct(StringComparer.Ordinal).ToList(),
             ReferenciasCruzadas.FigurasRenumeradas(p));

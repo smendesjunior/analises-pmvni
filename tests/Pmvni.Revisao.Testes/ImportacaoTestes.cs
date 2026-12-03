@@ -19,21 +19,50 @@ public class ImportacaoTestes
     private static string Sha(byte[] b) => Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant();
 
     [Fact]
-    public void RelatorioRecebidoSemPontosNaoPodeSerEntregueNemGerarDespacho()
+    public void RelatorioRecebidoSemPontosEntregaAvisoEPreservaOriginal()
     {
         var caminho = Ambiente.Corpus("curto.json");
         var dados = JsonFiel.Ler(File.ReadAllBytes(caminho));
         dados["capa"]!.AsObject().Remove("pontos_confirmar");
         var bytes = Encoding.UTF8.GetBytes(dados.ToJsonString());
-        var problema = Assert.Throws<ImportacaoRecusadaException>(() => Importador.Importar(bytes, caminho, Modelo, Ambiente.Contexto(), entrega: true));
-        Assert.Contains("capa.pontos_confirmar", problema.Message);
-        Assert.Equal(Sha(bytes), problema.Sha256);
+        var entrega = Importador.Importar(bytes, caminho, Modelo, Ambiente.Contexto(), entrega: true);
+        Assert.Contains(entrega.Manifesto.Avisos, a => a.Mensagem.Contains("capa.pontos_confirmar"));
+        Assert.Equal(bytes, entrega.Recebido);
         var revisavel = Importador.Importar(bytes, caminho, Modelo, Ambiente.Contexto());
         Assert.False(revisavel.Projeto.Documento["capa"]!.AsObject().ContainsKey("pontos_confirmar"));
         var pacote = new PacoteAberto(revisavel, new EstadoDisco(bytes.Length, DateTime.UtcNow, Sha(bytes)), false, null);
         var processo = new Processo(Path.GetDirectoryName(caminho)!, "Fictício", 9001, 2026, null);
         // 2026-11-30: a conferência do kit não bloqueia mais o despacho (só a exportação do relatório).
         Assert.DoesNotContain(ConteudoDespacho.Bloqueios(TipoDespacho.Correcao, pacote, processo), e => e.Contains("capa.pontos_confirmar"));
+    }
+
+    [Fact]
+    public void EntregaSemItensECapaIncompletaRegistraAvisosMesmoSemItemParaAnotar()
+    {
+        var caminho = Ambiente.Corpus("curto.json");
+        var dados = JsonFiel.Ler(File.ReadAllBytes(caminho));
+        dados["itens"] = new JsonArray();
+        dados["capa"] = new JsonObject();
+        var entrega = Importador.Importar(Encoding.UTF8.GetBytes(dados.ToJsonString()), caminho, Modelo, Ambiente.Contexto(), entrega: true);
+        Assert.Empty(entrega.Projeto.Itens);
+        Assert.Contains(entrega.Manifesto.Avisos, a => a.Mensagem.Contains("itens"));
+        Assert.Contains(entrega.Manifesto.Avisos, a => a.Mensagem.Contains("capa"));
+    }
+
+    [Fact]
+    public void IdsDeOrigemRepetidosESubstituicoesPendentesPreservamOsDoisItens()
+    {
+        var caminho = Ambiente.Corpus("curto.json");
+        var dados = JsonFiel.Ler(File.ReadAllBytes(caminho));
+        var itens = dados["itens"]!.AsArray();
+        itens[0]!["id"] = "referencia-duplicada";
+        itens[0]!["verificacao"] = "[[CONFERIR]]";
+        itens.Add(itens[0]!.DeepClone());
+        var pacote = Importador.Importar(JsonFiel.Escrever(dados), caminho, Modelo, Ambiente.Contexto(), entrega: true);
+        Assert.Equal(itens.Count, pacote.Projeto.Itens.Count);
+        Assert.Equal(itens.Count, pacote.Projeto.Itens.Select(i => i.Id).Distinct().Count());
+        Assert.Contains(pacote.Manifesto.Avisos, a => a.Mensagem.Contains("referencia-duplicada"));
+        Assert.Contains(pacote.Manifesto.Avisos, a => a.Mensagem.Contains("CONFERIR"));
     }
 
     [Fact]

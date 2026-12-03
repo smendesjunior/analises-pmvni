@@ -656,7 +656,12 @@ public partial class OrquestradorTestes
         }
         Assert.Null(OrquestradorAnalise.ValidarPacoteChatGpt(c.Processo, Gravar("0001/2099")).Obs);
         Assert.Contains("não pôde ser confirmada", OrquestradorAnalise.ValidarPacoteChatGpt(c.Processo, Gravar("processo sem número")).Obs);
-        Assert.Throws<InvalidDataException>(() => OrquestradorAnalise.ValidarPacoteChatGpt(c.Processo, Gravar("0002/2099")));
+        var divergente = Gravar("0002/2099");
+        Assert.Throws<InvalidDataException>(() => OrquestradorAnalise.ValidarPacoteChatGpt(c.Processo, divergente));
+        var aviso = OrquestradorAnalise.ValidarPacoteChatGpt(c.Processo, divergente, paraRevisao: true).Obs;
+        Assert.Contains("0002/2099", aviso);
+        Assert.Contains("1/2099", aviso);
+        Assert.Equal(divergente, OrquestradorAnalise.PublicarPacoteChatGpt(c.Processo, divergente, DateOnly.FromDateTime(DateTime.Today), entregaDaExecucao: true));
     }
 
     [Fact]
@@ -804,7 +809,7 @@ public partial class OrquestradorTestes
         Assert.Equal(entrega.Documento, (await orq.ExecutarAsync(retomar, c.Progresso, CancellationToken.None)).Documento);
         var antesDaRetomadaLocal = File.ReadAllLines(rodadas);
         Assert.InRange(antesDaRetomadaLocal.Length, 3, 5); // Inclui a correção automática da montagem inválida.
-        File.Move(Path.Combine(trabalho, "relatorio.rpmvni"), Path.Combine(trabalho, "entrega-plugin.rpmvni"));
+        File.Move(Path.Combine(trabalho, "relatorio.rpmvni"), Path.Combine(trabalho, "entrega-plugin.rpmvni"), overwrite: true);
         Assert.Equal(entrega.Documento, (await orq.ExecutarAsync(retomar, c.Progresso, CancellationToken.None)).Documento);
         Assert.Equal(antesDaRetomadaLocal, File.ReadAllLines(rodadas));
     }

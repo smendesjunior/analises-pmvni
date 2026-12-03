@@ -35,12 +35,15 @@ public static class Importador
         try { dados = JsonFiel.Ler(dadosJson); }
         catch (JsonException e) { throw new ImportacaoRecusadaException(new[] { "O arquivo não é um dados.json válido: " + e.Message }) { Sha256 = Sha(dadosJson) }; }
 
+        if (dados["itens"] is not JsonArray itens || itens.Any(item => item is not JsonObject))
+            throw new ImportacaoRecusadaException(["O relatório precisa de uma lista de itens em formato de objetos."]) { Sha256 = Sha(dadosJson) };
         CorrigirTroca(dados);
 
         ResultadoRender render;
         try { render = RelatorioRenderer.Renderizar(dadosJson, caminhoDados, new OpcoesRender(false, !entrega, UsarProfissionalLocal: false), m); }
+        catch (MoldeErro e) when (entrega) { render = new ResultadoRender("", ["Confira os campos da seção recebida: " + e.Message], []); }
         catch (MoldeErro e) { throw new ImportacaoRecusadaException(new[] { "Os dados não têm a estrutura do relatório: " + e.Message }) { Sha256 = Sha(dadosJson) }; }
-        if (!render.Ok) throw new ImportacaoRecusadaException(render.Erros) { Sha256 = Sha(dadosJson) };
+        if (!entrega && !render.Ok) throw new ImportacaoRecusadaException(render.Erros) { Sha256 = Sha(dadosJson) };
 
         var agora = u.Relogio();
         var origem = dados["itens"]!.AsArray();
@@ -67,6 +70,12 @@ public static class Importador
             new RegistroHistorico(1, agora, u.Usuario, TipoHistorico, null, null, null, convertidas, null),
         };
 
+        var avisos = new List<AvisoDoManifesto>();
+        if (entrega)
+        {
+            foreach (var erro in render.Erros.Concat(IdsDeOrigemRepetidos(projeto)).Distinct())
+                avisos.Add(new(erro, ObsAConferir.Acrescentar(projeto, null, erro)));
+        }
         var bytesProjeto = ProjetoJson.Escrever(projeto);
         var bytesHistorico = HistoricoJsonl.Escrever(historico);
         var partes = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -83,7 +92,7 @@ public static class Importador
             int.Parse(m.Revisao, System.Globalization.CultureInfo.InvariantCulture),
             m.Sha256["relatorio.css"],
             agora,
-            partes);
+            partes) { Avisos = avisos };
 
         // 2026-11-28 (auditoria LIB-06): cada imagem cabia nos 50 MB por entrada, mas a soma podia passar dos 500 MB do pacote; a importação
         // "dava certo" e depois toda gravação falhava. Recusa aqui, com o motivo.
@@ -92,6 +101,11 @@ public static class Importador
 
         return new ConteudoPacote(manifesto, dadosJson, projeto, historico, assets);
     }
+
+    public static IEnumerable<string> IdsDeOrigemRepetidos(Projeto projeto) =>
+        projeto.Itens.Select(i => i.Outros["id"]?.ToString()).Where(id => !string.IsNullOrWhiteSpace(id))
+            .GroupBy(id => id, StringComparer.Ordinal).Where(g => g.Count() > 1)
+            .Select(g => $"O identificador de origem {g.Key} aparece em mais de um item. Confira as referências.");
 
     private static ItemRevisao ImportarItem(JsonObject o, string id, int numero, IReadOnlyList<string> ids, JsonArray convertidas)
     {
@@ -179,8 +193,8 @@ public static class Importador
         }
 
         Reescrever(documento["localizacao"]);
-        Reescrever(documento["diagrama"]?["planta"]);
-        Reescrever(documento["diagrama"]?["volumetria"]);
+        Reescrever((documento["diagrama"] as JsonObject)?["planta"]);
+        Reescrever((documento["diagrama"] as JsonObject)?["volumetria"]);
         if (documento["figuras"] is JsonArray figuras) foreach (var f in figuras) Reescrever(f);
 
         if (erros.Count > 0) throw new ImportacaoRecusadaException(erros) { Sha256 = shaRecebido };

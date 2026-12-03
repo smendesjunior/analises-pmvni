@@ -154,8 +154,8 @@ public static class FluxoNovoRelatorio
     internal static string TextoFrente(FrenteAnalise f) =>
         $"Seções {f.Inicio}–{f.Fim} · " + (f.Concluida ? "concluída" : f.Iniciada ? $"{f.Prontas} de {f.Total}" : "aguardando");
 
-    /// <summary>A objeção pendente no cartão da etapa que a levantou. No fluxo linear ela bloqueia a entrega e não volta sozinha para a análise.</summary>
-    internal static string TextoObjecao(ObjecaoPendente o) => "Objeção pendente, bloqueia a entrega: " + o.Motivo.Trim().TrimEnd('.') + ".";
+    /// <summary>A objeção pendente no cartão da etapa que a levantou.</summary>
+    internal static string TextoObjecao(ObjecaoPendente o) => "Objeção para revisão: " + o.Motivo.Trim().TrimEnd('.') + ".";
 
     /// <summary>O aviso da reabertura quando a análise parou com objeção pendente: o Editor não retoma nem pergunta sozinho (a retomada refaria a etapa).</summary>
     internal static string TextoRetomadaComObjecao(ObjecaoPendente o) =>
