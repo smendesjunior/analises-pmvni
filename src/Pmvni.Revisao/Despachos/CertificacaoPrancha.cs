@@ -22,7 +22,15 @@ public static class CertificacaoPrancha
         return X509CertificateLoader.LoadCertificate(bytes.ToArray());
     }
 
-    public const string PacoteRede = @"Z:\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)\Certificado de emissão\PMVNI-Emissao.pfx";
+    public static string PacoteRede
+    {
+        get
+        {
+            const string raiz = @"Z:\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)";
+            var atual = Path.Combine(raiz, "09 - CERTIFICADO DE EMISSAO", "PMVNI-Emissao.pfx");
+            return File.Exists(atual) ? atual : Path.Combine(raiz, "Certificado de emissão", "PMVNI-Emissao.pfx");
+        }
+    }
 
     public static bool DisponivelNesteWindows()
     {
