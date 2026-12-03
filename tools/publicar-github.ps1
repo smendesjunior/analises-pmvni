@@ -35,7 +35,9 @@ if ($v.AlteracoesLocais -eq $true) { throw 'A build de validação inclui altera
 if ($LASTEXITCODE -ne 0 -or -not $v.Commit -or $v.Commit -ne $commitAtual) { throw 'O commit atual difere da build validada. Refaça a build antes de publicar.' }
 $alteracoes = & git -C $raiz status --porcelain --untracked-files=no
 if ($LASTEXITCODE -ne 0 -or $alteracoes) { throw 'Há alterações sem commit. Grave o commit e refaça a build antes de publicar.' }
-if ($v.Compilacao -ne $Compilacao -or $v.Autoteste -ne $true -or [int]$v.Testes -le 0 -or
+if ($v.Compilacao -ne $Compilacao -or $v.Autoteste -ne $true -or $null -eq $v.Testes -or
+    # Zero testes só quando a build escolheu os testes pelo que mudou e nada testável mudou (o autoteste vale).
+    ([int]$v.Testes -le 0 -and "$($v.SelecaoTestes)" -notlike 'alterados desde build-*') -or
     $v.Sha256 -ne (Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash) {
     throw 'O executável/compilação não corresponde à build validada. Nada foi publicado.'
 }

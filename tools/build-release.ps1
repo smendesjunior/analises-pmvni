@@ -1,6 +1,8 @@
 ﻿<#
   Publica o Editor de Relatórios PMVNI como executável único em Aplicativo\ e limpa os builds.
   Uso: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-release.ps1
+  Testes: só os projetos afetados pelo que mudou desde a última build publicada (-TodosOsTestes: o conjunto de entrega
+         inteiro; -SuiteCompleta: todos os testes).
   Ordem: testes (dotnet test, com PMVNI_DADOS_DIR em tests\saida\dados) -> publicar -> conferir que a publicação
          tem um único executável (MZ, tamanho) -> abrir o .exe publicado com --autoteste (tools\autoteste.cmd, via
          explorer.exe, fora do pacote do Claude; exige ok=true e sem elevação) -> só então copiar para Aplicativo\
@@ -10,7 +12,7 @@
          -> informar o espaço liberado.
   Não apaga web\paginador\node_modules (necessário para refazer o bundle), só os caches dele.
 #>
-param([switch]$SemGitHub, [switch]$SemLimpeza, [switch]$SuiteCompleta, [string]$PastaSaida)
+param([switch]$SemGitHub, [switch]$SemLimpeza, [switch]$SuiteCompleta, [switch]$TodosOsTestes, [string]$PastaSaida)
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path -Parent $PSScriptRoot
 $projeto = Join-Path $raiz 'src\Pmvni.App\Pmvni.App.csproj'
@@ -55,9 +57,47 @@ $testesEntrega = @{
     'Pmvni.Imoveis.Testes' = 'FullyQualifiedName~MapaLocalizacaoTestes'
     'Pmvni.Web.Testes' = 'FullyQualifiedName~TextosDoRelatorioWebTestes'
 }
-$projetosTeste = @(Get-ChildItem (Join-Path $raiz 'tests') -Filter 'Pmvni.*.Testes.csproj' -Recurse | Sort-Object FullName |
-    Where-Object { $SuiteCompleta -or $testesEntrega.ContainsKey($_.BaseName) })
-if ($projetosTeste.Count -eq 0) { throw 'Nenhum projeto de teste encontrado.' }
+$todosProjetosTeste = @(Get-ChildItem (Join-Path $raiz 'tests') -Filter 'Pmvni.*.Testes.csproj' -Recurse | Sort-Object FullName)
+
+# Só os testes do que mudou (2026-12-02): compara com a última build publicada (etiqueta build-* alcançável do HEAD)
+# mais as alterações locais. Um projeto de teste entra quando muda a sua pasta em tests\ ou um projeto de src\ que ele
+# usa, direta ou indiretamente (ProjectReference). Mudanças só no Pmvni.App (telas, ícones) não têm projeto de teste:
+# ficam com o autoteste do .exe. Version, CHANGELOG, docs e tools não disparam testes. -TodosOsTestes roda o conjunto
+# de entrega inteiro; -SuiteCompleta, todos os testes de todos os projetos.
+function ProjetosReferenciados([string]$csproj, [hashtable]$vistos) {
+    $pasta = Split-Path -Parent $csproj
+    foreach ($m in [regex]::Matches((Get-Content -LiteralPath $csproj -Raw), 'ProjectReference Include="([^"]+)"')) {
+        $ref = [IO.Path]::GetFullPath((Join-Path $pasta $m.Groups[1].Value))
+        if (-not $vistos.ContainsKey($ref)) { $vistos[$ref] = $true; ProjetosReferenciados $ref $vistos }
+    }
+}
+$selecaoTestes = 'todos'
+$baseTestes = $null
+if (-not ($SuiteCompleta -or $TodosOsTestes)) {
+    $baseTestes = & git -C $raiz describe --tags --match 'build-*' --abbrev=0 HEAD 2>$null
+    if ($LASTEXITCODE -ne 0) { $baseTestes = $null }
+}
+if ($baseTestes) {
+    $mudados = @(& git -C $raiz diff --name-only "$baseTestes" HEAD) +
+               @(& git -C $raiz status --porcelain --untracked-files=all | ForEach-Object { $_.Substring(3).Trim('"') })
+    $mudados = @($mudados | Where-Object { $_ } | ForEach-Object { $_ -replace '/', '\' } | Sort-Object -Unique)
+    $dadosComuns = @($mudados | Where-Object { $_ -match '^tests\\(corpus|referencias)\\|^tests\\local\.json$' })
+    $selecaoTestes = "alterados desde $baseTestes"
+    $projetosTeste = @($todosProjetosTeste | Where-Object {
+        if (-not ($SuiteCompleta -or $testesEntrega.ContainsKey($_.BaseName))) { return $false }
+        if ($dadosComuns.Count) { return $true }
+        $refs = @{}; ProjetosReferenciados $_.FullName $refs
+        $pastas = @((Split-Path -Parent $_.FullName)) + @($refs.Keys | ForEach-Object { Split-Path -Parent $_ })
+        # web\paginador gera o paginador.js do Pmvni.Composicao.Web
+        if ($pastas | Where-Object { (Split-Path -Leaf $_) -eq 'Pmvni.Composicao.Web' }) { $pastas += (Join-Path $raiz 'web') }
+        $relativas = @($pastas | ForEach-Object { $_.Substring($raiz.Length + 1).TrimEnd('\') + '\' })
+        [bool]($mudados | Where-Object { $m = $_; $relativas | Where-Object { $m.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) } })
+    })
+} else {
+    $projetosTeste = @($todosProjetosTeste | Where-Object { $SuiteCompleta -or $testesEntrega.ContainsKey($_.BaseName) })
+}
+Write-Host "Testes ($selecaoTestes): $(if ($projetosTeste.Count) { ($projetosTeste | ForEach-Object BaseName) -join ', ' } else { 'nenhum projeto afetado; vale o autoteste do .exe' })"
+if ($projetosTeste.Count -eq 0 -and -not $baseTestes) { throw 'Nenhum projeto de teste encontrado.' }
 $falhasTeste = @()
 # Compilação com todos os núcleos e threads (-m sem número = todos os processadores lógicos); depois cada projeto
 # de teste roda com --no-build, um por vez, para os testes que medem tempo não disputarem a CPU entre projetos.
@@ -168,7 +208,7 @@ if ($exeAntigo) {
 }
 
 # Evidência vinculada ao arquivo efetivamente testado, exigida também na publicação manual.
-$validacao = [ordered]@{ Compilacao = $compilacao; Sha256 = $hashFinal; Commit = $commitFonte; AlteracoesLocais = $alteracoesLocais; Testes = $projetosTeste.Count; Autoteste = $true }
+$validacao = [ordered]@{ Compilacao = $compilacao; Sha256 = $hashFinal; Commit = $commitFonte; AlteracoesLocais = $alteracoesLocais; Testes = $projetosTeste.Count; SelecaoTestes = $selecaoTestes; Autoteste = $true }
 $validacao | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $pastaFinal 'build-validada.json') -Encoding UTF8
 
 # 5a. GitHub (smendesjunior/analises-pmvni): Release com o .exe e o manifesto, para a atualização automática dos outros PCs.
