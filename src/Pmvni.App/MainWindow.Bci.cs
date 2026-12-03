@@ -406,7 +406,7 @@ public sealed partial class MainWindow
             if (!(core.Source ?? "").StartsWith("https://gpi12.cloud.el.com.br/", StringComparison.Ordinal))
                 await NavegarAsync(core, Modulos.Endereco(Modulo.Gpi));   // ficou fora do GPI (sessão caiu): volta ao início
             var r = await Logado(ct);
-            if (r == true) return true;
+            if (r == true) { Marcar("sessao"); return true; }
             if (r == false && await j.PaginaDeSites.EntrarSozinhoAsync(Modulo.Gpi, core) && await Logado(ct) == true) return true;
             // Pode ser que o usuário tenha entrado agora pelo módulo GPI: recarrega uma vez com os cookies novos.
             await NavegarAsync(core, Modulos.Endereco(Modulo.Gpi));
@@ -435,6 +435,7 @@ public sealed partial class MainWindow
                     TimeSpan.FromSeconds(4), ct);
                 await Task.Delay(250, ct);
             }
+            Marcar("manutencao");
             return ok;
         }
 
@@ -443,7 +444,9 @@ public sealed partial class MainWindow
         public async Task<IReadOnlyList<CandidatoGpi>> PesquisarExatoAsync(string inscricao, CancellationToken ct)
         {
             var igual = await PesquisarAsync(inscricao, "Igual", ct);
-            return igual.Count > 0 ? igual : await PesquisarAsync(inscricao, "Contém", ct);
+            var r = igual.Count > 0 ? igual : await PesquisarAsync(inscricao, "Contém", ct);
+            Marcar("pesquisa");
+            return r;
         }
 
         async Task<IReadOnlyList<CandidatoGpi>> PesquisarAsync(string inscricao, string cond, CancellationToken ct)
@@ -479,8 +482,16 @@ public sealed partial class MainWindow
             return f is { } v ? new FichaGpi(S(v, "inscricao"), S(v, "ano"), B(v, "consulta")) : null;
         }
 
-        public async Task LerAbasAsync(string inscricao, Dictionary<string, Dictionary<string, string>> dados, CancellationToken ct)
+        /// <summary>Os tempos de cada passo da última consulta (2026-12-02), para o diário <c>logs\gpi-tempos.log</c>.</summary>
+        internal readonly List<(string Passo, long Ms)> Tempos = [];
+        readonly System.Diagnostics.Stopwatch relogio = System.Diagnostics.Stopwatch.StartNew();
+        internal void Marcar(string passo) { Tempos.Add((passo, relogio.ElapsedMilliseconds)); relogio.Restart(); }
+
+        /// <param name="parcial">2026-12-02: chamado depois do cabeçalho e de cada aba, com o que já foi lido (a ficha aparece aos poucos).</param>
+        public async Task LerAbasAsync(string inscricao, Dictionary<string, Dictionary<string, string>> dados, CancellationToken ct,
+            Action<Dictionary<string, Dictionary<string, string>>>? parcial = null)
         {
+            Marcar("abrir a ficha");
             var lista = await EsperarAsync(async t => {
                 var x = await Op(new { op = "dadosFicha", insc = inscricao }, t);
                 return x.TryGetProperty("abas", out _) ? x : null;
@@ -488,6 +499,8 @@ public sealed partial class MainWindow
             if (lista.TryGetProperty("cabecalho", out var cab) && cab.ValueKind == JsonValueKind.Object)
                 dados[DadosBci.AbaCadastro] = cab.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String)
                     .ToDictionary(p => "GPI - " + p.Name, p => p.Value.GetString()!);
+            Marcar("cabecalho");
+            parcial?.Invoke(dados);
             foreach (var item in lista.GetProperty("abas").EnumerateArray())
             {
                 var aba = item.GetString()!;
@@ -496,6 +509,8 @@ public sealed partial class MainWindow
                     return x.TryGetProperty("campos", out _) ? x : null;
                 }, TimeSpan.FromSeconds(6), ct);
                 dados[aba] = painel?.GetProperty("campos").Deserialize<Dictionary<string, string>>() ?? new() { ["Consulta"] = "Aba sem campos legíveis" };
+                Marcar("aba " + aba.Split('-', 2)[0].Trim());
+                parcial?.Invoke(dados);
             }
         }
 

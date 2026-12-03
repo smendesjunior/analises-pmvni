@@ -881,18 +881,38 @@ function desenharRotulos(v){
     }
   // A inscrição da edificação (f.i, ponto f.li dentro da forma, f.ai a direção do lado maior, f.ti e f.tc os lados em metros): só se couber
   // dentro do prédio, deitada ou ao longo do lado maior, em letra 10, 9 ou 8; senão não aparece (a ficha mostra ao clicar).
+  // 2026-12-02: quando o meio do prédio já está ocupado (em geral pelo número e pela inscrição do lote), tenta logo acima e logo abaixo,
+  // desde que o rótulo inteiro (os quatro cantos) continue dentro do prédio.
   const edf = porId.edificacoes;
+  const cabeNoPredio = (f, cx, cy, lw, ht, ang) => {
+    const c = Math.cos(ang), s = Math.sin(ang);
+    ctx.save(); aplicarTransformacao();
+    const ok = [[-1,-1],[1,-1],[1,1],[-1,1]].every(([a, b]) =>
+      ctx.isPointInPath(f.p, (cx + c*a*lw/2 - s*b*ht/2)*dpr, (cy + s*a*lw/2 + c*b*ht/2)*dpr, "evenodd"));
+    ctx.restore(); return ok;
+  };
   if (edifInsc)
     for (const f of noQuadro(edf, v, MIN_PX.edificacoes)){
       if (!f.i || !f.li) continue;
       const t = `Edif. ${f.i}`, x = telaX(f.li[0]), y = telaY(f.li[1]);
       const largX = (f.b[2] - f.b[0])*vis.s, altY = (f.b[3] - f.b[1])*vis.s;
       const maior = (f.ti || 0)*10*vis.s, menor = (f.tc || 0)*10*vis.s, ang = f.ai ? -f.ai*Math.PI/180 : 0;
+      let posto = false;
       for (const tam of [10, 9, 8]){
         ctx.font = fonte(tam, false);
         const lw = ctx.measureText(t).width + 4, ht = tam*1.2;
-        if (lw <= largX && ht <= altY && texto(t, x, y, tam, false, COR.inscEdif, COR.halo, 2.5)) break;
-        if (ang && lw <= maior && ht <= menor && texto(t, x, y, tam, false, COR.inscEdif, COR.halo, 2.5, ang)) break;
+        if (lw <= largX && ht <= altY && texto(t, x, y, tam, false, COR.inscEdif, COR.halo, 2.5)) { posto = true; break; }
+        if (ang && lw <= maior && ht <= menor && texto(t, x, y, tam, false, COR.inscEdif, COR.halo, 2.5, ang)) { posto = true; break; }
+      }
+      if (posto || !f.p) continue;
+      fora: for (const tam of [10, 9, 8]){
+        ctx.font = fonte(tam, false);
+        const lw = ctx.measureText(t).width + 4, ht = tam*1.2;
+        for (const a of ang ? [0, ang] : [0])
+          for (const d of [-1.3*ht, 1.3*ht, -2.6*ht, 2.6*ht]){
+            const cx = x - Math.sin(a)*d, cy = y + Math.cos(a)*d;
+            if (cabeNoPredio(f, cx, cy, lw, ht, a) && texto(t, cx, cy, tam, false, COR.inscEdif, COR.halo, 2.5, a)) break fora;
+          }
       }
     }
   // A inscrição do lote que não saiu junto ao número: no próprio lote, deitada em letra 10 e 9; depois girada ao longo do lado maior;

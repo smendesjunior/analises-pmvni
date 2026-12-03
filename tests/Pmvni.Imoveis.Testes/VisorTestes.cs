@@ -44,16 +44,20 @@ public class VisorTestes : IDisposable
     }
 
     [Fact]
-    public void lotes_levam_a_inscricao_e_edificacao_com_a_mesma_inscricao_nao_repete()
+    public void lotes_e_edificacoes_levam_a_inscricao_mesmo_quando_e_a_do_lote()
     {
         using var doc = JsonDocument.Parse(DadosVisor.Gerar(b));
         var camadas = doc.RootElement.GetProperty("camadas").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetString()!);
-        var lote4 = camadas["lotes"].GetProperty("f").EnumerateArray().First(f => f.GetProperty("r").GetString() == BaseFicticia.Lote4);
+        var lotes = camadas["lotes"].GetProperty("f").EnumerateArray().ToList();
+        var lote4 = lotes.First(f => f.GetProperty("r").GetString() == BaseFicticia.Lote4);
         Assert.Equal("01.02.003.0004.001", lote4.GetProperty("i").GetString());
         Assert.Equal(2, lote4.GetProperty("li").GetArrayLength());
         Assert.False(lote4.TryGetProperty("m", out _));
-        // as duas edificações da base fictícia têm a inscrição do lote onde estão: o rótulo do lote basta
-        Assert.All(camadas["edificacoes"].GetProperty("f").EnumerateArray(), f => Assert.False(f.TryGetProperty("i", out _)));
+        // 2026-12-02: as edificações da base fictícia têm a inscrição do lote onde estão e, mesmo assim, ganham o rótulo "Edif. …"
+        var inscricoesLotes = lotes.Where(f => f.TryGetProperty("i", out _)).Select(f => f.GetProperty("i").GetString()).ToHashSet();
+        var rotuladas = camadas["edificacoes"].GetProperty("f").EnumerateArray().Where(f => f.TryGetProperty("i", out _)).ToList();
+        Assert.NotEmpty(rotuladas);
+        Assert.All(rotuladas, f => { Assert.Contains(f.GetProperty("i").GetString(), inscricoesLotes); Assert.Equal(2, f.GetProperty("li").GetArrayLength()); });
     }
 
     [Fact]

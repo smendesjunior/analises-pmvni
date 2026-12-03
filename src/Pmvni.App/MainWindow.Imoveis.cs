@@ -478,7 +478,8 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { RegistroErros.Gravar("imoveis.cacheBci", e); }
     }
 
-    async Task<LeituraFicha> FichaCadastralAsync(string inscricao, CancellationToken cancelar = default)
+    async Task<LeituraFicha> FichaCadastralAsync(string inscricao, CancellationToken cancelar = default,
+        Action<Dictionary<string, Dictionary<string, string>>>? parcial = null)
     {
         if (leiturasFicha.TryGetValue(inscricao, out var pendente)) return await pendente;
         var tarefa = Consultar();
@@ -496,10 +497,12 @@ public sealed partial class MainWindow
                 var dados = new Dictionary<string, Dictionary<string, string>>();
                 var adaptador = new AdaptadorGpi(this);
                 coordenadorBci ??= new CoordenadorBci(adaptador, e => RegistroErros.Gravar("imoveis.ficha", e));
+                var inicio = System.Diagnostics.Stopwatch.StartNew();
                 var resultado = await coordenadorBci.GerarAsync(inscricao, cancelar,
-                    (chave, ct) => adaptador.LerAbasAsync(chave, dados, ct));
+                    (chave, ct) => adaptador.LerAbasAsync(chave, dados, ct, parcial));
                 var leitura = new LeituraFicha(dados, resultado.Estado == EstadoBci.Aberto ? null : ChaveBci.Texto(resultado), DateTime.UtcNow);
                 GuardarFicha(inscricao, leitura);
+                DiarioTemposGpi(inscricao, resultado, inicio.ElapsedMilliseconds, adaptador.Tempos);
                 return leitura;
             }
             finally
@@ -508,6 +511,23 @@ public sealed partial class MainWindow
                 PrepararGpiEmSegundoPlano();
             }
         }
+    }
+
+    /// <summary>2026-12-02: uma linha por consulta ao GPI em <c>&lt;dados&gt;\logs\gpi-tempos.log</c> (as 300 últimas), com o tempo total e o de
+    /// cada passo, para saber onde a consulta demora. Só a inscrição, o estado e os tempos; nenhum dado do contribuinte.</summary>
+    static void DiarioTemposGpi(string inscricao, ResultadoBci r, long totalMs, IReadOnlyList<(string Passo, long Ms)> passos)
+    {
+        try
+        {
+            var arquivo = Path.Combine(RegistroErros.Pasta, "gpi-tempos.log");
+            Directory.CreateDirectory(RegistroErros.Pasta);
+            var linha = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\t{ChaveBci.Estrita(inscricao) ?? "?"}\t{r.Estado}\ttotal {totalMs} ms\t"
+                + string.Join(" · ", passos.Select(p => $"{p.Passo} {p.Ms}")) + (r.Passo is { } parou && r.Estado != EstadoBci.Aberto ? "\tparou em: " + parou : "");
+            var linhas = File.Exists(arquivo) ? File.ReadAllLines(arquivo).TakeLast(299).ToList() : [];
+            linhas.Add(linha);
+            File.WriteAllLines(arquivo, linhas);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     Task? preparandoGpi;

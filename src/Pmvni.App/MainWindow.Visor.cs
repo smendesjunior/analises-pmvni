@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
@@ -727,7 +727,20 @@ public sealed partial class MainWindow
                 StatusDaFicha(guardada is null ? "Consultando GPI…" : TextoBci(guardada.LidaEm) + " · atualizando pelo GPI…", consultando: true);
                 consultaFichaVisor?.Cancel();   // o lote anterior não segura mais a fila do GPI
                 var cancelar = consultaFichaVisor = new CancellationTokenSource();
-                var leitura = await FichaCadastralAsync(ficha.Inscricao, cancelar.Token);
+                // 2026-12-02: a ficha se completa enquanto o GPI responde (contribuinte, endereço e situação vêm no cabeçalho, antes das abas).
+                FichaLote fichaBase = ficha;
+                void Parcial(Dictionary<string, Dictionary<string, string>> dadosParciais)
+                {
+                    if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor) return;
+                    var linhasBci = DadosBci.Linhas(dadosParciais);
+                    if (linhasBci.Count == 0) return;
+                    var posicao = I.RolagemFichaVisor.VerticalOffset;
+                    var anteriores = guardada is null ? linhasBase : DadosBci.Sobrepor(linhasBase, DadosBci.Linhas(guardada.Dados));
+                    MostrarFichaNativa(fichaBase with { Linhas = DadosBci.Sobrepor(anteriores, linhasBci) });
+                    StatusDaFicha("Lendo o BCI no GPI…", consultando: true);
+                    I.RolagemFichaVisor.ChangeView(null, posicao, null, true);
+                }
+                var leitura = await FichaCadastralAsync(ficha.Inscricao, cancelar.Token, Parcial);
                 if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor) return;
                 var rolagem = I.RolagemFichaVisor.VerticalOffset;
                 if (leitura.Aviso is null)

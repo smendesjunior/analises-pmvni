@@ -163,7 +163,7 @@ public static class DadosVisor
 
     /// <summary>2026-12-02 (pedido do usuário): a inscrição de cada lote e de cada edificação no próprio polígono, e não só junto ao ponto
     /// do número do lote (lotes sem ponto de número ficavam sem inscrição). A página escreve "Lote …" e "Edif. …" (pedido do usuário:
-    /// prefixo em todas). A edificação com a mesma inscrição do lote onde está não ganha rótulo (repetiria o do lote), e cada inscrição de
+    /// prefixo em todas). Toda edificação com inscrição ganha rótulo, inclusive a que tem a mesma do lote, e cada inscrição de
     /// edificação aparece uma vez por lote, na maior edificação que a tem.</summary>
     static Dictionary<Feicao, RotuloInscricao> RotulosDeInscricao(BaseQgis b, CancellationToken ct)
     {
@@ -193,9 +193,9 @@ public static class DadosVisor
                 var centro = Shapefile.Fabrica.CreatePoint(PontoDoRotulo(ge));
                 lote = cl.Perto(centro.EnvelopeInternal).FirstOrDefault(l => l.Geometria?.Covers(centro) == true);
             }
-            var insc = Chave(e);
-            if (lote is not null && Chave(lote) is { Length: > 0 } inscLote && inscLote == insc) continue; // a mesma do lote
-            var chave = (lote, insc);
+            // 2026-12-02 (pedido do usuário): a edificação com a mesma inscrição do lote também mostra a sua ("Edif. …"); antes ficava
+            // sem rótulo, e o prédio parecia não ter inscrição.
+            var chave = (lote, Chave(e));
             if (!escolhidas.TryGetValue(chave, out var atual) || ge.Area > atual.Geometria!.Area) escolhidas[chave] = e;
         }
         foreach (var e in escolhidas.Values)

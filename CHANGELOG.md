@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.7.7 — Inscrição em todas as edificações e ficha do BCI mais rápida
+
+- No Visualizador QGIS, toda edificação mostra a sua inscrição ("Edif. …"), inclusive a que tem a mesma inscrição do lote. Quando o meio do prédio já está ocupado pelo número e pela inscrição do lote, o rótulo vai logo acima ou abaixo, sempre dentro do prédio.
+- Ao clicar num lote, a ficha mostra o contribuinte, o endereço e a situação do BCI assim que o GPI responde o cabeçalho, sem esperar todas as abas; o resto se completa em seguida.
+- Cada consulta ao GPI registra o tempo de cada passo em logs\gpi-tempos.log, para achar onde ela demora.
+
 ## 5.7.6 — Novo ícone da Consulta de alvarás
 
 - A Consulta de alvarás ganha um ícone novo: as folhas do alvará em vidro azul com o selo dourado de aprovado, nítido em todas as escalas de tela.
