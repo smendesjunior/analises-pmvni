@@ -631,6 +631,36 @@ public sealed partial class MainWindow
         if (m.ValueKind != JsonValueKind.Object || !m.TryGetProperty("tipo", out var tipo)) return;
         switch (tipo.GetString())
         {
+            case "instrucoesTerreno":
+                MostrarMensagem(InfoBarSeverity.Informational, "Demarcar terreno", "Clique nos vértices. Enter ou duplo clique fecha o polígono e gera o relatório. Para cancelar, clique novamente na ferramenta.");
+                break;
+            case "regiaoIncompleta":
+                MostrarMensagem(InfoBarSeverity.Warning, "Demarcar terreno", "Marque pelo menos três vértices.");
+                break;
+            case "relatorioTerreno" when VisorAtivo && baseDoVisor is { } baseTerreno && m.TryGetProperty("pontos", out var pontos):
+                if (TerrenoNoMapa.VerticesDaPagina(pontos) is not { } vertices) break;
+                var pedidoTerreno = ++pedidoRelatorioImoveis;
+                try
+                {
+                    var html = await Task.Run(() => RelatorioHtml.GerarTerreno(baseTerreno, IndicacaoTerreno.DaRegiao(vertices),
+                        Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png")));
+                    if (fechada || pedidoTerreno != pedidoRelatorioImoveis || !VisorAtivo || !ReferenceEquals(baseTerreno, baseDoVisor)) break;
+                    var leitor = await GarantirLeitorImoveisAsync();
+                    if (fechada || pedidoTerreno != pedidoRelatorioImoveis || !VisorAtivo || !ReferenceEquals(baseTerreno, baseDoVisor)) break;
+                    leitor.NavigateToString(html);
+                    CoreVisor?.PostWebMessageAsJson("""{"tipo":"fimRelatorioTerreno"}""");
+                    relatorioDoVisor = true;
+                    relatorioAberto = "Terreno demarcado";
+                    registroAberto = null;
+                    I.CabecalhoImoveis.Visibility = I.VistaVisor.Visibility = Visibility.Collapsed;
+                    I.VistaRelatorio.Visibility = Visibility.Visible;
+                    I.TituloRelatorio.Text = "Relatório de terreno demarcado";
+                    I.TextoVoltar.Text = "Voltar ao mapa";
+                    I.BotaoCotas.Visibility = Visibility.Collapsed;
+                    AtualizarComandosDeImoveis();
+                }
+                catch (Exception erro) { MostrarMensagem(InfoBarSeverity.Warning, "Relatório do terreno", erro.Message); }
+                break;
             case "buscarLotes" when baseDoVisor is { } cadastro &&
                 m.TryGetProperty("valor", out var valor) && valor.ValueKind == JsonValueKind.String &&
                 m.TryGetProperty("busca", out var busca) && busca.TryGetInt32(out var numeroBusca):

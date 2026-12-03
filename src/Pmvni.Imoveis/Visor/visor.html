@@ -99,6 +99,7 @@ canvas.medindo{cursor:crosshair}
       <button id="menos" title="Afastar" aria-label="Afastar"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
       <button id="tudo" title="Ver o município inteiro" aria-label="Ver o município inteiro"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
       <button id="aoLote" title="Ir ao lote selecionado" aria-label="Ir ao lote selecionado"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="1.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2"/></svg></button>
+      <button id="terreno" style="display:none" aria-pressed="false" title="Relatório de terreno por polígono" aria-label="Relatório de terreno por polígono"><svg viewBox="0 0 16 16"><path d="M2 12 4 3 13 5 14 13z"/></svg></button>
       <button id="medir" title="Medir distância (clique nos pontos; duplo clique ou Esc termina)" aria-label="Medir distância"><svg viewBox="0 0 16 16"><path d="M2 11l9-9 3 3-9 9z"/><path d="M5 8l1.5 1.5M7 6l1.5 1.5M9 4l1.5 1.5"/></svg></button>
     </div>
     <div id="medida"></div>
@@ -1023,7 +1024,7 @@ function mostrarArea(pts, px, py){
 }
 function enviarRegiao(){
   if (regiao.length < 3) return;
-  enviar({ tipo:"regiao", pontos:regiao.map(p => mundoParaUtm(p[0], p[1]).map(v => Math.round(v*100)/100)) });
+  enviar({ tipo:$("terreno").classList.contains("ligado") ? "relatorioTerreno" : "regiao", pontos:regiao.map(p => mundoParaUtm(p[0], p[1]).map(v => Math.round(v*100)/100)) });
 }
 function fecharPoligono(){
   // o duplo clique já pôs dois vértices no mesmo lugar: o repetido sai
@@ -1098,7 +1099,7 @@ tela.addEventListener("pointerup", e => {
   if (medindo){ pontosMedida.push(mundo(e.offsetX, e.offsetY)); mostrarMedida(e.offsetX, e.offsetY); desenhar(); return; }
   // clique no nome de uma zona ou de um bairro: destaca o contorno dele (de novo no mesmo nome, ou Esc, tira o destaque)
   const alvo = alvoEm(e.offsetX, e.offsetY);
-  if (alvo){ destaque = alvo.f === destaque ? null : alvo.f; desenhar(); return; }
+  if (alvo && modoSel !== "poligono"){ destaque = alvo.f === destaque ? null : alvo.f; desenhar(); return; }
   if (modoSel === "poligono"){
     if (regiaoFechada){ regiao = []; regiaoFechada = false; enviar({ tipo:"regiaoLimpa" }); }
     if (regiao.length >= 200) return;
@@ -1273,7 +1274,20 @@ function terminarMedida(limpar){
   if (limpar || pontosMedida.length < 2){ pontosMedida = []; $("medida").style.display = "none"; }
   desenhar();
 }
+function modoRelatorio(ativo){
+  limparRegiao(false);
+  mudarModo(ativo ? "poligono" : null);
+  $("terreno").classList.toggle("ligado", ativo);
+  $("terreno").setAttribute("aria-pressed", String(ativo));
+}
+$("terreno").onclick = () => {
+  const iniciar = !$("terreno").classList.contains("ligado");
+  terminarMedida(true);
+  modoRelatorio(iniciar);
+  if (iniciar) enviar({tipo:"instrucoesTerreno"});
+};
 $("medir").addEventListener("click", () => {
+  if ($("terreno").classList.contains("ligado")) modoRelatorio(false);
   if (medindo){ terminarMedida(true); return; }
   medindo = true; pontosMedida = []; $("medida").style.display = "none";
   $("medir").classList.add("ligado"); tela.classList.add("medindo");
@@ -1363,6 +1377,7 @@ if (web) web.addEventListener("message", e => {
   else if (m.tipo === "mostrar") selecionar(m.indices || [], true);
   else if (m.tipo === "fecharFicha") escolherLote(-1);
   else if (m.tipo === "paineis"){
+    $("terreno").style.display = "grid";
     $("mapa").classList.toggle("com-camadas-nativas",!!m.camadas);
     $("mapa").classList.toggle("visor-estreito",!!m.estreita);
     $("mapa").style.setProperty("--ficha-direita",(m.direita||0)+"px");
@@ -1371,6 +1386,7 @@ if (web) web.addEventListener("message", e => {
   // 2026-11-29: o seletor do terreno
   else if (m.tipo === "seletor") mudarModo(String(m.modo));
   else if (m.tipo === "regiao") mostrarRegiao(Array.isArray(m.pontos) ? m.pontos : []);
+  else if (m.tipo === "fimRelatorioTerreno") modoRelatorio(false);
   else if (m.tipo === "limparRegiao") limparRegiao(false);
 });
 // O estado para o app (botão Google Maps da aba, sem lote selecionado): o centro da vista, em graus.

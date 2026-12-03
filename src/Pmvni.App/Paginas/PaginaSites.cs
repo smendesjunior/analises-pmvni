@@ -421,11 +421,14 @@ public sealed partial class PaginaSites : Grid
     {
         try
         {
+            var origem = new Uri(Modulos.Endereco(m)).GetLeftPart(UriPartial.Authority);
+            if (!Uri.TryCreate(core.Source, UriKind.Absolute, out var pagina) ||
+                !string.Equals(pagina.GetLeftPart(UriPartial.Authority), origem, StringComparison.OrdinalIgnoreCase)) return false;
             if (CofreSites.Saiu(Raiz, m) || CofreSites.LerLogin(Raiz, m) is not { } cred) return false;
             if (ultimoLoginAutomatico.TryGetValue(m, out var q) && DateTime.UtcNow - q < TimeSpan.FromMinutes(1)) return false;
             if (!await TemSenhaAVistaAsync(core)) return false;
             ultimoLoginAutomatico[m] = DateTime.UtcNow;
-            var r = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Login, new { usuario = cred.Usuario, senha = cred.Senha }));
+            var r = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Login, new { origem, usuario = cred.Usuario, senha = cred.Senha }));
             using var d = JsonDocument.Parse(r);
             return d.RootElement.ValueKind == JsonValueKind.Object && d.RootElement.GetProperty("enviado").GetBoolean();
         }

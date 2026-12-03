@@ -104,6 +104,16 @@ public class IndicacaoNoMapaTestes : IDisposable
     }
 
     [Fact]
+    public void relatorio_do_terreno_sem_lote_mostra_o_mapa_e_a_area_desenhada()
+    {
+        var terreno = IndicacaoTerreno.DaRegiao(Ret(500, 500, 530, 540));
+        Assert.Empty(IndicacaoNoMapa.LotesNaRegiao(b, IndicacaoNoMapa.Poligono(terreno.Vertices, out _)!));
+        var html = RelatorioHtml.GerarTerreno(b, terreno, []);
+        Assert.Contains("1.200,00 m²", html);
+        Assert.Contains("data:image/svg+xml;base64,", html);
+    }
+
+    [Fact]
     public void poligono_confere_pontos_area_e_forma()
     {
         Assert.Null(IndicacaoNoMapa.Poligono([(X0, Y0), (X0 + 10, Y0)], out var poucos));

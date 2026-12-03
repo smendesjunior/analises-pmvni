@@ -18,6 +18,20 @@ public sealed partial class MainWindow
 
     static readonly Modulo[] SitesDaPrefeitura = [Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco];
 
+    async Task PrepararSitesAoAbrirAsync()
+    {
+        foreach (var site in SitesDaPrefeitura)
+        {
+            if (fechada) return;
+            try
+            {
+                if (!CofreSites.Saiu(PastaDados.Raiz, site))
+                    await PaginaDeSites.ObterAsync(site);
+            }
+            catch (Exception erro) { RegistroErros.Gravar("sites.inicializacao", erro); }
+        }
+    }
+
     void IniciarSites()
     {
         MontarSitesNosAjustes();

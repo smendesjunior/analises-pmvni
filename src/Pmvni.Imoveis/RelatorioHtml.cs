@@ -293,6 +293,18 @@ public static class RelatorioHtml
         return s.Append("</div></body></html>").ToString();
     }
 
+    public static string GerarTerreno(BaseQgis b, IndicacaoTerreno terreno, byte[] brasao)
+    {
+        var mapa = IndicacaoNoMapa.Gerar(b, terreno, new OpcoesMapa { ComDonos = false, Quadro = CamposDoQuadro.Zoneamento }, null);
+        var area = IndicacaoNoMapa.Area(b, terreno)!.Value;
+        var s = new StringBuilder("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><style>");
+        s.Append(CssOficial).Append(CssDaFolha).Append("</style><body><div class='folha'>").Append(Cabecalho(brasao));
+        s.Append("<h1>Relatório de terreno demarcado</h1>");
+        Secao(s, "LOCALIZAÇÃO NA BASE MUNICIPAL", "Limites indicados manualmente no Visualizador QGIS. Área do polígono desenhado: " + M2(area) + ".");
+        s.Append($"<img style='width:100%' alt='Localização do terreno demarcado' src='{mapa.SvgUri()}'>");
+        return s.Append("</div></body></html>").ToString();
+    }
+
     static string Cabecalho(byte[]? brasao)
     {
         const int wd = 688, hd = 64;

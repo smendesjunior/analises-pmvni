@@ -26,6 +26,7 @@ static class ScriptsSites
 
     /// <summary>Login genérico: há um campo de senha à vista? Com usuário e senha: preenche e envia. Volta {senha, enviado}.</summary>
     public const string Login = "a => {" + Base + """
+          if (a && location.origin !== a.origem) return { senha: false, enviado: false };
           const senhas = todos('input[type=password]');
           if (senhas.length === 0) return { senha: false, enviado: false };
           if (!a || !a.senha) return { senha: true, enviado: false };

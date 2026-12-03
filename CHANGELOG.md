@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.9.5
+
+- No Visualizador QGIS, desenhe o polígono de um terreno sem inscrição para gerar o relatório com mapa e área.
+- O Editor inicia as sessões de GED, GPI e Alfresco ao abrir e usa as credenciais guardadas quando o site solicita login.
+
 ## 5.9.4
 
 - O complemento de E-mail do kit passa a filtrar os marcadores pela conta selecionada e a consultar os marcadores das mensagens no Gmail.

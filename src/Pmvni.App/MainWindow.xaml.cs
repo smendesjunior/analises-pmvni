@@ -311,6 +311,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         void AoCarregar(object sender, RoutedEventArgs e)
         {
             Raiz.Loaded -= AoCarregar;
+            if (!Autoteste.Ativo && Argumentos.Atual.Roteiro is null)
+                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = PrepararSitesAoAbrirAsync());
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = IniciarAsync());
         }
     }
