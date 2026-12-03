@@ -95,6 +95,8 @@ public sealed partial class Trilho : UserControl
             var rotulo = new TextBlock { Text = RotuloNoTrilho(m), Style = Estilo("PmvniTrilhoRotuloStyle"), TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 110, LineHeight = 15, LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
             var duasLinhas = rotulo.Text.Contains('\n');
             var faixaIcone = new Grid { Width = 114, Height = 30 };
+            if (m == Modulo.Alvaras)
+                faixaIcone.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Estilo("PmvniSombraIconeAlvaras") });
             faixaIcone.Children.Add(icone);
             conteudo.Children.Add(faixaIcone);
             conteudo.Children.Add(rotulo);

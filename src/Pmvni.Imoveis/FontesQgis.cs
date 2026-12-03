@@ -59,6 +59,9 @@ public static class FontesQgis
 
     const string BaseConhecida = @"BASE_CADASTRAL_AUXILIAR\Base_Cadastral_Auxiliar.sqlite";
 
+    public static bool TemBaseCadastral(string pasta) =>
+        File.Exists(Path.Combine(pasta, BaseConhecida)) || Verificar(pasta).Utilizavel;
+
     static readonly HashSet<string> Extensoes = new(StringComparer.OrdinalIgnoreCase)
         { ".shp", ".shx", ".dbf", ".prj", ".cpg", ".sqlite", ".gpkg", ".tif", ".tiff", ".qgz", ".qgs" };
 

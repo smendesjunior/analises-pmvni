@@ -47,7 +47,7 @@ public sealed partial class MainWindow
         marcarTerreno.Visibility = precisa ? Visibility.Visible : Visibility.Collapsed;
         if (!precisa) return;
         var motivo = !editavel ? MotivoRevisaoIndisponivel() : gerando ? "O mapa está sendo gerado." : ajustandoComIa ? "Já há uma consulta à IA em andamento."
-            : TerrenoNoMapa.SemSeletor(p, ajustes.PastaQgis);
+            : TerrenoNoMapa.SemSeletor(p, ajustes.RedeQgisConfigurada);
         marcarTerreno.IsEnabled = motivo is null && !seletorAberto;
         Dicas.Aplicar(marcarTerreno, "Marcar o terreno no mapa",
             "A consulta automática não identificou o lote. Clique no lote da base ou desenhe a região do terreno; o mapa, o quadro e a ficha são refeitos a partir dela.",
@@ -61,14 +61,15 @@ public sealed partial class MainWindow
     internal async Task<bool> AbrirSeletorDoTerrenoAsync()
     {
         if (seletorAberto || versoesDoMapa is not { } versoes || geracaoDoMapa is not null || !Editavel || ajustandoComIa
-            || sessao is not { Revisao.Projeto: { } p } s || TerrenoNoMapa.SemSeletor(p, ajustes.PastaQgis) is { } recusa)
+            || sessao is not { Revisao.Projeto: { } p } s || TerrenoNoMapa.SemSeletor(p, ajustes.RedeQgisConfigurada) is { } recusa)
             return false;
         seletorAberto = true;
         AtualizarMapaNaJanela(p);
         WebView2? web = null;
         try
         {
-            var b = baseImoveis ?? await CarregarBaseAsync(ajustes.PastaQgis!);
+            var pasta = await ajustes.ResolverPastaQgisAsync();
+            var b = pasta is null ? null : await CarregarBaseAsync(pasta);
             if (b is null)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Marcar o terreno no mapa", "A base QGIS não pôde ser lida. Confira a pasta em Ajustes e tente de novo.");

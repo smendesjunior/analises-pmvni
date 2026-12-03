@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -536,14 +535,10 @@ internal sealed class AreaAnaliseLocal
         var raiz = Path.GetPathRoot(caminho)!;
         if (OperatingSystem.IsWindows() && !raiz.StartsWith(@"\\") && new DriveInfo(raiz).DriveType == DriveType.Network)
         {
-            var nome = new StringBuilder(2048);
-            int tamanho = nome.Capacity;
-            if (WNetGetConnection(raiz[..2], nome, ref tamanho) != 0) throw new IOException("Não foi possível identificar o compartilhamento do processo.");
-            caminho = Path.Combine(nome.ToString(), Path.GetRelativePath(raiz, caminho));
+            caminho = CaminhoCompartilhado.Obter(caminho)
+                ?? throw new IOException("Não foi possível identificar o compartilhamento do processo.");
         }
         return caminho.ToUpperInvariant();
     }
 
-    [DllImport("mpr.dll", CharSet = CharSet.Unicode)]
-    static extern int WNetGetConnection(string unidade, StringBuilder remoto, ref int tamanho);
 }

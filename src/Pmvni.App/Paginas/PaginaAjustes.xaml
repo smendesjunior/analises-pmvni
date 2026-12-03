@@ -242,33 +242,60 @@
               </Border>
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Base QGIS" Style="{StaticResource PmvniTituloSecao}"/>
-            <Border Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
-              <StackPanel Padding="16,12" Spacing="6">
+            <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <StackPanel Padding="16,12" Spacing="8">
                 <local:LinhaComAcoes>
-                  <StackPanel Spacing="4" VerticalAlignment="Center">
-                    <TextBlock TextAlignment="Left" Text="Pasta dos arquivos QGIS" Style="{StaticResource PmvniAjusteTitulo}"/>
-                    <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" Text="A pasta da base municipal (a que tem o Mapa PDM.qgz, as pastas shapes, 2025_10, SHAPE_LOTEAMENTOS e BASE_CADASTRAL_AUXILIAR). O editor só lê esses arquivos: nunca grava, move nem apaga nada nela."/>
-                  </StackPanel>
+                  <TextBlock Style="{StaticResource PmvniAjusteAjuda}" Text="A base municipal usada nos mapas e na consulta de imóveis. O Editor usa a rede primeiro e consulta a alternativa quando a rede está indisponível."/>
                   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirPasta}" x:Name="BotaoEscolherQgis" x:FieldModifier="internal" Content="Selecionar pasta…" AutomationProperties.Name="Selecionar a pasta dos arquivos QGIS"
-                              local:Dicas.Titulo="Selecionar pasta…" local:Dicas.Descricao="Escolhe a pasta da base QGIS municipal que o módulo Imóveis consulta."/>
-                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Conferir}" x:Name="BotaoVerificarQgis" x:FieldModifier="internal" Content="Verificar acesso e arquivos" AutomationProperties.Name="Verificar acesso e arquivos da pasta QGIS"
-                              local:Dicas.Titulo="Verificar acesso e arquivos" local:Dicas.Descricao="Confere se a pasta abre e quais camadas e bases foram encontradas."/>
-                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" x:Name="BotaoAbrirQgis" x:FieldModifier="internal" Content="Abrir" AutomationProperties.Name="Abrir a pasta QGIS no Explorador"
-                              local:Dicas.Titulo="Abrir" local:Dicas.Descricao="Abre a pasta QGIS no Explorador de Arquivos."/>
+                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Conferir}" x:Name="BotaoVerificarQgis" x:FieldModifier="internal" Content="Verificar acesso" AutomationProperties.Name="Verificar a base Qgis"/>
+                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" x:Name="BotaoAbrirQgis" x:FieldModifier="internal" Content="Abrir" AutomationProperties.Name="Abrir a pasta disponível da base Qgis"/>
                   </StackPanel>
                 </local:LinhaComAcoes>
-                <TextBlock x:Name="CaixaPastaQgis" ToolTipService.ToolTip="{Binding Text, ElementName=CaixaPastaQgis}" x:FieldModifier="internal" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" IsTextSelectionEnabled="True" Style="{StaticResource PmvniAjusteAjuda}" AutomationProperties.Name="Pasta dos arquivos QGIS"/>
-                <Border x:Name="ProgressoQgis" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="24" Padding="24,10"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                  <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Left">
-                    <ProgressRing IsActive="True" Width="20" Height="20" VerticalAlignment="Center"/>
-                    <TextBlock TextAlignment="Left" Text="Verificando a pasta QGIS…" VerticalAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                <local:LinhaComAcoes>
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Pasta de rede (prioritária)" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock x:Name="CaixaQgisRede" x:FieldModifier="internal" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" ToolTipService.ToolTip="{Binding Text, ElementName=CaixaQgisRede}" Style="{StaticResource PmvniAjusteAjuda}"/>
                   </StackPanel>
-                </Border>
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirPasta}" x:Name="BotaoEscolherQgisRede" x:FieldModifier="internal" Content="Selecionar pasta…" AutomationProperties.Name="Selecionar pasta de rede (prioritária) da base Qgis"/>
+                </local:LinhaComAcoes>
+                <local:LinhaComAcoes>
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Pasta alternativa" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock x:Name="CaixaQgisAlternativa" x:FieldModifier="internal" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" ToolTipService.ToolTip="{Binding Text, ElementName=CaixaQgisAlternativa}" Style="{StaticResource PmvniAjusteAjuda}"/>
+                  </StackPanel>
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirPasta}" x:Name="BotaoEscolherQgisAlternativa" x:FieldModifier="internal" Content="Selecionar pasta…" AutomationProperties.Name="Selecionar pasta alternativa da base Qgis"/>
+                </local:LinhaComAcoes>
+                <ProgressRing x:Name="ProgressoQgis" x:FieldModifier="internal" Visibility="Collapsed" IsActive="True" Width="20" Height="20" HorizontalAlignment="Left"/>
                 <InfoBar x:Name="ResultadoQgis" x:FieldModifier="internal" IsClosable="True" IsOpen="False"/>
               </StackPanel>
-            </StackPanel></Border>
+            </Border>
+            <TextBlock TextAlignment="Left" Text="Alfresco · Processos digitalizados" Style="{StaticResource PmvniTituloSecao}"/>
+            <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <StackPanel Padding="16,12" Spacing="8">
+                <local:LinhaComAcoes>
+                  <TextBlock Style="{StaticResource PmvniAjusteAjuda}" Text="Os PDFs dos processos vinculados à consulta de alvarás. O Editor usa a rede primeiro e consulta a alternativa quando a rede está indisponível."/>
+                  <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Conferir}" x:Name="BotaoVerificarAlfresco" x:FieldModifier="internal" Content="Verificar acesso" AutomationProperties.Name="Verificar a base Alfresco"/>
+                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" x:Name="BotaoAbrirAlfresco" x:FieldModifier="internal" Content="Abrir" AutomationProperties.Name="Abrir a pasta disponível da base Alfresco"/>
+                  </StackPanel>
+                </local:LinhaComAcoes>
+                <local:LinhaComAcoes>
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Pasta de rede (prioritária)" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock x:Name="CaixaAlfrescoRede" x:FieldModifier="internal" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" ToolTipService.ToolTip="{Binding Text, ElementName=CaixaAlfrescoRede}" Style="{StaticResource PmvniAjusteAjuda}"/>
+                  </StackPanel>
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirPasta}" x:Name="BotaoEscolherAlfrescoRede" x:FieldModifier="internal" Content="Selecionar pasta…" AutomationProperties.Name="Selecionar pasta de rede (prioritária) da base Alfresco"/>
+                </local:LinhaComAcoes>
+                <local:LinhaComAcoes>
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Pasta alternativa" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock x:Name="CaixaAlfrescoAlternativa" x:FieldModifier="internal" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" ToolTipService.ToolTip="{Binding Text, ElementName=CaixaAlfrescoAlternativa}" Style="{StaticResource PmvniAjusteAjuda}"/>
+                  </StackPanel>
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirPasta}" x:Name="BotaoEscolherAlfrescoAlternativa" x:FieldModifier="internal" Content="Selecionar pasta…" AutomationProperties.Name="Selecionar pasta alternativa da base Alfresco"/>
+                </local:LinhaComAcoes>
+                <InfoBar x:Name="ResultadoAlfresco" x:FieldModifier="internal" IsClosable="True" IsOpen="False"/>
+              </StackPanel>
+            </Border>
             <!-- Acompanhamento de processos (2026-11-17): a planilha padrão que o módulo mostra e atualiza. -->
             <TextBlock TextAlignment="Left" Text="Acompanhamento de processos" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>

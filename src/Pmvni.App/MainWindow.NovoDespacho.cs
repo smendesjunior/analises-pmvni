@@ -225,6 +225,7 @@ public sealed partial class MainWindow
     {
         ajustes.PastaKit = string.IsNullOrWhiteSpace(pasta) ? null : pasta;
         SalvarAjustes();
+        AtualizarAjustesDasBases();
         modelos = null;
         MostrarKitNosAjustes();
         AtualizarComandos();

@@ -38,6 +38,7 @@ if (!$SemGitHub -and $alteracoesLocais) { throw 'Grave o código em um commit an
 # A solução mapeia Release para x64. Executar projetos com a mesma plataforma evita
 # procurar bin/Release depois de compilar em bin/x64/Release. Sem retry: toda falha bloqueia.
 $testesEntrega = @{
+    'Pmvni.Acompanhamento.Testes' = 'FullyQualifiedName~IndiceAlfresco|FullyQualifiedName~ListaAlvaras'
     'Pmvni.Agentes.Testes' = 'FullyQualifiedName~AnaliseChatGpt'
     'Pmvni.Legislacao.Testes' = 'FullyQualifiedName~IndiceDoKit'
     'Pmvni.Revisao.Testes' = (@(
@@ -50,6 +51,7 @@ $testesEntrega = @{
         'DespachoNoEditorTestes.Modelos_manuais_vem_do_registro_e_das_referencias_do_kit_atual'
         'FluxoNovoRelatorioTestes.aviso_uma_vez_por_versao'
         'RegrasAtualizacaoTestes.Le_o_manifesto_e_recusa_o_que_nao_e_manifesto'
+        'PastasDaBaseTestes'
         'InstalacaoCorreioTestes'
         'RegrasAtualizacaoTestes.Confere_tamanho_hash_e_cabecalho'
         'RegrasAtualizacaoTestes.Troca_recusada_deixa_o_executavel_como_estava'

@@ -8,6 +8,22 @@
   <!-- 3.2.2: raio único dos controles (botões, caixas de texto e de seleção) = o nativo do WinUI 3, 4 px. Cartões e painéis seguem com 8. -->
   <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
   <CornerRadius x:Key="PmvniRaioFaixa">4</CornerRadius>
+  <Style x:Key="PmvniSombraIconeAlvaras" TargetType="Ellipse">
+    <Setter Property="Width" Value="24"/>
+    <Setter Property="Height" Value="4"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="12"/></Setter.Value></Setter>
+    <Setter Property="IsHitTestVisible" Value="False"/>
+    <Setter Property="Fill">
+      <Setter.Value>
+        <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
+          <GradientStop Color="#70000000" Offset="0"/>
+          <GradientStop Color="#00000000" Offset="1"/>
+        </RadialGradientBrush>
+      </Setter.Value>
+    </Setter>
+  </Style>
   <Style x:Key="PmvniSuperficieElevada" TargetType="FrameworkElement">
     <Setter Property="Shadow"><Setter.Value><ThemeShadow/></Setter.Value></Setter>
     <!-- 2026-12-02: um pouco mais de sombra (8 → 12), a mesma em todos os cartões: barra de botões, cabeçalhos, painéis e tabelas. -->

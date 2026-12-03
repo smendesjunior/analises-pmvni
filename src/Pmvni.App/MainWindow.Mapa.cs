@@ -78,7 +78,7 @@ public sealed partial class MainWindow
         R.PropSituacaoOriginal.Visibility = Visibility.Visible;
         R.PropSituacaoOriginal.Text = "O relatório aceita só Confirmado ou A confirmar.";
         R.JanelaGrupoIaDoGrupo.Visibility = Visibility.Collapsed;   // o "Ajustar o mapa com a IA" faz o papel da IA aqui
-        semQgis = MapaDaJanela.SemQgis(p, ajustes.PastaQgis);
+        semQgis = MapaDaJanela.SemQgis(p, ajustes.RedeQgisConfigurada);
         var assinatura = editavel + "|" + (semQgis ?? "");
         if (assinatura != assinaturaMapa || textoDaSecaoDoMapa is null)
         {
@@ -457,8 +457,7 @@ public sealed partial class MainWindow
     /// mapa sai do lote ou da região indicada, e não da consulta automática.</param>
     internal async Task<bool> AtualizarMapaDoQgisAsync(string rotulo, OpcoesMapa escolhas, JsonObject? indicacao = null, BaseQgis? baseLida = null)
     {
-        if (versoesDoMapa is not { } versoes || geracaoDoMapa is not null || !Editavel || sessao is not { Revisao.Projeto: { } p } s
-            || ajustes.PastaQgis is not { } pasta) return false;
+        if (versoesDoMapa is not { } versoes || geracaoDoMapa is not null || !Editavel || sessao is not { Revisao.Projeto: { } p } s) return false;
         if (indicacao is null && semQgis is not null) return false;   // o seletor não precisa de feição nem de inscrição
         indicacao ??= (versoes.Pendente ? versoes.Escolhida.Mapa?["indicacao"] as JsonObject : null) ?? MapaDoRelatorio.Indicacao(p);
         var terreno = TerrenoNoMapa.Ler(indicacao);
@@ -475,6 +474,8 @@ public sealed partial class MainWindow
         var ct = cancelar.Token;
         try
         {
+            var pasta = baseLida?.Inventario.Pasta ?? await ajustes.ResolverPastaQgisAsync()
+                ?? throw new IOException("A pasta de rede e a alternativa da base QGIS estão indisponíveis.");
             var (mapa, png) = await Task.Run(() =>
             {
                 var m = terreno is not null

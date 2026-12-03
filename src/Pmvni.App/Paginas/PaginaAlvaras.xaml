@@ -14,7 +14,10 @@
     </Grid.RowDefinitions>
 
     <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto,Auto">
-      <Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Alvaras.png"/>
+      <Grid Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+        <Ellipse Style="{StaticResource PmvniSombraIconeAlvaras}"/>
+        <Image Source="ms-appx:///Recursos/Modulos26/Alvaras.png" AutomationProperties.AccessibilityView="Raw"/>
+      </Grid>
       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
         <TextBlock Text="Consulta de alvarás" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
         <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoSubtitulo" x:FieldModifier="internal"
@@ -52,16 +55,17 @@
         <Grid x:Name="CabecalhoTabela" x:FieldModifier="internal" Padding="16,0" MinHeight="44" ColumnSpacing="16" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="52"/><ColumnDefinition Width="112"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/>
+            <ColumnDefinition Width="52"/><ColumnDefinition Width="112"/><ColumnDefinition Width="88"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/>
             <ColumnDefinition Width="150"/><ColumnDefinition x:Name="ColunaEndereco" x:FieldModifier="internal" Width="1.4*"/><ColumnDefinition x:Name="ColunaObs" x:FieldModifier="internal" Width="1.2*"/>
           </Grid.ColumnDefinitions>
           <TextBlock Text="Ano" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
           <TextBlock Grid.Column="1" Text="Protocolo" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
-          <TextBlock Grid.Column="2" Text="Nome" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
-          <TextBlock Grid.Column="3" Text="Tipo de projeto" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
-          <TextBlock Grid.Column="4" Text="Área ou situação" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
-          <TextBlock Grid.Column="5" x:Name="TituloEndereco" x:FieldModifier="internal" Text="Endereço" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
-          <TextBlock Grid.Column="6" x:Name="TituloObs" x:FieldModifier="internal" Text="Observação" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
+          <TextBlock Grid.Column="2" Text="Digitalizado" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
+          <TextBlock Grid.Column="3" Text="Nome" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
+          <TextBlock Grid.Column="4" Text="Tipo de projeto" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
+          <TextBlock Grid.Column="5" Text="Área ou situação" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
+          <TextBlock Grid.Column="6" x:Name="TituloEndereco" x:FieldModifier="internal" Text="Endereço" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
+          <TextBlock Grid.Column="7" x:Name="TituloObs" x:FieldModifier="internal" Text="Observação" Style="{StaticResource PmvniPainelRotulo}" TextWrapping="NoWrap"/>
         </Grid>
         <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" AutomationProperties.Name="Alvarás" Padding="0">
           <ListView.ItemContainerStyle>
@@ -76,16 +80,19 @@
             <DataTemplate x:DataType="local:LinhaAlvara">
               <Grid Padding="16,14" ColumnSpacing="16" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" AutomationProperties.Name="{x:Bind NomeAcessivel}">
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="52"/><ColumnDefinition Width="112"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/>
+                  <ColumnDefinition Width="52"/><ColumnDefinition Width="112"/><ColumnDefinition Width="88"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/>
                   <ColumnDefinition Width="150"/><ColumnDefinition Width="{x:Bind LarguraEndereco}"/><ColumnDefinition Width="{x:Bind LarguraObs}"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{x:Bind Ano}" TextAlignment="Left" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Top"/>
                 <TextBlock Grid.Column="1" Text="{x:Bind Protocolo}" TextAlignment="Left" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Top" IsTextSelectionEnabled="True"/>
-                <TextBlock Grid.Column="2" Text="{x:Bind Nome}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Top" IsTextSelectionEnabled="True"/>
-                <TextBlock Grid.Column="3" Text="{x:Bind Tipo}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Top" Style="{StaticResource PmvniSecondaryTextStyle}"/>
-                <TextBlock Grid.Column="4" Text="{x:Bind Area}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Top"/>
-                <TextBlock Grid.Column="5" Text="{x:Bind Endereco}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Top" Style="{StaticResource PmvniSecondaryTextStyle}"/>
-                <TextBlock Grid.Column="6" Text="{x:Bind Obs}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Top" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                <Button Grid.Column="2" Content="{x:Bind TextoPdf}" IsEnabled="{x:Bind TemPdf}" Click="AoClicarNoPdf"
+                        Style="{StaticResource PmvniPainelBotaoPequeno}" VerticalAlignment="Top"
+                        AutomationProperties.Name="{x:Bind AcaoPdfAcessivel}" ToolTipService.ToolTip="{x:Bind DicaPdf}"/>
+                <TextBlock Grid.Column="3" Text="{x:Bind Nome}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Top" IsTextSelectionEnabled="True"/>
+                <TextBlock Grid.Column="4" Text="{x:Bind Tipo}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Top" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                <TextBlock Grid.Column="5" Text="{x:Bind Area}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Top"/>
+                <TextBlock Grid.Column="6" Text="{x:Bind Endereco}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Top" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                <TextBlock Grid.Column="7" Text="{x:Bind Obs}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Top" Style="{StaticResource PmvniSecondaryTextStyle}"/>
               </Grid>
             </DataTemplate>
           </ListView.ItemTemplate>
@@ -94,7 +101,11 @@
       </Grid>
     </Border>
 
-    <TextBlock Grid.Row="3" x:Name="Rodape" x:FieldModifier="internal" Margin="0,12,0,0" TextAlignment="Left" Style="{StaticResource PmvniSecondaryTextStyle}"
-               TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,12,0,0">
+      <TextBlock x:Name="Rodape" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"
+                 TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+      <TextBlock Grid.Column="1" x:Name="EstadoAlfresco" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"
+                 AutomationProperties.LiveSetting="Polite"/>
+    </Grid>
   </Grid>
 </UserControl>

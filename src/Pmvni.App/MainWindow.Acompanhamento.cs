@@ -1887,7 +1887,11 @@ public sealed partial class MainWindow
         {
             var pastas = await PastasDeProcessoAsync();
             Imoveis.BaseQgis? baseQgis = baseImoveis;
-            if (baseQgis is null && manual && !string.IsNullOrWhiteSpace(ajustes.PastaQgis)) baseQgis = await CarregarBaseAsync(ajustes.PastaQgis);
+            if (manual)
+            {
+                var pastaQgis = await ajustes.ResolverPastaQgisAsync();
+                baseQgis = pastaQgis is null ? null : await CarregarBaseAsync(pastaQgis);
+            }
             var achados = await Task.Run(() =>
             {
                 var r = new List<(LinhaAc L, Descoberta D)>();
@@ -1922,7 +1926,7 @@ public sealed partial class MainWindow
             if (alteracoes.Count == 0)
             {
                 if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada encontrado", $"Procurei em {alvos.Count} processos (relatórios, consulta QGIS e pranchas) e não achei local nem autor novos."
-                    + (baseQgis is null && !string.IsNullOrWhiteSpace(ajustes.PastaQgis) ? "" : string.IsNullOrWhiteSpace(ajustes.PastaQgis) ? " Sem a pasta QGIS em Ajustes, a consulta ao cadastro fica de fora." : ""));
+                    + (baseQgis is null ? " A base QGIS ficou indisponível para esta consulta." : ""));
                 return;
             }
             // As notas de origem só valem para o que de fato entrou: ficam aguardando e são conferidas depois de cada gravação (também

@@ -291,9 +291,25 @@ public sealed class Ajustes
     /// <summary>A pasta do kit PMVNI escolhida em Ajustes (de onde os modelos de despacho são lidos, no lugar); null = a padrão.</summary>
     public string? PastaKit { get; set; }
 
-    /// <summary>A pasta dos arquivos QGIS (módulo Imóveis, 2026-11-16), escolhida em Ajustes › Pastas e fontes de dados. Sem padrão: sem escolha,
-    /// a consulta pede a configuração (nunca procura pastas sozinha).</summary>
+    // pasta_qgis já existia em perfis antigos e continua guardando a escolha alternativa.
     public string? PastaQgis { get; set; }
+    public string? PastaQgisRede { get; set; }
+    public string? PastaAlfrescoRede { get; set; }
+    public string? PastaAlfrescoAlternativa { get; set; }
+
+    const string KitCompartilhado = @"\\srv-fileserver.PMVNI.PREF\pmvni\Obras\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)";
+    const string QgisNoKit = @"05 - GEOPROCESSAMENTO (QGIS, LOTEAMENTOS, ZONEAMENTO)\2 - QGIS";
+    const string AlfrescoNoKit = @"04 - BASES DO MUNICIPIO\ALFRESCO - DIGITALIZADOS - BASE DE PROCESSOS";
+
+    public string RedeQgisConfigurada => PastaQgisRede ?? Path.Combine(KitCompartilhado, QgisNoKit);
+    public PastasDaBase PastasQgis => new(RedeQgisConfigurada,
+        PastaQgis ?? Path.Combine(PastaKitEfetiva, QgisNoKit));
+    public PastasDaBase PastasAlfresco => new(PastaAlfrescoRede ?? Path.Combine(KitCompartilhado, AlfrescoNoKit),
+        PastaAlfrescoAlternativa ?? Path.Combine(PastaKitEfetiva, AlfrescoNoKit));
+
+    public Task<string?> ResolverPastaQgisAsync() => PastasQgis.ResolverAsync(Pmvni.Imoveis.FontesQgis.TemBaseCadastral);
+    public Task<string?> ResolverPastaAlfrescoAsync() => PastasAlfresco.ResolverAsync();
+    public Task<string?> ResolverArquivoAlfrescoAsync(string relativo) => PastasAlfresco.ResolverArquivoAsync(relativo);
 
     /// <summary>A planilha de acompanhamento de processos (.xlsx no modelo padrão, 2026-11-17), escolhida em Ajustes › Pastas e fontes de dados ou
     /// pelo "Importar planilha" do módulo. Tudo o que muda no app é gravado nela.</summary>
@@ -388,6 +404,15 @@ public sealed class Ajustes
         a.PastaProcessos = Texto(j, "pasta_processos");
         a.PastaKit = Texto(j, "pasta_kit");
         a.PastaQgis = Texto(j, "pasta_qgis");
+        a.PastaQgisRede = Texto(j, "pasta_qgis_rede");
+        a.PastaAlfrescoRede = Texto(j, "pasta_alfresco_rede");
+        a.PastaAlfrescoAlternativa = Texto(j, "pasta_alfresco_alternativa");
+        if (!j.ContainsKey("pasta_qgis_rede") && a.PastaQgis is { } antiga &&
+            CaminhoCompartilhado.Obter(antiga) is { } rede)
+        {
+            a.PastaQgisRede = rede;
+            a.PastaQgis = null;
+        }
         a.PlanilhaAcompanhamento = Texto(j, "planilha_acompanhamento");
         a.AcompanhamentoClassificacao = Texto(j, "acompanhamento_classificacao");
         a.AcompanhamentoDecrescente = j["acompanhamento_decrescente"] is JsonValue sentido && sentido.TryGetValue<bool>(out var decrescente) && decrescente;
@@ -463,6 +488,9 @@ public sealed class Ajustes
             ["pasta_processos"] = PastaProcessos,
             ["pasta_kit"] = PastaKit,
             ["pasta_qgis"] = PastaQgis,
+            ["pasta_qgis_rede"] = PastaQgisRede,
+            ["pasta_alfresco_rede"] = PastaAlfrescoRede,
+            ["pasta_alfresco_alternativa"] = PastaAlfrescoAlternativa,
             ["planilha_acompanhamento"] = PlanilhaAcompanhamento,
             ["planilha_aba"] = PlanilhaAba,
             ["acompanhamento_resumo"] = AcompanhamentoResumo,

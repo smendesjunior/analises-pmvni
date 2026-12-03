@@ -1396,7 +1396,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             modelo ??= await Task.Run(ModeloOficial.Carregar);
             // Localização sem mapa (gerador novo dos plugins, 29/11/2026): o mapa nativo pela base QGIS dos Ajustes, senão o aviso embutido.
-            nova = await SessaoEdicao.AbrirAsync(pmvrel, modelo, this, PastaDados.Raiz, Pmvni.Agentes.OrquestradorAnalise.MapaNativoAoAbrir(ajustes.PastaQgis));
+            nova = await SessaoEdicao.AbrirAsync(pmvrel, modelo, this, PastaDados.Raiz, Pmvni.Agentes.OrquestradorAnalise.MapaNativoAoAbrir(await ajustes.ResolverPastaQgisAsync()));
             // Diário deixado por uma queda: antes de compor (a recuperação muda o projeto) e antes de começar o diário novo.
             var avisoRecuperacao = await RecuperarSeHouverAsync(nova);
             Ocupar("Compondo as folhas…");

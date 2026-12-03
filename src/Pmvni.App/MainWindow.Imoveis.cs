@@ -18,6 +18,7 @@ public sealed partial class MainWindow
 {
     PaginaImoveis I => PaginaDeImoveis;
     BaseQgis? baseImoveis;
+    string? pastaDaBaseImoveis;
     Task<BaseQgis?>? carregandoBase;
     CancellationTokenSource? cancelarBase;
     CancellationTokenSource? cancelarPesquisa;
@@ -93,10 +94,15 @@ public sealed partial class MainWindow
 
         // Ajustes › Pastas e fontes de dados
         var a = PaginaDeAjustes;
-        a.BotaoEscolherQgis.Click += async (_, _) => await EscolherPastaQgisAsync();
+        a.BotaoEscolherQgisRede.Click += async (_, _) => await EscolherOrigemAsync(qgis: true, rede: true);
+        a.BotaoEscolherQgisAlternativa.Click += async (_, _) => await EscolherOrigemAsync(qgis: true, rede: false);
+        a.BotaoEscolherAlfrescoRede.Click += async (_, _) => await EscolherOrigemAsync(qgis: false, rede: true);
+        a.BotaoEscolherAlfrescoAlternativa.Click += async (_, _) => await EscolherOrigemAsync(qgis: false, rede: false);
         a.BotaoVerificarQgis.Click += async (_, _) => await VerificarPastaQgisAsync();
-        a.BotaoAbrirQgis.Click += (_, _) => { if (ajustes.PastaQgis is { } p) AbrirPastaDosAjustes(p); };
-        AtualizarAjustesQgis();
+        a.BotaoVerificarAlfresco.Click += async (_, _) => await ConferirOrigemAsync(false);
+        a.BotaoAbrirQgis.Click += async (_, _) => await ConferirOrigemAsync(true, abrir: true);
+        a.BotaoAbrirAlfresco.Click += async (_, _) => await ConferirOrigemAsync(false, abrir: true);
+        AtualizarAjustesDasBases();
         AtualizarDicasDaPaginacaoDeImoveis(null);
     }
 
@@ -120,21 +126,26 @@ public sealed partial class MainWindow
     async Task EntrarEmImoveisAsync()
     {
         AtualizarComandosDeImoveis();
-        var pasta = ajustes.PastaQgis;
-        I.TextoPasta.Text = string.IsNullOrWhiteSpace(pasta) ? "Nenhuma pasta QGIS configurada." : "Fonte de dados: pasta QGIS configurada";
+        var pasta = await ajustes.ResolverPastaQgisAsync();
+        I.TextoPasta.Text = string.IsNullOrWhiteSpace(pasta) ? "A base QGIS está indisponível." : "Fonte de dados: pasta QGIS configurada";
         ToolTipService.SetToolTip(I.TextoPasta, pasta);
         if (string.IsNullOrWhiteSpace(pasta))
         {
-            MostrarVazioImoveis("Escolha a pasta dos arquivos QGIS em Ajustes › Pastas e fontes de dados para começar a pesquisar.", configurar: true);
+            MostrarVazioImoveis("Confira a pasta de rede e a alternativa em Ajustes › Pastas e fontes de dados.", configurar: true);
             return;
         }
-        if (baseImoveis is not null) { MostrarResultadosOuVazio(); }
-        else await CarregarBaseAsync(pasta);
+        if (await CarregarBaseAsync(pasta) is not null) MostrarResultadosOuVazio();
         if (VisorAtivo && relatorioAberto is null) await MostrarVistaDeImoveisAsync(); // o mapa acompanha a base (pasta nova ou releitura)
     }
 
     Task<BaseQgis?> CarregarBaseAsync(string pasta)
     {
+        if (!string.Equals(pastaDaBaseImoveis, pasta, StringComparison.OrdinalIgnoreCase))
+        {
+            if (pastaDaBaseImoveis is not null) InvalidarBaseImoveis();
+            pastaDaBaseImoveis = pasta;
+        }
+        if (baseImoveis is not null) return Task.FromResult<BaseQgis?>(baseImoveis);
         if (carregandoBase is { IsCompleted: false } emCurso) return emCurso;
         var origem = cancelarBase = new CancellationTokenSource();
         var ct = origem.Token;
@@ -218,6 +229,7 @@ public sealed partial class MainWindow
         // 2026-11-28: a leitura cancelada não esconde o progresso (ela já não é a atual): sai aqui, com o "Lendo a base QGIS…".
         I.Progresso.Visibility = Visibility.Collapsed;
         baseImoveis = null;
+        pastaDaBaseImoveis = null;
         consultaImoveis = null;
         resultadoImoveis = null;
         I.ListaResultados.Items.Clear();
@@ -236,12 +248,10 @@ public sealed partial class MainWindow
 
     async Task PesquisarImoveisAsync(int pagina)
     {
-        if (baseImoveis is null)
-        {
-            if (string.IsNullOrWhiteSpace(ajustes.PastaQgis)) { await ConfigurarPastaQgisAsync(); return; }
-            if (await CarregarBaseAsync(ajustes.PastaQgis) is null) return;
-        }
-        var b = baseImoveis!;
+        var pasta = await ajustes.ResolverPastaQgisAsync();
+        if (pasta is null) { await ConfigurarPastaQgisAsync(); return; }
+        var b = await CarregarBaseAsync(pasta);
+        if (b is null) return;
         if ((I.CaixaParametro.SelectedItem as ComboBoxItem)?.Tag is not string campo || (I.CaixaCondicao.SelectedItem as ComboBoxItem)?.Tag is not Condicao condicao) return;
         var valor = I.CaixaValor.Text;
         if (string.IsNullOrWhiteSpace(valor))
@@ -810,7 +820,7 @@ public sealed partial class MainWindow
         Faixa.Habilitar(ComandosApp.ImoveisSalvarPdf, comRelatorio && !gravandoPdfImoveis);
         I.BotaoVoltar.IsEnabled = I.BotaoPdf.IsEnabled = I.BotaoCotas.IsEnabled = !gravandoPdfImoveis;
         Faixa.Habilitar(ComandosApp.ImoveisImprimir, comRelatorio);
-        Faixa.Habilitar(ComandosApp.ImoveisRecarregar, !string.IsNullOrWhiteSpace(ajustes.PastaQgis) && carregandoBase is not { IsCompleted: false });
+        Faixa.Habilitar(ComandosApp.ImoveisRecarregar, carregandoBase is not { IsCompleted: false });
         Faixa.Habilitar(ComandosApp.ImoveisConfigurar, true);
         Faixa.Habilitar(ComandosApp.ImoveisDemarcar, PodeDemarcarTerreno);
     }
@@ -823,41 +833,81 @@ public sealed partial class MainWindow
         PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Pastas);
     }
 
-    void AtualizarAjustesQgis()
+    void AtualizarAjustesDasBases()
     {
         var a = PaginaDeAjustes;
-        a.CaixaPastaQgis.Text = ajustes.PastaQgis ?? "";
-        a.BotaoVerificarQgis.IsEnabled = a.BotaoAbrirQgis.IsEnabled = !string.IsNullOrWhiteSpace(ajustes.PastaQgis);
+        var qgis = ajustes.PastasQgis;
+        var alfresco = ajustes.PastasAlfresco;
+        a.CaixaQgisRede.Text = qgis.Rede;
+        a.CaixaQgisAlternativa.Text = qgis.Alternativa;
+        a.CaixaAlfrescoRede.Text = alfresco.Rede;
+        a.CaixaAlfrescoAlternativa.Text = alfresco.Alternativa;
     }
 
-    async Task EscolherPastaQgisAsync()
+    async Task EscolherOrigemAsync(bool qgis, bool rede)
     {
         var pasta = await Perguntas.Atual.EscolherPastaAsync();
-        if (pasta is null) return; // cancelar mantém a escolha anterior
-        var anterior = ajustes.PastaQgis;
-        ajustes.PastaQgis = pasta;
+        if (pasta is null) return;
+        var resultado = qgis ? PaginaDeAjustes.ResultadoQgis : PaginaDeAjustes.ResultadoAlfresco;
+        if (rede)
+        {
+            var unc = Pmvni.Agentes.CaminhoCompartilhado.Obter(pasta);
+            if (unc is null)
+            {
+                resultado.Severity = InfoBarSeverity.Warning;
+                resultado.Title = "Escolha uma pasta da rede";
+                resultado.Message = "Selecione um compartilhamento ou uma unidade de rede mapeada.";
+                resultado.IsOpen = true;
+                return;
+            }
+            pasta = unc;
+        }
+        var anterior = (ajustes.PastaQgisRede, ajustes.PastaQgis, ajustes.PastaAlfrescoRede, ajustes.PastaAlfrescoAlternativa);
+        if (qgis && rede) ajustes.PastaQgisRede = pasta;
+        else if (qgis) ajustes.PastaQgis = pasta;
+        else if (rede) ajustes.PastaAlfrescoRede = pasta;
+        else ajustes.PastaAlfrescoAlternativa = pasta;
         try { ajustes.Salvar(PastaDados.Itinerante); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            ajustes.PastaQgis = anterior;
-            MostrarResultadoQgis(InfoBarSeverity.Error, "A pasta não foi salva", e.Message);
+            (ajustes.PastaQgisRede, ajustes.PastaQgis, ajustes.PastaAlfrescoRede, ajustes.PastaAlfrescoAlternativa) = anterior;
+            resultado.Severity = InfoBarSeverity.Error;
+            resultado.Title = "A pasta não foi salva";
+            resultado.Message = e.Message;
+            resultado.IsOpen = true;
             return;
         }
-        if (!string.Equals(anterior, pasta, StringComparison.OrdinalIgnoreCase)) InvalidarBaseImoveis();
-        AtualizarAjustesQgis();
-        await VerificarPastaQgisAsync();
+        if (qgis) InvalidarBaseImoveis();
+        AtualizarAjustesDasBases();
+        if (qgis) await VerificarPastaQgisAsync();
+        else await ConferirOrigemAsync(false);
+    }
+
+    async Task<string?> ConferirOrigemAsync(bool qgis, bool abrir = false)
+    {
+        var pastas = qgis ? ajustes.PastasQgis : ajustes.PastasAlfresco;
+        var caminho = qgis ? await ajustes.ResolverPastaQgisAsync() : await pastas.ResolverAsync();
+        var resultado = qgis ? PaginaDeAjustes.ResultadoQgis : PaginaDeAjustes.ResultadoAlfresco;
+        resultado.Severity = caminho is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success;
+        resultado.Title = caminho is null ? "As duas pastas estão indisponíveis"
+            : caminho == pastas.Rede ? "Usando a pasta de rede" : "Usando a pasta alternativa";
+        resultado.Message = caminho ?? "Confira os endereços e o acesso às pastas.";
+        resultado.IsOpen = true;
+        if (abrir && caminho is not null) AbrirPastaDosAjustes(caminho);
+        return caminho;
     }
 
     async Task VerificarPastaQgisAsync()
     {
-        if (ajustes.PastaQgis is not { } pasta) return;
+        var pasta = await ConferirOrigemAsync(true);
+        if (pasta is null) return;
         var a = PaginaDeAjustes;
         a.ProgressoQgis.Visibility = Visibility.Visible;
         try
         {
             var inv = await Task.Run(() => FontesQgis.Verificar(pasta));
             var avisos = inv.Avisos.Where(x => !x.StartsWith("Camada não encontrada", StringComparison.Ordinal)).Take(6).ToList();
-            var texto = FontesQgis.Resumo(inv) + (avisos.Count > 0 ? "\n" + string.Join("\n", avisos) : "");
+            var texto = pasta + "\n" + FontesQgis.Resumo(inv) + (avisos.Count > 0 ? "\n" + string.Join("\n", avisos) : "");
             if (!inv.Utilizavel) MostrarResultadoQgis(InfoBarSeverity.Warning, "Pasta salva, mas sem a base cadastral", texto);
             else if (inv.Faltando.Any()) MostrarResultadoQgis(InfoBarSeverity.Warning, "Pasta acessível, com camadas faltando", texto);
             else MostrarResultadoQgis(InfoBarSeverity.Success, "Pasta acessível e completa", texto);

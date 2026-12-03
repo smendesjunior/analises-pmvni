@@ -1,0 +1,95 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Pmvni.Acompanhamento;
+
+/// <summary>Índice por número e ano do processo. Os caminhos relativos funcionam nas duas cópias do acervo.</summary>
+public sealed partial class IndiceAlfresco
+{
+    private readonly Dictionary<(int Numero, int Ano), List<string>> documentos = [];
+
+    // O acervo usa, entre outros, "11.175_2005-combinado", "Requerimento 142 2015"
+    // e nomes que citam dois processos distintos. Sufixos de cópia ou de parte não são protocolos.
+    [GeneratedRegex(@"(?<![0-9.])(?<numero>[0-9]+(?:\.[0-9]{3})*)\s*(?:[-_]+\s*|\s+)(?<ano>(?:19|20)[0-9]{2})(?![0-9])")]
+    private static partial Regex ParesNoArquivo();
+
+    [GeneratedRegex(@"^(?:(?:protocolo|requerimento|processo)\s+)?(?<numero>[0-9]+(?:\.[0-9]{3})*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ArquivoSemAno();
+
+    [GeneratedRegex(@"^[´'\s]*(?<numero>[0-9]+(?:\.[0-9]+)*)(?:\s*[/_-]\s*(?<ano>[0-9]{4}|[0-9]{2}))?\s*$")]
+    private static partial Regex ProtocoloDaLista();
+
+    private IndiceAlfresco() { }
+
+    public static IndiceAlfresco Criar(string pasta, CancellationToken cancelamento = default)
+    {
+        var indice = new IndiceAlfresco();
+        var raiz = Path.GetFullPath(pasta);
+        var pendentes = new Stack<DirectoryInfo>();
+        pendentes.Push(new DirectoryInfo(raiz));
+        while (pendentes.TryPop(out var atual))
+        {
+            cancelamento.ThrowIfCancellationRequested();
+            foreach (var item in atual.EnumerateFileSystemInfos())
+            {
+                cancelamento.ThrowIfCancellationRequested();
+                if ((item.Attributes & FileAttributes.ReparsePoint) != 0 && item.LinkTarget is not null) continue;
+                if (item is DirectoryInfo diretorio)
+                {
+                    // Pastas do OneDrive também podem ter ReparsePoint, sem serem links simbólicos.
+                    pendentes.Push(diretorio);
+                }
+                else if (item.Extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                {
+                    indice.Incluir(Path.GetRelativePath(raiz, item.FullName));
+                }
+            }
+        }
+        foreach (var caminhos in indice.documentos.Values)
+            caminhos.Sort(StringComparer.OrdinalIgnoreCase);
+        return indice;
+    }
+
+    private void Incluir(string relativo)
+    {
+        var nome = Path.GetFileNameWithoutExtension(relativo);
+        var chaves = new HashSet<(int, int)>();
+        foreach (Match par in ParesNoArquivo().Matches(nome))
+            if (Numero(par) is int numero)
+                chaves.Add((numero, int.Parse(par.Groups["ano"].Value, CultureInfo.InvariantCulture)));
+
+        if (chaves.Count == 0 && Numero(ArquivoSemAno().Match(nome)) is int semAno)
+        {
+            foreach (var parte in relativo.Split(Path.DirectorySeparatorChar).SkipLast(1).Reverse())
+                if (int.TryParse(parte, NumberStyles.None, CultureInfo.InvariantCulture, out var ano) && ano is >= 1900 and <= 2099)
+                {
+                    chaves.Add((semAno, ano));
+                    break;
+                }
+        }
+        foreach (var chave in chaves)
+        {
+            if (!documentos.TryGetValue(chave, out var arquivos)) documentos[chave] = arquivos = [];
+            arquivos.Add(relativo);
+        }
+    }
+
+    /// <summary>Todos os PDFs correspondentes, inclusive partes, cópias e exemplares sem capa.
+    /// Um número citado na observação da planilha não identifica o processo da linha.</summary>
+    public IReadOnlyList<string> Localizar(Alvara alvara)
+    {
+        var protocolo = ProtocoloDaLista().Match(alvara.Protocolo);
+        if (Numero(protocolo) is not int numero) return [];
+        var ano = alvara.Ano;
+        var explicito = protocolo.Groups["ano"].Value;
+        if (explicito.Length == 4) ano = int.Parse(explicito, CultureInfo.InvariantCulture);
+        if (explicito.Length == 2 && int.Parse(explicito, CultureInfo.InvariantCulture) != ano % 100) return [];
+        // As primeiras abas trazem apenas o ano neste campo. Isso não é o número de um protocolo.
+        if (explicito.Length == 0 && numero == ano) return [];
+        return documentos.TryGetValue((numero, ano), out var arquivos) ? arquivos : [];
+    }
+
+    private static int? Numero(Match m) =>
+        m.Success && int.TryParse(m.Groups["numero"].Value.Replace(".", ""), NumberStyles.None,
+            CultureInfo.InvariantCulture, out var numero) && numero > 0 ? numero : null;
+}

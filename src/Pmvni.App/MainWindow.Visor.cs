@@ -477,13 +477,11 @@ public sealed partial class MainWindow
     {
         try
         {
-            if (baseImoveis is null)
-            {
-                if (string.IsNullOrWhiteSpace(ajustes.PastaQgis)) { MostrarVazioVisor("Escolha a pasta dos arquivos QGIS em Ajustes › Pastas e fontes de dados para ver o mapa.", false); return; }
-                MostrarVazioVisor("Lendo a base QGIS…", true);
-                if (await CarregarBaseAsync(ajustes.PastaQgis) is null) { MostrarVazioVisor("A base QGIS não pôde ser lida. Confira a pasta em Ajustes e use Ler a base de novo.", false); return; }
-            }
-            var b = baseImoveis!;
+            var pasta = await ajustes.ResolverPastaQgisAsync();
+            if (pasta is null) { MostrarVazioVisor("A base QGIS está indisponível. Confira as duas pastas em Ajustes › Pastas e fontes de dados.", false); return; }
+            if (baseImoveis is null) MostrarVazioVisor("Lendo a base QGIS…", true);
+            var b = await CarregarBaseAsync(pasta);
+            if (b is null) { MostrarVazioVisor("A base QGIS não pôde ser lida. Confira a pasta em Ajustes e use Ler a base de novo.", false); return; }
             if (CoreVisor is not null && ReferenceEquals(baseDoVisor, b)) return; // a página já tem esta base
             if (!ReferenceEquals(baseDosDadosVisor, b))
             {
@@ -567,7 +565,7 @@ public sealed partial class MainWindow
                 {
                     "/index.html" => (DadosVisor.Pagina(), "text/html; charset=utf-8"),
                     "/cena3d.html" => (DadosVisor.Recurso("cena3d.html"), "text/html; charset=utf-8"),
-                    "/municipio3d.json" => (await DadosVisor.Municipio3dAsync(ajustes.PastaQgis), "application/json"),
+                    "/municipio3d.json" => (await DadosVisor.Municipio3dAsync(await ajustes.ResolverPastaQgisAsync()), "application/json"),
                     "/three.min.js" or "/OrbitControls.js" => (DadosVisor.Recurso(caminho[1..]), "text/javascript"),
                     "/camadas.json" when dadosVisor is { } t => (await t, "application/json; charset=utf-8"),
                     _ => null,

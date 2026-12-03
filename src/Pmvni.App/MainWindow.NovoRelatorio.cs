@@ -107,8 +107,8 @@ public sealed partial class MainWindow
                 return null;
             }
         }
-        return await PartirAsync(() => sessaoNR.AnalisarAsync(p, processo, anexos, texto,
-            registroAnterior: registroAnterior, pastaQgis: ajustes.PastaQgis, pastaKit: ajustes.PastaKit, pastaKitSessao: ajustes.PastaKitEfetiva), enviados);
+        return await PartirAsync(async () => await sessaoNR.AnalisarAsync(p, processo, anexos, texto,
+            registroAnterior: registroAnterior, pastaQgis: await ajustes.ResolverPastaQgisAsync(), pastaKit: ajustes.PastaKit, pastaKitSessao: ajustes.PastaKitEfetiva), enviados);
     }
     internal string? AvisoVersaoDoAgente(Provedor p) => ajustes.Agentes[p].AvisoVersao?.ToString(CultureInfo.InvariantCulture);
     internal void EsquecerAviso(Provedor p) { ajustes.Agentes[p].AvisoVersao = null; ajustes.Agentes[p].AvisoEm = null; SalvarAjustes(); }

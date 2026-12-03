@@ -77,7 +77,11 @@ public sealed partial class MainWindow
         sb.Append(n).Append("— Pastas e fontes de dados").Append(n);
         sb.Append($"  Processos: {ajustes.PastaProcessos ?? "(não escolhida)"}").Append(n);
         sb.Append($"  Kit PMVNI: {ajustes.PastaKit ?? "(padrão)"}").Append(n);
-        sb.Append($"  Base QGIS: {ajustes.PastaQgis ?? "(não escolhida)"}{(baseImoveis is not null ? " · carregada" : "")}").Append(n);
+        var qgis = ajustes.PastasQgis;
+        var alfresco = ajustes.PastasAlfresco;
+        sb.Append($"  Base QGIS · rede: {qgis.Rede} · alternativa: {qgis.Alternativa}").Append(n);
+        if (baseImoveis is not null) sb.Append($"    Em uso: {baseImoveis.Inventario.Pasta}").Append(n);
+        sb.Append($"  Alfresco · rede: {alfresco.Rede} · alternativa: {alfresco.Alternativa}").Append(n);
         sb.Append($"  Planilha de acompanhamento: {ajustes.PlanilhaAcompanhamento ?? "(não escolhida)"}").Append(n);
         if (planilha is { } pl) sb.Append($"    aba {pl.Aba} · {pl.Linhas.Count} processos · {pl.Colunas.Count} colunas · lida às {pl.LidoEm:HH:mm:ss}").Append(n);
         sb.Append($"  LibreOffice: {ajustes.Soffice ?? "(automático)"}").Append(n);

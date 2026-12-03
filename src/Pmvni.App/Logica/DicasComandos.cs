@@ -167,7 +167,7 @@ public static class DicasComandos
         [ComandosApp.CorreioConversa] = "Abre as conversas do correio.",
         [ComandosApp.CorreioAjustes] = "Abre as configurações do correio.",
         [ComandosApp.ModuloAlvaras] = "Consulta os alvarás expedidos desde 1978, pela lista do cadastro municipal.",
-        [ComandosApp.AlvarasRecarregar] = "Lê a lista de alvarás de novo (depois de atualizá-la no kit).",
+        [ComandosApp.AlvarasRecarregar] = "Relê a planilha de alvarás e atualiza o índice de PDFs do Alfresco.",
         [ComandosApp.AlvarasAbrirExcel] = "Abre a lista de alvarás no Excel.",
         [ComandosApp.AcompanhamentoImportar] = "Escolhe uma planilha no modelo padrão e passa a usá-la.",
         [ComandosApp.AcompanhamentoDetectar] = "Preenche local e autor vazios com os relatórios e a consulta QGIS.",

@@ -131,7 +131,7 @@ public sealed partial class MainWindow
         // O resultado entra neste relatório: o que estava sem gravar é gravado antes (a aplicação vai para o histórico depois dele).
         if (sessao is { TemAlteracoesNaoGravadas: true }) await GravarAgoraAsync();
         var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, caminho, etapa, vista, instrucaoGrafica, instrucao);
-        var iniciada = await PartirAsync(async () => await sessaoNR.ReauditarAsync(execucao, pedido, ajustes.PastaQgis, ajustes.PastaKit, ajustes.PastaKitEfetiva), null);
+        var iniciada = await PartirAsync(async () => await sessaoNR.ReauditarAsync(execucao, pedido, await ajustes.ResolverPastaQgisAsync(), ajustes.PastaKit, ajustes.PastaKitEfetiva), null);
         if (iniciada is null) return;
         MostrarMensagem(InfoBarSeverity.Informational, titulo, instrucao is not null ? FluxoReauditoria.IniciadaInstrucao : FluxoReauditoria.Iniciada(etapa, itens.Count));
         AtualizarComandos();

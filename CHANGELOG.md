@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.10.0
+
+- Em Pastas e fontes de dados, o QGIS e o acervo Alfresco passam a ter um endereço de rede prioritário e uma pasta alternativa.
+- A Consulta de alvarás permite abrir os PDFs vinculados ao protocolo e ao ano e ganha a sombra do ícone do módulo.
+
 ## 5.9.8
 
 - No Visualizador QGIS, o botão **Demarcar terreno e gerar relatório** fica na barra Página Inicial, ao lado de **Pasta QGIS**.
