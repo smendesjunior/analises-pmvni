@@ -56,7 +56,6 @@ public sealed partial class MainWindow
     {
         await ExecutarNoGedAsync(linha, async (core, numero, ano, ct) =>
         {
-            janelaConsultaGed?.Activate();
             await ConsultaGed.AbrirAsync(core, numero, ano, indice, ct);
             return true;
         });

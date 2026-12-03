@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.11.1
+
+- Na consulta de alvarás, o GED lista os anexos disponíveis para visualização. Clicar no nome abre o visualizador do documento.
+- O Editor reaproveita a ficha do protocolo para agilizar a lista e a abertura dos anexos.
+
 ## 5.11.0
 
 - A consulta de alvarás lista os documentos do GED por protocolo a partir de 2014. Até 2018, o mesmo botão também oferece os PDFs do Alfresco.
