@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.8.2 — Busca no E-mail
+
+- O botão Buscar no cabeçalho do E-mail abre a pesquisa em todas as mensagens indexadas. Digite o termo e pressione Enter para abrir os resultados.
+
 ## 5.8.1 — Ordem dos módulos
 
 - E-mail aparece em primeiro lugar no trilho lateral, seguido de Relatórios.

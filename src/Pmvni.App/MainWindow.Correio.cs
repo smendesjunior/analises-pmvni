@@ -25,6 +25,7 @@ public sealed partial class MainWindow
         limitesCorreio = null;
         if (!ativo)
         {
+            if (contextoDaBuscaAberta != null) BuscaDoCorreio.Hide();
             if (janelaCorreio != 0) CorreioWin.ShowWindow(janelaCorreio, 0);
             exibindoCorreio = false;
             if (janelaCorreio != 0) relogioCorreio?.Stop();

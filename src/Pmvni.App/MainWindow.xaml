@@ -246,6 +246,20 @@
             <TextBlock x:Name="ResumoPastaCorreio" Text="Consulte mensagens, contatos e compromissos." Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button x:Name="BotaoBuscarCorreio" Visibility="Collapsed" AutomationProperties.Name="Buscar"
+                    ToolTipService.ToolTip="Buscar em todos os e-mails">
+              <Button.Flyout>
+                <Flyout x:Name="BuscaDoCorreio" Placement="TopEdgeAlignedRight" Opened="AoAbrirBuscaDoCorreio" Closed="AoFecharBuscaDoCorreio">
+                  <TextBox x:Name="TermoDeBuscaCorreio" Width="300" MaxLength="1024" PlaceholderText="Buscar em todos os e-mails"
+                           AutomationProperties.Name="Buscar em todos os e-mails" KeyDown="AoTeclarBuscaDoCorreio"
+                           IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
+                </Flyout>
+              </Button.Flyout>
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <FontIcon Glyph="&#xE721;" FontSize="16"/>
+                <TextBlock x:Name="RotuloBuscarCorreio" Text="Buscar"/>
+              </StackPanel>
+            </Button>
             <Button x:Name="BotaoAtualizarCorreio" IsEnabled="False" Click="AoAtualizarCorreio"
                     AutomationProperties.Name="Atualizar" ToolTipService.ToolTip="Atualizar mensagens">
               <StackPanel Orientation="Horizontal" Spacing="6">

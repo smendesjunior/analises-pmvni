@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
 
 namespace Pmvni.App;
 
@@ -14,6 +16,8 @@ public sealed partial class MainWindow
     static readonly string CaminhoEstadoCorreio = Path.Combine(RaizCorreio, "Perfil", "pmvni-ui-status.json");
     readonly bool[] acoesCorreioDisponiveis = new bool[AcoesCorreio.Length];
     DateTime ultimaGravacaoEstadoCorreio;
+    bool buscaGlobalDisponivel;
+    string? contextoDaBuscaAberta;
 
     void RegistrarAcoesDoCorreio()
     {
@@ -39,10 +43,55 @@ public sealed partial class MainWindow
     void AoCriarCorreio(object sender, RoutedEventArgs e) => ExecutarAcaoDoCorreio(0);
     void AoAtualizarCorreio(object sender, RoutedEventArgs e) => ExecutarAcaoDoCorreio(1);
 
+    void AtualizarBuscaDoCorreio(bool disponivel)
+    {
+        buscaGlobalDisponivel = disponivel && contextoDoCorreio.Length > 0 &&
+            categoriaDoCorreio is "mail-list" or "account" or "message" or "search";
+        if (contextoDaBuscaAberta != null && (!buscaGlobalDisponivel || contextoDaBuscaAberta != contextoDoCorreio))
+            BuscaDoCorreio.Hide();
+        BotaoBuscarCorreio.Visibility = buscaGlobalDisponivel ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void AoAbrirBuscaDoCorreio(object sender, object e)
+    {
+        LerEstadoDoCorreio();
+        if (!buscaGlobalDisponivel || moduloAtual != Modulo.Correio || !exibindoCorreio)
+        {
+            BuscaDoCorreio.Hide();
+            return;
+        }
+        contextoDaBuscaAberta = contextoDoCorreio;
+        TermoDeBuscaCorreio.Focus(FocusState.Programmatic);
+    }
+
+    void AoFecharBuscaDoCorreio(object sender, object e)
+    {
+        contextoDaBuscaAberta = null;
+        TermoDeBuscaCorreio.Text = "";
+    }
+
+    async void AoTeclarBuscaDoCorreio(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape)
+        {
+            e.Handled = true;
+            BuscaDoCorreio.Hide();
+            return;
+        }
+        if (e.Key != VirtualKey.Enter) return;
+        e.Handled = true;
+        string termo = TermoDeBuscaCorreio.Text;
+        if (contextoDaBuscaAberta is not { } contexto || string.IsNullOrWhiteSpace(termo)) return;
+        contextoDaBuscaAberta = null;
+        BuscaDoCorreio.Hide();
+        await EnviarAcaoDoCorreioAsync("global-search", contexto, termo);
+    }
+
     void AoRedimensionarCabecalhoCorreio(object sender, SizeChangedEventArgs e)
     {
-        if (RotuloNovoCorreio is null || RotuloAtualizarCorreio is null) return;
+        if (RotuloNovoCorreio is null || RotuloAtualizarCorreio is null || RotuloBuscarCorreio is null) return;
         var visibilidade = e.NewSize.Width < 560 ? Visibility.Collapsed : Visibility.Visible;
+        RotuloBuscarCorreio.Visibility = visibilidade;
         RotuloAtualizarCorreio.Visibility = visibilidade;
         RotuloNovoCorreio.Visibility = visibilidade;
     }
@@ -65,6 +114,7 @@ public sealed partial class MainWindow
             Faixa.AtualizarAbasDoCorreio(Faixas.Para(Modulo.Correio));
         ultimaGravacaoEstadoCorreio = default;
         AjustarAcoesDoCabecalho("account");
+        AtualizarBuscaDoCorreio(false);
         AtualizarCabecalhoDoCorreio("E-mail", "Consulte mensagens, contatos e compromissos.");
         for (int i = 0; i < AcoesCorreio.Length; i++) HabilitarAcaoDoCorreio(i, false);
     }
@@ -122,6 +172,7 @@ public sealed partial class MainWindow
             for (int i = 0; i < AcoesCorreio.Length; i++)
                 HabilitarAcaoDoCorreio(i, comandos.TryGetProperty(AcoesCorreio[i], out var ativo) && ativo.ValueKind == JsonValueKind.True);
             LerFaixaContextual(dados);
+            AtualizarBuscaDoCorreio(Verdadeiro(comandos, "globalSearch"));
             ultimaGravacaoEstadoCorreio = arquivo.LastWriteTimeUtc;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

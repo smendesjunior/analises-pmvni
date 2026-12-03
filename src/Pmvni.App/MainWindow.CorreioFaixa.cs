@@ -136,10 +136,23 @@ public sealed partial class MainWindow
         if (faixaContextual != null) Faixa.AtualizarAbasDoCorreio(faixaContextual);
     }
 
-    Task PedirAcaoContextualAsync(string id)
+    static bool PedidoDoCorreioPendente(string nonce)
     {
-        string contexto = contextoDoCorreio;
-        var caixa = Faixa.AncoraDoComando;
+        try
+        {
+            using var fluxo = new FileStream(CaminhoAcaoCorreio, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var doc = JsonDocument.Parse(fluxo);
+            return TextoEstado(doc.RootElement, "nonce") == nonce;
+        }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
+
+    Task PedirAcaoContextualAsync(string id) => EnviarAcaoDoCorreioAsync(id, contextoDoCorreio);
+
+    Task EnviarAcaoDoCorreioAsync(string id, string contexto, string? termo = null)
+    {
+        var caixa = termo == null ? Faixa.AncoraDoComando : null;
         var anchor = caixa is { } r ? new {
             left = (int)Math.Floor(r.Left), top = (int)Math.Floor(r.Top),
             right = (int)Math.Ceiling(r.Right), bottom = (int)Math.Ceiling(r.Bottom)
@@ -155,25 +168,34 @@ public sealed partial class MainWindow
             if (File.Exists(CaminhoAcaoCorreio)) throw new IOException("O correio ainda está processando o comando anterior.");
             LerEstadoDoCorreio();
             if (contextoDoCorreio != contexto || moduloAtual != Modulo.Correio || !exibindoCorreio || janelaCorreio == 0 ||
-                !acoesDoContexto.Any(a => a.Id == id && a.Habilitada)) return;
+                !(termo == null ? acoesDoContexto.Any(a => a.Id == id && a.Habilitada) : buscaGlobalDisponivel)) return;
             string nonce = Guid.NewGuid().ToString("N");
             string temporario = CaminhoAcaoCorreio + "." + nonce + ".tmp";
             bool publicado = false;
             try
             {
-                File.WriteAllBytes(temporario, JsonSerializer.SerializeToUtf8Bytes(new { context = contexto, id, nonce, anchor }));
+                var pedido = termo == null ? JsonSerializer.SerializeToUtf8Bytes(new { context = contexto, id, nonce, anchor })
+                    : JsonSerializer.SerializeToUtf8Bytes(new { context = contexto, id, nonce, query = termo });
+                File.WriteAllBytes(temporario, pedido);
                 File.Move(temporario, CaminhoAcaoCorreio);
                 publicado = true;
                 CorreioWin.SetForegroundWindow(janelaCorreio);
                 if (!CorreioWin.PostMessage(janelaCorreio, 0x100, 0x7b, 1))
                     throw new IOException("A janela de correio foi fechada antes de receber o comando.");
-                publicado = false;
                 CorreioWin.PostMessage(janelaCorreio, 0x101, 0x7b, unchecked((int)0xc0000001));
+                if (termo != null)
+                {
+                    // O complemento retira o arquivo antes de pesquisar. Se encerrar durante o envio,
+                    // remova o termo pendente enquanto esta solicitação ainda possui a fila de comandos.
+                    for (int i = 0; i < 50 && PedidoDoCorreioPendente(nonce); i++) await Task.Delay(100);
+                    if (PedidoDoCorreioPendente(nonce)) throw new IOException("O correio não recebeu a busca. Tente novamente.");
+                }
+                publicado = false;
             }
             finally
             {
                 File.Delete(temporario);
-                if (publicado) File.Delete(CaminhoAcaoCorreio);
+                if (publicado && PedidoDoCorreioPendente(nonce)) File.Delete(CaminhoAcaoCorreio);
             }
         }));
     }
