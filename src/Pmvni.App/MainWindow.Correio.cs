@@ -63,10 +63,11 @@ public sealed partial class MainWindow
             EstadoDoCorreio.Text = "Preparando o e-mail…";
             AbrirCorreio.Visibility = Visibility.Collapsed;
             var perfil = Path.Combine(RaizCorreio, "Perfil");
-            var exe = await Task.Run(() => InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, RaizCorreio));
+            var exe = await Task.Run(() => InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio));
             if (fechada || moduloAtual != Modulo.Correio) return;
             processoCorreio?.Dispose();
             var info = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! };
+            info.Environment["LOCALAPPDATA"] = DadosLocaisCorreio;
             info.Environment["PMVNI_EDITOR_NAV"] = "1";
             info.ArgumentList.Add("-no-remote");
             info.ArgumentList.Add("-profile");

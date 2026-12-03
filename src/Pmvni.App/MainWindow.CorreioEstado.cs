@@ -7,9 +7,10 @@ namespace Pmvni.App;
 public sealed partial class MainWindow
 {
     static readonly string[] AcoesCorreio = ["compose", "refresh", "reply", "forward", "archive", "delete"];
-    static readonly string RaizCorreio = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "PMVNI", "Correio");
+    static readonly string DadosLocaisCorreio =
+        Environment.GetEnvironmentVariable(Pmvni.Composicao.Web.PastaDados.VariavelAmbiente) is { Length: > 0 } isolada
+            ? Path.GetFullPath(isolada) : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    static readonly string RaizCorreio = Path.Combine(DadosLocaisCorreio, "PMVNI", "Correio");
     static readonly string CaminhoEstadoCorreio = Path.Combine(RaizCorreio, "Perfil", "pmvni-ui-status.json");
     readonly bool[] acoesCorreioDisponiveis = new bool[AcoesCorreio.Length];
     DateTime ultimaGravacaoEstadoCorreio;

@@ -5,9 +5,12 @@ namespace Pmvni.App;
 
 internal static class InstalacaoCorreio
 {
-    internal static async Task<string> PrepararAsync(string kit, string raiz)
+    internal static async Task<string> PrepararAsync(string kit, string dadosLocais)
     {
         var complemento = Path.Combine(kit, "06 - COMPLEMENTOS", "Correio");
+        if (!Directory.Exists(complemento))
+            complemento = Path.Combine(kit, "Complementos", "Correio");
+        var raiz = Path.Combine(dadosLocais, "PMVNI", "Correio");
         var script = Path.Combine(complemento, "Correio.ps1");
         var arqHash = Path.Combine(complemento, "Aplicativo.sha256");
         var executavel = Path.Combine(raiz, "Editor-5.7.8-Correio-1", "Correio", "thunderbird.exe");
@@ -35,6 +38,7 @@ internal static class InstalacaoCorreio
             WorkingDirectory = complemento,
             RedirectStandardError = true
         };
+        inicio.Environment["LOCALAPPDATA"] = dadosLocais;
         foreach (var argumento in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                      "-File", script, "-PrepararModulo", "-PerfilNovo", "-SemAtalhos" })
             inicio.ArgumentList.Add(argumento);

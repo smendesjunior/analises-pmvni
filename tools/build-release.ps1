@@ -50,6 +50,7 @@ $testesEntrega = @{
         'DespachoNoEditorTestes.Modelos_manuais_vem_do_registro_e_das_referencias_do_kit_atual'
         'FluxoNovoRelatorioTestes.aviso_uma_vez_por_versao'
         'RegrasAtualizacaoTestes.Le_o_manifesto_e_recusa_o_que_nao_e_manifesto'
+        'InstalacaoCorreioTestes'
         'RegrasAtualizacaoTestes.Confere_tamanho_hash_e_cabecalho'
         'RegrasAtualizacaoTestes.Troca_recusada_deixa_o_executavel_como_estava'
     ) | ForEach-Object { "FullyQualifiedName~$_" }) -join '|'
