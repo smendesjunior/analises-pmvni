@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.9.4
+
+- O complemento de E-mail do kit passa a filtrar os marcadores pela conta selecionada e a consultar os marcadores das mensagens no Gmail.
+
 ## 5.9.3
 
 - O painel de e-mail acompanha a posição e os limites do Editor ao mover, redimensionar, minimizar e restaurar a janela.
