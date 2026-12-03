@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.9.3
+
+- O painel de e-mail acompanha a posição e os limites do Editor ao mover, redimensionar, minimizar e restaurar a janela.
+
 ## 5.9.2
 
 - Com o complemento atualizado do kit, a leitura de uma conversa reúne as respostas da Caixa de entrada e de Enviados. Cada mensagem pode ser aberta ou recolhida separadamente.

@@ -240,7 +240,23 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         var inicial = ajustes.ModuloAoAbrir();
         MontarModulo(Faixas.Disponiveis.Contains(inicial) ? inicial : Modulo.Relatorios);
         AplicarPaineisDosAjustes();
-        AppWindow.Changed += (_, e) => { if (e.DidSizeChange || e.DidPositionChange || e.DidPresenterChange) GuardarRetanguloDaJanela(); };
+        AppWindow.Changed += (_, e) =>
+        {
+            if (e.DidSizeChange || e.DidPositionChange || e.DidPresenterChange)
+            {
+                AjustarGeometriaCorreio();
+                GuardarRetanguloDaJanela();
+            }
+        };
+        AreaDeLeituraCorreio.SizeChanged += (_, _) => AjustarGeometriaCorreio();
+        AreaDeLeituraCorreio.Loaded += (_, _) =>
+        {
+            if (AreaDeLeituraCorreio.XamlRoot is { } raiz)
+            {
+                raiz.Changed -= RaizCorreioMudou;
+                raiz.Changed += RaizCorreioMudou;
+            }
+        };
 
         Activated += (_, e) =>
         {

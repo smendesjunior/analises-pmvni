@@ -98,6 +98,8 @@ public sealed partial class MainWindow
         AbrirCorreio.Visibility = Visibility.Visible;
     }
 
+    void RaizCorreioMudou(XamlRoot sender, XamlRootChangedEventArgs args) => AjustarGeometriaCorreio();
+
     void AtualizarJanelaCorreio()
     {
         try
@@ -120,6 +122,7 @@ public sealed partial class MainWindow
                     return;
                 }
                 var pai = WinRT.Interop.WindowNative.GetWindowHandle(this);
+                if (CorreioWin.IsZoomed(h)) CorreioWin.ShowWindow(h, 9);
                 estiloCorreio = CorreioWin.GetWindowLong(h,-16);
                 // Gecko precisa de uma janela de nível superior para receber cliques físicos.
                 // A janela proprietária mantém o painel junto do Editor na ordem das janelas.
@@ -133,13 +136,41 @@ public sealed partial class MainWindow
                 limitesCorreio = null;
                 if (moduloAtual != Modulo.Correio) { AlternarCorreio(false); return; }
             }
+            AjustarGeometriaCorreio();
             LerEstadoDoCorreio();
-            if (AreaDeLeituraCorreio.XamlRoot is not { } raiz || AreaDeLeituraCorreio.ActualWidth < 1 || AreaDeLeituraCorreio.ActualHeight < 1) return;
+        }
+        catch (Exception ex) { MostrarFalhaCorreio(ex.Message); }
+    }
+
+    bool ajustandoGeometriaCorreio;
+
+    void AjustarGeometriaCorreio()
+    {
+        if (fechada || ajustandoGeometriaCorreio || moduloAtual != Modulo.Correio ||
+            janelaCorreio == 0 || !CorreioWin.IsWindow(janelaCorreio)) return;
+        ajustandoGeometriaCorreio = true;
+        try
+        {
+            var editor = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            if (CorreioWin.IsIconic(editor))
+            {
+                OcultarPainelCorreio();
+                return;
+            }
+            if (AreaDeLeituraCorreio.XamlRoot is not { } raiz) return;
             var canto = AreaDeLeituraCorreio.TransformToVisual(Raiz).TransformPoint(default);
             int Px(double n) => (int)Math.Round(n * raiz.RasterizationScale);
-            var editor = WinRT.Interop.WindowNative.GetWindowHandle(this);
-            if (CorreioWin.IsIconic(editor)) return;
-            var origem = new CorreioWin.Ponto { X = Px(canto.X), Y = Px(canto.Y) };
+            if (!CorreioWin.GetClientRect(editor, out var areaEditor)) return;
+            int x = Math.Clamp(Px(canto.X), 0, areaEditor.Right);
+            int y = Math.Clamp(Px(canto.Y), 0, areaEditor.Bottom);
+            int largura = Math.Min(Px(canto.X + AreaDeLeituraCorreio.ActualWidth), areaEditor.Right) - x;
+            int altura = Math.Min(Px(canto.Y + AreaDeLeituraCorreio.ActualHeight), areaEditor.Bottom) - y;
+            if (largura <= 0 || altura <= 0)
+            {
+                OcultarPainelCorreio();
+                return;
+            }
+            var origem = new CorreioWin.Ponto { X = x, Y = y };
             if (!CorreioWin.ClientToScreen(editor, ref origem)) return;
             if (!CorreioWin.GetWindowRect(janelaCorreio, out var externa) ||
                 !CorreioWin.GetClientRect(janelaCorreio, out var cliente)) return;
@@ -147,17 +178,15 @@ public sealed partial class MainWindow
             if (!CorreioWin.ClientToScreen(janelaCorreio, ref inicioCliente)) return;
             int margemX = inicioCliente.X - externa.Left;
             int margemY = inicioCliente.Y - externa.Top;
-            int largura = Px(AreaDeLeituraCorreio.ActualWidth);
-            int altura = Px(AreaDeLeituraCorreio.ActualHeight);
             var caixa = (origem.X, origem.Y, largura, altura);
-            if (limitesCorreio != caixa || !exibindoCorreio ||
+            if (limitesCorreio != caixa || !exibindoCorreio || !CorreioWin.IsWindowVisible(janelaCorreio) ||
                 inicioCliente.X != origem.X || inicioCliente.Y != origem.Y ||
                 cliente.Right != largura || cliente.Bottom != altura)
             {
                 int larguraExterna = largura + externa.Right - externa.Left - cliente.Right;
                 int alturaExterna = altura + externa.Bottom - externa.Top - cliente.Bottom;
                 if (!CorreioWin.SetWindowPos(janelaCorreio, 0, origem.X - margemX, origem.Y - margemY,
-                    larguraExterna, alturaExterna, 0x74)) return;
+                    larguraExterna, alturaExterna, 0x474)) return;
                 // O contorno não cliente do Gecko não participa do layout do WinUI.
                 // Recorte só esse contorno, preservando o tamanho e os cliques na área cliente.
                 nint regiao = CorreioWin.CreateRectRgn(margemX, margemY, margemX + largura, margemY + altura);
@@ -172,7 +201,14 @@ public sealed partial class MainWindow
                 }
             }
         }
-        catch (Exception ex) { MostrarFalhaCorreio(ex.Message); }
+        finally { ajustandoGeometriaCorreio = false; }
+    }
+
+    void OcultarPainelCorreio()
+    {
+        if (exibindoCorreio) CorreioWin.ShowWindow(janelaCorreio, 0);
+        exibindoCorreio = false;
+        limitesCorreio = null;
     }
 
     void LiberarCorreio()
@@ -206,10 +242,11 @@ public sealed partial class MainWindow
         [DllImport("user32")] static extern uint GetWindowThreadProcessId(nint h,out int pid);
         [DllImport("user32",CharSet=CharSet.Unicode)] static extern int GetClassName(nint h,StringBuilder classe,int tamanho);
         [DllImport("user32")] internal static extern nint GetWindow(nint h,uint cmd);
-        [DllImport("user32")] static extern bool IsWindowVisible(nint h);
+        [DllImport("user32")] internal static extern bool IsWindowVisible(nint h);
         [DllImport("user32")] internal static extern bool IsWindow(nint h);
         [StructLayout(LayoutKind.Sequential)] internal struct Ponto { internal int X, Y; }
         [DllImport("user32")] internal static extern bool ClientToScreen(nint h, ref Ponto ponto);
+        [DllImport("user32")] internal static extern bool IsZoomed(nint h);
         [DllImport("user32")] internal static extern bool IsIconic(nint h);
         [DllImport("user32", EntryPoint="SetWindowLongPtrW")] internal static extern nint SetWindowLongPtr(nint h,int indice,nint valor);
         [DllImport("user32")] internal static extern int GetWindowLong(nint h,int n);
