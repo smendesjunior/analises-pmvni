@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.9.6
+
+- Ao adicionar uma conta @vendanova.es.gov.br no Correio do Editor, o assistente usa automaticamente os servidores IMAP e SMTP da Locaweb.
+
 ## 5.9.5
 
 - No Visualizador QGIS, desenhe o polígono de um terreno sem inscrição para gerar o relatório com mapa e área.

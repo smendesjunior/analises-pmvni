@@ -24,13 +24,13 @@ internal static class InstalacaoCorreio
 
         if (!File.Exists(arqHash))
         {
-            if (Instalado()) return executavel; // Uso local quando o kit de rede está indisponível.
+            if (Instalado()) return ConfigurarServidorMunicipal(executavel); // Uso local quando o kit de rede está indisponível.
             throw new IOException("O complemento de e-mail ainda não está disponível. Confira a pasta do kit nos Ajustes e atualize o kit PMVNI.");
         }
         var esperado = (await File.ReadAllTextAsync(arqHash)).Trim();
         if (esperado.Length != 64 || !esperado.All(Uri.IsHexDigit))
             throw new InvalidDataException("O identificador do pacote de e-mail é inválido. Atualize o kit PMVNI.");
-        if (Instalado() && PacoteAtual(marcador, esperado)) return executavel;
+        if (Instalado() && PacoteAtual(marcador, esperado)) return ConfigurarServidorMunicipal(executavel);
         if (!File.Exists(script)) throw new FileNotFoundException("O instalador do complemento de e-mail está ausente no kit PMVNI.");
 
         var pastaPowerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0");
@@ -56,6 +56,41 @@ internal static class InstalacaoCorreio
             throw new IOException(erro.Length == 0 ? "Falha ao preparar o e-mail. Confira o kit e tente novamente." : erro.Split('\n')[0].Trim());
         if (!Instalado() || !PacoteAtual(marcador, esperado))
             throw new IOException("A instalação do complemento ficou incompleta. Atualize o kit e tente novamente.");
+        return ConfigurarServidorMunicipal(executavel);
+    }
+
+    static string ConfigurarServidorMunicipal(string executavel)
+    {
+        // O assistente do Thunderbird consulta isp/<domínio>.xml na pasta do executável.
+        const string xml = """
+            <clientConfig version="1.1">
+              <emailProvider id="vendanova.es.gov.br">
+                <domain>vendanova.es.gov.br</domain>
+                <displayName>E-mail da Prefeitura de Venda Nova do Imigrante</displayName>
+                <displayShortName>Locaweb</displayShortName>
+                <incomingServer type="imap">
+                  <hostname>email-ssl.com.br</hostname><port>993</port><socketType>SSL</socketType>
+                  <authentication>password-cleartext</authentication><username>%EMAILADDRESS%</username>
+                </incomingServer>
+                <outgoingServer type="smtp">
+                  <hostname>email-ssl.com.br</hostname><port>465</port><socketType>SSL</socketType>
+                  <authentication>password-cleartext</authentication><username>%EMAILADDRESS%</username>
+                </outgoingServer>
+              </emailProvider>
+            </clientConfig>
+            """;
+        var pasta = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(executavel)!, "isp"));
+        var arquivo = Path.Combine(pasta.FullName, "vendanova.es.gov.br.xml");
+        if (!File.Exists(arquivo) || File.ReadAllText(arquivo) != xml)
+        {
+            var temporario = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temporario, xml);
+                File.Move(temporario, arquivo, overwrite: true);
+            }
+            finally { File.Delete(temporario); }
+        }
         return executavel;
     }
 

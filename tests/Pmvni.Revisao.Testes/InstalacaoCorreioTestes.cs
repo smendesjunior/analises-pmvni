@@ -36,6 +36,19 @@ public class InstalacaoCorreioTestes
                 """);
             var exe = await InstalacaoCorreio.PrepararAsync(kit, dados);
             Assert.True(File.Exists(exe));
+            var config = Path.Combine(Path.GetDirectoryName(exe)!, "isp", "vendanova.es.gov.br.xml");
+            var provedor = System.Xml.Linq.XDocument.Load(config).Root!.Element("emailProvider")!;
+            Assert.Equal("vendanova.es.gov.br", provedor.Element("domain")!.Value);
+            foreach (var (nome, tipo, porta) in new[] { ("incomingServer", "imap", "993"), ("outgoingServer", "smtp", "465") })
+            {
+                var servidor = provedor.Element(nome)!;
+                Assert.Equal(tipo, servidor.Attribute("type")!.Value);
+                Assert.Equal(porta, servidor.Element("port")!.Value);
+                Assert.Equal("email-ssl.com.br", servidor.Element("hostname")!.Value);
+                Assert.Equal("%EMAILADDRESS%", servidor.Element("username")!.Value);
+                Assert.Equal("SSL", servidor.Element("socketType")!.Value);
+                Assert.Equal("password-cleartext", servidor.Element("authentication")!.Value);
+            }
             var raiz = Path.Combine(dados, "PMVNI", "Correio");
             var testemunho = Path.Combine(raiz, "Perfil", "testemunho");
             File.WriteAllText(testemunho, "perfil anterior");
@@ -44,7 +57,9 @@ public class InstalacaoCorreioTestes
             File.WriteAllText(hash, new string('b', 64));
             Assert.Equal(exe, await InstalacaoCorreio.PrepararAsync(kit, dados));
             File.Delete(hash);
+            File.Delete(config);
             Assert.Equal(exe, await InstalacaoCorreio.PrepararAsync(kit, dados));
+            Assert.True(File.Exists(config));
             Assert.Equal("xx", File.ReadAllText(Path.Combine(raiz, "preparos")));
             Assert.Equal("perfil anterior", File.ReadAllText(testemunho));
         }
