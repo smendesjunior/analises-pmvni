@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- Sem RID, como as outras bibliotecas: com o win-x64 do Directory.Build.props ela era compilada duas vezes
+         (pelo App com RID global e pelas bibliotecas sem RID) na mesma pasta obj, e o build paralelo colidia (CS2012). -->
+    <RuntimeIdentifier></RuntimeIdentifier>
+    <TargetPlatformMinVersion></TargetPlatformMinVersion>
   </PropertyGroup>
 </Project>

@@ -59,13 +59,21 @@ $projetosTeste = @(Get-ChildItem (Join-Path $raiz 'tests') -Filter 'Pmvni.*.Test
     Where-Object { $SuiteCompleta -or $testesEntrega.ContainsKey($_.BaseName) })
 if ($projetosTeste.Count -eq 0) { throw 'Nenhum projeto de teste encontrado.' }
 $falhasTeste = @()
+# Compilação com todos os núcleos e threads (-m sem número = todos os processadores lógicos); depois cada projeto
+# de teste roda com --no-build, um por vez, para os testes que medem tempo não disputarem a CPU entre projetos.
+$nucleos = [Environment]::ProcessorCount
+Write-Host "Compilando os testes em paralelo ($nucleos processadores lógicos)..."
+foreach ($p in $projetosTeste) {
+    & dotnet build $p.FullName -c Release "-p:Platform=x64" --nologo "-m:$nucleos" -v q
+    if ($LASTEXITCODE -ne 0) { throw "Compilação de $($p.BaseName) falhou (código $LASTEXITCODE). Nenhuma versão foi publicada." }
+}
 foreach ($p in $projetosTeste) {
     Write-Host "Testando $($p.BaseName) (Release/x64)..."
     $trx = Join-Path $saida "resultados\$($p.BaseName).trx"
     if (Test-Path -LiteralPath $trx) { Remove-Item -LiteralPath $trx -Force }
     $filtro = @()
     if (-not $SuiteCompleta) { $filtro = @('--filter', $testesEntrega[$p.BaseName]) }
-    & dotnet test $p.FullName @filtro -c Release "-p:Platform=x64" --nologo "-m:1" --logger "trx;LogFileName=$($p.BaseName).trx" --results-directory (Join-Path $saida 'resultados')
+    & dotnet test $p.FullName @filtro -c Release "-p:Platform=x64" --nologo --no-build --logger "trx;LogFileName=$($p.BaseName).trx" --results-directory (Join-Path $saida 'resultados')
     $codigoTeste = $LASTEXITCODE
     if ($codigoTeste -ne 0) { $falhasTeste += "$($p.BaseName) (código $codigoTeste)"; continue }
     if (-not (Test-Path -LiteralPath $trx)) { $falhasTeste += "$($p.BaseName) (sem TRX)"; continue }
@@ -80,7 +88,9 @@ if ($falhasTeste.Count) { throw "Testes reprovados: $($falhasTeste -join ', '). 
 if (Test-Path -LiteralPath $publicacao) { Remove-Item -LiteralPath $publicacao -Recurse -Force }
 # Carimbo da atualização automática (Atualizador.cs): aaaaMMddHHmmss; os PCs instalam a compilação mais nova publicada no GitHub.
 $compilacao = Get-Date -Format 'yyyyMMddHHmmss'
-& dotnet publish $projeto -m:1 -p:BuildInParallel=false -c Release "-p:Platform=x64" -r win-x64 -o $publicacao --nologo "-p:CompilacaoAtualizacao=$compilacao"
+# Todos os núcleos e threads. O build paralelo colidia (CS2012) porque Pmvni.Arquivos herdava o RID win-x64 e era
+# compilado duas vezes na mesma pasta obj; corrigido no .csproj dele em 2026-12-02.
+& dotnet publish $projeto "-m:$nucleos" -p:BuildInParallel=true -c Release "-p:Platform=x64" -r win-x64 -o $publicacao --nologo "-p:CompilacaoAtualizacao=$compilacao"
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish falhou (código $LASTEXITCODE)." }
 
 # 2. A publicação deve ter um único executável (um .pdb é tolerado e descartado)
