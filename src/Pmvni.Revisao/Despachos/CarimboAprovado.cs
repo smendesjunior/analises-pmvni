@@ -9,7 +9,7 @@ namespace Pmvni.Revisao;
 public static class CarimboAprovado
 {
     public const double LarguraPt = 92 * 72 / 25.4;
-    public const double AlturaPt = LarguraPt * 896 / 1200;
+    public const double AlturaPt = LarguraPt * 8643 / 11571;
 
     public static (double Largura, double Altura)[] DimensoesVisiveis(byte[] prancha)
     {
@@ -59,13 +59,14 @@ public static class CarimboAprovado
         using var arte = typeof(CarimboAprovado).Assembly.GetManifestResourceStream("Pmvni.CarimboAprovado.pdf")
             ?? throw new InvalidOperationException("Arte do carimbo ausente no aplicativo.");
         using var modelo = XPdfForm.FromStream(arte);
+        // Coordenadas da arte oficial normalizadas para 1200 de largura.
         const double escala = LarguraPt / 1200;
         XRect Area(double esquerda, double topo, double largura, double altura) =>
             new(x + esquerda * escala, y + topo * escala, largura * escala, altura * escala);
         var camada = doc.AddPage();
         camada.Width = XUnit.FromPoint(geometria.Largura);
         camada.Height = XUnit.FromPoint(geometria.Altura);
-        var visto = Area(641, 590, 475, 178);
+        var visto = Area(645, 600, 498, 170);
         using (var gfx = XGraphics.FromPdfPage(camada))
         {
             if (observacoes is { Count: > 0 })
@@ -82,13 +83,16 @@ public static class CarimboAprovado
                 gfx.DrawImage(modelo, x, y, LarguraPt, AlturaPt);
                 void Preencher(XRect area, string texto)
                 {
-                    gfx.DrawRectangle(XBrushes.White, area);
                     var fonte = new XFont("Arial", 8);
                     var largura = gfx.MeasureString(texto, fonte).Width;
                     if (largura > area.Width) fonte = new XFont("Arial", 8 * area.Width / largura);
                     gfx.DrawString(texto, fonte, XBrushes.Black, area, XStringFormats.Center);
                 }
-                Preencher(Area(740, 398, 395, 66), peticao.Trim());
+                // As barras da data e os sublinhados já fazem parte da arte.
+                Preencher(Area(48, 429, 98, 55), emissao.ToString("dd", CultureInfo.InvariantCulture));
+                Preencher(Area(186, 429, 98, 55), emissao.ToString("MM", CultureInfo.InvariantCulture));
+                Preencher(Area(324, 429, 139, 55), emissao.ToString("yyyy", CultureInfo.InvariantCulture));
+                Preencher(Area(525, 429, 625, 55), peticao.Trim());
                 if (mostrarCertificado)
                 {
                     gfx.TranslateTransform(visto.X, visto.Y);

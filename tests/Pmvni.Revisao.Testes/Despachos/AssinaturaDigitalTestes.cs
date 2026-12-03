@@ -415,7 +415,7 @@ public sealed class AssinaturaDigitalTestes
     }
 
     [Fact]
-    public void Carimbo_deixa_data_em_branco_e_preserva_peticao_e_observacoes()
+    public void Carimbo_preenche_data_de_emissao_e_preserva_peticao_e_observacoes()
     {
         using var pasta = Ambiente.PastaDeTeste("carimbo-aprovado");
         using var c = Abrir(pasta, AssinaturaFicticia.Pfx(de: Quando.AddDays(-1), ate: Quando.AddYears(1)));
@@ -432,7 +432,7 @@ public sealed class AssinaturaDigitalTestes
         using var pdf = UglyToad.PdfPig.PdfDocument.Open(a.Pdf);
         var texto = string.Join(" ", pdf.GetPage(1).GetWords().Select(p => p.Text));
         Assert.Contains("TESTE-42", texto);
-        Assert.DoesNotContain(Quando.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), texto);
+        Assert.Contains(Quando.ToString("dd MM yyyy", CultureInfo.InvariantCulture), texto);
         Assert.Contains("OBSERVAÇÕES:", texto);
         Assert.Contains("cisterna", ObservacaoPrancha.Predefinidas[3].Texto);
         Assert.DoesNotContain("cisterna", texto);
