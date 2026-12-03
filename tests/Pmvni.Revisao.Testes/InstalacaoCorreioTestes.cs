@@ -23,6 +23,7 @@ public class InstalacaoCorreioTestes
                 param([switch]$PrepararModulo, [switch]$PerfilNovo, [switch]$SemAtalhos)
                 $ErrorActionPreference='Stop'
                 if (!$PrepararModulo -or !$PerfilNovo -or !$SemAtalhos) { exit 8 }
+                if ((Get-FileHash -LiteralPath $PSCommandPath).Hash.Length -ne 64) { exit 9 }
                 $raiz = Join-Path $env:LOCALAPPDATA 'PMVNI\Correio'
                 foreach ($nome in 'Editor-5.7.8-Correio-1\Correio\thunderbird.exe','Perfil\chrome\userChrome.css','Perfil\extensions\cartoes-fluent@local.invalid.xpi') {
                     $arq = Join-Path $raiz $nome

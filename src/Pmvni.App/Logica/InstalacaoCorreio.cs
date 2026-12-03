@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace Pmvni.App;
@@ -31,13 +33,17 @@ internal static class InstalacaoCorreio
         if (Instalado() && PacoteAtual(marcador, esperado)) return executavel;
         if (!File.Exists(script)) throw new FileNotFoundException("O instalador do complemento de e-mail está ausente no kit PMVNI.");
 
-        var inicio = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
+        var pastaPowerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0");
+        var inicio = new ProcessStartInfo(Path.Combine(pastaPowerShell, "powershell.exe"))
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             WorkingDirectory = complemento,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            StandardErrorEncoding = CodePagesEncodingProvider.Instance.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage)
         };
+        // O hospedeiro pode herdar módulos do PowerShell 7, incompatíveis com o Windows PowerShell 5.1.
+        inicio.Environment["PSModulePath"] = Path.Combine(pastaPowerShell, "Modules");
         inicio.Environment["LOCALAPPDATA"] = dadosLocais;
         foreach (var argumento in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                      "-File", script, "-PrepararModulo", "-PerfilNovo", "-SemAtalhos" })
