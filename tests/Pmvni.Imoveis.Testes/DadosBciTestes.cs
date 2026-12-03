@@ -49,4 +49,29 @@ public class DadosBciTestes
         Assert.Equal("(BCI) 300,00 m²", r[2].Valor);
         Assert.Contains(r, x => x.Rotulo == "Bairro");
     }
+
+    [Fact]
+    public void Sem_tid_de_nome_e_logradouro_vale_o_rotulo_da_tela()
+    {
+        // 2026-12-02: o cabeçalho como veio do GPI real (01.01.010.0040.001): sem tid de nome, logradouro, bairro nem situação.
+        var ficha = new Dictionary<string, Dictionary<string, string>>
+        {
+            [DadosBci.AbaCadastro] = new()
+            {
+                ["GPI - TrbContribuinteCadastro.inscricaoMunicipal"] = "01010100040001",
+                ["GPI - TrbContribuinteCadastro.numeroLogradouro"] = "83",
+                ["GPI - TrbContribuinteCadastro.quadra"] = "010",
+                ["GPI - TrbContribuinteCadastro.lote"] = "0040",
+                ["GPI - Rótulo - Nome"] = "FULANO DE TAL",
+                ["GPI - Rótulo - Logradouro"] = "Rua - SAO LOURENCO",
+                ["GPI - Rótulo - Bairro"] = "ESPLANADA",
+                ["GPI - Rótulo - Situação"] = "Ativo",
+            },
+        };
+        var l = DadosBci.Linhas(ficha).ToDictionary(x => x.Rotulo, x => x.Valor);
+        Assert.Equal("(BCI) FULANO DE TAL", l["Contribuinte"]);
+        Assert.Equal("(BCI) Rua - SAO LOURENCO, 83", l["Endereço"]);
+        Assert.Equal("(BCI) ESPLANADA", l["Bairro"]);
+        Assert.Equal("(BCI) Ativo", l["Situação"]);
+    }
 }

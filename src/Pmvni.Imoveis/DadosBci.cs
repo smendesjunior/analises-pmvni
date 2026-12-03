@@ -37,24 +37,36 @@ public static partial class DadosBci
                 }
             return null;
         }
+        // 2026-12-02: no GPI real, nome, logradouro, bairro e situação não vêm como input[tid]: a leitura guarda também os campos pelo
+        // rótulo da tela ("GPI - Rótulo - Nome"). Vale o tid; sem ele, o rótulo.
+        static string SemAcento(string t) => new string(t.Normalize(System.Text.NormalizationForm.FormD)
+            .Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark).ToArray()).ToUpperInvariant().Trim();
+        string? Rotulo(params string[] nomes)
+        {
+            var alvos = nomes.Select(SemAcento).ToHashSet();
+            foreach (var (tid, valor) in cab)
+                if (tid.StartsWith("Rótulo - ", StringComparison.Ordinal) && alvos.Contains(SemAcento(tid[9..])) && !string.IsNullOrWhiteSpace(valor))
+                    return valor.Trim();
+            return null;
+        }
         // Campos das abas numeradas ("9.26 - OCUPACAO") pelo nome.
         string? Campo(params string[] nomes) => dados.Values.SelectMany(a => a)
             .Where(p => nomes.Contains(p.Key.Split(" - ", 2).Last().Trim().ToUpper(Br)))
             .Select(p => p.Value).FirstOrDefault(v => v is { Length: > 0 } and not "Sem preenchimento" and not "Opção marcada sem descrição");
 
-        L("Contribuinte", Tid(Contribuinte()));
-        var logradouro = Tid(Logradouro(), soImovel: true);
-        var numero = Tid(Numero(), soImovel: true);
-        var complemento = Tid(Complemento(), soImovel: true);
+        L("Contribuinte", Tid(Contribuinte()) ?? Rotulo("Nome", "Contribuinte", "Nome do Contribuinte", "Proprietário", "Nome/Razão Social", "Razão Social"));
+        var logradouro = Tid(Logradouro(), soImovel: true) ?? Rotulo("Logradouro", "Endereço", "Endereço do Imóvel");
+        var numero = Tid(Numero(), soImovel: true) ?? Rotulo("Número", "Nº", "Numero");
+        var complemento = Tid(Complemento(), soImovel: true) ?? Rotulo("Complemento");
         if (logradouro is not null)
             L("Endereço", string.Join(", ", new[] { logradouro.TrimStart('-', ' '), numero, complemento }.Where(x => !string.IsNullOrWhiteSpace(x))));
-        L("Bairro", Tid(Bairro(), soImovel: true));
-        var situacao = Tid(Situacao(), soImovel: true);
+        L("Bairro", Tid(Bairro(), soImovel: true) ?? Rotulo("Bairro"));
+        var situacao = Tid(Situacao(), soImovel: true) ?? Rotulo("Situação", "Situação do Cadastro", "Estado", "Estado do Cadastro");
         L("Situação", situacao, situacao is null || situacao.Equals("Ativo", StringComparison.OrdinalIgnoreCase) ? null : "alerta");
         var quadra = Tid(Quadra(), soImovel: true);
         var lote = Tid(Lote(), soImovel: true);
         if (quadra is not null && lote is not null) L("Quadra e lote", $"Quadra {quadra} · Lote {lote}");
-        L("Loteamento", Tid(Loteamento()));
+        L("Loteamento", Tid(Loteamento()) ?? Rotulo("Loteamento"));
         L("Utilização", Campo("ULTILIZACAO DO IMOVEL", "UTILIZACAO DO IMOVEL"));
         L("Ocupação", Campo("OCUPACAO"));
         foreach (var medida in RelatorioHtml.MedidasBci(dados))
@@ -77,7 +89,7 @@ public static partial class DadosBci
     [GeneratedRegex(@"^(cod|codigo|id|tipo|cd)[A-Z_]|^(cod|codigo|id)$|Codigo|Cod$|^seq", RegexOptions.IgnoreCase)] private static partial Regex Codigo();
     [GeneratedRegex(@"^(nome|nomeContribuinte|nomeProprietario|razaoSocial|nomeRazaoSocial|contribuinte|proprietario)$", RegexOptions.IgnoreCase)] private static partial Regex Contribuinte();
     [GeneratedRegex(@"^(logradouro|nomeLogradouro|endereco|descricaoLogradouro)$", RegexOptions.IgnoreCase)] private static partial Regex Logradouro();
-    [GeneratedRegex(@"^(numero|numeroImovel|num|nro)$", RegexOptions.IgnoreCase)] private static partial Regex Numero();
+    [GeneratedRegex(@"^(numero|numeroImovel|numeroLogradouro|num|nro)$", RegexOptions.IgnoreCase)] private static partial Regex Numero();
     [GeneratedRegex(@"^complemento$", RegexOptions.IgnoreCase)] private static partial Regex Complemento();
     [GeneratedRegex(@"^(bairro|nomeBairro|descricaoBairro)$", RegexOptions.IgnoreCase)] private static partial Regex Bairro();
     [GeneratedRegex(@"^(estado|estadoCadastro|estadoDoCadastro|situacao|situacaoCadastro|status)$", RegexOptions.IgnoreCase)] private static partial Regex Situacao();

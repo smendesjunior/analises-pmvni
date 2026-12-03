@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.7.8 — Contribuinte e endereço do BCI na ficha do lote
+
+- Na ficha do lote, o contribuinte, o endereço, o bairro e a situação passam a vir do BCI (GPI), e não mais da base QGIS: a leitura do GPI não encontrava esses campos no cabeçalho da ficha. As fichas guardadas antes disso são lidas de novo no próximo clique.
+
 ## 5.7.7 — Inscrição em todas as edificações e ficha do BCI mais rápida
 
 - No Visualizador QGIS, toda edificação mostra a sua inscrição ("Edif. …"), inclusive a que tem a mesma inscrição do lote. Quando o meio do prédio já está ocupado pelo número e pela inscrição do lote, o rótulo vai logo acima ou abaixo, sempre dentro do prédio.

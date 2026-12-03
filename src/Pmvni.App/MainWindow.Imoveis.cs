@@ -442,6 +442,11 @@ public sealed partial class MainWindow
     // 2026-12-02 (consulta quase em tempo real): as fichas lidas ficam guardadas em disco por inscrição. Clicar de novo num lote já
     // consultado mostra o BCI na hora; com menos de ValidadeCacheBci, nem consulta o GPI; mais velha, mostra a guardada e atualiza.
     static readonly TimeSpan ValidadeCacheBci = TimeSpan.FromHours(12);
+
+    /// <summary>A guardada ainda vale sem nova consulta: lida há menos de <see cref="ValidadeCacheBci"/> e já com os campos do cabeçalho pelo
+    /// rótulo da tela (2026-12-02; as lidas antes disso não tinham nome, logradouro, bairro nem situação e são lidas de novo).</summary>
+    static bool FichaFresca(LeituraFicha? l) => l is not null && DateTime.UtcNow - l.LidaEm < ValidadeCacheBci
+        && l.Dados.TryGetValue(DadosBci.AbaCadastro, out var cab) && cab.Keys.Any(k => k.StartsWith("GPI - Rótulo - ", StringComparison.Ordinal));
     static string ArquivoCacheBci => Path.Combine(PastaDados.Raiz, "imoveis", "bci-fichas.json");
     Dictionary<string, LeituraFicha>? cacheBci;
 
@@ -653,7 +658,7 @@ public sealed partial class MainWindow
             var brasao = Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png");
             var cotas = cotasImoveis;
             // a ficha do BCI lida há pouco (no Visualizador, por exemplo) serve ao relatório sem consultar o GPI de novo
-            var (dados, aviso, _) = FichaGuardada(r.InscricaoMunicipal) is { } guardada && DateTime.UtcNow - guardada.LidaEm < ValidadeCacheBci
+            var (dados, aviso, _) = FichaGuardada(r.InscricaoMunicipal) is { } guardada && FichaFresca(guardada)
                 ? guardada : await FichaCadastralAsync(r.InscricaoMunicipal);
             if (!Atual()) return;
             await filaFicha.WaitAsync();

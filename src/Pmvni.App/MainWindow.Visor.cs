@@ -721,7 +721,7 @@ public sealed partial class MainWindow
                 // 2026-12-02: o BCI (GPI) é mais novo que a base QGIS: cada dado que ele traz substitui o da base, e o estado da consulta
                 // fica no rótulo do alto da ficha. A ficha guardada aparece na hora; a consulta ao GPI só roda se ela for velha ou não existir.
                 var guardada = FichaGuardada(ficha.Inscricao);
-                var fresca = guardada is not null && DateTime.UtcNow - guardada.LidaEm < ValidadeCacheBci;
+                var fresca = FichaFresca(guardada);
                 MostrarFichaNativa(ficha with { Linhas = guardada is null ? linhasBase : DadosBci.Sobrepor(linhasBase, DadosBci.Linhas(guardada.Dados)) });
                 if (fresca) { StatusDaFicha(TextoBci(guardada!.LidaEm)); break; }
                 StatusDaFicha(guardada is null ? "Consultando GPI…" : TextoBci(guardada.LidaEm) + " · atualizando pelo GPI…", consultando: true);

@@ -191,11 +191,37 @@ static class ScriptsSites
                 // 2026-12-02: os campos do cadastro fora das abas numeradas (contribuinte, endereço, bairro, distrito/setor/quadra/lote,
                 // loteamento, estado do cadastro) têm o atributo tid do GPI ("TrbContribuinteCadastro.…"): vão juntos, tid → valor.
                 const cabecalho = {};
-                for (const el of document.querySelectorAll('input[tid], select[tid], textarea[tid]')) {
+                const controle = el => el.matches('input, select, textarea');
+                const valorDe = el => {
+                  if (controle(el)) {
+                    if (/^(radio|checkbox|hidden|password|button|submit)$/.test(el.type)) return '';
+                    return el.tagName === 'SELECT' ? [...el.selectedOptions].map(txt).join(', ') : String(el.value ?? '').trim();
+                  }
+                  // 2026-12-02: no GPI real, nome, logradouro, bairro e situação não vinham dos input[tid] (ficavam na base QGIS na ficha):
+                  // campos de busca e caixas mostram o texto fora do input. Vale o input visível de dentro ou o texto curto do próprio elemento.
+                  const dentro = [...el.querySelectorAll('input, select, textarea')].filter(vis).map(valorDe).find(Boolean);
+                  if (dentro) return dentro;
+                  const t = txt(el);
+                  return t.length <= 160 && !el.querySelector('[tid]') ? t : '';
+                };
+                for (const el of document.querySelectorAll('[tid]')) {
                   const t = el.getAttribute('tid');
-                  if (!t || t in cabecalho || /^(radio|checkbox|hidden|password)$/.test(el.type)) continue;
-                  const v = el.tagName === 'SELECT' ? [...el.selectedOptions].map(txt).join(', ') : String(el.value ?? '').trim();
+                  if (!t || t in cabecalho) continue;
+                  const v = valorDe(el);
                   if (v) cabecalho[t] = v;
+                }
+                // Os campos pelo rótulo da tela ("Nome", "Logradouro", "Bairro", "Situação"...): o primeiro campo depois do rótulo, dentro do
+                // mesmo bloco. Os rótulos numerados das abas ("9.1 - ...") ficam de fora (as abas são lidas uma a uma).
+                for (const rot of todos('label, span, div, td, th, b, strong')) {
+                  if (rot.children.length) continue;
+                  const r = txt(rot).replace(/\s*[:*]+\s*$/, '');
+                  if (!/^[A-Za-zÀ-ú][A-Za-zÀ-ú /.ºª()-]{1,40}$/.test(r) || ('Rótulo - ' + r) in cabecalho) continue;
+                  let bloco = rot.parentElement, campo = null;
+                  for (let i = 0; i < 3 && bloco && !campo; i++, bloco = bloco.parentElement)
+                    campo = [...bloco.querySelectorAll('input, select, textarea')].filter(vis)
+                      .find(c => rot.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+                  const v = campo ? valorDe(campo) : '';
+                  if (v) cabecalho['Rótulo - ' + r] = v;
                 }
                 return { abas: [...new Set(abas.map(txt))], cabecalho };
               }
