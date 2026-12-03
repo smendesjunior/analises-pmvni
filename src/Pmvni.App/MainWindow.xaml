@@ -225,7 +225,7 @@
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" IsHitTestVisible="False"/>
     <local:FaixaDeOpcoes x:Name="Faixa" Grid.Row="1" Grid.Column="2"/>
 
-    <local:Trilho x:Name="TrilhoModulos" Grid.Row="2" Grid.Column="0"/>
+    <local:Trilho x:Name="TrilhoModulos" Grid.Row="1" Grid.RowSpan="2" Grid.Column="0"/>
     <!-- Páginas dos módulos: criadas uma vez e trocadas por Visibility (o WebView2 nunca é recriado). -->
     <Grid x:Name="AreaPaginas" Grid.Row="2" Grid.Column="2" Margin="0,0,0,13">
       <local:PaginaRelatorios x:Name="Relatorios"/>
@@ -238,6 +238,12 @@
       <local:PaginaSites x:Name="PaginaDeSites" Visibility="Collapsed"/>
       <local:PaginaImoveis x:Name="PaginaDeImoveis" Visibility="Collapsed"/>
       <local:PaginaAcompanhamento x:Name="PaginaDeAcompanhamento" Visibility="Collapsed"/>
+      <Grid x:Name="PainelDoCorreio" Visibility="Collapsed" Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+          <TextBlock x:Name="EstadoDoCorreio" TextWrapping="Wrap" MaxWidth="460"/>
+          <Button x:Name="AbrirCorreio" Content="Abrir e-mail" HorizontalAlignment="Center" Click="ReabrirCorreio"/>
+        </StackPanel>
+      </Grid>
       <local:PaginaAlvaras x:Name="PaginaDeAlvaras" Visibility="Collapsed"/>
     </Grid>
   </Grid>

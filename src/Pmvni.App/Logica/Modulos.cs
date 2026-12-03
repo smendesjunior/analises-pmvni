@@ -4,7 +4,7 @@ namespace Pmvni.App;
 /// Os sistemas da Prefeitura (2026-11-16) vêm depois de Ajustes no enum, para Ctrl+1 … Ctrl+5 e o número de Ajustes não mudarem.
 /// Imóveis (consulta à base QGIS, 2026-11-16) e Acompanhamento de processos (2026-11-17) também vêm no fim do enum, sem atalho.
 /// Consulta de alvarás (2026-12-02) entra no fim, sem atalho.
-public enum Modulo { Relatorios, Despachos, Processos, Legislacao, Ajustes, Essencial, Gpi, Alfresco, Imoveis, Acompanhamento, Alvaras }
+public enum Modulo { Relatorios, Despachos, Processos, Legislacao, Ajustes, Essencial, Gpi, Alfresco, Imoveis, Acompanhamento, Alvaras, Correio }
 
 /// <summary>Rótulo, ícone e atalho de cada módulo no trilho. Sem tipos WinUI: compilado também nos testes.</summary>
 public static class Modulos
@@ -21,6 +21,7 @@ public static class Modulos
         Modulo.Alfresco => "Alfresco",
         Modulo.Imoveis => "Imóveis",
         Modulo.Acompanhamento => "Acompanhamento",
+        Modulo.Correio => "E-mail",
         Modulo.Alvaras => "Consulta de alvarás",
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
@@ -36,6 +37,7 @@ public static class Modulos
         Modulo.Essencial or Modulo.Gpi or Modulo.Alfresco => Glifos.Globo,
         Modulo.Imoveis => Glifos.Mapa,
         Modulo.Acompanhamento => Glifos.Grafico,
+        Modulo.Correio => "\uE715",
         Modulo.Alvaras => Glifos.Certificado,
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
@@ -59,6 +61,7 @@ public static class Modulos
         Modulo.Alfresco => ComandosApp.ModuloAlfresco,
         Modulo.Imoveis => ComandosApp.ModuloImoveis,
         Modulo.Acompanhamento => ComandosApp.ModuloAcompanhamento,
+        Modulo.Correio => ComandosApp.ModuloCorreio,
         Modulo.Alvaras => ComandosApp.ModuloAlvaras,
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
@@ -92,6 +95,7 @@ public static class Modulos
         Modulo.Alfresco => "Documentos de Obras no Alfresco",
         Modulo.Imoveis => "Consulta de imóveis na base QGIS",
         Modulo.Acompanhamento => "Acompanhamento de processos (planilha de tramitação)",
+        Modulo.Correio => "Caixa de entrada, mensagens e calendário",
         Modulo.Alvaras => "Alvarás expedidos desde 1978 (lista do cadastro municipal)",
         _ => "",
     };

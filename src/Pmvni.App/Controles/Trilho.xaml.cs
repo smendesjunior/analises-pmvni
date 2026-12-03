@@ -31,7 +31,7 @@ public sealed partial class Trilho : UserControl
     static bool DuasLinhas(Modulo m) => m is Modulo.Acompanhamento or Modulo.Alvaras;
 
     /// <summary>2026-12-02: a altura dos itens de cima é a que faz todos caberem na área do trilho (descontados os itens de duas linhas
-    /// e os espaços entre eles), entre 48 (ícone + rótulo) e 68; Ajustes, no pé, fica com 60.</summary>
+    /// e os espaços entre eles), preservando ícones e rótulos nas janelas baixas. Ajustes fica no pé.</summary>
     void AjustarAlturaDosItens()
     {
         if (itens.Count == 0 || Rolagem.ActualHeight <= 0) return;
@@ -46,7 +46,7 @@ public sealed partial class Trilho : UserControl
         // linhas (26 + 30) ganha 18 em vez de 12.
         var compacto = altura < 48;
         var extraDuas = compacto ? 18 : 12;
-        altura = Math.Clamp(compacto ? Altura(18) : altura, 38, 68);
+        altura = Math.Max(38, compacto ? Altura(18) : altura);
         foreach (var (modulo, item) in itens)
         {
             var base_ = Pmvni.App.Modulos.Embaixo(modulo) ? 60 : altura;

@@ -19,7 +19,7 @@
     <ApplicationIcon>Recursos\app.ico</ApplicationIcon>
     <AssemblyName>Pmvni.App</AssemblyName>
     <RootNamespace>Pmvni.App</RootNamespace>
-    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN;PMVNI_DISTRIBUICAO</DefineConstants>
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
@@ -48,3 +48,4 @@
     <EmbeddedResource Include="Recursos\icone-app.png" LogicalName="Pmvni.App.icone-app.png" />
   </ItemGroup>
 </Project>
+

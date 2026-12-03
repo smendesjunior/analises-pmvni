@@ -990,6 +990,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (IaVisivel) AtualizarAgentes();
             if (PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Modulos) Soltar(EntrarNaLegislacaoDosAjustesAsync);
         }
+        AlternarCorreio(m == Modulo.Correio);
         var f = Faixas.Para(m);
         ajustes.AbaPorModulo.TryGetValue(m, out var aba);
         Faixa.Montar(f, Faixas.IndiceDaAba(f, aba));
@@ -1412,7 +1413,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             // 2026-11-28 (OBS-31): o fechamento é certo; antes de a janela sair, os cookies dos sites são guardados uma última vez (o
             // PaginaSites.GuardarTudoAsync existia para isso e nunca era chamado: perdia-se até um minuto de sessão dos sites).
-            if (sitesGuardados || !PaginaDeSites.TemNavegadores) return;
+            if (sitesGuardados || !PaginaDeSites.TemNavegadores) { LiberarCorreio(); return; }
             args.Cancel = true;
             if (fechando) return;
             fechando = true;

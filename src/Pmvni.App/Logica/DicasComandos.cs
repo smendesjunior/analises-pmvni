@@ -154,6 +154,7 @@ public static class DicasComandos
         [ComandosApp.AcompanhamentoExcluir] = "Tira o processo escolhido da planilha (pergunta antes).",
         [ComandosApp.AcompanhamentoRecarregar] = "Lê a planilha de novo (depois de mudá-la no Excel).",
         [ComandosApp.AcompanhamentoAbrirExcel] = "Abre a planilha no Excel.",
+        [ComandosApp.ModuloCorreio] = "Abre a caixa de entrada do correio.",
         [ComandosApp.ModuloAlvaras] = "Consulta os alvarás expedidos desde 1978, pela lista do cadastro municipal.",
         [ComandosApp.AlvarasRecarregar] = "Lê a lista de alvarás de novo (depois de atualizá-la no kit).",
         [ComandosApp.AlvarasAbrirExcel] = "Abre a lista de alvarás no Excel.",
