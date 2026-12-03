@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     string? raizDoIndiceAlfresco;
     CancellationTokenSource? leituraDoIndice;
     bool escolhendoFiltrosAlvaras;
+    readonly Dictionary<(int Numero, int Ano), IReadOnlyList<string>> titulosGedAlvaras = [];
 
     void IniciarAlvaras()
     {
@@ -41,6 +42,15 @@ public sealed partial class MainWindow
             escolhendoFiltrosAlvaras = false;
             FiltrarAlvaras();
         };
+        p.ListarGed = ListarDocumentosGedAsync;
+        p.AbrirGed = AbrirDocumentoGedAsync;
+        p.FalhaGed += (titulo, motivo) => AvisarAlvaras(InfoBarSeverity.Warning, titulo, motivo);
+        p.ConsultaGedConcluida += linha =>
+        {
+            if (linha.Identificacao is { } id && linha.Ged is { } titulos) titulosGedAlvaras[id] = titulos;
+            p.Aviso.IsOpen = false;
+        };
+        p.DocumentosFechados += () => { if (p.CaixaDocumentos.SelectedIndex > 0) FiltrarAlvaras(); };
         p.PdfEscolhido += caminho => Soltar(() => AbrirPdfAlvaraAsync(caminho));
         Closed += (_, _) => leituraDoIndice?.Cancel();
         p.Vazio.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
@@ -55,8 +65,11 @@ public sealed partial class MainWindow
 
     Task EntrarEmAlvarasAsync() => AtualizarConsultaAlvarasAsync(forcar: false);
 
-    Task AtualizarConsultaAlvarasAsync(bool forcar) =>
-        Task.WhenAll(LerAlvarasAsync(forcar), AtualizarIndiceAlfrescoAsync(forcar));
+    Task AtualizarConsultaAlvarasAsync(bool forcar)
+    {
+        if (forcar) titulosGedAlvaras.Clear();
+        return Task.WhenAll(LerAlvarasAsync(forcar), AtualizarIndiceAlfrescoAsync(forcar));
+    }
 
     async Task AtualizarIndiceAlfrescoAsync(bool forcar)
     {
@@ -206,14 +219,17 @@ public sealed partial class MainWindow
     {
         var p = Al;
         var filtroPdf = p.CaixaDocumentos.SelectedIndex;
-        p.CaixaDocumentos.IsEnabled = indiceAlfresco is not null;
         var linhas = new List<LinhaAlvara>(achados.Count);
         foreach (var alvara in achados)
         {
-            var arquivos = indiceAlfresco?.Localizar(alvara);
-            if (filtroPdf == 1 && arquivos is not { Count: > 0 } ||
-                filtroPdf == 2 && arquivos is not { Count: 0 }) continue;
-            linhas.Add(new LinhaAlvara(alvara, arquivos));
+            var id = IndiceAlfresco.IdentificarProtocolo(alvara);
+            var arquivos = (id?.Ano ?? alvara.Ano) <= 2018 ? indiceAlfresco?.Localizar(alvara) : null;
+            var linha = new LinhaAlvara(alvara, arquivos);
+            if (id is { } chave) linha.Ged = titulosGedAlvaras.GetValueOrDefault(chave);
+            if (filtroPdf == 1 && linha.TotalDocumentos == 0 ||
+                filtroPdf == 2 && !linha.AusenciaConfirmada ||
+                filtroPdf == 3 && (!linha.PodeGed || linha.Ged is not null)) continue;
+            linhas.Add(linha);
         }
         p.Lista.ItemsSource = linhas;
         var quantidade = linhas.Count.ToString("N0", Formatos.Cultura);
@@ -224,8 +240,8 @@ public sealed partial class MainWindow
         if (arquivoAlvaras is null) return;
         if (linhas.Count == 0)
         {
-            if (filtroPdf > 0 && indiceAlfresco is null)
-                p.Vazio.Definir(Modulo.Alvaras, "Aguardando o índice do Alfresco", "Limpe os filtros para consultar todos os processos.", null, null);
+            if (filtroPdf is 1 or 2 && indiceAlfresco is null)
+                p.Vazio.Definir(Modulo.Alvaras, "Nenhum resultado confirmado", "Consulte os documentos do GED ou releia o índice do Alfresco.", null, null);
             else
                 p.Vazio.Definir(Modulo.Alvaras, "Nenhum processo encontrado", "Confira o número do processo, o requerente ou os filtros da consulta.", null, null);
         }

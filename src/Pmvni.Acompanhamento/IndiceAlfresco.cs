@@ -78,15 +78,20 @@ public sealed partial class IndiceAlfresco
     /// Um número citado na observação da planilha não identifica o processo da linha.</summary>
     public IReadOnlyList<string> Localizar(Alvara alvara)
     {
+        return IdentificarProtocolo(alvara) is { } chave && documentos.TryGetValue(chave, out var arquivos) ? arquivos : [];
+    }
+
+    public static (int Numero, int Ano)? IdentificarProtocolo(Alvara alvara)
+    {
         var protocolo = ProtocoloDaLista().Match(alvara.Protocolo);
-        if (Numero(protocolo) is not int numero) return [];
+        if (Numero(protocolo) is not int numero) return null;
         var ano = alvara.Ano;
         var explicito = protocolo.Groups["ano"].Value;
         if (explicito.Length == 4) ano = int.Parse(explicito, CultureInfo.InvariantCulture);
-        if (explicito.Length == 2 && int.Parse(explicito, CultureInfo.InvariantCulture) != ano % 100) return [];
+        if (explicito.Length == 2 && int.Parse(explicito, CultureInfo.InvariantCulture) != ano % 100) return null;
         // As primeiras abas trazem apenas o ano neste campo. Isso não é o número de um protocolo.
-        if (explicito.Length == 0 && numero == ano) return [];
-        return documentos.TryGetValue((numero, ano), out var arquivos) ? arquivos : [];
+        if (explicito.Length == 0 && numero == ano) return null;
+        return (numero, ano);
     }
 
     private static int? Numero(Match m) =>

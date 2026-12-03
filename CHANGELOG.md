@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.11.0
+
+- A consulta de alvarás lista os documentos do GED por protocolo a partir de 2014. Até 2018, o mesmo botão também oferece os PDFs do Alfresco.
+- Ano e Processo têm colunas separadas, com o ano em uma pílula verde maior.
+
 ## 5.10.2
 
 - Ao voltar da leitura de um e-mail, a caixa de entrada mantém a posição da lista.

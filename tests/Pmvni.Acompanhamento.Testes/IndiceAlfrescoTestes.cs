@@ -19,6 +19,20 @@ public sealed class IndiceAlfrescoTestes : IDisposable
     private static Alvara Linha(string protocolo, int aba = 2013) =>
         new(aba, "Pessoa", protocolo, "", "", "", "");
 
+    [Theory]
+    [InlineData("33.746/2024", 2024, 33746, 2024)]
+    [InlineData("33746/24", 2024, 33746, 2024)]
+    [InlineData("33746", 2014, 33746, 2014)]
+    [InlineData("33746/2018", 2019, 33746, 2018)]
+    [InlineData("2024", 2024, 0, 0)]
+    [InlineData("33746/23", 2024, 0, 0)]
+    public void Identifica_protocolo_e_ano_para_consulta_nas_fontes(string texto, int aba, int numero, int ano)
+    {
+        var chave = IndiceAlfresco.IdentificarProtocolo(Linha(texto, aba));
+        if (numero == 0) Assert.Null(chave);
+        else Assert.Equal((numero, ano), chave!.Value);
+    }
+
     [Fact]
     public void ReconheceAnoExplicitoMesmoEmOutraAbaENormalizaSeparadoresDoAcervo()
     {

@@ -9,47 +9,119 @@ public sealed partial class PaginaAlvaras : UserControl
 {
     internal event Action<string>? PdfEscolhido;
 
+    internal Func<LinhaAlvara, Task<IReadOnlyList<string>>>? ListarGed { get; set; }
+    internal Func<LinhaAlvara, int, Task>? AbrirGed { get; set; }
+    internal event Action<string, string>? FalhaGed;
+    internal event Action<LinhaAlvara>? ConsultaGedConcluida;
+    internal event Action? DocumentosFechados;
+
     public PaginaAlvaras() => InitializeComponent();
 
-    void AoClicarNoPdf(object sender, RoutedEventArgs e)
+    async void AoClicarNoPdf(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: LinhaAlvara linha } botao || !linha.TemPdf) return;
-        if (linha.Arquivos.Count == 1)
+        if (linha.PodeGed && linha.Arquivos.Count == 0 && linha.Ged is null)
+        {
+            await ConsultarGedAsync(linha, botao);
+            return;
+        }
+        if (linha.Arquivos.Count == 1 && !linha.PodeGed)
         {
             PdfEscolhido?.Invoke(linha.Arquivos[0]);
             return;
         }
+        MostrarDocumentos(linha, botao);
+    }
 
+    void MostrarDocumentos(LinhaAlvara linha, Button botao)
+    {
         var menu = new MenuFlyout();
         foreach (var relativo in linha.Arquivos)
         {
-            var item = new MenuFlyoutItem { Text = relativo };
+            var item = new MenuFlyoutItem { Text = "Alfresco · " + relativo };
             item.Click += (_, _) => PdfEscolhido?.Invoke(relativo);
             menu.Items.Add(item);
         }
+        if (linha.Ged is { } documentos)
+        {
+            for (int i = 0; i < documentos.Count; i++)
+            {
+                var indice = i;
+                var item = new MenuFlyoutItem { Text = "GED · " + documentos[i] };
+                item.Click += async (_, _) =>
+                {
+                    try { if (AbrirGed is { } abrir) await abrir(linha, indice); }
+                    catch (Exception ex) { FalhaGed?.Invoke("O documento do GED não abriu", ex.Message); }
+                };
+                menu.Items.Add(item);
+            }
+            if (documentos.Count == 0) menu.Items.Add(new MenuFlyoutItem { Text = "Sem documentos no GED", IsEnabled = false });
+        }
+        if (linha.PodeGed)
+        {
+            var consultar = new MenuFlyoutItem { Text = linha.Ged is null ? "Consultar GED" : "Consultar GED novamente" };
+            consultar.Click += async (_, _) => await ConsultarGedAsync(linha, botao);
+            menu.Items.Add(consultar);
+        }
+        if (linha.Ged is not null) menu.Closed += (_, _) => DocumentosFechados?.Invoke();
         menu.ShowAt(botao);
+    }
+
+    async Task ConsultarGedAsync(LinhaAlvara linha, Button botao)
+    {
+        if (ListarGed is null || linha.Consultando) return;
+        linha.Consultando = true;
+        linha.Atualizar();
+        try
+        {
+            linha.Ged = await ListarGed(linha);
+            linha.Consultando = false;
+            linha.Atualizar();
+            ConsultaGedConcluida?.Invoke(linha);
+            if (ReferenceEquals(botao.DataContext, linha) && botao.IsLoaded)
+                MostrarDocumentos(linha, botao);
+        }
+        catch (Exception ex) { FalhaGed?.Invoke("A consulta ao GED falhou", ex.Message); }
+        finally
+        {
+            linha.Consultando = false;
+            linha.Atualizar();
+        }
     }
 }
 
-/// <summary>Uma linha da tabela de alvarás (para o x:Bind).</summary>
-public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos)
+public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : System.ComponentModel.INotifyPropertyChanged
 {
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    internal void Atualizar() => PropertyChanged?.Invoke(this, new(string.Empty));
     readonly ExibicaoAlvara exibicao = ExibicaoAlvara.De(a);
-    private bool PdfIndexado { get; } = arquivos is not null;
+    public Alvara Alvara => a;
+    public (int Numero, int Ano)? Identificacao { get; } = IndiceAlfresco.IdentificarProtocolo(a);
+    public int AnoProcesso => Identificacao?.Ano ?? a.Ano;
+    public bool PodeGed => Identificacao?.Ano >= 2014;
+    public IReadOnlyList<string>? Ged { get; internal set; }
+    internal bool Consultando { get; set; }
     public IReadOnlyList<string> Arquivos { get; } = arquivos ?? [];
-    public bool TemPdf => Arquivos.Count > 0;
-    public string TextoPdf => Arquivos.Count switch { 0 => PdfIndexado ? "Sem PDF" : "—", 1 => "Abrir PDF", _ => $"Ver {Arquivos.Count} PDFs" };
-    public string DicaPdf => Arquivos.Count switch
+    bool AlfrescoIndexado { get; } = arquivos is not null;
+    public int TotalDocumentos => Arquivos.Count + (Ged?.Count ?? 0);
+    public bool AusenciaConfirmada => Identificacao is not null && TotalDocumentos == 0 && (!PodeGed || Ged is not null) && (AnoProcesso > 2018 || AlfrescoIndexado);
+    public bool TemPdf => !Consultando && (PodeGed || Arquivos.Count > 0);
+    public string TextoPdf => Consultando ? "Consultando…" : (PodeGed && Ged is null, TotalDocumentos) switch
     {
-        0 => PdfIndexado ? "Nenhum PDF corresponde a este processo no índice do Alfresco." : "Índice do Alfresco indisponível.",
-        1 => Arquivos[0],
-        _ => "Escolher entre os PDFs deste processo."
+        (true, 0) => "Consultar GED", (true, _) => "Documentos",
+        (false, 0) => AusenciaConfirmada ? (PodeGed ? "Sem documentos" : "Sem PDF") : "—",
+        (false, 1) => PodeGed ? "Ver documento" : "Abrir PDF", _ => PodeGed ? $"Ver {TotalDocumentos} documentos" : $"Ver {TotalDocumentos} PDFs"
     };
+    public string DicaPdf => PodeGed ? "Consultar os documentos deste processo no GED" +
+        (AnoProcesso <= 2018 ? " e os PDFs indexados no Alfresco." : ".") :
+        Arquivos.Count == 1 ? Arquivos[0] : AusenciaConfirmada ? "Sem PDF no Alfresco." : "Documentos do Alfresco.";
     public string AcaoPdfAcessivel => $"{TextoPdf} · {Protocolo} · {Nome}";
-    public string Ano => a.Ano.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string Ano => AnoProcesso.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public string Protocolo => a.Protocolo;
+    public string Numero => Identificacao?.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        ?? (string.IsNullOrWhiteSpace(Protocolo) || Protocolo.Trim() == Ano ? "—" : Protocolo);
     public string Nome => a.Nome;
-    public string GlifoAcaoPdf => Arquivos.Count == 1 ? Glifos.AbrirEmOutraJanela : Glifos.Proximo;
+    public string GlifoAcaoPdf => !PodeGed && Arquivos.Count == 1 ? Glifos.AbrirEmOutraJanela : Glifos.Proximo;
     public Visibility MostraGlifoAcao => TemPdf ? Visibility.Visible : Visibility.Collapsed;
     public string Tipo => exibicao.Assunto.Length > 0 ? exibicao.Assunto : "—";
     public string Area => exibicao.Area.Length > 0 ? exibicao.Area : "—";

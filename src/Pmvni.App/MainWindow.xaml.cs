@@ -279,6 +279,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             fechada = true;
             LiberarCorreio();
             fimDaOperacao?.TrySetResult();
+            consultaGedAtiva?.Cancel();
+            janelaConsultaGed?.Close();
             cancelarBase?.Cancel();
             cancelarPesquisa?.Cancel();
             PararVigiaPlanilha();

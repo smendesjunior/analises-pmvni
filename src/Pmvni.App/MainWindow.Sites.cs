@@ -75,6 +75,7 @@ public sealed partial class MainWindow
                 try
                 {
                     CofreSites.AtualizarLogin(PastaDados.Raiz, m, usuario.Text, senha.Password);
+                    if (m == Modulo.Essencial) LimparConsultaGed();
                     CofreSites.Voltou(PastaDados.Raiz, m);
                     senha.Password = "";
                 }
@@ -89,6 +90,7 @@ public sealed partial class MainWindow
             {
                 if (!await Perguntas.Atual.ConfirmarAsync("Sair do " + Modulos.Rotulo(m) + "?", "O login lembrado e o guardado deste site serão apagados deste computador.", "Sair", "Cancelar"))
                     return;
+                if (m == Modulo.Essencial) LimparConsultaGed();
                 if (m == Modulo.Gpi) cancelarBci?.Cancel();
                 await PaginaDeSites.SairAsync(m);
                 Atualizar();
