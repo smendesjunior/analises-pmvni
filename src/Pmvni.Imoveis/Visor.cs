@@ -48,8 +48,14 @@ public static class DadosVisor
         foreach (var d in presentes)
             foreach (var f in b[d.Camada]!.Feicoes)
                 if (f.Geometria is { IsEmpty: false } g) env.ExpandToInclude(g.EnvelopeInternal);
-        var ox = env.IsNull ? 0 : Math.Floor(env.MinX);
-        var oy = env.IsNull ? 0 : Math.Floor(env.MinY);
+        if (env.IsNull)
+        {
+            // Sem feições utilizáveis, o desenho e o fundo cartográfico ainda usam coordenadas do município.
+            var sede = Utm.DeGraus(-20.3389, -41.1353);
+            env = new Envelope(sede.X - 1000, sede.X + 1000, sede.Y - 1000, sede.Y + 1000);
+        }
+        var ox = Math.Floor(env.MinX);
+        var oy = Math.Floor(env.MinY);
         // A vista inicial: o limite municipal; sem ele, os lotes; sem eles, tudo.
         var inicial = Extensao(b[Camada.Limite]) ?? Extensao(b[Camada.Lotes]) ?? env;
         var rotulosInscricao = RotulosDeInscricao(b, ct);
@@ -87,6 +93,7 @@ public static class DadosVisor
                         // (desenhada em amarelo, por cima das ruas)
                         var nome = MapaLocalizacao.NomeRua(logra.Trim());
                         w.WriteString("r", nome);
+                        if (b.Mobilidade.TrechoDoEixo(f.Indice) is not null) w.WriteNumber("trechoQgis", f.Indice);
                         if (MapaLocalizacao.NomeAbreviado(logra.Trim()) is var abrev && abrev != nome) w.WriteString("a", abrev);
                         if (MapaLocalizacao.EhRodovia(logra.Trim())) w.WriteNumber("t", 1);
                     }
@@ -143,7 +150,9 @@ public static class DadosVisor
                 {
                     ct.ThrowIfCancellationRequested();
                     w.WriteStartObject();
-                    Geometria(w,f.Forma,ox,oy);
+                    var trecho = b.Mobilidade.TrechoDaFeicaoPmu(f.Indice);
+                    Geometria(w, trecho?.Eixo.Geometria ?? f.Forma, ox, oy);
+                    if (trecho is not null) w.WriteNumber("trechoQgis", trecho.Eixo.Indice);
                     w.WriteNumber("refPmu",f.Indice);
                     w.WriteString("r",string.IsNullOrWhiteSpace(f.Via) ? grupo.Key : f.Via);
                     w.WriteEndObject();

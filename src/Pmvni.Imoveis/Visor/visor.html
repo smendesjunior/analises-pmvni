@@ -1174,7 +1174,7 @@ function selecionarTrecho({f,camada,u,v}){
   escolherLote(-1);
   trechoSelecionado=f;
   desenhar();
-  enviar({tipo:"viaPmu", nome:f.r, refPmu:f.refPmu, origem:camada.id==="logradouros" ? "Eixo cadastral QGIS" : camada.nome,
+  enviar({tipo:"viaPmu", nome:f.r, refPmu:f.refPmu, trechoQgis:f.trechoQgis, origem:camada.id==="logradouros" ? "Eixo cadastral QGIS" : camada.nome,
     utm:mundoParaUtm(u,v), mapa:mapaDaVia(f)});
 }
 function marcarPontoPmu(c,f,px,cor,raio=3.5){

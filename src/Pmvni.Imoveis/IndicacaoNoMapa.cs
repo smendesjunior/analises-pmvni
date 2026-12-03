@@ -71,7 +71,6 @@ public static class IndicacaoNoMapa
     /// <summary>Por que a indicação não serve nesta base (null = serve).</summary>
     public static string? Recusa(BaseQgis b, IndicacaoTerreno i)
     {
-        if (b[Camada.Lotes] is null) return "A base QGIS não tem a camada de lotes.";
         switch (i.Modo)
         {
             case ModoIndicacao.Lote:

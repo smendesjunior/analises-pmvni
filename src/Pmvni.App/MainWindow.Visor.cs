@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         var dia = local.Date == DateTime.Today ? "hoje" : local.Date == DateTime.Today.AddDays(-1) ? "ontem" : local.ToString("dd/MM", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
         return $"Dados do BCI (GPI) de {dia}, {local:HH\\:mm}";
     }
-    (string Nome, string Mapa, string Origem, IReadOnlyList<MobilidadePmu.Registro> Registros)? viaDoRelatorio;
+    (string Nome, string Mapa, string Origem, IReadOnlyList<MobilidadePmu.Registro> Registros, TrechoLogradouro? Trecho)? viaDoRelatorio;
     int pedidoFichaVisor;             // descarta fichas atrasadas quando o usuário clica em outro lote
 
     bool VisorAtivo => ReferenceEquals(I.AbasImoveis.SelectedItem, I.AbaVisor);
@@ -71,7 +71,7 @@ public sealed partial class MainWindow
             try
             {
                 var html = RelatorioHtml.GerarVia(via.Nome, via.Mapa, via.Registros,
-                    Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png"), via.Origem);
+                    Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png"), via.Origem, via.Trecho);
                 relatorioDoVisor = true;
                 relatorioAberto = string.Concat(via.Nome.Where(c => !System.IO.Path.GetInvalidFileNameChars().Contains(c)));
                 registroAberto = null;
@@ -82,7 +82,7 @@ public sealed partial class MainWindow
                 I.BotaoCotas.Visibility = Visibility.Collapsed;
                 AtualizarComandosDeImoveis();
                 var leitor = await GarantirLeitorImoveisAsync();
-                if (pedido == pedidoRelatorioImoveis) leitor.NavigateToString(html);
+                if (pedido == pedidoRelatorioImoveis) NavegarRelatorioImoveis(leitor, html);
             }
             catch (Exception e) { VoltarAPesquisaDeImoveis(); MostrarAvisoImoveis(InfoBarSeverity.Error, "Relatório da rua", e.Message); }
         };
@@ -381,7 +381,7 @@ public sealed partial class MainWindow
 
     /// <summary>A ficha do logradouro clicado (2026-12-02): o mesmo painel e o mesmo layout da ficha do lote (rótulo à esquerda, valor
     /// à direita com o selo da fonte), um grupo por registro do SQLink e o relatório da rua nas ações.</summary>
-    void MostrarFichaVia(string nome, string origem, IReadOnlyList<MobilidadePmu.Registro> registros)
+    void MostrarFichaVia(string nome, string origem, IReadOnlyList<MobilidadePmu.Registro> registros, TrechoLogradouro? trecho)
     {
         MostrarFichaNativa(null);
         I.RotuloFichaVisor.Text = "Logradouro selecionado";
@@ -391,6 +391,14 @@ public sealed partial class MainWindow
         I.AcoesFichaVisor.Visibility = Visibility.Visible;
         I.BotaoRelatorioFicha.Visibility = I.BotaoGoogleFicha.Visibility = I.BotaoCopiarFicha.Visibility = Visibility.Collapsed;
         AdicionarLinhaFicha(new("Origem", origem));
+        if (trecho is not null)
+        {
+            AdicionarGrupoFicha("Eixo cadastral");
+            foreach (var linha in trecho.DadosCadastrais())
+                AdicionarLinhaFicha(new(linha.Rotulo, "(QGis) " + linha.Valor));
+            AdicionarGrupoFicha("Levantamento viário");
+            AdicionarLinhaFicha(new("Logradouro", "(SQLink) " + trecho.NomeSQLink));
+        }
         if (registros.Count == 0) AdicionarLinhaFicha(new("SQLink", "Sem registros vinculados.", "alerta"));
         foreach (var r in registros)
         {
@@ -648,7 +656,7 @@ public sealed partial class MainWindow
                     if (fechada || pedidoTerreno != pedidoRelatorioImoveis || !VisorAtivo || !ReferenceEquals(baseTerreno, baseDoVisor)) break;
                     var leitor = await GarantirLeitorImoveisAsync();
                     if (fechada || pedidoTerreno != pedidoRelatorioImoveis || !VisorAtivo || !ReferenceEquals(baseTerreno, baseDoVisor)) break;
-                    leitor.NavigateToString(html);
+                    NavegarRelatorioImoveis(leitor, html);
                     CoreVisor?.PostWebMessageAsJson("""{"tipo":"fimRelatorioTerreno"}""");
                     relatorioDoVisor = true;
                     relatorioAberto = "Terreno demarcado";
@@ -706,22 +714,25 @@ public sealed partial class MainWindow
                 break;
             case "viaPmu" when baseDoVisor is { } baseRua && m.TryGetProperty("nome", out var nomeVia):
                 pedidoFichaVisor++;
-                var ruaPmu = nomeVia.GetString() ?? "";
+                var trecho = m.TryGetProperty("trechoQgis", out var refTrecho) && refTrecho.TryGetInt32(out var indiceTrecho)
+                    ? baseRua.Mobilidade.TrechoDoEixo(indiceTrecho) : null;
+                var ruaPmu = trecho?.Nome ?? nomeVia.GetString() ?? "";
                 if (!m.TryGetProperty("utm",out var utm) || utm.GetArrayLength()!=2) break;
                 var ponto = new NetTopologySuite.Geometries.Point(utm[0].GetDouble(),utm[1].GetDouble());
                 var origem = m.TryGetProperty("origem",out var fonte) ? fonte.GetString() ?? "Eixo cadastral QGIS" : "Eixo cadastral QGIS";
-                var registros = m.TryGetProperty("refPmu",out var referencia) && referencia.TryGetInt32(out var indicePmu)
-                    ? baseRua.Mobilidade.FeicaoSelecionada(indicePmu,ponto) : baseRua.Mobilidade.NoPonto(ruaPmu,ponto);
+                if (trecho is not null) origem = TrechoLogradouro.Fontes;
+                var registros = trecho?.Registros ?? (m.TryGetProperty("refPmu",out var referencia) && referencia.TryGetInt32(out var indicePmu)
+                    ? baseRua.Mobilidade.FeicaoSelecionada(indicePmu,ponto) : baseRua.Mobilidade.NoPonto(ruaPmu,ponto));
                 if (registros.Count == 0 && baseRua.Mobilidade.Detalhes(ruaPmu) is { Count: >0 } peloNome)
                 {
                     registros = peloNome;
                     origem += " · " + MobilidadePmu.Granularidade;
                 }
                 AtualizarVisibilidadeDaFicha(true);
-                MostrarFichaVia(ruaPmu, origem, registros);
+                MostrarFichaVia(ruaPmu, origem, registros, trecho);
                 if (m.TryGetProperty("mapa", out var mapaRua) && mapaRua.GetString() is { } png && png.StartsWith("data:image/png;base64,", StringComparison.Ordinal))
                 {
-                    viaDoRelatorio = (ruaPmu, png, origem, registros);
+                    viaDoRelatorio = (ruaPmu, png, origem, registros, trecho);
                     I.RelatorioVia.Visibility = Visibility.Visible;
                 }
                 break;

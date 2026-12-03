@@ -59,9 +59,9 @@ public sealed class BaseQgis
     {
         progresso?.Report("Conferindo os arquivos da pasta…");
         var inv = FontesQgis.Verificar(pasta, ct);
-        if (inv.BaseCadastral is null) throw new FileNotFoundException(inv.Avisos.FirstOrDefault() ?? "Base cadastral não encontrada.");
-        progresso?.Report("Lendo a base cadastral…");
-        var cad = Cadastro.Carregar(inv.BaseCadastral.Caminho, ct);
+        if (!inv.Utilizavel) throw new FileNotFoundException(inv.Avisos.FirstOrDefault() ?? "Base QGIS não encontrada.");
+        progresso?.Report("Lendo as fontes da base…");
+        var cad = inv.BaseCadastral is { } fonteCadastro ? Cadastro.Carregar(fonteCadastro.Caminho, ct) : Cadastro.SemFonte();
         var avisos = new List<string>(inv.Avisos);
         var b = new BaseQgis(inv, cad, avisos) { Mobilidade = MobilidadePmu.Carregar(inv.Pasta, avisos, ct) };
         foreach (var (camada, fonte) in inv.Camadas)
@@ -116,6 +116,7 @@ public sealed class BaseQgis
             foreach (var f in edificacoes.Feicoes)
                 if (Inscricoes.Normalizar(f.Atributo("InscImob")) is { } insc)
                     Acrescentar(b.edificacoesPorInscricao, insc, f);
+        if (b[Camada.Logradouros] is { } ruas) b.Mobilidade.AssociarEixos(ruas.Feicoes, ct);
         return b;
     }
 

@@ -2,9 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
-## 5.10.1
+## 5.10.2
 
 - Ao voltar da leitura de um e-mail, a caixa de entrada mantém a posição da lista.
+- Trechos correspondentes no cadastro QGIS e no SQLink passam a ter uma linha no mapa e um relatório com as duas fontes.
+- O relatório do terreno desenhado apresenta as medidas da demarcação e os dados disponíveis na base municipal.
+- Os controles Camadas e Satélite acompanham o fundo da caixa de pesquisa do mapa.
 - A consulta de imóveis permite limpar a pesquisa e os resultados.
 - A consulta de alvarás organiza os processos por requerente, solicitação e documentos, com o ano em destaque.
 - O relatório territorial preserva o lote escolhido no mapa e filtra os controles de navegação do GPI.

@@ -10,7 +10,8 @@ public sealed record ArquivoFonte(string Caminho, string Relativo, long Tamanho,
 public sealed record Inventario(string Pasta, IReadOnlyDictionary<Camada, ArquivoFonte?> Camadas, ArquivoFonte? BaseCadastral,
     IReadOnlyList<ArquivoFonte> Arquivos, IReadOnlyList<string> Avisos)
 {
-    public bool Utilizavel => BaseCadastral is not null;
+    public bool Utilizavel => BaseCadastral is not null || Camadas.Values.Any(c => c is not null)
+        || Arquivos.Any(a => Path.GetFileName(a.Caminho).Equals("Mapa PDM.qgz", StringComparison.OrdinalIgnoreCase));
     public IEnumerable<Camada> Faltando => Camadas.Where(p => p.Value is null).Select(p => p.Key);
 }
 
@@ -59,8 +60,9 @@ public static class FontesQgis
 
     const string BaseConhecida = @"BASE_CADASTRAL_AUXILIAR\Base_Cadastral_Auxiliar.sqlite";
 
-    public static bool TemBaseCadastral(string pasta) =>
-        File.Exists(Path.Combine(pasta, BaseConhecida)) || Verificar(pasta).Utilizavel;
+    public static bool TemFonteQgis(string pasta) =>
+        File.Exists(Path.Combine(pasta, BaseConhecida)) || File.Exists(Path.Combine(pasta, @"shapes\Lotes.shp"))
+        || File.Exists(Path.Combine(pasta, "Mapa PDM.qgz")) || Verificar(pasta).Utilizavel;
 
     static readonly HashSet<string> Extensoes = new(StringComparer.OrdinalIgnoreCase)
         { ".shp", ".shx", ".dbf", ".prj", ".cpg", ".sqlite", ".gpkg", ".tif", ".tiff", ".qgz", ".qgs" };

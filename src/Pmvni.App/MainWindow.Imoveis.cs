@@ -28,6 +28,8 @@ public sealed partial class MainWindow
     RegistroCadastro? registroAberto;
     FichaLote? fichaDoRelatorio;
     bool cotasImoveis = true;    // cotas do lote no mapa (botão Cotas do relatório; só na sessão)
+    const string OrigemRelatorioImoveis = "https://relatorio-imoveis.pmvni.invalid/";
+    (string Url, byte[] Html)? paginaRelatorioImoveis;
     WebView2? leitorImoveis;
     Task<CoreWebView2>? criandoLeitorImoveis;   // 2026-11-28: um leitor só, mesmo com dois pedidos durante a criação
     int pedidoRelatorioImoveis;                 // descarta o relatório atrasado (Cotas, Voltar ou outro imóvel no meio)
@@ -250,6 +252,7 @@ public sealed partial class MainWindow
     // ---------- pesquisa ----------
 
     static string ContagemInicialImoveis(BaseQgis b) =>
+        b.Inventario.BaseCadastral is null ? "Cadastro imobiliário indisponível. O Visualizador QGIS permite demarcar terrenos no mapa." :
         $"{b.Cadastro.Registros.Count.ToString("N0", CultureInfo.GetCultureInfo("pt-BR"))} imóveis vigentes no cadastro. Escolha o parâmetro, a condição, digite o valor e tecle Enter.";
 
     int geracaoPesquisaImoveis;
@@ -726,7 +729,7 @@ public sealed partial class MainWindow
                 if (relatorioAberto is null) FecharLeitorImoveis();
                 return;
             }
-            core.NavigateToString(html);
+            NavegarRelatorioImoveis(core, html);
         }
         catch (Exception e)
         {
@@ -769,6 +772,14 @@ public sealed partial class MainWindow
         }
     }
 
+    void NavegarRelatorioImoveis(CoreWebView2 core, string html)
+    {
+        // O SVG de uma demarcação extensa pode ultrapassar os 2 MB de NavigateToString.
+        var url = OrigemRelatorioImoveis + Guid.NewGuid().ToString("N") + ".html";
+        paginaRelatorioImoveis = (url, System.Text.Encoding.UTF8.GetBytes(html));
+        core.Navigate(url);
+    }
+
     Task<CoreWebView2> GarantirLeitorImoveisAsync()
     {
         if (CoreImoveis is { } pronto) return Task.FromResult(pronto);
@@ -789,9 +800,18 @@ public sealed partial class MainWindow
         var core = web.CoreWebView2!;
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
+        core.AddWebResourceRequestedFilter(OrigemRelatorioImoveis + "*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (sender, e) =>
+        {
+            e.Response = paginaRelatorioImoveis is { } pagina && pagina.Url == e.Request.Uri
+                ? sender.Environment.CreateWebResourceResponse(new MemoryStream(pagina.Html, false).AsRandomAccessStream(),
+                    200, "OK", "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store")
+                : sender.Environment.CreateWebResourceResponse(null, 404, "Not Found", "Cache-Control: no-store");
+        };
         // Página só local: nada de navegar para fora do relatório (links externos abrem no navegador do Windows).
         core.NavigationStarting += (s, e) =>
         {
+            if (e.Uri == paginaRelatorioImoveis?.Url) return;
             if (e.Uri.StartsWith("data:", StringComparison.Ordinal) || e.Uri.StartsWith("about:", StringComparison.Ordinal)) return;
             e.Cancel = true;
             if (TravaDeProgramas.Permitidos is null && Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Scheme is "http" or "https")
@@ -811,6 +831,7 @@ public sealed partial class MainWindow
     {
         if (leitorImoveis is not { } leitor) return;
         leitorImoveis = null;
+        paginaRelatorioImoveis = null;
         I.HostLeitor.Children.Remove(leitor);
         leitor.Close();
     }
@@ -959,7 +980,8 @@ public sealed partial class MainWindow
             var inv = await Task.Run(() => FontesQgis.Verificar(pasta));
             var avisos = inv.Avisos.Where(x => !x.StartsWith("Camada não encontrada", StringComparison.Ordinal)).Take(6).ToList();
             var texto = pasta + "\n" + FontesQgis.Resumo(inv) + (avisos.Count > 0 ? "\n" + string.Join("\n", avisos) : "");
-            if (!inv.Utilizavel) MostrarResultadoQgis(InfoBarSeverity.Warning, "Pasta salva, mas sem a base cadastral", texto);
+            if (!inv.Utilizavel) MostrarResultadoQgis(InfoBarSeverity.Warning, "Pasta salva, mas sem fontes QGIS reconhecidas", texto);
+            else if (inv.BaseCadastral is null) MostrarResultadoQgis(InfoBarSeverity.Warning, "Mapa disponível, sem cadastro imobiliário", texto);
             else if (inv.Faltando.Any()) MostrarResultadoQgis(InfoBarSeverity.Warning, "Pasta acessível, com camadas faltando", texto);
             else MostrarResultadoQgis(InfoBarSeverity.Success, "Pasta acessível e completa", texto);
         }

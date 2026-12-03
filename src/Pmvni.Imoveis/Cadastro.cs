@@ -17,6 +17,8 @@ public sealed class Cadastro
     public IReadOnlyList<FonteCadastral> Fontes { get; }
     readonly Dictionary<string, List<RegistroCadastro>> porInscricao;
 
+    internal static Cadastro SemFonte() => new("", "", [], [], []);
+
     Cadastro(string arquivo, string origem, List<RegistroCadastro> registros, List<CampoPesquisa> campos, List<FonteCadastral> fontes)
     {
         Arquivo = arquivo;

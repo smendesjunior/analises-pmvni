@@ -281,7 +281,7 @@ public static class RelatorioHtml
     }
 
     /// <summary>O cabeçalho do relatório do kit (brasão, órgão e as três faixas), aqui no corpo da primeira página.</summary>
-    public static string GerarVia(string nome, string mapa, IReadOnlyList<MobilidadePmu.Registro> registros, byte[]? brasao, string origemSelecao = "Eixo cadastral QGIS")
+    public static string GerarVia(string nome, string mapa, IReadOnlyList<MobilidadePmu.Registro> registros, byte[]? brasao, string origemSelecao = "Eixo cadastral QGIS", TrechoLogradouro? trecho = null)
     {
         var s = new StringBuilder("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><style>");
         s.Append(CssOficial).Append(CssDaFolha).Append("</style><body><div class='folha'>").Append(Cabecalho(brasao));
@@ -289,7 +289,17 @@ public static class RelatorioHtml
             .Append(Html.E(nome)).Append("</div></div></div>");
         Secao(s, "LOCALIZAÇÃO NA BASE MUNICIPAL", origemSelecao + " · Destaque em vermelho no mapa.");
         s.Append($"<img style='width:100%' alt='Feição selecionada no mapa' src='{Html.E(mapa)}'>");
+        if (trecho is not null)
+        {
+            Secao(s, "EIXO CADASTRAL QGIS", "Camada de logradouros da base municipal.");
+            foreach (var linha in trecho.DadosCadastrais()) Fonte(s, linha.Rotulo, linha.Valor);
+        }
         Secao(s, "MOBILIDADE URBANA", "SQLink · Trecho selecionado no mapa.");
+        if (trecho is not null)
+        {
+            Fonte(s, "Logradouro no SQLink", trecho.NomeSQLink);
+            if (trecho.IdSQLink.Length > 0) Fonte(s, "ID do trecho SQLink", trecho.IdSQLink);
+        }
         if (registros.Count == 0) Fonte(s, "SQLink PMU", "Sem correspondência espacial para o trecho.");
         QuadrosPmu(s, registros);
         return s.Append("</div></body></html>").ToString();
@@ -312,12 +322,35 @@ public static class RelatorioHtml
     public static string GerarTerreno(BaseQgis b, IndicacaoTerreno terreno, byte[] brasao)
     {
         var mapa = IndicacaoNoMapa.Gerar(b, terreno, new OpcoesMapa { ComDonos = false, Quadro = CamposDoQuadro.Zoneamento }, null);
-        var area = IndicacaoNoMapa.Area(b, terreno)!.Value;
+        var poligono = IndicacaoNoMapa.Poligono(terreno.Vertices, out var motivo)
+            ?? throw new InvalidDataException(motivo);
         var s = new StringBuilder("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><style>");
         s.Append(CssOficial).Append(CssDaFolha).Append("</style><body><div class='folha'>").Append(Cabecalho(brasao));
         s.Append("<h1>Relatório de terreno demarcado</h1>");
-        Secao(s, "LOCALIZAÇÃO NA BASE MUNICIPAL", "Limites indicados manualmente no Visualizador QGIS. Área do polígono desenhado: " + M2(area) + ".");
+        Secao(s, "DEMARCAÇÃO NO MAPA", "Medidas calculadas a partir dos limites traçados no Visualizador QGIS.");
+        Fonte(s, "Área desenhada", M2(poligono.Area));
+        Fonte(s, "Perímetro desenhado", M(poligono.Length));
+        var ponto = poligono.InteriorPoint;
+        Fonte(s, "Ponto interior da demarcação", $"E {ponto.X.ToString("N2", Br)} m · N {ponto.Y.ToString("N2", Br)} m · {MapaLocalizacao.Crs}.");
         s.Append($"<img style='width:100%' alt='Localização do terreno demarcado' src='{mapa.SvgUri()}'>");
+        var dados = new List<DadoLocalizacao>();
+        void Incluir(string rotulo, string valor)
+        {
+            if (!string.IsNullOrWhiteSpace(valor)) dados.Add(new(MapaLocalizacao.GrupoZona, rotulo, valor));
+        }
+        Incluir("Zoneamento", mapa.Zona);
+        Incluir("Quadra", mapa.Quadra);
+        Incluir("Loteamento", mapa.Loteamento);
+        Incluir("Perímetro urbano", mapa.PerimetroUrbano);
+        Incluir("Área urbana consolidada", mapa.Auc);
+        if (mapa.Edificacoes > 0) Incluir("Edificações no mapa", mapa.Edificacoes.ToString(Br));
+        Incluir("Vias no entorno", string.Join(" · ", mapa.Ruas.Select(MapaLocalizacao.NomeRua).Distinct()));
+        if (dados.Count > 0)
+        {
+            Secao(s, "REFERÊNCIAS TERRITORIAIS", "Cruzamentos da demarcação com as camadas disponíveis.");
+            Ficha(s, dados);
+        }
+        if (mapa.Camadas.Count > 0) Fonte(s, "Camadas consultadas", string.Join(", ", mapa.Camadas));
         return s.Append("</div></body></html>").ToString();
     }
 

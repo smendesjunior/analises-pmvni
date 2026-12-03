@@ -57,7 +57,7 @@ $testesEntrega = @{
         'RegrasAtualizacaoTestes.Troca_recusada_deixa_o_executavel_como_estava'
     ) | ForEach-Object { "FullyQualifiedName~$_" }) -join '|'
     'Pmvni.Composicao.Testes' = 'FullyQualifiedName~tabela_de_vaos_distingue_conta_nominal_da_conclusao_tecnica|FullyQualifiedName~com_vista_planta_a_chamada_vai_para_a_planta|FullyQualifiedName~com_vista_volumetria_a_chamada_vai_para_a_volumetria'
-    'Pmvni.Imoveis.Testes' = 'FullyQualifiedName~MapaLocalizacaoTestes|FullyQualifiedName~DadosBciTestes'
+    'Pmvni.Imoveis.Testes' = 'FullyQualifiedName~MapaLocalizacaoTestes|FullyQualifiedName~DadosBciTestes|FullyQualifiedName~TrechosLogradouroTestes|FullyQualifiedName~IndicacaoNoMapaTestes'
     'Pmvni.Web.Testes' = 'FullyQualifiedName~TextosDoRelatorioWebTestes'
 }
 $todosProjetosTeste = @(Get-ChildItem (Join-Path $raiz 'tests') -Filter 'Pmvni.*.Testes.csproj' -Recurse | Sort-Object FullName)

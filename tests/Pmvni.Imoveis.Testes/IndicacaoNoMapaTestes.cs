@@ -109,8 +109,39 @@ public class IndicacaoNoMapaTestes : IDisposable
         var terreno = IndicacaoTerreno.DaRegiao(Ret(500, 500, 530, 540));
         Assert.Empty(IndicacaoNoMapa.LotesNaRegiao(b, IndicacaoNoMapa.Poligono(terreno.Vertices, out _)!));
         var html = RelatorioHtml.GerarTerreno(b, terreno, []);
-        Assert.Contains("1.200,00 m²", html);
+        Assert.Contains("1.200,00 m²", System.Net.WebUtility.HtmlDecode(html));
+        Assert.Contains("140,00 m", html);
         Assert.Contains("data:image/svg+xml;base64,", html);
+    }
+
+    [Fact]
+    public void demarcacao_em_base_parcial_gera_medidas_e_mapa_sem_exigir_cadastro_ou_camada_de_lotes()
+    {
+        var parcialRaiz = Directory.CreateDirectory(Path.Combine(pasta, "qgis-parcial")).FullName;
+        File.WriteAllText(Path.Combine(parcialRaiz, "Mapa PDM.qgz"), "");
+        Assert.True(FontesQgis.TemFonteQgis(parcialRaiz));
+        var parcial = BaseQgis.Carregar(parcialRaiz);
+        var terreno = IndicacaoTerreno.DaRegiao(Ret(100, 100, 130, 140));
+        Assert.Null(IndicacaoNoMapa.Recusa(parcial, terreno));
+        var html = System.Net.WebUtility.HtmlDecode(RelatorioHtml.GerarTerreno(parcial, terreno, []));
+        Assert.Contains("1.200,00 m²", html);
+        Assert.Contains("140,00 m", html);
+        Assert.Contains("Ponto interior", html);
+        Assert.Contains("data:image/svg+xml;base64,", html);
+        Assert.DoesNotContain("REFERÊNCIAS TERRITORIAIS", html);
+        using var json = System.Text.Json.JsonDocument.Parse(DadosVisor.Gerar(parcial));
+        Assert.Equal(4, json.RootElement.GetProperty("extensao").GetArrayLength());
+    }
+
+    [Fact]
+    public void demarcacao_com_camadas_apresenta_zona_e_quadra_da_base()
+    {
+        var html = System.Net.WebUtility.HtmlDecode(RelatorioHtml.GerarTerreno(b, IndicacaoTerreno.DaRegiao(Ret(105, 105, 120, 120)), []));
+        Assert.Contains("REFERÊNCIAS TERRITORIAIS", html);
+        Assert.Contains("ZCN2", html);
+        Assert.Contains("Q7", html);
+        Assert.Contains("225,00 m²", html);
+        Assert.Contains("60,00 m", html);
     }
 
     [Fact]

@@ -3,6 +3,21 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:controls="using:Microsoft.UI.Xaml.Controls"
   xmlns:local="using:Pmvni.App">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="FundoControleMapa" Color="#FFFFFF"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Default">
+          <SolidColorBrush x:Key="FundoControleMapa" Color="#2C2C2C"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+          <SolidColorBrush x:Key="FundoControleMapa" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
   <!-- Módulo Imóveis (2026-11-16): consulta à base QGIS escolhida em Ajustes › Pastas e fontes de dados. Duas vistas (2026-11-28): Pesquisa
        e Visualizador QGIS (mapa navegável), escolhidas no seletor abaixo do título, com o botão Google Maps ao lado. A pesquisa é uma linha só (Parâmetro ›
        Condição › valor digitável › lupa); cada resultado tem "Abrir relatório", que mostra o relatório cadastral e territorial (HTML A4)
@@ -152,8 +167,9 @@
 
         <ToggleButton x:Name="AlternarCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed"
                       HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Height="38" MinWidth="72" Padding="8,3"
-                      Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" AutomationProperties.Name="Camadas do mapa"
-                      ToolTipService.ToolTip="Mostrar ou recolher as camadas do mapa">
+                      Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Camadas do mapa"
+                      ToolTipService.ToolTip="Mostrar ou recolher as camadas do mapa" Translation="0,0,12">
+          <ToggleButton.Shadow><ThemeShadow/></ToggleButton.Shadow>
           <StackPanel Orientation="Horizontal" Spacing="7">
             <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="15"/><TextBlock Text="Camadas"/>
           </StackPanel>
@@ -161,8 +177,9 @@
         <!-- 2026-12-02: vista de satélite (imagem do Google, a mesma camada "Imagem de satélite" da lista), na altura da busca do mapa. -->
         <ToggleButton x:Name="AlternarSateliteVisor" x:FieldModifier="internal" Visibility="Collapsed"
                       HorizontalAlignment="Left" VerticalAlignment="Top" Margin="118,10,0,0" Height="38" Width="96" Padding="8,3"
-                      Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" AutomationProperties.Name="Vista de satélite"
-                      ToolTipService.ToolTip="Mostrar a imagem de satélite (Google) por baixo do mapa; precisa de internet">
+                      Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Vista de satélite"
+                      ToolTipService.ToolTip="Mostrar a imagem de satélite (Google) por baixo do mapa; precisa de internet" Translation="0,0,12">
+          <ToggleButton.Shadow><ThemeShadow/></ToggleButton.Shadow>
           <StackPanel Orientation="Horizontal" Spacing="7">
             <FontIcon Glyph="{x:Bind local:Glifos.Globo}" FontSize="15"/><TextBlock Text="Satélite"/>
           </StackPanel>

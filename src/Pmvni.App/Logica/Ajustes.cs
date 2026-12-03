@@ -307,7 +307,7 @@ public sealed class Ajustes
     public PastasDaBase PastasAlfresco => new(PastaAlfrescoRede ?? Path.Combine(KitCompartilhado, AlfrescoNoKit),
         PastaAlfrescoAlternativa ?? Path.Combine(PastaKitEfetiva, AlfrescoNoKit));
 
-    public Task<string?> ResolverPastaQgisAsync() => PastasQgis.ResolverAsync(Pmvni.Imoveis.FontesQgis.TemBaseCadastral);
+    public Task<string?> ResolverPastaQgisAsync() => PastasQgis.ResolverAsync(Pmvni.Imoveis.FontesQgis.TemFonteQgis);
     public Task<string?> ResolverPastaAlfrescoAsync() => PastasAlfresco.ResolverAsync();
     public Task<string?> ResolverArquivoAlfrescoAsync(string relativo) => PastasAlfresco.ResolverArquivoAsync(relativo);
 
