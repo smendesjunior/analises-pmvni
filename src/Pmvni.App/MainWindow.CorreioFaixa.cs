@@ -22,6 +22,18 @@ public sealed partial class MainWindow
     static string GlifoContextual(string id, string rotulo)
     {
         var chave = id.ToLowerInvariant();
+        var nome = rotulo.ToLowerInvariant();
+        if (chave.Contains("replyall") || nome.StartsWith("responder a todos")) return "\uE8C2";
+        if (nome.StartsWith("mais") || chave.EndsWith("more")) return Glifos.MaisOpcoes;
+        if (nome.StartsWith("mover")) return Glifos.AbrirPasta;
+        if (nome.StartsWith("copiar")) return Glifos.Copiar;
+        if (nome.StartsWith("categorizar") || nome.StartsWith("etiqueta")) return "\uE8EC";
+        if (nome.StartsWith("marcar") || nome.StartsWith("ler mensagens")) return "\uE715";
+        if (nome.StartsWith("spam") || nome.StartsWith("lixo eletr")) return Glifos.Alerta;
+        if (nome.StartsWith("nova mensagem") || nome.StartsWith("escrever")) return Glifos.Editar;
+        if (nome.Contains("pasta") && nome.StartsWith("opções")) return Glifos.AbrirPasta;
+        if (nome.StartsWith("receber") || nome.StartsWith("atualizar")) return Glifos.Atualizar;
+        if (nome.Contains("thunderai")) return Glifos.Ia;
         if (chave.Contains("reply") || chave.Contains("respond")) return "\uE97A";
         if (chave.Contains("forward") || chave.Contains("encaminh")) return "\uE72A";
         if (chave.Contains("archiv") || chave.Contains("arquiv")) return "\uE7B8";

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.9.1
+
+- Correio: revisão dos cabeçalhos de escrita e resposta, ícones de ações e estilos das páginas.
+
 ## 5.9.0
 
 - No Correio, o botão Buscar se expande no cabeçalho. A atualização do complemento do kit inclui a nova apresentação da caixa de entrada, leitura, composição e agenda.
