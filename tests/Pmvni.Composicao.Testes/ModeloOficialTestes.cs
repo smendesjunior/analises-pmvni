@@ -50,7 +50,7 @@ public class ModeloOficialTestes
         };
 
         Assert.Equal(esperado.OrderBy(x => x), ModeloOficial.HashesDoRegistro.Keys.OrderBy(x => x));
-        Assert.Equal("ed331abff56c389755408a7dbc0f22bdb9f6f96d99d23c939c41342bbc995c4c", ModeloOficial.HashesDoRegistro["dados_modelo.json"]);
+        Assert.Equal("7273aecbe218dddbdd3e954ec44d9a422f364bd3c89ab55e412cda71734495b2", ModeloOficial.HashesDoRegistro["dados_modelo.json"]);
     }
 
     [Fact]
