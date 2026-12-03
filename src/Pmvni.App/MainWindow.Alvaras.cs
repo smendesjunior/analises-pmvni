@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Acompanhamento;
@@ -17,7 +16,7 @@ public sealed partial class MainWindow
     IndiceAlfresco? indiceAlfresco;
     string? raizDoIndiceAlfresco;
     CancellationTokenSource? leituraDoIndice;
-    const string TodosOsAnos = "Todos os anos";
+    bool escolhendoFiltrosAlvaras;
 
     void IniciarAlvaras()
     {
@@ -32,6 +31,16 @@ public sealed partial class MainWindow
         // Apagar tudo mostra a lista inteira de novo, sem precisar do botão.
         p.CaixaPesquisa.TextChanged += (_, _) => { if (p.CaixaPesquisa.Text.Length == 0) FiltrarAlvaras(); };
         p.CaixaAno.SelectionChanged += (_, _) => FiltrarAlvaras();
+        p.CaixaDocumentos.SelectionChanged += (_, _) => FiltrarAlvaras();
+        p.LimparFiltros.Click += (_, _) =>
+        {
+            escolhendoFiltrosAlvaras = true;
+            p.CaixaPesquisa.Text = "";
+            p.CaixaAno.SelectedIndex = 0;
+            p.CaixaDocumentos.SelectedIndex = 0;
+            escolhendoFiltrosAlvaras = false;
+            FiltrarAlvaras();
+        };
         p.PdfEscolhido += caminho => Soltar(() => AbrirPdfAlvaraAsync(caminho));
         Closed += (_, _) => leituraDoIndice?.Cancel();
         p.Vazio.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
@@ -171,52 +180,57 @@ public sealed partial class MainWindow
     void MontarAnosDosAlvaras()
     {
         var p = Al;
-        var escolhido = p.CaixaAno.SelectedItem as string;
+        var escolhido = (p.CaixaAno.SelectedItem as ComboBoxItem)?.Tag as int?;
+        escolhendoFiltrosAlvaras = true;
         p.CaixaAno.Items.Clear();
-        p.CaixaAno.Items.Add(TodosOsAnos);
-        foreach (var ano in ListaAlvaras.Anos(alvaras)) p.CaixaAno.Items.Add(ano.ToString(CultureInfo.InvariantCulture));
-        p.CaixaAno.SelectedItem = escolhido is not null && p.CaixaAno.Items.Contains(escolhido) ? escolhido : TodosOsAnos;
+        p.CaixaAno.Items.Add(new ComboBoxItem { Content = "Ano: todos" });
+        p.CaixaAno.SelectedIndex = 0;
+        foreach (var ano in ListaAlvaras.Anos(alvaras))
+        {
+            var item = new ComboBoxItem { Content = $"Ano: {ano}", Tag = ano };
+            p.CaixaAno.Items.Add(item);
+            if (ano == escolhido) p.CaixaAno.SelectedItem = item;
+        }
+        escolhendoFiltrosAlvaras = false;
     }
 
     void FiltrarAlvaras()
     {
-        if (lendoAlvaras && alvaras.Count == 0) return;
+        if (escolhendoFiltrosAlvaras || lendoAlvaras && alvaras.Count == 0) return;
         var p = Al;
-        int? ano = p.CaixaAno.SelectedItem is string s && int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var a) ? a : null;
+        var ano = (p.CaixaAno.SelectedItem as ComboBoxItem)?.Tag as int?;
         MostrarAlvaras(ListaAlvaras.Filtrar(alvaras, p.CaixaPesquisa.Text, ano));
     }
 
     void MostrarAlvaras(IReadOnlyList<Alvara> achados)
     {
         var p = Al;
-        // As colunas sem dado em nenhuma linha do resultado (Endereço só existe em alguns anos) somem e o espaço vai para as outras.
-        var comEndereco = achados.Any(a => a.Endereco.Length > 0);
-        var comObs = achados.Any(a => a.Obs.Length > 0);
-        p.ColunaEndereco.Width = comEndereco ? new GridLength(1.4, GridUnitType.Star) : new GridLength(0);
-        p.ColunaObs.Width = comObs ? new GridLength(1.2, GridUnitType.Star) : new GridLength(0);
-        p.TituloEndereco.Visibility = comEndereco ? Visibility.Visible : Visibility.Collapsed;
-        p.TituloObs.Visibility = comObs ? Visibility.Visible : Visibility.Collapsed;
-        p.Lista.ItemsSource = achados.Select(a => new LinhaAlvara(a, comEndereco, comObs, indiceAlfresco?.Localizar(a))).ToList();
-        var total = alvaras.Count;
-        p.TextoContagem.Text = total == 0 ? "" : total.ToString("N0", Formatos.Cultura) + " alvarás";
-        var anos = ListaAlvaras.Anos(alvaras);
-        p.TextoSubtitulo.Text = anos.Count == 0 ? "Alvarás expedidos, da lista do cadastro municipal."
-            : $"Alvarás expedidos de {anos[^1]} a {anos[0]}, da lista do cadastro municipal.";
-        var filtrando = p.CaixaPesquisa.Text.Trim().Length > 0 || p.CaixaAno.SelectedItem is string s && s != TodosOsAnos;
-        if (total > 0 && achados.Count == 0)
+        var filtroPdf = p.CaixaDocumentos.SelectedIndex;
+        p.CaixaDocumentos.IsEnabled = indiceAlfresco is not null;
+        var linhas = new List<LinhaAlvara>(achados.Count);
+        foreach (var alvara in achados)
         {
-            p.Vazio.Definir(Modulo.Alvaras, "Nenhum alvará encontrado", "Confira o nome, o protocolo ou o ano, ou limpe a pesquisa.", null, null);
-            p.Vazio.Visibility = Visibility.Visible;
-            p.Lista.Visibility = Visibility.Collapsed;
+            var arquivos = indiceAlfresco?.Localizar(alvara);
+            if (filtroPdf == 1 && arquivos is not { Count: > 0 } ||
+                filtroPdf == 2 && arquivos is not { Count: 0 }) continue;
+            linhas.Add(new LinhaAlvara(alvara, arquivos));
         }
-        else if (total > 0)
+        p.Lista.ItemsSource = linhas;
+        var quantidade = linhas.Count.ToString("N0", Formatos.Cultura);
+        var registros = linhas.Count == 1 ? "registro" : "registros";
+        p.TextoContagem.Text = $"{quantidade} {registros} " + (linhas.Count == 1 ? "exibido" : "exibidos");
+        p.Rodape.Text = $"Exibindo {quantidade} {registros} da consulta";
+        ToolTipService.SetToolTip(p.Rodape, arquivoAlvaras is null ? null : $"{Path.GetFileName(arquivoAlvaras)} · {marcaAlvaras.ToLocalTime():dd/MM/yyyy}");
+        if (arquivoAlvaras is null) return;
+        if (linhas.Count == 0)
         {
-            p.Vazio.Visibility = Visibility.Collapsed;
-            p.Lista.Visibility = Visibility.Visible;
+            if (filtroPdf > 0 && indiceAlfresco is null)
+                p.Vazio.Definir(Modulo.Alvaras, "Aguardando o índice do Alfresco", "Limpe os filtros para consultar todos os processos.", null, null);
+            else
+                p.Vazio.Definir(Modulo.Alvaras, "Nenhum processo encontrado", "Confira o número do processo, o requerente ou os filtros da consulta.", null, null);
         }
-        p.Rodape.Text = arquivoAlvaras is null ? ""
-            : (filtrando ? $"{achados.Count.ToString("N0", Formatos.Cultura)} de {total.ToString("N0", Formatos.Cultura)} alvarás" : $"{total.ToString("N0", Formatos.Cultura)} alvarás")
-              + $" · {Path.GetFileName(arquivoAlvaras)} (gravada em {File.GetLastWriteTime(arquivoAlvaras):dd/MM/yyyy})";
+        p.Vazio.Visibility = linhas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        p.Lista.Visibility = linhas.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     void AvisarAlvaras(InfoBarSeverity severidade, string titulo, string mensagem)

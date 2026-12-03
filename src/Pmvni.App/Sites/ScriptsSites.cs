@@ -192,6 +192,10 @@ static class ScriptsSites
                 // 2026-12-02: os campos do cadastro fora das abas numeradas (contribuinte, endereço, bairro, distrito/setor/quadra/lote,
                 // loteamento, estado do cadastro) têm o atributo tid do GPI ("TrbContribuinteCadastro.…"): vão juntos, tid → valor.
                 const cabecalho = {};
+                // Limita a coleta ao trecho que contém a inscrição e as abas desta ficha.
+                let raiz = inscricoes[0].parentElement;
+                while (raiz.parentElement && !abas.some(aba => raiz.contains(aba))) raiz = raiz.parentElement;
+                const navegacao = el => el.closest('nav, [role="navigation"], [role="menu"], [role="menubar"], [tid^="acesso_navegacao_" i]');
                 const controle = el => el.matches('input, select, textarea');
                 const valorDe = el => {
                   if (controle(el)) {
@@ -205,22 +209,22 @@ static class ScriptsSites
                   const t = txt(el);
                   return t.length <= 160 && !el.querySelector('[tid]') ? t : '';
                 };
-                for (const el of document.querySelectorAll('[tid]')) {
+                for (const el of raiz.querySelectorAll('[tid]')) {
                   const t = el.getAttribute('tid');
-                  if (!t || t in cabecalho) continue;
+                  if (!t || t in cabecalho || navegacao(el)) continue;
                   const v = valorDe(el);
                   if (v) cabecalho[t] = v;
                 }
                 // Os campos pelo rótulo da tela ("Nome", "Logradouro", "Bairro", "Situação"...): o primeiro campo depois do rótulo, dentro do
                 // mesmo bloco. Os rótulos numerados das abas ("9.1 - ...") ficam de fora (as abas são lidas uma a uma).
-                for (const rot of todos('label, span, div, td, th, b, strong')) {
-                  if (rot.children.length) continue;
+                for (const rot of todos('label, span, div, td, th, b, strong', raiz)) {
+                  if (rot.children.length || navegacao(rot)) continue;
                   const r = txt(rot).replace(/\s*[:*]+\s*$/, '');
                   if (!/^[A-Za-zÀ-ú][A-Za-zÀ-ú /.ºª()-]{1,40}$/.test(r) || ('Rótulo - ' + r) in cabecalho) continue;
                   let bloco = rot.parentElement, campo = null;
-                  for (let i = 0; i < 3 && bloco && !campo; i++, bloco = bloco.parentElement)
+                  for (let i = 0; i < 3 && bloco && raiz.contains(bloco) && !campo; i++, bloco = bloco.parentElement)
                     campo = [...bloco.querySelectorAll('input, select, textarea')].filter(vis)
-                      .find(c => rot.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+                      .find(c => !navegacao(c) && (rot.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
                   const v = campo ? valorDe(campo) : '';
                   if (v) cabecalho['Rótulo - ' + r] = v;
                 }

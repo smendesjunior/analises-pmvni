@@ -11,6 +11,25 @@ public static partial class DadosBci
     public const string AbaCadastro = "0 - CADASTRO DO GPI";
     static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
+    /// <summary>Ignora os identificadores de menus, abas e botões do GPI capturados pelas versões anteriores.
+    /// O valor do campo não participa da decisão: por exemplo, “Cadastros” pode ser texto cadastral legítimo.</summary>
+    public static bool CampoDoCadastro(string chave)
+    {
+        var tid = chave.StartsWith("GPI - ", StringComparison.OrdinalIgnoreCase) ? chave[6..] : chave;
+        return !tid.StartsWith("acesso_navegacao_", StringComparison.OrdinalIgnoreCase)
+            && !tid.Equals("btnFechar", StringComparison.OrdinalIgnoreCase)
+            && !tid.Equals("Contribuintes Manutenção", StringComparison.OrdinalIgnoreCase)
+            && !tid.Equals("tid_Contribuinte", StringComparison.OrdinalIgnoreCase)
+            && !tid.Equals("tid_Ficha do Contribuinte", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static void LimparCabecalho(Dictionary<string, Dictionary<string, string>> dados)
+    {
+        if (dados.TryGetValue(AbaCadastro, out var cabecalho))
+            foreach (var chave in cabecalho.Keys.Where(chave => !CampoDoCadastro(chave)).ToArray())
+                cabecalho.Remove(chave);
+    }
+
     public static IReadOnlyList<LinhaFicha> Linhas(IReadOnlyDictionary<string, Dictionary<string, string>>? dados)
     {
         var linhas = new List<LinhaFicha>();

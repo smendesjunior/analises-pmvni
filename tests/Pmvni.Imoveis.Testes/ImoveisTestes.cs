@@ -511,6 +511,11 @@ public class MapaLocalizacaoTestes : IDisposable
             ["11 - SERVICOS URBANOS NO LOGRADOURO"] = new() { ["11.49 - ESGOTO"] = "SIM", ["11.50 - AGUA"] = "SIM", ["11.51 - ILUMINACAO PUBLICA"] = "SIM", ["11.52 - CALCAMENTO"] = "SIM", ["11.53 - LIMPEZA PUBLICA"] = "SIM", ["11.54 - GALERIA PLUVIAL"] = "SIM", ["11.55 - REDE TELEFONICA"] = "SIM", ["11.56 - GUIAS SARJETAS"] = "SIM", ["11.57 - COLETA DE LIXO"] = "SIM" },
             ["13 - DIMENSOES DA UNIDADE"] = new() { ["13.65 - AREA DO TERRENO"] = "257,000000", ["13.68 - TESTADA DO IMOVEL"] = "14,000000" }
         };
+        dados[DadosBci.AbaCadastro] = new()
+        {
+            ["GPI - acesso_navegacao_ambienteXFuncionalidadeId_bc3fb450-da07-43c0-83ce-6990ac7c7217"] = "Lançamento de Tributos...",
+            ["GPI - Rótulo - Observação"] = "Observação cadastral válida"
+        };
         var medidas = RelatorioHtml.MedidasBci(dados).ToDictionary(x => x.Rotulo, x => x.Valor);
         Assert.Equal("(BCI) 257,00 m²", medidas["Área do terreno"]);
         Assert.Equal("(BCI) 14,00 m", medidas["Testada"]);
@@ -520,6 +525,9 @@ public class MapaLocalizacaoTestes : IDisposable
         Assert.Contains("aria-label=\"Não\"", html);
         Assert.Contains("MEMORIAL", html);
         Assert.Contains("Atualização do terreno &amp; histórico", html);
+        Assert.DoesNotContain("acesso_navegacao_", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Lançamento de Tributos...", html);
+        Assert.Contains("Observação cadastral válida", html);
         Assert.DoesNotContain(">Área na base<", html);
         Assert.Contains(">Área calculada<", html);
     }

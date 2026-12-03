@@ -123,6 +123,42 @@ public class VisorTestes : IDisposable
     }
 
     [Fact]
+    public void lote_sem_cadastro_gera_relatorio_com_o_poligono_e_numero_escolhidos()
+    {
+        var lote = b.Vincular(BaseFicticia.Lote12).Lotes.Single();
+        var posicao = b[Camada.Lotes]!.Feicoes.ToList().IndexOf(lote);
+        var ficha = FichaVisor.Montar(b, posicao)!;
+        Assert.False(ficha.NoCadastro);
+        Assert.Same(lote, ficha.LoteSelecionado);
+        var html = RelatorioHtml.GerarLoteSemCadastro(b, ficha, [], true);
+        Assert.Contains("Relatório territorial do lote", html);
+        Assert.Contains("Quadra Q7 · Lote 12", System.Net.WebUtility.HtmlDecode(html));
+        Assert.Contains("data:image/svg+xml", html);
+    }
+
+    [Fact]
+    public void usa_lote_que_contem_a_edificacao_sem_confundir_inscricao_ou_unir_dois_terrenos()
+    {
+        BaseFicticia.IncluirEdificacoesComInscricaoPropria(pasta);
+        var baseLocal = BaseQgis.Carregar(pasta);
+        var reg = baseLocal.Cadastro.PorInscricao(BaseFicticia.Sucessora).Single();
+        var ficha = FichaVisor.MontarEdificacao(baseLocal, 0)!;
+        var lote = baseLocal.Vincular(BaseFicticia.Lote4).Lotes.Single();
+        Assert.Equal(reg.InscricaoMunicipal, ficha.Inscricao);
+        Assert.Same(lote, ficha.LoteSelecionado);
+        var a = baseLocal.AnalisarSelecionado(reg, ficha.LoteSelecionado!);
+        Assert.Equal(VinculoMapa.PelaEdificacao, a.Vinculo);
+        Assert.False(a.Conclusivo);
+        Assert.Equal(1200, a.Lote!.Area);  // o terreno, não a projeção de 300 m²
+        Assert.Equal("4", a.NumeroLoteDesenho);
+        var relatorio = RelatorioHtml.Gerar(baseLocal, a, [], DateTimeOffset.Now);
+        Assert.Contains("data:image/svg+xml", relatorio);
+        Assert.DoesNotContain("SEM LOTE NO MAPA", relatorio);
+        Assert.Null(FichaVisor.MontarEdificacao(baseLocal, 1)!.LoteSelecionado);
+        Assert.Equal(VinculoMapa.SemLote, baseLocal.Vincular(baseLocal.Cadastro.PorInscricao(BaseFicticia.Baixada).Single()).Vinculo);
+    }
+
+    [Fact]
     public void ficha_marca_a_faixa_do_der()
     {
         BaseFicticia.IncluirFaixaDer(pasta);

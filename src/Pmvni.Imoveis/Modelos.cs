@@ -16,6 +16,8 @@ public enum VinculoMapa
     SemLote,
     /// <summary>Nenhum lote com a inscrição; o lote da inscrição anterior do mesmo registro (renumeração). Não é conclusivo.</summary>
     InscricaoAnterior,
+    PelaEdificacao,
+    Selecionado,
 }
 
 /// <summary>O tom do selo de vínculo na tabela de resultados.</summary>
@@ -81,6 +83,8 @@ public static class TextosConsulta
         VinculoMapa.MesmoTerreno => "Lote do mesmo terreno",
         VinculoMapa.Ambiguo => "Vínculo ambíguo",
         VinculoMapa.InscricaoAnterior => "Lote da inscrição anterior",
+        VinculoMapa.PelaEdificacao => "Lote da edificação",
+        VinculoMapa.Selecionado => "Lote selecionado no mapa",
         _ => "Sem lote no mapa",
     };
 
@@ -98,6 +102,7 @@ public static class TextosConsulta
         {
             VinculoMapa.Confirmado => new(Rotulo(v), TomVinculo.Sucesso, "Um único lote no desenho com esta inscrição."),
             VinculoMapa.MesmoTerreno => new(Rotulo(v), TomVinculo.Atencao, "Nenhum lote com esta inscrição; o desenho tem um lote do mesmo terreno (outra unidade, como num condomínio)."),
+            VinculoMapa.PelaEdificacao => new(Rotulo(v), TomVinculo.Atencao, "A edificação com esta inscrição está integralmente em um único lote da base. Confira a correspondência cadastral."),
             VinculoMapa.Ambiguo => new(Rotulo(v), TomVinculo.Atencao, "Mais de um polígono candidato: a ligação com o desenho não é segura."),
             VinculoMapa.InscricaoAnterior => new(Rotulo(v), TomVinculo.Atencao, "Nenhum lote com esta inscrição; o desenho ainda usa a inscrição anterior deste imóvel. Confira."),
             _ => new(Rotulo(v), TomVinculo.Erro, "Nenhum lote desenhado na base com esta inscrição, nem com a do mesmo terreno."),

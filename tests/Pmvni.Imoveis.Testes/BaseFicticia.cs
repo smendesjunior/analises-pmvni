@@ -83,6 +83,13 @@ static class BaseFicticia
         File.WriteAllText(Path.Combine(shapes, "Lotes.prj"), prj);
     }
 
+    public static void IncluirEdificacoesComInscricaoPropria(string pasta)
+    {
+        Gravar(Path.Combine(pasta, "shapes", "Edificacao.shp"), 5, ["InscImob", "area"],
+            (Ret(105, 105, 120, 125), [Sucessora, "300.00"]),
+            (Ret(95, 105, 110, 125), [Baixada, "300.00"]));
+    }
+
     static void Gravar(string shp, int tipo, string[] campos, params ((double X, double Y)[] Pts, string[] Valores)[] feicoes)
     {
         using (var f = new MemoryStream())

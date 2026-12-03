@@ -423,7 +423,10 @@ public sealed record LinhaFicha(string Rotulo, string Valor, string? Tom = null)
 /// (<see cref="NoCadastro"/>); senão, a do desenho. <see cref="X"/>/<see cref="Y"/> são UTM e <see cref="Lat"/>/<see cref="Lon"/> graus,
 /// do ponto interior do lote.</summary>
 public sealed record FichaLote(int Indice, string Inscricao, string InscricaoFormatada, bool NoCadastro, IReadOnlyList<LinhaFicha> Linhas,
-    double X, double Y, double Lat, double Lon);
+    double X, double Y, double Lat, double Lon)
+{
+    public Feicao? LoteSelecionado { get; init; }
+}
 
 public static class FichaVisor
 {
@@ -460,7 +463,8 @@ public static class FichaVisor
         }
         var ponto = geo.InteriorPoint;
         var (lat, lon) = Utm.ParaGraus(ponto.X, ponto.Y);
-        return new(indice, inscricao, Inscricoes.Formatar(inscricao), cadastro is not null, linhas, ponto.X, ponto.Y, lat, lon);
+        return new FichaLote(indice, inscricao, Inscricoes.Formatar(inscricao), cadastro is not null, linhas, ponto.X, ponto.Y, lat, lon)
+            { LoteSelecionado = b.LoteDaEdificacao(edificio) };
     }
 
     /// <summary>Monta a ficha do lote na posição <paramref name="indice"/> da camada de lotes; null se a posição não existe.</summary>
@@ -486,7 +490,7 @@ public static class FichaVisor
 
         // A análise do relatório (zona, frente, APP…) a partir do registro; sem registro, de um registro só com a inscrição do desenho.
         var r = registro ?? new RegistroCadastro(-1, new Dictionary<string, string?> { ["inscricao_municipal"] = normal ?? noDesenho });
-        var a = normal is null && noDesenho.Length == 0 ? null : b.Analisar(r, ct);
+        var a = b.AnalisarSelecionado(r, f, ct);
         var lote = a?.Lote ?? geo;
         if (a is not null && a.Vinculo != VinculoMapa.Confirmado) L("Vínculo com o mapa", TextosConsulta.Rotulo(a.Vinculo), "alerta");
         // Quadra e número do lote do desenho, só o que a base tem (sem quadra, a linha é só "Lote").
@@ -545,7 +549,7 @@ public static class FichaVisor
                     foreach (var dado in referencias) L("SQLink · "+via,dado.Resumo);
                 }
             }
-        return new FichaLote(indice, insc, Inscricoes.Formatar(insc), registro is not null, linhas, ponto.X, ponto.Y, lat, lon);
+        return new FichaLote(indice, insc, Inscricoes.Formatar(insc), registro is not null, linhas, ponto.X, ponto.Y, lat, lon) { LoteSelecionado = f };
     }
 
     static string M2(double v) => $"{v.ToString("N2", Br)} m²";

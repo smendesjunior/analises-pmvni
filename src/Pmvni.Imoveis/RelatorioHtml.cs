@@ -103,6 +103,8 @@ public static class RelatorioHtml
         var vinculoTexto = a.Vinculo switch
         {
             VinculoMapa.Confirmado => "Lote identificado na base pela inscrição municipal (um único polígono).",
+            VinculoMapa.PelaEdificacao => "O polígono da edificação com esta inscrição está contido em um único lote da base. O vínculo é espacial e a identificação cadastral requer conferência.",
+            VinculoMapa.Selecionado => "O relatório usa o polígono escolhido no Visualizador QGIS. A correspondência cadastral requer conferência.",
             VinculoMapa.MesmoTerreno => "Não há lote com esta inscrição; o desenho mostra o lote do mesmo terreno (mesmos distrito, setor, quadra e lote; outra unidade).",
             VinculoMapa.Ambiguo => $"Há {a.Lotes.Count} polígonos candidatos para esta inscrição: a identificação do lote não é segura.",
             VinculoMapa.InscricaoAnterior => $"Não há lote com esta inscrição; o desenho mostra o lote da inscrição anterior deste imóvel ({r.Campo("inscricao_municipal_anterior")}). Confira a identificação.",
@@ -293,6 +295,20 @@ public static class RelatorioHtml
         return s.Append("</div></body></html>").ToString();
     }
 
+    public static string GerarLoteSemCadastro(BaseQgis b, FichaLote ficha, byte[] brasao, bool cotas)
+    {
+        var lote = ficha.LoteSelecionado ?? throw new InvalidOperationException("Selecione um lote do mapa.");
+        var mapa = MapaLocalizacao.Gerar(b, lote.Geometria!, [lote], new OpcoesMapa { ComDonos = false, Cotas = cotas });
+        var s = new StringBuilder("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><style>");
+        s.Append(CssOficial).Append(CssDaFolha).Append("</style><body><div class='folha'>").Append(Cabecalho(brasao));
+        s.Append("<h1>Relatório territorial do lote</h1>");
+        Secao(s, "LOTE SELECIONADO NO MAPA", "Sem registro cadastral associado à seleção. Os dados territoriais são da base QGIS.");
+        if (ficha.InscricaoFormatada.Length > 0) Fonte(s, "Inscrição no desenho", ficha.InscricaoFormatada);
+        s.Append($"<img style='width:100%' alt='Localização do lote selecionado' src='{mapa.SvgUri()}'>");
+        Ficha(s, ficha.Linhas.Select(l => new DadoLocalizacao(MapaLocalizacao.GrupoId, l.Rotulo, l.Valor)).ToList());
+        return s.Append("</div></body></html>").ToString();
+    }
+
     public static string GerarTerreno(BaseQgis b, IndicacaoTerreno terreno, byte[] brasao)
     {
         var mapa = IndicacaoNoMapa.Gerar(b, terreno, new OpcoesMapa { ComDonos = false, Quadro = CamposDoQuadro.Zoneamento }, null);
@@ -408,7 +424,8 @@ public static class RelatorioHtml
         if (bci is not null)
             foreach (var (aba, campos) in bci)
             {
-                var itens = campos.Where(p => Preenchido(p.Value)).ToArray();
+                var itens = campos.Where(p => Preenchido(p.Value) &&
+                    (aba != DadosBci.AbaCadastro || DadosBci.CampoDoCadastro(p.Key))).ToArray();
                 if (itens.Length == 0) continue;
                 s.Append($"<table class=\"lft bci-pares\"><colgroup><col style=\"width:32%\"><col></colgroup><thead><tr><th colspan=\"2\"><i class=\"lchip fonte\">BCI</i> {RotuloIlustrado(LegendaBci(aba))}</th></tr></thead><tbody>");
                 foreach (var item in itens)

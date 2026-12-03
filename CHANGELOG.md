@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.10.1
+
+- Ao voltar da leitura de um e-mail, a caixa de entrada mantém a posição da lista.
+- A consulta de imóveis permite limpar a pesquisa e os resultados.
+- A consulta de alvarás organiza os processos por requerente, solicitação e documentos, com o ano em destaque.
+- O relatório territorial preserva o lote escolhido no mapa e filtra os controles de navegação do GPI.
+
 ## 5.10.0
 
 - Em Pastas e fontes de dados, o QGIS e o acervo Alfresco passam a ter um endereço de rede prioritário e uma pasta alternativa.

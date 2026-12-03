@@ -38,7 +38,7 @@ if (!$SemGitHub -and $alteracoesLocais) { throw 'Grave o código em um commit an
 # A solução mapeia Release para x64. Executar projetos com a mesma plataforma evita
 # procurar bin/Release depois de compilar em bin/x64/Release. Sem retry: toda falha bloqueia.
 $testesEntrega = @{
-    'Pmvni.Acompanhamento.Testes' = 'FullyQualifiedName~IndiceAlfresco|FullyQualifiedName~ListaAlvaras'
+    'Pmvni.Acompanhamento.Testes' = 'FullyQualifiedName~IndiceAlfresco|FullyQualifiedName~ListaAlvaras|FullyQualifiedName~ExibicaoAlvara'
     'Pmvni.Agentes.Testes' = 'FullyQualifiedName~AnaliseChatGpt'
     'Pmvni.Legislacao.Testes' = 'FullyQualifiedName~IndiceDoKit'
     'Pmvni.Revisao.Testes' = (@(
@@ -57,7 +57,7 @@ $testesEntrega = @{
         'RegrasAtualizacaoTestes.Troca_recusada_deixa_o_executavel_como_estava'
     ) | ForEach-Object { "FullyQualifiedName~$_" }) -join '|'
     'Pmvni.Composicao.Testes' = 'FullyQualifiedName~tabela_de_vaos_distingue_conta_nominal_da_conclusao_tecnica|FullyQualifiedName~com_vista_planta_a_chamada_vai_para_a_planta|FullyQualifiedName~com_vista_volumetria_a_chamada_vai_para_a_volumetria'
-    'Pmvni.Imoveis.Testes' = 'FullyQualifiedName~MapaLocalizacaoTestes'
+    'Pmvni.Imoveis.Testes' = 'FullyQualifiedName~MapaLocalizacaoTestes|FullyQualifiedName~DadosBciTestes'
     'Pmvni.Web.Testes' = 'FullyQualifiedName~TextosDoRelatorioWebTestes'
 }
 $todosProjetosTeste = @(Get-ChildItem (Join-Path $raiz 'tests') -Filter 'Pmvni.*.Testes.csproj' -Recurse | Sort-Object FullName)

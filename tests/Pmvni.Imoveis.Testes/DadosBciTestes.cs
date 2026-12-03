@@ -39,6 +39,25 @@ public class DadosBciTestes
     }
 
     [Fact]
+    public void cache_antigo_remove_menus_e_preserva_campos_pelo_nome_e_na_aba_correta()
+    {
+        var ficha = Ficha();
+        const string menu = "GPI - acesso_navegacao_moduloOrFuncionalidadeId_8F14E45FCEEA167A5A36DEDD4BEA2543";
+        var cab = ficha[DadosBci.AbaCadastro];
+        cab[menu] = "Pessoas";
+        cab["GPI - acesso_navegacao_ambienteXFuncionalidadeId_bc3fb450-da07-43c0-83ce-6990ac7c7217"] = "Lançamento de Tributos...";
+        cab["GPI - acesso_navegacao_sistemaId_B4B147BC522828731F1A016BFA72C073"] = "Execução Judicial";
+        cab["GPI - tid_Ficha do Contribuinte"] = "Ficha do Contribuinte";
+        cab["GPI - Rótulo - Observação"] = "Lançamento de Tributos...";
+        ficha["9 - INFORMACOES GERAIS DO TERRENO"]["9.44 - OBSERVACAO"] = "Pessoas";
+        DadosBci.LimparCabecalho(ficha);
+        Assert.DoesNotContain(cab.Keys, k => k.Contains("acesso_navegacao") || k.Contains("tid_Ficha"));
+        Assert.Equal("Lançamento de Tributos...", cab["GPI - Rótulo - Observação"]);
+        Assert.Equal("Pessoas", ficha["9 - INFORMACOES GERAIS DO TERRENO"]["9.44 - OBSERVACAO"]);
+        Assert.Equal("PROVIDENCIA 1", cab["GPI - TrbContribuinteCadastro.bairro"]);
+    }
+
+    [Fact]
     public void Bci_substitui_a_linha_da_base_no_mesmo_lugar()
     {
         var baseQgis = new List<LinhaFicha> { new("Contribuinte", "(QGis) NOME ANTIGO"), new("Zona", "(QGis) ZCN2"), new("Área do terreno", "(QGis) 280,00 m² (base)") };

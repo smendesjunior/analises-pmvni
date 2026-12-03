@@ -38,6 +38,7 @@ public sealed class BaseQgis
     readonly Dictionary<Camada, CamadaCarregada> camadas = [];
     readonly Dictionary<string, List<Feicao>> lotesPorInscricao = new(StringComparer.Ordinal);
     readonly Dictionary<string, List<Feicao>> lotesPorTerreno = new(StringComparer.Ordinal);
+    readonly Dictionary<string, List<Feicao>> edificacoesPorInscricao = new(StringComparer.Ordinal);
     readonly Dictionary<int, int> posicoesDosLotes = [];
     public IReadOnlyList<string> Avisos { get; }
 
@@ -111,6 +112,10 @@ public sealed class BaseQgis
                 Acrescentar(b.lotesPorInscricao, Inscricoes.Normalizar(i) ?? i, f);
                 if (Inscricoes.Terreno(i) is { } t) Acrescentar(b.lotesPorTerreno, t, f);
             }
+        if (b[Camada.Edificacoes] is { } edificacoes)
+            foreach (var f in edificacoes.Feicoes)
+                if (Inscricoes.Normalizar(f.Atributo("InscImob")) is { } insc)
+                    Acrescentar(b.edificacoesPorInscricao, insc, f);
         return b;
     }
 
@@ -141,9 +146,40 @@ public sealed class BaseQgis
     public (VinculoMapa Vinculo, IReadOnlyList<Feicao> Lotes) Vincular(RegistroCadastro r)
     {
         var v = Vincular(r.InscricaoMunicipal);
-        if (v.Vinculo != VinculoMapa.SemLote || r.Campo("inscricao_municipal_anterior") is not { Length: > 0 } anterior) return v;
-        var pelaAnterior = Vincular(anterior);
-        return pelaAnterior.Vinculo == VinculoMapa.SemLote ? v : (VinculoMapa.InscricaoAnterior, pelaAnterior.Lotes);
+        if (v.Vinculo != VinculoMapa.SemLote) return v;
+        if (r.Campo("inscricao_municipal_anterior") is { Length: > 0 } anterior)
+        {
+            var pelaAnterior = Vincular(anterior);
+            if (pelaAnterior.Vinculo != VinculoMapa.SemLote)
+                return (pelaAnterior.Vinculo == VinculoMapa.Ambiguo ? VinculoMapa.Ambiguo : VinculoMapa.InscricaoAnterior, pelaAnterior.Lotes);
+        }
+
+        if (Inscricoes.Normalizar(r.InscricaoMunicipal) is not { } chave ||
+            !edificacoesPorInscricao.TryGetValue(chave, out var edificacoes)) return v;
+        Feicao? unico = null;
+        foreach (var edificacao in edificacoes)
+        {
+            var candidato = LoteDaEdificacao(edificacao);
+            if (candidato is null || (unico is not null && !ReferenceEquals(unico, candidato))) return v;
+            unico = candidato;
+        }
+        return unico is null ? v : (VinculoMapa.PelaEdificacao, [unico]);
+    }
+
+    /// <summary>Somente um lote que contenha toda a projeção, sem sobreposição de área com outro lote, identifica o terreno da edificação.</summary>
+    public Feicao? LoteDaEdificacao(Feicao edificacao)
+    {
+        if (edificacao.Geometria is not (Polygon or MultiPolygon) || this[Camada.Lotes] is not { } lotes) return null;
+        var g = edificacao.Geometria;
+        Feicao? encontrado = null;
+        foreach (var lote in lotes.Perto(g.EnvelopeInternal))
+        {
+            var poligono = lote.Geometria!;
+            if (!poligono.Relate(g, "T********")) continue; // tocar a borda do vizinho não ocupa o vizinho
+            if (encontrado is not null || !poligono.Covers(g)) return null;
+            encontrado = lote;
+        }
+        return encontrado;
     }
 
     /// <summary>Busca local do seletor. Documentos pessoais servem só para localizar o lote e ficam fora do resultado.</summary>
@@ -186,7 +222,15 @@ public sealed class BaseQgis
     public VinculoMapa VinculoRapido(RegistroCadastro r) => Vincular(r).Vinculo;
 
     /// <summary>Monta a análise territorial do registro (o que a base mostra; nunca uma conclusão normativa).</summary>
-    public AnaliseImovel Analisar(RegistroCadastro r, CancellationToken ct = default) => AnaliseImovel.Montar(this, r, ct);
+    public AnaliseImovel Analisar(RegistroCadastro r, CancellationToken ct = default) => AnaliseImovel.Montar(this, r, Vincular(r), ct);
+
+    public AnaliseImovel AnalisarSelecionado(RegistroCadastro r, Feicao lote, CancellationToken ct = default)
+    {
+        var (vinculo, candidatos) = Vincular(r);
+        if (r.LinhaFonte < 0 || candidatos.Count != 1 || !ReferenceEquals(candidatos[0], lote))
+            vinculo = VinculoMapa.Selecionado;
+        return AnaliseImovel.Montar(this, r, (vinculo, [lote]), ct);
+    }
 }
 
 // ---------- análise ----------
@@ -225,10 +269,10 @@ public sealed class AnaliseImovel
     const double RaioHidro = 100;           // m: cursos d'água listados até esta distância
     const double RaioRua = 40;              // m: logradouros candidatos à frente
 
-    internal static AnaliseImovel Montar(BaseQgis b, RegistroCadastro r, CancellationToken ct)
+    internal static AnaliseImovel Montar(BaseQgis b, RegistroCadastro r, (VinculoMapa, IReadOnlyList<Feicao>) selecao, CancellationToken ct)
     {
         var insc = r.InscricaoMunicipal;
-        var (vinculo, lotes) = b.Vincular(r);
+        var (vinculo, lotes) = selecao;
         var naoConsultadas = Enum.GetValues<Camada>().Where(c => b[c] is null).Select(FontesQgis.Rotulo).ToList();
         var unidades = BaseQgis.Terreno(insc) is { } t
             ? b.Cadastro.Registros.Where(x => x.LinhaFonte != r.LinhaFonte && x.InscricaoMunicipal.StartsWith(t, StringComparison.Ordinal)).ToList()

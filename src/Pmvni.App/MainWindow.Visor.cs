@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
@@ -89,10 +89,11 @@ public sealed partial class MainWindow
         // Ações da ficha nativa do lote.
         I.BotaoRelatorioFicha.Click += async (_, _) =>
         {
-            if (fichaVisorAtual is not { NoCadastro: true } f || baseImoveis is not { } b) return;
-            if (b.Cadastro.PorInscricao(f.Inscricao).OrderBy(TextosConsulta.Baixada).FirstOrDefault() is not { } reg) return;
+            if (fichaVisorAtual is not { } f || baseDoVisor is not { } b) return;
+            var reg = f.NoCadastro ? b.Cadastro.PorInscricao(f.Inscricao).OrderBy(TextosConsulta.Baixada).FirstOrDefault() : null;
+            if (reg is null && f.LoteSelecionado is null) return;
             relatorioDoVisor = true;
-            await AbrirRelatorioDoImovelAsync(reg);
+            await AbrirRelatorioDoImovelAsync(reg, f);
         };
         I.BotaoGoogleFicha.Click += async (_, _) => { if (fichaVisorAtual is { } f) await MostrarGoogleMapsAsync(GoogleMaps.Ponto(f.Lat, f.Lon)); };
         I.BotaoCopiarFicha.Click += (_, _) =>
@@ -361,7 +362,7 @@ public sealed partial class MainWindow
         I.TextoFichaVazia.Text = mensagem ?? "Clique num lote do mapa ou procure a inscrição para ver os dados do cadastro e da base.";
         if (f is null) return;
         I.TituloFichaVisor.Text = f.InscricaoFormatada.Length > 0 ? f.InscricaoFormatada : "Sem inscrição no desenho";
-        I.BotaoRelatorioFicha.Visibility = f.NoCadastro ? Visibility.Visible : Visibility.Collapsed;
+        I.BotaoRelatorioFicha.Visibility = f.NoCadastro || f.LoteSelecionado is not null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var l in f.Linhas) AdicionarLinhaFicha(l);
     }
 

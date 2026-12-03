@@ -497,7 +497,7 @@ public sealed partial class MainWindow
                 return x.TryGetProperty("abas", out _) ? x : null;
             }, TimeSpan.FromSeconds(10), ct) ?? throw new TimeoutException("Ficha do Contribuinte indisponível");
             if (lista.TryGetProperty("cabecalho", out var cab) && cab.ValueKind == JsonValueKind.Object)
-                dados[DadosBci.AbaCadastro] = cab.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String)
+                dados[DadosBci.AbaCadastro] = cab.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String && DadosBci.CampoDoCadastro(p.Name))
                     .ToDictionary(p => "GPI - " + p.Name, p => p.Value.GetString()!);
             Marcar("cabecalho");
             parcial?.Invoke(dados);
