@@ -1,60 +1,109 @@
-using Microsoft.Web.WebView2.Core;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Web.WebView2.Core;
 using Pmvni.Acompanhamento;
 
 namespace Pmvni.App;
 
+/// <summary>Documentos do GED (Essencial) na consulta de alvarás. 2026-12-03 (usuário: "se puder ser tudo silencioso melhor"): o Essencial roda
+/// num navegador invisível dentro da janela principal, como o GPI do boletim cadastral (opacidade 0, atrás das páginas, sem receber cliques),
+/// com o mesmo perfil, cookies e login guardado do módulo Essencial. Nada aparece até o usuário escolher um documento: o visualizador do
+/// GED abre na janela auxiliar dos sites (<see cref="JanelaPopupSite"/>). Para a lista sair rápido, o navegador é criado e levado à tela
+/// de protocolos já ao entrar na consulta de alvarás (<see cref="PrepararGedEmSegundoPlano"/>).</summary>
 public sealed partial class MainWindow
 {
     CancellationTokenSource? consultaGedAtiva;
+    WebView2? gedOculto;
+    Task<CoreWebView2>? criandoGedOculto;
+    Task? preparandoGed;
 
-    Window? janelaConsultaGed;
-    PaginaSites? paginaConsultaGed;
-
-    async Task<CoreWebView2> NavegadorConsultaGedAsync(CancellationToken ct)
+    Task<CoreWebView2> GedOcultoAsync()
     {
-        if (paginaConsultaGed is null)
-        {
-            var pagina = new PaginaSites();
-            var janela = new Window { Title = "Documentos do GED", Content = pagina };
-            AplicarIconeDaJanela(janela);
-            janela.AppWindow.Resize(new Windows.Graphics.SizeInt32(1060, 780));
-            janelaConsultaGed = janela;
-            paginaConsultaGed = pagina;
-            janela.Closed += (_, _) =>
-            {
-                consultaGedAtiva?.Cancel();
-                pagina.FecharNavegadores();
-                paginaConsultaGed = null;
-                janelaConsultaGed = null;
-                titulosGedAlvaras.Clear();
-                if (!fechada) FiltrarAlvaras();
-            };
-            // Cria a superfície de navegação sem tirar o foco da linha escolhida.
-            janela.AppWindow.Show(false);
-            await pagina.MostrarAsync(Modulo.Essencial).WaitAsync(ct);
-        }
-        return await paginaConsultaGed!.ObterAsync(Modulo.Essencial).WaitAsync(ct);
+        if (criandoGedOculto is { IsFaulted: false, IsCanceled: false } t) return t;
+        return criandoGedOculto = CriarGedOcultoAsync();
     }
 
-    /// <summary>O login guardado do Essencial (Ajustes), o mesmo que o módulo Essencial e o BCI usam para entrar sozinhos.</summary>
-    Task<bool> EntrarNoGedAsync(CoreWebView2 core) =>
-        paginaConsultaGed?.EntrarSozinhoAsync(Modulo.Essencial, core) ?? Task.FromResult(false);
+    async Task<CoreWebView2> CriarGedOcultoAsync()
+    {
+        if (gedOculto is { } velho) { (velho.Parent as Panel)?.Children.Remove(velho); try { velho.Close(); } catch (Exception) { } }
+        var web = new WebView2
+        {
+            Width = 1400, Height = 900, Opacity = 0, IsHitTestVisible = false, IsTabStop = false,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(web, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        gedOculto = web;
+        var pai = (Panel)PaginaDeImoveis.Parent;   // o mesmo lugar do GPI invisível do boletim
+        pai.Children.Insert(0, web);
+        try
+        {
+            await web.EnsureCoreWebView2Async(await PaginaSites.Ambiente());
+            var core = web.CoreWebView2;
+            core.Settings.AreDevToolsEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.Settings.IsPasswordAutosaveEnabled = ConfigSites.PreenchimentoDoNavegador;
+            core.Settings.IsGeneralAutofillEnabled = ConfigSites.PreenchimentoDoNavegador;
+            core.IsMuted = true;
+            // O olhinho do GED abre o visualizador numa janela nova: ela aparece como as janelas auxiliares do módulo Essencial.
+            core.NewWindowRequested += (s, e) => JanelaPopupSite.Atender(s, e, Modulos.Rotulo(Modulo.Essencial), PaginaDeSites.ActualTheme, null);
+            core.DownloadStarting += (_, e) => e.Cancel = true;
+            core.ProcessFailed += (_, e) =>
+            {
+                if (e.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited
+                    or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)) return;
+                RegistroErros.Gravar("sites.ged.processo", new InvalidOperationException("Processo do WebView2 falhou: " + e.ProcessFailedKind + "."));
+                if (ReferenceEquals(gedOculto, web)) { criandoGedOculto = null; preparandoGed = null; }
+            };
+            await PaginaDeSites.PrepararPerfilAsync(core);
+            core.Navigate(Modulos.Endereco(Modulo.Essencial));
+            return core;
+        }
+        catch
+        {
+            pai.Children.Remove(web);
+            web.Close();
+            gedOculto = null;
+            throw;
+        }
+    }
 
+    /// <summary>Ao entrar na consulta de alvarás: abre o Essencial invisível e deixa a tela de protocolos pronta (sem pesquisar nada).
+    /// Falhas aqui não aparecem; o clique no botão tenta de novo e mostra o motivo.</summary>
+    void PrepararGedEmSegundoPlano()
+    {
+        if (preparandoGed is { IsCompleted: false } || consultaGedAtiva is not null) return;
+        preparandoGed = PrepararAsync();
+
+        async Task PrepararAsync()
+        {
+            try
+            {
+                using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                var core = await GedOcultoAsync();
+                if (consultaGedAtiva is not null) return;   // o usuário já clicou: a consulta conduz a página
+                await ConsultaGed.PrepararAsync(core, () => EntrarNoGedAsync(core), prazo.Token);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("sites.ged.preparar", e); }
+        }
+    }
+
+    /// <summary>O login guardado do Essencial (Ajustes), o mesmo que o módulo Essencial usa para entrar sozinho.</summary>
+    Task<bool> EntrarNoGedAsync(CoreWebView2 core) => PaginaDeSites.EntrarSozinhoAsync(Modulo.Essencial, core);
+
+    /// <summary>Login guardado ou saída do Essencial: o navegador invisível é refeito com os cookies novos na próxima consulta.</summary>
     void LimparConsultaGed()
     {
         consultaGedAtiva?.Cancel();
-        janelaConsultaGed?.Close();
+        if (gedOculto is { } web) { (web.Parent as Panel)?.Children.Remove(web); try { web.Close(); } catch (Exception) { } }
+        gedOculto = null;
+        criandoGedOculto = null;
+        preparandoGed = null;
         titulosGedAlvaras.Clear();
         FiltrarAlvaras();
     }
 
-    async Task<IReadOnlyList<string>> ListarDocumentosGedAsync(LinhaAlvara linha)
-    {
-        var titulos = await ExecutarNoGedAsync(linha, (core, numero, ano, ct) => ConsultaGed.ListarAsync(core, numero, ano, () => EntrarNoGedAsync(core), ct));
-        janelaConsultaGed?.AppWindow.Hide();
-        return titulos;
-    }
+    Task<IReadOnlyList<string>> ListarDocumentosGedAsync(LinhaAlvara linha) =>
+        ExecutarNoGedAsync(linha, (core, numero, ano, ct) => ConsultaGed.ListarAsync(core, numero, ano, () => EntrarNoGedAsync(core), ct));
 
     async Task AbrirDocumentoGedAsync(LinhaAlvara linha, int indice)
     {
@@ -77,15 +126,10 @@ public sealed partial class MainWindow
         consultaGedAtiva = prazo;
         try
         {
-            var core = await NavegadorConsultaGedAsync(prazo.Token);
+            var core = await GedOcultoAsync().WaitAsync(prazo.Token);
             var resultado = await acao(core, protocolo.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture), protocolo.Ano, prazo.Token);
             prazo.Token.ThrowIfCancellationRequested();
             return resultado;
-        }
-        catch (SessaoGedNecessariaException) when (!fechada)
-        {
-            janelaConsultaGed?.Activate();
-            throw;
         }
         catch (OperationCanceledException) when (!fechada && tempo.IsCancellationRequested)
         {

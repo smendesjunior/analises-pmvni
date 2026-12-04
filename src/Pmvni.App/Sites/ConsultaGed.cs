@@ -5,7 +5,7 @@ using Microsoft.Web.WebView2.Core;
 namespace Pmvni.App;
 
 sealed class SessaoGedNecessariaException() : InvalidOperationException(
-    "O Essencial pediu login. Entre na janela do GED que abriu (ou guarde o login do Essencial em Ajustes › Pastas e fontes de dados) e clique de novo.") { }
+    "O Essencial pediu login. Entre pelo Essencial na barra lateral (ou guarde o login do Essencial em Ajustes › Pastas e fontes de dados) e clique de novo.") { }
 
 static class ConsultaGed
 {
@@ -15,6 +15,24 @@ static class ConsultaGed
     /// <summary>Quanto tempo o login automático (login guardado em Ajustes) tem para levar o Essencial à tela logada.</summary>
     static readonly TimeSpan EsperaLogin = TimeSpan.FromSeconds(15);
 
+    public static Task PrepararAsync(CoreWebView2 core, Func<Task<bool>>? entrar, CancellationToken ct) =>
+        AguardarTelaAsync(core, Preparar, entrar, ct);
+
+    // O navegador dedicado pode estar na página inicial, no formulário pronto ou numa ficha.
+    // A preparação não submete o formulário e só navega a partir da mesa autenticada.
+    const string Preparar = """
+        (() => {
+          if(location.origin!=='https://vendanova.essencialbpms.com.br' || document.readyState==='loading')return {};
+          if([...document.querySelectorAll('input[type=password]')].some(e=>e.getClientRects().length))return {login:true};
+          if(location.hash==='#!/protocolo'){
+            const form=document.querySelector('button[ng-click^="searchProtocolsByNumberOrName"]');
+            const ficha=document.querySelector('button[ng-click^="voltar("]');
+            return form?.getClientRects().length || ficha?.getClientRects().length ? {ok:true} : {};
+          }
+          if(window.angular && location.hash!=='#!/protocolo')location.hash='!/protocolo';
+          return {};
+        })()
+        """;
     public static async Task<IReadOnlyList<string>> ListarAsync(CoreWebView2 core, string numero, int ano, Func<Task<bool>>? entrar, CancellationToken ct)
     {
         var resposta = await ExecutarAsync(core, numero, ano, -1, entrar, ct);
@@ -36,11 +54,20 @@ static class ConsultaGed
             throw new ArgumentException("Confira o número e o ano do protocolo.");
         string tentativa = Guid.NewGuid().ToString("N");
         var script = ScriptsSites.Chamar(Operar, new { numero = n, ano, indice, tentativa });
+        return await AguardarTelaAsync(core, script, entrar, ct);
+    }
+
+    static async Task<JsonElement> AguardarTelaAsync(CoreWebView2 core, string script, Func<Task<bool>>? entrar, CancellationToken ct)
+    {
         DateTime? pediuLogin = null;
-        for (var i = 0; i < 200; i++)
+        // 2026-12-03 (usuário: "veja se tem como acelerar"): lê a tela a cada 60 ms nos primeiros segundos e a cada 150 ms depois
+        // (antes 65 ms só nas 8 primeiras leituras e 225 ms no resto); o limite passou a ser de tempo, 45 s.
+        var inicio = DateTime.UtcNow;
+        while (DateTime.UtcNow - inicio < TimeSpan.FromSeconds(45))
         {
             ct.ThrowIfCancellationRequested();
             var raw = await core.ExecuteScriptAsync(script);
+            ct.ThrowIfCancellationRequested();
             using var json = JsonDocument.Parse(raw);
             var r = json.RootElement;
             if (r.ValueKind == JsonValueKind.Null) { await Task.Delay(150, ct); continue; }   // página trocando: o script não rodou
@@ -57,7 +84,7 @@ static class ConsultaGed
             pediuLogin = null;
             if (r.TryGetProperty("erro", out var erro)) throw new InvalidOperationException(erro.GetString());
             if (r.TryGetProperty("ok", out _)) return r.Clone();
-            await Task.Delay(i < 8 ? 65 : 225, ct);
+            await Task.Delay(DateTime.UtcNow - inicio < TimeSpan.FromSeconds(5) ? 60 : 150, ct);
         }
         throw new TimeoutException("O Essencial não apresentou a tela esperada para este protocolo.");
     }

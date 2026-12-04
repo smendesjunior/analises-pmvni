@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.11.3
+
+- A consulta ao GED na lista de alvarás é silenciosa: nenhuma janela do Essencial aparece. Só o documento escolhido abre.
+- O Editor deixa o GED pronto ao abrir a consulta de alvarás, e a lista de documentos aparece mais rápido.
+
 ## 5.11.2
 
 - Na consulta de alvarás, o botão de documentos volta a listar os anexos do GED. Antes, a consulta desistia logo no início e só abria a página inicial do GED.

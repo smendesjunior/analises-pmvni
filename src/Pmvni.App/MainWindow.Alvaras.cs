@@ -63,7 +63,11 @@ public sealed partial class MainWindow
         };
     }
 
-    Task EntrarEmAlvarasAsync() => AtualizarConsultaAlvarasAsync(forcar: false);
+    Task EntrarEmAlvarasAsync()
+    {
+        PrepararGedEmSegundoPlano();   // a lista do GED sai mais rápido com o Essencial já aberto na tela de protocolos
+        return AtualizarConsultaAlvarasAsync(forcar: false);
+    }
 
     Task AtualizarConsultaAlvarasAsync(bool forcar)
     {

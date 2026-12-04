@@ -280,7 +280,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             LiberarCorreio();
             fimDaOperacao?.TrySetResult();
             consultaGedAtiva?.Cancel();
-            janelaConsultaGed?.Close();
             cancelarBase?.Cancel();
             cancelarPesquisa?.Cancel();
             PararVigiaPlanilha();
@@ -301,6 +300,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             try { _ = legislacao.DisposeAsync().AsTask(); } catch { }
             try { documento?.Dispose(); } catch { }
             try { gpiOculto?.Close(); } catch { }
+            try { gedOculto?.Close(); } catch { }
             try { leitorImoveis?.Close(); } catch { }
             try { webVisor?.Close(); } catch { }   // 2026-11-28: o Visualizador QGIS e as janelas soltas (boletim, evidência) também
             FecharJanelasSoltas();
