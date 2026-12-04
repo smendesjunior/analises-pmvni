@@ -8,6 +8,9 @@ public sealed partial class IndiceAlfresco
 {
     private readonly Dictionary<(int Numero, int Ano), List<string>> documentos = [];
 
+    private readonly Dictionary<string, (long Tamanho, long ModificadoUtc)> arquivos = new(StringComparer.OrdinalIgnoreCase);
+    public IReadOnlyDictionary<string, (long Tamanho, long ModificadoUtc)> Arquivos => arquivos;
+
     // O acervo usa, entre outros, "11.175_2005-combinado", "Requerimento 142 2015"
     // e nomes que citam dois processos distintos. Sufixos de cópia ou de parte não são protocolos.
     [GeneratedRegex(@"(?<![0-9.])(?<numero>[0-9]+(?:\.[0-9]{3})*)\s*(?:[-_]+\s*|\s+)(?<ano>(?:19|20)[0-9]{2})(?![0-9])")]
@@ -41,7 +44,9 @@ public sealed partial class IndiceAlfresco
                 }
                 else if (item.Extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase))
                 {
-                    indice.Incluir(Path.GetRelativePath(raiz, item.FullName));
+                    var relativo = Path.GetRelativePath(raiz, item.FullName);
+                    if (indice.Incluir(relativo) && item is FileInfo arquivo)
+                        indice.arquivos[relativo] = (arquivo.Length, arquivo.LastWriteTimeUtc.Ticks);
                 }
             }
         }
@@ -50,7 +55,7 @@ public sealed partial class IndiceAlfresco
         return indice;
     }
 
-    private void Incluir(string relativo)
+    private bool Incluir(string relativo)
     {
         var nome = Path.GetFileNameWithoutExtension(relativo);
         var chaves = new HashSet<(int, int)>();
@@ -72,6 +77,7 @@ public sealed partial class IndiceAlfresco
             if (!documentos.TryGetValue(chave, out var arquivos)) documentos[chave] = arquivos = [];
             arquivos.Add(relativo);
         }
+        return chaves.Count != 0;
     }
 
     /// <summary>Todos os PDFs correspondentes, inclusive partes, cópias e exemplares sem capa.

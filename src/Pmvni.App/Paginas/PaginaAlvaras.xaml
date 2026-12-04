@@ -114,7 +114,8 @@
                 </Border>
                 <TextBlock Grid.Column="4" Text="{x:Bind Area}" TextAlignment="Center" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="5" VerticalAlignment="Center" Spacing="3">
-                  <TextBlock Text="{x:Bind Endereco}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                  <TextBlock Text="{x:Bind Endereco, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                  <TextBlock Text="{x:Bind InscricaoPdf, Mode=OneWay}" Visibility="{x:Bind TemInscricaoPdf, Mode=OneWay}" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                   <Button Content="Mostrar no mapa" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Mapa}" Click="AoMostrarNoMapa"
                           Style="{StaticResource PmvniPainelBotaoPequeno}" ToolTipService.ToolTip="Localizar o imóvel deste protocolo no visualizador QGIS"/>
                 </StackPanel>

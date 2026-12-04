@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.14
+
+- A lista de alvarás usa os documentos indexados do Alfresco para exibir os dados cadastrais da obra e localizar terrenos no visualizador QGIS.
+
 ## 5.13.13
 
 - A consulta de alvarás prepara o mapa em segundo plano, reconhece variações de grafia do logradouro e destaca requerente, área e situação.
