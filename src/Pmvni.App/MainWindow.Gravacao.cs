@@ -12,11 +12,6 @@ public sealed partial class MainWindow
 {
     DispatcherQueueTimer autosave = null!, batimento = null!;
 
-    // ---------- acessores do roteiro ----------
-    internal InfoBar InfoConflito => R.AvisoConflito;
-    internal InfoBar InfoSomenteLeitura => R.AvisoSomenteLeitura;
-    internal InfoBar InfoDesatualizado => R.AvisoDesatualizado;
-
     /// <summary>Muda o intervalo do salvamento automático (15, 30, 60 ou 120 s) e o guarda nos ajustes.</summary>
     internal void DefinirIntervaloAutosave(int segundos)
     {
@@ -346,16 +341,4 @@ public sealed partial class MainWindow
             : $"O relatório é o que está gravado no arquivo. As alterações desta sessão ficaram guardadas em {Path.GetFileName(orfao)} (pasta recuperacao dos dados do app).");
         return true;
     });
-
-    // ---------- roteiro ----------
-
-    /// <summary>Só o roteiro: o app "cai" sem gravar — solta o pacote, a trava e os temporizadores; o diário fica no disco.</summary>
-    internal void SimularQuedaParaRoteiro()
-    {
-        if (sessao is not { } s) return;
-        sessao = null;
-        DesligarSessao(s);
-        s.SimularQueda();
-        Reiniciar();
-    }
 }

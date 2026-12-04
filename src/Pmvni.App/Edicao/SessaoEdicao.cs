@@ -132,9 +132,6 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     public const string TextoDesatualizada =
         "As folhas na tela não mostram a última alteração (a recomposição falhou). Use Recompor; o PDF só sai das folhas atualizadas.";
 
-    /// <summary>Só o roteiro: faz a próxima recomposição falhar depois de preparar (como o host de composição caindo).</summary>
-    internal Func<Task>? FalhaDeRoteiroNaRecomposicao { get; set; }
-
     /// <summary>Item selecionado (data-ref) mandado no estado do editor.</summary>
     public string? Selecao { get; set; }
 
@@ -259,7 +256,6 @@ internal sealed class SessaoEdicao : IAsyncDisposable
             await Task.Run(Recompositor.TocarPasta);
             var projeto = Revisao.Projeto;
             var p = preparado ?? await Task.Run(() => Recompositor.Preparar(projeto));
-            if (FalhaDeRoteiroNaRecomposicao is { } falhar) await falhar();
             var host = await tela.HostAsync();
             ResultadoComposicao c;
             try { c = await Recompositor.ComporAsync(p, host); }
@@ -399,12 +395,6 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         return todos;
     }
 
-    /// <summary>Só o roteiro: as imagens novas desta sessão (as que ainda não estão no arquivo).</summary>
-    internal IReadOnlyCollection<string> ImagensNovas => assetsNovos.Keys;
-
-    /// <summary>Só o roteiro: as imagens que a próxima gravação levaria.</summary>
-    internal IReadOnlyCollection<string> ImagensParaGravar => TodosOsAssets().Keys.ToList();
-
     /// <summary>Pasta onde as imagens novas ficam guardadas até o pacote ser gravado (para a recuperação depois de uma queda).</summary>
     string PastaImagensRecuperacao => Path.Combine(raizDados, "recuperacao-imagens");
 
@@ -541,17 +531,6 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         if (final && gravacoesEmCurso > 0 && e != EstadoGravacao.Conflito) e = EstadoGravacao.Salvando;
         Estado = e;
         Mudou?.Invoke();
-    }
-
-    /// <summary>Só o roteiro: a queda do app sem gravar — solta a trava e a pasta de trabalho; o diário fica como está no disco.</summary>
-    internal void SimularQueda()
-    {
-        encerrada = true;
-        var t = trava;
-        trava = null;
-        try { t?.Dispose(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        diario.Dispose();
-        _ = DisposeAsync();
     }
 
     /// <summary>Fecha: solta a trava, fecha o diário (guardado se há alterações não gravadas; apagado se tudo está no arquivo) e apaga a

@@ -47,7 +47,6 @@ public sealed class ExecucaoEmCurso
     /// <summary>O registro da execução (<c>&lt;processo&gt;\.pmvni-ai\editor\&lt;execução&gt;</c>).</summary>
     internal string RegistroDeTrabalho => Registro.Pasta;
     public DateTime InicioUtc { get; }
-    internal DateTime? InicioDoControleUtc { get; set; }
 
     readonly RelogioAnalise relogio;
     readonly bool relogioProprio;

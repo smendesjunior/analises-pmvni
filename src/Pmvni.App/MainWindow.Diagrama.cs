@@ -42,14 +42,6 @@ public sealed partial class MainWindow
     /// <summary>Por que "Remodelar" está desligado mesmo editável (imagem da análise, vista pendente); null = pode remodelar.</summary>
     string? semRemodelar;
 
-    // ---------- acessores do roteiro ----------
-    internal bool DiagramaNaJanela => R.PropDiagrama.Visibility == Visibility.Visible;
-    internal VersoesDoDiagrama? VersoesDaJanela => versoesNaJanela;
-    internal TextBox? PedidoDoDiagrama => pedidoDoDiagrama;
-    internal string? PaginaDaPrevia => paginaDaPrevia;
-    internal bool RemodelarHabilitado => remodelarDiagrama?.IsEnabled == true;
-    internal string RodapeDaJanela => R.JanelaGrupoEstado.Text;
-
     const string AguardandoPrevia = "Aguarde: a prévia desta vista está sendo desenhada.";
 
     static string TituloDaVista(string vista) => vista == Diagrama.VistaPlanta ? "Situação do lote" : "Volumetria da edificação";
@@ -363,10 +355,6 @@ public sealed partial class MainWindow
         return true;
     }
 
-    /// <summary>O roteiro: as linhas que a IA receberia agora para a vista da janela.</summary>
-    internal IReadOnlyDictionary<string, Dictionary<string, string>>? LinhasDoDiagramaNaJanela =>
-        versoesNaJanela is { } v && sessao?.Revisao.Projeto is { } p ? VersoesDoDiagrama.LinhasDaVista(p, v.Vista) : null;
-
     /// <summary>O Lote da versão escolhida, montado sobre o projeto de agora; null sem versão pendente.</summary>
     Comando? ComandoDaVersaoPendente(Projeto p) =>
         versoesNaJanela is { Pendente: true } v ? VersoesDoDiagrama.Lote(v.Escolhida, p, v.Vista) : null;
@@ -400,10 +388,6 @@ public sealed partial class MainWindow
         AtualizarVersoesNaJanela();
     }
 
-    /// <summary>A prévia em cálculo (o roteiro espera por ela antes de ler <see cref="PaginaDaPrevia"/>); concluída quando não há cálculo.</summary>
-    Task previaEmCurso = Task.CompletedTask;
-    internal Task PreviaDoDiagramaPronta => previaEmCurso;
-
     /// <summary>A prévia da versão escolhida: o projeto candidato (<see cref="SessaoRevisao.TestarNaCopia"/>) vira o dados.json da tela e o
     /// kit desenha a vista (<see cref="Diagrama.Previa"/>). Só redesenha quando o histórico ou a versão mudam. 5.2.1: a cópia do projeto e
     /// o Lote saem aqui, na thread da interface; o teste da versão, o dados.json e o SVG, fora dela (<see cref="Task.Run(Action)"/>); um
@@ -415,7 +399,7 @@ public sealed partial class MainWindow
         var chave = s.Revisao.HistoricoCompleto.Count + "|" + v.Escolhida.Numero + "|" + v.Todas.Count;
         if (chave == chavePrevia) return;
         chavePrevia = chave;
-        previaEmCurso = CalcularPreviaDoDiagramaAsync(s, v, chave, grupoNaJanela);
+        _ = CalcularPreviaDoDiagramaAsync(s, v, chave, grupoNaJanela);
     }
 
     async Task CalcularPreviaDoDiagramaAsync(SessaoEdicao s, VersoesDoDiagrama v, string chave, string? grupo)

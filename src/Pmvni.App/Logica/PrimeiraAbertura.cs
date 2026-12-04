@@ -98,19 +98,4 @@ public static class AtualizacaoKit
     public static string AvisoAnaliseEmAndamento(IReadOnlyList<string> processos) =>
         (processos.Count == 1 ? "Há uma análise em andamento (" + processos[0] + ")" : "Há análises em andamento (" + string.Join(", ", processos) + ")")
         + ". O kit não foi atualizado: trocá-lo no meio da análise obriga a refazer etapas. Atualize quando a análise terminar.";
-
-    /// <summary>Revisão final I2: o aviso do botão "Reparar instalação" com análise em andamento (o mesmo bloqueio do "Atualizar kit").</summary>
-    public static string AvisoPluginsComAnalise(IReadOnlyList<string> processos) =>
-        (processos.Count == 1 ? "Há uma análise em andamento (" + processos[0] + ")" : "Há análises em andamento (" + string.Join(", ", processos) + ")")
-        + ". Os plugins não foram instalados nem atualizados: trocar o plugin da análise no meio dela obriga a refazer etapas. "
-        + "Instale quando a análise terminar.";
-
-    /// <summary>Revisão final I2: instalar os plugins com análise em andamento no Editor só avisa e não chama <paramref name="instalar"/>.</summary>
-    public static async Task<string> InstalarPluginsAsync(IReadOnlyList<string> analisesEmAndamento, Func<Task<string>> instalar)
-    {
-        ArgumentNullException.ThrowIfNull(analisesEmAndamento);
-        ArgumentNullException.ThrowIfNull(instalar);
-        if (analisesEmAndamento.Count > 0) return AvisoPluginsComAnalise(analisesEmAndamento);
-        return await instalar();
-    }
 }

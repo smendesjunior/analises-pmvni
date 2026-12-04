@@ -35,11 +35,6 @@ public sealed partial class PaginaAjustes : UserControl
     /// <summary>A categoria à vista (a etiqueta de <see cref="CategoriasAjustes"/>).</summary>
     public string CategoriaAtual { get; private set; } = CategoriasAjustes.Geral;
 
-    /// <summary>Os títulos do menu, na ordem, com as subpáginas logo depois da mãe (o roteiro confere as categorias).</summary>
-    public IReadOnlyList<string> TitulosDoMenu =>
-        Menu.MenuItems.Concat(Menu.FooterMenuItems).OfType<NavigationViewItem>()
-            .SelectMany(i => new[] { i }.Concat(i.MenuItems.OfType<NavigationViewItem>())).Select(i => (string)i.Content).ToList();
-
     /// <summary>Mostra a categoria e rola até uma seção dela (por exemplo, as leis anexadas dentro de Módulos).</summary>
     public void MostrarSecao(string tag, FrameworkElement secao)
     {

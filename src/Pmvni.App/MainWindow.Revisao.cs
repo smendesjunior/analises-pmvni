@@ -34,32 +34,16 @@ public sealed partial class MainWindow
     readonly HashSet<string> secoesRecolhidas = new(StringComparer.Ordinal);
     readonly List<string> ultimosErros = [];
     (string Item, string Campo, string Texto)? edicaoRecusada; // o campo que a última conclusão da edição no A4 teve recusado pela conferência
-    long ultimaLatenciaMs;
 
-    // ---------- acessores do roteiro ----------
+    // ---------- acessores ----------
     internal string? Selecionado => selecionado;
-    internal IReadOnlyList<string> UltimosErros => ultimosErros;
-    internal long UltimaLatenciaMs => ultimaLatenciaMs;
     internal bool Aplicando => aplicando;
     /// <summary>A janela flutuante do grupo está aberta (o antigo painel Propriedades, 28/11/2026).</summary>
     internal bool PropriedadesVisivel => JanelaGrupoAberta;
-    /// <summary>O cabeçalho da janela do grupo: o tipo (ITEM 03 · ANÁLISE) e o título.</summary>
-    internal string TextoPropriedadesTitulo => R.PropId.Text;
-    internal string TextoJanelaGrupoTitulo => R.PropTitulo.Text;
-    internal string TextoAbaExcluidos => R.AbaExcluidos.Text;
-    internal int LinhasExcluidos => R.ListaExcluidos.Items.Count;
-    internal IReadOnlyList<string> LinhasHistorico => R.ListaHistorico.ItemsSource as IReadOnlyList<string> ?? [];
-    internal string RotuloExcluirRestaurar => Faixa.Rotulo(ComandosApp.InicioExcluirRestaurar);
     internal MenuFlyout? UltimoMenuContexto { get; private set; }
     /// <summary>O último menu aberto pela etiqueta de situação da lista de seções (o roteiro confere as opções).</summary>
     internal MenuFlyout? UltimoMenuEtiqueta { get; private set; }
     internal Flyout? UltimoFlyoutExcluido { get; private set; }
-    internal int AceleradoresDeTeclado => Raiz.KeyboardAccelerators.Count;
-    internal void FocarFolhas() => R.Navegador.Focus(FocusState.Programmatic);
-
-    /// <summary>Ids do mapa de atalhos sem manipulador: tem de ser vazia.</summary>
-    internal IReadOnlyList<string> AtalhosSemManipulador() =>
-        Atalhos.Mapa.Values.Where(id => !manipuladores.ContainsKey(id)).ToList();
 
     ItemRevisao? ItemSelecionado => selecionado is null ? null : sessao?.Revisao.Projeto.Item(selecionado);
 
@@ -244,7 +228,7 @@ public sealed partial class MainWindow
     // ---------- o fluxo de um comando ----------
 
     /// <summary>Aplica um comando de revisão (desenho §8.4) e recompõe. Recusado pela sessão ou pela conferência do kit: InfoBar
-    /// "A alteração não foi aplicada" com os erros (também em <see cref="UltimosErros"/>) e nada muda.</summary>
+    /// "A alteração não foi aplicada" com os erros e nada muda.</summary>
     /// <summary>2026-11-30: o campo Referência que cita figura ou item excluído perde a citação (um Desfazer). Roda ao abrir um relatório
     /// gravado antes de a exclusão fazer isso sozinha; sem nada a limpar, não faz nada.</summary>
     internal async Task LimparReferenciasMortasAsync()
@@ -311,9 +295,6 @@ public sealed partial class MainWindow
     readonly SemaphoreSlim fila = new(1, 1);
     static readonly AsyncLocal<bool> naVez = new();
     int naFila;
-
-    /// <summary>Comandos esperando a vez ou rodando.</summary>
-    internal int ComandosNaFila => naFila;
 
     async Task NaFilaAsync(Func<Task> acao)
     {
@@ -437,7 +418,6 @@ public sealed partial class MainWindow
             return;
         }
         aplicando = true;
-        var relogio = Stopwatch.StartNew();
         ultimosErros.Clear();
         var estadoEnviado = false;
         try
@@ -475,7 +455,6 @@ public sealed partial class MainWindow
         finally
         {
             if (!estadoEnviado) await s.EnviarEstadoAsync();
-            ultimaLatenciaMs = relogio.ElapsedMilliseconds;
             aplicando = false;
             AtualizarPaineis();
             AtualizarComandos();
@@ -1238,10 +1217,6 @@ public sealed partial class MainWindow
     string descricaoIa = "", etapaIa = "";
     /// <summary>Itens (id + justificativa) que a IA já conferiu sem mudar nada: o aviso "a justificativa mudou" não insiste.</summary>
     readonly HashSet<string> conferidosPelaIa = new(StringComparer.Ordinal);
-
-    // ---------- acessores do roteiro ----------
-    internal bool BotaoDaIaVisivel => R.PropAjustarTexto.Visibility == Visibility.Visible;
-    internal string RotuloDoBotaoDaIa => R.PropAjustarRotulo.Text;
 
     /// <summary>Uma pergunta da revisão à IA. Só vale entre <see cref="IniciarEsperaIa"/> e <see cref="TerminarEsperaIa"/> (o Cancelar a interrompe).</summary>
     async Task<string> PerguntarNaRevisaoAsync(string prompt)

@@ -100,13 +100,10 @@ public sealed partial class MainWindow
         return d;
     }
 
-    // ---------- acessores do roteiro ----------
+    // ---------- acessores ----------
 
     /// <summary>De onde ler as peças (Codex, Claude Code, Node.js, plugins do kit). O padrão é o computador de verdade; o roteiro troca pelo agente falso.</summary>
     internal Func<OpcoesLocalizacao> OpcoesAgentes { get; set; } = null!;
-
-    /// <summary>As peças da última leitura (ao abrir Ajustes, ao Testar, ao escolher programa e ao trocar a pasta do kit).</summary>
-    internal Pecas PecasAgentes => pecasAgentes;
 
     /// <summary>A página de IA está à vista (Ajustes aberto nessa categoria): ler as peças ali também testa sozinho e registra as versões dos plugins.</summary>
     bool IaVisivel => PaginaAjustesVisivel && PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Ia;
@@ -121,13 +118,6 @@ public sealed partial class MainWindow
 
     /// <summary>A última recusa mostrada no cartão (programa inválido, chave vazia, API do Claude…); null se não há.</summary>
     internal string? MensagemDoAgente(Provedor p) => mensagensDosAgentes.TryGetValue(p, out var m) ? m : null;
-
-    internal ModoAcesso ModoDoAgente(Provedor p) => ajustes.Agentes[p].Modo;
-
-    internal string? ProgramaEscolhidoDoAgente(Provedor p) => ajustes.Agentes[p].Executavel;
-
-    /// <summary>Espera a leitura das peças que a abertura de Ajustes (ou a troca da pasta do kit) começou.</summary>
-    internal Task AguardarAgentesAsync() => tarefaDosAgentes;
 
     /// <summary>Entrar/Sair (correções 2026-11-15): abre o login (ou o logout) do programa numa janela de console própria (o login é interativo e abre o
     /// navegador). Ao voltar ao editor, o cartão relê a conta e testa de novo.</summary>
@@ -191,11 +181,6 @@ public sealed partial class MainWindow
     void IniciarAgentes()
     {
         OpcoesAgentes = () =>
-#if !PMVNI_DISTRIBUICAO
-            Argumentos.Atual.Roteiro is { } roteiro
-            ? Roteiro.OpcoesDosAgentes(roteiro, ajustes.PastaKitEfetiva, ajustes.Agentes[Provedor.ChatGpt].Executavel)
-            :
-#endif
             OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, ajustes.Agentes[Provedor.ChatGpt].Executavel) with { PastaKitAnalise = ajustes.PastaKit };
         // A página de IA se consulta sozinha ao ser vista (sem clicar em Testar); ao voltar de um Entrar/Sair, relê a conta e testa aquele agente de novo.
         PaginaDeAjustes.CategoriaMostrada += tag => { if (tag == CategoriasAjustes.Ia && PaginaAjustesVisivel) AtualizarAgentes(); };

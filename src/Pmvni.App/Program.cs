@@ -65,15 +65,9 @@ internal static class Program
 
     static int IniciarJanela(string[] args)
     {
-#if PMVNI_DISTRIBUICAO
-        if (Array.IndexOf(args, "--roteiro") >= 0) return 2;
-#endif
         Environment.SetEnvironmentVariable("PMVNI_EDITOR_OCR_EXE", OcrDaAnalise.Disponivel() ? Environment.ProcessPath : null);
         Autoteste.Configurar(args);
         Argumentos.Ler(args);
-#if !PMVNI_DISTRIBUICAO
-        if (Argumentos.Atual.Roteiro is { } roteiro) Roteiro.TravarProgramas(roteiro);
-#endif
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(parametros =>
         {
@@ -87,11 +81,7 @@ internal static class Program
         // direto, sem as notificações de descarga.
         // Ajustes › Sistema › "Reiniciar agora" depois de uma atualização: abre o executável (já trocado) de novo.
         Atualizador.ReabrirSePedido();
-#if PMVNI_DISTRIBUICAO
         var codigo = Autoteste.CodigoSaida;
-#else
-        var codigo = Argumentos.Atual.Roteiro is null ? Autoteste.CodigoSaida : Roteiro.CodigoSaida;
-#endif
         if (SessaoNovoDespacho.DesenhouPaginas) TerminateProcess(GetCurrentProcess(), (uint)codigo);
         return codigo;
     }

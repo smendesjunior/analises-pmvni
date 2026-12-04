@@ -34,7 +34,7 @@ public class PadraoInterfaceTestes
     }
 
     // Arquivos que definem o padrão (os estilos) ou desenham ícones coloridos fixos; ficam fora das regras de uso.
-    static readonly string[] Definicoes = ["Estilos.xaml", "App.xaml", "Trilho.xaml", "IconesModulos.xaml", "CoresTonais.xaml", "Glifos.cs", "Brilho.cs", "BrilhoArcoIris.cs", "AutotesteBrilho.cs"];
+    static readonly string[] Definicoes = ["Estilos.xaml", "App.xaml", "Trilho.xaml", "IconesModulos.xaml", "Glifos.cs", "Brilho.cs", "BrilhoArcoIris.cs", "AutotesteBrilho.cs"];
 
     const string Botao = "Button|DropDownButton|ToggleButton|SplitButton|RepeatButton|HyperlinkButton|AppBarButton|AppBarToggleButton";
     const string ItemMenu = "MenuFlyoutItem|ToggleMenuFlyoutItem|MenuFlyoutSubItem|RadioMenuFlyoutItem";
@@ -118,7 +118,7 @@ public class PadraoInterfaceTestes
     /// <summary>2026-11-29 ("corrija-os definitivamente e nunca mais deixe errados"): os botões de alternar da faixa (Painel lateral,
     /// Janela do grupo, Marcas…) usam o estilo único PmvniAlternadorFaixa, com a forma do AppBarButton em todos os estados. O modelo
     /// padrão do WinUI tem a borda interna em StaticResource 2,6,2,6 (o ligado ficava uma pílula de 20 px, menor que o hover de 32 px
-    /// dos botões comuns), borda de 1 px e o ligado na cor de destaque (verde no app). O roteiro mede o mesmo na tela (10_faixa_por_modulo).</summary>
+    /// dos botões comuns), borda de 1 px e o ligado na cor de destaque (verde no app).</summary>
     [Fact]
     public void alternador_da_faixa_tem_a_forma_do_botao_comum()
     {

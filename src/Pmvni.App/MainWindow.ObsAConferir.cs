@@ -60,7 +60,4 @@ public sealed partial class MainWindow
         avisoConferirNaJanela.IsOpen = true;
         R.PropCampos.Children.Insert(0, avisoConferirNaJanela);
     }
-
-    /// <summary>O aviso amarelo do item na janela (o roteiro confere), ou null se não está à vista.</summary>
-    internal InfoBar? AvisoConferirDaJanela => avisoConferirNaJanela is { IsOpen: true } a && R.PropCampos.Children.Contains(a) ? a : null;
 }

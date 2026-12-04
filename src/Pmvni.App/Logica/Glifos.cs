@@ -51,7 +51,6 @@ public static class Glifos
     public const string Filtro = "\uE71C";
     public const string Gerenciar = "\uE8A9";
     public const string Importar = "\uE8B5";
-    public const string IrPara = "\uE8AD";
     public const string Livro = "\uE82D";
     public const string Lista = "\uE8FD";
     public const string Marca = "\uE73E";

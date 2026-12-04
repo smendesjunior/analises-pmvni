@@ -64,21 +64,11 @@ public sealed partial class MainWindow
 
     PaginaNovoRelatorio NR => PaginaDeNovoRelatorio;
 
-    // ---------- acessores do roteiro ----------
+    // ---------- acessores ----------
     internal PaginaNovoRelatorio NovoRelatorio => PaginaDeNovoRelatorio;
     internal bool PaginaNovoRelatorioVisivel => PaginaDeNovoRelatorio.Visibility == Visibility.Visible;
-    internal bool FolhasVisiveis => R.Visibility == Visibility.Visible;
     /// <summary>Quem inicia os agentes (o roteiro põe o cenário do agente falso e intervalos curtos).</summary>
     internal OrquestradorAnalise Orquestrador { get; set; } = new();
-    internal Processo? ProcessoDoNovoRelatorio => processoNR;
-    internal IReadOnlyList<Processo> ProcessosDoNovoRelatorio => processosNR;
-    internal IReadOnlyList<(string Origem, DestinoAnexo Destino, string Previa)> AnexosDoNovoRelatorio => anexosNR.Select(a => (a.Origem, a.Destino, a.Previa)).ToList();
-    internal IReadOnlyList<string> RecusasDoNovoRelatorio => recusasNR;
-    /// <summary>Os rótulos da caixa Destino de uma linha, como a tela os mostra.</summary>
-    internal IReadOnlyList<ExecucaoEmCurso> ExecucoesEmCurso => sessaoNR.Execucoes;
-    internal ExecucaoEmCurso? ExecucaoMostrada => execucaoMostrada;
-    internal IReadOnlyList<ImportacaoPendente> PendentesParaImportar => importacoesPendentes;
-    internal bool BotaoAnaliseHabilitado(Provedor p) => BotaoDoProvedor(p).IsEnabled;
 
     Button BotaoDoProvedor(Provedor p) => p switch
     {
@@ -109,17 +99,6 @@ public sealed partial class MainWindow
         }
         return await PartirAsync(async () => await sessaoNR.AnalisarAsync(p, processo, anexos, texto,
             registroAnterior: registroAnterior, pastaQgis: await ajustes.ResolverPastaQgisAsync(), pastaKit: ajustes.PastaKit, pastaKitSessao: ajustes.PastaKitEfetiva), enviados);
-    }
-    internal string? AvisoVersaoDoAgente(Provedor p) => ajustes.Agentes[p].AvisoVersao?.ToString(CultureInfo.InvariantCulture);
-    internal void EsquecerAviso(Provedor p) { ajustes.Agentes[p].AvisoVersao = null; ajustes.Agentes[p].AvisoEm = null; SalvarAjustes(); }
-    /// <summary>A pílula do título mostra uma análise em andamento (o fim fica um tempo na pílula, mas como concluída, pausada ou com erro).</summary>
-    internal bool BotaoDoTituloVisivel => BotaoAnalise.Visibility == Visibility.Visible && estadoPilula == EstadoPilulaAnalise.EmAndamento;
-
-    /// <summary>Relê as peças (Codex, Claude Code, plugins do kit) e atualiza os botões "Analisar".</summary>
-    internal async Task AtualizarPecasNovoRelatorioAsync()
-    {
-        await LerPecasAsync();
-        AtualizarBotoesNR();
     }
 
     internal string PedidoTexto
@@ -389,9 +368,6 @@ public sealed partial class MainWindow
         AtualizarBotoesNR();
         await AtualizarPreviaNRAsync();
     }
-
-    /// <summary>"Criar processo…" (desenho §12.3): a pasta nova (ou a existente, com o aviso) passa a ser a escolhida. null = cancelado ou recusado.</summary>
-    internal Task<Processo?> CriarProcessoAsync() => NaFilaAsync(CriarProcessoNaVezAsync);
 
     /// <summary>Pergunta número, ano e requerente (sugerido) e cria a pasta do processo (ou usa a existente). null = cancelado ou recusado.
     /// Usado pelo "Criar processo…", pelo "Novo processo" de Processos e Imóveis e pelo boletim cadastral (2026-11-17).</summary>
@@ -1122,9 +1098,6 @@ public sealed partial class MainWindow
         return ok;
     }
 
-    /// <summary>O fim da execução, já com a importação (o <c>.rpmvni</c> aberto) ou com o motivo à vista.</summary>
-    internal Task<FimAnalise> AguardarAnaliseAsync(ExecucaoEmCurso e) => e.Conclusao ?? e.Fim;
-
     async Task<FimAnalise> ConcluirAsync(ExecucaoEmCurso e)
     {
         // Começa dentro do comando Analisar (que está na vez da fila): o fim chega muito depois, fora dele, e a importação espera a vez como qualquer comando.
@@ -1712,12 +1685,6 @@ public sealed partial class MainWindow
         }
         return await ImportarAsync(imp with { Documento = r.Documento, Pdf = r.Pdf, ParaRevisao = r.ParaRevisao });
     }
-
-    /// <summary>Nada em curso que a abertura de um relatório interromperia: a página Novo relatório à frente, nenhum relatório aberto e nenhum despacho
-    /// em edição (passo 2 ou 3, preparando ou gravando).</summary>
-    bool PodeAbrirSemInterromper =>
-        PaginaNovoRelatorioVisivel && sessao is null
-        && novo is not ({ Passo: PassoNovoDespacho.Conteudo or PassoNovoDespacho.Conferencia } or { Preparando: true } or { Gravando: true });
 
     /// <summary>Importa o documento que o kit declarou e abre o <c>.rpmvni</c>; só então a pendência sai e o registro recebe o <c>.rpmvni</c>.
     /// <paramref name="abrirDireto"/> (lido na vez da fila) false ⇒ só cria o <c>.rpmvni</c> e mostra "Relatório pronto" com "Abrir relatório";

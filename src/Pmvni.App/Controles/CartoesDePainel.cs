@@ -100,20 +100,4 @@ public static class CartoesDePainel
         AutomationProperties.SetName(c, nomeAcessivel);
         return c;
     }
-
-    /// <summary>Uma caixa pequena para um número (largura, altura, piso), alinhada à direita.</summary>
-    public static TextBox CaixaDeNumero(string texto, string nomeAcessivel, bool editavel, double largura = 68)
-    {
-        var c = new TextBox
-        {
-            Text = texto, Tag = texto, Width = largura, MinWidth = 0, TextAlignment = TextAlignment.Right, IsReadOnly = !editavel, IsSpellCheckEnabled = false,
-            VerticalAlignment = VerticalAlignment.Center, InputScope = new Microsoft.UI.Xaml.Input.InputScope { Names = { new Microsoft.UI.Xaml.Input.InputScopeName(Microsoft.UI.Xaml.Input.InputScopeNameValue.Number) } },
-        };
-        AutomationProperties.SetName(c, nomeAcessivel);
-        return c;
-    }
-
-    /// <summary>O estilo do texto de um resultado: true = atende (verde), false = não atende (vermelho), null = sem como comparar.</summary>
-    public static Style EstiloDoResultado(bool? atende) =>
-        Estilo(atende == true ? "PmvniPainelResultadoOk" : atende == false ? "PmvniPainelResultadoErro" : "PmvniPainelResultadoNeutro");
 }

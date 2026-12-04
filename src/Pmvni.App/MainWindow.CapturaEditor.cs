@@ -65,7 +65,7 @@ public sealed partial class MainWindow
                 // Seleciona "negrito" para a barra mostrar o estado do trecho.
                 editor.Caixa.Document.Selection.SetRange(21, 28);
                 await Task.Delay(500);
-                try { await Roteiro.CapturarXamlAsync(editor.Painel, Path.Combine(pasta, $"editor-texto-{nome}.png")); }
+                try { await CapturaXaml.CapturarXamlAsync(editor.Painel, Path.Combine(pasta, $"editor-texto-{nome}.png")); }
                 catch (ArgumentException e) { item["captura do editor"] = e.Message; }
                 var lido = editor.Ler();
                 item["lido"] = lido.ToString();
@@ -76,12 +76,12 @@ public sealed partial class MainWindow
                     item["ia_erro"] = await editor.PedirIaParaCapturaAsync("Ponha a palavra \"exemplo\" em negrito e acrescente no fim um parágrafo curto pedindo a devolução em 24 horas.");
                     item["ia_segundos"] = (int)relogio.Elapsed.TotalSeconds;
                     item["ia_texto"] = editor.Ler().ToString();
-                    try { await Roteiro.CapturarXamlAsync(editor.Painel, Path.Combine(pasta, $"editor-texto-{nome}-ia.png")); } catch (ArgumentException) { }
+                    try { await CapturaXaml.CapturarXamlAsync(editor.Painel, Path.Combine(pasta, $"editor-texto-{nome}-ia.png")); } catch (ArgumentException) { }
                 }
                 editor.ConfirmarParaCaptura(); // como clicar em ✓
                 for (var espera = 0; espera < 20 && N.editorAberto is not null; espera++) await Task.Delay(200);
                 await Task.Delay(1200);
-                await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"editor-texto-{nome}-folha.png"));
+                await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"editor-texto-{nome}-folha.png"));
                 item["realces"] = N.UltimosRealces.Select(x => $"{x.Inicio}+{x.Tamanho}/{x.Total} {x.Texto}").ToList();
                 await File.WriteAllTextAsync(Path.Combine(pasta, "editor-texto.json"), JsonSerializer.Serialize(relato, new JsonSerializerOptions { WriteIndented = true }));
                 item["faltando"] = r.Faltando();

@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     SessaoNovoDespacho? novo;
     ModelosDisponiveis? modelos;
     string? kitLido;
-    Task tarefaDosModelos = Task.CompletedTask, tarefaDoNovo = Task.CompletedTask, tarefaDoRecibo = Task.CompletedTask;
+    Task tarefaDosModelos = Task.CompletedTask, tarefaDoRecibo = Task.CompletedTask;
     string? docxSemPdf;
     Entrega? ultimaEntrega;
     IConversorPdf? conversor;
@@ -31,7 +31,7 @@ public sealed partial class MainWindow
 
     PaginaNovoDespacho N => PaginaDeNovoDespacho;
 
-    // ---------- acessores do roteiro ----------
+    // ---------- acessores ----------
     internal PaginaNovoDespacho NovoDespacho => PaginaDeNovoDespacho;
     internal SessaoNovoDespacho? DespachoEmEdicao => novo;
     /// <summary>Quem converte o DOCX em PDF: o LibreOffice do computador (o roteiro troca por um ausente para o caso "sem LibreOffice").</summary>
@@ -43,23 +43,10 @@ public sealed partial class MainWindow
     }
     /// <summary>A data local de hoje (a da etapa nova); o roteiro fixa.</summary>
     internal Func<DateOnly> Hoje { get; set; } = () => DateOnly.FromDateTime(DateTime.Now);
-    internal ModelosDisponiveis? ModelosDoKit => modelos;
     internal string PastaKitEfetiva => ajustes.PastaKitEfetiva;
-    /// <summary>O DOCX do despacho escolhido em Despachos que o "Gerar PDF" completaria (null = comando desabilitado).</summary>
-    internal string? DocxSemPdf => docxSemPdf;
     internal Entrega? UltimaEntrega => ultimaEntrega;
-    internal InfoBar AvisoDespachoGravado => PaginaDeDespachos.AvisoGravado;
     internal Button BotaoAbrirPdfGravado => PaginaDeDespachos.BotaoAbrirPdfGravado;
     internal bool PaginaNovoDespachoVisivel => PaginaDeNovoDespacho.Visibility == Visibility.Visible;
-    internal TextBlock TextoModelosNosAjustes => PaginaDeAjustes.TextoModelos;
-
-    /// <summary>Espera o que o Novo despacho tem em curso (registro do kit, troca de origem, recibo do despacho escolhido).</summary>
-    internal async Task AguardarNovoDespachoAsync()
-    {
-        await tarefaDosModelos;
-        await tarefaDoNovo;
-        await tarefaDoRecibo;
-    }
 
     void IniciarNovoDespacho()
     {
@@ -172,8 +159,8 @@ public sealed partial class MainWindow
         MostrarKitNosAjustes();
     }
 
-    /// <summary>Uma troca na origem (tipo, processo, relatório, etapa) entra na fila; o roteiro espera por <see cref="AguardarNovoDespachoAsync"/>.</summary>
-    void NaOrigem(Func<Task> acao) => tarefaDoNovo = NaFilaAsync(() => TentarAsync(acao));
+    /// <summary>Uma troca na origem (tipo, processo, relatório, etapa) entra na fila.</summary>
+    void NaOrigem(Func<Task> acao) => _ = NaFilaAsync(() => TentarAsync(acao));
 
     // ---------- registro de modelos do kit e a faixa ----------
 
@@ -617,14 +604,6 @@ public sealed partial class MainWindow
         return Task.CompletedTask;
     }
 
-    /// <summary>Roteiro: escolhe a pasta da etapa pelo nome, como na caixa, e espera a troca.</summary>
-    internal async Task EscolherEtapaAsync(string nome)
-    {
-        var item = N.CaixaEtapa.Items.OfType<ComboBoxItem>().First(i => i.Tag is EtapaDespacho e && e.Nome == nome);
-        N.CaixaEtapa.SelectedItem = item;
-        await AguardarNovoDespachoAsync();
-    }
-
     /// <summary>"Escolher arquivo…" do relatório base: o seletor (um <c>.rpmvni</c> de qualquer pasta ou o <c>dados.json</c> da análise).</summary>
     async Task EscolherRelatorioNaVezAsync()
     {
@@ -659,14 +638,6 @@ public sealed partial class MainWindow
         if (!s.RelatoriosEscolhidos.Contains(caminho, StringComparer.OrdinalIgnoreCase)) s.RelatoriosEscolhidos.Add(caminho);
         PreencherOrigem(s);
         return await CarregarPacoteAsync(s, caminho);
-    }
-
-    /// <summary>Roteiro: escolhe o relatório base pelo caminho, como na caixa, e espera a leitura.</summary>
-    internal async Task EscolherRelatorioAsync(string caminho)
-    {
-        var item = N.CaixaRelatorio.Items.OfType<ComboBoxItem>().First(i => i.Tag is string c && string.Equals(c, caminho, StringComparison.OrdinalIgnoreCase));
-        N.CaixaRelatorio.SelectedItem = item;
-        await AguardarNovoDespachoAsync();
     }
 
     // ---------- a página ----------

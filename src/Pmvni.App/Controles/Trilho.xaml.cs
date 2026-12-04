@@ -65,17 +65,8 @@ public sealed partial class Trilho : UserControl
     /// <summary>O módulo marcado como ativo (fundo, barrinha e "Selecionado" para o Narrador), ou null antes do primeiro <see cref="Marcar"/>.</summary>
     public Modulo? Ativo => atual;
 
-    /// <summary>Confere a imagem SVG e o tamanho do glifo no layout do trilho.</summary>
-    public bool IconeCarregado(Modulo m) => itens.TryGetValue(m, out var i) && IconeDesenhado(i.Icone);
-
     internal static bool IconeDesenhado(FrameworkElement? icone) =>
         icone is Image { ActualWidth: 26, ActualHeight: 26, Source: Microsoft.UI.Xaml.Media.Imaging.BitmapImage };
-
-    /// <summary>O fundo arredondado do item está pintado (só o ativo, fora o "sobre" do mouse).</summary>
-    public bool FundoVisivel(Modulo m) => itens.TryGetValue(m, out var i) && i.Fundo.Style == Estilo("PmvniTrilhoFundoAtivoStyle");
-
-    /// <summary>O <c>ItemStatus</c> que o Narrador lê no item ("Selecionado" só no ativo).</summary>
-    public string EstadoAcessivel(Modulo m) => itens.TryGetValue(m, out var i) ? AutomationProperties.GetItemStatus(i.Botao) : "";
 
     /// <summary>O botão do módulo (o roteiro foca e navega com as setas).</summary>
     internal Button? Botao(Modulo m) => itens.TryGetValue(m, out var i) ? i.Botao : null;

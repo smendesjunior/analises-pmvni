@@ -434,7 +434,6 @@ function mudarOrdem(ids){
   }
   montarLista(); desenhar();
 }
-window.mudarCor = mudarCor; window.mudarOrdem = mudarOrdem;
 // Liga ou desliga uma camada (pedido do painel nativo).
 function mudarCamada(id, visivel){
   if (id === "satelite"){ satelite = visivel; $("atribuicao").style.display = satelite ? "block" : "none"; }
@@ -442,7 +441,6 @@ function mudarCamada(id, visivel){
   else if (porId[id]) porId[id].visivel = visivel;
   desenhar();
 }
-window.mudarCamada = mudarCamada;
 
 // ---------- satélite (Google Satellite, como a camada XYZ do QGIS; Esri World Imagery como reserva) ----------
 // 2026-11-30: o mesmo endereço XYZ que o projeto QGIS da prefeitura usa ("Google Satellite", zmax 20). Ladrilho que o Google não
@@ -1394,7 +1392,7 @@ if (web) web.addEventListener("message", e => {
 window.estadoVisor = () => {
   if (!dados) return null;
   const [u, v] = mundoParaUtm(vis.cx, vis.cy); const [lat, lon] = paraGraus(u, v);
-  return { lat, lon, lote:false };
+  return { lat, lon };
 };
 
 fetch("camadas.json").then(r => { if (!r.ok) throw new Error(r.status + ""); return r.json(); }).then(montar).catch(err => {

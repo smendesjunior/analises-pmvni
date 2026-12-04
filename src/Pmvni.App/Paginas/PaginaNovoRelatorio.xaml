@@ -236,9 +236,6 @@
       <Grid.Resources>
         <ResourceDictionary>
 
-        <Style x:Key="MonitorTituloPagina" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloPaginaStyle}">
-          <Setter Property="FontSize" Value="26"/>
-        </Style>
         <Style x:Key="MonitorTituloAtividade" TargetType="TextBlock" BasedOn="{StaticResource PmvniTituloPaginaStyle}">
           <Setter Property="FontSize" Value="28"/>
         </Style>

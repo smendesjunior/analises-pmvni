@@ -32,7 +32,7 @@ public sealed partial class MainWindow
                     medida["modulo"] = modulo.ToString();
                     medida["largura_janela"] = Raiz.ActualWidth;
                     resultado.Add(medida);
-                    await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"telas-iniciais-{modulo.ToString().ToLowerInvariant()}-{(tema == ElementTheme.Dark ? "escuro" : "claro")}-{largura}.png"));
+                    await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"telas-iniciais-{modulo.ToString().ToLowerInvariant()}-{(tema == ElementTheme.Dark ? "escuro" : "claro")}-{largura}.png"));
                 }
             // Clique de cada cartão, recente e atalho: o id que chegaria à janela.
             var cliques = new JsonArray();

@@ -50,16 +50,8 @@ public sealed partial class MainWindow
     DateTime leisLidasEm;
     Task leituraDasLeisGeral = Task.CompletedTask;
 
-    // ---------- acessores do roteiro ----------
+    // ---------- acessores ----------
     internal bool ListaGeralAberta => molduraGeral?.Visibility == Visibility.Visible;
-
-    internal bool ResultadosVisiveisPara(string termo)
-    {
-        if (!ListaGeralAberta || termoGeralMostrado != termo || linhasGeral.Count == 0 || molduraGeral.ActualHeight <= 0) return false;
-        var topo = molduraGeral.TransformToVisual(Raiz).TransformPoint(default).Y;
-        var baseCaixa = CaixaPesquisa.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(0, CaixaPesquisa.ActualHeight)).Y;
-        return topo >= baseCaixa && topo < Raiz.ActualHeight;
-    }
 
     void IniciarPesquisaGeral()
     {

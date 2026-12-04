@@ -5,12 +5,12 @@ using Pmvni.Revisao;
 namespace Pmvni.App;
 
 /// <summary>Abre arquivos e pastas fora do editor, pelo shell do Windows (desenho §9): só o que <see cref="AbrirExterno.Permitido"/>
-/// aceita (documentos e imagens conhecidos, arquivos comuns). No modo <c>--roteiro</c> ninguém olha a janela e nenhum programa pode
-/// abrir: <see cref="Simular"/> só registra o caminho em <see cref="Registradas"/>.</summary>
+/// aceita (documentos e imagens conhecidos, arquivos comuns). Com <see cref="Simular"/>
+/// ligado nenhum programa abre: só registra o caminho em <see cref="Registradas"/>.</summary>
 internal static class AberturaExterna
 {
-    /// <summary>Só registra, não abre nada. Já nasce ligado com <c>--roteiro</c> na linha de comando.</summary>
-    public static bool Simular { get; set; } = Argumentos.Atual.Roteiro is not null;
+    /// <summary>Só registra, não abre nada.</summary>
+    public static bool Simular { get; set; }
 
     /// <summary>O que teria sido aberto em modo <see cref="Simular"/>: o caminho do arquivo ou <c>explorador: &lt;caminho&gt;</c>.</summary>
     public static List<string> Registradas { get; } = [];
@@ -35,7 +35,7 @@ internal static class AberturaExterna
 
     /// <summary>Abre o Explorador com o arquivo ou a pasta selecionados (<c>explorer.exe /select,"…"</c>). Serve também para o que
     /// <see cref="Abrir"/> recusa (scripts, atalhos): o Explorador só mostra, nada executa.</summary>
-    /// <summary>Abre a pasta no Explorador (Ajustes: pasta de processos, do kit, de recuperação, de dados). No roteiro, só registra.</summary>
+    /// <summary>Abre a pasta no Explorador (Ajustes: pasta de processos, do kit, de recuperação, de dados). Com <see cref="Simular"/>, só registra.</summary>
     public static void AbrirPasta(string pasta)
     {
         if (Simular) { Registradas.Add("pasta: " + pasta); return; }

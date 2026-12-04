@@ -13,15 +13,6 @@ public sealed partial class MainWindow : IHostFiguras
     JanelaFigura? janelaFigura;
     JanelaPrancha? janelaPrancha;
 
-    // ---------- acessores do roteiro ----------
-    internal JanelaFigura? EditorDeFigura => janelaFigura;
-    internal FrameworkElement? ConteudoEditorFigura => janelaFigura?.Content as FrameworkElement;
-    internal JanelaPrancha? JanelaDeRecorte => janelaPrancha;
-    internal bool EditorFiguraAberto => janelaFigura is not null;
-    internal void FecharEditorFigura() => janelaFigura?.Close();
-    internal bool RecortePranchaAberto => janelaPrancha is not null;
-    internal void FecharRecortePrancha() => janelaPrancha?.Close();
-
     void RegistrarManipuladoresFiguras()
     {
         manipuladores[ComandosApp.FigurasEditar] = () =>

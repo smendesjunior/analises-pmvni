@@ -99,17 +99,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     public string? AbaAtual => definicao is null || Abas.SelectedItem is not SelectorBarItem i ? null : (string)i.Tag;
 
-    /// <summary>Ids dos comandos da aba à vista, na ordem dos botões.</summary>
-    public IReadOnlyList<string> IdsVisiveis => Barra.PrimaryCommands.OfType<FrameworkElement>().Select(e => e.Tag).OfType<string>().ToList();
-
-    /// <summary>O id do botão primário à vista (o mesmo em todas as abas do módulo), ou null se o módulo não tem primário.</summary>
-    public string? IdPrimario => primario?.Tag as string;
-
     /// <summary>O botão primário (o roteiro confere rótulo, estado e dica).</summary>
     internal Button? BotaoPrimario => primario;
-
-    /// <summary>O rótulo à vista no botão primário ("" sem primário).</summary>
-    public string RotuloPrimario => primario is null ? "" : AutomationProperties.GetName(primario);
 
     /// <summary>Rótulos compactos (só ícones) quando a janela é estreita.</summary>
     public bool Compacta
@@ -175,9 +166,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
         if (botaoEmissao is not null) AplicarEstiloDaVaga(botaoEmissao, sim);
     }
 
-    /// <summary>O primário está em verde agora (roteiro).</summary>
-    internal bool PrimarioEmDestaque => primario is not null && primarioEmDestaque && definicao?.DestaquePrimario != false;
-
     /// <summary>Escolhe a aba pelo nome (o roteiro e os ajustes lembrados usam).</summary>
     public void EscolherAba(string nome)
     {
@@ -218,19 +206,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
     /// <summary>O rótulo atual do comando (o da definição, se nunca foi trocado).</summary>
     public string Rotulo(string id) =>
         rotulos.TryGetValue(id, out var r) ? r : definicao is null ? "" : Faixas.Comandos(definicao).FirstOrDefault(c => c.Id == id)?.Rotulo ?? "";
-
-    /// <summary>Refaz os itens do menu dinâmico <paramref name="menu"/> agora e devolve o valor de cada um, na ordem (só existe com a aba
-    /// do menu à vista; senão, lista vazia).</summary>
-    public IReadOnlyList<string> AtualizarMenuDinamico(string menu)
-    {
-        if (!menusDinamicos.TryGetValue(menu, out var m)) return [];
-        PreencherMenuDinamico(menu, m);
-        return m.Items.OfType<MenuFlyoutItem>().Where(i => i.Tag is string).Select(i => (string)i.Tag).ToList();
-    }
-
-    /// <summary>O texto de cada item do menu dinâmico, como o usuário o lê.</summary>
-    public IReadOnlyList<string> TextosDoMenuDinamico(string menu) =>
-        menusDinamicos.TryGetValue(menu, out var m) ? m.Items.OfType<MenuFlyoutItem>().Where(i => i.Tag is string).Select(i => i.Text).ToList() : [];
 
     /// <summary>Marca (✓) ou desmarca um item de menu (ex.: o tema em uso); vale também quando o menu for montado de novo.</summary>
     public void MarcarItem(string id, bool sim)
@@ -330,32 +305,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
         if (alternaveis.TryGetValue(id, out var t)) Dicas.Aplicar(t, TextoDaDica(id));
         if (itensMenu.TryGetValue(id, out var i)) Dicas.Aplicar(i, TextoDaDica(id, i.Text));
     }
-
-    /// <summary>A dica de cada botão à vista (o primário, os da aba e os itens dos menus deles), na ordem: o roteiro confere que todos
-    /// têm título e descrição.</summary>
-    internal IReadOnlyList<(string Id, TextoDica? Dica)> DicasVisiveis
-    {
-        get
-        {
-            var lista = new List<(string, TextoDica?)>();
-            if (primario is not null) lista.Add(((string)primario.Tag, Dicas.De(primario)));
-            if (secundario is not null) lista.Add(((string)secundario.Tag, Dicas.De(secundario)));
-            foreach (var (id, mi) in itensDoPrimario) lista.Add((id, Dicas.De(mi)));
-            foreach (var e in Barra.PrimaryCommands.OfType<FrameworkElement>())
-            {
-                lista.Add(((string)e.Tag, Dicas.De(e is AppBarElementContainer { Content: Button interno } ? interno : e)));
-                if (e is AppBarButton { Flyout: MenuFlyout m } && !menusDinamicos.ContainsKey((string)e.Tag))
-                    foreach (var i in m.Items.OfType<MenuFlyoutItem>().Where(i => i.Tag is string))
-                        lista.Add(((string)i.Tag, Dicas.De(i)));
-            }
-            return lista;
-        }
-    }
-
-    /// <summary>O item <paramref name="id"/> do menu de um botão da aba à vista (não do primário), ou null (roteiro).</summary>
-    internal MenuFlyoutItem? ItemDoMenuDaAba(string id) =>
-        Barra.PrimaryCommands.OfType<AppBarButton>().Select(b => b.Flyout).OfType<MenuFlyout>()
-            .SelectMany(m => m.Items.OfType<MenuFlyoutItem>()).FirstOrDefault(i => i.Tag as string == id);
 
     void AoMudarAba(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
@@ -555,77 +504,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
         // O visto sinaliza a seleção atual, assim como nos menus de opções.
         if (botao.Icon is FontIcon icone) icone.Glyph = ativo ? Glifos.Marca : Glifos.Original;
         AutomationProperties.SetItemStatus(botao, ativo ? "Exibindo o original" : "Exibindo a revisão");
-    }
-
-    internal double DesalinhamentoOriginal()
-    {
-        var comandos = new[] { ComandosApp.InicioEditarTexto, ComandosApp.InicioOriginal, ComandosApp.InicioRestaurarOriginal };
-        var medidas = comandos.Select(id =>
-        {
-            var botao = visiveis[id];
-            var texto = (FrameworkElement)Descendente(botao, "TextLabel")!;
-            var y = texto.TransformToVisual(Barra).TransformPoint(new Windows.Foundation.Point()).Y;
-            var topo = botao.TransformToVisual(Barra).TransformPoint(new Windows.Foundation.Point()).Y;
-            var icone = (FrameworkElement)botao.Icon;
-            var yIcone = icone.TransformToVisual(Barra).TransformPoint(new Windows.Foundation.Point()).Y;
-            return (y, topo, botao.ActualHeight, yIcone);
-        }).ToArray();
-        return new[] { medidas.Max(x => x.y) - medidas.Min(x => x.y), medidas.Max(x => x.topo) - medidas.Min(x => x.topo),
-            medidas.Max(x => x.ActualHeight) - medidas.Min(x => x.ActualHeight), medidas.Max(x => x.yIcone) - medidas.Min(x => x.yIcone),
-            medidas.Max(x => Math.Abs(x.yIcone + 8 - x.topo - x.ActualHeight / 2)) }.Max();
-    }
-
-    /// <summary>Roteiro (2026-11-29, "nunca mais deixe errados"): compara cada botão de alternar da aba à vista (Painel lateral, Janela do
-    /// grupo…) com o primeiro botão comum da mesma aba. Devolve um texto por desvio (vazio = iguais): estilo único da faixa, altura,
-    /// cantos, borda, fundo interno (margem e altura: o hover e o ligado ocupam a mesma área), tamanho e linha do texto e, ligado e
-    /// habilitado, o fundo igual ao do botão comum em repouso (nada de pílula verde). Sem alternador ou sem botão comum na aba, também é desvio.</summary>
-    internal IReadOnlyList<string> DesviosDosAlternadores()
-    {
-        var desvios = new List<string>();
-        var comuns = Barra.PrimaryCommands.OfType<AppBarButton>().Where(b => b.IsLoaded && b.ActualHeight > 0).ToList();
-        var alternadores = Barra.PrimaryCommands.OfType<AppBarToggleButton>().Where(b => b.IsLoaded && b.ActualHeight > 0).ToList();
-        if (comuns.Count == 0 || alternadores.Count == 0)
-        {
-            desvios.Add($"aba {AbaAtual}: {comuns.Count} botões comuns e {alternadores.Count} alternadores à vista para comparar");
-            return desvios;
-        }
-        var modelo = comuns[0];
-        var estilo = Application.Current.Resources[Pilulas.EstiloNaFaixa] as Style;
-        static bool Perto(double a, double b) => Math.Abs(a - b) <= .5;
-        double Topo(FrameworkElement e) => e.TransformToVisual(Barra).TransformPoint(new Windows.Foundation.Point()).Y;
-        var fundoModelo = Descendente(modelo, "AppBarButtonInnerBorder") as Border;
-        var textoModelo = Descendente(modelo, "TextLabel") as TextBlock;
-        foreach (var t in alternadores)
-        {
-            var nome = $"{t.Label} ({(t.IsChecked == true ? "ligado" : "desligado")}) × {modelo.Label}";
-            if (estilo is null || !ReferenceEquals(t.Style, estilo)) desvios.Add($"{nome}: sem o estilo {Pilulas.EstiloNaFaixa}");
-            if (!Perto(t.ActualHeight, modelo.ActualHeight)) desvios.Add($"{nome}: altura {t.ActualHeight:0.#} × {modelo.ActualHeight:0.#}");
-            if (t.CornerRadius != modelo.CornerRadius) desvios.Add($"{nome}: cantos {t.CornerRadius} × {modelo.CornerRadius}");
-            if (t.BorderThickness != modelo.BorderThickness) desvios.Add($"{nome}: borda {t.BorderThickness} × {modelo.BorderThickness}");
-            var fundo = Descendente(t, "AppBarToggleButtonInnerBorder") as Border;
-            if (fundo is null || fundoModelo is null) desvios.Add($"{nome}: fundo interno não encontrado");
-            else
-            {
-                if (fundo.Margin != fundoModelo.Margin) desvios.Add($"{nome}: margem do fundo {fundo.Margin} × {fundoModelo.Margin}");
-                if (!Perto(fundo.ActualHeight, fundoModelo.ActualHeight) || !Perto(Topo(fundo), Topo(fundoModelo)))
-                    desvios.Add($"{nome}: fundo de {fundo.ActualHeight:0.#} px em y={Topo(fundo):0.#} × {fundoModelo.ActualHeight:0.#} px em y={Topo(fundoModelo):0.#}");
-                if (fundo.CornerRadius != fundoModelo.CornerRadius) desvios.Add($"{nome}: cantos do fundo {fundo.CornerRadius} × {fundoModelo.CornerRadius}");
-                if (fundo.BorderThickness != fundoModelo.BorderThickness) desvios.Add($"{nome}: borda do fundo {fundo.BorderThickness} × {fundoModelo.BorderThickness}");
-                // Ligado em repouso: o mesmo fundo do botão comum em repouso (o estado aparece pelo visto no lugar do ícone).
-                if (t.IsChecked == true && t.IsEnabled && !t.IsPointerOver && !modelo.IsPointerOver
-                    && fundo.Background is Microsoft.UI.Xaml.Media.SolidColorBrush cor && fundoModelo.Background is Microsoft.UI.Xaml.Media.SolidColorBrush corModelo
-                    && (cor.Color != corModelo.Color || !Perto(cor.Opacity, corModelo.Opacity)))
-                    desvios.Add($"{nome}: fundo ligado {cor.Color} × {corModelo.Color} do botão comum");
-            }
-            var texto = Descendente(t, "TextLabel") as TextBlock;
-            if (texto is null || textoModelo is null) desvios.Add($"{nome}: rótulo não encontrado");
-            else
-            {
-                if (!Perto(texto.FontSize, textoModelo.FontSize)) desvios.Add($"{nome}: texto de {texto.FontSize} × {textoModelo.FontSize}");
-                if (!Perto(Topo(texto), Topo(textoModelo))) desvios.Add($"{nome}: rótulo em y={Topo(texto):0.#} × {Topo(textoModelo):0.#}");
-            }
-        }
-        return desvios;
     }
 
     static void AlinharRotulo(Control controle)

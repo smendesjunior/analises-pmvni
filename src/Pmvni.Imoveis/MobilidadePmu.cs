@@ -164,49 +164,4 @@ public sealed partial class MobilidadePmu
         var endereco = string.Join(" ", new[] {r.Campo("tipo_do_logradouro"), r.Campo("logradouro")}.Where(s => !string.IsNullOrWhiteSpace(s)));
         return analise.Frentes.Select(f => f.Logradouro).Prepend(endereco).Where(n => !string.IsNullOrWhiteSpace(n)).DistinctBy(Chave);
     }
-
-    public IEnumerable<LinhaFicha> ResumoDaVia(string via)
-    {
-        foreach (var grupo in Detalhes(via).GroupBy(r => r.Tabela))
-        {
-            var linhas = grupo.ToList();
-            var tema = grupo.Key switch { "Calcadas" => "Calçadas", "Infraestrutura viaria" => "Via", _ => "Pontos de ônibus" };
-            foreach (var campo in linhas.SelectMany(r => r.Atributos.Keys).Distinct())
-            {
-                // O CSV identifica a via, mas não localiza a seção de medição na testada.
-                if (campo.StartsWith("Largura", StringComparison.OrdinalIgnoreCase))
-                {
-                    yield return new(tema == "Calçadas" ? "Largura da calçada em frente ao imóvel" : "Largura da via em frente ao imóvel",
-                        "Sem medição identificada para esta testada");
-                    continue;
-                }
-                var valores = linhas.Select(r => r.Atributos.GetValueOrDefault(campo, "")).Select(v =>
-                    Regex.Replace(v.Trim(), @"^(?:\d+|sim|n[aã]o)\s*:\s*", "", RegexOptions.IgnoreCase)).Where(v => v.Length > 0).ToList();
-                if (valores.Count == 0) continue;
-                var distintos = valores.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                string valor;
-                if (campo.StartsWith("Comprimento") &&
-                    distintos.All(v => decimal.TryParse(v.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out _)))
-                {
-                    var numeros = distintos.Select(v => decimal.Parse(v.Replace(',', '.'), CultureInfo.InvariantCulture)).ToList();
-                    string Medida(decimal n) => n.ToString("N2", CultureInfo.GetCultureInfo("pt-BR")) + " m";
-                    valor = numeros.Min() == numeros.Max() ? Medida(numeros[0]) : Medida(numeros.Min()) + " a " + Medida(numeros.Max());
-                }
-                else if (distintos.Count > 1 && distintos.All(v => v is "Sim" or "Não"))
-                    valor = $"{valores.Count(v => v == "Sim")} sim · {valores.Count(v => v == "Não")} não";
-                else valor = string.Join(" / ", distintos);
-                yield return new(tema + " · " + campo.TrimEnd('?'), valor);
-            }
-        }
-    }
-
-    public LinhaFicha TrechoDoImovel(AnaliseImovel analise)
-    {
-        var nomes = ViasDoImovel(analise).ToList();
-        var valor = Totais.Count == 0 ? "Levantamento SQLink indisponível."
-            : nomes.Any(nome => Detalhes(nome).Count > 0)
-                ? "O SQLink tem registros para esta via. A tabela de calçadas não indica qual registro fica em frente a este número; a largura, o pavimento e as rampas desse ponto ainda estão sem confirmação."
-                : "Trecho não identificado no levantamento disponível para a frente deste lote.";
-        return new("Trecho em frente ao lote", valor);
-    }
 }

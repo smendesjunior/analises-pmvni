@@ -32,9 +32,6 @@ public sealed class RegistroExecucao : IDisposable
     /// contadas (uma linha "registro: N linha(s) não puderam ser gravadas…" entra no arquivo quando ele voltar a aceitar gravação).</summary>
     public long LimitePendenteBytes { get; set; } = 32L * 1024 * 1024;
 
-    /// <summary>Quantas tentativas de gravar um arquivo de saída falharam (E/S ou acesso). O registro nunca lança para quem acompanha o agente.</summary>
-    public int FalhasDeGravacao { get { lock (trava) return falhas; } }
-
     /// <summary>null se toda gravação deu certo; senão o aviso em português para o <c>execucao.json</c>.</summary>
     public string? Aviso
     {
@@ -168,17 +165,6 @@ public sealed class RegistroExecucao : IDisposable
     public (string? Modo, string? RotaCodex) AcessoDaExecucao()
     {
         lock (trava) return (execucao["modo"]?.GetValue<string>(), execucao["rota_codex_tecnica"]?.GetValue<string>());
-    }
-
-    public string? RotaAlternativaDaAuditoria()
-    {
-        lock (trava) return execucao["rota_auditoria_alternativa"] is JsonValue valor &&
-            valor.TryGetValue<string>(out var rota) && rota is "codex" or "claude" ? rota : null;
-    }
-
-    public string? PerfilDaExecucao()
-    {
-        lock (trava) return execucao["perfil"]?.GetValue<string>();
     }
 
     public string PedidoOriginal()
@@ -318,12 +304,6 @@ public sealed class RegistroExecucao : IDisposable
         }
         File.WriteAllText(ArquivoGerado.Caminho(Caminho(Pasta, "anexos.json")), lista.ToJsonString(Opcoes), Utf8);
     }
-
-    /// <summary>Onde as análises iniciadas por um Editor anterior à 3.0.0 gravavam os eventos de progresso (a pedido do Editor). Desde a Tarefa 13 o Editor
-    /// calcula o progresso pelo manifesto e pelo <c>engine_state.json</c> do kit e não pede mais nada à IA; esta pasta só é lida para não deixar vazio o
-    /// Monitor de uma análise antiga ainda em andamento.</summary>
-    public string PastaProgresso => Path.Combine(Pasta, "progresso");
-    public const string ArquivoEstimativa = "estimativa.json";
 
     public TimeSpan TempoAtivoGravado
     {

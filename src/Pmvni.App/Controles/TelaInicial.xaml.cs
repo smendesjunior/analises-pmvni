@@ -36,9 +36,6 @@ public sealed partial class TelaInicial : UserControl
     /// <summary>Os títulos dos cartões, na ordem da tela (roteiro).</summary>
     internal IEnumerable<string> RotulosDasAcoes => ordem.Select(id => cartoes[id].Rotulo);
 
-    /// <summary>Quantas linhas de Recentes estão à vista (roteiro e captura).</summary>
-    internal int QuantosRecentes => ListaRecentes.Children.Count;
-
     /// <summary>Título e frase da tela, e o módulo (para as dicas e atalhos dos comandos).</summary>
     public void Definir(Modulo m, string titulo, string frase)
     {

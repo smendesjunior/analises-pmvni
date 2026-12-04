@@ -12,7 +12,7 @@ internal static class NotificacoesWindows
     internal static void Registrar(Action ativar)
     {
         var argumentos = Argumentos.Atual;
-        if (Autoteste.Ativo || argumentos.Roteiro is not null || argumentos.Captura is not null || argumentos.AnexarLeis is not null)
+        if (Autoteste.Ativo || argumentos.Captura is not null || argumentos.AnexarLeis is not null)
             return;
         try
         {

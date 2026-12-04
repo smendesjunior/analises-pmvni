@@ -30,23 +30,12 @@ public sealed partial class MainWindow
     IReadOnlyList<Anexo> anexosDoModulo = [];
     bool definindoPaginaLei;
 
-    // ---------- acessores do roteiro ----------
-    internal PaginaLegislacao LeitorLegislacao => P;
-    internal LeitorPdfJs? LeitorPdf => leitorPdf;
-    internal Anexo? LeiAbertaNoLeitor => leiAberta;
-    /// <summary>"Página 2 de 4 · 125%" (vazio sem lei aberta).</summary>
-    internal string RodapeLegislacao => leiAberta is null ? "" : $"Página {paginaLei} de {totalPaginasLei} · {Percentual(escalaLei)}";
-    internal int RequisicoesBloqueadasLegislacao => leitorPdf?.RequisicoesBloqueadas.Count ?? 0;
-    internal int ViolacoesCspLegislacao => leitorPdf?.ViolacoesCsp ?? 0;
+    // ---------- acessores ----------
     /// <summary>A aba Leis como está: os grupos (esferas) e, em cada um, uma linha por anexo.</summary>
     internal IReadOnlyList<(string Grupo, IReadOnlyList<LinhaAnexo> Linhas)> LeisMostradas { get; private set; } = [];
-    internal IReadOnlyList<MarcadorLei> MarcadoresDaLei => marcadoresLei;
-    internal string AbaDoPainelLegislacao => (P.AbasPainel.SelectedItem as SelectorBarItem)?.Text ?? "";
-    internal bool EscopoTodasAsLeis => escopoTodas;
     /// <summary>A aba Resultados como está: cabeçalho, aviso e, por lei, as linhas "p. N — trecho".</summary>
     internal IReadOnlyList<(string Lei, IReadOnlyList<string> Linhas)> ResultadosMostrados { get; private set; } = [];
     internal IReadOnlyList<ResultadoPesquisa> ResultadosDaPesquisa { get; private set; } = [];
-    internal string CabecalhoResultados => P.TextoResultados.Text;
 
     void IniciarLegislacao()
     {
@@ -261,13 +250,6 @@ public sealed partial class MainWindow
             else reabrirAoEntrar = (aberta.Id, paginaLei);
         }
         else leiAberta = atual; // título e esfera novos (a citação usa o título da linha)
-    }
-
-    /// <summary>O filtro da aba Leis (título e nome do arquivo, sem caixa nem acento).</summary>
-    internal void FiltrarLeis(string termo)
-    {
-        P.FiltroLeis.Text = termo;
-        MontarListaDeLeis(); // o TextChanged da caixa chega depois; quem filtra vê a lista já filtrada
     }
 
     void SelecionarAba(SelectorBarItem aba)
@@ -486,10 +468,6 @@ public sealed partial class MainWindow
         else await ProcurarNaVezAsync(termo, passo);
     }
 
-    /// <summary>Procura na lei aberta (passo 0 = a partir da página atual; 1/-1 = próxima/anterior) e devolve o texto do contador:
-    /// "k de n", "Nenhuma ocorrência" ou "Este PDF não tem texto pesquisável."; termo vazio limpa o realce.</summary>
-    internal Task<string> ProcurarNaLeiAsync(string termo, int passo) => NaFilaAsync(() => ProcurarNaVezAsync(termo, passo));
-
     async Task<string> ProcurarNaVezAsync(string termo, int passo)
     {
         if (leiAberta is null || leitorPdf is null) return "";
@@ -607,10 +585,6 @@ public sealed partial class MainWindow
         // "Gerenciar anexos" abre Ajustes › Módulos › Legislação (auditoria §3.2).
         PaginaDeAjustes.MostrarSecao(CategoriasAjustes.Modulos, PaginaDeAjustes.SecaoLegislacao);
     }
-
-    /// <summary>O estado que decide os comandos da Legislação (o roteiro o grava quando uma conferência falha).</summary>
-    internal string EstadoDosComandosLegislacao =>
-        $"lei_aberta={leiAberta?.Id ?? "-"} leitor={(leitorPdf is not null)} selecao={selecaoNaLei} texto={leiAberta?.TemTexto} todas={escopoTodas} modulo={moduloAtual} aviso={P.AvisoMensagem.IsOpen}:{P.AvisoMensagem.Title} progresso={P.ProgressoAnexo.Visibility}";
 
     void AtualizarComandosLegislacao()
     {

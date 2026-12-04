@@ -26,9 +26,6 @@ public sealed partial class MainWindow
     Button? marcarTerreno;
     bool seletorAberto;
 
-    internal bool MarcarTerrenoVisivel => marcarTerreno?.Visibility == Visibility.Visible;
-    internal bool MarcarTerrenoHabilitado => marcarTerreno?.IsEnabled == true;
-
     /// <summary>O botão "Marcar o terreno no mapa" da prévia do mapa (montado com os outros botões).</summary>
     Button CriarBotaoMarcarTerreno()
     {

@@ -375,39 +375,6 @@ internal sealed class JanelaAprovacao : Window
         catch { janela.Close(); throw; }
     }
 
-    internal static async Task<bool> ConferirNoRoteiroAsync(byte[] bytes, string pasta)
-    {
-        var resultado = await SelecionarAsync(bytes, "Prancha de teste.pdf", ElementTheme.Light, async janela =>
-        {
-            if (janela.pdf!.PageCount < 2) throw new InvalidOperationException("O teste de navegação precisa de duas páginas.");
-            await janela.ExibirAsync(1);
-            if (!janela.anterior.IsEnabled || janela.indice != 1) throw new InvalidOperationException("A navegação não mudou a página.");
-            await janela.ExibirAsync(0);
-            await Roteiro.CapturarXamlAsync(janela.raiz, Path.Combine(pasta, "29b-emissao.png"));
-            var fator = janela.vista.ZoomFactor;
-            var centro = new Point(janela.folha.Width / 2, janela.folha.Height / 2);
-            var ponteiro = new Point(janela.vista.ViewportWidth / 2, janela.vista.ViewportHeight / 2);
-            janela.ZoomNoPonto(centro, ponteiro, 360);
-            await Task.Delay(150);
-            if (janela.vista.ZoomFactor <= fator || janela.confirmar.IsEnabled) throw new InvalidOperationException("Falha no zoom ou na confirmação inicial.");
-            janela.IniciarArraste(ponteiro);
-            var xAntes = janela.vista.HorizontalOffset;
-            var yAntes = janela.vista.VerticalOffset;
-            janela.ArrastarAte(new Point(ponteiro.X - 30, ponteiro.Y - 20));
-            await Task.Delay(150);
-            if (janela.vista.HorizontalOffset <= xAntes && janela.vista.VerticalOffset <= yAntes)
-                throw new InvalidOperationException("O arraste não deslocou a prancha ampliada.");
-            janela.ZoomNoPonto(centro, ponteiro, -120);
-            await Task.Delay(150);
-            janela.modo = Colocacao.Selo;
-            janela.Posicionar(45, 55, true);
-            if (!janela.confirmar.IsEnabled) throw new InvalidOperationException("O carimbo não habilitou a confirmação.");
-            var peer = new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(janela.confirmar);
-            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Invoke)).Invoke();
-        });
-        return resultado is { Pagina: 0, TemCarimbo: true } && Math.Abs(resultado.X - 45 / DipPorPonto) < .01;
-    }
-
     public static async Task<MarcacaoAprovacao?> SelecionarAsync(byte[] bytes, string nome, ElementTheme tema,
         Func<JanelaAprovacao, Task>? aoCarregar = null)
     {

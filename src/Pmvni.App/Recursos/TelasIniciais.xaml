@@ -7,8 +7,6 @@
 
   <x:Double x:Key="PmvniTelaInicialLarguraMaxima">960</x:Double>
   <x:Double x:Key="PmvniTelaInicialEspacoCartoes">16</x:Double>
-  <x:Double x:Key="PmvniTelaInicialGlifo">48</x:Double>
-  <x:Double x:Key="PmvniTelaInicialAlturaRecente">60</x:Double>
   <x:Double x:Key="PmvniTelaInicialEspacoRecentes">8</x:Double>
 
   <!-- Cartão de ação: o botão inteiro é a superfície clicável (teclado, Narrador e foco do sistema vêm do Button). -->

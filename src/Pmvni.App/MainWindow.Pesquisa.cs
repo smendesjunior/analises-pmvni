@@ -27,16 +27,6 @@ public sealed partial class MainWindow
     /// <summary>O alvo da pesquisa do módulo ("Pesquisar no relatório", "Pesquisar processos"…): vai na dica; o texto de espera é o da pesquisa geral.</summary>
     string dicaDoModulo = "Pesquisar no relatório";
 
-    // ---------- acessores do roteiro ----------
-    internal string TermoPesquisa => CaixaPesquisa.Text;
-    internal string TextoResultadoPesquisa => TextoPesquisa.Text;
-    internal int PesquisaTotal => pesquisaTotal;
-    internal int PesquisaAtual => pesquisaAtual;
-    internal string? PesquisaRef => pesquisaRef;
-    /// <summary>A pesquisa do módulo vale (a caixa fica sempre habilitada para a pesquisa geral).</summary>
-    internal bool CaixaPesquisaHabilitada => pesquisaDoModuloHabilitada;
-    internal bool CaixaPesquisaComFoco => Raiz.XamlRoot is not null && ReferenceEquals(FocusManager.GetFocusedElement(Raiz.XamlRoot), CaixaPesquisa);
-
     void IniciarPesquisa()
     {
         esperaPesquisa = DispatcherQueue.GetForCurrentThread().CreateTimer();
@@ -102,19 +92,6 @@ public sealed partial class MainWindow
     {
         esperaPesquisa.Stop();
         return PesquisarAsync(CaixaPesquisa.Text, passo);
-    }
-
-    /// <summary>Escreve o termo na caixa (como se digitado, sem esperar a digitação assentar) e pesquisa; <paramref name="passo"/> 0 = a
-    /// primeira ocorrência. É a rota do roteiro.</summary>
-    internal async Task DigitarPesquisaAsync(string termo)
-    {
-        esperaPesquisa.Stop();
-        definindoPesquisa = true;
-        try { CaixaPesquisa.Text = termo; }
-        finally { definindoPesquisa = false; }
-        if (moduloAtual is Modulo.Processos or Modulo.Despachos) { AplicarTermoDeLista(termo); return; }
-        termosPesquisa[moduloAtual] = termo;
-        await PesquisarAsync(termo, 0);
     }
 
     /// <summary>Pede à página a pesquisa de <paramref name="termo"/> (vazio limpa) e mostra "N de M". Na fila de comandos.

@@ -91,50 +91,6 @@ internal sealed class JanelaFigura : Window
         if (ferramentaInicial != FerramentaFigura.Selecionar) Escolher(ferramentaInicial);
     }
 
-    /// <summary>Id da figura editada.</summary>
-    internal async Task<string> ConferirMarcacoesAsync()
-    {
-        var m = medidas ?? throw new InvalidOperationException("A imagem da prancha ainda não está carregada.");
-        Escolher(FerramentaFigura.Regiao);
-        gesto.IniciarRegiao(m, m.ParaPixel(.10, .15));
-        var criar = (IncluirMarcacao)gesto.Concluir(figuraId, m.ParaPixel(.30, .35))!;
-        if (!await AplicarAsync(criar)) throw new InvalidOperationException("A região não foi inserida.");
-        Selecionar(criar.Marcacao);
-        Escolher(FerramentaFigura.Selecionar);
-        // 2026-11-29: pelo mesmo caminho do mouse (acerto da parte sob o ponteiro, arrasto, soltura e um comando por arraste), não mais
-        // começando o gesto direto na caixa. Só a captura do ponteiro fica de fora: o roteiro não tem mouse de verdade.
-        var tolerancia = 12 / Escala;
-        if (PressionarSelecionar(m, m.ParaPixel(.20, .25), tolerancia) is not { Alca: AlcaFigura.Caixa } meio || meio.Marcacao != criar.Marcacao)
-            throw new InvalidOperationException("O clique no meio da região não pegou a caixa.");
-        Desenhar();
-        if (camada.Children.Any(c => c.IsHitTestVisible))
-            throw new InvalidOperationException("Uma forma da camada recebe o clique: redesenhar durante o arraste a tiraria da árvore e cancelaria o gesto.");
-        MoverGesto(m.ParaPixel(.32, .30));
-        if (!await SoltarGestoAsync(m.ParaPixel(.45, .35))) throw new InvalidOperationException("A região não se moveu.");
-        // Redimensiona pela alça do canto e desfaz: a caixa volta à movida ([.35, .25, .55, .45], conferida no roteiro).
-        if (PressionarSelecionar(m, m.ParaPixel(.55, .45), tolerancia) is not { Alca: AlcaFigura.CantoInferiorDireito })
-            throw new InvalidOperationException("A alça do canto da região não foi acertada.");
-        MoverGesto(m.ParaPixel(.58, .48));
-        if (!await SoltarGestoAsync(m.ParaPixel(.60, .50)) || figura?.Buscar(criar.Marcacao)?.Caixa is not { Length: 4 } maior || Math.Abs(maior[2] - .60) > .0001)
-            throw new InvalidOperationException("A região não foi redimensionada pela alça.");
-        await HistoricoAsync(false);
-        if (figura?.Buscar(criar.Marcacao)?.Caixa is not { Length: 4 } desfeita || Math.Abs(desfeita[2] - .55) > .0001 || Math.Abs(desfeita[3] - .45) > .0001)
-            throw new InvalidOperationException("Desfazer não devolveu o tamanho da região.");
-        if (GeometriaFigura.Calcular(m, MarcasAtuais()).FirstOrDefault(f => f.Marca.Id == criar.Marcacao)?.Numero is not { } numero
-            || InteracaoFigura.Acertar(m, MarcasAtuais(), numero, criar.Marcacao, tolerancia) is not { Alca: AlcaFigura.Numero })
-            throw new InvalidOperationException("O número da região não é acertado na margem.");
-        await AplicarAsync(new DefinirLegenda(figuraId, criar.Marcacao, "Detalhe da prancha", "Legenda de conferência"));
-        Escolher(FerramentaFigura.Seta);
-        await AplicarAsync(new IncluirMarcacao(figuraId, "seta_recorte", TiposMarcacao.Seta, Alvo: [.75, .40], Elemento: "Segundo ponto"));
-        Escolher(FerramentaFigura.Texto);
-        await AplicarAsync(new IncluirMarcacao(figuraId, "texto_recorte", TiposMarcacao.Texto, Posicao: [.65, .68], Texto: "Texto de conferência"));
-        Escolher(FerramentaFigura.Selecionar);
-        if (!camada.Children.OfType<Microsoft.UI.Xaml.Shapes.Path>().Any(p => p.Tag as string == "hachura")
-            || camada.Children.OfType<Grid>().Count(g => g.Children.OfType<Ellipse>().Any()) != 2)
-            throw new InvalidOperationException("A prévia não contém a hachura e os dois números.");
-        return criar.Marcacao;
-    }
-
     public string Figura => figuraId;
     internal bool PertenceASessao(SessaoEdicao atual) => sessao == atual;
 

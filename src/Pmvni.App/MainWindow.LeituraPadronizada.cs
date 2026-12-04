@@ -184,9 +184,6 @@ public sealed partial class MainWindow
         AtualizarTopicosNaLista();
     }
 
-    /// <summary>Roteiro: "PDF original" na barra do modo de leitura, como o clique do usuário (a seleção e a citação são do PDF).</summary>
-    internal void MostrarPdfOriginalDaLei() => P.ModoLeitura.SelectedItem = P.ModoPdf;
-
     void AplicarModoLeitura()
     {
         var padronizada = leituraPadronizadaLigada && ReferenceEquals(P.ModoLeitura.SelectedItem, P.ModoPadronizado);

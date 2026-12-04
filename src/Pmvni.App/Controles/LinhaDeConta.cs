@@ -84,9 +84,6 @@ public sealed partial class LinhaDeConta : UserControl
     public DropDownButton? MenuDaComparacao { get; }
     public DropDownButton? Chip { get; }
     public TextBox? Motivo { get; }
-    /// <summary>O texto do chip (o do resultado só leitura no cálculo).</summary>
-    public string TextoDoChip => textoChip.Text;
-    public bool ChipManual => etiquetaManual?.Visibility == Visibility.Visible;
 
     readonly Border marcaPendente, marcaAlterado;
     readonly TextBlock textoChip;
@@ -509,9 +506,6 @@ public sealed partial class LinhaDeConta : UserControl
 
     /// <summary>O mesmo que clicar no ✓ (o roteiro usa).</summary>
     public Task ValidarAsync() => ValidarAgoraAsync();
-
-    /// <summary>O mesmo que escolher no menu do chip (o roteiro usa).</summary>
-    public Task EscolherVereditoAsync(Veredito v) => AoEscolherVeredito?.Invoke(v) ?? Task.CompletedTask;
 
     async Task ValidarAgoraAsync()
     {

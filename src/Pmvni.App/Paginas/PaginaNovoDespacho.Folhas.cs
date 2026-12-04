@@ -68,9 +68,6 @@ public sealed partial class PaginaNovoDespacho
     static bool EhTextoDeExigencia(string chave) =>
         chave.StartsWith("exigencia:", StringComparison.Ordinal) && !chave.EndsWith(":fundamento", StringComparison.Ordinal);
 
-    /// <summary>O texto da prévia como está na tela, um parágrafo por linha (o roteiro confere).</summary>
-    internal string TextoDaPrevia => string.Join("\n", previa.Select(p => p.Texto));
-
     /// <summary>Os parágrafos na ordem do DOCX, no modelo <paramref name="modelo"/>: o que falta aparece como "[preencher: …]" em vermelho (só
     /// aqui, nunca no DOCX).</summary>
     internal void MostrarPrevia(IReadOnlyList<ParagrafoPrevia> paragrafos, LayoutDespacho? modelo)

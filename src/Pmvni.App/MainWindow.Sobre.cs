@@ -39,8 +39,7 @@ public sealed partial class MainWindow
         p.LinkContato.Content = EmailContato;
         Dicas.Aplicar(p.LinkContato, "Enviar e-mail ao desenvolvedor", "Abre o aplicativo de e-mail com o endereço do suporte.");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(p.TextoCopiado, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        if (Argumentos.Atual.Roteiro is null)
-            p.LinkContato.NavigateUri = new Uri("mailto:" + EmailContato + "?subject=" + Uri.EscapeDataString("Análise de Projetos " + Atualizador.VersaoExibida));
+        p.LinkContato.NavigateUri = new Uri("mailto:" + EmailContato + "?subject=" + Uri.EscapeDataString("Análise de Projetos " + Atualizador.VersaoExibida));
         p.CategoriaMostrada += tag =>
         {
             if (tag == CategoriasAjustes.Sobre && PaginaAjustesVisivel) p.TextoVersoes.Text = RelatorioDiagnostico();

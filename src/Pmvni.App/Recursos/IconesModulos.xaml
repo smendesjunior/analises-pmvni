@@ -28,7 +28,6 @@
       <SolidColorBrush x:Key="PmvniIconeRosa" Color="#F7DCEB"/>
       <SolidColorBrush x:Key="PmvniIconeMarrom" Color="#7A5537"/>
       <SolidColorBrush x:Key="PmvniIconeFolha" Color="#FFFFFF"/>
-      <SolidColorBrush x:Key="PmvniIconeAco" Color="#5E7389"/>
       <SolidColorBrush x:Key="PmvniIconeBranco" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniSuperficieSuave" Color="#F6F9F6"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionado" Color="#E5F1E9"/>
@@ -166,7 +165,6 @@
       <SolidColorBrush x:Key="PmvniIconeRosa" Color="#E8BCD6"/>
       <SolidColorBrush x:Key="PmvniIconeMarrom" Color="#C49A72"/>
       <SolidColorBrush x:Key="PmvniIconeFolha" Color="#E9EEF2"/>
-      <SolidColorBrush x:Key="PmvniIconeAco" Color="#A9BCCF"/>
       <SolidColorBrush x:Key="PmvniIconeBranco" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="PmvniSuperficieSuave" Color="#202A26"/>
       <SolidColorBrush x:Key="PmvniTrilhoSelecionado" Color="#284535"/>
@@ -303,7 +301,6 @@
       <SolidColorBrush x:Key="PmvniIconeRosa" Color="{ThemeResource SystemColorButtonFaceColor}"/>
       <SolidColorBrush x:Key="PmvniIconeMarrom" Color="{ThemeResource SystemColorButtonTextColor}"/>
       <SolidColorBrush x:Key="PmvniIconeFolha" Color="{ThemeResource SystemColorButtonFaceColor}"/>
-      <SolidColorBrush x:Key="PmvniIconeAco" Color="{ThemeResource SystemColorButtonTextColor}"/>
       <SolidColorBrush x:Key="PmvniIconeBranco" Color="{ThemeResource SystemColorButtonFaceColor}"/>
       <!-- Ativo em alto contraste (revisão I5): o fundo continua o dos botões (o ícone, na cor do texto dos botões, mantém o contraste do
            sistema) e o destaque é a borda na cor de seleção, além da barrinha. -->

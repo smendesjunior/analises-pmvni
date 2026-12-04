@@ -14,8 +14,8 @@ public sealed partial class AreaDeAvisos : StackPanel
 {
     public const int MaxVisiveis = 2;
 
-    /// <summary>Informativas fecham sozinhas (desligado no roteiro, que confere o estado das InfoBars depois de cada passo).</summary>
-    public static bool FecharSozinho { get; set; } = Argumentos.Atual.Roteiro is null;
+    /// <summary>Informativas fecham sozinhas (desligável para conferir o estado das InfoBars).</summary>
+    public static bool FecharSozinho { get; set; } = true;
 
     public static TimeSpan TempoParaFechar { get; set; } = TimeSpan.FromSeconds(8);
 
@@ -33,12 +33,7 @@ public sealed partial class AreaDeAvisos : StackPanel
         Loaded += (_, _) => Ligar();
     }
 
-    /// <summary>As InfoBars abertas e recolhidas atrás de "+n" (o roteiro confere que nada se perdeu).</summary>
-    public IReadOnlyList<InfoBar> Recolhidas => ligadas.Where(i => i.IsOpen && i.Visibility == Visibility.Collapsed).ToList();
-
     public IReadOnlyList<InfoBar> Abertas => ligadas.Where(i => i.IsOpen).ToList();
-
-    public string TextoMais => mais.Visibility == Visibility.Visible ? mais.Content as string ?? "" : "";
 
     void Ligar()
     {

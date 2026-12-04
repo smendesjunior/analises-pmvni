@@ -37,26 +37,9 @@ public sealed partial class MainWindow
     Point? posicaoJanelaGrupo;
 
     internal bool JanelaGrupoAberta => R.JanelaGrupo.Visibility == Visibility.Visible;
-    internal int PendenciasDaJanela => pendentes.Quantidade;
-    /// <summary>Roteiro: o grupo que a janela mostra (id da linha ou do item).</summary>
-    internal string? GrupoSelecionado => selecionado;
-    /// <summary>Roteiro: o texto da faixa "segue o Índice NN" da chamada na janela (null = a faixa não aparece).</summary>
-    internal string? LigacaoDaJanela => R.PropLigacao.Visibility == Visibility.Visible && R.PropAbrirIndice.Visibility == Visibility.Visible ? R.PropLigacaoTexto.Text : null;
-    /// <summary>Roteiro: o texto da etiqueta "Ligado ao Índice NN" ao lado do rótulo do Texto da chamada (null = sem etiqueta).</summary>
-    internal string? EtiquetaDoTextoDaJanela => camposNoPainel.TryGetValue("texto", out var c) ? c.Linha.TextoDaLigacao : null;
-    /// <summary>Roteiro: a etiqueta ao lado do rótulo de uma caixa da janela ("Comum às duas vistas" na nota do diagrama); null = sem etiqueta.</summary>
-    internal string? EtiquetaDaCaixaDaJanela(string campo) => camposNoPainel.TryGetValue(campo, out var c) ? c.Linha.TextoDaLigacao : null;
-    /// <summary>Roteiro: o clique em "Abrir índice".</summary>
-    internal async Task AbrirIndiceLigadoAsync()
-    {
-        if (indiceLigado is { } indice) await NaFilaAsync(() => TentarAsync(() => SelecionarAsync(indice)));
-    }
 
     /// <summary>A largura da lista de seções antes de o app a estreitar (null = não estreitou): volta quando a janela fica larga de novo.</summary>
     double? larguraNavegacaoAntes;
-
-    /// <summary>Há um item ou uma linha de tabela (ambiente, área) selecionada nas folhas.</summary>
-    bool HaSelecaoNasPropriedades => sessao?.Atual is not null && (ItemSelecionado is not null || LinhaSelecionada is not null);
 
     /// <summary>Auditoria de interface (2026-11-17): em janelas estreitas (notebook 1366 px) a lista de seções estreita (no máximo 30% da
     /// janela) e volta à largura de antes quando a janela fica larga. A janela do grupo continua dentro da área das folhas.</summary>
@@ -216,9 +199,6 @@ public sealed partial class MainWindow
     /// <summary>A caixa de um campo na janela (o roteiro digita nela).</summary>
     internal TextBox? CaixaDaJanela(string campo) => camposNoPainel.TryGetValue(campo, out var c) ? c.Caixa : caixasDosQuadros.GetValueOrDefault(campo);
 
-    /// <summary>A linha de conta (cálculo, no projeto, limite) da janela do índice (o roteiro usa).</summary>
-    internal LinhaDeConta? ContaDaJanela(string campo) => contasNoPainel.GetValueOrDefault(campo);
-
     /// <summary>O texto gravado de um campo da janela (o que as pendências comparam): o da caixa, o do índice ou o do veredito.</summary>
     string? GravadoNaJanela(string grupo, string campo)
     {
@@ -229,11 +209,6 @@ public sealed partial class MainWindow
         return contasNoPainel.ContainsKey(campo) || ambienteDasEsquadrias == grupo && camposDoAmbiente.Contains(campo)
             ? TabelasRevisao.TextoEfetivo(p, grupo, campo) : null;
     }
-
-    /// <summary>O ✓ de um campo da janela (o roteiro usa).</summary>
-    internal Task ValidarNaJanelaAsync(string campo) =>
-        camposNoPainel.TryGetValue(campo, out var c) ? c.Linha.ValidarAsync()
-        : grupoNaJanela == TabelasRevisao.ProtocoloCapa && LinhaDoCampoDaCapa(campo) is { } linha ? ValidarLinhaDaCapaAsync(linha) : Task.CompletedTask;
 
     /// <summary>Salvar, Exportar e Fechar com edições não validadas na janela: pergunta (Validar tudo, Descartar, Voltar). Validar aplica
     /// cada uma já dentro da vez do comando (sem a fila). Uma edição recusada pela conferência volta a ficar pendente e vira a recusa que
@@ -288,17 +263,6 @@ public sealed partial class MainWindow
     const double LarguraEstreitaJanelaGrupo = 460;
     /// <summary>A janela está abaixo de <see cref="LarguraEstreitaJanelaGrupo"/> (as peças montadas depois já nascem empilhadas).</summary>
     bool janelaGrupoEstreita;
-    /// <summary>Roteiro (5.2.1): uma largura fixa para a janela (presa a <see cref="LarguraMinimaJanelaGrupo"/>); null = a largura da área.</summary>
-    double? larguraForcadaJanelaGrupo;
-
-    internal void ForcarLarguraDaJanelaGrupo(double? largura)
-    {
-        larguraForcadaJanelaGrupo = largura is { } l ? Math.Max(LarguraMinimaJanelaGrupo, l) : null;
-        if (JanelaGrupoAberta) PosicionarJanelaGrupo();
-    }
-
-    /// <summary>Roteiro: a janela do grupo (para medir o que cabe nela).</summary>
-    internal FrameworkElement JanelaGrupoElemento => R.JanelaGrupo;
 
     /// <summary>5.2.1: estreita, a chave "No relatório" desce para baixo da situação e os botões do rodapé, para baixo do estado.</summary>
     void EstreitarJanelaGrupo(double largura)
@@ -320,27 +284,6 @@ public sealed partial class MainWindow
         R.JanelaGrupoRodape.ColumnSpacing = estreita ? 0 : 8;
     }
 
-    sealed class AoDescartar(Action acao) : IDisposable
-    {
-        public void Dispose() => acao();
-    }
-
-    /// <summary>Roteiro (revisão 5.2.1, M7): mostra a linha da consulta à IA (anel, estado longo e Cancelar), que normalmente fica
-    /// recolhida, para a medida da janela estreita; descartar volta ao que estava.</summary>
-    internal IDisposable MostrarProgressoDaIaParaMedir()
-    {
-        var (vis, texto, cancelar) = (R.PropAjustarProgresso.Visibility, R.PropAjustarEstado.Text, R.PropAjustarCancelar.Visibility);
-        R.PropAjustarProgresso.Visibility = Visibility.Visible;
-        R.PropAjustarEstado.Text = "A IA está revendo o grupo inteiro; isso pode levar alguns minutos. Nada muda no relatório até a resposta.";
-        R.PropAjustarCancelar.Visibility = Visibility.Visible;
-        return new AoDescartar(() =>
-        {
-            R.PropAjustarProgresso.Visibility = vis;
-            R.PropAjustarEstado.Text = texto;
-            R.PropAjustarCancelar.Visibility = cancelar;
-        });
-    }
-
     /// <summary>A janela fica junto à borda direita das folhas (ou onde o usuário a arrastou), sempre dentro da área das folhas.</summary>
     void PosicionarJanelaGrupo()
     {
@@ -348,7 +291,7 @@ public sealed partial class MainWindow
         if (area.ActualWidth <= 0 || area.ActualHeight <= 0) return;
         const double margem = 16;
         R.JanelaGrupo.MaxHeight = Math.Max(240, area.ActualHeight - 2 * margem);
-        var largura = larguraForcadaJanelaGrupo ?? Math.Max(LarguraMinimaJanelaGrupo, Math.Min(560, area.ActualWidth - 2 * margem));
+        var largura = Math.Max(LarguraMinimaJanelaGrupo, Math.Min(560, area.ActualWidth - 2 * margem));
         if (R.JanelaGrupo.Width != largura) R.JanelaGrupo.Width = largura;
         EstreitarJanelaGrupo(largura);
         var padrao = new Point(area.ActualWidth - largura - margem, margem);
@@ -1046,12 +989,6 @@ public sealed partial class MainWindow
     readonly Dictionary<string, string> avisosSemArea = new(StringComparer.Ordinal);
     /// <summary>A janela do ambiente foi montada nesta atualização (senão sai).</summary>
     bool ambienteNaJanela;
-
-    /// <summary>A linha de um vão na janela do ambiente (o roteiro usa).</summary>
-    internal LinhaDoVao? VaoDaJanela(int indice) => vaosNaJanela.GetValueOrDefault(indice);
-    internal LinhaDeConta? MinimoDaJanela => minimoNaJanela;
-    internal LinhaDeConta? ResultadoDaJanela => resultadoNaJanela;
-    internal LinhaDosIguais? IguaisDaJanela => iguaisNaJanela;
 
     /// <summary>A vaga de uma caixa de texto do ambiente; null = vai para "Textos".</summary>
     string? VagaNoAmbiente(string campo) =>

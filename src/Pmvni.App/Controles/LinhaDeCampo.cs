@@ -39,9 +39,6 @@ public sealed partial class LinhaDeCampo : UserControl
         marcaLigado.Visibility = texto is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// <summary>O texto da etiqueta de ligação, se ela aparece.</summary>
-    public string? TextoDaLigacao => marcaLigado.Visibility == Visibility.Visible ? textoLigado.Text : null;
-
     /// <summary>O texto mudou na caixa por digitação (não pela janela): campo e texto.</summary>
     public event Action<string, string>? AoDigitar;
     /// <summary>✓ ou Enter: campo e texto a aplicar.</summary>
@@ -224,9 +221,6 @@ public sealed partial class LinhaDeCampo : UserControl
         if (Caixa.Text != texto) Caixa.Text = texto;
         AoDigitar?.Invoke(Campo, texto);
     }
-
-    /// <summary>O mesmo que o usuário digitar <paramref name="texto"/> no menu e sair dele (o roteiro usa).</summary>
-    public void DigitarNoMenu(string texto) => DigitadoNoMenu(texto);
 
     void MostrarNoMenu(string texto)
     {

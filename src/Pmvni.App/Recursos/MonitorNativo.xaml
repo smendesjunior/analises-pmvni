@@ -7,7 +7,6 @@
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
       <SolidColorBrush x:Key="MnVerde" Color="#1E7A46"/>
-      <SolidColorBrush x:Key="MnVerdeVivo" Color="#2A9A5C"/>
       <SolidColorBrush x:Key="MnVerdeClaro" Color="#DFF1E6"/>
       <SolidColorBrush x:Key="MnVerdeTexto" Color="#155B39"/>
       <SolidColorBrush x:Key="MnAzul" Color="#159FD3"/>
@@ -46,7 +45,6 @@
 </ResourceDictionary>
     <ResourceDictionary x:Key="Default">
       <SolidColorBrush x:Key="MnVerde" Color="#3FAE6F"/>
-      <SolidColorBrush x:Key="MnVerdeVivo" Color="#5CC488"/>
       <SolidColorBrush x:Key="MnVerdeClaro" Color="#1F3A2A"/>
       <SolidColorBrush x:Key="MnVerdeTexto" Color="#8FD3AB"/>
       <SolidColorBrush x:Key="MnAzul" Color="#3DB5E3"/>
@@ -85,7 +83,6 @@
 </ResourceDictionary>
     <ResourceDictionary x:Key="HighContrast">
       <SolidColorBrush x:Key="MnVerde" Color="{ThemeResource SystemColorHighlightColor}"/>
-      <SolidColorBrush x:Key="MnVerdeVivo" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="MnVerdeClaro" Color="{ThemeResource SystemColorWindowColor}"/>
       <SolidColorBrush x:Key="MnVerdeTexto" Color="{ThemeResource SystemColorWindowTextColor}"/>
       <SolidColorBrush x:Key="MnAzul" Color="{ThemeResource SystemColorWindowTextColor}"/>

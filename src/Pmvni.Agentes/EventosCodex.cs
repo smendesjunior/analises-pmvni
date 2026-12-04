@@ -39,28 +39,6 @@ public static class EventosCodex
     static readonly System.Text.RegularExpressions.Regex LinhaDeEtapa =
         new(@"^(?<etapa>prepare|analyze|technical_audit|produce|audit|final_review):\s*(?<modelo>\S+)\s*/\s*(?<esforco>\S+)\s*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    /// <summary>Uma linha da saída do <c>executar_analise_62.py</c> (Tarefa 12) → a linha da tela; null = não mostrar. A situação do contrato (o JSON da
-    /// última linha) e qualquer JSON não aparecem: o editor os lê e mostra a situação. "analyze: gpt-6.2-sol / high" vira
-    /// "Etapa Análise: gpt-6.2-sol, raciocínio high". A cota e a decisão não são mais adivinhadas pelo texto: vêm dos códigos 20 e 21 do controlador.</summary>
-    /// <summary>A etapa que o controlador anunciou ("analyze: gpt-6.2-sol / high" → <c>analyze</c>); null nas outras linhas.</summary>
-    public static string? EtapaDoControlador(string linha)
-    {
-        if (string.IsNullOrWhiteSpace(linha)) return null;
-        var m = LinhaDeEtapa.Match(linha.Trim());
-        return m.Success ? m.Groups["etapa"].Value : null;
-    }
-
-    public static string? LinhaDoControlador(string linha)
-    {
-        if (string.IsNullOrWhiteSpace(linha)) return null;
-        var t = linha.Trim();
-        if (t[0] is '{' or '[' or '}' or ']' || t.StartsWith('"')) return null;
-        var m = LinhaDeEtapa.Match(t);
-        if (m.Success)
-            return Cortar("Etapa " + SituacaoAnalisePro.NomeEtapa(m.Groups["etapa"].Value) + ": " + m.Groups["modelo"].Value + ", raciocínio " + m.Groups["esforco"].Value);
-        return Cortar(t);
-    }
-
     static string? Item(JsonElement item)
     {
         switch (Texto(item, "type"))

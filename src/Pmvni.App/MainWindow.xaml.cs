@@ -46,76 +46,18 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     string modoZoom = "manual"; // manual | largura | pagina
     int folhaAtual, totalFolhas;
     bool mudandoCaixaFolha;
-    string textoTitulo = TituloPadrao, textoEstado = "";
+    string textoEstado = "";
 
     PaginaRelatorios R => Relatorios;
 
-    // ---------- acessores do roteiro ----------
+    // ---------- acessores ----------
     internal SessaoEdicao? Sessao => sessao;
     internal Recomposicao? Aberto => sessao?.Atual;
     internal DocumentoWeb? Documento => documento;
     internal double Zoom => zoom;
-    internal int FolhaAtual => folhaAtual;
     internal bool Ocupado => ocupado;
-    /// <summary>O estado de gravação ("Salvo às …", "Não salvo"…), como aparece no subtítulo da barra ("" sem relatório).</summary>
-    internal string TextoEstadoAtual => textoEstado;
-    /// <summary>O título do documento aberto ("Proc. NNNN/AAAA · Requerente"), ou o nome do app sem relatório.</summary>
-    internal string TextoTituloAtual => textoTitulo;
-    internal string TextoComposicaoAtual => R.TextoComposicao.Text;
-    /// <summary>Cabeçalho em duas linhas (correções 2026-11-15): "Proc. NNNN/AAAA" em cima e o requerente embaixo; o texto do selo de gravação.</summary>
-    internal string TextoProcessoCabecalho => TextoProcesso.Text;
-    internal string TextoRequerenteCabecalho => TextoRequerente.Text;
-    internal bool ProcessoEmNegrito => TextoProcesso.FontWeight.Weight > TextoRequerente.FontWeight.Weight && TextoProcesso.FontSize > TextoRequerente.FontSize;
-    internal string TextoSeloGravacao => SeloGravacao.Visibility == Visibility.Visible ? TextoGravacao.Text : "";
-    /// <summary>Os nomes de Desfazer, Refazer, Anterior e Próxima, na ordem (1.0.0: Desfazer e Refazer só com ícone; o nome vem do Narrador).</summary>
-    internal IReadOnlyList<string> RotulosDoCabecalho =>
-        new[] { BotaoDesfazer, BotaoRefazer, BotaoPesquisaAnterior, BotaoPesquisaProxima }
-            .Select(b => (b.Content is Panel { Children: var filhos } ? filhos.OfType<TextBlock>().FirstOrDefault()?.Text : null)
-                         ?? Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b)).ToList();
-    /// <summary>1.0.0: as duas pílulas segmentadas do cabeçalho (cantos = metade da altura) e os botões delas.</summary>
-    internal bool PilulasDoCabecalhoConferem =>
-        new[] { GrupoHistorico, GrupoOcorrencias }.All(g => g.CornerRadius.TopLeft * 2 >= g.Height - 0.5 && g.Child is StackPanel { Children.Count: 3 })
-        && new[] { BotaoDesfazer, BotaoRefazer, BotaoPesquisaAnterior, BotaoPesquisaProxima }
-            .All(b => b.CornerRadius.Equals(new CornerRadius(13)) && b.Margin.Equals(new Thickness(2)));
-    /// <summary>Os nomes acessíveis das etiquetas de situação visíveis nas linhas realizadas da lista de seções.</summary>
-    internal IReadOnlyList<string> EtiquetasNaListaDeSecoes()
-    {
-        var nomes = new List<string>();
-        void Visitar(DependencyObject o)
-        {
-            if (o is EtiquetaSituacao { Visibility: Visibility.Visible } e) nomes.Add(Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(e));
-            for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(o); i++) Visitar(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(o, i));
-        }
-        for (var i = 0; i < R.ListaNavegacao.Items.Count; i++)
-            if (R.ListaNavegacao.ContainerFromIndex(i) is DependencyObject c) Visitar(c);
-        return nomes;
-    }
-    internal string TextoFolhaAtual => totalFolhas == 0 ? "" : $"folha {folhaAtual} de {totalFolhas}";
     internal IndicadorAvisos IndicadorLayout => R.IndicadorLayout;
-    internal AreaDeAvisos AreaAvisosRelatorios => R.AreaAvisos;
-    /// <summary>A altura da área das folhas (os avisos no indicador não a mudam; as faixas no topo, sim).</summary>
-    internal double AlturaDasFolhas => R.AreaCentral.ActualHeight;
-    internal ListView ListaDeSecoes => R.ListaNavegacao;
-    internal ListView ListaDeProcessos => PaginaDeProcessos.ListaProcessos;
-    internal ListView ListaDeDespachos => PaginaDeDespachos.ListaDespachos;
-    internal EstadoVazio EstadoVazioProcessos => PaginaDeProcessos.Vazio;
-    internal TelaInicial EstadoVazioDespachos => PaginaDeDespachos.Vazio;
-    internal TextBlock TextoListaVaziaProcessos => PaginaDeProcessos.TextoListaVazia;
-    internal bool ExportarHabilitado => Faixa.Habilitado(ComandosApp.ArquivoExportarPdf);
-    internal string DicaExportar => Faixa.Dica(ComandosApp.ArquivoExportarPdf);
     internal IReadOnlyList<ItemNavegacao> Itens => itensNavegacao;
-    internal InfoBar InfoLargura => R.AvisoLargura;
-    internal InfoBar InfoEstouro => R.AvisoEstouro;
-    internal InfoBar InfoForaDaArea => R.AvisoForaDaArea;
-    internal InfoBar InfoBloqueio => R.AvisoBloqueio;
-    internal InfoBar InfoMensagem => R.AvisoMensagem;
-    internal FrameworkElement ElementoRaiz => Raiz;
-    internal CoreWebView2 NucleoWeb => R.Navegador.CoreWebView2;
-    internal HostOculto? HostComposicao => hostComposicao;
-    internal Button[] BotoesZoom => [R.BotaoMenos, R.BotaoMais, R.BotaoLargura, R.BotaoPagina];
-    internal Modulo ModuloAtual => moduloAtual;
-    internal FaixaDeOpcoes FaixaAtual => Faixa;
-    internal Trilho TrilhoAtual => TrilhoModulos;
     internal bool PainelVisivel => R.PainelNavegacao.Visibility == Visibility.Visible;
 
     internal static void AplicarIconeDaJanela(Window janela)
@@ -315,7 +257,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         void AoCarregar(object sender, RoutedEventArgs e)
         {
             Raiz.Loaded -= AoCarregar;
-            if (!Autoteste.Ativo && Argumentos.Atual.Roteiro is null)
+            if (!Autoteste.Ativo)
                 DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = PrepararSitesAoAbrirAsync());
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = IniciarAsync());
         }
@@ -327,7 +269,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// tamanho e posição" ligado (fora do roteiro), o retângulo guardado, se ainda cabe num monitor.</summary>
     void DimensionarJanela()
     {
-        if (ajustes.LembrarJanela && ajustes.Janela is { Valida: true } g && Argumentos.Atual.Roteiro is null)
+        if (ajustes.LembrarJanela && ajustes.Janela is { Valida: true } g)
         {
             var retangulo = new Windows.Graphics.RectInt32(g.X, g.Y, g.Largura, g.Altura);
             if (DisplayArea.GetFromRect(retangulo, DisplayAreaFallback.None) is not null)
@@ -357,7 +299,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     void GuardarJanelaNosAjustes()
     {
-        if (!ajustes.LembrarJanela || Argumentos.Atual.Roteiro is not null) return;
+        if (!ajustes.LembrarJanela) return;
         try
         {
             var maximizada = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
@@ -551,91 +493,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             AtualizarComandos();
 
             var args = Argumentos.Atual;
-#if PMVNI_DISTRIBUICAO
-            var demoMonitor = false;
-#else
-            var demoMonitor = Environment.GetEnvironmentVariable("PMVNI_DEMO_ANALISE") == "1";
-#endif
-            if (args.Roteiro is null && !demoMonitor && args.CanalEntrega is null) _ = TentarAsync(MostrarPendenciasDeAnaliseAsync);
-#if !PMVNI_DISTRIBUICAO
-            if (args.Roteiro is not null) await Roteiro.ExecutarAsync(this, args);
-            else
-#endif
-            if (demoMonitor)
-            {
-                // Desenvolvimento (2026-11-17): a pílula da análise, o brilho e o log descritivo com linhas de exemplo, para conferir o visual
-                // na janela real (o brilho é do compositor e não sai na captura XAML). Nada é executado.
-                await MudarModuloAsync(Modulo.Relatorios);
-                await NovoRelatorioAsync();
-                NR.AvisoMensagem.IsOpen = false;
-                MostrarPilulaAnalise(EstadoPilulaAnalise.EmAndamento, "Analisando com o ChatGPT", "19486/2026 · 12 min", null);
-                string[] comandos =
-                [
-                    @"powershell.exe -Command 'Get-Content \""C:\Users\x\.codex\plugins\cache\pmvni-kit\analise\2.5.0\skills\analise\SKILL.md\""'",
-                    @"powershell.exe -Command 'rg --files -g AGENTS.md -g ""*.pdf"" DOCUMENTOS PROJETO'",
-                    @"powershell.exe -Command 'Get-Content "".pmvni-ai\analise\preparo\texto\4d3c32f7a8fd_p001.txt"" -Encoding UTF8'",
-                    @"powershell.exe -Command '$s=""C:\kit""; python -B ""$s\scripts\kit_pmvni.py"" buscar comercio vagas'",
-                    @"powershell.exe -Command '$s=""C:\kit""; python -B ""$s\scripts\buscar_norma.py"" --lei LC-136-2016 vagas'",
-                    @"powershell.exe -Command '$s=""C:\kit""; python -B ""$s\scripts\mapa_localizacao.py"" --processo 19486'",
-                    @"powershell.exe -Command 'python -B "".pmvni-ai\analise\inspecionar.py""'",
-                    @"powershell.exe -Command 'Get-Content "".pmvni-ai\analise\posicoes_1.json"" -TotalCount 100'",
-                    @"powershell.exe -Command 'python -B "".pmvni-ai\analise\fontes_preparo.py""'",
-                ];
-                var linhasDemo = new System.Collections.ObjectModel.ObservableCollection<string>
-                {
-                    "Mensagem: A pasta contém quatro despachos anteriores. Vou separar esse histórico das três pranchas da revisão 04.",
-                };
-                foreach (var c in comandos) linhasDemo.Add("Ação: " + Pmvni.Agentes.EventosCodex.DescreverComando(c));
-                linhasDemo.Insert(5, "Mensagem: As pranchas mostram dois pavimentos comerciais, com depósitos e 14 vagas.");
-                linhasDemo.Add("Ação: gravou 1 arquivo de trabalho");
-                linhasDemo.Add("Ação: consultou os créditos disponíveis");
-                var primeiroEvento = DateTimeOffset.Now.AddMinutes(-12);
-                for (int i = 0; i < linhasDemo.Count; i++)
-                    linhasDemo[i] = $"[{primeiroEvento.AddSeconds(i * 12):O}] {linhasDemo[i]}";
-                NR.LigarLinhas(linhasDemo);
-                NR.MostrarExecucao(true);
-                NR.MostrarIdentificacao("19486/2026", "Requerente fictício de demonstração");
-                var etapasDemo = FluxoNovoRelatorio.Etapas("analyze", "", ["prepare", "analyze", "technical_audit", "audit", "produce", "final_review"]);
-                NR.MostrarResumo(true, null, etapasDemo, "ChatGPT");
-                NR.MostrarProgresso(new ProgressoEtapa("analyze", 1, 12, 28, Secoes: true));
-                var agora = DateTimeOffset.Now;
-                // Os números que o Editor calcula sem histórico (durações iniciais 10/60/30/25/5/20 min): preparo feito e 12 de 28 seções analisadas.
-                NR.MostrarEstimativa(new EstimativaAnalise("analyze", 42.9, 23.8, agora.AddMinutes(115), PeloEditor: true, Inicial: true));
-                NR.MostrarAchados([
-                    new AchadoExecucao("S03-01", 1, "Seção 3 · Taxa de ocupação", "ATENDE", false),
-                    new AchadoExecucao("S05-02", 2, "Seção 5 · Afastamento frontal", "NAO_ATENDE", false),
-                    new AchadoExecucao("S07-01", 3, "Seção 7 · Vagas de estacionamento", "NAO_COMPROVADO", false),
-                    new AchadoExecucao("S09-04", 4, "Seção 9 · Área construída (quadro × planta)", "DIVERGENCIA_INTERNA", false),
-                ]);
-                NR.MostrarDetalhesDasEtapas(new Pmvni.Agentes.DetalhesDasEtapas(
-                    new Dictionary<string, Pmvni.Agentes.DetalheEtapa> { ["prepare"] = new("prepare", true, null, null), ["analyze"] = new("analyze", false, "gpt-6.2-sol", "medium") },
-                    [new(1, 9, 9, true, true), new(10, 18, 3, true, false), new(19, 28, 0, false, false)], [])
-                {
-                    Plano = ["prepare", "analyze", "technical_audit", "audit", "produce", "final_review"],
-                    Registros = new Dictionary<string, string> { ["prepare"] = "Pranchas da revisão identificadas.", ["analyze"] = "Conferência das seções da revisão em andamento." }
-                });
-                NR.MostrarConsumo([
-                    new Pmvni.Agentes.UsoEtapa("prepare", Pmvni.Agentes.UsoDasIas.Programa, null, null, null, null, TimeSpan.FromMinutes(2), null, null) { CpuMediaMhz = 2100, CpuPicoMhz = 3400, RamPicoBytes = 412L * 1048576 },
-                    new Pmvni.Agentes.UsoEtapa("analyze", "GPT", "gpt-6.2-sol", 182_400, 9_350, 141_000, TimeSpan.FromMinutes(10), 3.5, 0.8) { Usada5h = 42, UsadaSemana = 27 },
-                ]);
-                NR.MostrarRelogios(TimeSpan.FromMinutes(12), agora);
-                await Task.Delay(500);
-                AplicarLargura(Raiz.ActualWidth);
-                if (args.Captura is { } pastaDemo)
-                {
-                    Directory.CreateDirectory(pastaDemo);
-                    var abas = (NavigationView)NR.FindName("AbasMonitor");
-                    foreach (NavigationViewItem pagina in abas.MenuItems)
-                    {
-                        abas.SelectedItem = pagina;
-                        await Task.Delay(850);
-                        await NR.CapturarMonitorAsync(pastaDemo, (string)pagina.Content);
-                        await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaDemo, $"monitor-{pagina.Content}.png"));
-                    }
-                    Application.Current.Exit();
-                }
-            }
-            else if (args.Captura is { } pastaCaptura)
+            if (args.CanalEntrega is null) _ = TentarAsync(MostrarPendenciasDeAnaliseAsync);
+            if (args.Captura is { } pastaCaptura)
             {
                 // Desenvolvimento: um PNG da janela em cada módulo, e fecha.
                 Directory.CreateDirectory(pastaCaptura);
@@ -651,7 +510,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                             await PesquisarImoveisAsync(1);
                         }
                         await Task.Delay(900);
-                        await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "janela-" + m.ToString().ToLowerInvariant() + ".png"));
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "janela-" + m.ToString().ToLowerInvariant() + ".png"));
                         cabecalhos.Add(MedirCabecalhoDoModulo());   // 2026-12-02: alinhamento e espaços do cabeçalho do módulo
                     }
                     catch (Exception e) { RegistroErros.Gravar("captura", e); }
@@ -693,12 +552,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                                 ["faixa_topo"] = FaixaVoceSabia.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point()).Y, ["faixa_altura"] = FaixaVoceSabia.ActualHeight,
                                 ["controles_topo"] = GrupoHistorico.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point()).Y,
                                 ["barra_altura"] = BarraTitulo.ActualHeight, ["dica"] = TextoDaDicaAtual });
-                            await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, $"voce-sabia-{tema.ToString().ToLowerInvariant()}-{largura}.png"));
+                            await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, $"voce-sabia-{tema.ToString().ToLowerInvariant()}-{largura}.png"));
                         }
                     Raiz.RequestedTheme = ElementTheme.Default;
                     TextoPesquisa.Text = "3 de 12";   // 5.5.1: o resultado dentro da caixa, no lugar do "Ctrl + K"
                     await Task.Delay(500);
-                    await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "voce-sabia-pesquisa.png"));
+                    await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "voce-sabia-pesquisa.png"));
                     TextoPesquisa.Text = "";
                     AppWindow.Resize(tamanho);
                     // 5.5.2: a troca continua com a janela minimizada e em segundo plano (relógio acelerado para 2 s só aqui).
@@ -738,7 +597,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 {
                     PaginaDeAjustes.MostrarCategoria(categoria.Tag);
                     await Task.Delay(250);
-                    await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, $"config-{categoria.Tag}.png"));
+                    await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, $"config-{categoria.Tag}.png"));
                 }
                 // A página de um processo, em Lista e em Miniaturas (o processo cujo nome começa por PMVNI_CAPTURA_PROCESSO, ou o primeiro).
                 try
@@ -754,10 +613,10 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         var exibicao = ExibicaoArquivos.DosAjustes(ajustes.ArquivosAgrupar, ajustes.ArquivosOrdenar, ajustes.ArquivosDecrescente);
                         PaginaDoProcesso.DefinirExibicao(exibicao, false);
                         await Task.Delay(1200);
-                        await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "processo-lista.png"));
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "processo-lista.png"));
                         PaginaDoProcesso.DefinirExibicao(exibicao, true);
                         await Task.Delay(6000);
-                        await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "processo-miniaturas.png"));
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "processo-miniaturas.png"));
                     }
                 }
                 catch (Exception e) { RegistroErros.Gravar("captura", e); }
@@ -775,22 +634,22 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         await MudarModuloAsync(Modulo.Acompanhamento);
                         await EntrarNoAcompanhamentoAsync();
                         await Task.Delay(1500);
-                        await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "acompanhamento.png"));
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "acompanhamento.png"));
                         // Tabela rolada para o lado: as colunas fixas (Nº e Processo) com a mesma cor do resto e o traço de separação.
                         PaginaDeAcompanhamento.RolagemTabela.ChangeView(260, null, null, disableAnimation: true);
                         await Task.Delay(700);
-                        await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "acompanhamento-rolada.png"));
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "acompanhamento-rolada.png"));
                         PaginaDeAcompanhamento.RolagemTabela.ChangeView(0, null, null, disableAnimation: true);
                         if (PaginaDeAcompanhamento.Lista.Items.Count > 0) PaginaDeAcompanhamento.Lista.SelectedIndex = 0;
                         await Task.Delay(900);
-                        await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "acompanhamento-painel.png"));
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "acompanhamento-painel.png"));
                         await MudarModuloAsync(Modulo.Ajustes);
                         PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Pastas);
                         await Task.Delay(900);
-                        await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "ajustes-fontes.png"));
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "ajustes-fontes.png"));
                         PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Sobre);
                         await Task.Delay(900);
-                        await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "ajustes-sobre.png"));
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "ajustes-sobre.png"));
                         // Ajustes › Inteligência artificial › Modelos de IA (2026-11-17): espera a leitura das peças e das listas e rola até a seção.
                         PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Ia);
                         await Task.Delay(1500);
@@ -798,8 +657,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         for (var i = 0; i < 60 && CatalogoDeModelos.Atualizando; i++) await Task.Delay(1000);
                         PaginaDeAjustes.CaixaIaFonte.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.0, AnimationDesired = false });
                         await Task.Delay(900);
-                        await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "ajustes-modelos-ia.png"));
-                        await Roteiro.CapturarXamlAsync(TrilhoModulos, Path.Combine(pastaCaptura, "trilho.png"));
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "ajustes-modelos-ia.png"));
+                        await CapturaXaml.CapturarXamlAsync(TrilhoModulos, Path.Combine(pastaCaptura, "trilho.png"));
                         // Erro de gravação com a planilha presa (como aberta no Excel): o aviso fixo das pendentes.
                         await MudarModuloAsync(Modulo.Acompanhamento);
                         if (planilha?.Linhas.FirstOrDefault() is { } primeira && planilha.Coluna(Pmvni.Acompanhamento.ChaveColuna.Status) is { } colStatus)
@@ -808,11 +667,11 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                             {
                                 await MudarCampoAsync(primeira, colStatus, colStatus.Opcoes.LastOrDefault() ?? "ARQUIVADO");
                                 await Task.Delay(900);
-                                await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "acompanhamento-pendentes.png"));
+                                await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "acompanhamento-pendentes.png"));
                             }
                             await GravarPendentesAsync(manual: true);
                             await Task.Delay(900);
-                            await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "acompanhamento-pendentes-gravadas.png"));
+                            await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "acompanhamento-pendentes-gravadas.png"));
                             // Diálogo (fica fora da árvore da janela): marca no disco para quem captura a tela inteira.
                             _ = EditarProcessoAsync(planilha.Linhas.FirstOrDefault());
                             await Task.Delay(1500);
@@ -838,13 +697,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                             {
                                 await SelecionarAsync(item);
                                 await Task.Delay(1200);
-                                await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "propriedades-item.png"));
+                                await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "propriedades-item.png"));
                             }
                             if (TabelasRevisao.Ids(p).FirstOrDefault(i => i.Contains("ambiente", StringComparison.OrdinalIgnoreCase)) is { } amb)
                             {
                                 await SelecionarAsync(amb);
                                 await Task.Delay(1200);
-                                await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "propriedades-ambiente.png"));
+                                await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "propriedades-ambiente.png"));
                             }
                         }
                     }
@@ -861,7 +720,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                             await AguardarNovoRelatorioAsync();
                             await SoltarArquivosAsync([compactado]);
                             await Task.Delay(1500);
-                            await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "novo-relatorio-compactado.png"));
+                            await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "novo-relatorio-compactado.png"));
                             NR.AvisoMensagem.IsOpen = false;
                             var tema = NR.RequestedTheme;
                             try
@@ -872,12 +731,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                                     NR.Height = 860;
                                     NR.RequestedTheme = variante.Item2;
                                     await Task.Delay(450);
-                                    await Roteiro.CapturarXamlAsync((Grid)NR.Content, Path.Combine(pastaCaptura, $"analise-{variante.Item1}.png"));
+                                    await CapturaXaml.CapturarXamlAsync((Grid)NR.Content, Path.Combine(pastaCaptura, $"analise-{variante.Item1}.png"));
                                     if (variante.Item1 == "compacto")
                                     {
                                         NR.PainelFormulario.ChangeView(null, NR.PainelFormulario.ScrollableHeight, null, true);
                                         await Task.Delay(250);
-                                        await Roteiro.CapturarXamlAsync((Grid)NR.Content, Path.Combine(pastaCaptura, "analise-compacto-provedores.png"));
+                                        await CapturaXaml.CapturarXamlAsync((Grid)NR.Content, Path.Combine(pastaCaptura, "analise-compacto-provedores.png"));
                                         NR.PainelFormulario.ChangeView(null, 0, null, true);
                                     }
                                 }
@@ -893,7 +752,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     await MudarModuloAsync(Modulo.Despachos);
                     await AbrirNovoDespachoAsync(TipoDespacho.Correcao);
                     await Task.Delay(2500);
-                    await Roteiro.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "novo-despacho.png"));
+                    await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "novo-despacho.png"));
                 }
                 catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 try { await CapturarEditorDeTextoAsync(pastaCaptura); } catch (Exception e) { RegistroErros.Gravar("captura", e); }
@@ -947,8 +806,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// <summary>O ambiente do WebView2 da tela, quando ficar pronto (o leitor da Legislação e o extrator esperam por ele, 2026-11-16: abrir o
     /// app direto na Legislação fazia o leitor nascer antes da tela, falhar e ser trocado por um WebView2 fora do lugar).</summary>
     readonly TaskCompletionSource<Microsoft.Web.WebView2.Core.CoreWebView2Environment> ambienteDaTela = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-    internal void DefinirTema(ElementTheme tema) => Raiz.RequestedTheme = tema;
 
     void AplicarTemaDosAjustes() => Raiz.RequestedTheme = ajustes.Tema switch
     {
@@ -1107,13 +964,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (!Faixa.Habilitado(id)) { AvisarIndisponivel(id); return; }
         await TentarAsync(acao);
     });
-
-    /// <summary>Ids de comando de alguma faixa (dos módulos disponíveis e de Ajustes) sem manipulador: tem de ser vazia.</summary>
-    internal IReadOnlyList<string> ComandosSemManipulador() =>
-        Faixas.Disponiveis.Append(Modulo.Ajustes).Distinct()
-            .SelectMany(m => Faixas.Comandos(Faixas.Para(m)))
-            .Where(c => !(c.Tipo == TipoComando.Menu && c.Itens is not null))
-            .Select(c => c.Id).Distinct().Where(id => !manipuladores.ContainsKey(id)).ToList();
 
     /// <summary>Atalhos de teclado (<see cref="Atalhos.Mapa"/>) com o foco fora das folhas; dentro delas a página repassa a tecla na
     /// mensagem <c>atalho</c>, pelo mesmo mapa. Numa caixa de texto, Delete, Ctrl+Z e Ctrl+Y ficam com ela.</summary>
@@ -1541,7 +1391,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         var r = sessao?.Atual;
         // O nome do arquivo entra no título quando a capa não tem processo nem requerente: segue o arquivo atual (Salvar como).
         var titulo = r is null || sessao is null ? null : TituloJanela.De(r.Dados.Processo, r.Dados.Requerente, Path.GetFileNameWithoutExtension(sessao.Caminho));
-        textoTitulo = titulo ?? TituloPadrao;
         textoEstado = sessao is null ? "" : EstadoGravacaoTexto.Texto(sessao.Estado, sessao.SalvoEmLocal);
         // Cabeçalho (correções 2026-11-15): a marca fica sempre "Análise de Projetos"; o processo aberto vai em duas linhas (o número em
         // cima, maior e em negrito; o requerente embaixo) e o estado de gravação num selo com ícone. O Subtitle da TitleBar não é mais usado.

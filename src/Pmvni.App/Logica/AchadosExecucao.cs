@@ -15,4 +15,3 @@ internal sealed record ProgressoEtapa(string Etapa, long Sequencia, int Avaliado
 /// usou uma duração inicial.</summary>
 internal sealed record EstimativaAnalise(string? Etapa, double? PercentualEtapa, double? PercentualGeral, DateTimeOffset? Termino, bool PeloEditor = false,
     bool SemDados = false, bool Aproximada = false, bool Inicial = false, bool PercentualEstimado = false);
-internal sealed record PainelAchados(List<AchadoExecucao> Itens, Dictionary<string, ProgressoEtapa> Etapas, EstimativaAnalise? Estimativa);

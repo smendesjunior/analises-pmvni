@@ -18,7 +18,7 @@ public sealed partial class CartaoAgente : UserControl
         LogoOpenAi.Visibility = p == Provedor.ChatGpt ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
         LogoClaude.Visibility = p == Provedor.Claude ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
         LinkConta.Content = TextosAgentes.RotuloConta(p);
-        if (Argumentos.Atual.Roteiro is null) LinkConta.NavigateUri = new Uri(TextosAgentes.EnderecoConta(p));
+        LinkConta.NavigateUri = new Uri(TextosAgentes.EnderecoConta(p));
         TituloPrograma.Text = p == Provedor.ChatGpt ? "Programa" : "Programas";
         // O plugin da análise: analise-chatgpt no Codex, analise-claude no Claude Code.
         TituloPluginAnalise.Text = OrquestradorAnalise.NomeDoPlugin(p);

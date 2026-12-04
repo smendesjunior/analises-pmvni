@@ -93,9 +93,6 @@ public sealed partial class LinhaDoVao : UserControl
     public TextBox? Medidas { get; }
     public DropDownButton MenuDoTipo { get; }
     public TextBox Descricao { get; }
-    public string TextoDaArea => textoArea.Text;
-    /// <summary>O aviso mostrado embaixo do vão (null = nenhum).</summary>
-    public string? AvisoAtual => nota.Visibility == Visibility.Visible ? textoNota.Text : null;
 
     readonly TextBlock textoArea, textoNota;
     readonly FrameworkElement nota;

@@ -42,19 +42,6 @@ public sealed partial class MainWindow
     string? semQgis;
     bool montandoMapa;
 
-    // ---------- acessores do roteiro ----------
-    internal bool MapaNaJanela => R.PropMapa.Visibility == Visibility.Visible;
-    internal VersoesDoMapa? VersoesDoMapaNaJanela => versoesDoMapa;
-    internal string? ImagemDaPreviaDoMapa => imagemDaPreviaDoMapa;
-    internal bool AtualizarDoQgisHabilitado => atualizarDoQgis?.IsEnabled == true;
-    internal bool AjustarMapaHabilitado => ajustarMapa?.IsEnabled == true;
-    internal string? MotivoSemQgisDoMapa => semQgis;
-    internal TextBox? PedidoDoMapa => pedidoDoMapa;
-    internal IReadOnlyDictionary<CamposDoQuadro, CheckBox> MarcasDoQuadro => marcasDoQuadro;
-    internal OpcoesMapa EscolhasDoMapa => escolhasDoMapa;
-    internal string? SituacaoDoMapaNaJanela => (situacaoDoMapa?.Tag as string);
-    internal int LinhasDosDadosNaJanela => listaDosDados?.Children.OfType<CheckBox>().Count() ?? 0;
-
     static bool MapaRevisado(Projeto p) => p.Mapa is not null || MapaDoRelatorio.Ocultos(p).Count > 0;
 
     /// <summary>Monta (ou atualiza no lugar) a janela da localização; devolve a vaga do "Texto da seção".</summary>

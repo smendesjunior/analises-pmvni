@@ -132,15 +132,6 @@ public sealed partial class MainWindow
         return PranchasDaFigura.Opcoes(null, pranchasDoProcesso.Concat(existentes));
     }
 
-    /// <summary>Roteiro: abre a janela de uma figura.</summary>
-    internal void AbrirJanelaDaFigura(string id)
-    {
-        selecionado = ultimoCampo = textoModeloSelecionado = null;
-        if (sessao is { } s) s.Selecao = null;
-        figuraSelecionada = id;
-        AbrirJanelaGrupo();
-    }
-
     /// <summary>Cabeçalho e faixa da janela para um grupo sem situação (bloco de texto, texto do modelo, figura): <paramref name="tipo"/>
     /// em maiúsculas em cima, <paramref name="titulo"/> embaixo; a chave "No relatório" segue <paramref name="visivel"/>.</summary>
     void PrepararPropriedadesDeTexto(string tipo, string titulo, bool visivel)

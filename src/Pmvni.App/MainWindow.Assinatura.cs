@@ -14,7 +14,7 @@ public sealed partial class MainWindow
     /// <summary>O que o "Conferir" (ou a lista do Windows) leu do certificado escolhido, para mostrar na página; some ao trocar de certificado.</summary>
     InfoCertificado? certificadoConferido;
 
-    // ---------- acessores do roteiro ----------
+    // ---------- acessores ----------
     /// <summary>A hora da assinatura (o roteiro fixa).</summary>
     internal Func<DateTimeOffset> AgoraDaAssinatura { get; set; } = () => DateTimeOffset.Now;
 

@@ -33,29 +33,12 @@ public sealed partial class MainWindow
     bool despachosRecentesPrimeiro = true, despachosDoProcesso;
     readonly Dictionary<Modulo, string> termosPesquisa = new();
 
-    // ---------- acessores do roteiro ----------
+    // ---------- acessores ----------
     internal IReadOnlyList<LinhaProcesso> ProcessosMostrados => PaginaDeProcessos.ListaProcessos.ItemsSource as IReadOnlyList<LinhaProcesso> ?? [];
     internal IReadOnlyList<LinhaDetalhe> DetalheMostrado => PaginaDeProcessos.ListaDetalhe.ItemsSource as IReadOnlyList<LinhaDetalhe> ?? [];
     internal IReadOnlyList<ItemDespacho> DespachosMostrados => PaginaDeDespachos.ListaDespachos.ItemsSource as IReadOnlyList<ItemDespacho> ?? [];
-    internal string TextoContagemProcessos => PaginaDeProcessos.TextoContagem.Text;
-    internal string TextoContagemDespachos => PaginaDeDespachos.TextoContagem.Text;
-    internal InfoBar AvisoPastaProcessos => PaginaDeProcessos.AvisoPasta;
-    internal InfoBar AvisoPastaDespachos => PaginaDeDespachos.AvisoPasta;
-    internal Button BotaoAbrirAjustesProcessos => PaginaDeProcessos.BotaoAbrirAjustes;
-    internal InfoBar MensagemDeProcessos => PaginaDeProcessos.AvisoMensagem;
-    internal InfoBar MensagemDeDespachos => PaginaDeDespachos.AvisoMensagem;
-    internal bool PaginaProcessosVisivel => PaginaDeProcessos.Visibility == Visibility.Visible;
-    internal bool PaginaDespachosVisivel => PaginaDeDespachos.Visibility == Visibility.Visible;
-    /// <summary>O alvo da pesquisa do módulo ("Pesquisar processos"…); o texto de espera da caixa é o da pesquisa geral.</summary>
-    internal string DicaDaPesquisa => dicaDoModulo;
-    internal Processo? ProcessoEscolhido => processoEscolhido;
     internal string PastaProcessosEfetiva => ajustes.PastaProcessosEfetiva;
-    internal string? PastaProcessosEscolhida => ajustes.PastaProcessos;
-    internal LinhaDespacho? DespachoEscolhido => despachoEscolhido;
     internal PaginaProcessos PaginaDoProcesso => PaginaDeProcessos;
-    internal OrdemProcessos OrdemDeProcessos => ordemProcessos;
-    internal TextBlock TextoPastaNosAjustes => PaginaDeAjustes.TextoPastaProcessos;
-    internal TextBlock TextoAvisoPastaNosAjustes => PaginaDeAjustes.TextoAvisoPasta;
 
     /// <summary>Espera a leitura da lista (e a do detalhe) que está em curso terminar; o roteiro usa antes de conferir a tela.</summary>
     internal async Task AguardarLeiturasAsync()
@@ -585,14 +568,6 @@ public sealed partial class MainWindow
         var l = ProcessosMostrados.First(x => x.Processo.NomePasta.StartsWith(inicioDoNome, StringComparison.Ordinal));
         PaginaDeProcessos.ListaProcessos.SelectedItem = l;
         await AguardarLeiturasAsync();
-    }
-
-    /// <summary>Escolhe na lista de detalhes a primeira linha que satisfaz <paramref name="criterio"/> (como um clique); false se nenhuma.</summary>
-    internal bool EscolherEntradaNaLista(Func<LinhaDetalhe, bool> criterio)
-    {
-        var l = DetalheMostrado.FirstOrDefault(criterio);
-        PaginaDeProcessos.ListaDetalhe.SelectedItem = l;
-        return l is not null && ReferenceEquals(entradaEscolhida, l);
     }
 
     /// <summary>Escolhe na lista de despachos o primeiro que satisfaz <paramref name="criterio"/> (como um clique); false se nenhum.</summary>

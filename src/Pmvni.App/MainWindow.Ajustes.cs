@@ -20,17 +20,9 @@ public sealed partial class MainWindow
     bool atualizandoAjustes;
     bool haRecentes;
 
-    // ---------- acessores do roteiro ----------
-    internal string TemaDosAjustes => ajustes.Tema;
+    // ---------- acessores ----------
     internal ElementTheme TemaAtual => Raiz.ActualTheme;
-    internal IReadOnlyList<string> RecentesNosAjustes => ajustes.Recentes.ToList();
-    internal PaginaAjustes AjustesPagina => PaginaDeAjustes;
     internal bool PaginaAjustesVisivel => PaginaDeAjustes.Visibility == Visibility.Visible;
-    internal int IntervaloAutosaveAtual => ajustes.IntervaloAutosaveS;
-    /// <summary>O tema escolhido na página Ajustes (<c>sistema</c>, <c>claro</c> ou <c>escuro</c>).</summary>
-    internal string? TemaMarcadoNaPagina => (PaginaDeAjustes.CaixaTema.SelectedItem as ComboBoxItem)?.Tag as string;
-    /// <summary>Os ajustes em memória (o roteiro confere as opções novas e "Restaurar os ajustes").</summary>
-    internal Ajustes AjustesAtuais => ajustes;
 
     /// <summary>As caixas de escolha da página: cada opção tem o texto e o valor guardado em ajustes.json.</summary>
     static readonly (string Valor, string Texto)[] TextosAbrirEm =
@@ -444,11 +436,10 @@ public sealed partial class MainWindow
 
     /// <summary>30/11/2026: toda vez que o Editor abre, confere se o kit e os plugins estão em dia com a fonte e atualiza sozinho, sem janela
     /// (<see cref="ComponentesDoKit.InicioAutomatico"/>). O instalador do kit faz a comparação: copia só o que mudou, reinstala os plugins só quando
-    /// mudaram, adia com análise em andamento e, fora da rede da Prefeitura, mantém o kit local. Fica de fora no roteiro de testes. O processo segue
+    /// mudaram, adia com análise em andamento e, fora da rede da Prefeitura, mantém o kit local. O processo segue
     /// mesmo se o Editor for fechado; um resultado fora do normal vai para o registro de erros.</summary>
     async Task AtualizarKitAoAbrirAsync()
     {
-        if (Argumentos.Atual.Roteiro is not null || OrigensDoKitDoRoteiro is not null) return;
         try
         {
             await Task.Delay(EsperaKitAoAbrir);
@@ -473,14 +464,10 @@ public sealed partial class MainWindow
 
     // ---------- Plugins e ferramentas (Tarefa 21; Ajustes › Kit PMVNI) ----------
 
-    /// <summary>O roteiro troca as pastas lidas (fictícias), a pasta onde o <c>.cmd</c> é gravado e o lançador (nada é aberto de verdade).</summary>
-    internal OrigensDoKit? OrigensDoKitDoRoteiro { get; set; }
-    internal string? PastaScriptsDoKitDoRoteiro { get; set; }
+    /// <summary>Troca o lançador do <c>.cmd</c> do kit (nada é aberto de verdade); null = abre pelo Explorador.</summary>
     internal Action<string, string>? LancadorDoKit { get; set; }
     /// <summary>A última leitura mostrada no cartão (null = ainda não lido).</summary>
     internal LeituraDoKit? LeituraDoKitAtual { get; private set; }
-    /// <summary>O botão "Atualizar" de cada componente (pelo <see cref="ComponenteDoKit.Id"/>), para o roteiro.</summary>
-    internal IReadOnlyDictionary<string, Button> BotoesDosComponentes => botoesDosComponentes;
     readonly Dictionary<string, Button> botoesDosComponentes = new(StringComparer.Ordinal);
     int geracaoComponentes;
     bool atualizandoComponente;
@@ -496,12 +483,6 @@ public sealed partial class MainWindow
 
     OrigensDoKit OrigensDoKitDoComputador()
     {
-        if (OrigensDoKitDoRoteiro is { } r) return r;
-        if (Argumentos.Atual.Roteiro is not null)
-        {
-            var oRoteiro = OpcoesAgentes();
-            return new OrigensDoKit(oRoteiro.CodexHome, null, oRoteiro.LocalAppData, ajustes.PastaKitEfetiva, () => null);
-        }
         var o = Pmvni.Agentes.OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null);
         var pmvni = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PMVNI");
         var tarefa = new Lazy<(bool? Existe, bool? Ativa)>(ConsultarTarefaDoKit);
@@ -553,9 +534,7 @@ public sealed partial class MainWindow
             await LerPecasAsync();
             var provedor = ProvedorDaAnalise;
             var origens = OrigensDoKitDoComputador();
-            var pastaClaude = Argumentos.Atual.Roteiro is null && OrigensDoKitDoRoteiro is null
-                ? Pmvni.Agentes.OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null).PastaClaude
-                : origens.PastaClaude;
+            var pastaClaude = Pmvni.Agentes.OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null).PastaClaude;
             // 2026-11-28: uma linha por plugin da análise. O ChatGPT fica no cache do Codex; o Claude, no registro do Claude Code.
             var linhasPlugins = new List<LinhaComponente>();
             foreach (var (componente, dono) in new[] { (ComponentesDoKit.AnaliseChatGpt, Provedor.ChatGpt), (ComponentesDoKit.AnaliseClaude, Provedor.Claude) })
@@ -647,7 +626,7 @@ public sealed partial class MainWindow
         try
         {
             var analises = ProcessosComAnaliseEmAndamento();
-            var pasta = PastaScriptsDoKitDoRoteiro ?? await AtualizadorDoKit.ExtrairAsync();
+            var pasta = await AtualizadorDoKit.ExtrairAsync();
             var origens = OrigensDoKitDoComputador();
             var kit = LeituraDoKitAtual?.KitLocal ?? await Task.Run(() => ComponentesDoKit.FonteDoKit(origens).KitLocal);
             var marcador = Path.Combine(pasta, "resultado-" + Guid.NewGuid().ToString("N") + ".txt");
@@ -842,19 +821,13 @@ public sealed partial class MainWindow
     bool releituraAdiada;
 
     internal SessaoLegislacao Legislacao => legislacao;
-    /// <summary>As linhas da seção Legislação dos Ajustes (uma por anexo), como estão na tela.</summary>
-    internal IReadOnlyList<LinhaAnexo> LinhasLegislacaoAjustes => linhasLegislacao;
-    internal InfoBar AvisoLegislacaoAjustes => PaginaDeAjustes.AvisoLegislacao;
-    internal string TotalLegislacaoAjustes => PaginaDeAjustes.TextoTotalLegislacao.Text;
-    /// <summary>O índice que está sendo refeito em segundo plano (o roteiro espera antes de mexer na pasta).</summary>
-    internal Task ReindexacaoLegislacao => reindexacao;
 
     void IniciarLegislacaoAjustes()
     {
         // 2026-11-29: o roteiro e o autoteste (pasta de dados própria) nunca publicam normas no kit, nem com PMVNI_KIT_RAIZ apontando para o
         // kit real: as normas fictícias dos passos 57 a 60 ficavam no inventário do kit (NormaDoKit.Sincronizar).
         legislacao = new SessaoLegislacao(Path.Combine(PastaDados.Itinerante, "legislacao"), CriarExtratorLegislacaoAsync,
-            () => Argumentos.Atual.Roteiro is not null || Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR") is not null ? null : ajustes.PastaKitEfetiva);
+            () => Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR") is not null ? null : ajustes.PastaKitEfetiva);
         legislacao.Mudou += () => DispatcherQueue.TryEnqueue(() => _ = AtualizarListaLegislacaoAsync());
         var a = PaginaDeAjustes;
         a.ListaAnexos.ItemsSource = linhasNaTela;
@@ -1207,10 +1180,6 @@ public sealed partial class MainWindow
             if (p.Total > 0) { barra.Maximum = p.Total; barra.Value = p.Pagina; }
         }
     }
-
-    /// <summary>O andamento da anexação/substituição em curso, como aparece no módulo Legislação ("" sem nenhuma).</summary>
-    internal string ProgressoNaLegislacao =>
-        PaginaDeLegislacao.ProgressoAnexo.Visibility == Visibility.Visible ? PaginaDeLegislacao.TextoProgressoAnexo.Text : "";
 
     void TerminarProgressoLegislacao(CancellationTokenSource cts)
     {

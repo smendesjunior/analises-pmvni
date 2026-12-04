@@ -1863,7 +1863,6 @@ public sealed partial class PaginaNovoRelatorio
 
     internal string? TituloDoDialogo { get; private set; }
     internal string? TextoDoDialogo { get; private set; }
-    internal void FecharDialogo() => dialogoAberto?.Hide();
     internal void FiltrarAchados(string? classificacao) { filtroAchados = classificacao; todasEvidencias = false; AtualizarMonitor(true); }
 
     async void Mostrar(string titulo, string texto)
@@ -1890,13 +1889,5 @@ public sealed partial class PaginaNovoRelatorio
         var palavras = nome.Trim().ToLower(cultura).Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Select((p, i) => i > 0 && p is "de" or "da" or "do" or "das" or "dos" or "e" ? p : cultura.TextInfo.ToTitleCase(p));
         return string.Join(' ', palavras);
-    }
-
-    /// <summary>Modo de demonstração (--captura): PNG da página do monitor desenhada.</summary>
-    internal async Task CapturarMonitorAsync(string pasta, string pagina)
-    {
-        var limite = DateTime.UtcNow.AddSeconds(15);
-        while (DateTime.UtcNow < limite && AutomationProperties.GetName(ConteudoMonitor) != pagina) await Task.Delay(100);
-        await Roteiro.CapturarXamlAsync(MonitorNativo, System.IO.Path.Combine(pasta, $"nativo-{pagina}.png"));
     }
 }

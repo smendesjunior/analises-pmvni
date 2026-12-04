@@ -355,12 +355,6 @@ internal sealed class JanelaPrancha : Window
         ConferirRecorte();
     }
 
-    internal Button EscolherPdf => escolher;
-    internal Button InserirRecorte => inserir;
-    internal AppBarButton SelecionarPagina => selecionarTudo;
-    internal bool ProntaParaEscolher => iniciada && escolher.IsEnabled;
-    internal bool PaginaPronta => paginaPronta && !ocupado;
-
     internal bool PertenceASessao(SessaoEdicao atual) => sessao == atual;
 
     void LimparRecorte()

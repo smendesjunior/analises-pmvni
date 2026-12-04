@@ -1,7 +1,6 @@
 using System.Globalization;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.Index.Strtree;
-using NetTopologySuite.Operation.Distance;
 
 namespace Pmvni.Imoveis;
 
@@ -239,7 +238,6 @@ public sealed class BaseQgis
 public sealed record ParteZona(string Zona, double Area, double Percentual);
 public sealed record Confrontante(int Numero, string? Inscricao, string Direcao, double Divisa, string? Endereco, string? Situacao, Geometry Geometria);
 public sealed record Frente(string Logradouro, double Distancia, double Testada);
-public sealed record Hidro(string Tipo, double? FaixaApp, double Distancia, double AreaNaFaixa, string? Nome, bool FaixaAtipica);
 public sealed record Edificacao(string? Inscricao, double AreaNoLote, double AreaArmazenada);
 
 /// <summary>O resultado dos cruzamentos de um imóvel. Com o lote não identificado com segurança (<see cref="Conclusivo"/> falso), zona e
@@ -254,7 +252,6 @@ public sealed class AnaliseImovel
     public IReadOnlyList<ParteZona> Zonas { get; init; } = [];
     public IReadOnlyList<Confrontante> Confrontantes { get; init; } = [];
     public IReadOnlyList<Frente> Frentes { get; init; } = [];
-    public IReadOnlyList<Hidro> Hidrografia { get; init; } = [];
     public IReadOnlyList<Edificacao> Edificacoes { get; init; } = [];
     public string? PerimetroUrbano { get; init; }
     public string? Auc { get; init; }
@@ -267,7 +264,6 @@ public sealed class AnaliseImovel
     public bool Conclusivo => Vinculo == VinculoMapa.Confirmado && Lote is not null;
 
     const double ToleranciaDivisa = 0.5;   // m: lotes a menos disso dividem a mesma linha
-    const double RaioHidro = 100;           // m: cursos d'água listados até esta distância
     const double RaioRua = 40;              // m: logradouros candidatos à frente
 
     internal static AnaliseImovel Montar(BaseQgis b, RegistroCadastro r, (VinculoMapa, IReadOnlyList<Feicao>) selecao, CancellationToken ct)
@@ -346,21 +342,6 @@ public sealed class AnaliseImovel
             }
         }
 
-        // Hidrografia (eixo) e a faixa de APP do atributo APP: o lote alcança a faixa quando a distância ao eixo é menor que ela.
-        var hidro = new List<Hidro>();
-        if (b[Camada.HidroApp] is { } hid)
-        {
-            var env = lote.EnvelopeInternal.Copy();
-            env.ExpandBy(RaioHidro);
-            foreach (var (f, d) in hid.Perto(env).Select(f => (F: f, D: f.Geometria!.Distance(lote))).Where(x => x.D <= RaioHidro).OrderBy(x => x.D).Take(4))
-            {
-                var faixa = Numero(f.Atributo("APP"));
-                var atipica = faixa is null or <= 0 or > 200;
-                var area = !atipica && d < faixa ? lote.Intersection(f.Geometria!.Buffer(faixa!.Value)).Area : 0;
-                hidro.Add(new Hidro(f.Atributo("TIPO") ?? "Curso d'água", faixa, d, area, NomeAgerh(b, f.Geometria!, lote), atipica));
-            }
-        }
-
         // Projeção das edificações dentro do lote (telhados; não é área construída total).
         var edificacoes = new List<Edificacao>();
         if (b[Camada.Edificacoes] is { } ed)
@@ -381,25 +362,12 @@ public sealed class AnaliseImovel
         return new AnaliseImovel
         {
             Registro = r, Vinculo = vinculo, Lotes = lotes, Lote = lote, AreaArmazenada = areaArm, Zonas = zonas,
-            Confrontantes = confrontantes, Frentes = frentes, Hidrografia = hidro, Edificacoes = edificacoes,
+            Confrontantes = confrontantes, Frentes = frentes, Edificacoes = edificacoes,
             PerimetroUrbano = perUrb, Auc = Contem(Camada.Auc, "Perímetro") ?? (b[Camada.Auc] is null ? null : ""),
             Loteamento = Contem(Camada.Loteamentos, "nome"), Quadra = quadra?.Atributo("QUADRA"), ZonaDaQuadra = quadra?.Atributo("ZONA"),
             NumeroLoteDesenho = numeros is { Count: > 0 } ? string.Join(", ", numeros) : null,
             UnidadesDoTerreno = unidades, NaoConsultadas = naoConsultadas,
         };
-    }
-
-    /// <summary>O nome AGERH do curso d'água: o trecho AGERH mais próximo (até 60 m) do ponto do eixo municipal mais perto do lote.</summary>
-    static string? NomeAgerh(BaseQgis b, Geometry eixo, Geometry lote)
-    {
-        if (b[Camada.CursosAgerh] is not { } ag) return null;
-        var pts = DistanceOp.NearestPoints(eixo, lote);
-        var p = Shapefile.Fabrica.CreatePoint(pts[0]);
-        var env = p.EnvelopeInternal.Copy();
-        env.ExpandBy(60);
-        var nome = ag.Perto(env).Select(f => (F: f, D: f.Geometria!.Distance(p))).Where(x => x.D <= 60).OrderBy(x => x.D)
-            .Select(x => x.F.Atributo("nom_hidrog")).FirstOrDefault();
-        return string.IsNullOrWhiteSpace(nome) ? null : nome;
     }
 
     internal static double? Numero(string? s) =>

@@ -15,14 +15,6 @@ public sealed record PluginInstalado(string Versao, DateTimeOffset? Em)
 /// no Claude Code, o <c>plugins\installed_plugins.json</c> (a entrada <c>&lt;plugin&gt;@…</c> de maior versão, com <c>lastUpdated</c>). Só lê.</summary>
 public static class PluginsInstalados
 {
-    /// <summary>A pasta da maior versão do plugin no cache do Codex (<c>plugins\cache\pmvni-kit\&lt;plugin&gt;\&lt;versão&gt;</c>); null = não instalado.</summary>
-    public static (string Versao, string Pasta)? PastaNoCodex(string codexHome, string plugin)
-    {
-        ArgumentNullException.ThrowIfNull(codexHome);
-        var (versao, pasta) = Localizacao.MaiorVersao(Path.Combine(codexHome, "plugins", "cache", "pmvni-kit", plugin));
-        return versao is not null && pasta is not null ? (versao, pasta) : null;
-    }
-
     /// <summary>O plugin no cache do Codex (pasta do kit <c>pmvni-kit</c>); null = não instalado.</summary>
     public static PluginInstalado? NoCodex(string codexHome, string plugin)
     {

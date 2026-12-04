@@ -224,7 +224,7 @@ public sealed class ComponentesDoKitTestes : IDisposable
 
     /// <summary>Nenhum texto do Editor (literais de texto do C# e atributos do XAML do App e dos Agentes) usa mais os nomes antigos dos plugins:
     /// "análise pro"/"análise Google" ou "analise-pro"/"analise-google" só valem como nome de pasta de controle (<c>.pmvni-ai\analise-pro</c>, a
-    /// constante da pasta e a lista das pastas). O roteiro fica de fora (o <c>pro_runtime.py</c> fictício dele imita um kit antigo).</summary>
+    /// constante da pasta e a lista das pastas).</summary>
     [Fact]
     public void Nenhum_texto_com_os_nomes_antigos_dos_plugins()
     {
@@ -239,7 +239,7 @@ public sealed class ComponentesDoKitTestes : IDisposable
             {
                 var rel = Path.GetRelativePath(raizRepo.FullName, arquivo);
                 var ext = Path.GetExtension(arquivo);
-                if (ext is not (".cs" or ".xaml") || rel.Contains(@"\obj\") || rel.Contains(@"\bin\") || Path.GetFileName(arquivo) == "Roteiro.cs") continue;
+                if (ext is not (".cs" or ".xaml") || rel.Contains(@"\obj\") || rel.Contains(@"\bin\")) continue;
                 var texto = File.ReadAllText(arquivo);
                 if (ext == ".xaml") texto = System.Text.RegularExpressions.Regex.Replace(texto, "<!--.*?-->", "", System.Text.RegularExpressions.RegexOptions.Singleline);
                 var n = 0;

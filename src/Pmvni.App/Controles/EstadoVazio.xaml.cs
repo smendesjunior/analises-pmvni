@@ -25,8 +25,6 @@ public sealed partial class EstadoVazio : UserControl
 
     public string TextoTitulo => Titulo.Text;
 
-    public string TextoPrimario => BotaoPrimario.Visibility == Visibility.Visible ? AutomationProperties.GetName(BotaoPrimario) : "";
-
     /// <summary>Monta a tela: o ícone do módulo, os textos e os dois botões (rótulo, glifo e id do comando; null = sem o botão).</summary>
     public void Definir(Modulo modulo, string titulo, string frase, (string Rotulo, string Glifo, string Id)? primario, (string Rotulo, string Id)? secundario, string? glifoSecundario = null)
     {
@@ -74,25 +72,6 @@ public sealed partial class EstadoVazio : UserControl
         a.Botao.IsEnabled = motivo is null;
         a.Botao.Tag = motivo;
         Dicas.AplicarComando(a.Botao, id, a.Rotulo, a.Modulo, motivo);
-    }
-
-    internal void DefinirAcoesAdicionais(Modulo modulo, IEnumerable<ComandoFaixa> comandos)
-    {
-        AcoesAdicionais.Children.Clear();
-        acoes.Clear();
-        foreach (var comando in comandos)
-        {
-            var conteudo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            conteudo.Children.Add(new FontIcon { Glyph = Glifos.Adicionar, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] });
-            conteudo.Children.Add(new TextBlock { Text = comando.Rotulo });
-            var botao = new Button { Content = conteudo, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left };
-            AutomationProperties.SetName(botao, comando.Rotulo);
-            Dicas.AplicarComando(botao, comando.Id, comando.Rotulo, modulo);
-            botao.Click += (_, _) => ComandoEscolhido?.Invoke(comando.Id);
-            AcoesAdicionais.Children.Add(botao);
-            acoes[comando.Id] = (botao, comando.Rotulo, modulo);
-        }
-        AcoesAdicionais.Visibility = AcoesAdicionais.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Troca só a frase (ex.: "Nenhum processo combina com o filtro."); vazia = some.</summary>

@@ -22,8 +22,6 @@ public sealed partial class IndicadorAvisos : UserControl
 
     public bool Visivel => Botao.Visibility == Visibility.Visible;
 
-    public bool Critico => AvisosLayout.Bloqueia(avisos);
-
     public void Mostrar(IReadOnlyList<AvisoLayout> lista)
     {
         avisos = lista;
@@ -58,13 +56,5 @@ public sealed partial class IndicadorAvisos : UserControl
             Linhas.Children.Add(linha);
         }
         Botao.Visibility = Visibility.Visible;
-    }
-
-    /// <summary>O roteiro escolhe "Ir à folha N" da linha <paramref name="i"/> (como o clique).</summary>
-    internal bool EscolherLinha(int i)
-    {
-        if (i < 0 || i >= avisos.Count || avisos[i].Folha is not { } folha) return false;
-        IrParaFolha?.Invoke(folha);
-        return true;
     }
 }
