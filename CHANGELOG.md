@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.11.4
+
+- Depois de 10 minutos sem consulta ao GED, o Editor fecha o GED em segundo plano e libera a memória. A próxima consulta abre o GED de novo.
+
 ## 5.11.3
 
 - A consulta ao GED na lista de alvarás é silenciosa: nenhuma janela do Essencial aparece. Só o documento escolhido abre.

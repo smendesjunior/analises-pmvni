@@ -16,6 +16,36 @@ public sealed partial class MainWindow
     WebView2? gedOculto;
     Task<CoreWebView2>? criandoGedOculto;
     Task? preparandoGed;
+    DispatcherTimer? ociosoGed;
+
+    /// <summary>2026-12-03 (usuário: "Sim, fechar"): sem consulta por 10 minutos, o navegador invisível do GED é fechado para devolver a
+    /// memória (cerca de 100 a 200 MB); a próxima consulta o abre de novo. A lista já consultada continua guardada.</summary>
+    static readonly TimeSpan TempoOciosoGed = TimeSpan.FromMinutes(10);
+
+    void MarcarUsoDoGed()
+    {
+        if (ociosoGed is null)
+        {
+            ociosoGed = new DispatcherTimer { Interval = TempoOciosoGed };
+            ociosoGed.Tick += (_, _) =>
+            {
+                // Consulta em curso ou documento do GED ainda aberto numa janela auxiliar: tenta de novo no próximo intervalo.
+                if (consultaGedAtiva is not null || preparandoGed is { IsCompleted: false } || JanelaPopupSite.Abertas > 0) return;
+                ociosoGed.Stop();
+                FecharGedOculto();
+            };
+        }
+        ociosoGed.Stop();
+        ociosoGed.Start();
+    }
+
+    void FecharGedOculto()
+    {
+        if (gedOculto is { } web) { (web.Parent as Panel)?.Children.Remove(web); try { web.Close(); } catch (Exception) { } }
+        gedOculto = null;
+        criandoGedOculto = null;
+        preparandoGed = null;
+    }
 
     Task<CoreWebView2> GedOcultoAsync()
     {
@@ -84,6 +114,7 @@ public sealed partial class MainWindow
                 await ConsultaGed.PrepararAsync(core, () => EntrarNoGedAsync(core), prazo.Token);
             }
             catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("sites.ged.preparar", e); }
+            finally { MarcarUsoDoGed(); }
         }
     }
 
@@ -94,10 +125,8 @@ public sealed partial class MainWindow
     void LimparConsultaGed()
     {
         consultaGedAtiva?.Cancel();
-        if (gedOculto is { } web) { (web.Parent as Panel)?.Children.Remove(web); try { web.Close(); } catch (Exception) { } }
-        gedOculto = null;
-        criandoGedOculto = null;
-        preparandoGed = null;
+        ociosoGed?.Stop();
+        FecharGedOculto();
         titulosGedAlvaras.Clear();
         FiltrarAlvaras();
     }
@@ -138,6 +167,7 @@ public sealed partial class MainWindow
         finally
         {
             consultaGedAtiva = null;
+            MarcarUsoDoGed();
         }
     }
 }
