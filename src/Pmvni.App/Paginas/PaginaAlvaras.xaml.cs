@@ -137,7 +137,7 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public Visibility MostraGlifoAcao => TemPdf ? Visibility.Visible : Visibility.Collapsed;
     public string Tipo => exibicao.Assunto.Length > 0 ? exibicao.Assunto : "—";
     public string Area => exibicao.Area.Length > 0 ? exibicao.Area : "—";
-    public string Endereco => a.Endereco.Length > 0 ? a.Endereco : "—";
+    public string Endereco => exibicao.Endereco.Length > 0 ? exibicao.Endereco : "—";
     public string Situacao => exibicao.Situacao;
     public string Observacao => exibicao.Observacao;
     public Visibility Aprovado => Situacao.Length == 0 ? Visibility.Visible : Visibility.Collapsed;

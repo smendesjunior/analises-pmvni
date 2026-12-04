@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.7
+
+- A consulta de alvarás separa o endereço registrado no assunto e o mostra na coluna Endereço.
+
 ## 5.13.6
 
 - Em Consulta de alvarás, clique em Consultar GED na linha do protocolo para carregar os documentos.

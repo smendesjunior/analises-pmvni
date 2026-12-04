@@ -6,6 +6,17 @@ namespace Pmvni.Acompanhamento.Testes;
 public class ExibicaoAlvaraTestes
 {
     [Theory]
+    [InlineData("OBRA RESIDENCIAL NA RUA JOÃO PAULO II, 450, VILA BETANEA INDEFERIDO", "", "OBRA RESIDENCIAL", "RUA JOÃO PAULO II, 450, VILA BETANEA", "INDEFERIDO")]
+    [InlineData("HABITE-SE NA AV. ANGELO ALTOE, S/N", "", "HABITE-SE", "AV. ANGELO ALTOE, S/N", "")]
+    [InlineData("DESMEMBRAMENTO EM 6 SALAS", "", "DESMEMBRAMENTO EM 6 SALAS", "", "")]
+    [InlineData("OBRA", "Rua Central", "OBRA", "Rua Central", "")]
+    public void Separa_endereco_e_preserva_situacao(string tipo, string endereco, string assunto, string esperado, string situacao)
+    {
+        var linha = ExibicaoAlvara.De(new Alvara(2026, "", "", tipo, "", endereco, ""));
+        Assert.Equal((assunto, esperado, situacao), (linha.Assunto, linha.Endereco, linha.Situacao));
+    }
+
+    [Theory]
     [InlineData("OBRA ANULADO", "", "", "OBRA", "", "ANULADO", "")]
     [InlineData("OBRA ALVARÁ NÃO CONCEDIDO", "", "Conferido", "OBRA", "", "ALVARÁ NÃO CONCEDIDO", "Conferido")]
     [InlineData("OBRA", "CANCELADO – 195,93 m²", "", "OBRA", "195,93", "CANCELADO", "")]
