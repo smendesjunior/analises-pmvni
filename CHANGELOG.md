@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.15
+
+- A consulta exibe as áreas com duas casas decimais e completa o endereço com os dados do imóvel identificados no alvará do Alfresco.
+
 ## 5.13.14
 
 - A lista de alvarás usa os documentos indexados do Alfresco para exibir os dados cadastrais da obra e localizar terrenos no visualizador QGIS.

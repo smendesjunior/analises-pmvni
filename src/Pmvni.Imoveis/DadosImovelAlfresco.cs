@@ -24,12 +24,16 @@ public sealed record DadosImovelAlfresco(IReadOnlyList<string> Enderecos, IReadO
             if (Regex.IsMatch(valor, "^" + Via, Opcoes) && !enderecos.Contains(valor, StringComparer.OrdinalIgnoreCase))
                 enderecos.Add(valor);
         }
-        foreach (Match m in Regex.Matches(texto, @"\bendere[çc]o\s+(?:da\s+obra|do\s+(?:im[óo]vel|terreno))\s*:\s*([^\r\n]{3,160})", Opcoes))
+        foreach (Match m in Regex.Matches(texto, @"\b(?:endere[çc]o|local|localiza[çc][aã]o)\s+(?:da\s+(?:obra|constru[çc][aã]o|edifica[çc][aã]o)|do\s+(?:im[óo]vel|terreno|empreendimento))\s*[:\-]\s*([^\r\n]{3,160})", Opcoes))
             IncluirEndereco(m.Groups[1].Value);
 
         // Texto corrido de requerimentos e memoriais, restrito à localização da construção ou do imóvel.
         foreach (Match m in Regex.Matches(texto, @"\b(?:obra|terreno|im[óo]vel|edifica[çc][ãa]o|constru[çc][ãa]o)\s+(?:(?:est[áa]|ser[áa])\s+)?(?:localizad[oa]|situad[oa])\s+(?:(?:n[ao]|[àa])\s+)?(" + Via + @"[^\r\n;:]{2,120})", Opcoes))
             IncluirEndereco(m.Groups[1].Value);
+        // O requerimento distingue o domicílio do local da obra: "... m², localizado [via], bairro [bairro], sendo o referido lote ...".
+        foreach (Match m in Regex.Matches(texto, @"\bm[²2]\s*,?\s*localizad[oa]\s+(?:(?:n[ao]|[àa])\s+)?(" + Via +
+            @"[^,;:\r\n]{2,110}),?\s+bairro\s+([\p{L}][\p{L} .'-]{1,70}?)\s*,?\s+sendo\s+o\s+referido\s+lote", Opcoes))
+            IncluirEndereco(m.Groups[1].Value + ", Bairro " + m.Groups[2].Value.Trim());
         var loteamentos = new List<string>();
         foreach (Match m in Regex.Matches(texto, @"\b(?:abertura\s+de\s+ruas|demarca[çc][ãa]o\s+de\s+lotes)\s+do\s+(loteamento\s+[\p{L}][\p{L} ]{1,60})\s*,\s*localizad[oa]", Opcoes))
         {

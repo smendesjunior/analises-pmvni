@@ -79,7 +79,11 @@ public sealed partial class MainWindow
         if (fechada || Al.Visibility != Visibility.Visible || Pmvni.Revisao.TravaDeProgramas.Permitidos is not null) return;
         if (await PastaQgisEmUsoAsync() is { } pasta && !fechada && Al.Visibility == Visibility.Visible &&
             await CarregarBaseAsync(pasta) is { } b && !fechada && Al.Visibility == Visibility.Visible)
+        {
+            if (Al.Lista.ItemsSource is List<LinhaAlvara> linhas)
+                foreach (var linha in linhas) linha.AplicarDadosPdf(dadosPdfAlvaras, b.Cadastro);
             PrepararDadosVisor(b);
+        }
     }
 
     Task AtualizarConsultaAlvarasAsync(bool forcar)
@@ -264,7 +268,7 @@ public sealed partial class MainWindow
             var id = IndiceAlfresco.IdentificarProtocolo(alvara);
             var arquivos = (id?.Ano ?? alvara.Ano) <= 2018 ? indiceAlfresco?.Localizar(alvara) : null;
             var linha = new LinhaAlvara(alvara, arquivos);
-            linha.AplicarDadosPdf(dadosPdfAlvaras);
+            linha.AplicarDadosPdf(dadosPdfAlvaras, baseImoveis?.Cadastro);
             if (id is { } chave)
             {
                 linha.Ged = titulosGedAlvaras.GetValueOrDefault(chave);
@@ -340,7 +344,7 @@ public sealed partial class MainWindow
                 }
             }
             if (!fechada && Al.Lista.ItemsSource is List<LinhaAlvara> atuais)
-                foreach (var atual in atuais.Where(a => a.Identificacao == linha.Identificacao)) atual.AplicarDadosPdf(dadosPdfAlvaras);
+                foreach (var atual in atuais.Where(a => a.Identificacao == linha.Identificacao)) atual.AplicarDadosPdf(dadosPdfAlvaras, baseImoveis?.Cadastro);
             if (fechada || Al.Visibility != Visibility.Visible) return;
             var loteamentos = pistas.SelectMany(p => p.Loteamentos).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (loteamentos.Count > 0)

@@ -8,12 +8,15 @@ namespace Pmvni.Imoveis;
 public sealed class ComplementoImovelAlfresco
 {
     public const string NomeArquivo = "vinculos-imoveis-alfresco-v1.json";
-    sealed record Revisao(string Relativo, string Sha256Texto, string[] Enderecos, string[] Inscricoes, string[] Loteamentos, string[]? TerrenosCandidatos);
+    readonly string raizAcervo;
+    ComplementoImovelAlfresco(string raizAcervo) => this.raizAcervo = raizAcervo;
+
+    sealed record Revisao(string Relativo, string Sha256Texto, string[] Enderecos, string[] Inscricoes, string[] Loteamentos, string[]? TerrenosCandidatos, string? Sha256Pdf);
     readonly Dictionary<string, Revisao> revisoes = new(StringComparer.OrdinalIgnoreCase);
 
     public static ComplementoImovelAlfresco Carregar(string raizAcervo)
     {
-        var resultado = new ComplementoImovelAlfresco();
+        var resultado = new ComplementoImovelAlfresco(raizAcervo);
         var caminho = Path.Combine(raizAcervo, NomeArquivo);
         try
         {
@@ -39,9 +42,24 @@ public sealed class ComplementoImovelAlfresco
         if (revisoes.TryGetValue(relativo.Replace('\\', '/'), out var item))
         {
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(texto.Replace("\r\n", "\n"))));
-            if (hash.Equals(item.Sha256Texto, StringComparison.OrdinalIgnoreCase))
+            if (hash.Equals(item.Sha256Texto, StringComparison.OrdinalIgnoreCase) || MesmoPdf(item))
                 return new(item.Enderecos, item.Inscricoes) { Loteamentos = item.Loteamentos, TerrenosCandidatos = item.TerrenosCandidatos ?? [] };
         }
         return DadosImovelAlfresco.Extrair(texto);
+    }
+
+    bool MesmoPdf(Revisao item)
+    {
+        if (item.Sha256Pdf is not { Length: 64 } || Path.IsPathRooted(item.Relativo) ||
+            item.Relativo.Replace('\\', '/').Split('/').Any(p => p is ".." or "." or "")) return false;
+        try
+        {
+            using var pdf = File.OpenRead(Path.Combine(raizAcervo, item.Relativo));
+            return Convert.ToHexString(SHA256.HashData(pdf)).Equals(item.Sha256Pdf, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 }

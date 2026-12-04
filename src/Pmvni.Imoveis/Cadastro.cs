@@ -24,6 +24,8 @@ public sealed class Cadastro
         Arquivo = arquivo;
         Origem = origem;
         Registros = registros;
+        registrosPorTerreno = new(() => registros.Where(r => Inscricoes.Terreno(r.InscricaoMunicipal) is not null)
+            .ToLookup(r => Inscricoes.Terreno(r.InscricaoMunicipal)!, StringComparer.Ordinal));
         Campos = campos;
         Fontes = fontes;
         porInscricao = registros.Where(r => r.InscricaoMunicipal.Length > 0).GroupBy(r => r.InscricaoMunicipal, StringComparer.Ordinal)
@@ -32,6 +34,19 @@ public sealed class Cadastro
 
     public IReadOnlyList<RegistroCadastro> PorInscricao(string inscricao) =>
         porInscricao.TryGetValue(inscricao, out var l) ? l : [];
+
+    readonly Lazy<ILookup<string, RegistroCadastro>> registrosPorTerreno;
+
+    /// <summary>Endereço comum aos registros da inscrição documental. Um terreno com endereços distintos requer conferência.</summary>
+    public string? EnderecoDaInscricao(string inscricao)
+    {
+        var chave = string.Concat(inscricao.Where(char.IsAsciiDigit));
+        IEnumerable<RegistroCadastro> registros = chave.Length == 11 ? registrosPorTerreno.Value[chave] : PorInscricao(chave);
+        var enderecos = registros.Select(r => string.IsNullOrWhiteSpace(r.Campo("logradouro")) ? "" :
+            string.Join(", ", new[] { r.Endereco, r.Bairro }.Where(s => !string.IsNullOrWhiteSpace(s))))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
+        return enderecos is [{ Length: > 0 } endereco] ? endereco : null;
+    }
 
     Dictionary<string, List<string>>? nomesPorTerreno;
 

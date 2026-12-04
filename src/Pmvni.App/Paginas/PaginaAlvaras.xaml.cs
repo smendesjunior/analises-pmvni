@@ -145,22 +145,30 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public string Tipo => exibicao.Assunto.Length > 0 ? exibicao.Assunto : "—";
     public string Area => exibicao.Area.Length > 0 ? exibicao.Area : "—";
     string enderecoPdf = "";
-    public string Endereco => exibicao.Endereco.Length > 0 ? exibicao.Endereco : enderecoPdf.Length > 0 ? enderecoPdf : "—";
+    public string Endereco => enderecoPdf.Length > 0 ? enderecoPdf :
+        exibicao.Endereco.Any(char.IsLetterOrDigit) ? exibicao.Endereco : "—";
     public string InscricaoPdf { get; private set; } = "";
     public Visibility TemInscricaoPdf => InscricaoPdf.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    internal void AplicarDadosPdf(IReadOnlyDictionary<string, DadosImovelAlfresco> indice)
+    internal void AplicarDadosPdf(IReadOnlyDictionary<string, DadosImovelAlfresco> indice, Cadastro? cadastro)
     {
         if (Arquivos.Count == 0) return;
         var dados = Arquivos.Where(indice.ContainsKey).Select(c => indice[c]).ToList();
         enderecoPdf = string.Join(" · ", dados.SelectMany(d => d.Enderecos).Distinct(StringComparer.OrdinalIgnoreCase));
         var inscricoes = dados.SelectMany(d => d.Inscricoes).Distinct().ToList();
+        if (enderecoPdf.Length == 0 && !exibicao.Endereco.Any(char.IsLetterOrDigit) && cadastro is not null && inscricoes.Count > 0)
+        {
+            var enderecos = inscricoes.Select(cadastro.EnderecoDaInscricao).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (enderecos is [{ Length: > 0 } comum]) enderecoPdf = comum + " (cadastro)";
+        }
         var candidatos = dados.SelectMany(d => d.TerrenosCandidatos).Distinct().ToList();
         var referencias = new List<string>();
         if (inscricoes.Count > 0) referencias.Add("Inscrição: " + string.Join(", ", inscricoes));
         if (candidatos.Count > 0) referencias.Add("Terreno candidato: " + string.Join(", ", candidatos));
         InscricaoPdf = string.Join("\n", referencias);
-        Atualizar();
+        PropertyChanged?.Invoke(this, new(nameof(Endereco)));
+        PropertyChanged?.Invoke(this, new(nameof(InscricaoPdf)));
+        PropertyChanged?.Invoke(this, new(nameof(TemInscricaoPdf)));
     }
     public string Situacao => exibicao.Situacao;
     public string Observacao => exibicao.Observacao;

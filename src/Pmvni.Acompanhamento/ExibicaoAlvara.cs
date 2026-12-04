@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Pmvni.Acompanhamento;
@@ -11,8 +12,29 @@ public sealed partial record ExibicaoAlvara(string Assunto, string Area, string 
     [GeneratedRegex(@"^(?<situacao>cancelad[oa]|indeferid[oa]|anulad[oa])\s*[-–—:]\s*(?<area>\d.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SituacaoComArea();
 
-    [GeneratedRegex(@"(?<=\d)[^\S\r\n]*m[^\S\r\n]*[²2](?![\p{L}\d])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex UnidadeDeArea();
+    const string Medida = @"(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[,.]\d+)?)";
+    const string Unidade = @"[^\S\r\n]*m[^\S\r\n]*[²2](?![\p{L}\d])";
+    const RegexOptions OpcoesArea = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    static readonly CultureInfo CulturaArea = CultureInfo.GetCultureInfo("pt-BR");
+
+    [GeneratedRegex(@"(?<![\w.,])(?<medida>" + Medida + ")" + Unidade, OpcoesArea)]
+    private static partial Regex MedidaComUnidade();
+
+    [GeneratedRegex(@"^\s*" + Medida + @"(?:\s*(?:[+;/]|\be\b|,\s+)\s*" + Medida + @")*\s*$", OpcoesArea)]
+    private static partial Regex ListaDeMedidas();
+
+    [GeneratedRegex(Medida)]
+    private static partial Regex NumeroDeArea();
+
+    static string FormatarMedida(string texto)
+    {
+        // Na notação brasileira, o ponto antes de um grupo de três dígitos separa milhares.
+        // Algumas células de texto usam ponto decimal sem agrupamento (ex.: 80.5).
+        int ponto = texto.IndexOf('.');
+        var cultura = ponto >= 0 && !texto.Contains(',') && texto.Length - ponto - 1 != 3 && texto.LastIndexOf('.') == ponto
+            ? CultureInfo.InvariantCulture : CulturaArea;
+        return decimal.TryParse(texto, NumberStyles.Number, cultura, out var area) ? area.ToString("N2", CulturaArea) : texto;
+    }
 
     [GeneratedRegex(@"\s+(?:na|no|em)\s+(?<endereco>(?:rua|avenida|av\.?|estrada|rodovia|travessa|alameda|praça)\s+\S[\s\S]*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EnderecoNoAssunto();
@@ -44,7 +66,10 @@ public sealed partial record ExibicaoAlvara(string Assunto, string Area, string 
                 obs = Juntar(area, obs);
             area = "";
         }
-        area = UnidadeDeArea().Replace(area, "");
+        var semUnidades = MedidaComUnidade().Replace(area, m => m.Groups["medida"].Value);
+        area = ListaDeMedidas().IsMatch(semUnidades)
+            ? NumeroDeArea().Replace(semUnidades, m => FormatarMedida(m.Value))
+            : MedidaComUnidade().Replace(area, m => FormatarMedida(m.Groups["medida"].Value));
         var endereco = alvara.Endereco.Trim();
         var local = EnderecoNoAssunto().Match(assunto);
         if (local.Success)
