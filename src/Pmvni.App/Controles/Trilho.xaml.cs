@@ -97,7 +97,7 @@ public sealed partial class Trilho : UserControl
             // cresce para a direita. Fora da árvore de acessibilidade: o Narrador lê os pendentes no nome do botão.
             var seloTexto = new TextBlock { Style = (Style)Resources["PmvniSeloTextoStyle"] };
             var seloFundo = new Border { Style = (Style)Resources["PmvniSeloFundoStyle"], Child = seloTexto };
-            var selo = new Border { Style = (Style)Resources["PmvniSeloContornoStyle"], Child = seloFundo, Margin = new Thickness(56.5, -3.5, 0, 0) };
+            var selo = new Border { Style = (Style)Resources["PmvniSeloContornoStyle"], Child = seloFundo, Margin = new Thickness(65, -6, 0, 0) };   // 2026-12-04 (usuário: cobria muito o ícone): só o canto do ícone fica sob o selo
             AutomationProperties.SetAccessibilityView(selo, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             faixaIcone.Children.Add(selo);
             conteudo.Children.Add(faixaIcone);
