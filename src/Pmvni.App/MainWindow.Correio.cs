@@ -405,7 +405,10 @@ public sealed partial class MainWindow
             nint found=0;
             EnumWindows((h,_) => {
                 GetWindowThreadProcessId(h,out int owner);
-                if (pid != owner || GetWindow(h, 4) != 0 || IsWindowVisible(h) == ocultaDoEditor) return true;
+                if (pid != owner || GetWindow(h, 4) != 0) return true;
+                // A janela principal pode nascer oculta com a moldura normal do Thunderbird.
+                if (ocultaDoEditor && IsWindowVisible(h)) return true;
+                if (!ocultaDoEditor && !IsWindowVisible(h) && (GetWindowLong(h, -16) & 0x00CF0000) != 0x00CF0000) return true;
                 if (ocultaDoEditor)
                 {
                     // O Editor retira a moldura WS_OVERLAPPEDWINDOW e aplica WS_POPUP ao incorporar.
