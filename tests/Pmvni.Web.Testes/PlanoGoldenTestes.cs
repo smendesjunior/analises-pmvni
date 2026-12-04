@@ -17,7 +17,12 @@ public sealed class PlanoGoldenFixture : IAsyncLifetime
 /// da tabela de índices passando da borda; com o modelo corrigido em 2026-11-29 cabem com k = 1) fica fixado
 /// em <c>tests/Pmvni.Web.Testes/golden/plano-&lt;caso&gt;.json</c> (inícios das folhas, inclusive <c>forcada</c>, e escala).
 /// Uma mudança em folha.css ou no paginador que mude a composição falha aqui; se for intencional (e conferida pela V3 contra
-/// o gerador do kit), atualize o golden no mesmo commit e explique a mudança.</summary>
+/// o gerador do kit), atualize o golden no mesmo commit e explique a mudança.
+/// <para>2026-12-04: golden regravado (PMVNI_ATUALIZAR_GOLDEN=1). O modelo rev. 18 da 5.4.6 (commit 2e1721e, 2026-12-01) pôs a ficha
+/// da localização em uma coluna (um grupo por faixa, um campo por linha, <c>.lficha { break-inside:auto }</c>), criou a seção
+/// CADASTRO IMOBILIÁRIO - BCI e aumentou os títulos e os textos das tabelas (17 pt / 9,5 pt): a ficha passou a quebrar entre
+/// folhas e cada caso ganhou uma folha (longo 24 → 25, extremos 9 → 10), sempre com k = 1 e sem estouros. O golden não tinha
+/// sido regravado naquele commit.</para></summary>
 public sealed class PlanoGoldenTestes(PlanoGoldenFixture f) : IClassFixture<PlanoGoldenFixture>
 {
     static readonly ModeloCarregado Modelo = ModeloOficial.Carregar();

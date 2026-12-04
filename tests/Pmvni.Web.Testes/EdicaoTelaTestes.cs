@@ -306,7 +306,12 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
             await tela.CdpAsync("Input.dispatchMouseEvent", Json(new { type = "mouseMoved", x = p.GetProperty("x").GetDouble(), y = p.GetProperty("y").GetDouble(), button = "none", buttons = 0 }));
         }
 
-        var card = $"document.querySelector('section.folha .card[data-ref=\"{a.Ids[2]}\"]')";
+        // 2026-12-04: com o modelo da 5.4.6 (commit 2e1721e) o ITEM 03 do corpus longo passou a atravessar as folhas 3 e 4 (o título
+        // numa, os campos na outra). O teste usa o pedaço do cartão que tem a verificação, pela posição (os campos somem no somente leitura).
+        var cards = $"document.querySelectorAll('section.folha .card[data-ref=\"{a.Ids[2]}\"]')";
+        var pedaco = (await Js($"[...{cards}].findIndex(e => e.querySelector('[data-campo=\"verificacao\"]'))")).GetInt32();
+        Assert.True(pedaco >= 0, "o ITEM 03 não tem o campo verificação na tela");
+        var card = $"{cards}[{pedaco}]";
         const string Figura = "document.querySelector('section.folha .area .fig[data-ref]')";
         const string Linha = "[...document.querySelectorAll('section.folha tr[data-pmvni-linha=\"indices/02\"]')].find(e => !e.closest('[data-pmvni-oculto]'))";
         var celula = $"{Linha}.querySelector('td[data-campo=\"calculo\"]')";

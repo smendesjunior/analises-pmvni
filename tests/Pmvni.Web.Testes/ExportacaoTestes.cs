@@ -359,7 +359,7 @@ public sealed class ExportacaoTestes : IClassFixture<ExportacaoFixture>
     /// e empurrava o bloco indivisível do pé da folha (a PROVIDÊNCIA do ITEM 05 na folha 2) para a página seguinte, onde ele
     /// era recortado: sumia do PDF, embora estivesse na tela. Corrigido com <c>contain: size</c> na área das folhas (caixa
     /// monolítica: o conteúdo dela não se fragmenta). Conferência: as linhas (y) com tinta na área útil de cada folha da tela
-    /// também têm tinta na página do PDF (±2 px da captura de 96 dpi).</summary>
+    /// também têm tinta na página do PDF (±3 px da captura de 96 dpi).</summary>
     [Theory]
     [InlineData("longo")]
     [InlineData("extremos")]
@@ -393,7 +393,10 @@ public sealed class ExportacaoTestes : IClassFixture<ExportacaoFixture>
             var linhasTela = LinhasComTinta(pt, lt, ft[0], ft[1], ft[2], ft[3]);
             // linhas do PDF levadas para a escala da captura (mm iguais)
             var linhasPdf = LinhasComTinta(pp, lp, fp[0], fp[1], fp[2], fp[3]).Select(y => (int)Math.Round(y * at / (double)ap)).ToHashSet();
-            var faltam = linhasTela.Count(y => !Enumerable.Range(y - 2, 5).Any(linhasPdf.Contains));
+            // 2026-12-04: ±3 px (era ±2). Desde a 5.4.6 (commit 2e1721e) os títulos dos cartões da capa saem em maiúsculas: o acento de
+            // "PARÂMETROS URBANÍSTICOS" (1 px de altura a 96 dpi) fica 3 px acima das letras na tela e colado a elas no PDF, e era
+            // contado como linha sumida (folha 1 do longo, y = 328), embora esteja no PDF. Um bloco que some continua acusando dezenas de linhas.
+            var faltam = linhasTela.Count(y => !Enumerable.Range(y - 3, 7).Any(linhasPdf.Contains));
             if (faltam > 0) falhas.Add($"folha {i}: {faltam} de {linhasTela.Count} linhas com tinta na tela sem tinta no PDF");
         }
         Assert.True(falhas.Count == 0, caso + ": " + string.Join("; ", falhas));

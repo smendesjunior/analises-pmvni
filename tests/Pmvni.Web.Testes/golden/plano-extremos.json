@@ -1,6 +1,6 @@
 {
   "caso": "extremos",
-  "folhas": 9,
+  "folhas": 10,
   "escala": 1,
   "inicioDasFolhas": [
     {
@@ -21,11 +21,12 @@
     },
     {
       "caminho": [
+        1,
         3,
-        3
+        1
       ],
       "deslocamentoTexto": null,
-      "linha": null,
+      "linha": 2,
       "forcada": false
     },
     {
@@ -70,12 +71,22 @@
         1
       ],
       "deslocamentoTexto": null,
-      "linha": 26,
+      "linha": 25,
       "forcada": false
     },
     {
       "caminho": [
-        8
+        7,
+        1
+      ],
+      "deslocamentoTexto": null,
+      "linha": 38,
+      "forcada": false
+    },
+    {
+      "caminho": [
+        11,
+        2
       ],
       "deslocamentoTexto": null,
       "linha": null,

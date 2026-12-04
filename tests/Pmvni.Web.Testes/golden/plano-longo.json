@@ -1,6 +1,6 @@
 {
   "caso": "longo",
-  "folhas": 24,
+  "folhas": 25,
   "escala": 1,
   "inicioDasFolhas": [
     {
@@ -21,6 +21,17 @@
     },
     {
       "caminho": [
+        1,
+        3,
+        1
+      ],
+      "deslocamentoTexto": null,
+      "linha": 4,
+      "forcada": false
+    },
+    {
+      "caminho": [
+        5,
         2
       ],
       "deslocamentoTexto": null,
@@ -29,8 +40,7 @@
     },
     {
       "caminho": [
-        7,
-        2
+        10
       ],
       "deslocamentoTexto": null,
       "linha": null,
@@ -38,33 +48,7 @@
     },
     {
       "caminho": [
-        12
-      ],
-      "deslocamentoTexto": null,
-      "linha": null,
-      "forcada": false
-    },
-    {
-      "caminho": [
-        16,
-        3
-      ],
-      "deslocamentoTexto": null,
-      "linha": null,
-      "forcada": false
-    },
-    {
-      "caminho": [
-        21,
-        2
-      ],
-      "deslocamentoTexto": null,
-      "linha": null,
-      "forcada": false
-    },
-    {
-      "caminho": [
-        25,
+        14,
         4
       ],
       "deslocamentoTexto": null,
@@ -73,7 +57,7 @@
     },
     {
       "caminho": [
-        30,
+        19,
         3
       ],
       "deslocamentoTexto": null,
@@ -82,24 +66,7 @@
     },
     {
       "caminho": [
-        35
-      ],
-      "deslocamentoTexto": null,
-      "linha": null,
-      "forcada": false
-    },
-    {
-      "caminho": [
-        39,
-        4
-      ],
-      "deslocamentoTexto": null,
-      "linha": null,
-      "forcada": false
-    },
-    {
-      "caminho": [
-        44,
+        24,
         2
       ],
       "deslocamentoTexto": null,
@@ -108,7 +75,7 @@
     },
     {
       "caminho": [
-        49
+        29
       ],
       "deslocamentoTexto": null,
       "linha": null,
@@ -116,7 +83,7 @@
     },
     {
       "caminho": [
-        53,
+        33,
         3
       ],
       "deslocamentoTexto": null,
@@ -125,7 +92,7 @@
     },
     {
       "caminho": [
-        58
+        38
       ],
       "deslocamentoTexto": null,
       "linha": null,
@@ -133,8 +100,43 @@
     },
     {
       "caminho": [
-        62,
+        42,
         4
+      ],
+      "deslocamentoTexto": null,
+      "linha": null,
+      "forcada": false
+    },
+    {
+      "caminho": [
+        47,
+        3
+      ],
+      "deslocamentoTexto": null,
+      "linha": null,
+      "forcada": false
+    },
+    {
+      "caminho": [
+        52
+      ],
+      "deslocamentoTexto": null,
+      "linha": null,
+      "forcada": false
+    },
+    {
+      "caminho": [
+        56,
+        3
+      ],
+      "deslocamentoTexto": null,
+      "linha": null,
+      "forcada": false
+    },
+    {
+      "caminho": [
+        61,
+        2
       ],
       "deslocamentoTexto": null,
       "linha": null,
@@ -161,7 +163,7 @@
         69
       ],
       "deslocamentoTexto": null,
-      "linha": 5,
+      "linha": 4,
       "forcada": false
     },
     {
@@ -169,7 +171,15 @@
         69
       ],
       "deslocamentoTexto": null,
-      "linha": 9,
+      "linha": 7,
+      "forcada": false
+    },
+    {
+      "caminho": [
+        69
+      ],
+      "deslocamentoTexto": null,
+      "linha": 10,
       "forcada": false
     },
     {
@@ -199,6 +209,7 @@
     {
       "caminho": [
         80,
+        1,
         2
       ],
       "deslocamentoTexto": null,
