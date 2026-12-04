@@ -74,10 +74,49 @@ public sealed partial class MainWindow
         return AtualizarConsultaAlvarasAsync(forcar: false);
     }
 
-    Task AtualizarConsultaAlvarasAsync(bool forcar)
+    bool listandoProtocolos;
+
+    async Task AtualizarConsultaAlvarasAsync(bool forcar)
     {
         if (forcar) titulosGedAlvaras.Clear();
-        return Task.WhenAll(LerAlvarasAsync(forcar), AtualizarIndiceAlfrescoAsync(forcar));
+        var leitura = LerAlvarasAsync(forcar);
+        var indice = AtualizarIndiceAlfrescoAsync(forcar);
+        await leitura;
+        if (!listandoProtocolos && TravaDeProgramas.Permitidos is null)
+            Soltar(ConsultarProtocolosDaListaAsync);
+        await indice;
+    }
+
+    async Task ConsultarProtocolosDaListaAsync()
+    {
+        listandoProtocolos = true;
+        var geracao = geracaoGed;
+        try
+        {
+            foreach (var alvara in alvaras)
+            {
+                if (fechada || geracao != geracaoGed || Al.Visibility != Visibility.Visible) break;
+                var linha = new LinhaAlvara(alvara, null);
+                if (!linha.PodeGed || linha.Identificacao is not { } id ||
+                    titulosGedAlvaras.ContainsKey(id) || Al.EmConsultaGed.Contains(id)) continue;
+                var titulos = await ListarDocumentosGedAsync(linha);
+                if (fechada || geracao != geracaoGed) break;
+                titulosGedAlvaras[id] = titulos;
+                if (Al.CaixaDocumentos.SelectedIndex > 0) FiltrarAlvaras();
+                else if (Al.Lista.ItemsSource is List<LinhaAlvara> atuais)
+                    foreach (var atual in atuais.Where(item => item.Identificacao == id))
+                    {
+                        atual.Ged = titulos;
+                        atual.Atualizar();
+                    }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!fechada) AvisarAlvaras(InfoBarSeverity.Warning, "Consulta automática ao GED interrompida", ex.Message);
+        }
+        finally { listandoProtocolos = false; }
     }
 
     async Task AtualizarIndiceAlfrescoAsync(bool forcar)
