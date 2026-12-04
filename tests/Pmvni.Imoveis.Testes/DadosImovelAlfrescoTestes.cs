@@ -8,6 +8,29 @@ namespace Pmvni.Imoveis.Testes;
 public class DadosImovelAlfrescoTestes
 {
     [Fact]
+    public void InscricaoSoPreencheEnderecoCadastralQuandoAsUnidadesConcordam()
+    {
+        var pasta = BaseFicticia.Criar();
+        try
+        {
+            var arquivo = Path.Combine(pasta, "BASE_CADASTRAL_AUXILIAR", "Base_Cadastral_Auxiliar.sqlite");
+            using (var db = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+                { DataSource = arquivo, Pooling = false }.ToString()))
+            {
+                db.Open();
+                using var gravar = db.CreateCommand();
+                gravar.CommandText = "UPDATE cadastro_imobiliario SET inscricao_municipal='01020030004002' WHERE linha_fonte=2";
+                gravar.ExecuteNonQuery();
+            }
+            var cadastro = Cadastro.Carregar(arquivo);
+            Assert.Equal("RUA DAS ACACIAS, 120, CENTRO", cadastro.EnderecoDaInscricao("01.02.003.0004.001"));
+            Assert.Null(cadastro.EnderecoDaInscricao("01.02.003.0004"));
+            Assert.Null(cadastro.EnderecoDaInscricao("99.99.999.9999"));
+        }
+        finally { Directory.Delete(pasta, true); }
+    }
+
+    [Fact]
     public void CampoDeLocalizacaoERequerimentoPadraoIdentificamSomenteEnderecoDaObra()
     {
         var dados = DadosImovelAlfresco.Extrair("""

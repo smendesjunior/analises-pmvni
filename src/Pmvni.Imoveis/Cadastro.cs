@@ -42,8 +42,14 @@ public sealed class Cadastro
     {
         var chave = string.Concat(inscricao.Where(char.IsAsciiDigit));
         IEnumerable<RegistroCadastro> registros = chave.Length == 11 ? registrosPorTerreno.Value[chave] : PorInscricao(chave);
-        var enderecos = registros.Select(r => string.IsNullOrWhiteSpace(r.Campo("logradouro")) ? "" :
-            string.Join(", ", new[] { r.Endereco, r.Bairro }.Where(s => !string.IsNullOrWhiteSpace(s))))
+        static string Endereco(RegistroCadastro r)
+        {
+            if (string.IsNullOrWhiteSpace(r.Campo("logradouro"))) return "";
+            var rua = string.Join(" ", new[] { r.Campo("tipo_do_logradouro"), r.Campo("logradouro") }
+                .Where(s => !string.IsNullOrWhiteSpace(s)));
+            return string.Join(", ", new[] { rua, r.Campo("n_metrico"), r.Bairro }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        }
+        var enderecos = registros.Select(Endereco)
             .Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
         return enderecos is [{ Length: > 0 } endereco] ? endereco : null;
     }
