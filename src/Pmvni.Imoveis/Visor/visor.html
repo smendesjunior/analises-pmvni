@@ -224,6 +224,7 @@ let dados = null, camadas = [], porId = {}, origem = [0,0];
 const ESCALA_INSC_LOTE = .12, ESCALA_INSC_EDIF = .5;
 let vis = { cx:0, cy:0, s:0.01 };           // centro em decímetros (relativo à origem); s = pixels de tela por decímetro
 let W = 0, H = 0, dpr = 1, pedido = 0, enquadrado = false;
+let selecaoDoApp = null;
 let trechoSelecionado = null;
 let edificioSelecionado = null;
 let loteamentoSelecionado = null;
@@ -285,7 +286,21 @@ function redimensionar(){
   W = r.width; H = r.height; dpr = window.devicePixelRatio || 1;
   tela.width = Math.round(W*dpr); tela.height = Math.round(H*dpr);
   // A vista inicial (o município inteiro) só com a tela já medida: antes disso a escala sairia de uma largura zero.
-  if (dados && !enquadrado && W > 50 && H > 50){ enquadrado = true; enquadrar(dados.extensao.length === 4 ? dados.extensao : null); }
+  if (dados && W > 50 && H > 50){
+    if (!enquadrado){ enquadrado = true; enquadrar(dados.extensao.length === 4 ? dados.extensao : null); }
+    if (selecaoDoApp){
+      const m = selecaoDoApp;
+      selecaoDoApp = null;
+      const loteamento = m.tipo === "mostrarLoteamento";
+      const camada = loteamento ? porId.loteamentos : porId.lotes;
+      const indices = (m.indices || []).filter(i => Number.isInteger(i) && camada?.f[i]);
+      if (indices.length){
+        if (loteamento) mostrarLoteamento(indices[0]);
+        else selecionar(indices, true);
+      }
+      enviar({tipo:"selecaoExibida", pedido:m.pedido, encontrada:indices.length > 0});
+    }
+  }
   desenhar();
 }
 
@@ -1384,8 +1399,10 @@ if (web) web.addEventListener("message", e => {
     ativa = 0;
     if (document.activeElement === campo) mostrarSugestoes();
   }
-  else if (m.tipo === "mostrarLoteamento") mostrarLoteamento(m.indices?.[0]);
-  else if (m.tipo === "mostrar") selecionar(m.indices || [], true);
+  else if (m.tipo === "mostrarLoteamento" || m.tipo === "mostrar"){
+    selecaoDoApp = m;
+    redimensionar();  // mede a vista atual; se ainda estiver oculta, o ResizeObserver entrega o pedido depois
+  }
   else if (m.tipo === "fecharFicha") escolherLote(-1);
   else if (m.tipo === "paineis"){
     $("terreno").style.display = "grid";
@@ -1410,7 +1427,7 @@ window.estadoVisor = () => {
 
 fetch("camadas.json").then(r => { if (!r.ok) throw new Error(r.status + ""); return r.json(); }).then(montar).catch(err => {
   $("aviso").textContent = "As camadas não carregaram (" + err.message + "). Use Ler a base de novo na faixa.";
-  enviar({ tipo:"erro", mensagem:String(err && err.message || err) });
+  enviar({ tipo:"erroCarga", mensagem:String(err && err.message || err) });
 });
 new ResizeObserver(redimensionar).observe($("mapa"));
 })();

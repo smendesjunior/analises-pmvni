@@ -22,6 +22,7 @@ public sealed partial class MainWindow
     (string Raiz, DateTime LidoUtc, Task<Leitura<Processo>> Leitura)? pastasExplorerAlvaras;
     bool abrindoExplorerAlvara;
     CancellationTokenSource? leituraDoIndice;
+    TaskCompletionSource? nomesAlfrescoPendentes;
     bool escolhendoFiltrosAlvaras;
     readonly Dictionary<(int Numero, int Ano), IReadOnlyList<string>> titulosGedAlvaras = [];
 
@@ -79,7 +80,11 @@ public sealed partial class MainWindow
     async Task EntrarEmAlvarasAsync()
     {
         PrepararGedEmSegundoPlano();   // a lista do GED sai mais rápido com o Essencial já aberto na tela de protocolos
-        await AtualizarConsultaAlvarasAsync(forcar: false);
+        await Task.WhenAll(AtualizarConsultaAlvarasAsync(forcar: false), PrepararMapaDosAlvarasAsync());
+    }
+
+    async Task PrepararMapaDosAlvarasAsync()
+    {
         if (fechada || Al.Visibility != Visibility.Visible || Pmvni.Revisao.TravaDeProgramas.Permitidos is not null) return;
         if (await PastaQgisEmUsoAsync() is { } pasta && !fechada && Al.Visibility == Visibility.Visible &&
             await CarregarBaseAsync(pasta) is { } b && !fechada && Al.Visibility == Visibility.Visible)
@@ -107,6 +112,7 @@ public sealed partial class MainWindow
         leituraDoIndice?.Cancel();
         using var leitura = new CancellationTokenSource();
         leituraDoIndice = leitura;
+        var nomes = nomesAlfrescoPendentes = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var token = leitura.Token;
         try
         {
@@ -139,6 +145,7 @@ public sealed partial class MainWindow
             token.ThrowIfCancellationRequested();
             indiceAlfresco = indice;
             raizDoIndiceAlfresco = raiz;
+            nomes.TrySetResult();
             Al.EstadoAlfresco.Text = "Lendo os endereços e inscrições do índice…";
             FiltrarAlvaras();
             var dados = await Task.Run(() => IndiceImoveisAlfresco.Ler(raiz, indice, token), token);
@@ -146,7 +153,8 @@ public sealed partial class MainWindow
             // Uma consulta ao mapa pode ter extraído dados enquanto o índice era lido.
             foreach (var (caminho, imovel) in dados) dadosPdfAlvaras.TryAdd(caminho, imovel);
             Al.EstadoAlfresco.Text = "";
-            FiltrarAlvaras();
+            if (Al.Lista.ItemsSource is List<LinhaAlvara> linhas)
+                foreach (var linha in linhas) linha.AplicarDadosPdf(dadosPdfAlvaras, baseImoveis?.Cadastro);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -160,6 +168,8 @@ public sealed partial class MainWindow
         }
         finally
         {
+            nomes.TrySetResult();
+            if (nomesAlfrescoPendentes == nomes) nomesAlfrescoPendentes = null;
             if (leituraDoIndice == leitura) leituraDoIndice = null;
         }
     }
@@ -337,7 +347,7 @@ public sealed partial class MainWindow
         {
             var id = IndiceAlfresco.IdentificarProtocolo(alvara);
             var arquivos = (id?.Ano ?? alvara.Ano) <= 2018 ? indiceAlfresco?.Localizar(alvara) : null;
-            var linha = new LinhaAlvara(alvara, arquivos);
+            var linha = new LinhaAlvara(alvara, arquivos) { LocalizandoMapa = alvara == alvaraNoMapa };
             linha.AplicarDadosPdf(dadosPdfAlvaras, baseImoveis?.Cadastro);
             if (id is { } chave)
             {
@@ -367,11 +377,16 @@ public sealed partial class MainWindow
         p.Lista.Visibility = linhas.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    bool localizandoAlvara;
+    Alvara? alvaraNoMapa;
     async Task LocalizarAlvaraNoMapaAsync(LinhaAlvara linha)
     {
-        if (localizandoAlvara) return;
-        localizandoAlvara = true;
+        if (alvaraNoMapa is { } emCurso)
+        {
+            AvisarAlvaras(InfoBarSeverity.Informational, "Consulta ao mapa em andamento", $"Localizando o imóvel do protocolo {emCurso.Protocolo}…");
+            return;
+        }
+        alvaraNoMapa = linha.Alvara;
+        linha.LocalizandoMapa = true;
         AvisarAlvaras(InfoBarSeverity.Informational, "Localizando o imóvel", $"Consultando a base QGIS para {linha.Numero}{linha.SufixoAno}…");
         try
         {
@@ -383,24 +398,35 @@ public sealed partial class MainWindow
             }
             var pistas = new List<DadosImovelAlfresco>();
             var incompletos = false;
-            if (linha.Arquivos.Count > 0)
+            if (linha.AnoProcesso <= 2018 && indiceAlfresco is null)
             {
-                AvisarAlvaras(InfoBarSeverity.Informational, "Localizando o imóvel", "Lendo os PDFs do protocolo…");
+                while (nomesAlfrescoPendentes is { Task.IsCompleted: false } pendente)
+                {
+                    AvisarAlvaras(InfoBarSeverity.Informational, "Localizando o imóvel", "Aguardando a lista dos documentos do Alfresco…");
+                    await pendente.Task;
+                    if (fechada || Al.Visibility != Visibility.Visible) return;
+                }
+            }
+            var arquivos = indiceAlfresco?.Localizar(linha.Alvara) ?? linha.Arquivos;
+            if (arquivos.Count > 0 && linha.AnoProcesso <= 2018)
+            {
+                AvisarAlvaras(InfoBarSeverity.Informational, "Localizando o imóvel", "Conferindo os documentos do protocolo…");
                 var cache = dadosPdfAlvaras;
-                var raiz = raizDoIndiceAlfresco ?? await ajustes.ResolverPastaAlfrescoAsync();
-                var complemento = raiz is null ? null : await Task.Run(() => ComplementoImovelAlfresco.Carregar(raiz));
-                foreach (var relativo in linha.Arquivos)
+                ComplementoImovelAlfresco? complemento = null;
+                foreach (var relativo in arquivos)
                 {
                     if (fechada || Al.Visibility != Visibility.Visible) return;
                     try
                     {
-                        if (cache.TryGetValue(relativo, out var indexado) && (indexado.Inscricoes.Count > 0 || indexado.Enderecos.Count > 0))
+                        if (cache.TryGetValue(relativo, out var indexado))
                         {
                             pistas.Add(indexado);
                             continue;
                         }
                         var arquivo = await ajustes.ResolverArquivoAlfrescoAsync(relativo);
                         if (arquivo is null) { incompletos = true; continue; }
+                        if (complemento is null && raizDoIndiceAlfresco is { } raiz)
+                            complemento = await Task.Run(() => ComplementoImovelAlfresco.Carregar(raiz));
                         var leitura = await Task.Run(() => TextoPdfAlvara.LerAsync(arquivo, relativo));
                         cache[relativo] = await Task.Run(() => complemento?.Extrair(relativo, leitura.Texto) ?? DadosImovelAlfresco.Extrair(leitura.Texto));
                         pistas.Add(cache[relativo]);
@@ -433,7 +459,21 @@ public sealed partial class MainWindow
                 if (ReferenceEquals(baseImoveis, baseMapa)) await MostrarSelecaoNoVisorAsync("mostrarLoteamento", [indice.Value]);
                 return;
             }
-            var encontrados = await Task.Run(() => ImoveisDoAlvara(baseMapa, linha, pistas));
+            var (encontrados, poligono) = await Task.Run(() =>
+            {
+                var registros = ImoveisDoAlvara(baseMapa, linha, pistas, out var exatos);
+                int? unico = null;
+                if (exatos)
+                {
+                    foreach (var registro in registros)
+                    {
+                        if (FichaVisor.IndicesDosLotes(baseMapa, registro) is not [var posicao] || (unico.HasValue && unico != posicao))
+                            return (registros, (int?)null);
+                        unico = posicao;
+                    }
+                }
+                return (registros, unico);
+            });
             if (fechada || Al.Visibility != Visibility.Visible) return;
             if (encontrados.Count == 0)
             {
@@ -441,6 +481,13 @@ public sealed partial class MainWindow
                 return;
             }
             Al.Aviso.IsOpen = false;
+            if (poligono is int posicao)
+            {
+                await MudarModuloAsync(Modulo.Imoveis);
+                if (relatorioAberto is not null) VoltarAPesquisaDeImoveis();
+                if (ReferenceEquals(baseImoveis, baseMapa)) await MostrarSelecaoNoVisorAsync("mostrar", [posicao]);
+                return;
+            }
             var lista = new ListView { MaxHeight = 350, SelectionMode = ListViewSelectionMode.Single,
                 ItemsSource = encontrados.Select(r => $"{Inscricoes.Formatar(r.InscricaoMunicipal)} · {r.Endereco}").ToList(), SelectedIndex = encontrados.Count == 1 ? 0 : -1 };
             var dialogo = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = $"Localizar imóvel · {linha.Numero}{linha.SufixoAno}",
@@ -457,11 +504,18 @@ public sealed partial class MainWindow
             RegistroErros.Gravar("alvaras.mapa", ex);
             if (!fechada) AvisarAlvaras(InfoBarSeverity.Error, "O mapa não abriu", ex.Message);
         }
-        finally { localizandoAlvara = false; }
+        finally
+        {
+            alvaraNoMapa = null;
+            linha.LocalizandoMapa = false;
+            if (!fechada && Al.Lista.ItemsSource is List<LinhaAlvara> atuais)
+                foreach (var atual in atuais.Where(a => a.LocalizandoMapa)) atual.LocalizandoMapa = false;
+        }
     }
 
-    static List<RegistroCadastro> ImoveisDoAlvara(BaseQgis b, LinhaAlvara linha, List<DadosImovelAlfresco> pistas)
+    static List<RegistroCadastro> ImoveisDoAlvara(BaseQgis b, LinhaAlvara linha, List<DadosImovelAlfresco> pistas, out bool exatos)
     {
+        exatos = false;
         pistas.Add(DadosImovelAlfresco.Extrair($"{linha.Alvara.Tipo} {linha.Alvara.Obs} {linha.Alvara.Endereco}"));
         var chaves = pistas.SelectMany(d => d.Inscricoes).Select(i => string.Concat(i.Where(char.IsAsciiDigit))).ToHashSet();
         var registros = b.Cadastro.Registros;
@@ -469,7 +523,11 @@ public sealed partial class MainWindow
         {
             var porInscricao = registros.Where(r => chaves.Contains(r.InscricaoMunicipal) ||
                 chaves.Contains(Inscricoes.Terreno(r.InscricaoMunicipal) ?? "") || chaves.Contains(r.Campo("inscricao_reduzida") ?? "")).ToList();
-            if (porInscricao.Count > 0) return porInscricao;
+            if (porInscricao.Count > 0)
+            {
+                exatos = chaves.Count == 1 && !pistas.Any(d => d.TerrenosCandidatos.Count > 0);
+                return porInscricao;
+            }
         }
         var terrenos = pistas.SelectMany(d => d.TerrenosCandidatos).Select(i => string.Concat(i.Where(char.IsAsciiDigit))).ToHashSet();
         if (terrenos.Count > 0)
@@ -478,11 +536,20 @@ public sealed partial class MainWindow
             if (confrontados.Count > 0) return confrontados;
         }
         var enderecos = pistas.SelectMany(d => d.Enderecos).Prepend(ExibicaoAlvara.De(linha.Alvara).Endereco).Distinct(StringComparer.OrdinalIgnoreCase);
-        return enderecos.SelectMany(endereco => BuscarEnderecoAlvara(b, endereco)).DistinctBy(r => r.LinhaFonte).ToList();
+        var resultados = new List<RegistroCadastro>();
+        exatos = true;
+        foreach (var endereco in enderecos.Where(e => !string.IsNullOrWhiteSpace(e)))
+        {
+            var encontrados = BuscarEnderecoAlvara(b, endereco, out var exato);
+            exatos &= exato && encontrados.Count > 0;
+            resultados.AddRange(encontrados);
+        }
+        return resultados.DistinctBy(r => r.LinhaFonte).ToList();
     }
 
-    static List<RegistroCadastro> BuscarEnderecoAlvara(BaseQgis b, string endereco)
+    static List<RegistroCadastro> BuscarEnderecoAlvara(BaseQgis b, string endereco, out bool exato)
     {
+        exato = false;
         var registros = b.Cadastro.Registros;
         var partes = endereco.Split(',', StringSplitOptions.TrimEntries);
         if (partes[0].StartsWith("Loteamento ", StringComparison.OrdinalIgnoreCase))
@@ -493,7 +560,8 @@ public sealed partial class MainWindow
         var rua = Rua(partes[0]);
         if (rua.Length == 0 || rua == "—") return [];
         var candidatos = registros.Where(r => Pesquisa.Corresponde(Rua(r.Campo("logradouro") ?? ""), Condicao.Igual, rua)).ToList();
-        if (candidatos.Count == 0)
+        var ruaExata = candidatos.Count > 0;
+        if (!ruaExata)
         {
             // O cadastro registra, por exemplo, PAGOTTO onde a planilha usa PAGOTO.
             static string SemLetrasDobradas(string nome) => Regex.Replace(nome, @"([a-z])\1+", "$1", RegexOptions.IgnoreCase);
@@ -505,6 +573,7 @@ public sealed partial class MainWindow
         if (!segundoEhBairro && segundo.Length > 0)
         {
             var numero = Regex.Replace(segundo, @"^n[º°o.]?\s*", "", RegexOptions.IgnoreCase);
+            exato = ruaExata && Regex.IsMatch(numero, @"^\d+[A-Za-z]?$");
             candidatos = candidatos.Where(r => Pesquisa.Corresponde(r.Campo("n_metrico"), Condicao.Igual, numero)).ToList();
         }
         var bairro = segundoEhBairro ? segundo : partes.ElementAtOrDefault(2);

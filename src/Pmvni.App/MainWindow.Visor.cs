@@ -26,7 +26,9 @@ public sealed partial class MainWindow
     Task? abrindoVisor;
     bool visorPronto;
     bool visorEm3d;
-    (string Tipo, IReadOnlyList<int> Indices)? selecaoPendenteVisor;   // "No mapa" pedido antes de a página ficar pronta
+    long proximoPedidoSelecaoVisor;
+    long? selecaoEnviadaVisor;
+    (long Pedido, string Tipo, IReadOnlyList<int> Indices)? selecaoPendenteVisor;   // "No mapa" pedido antes de a página ficar pronta
     bool relatorioDoVisor;            // o relatório veio da ficha do mapa: Voltar volta ao mapa
     FichaLote? fichaVisorAtual;       // a ficha à vista no painel nativo (lote selecionado no mapa)
     CancellationTokenSource? consultaFichaVisor;   // a consulta ao GPI do lote à vista (cancelada quando outro lote é escolhido)
@@ -612,6 +614,7 @@ public sealed partial class MainWindow
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         core.WebMessageReceived += async (_, e) =>
         {
+            if (!ReferenceEquals(webVisor, web) || fechada) return;
             if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var origem) || !string.Equals(origem.Host, HostDoVisor, StringComparison.OrdinalIgnoreCase)) return;
             try { await AoReceberDoVisorAsync(e.WebMessageAsJson); }
             catch (Exception x) { RegistroErros.Gravar("imoveis.visor.mensagem", x); }
@@ -619,6 +622,10 @@ public sealed partial class MainWindow
         core.NavigationCompleted += (_, e) =>
         {
             if (e.IsSuccess || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
+            if (!ReferenceEquals(webVisor, web) || fechada) return;
+            baseDoVisor = null;
+            visorPronto = false;
+            selecaoEnviadaVisor = null;
             RegistroErros.Gravar("imoveis.visor.navegacao", new InvalidOperationException(e.WebErrorStatus.ToString()));
             MostrarVazioVisor($"O mapa não abriu ({e.WebErrorStatus}). Use Ler a base de novo na faixa.", false);
         };
@@ -696,6 +703,21 @@ public sealed partial class MainWindow
             case "modo3d":
                 visorEm3d = m.GetProperty("ativo").GetBoolean();
                 AtualizarVisibilidadeDaFicha(m.GetProperty("temSelecao").GetBoolean());
+                break;
+            case "selecaoExibida" when m.TryGetProperty("pedido", out var idSelecao) && idSelecao.TryGetInt64(out var pedidoSelecao):
+                if (selecaoPendenteVisor?.Pedido != pedidoSelecao) break;
+                selecaoPendenteVisor = null;
+                selecaoEnviadaVisor = null;
+                if (!m.GetProperty("encontrada").GetBoolean())
+                    MostrarAvisoImoveis(InfoBarSeverity.Warning, "Terreno indisponível no mapa", "A camada carregada não contém a geometria escolhida.");
+                break;
+            case "erroCarga":
+                baseDoVisor = null;
+                visorPronto = false;
+                selecaoEnviadaVisor = null;
+                var motivo = m.TryGetProperty("mensagem", out var erroCarga) ? erroCarga.GetString() : "Camadas indisponíveis.";
+                RegistroErros.Gravar("imoveis.visor.dados", new InvalidOperationException(motivo));
+                MostrarVazioVisor("Não foi possível carregar as camadas. Abra o mapa novamente para tentar de novo.", false);
                 break;
             case "pronto":
                 visorPronto = true;
@@ -842,7 +864,7 @@ public sealed partial class MainWindow
 
     async Task MostrarSelecaoNoVisorAsync(string tipo, IReadOnlyList<int> indices)
     {
-        selecaoPendenteVisor = (tipo, indices);
+        selecaoPendenteVisor = (++proximoPedidoSelecaoVisor, tipo, indices);
         if (!VisorAtivo) I.AbasImoveis.SelectedItem = I.AbaVisor;   // o seletor troca a vista e prepara o mapa
         await MostrarVistaDeImoveisAsync();
         EnviarSelecaoPendenteAoVisor();
@@ -851,8 +873,9 @@ public sealed partial class MainWindow
     void EnviarSelecaoPendenteAoVisor()
     {
         if (!visorPronto || selecaoPendenteVisor is not { } selecao || CoreVisor is not { } core) return;
-        selecaoPendenteVisor = null;
-        core.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = selecao.Tipo, indices = selecao.Indices }, JsonVisor));
+        if (selecaoEnviadaVisor == selecao.Pedido) return;
+        core.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = selecao.Tipo, indices = selecao.Indices, pedido = selecao.Pedido }, JsonVisor));
+        selecaoEnviadaVisor = selecao.Pedido;
     }
 
     /// <summary>Abre a aba Google Maps no endereço pedido (a troca de aba navega; já na aba, navega direto).</summary>
@@ -962,6 +985,7 @@ public sealed partial class MainWindow
     void DescartarWebDoVisor()
     {
         buscaCadastroVisor?.Cancel();
+        selecaoEnviadaVisor = null;
         pedidoFichaVisor++;
         visorEm3d = false;
         visorPronto = false;

@@ -11,7 +11,7 @@ public sealed partial class PaginaAlvaras : UserControl
     internal event Action<LinhaAlvara>? MapaEscolhido;
     void AoMostrarNoMapa(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: LinhaAlvara linha }) MapaEscolhido?.Invoke(linha);
+        if (sender is Button { Tag: LinhaAlvara linha }) MapaEscolhido?.Invoke(linha);
     }
     internal event Action<string>? PdfEscolhido;
     internal event Action<LinhaAlvara, string?>? ExplorerEscolhido;
@@ -154,6 +154,20 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public string DicaPdf => PodeGed ? "Consultar os documentos deste processo no GED." :
         SemAcervo ? "Sem acervo digital para este ano: o Alfresco vai até 2018 e o GED começa em " + ConsultaGed.AnoInicial + "." :
         Arquivos.Count == 1 ? Arquivos[0] : AusenciaConfirmada ? "Sem PDF no Alfresco." : "Documentos do Alfresco.";
+    bool localizandoMapa;
+    public bool LocalizandoMapa
+    {
+        get => localizandoMapa;
+        internal set
+        {
+            if (localizandoMapa == value) return;
+            localizandoMapa = value;
+            PropertyChanged?.Invoke(this, new(nameof(TextoMapa)));
+            PropertyChanged?.Invoke(this, new(nameof(PodeLocalizarMapa)));
+        }
+    }
+    public string TextoMapa => LocalizandoMapa ? "Localizando…" : "Mostrar no mapa";
+    public bool PodeLocalizarMapa => !LocalizandoMapa;
     public bool PodeExplorer => Identificacao.HasValue || Arquivos.Count > 0;
     public string AcaoExplorerAcessivel => $"Abrir no Explorer · {Numero}{SufixoAno} · {Nome}";
     public string DicaExplorer => PodeExplorer ? "Localizar a pasta do processo ou o arquivo no Alfresco." : "Protocolo sem identificação ou arquivo local.";

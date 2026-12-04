@@ -2,8 +2,9 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
-## 5.13.17
+## 5.13.18
 
+- Mostrar no mapa indica a busca na linha e enquadra o terreno quando o visualizador estiver pronto. Unidades do mesmo terreno com endereço exato abrem no mesmo polígono.
 - Abra a pasta do processo ou localize o PDF do Alfresco pelo botão Abrir no Explorer, na coluna Documentos.
 - A coluna Processo/Ano centraliza o título e as pílulas dos protocolos.
 
