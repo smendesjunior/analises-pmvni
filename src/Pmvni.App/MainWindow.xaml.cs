@@ -220,6 +220,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             GuardarJanelaNosAjustes();
             fechada = true;
+            PararSelos();
             LiberarCorreio();
             fimDaOperacao?.TrySetResult();
             consultaGedAtiva?.Cancel();
@@ -260,6 +261,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (!Autoteste.Ativo)
                 DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = PrepararSitesAoAbrirAsync());
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = IniciarAsync());
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, IniciarSelos);
         }
     }
 
@@ -658,7 +660,21 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         PaginaDeAjustes.CaixaIaFonte.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.0, AnimationDesired = false });
                         await Task.Delay(900);
                         await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "ajustes-modelos-ia.png"));
+                        // Selos de pendentes com valores fictícios (um algarismo, pílula e "99+"), nos dois temas.
+                        TrilhoModulos.DefinirSelo(Modulo.Correio, 3, SeloDePendentes.NaoLidas(3));
+                        TrilhoModulos.DefinirSelo(Modulo.Essencial, 18, SeloDePendentes.Encaminhados(18));
+                        TrilhoModulos.DefinirSelo(Modulo.Acompanhamento, 128, SeloDePendentes.SemAtualizacao(128, DiasParaSeloDoAcompanhamento));
+                        await Task.Delay(300);
                         await CapturaXaml.CapturarXamlAsync(TrilhoModulos, Path.Combine(pastaCaptura, "trilho.png"));
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "trilho-selos-janela.png"));
+                        var temaDosSelos = Raiz.RequestedTheme;
+                        foreach (var tema in new[] { ElementTheme.Light, ElementTheme.Dark })
+                        {
+                            Raiz.RequestedTheme = tema;
+                            await Task.Delay(500);
+                            await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, $"trilho-selos-{tema.ToString().ToLowerInvariant()}.png"));
+                        }
+                        Raiz.RequestedTheme = temaDosSelos;
                         // Erro de gravação com a planilha presa (como aberta no Excel): o aviso fixo das pendentes.
                         await MudarModuloAsync(Modulo.Acompanhamento);
                         if (planilha?.Linhas.FirstOrDefault() is { } primeira && planilha.Coluna(Pmvni.Acompanhamento.ChaveColuna.Status) is { } colStatus)

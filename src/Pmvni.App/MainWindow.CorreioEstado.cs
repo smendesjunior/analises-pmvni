@@ -108,6 +108,55 @@ public sealed partial class MainWindow
         // O arquivo existente pode corresponder a outra execução e seleção de mensagens.
         try { ultimaGravacaoEstadoCorreio = File.GetLastWriteTimeUtc(CaminhoEstadoCorreio); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        // O selo de não lidas também não vale de uma execução para outra.
+        carimboSeloDoCorreio = ultimaGravacaoEstadoCorreio;
+        DefinirSeloDoCorreio(null);
+    }
+
+    // ---------- selo de não lidas no trilho (2026-12-04) ----------
+
+    DateTime carimboSeloDoCorreio, leuSeloDoCorreioEm;
+    bool lendoSeloDoCorreio;
+
+    /// <summary>O campo <c>unread</c> do estado publicado pela extensão: a soma das não lidas das caixas de entrada. Ausente (extensão
+    /// antiga) ou <c>null</c> (a extensão não conseguiu contar): sem selo.</summary>
+    static int? NaoLidasDoCorreio(JsonElement dados) =>
+        dados.ValueKind == JsonValueKind.Object && dados.TryGetProperty("unread", out var u) && u.ValueKind == JsonValueKind.Number
+        && u.TryGetInt32(out var n) && n >= 0 ? n : null;
+
+    void DefinirSeloDoCorreio(int? naoLidas) =>
+        TrilhoModulos.DefinirSelo(Modulo.Correio, naoLidas, naoLidas is { } n ? SeloDePendentes.NaoLidas(n) : null);
+
+    /// <summary>Fora do módulo E-mail (o relógio do correio bate a cada 400 ms só para esconder a janela): lê do arquivo de estado só o
+    /// campo <c>unread</c>, no máximo a cada 5 s, fora da thread da interface e só se o arquivo mudou. Não toca no resto do estado nem na
+    /// faixa (a leitura completa é do <see cref="LerEstadoDoCorreio"/>, ao voltar ao módulo).</summary>
+    async Task LerNaoLidasDoCorreioAsync()
+    {
+        if (fechada || lendoSeloDoCorreio || DateTime.UtcNow - leuSeloDoCorreioEm < TimeSpan.FromSeconds(5)) return;
+        leuSeloDoCorreioEm = DateTime.UtcNow;
+        lendoSeloDoCorreio = true;
+        try
+        {
+            var visto = carimboSeloDoCorreio;
+            var (mudou, carimbo, naoLidas) = await Task.Run(() =>
+            {
+                try
+                {
+                    var arquivo = new FileInfo(CaminhoEstadoCorreio);
+                    if (!arquivo.Exists) return (visto != default, default(DateTime), (int?)null);
+                    if (arquivo.LastWriteTimeUtc == visto) return (false, visto, null);
+                    using var fluxo = new FileStream(arquivo.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var doc = JsonDocument.Parse(fluxo);
+                    return (true, arquivo.LastWriteTimeUtc, NaoLidasDoCorreio(doc.RootElement));
+                }
+                // Arquivo no meio de uma gravação: a próxima leitura tenta de novo.
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return (false, visto, (int?)null); }
+            });
+            if (fechada || !mudou || moduloAtual == Modulo.Correio || processoCorreio is null) return;
+            carimboSeloDoCorreio = carimbo;
+            DefinirSeloDoCorreio(naoLidas);
+        }
+        finally { lendoSeloDoCorreio = false; }
     }
 
     void LimparEstadoDoCorreio()
@@ -157,6 +206,9 @@ public sealed partial class MainWindow
             using var fluxo = new FileStream(arquivo.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var doc = JsonDocument.Parse(fluxo);
             var dados = doc.RootElement;
+            // Selo de não lidas no trilho: vale mesmo que o resto do estado não sirva.
+            DefinirSeloDoCorreio(NaoLidasDoCorreio(dados));
+            carimboSeloDoCorreio = arquivo.LastWriteTimeUtc;
             if (dados.ValueKind != JsonValueKind.Object ||
                 !dados.TryGetProperty("version", out var versao) || versao.ValueKind != JsonValueKind.Number ||
                 !versao.TryGetInt32(out int numero) || numero != 1 ||

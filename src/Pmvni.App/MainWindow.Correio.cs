@@ -203,6 +203,7 @@ public sealed partial class MainWindow
             {
                 janelaCorreio = 0;
                 exibindoCorreio = false;
+                DefinirSeloDoCorreio(null);   // sem correio rodando nesta sessão, sem selo
                 MostrarFalhaCorreio("O e-mail foi fechado. Se o perfil estiver em uso, feche a outra janela para reabrir aqui.");
                 return;
             }
@@ -237,6 +238,8 @@ public sealed partial class MainWindow
                 // Vigia fora do módulo: a janela do correio nunca fica à vista sobre outra página.
                 if (CorreioWin.IsWindowVisible(janelaCorreio)) CorreioWin.ShowWindow(janelaCorreio, 0);
                 exibindoCorreio = false;
+                // O selo de não lidas continua em dia com o e-mail em segundo plano (no máximo uma leitura a cada 5 s).
+                _ = LerNaoLidasDoCorreioAsync();
                 return;
             }
             AjustarGeometriaCorreio();

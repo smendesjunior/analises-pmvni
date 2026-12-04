@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.0
+
+- Selos de pendentes na barra lateral: mensagens não lidas no E-mail, "Encaminhados para meu grupo" no Essencial e processos há mais de 40 dias sem atualização no Acompanhamento.
+- A tela do e-mail não aparece mais por cima de outros módulos nem cobre as caixas de diálogo e a pesquisa geral do Editor.
+- E-mail: o assunto longo fica em uma linha no cabeçalho, e cada botão da faixa tem o ícone do próprio comando.
+- Textos que apareciam cortados em Imóveis, Acompanhamento, Relatórios, Despachos e Alvarás agora cabem ou terminam em reticências; as colunas de Imóveis e Alvarás cabem em telas de 1280 pixels.
+- Cabeçalhos dos módulos, botões de fechar e campos de pesquisa seguem o mesmo padrão em todas as páginas; "Buscar" passou a "Pesquisar".
+
 ## 5.12.1
 
 - Na consulta de alvarás, o botão da coluna Documentos mostra o texto inteiro ("Consultar GED", "Ver 16 documentos").

@@ -4,11 +4,57 @@
   <!-- Trilho de módulos (como o Gmail): ícone colorido sobre um fundo arredondado no módulo ativo, barrinha 3 x 16 e rótulo; Ajustes
        embaixo. Uma parada de Tab para o trilho inteiro; as setas andam entre os módulos. -->
   <UserControl.Resources>
+   <ResourceDictionary>
+    <!-- Selo de pendentes sobre o ícone (2026-12-04, pedido do usuário, como o do iPhone): círculo vermelho de 16 com o número em branco;
+         com dois ou mais algarismos vira pílula. O vermelho é a única cor fora da paleta do app, só aqui. O contorno de 1,5 tem a cor de
+         fundo da barra (a base sólida do Mica), para destacar o selo do ícone. -->
+    <ResourceDictionary.ThemeDictionaries>
+      <ResourceDictionary x:Key="Light">
+        <SolidColorBrush x:Key="PmvniSeloFundoBrush" Color="#E5352B"/>
+        <SolidColorBrush x:Key="PmvniSeloTextoBrush" Color="#FFFFFF"/>
+      </ResourceDictionary>
+      <ResourceDictionary x:Key="Dark">
+        <SolidColorBrush x:Key="PmvniSeloFundoBrush" Color="#FF453A"/>
+        <SolidColorBrush x:Key="PmvniSeloTextoBrush" Color="#FFFFFF"/>
+      </ResourceDictionary>
+      <ResourceDictionary x:Key="HighContrast">
+        <SolidColorBrush x:Key="PmvniSeloFundoBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+        <SolidColorBrush x:Key="PmvniSeloTextoBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+      </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
     <!-- O botão nunca pinta fundo nem borda (nem ao passar o mouse): o estado aparece no Border "Fundo" de cada item. -->
     <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent"/>
     <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent"/>
     <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent"/>
     <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent"/>
+    <Style x:Key="PmvniSeloContornoStyle" TargetType="Border">
+      <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
+      <Setter Property="Padding" Value="1.5"/>
+      <Setter Property="CornerRadius" Value="9.5"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+      <Setter Property="VerticalAlignment" Value="Top"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+      <Setter Property="Visibility" Value="Collapsed"/>
+    </Style>
+    <Style x:Key="PmvniSeloFundoStyle" TargetType="Border">
+      <Setter Property="Background" Value="{ThemeResource PmvniSeloFundoBrush}"/>
+      <Setter Property="Height" Value="16"/>
+      <Setter Property="MinWidth" Value="16"/>
+      <Setter Property="CornerRadius" Value="8"/>
+    </Style>
+    <Style x:Key="PmvniSeloTextoStyle" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{ThemeResource PmvniSeloTextoBrush}"/>
+      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="LineHeight" Value="16"/>
+      <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+      <Setter Property="TextLineBounds" Value="Full"/>
+      <Setter Property="TextAlignment" Value="Center"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="IsTextScaleFactorEnabled" Value="False"/>
+    </Style>
+   </ResourceDictionary>
   </UserControl.Resources>
   <Grid x:Name="Raiz" Width="124" Padding="0,4,0,8" XYFocusKeyboardNavigation="Enabled" TabFocusNavigation="Once">
     <Grid.RowDefinitions>

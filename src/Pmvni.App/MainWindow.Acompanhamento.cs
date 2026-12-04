@@ -290,6 +290,8 @@ public sealed partial class MainWindow
         {
             Ac.Progresso.Visibility = Visibility.Collapsed;
             AtualizarComandosDoAcompanhamento();
+            // O selo do trilho reconta junto (em segundo plano; se o arquivo não mudou desde a última contagem, não relê).
+            _ = AtualizarSeloDoAcompanhamentoAsync();
         }
     }
 

@@ -223,6 +223,9 @@ public sealed partial class PaginaSites : Grid
         EstadoMudou?.Invoke();
     }
 
+    /// <summary>O navegador do site só se JÁ foi criado e está pronto (não cria): o selo do trilho lê dele sem abrir nada.</summary>
+    internal CoreWebView2? Existente(Modulo m) => navegadores.TryGetValue(m, out var w) ? w.CoreWebView2 : null;
+
     /// <summary>O navegador pronto do site (cria na primeira vez; uma criação em curso é reaproveitada; uma que falhou é refeita).</summary>
     public Task<CoreWebView2> ObterAsync(Modulo m)
     {

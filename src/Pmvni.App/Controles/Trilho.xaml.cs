@@ -11,11 +11,14 @@ namespace Pmvni.App;
 /// <see cref="Marcar"/>.</summary>
 public sealed partial class Trilho : UserControl
 {
-    sealed record Item(Button Botao, Border Fundo, Border Indicador, TextBlock Rotulo, FrameworkElement? Icone, Grid FaixaIcone, StackPanel Conteudo);
+    sealed record Item(Button Botao, Border Fundo, Border Indicador, TextBlock Rotulo, FrameworkElement? Icone, Grid FaixaIcone, StackPanel Conteudo,
+        Border Selo, Border SeloFundo, TextBlock SeloTexto);
 
     readonly Dictionary<Modulo, Item> itens = new();
     readonly HashSet<Modulo> sob = new();
     readonly HashSet<Modulo> pressionados = new();
+    /// <summary>Os selos de pendentes pedidos (sobrevivem a um novo <see cref="Montar"/>).</summary>
+    readonly Dictionary<Modulo, (int Quantidade, string? Descricao)> selos = new();
     Modulo? atual;
 
     public Trilho()
@@ -89,6 +92,14 @@ public sealed partial class Trilho : UserControl
             if (m == Modulo.Alvaras)
                 faixaIcone.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Estilo("PmvniSombraIconeAlvaras") });
             faixaIcone.Children.Add(icone);
+            // Selo de pendentes: no canto superior direito do ícone (26 no meio da faixa de 114: de 44 a 70), saindo 4 para fora. Fica
+            // por cima, com margem negativa no alto; a faixa tem tamanho fixo, então ícone, rótulo e altura do item não mudam. A pílula
+            // cresce para a direita. Fora da árvore de acessibilidade: o Narrador lê os pendentes no nome do botão.
+            var seloTexto = new TextBlock { Style = (Style)Resources["PmvniSeloTextoStyle"] };
+            var seloFundo = new Border { Style = (Style)Resources["PmvniSeloFundoStyle"], Child = seloTexto };
+            var selo = new Border { Style = (Style)Resources["PmvniSeloContornoStyle"], Child = seloFundo, Margin = new Thickness(56.5, -3.5, 0, 0) };
+            AutomationProperties.SetAccessibilityView(selo, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            faixaIcone.Children.Add(selo);
             conteudo.Children.Add(faixaIcone);
             conteudo.Children.Add(rotulo);
             var fundo = new Border
@@ -124,10 +135,37 @@ public sealed partial class Trilho : UserControl
             botao.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => { pressionados.Add(m); Pintar(m); }), true);
             botao.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => { pressionados.Remove(m); Pintar(m); }), true);
             (Pmvni.App.Modulos.Embaixo(m) ? Baixo : Cima).Children.Add(botao);
-            itens[m] = new Item(botao, fundo, indicador, rotulo, icone, faixaIcone, conteudo);
+            itens[m] = new Item(botao, fundo, indicador, rotulo, icone, faixaIcone, conteudo, selo, seloFundo, seloTexto);
+            PintarSelo(m);
         }
         AjustarAlturaDosItens();
         if (atual is { } a) Marcar(a);
+    }
+
+    /// <summary>Selo de pendentes sobre o ícone do módulo (2026-12-04): círculo vermelho com a quantidade ("99+" acima de 99). Zero ou
+    /// desconhecido (null) esconde o selo. A <paramref name="descricao"/> ("3 não lidas") entra no nome lido pelo Narrador.</summary>
+    public void DefinirSelo(Modulo m, int? quantidade, string? descricao)
+    {
+        (int, string?)? novo = quantidade is > 0 ? (quantidade.Value, descricao) : null;
+        (int, string?)? atualDoSelo = selos.TryGetValue(m, out var antes) ? antes : null;
+        if (novo == atualDoSelo) return;
+        if (novo is { } n) selos[m] = n; else selos.Remove(m);
+        PintarSelo(m);
+    }
+
+    /// <summary>O que o selo do módulo mostra agora (null = escondido). Para o modo --captura e os roteiros.</summary>
+    internal string? TextoDoSelo(Modulo m) => itens.TryGetValue(m, out var i) && i.Selo.Visibility == Visibility.Visible ? i.SeloTexto.Text : null;
+
+    void PintarSelo(Modulo m)
+    {
+        if (!itens.TryGetValue(m, out var i)) return;
+        (int Quantidade, string? Descricao)? s = selos.TryGetValue(m, out var v) ? v : null;
+        var texto = SeloDePendentes.Texto(s?.Quantidade);
+        i.SeloTexto.Text = texto ?? "";
+        // Um algarismo: círculo de 16. Dois ou mais: pílula com 4 de cada lado.
+        i.SeloFundo.Padding = new Thickness(texto is { Length: > 1 } ? 4 : 0, 0, texto is { Length: > 1 } ? 4 : 0, 0);
+        i.Selo.Visibility = texto is null ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetName(i.Botao, SeloDePendentes.NomeAcessivel(Pmvni.App.Modulos.Rotulo(m), s?.Quantidade, s?.Descricao));
     }
 
     /// <summary>O rótulo na largura do item do trilho (104): "Acompanhamento de processos" em duas linhas; os outros ficam como são.</summary>

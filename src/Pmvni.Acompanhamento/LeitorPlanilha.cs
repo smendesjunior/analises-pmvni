@@ -23,6 +23,25 @@ public static class LeitorPlanilha
         return Ler(new PacoteXlsx(zip), caminho, aba);
     }
 
+    /// <summary>Lê todas as abas que seguem o modelo (as que o seletor de abas do módulo consegue mostrar); as que não têm o cabeçalho
+    /// de processos (resumos, listas de apoio) ficam de fora. O arquivo é aberto uma vez só.</summary>
+    public static IReadOnlyList<PlanilhaLida> LerTodas(string caminho)
+    {
+        using var fs = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var ms = new MemoryStream();
+        fs.CopyTo(ms);
+        ms.Position = 0;
+        using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
+        var p = new PacoteXlsx(zip);
+        var lidas = new List<PlanilhaLida>();
+        foreach (var (nome, _) in p.Abas)
+        {
+            try { lidas.Add(Ler(p, caminho, nome)); }
+            catch (InvalidDataException) { }
+        }
+        return lidas;
+    }
+
     internal static PlanilhaLida Ler(PacoteXlsx p, string caminho, string? abaPedida = null)
     {
         var escolhida = abaPedida is null ? -1 : p.Abas.ToList().FindIndex(a => a.Nome == abaPedida);
