@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.21
+
+- A consulta de alvarás reconhece o endereço nas licenças antigas de construção, inclusive com falhas de OCR no rótulo do campo.
+
 ## 5.13.20
 
 - O atualizador confere a combinação de Editor, plugins e e-mail da entrega.

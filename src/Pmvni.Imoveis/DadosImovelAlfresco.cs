@@ -27,6 +27,13 @@ public sealed record DadosImovelAlfresco(IReadOnlyList<string> Enderecos, IReadO
         foreach (Match m in Regex.Matches(texto, @"\b(?:endere[çc]o|local|localiza[çc][aã]o)\s+(?:da\s+(?:obra|constru[çc][aã]o|edifica[çc][aã]o)|do\s+(?:im[óo]vel|terreno|empreendimento))\s*[:\-]\s*([^\r\n]{3,160})", Opcoes))
             IncluirEndereco(m.Groups[1].Value);
 
+        // Nas licenças antigas, o endereço da obra fica entre INTERESSADO e ATIVIDADE.
+        // A camada de texto pode representar a cedilha por pontuação.
+        foreach (Match m in Regex.Matches(texto,
+            @"\blicen[çc]a\s+para\s+constru[çc][ãa]o[^\r\n]{0,100}\s+interessad[oa][^\r\n]{1,180}\s+" +
+            @"endere(?:[çc]|[(),'’]{1,5})o\s*:\s*([^\r\n]{3,160})\s+atividade\s*:", Opcoes))
+            IncluirEndereco(m.Groups[1].Value);
+
         // Texto corrido de requerimentos e memoriais, restrito à localização da construção ou do imóvel.
         foreach (Match m in Regex.Matches(texto, @"\b(?:obra|terreno|im[óo]vel|edifica[çc][ãa]o|constru[çc][ãa]o)\s+(?:(?:est[áa]|ser[áa])\s+)?(?:localizad[oa]|situad[oa])\s+(?:(?:n[ao]|[àa])\s+)?(" + Via + @"[^\r\n;:]{2,120})", Opcoes))
             IncluirEndereco(m.Groups[1].Value);
