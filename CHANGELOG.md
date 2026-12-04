@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.1
+
+- O campo Área total a construir do despacho de aprovação aceita inteiros, decimais com ponto ou vírgula e texto livre.
+
 ## 6.0.0
 
 - A consulta do Alfresco reconhece endereços que ocupam mais de uma linha nos alvarás digitalizados. O recálculo local usa os JSONs existentes.

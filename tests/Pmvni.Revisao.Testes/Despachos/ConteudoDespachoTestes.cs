@@ -138,11 +138,13 @@ public sealed class ConteudoDespachoTestes
     [InlineData("210,52", true)]
     [InlineData("1.234,56", true)]
     [InlineData("1234,56", true)]
-    [InlineData("210.52", false)]
-    [InlineData("210", false)]
-    [InlineData("12.34,56", false)]
+    [InlineData("210.52", true)]
+    [InlineData("210", true)]
+    [InlineData("12.34,56", true)]
+    [InlineData("Bloco A", true)]
+    [InlineData("  ", false)]
     [InlineData("", false)]
-    public void area_total_no_formato_brasileiro(string area, bool valida) => Assert.Equal(valida, ConteudoDespacho.AreaValida(area));
+    public void area_total_aceita_texto_preenchido(string area, bool valida) => Assert.Equal(valida, ConteudoDespacho.AreaValida(area));
 
     [Fact]
     public void intervencoes_por_extenso()

@@ -416,7 +416,6 @@ public static class ConteudoDespacho
 
     /// <summary>A regra <c>numero_ano</c> do kit para o processo da capa.</summary>
     static readonly Regex NumeroAno = new(@"^\s*0*(\d{1,7})\s*(?:[/\-]|\s)\s*((?:19|20)\d{2})\s*$", RegexOptions.CultureInvariant);
-    static readonly Regex Area = new(@"^(\d{1,3}(\.\d{3})+|\d+),\d{2}$", RegexOptions.CultureInvariant);
 
     static readonly string[] NomesIntervencao = { "obra nova", "alteração de obra", "ampliação de obra" };
 
@@ -436,7 +435,7 @@ public static class ConteudoDespacho
         };
     }
 
-    public static bool AreaValida(string area) => area is not null && Area.IsMatch(area);
+    public static bool AreaValida(string area) => !string.IsNullOrWhiteSpace(area);
 
     /// <summary>Aparar; tirar um ponto final do fundamento; sem fundamento, o texto como está; senão o ponto final do texto passa para depois
     /// do parêntese: <c>("Apresentar a cota", " (LC 70/1990).")</c>.</summary>
