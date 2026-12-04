@@ -1,0 +1,155 @@
+--- a/api.js
++++ b/api.js
+@@ -1,3 +1,44 @@
++const processBridge = Services.env.get("PMVNI_PROCESS_BRIDGE");
++function processSaveLabel(win) {
++  return /\b\d{1,6}\s*\/\s*20\d{2}\b/u.test(win.gMessage?.mime2DecodedSubject || "") ?
++    "Salvar no processo" : "Salvar em um processo…";
++}
++async function processRequest(win, action, subject, files = []) {
++  const id = Services.uuid.generateUUID().toString().slice(1,-1);
++  const folder = PathUtils.join(processBridge,id);
++  const path = name => PathUtils.join(folder,name);
++  await IOUtils.makeDirectory(folder);
++  try {
++    const names = files.map(file => file.name);
++    let downloading = false;
++    await IOUtils.writeJSON(path("request.json"),{action,subject,names},{tmpPath:path("writing")});
++    const until = Date.now() + (action === "lookup" ? 30000 : 1800000);
++    while (Date.now() < until && !win.closed) {
++      if (action === "save" && !downloading && await IOUtils.exists(path("download"))) {
++        downloading = true;
++        let error = null;
++        try {
++          for (const [i,file] of files.entries()) await file.saveToFile(path(String(i)),true);
++        } catch (ex) { error = String(ex); }
++        await IOUtils.writeJSON(path("ready.json"),{error},{tmpPath:path("downloading")});
++      }
++      if (await IOUtils.exists(path("reply.json"))) {
++        const reply = await IOUtils.readJSON(path("reply.json"));
++        if (reply.error) throw new Error(reply.error);
++        return reply.count;
++      }
++      await new Promise(resolve => win.setTimeout(resolve,350));
++    }
++    throw new Error("O Editor não respondeu.");
++  } finally {
++    await IOUtils.remove(folder,{recursive:true,ignoreAbsent:true});
++  }
++}
++function processAction(win, action, subject, files) {
++  return processRequest(win,action,subject,files).catch(error =>
++    Services.prompt.alert(win,"Processos",error.message));
++}
++
+ // The native grouped view owns row indices, virtual scrolling and message commands.
+ function startFluentReadGroups() {
+   const { ThreadPaneColumns } = ChromeUtils.importESModule("chrome://messenger/content/ThreadPaneColumns.mjs");
+@@ -1119,6 +1160,19 @@
+       if (files.length) win.HandleMultipleAttachments(files, files.length === 1 ? "saveAs" : "save");
+     },opts);
+     attHead.append(attTitle,attInfo,attSaveAll);
++    let saveProcess;
++    if (processBridge) {
++      saveProcess = make("button");
++      saveProcess.type = "button";
++      saveProcess.className = "pm-att-save-all";
++      saveProcess.addEventListener("click",async () => {
++        saveProcess.disabled = true;
++        try { await processAction(win,"save",win.gMessage?.mime2DecodedSubject || "",Array.from(win.currentAttachments || [])); }
++        finally { saveProcess.disabled = false; }
++      },opts);
++      attHead.append(saveProcess);
++
++    }
+     attachmentList.before(attHead);
+     const expand = () => {
+       for (const item of attachmentList.querySelectorAll(".attachmentItem:not(:has(.fc-attachment-menu))")) {
+@@ -1167,6 +1221,7 @@
+       const totalSize = (sizeLabel?.value || sizeLabel?.getAttribute("value") || sizeLabel?.textContent || "").trim();
+       attInfo.textContent = fileCount + (fileCount === 1 ? " arquivo" : " arquivos") + (totalSize ? " · " + totalSize : "");
+       attSaveAll.textContent = fileCount === 1 ? "Salvar" : "Salvar todos";
++      if (saveProcess) saveProcess.textContent = processSaveLabel(win);
+       attHead.hidden = !fileCount;
+       if (attachmentList.itemCount && attachmentList.collapsed) win.toggleAttachmentList(true, false);
+       revealRequestedAttachment(win);
+@@ -5211,10 +5266,11 @@
+     for (const uri of childReaders.keys()) removeReader(uri);
+     doc.documentElement.removeAttribute("pm-thread-collapsed");
+     let lastDay="";
+-    const processMatch=/\b(\d{1,6})\s*\/\s*(20\d{2})\b/u.exec(current.mime2DecodedSubject || "");
+-    const processLabel=processMatch?"Processo "+processMatch[1]+"/"+processMatch[2]:"";
+     for (const uri of sorted) {
+-      const hdr=members.get(uri).hdr, button=make("button"), author=make("strong"), time=make("time");
++      const hdr=members.get(uri).hdr;
++      const processMatch=/\b(\d{1,6})\s*\/\s*(20\d{2})\b/u.exec(hdr.mime2DecodedSubject || "");
++      const processLabel=processMatch?"Processo "+processMatch[1]+"/"+processMatch[2]:"";
++      const button=make("button"), author=make("strong"), time=make("time");
+       button.type="button"; button.dataset.messageUri=uri;
+       if (uri===active) button.setAttribute("aria-current","true");
+       const raw=hdr.mime2DecodedAuthor || hdr.author || "";
+@@ -5261,10 +5317,29 @@
+       if(toNames.length)wayPill.title="Para "+toNames.join(", ");
+       recipient.append(wayPill);
+       if(processLabel) {
+-        // Só informativa nesta versão (sem clique).
+         const processPill=make("span");
+         processPill.className="pm-pill pm-pill-process";
+         processPill.textContent=processLabel;
++        if (processBridge) {
++          processPill.setAttribute("role","button");
++          processPill.tabIndex = -1;
++          processPill.style.opacity = ".55";
++          let available = false;
++          processRequest(win,"lookup",processLabel).then(count => {
++            available = count > 0;
++            processPill.title = available ? "Abrir processo" : "pasta não encontrada";
++            if (!available) processPill.style.filter = "grayscale(1)";
++            processPill.tabIndex = available ? 0 : -1;
++            processPill.setAttribute("aria-disabled",String(!available));
++            if (available) { processPill.style.opacity = "1"; processPill.style.cursor = "pointer"; }
++          }).catch(() => { processPill.title = "Editor indisponível"; });
++          const open = event => {
++            event.stopPropagation(); event.preventDefault();
++            if (available) processAction(win,"open",processLabel);
++          };
++          processPill.addEventListener("click",open);
++          processPill.addEventListener("keydown",event => { if (["Enter"," "].includes(event.key)) open(event); });
++        }
+         recipient.append(processPill);
+       }
+       button.append(avatar,authorLine,time,small,recipient);
+@@ -6341,6 +6416,7 @@
+       title.textContent = name;
+       counter.textContent = images.length > 1 ? "imagem " + (index + 1) + " de " + images.length : "";
+       save.hidden = !file;
++      saveProcess.hidden = !file || !processBridge;
+       let drag = null;
+       picture.addEventListener("pointerdown",event => {
+         if (event.button !== 0) return;
+@@ -6368,7 +6444,13 @@
+     percent.title = "Ajustar à janela";
+     percent.style.cursor = "pointer";
+     percent.addEventListener("click",event => { event.stopPropagation(); fit(); });
+-    bar.append(title,counter,previous,following,smaller,percent,bigger,save,close);
++    const saveProcess = button(processSaveLabel(win),"Salvar a imagem no processo",async () => {
++      if (!file) return;
++      saveProcess.disabled = true;
++      try { await processAction(win,"save",win.gMessage?.mime2DecodedSubject || "",[file]); }
++      finally { saveProcess.disabled = false; }
++    });
++    bar.append(title,counter,previous,following,smaller,percent,bigger,save,saveProcess,close);
+     stage.addEventListener("wheel",event => {
+       event.preventDefault();
+       setScale(scale * (event.deltaY < 0 ? 1.15 : 1 / 1.15));
+--- a/manifest.json
++++ b/manifest.json
+@@ -1,7 +1,7 @@
+ {
+   "manifest_version": 2,
+   "name": "Cartões de correio Fluent",
+-  "version": "1.5.11",
++  "version": "1.5.12",
+   "description": "Lista de e-mails com responsáveis, prévias, contagem de anexos, filtros e agrupamento por data ou leitura no Thunderbird.",
+   "browser_specific_settings": {
+     "gecko": {

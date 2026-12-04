@@ -92,6 +92,8 @@ public sealed partial class MainWindow
             processoCorreio?.Dispose();
             var info = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! };
             info.Environment["LOCALAPPDATA"] = DadosLocaisCorreio;
+            Directory.CreateDirectory(ponteProcessos);
+            info.Environment["PMVNI_PROCESS_BRIDGE"] = ponteProcessos;
             info.Environment["PMVNI_EDITOR_NAV"] = "1";
             info.ArgumentList.Add("-no-remote");
             info.ArgumentList.Add("-profile");
@@ -244,6 +246,7 @@ public sealed partial class MainWindow
             }
             AjustarGeometriaCorreio();
             LerEstadoDoCorreio();
+            _ = LerPedidosProcessoAsync();
         }
         catch (Exception ex) { MostrarFalhaCorreio(ex.Message); }
     }

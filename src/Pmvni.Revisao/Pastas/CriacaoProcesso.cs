@@ -23,7 +23,7 @@ public static class CriacaoProcesso
         return (limpo.Length > 80 ? limpo[..80] : limpo).TrimEnd();
     }
 
-    static bool EhDoProcesso(Processo p, int numero, int ano)
+    internal static bool EhDoProcesso(Processo p, int numero, int ano)
     {
         if (p.Numero == numero && p.Ano == ano) return true;
         var m = Regex.Match(p.NomePasta, @"^FINALIZADO\s*-\s*0*(?<n>\d{1,7})\s*-\s*(?<a>\d{4})(?:\s*-|\s*$)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);

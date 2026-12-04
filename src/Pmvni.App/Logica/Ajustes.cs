@@ -319,6 +319,10 @@ public sealed class Ajustes
     /// para que reordenar as abas no Excel não troque a aba sem aviso.</summary>
     public string? PlanilhaAba { get; set; }
 
+    /// <summary>2026-12-04 (ligação do e-mail com o processo): a última subpasta escolhida em "Salvar no processo" (relativa à pasta do
+    /// processo, por exemplo <c>DOCUMENTOS</c>), já marcada na próxima vez; vale para todos os processos.</summary>
+    public string? CorreioUltimaSubpasta { get; set; }
+
     /// <summary>O resumo por status do Acompanhamento aparece (o botão "Resumo"); lembrado entre um uso e outro.</summary>
     public bool AcompanhamentoResumo { get; set; } = true;
 
@@ -417,6 +421,7 @@ public sealed class Ajustes
         a.AcompanhamentoClassificacao = Texto(j, "acompanhamento_classificacao");
         a.AcompanhamentoDecrescente = j["acompanhamento_decrescente"] is JsonValue sentido && sentido.TryGetValue<bool>(out var decrescente) && decrescente;
         a.PlanilhaAba = Texto(j, "planilha_aba");
+        a.CorreioUltimaSubpasta = Texto(j, "correio_ultima_subpasta");
         if (j["acompanhamento_resumo"] is JsonValue jr && jr.TryGetValue<bool>(out var resumo)) a.AcompanhamentoResumo = resumo;
         if (j["acompanhamento_larguras"] is JsonObject larg)
             foreach (var (k, v) in larg)
@@ -493,6 +498,7 @@ public sealed class Ajustes
             ["pasta_alfresco_alternativa"] = PastaAlfrescoAlternativa,
             ["planilha_acompanhamento"] = PlanilhaAcompanhamento,
             ["planilha_aba"] = PlanilhaAba,
+            ["correio_ultima_subpasta"] = CorreioUltimaSubpasta,
             ["acompanhamento_resumo"] = AcompanhamentoResumo,
             ["acompanhamento_larguras"] = new JsonObject(AcompanhamentoLarguras.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)Math.Round(p.Value)))),
             ["acompanhamento_classificacao"] = AcompanhamentoClassificacao,
