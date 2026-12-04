@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.12
+
+- A localização dos alvarás no mapa também usa o índice de texto compartilhado junto ao acervo Alfresco do kit.
+
 ## 5.13.11
 
 - Mostrar no mapa também consulta os PDFs antigos do protocolo e usa o OCR local para páginas digitalizadas sem texto.

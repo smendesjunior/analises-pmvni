@@ -32,6 +32,31 @@ internal static class TextoPdfAlvara
             }
             catch (System.Text.Json.JsonException) { }
         }
+        var raiz = info.Directory;
+        foreach (var _ in relativo.Split('/').Skip(1)) raiz = raiz?.Parent;
+        if (raiz is not null)
+        {
+            var pacote = Path.Combine(raiz.FullName, "indice-texto-alfresco-v1.zip");
+            try
+            {
+                if (File.Exists(pacote))
+                {
+                    using var zip = System.IO.Compression.ZipFile.OpenRead(pacote);
+                    if (zip.GetEntry(chave + ".json") is { } item)
+                    {
+                        using var fluxo = item.Open();
+                        var compartilhada = await System.Text.Json.JsonSerializer.DeserializeAsync<Entrada>(fluxo);
+                        if (compartilhada is not null && compartilhada.Tamanho == tamanho &&
+                            compartilhada.ModificadoUtc == modificado && compartilhada.Relativo.Equals(relativo, StringComparison.OrdinalIgnoreCase))
+                            return compartilhada;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+            {
+                System.Diagnostics.Trace.TraceWarning("Índice compartilhado do Alfresco: {0}", ex.GetType().Name);
+            }
+        }
         var resultado = await ExtrairAsync(arquivo);
         var entrada = new Entrada(relativo, tamanho, modificado, resultado.Texto, resultado.Incompleto, resultado.PaginasOcr);
         var tmp = destino + "." + Guid.NewGuid().ToString("N") + ".tmp";
