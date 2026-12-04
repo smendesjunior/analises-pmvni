@@ -196,7 +196,7 @@ Duas vistas: **formulário** e **monitor**.
 | Topo do formulário | Consumo e logs | F | |
 | Topo do formulário | Ver andamento | T | Há execução não abandonada. |
 | Topo do formulário | Voltar ao relatório | T | Há relatório aberto. |
-| Formulário | Buscar processo, Processo selecionado, Criar processo… | C | Formulário não ocupado. |
+| Formulário | Pesquisar processo, Processo selecionado, Criar processo… | C | Formulário não ocupado. |
 | Formulário | Cancelar abertura | T | Durante a extração de arquivo compactado. |
 | Formulário | Analisar com o ChatGPT | C | Requisitos do provedor atendidos. |
 | Formulário | Analisar com o Claude | C | Na distribuição fica sempre cinza. |

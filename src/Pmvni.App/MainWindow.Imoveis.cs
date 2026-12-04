@@ -37,10 +37,13 @@ public sealed partial class MainWindow
     CoreWebView2? CoreImoveis => leitorImoveis?.CoreWebView2;
 
     // Larguras das colunas da tabela de resultados (as mesmas no cabeçalho e nas linhas).
+    // 2026-12-04: Ações com 364 (os três botões somam ~350; os 430 de antes tiravam ~70 px de Contribuinte, Endereço e Bairro) e
+    // largura mínima nas colunas de texto, para a 1280 px o nome e o bairro não ficarem reduzidos a poucas letras.
     static readonly GridLength[] ColunasImoveis =
     [
-        new(122), new(2, GridUnitType.Star), new(3, GridUnitType.Star), new(1.3, GridUnitType.Star), new(68), new(124), new(430),
+        new(122), new(2, GridUnitType.Star), new(3, GridUnitType.Star), new(1.3, GridUnitType.Star), new(68), new(124), new(364),
     ];
+    static readonly double[] MinimosImoveis = [0, 110, 150, 72, 0, 0, 0];
     static readonly string[] TitulosImoveis = ["Inscrição municipal", "Contribuinte", "Endereço", "Bairro", "Situação", "Vínculo com o mapa", "Ações"];
 
     void IniciarImoveis()
@@ -117,7 +120,7 @@ public sealed partial class MainWindow
         g.Children.Clear();
         for (var i = 0; i < ColunasImoveis.Length; i++)
         {
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = ColunasImoveis[i] });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = ColunasImoveis[i], MinWidth = MinimosImoveis[i] });
             if (i >= celulas.Length) continue;
             celulas[i].VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(celulas[i], i);

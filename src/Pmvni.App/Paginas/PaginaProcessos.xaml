@@ -53,7 +53,7 @@
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
-      <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PmvniCabecalhoModulo}"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Processos.png"/><StackPanel Grid.Column="1"><TextBlock TextAlignment="Left" Text="Acervo de processos" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource PmvniTituloPaginaStyle}"/><TextBlock TextAlignment="Left" Text="Gestão de documentos e histórico" Style="{StaticResource PmvniSecondaryTextStyle}"/></StackPanel><TextBlock TextAlignment="Left" Grid.Column="2" VerticalAlignment="Center" Text="{Binding Text, ElementName=TextoContagem}" Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.AccessibilityView="Raw"/></Grid>
+      <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PmvniCabecalhoModulo}"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Processos.png"/><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Acervo de processos" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource PmvniTituloPaginaStyle}"/><TextBlock TextAlignment="Left" Text="Gestão de documentos e histórico" Style="{StaticResource PmvniSecondaryTextStyle}"/></StackPanel><TextBlock TextAlignment="Left" Grid.Column="2" VerticalAlignment="Center" Text="{Binding Text, ElementName=TextoContagem}" Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.AccessibilityView="Raw"/></Grid>
 
 
       <!-- Lista de processos. -->
@@ -134,7 +134,7 @@
           <local:PainelQuebra x:Name="BarraExibicao" x:FieldModifier="internal" Grid.Column="1" Espaco="8" VerticalAlignment="Bottom">
             <DropDownButton x:Name="BotaoClassificar" x:FieldModifier="internal" AutomationProperties.Name="Ordenar"
                             local:Dicas.Titulo="Ordenar" local:Dicas.Descricao="Ordena os arquivos do processo por nome, data ou tipo, em ordem crescente ou decrescente.">
-              <StackPanel Orientation="Horizontal" Spacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="{x:Bind local:Glifos.Ordenar}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                 <TextBlock Text="Ordenar"/>
               </StackPanel>
@@ -151,7 +151,7 @@
             </DropDownButton>
             <DropDownButton x:Name="BotaoAgrupar" x:FieldModifier="internal" AutomationProperties.Name="Agrupar"
                             local:Dicas.Descricao="Junta os arquivos do processo por etapa ou pasta, por tipo de arquivo ou por data.">
-              <StackPanel Orientation="Horizontal" Spacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                 <TextBlock Text="Agrupar"/>
               </StackPanel>
@@ -167,7 +167,7 @@
             </DropDownButton>
             <DropDownButton x:Name="BotaoVisualizar" x:FieldModifier="internal" AutomationProperties.Name="Visualizar"
                             local:Dicas.Descricao="Mostra os arquivos do processo em lista (três colunas) ou em miniaturas, com a prévia de cada arquivo.">
-              <StackPanel Orientation="Horizontal" Spacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="{x:Bind local:Glifos.Painel}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                 <TextBlock Text="Visualizar"/>
               </StackPanel>

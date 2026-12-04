@@ -97,7 +97,7 @@ public sealed partial class MainWindow
             info.ArgumentList.Add("-profile");
             info.ArgumentList.Add(perfil);
             ReiniciarEstadoDoCorreio();
-            processoCorreio = Process.Start(info) ?? throw new IOException("O Windows não conseguiu iniciar o correio.");
+            processoCorreio = Process.Start(info) ?? throw new IOException("O Windows não conseguiu iniciar o e-mail.");
             inicioCorreio = DateTime.UtcNow;
             EstadoDoCorreio.Text = "Abrindo e-mail…";
             AbrirCorreio.Visibility = Visibility.Collapsed;
@@ -203,7 +203,7 @@ public sealed partial class MainWindow
             {
                 janelaCorreio = 0;
                 exibindoCorreio = false;
-                MostrarFalhaCorreio("O correio foi fechado. Se o perfil estiver em uso, feche a outra janela para reabrir aqui.");
+                MostrarFalhaCorreio("O e-mail foi fechado. Se o perfil estiver em uso, feche a outra janela para reabrir aqui.");
                 return;
             }
             if (janelaCorreio != 0 && !CorreioWin.IsWindow(janelaCorreio)) janelaCorreio = 0;
@@ -213,7 +213,7 @@ public sealed partial class MainWindow
                 if (h == 0)
                 {
                     if (DateTime.UtcNow - inicioCorreio > TimeSpan.FromSeconds(60))
-                        EstadoDoCorreio.Text = "Aguardando a janela principal. Confira se o correio está solicitando uma confirmação.";
+                        EstadoDoCorreio.Text = "Aguardando a janela principal. Confira se o e-mail está solicitando uma confirmação.";
                     return;
                 }
                 relogioCorreio!.Interval = TimeSpan.FromMilliseconds(200);
@@ -224,7 +224,7 @@ public sealed partial class MainWindow
                 // A janela proprietária mantém o painel junto do Editor na ordem das janelas.
                 CorreioWin.SetWindowLongPtr(h, -8, pai);
                 if (CorreioWin.GetWindow(h, 4) != pai)
-                    throw new Win32Exception("O Windows não permitiu associar a janela do correio.");
+                    throw new Win32Exception("O Windows não permitiu associar a janela do e-mail.");
                 CorreioWin.SetWindowLong(h, -16, (estiloCorreio & ~0x40CF0000) | unchecked((int)0x80000000));
                 int semBorda = -2; // DWMWA_COLOR_NONE
                 CorreioWin.DwmSetWindowAttribute(h, 34, ref semBorda, sizeof(int));
@@ -254,6 +254,13 @@ public sealed partial class MainWindow
         ajustandoGeometriaCorreio = true;
         try
         {
+            // A janela embutida é uma janela do Windows por cima do Editor: com a lista da pesquisa geral ou um diálogo aberto, ela fica
+            // escondida (o relógio volta aqui a cada tique e só a reexibe quando nada mais a encobre).
+            if (CorreioEncoberto)
+            {
+                OcultarPainelCorreio();
+                return;
+            }
             var editor = WinRT.Interop.WindowNative.GetWindowHandle(this);
             if (CorreioWin.IsIconic(editor))
             {
@@ -292,7 +299,10 @@ public sealed partial class MainWindow
                     larguraExterna, alturaExterna, 0x474)) return;
                 // O contorno não cliente do Gecko não participa do layout do WinUI.
                 // Recorte só esse contorno, preservando o tamanho e os cliques na área cliente.
-                nint regiao = CorreioWin.CreateRectRgn(margemX, margemY, margemX + largura, margemY + altura);
+                // 2026-12-04: cantos de raio 8 (na escala da tela), como os cartões do Editor; o recorte tira só os poucos pixels dos
+                // quatro cantos, fora de qualquer controle do e-mail. A região arredondada exclui a última linha e a última coluna: +1.
+                int diametro = 2 * Px(8);
+                nint regiao = CorreioWin.CreateRoundRectRgn(margemX, margemY, margemX + largura + 1, margemY + altura + 1, diametro, diametro);
                 if (regiao != 0 && CorreioWin.SetWindowRgn(janelaCorreio, regiao, true) == 0)
                     CorreioWin.DeleteObject(regiao);
                 limitesCorreio = caixa;
@@ -309,9 +319,34 @@ public sealed partial class MainWindow
 
     void OcultarPainelCorreio()
     {
-        if (exibindoCorreio) CorreioWin.ShowWindow(janelaCorreio, 0);
+        // Também quando o Thunderbird se mostrou sozinho (fim do arranque, aviso de mensagem) com o Editor achando-o escondido.
+        if (janelaCorreio != 0 && (exibindoCorreio || CorreioWin.IsWindowVisible(janelaCorreio))) CorreioWin.ShowWindow(janelaCorreio, 0);
         exibindoCorreio = false;
         limitesCorreio = null;
+    }
+
+    // 2026-12-04: pop-ups do Editor que a janela embutida do e-mail cobriria (ela é uma janela do Windows acima do conteúdo XAML).
+    int popupsSobreCorreio;
+
+    /// <summary>Há algo do Editor que precisa ficar por cima do e-mail: um pedido explícito (<see cref="SuspenderCorreio"/>), a lista da
+    /// pesquisa geral ou qualquer ContentDialog aberto na janela (os que não passam pelas Perguntas também contam).</summary>
+    bool CorreioEncoberto =>
+        popupsSobreCorreio > 0 || ListaGeralAberta ||
+        (Raiz.XamlRoot is { } raiz && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz)
+            .Any(p => p.Child is Microsoft.UI.Xaml.Controls.ContentDialog));
+
+    /// <summary>Esconde a janela embutida do e-mail antes de abrir um pop-up do Editor; cada chamada pede um <see cref="RetomarCorreio"/>.</summary>
+    internal void SuspenderCorreio()
+    {
+        popupsSobreCorreio++;
+        if (moduloAtual == Modulo.Correio) OcultarPainelCorreio();
+    }
+
+    /// <summary>O pop-up fechou: sem outro aberto, o e-mail volta ao lugar (o relógio do e-mail também o reexibe no tique seguinte).</summary>
+    internal void RetomarCorreio()
+    {
+        if (popupsSobreCorreio > 0) popupsSobreCorreio--;
+        AjustarGeometriaCorreio();
     }
 
     void LiberarCorreio()
@@ -342,7 +377,7 @@ public sealed partial class MainWindow
         [DllImport("user32")] internal static extern bool GetWindowRect(nint h, out Retangulo retangulo);
         [DllImport("user32")] internal static extern bool GetClientRect(nint h, out Retangulo retangulo);
         [DllImport("user32")] internal static extern int SetWindowRgn(nint h, nint regiao, bool redesenhar);
-        [DllImport("gdi32")] internal static extern nint CreateRectRgn(int x, int y, int direita, int inferior);
+        [DllImport("gdi32")] internal static extern nint CreateRoundRectRgn(int x, int y, int direita, int inferior, int larguraElipse, int alturaElipse);
         [DllImport("gdi32")] internal static extern bool DeleteObject(nint objeto);
         [DllImport("dwmapi")] internal static extern int DwmSetWindowAttribute(nint h, int atributo, ref int valor, int tamanho);
         [DllImport("user32")] internal static extern bool SetForegroundWindow(nint h);

@@ -529,10 +529,16 @@ public sealed partial class MainWindow
             else
             {
                 var pilha = new StackPanel { Spacing = 4 };
-                var titulo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Left, Height = 30 };
+                // 2026-12-04: Grid (Auto,*) com altura mínima de duas linhas (2 x 16): em StackPanel horizontal de 30 px a segunda linha
+                // era cortada e o MaxWidth de 90 quebrava o título mesmo com o cartão largo. O que não cabe termina em reticências.
+                var titulo = new Grid { ColumnSpacing = 6, MinHeight = 32 };
+                titulo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                titulo.ColumnDefinitions.Add(new ColumnDefinition());
+                var textoTitulo = new TextBlock { Text = Titulo(valor), Style = (Style)Application.Current.Resources["PmvniPainelCartaoTitulo"],
+                    TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
+                Grid.SetColumn(textoTitulo, 1);
                 titulo.Children.Add(bolinha);
-                titulo.Children.Add(new TextBlock { Text = Titulo(valor), Style = (Style)Application.Current.Resources["PmvniPainelCartaoTitulo"],
-                    TextWrapping = TextWrapping.Wrap, MaxLines = 2, MaxWidth = 90 });
+                titulo.Children.Add(textoTitulo);
                 pilha.Children.Add(titulo);
                 pilha.Children.Add(new TextBlock { Text = n.ToString(CultureInfo.InvariantCulture), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
                 conteudo = pilha;
@@ -572,7 +578,10 @@ public sealed partial class MainWindow
         linha.ColumnDefinitions.Add(new ColumnDefinition());
         linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var marca = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 7, Height = 7, Fill = cores?.Texto ?? (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
-        var nome = new TextBlock { Text = Titulo(titulo), Style = (Style)Application.Current.Resources["PmvniPainelCartaoTitulo"] };
+        // Nome numa linha, com reticências e a dica com o texto inteiro (o estilo explícito não traz as reticências do estilo implícito).
+        var nome = new TextBlock { Text = Titulo(titulo), Style = (Style)Application.Current.Resources["PmvniPainelCartaoTitulo"],
+            TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        ToolTipService.SetToolTip(nome, Titulo(titulo));
         var numero = new TextBlock { Text = total.ToString(CultureInfo.InvariantCulture), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] };
         if (cores.HasValue) nome.Foreground = numero.Foreground = cores.Value.Texto;
         Grid.SetColumn(nome, 1);
@@ -739,14 +748,23 @@ public sealed partial class MainWindow
         foreach (var c in ColunasVisiveis)
         {
             var ativa = c.Chave != ChaveColuna.Outra ? ordemChave == c.Chave : ordemIndice == c.Indice;
-            var painel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            // 2026-12-04: Grid (*,Auto) no lugar de StackPanel horizontal (as reticências do rótulo não agiam: o título era cortado no meio
+            // da letra) e botão sem recuo vertical, com o conteúdo centralizado (10 + 10 num botão de 32 px cortava as descendentes).
+            var painel = new Grid { ColumnSpacing = 6 };
+            painel.ColumnDefinitions.Add(new ColumnDefinition());
+            painel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             painel.Children.Add(new TextBlock { Text = c.Chave == ChaveColuna.Aprovacao ? "Aprovação" : c.Titulo,
                 Style = (Style)Application.Current.Resources["PmvniPainelRotulo"], TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis });
-            if (ativa) painel.Children.Add(new FontIcon { Glyph = ordemDecrescente ? Glifos.OcorrenciaProxima : Glifos.Ocorrencia,
-                // 12 px e centralizada: com 16 px a seta passava da altura da linha do rótulo e a ponta ficava cortada.
-                FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources["PmvniIconeSecundarioStyle"] });
+            if (ativa)
+            {
+                var seta = new FontIcon { Glyph = ordemDecrescente ? Glifos.OcorrenciaProxima : Glifos.Ocorrencia,
+                    // 12 px e centralizada: com 16 px a seta passava da altura da linha do rótulo e a ponta ficava cortada.
+                    FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources["PmvniIconeSecundarioStyle"] };
+                Grid.SetColumn(seta, 1);
+                painel.Children.Add(seta);
+            }
             var b = new Button { Content = painel, Style = (Style)Application.Current.Resources["PmvniBarraButtonStyle"],
-                Padding = new Thickness(0, 10, 0, 10), HorizontalAlignment = HorizontalAlignment.Stretch,
+                Padding = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = Centralizada(c) ? HorizontalAlignment.Center : HorizontalAlignment.Left };
             // O sentido da ordem não fica só no ícone: o nome e a dica dizem (Narrador).
             var nomeCol = c.Chave == ChaveColuna.Aprovacao ? "Aprovação" : c.Titulo;

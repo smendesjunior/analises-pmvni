@@ -38,14 +38,14 @@
 
     <Grid Grid.Row="1" Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,6,0,12" ColumnDefinitions="Auto,*,Auto,Auto">
       <Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Despachos.png"/>
-      <StackPanel Grid.Column="1"><TextBlock Text="Despachos" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Crie e gerencie os despachos vinculados aos processos." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel>
+      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Text="Despachos" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Crie e gerencie os despachos vinculados aos processos." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel>
       <!-- Contador dinâmico dos despachos emitidos, num selo discreto (some enquanto a janela não escreveu a contagem). -->
       <Border x:Name="SeloContagem" Grid.Column="2" Style="{StaticResource PmvniSeloContador}" Visibility="Collapsed">
-        <StackPanel Orientation="Horizontal" Spacing="8">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
           <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="14" Style="{StaticResource PmvniIconeAcaoSecundario}" AutomationProperties.AccessibilityView="Raw"/>
-          <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"
+          <TextBlock Grid.Column="1" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"
                      TextTrimming="CharacterEllipsis" AutomationProperties.Name="Quantidade de despachos"/>
-        </StackPanel>
+        </Grid>
       </Border>
       <ProgressRing x:Name="Anel" x:FieldModifier="internal" Grid.Column="3" IsActive="False" Width="18" Height="18"/>
     </Grid>
@@ -55,8 +55,8 @@
       <ListView.ItemTemplate>
         <DataTemplate x:DataType="local:ItemDespacho">
           <StackPanel Padding="0,5" Spacing="1" AutomationProperties.Name="{x:Bind NomeAcessivel}">
-            <TextBlock TextAlignment="Center" Text="{x:Bind Titulo}" Style="{StaticResource PmvniAjusteTitulo}" Visibility="{x:Bind EhGrupo}" Margin="0,8,0,0"/>
-            <TextBlock Text="{x:Bind Titulo}" Visibility="{x:Bind EhDespacho}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Titulo}"/>
+            <TextBlock TextAlignment="Left" Text="{x:Bind Titulo}" Style="{StaticResource PmvniAjusteTitulo}" Visibility="{x:Bind EhGrupo}" Margin="0,8,0,0"/>
+            <TextBlock Text="{x:Bind Titulo}" TextAlignment="Left" Visibility="{x:Bind EhDespacho}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Titulo}"/>
             <TextBlock Text="{x:Bind Detalhe}" Style="{StaticResource PmvniSecondaryTextStyle}" Visibility="{x:Bind EhDespacho}" TextTrimming="CharacterEllipsis"
                        ToolTipService.ToolTip="{x:Bind Detalhe}"/>
           </StackPanel>

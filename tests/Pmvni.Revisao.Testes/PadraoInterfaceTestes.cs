@@ -51,6 +51,10 @@ public class PadraoInterfaceTestes
         { "ação textual XAML sem ícone", @"<Button\b(?=[^>]*\sContent=""[^""{]+"")(?![^>]*IconeDeAcao\.Glifo=)[^>]*>" },
         { "letras espaçadas", "CharacterSpacing" },
         { "ícone de menu fora de 16 px", @"\.Icon>\s*<FontIcon\b(?=[^>]*FontSize="")(?![^>]*FontSize=""16"")[^>]*/>" },
+        // 2026-12-04 (auditoria dos artefatos visuais): Icon="Stop" e QueryIcon="Find" desenham o símbolo fora do catálogo Glifos.
+        { "ícone por nome de símbolo (use FontIcon com Glifos)", @"\b(Icon|QueryIcon)=""[A-Z][A-Za-z]+""" },
+        // O título que o código troca (assunto do e-mail, tipo do despacho) precisa de limite de linhas: sem ele o cabeçalho cresce e desloca a página.
+        { "título dinâmico de página sem MaxLines", @"<TextBlock\b(?=[^>]*\bx:Name=)(?=[^>]*PmvniTituloPaginaStyle)(?![^>]*\bMaxLines=)[^>]*>" },
     };
 
     [Theory]
@@ -68,6 +72,105 @@ public class PadraoInterfaceTestes
                 desvios.Add($"{Path.GetRelativePath(Fonte, arquivo)}:{texto.AsSpan(0, m.Index).Count('\n') + 1}");
         }
         Assert.True(desvios.Count == 0, $"{regra}: {string.Join(", ", desvios)}");
+    }
+
+    static IEnumerable<string> ArquivosXaml() => Directory.EnumerateFiles(Fonte, "*.xaml", SearchOption.AllDirectories)
+        .Where(a => !a.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !a.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"));
+
+    static int Linha(XObject o) => ((System.Xml.IXmlLineInfo)o).LineNumber;
+
+    // Cantos de 9 ou 10 que não são cartão (arquivo + trecho da marcação), com o motivo. Cartão novo com esse raio: corrija para 8.
+    static readonly (string Arquivo, string Trecho, string Motivo)[] RaiosAceitos =
+    [
+        ("MainWindow.xaml", "x:Name=\"MolduraBarras\"", "moldura da área de trabalho inteira (faixa + páginas), por fora dos cartões de raio 8"),
+        ("SeloEstado.xaml", "x:Name=\"SeloOk\"", "selo em pílula: o raio é metade da altura"),
+        ("SeloEstado.xaml", "x:Name=\"SeloNeutro\"", "selo em pílula: o raio é metade da altura"),
+        ("PaginaRelatorios.xaml", "ContagemVisivel", "contador em pílula ao lado do título da seção: o raio é metade da altura"),
+    ];
+
+    /// <summary>2026-12-04: cartões e painéis têm raio 8 (PmvniCabecalhoModulo, PmvniPainelLateral); 9 e 10 apareciam em cartões soltos
+    /// (pesquisa de Imóveis, leitura da Legislação, itens do painel de navegação) e destoavam dos vizinhos.</summary>
+    [Fact]
+    public void cartoes_nao_usam_raio_9_nem_10()
+    {
+        var desvios = new List<string>();
+        foreach (var arquivo in ArquivosXaml().Where(a => !Definicoes.Contains(Path.GetFileName(a), StringComparer.OrdinalIgnoreCase)))
+        {
+            var texto = File.ReadAllText(arquivo);
+            foreach (Match m in Regex.Matches(texto, @"<(Border|Grid)\b[^>]*\bCornerRadius=""(9|10)""[^>]*>"))
+            {
+                if (RaiosAceitos.Any(r => r.Arquivo == Path.GetFileName(arquivo) && m.Value.Contains(r.Trecho, StringComparison.Ordinal))) continue;
+                desvios.Add($"{Path.GetRelativePath(Fonte, arquivo)}:{texto.AsSpan(0, m.Index).Count('\n') + 1}");
+            }
+        }
+        Assert.True(desvios.Count == 0, "cartão com raio 9 ou 10 (o padrão é 8): " + string.Join(", ", desvios));
+    }
+
+    // TextBlock que fica em StackPanel horizontal de propósito (x:Name), com o motivo.
+    static readonly (string Nome, string Motivo)[] TextosEmPilhaHorizontalAceitos =
+    [
+        ("TextoEstadoAtualizacao", "o StackPanel é o grupo de ações de LinhaComAcoes, que o põe na vertical quando não cabe; aí a quebra age"),
+    ];
+
+    /// <summary>2026-12-04: dentro de StackPanel horizontal o filho é medido com largura infinita; TextTrimming e TextWrapping não agem e o
+    /// texto é cortado no meio da letra na borda do contêiner (contagem de Imóveis, "Resultado original alterado", pílula da análise).
+    /// O certo é um Grid com ColumnDefinitions="Auto,*".</summary>
+    [Fact]
+    public void texto_com_reticencias_ou_quebra_nao_fica_em_pilha_horizontal()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var desvios = new List<string>();
+        foreach (var arquivo in ArquivosXaml())
+        {
+            var documento = XDocument.Load(arquivo, LoadOptions.SetLineInfo);
+            foreach (var pilha in documento.Descendants().Where(e => e.Name.LocalName == "StackPanel" && (string?)e.Attribute("Orientation") == "Horizontal"))
+            foreach (var texto in pilha.Elements().Where(e => e.Name.LocalName == "TextBlock"))
+            {
+                var corta = (string?)texto.Attribute("TextTrimming") is { } t && t != "None";
+                var quebra = (string?)texto.Attribute("TextWrapping") is "Wrap" or "WrapWholeWords";
+                if (!corta && !quebra) continue;
+                if (TextosEmPilhaHorizontalAceitos.Any(a => a.Nome == (string?)texto.Attribute(x + "Name"))) continue;
+                desvios.Add($"{Path.GetRelativePath(Fonte, arquivo)}:{Linha(texto)}");
+            }
+        }
+        Assert.True(desvios.Count == 0, "TextBlock com TextTrimming ou TextWrapping em StackPanel horizontal (use Grid Auto,*): " + string.Join(", ", desvios));
+    }
+
+    // Listas sem linha de títulos: as colunas do modelo não têm cabeçalho a que se alinhar (arquivo + colunas), com o motivo.
+    static readonly (string Arquivo, string Colunas, string Motivo)[] ModelosSemCabecalho =
+    [
+        ("PaginaRelatorios.xaml", "3,24,*,Auto", "item do painel de navegação (barra, número, título, folha): a lista não tem linha de títulos"),
+    ];
+
+    static string? Colunas(XElement grade)
+    {
+        if ((string?)grade.Attribute("ColumnDefinitions") is { } atributo)
+            return string.Join(",", atributo.Split(',').Select(c => c.Trim()));
+        var definicoes = grade.Elements().FirstOrDefault(e => e.Name.LocalName.EndsWith(".ColumnDefinitions", StringComparison.Ordinal));
+        return definicoes is null ? null : string.Join(",", definicoes.Elements().Select(c => (string?)c.Attribute("Width") ?? "*"));
+    }
+
+    /// <summary>2026-12-04: tabela desenhada com um Grid de títulos e um Grid por linha (DataTemplate): as colunas têm de ser as mesmas, letra
+    /// por letra, ou o título desalinha das células (Alvarás). Toda grade de 4 ou mais colunas dentro de um DataTemplate precisa aparecer
+    /// igual fora dele, no mesmo arquivo.</summary>
+    [Fact]
+    public void colunas_das_linhas_sao_as_mesmas_do_cabecalho()
+    {
+        var desvios = new List<string>();
+        foreach (var arquivo in ArquivosXaml())
+        {
+            var documento = XDocument.Load(arquivo, LoadOptions.SetLineInfo);
+            var grades = documento.Descendants()
+                .Select(e => (Elemento: e, Colunas: Colunas(e), NoModelo: e.Ancestors().Any(a => a.Name.LocalName == "DataTemplate")))
+                .Where(g => g.Colunas is not null && g.Colunas.Split(',').Length >= 4).ToList();
+            var fora = grades.Where(g => !g.NoModelo).Select(g => g.Colunas!).ToHashSet(StringComparer.Ordinal);
+            foreach (var g in grades.Where(g => g.NoModelo && !fora.Contains(g.Colunas!)))
+            {
+                if (ModelosSemCabecalho.Any(m => m.Arquivo == Path.GetFileName(arquivo) && m.Colunas == g.Colunas)) continue;
+                desvios.Add($"{Path.GetRelativePath(Fonte, arquivo)}:{Linha(g.Elemento)} ({g.Colunas})");
+            }
+        }
+        Assert.True(desvios.Count == 0, "colunas de linha (DataTemplate) sem cabeçalho idêntico no mesmo arquivo: " + string.Join("; ", desvios));
     }
 
     [Fact]

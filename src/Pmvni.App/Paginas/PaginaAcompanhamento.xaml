@@ -93,7 +93,7 @@
       <Grid Style="{StaticResource PmvniPainelLateral}" Padding="16,12" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
           <FontIcon Glyph="{x:Bind local:Glifos.Grafico}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
-          <TextBlock TextAlignment="Center" Grid.Column="1" Text="Andamento dos processos" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
+          <TextBlock TextAlignment="Left" Grid.Column="1" Text="Andamento dos processos" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
           <TextBlock Grid.Column="2" x:Name="TotalResumo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"/>
         </Grid>
         <Grid Grid.Row="1" x:Name="BarraAndamento" x:FieldModifier="internal" Height="10" CornerRadius="5" ColumnSpacing="2"/>
@@ -103,7 +103,7 @@
         <StackPanel Spacing="8">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <FontIcon Glyph="{x:Bind local:Glifos.Conferir}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" AutomationProperties.AccessibilityView="Raw"/>
-            <TextBlock TextAlignment="Center" Text="Status da aprovação" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
+            <TextBlock TextAlignment="Left" Text="Status da aprovação" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
           </StackPanel>
           <StackPanel x:Name="BlocoAprovacao" x:FieldModifier="internal" Spacing="4"/>
         </StackPanel>
@@ -202,7 +202,8 @@
           <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="CamposPainel" x:FieldModifier="internal" Spacing="0" Padding="0,0,8,0"/>
           </ScrollViewer>
-          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+          <!-- 2026-12-04: PainelQuebra: na largura mínima do painel (280) os dois botões não cabem lado a lado e o segundo desce. -->
+          <local:PainelQuebra Grid.Row="2" Espaco="8" EspacoLinhas="8">
             <Button x:Name="BotaoEditar" x:FieldModifier="internal" AutomationProperties.Name="Editar processo"
                     local:Dicas.Descricao="Abre os dados do processo selecionado para edição.">
               <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Editar}" FontSize="16"/><TextBlock Text="Editar processo…"/></StackPanel>
@@ -211,7 +212,7 @@
                     local:Dicas.Titulo="Abrir pasta" local:Dicas.Descricao="Abre a pasta do processo no Explorador.">
               <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.AbrirPasta}" FontSize="16"/><TextBlock Text="Abrir pasta"/></StackPanel>
             </Button>
-          </StackPanel>
+          </local:PainelQuebra>
         </Grid>
       </Border>
 

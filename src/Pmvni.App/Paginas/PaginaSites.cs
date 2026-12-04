@@ -59,7 +59,7 @@ public sealed partial class PaginaSites : Grid
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         AutomationProperties.SetHeadingLevel(titulo, AutomationHeadingLevel.Level1);
-        var textos = new StackPanel();
+        var textos = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };   // como nos outros módulos
         textos.Children.Add(titulo);
         textos.Children.Add(descricao);
         SetColumn(textos, 1);

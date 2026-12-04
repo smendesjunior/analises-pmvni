@@ -136,6 +136,8 @@ public sealed partial class MainWindow
     void AtualizarCabecalhoDoCorreio(string titulo, string resumo)
     {
         TituloPastaCorreio.Text = titulo;
+        // O título fica numa linha só (reticências): a dica mostra o assunto ou o nome da pasta por inteiro.
+        Microsoft.UI.Xaml.Controls.ToolTipService.SetToolTip(TituloPastaCorreio, titulo);
         ResumoPastaCorreio.Text = resumo;
         ResumoPastaCorreio.Visibility = resumo.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }

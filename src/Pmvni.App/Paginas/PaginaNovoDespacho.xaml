@@ -30,10 +30,10 @@
         <StackPanel Padding="16,14,16,20" Spacing="12">
           <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" Style="{StaticResource PmvniCabecalhoModulo}">
             <Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Despachos.png"/>
-            <TextBlock Grid.Column="1" x:Name="TextoTitulo" x:FieldModifier="internal" Text="Novo despacho" Style="{StaticResource PmvniTituloPaginaStyle}"
+            <TextBlock Grid.Column="1" x:Name="TextoTitulo" x:FieldModifier="internal" Text="Novo despacho" Style="{StaticResource PmvniTituloPaginaStyle}" MaxLines="2" TextTrimming="CharacterEllipsis"
                        AutomationProperties.HeadingLevel="Level1"/>
             <Border Grid.Column="2" Background="Transparent">
-              <Button x:Name="FecharOrigem" x:FieldModifier="internal" Width="32" Height="32" Padding="0"
+              <Button x:Name="FecharOrigem" x:FieldModifier="internal" Style="{StaticResource PmvniBarraButtonStyle}" Width="32" Height="32" Padding="0"
                       IsEnabled="{Binding IsEnabled, ElementName=BotaoCancelar}" AutomationProperties.Name="Fechar novo despacho"
                       local:Dicas.Descricao="Fecha o novo despacho sem gravar.">
                 <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
@@ -59,9 +59,10 @@
                   <TextBlock Text="Processo" Style="{StaticResource PmvniPainelRotulo}"/>
                   <!-- 2026-12-02: busca do processo por número, ano ou nome (o mesmo filtro do Novo relatório); escolher a sugestão
                        seleciona o processo na lista abaixo. -->
-                  <AutoSuggestBox x:Name="CaixaBuscaProcesso" x:FieldModifier="internal" QueryIcon="Find" PlaceholderText="Buscar por número ou nome"
-                      AutomationProperties.Name="Buscar processo" UpdateTextOnSelect="False" Margin="0,0,0,6"
+                  <AutoSuggestBox x:Name="CaixaBuscaProcesso" x:FieldModifier="internal" PlaceholderText="Pesquisar por número ou nome"
+                      AutomationProperties.Name="Pesquisar processo" UpdateTextOnSelect="False" Margin="0,0,0,6"
                       ToolTipService.ToolTip="Digite o número, o ano ou parte do nome e escolha o processo na lista de sugestões.">
+                    <AutoSuggestBox.QueryIcon><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="12"/></AutoSuggestBox.QueryIcon>
                     <AutoSuggestBox.ItemTemplate>
                       <DataTemplate x:DataType="local:SugestaoProcesso">
                         <TextBlock TextAlignment="Left" Text="{x:Bind Rotulo}" TextWrapping="Wrap"/>
@@ -163,11 +164,13 @@
         </StackPanel>
       </ScrollViewer>
         <Border Grid.Row="1" Padding="16,8" Visibility="{Binding Visibility, ElementName=BotaoAutomatico}">                <!-- Correção automática (2026-11-16): só no tipo Correção; a janela mostra e liga o botão. -->
-                <Button x:Name="BotaoAutomatico" x:FieldModifier="internal" HorizontalAlignment="Stretch" Visibility="Collapsed"
+                <!-- 2026-12-04: altura automática (mínimo 32) e Grid (Auto,*): no painel estreito o rótulo quebra em duas linhas, e em 32 px
+                     fixos a segunda era cortada. -->
+                <Button x:Name="BotaoAutomatico" x:FieldModifier="internal" HorizontalAlignment="Stretch" Height="Auto" Visibility="Collapsed"
                         AutomationProperties.Name="Criar automaticamente a partir do relatório"
                         local:Dicas.Titulo="Criar automaticamente a partir do relatório"
                         local:Dicas.Descricao="Monta o despacho com todos os itens pendentes do relatório (não atende, falta comprovar e informações divergentes) e vai direto para a conferência.">
-                  <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock Text="Criar automaticamente a partir do relatório" TextWrapping="Wrap"/></StackPanel>
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock Grid.Column="1" Text="Criar automaticamente a partir do relatório" TextWrapping="Wrap" TextAlignment="Left"/></Grid>
                 </Button>
         </Border></Grid>
 
@@ -210,7 +213,7 @@
       <StackPanel Grid.Row="0" Padding="20,12,20,6" Spacing="8">
         <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*">
           <Border x:Name="SeloConferencia" x:FieldModifier="internal" Style="{StaticResource PmvniSeloPasso}"><TextBlock Text="3" Style="{StaticResource PmvniNumeroPasso}"/></Border>
-          <TextBlock Grid.Column="1" x:Name="TextoTituloConferencia" x:FieldModifier="internal" Text="Conferência" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+          <TextBlock Grid.Column="1" x:Name="TextoTituloConferencia" x:FieldModifier="internal" Text="Conferência" Style="{StaticResource PmvniTituloPaginaStyle}" MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
         </Grid>
         <InfoBar x:Name="AvisoErros" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False" Title="O despacho gerado não passou na validação"/>
         <InfoBar x:Name="AvisoSemPdf" x:FieldModifier="internal" Severity="Warning" IsOpen="False" IsClosable="False" Title="Sem PDF"/>
@@ -244,7 +247,7 @@
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
       <StackPanel x:Name="PainelFaltando" x:FieldModifier="internal" Grid.Column="0" Spacing="2" VerticalAlignment="Center" Visibility="Collapsed">
-        <TextBlock TextAlignment="Center" Text="Falta preencher:" Style="{StaticResource PmvniTextoErroStyle}"/>
+        <TextBlock TextAlignment="Left" Text="Falta preencher:" Style="{StaticResource PmvniTextoErroStyle}"/>
         <TextBlock x:Name="TextoFaltando" x:FieldModifier="internal" Style="{StaticResource PmvniTextoErroStyle}" TextAlignment="Left" AutomationProperties.LiveSetting="Polite"/>
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">

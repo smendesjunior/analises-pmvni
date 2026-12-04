@@ -43,7 +43,7 @@
         </VisualStateManager.VisualStateGroups>
         <Grid x:Name="CampoTexto">
           <TextBox x:Name="CaixaPesquisa" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}"
-                   PlaceholderText="Buscar por processo, requerente, assunto ou endereço" AutomationProperties.Name="Buscar por processo, requerente, assunto ou endereço"/>
+                   PlaceholderText="Pesquisar por processo, requerente, assunto ou endereço" AutomationProperties.Name="Pesquisar por processo, requerente, assunto ou endereço"/>
           <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" Margin="12,0" HorizontalAlignment="Left"
                     IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
         </Grid>
@@ -56,7 +56,7 @@
             <ComboBoxItem Content="GED a consultar"/>
           </ComboBox>
           <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="LimparFiltros" x:FieldModifier="internal" Content="Limpar filtros" VerticalAlignment="Center"/>
-          <Button x:Name="BotaoPesquisar" x:FieldModifier="internal" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Pesquisar">
+          <Button x:Name="BotaoPesquisar" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" VerticalAlignment="Center" AutomationProperties.Name="Pesquisar">
             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16"/><TextBlock Text="Pesquisar"/></StackPanel>
           </Button>
         </StackPanel>
@@ -74,7 +74,9 @@
           <TextBlock Grid.Column="1" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"
                      VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
         </Grid>
-        <Grid Grid.Row="1" Padding="16,0" MinHeight="38" ColumnSpacing="16" ColumnDefinitions="70,0.92*,1.9*,3.4*,0.78*,2.15*,196" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+        <!-- 2026-12-04: PROCESSO (96) e ÁREA (84) com largura fixa: em proporção (0,92* e 0,78*) ficavam com ~75 e ~65 px a 1280 px e o
+             número do processo quebrava. As colunas do título e das linhas (DataTemplate abaixo) são as mesmas, letra por letra. -->
+        <Grid Grid.Row="1" Padding="16,0" MinHeight="38" ColumnSpacing="16" ColumnDefinitions="70,96,1.9*,3.4*,84,2.15*,196" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
           <TextBlock Text="ANO" Style="{StaticResource TituloColuna}"/>
           <TextBlock Grid.Column="1" Text="PROCESSO" Style="{StaticResource TituloColuna}"/>
@@ -95,7 +97,7 @@
           </ListView.ItemContainerStyle>
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="local:LinhaAlvara">
-              <Grid Padding="16,8" ColumnSpacing="16" ColumnDefinitions="70,0.92*,1.9*,3.4*,0.78*,2.15*,196"
+              <Grid Padding="16,8" ColumnSpacing="16" ColumnDefinitions="70,96,1.9*,3.4*,84,2.15*,196"
                     BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" AutomationProperties.Name="{x:Bind NomeAcessivel}">
                 <Border MinWidth="60" MinHeight="28" Padding="9,2" CornerRadius="16" HorizontalAlignment="Left" VerticalAlignment="Center"
                         Background="{ThemeResource PmvniTonalFundo}" BorderBrush="{ThemeResource PmvniTonalBorda}" BorderThickness="1">

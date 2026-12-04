@@ -148,6 +148,19 @@ public static class Glifos
     public const string Arquivar = "\uE7B8";
     public const string Pessoas = "\uE716";
     public const string Etiqueta = "\uE8EC";
+    // E-mail (2026-12-04): comandos da faixa do Correio que caíam no ícone genérico de documento.
+    /// <summary>Lupa simples (Zoom): voltar o zoom ao normal. A lupa da pesquisa (Search, E721) é o <see cref="Pesquisar"/>.</summary>
+    public const string Zoom = "\uE71E";
+    /// <summary>Painel à direita (DockRight): painel de leitura da mensagem.</summary>
+    public const string PainelLeitura = "\uE90D";
+    /// <summary>Lista em grupos (GroupList): agrupar as mensagens.</summary>
+    public const string Agrupar = "\uF168";
+    /// <summary>Pessoa (Contact): contas de e-mail. O grupo de pessoas (People, E716) é o <see cref="Pessoas"/>.</summary>
+    public const string Conta = "\uE77B";
+    /// <summary>Peça de quebra-cabeça (Puzzle): extensões.</summary>
+    public const string Extensoes = "\uEA86";
+    /// <summary>Quadrado (Stop): parar o carregamento de uma página.</summary>
+    public const string Parar = "\uE71A";
     /// <summary>Olho (View): ver um documento sem sair da lista.</summary>
     public const string Visualizar = "\uE890";
 

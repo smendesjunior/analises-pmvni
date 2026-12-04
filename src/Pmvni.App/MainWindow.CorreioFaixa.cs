@@ -19,42 +19,6 @@ public sealed partial class MainWindow
     static bool Verdadeiro(JsonElement objeto, string nome) =>
         objeto.TryGetProperty(nome, out var valor) && valor.ValueKind == JsonValueKind.True;
 
-    static string GlifoContextual(string id, string rotulo)
-    {
-        var chave = id.ToLowerInvariant();
-        var nome = rotulo.ToLowerInvariant();
-        if (chave.Contains("replyall") || nome.StartsWith("responder a todos")) return Glifos.ResponderATodos;
-        if (nome.StartsWith("mais") || chave.EndsWith("more")) return Glifos.MaisOpcoes;
-        if (nome.StartsWith("mover")) return Glifos.AbrirPasta;
-        if (nome.StartsWith("copiar")) return Glifos.Copiar;
-        if (nome.StartsWith("categorizar") || nome.StartsWith("etiqueta")) return Glifos.Etiqueta;
-        if (nome.StartsWith("marcar") || nome.StartsWith("ler mensagens")) return Glifos.Despacho;
-        if (nome.StartsWith("spam") || nome.StartsWith("lixo eletr")) return Glifos.Alerta;
-        if (nome.StartsWith("nova mensagem") || nome.StartsWith("escrever")) return Glifos.Editar;
-        if (nome.Contains("pasta") && nome.StartsWith("opções")) return Glifos.AbrirPasta;
-        if (nome.StartsWith("receber") || nome.StartsWith("atualizar")) return Glifos.Atualizar;
-        if (nome.Contains("thunderai")) return Glifos.Ia;
-        if (chave.Contains("reply") || chave.Contains("respond")) return Glifos.Responder;
-        if (chave.Contains("forward") || chave.Contains("encaminh")) return Glifos.Avancar;
-        if (chave.Contains("archiv") || chave.Contains("arquiv")) return Glifos.Arquivar;
-        if (chave.Contains("delete") || chave.Contains("excluir")) return Glifos.Excluir;
-        if (chave.Contains("print")) return Glifos.Imprimir;
-        if (chave.Contains("save")) return Glifos.Salvar;
-        if (chave.Contains("search") || chave.Contains("find")) return Glifos.Pesquisar;
-        if (chave.Contains("attach")) return Glifos.Anexar;
-        if (chave.Contains("contact") || chave.Contains("address")) return Glifos.Pessoas;
-        if (chave.Contains("event") || chave.Contains("calendar")) return Glifos.Ano;
-        if (chave.Contains("task")) return Glifos.Conferir;
-        if (chave.Contains("setting") || chave.Contains("pref")) return Glifos.Engrenagem;
-        if (chave.Contains("refresh") || chave.Contains("sync")) return Glifos.Atualizar;
-        if (chave.Contains("tag")) return Glifos.Etiqueta;
-        if (chave.Contains("filter")) return Glifos.Filtro;
-        if (chave.Contains("star") || chave.Contains("flag")) return Glifos.Favoritar;
-        if (chave.Contains("edit")) return Glifos.Editar;
-        if (rotulo.StartsWith("Nov", StringComparison.OrdinalIgnoreCase)) return Glifos.Adicionar;
-        return Glifos.Documento;
-    }
-
     void LerFaixaContextual(JsonElement dados)
     {
         if (!dados.TryGetProperty("context", out var contexto) || contexto.ValueKind != JsonValueKind.Object ||
@@ -96,7 +60,7 @@ public sealed partial class MainWindow
             };
             bool menu = Verdadeiro(item, "menu");
             var comando = new ComandoFaixa(PrefixoAcaoContextual + id, menu ? nome + " ▾" : nome,
-                GlifoContextual(id, nome), Verdadeiro(item, "toggle") ? TipoComando.Alternar : TipoComando.Botao,
+                GlifosDoCorreio.Para(id, nome), Verdadeiro(item, "toggle") ? TipoComando.Alternar : TipoComando.Botao,
                 Descricao: nome, Grupo: grupo.Length > 0 ? grupo : null);
             lista.Add(new(id, comando, aba, Verdadeiro(item, "enabled"), Verdadeiro(item, "checked")));
         }
@@ -177,7 +141,7 @@ public sealed partial class MainWindow
             if (File.Exists(CaminhoAcaoCorreio) && File.GetLastWriteTimeUtc(CaminhoAcaoCorreio) < DateTime.UtcNow.AddSeconds(-10))
                 File.Delete(CaminhoAcaoCorreio);
             for (int i = 0; i < 40 && File.Exists(CaminhoAcaoCorreio); i++) await Task.Delay(25);
-            if (File.Exists(CaminhoAcaoCorreio)) throw new IOException("O correio ainda está processando o comando anterior.");
+            if (File.Exists(CaminhoAcaoCorreio)) throw new IOException("O e-mail ainda está processando o comando anterior.");
             LerEstadoDoCorreio();
             if (contextoDoCorreio != contexto || moduloAtual != Modulo.Correio || !exibindoCorreio || janelaCorreio == 0 ||
                 !(termo == null ? acoesDoContexto.Any(a => a.Id == id && a.Habilitada) : buscaGlobalDisponivel)) return;
@@ -193,14 +157,14 @@ public sealed partial class MainWindow
                 publicado = true;
                 CorreioWin.SetForegroundWindow(janelaCorreio);
                 if (!CorreioWin.PostMessage(janelaCorreio, 0x100, 0x7b, 1))
-                    throw new IOException("A janela de correio foi fechada antes de receber o comando.");
+                    throw new IOException("A janela do e-mail foi fechada antes de receber o comando.");
                 CorreioWin.PostMessage(janelaCorreio, 0x101, 0x7b, unchecked((int)0xc0000001));
                 if (termo != null)
                 {
                     // O complemento retira o arquivo antes de pesquisar. Se encerrar durante o envio,
                     // remova o termo pendente enquanto esta solicitação ainda possui a fila de comandos.
                     for (int i = 0; i < 50 && PedidoDoCorreioPendente(nonce); i++) await Task.Delay(100);
-                    if (PedidoDoCorreioPendente(nonce)) throw new IOException("O correio não recebeu a busca. Tente novamente.");
+                    if (PedidoDoCorreioPendente(nonce)) throw new IOException("O e-mail não recebeu a pesquisa. Tente novamente.");
                 }
                 publicado = false;
             }

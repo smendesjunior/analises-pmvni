@@ -11,7 +11,7 @@
       <Setter Property="MinHeight" Value="36"/>
     </Style>
   </UserControl.Resources>
-  <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="10" Padding="2">
+  <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="8" Padding="2">
     <StackPanel>
       <Button x:Name="EscolherModelo" Style="{StaticResource LinhaSeletor}">
         <Grid ColumnSpacing="6">

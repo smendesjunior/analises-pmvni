@@ -42,7 +42,7 @@
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
-      <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PmvniCabecalhoModulo}"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Legislacao.png"/><StackPanel Grid.Column="1"><TextBlock Text="Acervo de legislação" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Consulte as normas e os documentos do acervo municipal." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Column="2" x:Name="TotalAcervo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/></Grid>
+      <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PmvniCabecalhoModulo}"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Legislacao.png"/><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Text="Acervo de legislação" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Consulte as normas e os documentos do acervo municipal." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Column="2" x:Name="TotalAcervo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/></Grid>
       <Grid Grid.Row="1" x:Name="Painel" x:FieldModifier="internal" Width="320" Padding="4" Style="{StaticResource PmvniPainelLateral}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
@@ -114,7 +114,7 @@
         </Grid>
       </Grid>
 
-      <Grid Grid.Row="1" Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10">
+      <Grid Grid.Row="1" Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <!-- Correções 2026-11-15: leitura padronizada (processador interno do texto da lei) ou o PDF original. -->
         <SelectorBar x:Name="ModoLeitura" x:FieldModifier="internal" Margin="12,6,12,0" Visibility="Collapsed">
@@ -183,7 +183,9 @@
         <AppBarButton x:Name="AvancarPortal" Label="Avançar" IsEnabled="False" AutomationProperties.Name="Avançar" Click="AvancarNaConsulta">
           <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Avancar}" FontSize="16"/></AppBarButton.Icon>
         </AppBarButton>
-        <AppBarButton x:Name="PararPortal" Label="Parar" Icon="Stop" IsEnabled="False" AutomationProperties.Name="Parar carregamento" Click="PararConsulta"/>
+        <AppBarButton x:Name="PararPortal" Label="Parar" IsEnabled="False" AutomationProperties.Name="Parar carregamento" Click="PararConsulta">
+          <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Parar}" FontSize="16"/></AppBarButton.Icon>
+        </AppBarButton>
         <AppBarButton Label="Atualizar" AutomationProperties.Name="Atualizar" local:Dicas.Descricao="Recarrega a página do Leis.org." Click="AtualizarConsulta">
           <AppBarButton.Icon><FontIcon Glyph="{x:Bind local:Glifos.Atualizar}" FontSize="16"/></AppBarButton.Icon>
         </AppBarButton>

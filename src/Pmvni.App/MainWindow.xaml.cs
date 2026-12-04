@@ -1856,7 +1856,10 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     async Task MostrarDialogoAsync(string titulo, UIElement conteudo)
     {
         var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = titulo, Content = conteudo, CloseButtonText = "Fechar" };
-        await d.ShowAsync();
+        // No módulo E-mail, a janela embutida cobriria o diálogo: fica escondida enquanto ele está aberto.
+        SuspenderCorreio();
+        try { await d.ShowAsync(); }
+        finally { RetomarCorreio(); }
     }
 
     // ---------- estado da janela ----------

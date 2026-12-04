@@ -108,9 +108,10 @@
               <TextBlock Text="Processo" Style="{StaticResource PmvniTituloBlocoStyle}" AutomationProperties.HeadingLevel="Level2"/>
             </StackPanel>
             <Grid x:Name="CamposProcesso" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="2*,4*,Auto" ColumnSpacing="16">
-              <AutoSuggestBox x:Name="CaixaFiltro" x:FieldModifier="internal" Header="Buscar processo" QueryIcon="Find" PlaceholderText="Número ou requerente"
-                  AutomationProperties.Name="Buscar processo" UpdateTextOnSelect="False"
+              <AutoSuggestBox x:Name="CaixaFiltro" x:FieldModifier="internal" Header="Pesquisar processo" PlaceholderText="Número ou requerente"
+                  AutomationProperties.Name="Pesquisar processo" UpdateTextOnSelect="False"
                   ToolTipService.ToolTip="Digite o número, o ano ou parte do nome e escolha o processo na lista de sugestões.">
+                <AutoSuggestBox.QueryIcon><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="12"/></AutoSuggestBox.QueryIcon>
                 <AutoSuggestBox.ItemTemplate>
                   <DataTemplate x:DataType="local:SugestaoProcesso">
                     <TextBlock TextAlignment="Left" Text="{x:Bind Rotulo}" TextWrapping="Wrap"/>

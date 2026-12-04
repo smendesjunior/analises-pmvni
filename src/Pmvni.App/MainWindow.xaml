@@ -107,7 +107,8 @@
         <Button x:Name="BotaoAnalise" Style="{StaticResource PmvniBotaoGrupoCabecalhoStyle}" Visibility="Collapsed"
                 AutomationProperties.Name="Análise em andamento"
                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
-          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <!-- 2026-12-04: Grid (Auto,*) no lugar de StackPanel horizontal, onde as reticências não agem e o texto era cortado no meio da letra. -->
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
             <Grid Width="16" Height="16" VerticalAlignment="Center">
               <ProgressRing x:Name="AnelAnalise" Foreground="{ThemeResource PmvniTonalTexto}" local:Trabalhando.Automatico="False" IsActive="False" Width="16" Height="16" MinWidth="0" MinHeight="0"
                             AutomationProperties.AccessibilityView="Raw"/>
@@ -115,13 +116,13 @@
               <FontIcon x:Name="IconeAnalisePausada" Glyph="{x:Bind local:Glifos.Pausado}" FontSize="16" Visibility="Collapsed" Style="{StaticResource PmvniIconeAcaoAtencao}" AutomationProperties.AccessibilityView="Raw"/>
               <FontIcon x:Name="IconeAnaliseErro" Glyph="{x:Bind local:Glifos.Erro}" FontSize="16" Visibility="Collapsed" Style="{StaticResource PmvniIconeAcaoCritico}" AutomationProperties.AccessibilityView="Raw"/>
             </Grid>
-            <StackPanel x:Name="TextosAnalise" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" MaxWidth="340">
+            <Grid x:Name="TextosAnalise" Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="6" VerticalAlignment="Center" MaxWidth="340">
               <TextBlock x:Name="TextoBotaoAnalise" Style="{StaticResource BodyTextBlockStyle}" TextWrapping="NoWrap" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" MaxLines="1" MaxWidth="340"/>
+              <TextBlock x:Name="DetalheBotaoAnalise" Grid.Column="1" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="NoWrap" VerticalAlignment="Center"
                          TextTrimming="CharacterEllipsis" MaxLines="1"/>
-              <TextBlock x:Name="DetalheBotaoAnalise" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="NoWrap" VerticalAlignment="Center"
-                         TextTrimming="CharacterEllipsis" MaxLines="1"/>
-            </StackPanel>
-          </StackPanel>
+            </Grid>
+          </Grid>
         </Button>
         </Border>
         </Grid>
@@ -241,31 +242,33 @@
       <Grid x:Name="PainelDoCorreio" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
         <Grid Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,0,0,12" ColumnDefinitions="Auto,*,Auto" SizeChanged="AoRedimensionarCabecalhoCorreio">
           <Image Width="26" Height="26" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Correio.png"/>
-          <StackPanel Grid.Column="1">
-            <TextBlock x:Name="TituloPastaCorreio" TextTrimming="CharacterEllipsis" Text="E-mail" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <!-- 2026-12-04: uma linha só, com reticências e a dica com o texto inteiro (AtualizarCabecalhoDoCorreio): um assunto longo em
+                 duas linhas aumentava o cabeçalho e deslocava a janela embutida do e-mail. -->
+            <TextBlock x:Name="TituloPastaCorreio" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1" Text="E-mail" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
             <TextBlock x:Name="ResumoPastaCorreio" Text="Consulte mensagens, contatos e compromissos." Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <Button x:Name="BotaoBuscarCorreio" Visibility="Collapsed" AutomationProperties.Name="Buscar" Click="AoAbrirBuscaDoCorreio"
-                    ToolTipService.ToolTip="Buscar em todos os e-mails">
-              <StackPanel Orientation="Horizontal" Spacing="6">
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button x:Name="BotaoBuscarCorreio" Visibility="Collapsed" AutomationProperties.Name="Pesquisar" Click="AoAbrirBuscaDoCorreio"
+                    ToolTipService.ToolTip="Pesquisar em todos os e-mails">
+              <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16"/>
-                <TextBlock x:Name="RotuloBuscarCorreio" Text="Buscar"/>
+                <TextBlock x:Name="RotuloBuscarCorreio" Text="Pesquisar"/>
               </StackPanel>
             </Button>
             <TextBox x:Name="TermoDeBuscaCorreio" Visibility="Collapsed" Width="240" MaxLength="1024"
-                     PlaceholderText="Buscar em todos os e-mails" AutomationProperties.Name="Buscar em todos os e-mails"
+                     PlaceholderText="Pesquisar em todos os e-mails" AutomationProperties.Name="Pesquisar em todos os e-mails"
                      KeyDown="AoTeclarBuscaDoCorreio" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
             <Button x:Name="BotaoAtualizarCorreio" IsEnabled="False" Click="AoAtualizarCorreio"
                     AutomationProperties.Name="Atualizar" ToolTipService.ToolTip="Atualizar mensagens">
-              <StackPanel Orientation="Horizontal" Spacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="{x:Bind local:Glifos.Atualizar}" FontSize="16"/>
                 <TextBlock x:Name="RotuloAtualizarCorreio" Text="Atualizar"/>
               </StackPanel>
             </Button>
             <Button x:Name="BotaoNovoCorreio" IsEnabled="False" Click="AoCriarCorreio"
                     Style="{StaticResource PmvniBotaoPrimarioStyle}" AutomationProperties.Name="Novo e-mail" ToolTipService.ToolTip="Novo e-mail">
-              <StackPanel Orientation="Horizontal" Spacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="{x:Bind local:Glifos.Adicionar}" FontSize="16"/>
                 <TextBlock x:Name="RotuloNovoCorreio" Text="Novo e-mail"/>
               </StackPanel>
@@ -275,7 +278,7 @@
         <Grid Grid.Row="1" x:Name="AreaDeLeituraCorreio">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
           <TextBlock x:Name="EstadoDoCorreio" TextWrapping="Wrap" MaxWidth="460"/>
-          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Despacho}" x:Name="AbrirCorreio" Content="Abrir e-mail" HorizontalAlignment="Center" Click="ReabrirCorreio"/>
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Despacho}" x:Name="AbrirCorreio" Content="Abrir e-mail" HorizontalAlignment="Center" Visibility="Collapsed" Click="ReabrirCorreio"/>
         </StackPanel>
       </Grid>
       </Grid>

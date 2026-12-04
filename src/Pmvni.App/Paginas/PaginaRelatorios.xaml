@@ -32,7 +32,7 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <Grid Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,0,0,12" ColumnDefinitions="Auto,*"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Relatorios.png"/><StackPanel Grid.Column="1"><TextBlock Text="Relatórios" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock x:Name="SubtituloModulo" Text="Edite as seções e revise o relatório do processo." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel></Grid>
+    <Grid Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,0,0,12" ColumnDefinitions="Auto,*"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Relatorios.png"/><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Text="Relatórios" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock x:Name="SubtituloModulo" Text="Edite as seções e revise o relatório do processo." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel></Grid>
 
     <!-- Avisos (InfoBar) que pedem ação imediata e o resultado das operações (no máximo 2 à vista; o resto em "+n"). Os de layout (largura,
          blocos que não cabem, conteúdo além da borda) vão para o indicador do rodapé; com Ajustes › Geral › Aparência › "Faixas no topo", voltam
@@ -124,13 +124,14 @@
                    Correções 2026-11-15 (painel de navegação): número numa coluna própria, título em até duas linhas e a etiqueta de
                    situação embaixo dele; a folha numa coluna fixa à direita; o item selecionado com fundo mais claro e barra fina; as
                    seções com seta para recolher e o contador de itens. Clicar na etiqueta abre o menu das situações. -->
-              <Grid MinHeight="40" ColumnSpacing="5" Padding="0,6,8,6" CornerRadius="9" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{x:Bind FundoLinha, Mode=OneWay}"
+              <Grid MinHeight="40" ColumnSpacing="5" Padding="0,6,8,6" CornerRadius="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Background="{x:Bind FundoLinha, Mode=OneWay}"
                     AutomationProperties.Name="{x:Bind NomeAcessivel}" ToolTipService.ToolTip="{x:Bind Rotulo}">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="3"/>
                   <ColumnDefinition Width="24"/>
                   <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="54"/>
+                  <!-- 2026-12-04: "FOLHA 07" na largura do próprio texto (54 px fixos cortavam com a fonte ampliada do Windows). -->
+                  <ColumnDefinition Width="Auto" MinWidth="54"/>
                 </Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Style="{StaticResource PmvniRailIndicatorStyle}" Visibility="{x:Bind IndicadorVisivel, Mode=OneWay}"/>
                 <Border Grid.Column="0" VerticalAlignment="Stretch" Margin="0,4" CornerRadius="2" Background="{x:Bind CorSituacao}" Visibility="{x:Bind SituacaoVisivel}"/>
@@ -152,11 +153,11 @@
                   </Grid>
                   <!-- 2026-11-17 (pedido do usuário): embaixo do título, a etiqueta da situação no visual do relatório e, se o item mudou,
                        "RESULTADO ORIGINAL ALTERADO" (cor de destaque do app, não vermelho: vermelho é só da situação). -->
-                  <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                     <local:EtiquetaSituacao Situacao="{x:Bind Situacao}" Tag="{x:Bind}" Click="AoClicarEtiqueta" HorizontalAlignment="Left"/>
-                    <TextBlock Text="Resultado original alterado" Visibility="{x:Bind AlteradoVisivel}" Style="{StaticResource PmvniTextoDestaqueStyle}" TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                    <TextBlock Grid.Column="1" Text="Resultado original alterado" Visibility="{x:Bind AlteradoVisivel}" Style="{StaticResource PmvniTextoDestaqueStyle}" TextAlignment="Left" TextWrapping="NoWrap" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                ToolTipService.ToolTip="O resultado original deste item foi alterado na revisão."/>
-                  </StackPanel>
+                  </Grid>
                 </StackPanel>
                 <TextBlock Grid.Column="3" Text="{x:Bind FolhaTexto}" Style="{StaticResource PmvniSecondaryTextStyle}"
                            VerticalAlignment="Top" Margin="0,2,0,0" TextAlignment="Right" HorizontalAlignment="Right"/>
@@ -179,7 +180,7 @@
                   Padding="6,0,6,8" AutomationProperties.Name="Histórico de alterações">
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="x:String">
-              <TextBlock Text="{x:Bind}" TextWrapping="Wrap" Margin="0,4"/>
+              <TextBlock Text="{x:Bind}" TextWrapping="Wrap" TextAlignment="Left" Margin="0,4"/>
             </DataTemplate>
           </ListView.ItemTemplate>
         </ListView>
@@ -422,7 +423,7 @@
 
     <!-- Rodapé (o mesmo padrão da Legislação, M4): zoom com ícones e atalhos na dica, o indicador de layout (A2), a situação da composição e
          "Folha n de M" com caixa para ir direto à folha. -->
-    <Grid x:Name="BarraRodape" Grid.Row="3" RowDefinitions="Auto,Auto" MinHeight="40" Padding="12,4,12,0" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+    <Grid x:Name="BarraRodape" Grid.Row="3" MinHeight="44" Padding="12,4" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="Auto"/>
