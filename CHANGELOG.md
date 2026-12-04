@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.13
+
+- A consulta de alvarás prepara o mapa em segundo plano, reconhece variações de grafia do logradouro e destaca requerente, área e situação.
+
 ## 5.13.12
 
 - A localização dos alvarás no mapa também usa o índice de texto compartilhado junto ao acervo Alfresco do kit.

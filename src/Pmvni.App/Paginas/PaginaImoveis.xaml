@@ -124,7 +124,7 @@
         </ListView>
         <StackPanel x:Name="Vazio" x:FieldModifier="internal" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="460" Padding="16">
           <!-- 2026-12-04: o ícone colorido do módulo, como nas outras telas vazias (antes, um glifo cinza de 64 px). -->
-          <Image Width="48" Height="48" Source="ms-appx:///Recursos/Modulos26/Imoveis.png" HorizontalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+          <Image Width="48" Height="48" Source="ms-appx:///Recursos/Modulos/imoveis-128.png" HorizontalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
           <TextBlock x:Name="TextoVazio" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" TextAlignment="Center"/>
           <Button x:Name="BotaoConfigurarVazio" x:FieldModifier="internal" HorizontalAlignment="Center"
                   AutomationProperties.Name="Configurar pasta QGIS" local:Dicas.Descricao="Abre Ajustes › Pastas e fontes de dados para escolher a pasta dos arquivos QGIS.">

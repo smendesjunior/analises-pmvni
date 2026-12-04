@@ -79,8 +79,8 @@
           <TextBlock Style="{StaticResource TituloColuna}"><Run Text="PROCESSO" FontWeight="Bold" FontSize="14"/><Run Text="/ANO"/></TextBlock>
           <TextBlock Grid.Column="1" Text="REQUERENTE" Style="{StaticResource TituloColuna}"/>
           <TextBlock Grid.Column="2" Text="ASSUNTO / SOLICITAÇÃO" Style="{StaticResource TituloColuna}"/>
-          <TextBlock Grid.Column="3" Text="SITUAÇÃO" Style="{StaticResource TituloColuna}"/>
-          <TextBlock Grid.Column="4" Text="ÁREA (m²)" Style="{StaticResource TituloColuna}"/>
+          <TextBlock Grid.Column="3" Text="SITUAÇÃO" HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource TituloColuna}"/>
+          <TextBlock Grid.Column="4" Text="ÁREA (m²)" HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource TituloColuna}"/>
           <TextBlock Grid.Column="5" Text="ENDEREÇO" Style="{StaticResource TituloColuna}"/>
           <TextBlock Grid.Column="6" Text="DOCUMENTOS" Style="{StaticResource TituloColuna}"/>
         </Grid>
@@ -101,18 +101,18 @@
                         Background="{ThemeResource PmvniTonalFundo}" BorderBrush="{ThemeResource PmvniTonalBorda}" BorderThickness="1">
                   <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource PmvniTonalTexto}" IsTextSelectionEnabled="True" TextWrapping="Wrap"><Run Text="{x:Bind Numero}" FontSize="18" FontWeight="Bold"/><Run Text="{x:Bind SufixoAno}" FontSize="14"/></TextBlock>
                 </Border>
-                <TextBlock Grid.Column="1" Text="{x:Bind Nome}" TextAlignment="Left" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
+                <TextBlock Grid.Column="1" Text="{x:Bind Nome}" TextAlignment="Left" FontWeight="Bold" Foreground="{ThemeResource PmvniTonalTexto}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
                 <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
                   <TextBlock Text="{x:Bind Tipo}" TextAlignment="Left" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                   <TextBlock Text="{x:Bind Observacao}" TextAlignment="Left" Visibility="{x:Bind TemObservacao}" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                 </StackPanel>
-                <Border Grid.Column="3" Style="{StaticResource PmvniSeloErro}" Visibility="{x:Bind TemSituacao}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Border Grid.Column="3" Style="{StaticResource PmvniSeloErro}" Visibility="{x:Bind TemSituacao}" HorizontalAlignment="Center" VerticalAlignment="Center">
                   <TextBlock Text="{x:Bind Situacao}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
                 </Border>
-                <Border Grid.Column="3" Style="{StaticResource PmvniSeloSucesso}" Visibility="{x:Bind Aprovado}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Border Grid.Column="3" Style="{StaticResource PmvniSeloSucesso}" Visibility="{x:Bind Aprovado}" HorizontalAlignment="Center" VerticalAlignment="Center">
                   <TextBlock Text="APROVADO" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
                 </Border>
-                <TextBlock Grid.Column="4" Text="{x:Bind Area}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="4" Text="{x:Bind Area}" TextAlignment="Center" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="5" VerticalAlignment="Center" Spacing="3">
                   <TextBlock Text="{x:Bind Endereco}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                   <Button Content="Mostrar no mapa" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Mapa}" Click="AoMostrarNoMapa"

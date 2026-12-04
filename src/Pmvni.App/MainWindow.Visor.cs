@@ -483,6 +483,13 @@ public sealed partial class MainWindow
         await (abrindoVisor = AbrirVisorAsync());
     }
 
+    void PrepararDadosVisor(BaseQgis b)
+    {
+        if (ReferenceEquals(baseDosDadosVisor, b) && dadosVisor is { IsFaulted: false }) return;
+        baseDosDadosVisor = b;
+        dadosVisor = Task.Run(() => DadosVisor.Gerar(b));
+    }
+
     async Task AbrirVisorAsync()
     {
         try
@@ -493,11 +500,7 @@ public sealed partial class MainWindow
             var b = await CarregarBaseAsync(pasta);
             if (b is null) { MostrarVazioVisor("A base QGIS não pôde ser lida. Confira a pasta em Ajustes e use Ler a base de novo.", false); return; }
             if (CoreVisor is not null && ReferenceEquals(baseDoVisor, b)) return; // a página já tem esta base
-            if (!ReferenceEquals(baseDosDadosVisor, b))
-            {
-                baseDosDadosVisor = b;
-                dadosVisor = Task.Run(() => DadosVisor.Gerar(b));
-            }
+            PrepararDadosVisor(b);
             MostrarVazioVisor("Preparando o mapa…", true);
             var core = await GarantirVisorAsync();
             // 2026-11-28: "Ler a base de novo" (ou pasta nova) durante a criação do WebView2 esqueceu as camadas desta base: abre de novo

@@ -71,10 +71,14 @@ public sealed partial class MainWindow
         };
     }
 
-    Task EntrarEmAlvarasAsync()
+    async Task EntrarEmAlvarasAsync()
     {
         PrepararGedEmSegundoPlano();   // a lista do GED sai mais rápido com o Essencial já aberto na tela de protocolos
-        return AtualizarConsultaAlvarasAsync(forcar: false);
+        await AtualizarConsultaAlvarasAsync(forcar: false);
+        if (fechada || Al.Visibility != Visibility.Visible || Pmvni.Revisao.TravaDeProgramas.Permitidos is not null) return;
+        if (await PastaQgisEmUsoAsync() is { } pasta && !fechada && Al.Visibility == Visibility.Visible &&
+            await CarregarBaseAsync(pasta) is { } b && !fechada && Al.Visibility == Visibility.Visible)
+            PrepararDadosVisor(b);
     }
 
     Task AtualizarConsultaAlvarasAsync(bool forcar)
@@ -285,6 +289,7 @@ public sealed partial class MainWindow
     {
         if (localizandoAlvara) return;
         localizandoAlvara = true;
+        AvisarAlvaras(InfoBarSeverity.Informational, "Localizando o imóvel", $"Consultando a base QGIS para {linha.Numero}{linha.SufixoAno}…");
         try
         {
             var pasta = await PastaQgisEmUsoAsync();
@@ -331,7 +336,13 @@ public sealed partial class MainWindow
             if (await dialogo.ShowAsync() != ContentDialogResult.Primary || lista.SelectedIndex < 0) return;
             var registro = encontrados[lista.SelectedIndex];
             await MudarModuloAsync(Modulo.Imoveis);
+            if (relatorioAberto is not null) VoltarAPesquisaDeImoveis();
             await MostrarNoVisorAsync(registro);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            RegistroErros.Gravar("alvaras.mapa", ex);
+            if (!fechada) AvisarAlvaras(InfoBarSeverity.Error, "O mapa não abriu", ex.Message);
         }
         finally { localizandoAlvara = false; }
     }
@@ -362,6 +373,13 @@ public sealed partial class MainWindow
         var rua = Rua(partes[0]);
         if (rua.Length == 0 || rua == "—") return [];
         var candidatos = registros.Where(r => Pesquisa.Corresponde(Rua(r.Campo("logradouro") ?? ""), Condicao.Igual, rua)).ToList();
+        if (candidatos.Count == 0)
+        {
+            // O cadastro registra, por exemplo, PAGOTTO onde a planilha usa PAGOTO.
+            static string SemLetrasDobradas(string nome) => Regex.Replace(nome, @"([a-z])\1+", "$1", RegexOptions.IgnoreCase);
+            var variante = SemLetrasDobradas(rua);
+            candidatos = registros.Where(r => Pesquisa.Corresponde(SemLetrasDobradas(Rua(r.Campo("logradouro") ?? "")), Condicao.Igual, variante)).ToList();
+        }
         if (partes.Length > 1 && partes[1].Length > 0)
         {
             var numerados = candidatos.Where(r => Pesquisa.Corresponde(r.Campo("n_metrico"), Condicao.Igual, partes[1])).ToList();
