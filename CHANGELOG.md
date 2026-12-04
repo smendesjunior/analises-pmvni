@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.12.1
+
+- Na consulta de alvarás, o botão da coluna Documentos mostra o texto inteiro ("Consultar GED", "Ver 16 documentos").
+
 ## 5.12.0
 
 Revisão geral do Editor, com correções em vários módulos.

@@ -74,7 +74,7 @@
           <TextBlock Grid.Column="1" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"
                      VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
         </Grid>
-        <Grid Grid.Row="1" Padding="16,0" MinHeight="38" ColumnSpacing="16" ColumnDefinitions="70,0.92*,1.9*,3.4*,0.78*,2.15*,144" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+        <Grid Grid.Row="1" Padding="16,0" MinHeight="38" ColumnSpacing="16" ColumnDefinitions="70,0.92*,1.9*,3.4*,0.78*,2.15*,196" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
           <TextBlock Text="ANO" Style="{StaticResource TituloColuna}"/>
           <TextBlock Grid.Column="1" Text="PROCESSO" Style="{StaticResource TituloColuna}"/>
@@ -95,7 +95,7 @@
           </ListView.ItemContainerStyle>
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="local:LinhaAlvara">
-              <Grid Padding="16,8" ColumnSpacing="16" ColumnDefinitions="70,0.92*,1.9*,3.4*,0.78*,2.15*,144"
+              <Grid Padding="16,8" ColumnSpacing="16" ColumnDefinitions="70,0.92*,1.9*,3.4*,0.78*,2.15*,196"
                     BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" AutomationProperties.Name="{x:Bind NomeAcessivel}">
                 <Border MinWidth="60" MinHeight="28" Padding="9,2" CornerRadius="16" HorizontalAlignment="Left" VerticalAlignment="Center"
                         Background="{ThemeResource PmvniTonalFundo}" BorderBrush="{ThemeResource PmvniTonalBorda}" BorderThickness="1">
@@ -114,7 +114,7 @@
                         Style="{StaticResource PmvniPainelBotaoPequeno}" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind AcaoPdfAcessivel, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DicaPdf, Mode=OneWay}">
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
                     <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="15" AutomationProperties.AccessibilityView="Raw"/>
-                    <TextBlock Grid.Column="1" Text="{x:Bind TextoPdf, Mode=OneWay}" TextAlignment="Left" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{x:Bind TextoPdf, Mode=OneWay}" TextAlignment="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     <FontIcon Grid.Column="2" Glyph="{x:Bind GlifoAcaoPdf, Mode=OneWay}" FontSize="12" Visibility="{x:Bind MostraGlifoAcao, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw"/>
                   </Grid>
                 </Button>
