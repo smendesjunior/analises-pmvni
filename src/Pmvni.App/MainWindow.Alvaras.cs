@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Acompanhamento;
+using Pmvni.Imoveis;
+using System.Text.RegularExpressions;
 
 namespace Pmvni.App;
 
@@ -42,6 +44,7 @@ public sealed partial class MainWindow
             escolhendoFiltrosAlvaras = false;
             FiltrarAlvaras();
         };
+        p.MapaEscolhido += linha => Soltar(() => LocalizarAlvaraNoMapaAsync(linha));
         p.ListarGed = ListarDocumentosGedAsync;
         p.AbrirGed = AbrirDocumentoGedAsync;
         p.FalhaGed += (titulo, motivo) => AvisarAlvaras(InfoBarSeverity.Warning, titulo, motivo);
@@ -275,6 +278,68 @@ public sealed partial class MainWindow
         }
         p.Vazio.Visibility = linhas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         p.Lista.Visibility = linhas.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    bool localizandoAlvara;
+    async Task LocalizarAlvaraNoMapaAsync(LinhaAlvara linha)
+    {
+        if (localizandoAlvara) return;
+        localizandoAlvara = true;
+        try
+        {
+            var pasta = await PastaQgisEmUsoAsync();
+            if (pasta is null || await CarregarBaseAsync(pasta) is not { } baseMapa)
+            {
+                AvisarAlvaras(InfoBarSeverity.Warning, "Base QGIS indisponível", "Confira a pasta da base em Ajustes.");
+                return;
+            }
+            var encontrados = await Task.Run(() => ImoveisDoAlvara(baseMapa, linha));
+            if (fechada || Al.Visibility != Visibility.Visible) return;
+            if (encontrados.Count == 0)
+            {
+                AvisarAlvaras(InfoBarSeverity.Informational, "Imóvel não localizado", "A inscrição e o endereço disponíveis neste protocolo não identificaram um imóvel na base QGIS.");
+                return;
+            }
+            var lista = new ListView { MaxHeight = 350, SelectionMode = ListViewSelectionMode.Single,
+                ItemsSource = encontrados.Select(r => $"{Inscricoes.Formatar(r.InscricaoMunicipal)} · {r.Endereco}").ToList(), SelectedIndex = 0 };
+            var dialogo = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = $"Localizar imóvel · {linha.Numero}{linha.SufixoAno}",
+                Content = lista, PrimaryButtonText = "Mostrar no mapa", CloseButtonText = "Cancelar" };
+            if (await dialogo.ShowAsync() != ContentDialogResult.Primary || lista.SelectedIndex < 0) return;
+            var registro = encontrados[lista.SelectedIndex];
+            await MudarModuloAsync(Modulo.Imoveis);
+            await MostrarNoVisorAsync(registro);
+        }
+        finally { localizandoAlvara = false; }
+    }
+
+    static List<RegistroCadastro> ImoveisDoAlvara(BaseQgis b, LinhaAlvara linha)
+    {
+        var texto = $"{linha.Alvara.Tipo} {linha.Alvara.Obs} {linha.Alvara.Endereco}";
+        var chaves = Regex.Matches(texto, @"\binscri[çc][ãa]o\s*(?:municipal|imobili[áa]ria|reduzida)?\s*[:#-]?\s*(\d[\d.\-]*\d)", RegexOptions.IgnoreCase)
+            .Select(m => string.Concat(m.Groups[1].Value.Where(char.IsAsciiDigit))).ToHashSet();
+        var registros = b.Cadastro.Registros;
+        if (chaves.Count > 0)
+        {
+            var porInscricao = registros.Where(r => chaves.Contains(r.InscricaoMunicipal) ||
+                chaves.Contains(Inscricoes.Terreno(r.InscricaoMunicipal) ?? "") || chaves.Contains(r.Campo("inscricao_reduzida"))).ToList();
+            if (porInscricao.Count > 0) return porInscricao;
+        }
+        var partes = linha.Endereco.Split(',', StringSplitOptions.TrimEntries);
+        static string Rua(string valor) => Regex.Replace(valor, @"^(?:rua|r\.|avenida|av\.?|estrada|rodovia|travessa|alameda|praça)\s+", "", RegexOptions.IgnoreCase).Trim();
+        var rua = Rua(partes[0]);
+        if (rua.Length == 0 || rua == "—") return [];
+        var candidatos = registros.Where(r => Pesquisa.Corresponde(Rua(r.Campo("logradouro") ?? ""), Condicao.Igual, rua)).ToList();
+        if (partes.Length > 1 && partes[1].Length > 0)
+        {
+            var numerados = candidatos.Where(r => Pesquisa.Corresponde(r.Campo("n_metrico"), Condicao.Igual, partes[1])).ToList();
+            if (numerados.Count > 0) candidatos = numerados;
+        }
+        if (partes.Length > 2 && partes[2].Length > 0)
+        {
+            var bairro = candidatos.Where(r => Pesquisa.Corresponde(r.Campo("bairro"), Condicao.Igual, partes[2])).ToList();
+            if (bairro.Count > 0) candidatos = bairro;
+        }
+        return candidatos;
     }
 
     void AvisarAlvaras(InfoBarSeverity severidade, string titulo, string mensagem)

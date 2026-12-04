@@ -113,7 +113,11 @@
                   <TextBlock Text="APROVADO" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
                 </Border>
                 <TextBlock Grid.Column="4" Text="{x:Bind Area}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="5" Text="{x:Bind Endereco}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="5" VerticalAlignment="Center" Spacing="3">
+                  <TextBlock Text="{x:Bind Endereco}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                  <Button Content="Mostrar no mapa" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Mapa}" Click="AoMostrarNoMapa"
+                          Style="{StaticResource PmvniPainelBotaoPequeno}" ToolTipService.ToolTip="Localizar o imóvel deste protocolo no visualizador QGIS"/>
+                </StackPanel>
                 <Button Grid.Column="6" IsEnabled="{x:Bind TemPdf, Mode=OneWay}" Click="AoClicarNoPdf" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                         Style="{StaticResource PmvniPainelBotaoPequeno}" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind AcaoPdfAcessivel, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DicaPdf, Mode=OneWay}">
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">

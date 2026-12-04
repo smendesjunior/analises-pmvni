@@ -21,7 +21,8 @@ public class ExibicaoAlvaraTestes
     [InlineData("OBRA ALVARÁ NÃO CONCEDIDO", "", "Conferido", "OBRA", "", "ALVARÁ NÃO CONCEDIDO", "Conferido")]
     [InlineData("OBRA", "CANCELADO – 195,93 m²", "", "OBRA", "195,93", "CANCELADO", "")]
     [InlineData("OBRA", "APENSADO AO PROCESSO 1000/2021", "", "OBRA", "", "", "APENSADO AO PROCESSO 1000/2021")]
-    [InlineData("OBRA", "21,5 E 18,0 m²", "", "OBRA", "21,5 E 18,0 m²", "", "")]
+    [InlineData("OBRA", "21,5 E 18,0 m²", "", "OBRA", "21,5 E 18,0", "", "")]
+    [InlineData("OBRA", "246,00 m²; 58,00 M2; 274,12 m ²", "", "OBRA", "246,00; 58,00; 274,12", "", "")]
     public void Preserva_os_dados_da_planilha_na_coluna_correta(string tipo, string area, string obs,
         string assuntoExibido, string areaExibida, string situacaoExibida, string obsExibida)
     {

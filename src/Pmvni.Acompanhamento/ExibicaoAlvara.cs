@@ -11,8 +11,8 @@ public sealed partial record ExibicaoAlvara(string Assunto, string Area, string 
     [GeneratedRegex(@"^(?<situacao>cancelad[oa]|indeferid[oa]|anulad[oa])\s*[-–—:]\s*(?<area>\d.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SituacaoComArea();
 
-    [GeneratedRegex(@"^(?<numero>[\d.,]+)\s*m[²2]$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex MetragemSimples();
+    [GeneratedRegex(@"(?<=\d)[^\S\r\n]*m[^\S\r\n]*[²2](?![\p{L}\d])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UnidadeDeArea();
 
     [GeneratedRegex(@"\s+(?:na|no|em)\s+(?<endereco>(?:rua|avenida|av\.?|estrada|rodovia|travessa|alameda|praça)\s+\S[\s\S]*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EnderecoNoAssunto();
@@ -44,8 +44,7 @@ public sealed partial record ExibicaoAlvara(string Assunto, string Area, string 
                 obs = Juntar(area, obs);
             area = "";
         }
-        var metros = MetragemSimples().Match(area);
-        if (metros.Success) area = metros.Groups["numero"].Value;
+        area = UnidadeDeArea().Replace(area, "");
         var endereco = alvara.Endereco.Trim();
         var local = EnderecoNoAssunto().Match(assunto);
         if (local.Success)

@@ -7,6 +7,11 @@ namespace Pmvni.App;
 /// <summary>Consulta de alvarás (2026-12-02). Quem preenche e reage é a janela (MainWindow.Alvaras.cs).</summary>
 public sealed partial class PaginaAlvaras : UserControl
 {
+    internal event Action<LinhaAlvara>? MapaEscolhido;
+    void AoMostrarNoMapa(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: LinhaAlvara linha }) MapaEscolhido?.Invoke(linha);
+    }
     internal event Action<string>? PdfEscolhido;
 
     internal Func<LinhaAlvara, Task<IReadOnlyList<string>>>? ListarGed { get; set; }
