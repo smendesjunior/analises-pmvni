@@ -41,6 +41,20 @@ public sealed record DadosImovelAlfresco(IReadOnlyList<string> Enderecos, IReadO
         foreach (Match m in Regex.Matches(texto, @"\bm[²2]\s*,?\s*localizad[oa]\s+(?:(?:n[ao]|[àa])\s+)?(" + Via +
             @"[^,;:\r\n]{2,110}),?\s+bairro\s+([\p{L}][\p{L} .'-]{1,70}?)\s*,?\s+sendo\s+o\s+referido\s+lote", Opcoes))
             IncluirEndereco(m.Groups[1].Value + ", Bairro " + m.Groups[2].Value.Trim());
+        // Nos alvarás digitalizados o endereço pode ocupar duas linhas antes de ATIVIDADE.
+        if (enderecos.Count == 0)
+        {
+            foreach (Match m in Regex.Matches(texto,
+                @"\bendere[çc]o(?:\s+da\s+obra)?\s*:\s*(" + Via +
+                @"[\p{L}\d\sº°ª.,'/–-]{3,145}?)\s+atividade\s*:", Opcoes))
+            {
+                var inicio = Math.Max(0, m.Index - 650);
+                var cabecalho = texto[inicio..m.Index];
+                if (Regex.IsMatch(cabecalho, @"\b(?:alvar[áa]|licen[çc]a|interessad[oa])\b", Opcoes) &&
+                    !Regex.IsMatch(m.Groups[1].Value, @"\b(?:recibo|arrecada[çc][aã]o|CPF|CNPJ|residente|telefone)\b", Opcoes))
+                    IncluirEndereco(m.Groups[1].Value);
+            }
+        }
         var loteamentos = new List<string>();
         foreach (Match m in Regex.Matches(texto, @"\b(?:abertura\s+de\s+ruas|demarca[çc][ãa]o\s+de\s+lotes)\s+do\s+(loteamento\s+[\p{L}][\p{L} ]{1,60})\s*,\s*localizad[oa]", Opcoes))
         {

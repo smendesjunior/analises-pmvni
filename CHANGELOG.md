@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.0
+
+- A consulta do Alfresco reconhece endereços que ocupam mais de uma linha nos alvarás digitalizados. O recálculo local usa os JSONs existentes.
+
 ## 5.13.24
 
 - No Correio, o PDF anexo ocupa a aba e abre ajustado à largura, com a lateral recolhida.
