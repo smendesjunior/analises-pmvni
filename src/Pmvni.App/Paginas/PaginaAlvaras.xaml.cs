@@ -140,6 +140,7 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public string Endereco => a.Endereco.Length > 0 ? a.Endereco : "—";
     public string Situacao => exibicao.Situacao;
     public string Observacao => exibicao.Observacao;
+    public Visibility Aprovado => Situacao.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility TemSituacao => Situacao.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility TemObservacao => Observacao.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public string NomeAcessivel => string.Join(", ", new[] { "Processo " + a.Protocolo, a.Nome, a.Tipo, a.Area, a.Endereco, a.Obs }.Where(t => t.Length > 0));

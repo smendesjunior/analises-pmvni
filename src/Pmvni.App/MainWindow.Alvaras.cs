@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Acompanhamento;
+using Pmvni.Revisao;
 
 namespace Pmvni.App;
 

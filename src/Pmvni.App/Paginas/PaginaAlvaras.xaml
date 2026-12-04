@@ -76,15 +76,16 @@
         </Grid>
         <!-- 2026-12-04: PROCESSO (96) e ÁREA (84) com largura fixa: em proporção (0,92* e 0,78*) ficavam com ~75 e ~65 px a 1280 px e o
              número do processo quebrava. As colunas do título e das linhas (DataTemplate abaixo) são as mesmas, letra por letra. -->
-        <Grid Grid.Row="1" Padding="16,0" MinHeight="38" ColumnSpacing="16" ColumnDefinitions="70,96,1.9*,3.4*,84,2.15*,196" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+        <Grid Grid.Row="1" Padding="16,0" MinHeight="38" ColumnSpacing="16" ColumnDefinitions="70,96,1.9*,3.4*,116,84,2.15*,196" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
           <TextBlock Text="ANO" Style="{StaticResource TituloColuna}"/>
           <TextBlock Grid.Column="1" Text="PROCESSO" Style="{StaticResource TituloColuna}"/>
           <TextBlock Grid.Column="2" Text="REQUERENTE" Style="{StaticResource TituloColuna}"/>
           <TextBlock Grid.Column="3" Text="ASSUNTO / SOLICITAÇÃO" Style="{StaticResource TituloColuna}"/>
-          <TextBlock Grid.Column="4" Text="ÁREA (m²)" Style="{StaticResource TituloColuna}"/>
-          <TextBlock Grid.Column="5" Text="ENDEREÇO" Style="{StaticResource TituloColuna}"/>
-          <TextBlock Grid.Column="6" Text="DOCUMENTOS" Style="{StaticResource TituloColuna}"/>
+          <TextBlock Grid.Column="4" Text="SITUAÇÃO" Style="{StaticResource TituloColuna}"/>
+          <TextBlock Grid.Column="5" Text="ÁREA (m²)" Style="{StaticResource TituloColuna}"/>
+          <TextBlock Grid.Column="6" Text="ENDEREÇO" Style="{StaticResource TituloColuna}"/>
+          <TextBlock Grid.Column="7" Text="DOCUMENTOS" Style="{StaticResource TituloColuna}"/>
         </Grid>
         <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="2" SelectionMode="Single" AutomationProperties.Name="Processos encontrados" Padding="0">
           <ListView.ItemContainerStyle>
@@ -97,7 +98,7 @@
           </ListView.ItemContainerStyle>
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="local:LinhaAlvara">
-              <Grid Padding="16,8" ColumnSpacing="16" ColumnDefinitions="70,96,1.9*,3.4*,84,2.15*,196"
+              <Grid Padding="16,8" ColumnSpacing="16" ColumnDefinitions="70,96,1.9*,3.4*,116,84,2.15*,196"
                     BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" AutomationProperties.Name="{x:Bind NomeAcessivel}">
                 <Border MinWidth="60" MinHeight="28" Padding="9,2" CornerRadius="16" HorizontalAlignment="Left" VerticalAlignment="Center"
                         Background="{ThemeResource PmvniTonalFundo}" BorderBrush="{ThemeResource PmvniTonalBorda}" BorderThickness="1">
@@ -107,12 +108,17 @@
                 <TextBlock Grid.Column="2" Text="{x:Bind Nome}" TextAlignment="Left" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
                 <StackPanel Grid.Column="3" Spacing="2" VerticalAlignment="Center">
                   <TextBlock Text="{x:Bind Tipo}" TextAlignment="Left" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                  <TextBlock Text="{x:Bind Situacao}" TextAlignment="Left" Visibility="{x:Bind TemSituacao}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>
                   <TextBlock Text="{x:Bind Observacao}" TextAlignment="Left" Visibility="{x:Bind TemObservacao}" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                 </StackPanel>
-                <TextBlock Grid.Column="4" Text="{x:Bind Area}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="5" Text="{x:Bind Endereco}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                <Button Grid.Column="6" IsEnabled="{x:Bind TemPdf, Mode=OneWay}" Click="AoClicarNoPdf" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                <Border Grid.Column="4" Style="{StaticResource PmvniSeloErro}" Visibility="{x:Bind TemSituacao}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                  <TextBlock Text="{x:Bind Situacao}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                </Border>
+                <Border Grid.Column="4" Style="{StaticResource PmvniSeloSucesso}" Visibility="{x:Bind Aprovado}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                  <TextBlock Text="APROVADO" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                </Border>
+                <TextBlock Grid.Column="5" Text="{x:Bind Area}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="6" Text="{x:Bind Endereco}" TextAlignment="Left" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Button Grid.Column="7" IsEnabled="{x:Bind TemPdf, Mode=OneWay}" Click="AoClicarNoPdf" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                         Style="{StaticResource PmvniPainelBotaoPequeno}" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind AcaoPdfAcessivel, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DicaPdf, Mode=OneWay}">
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
                     <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="15" AutomationProperties.AccessibilityView="Raw"/>
