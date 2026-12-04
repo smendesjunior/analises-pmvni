@@ -307,17 +307,17 @@ public static class Faixas
         Modulo.Alfresco => SiteAlfresco,
         Modulo.Correio => new(Modulo.Correio, [
             new("Página Inicial", [
-                new(ComandosApp.CorreioResponder, "Responder", "\uE97A"),
-                new(ComandosApp.CorreioEncaminhar, "Encaminhar", "\uE72A"),
-                new(ComandosApp.CorreioArquivar, "Arquivar", "\uE7B8"),
+                new(ComandosApp.CorreioResponder, "Responder", Glifos.Responder),
+                new(ComandosApp.CorreioEncaminhar, "Encaminhar", Glifos.Avancar),
+                new(ComandosApp.CorreioArquivar, "Arquivar", Glifos.Arquivar),
                 new(ComandosApp.CorreioExcluir, "Excluir", Glifos.Excluir)
             ]),
             new("Navegação", [
-                new(ComandosApp.CorreioEmail, "E-mail", "\uE715"),
-                new(ComandosApp.CorreioPessoas, "Pessoas", "\uE716"),
-                new(ComandosApp.CorreioCalendario, "Calendário", "\uE787"),
-                new(ComandosApp.CorreioTarefas, "Tarefas", "\uE9D5"),
-                new(ComandosApp.CorreioConversa, "Conversa", "\uE8BD"),
+                new(ComandosApp.CorreioEmail, "E-mail", Glifos.Despacho),
+                new(ComandosApp.CorreioPessoas, "Pessoas", Glifos.Pessoas),
+                new(ComandosApp.CorreioCalendario, "Calendário", Glifos.Ano),
+                new(ComandosApp.CorreioTarefas, "Tarefas", Glifos.Conferir),
+                new(ComandosApp.CorreioConversa, "Conversa", Glifos.Comentario),
                 new(ComandosApp.CorreioAjustes, "Ajustes", Glifos.Engrenagem)
             ]), Ajuda
         ], 0),

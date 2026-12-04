@@ -5,8 +5,9 @@ using Xunit;
 
 namespace Pmvni.Revisao.Testes;
 
-/// <summary>Trilho colorido (auditoria da interface, §1): ícones vetoriais do dicionário, paleta nos três temas, atalhos Ctrl+1 … Ctrl+5
-/// (M2).</summary>
+/// <summary>Trilho colorido (auditoria da interface, §1): ícone de cada módulo, paleta nos três temas, atalhos Ctrl+1 … Ctrl+5 (M2).
+/// Desde 2026-12-01 (8e2af8b, 9b9ab12) o trilho desenha a imagem <c>Recursos\Modulos26\&lt;Modulo&gt;.png</c> (<c>Trilho.NovoIcone</c>), uma por
+/// escala; os <c>DataTemplate</c> vetoriais de <c>IconesModulos.xaml</c> continuam no dicionário, mas já não são o que o trilho mostra.</summary>
 public class TrilhoTestes
 {
     static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -19,12 +20,28 @@ public class TrilhoTestes
     {
         var d = Dicionario();
         var modelos = d.Root!.Elements().Where(e => e.Name.LocalName == "DataTemplate").Select(e => (string?)e.Attribute(X + "Key")).ToHashSet();
+        var chaves = Enum.GetValues<Modulo>().Select(Modulos.ChaveIcone).ToHashSet();
         foreach (var m in Enum.GetValues<Modulo>())
-        {
             Assert.Equal("PmvniIcone" + m, Modulos.ChaveIcone(m));
-            Assert.Contains(Modulos.ChaveIcone(m), modelos);
+        // Todo desenho vetorial do dicionário é de um módulo (nenhum órfão). O E-mail (2026-12-02, 536a5f4) nasceu depois da troca para
+        // imagens e só tem PNG: é o único módulo sem DataTemplate, e todo módulo novo precisa da imagem (teste abaixo), não do vetor.
+        Assert.All(modelos, k => Assert.Contains(k!, chaves));
+        Assert.Equal(new[] { Modulos.ChaveIcone(Modulo.Correio) }, chaves.Except(modelos!));
+    }
+
+    [Fact]
+    public void todo_modulo_tem_a_imagem_que_o_trilho_desenha()
+    {
+        // Trilho.NovoIcone abre ms-appx:///Recursos/Modulos26/{Modulo}.png; o MRT escolhe o arquivo pela escala da tela.
+        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+        Assert.Contains("ms-appx:///Recursos/Modulos26/{m}.png", File.ReadAllText(Path.Combine(app, "Controles", "Trilho.xaml.cs")));
+        var escalas = new[] { 100, 125, 150, 175, 200, 225, 250, 300, 350, 400 };
+        foreach (var m in Enum.GetValues<Modulo>())
+        foreach (var e in escalas)
+        {
+            var png = Path.Combine(app, "Recursos", "Modulos26", $"{m}.scale-{e}.png");
+            Assert.True(File.Exists(png), png);
         }
-        Assert.Equal(Enum.GetValues<Modulo>().Length, modelos.Count);
     }
 
     [Fact]
@@ -58,7 +75,8 @@ public class TrilhoTestes
     public void cada_modulo_tem_atalho_e_comando()
     {
         // Os sistemas da Prefeitura (2026-11-16) ficam no trilho sem atalho: Ctrl+1 … Ctrl+5 continuam os mesmos.
-        Assert.Equal(new[] { 1, 2, 3, 4, 10, 11, 9, 6, 7, 8, 5 }, Faixas.Disponiveis.Select(Modulos.Numero));
+        // O E-mail (12, sem atalho) abre o trilho desde 2026-12-02 (17949c6, 5.8.1); o resto da ordem não mudou.
+        Assert.Equal(new[] { 12, 1, 2, 3, 4, 10, 11, 9, 6, 7, 8, 5 }, Faixas.Disponiveis.Select(Modulos.Numero));
         Assert.Equal(new[] { Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco }, Faixas.Disponiveis.Where(Modulos.EhSite));
         Assert.All(Faixas.Disponiveis.Where(Modulos.EhSite), m => Assert.StartsWith("http", Modulos.Endereco(m), StringComparison.Ordinal));
         foreach (var m in Faixas.Disponiveis.Where(Modulos.TemAtalho))

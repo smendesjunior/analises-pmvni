@@ -15,10 +15,11 @@ public sealed class LayoutDespachoTestes
 
         var l = LayoutDespacho.Ler(docx);
 
-        // A4, margens do modelo (1417/1701/2113/1701 twips) e Verdana 11.
+        // A4, margens do modelo (1691/1701/2113/1701 twips) e Verdana 11. A margem de cima era 1417 (70,85 pt) até o kit regravar os
+        // modelos em 2026-12-02 com o corpo já abaixo da faixa do cabeçalho (ver CabecalhoRodapeTestes).
         Assert.Equal(595.3, l.LarguraPt, 1);
         Assert.Equal(841.9, l.AlturaPt, 1);
-        Assert.Equal(70.85, l.MargemTopoPt, 2);
+        Assert.Equal(84.55, l.MargemTopoPt, 2);
         Assert.Equal(85.05, l.MargemEsquerdaPt, 2);
         Assert.Equal(105.65, l.MargemBaixoPt, 2);
         Assert.Equal("Verdana", l.Fonte);

@@ -55,7 +55,7 @@
             <ComboBoxItem Content="Sem documentos"/>
             <ComboBoxItem Content="GED a consultar"/>
           </ComboBox>
-          <Button x:Name="LimparFiltros" x:FieldModifier="internal" Content="Limpar filtros" VerticalAlignment="Center"/>
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="LimparFiltros" x:FieldModifier="internal" Content="Limpar filtros" VerticalAlignment="Center"/>
           <Button x:Name="BotaoPesquisar" x:FieldModifier="internal" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Pesquisar">
             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16"/><TextBlock Text="Pesquisar"/></StackPanel>
           </Button>
@@ -99,10 +99,10 @@
                     BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" AutomationProperties.Name="{x:Bind NomeAcessivel}">
                 <Border MinWidth="60" MinHeight="28" Padding="9,2" CornerRadius="16" HorizontalAlignment="Left" VerticalAlignment="Center"
                         Background="{ThemeResource PmvniTonalFundo}" BorderBrush="{ThemeResource PmvniTonalBorda}" BorderThickness="1">
-                  <TextBlock Text="{x:Bind Ano}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource PmvniTonalTexto}"/>
+                  <TextBlock Text="{x:Bind Ano}" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Foreground="{ThemeResource PmvniTonalTexto}"/>
                 </Border>
-                <TextBlock Grid.Column="1" Text="{x:Bind Numero}" VerticalAlignment="Center" FontWeight="SemiBold" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
-                <TextBlock Grid.Column="2" Text="{x:Bind Nome}" TextAlignment="Left" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
+                <TextBlock Grid.Column="1" Text="{x:Bind Numero}" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                <TextBlock Grid.Column="2" Text="{x:Bind Nome}" TextAlignment="Left" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
                 <StackPanel Grid.Column="3" Spacing="2" VerticalAlignment="Center">
                   <TextBlock Text="{x:Bind Tipo}" TextAlignment="Left" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                   <TextBlock Text="{x:Bind Situacao}" TextAlignment="Left" Visibility="{x:Bind TemSituacao}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"/>

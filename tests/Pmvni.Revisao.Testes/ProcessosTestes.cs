@@ -90,21 +90,25 @@ public class ProcessosTestes
     [Fact]
     public void relatorio_importado_vai_para_a_pasta_despacho_e_aparece_em_processos()
     {
-        // Correção 2026-11-16 (regra do kit): o relatório novo fica em DESPACHO NN - AAAA-MM-DD, não na raiz do processo.
+        // Correção 2026-11-16 (regra do kit): o relatório novo fica na pasta da etapa, não na raiz do processo.
+        // Desde 2026-12-01 (9f37623, "Separa pastas numeradas de relatórios e despachos") a etapa do relatório é RELATÓRIO NN - AAAA-MM-DD,
+        // com numeração própria (Etapas.SugerirPastaRelatorio); DESPACHO NN fica só para os despachos. O processo 0001 do corpus já tem
+        // DESPACHO 01 e 02 e nenhuma pasta RELATÓRIO: o primeiro relatório abre a RELATÓRIO 01.
         using var t = Ambiente.PastaDeTeste("processos-relatorio-na-etapa");
         CopiarArvore(Ambiente.Corpus("processos"), t);
         var p = Processos.Listar(t, CancellationToken.None).Itens.Single(x => x.Numero == 1);
         var hoje = new DateOnly(2099, 3, 10);
-        var esperada = Pmvni.Revisao.Etapas.Sugerida(p.Pasta, hoje);
+        var esperada = Pmvni.Revisao.Etapas.SugerirPastaRelatorio(p.Pasta, hoje);
+        Assert.Equal(Path.Combine(p.Pasta, "RELATÓRIO 01 - 2099-03-10"), esperada);
         var caminho = Processos.NomeImportacao(p, null, hoje);
-        Assert.Equal(esperada.Pasta, Path.GetDirectoryName(caminho));
-        Assert.StartsWith("DESPACHO ", Path.GetFileName(Path.GetDirectoryName(caminho)), StringComparison.Ordinal);
-        Assert.True(Directory.Exists(esperada.Pasta));
+        Assert.Equal(esperada, Path.GetDirectoryName(caminho));
+        Assert.True(Pmvni.Revisao.Etapas.PastaDeRelatorio(esperada));
+        Assert.True(Directory.Exists(esperada));
         Assert.Equal("RELATORIO_0001_2099.RPMVNI", Path.GetFileName(caminho));
 
         File.WriteAllText(caminho, "x");
         Assert.Contains(Processos.Detalhar(p, CancellationToken.None).Relatorios, r => r.Caminho == caminho && r.Tipo == TipoRelatorio.Pacote);
-        // O segundo não sobrescreve: mesma etapa (ainda sem despacho), nome com _2.
-        Assert.Equal(Path.Combine(esperada.Pasta, "RELATORIO_0001_2099_2.RPMVNI"), Processos.NomeImportacao(p, null, hoje));
+        // O segundo não sobrescreve: mesma etapa (a do dia), nome com _2.
+        Assert.Equal(Path.Combine(esperada, "RELATORIO_0001_2099_2.RPMVNI"), Processos.NomeImportacao(p, null, hoje));
     }
 }

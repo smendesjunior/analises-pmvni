@@ -37,7 +37,7 @@ public static class Modulos
         Modulo.Essencial or Modulo.Gpi or Modulo.Alfresco => Glifos.Globo,
         Modulo.Imoveis => Glifos.Mapa,
         Modulo.Acompanhamento => Glifos.Grafico,
-        Modulo.Correio => "\uE715",
+        Modulo.Correio => Glifos.Despacho,
         Modulo.Alvaras => Glifos.Certificado,
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };

@@ -51,7 +51,7 @@ public sealed partial class PaginaAlvaras : UserControl
             for (int i = 0; i < documentos.Count; i++)
             {
                 var indice = i;
-                var item = new MenuFlyoutItem { Text = "GED · " + documentos[i], Icon = new SymbolIcon(Symbol.View) };
+                var item = new MenuFlyoutItem { Text = "GED · " + documentos[i], Icon = new FontIcon { Glyph = Glifos.Visualizar, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] } };
                 item.Click += async (_, _) =>
                 {
                     try { if (AbrirGed is { } abrir) await abrir(linha, indice); }

@@ -82,7 +82,7 @@
           <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="CaixaValor" VerticalAlignment="Center" x:FieldModifier="internal" MaxLength="512" PlaceholderText="Digite o valor e tecle Enter" AutomationProperties.Name="Valor da pesquisa"/>
           <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
         </Grid>
-        <Button x:Name="BotaoLimparPesquisa" x:FieldModifier="internal" Grid.Column="3" Content="Limpar pesquisa" VerticalAlignment="Center"/>
+        <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="BotaoLimparPesquisa" x:FieldModifier="internal" Grid.Column="3" Content="Limpar pesquisa" VerticalAlignment="Center"/>
         <Button x:Name="BotaoPesquisar" VerticalAlignment="Center" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False" MinWidth="44"
                 AutomationProperties.Name="Pesquisar" local:Dicas.Titulo="Pesquisar" local:Dicas.Atalho="Enter" local:Dicas.Descricao="Pesquisa no cadastro com o parâmetro, a condição e o valor.">
           <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16"/><TextBlock Text="Pesquisar"/></StackPanel>
@@ -166,7 +166,7 @@
         </Border>
 
         <ToggleButton x:Name="AlternarCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed"
-                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Height="38" MinWidth="72" Padding="8,3"
+                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Height="32" MinWidth="72" Padding="8,3"
                       Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Camadas do mapa"
                       ToolTipService.ToolTip="Mostrar ou recolher as camadas do mapa" Translation="0,0,12">
           <ToggleButton.Shadow><ThemeShadow/></ToggleButton.Shadow>
@@ -176,7 +176,7 @@
         </ToggleButton>
         <!-- 2026-12-02: vista de satélite (imagem do Google, a mesma camada "Imagem de satélite" da lista), na altura da busca do mapa. -->
         <ToggleButton x:Name="AlternarSateliteVisor" x:FieldModifier="internal" Visibility="Collapsed"
-                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="118,10,0,0" Height="38" Width="96" Padding="8,3"
+                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="118,10,0,0" Height="32" Width="96" Padding="8,3"
                       Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Vista de satélite"
                       ToolTipService.ToolTip="Mostrar a imagem de satélite (Google) por baixo do mapa; precisa de internet" Translation="0,0,12">
           <ToggleButton.Shadow><ThemeShadow/></ToggleButton.Shadow>

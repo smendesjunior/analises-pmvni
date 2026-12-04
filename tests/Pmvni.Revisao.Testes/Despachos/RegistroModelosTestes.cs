@@ -14,8 +14,12 @@ public sealed class RegistroModelosTestes
         Assert.Equal(new[] { (TipoDespacho.Correcao, "correction"), (TipoDespacho.Aprovacao, "approval_simple") },
             r.Modelos.Select(m => (m.Tipo, m.Papel)));
         // Falha de propósito se o kit mudar: rever o desenho §10.1 antes de ajustar o teste.
-        Assert.Equal("856dcf9ee49da68f5a7ea440bda43dc5a6f5ab06453c501b94b9a222f4039d61", r.Modelos[0].Sha256);
-        Assert.Equal("f5598577e2954726e3a2ce99d06fc728e6447dc461101e6c2df2280d82e152b7", r.Modelos[1].Sha256);
+        // 2026-12-03: hashes dos modelos regravados no kit em 2026-12-02 (registro na revisão 18, "atualizado_em": "2026-12-02"). O que
+        // mudou nos dois: a margem de cima da seção passou de 1417 para 1691 twips (o corpo já começa abaixo da faixa do cabeçalho, como
+        // nos modelos de retirada, devolução e uso geral) e o parágrafo vazio de abertura perdeu o espaço correspondente. O Editor lê o
+        // mesmo caminho e confere o mesmo registro; as medidas novas estão em LayoutDespachoTestes e CabecalhoRodapeTestes.
+        Assert.Equal("59cf65437278e0d56b9c060ab989180795358e82b476da425e63fe52840beb24", r.Modelos[0].Sha256);
+        Assert.Equal("84fe629a1d78d5e8018e1f48fe24c18650d482149d7e6be4fba6ebd5e30a9baa", r.Modelos[1].Sha256);
         // Auditoria 2026-11-28: a fonte é sempre o registro 02 - MODELOS DE DOCUMENTOS da pasta do kit.
         Assert.NotNull(r.Fonte);
         var revisaoRegistrada = (int)JsonNode.Parse(File.ReadAllText(r.Fonte!.Registro))!["templates_revision"]!;

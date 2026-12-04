@@ -38,8 +38,8 @@ public static class Glifos
     public const string Mapa = "\uE707";
     /// <summary>Camadas de mapa (MapLayers): aba Visualizador QGIS (2026-12-02, no lugar do logotipo do QGIS).</summary>
     public const string CamadasMapa = "\uE81E";
-    /// <summary>Aviso (Warning): estado da consulta ao GPI que n\u00E3o trouxe o BCI.</summary>
-    public const string Alerta = "\uE7BA";
+    /// <summary>Aviso (IncidentTriangle): estado da consulta ao GPI que n\u00E3o trouxe o BCI. Glifo pr\u00F3prio: o Warning (E7BA) \u00E9 o <see cref="Avisos"/>.</summary>
+    public const string Alerta = "\uE814";
     public const string Grafico = "\uEB05";
     public const string Imprimir = "\uE749";
     public const string Voltar = "\uE72B";
@@ -121,7 +121,8 @@ public static class Glifos
     public const string Favoritar = "\uE734";
     public const string Executar = "\uE768";
     public const string Camera = "\uE7B3";
-    public const string Inspecionar = "\uE81E";
+    /// <summary>Lupa sobre a lista (SearchAndApps): conte\u00FAdo examinado. O MapLayers (E81E) \u00E9 o <see cref="CamadasMapa"/>.</summary>
+    public const string Inspecionar = "\uE773";
     public const string Comentario = "\uE8BD";
     public const string Creditos = "\uE8C7";
     public const string Ferramenta = "\uE90F";
@@ -141,6 +142,15 @@ public static class Glifos
     public const string AlinharDireita = "\uE8E2";
     public const string LimparFormatacao = "\uE75C";
     public const string Tabela = "\uE80A";
+    // E-mail (2026-12-03): a\u00E7\u00F5es da faixa do Correio. Um glifo, um nome: o envelope \u00E9 o Despacho, Encaminhar \u00E9 o Avancar,
+    // Calend\u00E1rio \u00E9 o Ano, Tarefas \u00E9 o Conferir e Conversa \u00E9 o Comentario.
+    public const string Responder = "\uE97A";
+    public const string ResponderATodos = "\uE8C2";
+    public const string Arquivar = "\uE7B8";
+    public const string Pessoas = "\uE716";
+    public const string Etiqueta = "\uE8EC";
+    /// <summary>Olho (View): ver um documento sem sair da lista.</summary>
+    public const string Visualizar = "\uE890";
 
     internal static string DoModulo(Modulo m) => m switch
     {

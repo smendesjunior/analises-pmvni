@@ -19,7 +19,9 @@ public sealed class FatoComLibreOfficeAttribute : FactAttribute
 
 /// <summary>O corpo do despacho nunca entra na faixa do cabeçalho nem no rodapé (defeito de 2026-11-16: no modelo do kit a margem de cima,
 /// 2,5 cm, é menor que o fim da faixa do cabeçalho, 2,82 cm; da 2ª folha em diante a primeira linha saía por cima do brasão — medido no PDF
-/// do LibreOffice: faixa de 17,0 a 80,0 pt e primeira linha de 70,8 a 85,4 pt). A correção é só na cópia gerada: o modelo do kit não muda.</summary>
+/// do LibreOffice: faixa de 17,0 a 80,0 pt e primeira linha de 70,8 a 85,4 pt). A correção é só na cópia gerada: o modelo do kit não muda.
+/// Em 2026-12-02 o próprio kit regravou os modelos com a margem de cima em 1691 twips (84,55 pt), abaixo da faixa: neles o Editor não tem
+/// mais o que afastar. A correção continua valendo para modelo com a margem antiga, e é testada numa cópia em memória com 1417 twips.</summary>
 public sealed class CabecalhoRodapeTestes(ITestOutputHelper saida)
 {
     static readonly XNamespace W = PreenchimentoDocxTestes.W;
@@ -30,28 +32,54 @@ public sealed class CabecalhoRodapeTestes(ITestOutputHelper saida)
     [Theory]
     [InlineData("Correcao")]
     [InlineData("Aprovacao")]
-    public void no_modelo_do_kit_a_faixa_do_cabecalho_passa_da_margem_de_cima(string tipo)
+    public void no_modelo_do_kit_o_corpo_ja_comeca_abaixo_da_faixa_do_cabecalho(string tipo)
     {
         var l = LayoutDespacho.Ler(PreenchimentoDocxTestes.Modelo(Enum.Parse<TipoDespacho>(tipo)));
 
-        // A causa do defeito, medida no modelo: a faixa (imagem flutuante, não empurra o texto) termina abaixo da margem de cima.
+        // A faixa (imagem flutuante, não empurra o texto) termina em 80 pt; a tarja lateral (fora da coluna de texto) não conta.
         Assert.Equal(80.0, l.FimDoCabecalhoPt, 0);
-        Assert.True(l.MargemTopoPt < l.FimDoCabecalhoPt);
-        // A tarja lateral (fora da coluna de texto) não conta.
         Assert.True(l.FimDoCabecalhoPt < 100);
 
-        // O corpo começa abaixo da faixa, com folga; a 1ª folha é compensada no parágrafo vazio que abre o corpo.
-        Assert.True(l.TopoDoCorpoPt >= l.FimDoCabecalhoPt + LayoutDespacho.FolgaCabecalhoPt);
-        Assert.True(l.TopoDoCorpoPt < l.FimDoCabecalhoPt + LayoutDespacho.FolgaCabecalhoPt + 0.06, "arredondado para cima, em twips");
+        // Desde 2026-12-02 a margem de cima do modelo (1691 twips) já fica abaixo da faixa, com a folga: o corpo começa na própria margem
+        // e o Editor não mexe no parágrafo vazio de abertura.
+        Assert.True(l.MargemTopoPt >= l.FimDoCabecalhoPt + LayoutDespacho.FolgaCabecalhoPt);
+        Assert.True(l.MargemTopoPt < l.FimDoCabecalhoPt + LayoutDespacho.FolgaCabecalhoPt + 0.06, "a folga do Editor, arredondada para cima em twips");
+        Assert.Equal(l.MargemTopoPt, l.TopoDoCorpoPt, 6);
         Assert.True(l.PrimeiroParagrafoVazio);
-        Assert.Equal(l.TopoDoCorpoPt - l.MargemTopoPt, l.CompensacaoInicialPt, 6);
-        Assert.Equal(l.Formatos[0].DepoisPt - l.CompensacaoInicialPt, l.Formato(0).DepoisPt, 6);
+        Assert.Equal(0, l.CompensacaoInicialPt, 6);
+        Assert.Equal(l.Formatos[0].DepoisPt, l.Formato(0).DepoisPt, 6);
         Assert.Equal(l.AlturaPt - l.TopoDoCorpoPt - l.MargemBaixoPt, l.AlturaUtilPt, 6);
 
         // Rodapé: o corpo termina antes da linha vermelha e do endereço.
         var fimDoCorpo = l.AlturaPt - l.MargemBaixoPt;
         Assert.All(l.Linhas, x => Assert.True(Math.Min(x.Y1Pt, x.Y2Pt) > fimDoCorpo));
         Assert.All(l.Rodape.Where(r => r.Trechos.Count > 0), r => Assert.True(r.TopoPt > fimDoCorpo));
+    }
+
+    /// <summary>O defeito de 2026-11-16, num modelo com a margem de cima antiga (1417 twips = 70,85 pt, menor que o fim da faixa): cópia em
+    /// memória do modelo do kit, só com a margem trocada (o kit não é alterado). O Editor continua afastando o corpo.</summary>
+    [Theory]
+    [InlineData("Correcao")]
+    [InlineData("Aprovacao")]
+    public void em_modelo_com_a_margem_antiga_a_faixa_do_cabecalho_passa_da_margem_de_cima(string tipo)
+    {
+        var doKit = PreenchimentoDocxTestes.Modelo(Enum.Parse<TipoDespacho>(tipo));
+        var atual = Margens(doKit).Attribute(W + "top")!.Value;
+        var l = LayoutDespacho.Ler(ValidacaoDespachoTestes.TrocarXml(doKit, "w:top=\"" + atual + "\"", "w:top=\"1417\""));
+
+        // A causa do defeito: a faixa termina abaixo da margem de cima.
+        Assert.Equal(70.85, l.MargemTopoPt, 2);
+        Assert.Equal(80.0, l.FimDoCabecalhoPt, 0);
+        Assert.True(l.MargemTopoPt < l.FimDoCabecalhoPt);
+
+        // O corpo começa abaixo da faixa, com folga; a 1ª folha é compensada no parágrafo vazio que abre o corpo, até onde ele tem espaço.
+        Assert.True(l.TopoDoCorpoPt >= l.FimDoCabecalhoPt + LayoutDespacho.FolgaCabecalhoPt);
+        Assert.True(l.TopoDoCorpoPt < l.FimDoCabecalhoPt + LayoutDespacho.FolgaCabecalhoPt + 0.06, "arredondado para cima, em twips");
+        Assert.True(l.PrimeiroParagrafoVazio);
+        Assert.Equal(Math.Min(l.TopoDoCorpoPt - l.MargemTopoPt, l.Formatos[0].DepoisPt), l.CompensacaoInicialPt, 6);
+        Assert.True(l.CompensacaoInicialPt > 0);
+        Assert.Equal(l.Formatos[0].DepoisPt - l.CompensacaoInicialPt, l.Formato(0).DepoisPt, 6);
+        Assert.Equal(l.AlturaPt - l.TopoDoCorpoPt - l.MargemBaixoPt, l.AlturaUtilPt, 6);
     }
 
     /// <summary>1.0.0 (site institucional cortado na prévia): o endereço com o site é mais largo que a área do rodapé; o Word o quebra em duas
