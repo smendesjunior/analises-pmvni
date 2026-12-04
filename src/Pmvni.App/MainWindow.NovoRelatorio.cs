@@ -1228,9 +1228,12 @@ public sealed partial class MainWindow
             var comRelatorio = (fim.Situacao == "concluida" || paraRevisao) && fim.Documento is not null;
             if (Provedores.PeloKit(e.Provedor) && !comRelatorio && !e.PausaSolicitada) EsquecerImportacaoPendente(e.Registro.Pasta);
             // Fica nos ajustes só o que dá para continuar (falha, cancelamento ou interrupção com a pasta da análise preservada).
-            var continuavel = fim.Situacao is "cota_esgotada" or "falhou" or "cancelada" or "sem_resultado" or "interrompida"
+            // 2026-12-03: a reauditoria (ou as vistas refeitas) que falha, para ou é cancelada não é uma análise a retomar nem a descartar: a
+            // análise já foi entregue e a lista de análises a continuar fica como estava.
+            var reauditoria = e.Reauditoria is not null;
+            var continuavel = !reauditoria && fim.Situacao is "cota_esgotada" or "falhou" or "cancelada" or "sem_resultado" or "interrompida"
                 && await Task.Run(() => ContinuavelChatGpt(e.Processo.Pasta, e.Registro.Pasta));
-            if (!comRelatorio && !continuavel && !e.PausaSolicitada && fim.Situacao is not ("sem_resultado" or "aguardando_abertura")) EsquecerPendenteChatGpt(e.Registro.Pasta);
+            if (!reauditoria && !comRelatorio && !continuavel && !e.PausaSolicitada && fim.Situacao is not ("sem_resultado" or "aguardando_abertura")) EsquecerPendenteChatGpt(e.Registro.Pasta);
             if (ReferenceEquals(execucaoMostrada, e)) MostrarFormularioNR();
             // O relatório do plugin já foi aberto pela publicação acima (na janela ou na janela de entrega); aqui só o aviso.
             if (comRelatorio)
@@ -1244,11 +1247,13 @@ public sealed partial class MainWindow
                 {
                     var titulo = fim.Situacao switch
                     {
-                        "interrompida" => "Análise interrompida",
                         "cota_esgotada" => "Cota da IA esgotada",
+                        _ when reauditoria => NomeDaEtapaRefeita(e) + " não foi concluída",
+                        "interrompida" => "Análise interrompida",
                         _ => "A análise não gerou relatório",
                     };
-                    NotificacoesWindows.Mostrar(titulo, "Abra o Editor para conferir o registro e as opções de retomada.");
+                    NotificacoesWindows.Mostrar(titulo, reauditoria ? "O relatório aberto não foi alterado. Abra o Editor para conferir o registro."
+                        : "Abra o Editor para conferir o registro e as opções de retomada.");
                 }
             }
         }
@@ -1360,8 +1365,28 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A análise terminou sem relatório: mostra o motivo e oferece acesso ao registro e à retomada quando disponível.</summary>
+    static string NomeDaEtapaRefeita(ExecucaoEmCurso e) => e.Reauditoria?.Etapa == EtapaRefeita.Vistas ? "A nova versão das vistas" : "A reauditoria";
+
     void MostrarResultadoNR(ExecucaoEmCurso e, FimAnalise fim, bool continuavelChatGpt = false)
     {
+        if (e.Reauditoria is not null)
+        {
+            // 2026-12-03: fim próprio da reauditoria, sem Retomar nem Descartar (o Descartar gravava "descartada" na análise já entregue).
+            // ultimoResultadoNR e continuarChatGpt não mudam: os botões de retomada continuam valendo só para a análise a que pertencem.
+            var etapa = NomeDaEtapaRefeita(e);
+            var servico = Provedores.Nome(e.Provedor);
+            var (gravidade, tituloDaEtapa) = fim.Situacao switch
+            {
+                "cancelada" => (InfoBarSeverity.Informational, $"{etapa} com o {servico} foi cancelada"),
+                "cota_esgotada" => (InfoBarSeverity.Warning, $"A cota do {servico} acabou"),
+                "interrompida" => (InfoBarSeverity.Error, $"{etapa} com o {servico} parou"),
+                _ => (InfoBarSeverity.Error, $"{etapa} com o {servico} não foi concluída"),
+            };
+            var motivo = (fim.Mensagem ?? fim.Situacao).TrimEnd();
+            MostrarMensagem(gravidade, tituloDaEtapa, motivo.Contains("de novo", StringComparison.OrdinalIgnoreCase) ? motivo
+                : motivo + " O relatório aberto não foi alterado; peça de novo quando quiser.");
+            return;
+        }
         ultimoResultadoNR = e;
         continuarChatGpt = continuavelChatGpt ? new ContinuacaoChatGpt(e.Processo, e.Registro.Pasta, e.Provedor) : null;
         var aviso = NR.AvisoResultado;
@@ -1536,7 +1561,8 @@ public sealed partial class MainWindow
             await sessaoNR.CancelarAsync(e);
             await Task.WhenAny(e.Fim, Task.Delay(TimeSpan.FromSeconds(5)));
             // Pausada ao fechar (2026-11-17): fica nos ajustes para a reabertura perguntar se retoma de onde parou.
-            if (!ajustes.ExecucoesChatGpt.Any(x => MesmoRegistro(x.Registro, e.Registro.Pasta)))
+            // 2026-12-03: a reauditoria não entra (a reabertura retomaria a análise inteira, já entregue).
+            if (e.Reauditoria is null && !ajustes.ExecucoesChatGpt.Any(x => MesmoRegistro(x.Registro, e.Registro.Pasta)))
                 ajustes.ExecucoesChatGpt.Add(new ExecucaoClaudePendente(e.Processo.Pasta, e.Registro.Pasta));
             SalvarAjustes();
         }

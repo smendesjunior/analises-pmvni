@@ -16,7 +16,12 @@ public enum EtapaRefeita { Auditoria, Vistas }
 /// (com o grupo de cada um; só na auditoria). <paramref name="RelatorioOriginal"/>: o <c>.rpmvni</c> aberto quando foi pedida. 2026-11-30: o
 /// resultado não é publicado como um arquivo novo; o Editor aplica ao relatório aberto (sem desfazer as edições do analista).</summary>
 public sealed record PedidoReauditoria(string Pasta, PerfilReauditoria Perfil, IReadOnlyList<string> Itens, string? RelatorioOriginal,
-    EtapaRefeita Etapa = EtapaRefeita.Auditoria, string? Vista = null, string? InstrucaoGrafica = null, string? Instrucao = null);
+    EtapaRefeita Etapa = EtapaRefeita.Auditoria, string? Vista = null, string? InstrucaoGrafica = null, string? Instrucao = null)
+{
+    /// <summary>2026-12-03: o <c>inicio</c> da entrada que esta execução criou em <c>reauditorias[]</c> do <c>execucao.json</c>; null enquanto
+    /// não criou. O fim da execução só altera essa entrada (nunca a de uma reauditoria anterior).</summary>
+    internal string? EntradaNoRegistro { get; set; }
+}
 
 public sealed partial class OrquestradorAnalise
 {
@@ -75,10 +80,12 @@ public sealed partial class OrquestradorAnalise
         var grafico = provedor == Provedor.Claude
             ? $"delegando ao agente gráfico com a ferramenta Agent (subagent_type {copiaClaude ?? PerfisDoPlugin.NomeCopiaClaude}:grafico)"
             : "delegando ao agente gráfico com spawn_agent (fork_turns=none), com o modelo e o esforço de references/perfil-grafica.json desta cópia";
+        // 2026-12-03: o gerador pelo caminho completo (a sessão roda na pasta da execução, onde não há a pasta scripts).
+        var gerador = Path.Combine(Path.GetDirectoryName(skillMd) ?? "", "scripts", "gerar-rpmvni.mjs");
         var texto = $"""
             Vistas refeitas na execução {idExecucao} do plugin {NomeDoPlugin(provedor)} ("{skillMd}") nesta pasta. Não refaça a análise dos grupos nem a auditoria final: os registros já gravados continuam valendo.
             Refaça apenas as vistas de implantação e volumetria do Diagrama dos índices conforme references/composicao-grafica.md, {grafico}.
-            O agente gráfico grava {ArquivoGrafica}; registre a sessão dele com node scripts/gerar-rpmvni.mjs --anotar-sessao {ArquivoGrafica} <sessão>.
+            O agente gráfico grava {ArquivoGrafica}; registre a sessão dele com node "{gerador}" --anotar-sessao {ArquivoGrafica} <sessão>.
             Use id_execucao="{idExecucao}" e gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin; corrija na mesma sessão o que a conferência de publicação do gerador apontar.
             A entrega é sempre o relatório final: a vista que não passar na conferência sai com o motivo no campo conferir do item dos índices, sem interromper.
             """;
@@ -211,12 +218,13 @@ public sealed partial class OrquestradorAnalise
         var comInstrucao = !vistas && !string.IsNullOrWhiteSpace(r.Instrucao);
         var alcance = vistas ? "Vistas de implantação e volumetria refeitas"
             : (comInstrucao ? "Reauditoria com instrução " : "Reauditoria ") + (r.Itens.Count == 0 ? "do relatório inteiro" : r.Itens.Count == 1 ? "de 1 item" : $"de {r.Itens.Count} itens");
+        var marca = DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture);
         pe.Registro.Atualizar(o =>
         {
             if (o["reauditorias"] is not JsonArray lista) o["reauditorias"] = lista = new JsonArray();
             lista.Add(new JsonObject
             {
-                ["inicio"] = DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture),
+                ["inicio"] = marca,
                 ["etapa"] = vistas ? "vistas" : "auditoria",
                 ["provedor"] = Provedores.Sufixo(pe.Provedor),
                 ["modelo"] = r.Perfil.Modelo,
@@ -228,6 +236,7 @@ public sealed partial class OrquestradorAnalise
                 ["linha_de_comando"] = new JsonArray(new[] { executavel }.Concat(args).Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()),
             });
         });
+        r.EntradaNoRegistro = marca;
 
         await AguardarContaAsync(claude, executavel, pe.Pecas, pasta, Ambiente, rota, diario, ct, Informar, conexao).ConfigureAwait(false);
         Informar("auditar_relatorio", $"{alcance} no {servico} ({r.Perfil.Modelo}, {r.Perfil.Esforco}).");
@@ -329,7 +338,7 @@ public sealed partial class OrquestradorAnalise
         Informar("salvar_relatorio", "Aplicando o resultado ao relatório aberto.");
         pe.Registro.Atualizar(o =>
         {
-            if (o["reauditorias"] is JsonArray lista && lista.LastOrDefault() is JsonObject ultima)
+            if (EntradaDaReauditoria(o, r) is { } ultima)
             {
                 ultima["fim"] = DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture);
                 ultima["pacote"] = pacote;

@@ -731,7 +731,7 @@ public sealed partial class OrquestradorAnalise
                 requerente = pe.Processo.Requerente, pasta = pe.Processo.Pasta, nome_pasta = pe.Processo.NomePasta,
             },
             pedido_para_ia = string.IsNullOrWhiteSpace(pe.Texto) ? null : pe.Texto,
-            tratamento_dos_dados = PedidoAgente.TratamentoDoProcesso,
+            tratamento_dos_dados = PedidoAgente.TratamentoDosDados(pe.Provedor),
             pecas,
             pecas_indisponiveis = ausentes.Length > 0 ? ausentes : null,
             ultimo_emitido = ultimo,

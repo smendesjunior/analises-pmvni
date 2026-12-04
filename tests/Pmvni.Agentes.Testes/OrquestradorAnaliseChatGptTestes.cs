@@ -555,6 +555,21 @@ public partial class OrquestradorTestes
         Assert.StartsWith("Vistas refeitas na execu", File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")).Select(l => JsonNode.Parse(l)!).Last()["pedido"]!.GetValue<string>());
         Assert.Contains("model: claude-fable-5-2", File.ReadAllLines(Path.Combine(copia, "agents", "grafico.md")));
         Assert.Contains("claude-fable-5-2", File.ReadAllText(Path.Combine(copia, "skills", "analise-claude", "references", "perfil-grafica.json")));
+
+        // 2026-12-03: a reauditoria que para antes de se registrar ganha a própria entrada; a anterior (as vistas) fica como estava.
+        JsonArray Entradas() => JsonNode.Parse(File.ReadAllText(Path.Combine(c.Registro.Pasta, "execucao.json")))!["reauditorias"]!.AsArray();
+        var antes = Entradas().Select(x => x!.ToJsonString()).ToArray();
+        Assert.Equal(2, antes.Length);
+        File.Delete(Path.Combine(pasta, "dados.json"));
+        var semDados = await orq.ExecutarAsync(reauditoria, c.Progresso, ct.Token);
+        Assert.Equal("falhou", semDados.Situacao);
+        var depois = Entradas();
+        Assert.Equal(3, depois.Count);
+        Assert.Equal(antes, depois.Take(2).Select(x => x!.ToJsonString()).ToArray());
+        Assert.Equal("falhou", depois[2]!["situacao"]!.GetValue<string>());
+        Assert.Equal(semDados.Mensagem, depois[2]!["mensagem"]!.GetValue<string>());
+        Assert.Equal("claude-sonnet-5-5", depois[2]!["modelo"]!.GetValue<string>());
+        Assert.Equal("analise-claude", JsonNode.Parse(File.ReadAllText(Path.Combine(c.Registro.Pasta, "execucao.json")))!["plugin"]!.GetValue<string>());
     }
 
     [Theory]

@@ -121,6 +121,9 @@ public sealed class ReauditoriaTestes
         Assert.Contains("references/composicao-grafica.md", claude);
         Assert.Contains("Não refaça a análise dos grupos nem a auditoria final", claude);
         Assert.Contains("--anotar-sessao grafica.json", claude);
+        // 2026-12-03: o gerador pelo caminho completo da cópia do plugin (a sessão roda na pasta da execução).
+        Assert.Contains(@"node ""C:\exec\scripts\gerar-rpmvni.mjs"" --anotar-sessao", claude);
+        Assert.DoesNotContain("node scripts/", claude);
         Assert.Contains("entrega-plugin.rpmvni", claude);
         var codex = OrquestradorAnalise.PedidoDasVistas(Provedor.ChatGpt, @"C:\exec\SKILL.md", "id-5", null, "faltou a volumetria");
         Assert.Contains("references/perfil-grafica.json", codex);

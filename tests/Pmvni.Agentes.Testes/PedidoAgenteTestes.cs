@@ -5,6 +5,18 @@ namespace Pmvni.Agentes.Testes;
 /// <summary>O <c>pedido.md</c> das análises antigas (Editor 2.2, com a sessão controladora) continua legível.</summary>
 public class PedidoAgenteTestes
 {
+    [Fact]
+    public void autorizacao_de_dados_cita_o_servico_do_provedor()
+    {
+        Assert.Equal(PedidoAgente.TratamentoDoProcesso, PedidoAgente.TratamentoDosDados(Provedor.ChatGpt));
+        var claude = PedidoAgente.TratamentoDosDados(Provedor.Claude);
+        Assert.Contains("com Claude, o Claude Code", claude);
+        Assert.Contains("analise-claude podem tratar na Anthropic", claude);
+        Assert.DoesNotContain("ChatGPT", claude);
+        Assert.DoesNotContain("Codex", claude);
+        Assert.DoesNotContain("OpenAI", claude);
+        Assert.Contains("A autorização vale somente para essa análise.", claude);
+    }
 
     [Fact]
     public void pedido_do_editor_2_2_ainda_e_lido()

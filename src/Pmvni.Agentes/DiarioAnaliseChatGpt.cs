@@ -141,17 +141,93 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
     {
         var tmp = arquivoConsumo + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(consumo, Json));
-        File.Move(tmp, arquivoConsumo, true);
+        Trocar(tmp, arquivoConsumo);
     }
+
+    /// <summary>2026-12-03: quem está lendo o resumo naquele instante (a tela, o OneDrive, um antivírus) pode segurar o destino por
+    /// milissegundos; a troca insiste por até um segundo, como a do <c>execucao.json</c> (antes a recusa virava "falhou" na análise).</summary>
+    static void Trocar(string tmp, string destino)
+    {
+        for (var tentativa = 1; ; tentativa++)
+        {
+            try { File.Move(tmp, destino, true); return; }
+            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && tentativa < 200) { Thread.Sleep(5); }
+        }
+    }
+
+    /// <summary>2026-12-03: o máximo de caracteres do detalhe de um evento no log (uma saída de comando ou um registro inteiro da análise
+    /// passavam de megabytes por linha).</summary>
+    internal const int LimiteDetalhe = 8 * 1024;
+    /// <summary>2026-12-03: o tamanho máximo do <c>*.eventos.jsonl</c> (50 MB, como o <see cref="RegistroExecucao.LimiteArquivoBytes"/>).
+    /// Passou disso, grava um aviso e só as etapas, a entrega e o fim continuam entrando.</summary>
+    internal long LimiteLogBytes { get; set; } = 50L * 1024 * 1024;
+    long bytesDoLog;
+    bool logCheio;
 
     public void Registrar(string tipo, string titulo, string detalhe = "")
     {
         lock (trava)
         {
             var hora = DateTimeOffset.UtcNow;
-            eventos.WriteLine(JsonSerializer.Serialize(new EventoDoPlugin(hora,tipo,titulo,detalhe), Json));
+            if (!logCheio || tipo is "etapa" or "entrega" or "fim")
+            {
+                var linha = JsonSerializer.Serialize(new EventoDoPlugin(hora,tipo,titulo,DetalheLimitado(detalhe)), Json);
+                var bytes = Encoding.UTF8.GetByteCount(linha) + 2;
+                if (!logCheio && bytesDoLog + bytes > LimiteLogBytes)
+                {
+                    logCheio = true;
+                    if (tipo is not ("etapa" or "entrega" or "fim")) linha = JsonSerializer.Serialize(new EventoDoPlugin(hora, "aviso", "Log truncado",
+                        $"O log passou de {LimiteLogBytes / (1024 * 1024)} MB. Daqui em diante só as etapas e o fim são registrados."), Json);
+                }
+                eventos.WriteLine(linha);
+                bytesDoLog += bytes;
+            }
             if (tipo is "etapa" or "arquivo" or "entrega" or "turn.completed") avisar($"[{hora.LocalDateTime:HH:mm:ss}] {titulo}");
         }
+    }
+
+    /// <summary>O detalhe que cabe no log. Um evento em JSON (a linha da CLI) continua um JSON válido, com os textos longos encurtados, para o
+    /// leitor do log ainda achar o comando e a saída; o resto é cortado no limite, com a contagem do que saiu.</summary>
+    internal static string DetalheLimitado(string detalhe, int limite = LimiteDetalhe)
+    {
+        if (detalhe.Length <= limite) return detalhe;
+        if (detalhe.StartsWith('{'))
+        {
+            try
+            {
+                foreach (var porTexto in new[] { limite / 2, limite / 8 })
+                {
+                    if (JsonNode.Parse(detalhe) is not JsonObject json) break;
+                    EncurtarTextos(json, porTexto);
+                    var curto = json.ToJsonString(Json);
+                    if (curto.Length <= limite) return curto;
+                }
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException) { }
+        }
+        return Cortar(detalhe, limite);
+    }
+
+    static string Cortar(string texto, int limite)
+    {
+        var fim = limite > 0 && char.IsHighSurrogate(texto[limite - 1]) ? limite - 1 : limite;
+        return texto[..fim] + $" […cortado: {texto.Length - fim:N0} caracteres]";
+    }
+
+    static void EncurtarTextos(JsonNode? no, int limite)
+    {
+        if (no is JsonObject o)
+            foreach (var (chave, valor) in o.ToList())
+            {
+                if (valor is JsonValue v && v.TryGetValue<string>(out var texto)) { if (texto.Length > limite) o[chave] = Cortar(texto, limite); }
+                else EncurtarTextos(valor, limite);
+            }
+        else if (no is JsonArray a)
+            for (var i = 0; i < a.Count; i++)
+            {
+                if (a[i] is JsonValue v && v.TryGetValue<string>(out var texto)) { if (texto.Length > limite) a[i] = Cortar(texto, limite); }
+                else EncurtarTextos(a[i], limite);
+            }
     }
 
     // O registro técnico fica em AppData. Mascara credenciais que um comando poderia imprimir.
@@ -352,7 +428,7 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
         try
         {
             File.WriteAllText(tmp, JsonSerializer.Serialize(lote.Consumo, Json));
-            File.Move(tmp, lote.Arquivo, true);
+            Trocar(tmp, lote.Arquivo);
         }
         finally { File.Delete(tmp); }
         File.AppendAllText(LogDe(lote.Arquivo), JsonSerializer.Serialize(new EventoDoPlugin(agora, "fim", "Relatório aberto no Editor", documento), Json) + Environment.NewLine);

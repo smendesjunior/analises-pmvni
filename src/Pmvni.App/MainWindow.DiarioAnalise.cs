@@ -12,9 +12,10 @@ public sealed partial class MainWindow
     {
         var registros = await Task.Run(() =>
         {
-            var raiz = Path.Combine(PastaDados.Raiz, OrquestradorAnalise.NomeAnaliseChatGpt);
-            IEnumerable<string> pastas = trabalho is not null ? [trabalho] : !Directory.Exists(raiz) ? [] :
-                Directory.GetDirectories(raiz).SelectMany(p => Directory.GetDirectories(p));
+            // 2026-12-03: as execuções de todos os provedores (antes só <dados>nalise-chatgpt; as do Claude ficam em <dados>nalise-claude).
+            IEnumerable<string> pastas = trabalho is not null ? [trabalho] : Provedores.Ativos
+                .Select(p => Path.Combine(PastaDados.Raiz, OrquestradorAnalise.NomeDoPlugin(p))).Where(Directory.Exists)
+                .SelectMany(raiz => Directory.GetDirectories(raiz)).SelectMany(p => Directory.GetDirectories(p));
             return pastas.SelectMany(p => DiarioAnaliseChatGpt.Listar(Path.Combine(p, DiarioAnaliseChatGpt.Pasta)))
                 .OrderByDescending(x => x.Consumo.Inicio).ToArray();
         });

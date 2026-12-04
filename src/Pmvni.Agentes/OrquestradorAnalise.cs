@@ -85,6 +85,8 @@ public sealed partial class OrquestradorAnalise
             return Falha("Escolha o plugin ChatGPT ou Claude para iniciar uma análise.");
         }
         pe = pe with { Modo = ModoAcesso.Conta };
+        // 2026-12-03: a entrada desta execução em reauditorias[] ainda não existe (um pedido reaproveitado não aponta a entrada de outra).
+        if (pe.Reauditoria is { } nova) nova.EntradaNoRegistro = null;
         if (MotivoDoPlugin(pe.Provedor, pe.Pecas) is { } motivo)
         {
             travaPega?.Dispose();
@@ -116,7 +118,21 @@ public sealed partial class OrquestradorAnalise
         catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException or InvalidDataException or KeyNotFoundException or PacoteInvalidoException)
         {
             Registrar(e);
-            fim = Falha("A análise não pôde ser executada: " + e.Message.TrimEnd('.') + ". Veja o registro: " + pe.Registro.Pasta + ".");
+            // 2026-12-03: cancelada, a falha que o cancelamento provocou não vira "falhou".
+            fim = ct.IsCancellationRequested ? new FimAnalise("cancelada", null, null, "A análise foi cancelada.", null)
+                : Falha("A análise não pôde ser executada: " + e.Message.TrimEnd('.') + ". Veja o registro: " + pe.Registro.Pasta + ".");
+        }
+        catch (Exception e) when (ct.IsCancellationRequested && e is not (OutOfMemoryException or AccessViolationException or StackOverflowException))
+        {
+            // 2026-12-03: ao cancelar, um erro fora da lista acima saía sem gravar o fim e o registro ficava em "em_andamento".
+            Registrar(e);
+            fim = new FimAnalise("cancelada", null, null, "A análise foi cancelada.", null);
+        }
+        catch (Exception e)
+        {
+            // Erro inesperado: o registro recebe o fim antes de o erro subir para quem chamou.
+            Encerrar(pe, Falha("A análise não pôde ser executada: " + e.Message.TrimEnd('.') + "."), inicio);
+            throw;
         }
         Encerrar(pe, fim, inicio);
         return fim;
@@ -174,14 +190,29 @@ public sealed partial class OrquestradorAnalise
             pe.Registro.Atualizar(o =>
             {
                 if (aviso is not null) o["aviso_registro"] = aviso;
-                if (pe.Reauditoria is not null)
+                if (pe.Reauditoria is { } r)
                 {
-                    if (o["reauditorias"] is JsonArray lista && lista.LastOrDefault() is JsonObject ultima)
+                    // 2026-12-03: só a entrada desta execução é encerrada. Se ela parou antes de se registrar (plugin ausente, trava, pasta
+                    // sem os registros, perfil inválido), ganha uma entrada própria; antes o fim caía na reauditoria anterior.
+                    var agora = DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+                    var entrada = EntradaDaReauditoria(o, r);
+                    if (entrada is null)
                     {
-                        ultima["situacao"] = fim.Situacao;
-                        ultima["mensagem"] = fim.Mensagem;
-                        ultima["fim"] ??= DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+                        if (o["reauditorias"] is not JsonArray lista) o["reauditorias"] = lista = new JsonArray();
+                        lista.Add(entrada = new JsonObject
+                        {
+                            ["inicio"] = inicio.ToString("o", CultureInfo.InvariantCulture),
+                            ["etapa"] = r.Etapa == EtapaRefeita.Vistas ? "vistas" : "auditoria",
+                            ["provedor"] = Provedores.Sufixo(pe.Provedor),
+                            ["modelo"] = r.Perfil.Modelo,
+                            ["esforco"] = r.Perfil.Esforco,
+                            ["itens"] = new JsonArray(r.Itens.Select(i => (JsonNode?)JsonValue.Create(i)).ToArray()),
+                            ["relatorio_original"] = r.RelatorioOriginal,
+                        });
                     }
+                    entrada["situacao"] = fim.Situacao;
+                    entrada["mensagem"] = fim.Mensagem;
+                    entrada["fim"] ??= agora;
                     return;
                 }
                 o["provedor"] ??= Provedores.Sufixo(pe.Provedor);
@@ -202,6 +233,12 @@ public sealed partial class OrquestradorAnalise
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* o registro não pode derrubar o resultado */ }
     }
+
+    /// <summary>A entrada que esta execução criou em <c>reauditorias[]</c> (achada pelo início gravado em
+    /// <see cref="PedidoReauditoria.EntradaNoRegistro"/>); null enquanto ela não foi criada.</summary>
+    static JsonObject? EntradaDaReauditoria(JsonObject registro, PedidoReauditoria r) =>
+        r.EntradaNoRegistro is { } marca && registro["reauditorias"] is JsonArray lista
+            ? lista.OfType<JsonObject>().LastOrDefault(x => x["inicio"]?.ToString() == marca) : null;
 
     static void Registrar(Exception e)
     {
