@@ -50,6 +50,11 @@ public sealed partial class MainWindow
             if (linha.Identificacao is { } id && linha.Ged is { } titulos) titulosGedAlvaras[id] = titulos;
             p.Aviso.IsOpen = false;
         };
+        // A lista foi refeita no meio da consulta (índice do Alfresco pronto, filtro): a linha nova recebe o resultado.
+        p.ConsultaGedEncerrada += linha =>
+        {
+            if (!fechada && p.Lista.ItemsSource is List<LinhaAlvara> atuais && !atuais.Contains(linha)) FiltrarAlvaras();
+        };
         p.DocumentosFechados += () => { if (p.CaixaDocumentos.SelectedIndex > 0) FiltrarAlvaras(); };
         p.PdfEscolhido += caminho => Soltar(() => AbrirPdfAlvaraAsync(caminho));
         Closed += (_, _) => leituraDoIndice?.Cancel();
@@ -77,6 +82,8 @@ public sealed partial class MainWindow
 
     async Task AtualizarIndiceAlfrescoAsync(bool forcar)
     {
+        // Entrar de novo no módulo não recomeça uma indexação em curso (em rede lenta ela nunca terminava).
+        if (!forcar && leituraDoIndice is not null) return;
         leituraDoIndice?.Cancel();
         using var leitura = new CancellationTokenSource();
         leituraDoIndice = leitura;
@@ -154,7 +161,21 @@ public sealed partial class MainWindow
     {
         if (lendoAlvaras) return;
         var p = Al;
-        var arquivo = ListaAlvaras.Localizar(ajustes.PastaKitEfetiva);
+        // A pasta do kit pode estar na rede: procurar a planilha e ler a data dela fora da thread da janela.
+        var pastaKit = ajustes.PastaKitEfetiva;
+        lendoAlvaras = true;
+        string? arquivo;
+        DateTime marca;
+        try
+        {
+            (arquivo, marca) = await Task.Run(() =>
+            {
+                var achado = ListaAlvaras.Localizar(pastaKit);
+                return (achado, achado is null ? default : File.GetLastWriteTimeUtc(achado));
+            });
+        }
+        finally { lendoAlvaras = false; }
+        if (fechada) return;
         if (arquivo is null)
         {
             alvaras = [];
@@ -166,7 +187,6 @@ public sealed partial class MainWindow
             p.Lista.Visibility = Visibility.Collapsed;
             return;
         }
-        var marca = File.GetLastWriteTimeUtc(arquivo);
         if (!forcar && arquivo == arquivoAlvaras && marca == marcaAlvaras && alvaras.Count > 0) return;
         lendoAlvaras = true;
         p.Anel.IsActive = true;
@@ -229,7 +249,11 @@ public sealed partial class MainWindow
             var id = IndiceAlfresco.IdentificarProtocolo(alvara);
             var arquivos = (id?.Ano ?? alvara.Ano) <= 2018 ? indiceAlfresco?.Localizar(alvara) : null;
             var linha = new LinhaAlvara(alvara, arquivos);
-            if (id is { } chave) linha.Ged = titulosGedAlvaras.GetValueOrDefault(chave);
+            if (id is { } chave)
+            {
+                linha.Ged = titulosGedAlvaras.GetValueOrDefault(chave);
+                linha.Consultando = p.EmConsultaGed.Contains(chave);
+            }
             if (filtroPdf == 1 && linha.TotalDocumentos == 0 ||
                 filtroPdf == 2 && !linha.AusenciaConfirmada ||
                 filtroPdf == 3 && (!linha.PodeGed || linha.Ged is not null)) continue;

@@ -14,18 +14,22 @@ public sealed partial class PaginaAlvaras : UserControl
     internal event Action<string, string>? FalhaGed;
     internal event Action<LinhaAlvara>? ConsultaGedConcluida;
     internal event Action? DocumentosFechados;
+    /// <summary>A consulta ao GED de uma linha acabou (com ou sem resultado): a janela refaz a lista se a linha já foi trocada.</summary>
+    internal event Action<LinhaAlvara>? ConsultaGedEncerrada;
+    /// <summary>Protocolos com consulta ao GED em curso: a lista refeita no meio da consulta mantém o "Consultando…".</summary>
+    internal HashSet<(int Numero, int Ano)> EmConsultaGed { get; } = [];
 
     public PaginaAlvaras() => InitializeComponent();
 
     async void AoClicarNoPdf(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: LinhaAlvara linha } botao || !linha.TemPdf) return;
-        if (linha.PodeGed && linha.Arquivos.Count == 0 && linha.Ged is null)
+        if (linha.PodeGed && linha.Ged is null)
         {
             await ConsultarGedAsync(linha, botao);
             return;
         }
-        if (linha.Arquivos.Count == 1 && !linha.PodeGed)
+        if (linha.Arquivos.Count == 1)
         {
             PdfEscolhido?.Invoke(linha.Arquivos[0]);
             return;
@@ -71,21 +75,26 @@ public sealed partial class PaginaAlvaras : UserControl
     {
         if (ListarGed is null || linha.Consultando) return;
         linha.Consultando = true;
+        if (linha.Identificacao is { } chave) EmConsultaGed.Add(chave);
         linha.Atualizar();
         try
         {
             linha.Ged = await ListarGed(linha);
             linha.Consultando = false;
+            if (linha.Identificacao is { } feita) EmConsultaGed.Remove(feita);
             linha.Atualizar();
             ConsultaGedConcluida?.Invoke(linha);
             if (ReferenceEquals(botao.DataContext, linha) && botao.IsLoaded)
                 MostrarDocumentos(linha, botao);
         }
+        catch (OperationCanceledException) { }   // login guardado ou saída do Essencial no meio da consulta: nada a avisar
         catch (Exception ex) { FalhaGed?.Invoke("A consulta ao GED falhou", ex.Message); }
         finally
         {
             linha.Consultando = false;
+            if (linha.Identificacao is { } fim) EmConsultaGed.Remove(fim);
             linha.Atualizar();
+            ConsultaGedEncerrada?.Invoke(linha);
         }
     }
 }
@@ -104,16 +113,19 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public IReadOnlyList<string> Arquivos { get; } = arquivos ?? [];
     bool AlfrescoIndexado { get; } = arquivos is not null;
     public int TotalDocumentos => Arquivos.Count + (Ged?.Count ?? 0);
-    public bool AusenciaConfirmada => Identificacao is not null && TotalDocumentos == 0 && (!PodeGed || Ged is not null) && (AnoProcesso > 2018 || AlfrescoIndexado);
+    /// <summary>Anos sem acervo digital: depois do Alfresco (até 2018) e antes do GED.</summary>
+    public bool SemAcervo => !PodeGed && AnoProcesso > 2018;
+    /// <summary>A fonte do ano foi consultada e não tem nada: GED consultado, ou Alfresco indexado. Ano sem acervo não confirma nada.</summary>
+    public bool AusenciaConfirmada => Identificacao is not null && TotalDocumentos == 0 && (PodeGed ? Ged is not null : !SemAcervo && AlfrescoIndexado);
     public bool TemPdf => !Consultando && (PodeGed || Arquivos.Count > 0);
     public string TextoPdf => Consultando ? "Consultando…" : (PodeGed && Ged is null, TotalDocumentos) switch
     {
-        (true, 0) => "Consultar GED", (true, _) => "Documentos",
+        (true, _) => "Consultar GED",
         (false, 0) => AusenciaConfirmada ? (PodeGed ? "Sem documentos" : "Sem PDF") : "—",
         (false, 1) => PodeGed ? "Ver documento" : "Abrir PDF", _ => PodeGed ? $"Ver {TotalDocumentos} documentos" : $"Ver {TotalDocumentos} PDFs"
     };
-    public string DicaPdf => PodeGed ? "Consultar os documentos deste processo no GED" +
-        (AnoProcesso <= 2018 ? " e os PDFs indexados no Alfresco." : ".") :
+    public string DicaPdf => PodeGed ? "Consultar os documentos deste processo no GED." :
+        SemAcervo ? "Sem acervo digital para este ano: o Alfresco vai até 2018 e o GED começa em " + ConsultaGed.AnoInicial + "." :
         Arquivos.Count == 1 ? Arquivos[0] : AusenciaConfirmada ? "Sem PDF no Alfresco." : "Documentos do Alfresco.";
     public string AcaoPdfAcessivel => $"{TextoPdf} · {Protocolo} · {Nome}";
     public string Ano => AnoProcesso.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -121,7 +133,7 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public string Numero => Identificacao?.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture)
         ?? (string.IsNullOrWhiteSpace(Protocolo) || Protocolo.Trim() == Ano ? "—" : Protocolo);
     public string Nome => a.Nome;
-    public string GlifoAcaoPdf => !PodeGed && Arquivos.Count == 1 ? Glifos.AbrirEmOutraJanela : Glifos.Proximo;
+    public string GlifoAcaoPdf => Arquivos.Count == 1 ? Glifos.AbrirEmOutraJanela : Glifos.Proximo;
     public Visibility MostraGlifoAcao => TemPdf ? Visibility.Visible : Visibility.Collapsed;
     public string Tipo => exibicao.Assunto.Length > 0 ? exibicao.Assunto : "—";
     public string Area => exibicao.Area.Length > 0 ? exibicao.Area : "—";

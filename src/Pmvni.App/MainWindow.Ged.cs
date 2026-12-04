@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Pmvni.Acompanhamento;
+using Pmvni.Revisao;
 
 namespace Pmvni.App;
 
@@ -16,6 +17,7 @@ public sealed partial class MainWindow
     WebView2? gedOculto;
     Task<CoreWebView2>? criandoGedOculto;
     Task? preparandoGed;
+    CancellationTokenSource? preparoGed;
     DispatcherTimer? ociosoGed;
 
     /// <summary>2026-12-03 (usuário: "Sim, fechar"): sem consulta por 10 minutos, o navegador invisível do GED é fechado para devolver a
@@ -91,8 +93,8 @@ public sealed partial class MainWindow
         catch
         {
             pai.Children.Remove(web);
-            web.Close();
-            gedOculto = null;
+            try { web.Close(); } catch (Exception) { }
+            if (ReferenceEquals(gedOculto, web)) gedOculto = null;
             throw;
         }
     }
@@ -101,20 +103,28 @@ public sealed partial class MainWindow
     /// Falhas aqui não aparecem; o clique no botão tenta de novo e mostra o motivo.</summary>
     void PrepararGedEmSegundoPlano()
     {
-        if (preparandoGed is { IsCompleted: false } || consultaGedAtiva is not null) return;
+        // O roteiro e o autoteste não abrem o Essencial de verdade (mesma trava do GPI invisível).
+        if (TravaDeProgramas.Permitidos is not null || preparandoGed is { IsCompleted: false } || consultaGedAtiva is not null) return;
+        var preparo = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        preparoGed = preparo;
         preparandoGed = PrepararAsync();
 
         async Task PrepararAsync()
         {
             try
             {
-                using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 var core = await GedOcultoAsync();
                 if (consultaGedAtiva is not null) return;   // o usuário já clicou: a consulta conduz a página
-                await ConsultaGed.PrepararAsync(core, () => EntrarNoGedAsync(core), prazo.Token);
+                await ConsultaGed.PrepararAsync(core, () => EntrarNoGedAsync(core), preparo.Token);
             }
+            catch (OperationCanceledException) { }   // a consulta do usuário assumiu a página, ou o prazo acabou
             catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("sites.ged.preparar", e); }
-            finally { MarcarUsoDoGed(); }
+            finally
+            {
+                if (ReferenceEquals(preparoGed, preparo)) preparoGed = null;
+                preparo.Dispose();
+                MarcarUsoDoGed();
+            }
         }
     }
 
@@ -138,7 +148,8 @@ public sealed partial class MainWindow
     {
         await ExecutarNoGedAsync(linha, async (core, numero, ano, ct) =>
         {
-            await ConsultaGed.AbrirAsync(core, numero, ano, indice, () => EntrarNoGedAsync(core), ct);
+            var titulo = linha.Ged is { } titulos && indice < titulos.Count ? titulos[indice] : "";
+            await ConsultaGed.AbrirAsync(core, numero, ano, indice, titulo, () => EntrarNoGedAsync(core), ct);
             return true;
         });
     }
@@ -155,10 +166,22 @@ public sealed partial class MainWindow
         consultaGedAtiva = prazo;
         try
         {
+            // A preparação em segundo plano larga a página antes de a consulta conduzi-la (as duas não navegam ao mesmo tempo).
+            if (preparandoGed is { IsCompleted: false } preparando)
+            {
+                try { preparoGed?.Cancel(); } catch (ObjectDisposedException) { }
+                try { await preparando; } catch (Exception) { }
+            }
             var core = await GedOcultoAsync().WaitAsync(prazo.Token);
             var resultado = await acao(core, protocolo.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture), protocolo.Ano, prazo.Token);
             prazo.Token.ThrowIfCancellationRequested();
             return resultado;
+        }
+        catch (SessaoGedNecessariaException)
+        {
+            // A página invisível ficou na tela de login: é refeita na próxima consulta, já com os cookies de quem entrou pelo Essencial.
+            FecharGedOculto();
+            throw;
         }
         catch (OperationCanceledException) when (!fechada && tempo.IsCancellationRequested)
         {

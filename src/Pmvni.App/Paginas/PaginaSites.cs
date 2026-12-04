@@ -22,8 +22,6 @@ public sealed partial class PaginaSites : Grid
     readonly Border progresso = Trabalhando.Quadro("Carregando a página…");
     readonly TextBlock? textoProgresso;
     readonly InfoBar aviso = new() { IsClosable = true, IsOpen = false, Severity = InfoBarSeverity.Warning, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12) };
-    /// <summary>Estado do BCI (o fluxo roda neste navegador, à vista do usuário).</summary>
-    public InfoBar AvisoBci { get; } = new() { IsClosable = true, IsOpen = false, Severity = InfoBarSeverity.Informational, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12) };
     static Task<CoreWebView2Environment>? ambiente;
     readonly DispatcherTimer renovar = new() { Interval = TimeSpan.FromMinutes(5) };
     // 2026-11-17 (correção): os sites de página única (Essencial, GPI) entram sem nova navegação; os cookies são guardados também a cada
@@ -54,10 +52,6 @@ public sealed partial class PaginaSites : Grid
     /// <summary>Muda quando a navegação do site à vista muda (voltar/avançar disponíveis).</summary>
     public event Action? EstadoMudou;
 
-    /// <summary>Uma janela nova pedida pelo site (target=_blank, window.open). Quem trata devolve true; senão (1.0.0) ela abre numa janela
-    /// auxiliar de verdade (<see cref="JanelaPopupSite"/>), com window.opener e a sessão do site, e a página de origem fica como estava.</summary>
-    public Func<Modulo, CoreWebView2NewWindowRequestedEventArgs, bool>? InterceptarJanela { get; set; }
-
     public PaginaSites()
     {
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -79,7 +73,6 @@ public sealed partial class PaginaSites : Grid
         GarantirMoldura();   // a moldura aparece já, antes de o site carregar
         SetRow(progresso, 1);
         SetRow(aviso, 1);
-        SetRow(AvisoBci, 1);
         progresso.VerticalAlignment = VerticalAlignment.Top;
         progresso.HorizontalAlignment = HorizontalAlignment.Center;
         progresso.Margin = new Thickness(12);
@@ -96,10 +89,8 @@ public sealed partial class PaginaSites : Grid
         }
         Canvas.SetZIndex(progresso, 10);
         Canvas.SetZIndex(aviso, 11);
-        Canvas.SetZIndex(AvisoBci, 12);
         Children.Add(progresso);
         Children.Add(aviso);
-        Children.Add(AvisoBci);
         renovar.Tick += async (_, _) => await RenovarSessoesAsync();
         guardar.Tick += async (_, _) =>
         {
@@ -321,11 +312,7 @@ public sealed partial class PaginaSites : Grid
             };
             // 1.0.0: janela nova pedida pelo site = janela auxiliar de verdade (JanelaPopupSite), com window.opener e sessão preservados.
             // Antes o pedido navegava esta própria página para o endereço do popup, e o visualizador de documentos do Essencial abria cinza.
-            core.NewWindowRequested += (s, e) =>
-            {
-                if (InterceptarJanela?.Invoke(m, e) == true) return;
-                JanelaPopupSite.Atender(s, e, Modulos.Rotulo(m), ActualTheme, null);
-            };
+            core.NewWindowRequested += (s, e) => JanelaPopupSite.Atender(s, e, Modulos.Rotulo(m), ActualTheme, null);
             core.Navigate(Modulos.Endereco(m));
             return core;
         }

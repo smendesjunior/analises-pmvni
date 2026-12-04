@@ -35,25 +35,27 @@ static class ConsultaGed
         """;
     public static async Task<IReadOnlyList<string>> ListarAsync(CoreWebView2 core, string numero, int ano, Func<Task<bool>>? entrar, CancellationToken ct)
     {
-        var resposta = await ExecutarAsync(core, numero, ano, -1, entrar, ct);
+        var resposta = await ExecutarAsync(core, numero, ano, -1, null, entrar, ct);
         return resposta.GetProperty("titulos").Deserialize<string[]>() ?? [];
     }
 
-    public static async Task AbrirAsync(CoreWebView2 core, string numero, int ano, int indice, Func<Task<bool>>? entrar, CancellationToken ct)
+    /// <summary>Abre o documento da posição <paramref name="indice"/> da lista. O título confere o documento quando a página do GED
+    /// foi refeita depois da listagem (fechada por ociosidade, login novo): a lista guardada pelo app continua valendo.</summary>
+    public static async Task AbrirAsync(CoreWebView2 core, string numero, int ano, int indice, string titulo, Func<Task<bool>>? entrar, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(indice);
-        await ExecutarAsync(core, numero, ano, indice, entrar, ct);
+        await ExecutarAsync(core, numero, ano, indice, titulo, entrar, ct);
     }
 
     /// <summary>2026-12-03 (correção): a página nova ainda está em branco ou carregando nas primeiras leituras; antes isso contava como
     /// "sem sessão" e a consulta desistia na hora, mostrando só a página inicial do GED. Agora espera a página, e, se o Essencial pedir
     /// senha, entra sozinho com o login guardado (como o BCI no GPI) antes de desistir.</summary>
-    static async Task<JsonElement> ExecutarAsync(CoreWebView2 core, string numero, int ano, int indice, Func<Task<bool>>? entrar, CancellationToken ct)
+    static async Task<JsonElement> ExecutarAsync(CoreWebView2 core, string numero, int ano, int indice, string? titulo, Func<Task<bool>>? entrar, CancellationToken ct)
     {
         if (!int.TryParse(numero, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1 || ano < AnoInicial || ano > 9999)
             throw new ArgumentException("Confira o número e o ano do protocolo.");
         string tentativa = Guid.NewGuid().ToString("N");
-        var script = ScriptsSites.Chamar(Operar, new { numero = n, ano, indice, tentativa });
+        var script = ScriptsSites.Chamar(Operar, new { numero = n, ano, indice, titulo, tentativa });
         return await AguardarTelaAsync(core, script, entrar, ct);
     }
 
@@ -100,7 +102,7 @@ static class ConsultaGed
       if (document.querySelector('input[type=password]')?.getClientRects().length) return {login:true};
       const s = window.__pmvniConsultaGed ??= {listas:new Map()};
       if (s.tentativa !== a.tentativa) {
-        Object.assign(s,{tentativa:a.tentativa,passo:'menu',abaAcionada:false});
+        Object.assign(s,{tentativa:a.tentativa,passo:'menu',abaAcionada:false,zeroDesde:undefined,buscouEm:0});
       }
       const d=document;
       const vis = e => e?.getClientRects().length && d.defaultView.getComputedStyle(e).visibility !== 'hidden';
@@ -152,7 +154,7 @@ static class ConsultaGed
         if(inp.value!==String(a.numero))return erro('O GED não aceitou o número de protocolo.');
         const buscar = all('button[ng-click^=searchProtocolsByNumberOrName]')[0];
         if(!buscar) return {};
-        s.passo='resultado'; return click(buscar);
+        s.passo='resultado'; s.buscouEm=Date.now(); return click(buscar);
       }
       if(s.passo==='resultado'){
         const buttons = clickable().filter(e=>norm(txt(e))==='abrir');
@@ -162,7 +164,8 @@ static class ConsultaGed
             if(hasProto(txt(p))){s.passo='detalhe'; return click(b);}
           }
         }
-        if(/nenhum protocolo encontrado|nenhum registro encontrado/i.test(txt(d.body))) return erro('O GED não encontrou o protocolo '+chave+'.');
+        // O aviso de "nenhum" da busca anterior pode ainda estar na tela logo depois do clique: só vale depois de 1 s.
+        if(Date.now()-s.buscouEm>1000 && /nenhum protocolo encontrado|nenhum registro encontrado/i.test(txt(d.body))) return erro('O GED não encontrou o protocolo '+chave+'.');
         return {};
       }
       if (!tab || !protocoloNoDetalhe) return {};
@@ -172,7 +175,10 @@ static class ConsultaGed
         if(!s.abaAcionada){s.abaAcionada=true; return click(tab.closest('md-tab-item,[role=tab],button,a') || tab);}
         return {};
       }
+      // Ficha recém-aberta pode mostrar "Documentos (0)" por um instante: o zero só vale depois de 0,8 s.
+      if(count===0){ s.zeroDesde ??= Date.now(); if(Date.now()-s.zeroDesde<800) return {}; } else s.zeroDesde=undefined;
       const docs=[];
+      const vistos=new Map();
       for(const linha of linhas){
         const botao=all('.opcoesMenuDosDocumentosListados button[ng-click]',linha).find(b=>
           !b.disabled && b.getAttribute('aria-disabled')!=='true' &&
@@ -182,17 +188,28 @@ static class ConsultaGed
         if(!titulo)return erro('O GED não identificou o título de um documento.');
         const arquivo=d.defaultView.angular?.element(linha).scope()?.file;
         const id=arquivo?.idDocumento ?? arquivo?.idArquivo ?? arquivo?.idAnexo ?? arquivo?.id ?? botao.getAttribute('data-id') ?? '';
-        docs.push({titulo,id:JSON.stringify([titulo,id]),botao,arquivo});
+        const base=JSON.stringify([titulo,id]);
+        const vez=vistos.get(base) || 0;   // anexos de mesmo título e sem id: a ordem de aparição os distingue
+        vistos.set(base,vez+1);
+        docs.push({titulo,id:JSON.stringify([titulo,id,vez]),botao,arquivo});
       }
       const ids=docs.map(x=>x.id);
       if(a.indice<0){
         s.listas.set(chave,ids);
         return {ok:true,titulos:docs.map(x=>x.titulo)};
       }
-      const anteriores=s.listas.get(chave) || [];
-      const esperado=anteriores[a.indice];
-      if(!esperado || anteriores.filter(id=>id===esperado).length!==1 || ids.filter(id=>id===esperado).length!==1)return stale();
-      const alvo=docs[ids.indexOf(esperado)];
+      const anteriores=s.listas.get(chave);
+      let alvo;
+      if(anteriores){
+        const esperado=anteriores[a.indice];
+        if(!esperado || ids.filter(id=>id===esperado).length!==1)return stale();
+        alvo=docs[ids.indexOf(esperado)];
+      } else {
+        // Página refeita depois da listagem: vale o documento da mesma posição, se o título confere.
+        alvo=docs[a.indice];
+        if(!alvo || alvo.titulo!==a.titulo)return stale();
+        s.listas.set(chave,ids);
+      }
       if(!alvo.botao.isConnected || !vis(alvo.botao))return stale();
       alvo.botao.click();return {ok:true};
     }
