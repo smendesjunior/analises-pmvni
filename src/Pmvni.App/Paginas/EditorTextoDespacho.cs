@@ -690,16 +690,6 @@ internal sealed class EditorTextoDespacho
     /// <summary>O texto puro da caixa (para a IA), um parágrafo por linha.</summary>
     public string TextoPuro => Ler().TextoPlano;
 
-    /// <summary>Troca todo o texto por <paramref name="novo"/> (resposta da IA), pela seleção: a troca entra no Desfazer.</summary>
-    public void TrocarTudo(string novo)
-    {
-        caixa.Focus(FocusState.Programmatic);
-        var sel = caixa.Document.Selection;
-        sel.SetRange(0, TextConstants.MaxUnitCount);
-        sel.SetText(TextSetOptions.None, novo.ReplaceLineEndings("\r"));
-        sel.SetRange(0, TextConstants.MaxUnitCount);
-    }
-
     public bool SomenteLeitura { get => caixa.IsReadOnly; set => caixa.IsReadOnly = value; }
 
     // ---------- ações ----------

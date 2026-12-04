@@ -106,7 +106,10 @@ public sealed partial class MainWindow
         }
         finally
         {
-            foreach (var item in preparadas) File.Delete(item.Temporario);
+            // A limpeza não pode trocar o resultado: em pasta de rede o Delete falha depois de tudo emitido.
+            foreach (var item in preparadas)
+                try { File.Delete(item.Temporario); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { RegistroErros.Gravar("aprovacao.temporario", e); }
         }
         MostrarMensagem(InfoBarSeverity.Success, "Processo aprovado", $"{preparadas.Count} PDF(s) emitido(s) em {pasta}.");
         NotificacoesWindows.Mostrar("Pranchas aprovadas emitidas", preparadas.Count == 1

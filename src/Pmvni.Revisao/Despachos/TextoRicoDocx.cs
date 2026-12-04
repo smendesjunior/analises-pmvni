@@ -84,6 +84,10 @@ public static class TextoRicoDocx
 
     static XElement T(string texto)
     {
+        // Quebra suave (Shift+Enter, U+000B) e outros caracteres de controle colados do Word não existem em XML 1.0 e
+        // derrubavam a gravação do DOCX: a quebra vira espaço e o resto sai.
+        if (texto.AsSpan().IndexOfAnyExceptInRange(' ', '�') >= 0)
+            texto = string.Concat(texto.Select(c => c is '' or '' ? ' ' : c).Where(c => c == '	' || !char.IsControl(c)));
         var t = new XElement(W + "t", texto);
         if (texto.Length > 0 && (char.IsWhiteSpace(texto[0]) || char.IsWhiteSpace(texto[^1])))
             t.Add(new XAttribute(XNamespace.Xml + "space", "preserve"));

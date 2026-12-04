@@ -116,10 +116,12 @@ public static class GravadorPlanilha
         Directory.CreateDirectory(pasta);
         // Milissegundos e, se ainda assim o nome existir, um contador: uma cópia nunca sobrescreve outra.
         var baseNome = Path.GetFileNameWithoutExtension(caminho) + " " + DateTime.Now.ToString("yyyy-MM-dd HHmmss-fff", CultureInfo.InvariantCulture);
-        var destino = Path.Combine(pasta, baseNome + ".xlsx");
-        for (var k = 2; File.Exists(destino); k++) destino = Path.Combine(pasta, $"{baseNome} ({k}).xlsx");
+        // A cópia leva a extensão da planilha: uma .xlsm guardada como .xlsx não abre no Excel na hora de restaurar.
+        var ext = Path.GetExtension(caminho) is { Length: > 0 } e ? e : ".xlsx";
+        var destino = Path.Combine(pasta, baseNome + ext);
+        for (var k = 2; File.Exists(destino); k++) destino = Path.Combine(pasta, $"{baseNome} ({k}){ext}");
         using (var f = new FileStream(ArquivoGerado.Caminho(destino), FileMode.CreateNew, FileAccess.Write, FileShare.None)) f.Write(bytes);
-        foreach (var velho in new DirectoryInfo(pasta).GetFiles("*.xlsx").OrderByDescending(f => f.CreationTimeUtc).ThenByDescending(f => f.Name, StringComparer.Ordinal).Skip(15))
+        foreach (var velho in new DirectoryInfo(pasta).GetFiles("*.xls?").OrderByDescending(f => f.CreationTimeUtc).ThenByDescending(f => f.Name, StringComparer.Ordinal).Skip(15))
             try { velho.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         // As cópias da versão 0.3.0 ficavam soltas na raiz da pasta das cópias: seguem a mesma regra (as 15 mais novas ficam).
         foreach (var velho in new DirectoryInfo(pastaCopias).GetFiles("*.xlsx").OrderByDescending(f => f.LastWriteTimeUtc).Skip(15))

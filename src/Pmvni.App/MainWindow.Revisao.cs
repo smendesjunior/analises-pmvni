@@ -1426,16 +1426,8 @@ public sealed partial class MainWindow
 
     /// <summary>Linha de tabela: a IA refaz as contas das linhas do mesmo bloco a partir da linha selecionada (editada ou não) e da
     /// justificativa, e devolve textos e situações; tudo entra como UMA alteração (um Desfazer), com a justificativa que a IA deu quando
-    /// a situação de outra linha muda.</summary>
-    internal async Task RecalcularTabelaComIaAsync(string linhaEditada)
-    {
-        if (ajustandoComIa) return;
-        IniciarEsperaIa();
-        try { await RecalcularTabelaNaVezAsync(linhaEditada); }
-        finally { TerminarEsperaIa(); }
-    }
-
-    /// <summary>O corpo de <see cref="RecalcularTabelaComIaAsync"/>; só roda com a espera já ligada (<see cref="IniciarEsperaIa"/>).</summary>
+    /// a situação de outra linha muda.
+    /// Só roda com a espera já ligada (<see cref="IniciarEsperaIa"/>).</summary>
     async Task RecalcularTabelaNaVezAsync(string linhaEditada)
     {
         await AplicarJustificativaAsync();

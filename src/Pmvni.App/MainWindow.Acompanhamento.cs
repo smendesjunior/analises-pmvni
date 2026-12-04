@@ -1283,6 +1283,8 @@ public sealed partial class MainWindow
             return null;
         }
         var (resultado, linhas, motivo) = await GravarUmaAsync(pendente, avisar: true);
+        if (resultado == ResultadoGravacao.Descartada && motivo is not null)
+            MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "A alteração não entrou na planilha", pendente.Descricao + ": " + motivo);
         if (resultado is ResultadoGravacao.EmUso or ResultadoGravacao.Erro)
         {
             motivoPendentes = motivo;
@@ -1375,6 +1377,7 @@ public sealed partial class MainWindow
     async Task GravarPendentesNaVezAsync(bool manual)
     {
         var gravadas = 0;
+        var descartadas = new List<string>();
         while (pendentesPlanilha.Count > 0)
         {
             var p = pendentesPlanilha[0];
@@ -1383,9 +1386,15 @@ public sealed partial class MainWindow
             pendentesPlanilha.RemoveAt(0);
             GuardarPendentes();
             if (r == ResultadoGravacao.Gravou) gravadas++;
+            else if (r == ResultadoGravacao.Descartada) descartadas.Add(p.Descricao + (motivo is null ? "" : ": " + motivo));
         }
         MostrarPendentes();
-        if (pendentesPlanilha.Count == 0 && gravadas > 0)
+        // Conflito (linha apagada, aba renomeada): a alteração saiu da fila sem entrar na planilha, e o usuário precisa saber qual.
+        if (descartadas.Count > 0)
+            MostrarAvisoAcompanhamento(InfoBarSeverity.Warning,
+                descartadas.Count == 1 ? "Uma alteração não entrou na planilha" : $"{descartadas.Count} alterações não entraram na planilha",
+                string.Join("; ", descartadas.Take(3)) + (descartadas.Count > 3 ? "…" : ""));
+        else if (pendentesPlanilha.Count == 0 && gravadas > 0)
             MostrarAvisoAcompanhamento(InfoBarSeverity.Success, gravadas == 1 ? "Alteração pendente gravada" : $"{gravadas} alterações pendentes gravadas", $"Gravado na planilha às {DateTime.Now:HH:mm}.");
         else if (manual && pendentesPlanilha.Count > 0)
             MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "A planilha ainda não pôde ser gravada", motivoPendentes ?? "Feche-a no Excel; o app grava sozinho quando ela for liberada.");
