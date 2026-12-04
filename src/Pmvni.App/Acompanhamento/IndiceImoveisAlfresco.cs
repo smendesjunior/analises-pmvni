@@ -7,9 +7,39 @@ namespace Pmvni.App;
 
 internal static class IndiceImoveisAlfresco
 {
+    sealed record Banco(int Versao, Documento[] Documentos);
+    sealed record Documento(string Relativo, long Tamanho, long ModificadoUtc, bool Incompleto,
+        bool MarcaConferida, DadosImovelAlfresco Dados);
+
+    static Dictionary<string, Documento> LerBanco(string raiz)
+    {
+        var resultado = new Dictionary<string, Documento>(StringComparer.OrdinalIgnoreCase);
+        var caminho = Path.Combine(raiz, "BANCO DE DADOS JSON", "indice.json");
+        try
+        {
+            if (!File.Exists(caminho)) return resultado;
+            using var arquivo = File.OpenRead(caminho);
+            if (JsonSerializer.Deserialize<Banco>(arquivo) is not { Versao: 1, Documentos: { } documentos })
+                return resultado;
+            foreach (var item in documentos)
+            {
+                if (item is { MarcaConferida: true, Incompleto: false, Relativo: { Length: > 0 }, Dados: { } dados } &&
+                    dados.Enderecos is not null && dados.Inscricoes is not null &&
+                    dados.Loteamentos is not null && dados.TerrenosCandidatos is not null)
+                    resultado[item.Relativo.Replace('\\', '/')] = item;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            RegistroErros.Gravar("alvaras.bancoJson", e);
+        }
+        return resultado;
+    }
+
     internal static Dictionary<string, DadosImovelAlfresco> Ler(string raiz, IndiceAlfresco indice, CancellationToken token)
     {
         var resultado = new Dictionary<string, DadosImovelAlfresco>(StringComparer.OrdinalIgnoreCase);
+        var banco = LerBanco(raiz);
         var pastaLocal = TextoPdfAlvara.PastaIndice;
         var complemento = ComplementoImovelAlfresco.Carregar(raiz);
         bool temCache = Directory.Exists(pastaLocal);
@@ -18,6 +48,12 @@ internal static class IndiceImoveisAlfresco
         {
             token.ThrowIfCancellationRequested();
             var relativo = caminho.Replace('\\', '/');
+            if (banco.TryGetValue(relativo, out var documento) && documento.Tamanho == marca.Tamanho &&
+                documento.ModificadoUtc == marca.ModificadoUtc)
+            {
+                resultado[caminho] = documento.Dados;
+                continue;
+            }
             var chave = TextoPdfAlvara.NomeEntrada(relativo);
             var local = Path.Combine(pastaLocal, chave);
             var entrada = temCache && File.Exists(local) ? LerEntrada(() => File.OpenRead(local), relativo, marca) : null;

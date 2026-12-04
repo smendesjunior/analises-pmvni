@@ -170,7 +170,8 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public bool PodeLocalizarMapa => !LocalizandoMapa;
     public bool PodeExplorer => Identificacao.HasValue || Arquivos.Count > 0;
     public string AcaoExplorerAcessivel => $"Abrir no Explorer · {Numero}{SufixoAno} · {Nome}";
-    public string DicaExplorer => PodeExplorer ? "Localizar a pasta do processo ou o arquivo no Alfresco." : "Protocolo sem identificação ou arquivo local.";
+    public string DicaExplorer => Arquivos.Count > 0 ? "Mostra o PDF do Alfresco no Explorador." :
+        PodeExplorer ? "Localizar a pasta do processo." : "Protocolo sem identificação ou arquivo local.";
     public string AcaoPdfAcessivel => $"{TextoPdf} · {Protocolo} · {Nome}";
     public string Ano => AnoProcesso.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public string Protocolo => a.Protocolo;
@@ -183,8 +184,8 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public string Tipo => exibicao.Assunto.Length > 0 ? exibicao.Assunto : "—";
     public string Area => exibicao.Area.Length > 0 ? exibicao.Area : "—";
     string enderecoPdf = "";
-    public string Endereco => enderecoPdf.Length > 0 ? enderecoPdf :
-        exibicao.Endereco.Any(char.IsLetterOrDigit) ? exibicao.Endereco : "—";
+    public string Endereco => exibicao.Endereco.Any(char.IsLetterOrDigit) ? exibicao.Endereco :
+        enderecoPdf.Length > 0 ? enderecoPdf : "—";
     public string InscricaoPdf { get; private set; } = "";
     public Visibility TemInscricaoPdf => InscricaoPdf.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -192,7 +193,13 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     {
         if (Arquivos.Count == 0) return;
         var dados = Arquivos.Where(indice.ContainsKey).Select(c => indice[c]).ToList();
-        enderecoPdf = string.Join(" · ", dados.SelectMany(d => d.Enderecos).Distinct(StringComparer.OrdinalIgnoreCase));
+        var enderecosPdf = dados.SelectMany(d => d.Enderecos).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        enderecoPdf = enderecosPdf.Count switch
+        {
+            0 => "",
+            1 => enderecosPdf[0],
+            _ => "Endereços divergentes nos PDFs"
+        };
         var inscricoes = dados.SelectMany(d => d.Inscricoes).Distinct().ToList();
         if (enderecoPdf.Length == 0 && !exibicao.Endereco.Any(char.IsLetterOrDigit) && cadastro is not null && inscricoes.Count > 0)
         {

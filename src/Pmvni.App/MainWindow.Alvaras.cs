@@ -180,7 +180,7 @@ public sealed partial class MainWindow
         abrindoExplorerAlvara = true;
         try
         {
-            if (relativo is null && linha.Identificacao is { } id)
+            if (relativo is null && linha.Arquivos.Count == 0 && linha.Identificacao is { } id)
             {
                 var raiz = ajustes.PastaProcessosEfetiva;
                 var cache = pastasExplorerAlvaras;
