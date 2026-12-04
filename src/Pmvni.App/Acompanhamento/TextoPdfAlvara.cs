@@ -12,14 +12,18 @@ internal static class TextoPdfAlvara
 {
     internal sealed record Entrada(string Relativo, long Tamanho, long ModificadoUtc, string Texto, bool Incompleto, int PaginasOcr);
 
+    internal static string PastaIndice => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PMVNI", "IndiceAlfresco", "v1");
+    internal static string NomeEntrada(string relativo) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(relativo.ToUpperInvariant()))) + ".json";
+
     internal static async Task<Entrada> LerAsync(string arquivo, string relativo)
     {
         relativo = relativo.Replace('\\', '/');
         var info = new FileInfo(arquivo);
-        var pasta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PMVNI", "IndiceAlfresco", "v1");
+        var pasta = PastaIndice;
         Directory.CreateDirectory(pasta);
-        var chave = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(relativo.ToUpperInvariant())));
-        var destino = Path.Combine(pasta, chave + ".json");
+        var nomeEntrada = NomeEntrada(relativo);
+        var destino = Path.Combine(pasta, nomeEntrada);
         var tamanho = info.Length;
         var modificado = info.LastWriteTimeUtc.Ticks;
         if (File.Exists(destino))
@@ -42,7 +46,7 @@ internal static class TextoPdfAlvara
                 if (File.Exists(pacote))
                 {
                     using var zip = System.IO.Compression.ZipFile.OpenRead(pacote);
-                    if (zip.GetEntry(chave + ".json") is { } item)
+                    if (zip.GetEntry(nomeEntrada) is { } item)
                     {
                         using var fluxo = item.Open();
                         var compartilhada = await System.Text.Json.JsonSerializer.DeserializeAsync<Entrada>(fluxo);

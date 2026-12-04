@@ -1,0 +1,47 @@
+using System.Text.RegularExpressions;
+
+namespace Pmvni.Imoveis;
+
+/// <summary>Campos da obra nos formulários do Alfresco. O timbre e o domicílio do requerente aparecem no mesmo OCR.</summary>
+public sealed record DadosImovelAlfresco(IReadOnlyList<string> Enderecos, IReadOnlyList<string> Inscricoes)
+{
+    public IReadOnlyList<string> Loteamentos { get; init; } = [];
+
+    public IReadOnlyList<string> TerrenosCandidatos { get; init; } = [];
+
+    const RegexOptions Opcoes = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    const string Via = @"(?:rua|r\.|avenida|av[.\-]?|rodovia|estrada|travessa|alameda|praça|loteamento)\s+";
+
+    public static DadosImovelAlfresco Extrair(string texto)
+    {
+        var enderecos = new List<string>();
+        var inscricoes = new List<string>();
+        void IncluirEndereco(string bruto)
+        {
+            var valor = Regex.Replace(bruto, @"\s+", " ").Trim(' ', '.', ';');
+            valor = Regex.Replace(valor, @",\s*Venda Nova do Imigrante\b.*$", "", Opcoes);
+            valor = Regex.Replace(valor, @",\s*~\s*", ", ");
+            if (Regex.IsMatch(valor, "^" + Via, Opcoes) && !enderecos.Contains(valor, StringComparer.OrdinalIgnoreCase))
+                enderecos.Add(valor);
+        }
+        foreach (Match m in Regex.Matches(texto, @"\bendere[çc]o\s+(?:da\s+obra|do\s+(?:im[óo]vel|terreno))\s*:\s*([^\r\n]{3,160})", Opcoes))
+            IncluirEndereco(m.Groups[1].Value);
+
+        // Texto corrido de requerimentos e memoriais, restrito à localização da construção ou do imóvel.
+        foreach (Match m in Regex.Matches(texto, @"\b(?:obra|terreno|im[óo]vel|edifica[çc][ãa]o|constru[çc][ãa]o)\s+(?:(?:est[áa]|ser[áa])\s+)?(?:localizad[oa]|situad[oa])\s+(?:(?:n[ao]|[àa])\s+)?(" + Via + @"[^\r\n;:]{2,120})", Opcoes))
+            IncluirEndereco(m.Groups[1].Value);
+        var loteamentos = new List<string>();
+        foreach (Match m in Regex.Matches(texto, @"\b(?:abertura\s+de\s+ruas|demarca[çc][ãa]o\s+de\s+lotes)\s+do\s+(loteamento\s+[\p{L}][\p{L} ]{1,60})\s*,\s*localizad[oa]", Opcoes))
+        {
+            IncluirEndereco(m.Groups[1].Value);
+            loteamentos.Add(Regex.Replace(m.Groups[1].Value, @"\s+", " ").Trim());
+        }
+
+        foreach (Match m in Regex.Matches(texto, @"\binscri[çc][ãa]o\s*(?:municipal|imobili[áa]ria|reduzida)?\s*[:#-]?\s*(\d[\d.\-]*\d)\b", Opcoes))
+            inscricoes.Add(m.Groups[1].Value);
+        // O formulário antigo usa CADASTRO ECONÔMICO para a chave distrito.setor.quadra.lote.
+        foreach (Match m in Regex.Matches(texto, @"\bcadastro\s+econ[ôo]mico\s*:\s*(\d{1,2})\.(\d{1,2})\.(\d{3})\.(\d{4})(?![\d.])", Opcoes))
+            inscricoes.Add($"{m.Groups[1].Value.PadLeft(2, '0')}.{m.Groups[2].Value.PadLeft(2, '0')}.{m.Groups[3].Value}.{m.Groups[4].Value}");
+        return new(enderecos, inscricoes.Distinct().ToList()) { Loteamentos = loteamentos.Distinct(StringComparer.OrdinalIgnoreCase).ToList() };
+    }
+}

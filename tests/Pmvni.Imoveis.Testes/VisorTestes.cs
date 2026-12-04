@@ -18,6 +18,16 @@ public class VisorTestes : IDisposable
     }
 
     [Fact]
+    public void perimetro_exige_nome_completo_e_unico_na_camada()
+    {
+        var feicoes = b[Camada.Loteamentos]!.Feicoes;
+        Assert.Equal(0, DadosVisor.LocalizarLoteamento(feicoes, "EXEMPLO"));
+        Assert.Equal(0, DadosVisor.LocalizarLoteamento(feicoes, "Loteamento Exemplo"));
+        Assert.Null(DadosVisor.LocalizarLoteamento(feicoes, "Exem"));
+        Assert.Null(DadosVisor.LocalizarLoteamento([feicoes[0], feicoes[0]], "Exemplo"));
+    }
+
+    [Fact]
     public async Task cena_usa_dados_do_kit_compativel_e_recupera_embutidos_se_o_arquivo_divergir()
     {
         var diretorio = Directory.CreateDirectory(Path.Combine(pasta, "Visor 3D")).FullName;

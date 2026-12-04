@@ -36,6 +36,25 @@ public static class DadosVisor
         new(Camada.Limite, "limite", "Limite municipal", "poligono", null, true),
     ];
 
+    /// <summary>Posição do único perímetro com o nome indicado na camada. Homônimos pedem conferência.</summary>
+    public static int? LocalizarLoteamento(IReadOnlyList<Feicao> feicoes, string nome)
+    {
+        static string SemPrefixo(string valor) => System.Text.RegularExpressions.Regex.Replace(
+            valor.Trim(), @"^loteamento\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var procurado = SemPrefixo(nome);
+        if (procurado.Length == 0) return null;
+        int? posicao = null;
+        for (int i = 0; i < feicoes.Count; i++)
+        {
+            var f = feicoes[i];
+            if (f.Geometria is not (Polygon or MultiPolygon) || f.Geometria.IsEmpty ||
+                f.Atributo("nome") is not { } rotulo || !Pesquisa.Corresponde(SemPrefixo(rotulo), Condicao.Igual, procurado)) continue;
+            if (posicao.HasValue) return null;
+            posicao = i;
+        }
+        return posicao;
+    }
+
     /// <summary>O JSON das camadas para a página: <c>{origem, extensao, camadas:[{id, nome, tipo, visivel, f:[{g, r?, l?, w?}]}]}</c>.
     /// <c>g</c> são as partes (anéis ou linhas) em pares x,y planos; <c>r</c> o rótulo; <c>l</c> o ponto do rótulo (polígonos);
     /// <c>w</c>, na hidrografia, a maior largura da faixa de APP em metros (o atributo APP; "1530" = 15 e 30 m). Nos logradouros, <c>r</c> é

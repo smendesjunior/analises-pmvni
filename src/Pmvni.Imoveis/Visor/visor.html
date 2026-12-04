@@ -226,6 +226,7 @@ let vis = { cx:0, cy:0, s:0.01 };           // centro em decímetros (relativo �
 let W = 0, H = 0, dpr = 1, pedido = 0, enquadrado = false;
 let trechoSelecionado = null;
 let edificioSelecionado = null;
+let loteamentoSelecionado = null;
 let selecao = [];                            // índices de lotes destacados
 let medindo = false, pontosMedida = [], cursorMundo = null;
 let satelite = false;
@@ -696,8 +697,8 @@ function quadro(){
   }
   // seleção: o lote do projeto do relatório (véu vermelho .10, contorno branco, linha vermelha) com as suas edificações em EdifLote
   const lotes = porId.lotes, sel = ESTILO.selecao;
-  if (lotes && selecao.length){
-    const fs = selecao.map(i => lotes.f[i]).filter(Boolean);
+  if (loteamentoSelecionado || (lotes && selecao.length)){
+    const fs = loteamentoSelecionado ? [loteamentoSelecionado] : selecao.map(i => lotes.f[i]).filter(Boolean);
     ctx.lineCap = "round"; ctx.setLineDash([]);
     ctx.globalAlpha = sel.opacPreenche; ctx.fillStyle = sel.preenche;
     for (const f of fs) ctx.fill(f.p, "evenodd");
@@ -707,7 +708,7 @@ function quadro(){
     ctx.strokeStyle = sel.traco; ctx.lineWidth = sel.largura*px;
     for (const f of fs) ctx.stroke(f.p);
     const ed = porId.edificacoes;
-    if (ed && ed.visivel && vis.s >= ed.est.minEscala){
+    if (!loteamentoSelecionado && ed && ed.visivel && vis.s >= ed.est.minEscala){
       // as edificações cujo centro fica dentro do lote (EdificacoesDoLote)
       ctx.fillStyle = sel.edif; ctx.strokeStyle = sel.contorno; ctx.lineWidth = sel.larguraEdif*px;
       for (const f of fs) for (const e of noQuadro(ed, f.b)){
@@ -1202,7 +1203,7 @@ function escolherLote(indice){
   selecionar(Number.isInteger(indice) && indice >= 0 ? [indice] : [], false);
 }
 function escolherEdificacao(f){
-  selecao = []; trechoSelecionado = null; edificioSelecionado = f;
+  loteamentoSelecionado = null; selecao = []; trechoSelecionado = null; edificioSelecionado = f;
   desenhar();
   enviar({tipo:"edificacao",i:porId.edificacoes.f.indexOf(f)});
 }
@@ -1240,7 +1241,17 @@ $("modo3d").onclick=()=>{
   $("mapa").classList.toggle("em3d", abrir);
   enviar({ tipo:"modo3d", ativo:abrir, temSelecao:selecao.length > 0 || !!edificioSelecionado });
 };
+function mostrarLoteamento(indice){
+  const f = porId.loteamentos?.f[indice];
+  if (!f) return;
+  if ($("cena3d")) $("modo3d").click();
+  selecao = []; edificioSelecionado = null; trechoSelecionado = null;
+  loteamentoSelecionado = f;
+  irAoLote();
+  enviar({tipo:"loteamento", nome:f.r});
+}
 function selecionar(indices, enquadrarSelecao){
+  loteamentoSelecionado=null;
   edificioSelecionado=null;
   trechoSelecionado=null;
   selecao = indices.filter(i => porId.lotes && porId.lotes.f[i]);
@@ -1251,6 +1262,7 @@ function selecionar(indices, enquadrarSelecao){
   enviar({ tipo:"lote", i:selecao[0] ?? -1 });
 }
 function irAoLote(){
+  if (loteamentoSelecionado){ enquadrar(loteamentoSelecionado.b); return; }
   if (!selecao.length) return;
   let b = [Infinity, Infinity, -Infinity, -Infinity];
   for (const i of selecao){ const f = porId.lotes.f[i]; b = [Math.min(b[0], f.b[0]), Math.min(b[1], f.b[1]), Math.max(b[2], f.b[2]), Math.max(b[3], f.b[3])]; }
@@ -1372,6 +1384,7 @@ if (web) web.addEventListener("message", e => {
     ativa = 0;
     if (document.activeElement === campo) mostrarSugestoes();
   }
+  else if (m.tipo === "mostrarLoteamento") mostrarLoteamento(m.indices?.[0]);
   else if (m.tipo === "mostrar") selecionar(m.indices || [], true);
   else if (m.tipo === "fecharFicha") escolherLote(-1);
   else if (m.tipo === "paineis"){

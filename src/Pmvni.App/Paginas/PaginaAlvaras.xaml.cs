@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Acompanhamento;
+using Pmvni.Imoveis;
 
 namespace Pmvni.App;
 
@@ -143,7 +144,24 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public Visibility MostraGlifoAcao => TemPdf ? Visibility.Visible : Visibility.Collapsed;
     public string Tipo => exibicao.Assunto.Length > 0 ? exibicao.Assunto : "—";
     public string Area => exibicao.Area.Length > 0 ? exibicao.Area : "—";
-    public string Endereco => exibicao.Endereco.Length > 0 ? exibicao.Endereco : "—";
+    string enderecoPdf = "";
+    public string Endereco => exibicao.Endereco.Length > 0 ? exibicao.Endereco : enderecoPdf.Length > 0 ? enderecoPdf : "—";
+    public string InscricaoPdf { get; private set; } = "";
+    public Visibility TemInscricaoPdf => InscricaoPdf.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    internal void AplicarDadosPdf(IReadOnlyDictionary<string, DadosImovelAlfresco> indice)
+    {
+        if (Arquivos.Count == 0) return;
+        var dados = Arquivos.Where(indice.ContainsKey).Select(c => indice[c]).ToList();
+        enderecoPdf = string.Join(" · ", dados.SelectMany(d => d.Enderecos).Distinct(StringComparer.OrdinalIgnoreCase));
+        var inscricoes = dados.SelectMany(d => d.Inscricoes).Distinct().ToList();
+        var candidatos = dados.SelectMany(d => d.TerrenosCandidatos).Distinct().ToList();
+        var referencias = new List<string>();
+        if (inscricoes.Count > 0) referencias.Add("Inscrição: " + string.Join(", ", inscricoes));
+        if (candidatos.Count > 0) referencias.Add("Terreno candidato: " + string.Join(", ", candidatos));
+        InscricaoPdf = string.Join("\n", referencias);
+        Atualizar();
+    }
     public string Situacao => exibicao.Situacao;
     public string Observacao => exibicao.Observacao;
     public Visibility Aprovado => Situacao.Length == 0 ? Visibility.Visible : Visibility.Collapsed;

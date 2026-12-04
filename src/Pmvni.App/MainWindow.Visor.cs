@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     Task? abrindoVisor;
     bool visorPronto;
     bool visorEm3d;
-    IReadOnlyList<int>? lotesPendentesVisor;   // "No mapa" pedido antes de a página ficar pronta
+    (string Tipo, IReadOnlyList<int> Indices)? selecaoPendenteVisor;   // "No mapa" pedido antes de a página ficar pronta
     bool relatorioDoVisor;            // o relatório veio da ficha do mapa: Voltar volta ao mapa
     FichaLote? fichaVisorAtual;       // a ficha à vista no painel nativo (lote selecionado no mapa)
     CancellationTokenSource? consultaFichaVisor;   // a consulta ao GPI do lote à vista (cancelada quando outro lote é escolhido)
@@ -701,7 +701,7 @@ public sealed partial class MainWindow
                 visorPronto = true;
                 DisporPaineisDoVisor();
                 if (ajustes.VisorCores.Count > 0 || ajustes.VisorOrdem.Count > 0) EnviarPreferenciasDoVisor();
-                EnviarLotesPendentesAoVisor();
+                EnviarSelecaoPendenteAoVisor();
                 break;
             case "camadas" when m.TryGetProperty("lista", out var lista) && lista.ValueKind == JsonValueKind.Array:
                 MontarCamadasDoVisor(lista);
@@ -715,6 +715,16 @@ public sealed partial class MainWindow
                     I.AlternarCamadasVisor.IsChecked = false;
                     DisporPaineisDoVisor();
                 }
+                break;
+            case "loteamento" when m.TryGetProperty("nome", out var nomeLoteamento):
+                pedidoFichaVisor++;
+                MostrarFichaNativa(null);
+                I.RotuloFichaVisor.Text = "Perímetro do loteamento";
+                I.TituloFichaVisor.Text = nomeLoteamento.GetString() ?? "";
+                I.TituloFichaVisor.Visibility = Visibility.Visible;
+                I.VazioFichaVisor.Visibility = Visibility.Collapsed;
+                AdicionarLinhaFicha(new("Origem", "Camada Loteamentos da base QGIS"));
+                AtualizarVisibilidadeDaFicha(true);
                 break;
             case "viaPmu" when baseDoVisor is { } baseRua && m.TryGetProperty("nome", out var nomeVia):
                 pedidoFichaVisor++;
@@ -827,17 +837,22 @@ public sealed partial class MainWindow
             MostrarAvisoImoveis(InfoBarSeverity.Warning, "Sem lote no mapa", $"A inscrição {Inscricoes.Formatar(r.InscricaoMunicipal)} não tem lote desenhado na base.");
             return;
         }
-        lotesPendentesVisor = indices;
-        if (!VisorAtivo) I.AbasImoveis.SelectedItem = I.AbaVisor;   // o seletor troca a vista e prepara o mapa
-        await MostrarVistaDeImoveisAsync();
-        EnviarLotesPendentesAoVisor();
+        await MostrarSelecaoNoVisorAsync("mostrar", indices);
     }
 
-    void EnviarLotesPendentesAoVisor()
+    async Task MostrarSelecaoNoVisorAsync(string tipo, IReadOnlyList<int> indices)
     {
-        if (!visorPronto || lotesPendentesVisor is not { } indices || CoreVisor is not { } core) return;
-        lotesPendentesVisor = null;
-        core.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "mostrar", indices }, JsonVisor));
+        selecaoPendenteVisor = (tipo, indices);
+        if (!VisorAtivo) I.AbasImoveis.SelectedItem = I.AbaVisor;   // o seletor troca a vista e prepara o mapa
+        await MostrarVistaDeImoveisAsync();
+        EnviarSelecaoPendenteAoVisor();
+    }
+
+    void EnviarSelecaoPendenteAoVisor()
+    {
+        if (!visorPronto || selecaoPendenteVisor is not { } selecao || CoreVisor is not { } core) return;
+        selecaoPendenteVisor = null;
+        core.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = selecao.Tipo, indices = selecao.Indices }, JsonVisor));
     }
 
     /// <summary>Abre a aba Google Maps no endereço pedido (a troca de aba navega; já na aba, navega direto).</summary>
@@ -938,7 +953,7 @@ public sealed partial class MainWindow
     {
         baseDosDadosVisor = null;
         dadosVisor = null;
-        lotesPendentesVisor = null;
+        selecaoPendenteVisor = null;
         DescartarWebDoVisor();
         MostrarVazioVisor("", false);
     }
