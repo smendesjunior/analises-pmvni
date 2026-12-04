@@ -39,6 +39,9 @@ public sealed partial record ExibicaoAlvara(string Assunto, string Area, string 
     [GeneratedRegex(@"\s+(?:na|no|em)\s+(?<endereco>(?:rua|avenida|av\.?|estrada|rodovia|travessa|alameda|praça)\s+\S[\s\S]*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EnderecoNoAssunto();
 
+    [GeneratedRegex(@"\s*\(\s*(?<endereco>(?:rua|r\.|avenida|av\.?|estrada|rodovia|travessa|alameda|praça)\s+[^()]+)\s*\)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EnderecoEntreParenteses();
+
     public static ExibicaoAlvara De(Alvara alvara)
     {
         var assunto = alvara.Tipo;
@@ -71,7 +74,9 @@ public sealed partial record ExibicaoAlvara(string Assunto, string Area, string 
             ? NumeroDeArea().Replace(semUnidades, m => FormatarMedida(m.Value))
             : MedidaComUnidade().Replace(area, m => FormatarMedida(m.Groups["medida"].Value));
         var endereco = alvara.Endereco.Trim();
+        if (!endereco.Any(char.IsLetterOrDigit)) endereco = "";
         var local = EnderecoNoAssunto().Match(assunto);
+        if (!local.Success) local = EnderecoEntreParenteses().Match(assunto);
         if (local.Success)
         {
             var trecho = local.Groups["endereco"].Value.Trim();

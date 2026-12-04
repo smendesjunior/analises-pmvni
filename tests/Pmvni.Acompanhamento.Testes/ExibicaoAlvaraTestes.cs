@@ -10,6 +10,10 @@ public class ExibicaoAlvaraTestes
     [InlineData("HABITE-SE NA AV. ANGELO ALTOE, S/N", "", "HABITE-SE", "AV. ANGELO ALTOE, S/N", "")]
     [InlineData("DESMEMBRAMENTO EM 6 SALAS", "", "DESMEMBRAMENTO EM 6 SALAS", "", "")]
     [InlineData("OBRA", "Rua Central", "OBRA", "Rua Central", "")]
+    [InlineData("CONSTRUÇÃO RESIDENCIAL (RUA DAS QUARESMEIRAS, SANTO ANTONIO DA SERRA)", "", "CONSTRUÇÃO RESIDENCIAL", "RUA DAS QUARESMEIRAS, SANTO ANTONIO DA SERRA", "")]
+    [InlineData("OBRA (AV. CENTRAL, 155) INDEFERIDO", "—", "OBRA", "AV. CENTRAL, 155", "INDEFERIDO")]
+    [InlineData("OBRA (COM PENDÊNCIA)", "", "OBRA (COM PENDÊNCIA)", "", "")]
+    [InlineData("OBRA (RUA DO ASSUNTO)", "Rua da planilha", "OBRA (RUA DO ASSUNTO)", "Rua da planilha", "")]
     public void Separa_endereco_e_preserva_situacao(string tipo, string endereco, string assunto, string esperado, string situacao)
     {
         var linha = ExibicaoAlvara.De(new Alvara(2026, "", "", tipo, "", endereco, ""));

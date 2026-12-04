@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.19
+
+- A consulta usa o banco JSON do Alfresco para preencher endereços em branco e também reconhece vias informadas entre parênteses no assunto.
+- Abrir no Explorer localiza diretamente o PDF do Alfresco quando há documento vinculado.
+- O Editor limpa semanalmente os arquivos temporários da PMVNI com mais de 30 dias.
+
 ## 5.13.18
 
 - Mostrar no mapa indica a busca na linha e enquadra o terreno quando o visualizador estiver pronto. Unidades do mesmo terreno com endereço exato abrem no mesmo polígono.
