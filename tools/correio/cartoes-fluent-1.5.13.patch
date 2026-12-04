@@ -1,0 +1,72 @@
+--- a/api.js
++++ b/api.js
+@@ -1538,17 +1538,28 @@
+   // Both the context menu and the File command dispatch to this native module.
+   // Anchor confirmation to the visible Thunderbird host and report IMAP
+   // completion. A second flagged mailbox must never redirect a folder purge.
+-  const commands=win.FolderCommands, original=commands?.emptyTrash;
+-  async function empty(folder) {
+-    if (!folder || folder.server.type !== "imap" || folder.getFlag(flags.Virtual))
+-      return original.call(commands, folder);
+-    const target = folder.server.rootFolder.getFolderWithFlags(flags.Trash);
+-    if (!target || (folder.getFlag(flags.Trash) && folder.URI !== target.URI)) {
+-      Services.prompt.alert(win.top, "Esvaziar lixeira", "Confira a lixeira configurada para esta conta.");
+-      return;
+-    }
+-    return original.call(commands, target);
+-  }
++  const commands=win.FolderCommands, original=commands?.emptyTrash;
++  async function empty(folder) {
++    if (!folder || folder.getFlag(flags.Virtual) || folder.server.type !== "imap")
++      return original.call(commands, folder);
++    const host = win.browsingContext.topChromeWindow;
++    let trash = folder;
++    while (trash && !trash.isServer && !trash.getFlag(flags.Trash)) trash = trash.parent;
++    // File > Empty Trash can also be invoked from an ordinary account folder.
++    if (!trash || trash.isServer) trash = folder.server.rootFolder.getFolderWithFlags(flags.Trash);
++    if (!trash || trash.server.key !== folder.server.key || !trash.getFlag(flags.Trash) || trash.getFlag(flags.Virtual)) {
++      Services.prompt.alert(host, "Esvaziar lixeira", "Confira a lixeira configurada para esta conta.");
++      return;
++    }
++    const name = trash.prettyName || trash.name;
++    if (!Services.prompt.confirm(host, "Esvaziar lixeira",
++        "Excluir permanentemente as mensagens e subpastas de " + name + " na conta " + trash.server.prettyName + "?")) return;
++    try {
++      trash.emptyTrash(host.msgWindow);
++    } catch (error) {
++      Services.prompt.alert(host, "Esvaziar lixeira", String(error));
++    }
++  }
+   if(original)commands.emptyTrash=empty;
+   return ()=>{
+     if(original && commands.emptyTrash===empty)commands.emptyTrash=original;
+@@ -3930,6 +3941,20 @@
+ // Reading tabs, the preview pane and standalone message windows each own a
+ // separate about:message document. Observe its lifetime, including new windows
+ // and documents that were already open when the add-on was enabled.
++function installDraftEdit(win) {
++  const original = win.MsgComposeDraftMessage;
++  function edit(event) {
++    const header = win.gMessage;
++    const host = win.browsingContext.topChromeWindow;
++    if (!header?.folder || typeof host.ComposeMessage !== "function") return original.call(win, event);
++    const format = event?.shiftKey ? Ci.nsIMsgCompFormat.OppositeOfDefault : Ci.nsIMsgCompFormat.Default;
++    host.ComposeMessage(Ci.nsIMsgCompType.Draft, format, header.folder, [header.folder.getUriForMsg(header)]);
++  }
++  if (typeof original !== "function") return () => {};
++  win.MsgComposeDraftMessage = edit;
++  return () => { if (win.MsgComposeDraftMessage === edit) win.MsgComposeDraftMessage = original; };
++}
++
+ function watchReaderDocuments() {
+   const active = new Map();
+   const readerURIs = new Set(["about:message", "chrome://messenger/content/aboutMessage.xhtml"]);
+@@ -3958,7 +3983,7 @@
+     if (!readerURIs.has(doc.documentURI)) return;
+     const win = doc.defaultView;
+     let undo;
+-    function mount() { const cleanup=[installReaderRibbon(win),installConversationThread(win),installQuotedHistory(win),installPmvniMailSurface(win),installPmvniReaderScroll(win)]; undo=()=>cleanup.reverse().forEach(stop=>stop?.()); }
++    function mount() { const cleanup=[installDraftEdit(win),installReaderRibbon(win),installConversationThread(win),installQuotedHistory(win),installPmvniMailSurface(win),installPmvniReaderScroll(win)]; undo=()=>cleanup.reverse().forEach(stop=>stop?.()); }
+     function remove() {
+       doc.removeEventListener("DOMContentLoaded", mount);
+       win.removeEventListener("unload", remove);

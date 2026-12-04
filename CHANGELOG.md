@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.22
+
+- Correio 1.5.13: editar a mensagem de rascunho exibida e confirmar o esvaziamento da lixeira selecionada.
+
 ## 5.13.21
 
 - A consulta de alvarás reconhece o endereço nas licenças antigas de construção, inclusive com falhas de OCR no rótulo do campo.
