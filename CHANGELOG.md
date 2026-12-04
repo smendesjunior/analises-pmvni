@@ -2,6 +2,19 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.12.0
+
+Revisão geral do Editor, com correções em vários módulos.
+
+- Consulta de alvarás e GED: a lista mantém o resultado quando é refeita no meio da consulta; abrir um documento já listado funciona depois de um tempo parado; processos de 2019 a 2023 aparecem como sem acervo digital, e não mais como "Sem PDF".
+- Imóveis: o relatório mostra o cadastro do GPI com nomes legíveis; Anterior e Próxima repetem a pesquisa feita; clicar de novo no mesmo lote não cancela a consulta; com a base QGIS já lida, uma queda da rede não fecha o relatório aberto.
+- E-mail: abre mais rápido na primeira vez depois de iniciar o Editor.
+- Acompanhamento: o Editor avisa quando uma alteração não entra na planilha por conflito; a cópia de segurança de planilha .xlsm é guardada como .xlsm.
+- Despachos: quebra de linha com Shift+Enter e texto colado do Word não impedem mais a geração do documento.
+- Relatórios: o Editor aberto por mais de um dia não perde mais a pasta de trabalho do relatório aberto.
+- Análises por IA: uma reauditoria que falha não oferece mais "Retomar" e "Descartar" sobre a análise já entregue; "Consumo e logs" lista também as análises feitas com o Claude.
+- Atualização: o Editor apaga os arquivos temporários das versões anteriores ao abrir.
+
 ## 5.11.4
 
 - Depois de 10 minutos sem consulta ao GED, o Editor fecha o GED em segundo plano e libera a memória. A próxima consulta abre o GED de novo.
