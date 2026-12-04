@@ -28,12 +28,14 @@ public sealed partial class MainWindow
             if (contextoDaBuscaAberta != null) FecharBuscaDoCorreio();
             if (janelaCorreio != 0) CorreioWin.ShowWindow(janelaCorreio, 0);
             exibindoCorreio = false;
-            if (janelaCorreio != 0) relogioCorreio?.Stop();
+            // 2026-12-04 (usuário: a tela do e-mail apareceu por cima de Relatórios): o Thunderbird pode se mostrar de novo sozinho
+            // (fim do arranque, aviso de mensagem). Fora do módulo o relógio continua, devagar, só para escondê-lo outra vez.
+            if (janelaCorreio != 0 && relogioCorreio is { } vigia) { vigia.Interval = TimeSpan.FromMilliseconds(400); vigia.Start(); }
             return;
         }
         if (TravaDeProgramas.Permitidos != null) return;
         if (processoCorreio == null || processoCorreio.HasExited) _ = IniciarCorreioAsync();
-        else relogioCorreio?.Start();
+        else if (relogioCorreio is { } relogio) { relogio.Interval = TimeSpan.FromMilliseconds(janelaCorreio == 0 ? 50 : 200); relogio.Start(); }
     }
 
     int? destinoCorreioPendente;
@@ -229,6 +231,13 @@ public sealed partial class MainWindow
                 janelaCorreio = h;
                 limitesCorreio = null;
                 if (moduloAtual != Modulo.Correio) { AlternarCorreio(false); return; }
+            }
+            if (moduloAtual != Modulo.Correio)
+            {
+                // Vigia fora do módulo: a janela do correio nunca fica à vista sobre outra página.
+                if (CorreioWin.IsWindowVisible(janelaCorreio)) CorreioWin.ShowWindow(janelaCorreio, 0);
+                exibindoCorreio = false;
+                return;
             }
             AjustarGeometriaCorreio();
             LerEstadoDoCorreio();
