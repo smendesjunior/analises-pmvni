@@ -1,0 +1,18 @@
+--- a/api.js
++++ b/api.js
+@@ -1555,7 +1555,14 @@
+     if (!Services.prompt.confirm(host, "Esvaziar lixeira",
+         "Excluir permanentemente as mensagens e subpastas de " + name + " na conta " + trash.server.prettyName + "?")) return;
+     try {
+-      trash.emptyTrash(host.msgWindow);
++      trash.emptyTrash({
++        QueryInterface: ChromeUtils.generateQI(["nsIUrlListener"]),
++        OnStartRunningUrl() {},
++        OnStopRunningUrl(url, status) {
++          if (!Components.isSuccessCode(status))
++            Services.prompt.alert(host, "Esvaziar lixeira", "O servidor recusou a operação (" + status + ").");
++        }
++      });
+     } catch (error) {
+       Services.prompt.alert(host, "Esvaziar lixeira", String(error));
+     }

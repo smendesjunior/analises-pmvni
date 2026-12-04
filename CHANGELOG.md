@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.23
+
+- Correio 1.5.14: o comando de esvaziar acompanha a resposta do servidor IMAP e informa falhas.
+
 ## 5.13.22
 
 - Correio 1.5.13: editar a mensagem de rascunho exibida e confirmar o esvaziamento da lixeira selecionada.
