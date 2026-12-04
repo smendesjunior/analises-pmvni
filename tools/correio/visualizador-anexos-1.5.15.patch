@@ -1,0 +1,65 @@
+--- a/Tema/chrome/vni-message-body.css
++++ b/Tema/chrome/vni-message-body.css
+@@ -1,8 +1,23 @@
+ 
+ @-moz-document url-prefix("mailbox:"),url-prefix("imap:"),url-prefix("mailbox-message:"),url-prefix("imap-message:") {
+  @media screen {
+-  body {margin:0!important;padding:clamp(14px,2vw,28px) clamp(16px,3vw,46px)!important;box-sizing:border-box;}
++  body:not(:has(> #outerContainer #viewer.pdfViewer)) {margin:0!important;padding:clamp(14px,2vw,28px) clamp(16px,3vw,46px)!important;box-sizing:border-box;}
+   .moz-text-plain,.moz-text-flowed {font-family:"Segoe UI",sans-serif;line-height:1.55;}
+   blockquote[type="cite"],.gmail_quote blockquote {border-inline-start:3px solid #899fae!important;margin-inline-start:0.5em!important;padding-inline-start:1em!important;}
+  }
+ }
++
++/* O PDF.js abre com o endereço IMAP do anexo, como as mensagens. */
++@media screen {
++  html[mozdisallowselectionprint]:has(#viewer.pdfViewer) > body {
++    margin: 0 !important;
++    padding: 0 !important;
++  }
++  html[mozdisallowselectionprint] #outerContainer:has(#viewer.pdfViewer) {
++    position: fixed !important;
++    inset: 0 !important;
++  }
++  html[mozdisallowselectionprint] #outerContainer:has(#viewer.pdfViewer) #pdfFeaturesNotification {
++    display: none !important;
++  }
++}
+--- a/Tema/Preferencias.txt
++++ b/Tema/Preferencias.txt
+@@ -6,3 +6,6 @@
+ mail.shell.checkDefaultClient = false
+ app.update.auto = false
+ app.update.enabled = false
++
++pdfjs.defaultZoomValue = "page-width"
++pdfjs.sidebarViewOnLoad = 0
+--- a/Tema/Instalar.ps1
++++ b/Tema/Instalar.ps1
+@@ -2,7 +2,7 @@
+ $ErrorActionPreference = 'Stop'
+ $utf8 = New-Object System.Text.UTF8Encoding($false)
+ $id = 'cartoes-fluent@local.invalid'
+-$xpi = Join-Path $PSScriptRoot 'cartoes-fluent-1.5.14.xpi'
++$xpi = Join-Path $PSScriptRoot 'cartoes-fluent-1.5.15.xpi'
+ if (!$ThunderbirdPath) {
+     $candidates = @("$env:ProgramFiles\Mozilla Thunderbird\thunderbird.exe", "${env:ProgramFiles(x86)}\Mozilla Thunderbird\thunderbird.exe", "$env:LOCALAPPDATA\Mozilla Thunderbird\thunderbird.exe")
+     foreach ($key in 'HKCU:','HKLM:') {
+@@ -101,7 +101,7 @@
+     $settings=[regex]::Replace([string]$settings,'(?ms)^// PMVNI-TEMA INICIO\r?\n.*?^// PMVNI-TEMA FIM\r?\n?','')
+     $settings=$settings.TrimEnd()+[Environment]::NewLine+"// PMVNI-TEMA INICIO`r`n"
+     foreach ($line in (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Preferencias.txt'))) {
+-        if ($line -match '^([\w.-]+) = (true|false|\d+)$') { $settings+='user_pref("'+$Matches[1]+'", '+$Matches[2]+");`r`n" }
++        if ($line -match '^([\w.-]+) = (true|false|\d+|"[a-z-]+")$') { $settings+='user_pref("'+$Matches[1]+'", '+$Matches[2]+");`r`n" }
+     }
+     $settings+="// PMVNI-TEMA FIM`r`n"
+     $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
+@@ -133,7 +133,7 @@
+     $oldPrefs=Join-Path $backup 'prefs.js'
+     if (Test-Path $oldPrefs) { $priorPort=[regex]::Match([IO.File]::ReadAllText($oldPrefs),$portRule).Value }
+     [IO.File]::WriteAllText($prefs,[regex]::Replace([IO.File]::ReadAllText($prefs),$portRule,$priorPort),$utf8)
+-    $active=(Get-Content -LiteralPath (Join-Path $p 'extensions.json') -Raw -Encoding UTF8 | ConvertFrom-Json).addons | Where-Object { $_.id -eq $id -and $_.active -and $_.version -eq '1.5.14' }
++    $active=(Get-Content -LiteralPath (Join-Path $p 'extensions.json') -Raw -Encoding UTF8 | ConvertFrom-Json).addons | Where-Object { $_.id -eq $id -and $_.active -and $_.version -eq '1.5.15' }
+     if (!$active) { throw 'A extensão não ficou ativa no perfil.' }
+ } catch {
+     if ($proc -and !$proc.HasExited) {
