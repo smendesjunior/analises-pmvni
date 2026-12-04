@@ -37,6 +37,10 @@ public sealed partial class MainWindow
         return await paginaConsultaGed!.ObterAsync(Modulo.Essencial).WaitAsync(ct);
     }
 
+    /// <summary>O login guardado do Essencial (Ajustes), o mesmo que o módulo Essencial e o BCI usam para entrar sozinhos.</summary>
+    Task<bool> EntrarNoGedAsync(CoreWebView2 core) =>
+        paginaConsultaGed?.EntrarSozinhoAsync(Modulo.Essencial, core) ?? Task.FromResult(false);
+
     void LimparConsultaGed()
     {
         consultaGedAtiva?.Cancel();
@@ -47,7 +51,7 @@ public sealed partial class MainWindow
 
     async Task<IReadOnlyList<string>> ListarDocumentosGedAsync(LinhaAlvara linha)
     {
-        var titulos = await ExecutarNoGedAsync(linha, (core, numero, ano, ct) => ConsultaGed.ListarAsync(core, numero, ano, ct));
+        var titulos = await ExecutarNoGedAsync(linha, (core, numero, ano, ct) => ConsultaGed.ListarAsync(core, numero, ano, () => EntrarNoGedAsync(core), ct));
         janelaConsultaGed?.AppWindow.Hide();
         return titulos;
     }
@@ -56,15 +60,15 @@ public sealed partial class MainWindow
     {
         await ExecutarNoGedAsync(linha, async (core, numero, ano, ct) =>
         {
-            await ConsultaGed.AbrirAsync(core, numero, ano, indice, ct);
+            await ConsultaGed.AbrirAsync(core, numero, ano, indice, () => EntrarNoGedAsync(core), ct);
             return true;
         });
     }
 
     async Task<T> ExecutarNoGedAsync<T>(LinhaAlvara linha, Func<CoreWebView2, string, int, CancellationToken, Task<T>> acao)
     {
-        if (IndiceAlfresco.IdentificarProtocolo(linha.Alvara) is not { Ano: >= 2014 } protocolo)
-            throw new InvalidOperationException("O GED precisa de um protocolo válido, com número e ano a partir de 2014.");
+        if (IndiceAlfresco.IdentificarProtocolo(linha.Alvara) is not { } protocolo || protocolo.Ano < ConsultaGed.AnoInicial)
+            throw new InvalidOperationException("O GED precisa de um protocolo válido, com número e ano a partir de " + ConsultaGed.AnoInicial + ".");
         if (consultaGedAtiva is not null)
             throw new InvalidOperationException("Aguarde a consulta ao GED em andamento e tente novamente.");
 

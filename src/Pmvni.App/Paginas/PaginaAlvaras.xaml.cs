@@ -98,7 +98,7 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public Alvara Alvara => a;
     public (int Numero, int Ano)? Identificacao { get; } = IndiceAlfresco.IdentificarProtocolo(a);
     public int AnoProcesso => Identificacao?.Ano ?? a.Ano;
-    public bool PodeGed => Identificacao?.Ano >= 2014;
+    public bool PodeGed => Identificacao?.Ano >= ConsultaGed.AnoInicial;
     public IReadOnlyList<string>? Ged { get; internal set; }
     internal bool Consultando { get; set; }
     public IReadOnlyList<string> Arquivos { get; } = arquivos ?? [];

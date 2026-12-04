@@ -4,37 +4,57 @@ using Microsoft.Web.WebView2.Core;
 
 namespace Pmvni.App;
 
-sealed class SessaoGedNecessariaException() : InvalidOperationException("Entre no Essencial e consulte o GED novamente.") { }
+sealed class SessaoGedNecessariaException() : InvalidOperationException(
+    "O Essencial pediu login. Entre na janela do GED que abriu (ou guarde o login do Essencial em Ajustes › Pastas e fontes de dados) e clique de novo.") { }
 
 static class ConsultaGed
 {
-    public static async Task<IReadOnlyList<string>> ListarAsync(CoreWebView2 core, string numero, int ano, CancellationToken ct)
+    /// <summary>2026-12-03 (usuário): o GED tem os processos a partir de 2024; antes disso, o acervo é o Alfresco.</summary>
+    public const int AnoInicial = 2024;
+
+    /// <summary>Quanto tempo o login automático (login guardado em Ajustes) tem para levar o Essencial à tela logada.</summary>
+    static readonly TimeSpan EsperaLogin = TimeSpan.FromSeconds(15);
+
+    public static async Task<IReadOnlyList<string>> ListarAsync(CoreWebView2 core, string numero, int ano, Func<Task<bool>>? entrar, CancellationToken ct)
     {
-        var resposta = await ExecutarAsync(core, numero, ano, -1, ct);
+        var resposta = await ExecutarAsync(core, numero, ano, -1, entrar, ct);
         return resposta.GetProperty("titulos").Deserialize<string[]>() ?? [];
     }
 
-    public static async Task AbrirAsync(CoreWebView2 core, string numero, int ano, int indice, CancellationToken ct)
+    public static async Task AbrirAsync(CoreWebView2 core, string numero, int ano, int indice, Func<Task<bool>>? entrar, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(indice);
-        await ExecutarAsync(core, numero, ano, indice, ct);
+        await ExecutarAsync(core, numero, ano, indice, entrar, ct);
     }
 
-    static async Task<JsonElement> ExecutarAsync(CoreWebView2 core, string numero, int ano, int indice, CancellationToken ct)
+    /// <summary>2026-12-03 (correção): a página nova ainda está em branco ou carregando nas primeiras leituras; antes isso contava como
+    /// "sem sessão" e a consulta desistia na hora, mostrando só a página inicial do GED. Agora espera a página, e, se o Essencial pedir
+    /// senha, entra sozinho com o login guardado (como o BCI no GPI) antes de desistir.</summary>
+    static async Task<JsonElement> ExecutarAsync(CoreWebView2 core, string numero, int ano, int indice, Func<Task<bool>>? entrar, CancellationToken ct)
     {
-        if (!int.TryParse(numero, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1 || ano is < 2014 or > 9999)
+        if (!int.TryParse(numero, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1 || ano < AnoInicial || ano > 9999)
             throw new ArgumentException("Confira o número e o ano do protocolo.");
         string tentativa = Guid.NewGuid().ToString("N");
         var script = ScriptsSites.Chamar(Operar, new { numero = n, ano, indice, tentativa });
+        DateTime? pediuLogin = null;
         for (var i = 0; i < 200; i++)
         {
             ct.ThrowIfCancellationRequested();
             var raw = await core.ExecuteScriptAsync(script);
             using var json = JsonDocument.Parse(raw);
             var r = json.RootElement;
+            if (r.ValueKind == JsonValueKind.Null) { await Task.Delay(150, ct); continue; }   // página trocando: o script não rodou
             if (r.ValueKind != JsonValueKind.Object)
                 throw new InvalidOperationException("Não foi possível ler a tela de consulta do Essencial.");
-            if (r.TryGetProperty("login", out _)) throw new SessaoGedNecessariaException();
+            if (r.TryGetProperty("login", out _))
+            {
+                pediuLogin ??= DateTime.UtcNow;
+                if (DateTime.UtcNow - pediuLogin > EsperaLogin) throw new SessaoGedNecessariaException();
+                if (entrar is not null) await entrar();
+                await Task.Delay(400, ct);
+                continue;
+            }
+            pediuLogin = null;
             if (r.TryGetProperty("erro", out var erro)) throw new InvalidOperationException(erro.GetString());
             if (r.TryGetProperty("ok", out _)) return r.Clone();
             await Task.Delay(i < 8 ? 65 : 225, ct);
@@ -48,7 +68,9 @@ static class ConsultaGed
       const chave = a.numero + '/' + a.ano;
       const erro = erro => ({erro});
       const atualizar = () => erro('A lista do GED mudou. Consulte os documentos novamente.');
-      if (location.origin !== origem || document.querySelector('input[type=password]')?.getClientRects().length) return {login:true};
+      // Página em branco ou ainda carregando: espera (antes isso virava "sem sessão" e a consulta desistia na primeira leitura).
+      if (location.origin !== origem || document.readyState === 'loading') return {};
+      if (document.querySelector('input[type=password]')?.getClientRects().length) return {login:true};
       const s = window.__pmvniConsultaGed ??= {listas:new Map()};
       if (s.tentativa !== a.tentativa) {
         Object.assign(s,{tentativa:a.tentativa,passo:'menu',abaAcionada:false});

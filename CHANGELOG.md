@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.11.2
+
+- Na consulta de alvarás, o botão de documentos volta a listar os anexos do GED. Antes, a consulta desistia logo no início e só abria a página inicial do GED.
+- Se o Essencial pedir login, o Editor entra sozinho com o login guardado em Ajustes, como já faz no boletim cadastral.
+- A consulta ao GED vale para processos a partir de 2024.
+
 ## 5.11.1
 
 - Na consulta de alvarás, o GED lista os anexos disponíveis para visualização. Clicar no nome abre o visualizador do documento.
