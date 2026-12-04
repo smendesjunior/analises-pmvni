@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.2
+
+- O Correio abre com o Editor e encerra o Thunderbird ao fechar o Editor, sem deixar a caixa de entrada solta na área de trabalho.
+
 ## 6.0.1
 
 - O campo Área total a construir do despacho de aprovação aceita inteiros, decimais com ponto ou vírgula e texto livre.

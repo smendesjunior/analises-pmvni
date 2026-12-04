@@ -181,7 +181,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // Ajustes › Geral › "Ao abrir o editor": o último módulo usado (padrão) ou o escolhido.
         var inicial = ajustes.ModuloAoAbrir();
         MontarModulo(Faixas.Disponiveis.Contains(inicial) ? inicial : Modulo.Relatorios);
-        AquecerCorreioEmSegundoPlano();
+        if (TravaDeProgramas.Permitidos is null && !UsandoCorreio && Environment.GetCommandLineArgs().Length == 1)
+            _ = IniciarCorreioAsync();
         AplicarPaineisDosAjustes();
         AppWindow.Changed += (_, e) =>
         {

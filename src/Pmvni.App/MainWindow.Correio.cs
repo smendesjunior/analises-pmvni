@@ -80,7 +80,7 @@ public sealed partial class MainWindow
 
     async Task IniciarCorreioAsync()
     {
-        if (preparandoCorreio) return;
+        if (preparandoCorreio || encerrandoCorreio || fechada) return;
         preparandoCorreio = true;
         try
         {
@@ -94,24 +94,10 @@ public sealed partial class MainWindow
                 return;
             }
             var perfil = Path.Combine(RaizCorreio, "Perfil");
-            // A conferência do pacote já pode ter sido adiantada ao abrir o Editor (AquecerCorreioEmSegundoPlano).
-            var adiantado = preparoAdiantadoCorreio;
-            preparoAdiantadoCorreio = null;
-            pressaDoCorreio?.TrySetResult();
-            string exe;
-            try
-            {
-                exe = adiantado is not null ? await adiantado
-                    : await Task.Run(() => InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio));
-            }
-            catch (Exception) when (adiantado is not null)
-            {
-                // O adiantamento não se aplicava ou falhou: o caminho de sempre, que mostra o motivo se falhar de novo.
-                exe = await Task.Run(() => InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio));
-            }
-            if (fechada || !UsandoCorreio) return;
+            var exe = await Task.Run(() => InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio));
+            if (fechada || encerrandoCorreio) return;
             processoCorreio?.Dispose();
-            var info = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! };
+            var info = new ProcessStartInfo(exe) { UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetDirectoryName(exe)! };
             info.Environment["LOCALAPPDATA"] = DadosLocaisCorreio;
             Directory.CreateDirectory(ponteProcessos);
             info.Environment["PMVNI_PROCESS_BRIDGE"] = ponteProcessos;
@@ -131,43 +117,7 @@ public sealed partial class MainWindow
         finally { preparandoCorreio = false; }
     }
 
-    Task<string>? preparoAdiantadoCorreio;
-    TaskCompletionSource? pressaDoCorreio;
-
-    /// <summary>2026-12-03 (usuário: o e-mail demora na primeira abertura): alguns segundos depois de o Editor abrir, e só em quem já
-    /// usa o e-mail neste computador, lê do disco os arquivos grandes do correio (ficam no cache do Windows, sem ocupar memória
-    /// reservada) e adianta a conferência do pacote do kit. O correio em si só inicia no clique.</summary>
-    void AquecerCorreioEmSegundoPlano()
-    {
-        if (TravaDeProgramas.Permitidos is not null || preparoAdiantadoCorreio is not null) return;
-        var kit = ajustes.PastaKitEfetiva;
-        var pressa = pressaDoCorreio = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        preparoAdiantadoCorreio = Task.Run(async () =>
-        {
-            await Task.WhenAny(Task.Delay(TimeSpan.FromSeconds(6)), pressa.Task);   // o clique no módulo dispensa a espera
-            var exe = InstalacaoCorreio.Executavel(RaizCorreio);
-            if (fechada || !File.Exists(Path.Combine(RaizCorreio, "correio-pmvni-v1.json")) || !File.Exists(exe))
-                throw new OperationCanceledException();
-            // Com o correio de uma sessão anterior ainda vivo, nada é conferido nem trocado em uso (RecuperarCorreioOculto cuida dele).
-            foreach (var p in Process.GetProcessesByName("thunderbird"))
-                using (p) throw new OperationCanceledException();
-            try
-            {
-                var bloco = new byte[1 << 20];
-                foreach (var nome in new[] { "xul.dll", "omni.ja", "nss3.dll", "mozglue.dll" })
-                {
-                    var arquivo = Path.Combine(Path.GetDirectoryName(exe)!, nome);
-                    if (!File.Exists(arquivo)) continue;
-                    using var leitura = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, bloco.Length, FileOptions.SequentialScan);
-                    while (!fechada && leitura.Read(bloco) > 0) { }
-                }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            return await InstalacaoCorreio.PrepararAsync(kit, DadosLocaisCorreio);
-        });
-        // Ninguém pode estar esperando esta tarefa: a falha dela não vira exceção não observada.
-        preparoAdiantadoCorreio.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-    }
+    bool encerrandoCorreio;
 
     void IniciarRelogioCorreio()
     {
@@ -192,12 +142,14 @@ public sealed partial class MainWindow
                 {
                     if (!string.Equals(candidato.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase)) continue;
                     var h = CorreioWin.Principal(candidato.Id, ocultaDoEditor: true);
+                    if (h == 0) h = CorreioWin.Principal(candidato.Id);
                     if (h == 0) continue;
                     InstalacaoCorreio.ConfigurarServidorMunicipal(exe);
                     processoCorreio?.Dispose();
                     processoCorreio = Process.GetProcessById(candidato.Id);
                     inicioSessaoCorreio = candidato.StartTime.ToUniversalTime();
                     inicioCorreio = DateTime.UtcNow;
+                    IniciarRelogioCorreio();
                     AtualizarJanelaCorreio(h);
                     return true;
                 }
@@ -396,20 +348,25 @@ public sealed partial class MainWindow
 
     void LiberarCorreio()
     {
+        encerrandoCorreio = true;
         relogioCorreio?.Stop();
-        if (janelaCorreio != 0 && CorreioWin.IsWindow(janelaCorreio))
+        if (processoCorreio is { } processo && !processo.HasExited)
         {
-            CorreioWin.SetWindowRgn(janelaCorreio, 0, true);
-            CorreioWin.SetWindowLongPtr(janelaCorreio, -8, 0);
-            CorreioWin.SetWindowLong(janelaCorreio,-16,estiloCorreio);
-            CorreioWin.SetWindowPos(janelaCorreio,0,80,80,1000,700,0x70);
-            CorreioWin.PostMessage(janelaCorreio,0x10,0,0);
-        }
-        else if (processoCorreio is { } abrindo)
-        {
-            // O Editor fechou antes de a janela do correio aparecer: sem isto o Thunderbird surgia solto, com o perfil do Editor preso.
-            try { if (!abrindo.HasExited) abrindo.Kill(entireProcessTree: true); }
-            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+            try
+            {
+                var janela = janelaCorreio != 0 ? janelaCorreio : CorreioWin.Principal(processo.Id);
+                if (janela != 0)
+                {
+                    CorreioWin.ShowWindow(janela, 0);
+                    CorreioWin.PostMessage(janela, 0x10, 0, 0);
+                }
+                if (!processo.WaitForExit(4000))
+                {
+                    processo.Kill(entireProcessTree: true);
+                    processo.WaitForExit(3000);
+                }
+            }
+            catch (InvalidOperationException) when (processo.HasExited) { }
         }
         janelaCorreio = 0;
         processoCorreio?.Dispose();
