@@ -62,6 +62,9 @@ public sealed partial class PaginaAjustes : UserControl
         TituloCategoria.Text = categoria.Titulo;
         DescricaoCategoria.Text = categoria.Ajuda;
         CategoriaAtual = tag;
+        bool correio = tag == CategoriasAjustes.Correio;
+        AreaPreferenciasCorreio.Visibility = correio ? Visibility.Visible : Visibility.Collapsed;
+        Rolagem.Visibility = correio ? Visibility.Collapsed : Visibility.Visible;
         TrilhaModelos.Visibility = tag == CategoriasAjustes.Modelos ? Visibility.Visible : Visibility.Collapsed;
         EstadoSalvoCategoria.Visibility = tag == CategoriasAjustes.Modelos ? Visibility.Collapsed : Visibility.Visible;
         foreach (var (t, pagina) in categorias) pagina.Visibility = t == tag ? Visibility.Visible : Visibility.Collapsed;

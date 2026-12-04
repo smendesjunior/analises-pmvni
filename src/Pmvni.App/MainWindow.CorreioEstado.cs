@@ -193,7 +193,7 @@ public sealed partial class MainWindow
 
     void LerEstadoDoCorreio()
     {
-        if (moduloAtual != Modulo.Correio) return;
+        if (!UsandoCorreio) return;
         try
         {
             var arquivo = new FileInfo(CaminhoEstadoCorreio);
@@ -202,10 +202,16 @@ public sealed partial class MainWindow
                 if (ultimaGravacaoEstadoCorreio != default) LimparEstadoDoCorreio();
                 return;
             }
-            if (arquivo.LastWriteTimeUtc == ultimaGravacaoEstadoCorreio) return;
+            if (PreferenciasCorreio && !aguardandoPreferencias) return;
+            if (!PreferenciasCorreio && arquivo.LastWriteTimeUtc == ultimaGravacaoEstadoCorreio) return;
             using var fluxo = new FileStream(arquivo.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var doc = JsonDocument.Parse(fluxo);
             var dados = doc.RootElement;
+            if (PreferenciasCorreio)
+            {
+                if (dados.TryGetProperty("context", out var contexto) && TextoEstado(contexto, "kind") == "settings") aguardandoPreferencias = false;
+                return;
+            }
             // Selo de não lidas no trilho: vale mesmo que o resto do estado não sirva.
             DefinirSeloDoCorreio(NaoLidasDoCorreio(dados));
             carimboSeloDoCorreio = arquivo.LastWriteTimeUtc;

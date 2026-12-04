@@ -13,6 +13,7 @@ public static class CategoriasAjustes
     public const string Pastas = "pastas";
     public const string Relatorios = "relatorios";
     public const string Modulos = "modulos";
+    public const string Correio = "correio";
     public const string Ia = "ia";
     public const string Modelos = "modelos";
     public const string Kit = "kit";
@@ -20,14 +21,15 @@ public static class CategoriasAjustes
 
     public static IReadOnlyList<CategoriaAjustes> Menu { get; } =
     [
-        new(Geral, "Geral", "Como o editor abre e a aparência da janela.", Glifos.Inicio),
-        new(Profissional, "Profissional e assinatura", "Quem assina os despachos e os relatórios e o certificado digital usado no PDF.", Glifos.Editar),
+        new(Geral, "Geral", "Como o editor abre e a aparência da janela.", Glifos.Engrenagem),
+        new(Profissional, "Profissional e assinatura", "Quem assina os despachos e os relatórios e o certificado digital usado no PDF.", Glifos.Conta),
         new(Pastas, "Pastas e fontes de dados", "Onde ficam os processos, a base QGIS, a planilha do Acompanhamento e os logins dos sites da Prefeitura.", Glifos.Pasta),
         new(Relatorios, "Relatórios e revisão", "Zoom, marcas de revisão, painéis, salvamento automático, recuperação e arquivos recentes.", Glifos.Relatorio),
-        new(Modulos, "Módulos", "Como Processos, Despachos, Acompanhamento e Legislação trabalham: listas, PDF dos despachos e leis anexadas.", Glifos.Lista),
+        new(Modulos, "Módulos", "Como Processos, Despachos, Acompanhamento e Legislação trabalham: listas, PDF dos despachos e leis anexadas.", Glifos.Extensoes),
+        new(Correio, "E-mail", "Preferências do Thunderbird desta estação.", Glifos.Despacho),
         new(Ia, "Inteligência artificial", "As contas das IAs, o que o Novo relatório pergunta antes de seguir e a IA da revisão.", Glifos.Ia),
-        new(Modelos, "Modelos da análise", "Escolha o plugin da análise e ajuste o modelo e a inteligência de cada grupo e da auditoria.", Glifos.Painel),
-        new(Kit, "Kit PMVNI", "Modelos de despacho, plugin de análise e atualizações desta estação.", Glifos.Ferramenta),
+        new(Modelos, "Modelos da análise", "Escolha o plugin da análise e ajuste o modelo e a inteligência de cada grupo e da auditoria.", Glifos.Propriedades),
+        new(Kit, "Kit PMVNI", "Modelos de despacho, plugin de análise e atualizações desta estação.", Glifos.Arquivar),
         new(Sobre, "Sistema", "Atualizações, suporte, restaurar os ajustes, diagnóstico e informações sobre o editor.", Glifos.Sobre, Rodape: true),
     ];
 

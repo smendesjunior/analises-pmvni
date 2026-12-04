@@ -227,11 +227,21 @@ public sealed partial class MainWindow
         var padrao = string.IsNullOrWhiteSpace(ajustes.PastaKit);
         p.TextoPastaKit.Text = ajustes.PastaKitEfetiva + (padrao ? "  (pasta padrão)" : "");
         p.BotaoKitPadrao.IsEnabled = !padrao;
-        p.TextoModelos.Text = modelos is not { } m ? "Lendo os modelos de despacho do kit…"
-            : string.Join(Environment.NewLine, RegistroModelos.TiposEmitidos
-                .Select(t => RegistroModelos.Rotulo(t) + ": " + (FluxoNovoDespacho.MotivoDesabilitado(t, m, false) ?? "disponível"))
-                .Concat(m.Fonte is { } f ? ["Modelos lidos de: " + f.Origem] : Array.Empty<string>())
-                .Concat(m.Falhas.Select(x => "Não serviu: " + x)));
+        p.LinhasModelos.Children.Clear();
+        if (modelos is not { } m) { p.TextoModelos.Text = "Lendo os modelos de despacho do kit…"; return; }
+        foreach (var tipo in RegistroModelos.TiposEmitidos)
+        {
+            var motivo = FluxoNovoDespacho.MotivoDesabilitado(tipo, m, false);
+            var linha = new LinhaComAcoes();
+            linha.Children.Add(new TextBlock { Text = RegistroModelos.Rotulo(tipo), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+            var selo = new SeloEstado();
+            selo.Definir(motivo == null, motivo == null ? "Disponível" : "Indisponível");
+            linha.Children.Add(selo);
+            p.LinhasModelos.Children.Add(linha);
+            if (motivo != null) p.LinhasModelos.Children.Add(new TextBlock { Text = motivo, TextWrapping = TextWrapping.Wrap });
+        }
+        p.TextoModelos.Text = string.Join(Environment.NewLine,
+            (m.Fonte is { } f ? new[] { "Modelos lidos de: " + f.Origem } : Array.Empty<string>()).Concat(m.Falhas));
     }
 
     void AtualizarComandosNovoDespacho()

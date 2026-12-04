@@ -10,7 +10,7 @@ public class CategoriasAjustesTestes
     [Fact]
     public void categorias_na_ordem_do_desenho()
     {
-        Assert.Equal(new[] { "Geral", "Profissional e assinatura", "Pastas e fontes de dados", "Relatórios e revisão", "Módulos", "Inteligência artificial", "Modelos da análise", "Kit PMVNI", "Sistema" },
+        Assert.Equal(new[] { "Geral", "Profissional e assinatura", "Pastas e fontes de dados", "Relatórios e revisão", "Módulos", "E-mail", "Inteligência artificial", "Modelos da análise", "Kit PMVNI", "Sistema" },
             CategoriasAjustes.Menu.Select(c => c.Titulo));
         Assert.Null(CategoriasAjustes.De(CategoriasAjustes.Modelos).Pai);
         Assert.Equal(CategoriasAjustes.Ia, CategoriasAjustes.Menu[CategoriasAjustes.Menu.ToList().FindIndex(c => c.Tag == CategoriasAjustes.Modelos) - 1].Tag);

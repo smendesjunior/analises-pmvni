@@ -18,9 +18,22 @@ public sealed partial class MainWindow
     (int X,int Y,int W,int H)? limitesCorreio;
     bool exibindoCorreio, preparandoCorreio;
 
+    bool PreferenciasCorreio => moduloAtual == Modulo.Ajustes && PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Correio;
+    bool UsandoCorreio => moduloAtual == Modulo.Correio || PreferenciasCorreio;
+    bool mostrandoPreferencias, aguardandoPreferencias;
+    DateTime tentativaPreferencias;
+
     void AlternarCorreio(bool ativo)
     {
-        PainelDoCorreio.Visibility = ativo ? Visibility.Visible : Visibility.Collapsed;
+        if (PreferenciasCorreio)
+        {
+            tentativaPreferencias = default;
+            mostrandoPreferencias = aguardandoPreferencias = true;
+            PaginaDeAjustes.ReabrirPreferencias.Visibility = Visibility.Collapsed;
+            PaginaDeAjustes.EstadoPreferencias.Text = "Abrindo as preferências do Thunderbird…";
+        }
+        else if (ativo && mostrandoPreferencias) { destinoCorreioPendente = 0; mostrandoPreferencias = false; }
+        PainelDoCorreio.Visibility = moduloAtual == Modulo.Correio && ativo ? Visibility.Visible : Visibility.Collapsed;
         Faixa.Visibility = Visibility.Visible;
         limitesCorreio = null;
         if (!ativo)
@@ -42,7 +55,7 @@ public sealed partial class MainWindow
 
     void SelecionarDestinoCorreio(int indice)
     {
-        if (moduloAtual != Modulo.Correio) return;
+        if (!UsandoCorreio) return;
         if (janelaCorreio == 0 || !exibindoCorreio)
         {
             destinoCorreioPendente = indice;
@@ -88,7 +101,7 @@ public sealed partial class MainWindow
                 // O adiantamento não se aplicava ou falhou: o caminho de sempre, que mostra o motivo se falhar de novo.
                 exe = await Task.Run(() => InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio));
             }
-            if (fechada || moduloAtual != Modulo.Correio) return;
+            if (fechada || !UsandoCorreio) return;
             processoCorreio?.Dispose();
             var info = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! };
             info.Environment["LOCALAPPDATA"] = DadosLocaisCorreio;
@@ -191,6 +204,8 @@ public sealed partial class MainWindow
     {
         relogioCorreio?.Stop();
         LimparEstadoDoCorreio();
+        PaginaDeAjustes.EstadoPreferencias.Text = mensagem;
+        PaginaDeAjustes.ReabrirPreferencias.Visibility = Visibility.Visible;
         EstadoDoCorreio.Text = mensagem;
         AbrirCorreio.Visibility = Visibility.Visible;
     }
@@ -233,9 +248,9 @@ public sealed partial class MainWindow
                 CorreioWin.DwmSetWindowAttribute(h, 34, ref semBorda, sizeof(int));
                 janelaCorreio = h;
                 limitesCorreio = null;
-                if (moduloAtual != Modulo.Correio) { AlternarCorreio(false); return; }
+                if (!UsandoCorreio) { AlternarCorreio(false); return; }
             }
-            if (moduloAtual != Modulo.Correio)
+            if (!UsandoCorreio)
             {
                 // Vigia fora do módulo: a janela do correio nunca fica à vista sobre outra página.
                 if (CorreioWin.IsWindowVisible(janelaCorreio)) CorreioWin.ShowWindow(janelaCorreio, 0);
@@ -246,7 +261,15 @@ public sealed partial class MainWindow
             }
             AjustarGeometriaCorreio();
             LerEstadoDoCorreio();
-            _ = LerPedidosProcessoAsync();
+            if (PreferenciasCorreio)
+            {
+                if (exibindoCorreio && aguardandoPreferencias && DateTime.UtcNow - tentativaPreferencias > TimeSpan.FromSeconds(2))
+                {
+                    tentativaPreferencias = DateTime.UtcNow;
+                    SelecionarDestinoCorreio(5);
+                }
+            }
+            else _ = LerPedidosProcessoAsync();
         }
         catch (Exception ex) { MostrarFalhaCorreio(ex.Message); }
     }
@@ -255,7 +278,7 @@ public sealed partial class MainWindow
 
     void AjustarGeometriaCorreio()
     {
-        if (fechada || ajustandoGeometriaCorreio || moduloAtual != Modulo.Correio ||
+        if (fechada || ajustandoGeometriaCorreio || !UsandoCorreio ||
             janelaCorreio == 0 || !CorreioWin.IsWindow(janelaCorreio)) return;
         ajustandoGeometriaCorreio = true;
         try
@@ -273,14 +296,15 @@ public sealed partial class MainWindow
                 OcultarPainelCorreio();
                 return;
             }
-            if (AreaDeLeituraCorreio.XamlRoot is not { } raiz) return;
-            var canto = AreaDeLeituraCorreio.TransformToVisual(Raiz).TransformPoint(default);
+            FrameworkElement area = PreferenciasCorreio ? PaginaDeAjustes.AreaPreferenciasCorreio : AreaDeLeituraCorreio;
+            if (area.XamlRoot is not { } raiz) return;
+            var canto = area.TransformToVisual(Raiz).TransformPoint(default);
             int Px(double n) => (int)Math.Round(n * raiz.RasterizationScale);
             if (!CorreioWin.GetClientRect(editor, out var areaEditor)) return;
             int x = Math.Clamp(Px(canto.X), 0, areaEditor.Right);
             int y = Math.Clamp(Px(canto.Y), 0, areaEditor.Bottom);
-            int largura = Math.Min(Px(canto.X + AreaDeLeituraCorreio.ActualWidth), areaEditor.Right) - x;
-            int altura = Math.Min(Px(canto.Y + AreaDeLeituraCorreio.ActualHeight), areaEditor.Bottom) - y;
+            int largura = Math.Min(Px(canto.X + area.ActualWidth), areaEditor.Right) - x;
+            int altura = Math.Min(Px(canto.Y + area.ActualHeight), areaEditor.Bottom) - y;
             if (largura <= 0 || altura <= 0)
             {
                 OcultarPainelCorreio();
@@ -345,7 +369,7 @@ public sealed partial class MainWindow
     internal void SuspenderCorreio()
     {
         popupsSobreCorreio++;
-        if (moduloAtual == Modulo.Correio) OcultarPainelCorreio();
+        if (UsandoCorreio) OcultarPainelCorreio();
     }
 
     /// <summary>O pop-up fechou: sem outro aberto, o e-mail volta ao lugar (o relógio do e-mail também o reexibe no tique seguinte).</summary>

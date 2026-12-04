@@ -478,6 +478,8 @@ public sealed partial class MainWindow
         p.BotaoVerificarComponentes.Click += async (_, _) => await VerificarComponentesAsync();
         p.BotaoAtualizarTodosComponentes.Click += async (_, _) => await AtualizarComponenteAsync(null);
         // A fonte do kit pode ser uma pasta de rede: só lê quando a página Kit PMVNI é vista (e pelo botão).
+        p.ReabrirPreferencias.Click += (_, _) => AlternarCorreio(UsandoCorreio);
+        p.CategoriaMostrada += _ => { if (moduloAtual == Modulo.Ajustes) AlternarCorreio(PreferenciasCorreio); };
         p.CategoriaMostrada += tag => { if (tag == CategoriasAjustes.Kit && PaginaAjustesVisivel) _ = VerificarComponentesAsync(); };
     }
 
@@ -561,7 +563,8 @@ public sealed partial class MainWindow
                 var estado = ComponentesDoKit.Comparar(versao, disponivel, versao is not null && motivo is not null);
                 linhasPlugins.Add(new LinhaComponente(componente, versao, disponivel, estado, motivo ?? componente.Ajuda, false));
             }
-            leitura = leitura with { Linhas = [.. linhasPlugins, .. leitura.Linhas] };
+            var correio = await ComponentesDoKit.LerCorreioAsync(RaizCorreio, leitura.FonteAcessivel ? leitura.Fonte : null);
+            leitura = leitura with { Linhas = [.. linhasPlugins, .. correio, .. leitura.Linhas] };
             if (fechada || geracao != geracaoComponentes) return;
             LeituraDoKitAtual = leitura;
             MostrarComponentes(leitura);

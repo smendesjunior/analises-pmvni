@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Pmvni.Agentes;
@@ -15,6 +16,7 @@ public enum OrigemComponente
     PluginNoCodex,
     /// <summary>O plugin no registro do Claude Code (<c>plugins\installed_plugins.json</c>).</summary>
     PluginNoClaude,
+    Correio,
 }
 
 /// <summary>Um componente do kit no cartão. <paramref name="Parte"/>: a parte que o instalador do kit atualiza sozinha (null = só pelo "Atualizar todos").
@@ -68,6 +70,51 @@ public static class ComponentesDoKit
     // 2026-11-28: a página Kit PMVNI também mostra o plugin da rota Claude, instalado no Claude Code pelo modo plugins-claude do instalador do kit.
     internal static ComponenteDoKit AnaliseClaude { get; } = new("plugin-analise-claude", "Análise de projetos · Claude",
         "O plugin analise-claude faz a mesma análise no Claude Code, com a conta Claude: 28 seções em 15 grupos, auditoria e relatório editável (.rpmvni).", OrigemComponente.PluginNoClaude, "analise-claude", "analise-claude");
+
+    internal static async Task<LinhaComponente[]> LerCorreioAsync(string raiz, string? fonte)
+    {
+        var programa = new ComponenteDoKit("thunderbird", "E-mail · Thunderbird", "Aplicativo de correio incorporado ao Editor.", OrigemComponente.Correio, "thunderbird", null);
+        var extensao = new ComponenteDoKit("cartoes-fluent", "E-mail · Cartões de correio Fluent", "Integra mensagens, assinaturas e anexos aos processos.", OrigemComponente.Correio, "cartoes-fluent", null);
+
+        static string? VersaoPrograma(Stream? stream)
+        {
+            if (stream == null) return null;
+            using var leitor = new StreamReader(stream);
+            while (leitor.ReadLine() is string linha)
+                if (linha.StartsWith("Version=", StringComparison.Ordinal)) return linha[8..].Trim();
+            return null;
+        }
+
+        static string? VersaoExtensao(Stream stream)
+        {
+            using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+            using var manifesto = zip.GetEntry("manifest.json")?.Open();
+            return manifesto == null ? null : JsonNode.Parse(manifesto)?["version"]?.GetValue<string>();
+        }
+
+        static (string?, string?) Disponiveis(string? fonte)
+        {
+            if (fonte == null) return default;
+            var complemento = Path.Combine(fonte, "06 - COMPLEMENTOS", "Correio");
+            if (!Directory.Exists(complemento)) complemento = Path.Combine(fonte, "Complementos", "Correio");
+            using var pacote = ZipFile.OpenRead(Path.Combine(complemento, "Aplicativo.zip"));
+            var tb = VersaoPrograma(pacote.GetEntry("Correio/application.ini")?.Open());
+            var xpi = pacote.Entries.FirstOrDefault(e => e.FullName.StartsWith("Tema/cartoes-fluent-", StringComparison.OrdinalIgnoreCase) && e.Name.EndsWith(".xpi", StringComparison.OrdinalIgnoreCase));
+            using var leitor = xpi?.Open();
+            return (tb, leitor == null ? null : VersaoExtensao(leitor));
+        }
+
+        static bool Falha(Exception e) => e is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or TimeoutException;
+        string? tbLocal = null, xpiLocal = null;
+        string? tbFonte = null, xpiFonte = null;
+        var ini = Path.Combine(Path.GetDirectoryName(InstalacaoCorreio.Executavel(raiz))!, "application.ini");
+        var xpi = Path.Combine(raiz, "Perfil", "extensions", "cartoes-fluent@local.invalid.xpi");
+        try { tbLocal = await Task.Run(() => VersaoPrograma(File.OpenRead(ini))); } catch (Exception e) when (Falha(e)) { }
+        try { xpiLocal = await Task.Run(() => { using var f = File.OpenRead(xpi); return VersaoExtensao(f); }); } catch (Exception e) when (Falha(e)) { }
+        try { (tbFonte, xpiFonte) = await Task.Run(() => Disponiveis(fonte)).WaitAsync(EsperaDaFonte); } catch (Exception e) when (Falha(e)) { }
+        return [new(programa, tbLocal, tbFonte, Comparar(tbLocal, tbFonte), programa.Ajuda, true),
+                new(extensao, xpiLocal, xpiFonte, Comparar(xpiLocal, xpiFonte), extensao.Ajuda, true)];
+    }
 
     /// <summary>O que a atualização de um plugin faz, para a dica e o resultado: "o plugin analise-chatgpt no Codex".</summary>
     public static string NomeDaParte(string parte) => parte switch

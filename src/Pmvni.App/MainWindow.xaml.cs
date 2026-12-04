@@ -885,7 +885,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (IaVisivel) AtualizarAgentes();
             if (PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Modulos) Soltar(EntrarNaLegislacaoDosAjustesAsync);
         }
-        AlternarCorreio(m == Modulo.Correio);
+        AlternarCorreio(UsandoCorreio);
         var f = Faixas.Para(m);
         ajustes.AbaPorModulo.TryGetValue(m, out var aba);
         Faixa.Montar(f, Faixas.IndiceDaAba(f, aba));

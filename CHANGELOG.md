@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.3
+
+- Ajustes inclui as preferências do Thunderbird, ícones de categoria revisados, versões dos componentes de e-mail e indicadores de disponibilidade dos modelos de despacho.
+
 ## 5.13.2
 
 - No E-mail, a etiqueta do assunto abre o processo e os anexos podem ser salvos em uma subpasta, com opção de desfazer. Requer a extensão de correio 1.5.12.
