@@ -918,7 +918,7 @@
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Ícones" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Segoe Fluent Icons e Fluent UI System Icons (licença MIT)." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
+                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Ícones" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Segoe Fluent Icons é uma fonte do Windows. Os ícones Fluent UI System Icons usam a licença MIT." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
                     <TextBlock TextAlignment="Left" Grid.Column="1" VerticalAlignment="Center" Text="Microsoft"/>
                   </Grid>
                 </StackPanel>
@@ -928,9 +928,9 @@
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Componentes" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="PDF.js (Apache-2.0), PdfPig (Apache-2.0), PDFsharp (MIT), NetTopologySuite (BSD) e LibreOffice para o PDF dos despachos." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
-                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Sobre}" x:Name="BotaoLicencaPdfJs" x:FieldModifier="internal" Grid.Column="1" Content="Licença do PDF.js" HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                            local:Dicas.Descricao="Mostra a licença do PDF.js, usado no leitor da legislação."/>
+                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Componentes" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Documentos e despachos, mapas e cadastro, correio e integração com os sistemas da Prefeitura." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
+                    <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Sobre}" x:Name="BotaoLicencaPdfJs" x:FieldModifier="internal" Grid.Column="1" Content="Componentes e licenças" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                            local:Dicas.Descricao="Consulta os créditos por módulo e as licenças incluídas no aplicativo."/>
                   </Grid>
                 </StackPanel>
               </Border>
@@ -939,7 +939,7 @@
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Marcas" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Claude e Anthropic, ChatGPT, Codex e OpenAI, Excel, Windows e demais nomes e logotipos pertencem aos respectivos proprietários. O editor não é afiliado a essas empresas." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
+                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Marcas" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Claude e Anthropic, ChatGPT, Codex e OpenAI, Thunderbird, LibreOffice, QGIS, Excel, Windows e demais nomes e logotipos pertencem aos respectivos proprietários. O editor não é afiliado a essas empresas." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
                     <TextBlock TextAlignment="Left" Grid.Column="1" VerticalAlignment="Center" Text="Avisos legais"/>
                   </Grid>
                 </StackPanel>

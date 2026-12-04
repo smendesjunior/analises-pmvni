@@ -661,7 +661,9 @@ public sealed partial class MainWindow
             File.Delete(marcador);
             File.Delete(wrapper);
             await VerificarComponentesAsync();
-            if (codigo != "0") p.TextoResultadoComponentes.Text = ComponentesDoKit.TextoDoCodigo(codigo);
+            var resultado = ComponentesDoKit.TextoDoCodigo(codigo);
+            if (codigo != "0") p.TextoResultadoComponentes.Text = resultado;
+            if (codigo != "3") NotificacoesWindows.Mostrar("Atualização do kit PMVNI", resultado);
 
         }
         catch (Exception e)

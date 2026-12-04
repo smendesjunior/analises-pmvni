@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.8
+
+- Login em segundo plano dos sistemas municipais e preparação do GED na abertura.
+- Notificações do Windows para nova versão do Editor e resultado da atualização do kit.
+- Créditos e licenças organizados pelos módulos em Ajustes.
+
 ## 5.13.7
 
 - A consulta de alvarás separa o endereço registrado no assunto e o mostra na coluna Endereço.

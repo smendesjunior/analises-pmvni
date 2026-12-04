@@ -22,6 +22,7 @@ internal sealed record EstadoAtualizacao(EtapaAtualizacao Etapa, string Texto, s
 internal static class Atualizador
 {
     static readonly object Trava = new();
+    static string? compilacaoAnunciada;
     static Task<EstadoAtualizacao>? atual;
     static int falhasSeguidas;
     static string? compilacaoInstalada;
@@ -157,6 +158,11 @@ internal static class Atualizador
                 throw new InvalidDataException("A versão encontrada não passou na conferência de segurança e foi ignorada.");
 
             var rotulo = m.Versao is { } mv ? RegrasAtualizacao.VersaoExibida(mv) : m.Compilacao;
+            if (compilacaoAnunciada != m.Compilacao)
+            {
+                compilacaoAnunciada = m.Compilacao;
+                NotificacoesWindows.Mostrar("Atualização do Editor disponível", $"A versão {rotulo} foi encontrada. Acompanhe a instalação em Ajustes.");
+            }
             Directory.CreateDirectory(Pasta);
             if (!RegrasAtualizacao.PodeReaproveitar(Baixado, m))
             {

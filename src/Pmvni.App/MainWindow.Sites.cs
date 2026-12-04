@@ -20,13 +20,19 @@ public sealed partial class MainWindow
 
     async Task PrepararSitesAoAbrirAsync()
     {
-        foreach (var site in SitesDaPrefeitura)
+        await Task.WhenAll(SitesDaPrefeitura.Select(PrepararAsync));
+
+        async Task PrepararAsync(Modulo site)
         {
             if (fechada) return;
             try
             {
                 if (!CofreSites.Saiu(PastaDados.Raiz, site))
+                {
                     await PaginaDeSites.ObterAsync(site);
+                    if (!fechada && site == Modulo.Essencial && !CofreSites.Saiu(PastaDados.Raiz, site))
+                        PrepararGedEmSegundoPlano();
+                }
             }
             catch (Exception erro) { RegistroErros.Gravar("sites.inicializacao", erro); }
         }

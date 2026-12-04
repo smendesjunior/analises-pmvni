@@ -90,15 +90,34 @@ public sealed partial class MainWindow
     Task MostrarLicencaPdfJsAsync()
     {
         var licenca = Pmvni.Legislacao.RecursosLegislacao.Ler("pdfjs/LICENSE") is { } b ? Encoding.UTF8.GetString(b) : "Licença não encontrada.";
+        using var recurso = typeof(Pmvni.Imoveis.Cotas).Assembly.GetManifestResourceStream("three-LICENSE.txt");
+        using var leitor = recurso is null ? null : new StreamReader(recurso);
         var texto = new TextBlock
         {
-            Text = licenca,
+            Text = """
+                Relatórios, legislação e despachos
+                PDF.js e PdfPig (Apache-2.0), PDFsharp (MIT). O Editor usa o LibreOffice instalado para converter despachos em PDF.
+
+                Imóveis e mapas
+                NetTopologySuite (BSD-3-Clause), Microsoft.Data.Sqlite (MIT), SVG.NET (MS-PL) e Three.js (MIT). As bases cartográficas são lidas da pasta QGIS configurada.
+
+                Correio e análise de projetos
+                O kit fornece o Thunderbird com a extensão Cartões Fluent e os plugins de análise para ChatGPT e Claude. Os avisos do Thunderbird estão disponíveis em about:license.
+
+                Alvarás e sistemas da Prefeitura
+                A consulta lê a planilha do cadastro e integra os acervos GED e Alfresco. As páginas do Essencial, GPI e Alfresco usam o Microsoft Edge WebView2.
+
+                Interface do Editor
+                Windows App SDK (WinUI 3), Win2D e .NET. As notificações usam o serviço nativo do Windows.
+
+                PDF.js
+                """ + Environment.NewLine + licenca + Environment.NewLine + "Three.js" + Environment.NewLine + leitor?.ReadToEnd(),
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
             Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"],
         };
         MenuTexto.Aplicar(texto);
-        return MostrarDialogoAsync("Licença do PDF.js", new ScrollViewer { MaxHeight = 420, Content = texto });
+        return MostrarDialogoAsync("Componentes e licenças", new ScrollViewer { MaxHeight = 420, Content = texto });
     }
 
     static Microsoft.UI.Xaml.Media.Imaging.BitmapImage? ImagemDoApp()

@@ -18,7 +18,12 @@ public sealed partial class PaginaSites : Grid
     static readonly Modulo[] Sites = [Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco];
     readonly Dictionary<Modulo, WebView2> navegadores = new();
     readonly Dictionary<Modulo, Task<CoreWebView2>> criando = new();
-    readonly Dictionary<Modulo, DateTime> ultimoLoginAutomatico = new();
+    sealed class TentativaLogin
+    {
+        internal bool EmCurso;
+        internal DateTime EnviadaEm;
+    }
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<CoreWebView2, TentativaLogin> tentativasLogin = new();
     readonly Border progresso = Trabalhando.Quadro("Carregando a página…");
     readonly TextBlock? textoProgresso;
     readonly InfoBar aviso = new() { IsClosable = true, IsOpen = false, Severity = InfoBarSeverity.Warning, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12) };
@@ -409,27 +414,35 @@ public sealed partial class PaginaSites : Grid
     /// <summary>Com campo de senha à vista e login guardado: entra sozinho (no máximo uma vez por minuto, para não insistir num login recusado).</summary>
     internal async Task<bool> EntrarSozinhoAsync(Modulo m, CoreWebView2 core)
     {
+        var tentativa = tentativasLogin.GetValue(core, _ => new TentativaLogin());
+        if (tentativa.EmCurso || DateTime.UtcNow - tentativa.EnviadaEm < TimeSpan.FromMinutes(1)) return false;
+        tentativa.EmCurso = true;
         try
         {
             var origem = new Uri(Modulos.Endereco(m)).GetLeftPart(UriPartial.Authority);
             if (!Uri.TryCreate(core.Source, UriKind.Absolute, out var pagina) ||
                 !string.Equals(pagina.GetLeftPart(UriPartial.Authority), origem, StringComparison.OrdinalIgnoreCase)) return false;
             if (CofreSites.Saiu(Raiz, m) || CofreSites.LerLogin(Raiz, m) is not { } cred) return false;
-            if (ultimoLoginAutomatico.TryGetValue(m, out var q) && DateTime.UtcNow - q < TimeSpan.FromMinutes(1)) return false;
             if (!await TemSenhaAVistaAsync(core)) return false;
-            ultimoLoginAutomatico[m] = DateTime.UtcNow;
+            if (CofreSites.Saiu(Raiz, m)) return false;
             var r = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Login, new { origem, usuario = cred.Usuario, senha = cred.Senha }));
             using var d = JsonDocument.Parse(r);
-            return d.RootElement.ValueKind == JsonValueKind.Object && d.RootElement.GetProperty("enviado").GetBoolean();
+            var enviada = d.RootElement.ValueKind == JsonValueKind.Object && d.RootElement.GetProperty("enviado").GetBoolean();
+            if (enviada) tentativa.EnviadaEm = DateTime.UtcNow;
+            return enviada;
         }
         catch (Exception e) { RegistroErros.Gravar("sites.login", e); return false; }
+        finally { tentativa.EmCurso = false; }
     }
 
     /// <summary>Logo depois de "Guardar login": se o site já está aberto pedindo senha, entra.</summary>
     public async Task EntrarAgoraAsync(Modulo m)
     {
-        ultimoLoginAutomatico.Remove(m);
-        if (navegadores.TryGetValue(m, out var w) && w.CoreWebView2 is { } core) await AposMudancaAsync(m, core);
+        if (navegadores.TryGetValue(m, out var w) && w.CoreWebView2 is { } core)
+        {
+            tentativasLogin.Remove(core);
+            await AposMudancaAsync(m, core);
+        }
     }
 
     /// <summary>A cada 5 minutos: renova a sessão dos sites abertos e guarda os cookies (que o servidor pode ter trocado).</summary>
