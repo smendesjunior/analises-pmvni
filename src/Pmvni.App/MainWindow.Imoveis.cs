@@ -131,7 +131,7 @@ public sealed partial class MainWindow
     async Task EntrarEmImoveisAsync()
     {
         AtualizarComandosDeImoveis();
-        var pasta = await ajustes.ResolverPastaQgisAsync();
+        var pasta = await PastaQgisEmUsoAsync();
         I.TextoPasta.Text = string.IsNullOrWhiteSpace(pasta) ? "A base QGIS está indisponível." : "Fonte de dados: pasta QGIS configurada";
         ToolTipService.SetToolTip(I.TextoPasta, pasta);
         if (string.IsNullOrWhiteSpace(pasta))
@@ -142,6 +142,12 @@ public sealed partial class MainWindow
         if (await CarregarBaseAsync(pasta) is not null) MostrarResultadosOuVazio();
         if (VisorAtivo && relatorioAberto is null) await MostrarVistaDeImoveisAsync(); // o mapa acompanha a base (pasta nova ou releitura)
     }
+
+    /// <summary>A pasta QGIS da base já lida; só sonda a rede (até 3 s por pasta) quando ainda não há base. 2026-12-03: antes a pasta era
+    /// resolvida a cada pesquisa, página e clique, e uma queda da rede relia a base inteira e fechava o relatório aberto, embora a base
+    /// em memória servisse. Trocar de pasta continua valendo por "Ler a base de novo" e pelos Ajustes, que invalidam a base.</summary>
+    Task<string?> PastaQgisEmUsoAsync() =>
+        baseImoveis is not null && pastaDaBaseImoveis is { } emUso ? Task.FromResult<string?>(emUso) : ajustes.ResolverPastaQgisAsync();
 
     Task<BaseQgis?> CarregarBaseAsync(string pasta)
     {
@@ -283,7 +289,7 @@ public sealed partial class MainWindow
     async Task PesquisarImoveisAsync(int pagina, Consulta? repetir = null)
     {
         var geracao = ++geracaoPesquisaImoveis;
-        var pasta = await ajustes.ResolverPastaQgisAsync();
+        var pasta = await PastaQgisEmUsoAsync();
         if (geracao != geracaoPesquisaImoveis || fechada) return;
         if (pasta is null) { await ConfigurarPastaQgisAsync(); return; }
         var b = await CarregarBaseAsync(pasta);

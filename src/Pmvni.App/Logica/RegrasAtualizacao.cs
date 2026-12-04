@@ -125,7 +125,8 @@ public static class RegrasAtualizacao
         int apagados = 0;
         try
         {
-            foreach (var f in Directory.EnumerateFiles(pasta, PrefixoAntigo + "*" + SufixoAntigo))
+            // Também os "novo-*.exe.tmp" de uma troca interrompida (queda de energia entre a cópia e a troca).
+            foreach (var f in Directory.EnumerateFiles(pasta, PrefixoAntigo + "*" + SufixoAntigo).Concat(Directory.EnumerateFiles(pasta, "novo-*.exe.tmp")))
                 try { File.Delete(f); apagados++; } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

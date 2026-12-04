@@ -41,7 +41,12 @@ try {
     New-Item -ItemType Directory -Force -Path $pastaUso | Out-Null
 
     # 1. Cópia de uso a partir do GitHub (a cópia aberta é fechada antes da troca).
-    Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -ieq $exe } | ForEach-Object { $_.CloseMainWindow() | Out-Null; Start-Sleep 3; if (-not $_.HasExited) { $_.Kill() } }
+    Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -ieq $exe } | ForEach-Object {
+        # O fechamento grava o trabalho em curso: espera até 30 s antes de encerrar à força, e só segue com o processo fora
+        # (antes eram 3 s, e a troca do .exe corria com ele ainda saindo e falhava com a mensagem errada).
+        $_.CloseMainWindow() | Out-Null
+        if (-not $_.WaitForExit(30000)) { $_.Kill(); $_.WaitForExit(10000) | Out-Null }
+    }
     $temp = "$exe.baixando"
     try {
         $m = Invoke-RestMethod -Uri $manifestoUrl -UseBasicParsing -TimeoutSec 60

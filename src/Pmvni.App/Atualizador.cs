@@ -55,10 +55,41 @@ internal static class Atualizador
 
     static readonly HttpClient Http = CriarCliente();
 
+    /// <summary>O .exe de arquivo único se extrai em <c>%TEMP%\.net\&lt;nome&gt;\&lt;id&gt;</c> (cerca de 240 MB por compilação), e cada atualização
+    /// deixava a extração anterior para trás. Em segundo plano, apaga as pastas IRMÃS da extração em uso com mais de um dia; uma que
+    /// ainda esteja em uso por outra janela do Editor não sai (arquivos presos) e fica para a próxima abertura.</summary>
+    static void LimparExtracoesAntigas()
+    {
+        try
+        {
+            var atual = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
+            var mae = Path.GetDirectoryName(atual);
+            var temp = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(Path.GetTempPath(), ".net")));
+            // Só dentro de %TEMP%\.net\<nome do programa>: a cópia de desenvolvimento e instalações fora dali não são tocadas.
+            if (mae is null || !string.Equals(Path.GetDirectoryName(mae), temp, StringComparison.OrdinalIgnoreCase)) return;
+            foreach (var pasta in Directory.EnumerateDirectories(mae))
+            {
+                if (string.Equals(Path.TrimEndingDirectorySeparator(pasta), atual, StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    var info = new DirectoryInfo(pasta);
+                    if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || DateTime.UtcNow - info.LastWriteTimeUtc < TimeSpan.FromDays(1)) continue;
+                    // Extração em uso: o primeiro arquivo preso interrompe a exclusão; o que já saiu é reextraído se for preciso.
+                    var principal = Directory.EnumerateFiles(pasta, "*.dll").FirstOrDefault();
+                    if (principal is not null) using (new FileStream(principal, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                    Directory.Delete(pasta, true);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
+    }
+
     /// <summary>Ao abrir: apaga os .exe antigos de trocas anteriores e começa as consultas automáticas.</summary>
     public static void Iniciar()
     {
         if (ExeAtual is { } exe && Path.GetDirectoryName(exe) is { } pasta) RegrasAtualizacao.LimparAntigos(pasta);
+        _ = Task.Run(LimparExtracoesAntigas);
         if (!Habilitado) return;
         relogio = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
         relogio.IsRepeating = false;

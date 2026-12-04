@@ -457,14 +457,32 @@ public static class RelatorioHtml
         if (bci is not null)
             foreach (var (aba, campos) in bci)
             {
-                var itens = campos.Where(p => Preenchido(p.Value) &&
-                    (aba != DadosBci.AbaCadastro || DadosBci.CampoDoCadastro(p.Key))).ToArray();
+                // 2026-12-03 (usuário): o cabeçalho do GPI saía com os identificadores internos como rótulo ("Gpi - trbcontribuintecadastro…").
+                // Dele entram só os campos reconhecidos, com o rótulo legível da ficha (os mesmos de DadosBci.Linhas); o resto fica fora.
+                var doCadastro = aba == DadosBci.AbaCadastro;
+                var itens = doCadastro
+                    ? DadosBci.Linhas(bci).Where(l => l.Rotulo is "Contribuinte" or "Endereço" or "Bairro" or "Situação" or "Quadra e lote" or "Loteamento")
+                        .Select(l => KeyValuePair.Create(l.Rotulo, l.Valor.StartsWith("(BCI) ", StringComparison.Ordinal) ? l.Valor[6..] : l.Valor)).ToArray()
+                    : campos.Where(p => Preenchido(p.Value)).ToArray();
+                if (doCadastro)
+                {
+                    // Os campos lidos pelo rótulo da tela ("GPI - Rótulo - Observação") já têm nome legível: entram com ele, sem repetir
+                    // o que as linhas reconhecidas já mostram. Os identificadores internos (tid) ficam fora.
+                    const string prefixo = "GPI - Rótulo - ";
+                    var mostrados = itens.Select(i => i.Value.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    itens = [.. itens, .. campos.Where(p => p.Key.StartsWith(prefixo, StringComparison.Ordinal) && p.Key.Length > prefixo.Length
+                            && Preenchido(p.Value) && DadosBci.CampoDoCadastro(p.Key)
+                            && !System.Text.RegularExpressions.Regex.IsMatch(p.Key, @"CPF|CNPJ|RG|Documento|Identidade", System.Text.RegularExpressions.RegexOptions.IgnoreCase)   // documentos pessoais não vão ao relatório
+                            && !itens.Any(i => i.Value.Contains(p.Value.Trim(), StringComparison.OrdinalIgnoreCase))
+                            && mostrados.Add(p.Value.Trim()))
+                        .Select(p => KeyValuePair.Create(p.Key[prefixo.Length..].Trim(), p.Value))];
+                }
                 if (itens.Length == 0) continue;
-                s.Append($"<table class=\"lft bci-pares\"><colgroup><col style=\"width:32%\"><col></colgroup><thead><tr><th colspan=\"2\"><i class=\"lchip fonte\">BCI</i> {RotuloIlustrado(LegendaBci(aba))}</th></tr></thead><tbody>");
+                s.Append($"<table class=\"lft bci-pares\"><colgroup><col style=\"width:32%\"><col></colgroup><thead><tr><th colspan=\"2\"><i class=\"lchip fonte\">BCI</i> {RotuloIlustrado(doCadastro ? "Cadastro no GPI" : LegendaBci(aba))}</th></tr></thead><tbody>");
                 foreach (var item in itens)
                 {
                     s.Append("<tr>");
-                        var rotulo = LegendaBci(item.Key);
+                        var rotulo = doCadastro ? item.Key : LegendaBci(item.Key);
                         var valor = item.Value.Trim();
                         if (aba.TrimStart().StartsWith("13 -") && decimal.TryParse(valor, NumberStyles.Number, Br, out var numero))
                         {

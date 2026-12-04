@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         WebView2? web = null;
         try
         {
-            var pasta = await ajustes.ResolverPastaQgisAsync();
+            var pasta = await PastaQgisEmUsoAsync();
             var b = pasta is null ? null : await CarregarBaseAsync(pasta);
             if (b is null)
             {
