@@ -42,4 +42,9 @@ if (Test-Path $netTemp) {
     Get-ChildItem -LiteralPath $_.FullName -Directory | ForEach-Object { "   $($_.Name)" | Registrar }
   }
 }
+# A extração exclusiva deste autoteste (até ~240 MB) não fica em %TEMP%: só o caminho criado aqui, com o prefixo conferido.
+if ((Split-Path -Leaf $netTemp) -like 'pmvni-at-*' -and (Test-Path -LiteralPath $netTemp)) {
+  Remove-Item -LiteralPath $netTemp -Recurse -Force -ErrorAction SilentlyContinue
+  if (Test-Path -LiteralPath $netTemp) { "extração não apagada: $netTemp" | Registrar }
+}
 "FIM" | Registrar

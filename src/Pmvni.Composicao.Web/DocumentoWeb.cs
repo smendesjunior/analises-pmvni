@@ -41,6 +41,7 @@ public sealed class DocumentoWeb : IDisposable
         LimparOrfas(raizSessoes);
         PastaSessao = Path.Combine(raizSessoes, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(PastaSessao);
+        sessoesVivas[PastaSessao] = 0;
         // A sandbox vale desde a construção: o core nunca fica exposto, nem a navegações feitas fora de CarregarAsync.
         // Se falhar, a construção falha (sem nova tentativa, logo sem manipuladores duplicados).
         try { Seguranca.AplicarAsync(core, PastaSessao, RegistrarBloqueio, NavegacaoPermitida).GetAwaiter().GetResult(); }
@@ -52,6 +53,10 @@ public sealed class DocumentoWeb : IDisposable
     /// <summary>Sessões com mais de <see cref="IdadeOrfa"/> sem alteração são restos de uma queda do app: apagadas na criação
     /// de um documento. Só entram no alcance subpastas diretas de <c>&lt;dados&gt;\sessao</c> (nunca links simbólicos).</summary>
     internal static readonly TimeSpan IdadeOrfa = TimeSpan.FromDays(1);
+
+    /// <summary>Pastas de sessão em uso neste processo: a varredura de órfãs nunca as apaga. Antes, com o app aberto há mais de um
+    /// dia, cada exportação ou composição (documento novo) apagava a pasta do relatório à vista, que não era refeita.</summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> sessoesVivas = new(StringComparer.OrdinalIgnoreCase);
 
     internal static void LimparOrfas(string raizSessoes)
     {
@@ -65,6 +70,7 @@ public sealed class DocumentoWeb : IDisposable
                 var completo = Path.GetFullPath(info.FullName);
                 if (!completo.StartsWith(raiz, StringComparison.OrdinalIgnoreCase)) continue;
                 if ((info.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if (sessoesVivas.ContainsKey(completo)) continue;
                 if (DateTime.UtcNow - info.LastWriteTimeUtc < IdadeOrfa) continue;
                 Directory.Delete(completo, true);
             }
@@ -108,6 +114,7 @@ public sealed class DocumentoWeb : IDisposable
         return naThread(async () =>
         {
             ObjectDisposedException.ThrowIf(desanexado != 0, this);
+            Directory.CreateDirectory(PastaSessao);   // outra janela do app pode tê-la apagado como órfã
             await File.WriteAllTextAsync(ArquivoGerado.Caminho(Path.Combine(PastaSessao, "documento.html")), html, new UTF8Encoding(false));
             await File.WriteAllBytesAsync(ArquivoGerado.Caminho(Path.Combine(PastaSessao, "paginador.js")), LerPaginador());
             // Sessão viva: a varredura de órfãs (LimparOrfas, por data de alteração) nunca a apaga enquanto ela é usada.
@@ -442,6 +449,7 @@ public sealed class DocumentoWeb : IDisposable
     public void Dispose()
     {
         Desanexar();
+        sessoesVivas.TryRemove(PastaSessao, out _);
         ApagarPasta();
     }
 

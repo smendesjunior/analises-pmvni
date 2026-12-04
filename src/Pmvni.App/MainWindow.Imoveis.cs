@@ -67,8 +67,8 @@ public sealed partial class MainWindow
         };
         I.CaixaValor.TextChanged += (_, _) => AtualizarDicaDeteccao();
         I.CaixaParametro.SelectionChanged += (_, _) => AtualizarDicaDeteccao();
-        I.BotaoAnterior.Click += async (_, _) => { if (consultaImoveis is { } c) await PesquisarImoveisAsync(c.Pagina - 1); };
-        I.BotaoProxima.Click += async (_, _) => { if (consultaImoveis is { } c) await PesquisarImoveisAsync(c.Pagina + 1); };
+        I.BotaoAnterior.Click += async (_, _) => { if (consultaImoveis is { } c) await PesquisarImoveisAsync(c.Pagina - 1, c); };
+        I.BotaoProxima.Click += async (_, _) => { if (consultaImoveis is { } c) await PesquisarImoveisAsync(c.Pagina + 1, c); };
         I.BotaoConfigurar.Click += async (_, _) => await ConfigurarPastaQgisAsync();
         I.BotaoConfigurarVazio.Click += async (_, _) => await ConfigurarPastaQgisAsync();
         I.BotaoVoltar.Click += (_, _) => VoltarAPesquisaDeImoveis();
@@ -280,7 +280,7 @@ public sealed partial class MainWindow
         I.CaixaValor.Focus(FocusState.Programmatic);
     }
 
-    async Task PesquisarImoveisAsync(int pagina)
+    async Task PesquisarImoveisAsync(int pagina, Consulta? repetir = null)
     {
         var geracao = ++geracaoPesquisaImoveis;
         var pasta = await ajustes.ResolverPastaQgisAsync();
@@ -288,8 +288,15 @@ public sealed partial class MainWindow
         if (pasta is null) { await ConfigurarPastaQgisAsync(); return; }
         var b = await CarregarBaseAsync(pasta);
         if (b is null || geracao != geracaoPesquisaImoveis || fechada) return;
-        if ((I.CaixaParametro.SelectedItem as ComboBoxItem)?.Tag is not string campo || (I.CaixaCondicao.SelectedItem as ComboBoxItem)?.Tag is not Condicao condicao) return;
-        var valor = I.CaixaValor.Text;
+        // Anterior/Próxima repetem a consulta FEITA; o que estiver digitado nas caixas sem pesquisar não entra.
+        var campo = repetir?.CampoId;
+        var condicao = repetir?.Condicao ?? default;
+        var valor = repetir?.Valor ?? I.CaixaValor.Text;
+        if (repetir is null)
+        {
+            if ((I.CaixaParametro.SelectedItem as ComboBoxItem)?.Tag is not string c || (I.CaixaCondicao.SelectedItem as ComboBoxItem)?.Tag is not Condicao k) return;
+            (campo, condicao) = (c, k);
+        }
         if (string.IsNullOrWhiteSpace(valor))
         {
             MostrarAvisoImoveis(InfoBarSeverity.Informational, "Digite um valor", "A pesquisa não lista o cadastro inteiro: digite o que procurar.");
@@ -299,7 +306,7 @@ public sealed partial class MainWindow
         I.Aviso.IsOpen = false;
         cancelarPesquisa?.Cancel();
         var cts = cancelarPesquisa = new CancellationTokenSource();
-        var consulta = new Consulta(campo, condicao, valor.Trim(), Math.Max(1, pagina), 50);
+        var consulta = new Consulta(campo!, condicao, valor.Trim(), Math.Max(1, pagina), 50);
         I.TextoProgresso.Text = "Pesquisando…";
         I.Progresso.Visibility = Visibility.Visible;
         try
@@ -513,7 +520,7 @@ public sealed partial class MainWindow
         {
             if (File.Exists(ArquivoCacheBci))
                 foreach (var (k, v) in JsonSerializer.Deserialize<Dictionary<string, LeituraFicha>>(File.ReadAllBytes(ArquivoCacheBci)) ?? [])
-                    if (DateTime.UtcNow - v.LidaEm < TimeSpan.FromDays(30))
+                    if (v?.Dados is not null && DateTime.UtcNow - v.LidaEm < TimeSpan.FromDays(30))
                     {
                         DadosBci.LimparCabecalho(v.Dados);
                         cacheBci[k] = v;
@@ -734,6 +741,7 @@ public sealed partial class MainWindow
         catch (Exception e)
         {
             RegistroErros.Gravar("imoveis.relatorio", e);
+            if (pedido != pedidoRelatorioImoveis) return;   // falha de um pedido antigo não fecha o relatório que está aberto agora
             VoltarAPesquisaDeImoveis();
             MostrarAvisoImoveis(InfoBarSeverity.Error, "O relatório não foi gerado", e.Message);
         }

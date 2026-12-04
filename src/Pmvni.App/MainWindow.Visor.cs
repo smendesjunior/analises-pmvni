@@ -30,6 +30,7 @@ public sealed partial class MainWindow
     bool relatorioDoVisor;            // o relatório veio da ficha do mapa: Voltar volta ao mapa
     FichaLote? fichaVisorAtual;       // a ficha à vista no painel nativo (lote selecionado no mapa)
     CancellationTokenSource? consultaFichaVisor;   // a consulta ao GPI do lote à vista (cancelada quando outro lote é escolhido)
+    string? inscricaoDaConsultaFichaVisor;
     CheckBox? caixaSatelite;                        // a caixa "Imagem de satélite" da lista de camadas
 
     /// <summary>"Dados do BCI (GPI) de hoje, 14:32" para o rótulo de estado da ficha.</summary>
@@ -767,8 +768,16 @@ public sealed partial class MainWindow
                 MostrarFichaNativa(ficha with { Linhas = guardada is null ? linhasBase : DadosBci.Sobrepor(linhasBase, DadosBci.Linhas(guardada.Dados)) });
                 if (fresca) { StatusDaFicha(TextoBci(guardada!.LidaEm)); break; }
                 StatusDaFicha(guardada is null ? "Consultando GPI…" : TextoBci(guardada.LidaEm) + " · atualizando pelo GPI…", consultando: true);
-                consultaFichaVisor?.Cancel();   // o lote anterior não segura mais a fila do GPI
-                var cancelar = consultaFichaVisor = new CancellationTokenSource();
+                // Clicar de novo no MESMO lote não cancela a consulta dele (antes a ficha mostrava "Emissão cancelada" sem nova consulta).
+                CancellationTokenSource cancelar;
+                if (consultaFichaVisor is { IsCancellationRequested: false } emCurso && inscricaoDaConsultaFichaVisor == ficha.Inscricao && leiturasFicha.ContainsKey(ficha.Inscricao))
+                    cancelar = emCurso;
+                else
+                {
+                    consultaFichaVisor?.Cancel();   // o lote anterior não segura mais a fila do GPI
+                    cancelar = consultaFichaVisor = new CancellationTokenSource();
+                    inscricaoDaConsultaFichaVisor = ficha.Inscricao;
+                }
                 // 2026-12-02: a ficha se completa enquanto o GPI responde (contribuinte, endereço e situação vêm no cabeçalho, antes das abas).
                 FichaLote fichaBase = ficha;
                 void Parcial(Dictionary<string, Dictionary<string, string>> dadosParciais)
