@@ -35,13 +35,16 @@ public static class CriacaoProcesso
     /// <summary>Como o <c>localizar</c> do <c>pasta_processo.py</c> do kit: as pastas do processo (mesmo número e ano, inclusive "FINALIZADO - …",
     /// zeros à esquerda e "16488-2026 - …"), primeiro na pasta do ano do protocolo; se lá não houver, em qualquer ano. Número parcial não
     /// confunde ("1622" não acha o 16229).</summary>
-    public static IReadOnlyList<Processo> Localizar(string raiz, string identificador, int ano)
+    public static IReadOnlyList<Processo> Localizar(string raiz, string identificador, int ano) =>
+        Localizar(Processos.Listar(raiz, CancellationToken.None).Itens, identificador, ano);
+
+    public static IReadOnlyList<Processo> Localizar(IEnumerable<Processo> processos, string identificador, int ano)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(identificador);
         identificador = identificador.Trim();
         var numerico = int.TryParse(identificador, NumberStyles.None, CultureInfo.InvariantCulture, out var numero);
         var id = identificador;
-        var todos = Processos.Listar(raiz, CancellationToken.None).Itens.Where(p =>
+        var todos = processos.Where(p =>
             (p.Ano == ano && string.Equals(p.Identificador, id, StringComparison.OrdinalIgnoreCase))
             || (numerico && EhDoProcesso(p, numero, ano))).ToList();
         var anoTexto = ano.ToString(CultureInfo.InvariantCulture);

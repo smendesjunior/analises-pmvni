@@ -14,6 +14,27 @@ public sealed partial class PaginaAlvaras : UserControl
         if (sender is Button { DataContext: LinhaAlvara linha }) MapaEscolhido?.Invoke(linha);
     }
     internal event Action<string>? PdfEscolhido;
+    internal event Action<LinhaAlvara, string?>? ExplorerEscolhido;
+
+    void AoAbrirNoExplorer(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: LinhaAlvara { PodeExplorer: true } linha })
+            ExplorerEscolhido?.Invoke(linha, null);
+    }
+
+    internal async Task<string?> EscolherArquivoNoExplorerAsync(LinhaAlvara linha)
+    {
+        var lista = new ListView { ItemsSource = linha.Arquivos, SelectionMode = ListViewSelectionMode.Single, MaxHeight = 350 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(lista, "Arquivos do Alfresco");
+        var dialogo = new ContentDialog
+        {
+            XamlRoot = XamlRoot, Title = $"Escolha o arquivo · {linha.Numero}{linha.SufixoAno}",
+            Content = lista, PrimaryButtonText = "Abrir no Explorer", CloseButtonText = "Cancelar", IsPrimaryButtonEnabled = false
+        };
+        lista.SelectionChanged += (_, _) => dialogo.IsPrimaryButtonEnabled = lista.SelectedItem is string;
+        return await dialogo.ShowAsync() == ContentDialogResult.Primary ? lista.SelectedItem as string : null;
+    }
+
 
     internal Func<LinhaAlvara, Task<IReadOnlyList<string>>>? ListarGed { get; set; }
     internal Func<LinhaAlvara, int, Task>? AbrirGed { get; set; }
@@ -133,6 +154,9 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public string DicaPdf => PodeGed ? "Consultar os documentos deste processo no GED." :
         SemAcervo ? "Sem acervo digital para este ano: o Alfresco vai até 2018 e o GED começa em " + ConsultaGed.AnoInicial + "." :
         Arquivos.Count == 1 ? Arquivos[0] : AusenciaConfirmada ? "Sem PDF no Alfresco." : "Documentos do Alfresco.";
+    public bool PodeExplorer => Identificacao.HasValue || Arquivos.Count > 0;
+    public string AcaoExplorerAcessivel => $"Abrir no Explorer · {Numero}{SufixoAno} · {Nome}";
+    public string DicaExplorer => PodeExplorer ? "Localizar a pasta do processo ou o arquivo no Alfresco." : "Protocolo sem identificação ou arquivo local.";
     public string AcaoPdfAcessivel => $"{TextoPdf} · {Protocolo} · {Nome}";
     public string Ano => AnoProcesso.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public string Protocolo => a.Protocolo;

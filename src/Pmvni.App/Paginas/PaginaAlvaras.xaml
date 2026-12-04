@@ -119,14 +119,19 @@
                   <Button Content="Mostrar no mapa" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Mapa}" Click="AoMostrarNoMapa"
                           Style="{StaticResource PmvniPainelBotaoPequeno}" ToolTipService.ToolTip="Localizar o imóvel deste protocolo no visualizador QGIS"/>
                 </StackPanel>
-                <Button Grid.Column="6" IsEnabled="{x:Bind TemPdf, Mode=OneWay}" Click="AoClicarNoPdf" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                        Style="{StaticResource PmvniPainelBotaoPequeno}" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind AcaoPdfAcessivel, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DicaPdf, Mode=OneWay}">
-                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
-                    <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="15" AutomationProperties.AccessibilityView="Raw"/>
-                    <TextBlock Grid.Column="1" Text="{x:Bind TextoPdf, Mode=OneWay}" TextAlignment="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    <FontIcon Grid.Column="2" Glyph="{x:Bind GlifoAcaoPdf, Mode=OneWay}" FontSize="12" Visibility="{x:Bind MostraGlifoAcao, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw"/>
-                  </Grid>
-                </Button>
+                <StackPanel Grid.Column="6" Spacing="4" VerticalAlignment="Center">
+                  <Button IsEnabled="{x:Bind TemPdf, Mode=OneWay}" Click="AoClicarNoPdf" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                          Style="{StaticResource PmvniPainelBotaoPequeno}" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind AcaoPdfAcessivel, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DicaPdf, Mode=OneWay}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                      <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="15" AutomationProperties.AccessibilityView="Raw"/>
+                      <TextBlock Grid.Column="1" Text="{x:Bind TextoPdf, Mode=OneWay}" TextAlignment="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                      <FontIcon Grid.Column="2" Glyph="{x:Bind GlifoAcaoPdf, Mode=OneWay}" FontSize="12" Visibility="{x:Bind MostraGlifoAcao, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw"/>
+                    </Grid>
+                  </Button>
+                  <Button Content="Abrir no Explorer" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Pasta}" Click="AoAbrirNoExplorer"
+                          Style="{StaticResource PmvniPainelBotaoPequeno}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                          IsEnabled="{x:Bind PodeExplorer}" AutomationProperties.Name="{x:Bind AcaoExplorerAcessivel}" ToolTipService.ToolTip="{x:Bind DicaExplorer}"/>
+                </StackPanel>
               </Grid>
             </DataTemplate>
           </ListView.ItemTemplate>

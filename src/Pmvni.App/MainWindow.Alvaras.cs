@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Acompanhamento;
 using Pmvni.Imoveis;
+using Pmvni.Revisao;
 using System.Text.RegularExpressions;
 
 namespace Pmvni.App;
@@ -18,6 +19,8 @@ public sealed partial class MainWindow
     IndiceAlfresco? indiceAlfresco;
     Dictionary<string, DadosImovelAlfresco> dadosPdfAlvaras = new(StringComparer.OrdinalIgnoreCase);
     string? raizDoIndiceAlfresco;
+    (string Raiz, DateTime LidoUtc, Task<Leitura<Processo>> Leitura)? pastasExplorerAlvaras;
+    bool abrindoExplorerAlvara;
     CancellationTokenSource? leituraDoIndice;
     bool escolhendoFiltrosAlvaras;
     readonly Dictionary<(int Numero, int Ano), IReadOnlyList<string>> titulosGedAlvaras = [];
@@ -60,6 +63,7 @@ public sealed partial class MainWindow
             if (!fechada && p.Lista.ItemsSource is List<LinhaAlvara> atuais && !atuais.Contains(linha)) FiltrarAlvaras();
         };
         p.DocumentosFechados += () => { if (p.CaixaDocumentos.SelectedIndex > 0) FiltrarAlvaras(); };
+        p.ExplorerEscolhido += (linha, relativo) => Soltar(() => AbrirExplorerAlvaraAsync(linha, relativo));
         p.PdfEscolhido += caminho => Soltar(() => AbrirPdfAlvaraAsync(caminho));
         Closed += (_, _) => leituraDoIndice?.Cancel();
         p.Vazio.ComandoEscolhido += async id => await ExecutarComandoAsync(id);
@@ -88,7 +92,11 @@ public sealed partial class MainWindow
 
     Task AtualizarConsultaAlvarasAsync(bool forcar)
     {
-        if (forcar) titulosGedAlvaras.Clear();
+        if (forcar)
+        {
+            titulosGedAlvaras.Clear();
+            pastasExplorerAlvaras = null;
+        }
         return Task.WhenAll(LerAlvarasAsync(forcar), AtualizarIndiceAlfrescoAsync(forcar));
     }
 
@@ -154,6 +162,68 @@ public sealed partial class MainWindow
         {
             if (leituraDoIndice == leitura) leituraDoIndice = null;
         }
+    }
+
+    async Task AbrirExplorerAlvaraAsync(LinhaAlvara linha, string? relativo)
+    {
+        if (abrindoExplorerAlvara) return;
+        abrindoExplorerAlvara = true;
+        try
+        {
+            if (relativo is null && linha.Identificacao is { } id)
+            {
+                var raiz = ajustes.PastaProcessosEfetiva;
+                var cache = pastasExplorerAlvaras;
+                if (cache is null || !string.Equals(cache.Value.Raiz, raiz, StringComparison.OrdinalIgnoreCase) ||
+                    DateTime.UtcNow - cache.Value.LidoUtc > TimeSpan.FromMinutes(1))
+                    cache = pastasExplorerAlvaras = (raiz, DateTime.UtcNow, Task.Run(() => Processos.Listar(raiz, CancellationToken.None)));
+                IReadOnlyList<Processo> pastas = [];
+                try
+                {
+                    var lidas = await cache.Value.Leitura.WaitAsync(TimeSpan.FromSeconds(3));
+                    pastas = CriacaoProcesso.Localizar(lidas.Itens, id.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture), id.Ano);
+                }
+                catch (TimeoutException) { } // Uma pasta SMB sem resposta não impede consultar a cópia do PDF.
+                if (fechada || Al.Visibility != Visibility.Visible) return;
+                if (pastas.Count > 0)
+                {
+                    var escolha = pastas.Count == 1 ? 0 : await Perguntas.Atual.EscolherNaListaAsync(
+                        "Abrir pasta do processo", $"Escolha a pasta de {linha.Protocolo}.", pastas.Select(p => p.Pasta).ToList(), -1, "Abrir pasta");
+                    if (fechada || Al.Visibility != Visibility.Visible || escolha is not int i || i < 0 || i >= pastas.Count) return;
+                    var pasta = pastas[i].Pasta;
+                    if (await new PastasDaBase(pasta, pasta).ResolverAsync(Directory.Exists) is not null)
+                    {
+                        if (fechada || Al.Visibility != Visibility.Visible) return;
+                        Al.Aviso.IsOpen = false;
+                        AberturaExterna.AbrirPasta(pasta);
+                        return;
+                    }
+                    pastasExplorerAlvaras = null;
+                }
+            }
+            if (fechada || Al.Visibility != Visibility.Visible) return;
+            if (linha.Arquivos.Count == 0)
+            {
+                AvisarAlvaras(InfoBarSeverity.Informational, "Pasta não localizada", $"Não foi possível localizar a pasta do protocolo {linha.Protocolo} ou um PDF do Alfresco para mostrar no Explorador.");
+                return;
+            }
+            relativo ??= linha.Arquivos.Count == 1 ? linha.Arquivos[0] : await Al.EscolherArquivoNoExplorerAsync(linha);
+            if (relativo is null || !linha.Arquivos.Contains(relativo, StringComparer.OrdinalIgnoreCase)) return;
+            var arquivo = await ajustes.ResolverArquivoAlfrescoAsync(relativo);
+            if (fechada || Al.Visibility != Visibility.Visible) return;
+            if (arquivo is null)
+                AvisarAlvaras(InfoBarSeverity.Warning, "PDF indisponível", $"Confira as pastas do Alfresco em Ajustes. Arquivo: {relativo}");
+            else
+            {
+                Al.Aviso.IsOpen = false;
+                AberturaExterna.MostrarNoExplorador(arquivo);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            if (!fechada) AvisarAlvaras(InfoBarSeverity.Warning, "O Explorador não abriu", e.Message);
+        }
+        finally { abrindoExplorerAlvara = false; }
     }
 
     async Task AbrirPdfAlvaraAsync(string relativo)
