@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="PdfPig" Version="0.1.16"/>
+    <Compile Include="../../src/Pmvni.App/Acompanhamento/TextoPdfAlvara.cs" Link="TextoPdfAlvara.cs"/>
+  </ItemGroup>
+</Project>

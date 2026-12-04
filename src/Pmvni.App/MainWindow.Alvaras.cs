@@ -293,13 +293,37 @@ public sealed partial class MainWindow
                 AvisarAlvaras(InfoBarSeverity.Warning, "Base QGIS indisponível", "Confira a pasta da base em Ajustes.");
                 return;
             }
-            var encontrados = await Task.Run(() => ImoveisDoAlvara(baseMapa, linha));
+            var extratos = new List<string>();
+            var incompletos = false;
+            if (linha.Arquivos.Count > 0)
+            {
+                AvisarAlvaras(InfoBarSeverity.Informational, "Localizando o imóvel", "Lendo os PDFs do protocolo…");
+                foreach (var relativo in linha.Arquivos)
+                {
+                    if (fechada || Al.Visibility != Visibility.Visible) return;
+                    try
+                    {
+                        var arquivo = await ajustes.ResolverArquivoAlfrescoAsync(relativo);
+                        if (arquivo is null) { incompletos = true; continue; }
+                        var leitura = await Task.Run(() => TextoPdfAlvara.LerAsync(arquivo, relativo));
+                        extratos.Add(leitura.Texto);
+                        incompletos |= leitura.Incompleto;
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        incompletos = true;
+                        RegistroErros.Gravar("alvaras.mapa.pdf", ex);
+                    }
+                }
+            }
+            var encontrados = await Task.Run(() => ImoveisDoAlvara(baseMapa, linha, string.Join("\n", extratos)));
             if (fechada || Al.Visibility != Visibility.Visible) return;
             if (encontrados.Count == 0)
             {
-                AvisarAlvaras(InfoBarSeverity.Informational, "Imóvel não localizado", "A inscrição e o endereço disponíveis neste protocolo não identificaram um imóvel na base QGIS.");
+                AvisarAlvaras(InfoBarSeverity.Informational, "Imóvel não localizado", "A inscrição e o endereço disponíveis neste protocolo não identificaram um imóvel na base QGIS." + (incompletos ? " Parte do acervo PDF não pôde ser lida." : ""));
                 return;
             }
+            Al.Aviso.IsOpen = false;
             var lista = new ListView { MaxHeight = 350, SelectionMode = ListViewSelectionMode.Single,
                 ItemsSource = encontrados.Select(r => $"{Inscricoes.Formatar(r.InscricaoMunicipal)} · {r.Endereco}").ToList(), SelectedIndex = 0 };
             var dialogo = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = $"Localizar imóvel · {linha.Numero}{linha.SufixoAno}",
@@ -312,19 +336,28 @@ public sealed partial class MainWindow
         finally { localizandoAlvara = false; }
     }
 
-    static List<RegistroCadastro> ImoveisDoAlvara(BaseQgis b, LinhaAlvara linha)
+    static List<RegistroCadastro> ImoveisDoAlvara(BaseQgis b, LinhaAlvara linha, string textoPdf)
     {
-        var texto = $"{linha.Alvara.Tipo} {linha.Alvara.Obs} {linha.Alvara.Endereco}";
+        var texto = $"{linha.Alvara.Tipo} {linha.Alvara.Obs} {linha.Alvara.Endereco}\n{textoPdf}";
         var chaves = Regex.Matches(texto, @"\binscri[çc][ãa]o\s*(?:municipal|imobili[áa]ria|reduzida)?\s*[:#-]?\s*(\d[\d.\-]*\d)", RegexOptions.IgnoreCase)
             .Select(m => string.Concat(m.Groups[1].Value.Where(char.IsAsciiDigit))).ToHashSet();
         var registros = b.Cadastro.Registros;
         if (chaves.Count > 0)
         {
             var porInscricao = registros.Where(r => chaves.Contains(r.InscricaoMunicipal) ||
-                chaves.Contains(Inscricoes.Terreno(r.InscricaoMunicipal) ?? "") || chaves.Contains(r.Campo("inscricao_reduzida"))).ToList();
+                chaves.Contains(Inscricoes.Terreno(r.InscricaoMunicipal) ?? "") || chaves.Contains(r.Campo("inscricao_reduzida") ?? "")).ToList();
             if (porInscricao.Count > 0) return porInscricao;
         }
-        var partes = linha.Endereco.Split(',', StringSplitOptions.TrimEntries);
+        var enderecos = Regex.Matches(textoPdf, @"\b(?:rua|avenida|av\.|estrada|rodovia|travessa|alameda|praça)\s+[^\r\n,;:]{2,100},\s*(?:n[º°o.]?\s*)?(?:\d+[A-Z]?|S\s*/\s*N)\b(?:,[^\r\n,;:]{2,50})?", RegexOptions.IgnoreCase)
+            .Select(m => Regex.Replace(m.Value, @",\s*n[º°o.]?\s*(?=\d)", ", ", RegexOptions.IgnoreCase))
+            .Prepend(linha.Endereco).Distinct(StringComparer.OrdinalIgnoreCase);
+        return enderecos.SelectMany(endereco => BuscarEnderecoAlvara(b, endereco)).DistinctBy(r => r.LinhaFonte).ToList();
+    }
+
+    static List<RegistroCadastro> BuscarEnderecoAlvara(BaseQgis b, string endereco)
+    {
+        var registros = b.Cadastro.Registros;
+        var partes = endereco.Split(',', StringSplitOptions.TrimEntries);
         static string Rua(string valor) => Regex.Replace(valor, @"^(?:rua|r\.|avenida|av\.?|estrada|rodovia|travessa|alameda|praça)\s+", "", RegexOptions.IgnoreCase).Trim();
         var rua = Rua(partes[0]);
         if (rua.Length == 0 || rua == "—") return [];

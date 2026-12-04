@@ -1,0 +1,84 @@
+using System.Text;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
+using Windows.Data.Pdf;
+using Windows.Graphics.Imaging;
+using Windows.Media.Ocr;
+using Windows.Storage;
+using Windows.Storage.Streams;
+
+namespace Pmvni.App;
+
+internal static class TextoPdfAlvara
+{
+    internal sealed record Entrada(string Relativo, long Tamanho, long ModificadoUtc, string Texto, bool Incompleto, int PaginasOcr);
+
+    internal static async Task<Entrada> LerAsync(string arquivo, string relativo)
+    {
+        relativo = relativo.Replace('\\', '/');
+        var info = new FileInfo(arquivo);
+        var pasta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PMVNI", "IndiceAlfresco", "v1");
+        Directory.CreateDirectory(pasta);
+        var chave = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(relativo.ToUpperInvariant())));
+        var destino = Path.Combine(pasta, chave + ".json");
+        var tamanho = info.Length;
+        var modificado = info.LastWriteTimeUtc.Ticks;
+        if (File.Exists(destino))
+        {
+            try
+            {
+                var existente = System.Text.Json.JsonSerializer.Deserialize<Entrada>(await File.ReadAllTextAsync(destino));
+                if (existente is { Incompleto: false } && existente.Tamanho == tamanho && existente.ModificadoUtc == modificado)
+                    return existente;
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
+        var resultado = await ExtrairAsync(arquivo);
+        var entrada = new Entrada(relativo, tamanho, modificado, resultado.Texto, resultado.Incompleto, resultado.PaginasOcr);
+        var tmp = destino + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(tmp, System.Text.Json.JsonSerializer.Serialize(entrada));
+            File.Move(tmp, destino, true);
+        }
+        finally { File.Delete(tmp); }
+        return entrada;
+    }
+
+    static async Task<(string Texto, bool Incompleto, int PaginasOcr)> ExtrairAsync(string arquivo)
+    {
+        using var documento = UglyToad.PdfPig.PdfDocument.Open(arquivo);
+        var texto = new StringBuilder();
+        PdfDocument? imagens = null;
+        OcrEngine? ocr = null;
+        bool incompleto = false;
+        int paginasOcr = 0;
+        for (int n = 1; n <= documento.NumberOfPages; n++)
+        {
+            var trecho = ContentOrderTextExtractor.GetText(documento.GetPage(n));
+            if (!string.IsNullOrWhiteSpace(trecho)) { texto.AppendLine(trecho); continue; }
+            try
+            {
+                ocr ??= OcrEngine.TryCreateFromUserProfileLanguages();
+                if (ocr is null) { incompleto = true; continue; }
+                imagens ??= await PdfDocument.LoadFromFileAsync(await StorageFile.GetFileFromPathAsync(arquivo));
+                using var pagina = imagens.GetPage((uint)n - 1);
+                using var fluxo = new InMemoryRandomAccessStream();
+                double escala = Math.Min(2.5, OcrEngine.MaxImageDimension / Math.Max(pagina.Size.Width, pagina.Size.Height));
+                await pagina.RenderToStreamAsync(fluxo, new PdfPageRenderOptions { DestinationWidth = (uint)Math.Max(1, pagina.Size.Width * escala) });
+                fluxo.Seek(0);
+                var decoder = await BitmapDecoder.CreateAsync(fluxo);
+                using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore);
+                var leitura = await ocr.RecognizeAsync(bitmap);
+                paginasOcr++;
+                foreach (var l in leitura.Lines) texto.AppendLine(l.Text);
+                incompleto |= leitura.Lines.Count == 0;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                incompleto = true;
+                System.Diagnostics.Trace.TraceWarning("OCR do Alfresco: {0}", ex.GetType().Name);
+            }
+        }
+        return (texto.ToString(), incompleto, paginasOcr);
+    }
+}

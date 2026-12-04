@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.11
+
+- Mostrar no mapa também consulta os PDFs antigos do protocolo e usa o OCR local para páginas digitalizadas sem texto.
+
 ## 5.13.10
 
 - A consulta de alvarás localiza imóveis na base QGIS pela inscrição ou endereço e mostra a unidade de área somente no cabeçalho.
