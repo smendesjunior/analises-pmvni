@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.16
+
+- A coluna Processo/Ano centraliza o título e as pílulas dos protocolos.
+
 ## 5.13.15
 
 - A consulta exibe as áreas com duas casas decimais e completa o endereço com os dados do imóvel identificados no alvará do Alfresco.
