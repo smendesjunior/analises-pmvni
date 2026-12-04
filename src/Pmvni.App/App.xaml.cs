@@ -45,6 +45,7 @@ public partial class App : Application
             aberta.Activate();
         }));
         principal.Activate();
+        if (!Autoteste.Ativo) _ = Task.Run(LimpezaDeTemporarios.ExecutarPeriodicamenteAsync);
 
     }
 }
