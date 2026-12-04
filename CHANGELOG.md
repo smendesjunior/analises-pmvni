@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.1
+
+- O selo de pendentes da barra lateral ficou menor e no canto do ícone, sem cobrir o desenho.
+
 ## 5.13.0
 
 - Selos de pendentes na barra lateral: mensagens não lidas no E-mail, "Encaminhados para meu grupo" no Essencial e processos há mais de 40 dias sem atualização no Acompanhamento.
