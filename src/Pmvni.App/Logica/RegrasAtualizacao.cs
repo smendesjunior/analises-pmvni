@@ -5,7 +5,12 @@ namespace Pmvni.App;
 
 /// <summary>Manifesto publicado na Release do GitHub junto do executável (<see cref="RegrasAtualizacao.NomeManifesto"/>).</summary>
 /// <param name="Notas">O que mudou nesta versão (texto simples, uma linha por item); opcional.</param>
-public sealed record ManifestoAtualizacao(string? Versao, string Compilacao, string Sha256, long Tamanho, string? Url, string? Notas);
+public sealed record ManifestoAtualizacao(string? Versao, string Compilacao, string Sha256, long Tamanho, string? Url, string? Notas)
+{
+    public ComponentesDaEntrega? Componentes { get; init; }
+}
+
+public sealed record ComponentesDaEntrega(string ChatGpt, string Claude, string CorreioSha256);
 
 /// <summary>
 /// Regras da atualização automática do editor (no padrão do <c>UpdateRules</c> do WinStatusBar): onde procurar, o que aceitar, como conferir
@@ -49,7 +54,15 @@ public static class RegrasAtualizacao
             if (r.ValueKind != JsonValueKind.Object) return null;
             string? build = Texto(r, "Build"), sha = Texto(r, "Sha256");
             if (build is null || sha is null || !r.TryGetProperty("Size", out var size) || size.ValueKind != JsonValueKind.Number || !size.TryGetInt64(out var tamanho)) return null;
-            return new ManifestoAtualizacao(Texto(r, "Version"), build, sha, tamanho, Texto(r, "Url"), Texto(r, "Notes"));
+            ComponentesDaEntrega? componentes = null;
+            if (r.TryGetProperty("Components", out var c))
+            {
+                if (Texto(c, "ChatGpt") is not { } g || !Version.TryParse(g, out _) ||
+                    Texto(c, "Claude") is not { } a || !Version.TryParse(a, out _) ||
+                    Texto(c, "CorreioSha256") is not { Length: 64 } h || !h.All(char.IsAsciiHexDigit)) return null;
+                componentes = new(g, a, h);
+            }
+            return new ManifestoAtualizacao(Texto(r, "Version"), build, sha, tamanho, Texto(r, "Url"), Texto(r, "Notes")) { Componentes = componentes };
         }
         catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException) { return null; }
     }

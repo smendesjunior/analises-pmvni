@@ -18,6 +18,7 @@ function Test-CaminhoComPrazo([string]$caminho, [int]$segundos = 15) {
 $instalador = Join-Path $KitLocal 'INSTALAR_KIT_PMVNI.cmd'
 # Fora do PC do kit mestre, vale o instalador publicado na fonte (ele conhece a versao nova); sem a fonte, nada e feito.
 $cfgPath = Join-Path $PastaPmvni 'instalacao.json'
+if (!(Test-Path -LiteralPath $cfgPath -PathType Leaf) -and $Automatico) { $extras += @('--kit-local', $KitLocal) }
 if (Test-Path -LiteralPath $cfgPath -PathType Leaf) {
     $cfg = [IO.File]::ReadAllText($cfgPath) | ConvertFrom-Json
     if ($cfg.modo_kit -notin @('local', 'espelho') -and $cfg.fonte) {

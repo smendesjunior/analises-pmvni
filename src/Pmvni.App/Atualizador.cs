@@ -54,6 +54,8 @@ internal static class Atualizador
     /// <summary>A consulta automática vale (Ajustes › Sistema › "Atualizar automaticamente"); lido a cada volta.</summary>
     public static Func<bool> AutomaticaLigada { get; set; } = () => true;
 
+    public static Func<ComponentesDaEntrega, Task>? SincronizarComponentes { get; set; }
+
     static readonly HttpClient Http = CriarCliente();
 
     /// <summary>O .exe de arquivo único se extrai em <c>%TEMP%\.net\&lt;nome&gt;\&lt;id&gt;</c> (cerca de 240 MB por compilação), e cada atualização
@@ -148,11 +150,16 @@ internal static class Atualizador
             Avisar(new(EtapaAtualizacao.Verificando, "Procurando…"));
             var m = RegrasAtualizacao.Ler(await LerManifestoAsync())
                 ?? throw new InvalidDataException("O arquivo de controle da atualização está inválido. O editor tenta de novo sozinho em 15 minutos.");
+            if (string.CompareOrdinal(m.Compilacao, Compilacao) < 0)
+                throw new InvalidDataException("A publicação disponível é anterior à instalação.");
+            var componentes = m.Componentes ?? throw new InvalidDataException("A publicação não informa as versões dos componentes.");
+            var sincronizar = SincronizarComponentes ?? throw new InvalidOperationException("A atualização dos componentes ainda não está disponível.");
             if (!RegrasAtualizacao.MaisNova(m, Compilacao!))
             {
+                await sincronizar(componentes);
                 falhasSeguidas = 0;
                 try { if (File.Exists(Baixado)) File.Delete(Baixado); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                return Avisar(new(EtapaAtualizacao.EmDia, $"Você já tem a versão mais recente ({VersaoExibida})", m.Notas));
+                return Avisar(new(EtapaAtualizacao.EmDia, $"Editor {VersaoExibida}, plugins e e-mail em dia.", m.Notas));
             }
             if (!RegrasAtualizacao.Aceitavel(m, Compilacao!))
                 throw new InvalidDataException("A versão encontrada não passou na conferência de segurança e foi ignorada.");
@@ -171,6 +178,8 @@ internal static class Atualizador
                 RegrasAtualizacao.Conferir(parcial, m);
                 File.Move(parcial, ArquivoGerado.Caminho(Baixado), overwrite: true);
             }
+            Avisar(new(EtapaAtualizacao.Verificando, "Conferindo plugins e e-mail…", m.Notas));
+            await sincronizar(componentes);
             RegrasAtualizacao.TrocarExecutavel(ExeAtual!, Baixado, m);
             try { File.Delete(Baixado); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             compilacaoInstalada = m.Compilacao;

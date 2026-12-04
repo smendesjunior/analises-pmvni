@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.20
+
+- O atualizador confere a combinação de Editor, plugins e e-mail da entrega.
+- As pastas prioritárias do QGIS e do Alfresco podem ser locais ou de rede.
+
 ## 5.13.19
 
 - A consulta usa o banco JSON do Alfresco para preencher endereços em branco e também reconhece vias informadas entre parênteses no assunto.

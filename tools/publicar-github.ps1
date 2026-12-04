@@ -87,12 +87,22 @@ try {
     else { Write-Warning "O CHANGELOG.md não tem a seção '## $versao': as notas saem dos assuntos dos commits. Suba a versão e escreva a seção a cada entrega." }
 
     $item = Get-Item -LiteralPath $Exe
+    $configKit = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $env:USERPROFILE '.codex\pmvni-kit.json') | ConvertFrom-Json
+    $plugins = Join-Path $configKit.kit_root '01 - PLUGINS\plugins'
+    $correio = Join-Path $configKit.kit_root '06 - COMPLEMENTOS\Correio'
+    $componentes = [ordered]@{
+        ChatGpt = (Get-Content -Raw -LiteralPath (Join-Path $plugins 'analise-chatgpt\.codex-plugin\plugin.json') | ConvertFrom-Json).version
+        Claude = (Get-Content -Raw -LiteralPath (Join-Path $plugins 'analise-claude\.claude-plugin\plugin.json') | ConvertFrom-Json).version
+        CorreioSha256 = (Get-FileHash -LiteralPath (Join-Path $correio 'Aplicativo.zip')).Hash
+    }
+    if (!$componentes.ChatGpt -or !$componentes.Claude -or $componentes.CorreioSha256 -ne ([IO.File]::ReadAllText((Join-Path $correio 'Aplicativo.sha256'))).Trim()) { throw 'Componentes do kit incompletos.' }
     $manifesto = [ordered]@{
         Version = $versao
         Build = $Compilacao
         Sha256 = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash
         Size = $item.Length
         Url = "https://github.com/$repo/releases/download/$tag/$nomeExe"
+        Components = $componentes
         Notes = $notas
     }
     $utf8 = New-Object Text.UTF8Encoding $false

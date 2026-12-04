@@ -462,7 +462,7 @@ public sealed partial class MainWindow
         try
         {
             var pasta = baseLida?.Inventario.Pasta ?? await ajustes.ResolverPastaQgisAsync()
-                ?? throw new IOException("A pasta de rede e a alternativa da base QGIS estão indisponíveis.");
+                ?? throw new IOException("A pasta prioritária e a alternativa da base QGIS estão indisponíveis.");
             var (mapa, png) = await Task.Run(() =>
             {
                 var m = terreno is not null

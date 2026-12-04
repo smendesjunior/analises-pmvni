@@ -96,6 +96,11 @@ internal static class InstalacaoCorreio
         return executavel;
     }
 
+    internal static bool EmDia(string raiz, string hash) => File.Exists(Executavel(raiz))
+        && File.Exists(Path.Combine(raiz, "Perfil", "chrome", "userChrome.css"))
+        && File.Exists(Path.Combine(raiz, "Perfil", "extensions", "cartoes-fluent@local.invalid.xpi"))
+        && PacoteAtual(Path.Combine(raiz, "correio-pmvni-v1.json"), hash);
+
     static bool PacoteAtual(string arquivo, string esperado)
     {
         try

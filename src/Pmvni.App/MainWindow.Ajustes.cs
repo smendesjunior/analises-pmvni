@@ -414,6 +414,7 @@ public sealed partial class MainWindow
             // Fecha pelo mesmo caminho do X da janela (grava e pergunta o que for preciso); desistir de fechar cancela a reabertura em 10 min.
             PostMessage(WinRT.Interop.WindowNative.GetWindowHandle(this), 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
         };
+        Atualizador.SincronizarComponentes = SincronizarEntregaAsync;
         Atualizador.AutomaticaLigada = () => ajustes.AtualizarAutomaticamente;
         void EstadoMudou(EstadoAtualizacao e) => DispatcherQueue.TryEnqueue(() => MostrarEstadoAtualizacao(e));
         Atualizador.EstadoMudou += EstadoMudou;
@@ -428,38 +429,43 @@ public sealed partial class MainWindow
             : new EstadoAtualizacao(EtapaAtualizacao.Desligada, "Compilação de desenvolvimento: a atualização automática fica desligada.")));
         Atualizador.Iniciar();
         IniciarComponentesDoKit();
-        _ = AtualizarKitAoAbrirAsync();
+
     }
 
-    /// <summary>Espera da abertura até a verificação automática do kit (a janela termina de carregar antes).</summary>
-    internal static TimeSpan EsperaKitAoAbrir { get; set; } = TimeSpan.FromSeconds(15);
-
-    /// <summary>30/11/2026: toda vez que o Editor abre, confere se o kit e os plugins estão em dia com a fonte e atualiza sozinho, sem janela
-    /// (<see cref="ComponentesDoKit.InicioAutomatico"/>). O instalador do kit faz a comparação: copia só o que mudou, reinstala os plugins só quando
-    /// mudaram, adia com análise em andamento e, fora da rede da Prefeitura, mantém o kit local. O processo segue
-    /// mesmo se o Editor for fechado; um resultado fora do normal vai para o registro de erros.</summary>
-    async Task AtualizarKitAoAbrirAsync()
+    async Task SincronizarEntregaAsync(ComponentesDaEntrega entrega)
     {
-        try
+        var origens = OrigensDoKitDoComputador();
+        var opcoes = OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null);
+        bool PluginsEmDia() =>
+            PluginsInstalados.NoCodex(origens.CodexHome, "analise-chatgpt")?.Versao == entrega.ChatGpt &&
+            PluginsInstalados.NoClaude(opcoes.PastaClaude, "analise-claude")?.Versao == entrega.Claude;
+        bool CorreioEmDia() => InstalacaoCorreio.EmDia(RaizCorreio, entrega.CorreioSha256);
+        if (PluginsEmDia() && CorreioEmDia()) return;
+
+        var (fonte, kit) = ComponentesDoKit.FonteDoKit(origens);
+        bool Compativel(string raiz) =>
+            ComponentesDoKit.VersaoDoPlugin(raiz, "analise-chatgpt") == entrega.ChatGpt &&
+            ComponentesDoKit.VersaoDoPlugin(raiz, "analise-claude") == entrega.Claude &&
+            File.Exists(Path.Combine(raiz, "06 - COMPLEMENTOS", "Correio", "Aplicativo.zip")) &&
+            File.Exists(Path.Combine(raiz, "06 - COMPLEMENTOS", "Correio", "Aplicativo.sha256")) &&
+            string.Equals(File.ReadAllText(Path.Combine(raiz, "06 - COMPLEMENTOS", "Correio", "Aplicativo.sha256")).Trim(),
+                entrega.CorreioSha256, StringComparison.OrdinalIgnoreCase);
+        if (fonte is null || !await Task.Run(() => Compativel(fonte)).WaitAsync(TimeSpan.FromSeconds(30)))
+            throw new InvalidDataException("A fonte do kit ainda não tem a combinação de plugins e e-mail desta entrega.");
+        if (!PluginsEmDia() || !Compativel(kit))
         {
-            await Task.Delay(EsperaKitAoAbrir);
-            if (fechada || atualizandoComponente) return;
-            var analises = ProcessosComAnaliseEmAndamento();
-            var pasta = await AtualizadorDoKit.ExtrairAsync();
-            var origens = OrigensDoKitDoComputador();
-            var kit = await Task.Run(() => ComponentesDoKit.FonteDoKit(origens).KitLocal);
-            var inicio = ComponentesDoKit.InicioAutomatico(analises, pasta, kit, origens.PastaPmvni, out var motivo);
-            if (inicio is null) { System.Diagnostics.Debug.WriteLine("[kit.automatico] " + motivo); return; }
-            using var processo = TravaDeProgramas.Iniciar(inicio);
-            if (processo is null) return;
+            var scripts = await AtualizadorDoKit.ExtrairAsync();
+            var inicio = ComponentesDoKit.InicioAutomatico([], scripts, kit, origens.PastaPmvni, out var motivo)
+                ?? throw new InvalidDataException(motivo);
+            using var processo = TravaDeProgramas.Iniciar(inicio) ?? throw new IOException("Não foi possível iniciar a atualização do kit.");
             await processo.WaitForExitAsync();
-            var codigo = processo.ExitCode;
-            if (!ComponentesDoKit.CodigoAutomaticoNormal(codigo))
-                RegistroErros.Gravar("kit.automatico", new InvalidOperationException(
-                    "Verificação automática do kit ao abrir: " + ComponentesDoKit.TextoDoCodigo(codigo.ToString(CultureInfo.InvariantCulture))));
-            if (!fechada) DispatcherQueue.TryEnqueue(() => { if (!fechada && PaginaAjustesVisivel) _ = VerificarComponentesAsync(); });
+            if (processo.ExitCode != 0)
+                throw new InvalidDataException(ComponentesDoKit.TextoDoCodigo(processo.ExitCode.ToString(CultureInfo.InvariantCulture)));
         }
-        catch (Exception e) { RegistroErros.Gravar("kit.automatico", e); }
+        if (!Compativel(kit) || !PluginsEmDia())
+            throw new InvalidDataException("Os plugins ou o pacote local ainda divergem da entrega. A atualização será tentada novamente.");
+        if (!CorreioEmDia()) await InstalacaoCorreio.PrepararAsync(kit, DadosLocaisCorreio);
+        if (!CorreioEmDia()) throw new InvalidDataException("O complemento de e-mail ainda diverge da entrega.");
     }
 
     // ---------- Plugins e ferramentas (Tarefa 21; Ajustes › Kit PMVNI) ----------
@@ -617,6 +623,13 @@ public sealed partial class MainWindow
     internal async Task AtualizarComponenteAsync(LinhaComponente? linha)
     {
         var p = PaginaDeAjustes;
+        if (Atualizador.Habilitado)
+        {
+            var estado = await Atualizador.VerificarAsync();
+            await VerificarComponentesAsync();
+            p.TextoResultadoComponentes.Text = estado.Texto;
+            return;
+        }
         // Enquanto a atualização é iniciada, nenhum outro "Atualizar" (nem o "Atualizar todos") pode ser clicado.
         void Habilitar(bool sim)
         {

@@ -12,9 +12,9 @@
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
     <Company>PMVNI</Company>
     <Product>Editor de RelatÃ³rios PMVNI</Product>
-    <Version>5.13.19</Version>
-    <AssemblyVersion>5.13.19.0</AssemblyVersion>
-    <FileVersion>5.13.19.0</FileVersion>
+    <Version>5.13.20</Version>
+    <AssemblyVersion>5.13.20.0</AssemblyVersion>
+    <FileVersion>5.13.20.0</FileVersion>
     <VersaoWindowsAppSDK>1.8.260921001</VersaoWindowsAppSDK>
   </PropertyGroup>
 </Project>

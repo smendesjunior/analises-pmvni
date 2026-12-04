@@ -285,7 +285,7 @@ public static class ComponentesDoKit
     {
         ArgumentNullException.ThrowIfNull(analisesEmAndamento);
         if (analisesEmAndamento.Count > 0) { motivo = AtualizacaoKit.AvisoAnaliseEmAndamento(analisesEmAndamento); return null; }
-        if (!File.Exists(Path.Combine(pastaPmvni, "instalacao.json"))) { motivo = "O kit ainda não foi instalado neste computador."; return null; }
+        if (!File.Exists(Path.Combine(pastaPmvni, "instalacao.json")) && !File.Exists(Path.Combine(kitLocal, InstaladorDoKit))) { motivo = "O kit ainda não foi instalado neste computador."; return null; }
         var script = Path.Combine(pastaScripts, "atualizar-kit.ps1");
         if (!File.Exists(script)) { motivo = "O script de atualização do kit não foi extraído (" + script + ")."; return null; }
         var inicio = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))

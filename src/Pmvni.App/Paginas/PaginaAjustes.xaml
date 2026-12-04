@@ -249,7 +249,7 @@
             <Border Style="{StaticResource PmvniAjusteGrupo}">
               <StackPanel Padding="16,12" Spacing="8">
                 <local:LinhaComAcoes>
-                  <TextBlock Style="{StaticResource PmvniAjusteAjuda}" Text="A base municipal usada nos mapas e na consulta de imóveis. O Editor usa a rede primeiro e consulta a alternativa quando a rede está indisponível."/>
+                  <TextBlock Style="{StaticResource PmvniAjusteAjuda}" Text="A base municipal usada nos mapas e na consulta de imóveis. Escolha qualquer pasta local ou de rede como prioritária. O Editor consulta a alternativa se a base estiver indisponível na primeira."/>
                   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Conferir}" x:Name="BotaoVerificarQgis" x:FieldModifier="internal" Content="Verificar acesso" AutomationProperties.Name="Verificar a base Qgis"/>
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" x:Name="BotaoAbrirQgis" x:FieldModifier="internal" Content="Abrir" AutomationProperties.Name="Abrir a pasta disponível da base Qgis"/>
@@ -257,10 +257,10 @@
                 </local:LinhaComAcoes>
                 <local:LinhaComAcoes>
                   <StackPanel Spacing="2">
-                    <TextBlock Text="Pasta de rede (prioritária)" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock Text="Pasta prioritária" Style="{StaticResource PmvniAjusteTitulo}"/>
                     <TextBlock x:Name="CaixaQgisRede" x:FieldModifier="internal" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" ToolTipService.ToolTip="{Binding Text, ElementName=CaixaQgisRede}" Style="{StaticResource PmvniAjusteAjuda}"/>
                   </StackPanel>
-                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirPasta}" x:Name="BotaoEscolherQgisRede" x:FieldModifier="internal" Content="Selecionar pasta…" AutomationProperties.Name="Selecionar pasta de rede (prioritária) da base Qgis"/>
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirPasta}" x:Name="BotaoEscolherQgisRede" x:FieldModifier="internal" Content="Selecionar pasta…" AutomationProperties.Name="Selecionar pasta prioritária da base Qgis"/>
                 </local:LinhaComAcoes>
                 <local:LinhaComAcoes>
                   <StackPanel Spacing="2">
@@ -277,7 +277,7 @@
             <Border Style="{StaticResource PmvniAjusteGrupo}">
               <StackPanel Padding="16,12" Spacing="8">
                 <local:LinhaComAcoes>
-                  <TextBlock Style="{StaticResource PmvniAjusteAjuda}" Text="Os PDFs dos processos vinculados à consulta de alvarás. O Editor usa a rede primeiro e consulta a alternativa quando a rede está indisponível."/>
+                  <TextBlock Style="{StaticResource PmvniAjusteAjuda}" Text="Os PDFs dos processos vinculados à consulta de alvarás. Escolha qualquer pasta local ou de rede como prioritária. O Editor consulta a alternativa se a base estiver indisponível na primeira."/>
                   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Conferir}" x:Name="BotaoVerificarAlfresco" x:FieldModifier="internal" Content="Verificar acesso" AutomationProperties.Name="Verificar a base Alfresco"/>
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" x:Name="BotaoAbrirAlfresco" x:FieldModifier="internal" Content="Abrir" AutomationProperties.Name="Abrir a pasta disponível da base Alfresco"/>
@@ -285,10 +285,10 @@
                 </local:LinhaComAcoes>
                 <local:LinhaComAcoes>
                   <StackPanel Spacing="2">
-                    <TextBlock Text="Pasta de rede (prioritária)" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock Text="Pasta prioritária" Style="{StaticResource PmvniAjusteTitulo}"/>
                     <TextBlock x:Name="CaixaAlfrescoRede" x:FieldModifier="internal" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" ToolTipService.ToolTip="{Binding Text, ElementName=CaixaAlfrescoRede}" Style="{StaticResource PmvniAjusteAjuda}"/>
                   </StackPanel>
-                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirPasta}" x:Name="BotaoEscolherAlfrescoRede" x:FieldModifier="internal" Content="Selecionar pasta…" AutomationProperties.Name="Selecionar pasta de rede (prioritária) da base Alfresco"/>
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirPasta}" x:Name="BotaoEscolherAlfrescoRede" x:FieldModifier="internal" Content="Selecionar pasta…" AutomationProperties.Name="Selecionar pasta prioritária da base Alfresco"/>
                 </local:LinhaComAcoes>
                 <local:LinhaComAcoes>
                   <StackPanel Spacing="2">

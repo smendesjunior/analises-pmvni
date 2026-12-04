@@ -139,7 +139,7 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(I.TextoPasta, pasta);
         if (string.IsNullOrWhiteSpace(pasta))
         {
-            MostrarVazioImoveis("Confira a pasta de rede e a alternativa em Ajustes › Pastas e fontes de dados.", configurar: true);
+            MostrarVazioImoveis("Confira a pasta prioritária e a alternativa em Ajustes › Pastas e fontes de dados.", configurar: true);
             return;
         }
         if (await CarregarBaseAsync(pasta) is not null) MostrarResultadosOuVazio();
@@ -938,19 +938,7 @@ public sealed partial class MainWindow
         var pasta = await Perguntas.Atual.EscolherPastaAsync();
         if (pasta is null) return;
         var resultado = qgis ? PaginaDeAjustes.ResultadoQgis : PaginaDeAjustes.ResultadoAlfresco;
-        if (rede)
-        {
-            var unc = Pmvni.Agentes.CaminhoCompartilhado.Obter(pasta);
-            if (unc is null)
-            {
-                resultado.Severity = InfoBarSeverity.Warning;
-                resultado.Title = "Escolha uma pasta da rede";
-                resultado.Message = "Selecione um compartilhamento ou uma unidade de rede mapeada.";
-                resultado.IsOpen = true;
-                return;
-            }
-            pasta = unc;
-        }
+        if (rede) pasta = Pmvni.Agentes.CaminhoCompartilhado.Obter(pasta) ?? pasta;
         var anterior = (ajustes.PastaQgisRede, ajustes.PastaQgis, ajustes.PastaAlfrescoRede, ajustes.PastaAlfrescoAlternativa);
         if (qgis && rede) ajustes.PastaQgisRede = pasta;
         else if (qgis) ajustes.PastaQgis = pasta;
@@ -979,7 +967,7 @@ public sealed partial class MainWindow
         var resultado = qgis ? PaginaDeAjustes.ResultadoQgis : PaginaDeAjustes.ResultadoAlfresco;
         resultado.Severity = caminho is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success;
         resultado.Title = caminho is null ? "As duas pastas estão indisponíveis"
-            : caminho == pastas.Rede ? "Usando a pasta de rede" : "Usando a pasta alternativa";
+            : caminho == pastas.Rede ? "Usando a pasta prioritária" : "Usando a pasta alternativa";
         resultado.Message = caminho ?? "Confira os endereços e o acesso às pastas.";
         resultado.IsOpen = true;
         if (abrir && caminho is not null) AbrirPastaDosAjustes(caminho);
