@@ -13,6 +13,8 @@ namespace Pmvni.App;
 /// de protocolos já ao entrar na consulta de alvarás (<see cref="PrepararGedEmSegundoPlano"/>).</summary>
 public sealed partial class MainWindow
 {
+    readonly SemaphoreSlim filaGed = new(1, 1);
+    int geracaoGed;
     CancellationTokenSource? consultaGedAtiva;
     WebView2? gedOculto;
     Task<CoreWebView2>? criandoGedOculto;
@@ -134,6 +136,7 @@ public sealed partial class MainWindow
     /// <summary>Login guardado ou saída do Essencial: o navegador invisível é refeito com os cookies novos na próxima consulta.</summary>
     void LimparConsultaGed()
     {
+        geracaoGed++;
         consultaGedAtiva?.Cancel();
         ociosoGed?.Stop();
         FecharGedOculto();
@@ -158,8 +161,13 @@ public sealed partial class MainWindow
     {
         if (IndiceAlfresco.IdentificarProtocolo(linha.Alvara) is not { } protocolo || protocolo.Ano < ConsultaGed.AnoInicial)
             throw new InvalidOperationException("O GED precisa de um protocolo válido, com número e ano a partir de " + ConsultaGed.AnoInicial + ".");
-        if (consultaGedAtiva is not null)
-            throw new InvalidOperationException("Aguarde a consulta ao GED em andamento e tente novamente.");
+        var geracao = geracaoGed;
+        await filaGed.WaitAsync();
+        if (fechada || geracao != geracaoGed)
+        {
+            filaGed.Release();
+            throw new OperationCanceledException();
+        }
 
         using var tempo = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         using var prazo = CancellationTokenSource.CreateLinkedTokenSource(tempo.Token);
@@ -190,7 +198,8 @@ public sealed partial class MainWindow
         finally
         {
             consultaGedAtiva = null;
-            MarcarUsoDoGed();
+            filaGed.Release();
+            if (!fechada) MarcarUsoDoGed();
         }
     }
 }
