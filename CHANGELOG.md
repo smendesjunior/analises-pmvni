@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.9
+
+- Na consulta de alvarás, a coluna PROCESSO/ANO reúne o identificador em uma pílula selecionável, com o número em destaque.
+
 ## 5.13.8
 
 - Login em segundo plano dos sistemas municipais e preparação do GED na abertura.

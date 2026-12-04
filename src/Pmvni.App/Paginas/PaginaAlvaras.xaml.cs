@@ -132,6 +132,7 @@ public sealed class LinhaAlvara(Alvara a, IReadOnlyList<string>? arquivos) : Sys
     public string Protocolo => a.Protocolo;
     public string Numero => Identificacao?.Numero.ToString(System.Globalization.CultureInfo.InvariantCulture)
         ?? (string.IsNullOrWhiteSpace(Protocolo) || Protocolo.Trim() == Ano ? "—" : Protocolo);
+    public string SufixoAno => Identificacao is null && Numero.Contains('/') ? "" : "/" + Ano;
     public string Nome => a.Nome;
     public string GlifoAcaoPdf => Arquivos.Count == 1 ? Glifos.AbrirEmOutraJanela : Glifos.Proximo;
     public Visibility MostraGlifoAcao => TemPdf ? Visibility.Visible : Visibility.Collapsed;
