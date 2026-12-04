@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 5.13.4
+
+- Ajustes › E-mail aguarda a confirmação do Thunderbird antes de mostrar as preferências, evitando exibir a caixa de entrada durante a troca.
+
 ## 5.13.3
 
 - Ajustes inclui as preferências do Thunderbird, ícones de categoria revisados, versões dos componentes de e-mail e indicadores de disponibilidade dos modelos de despacho.

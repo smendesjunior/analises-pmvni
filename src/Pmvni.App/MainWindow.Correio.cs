@@ -21,12 +21,15 @@ public sealed partial class MainWindow
     bool PreferenciasCorreio => moduloAtual == Modulo.Ajustes && PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Correio;
     bool UsandoCorreio => moduloAtual == Modulo.Correio || PreferenciasCorreio;
     bool mostrandoPreferencias, aguardandoPreferencias;
-    DateTime tentativaPreferencias;
+    DateTime tentativaPreferencias, inicioEsperaPreferencias, inicioSessaoCorreio;
 
     void AlternarCorreio(bool ativo)
     {
         if (PreferenciasCorreio)
         {
+            OcultarPainelCorreio();
+            destinoCorreioPendente = null;
+            inicioEsperaPreferencias = DateTime.UtcNow;
             tentativaPreferencias = default;
             mostrandoPreferencias = aguardandoPreferencias = true;
             PaginaDeAjustes.ReabrirPreferencias.Visibility = Visibility.Collapsed;
@@ -63,6 +66,11 @@ public sealed partial class MainWindow
         }
         // F13–F18 são tratados pela extensão do kit apenas na janela principal.
         CorreioWin.SetForegroundWindow(janelaCorreio);
+        EnviarTeclaDestinoCorreio(indice);
+    }
+
+    void EnviarTeclaDestinoCorreio(int indice)
+    {
         int tecla = 0x7c + indice;
         CorreioWin.PostMessage(janelaCorreio, 0x100, tecla, 1);
         CorreioWin.PostMessage(janelaCorreio, 0x101, tecla, unchecked((int)0xc0000001));
@@ -112,6 +120,7 @@ public sealed partial class MainWindow
             info.ArgumentList.Add("-profile");
             info.ArgumentList.Add(perfil);
             ReiniciarEstadoDoCorreio();
+            inicioSessaoCorreio = DateTime.UtcNow;
             processoCorreio = Process.Start(info) ?? throw new IOException("O Windows não conseguiu iniciar o e-mail.");
             inicioCorreio = DateTime.UtcNow;
             EstadoDoCorreio.Text = "Abrindo e-mail…";
@@ -187,6 +196,7 @@ public sealed partial class MainWindow
                     InstalacaoCorreio.ConfigurarServidorMunicipal(exe);
                     processoCorreio?.Dispose();
                     processoCorreio = Process.GetProcessById(candidato.Id);
+                    inicioSessaoCorreio = candidato.StartTime.ToUniversalTime();
                     inicioCorreio = DateTime.UtcNow;
                     AtualizarJanelaCorreio(h);
                     return true;
@@ -259,17 +269,22 @@ public sealed partial class MainWindow
                 _ = LerNaoLidasDoCorreioAsync();
                 return;
             }
-            AjustarGeometriaCorreio();
             LerEstadoDoCorreio();
-            if (PreferenciasCorreio)
+            AjustarGeometriaCorreio();
+            if (PreferenciasCorreio && aguardandoPreferencias)
             {
-                if (exibindoCorreio && aguardandoPreferencias && DateTime.UtcNow - tentativaPreferencias > TimeSpan.FromSeconds(2))
+                if (DateTime.UtcNow - inicioEsperaPreferencias > TimeSpan.FromSeconds(60))
+                {
+                    MostrarFalhaCorreio("O Thunderbird ainda não confirmou a abertura das preferências.");
+                    return;
+                }
+                if (DateTime.UtcNow - tentativaPreferencias > TimeSpan.FromSeconds(1))
                 {
                     tentativaPreferencias = DateTime.UtcNow;
-                    SelecionarDestinoCorreio(5);
+                    EnviarTeclaDestinoCorreio(5);
                 }
             }
-            else _ = LerPedidosProcessoAsync();
+            else if (!PreferenciasCorreio) _ = LerPedidosProcessoAsync();
         }
         catch (Exception ex) { MostrarFalhaCorreio(ex.Message); }
     }
@@ -285,7 +300,7 @@ public sealed partial class MainWindow
         {
             // A janela embutida é uma janela do Windows por cima do Editor: com a lista da pesquisa geral ou um diálogo aberto, ela fica
             // escondida (o relógio volta aqui a cada tique e só a reexibe quando nada mais a encobre).
-            if (CorreioEncoberto)
+            if (CorreioEncoberto || (PreferenciasCorreio && aguardandoPreferencias))
             {
                 OcultarPainelCorreio();
                 return;

@@ -202,7 +202,7 @@ public sealed partial class MainWindow
                 if (ultimaGravacaoEstadoCorreio != default) LimparEstadoDoCorreio();
                 return;
             }
-            if (PreferenciasCorreio && !aguardandoPreferencias) return;
+            if (PreferenciasCorreio && (!aguardandoPreferencias || arquivo.LastWriteTimeUtc < inicioSessaoCorreio)) return;
             if (!PreferenciasCorreio && arquivo.LastWriteTimeUtc == ultimaGravacaoEstadoCorreio) return;
             using var fluxo = new FileStream(arquivo.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var doc = JsonDocument.Parse(fluxo);
