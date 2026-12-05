@@ -6,6 +6,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 - O E-mail abre sempre na caixa de entrada na abertura fria do Editor, mesmo que a sessão anterior tenha terminado nas configurações do correio.
 - Duas varreduras completas do código, com correções de estabilidade e desempenho: diálogos em fila, gravações fora da tela, geometrias inválidas da base QGIS, leitura de planilhas, alvarás e registros das IAs.
+- A conversão de despachos para PDF funciona com a pasta de dados num disco sem nomes curtos (como D:): o perfil do LibreOffice usa uma pasta curta de reserva.
 - As ferramentas de instalação e publicação encontram o Codex e o Claude Code fora do perfil do Windows (CODEX_HOME e CLAUDE_CONFIG_DIR, por exemplo em D:).
 
 ## 6.0.3

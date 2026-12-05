@@ -167,8 +167,9 @@ public sealed class ConversorLibreOffice(string? soffice, TimeSpan? limite = nul
     /// <summary>O soffice que convertia com o perfil de <paramref name="raizPerfil"/> e não foi encerrado (o app caiu no meio): se ainda está vivo
     /// (mesmo pid, mesmo início, nome soffice), a árvore dele é encerrada, para não deixar o perfil travado; sem ninguém vivo, a trava que
     /// ele deixou no perfil sai. Só é chamado com o mutex na mão: nenhuma conversão viva usa o perfil agora.</summary>
-    internal static void EncerrarOrfao(string raizPerfil)
+    internal static void EncerrarOrfao(string raizPerfil, string? perfilReal = null)
     {
+        // O .pid fica sempre ao lado da pasta configurada; as travas, no perfil em uso (a reserva curta do TEMP, quando houver).
         var arquivo = ArquivoPid(raizPerfil);
         if (File.Exists(arquivo))
         {
@@ -191,8 +192,26 @@ public sealed class ConversorLibreOffice(string? soffice, TimeSpan? limite = nul
             try { File.Delete(arquivo); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         // A trava do perfil (o LibreOffice a grava em user\.lock) de um soffice que não existe mais.
-        foreach (var trava in new[] { Path.Combine(raizPerfil, ".lock"), Path.Combine(raizPerfil, "user", ".lock") })
+        var perfil = perfilReal ?? raizPerfil;
+        foreach (var trava in new[] { Path.Combine(perfil, ".lock"), Path.Combine(perfil, "user", ".lock") })
             try { if (File.Exists(trava)) File.Delete(trava); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Apaga as reservas curtas do perfil cuja pasta de origem não existe mais (pasta de trabalho apagada, dados movidos).</summary>
+    static void LimparReservasOrfas(string reservas, string atual)
+    {
+        if (!Directory.Exists(reservas)) return;
+        foreach (var origem in Directory.EnumerateFiles(reservas, "*.origem"))
+        {
+            var pasta = origem[..^".origem".Length];
+            try
+            {
+                if (string.Equals(pasta, atual, StringComparison.OrdinalIgnoreCase) || Directory.Exists(File.ReadAllText(origem).Trim())) continue;
+                if (Directory.Exists(pasta)) Directory.Delete(pasta, true);
+                File.Delete(origem);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // em uso por outra janela: fica para a próxima
+        }
     }
 
     /// <summary><c>&lt;raizPerfil&gt;.pid</c> (ao lado do perfil, fora dele): o pid e o início do soffice que está convertendo.</summary>
@@ -211,11 +230,27 @@ public sealed class ConversorLibreOffice(string? soffice, TimeSpan? limite = nul
         Directory.CreateDirectory(Path.Combine(conv, "tmp"));
         var raiz = raizPerfil ?? Path.Combine(conv, "perfil");
         Directory.CreateDirectory(raiz);
+        var raizDoPid = raiz;
         var copia = Path.Combine(conv, "copia.docx");
         File.Copy(docx, ArquivoGerado.Caminho(copia));
         // O LibreOffice recebe o nome curto do perfil e do TEMP (uma pasta de dados funda passaria do limite).
         var perfil = CaminhoCurto(raiz);
         var temp = CaminhoCurto(Path.Combine(conv, "tmp"));
+        // 2026-12-05: num disco sem nomes 8.3 (D:, por exemplo) a pasta funda não encurta. O limite continua (o soffice aborta além de
+        // 260 caracteres): o perfil vai para uma reserva curta no TEMP do Windows, uma por pasta de perfil (persistente como a original).
+        if (!PerfilCabe(perfil))
+        {
+            var chave = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(raiz).ToUpperInvariant())))[..12];
+            var reservas = Path.Combine(Path.GetTempPath(), "pmvni-lo");
+            var reserva = Path.Combine(reservas, chave);
+            LimparReservasOrfas(reservas, reserva);
+            Directory.CreateDirectory(reserva);
+            // A origem fica ao lado da reserva: quando a pasta original sumir, a reserva é apagada na próxima conversão.
+            try { File.WriteAllText(reserva + ".origem", raiz); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            raiz = reserva;
+            perfil = CaminhoCurto(reserva);
+        }
         if (!PerfilCabe(perfil))
             return new ResultadoConversao(null, "CONVERSAO_FALHOU", "a pasta do perfil do LibreOffice é funda demais (perfil com "
                 + perfil.Length.ToString(CultureInfo.InvariantCulture) + " caracteres; o máximo é " + MaximoPerfil.ToString(CultureInfo.InvariantCulture) + ")");
@@ -234,10 +269,16 @@ public sealed class ConversorLibreOffice(string? soffice, TimeSpan? limite = nul
                 try { comMutex = mutex.WaitOne(250); }
                 catch (AbandonedMutexException) { comMutex = true; }
             }
-            if (raizPerfil is not null) EncerrarOrfao(raiz);
-            return Executar(copia, conv, perfil, temp, raizPerfil is null ? null : ArquivoPid(raiz), ct);
+            if (raizPerfil is not null) EncerrarOrfao(raizDoPid, raiz);
+            return Executar(copia, conv, perfil, temp, raizPerfil is null ? null : ArquivoPid(raizDoPid), ct);
         }
-        finally { if (comMutex) mutex.ReleaseMutex(); }
+        finally
+        {
+            if (comMutex) mutex.ReleaseMutex();
+            // Perfil de uma conversão só (sem raizPerfil) que foi para a reserva no TEMP: some junto com a conversão.
+            if (raizPerfil is null && !raiz.StartsWith(conv, StringComparison.OrdinalIgnoreCase))
+                try { Directory.Delete(raiz, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>O que resta do limite depois de <paramref name="gasto"/>, com um piso de 2 s: o processo acabou de sair e as saídas só precisam chegar ao fim.</summary>
