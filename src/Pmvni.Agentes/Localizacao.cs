@@ -9,6 +9,10 @@ public sealed record OpcoesLocalizacao(string LocalAppData, string CodexHome, IR
     string? PastaClaude = null, string? PerfilClaude = null)
 {
     public string? PastaKitAnalise { get; init; }
+    /// <summary>2026-12-05: as pastas de instalação do app Codex (pacote OpenAI.Codex da Store). Desde o runtime 26.1205 o app deixou de copiar a
+    /// CLI para <c>%LOCALAPPDATA%\OpenAI\Codex\bin</c> (a pasta ficou vazia) e roda o <c>app\resources\codex.exe</c> do próprio pacote, que
+    /// também executa fora dele. Lidas do registro do usuário (o Explorer não lista WindowsApps); null = não procurar (testes).</summary>
+    public IReadOnlyList<string>? PastasAppCodex { get; init; }
     /// <summary>O ambiente real: <c>%LOCALAPPDATA%</c>, <c>CODEX_HOME</c> (ou <c>%USERPROFILE%\.codex</c>), o <c>PATH</c> e o Claude Code
     /// (<c>CLAUDE_CONFIG_DIR</c>, ou <c>%USERPROFILE%\.claude</c> e <c>%USERPROFILE%\.claude.json</c>).</summary>
     public static OpcoesLocalizacao DoAmbiente(string pastaKit, string? codex)
@@ -22,7 +26,31 @@ public sealed record OpcoesLocalizacao(string LocalAppData, string CodexHome, IR
         var (pastaClaude, perfilClaude) = string.IsNullOrWhiteSpace(configClaude)
             ? (System.IO.Path.Combine(perfil, ".claude"), System.IO.Path.Combine(perfil, ".claude.json"))
             : (configClaude, System.IO.Path.Combine(configClaude, ".claude.json"));
-        return new OpcoesLocalizacao(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), home, path, pastaKit, codex, pastaClaude, perfilClaude);
+        return new OpcoesLocalizacao(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), home, path, pastaKit, codex, pastaClaude, perfilClaude)
+        {
+            PastasAppCodex = PastasDoPacoteCodex(),
+        };
+    }
+
+    /// <summary>As pastas dos pacotes <c>OpenAI.Codex_*</c> registrados para o usuário (valor <c>PackageRootFolder</c> no repositório do AppModel).</summary>
+    static IReadOnlyList<string> PastasDoPacoteCodex()
+    {
+        if (!OperatingSystem.IsWindows()) return [];
+        try
+        {
+            using var pacotes = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages");
+            if (pacotes is null) return [];
+            var pastas = new List<string>();
+            foreach (var nome in pacotes.GetSubKeyNames())
+            {
+                if (!nome.StartsWith("OpenAI.Codex_", StringComparison.OrdinalIgnoreCase)) continue;
+                using var k = pacotes.OpenSubKey(nome);
+                if (k?.GetValue("PackageRootFolder") is string raiz && !string.IsNullOrWhiteSpace(raiz)) pastas.Add(raiz);
+            }
+            return pastas;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return []; }
     }
 }
 
@@ -111,7 +139,7 @@ public static class Localizacao
     }
 
     /// <summary>O escolhido em Ajustes (se não existir, nada: não cai no padrão); senão o mais novo de <c>%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe</c>;
-    /// senão <c>codex.exe</c> no PATH. Shims <c>.cmd</c>/<c>.ps1</c> (npm) nunca são executados.</summary>
+    /// senão o <c>app\resources\codex.exe</c> do app Codex instalado (<see cref="OpcoesLocalizacao.PastasAppCodex"/>); senão <c>codex.exe</c> no PATH. Shims <c>.cmd</c>/<c>.ps1</c> (npm) nunca são executados.</summary>
     static string? AcharCodex(OpcoesLocalizacao o)
     {
         if (!string.IsNullOrWhiteSpace(o.CodexEscolhido))
@@ -130,6 +158,19 @@ public static class Localizacao
                     .FirstOrDefault();
                 if (maisNovo is not null) return maisNovo;
             }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+
+        // Sem cópia em bin (runtime 26.1205 em diante): a CLI do próprio app.
+        try
+        {
+            var doApp = (o.PastasAppCodex ?? [])
+                .Select(p => Path.Combine(p, "app", "resources", "codex.exe"))
+                .Where(File.Exists)
+                .OrderByDescending(f => File.GetLastWriteTimeUtc(f))
+                .ThenByDescending(f => f, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+            if (doApp is not null) return doApp;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return NoPath(o, "codex.exe");

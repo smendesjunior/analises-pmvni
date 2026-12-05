@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.6
+
+- A análise pelo ChatGPT volta a encontrar o Codex depois da atualização do app que deixou de copiar a CLI para a pasta bin: o Editor usa o codex.exe do próprio app instalado.
+
 ## 6.0.5
 
 - O carimbo de projeto aprovado ficou 20% menor (73,6 × 55 mm), na mesma proporção da arte.

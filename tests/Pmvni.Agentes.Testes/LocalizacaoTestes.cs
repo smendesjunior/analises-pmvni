@@ -47,6 +47,25 @@ public class LocalizacaoTestes
     }
 
     [Fact]
+    public void codex_do_pacote_do_app_quando_bin_esta_vazia()
+    {
+        using var t = Ambiente.PastaDeTeste("loc-codex-pacote");
+        Directory.CreateDirectory(Path.Combine(t, "local", "OpenAI", "Codex", "bin"));          // runtime 26.1205: bin existe, vazia
+        var velho = Arquivo(Path.Combine(t, "pacotes", "OpenAI.Codex_1", "app", "resources", "codex.exe"), escritaUtc: new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var novo = Arquivo(Path.Combine(t, "pacotes", "OpenAI.Codex_2", "app", "resources", "codex.exe"), escritaUtc: new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc));
+        var doPath = Arquivo(Path.Combine(t, "bin", "codex.exe"));
+        var pacotes = new[] { Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(velho)!)!)!,
+                              Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(novo)!)!)!, Path.Combine(t, "pacotes", "sem-cli") };
+        Assert.Equal(novo, Localizacao.Ler(Opcoes(t) with { PastasAppCodex = pacotes }).Codex);   // o do app, antes do PATH
+
+        var emBin = Arquivo(Path.Combine(t, "local", "OpenAI", "Codex", "bin", "x", "codex.exe"));
+        Assert.Equal(emBin, Localizacao.Ler(Opcoes(t) with { PastasAppCodex = pacotes }).Codex);  // a cópia em bin continua valendo antes
+
+        File.Delete(emBin);
+        Assert.Equal(doPath, Localizacao.Ler(Opcoes(t)).Codex);                                   // sem pacote informado: PATH
+    }
+
+    [Fact]
     public void claude_do_path()
     {
         using var t = Ambiente.PastaDeTeste("loc-claude");
