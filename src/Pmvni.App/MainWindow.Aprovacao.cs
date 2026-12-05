@@ -21,7 +21,8 @@ public sealed partial class MainWindow
         // senha de inscrição ao lado do pacote; sem ela, a senha é pedida uma vez, como antes.
         if (!CertificacaoPrancha.DisponivelNesteWindows() && !await Task.Run(() => CertificacaoPrancha.InstalarAutomatico(ajustes.PastaKitEfetiva)))
         {
-            var pacotes = CertificacaoPrancha.PacotesDisponiveis(ajustes.PastaKitEfetiva);
+            var kit = ajustes.PastaKitEfetiva;
+            var pacotes = await Task.Run(() => CertificacaoPrancha.PacotesDisponiveis(kit)); // a rede pode demorar a responder
             if (pacotes.Count == 0)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Certificado institucional", "Conecte este PC à rede da Engenharia ou atualize o kit PMVNI para acessar o pacote de inscrição.");

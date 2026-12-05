@@ -22,15 +22,25 @@ public static class CertificacaoPrancha
         return X509CertificateLoader.LoadCertificate(bytes.ToArray());
     }
 
-    public static string PacoteRede
+    // 2026-12-05: as mesmas vias do instalador do kit. Z: pode estar mapeada para \pmvni\Obras (Z:\Engenharia\...) ou já para
+    // \pmvni\Obras\Engenharia (Z:\KIT...), e o nome do servidor pode falhar quando o IP responde (O: e 172.16.100.210).
+    static readonly string[] KitsNaRede =
+    [
+        @"Z:\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)",
+        @"Z:\KIT DE TREINAMENTO DE IA (PMVNI)",
+        @"\\srv-fileserver.PMVNI.PREF\pmvni\Obras\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)",
+        @"O:\KIT DE TREINAMENTO DE IA (PMVNI)",
+        @"\\172.16.100.210\pmvni\Obras\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)",
+    ];
+
+    static IEnumerable<string> PacotesNaRede() => KitsNaRede.SelectMany(raiz => new[]
     {
-        get
-        {
-            const string raiz = @"Z:\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)";
-            var atual = Path.Combine(raiz, "09 - CERTIFICADO DE EMISSAO", "PMVNI-Emissao.pfx");
-            return File.Exists(atual) ? atual : Path.Combine(raiz, "Certificado de emissão", "PMVNI-Emissao.pfx");
-        }
-    }
+        Path.Combine(raiz, "09 - CERTIFICADO DE EMISSAO", "PMVNI-Emissao.pfx"),
+        Path.Combine(raiz, "Certificado de emissão", "PMVNI-Emissao.pfx"),
+    });
+
+    /// <summary>O primeiro pacote de emissão achado na rede (o de Z: quando nenhum responde, para a mensagem).</summary>
+    public static string PacoteRede => PacotesNaRede().FirstOrDefault(File.Exists) ?? PacotesNaRede().First();
 
     public static bool DisponivelNesteWindows()
     {
@@ -48,8 +58,9 @@ public static class CertificacaoPrancha
     {
         var lista = new List<string>();
         void Somar(string caminho) { try { if (File.Exists(caminho) && !lista.Contains(caminho, StringComparer.OrdinalIgnoreCase)) lista.Add(caminho); } catch (IOException) { } }
-        Somar(PacoteRede);
+        // A cópia local primeiro (rápida e sem rede); depois a primeira via da rede que responder.
         if (!string.IsNullOrWhiteSpace(kitLocal)) Somar(Path.Combine(kitLocal, "09 - CERTIFICADO DE EMISSAO", "PMVNI-Emissao.pfx"));
+        if (PacotesNaRede().FirstOrDefault(File.Exists) is { } rede) Somar(rede);
         return lista;
     }
 

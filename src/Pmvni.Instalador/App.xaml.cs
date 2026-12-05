@@ -92,7 +92,9 @@ sealed class Assistente : Window
     async Task Instalar()
     {
         if (!Directory.Exists(processos.Text) || !Directory.Exists(destino.Text)) { await Aviso("Selecione pastas existentes para os processos e o Editor."); return; }
-        var candidatos = new[] { Path.GetDirectoryName(Environment.ProcessPath)!, @"\\srv-fileserver.PMVNI.PREF\pmvni\Obras\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)", @"Z:\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)" };
+        var candidatos = new[] { Path.GetDirectoryName(Environment.ProcessPath)!, @"\\srv-fileserver.PMVNI.PREF\pmvni\Obras\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)", @"Z:\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)",
+            // Z: mapeada direto em Engenharia, e o IP quando o nome do servidor não resolve (as vias do instalador do kit).
+            @"Z:\KIT DE TREINAMENTO DE IA (PMVNI)", @"O:\KIT DE TREINAMENTO DE IA (PMVNI)", @"\\172.16.100.210\pmvni\Obras\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)" };
         fonte = await Task.Run(() => candidatos.FirstOrDefault(p => File.Exists(Script(p)))) ?? "";
         if (fonte == "") {
             await Aviso("Conecte-se à rede da Prefeitura ou selecione a pasta que contém o instalador oficial do kit.");
