@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.5
+
+- O carimbo de projeto aprovado ficou 20% menor (73,6 × 55 mm), na mesma proporção da arte.
+- O certificado institucional de emissão se instala sozinho a partir do kit quando a Engenharia deixa a senha de inscrição ao lado do pacote (PMVNI-Emissao.senha); a emissão não para mais por certificado ausente.
+
 ## 6.0.4
 
 - O E-mail abre sempre na caixa de entrada na abertura fria do Editor, mesmo que a sessão anterior tenha terminado nas configurações do correio.

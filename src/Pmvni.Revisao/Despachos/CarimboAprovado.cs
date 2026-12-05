@@ -8,7 +8,8 @@ namespace Pmvni.Revisao;
 
 public static class CarimboAprovado
 {
-    public const double LarguraPt = 92 * 72 / 25.4;
+    // 2026-12-05: 20% menor que os 92 mm originais (73,6 × 55 mm), na proporção da arte oficial.
+    public const double LarguraPt = 92 * 0.8 * 72 / 25.4;
     public const double AlturaPt = LarguraPt * 8643 / 11571;
 
     public static (double Largura, double Altura)[] DimensoesVisiveis(byte[] prancha)

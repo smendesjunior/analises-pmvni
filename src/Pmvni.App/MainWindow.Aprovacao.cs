@@ -17,18 +17,21 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Warning, "Assinatura do analista", "Configure seu certificado em Ajustes antes da emissão.");
             return;
         }
-        if (!CertificacaoPrancha.DisponivelNesteWindows())
+        // 2026-12-05: o certificado institucional se instala sozinho a partir do kit (rede ou cópia local) quando a Engenharia deixou a
+        // senha de inscrição ao lado do pacote; sem ela, a senha é pedida uma vez, como antes.
+        if (!CertificacaoPrancha.DisponivelNesteWindows() && !await Task.Run(() => CertificacaoPrancha.InstalarAutomatico(ajustes.PastaKitEfetiva)))
         {
-            if (!File.Exists(CertificacaoPrancha.PacoteRede))
+            var pacotes = CertificacaoPrancha.PacotesDisponiveis(ajustes.PastaKitEfetiva);
+            if (pacotes.Count == 0)
             {
-                MostrarMensagem(InfoBarSeverity.Warning, "Certificado institucional", "Conecte este PC à rede da Engenharia para acessar o pacote de inscrição do kit PMVNI.");
+                MostrarMensagem(InfoBarSeverity.Warning, "Certificado institucional", "Conecte este PC à rede da Engenharia ou atualize o kit PMVNI para acessar o pacote de inscrição.");
                 return;
             }
             var pedido = await Perguntas.Atual.PedirSenhaAsync("Habilitar emissão neste Windows",
                 "Informe a senha de inscrição fornecida pela Engenharia. A chave será instalada no repositório pessoal deste usuário.", false);
             if (pedido is null) return;
-            try { await Task.Run(() => CertificacaoPrancha.InstalarNesteWindows(pedido.Senha)); }
-            catch (System.Security.Cryptography.CryptographicException)
+            try { await Task.Run(() => CertificacaoPrancha.InstalarNesteWindows(pedido.Senha, pacotes[0])); }
+            catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or AssinaturaDigitalException or IOException)
             {
                 MostrarMensagem(InfoBarSeverity.Error, "Inscrição do certificado", "A senha ou o pacote do kit não pôde ser validado.");
                 return;

@@ -43,10 +43,40 @@ public static class CertificacaoPrancha
         catch (AssinaturaDigitalException) { return false; }
     }
 
-    public static void InstalarNesteWindows(string senha)
+    /// <summary>Os pacotes de emissão que existem: o da rede (Z:) e o da cópia local do kit.</summary>
+    public static IReadOnlyList<string> PacotesDisponiveis(string? kitLocal)
+    {
+        var lista = new List<string>();
+        void Somar(string caminho) { try { if (File.Exists(caminho) && !lista.Contains(caminho, StringComparer.OrdinalIgnoreCase)) lista.Add(caminho); } catch (IOException) { } }
+        Somar(PacoteRede);
+        if (!string.IsNullOrWhiteSpace(kitLocal)) Somar(Path.Combine(kitLocal, "09 - CERTIFICADO DE EMISSAO", "PMVNI-Emissao.pfx"));
+        return lista;
+    }
+
+    /// <summary>2026-12-05: instala o certificado de emissão sem perguntar nada quando a pasta do pacote tem a senha de inscrição em
+    /// <c>PMVNI-Emissao.senha</c> (gravada pela Engenharia na pasta do kit; nunca no código, que é público). Devolve se ficou instalado.</summary>
+    public static bool InstalarAutomatico(string? kitLocal)
+    {
+        foreach (var pacote in PacotesDisponiveis(kitLocal))
+        {
+            var arquivoSenha = Path.Combine(Path.GetDirectoryName(pacote)!, "PMVNI-Emissao.senha");
+            try
+            {
+                if (!File.Exists(arquivoSenha)) continue;
+                var senha = File.ReadAllText(arquivoSenha).Trim();
+                if (senha.Length == 0) continue;
+                InstalarNesteWindows(senha, pacote);
+                if (DisponivelNesteWindows()) return true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or AssinaturaDigitalException) { }
+        }
+        return false;
+    }
+
+    public static void InstalarNesteWindows(string senha, string? caminhoPacote = null)
     {
         using var publico = CertificadoPublico();
-        var pacote = File.ReadAllBytes(PacoteRede);
+        var pacote = File.ReadAllBytes(caminhoPacote ?? PacoteRede);
         using var teste = X509CertificateLoader.LoadPkcs12(pacote, senha, X509KeyStorageFlags.EphemeralKeySet);
         if (!teste.RawData.AsSpan().SequenceEqual(publico.RawData) || CertificadoDigital.Problema(teste, DateTimeOffset.Now) is not null)
             throw new AssinaturaDigitalException("O pacote do kit não corresponde ao certificado de emissão válido do aplicativo.");
