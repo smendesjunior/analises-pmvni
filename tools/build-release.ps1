@@ -77,8 +77,11 @@ function ProjetosReferenciados([string]$csproj, [hashtable]$vistos) {
 $selecaoTestes = 'todos'
 $baseTestes = $null
 if (-not ($SuiteCompleta -or $TodosOsTestes)) {
-    $baseTestes = & git -C $raiz describe --tags --match 'build-*' --abbrev=0 HEAD 2>$null
-    if ($LASTEXITCODE -ne 0) { $baseTestes = $null }
+    # No PowerShell 5.1 com 'Stop', a linha no stderr redirecionado ("fatal: No names found") vira exceção.
+    try {
+        $baseTestes = & git -C $raiz describe --tags --match 'build-*' --abbrev=0 HEAD 2>$null
+        if ($LASTEXITCODE -ne 0) { $baseTestes = $null }
+    } catch { $baseTestes = $null }
 }
 if ($baseTestes) {
     $mudados = @(& git -C $raiz diff --name-only "$baseTestes" HEAD) +

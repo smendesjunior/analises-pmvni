@@ -1,9 +1,9 @@
-<#
+﻿<#
   Grava a pasta QGIS do módulo Imóveis no ajustes.json do editor (%APPDATA%\EditorRelatoriosPMVNI), FORA do pacote do Claude
   (aberto pelo definir-pasta-qgis.cmd via explorer.exe). Faz o mesmo que Ajustes › Fontes de dados › Selecionar pasta…
   Uso: definir-pasta-qgis.cmd (usa a pasta do kit neste PC) ou com -Pasta "<caminho>". Feche o editor antes.
 #>
-param([string]$Pasta = (Join-Path $env:USERPROFILE 'OneDrive\PMVNI\SIDNEY JUNIOR\KIT DE TREINAMENTO DE IA (PMVNI)\05 - GEOPROCESSAMENTO (QGIS, LOTEAMENTOS, ZONEAMENTO)\2 - QGIS'))
+param([string]$Pasta = (Join-Path $env:OneDriveConsumer 'PMVNI\SIDNEY JUNIOR\KIT DE TREINAMENTO DE IA (PMVNI)\05 - GEOPROCESSAMENTO (QGIS, LOTEAMENTOS, ZONEAMENTO)\2 - QGIS'))
 $ErrorActionPreference = 'Stop'
 $log = Join-Path $PSScriptRoot 'definir-pasta-qgis-resultado.txt'
 try {

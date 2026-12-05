@@ -151,6 +151,8 @@ public sealed class LeitorPdfJs : IAsyncDisposable
         await abertura.WaitAsync();
         try
         {
+            // Descartado durante a espera: não registra um PDF que ninguém mais solta.
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref descartado) != 0, this);
             var anterior = Interlocked.Exchange(ref urlAberta, null);
             if (anterior is not null) servidor.RemoverPdf(anterior);
             var url = servidor.RegistrarPdf(caminhoPdf);
@@ -274,6 +276,7 @@ public sealed class LeitorPdfJs : IAsyncDisposable
             }).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         }
         catch (TimeoutException) { }
-        abertura.Dispose();
+        // O semáforo de abertura não é descartado: um AbrirAsync/FecharAsync em curso ainda chama Release (ObjectDisposedException).
+        // Sem AvailableWaitHandle, o SemaphoreSlim não segura recurso do sistema.
     }
 }

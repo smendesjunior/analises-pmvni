@@ -50,6 +50,8 @@ internal sealed class JanelaAprovacao : Window
     enum Colocacao { Nenhuma, Selo, Notas }
     Colocacao modo;
     bool carregando;
+    // Fechada pelo usuário durante o carregamento: o erro do carregamento interrompido vira cancelamento (null), sem um segundo Close().
+    bool fechada;
     readonly Button confirmar = new() { Content = "Confirmar prancha", IsEnabled = false };
     const double DipPorPonto = 96d / 72;
 
@@ -161,7 +163,7 @@ internal sealed class JanelaAprovacao : Window
         var esc = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.Escape };
         esc.Invoked += (_, a) => { modo = Colocacao.Nenhuma; Atualizar(); a.Handled = true; };
         raiz.KeyboardAccelerators.Add(esc);
-        Closed += (_, _) => fim.TrySetResult(null);
+        Closed += (_, _) => { fechada = true; fim.TrySetResult(null); };
         folha.Background = new SolidColorBrush(Colors.White);
         folha.Children.Add(pagina); folha.Children.Add(selo); folha.Children.Add(notas);
         vista.Content = folha;
@@ -372,6 +374,7 @@ internal sealed class JanelaAprovacao : Window
             await janela.ExibirAsync(pagina);
             return await revisao.Task;
         }
+        catch (Exception) when (janela.fechada) { return null; }
         catch { janela.Close(); throw; }
     }
 
@@ -397,6 +400,7 @@ internal sealed class JanelaAprovacao : Window
             if (aoCarregar is not null) await aoCarregar(janela);
             return await janela.fim.Task;
         }
+        catch (Exception) when (janela.fechada) { return null; }
         catch { janela.Close(); throw; }
     }
 }

@@ -118,6 +118,10 @@ public sealed class AcervoLegislacao
         return a is null ? null : LerIndice(a.Sha256)?.Select(ConverterSimbolos).ToList();
     });
 
+    /// <summary>O texto de cada página do índice deste sha, sem reler o catálogo (o <see cref="IndiceLegislacao"/> já tem a lista); null se o
+    /// índice falta ou não vale.</summary>
+    internal IReadOnlyList<string>? TextoPorSha(string sha) => ComTrava(() => LerIndice(sha)?.Select(ConverterSimbolos).ToList());
+
     // ---- Anexar ----
 
     /// <summary>Verifica o original (tamanho antes de ler, assinatura, sha256, repetido) e o copia para <c>.entrada</c> numa só

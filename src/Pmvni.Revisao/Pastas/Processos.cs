@@ -41,7 +41,8 @@ public static class Processos
     // 2026-11-28 (auditoria LIB-15): só algarismos ASCII (o \d do .NET aceita "٢٠٢٦", e o int.Parse lançava e parava a lista inteira).
     static readonly Regex PastaAno = new(@"^[0-9]{4}$", RegexOptions.CultureInvariant);
     static readonly Regex NomeProcesso = new(@"^\s*(?:FINALIZADO\s*-\s*)?(?:PROCC?(?:\s*\.\s*|\s+|(?=\d)))?(?<num>[\p{L}\p{Nd}][\p{L}\p{Nd}._-]*)\s*[-_/]\s*(?<ano>[0-9]{4})\s*-\s*(?<req>\S.*)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-    static readonly Regex NomeDespacho = new(@"^DESPACHO\s+(?<n>\d{1,3})\s+-\s+(?<data>\d{4}-\d{2}-\d{2})$",
+    // Só algarismos ASCII: o \d aceitava "٠١" e o int.Parse do número lançava FormatException (fora do catch) e parava o detalhe.
+    static readonly Regex NomeDespacho = new(@"^DESPACHO\s+(?<n>[0-9]{1,3})\s+-\s+(?<data>[0-9]{4}-[0-9]{2}-[0-9]{2})$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     static readonly string[] ExtensoesDespacho = { ".docx", ".doc", ".pdf" };
 

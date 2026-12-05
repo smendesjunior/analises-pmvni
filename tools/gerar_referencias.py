@@ -18,7 +18,7 @@ import importlib.util, json, os, shutil, sys, tempfile, textwrap
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-KIT_PADRAO = (Path.home() / 'OneDrive' / 'PMVNI' / 'SIDNEY JUNIOR' / 'KIT DE TREINAMENTO DE IA (PMVNI)'
+KIT_PADRAO = (Path(os.environ.get('OneDriveConsumer', Path.home() / 'OneDrive')) / 'PMVNI' / 'SIDNEY JUNIOR' / 'KIT DE TREINAMENTO DE IA (PMVNI)'
               / '02 - MODELOS DE DOCUMENTOS' / 'RELATORIO' / 'MODELO HTML (USADO PELOS PLUGINS)')
 RAIZ = Path(__file__).resolve().parent.parent
 SAIDA = RAIZ / 'tests' / 'referencias'

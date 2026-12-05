@@ -47,7 +47,9 @@ public sealed class IndiceLegislacao
                 ct.ThrowIfCancellationRequested();
                 if (!porSha.TryGetValue(anexo.Sha256, out var texto))
                 {
-                    if (a.TextoPorPagina(anexo.Id) is not { } paginas) continue; // sem índice (ainda): fora da pesquisa
+                    // Pelo sha da lista já lida: TextoPorPagina relia o catálogo inteiro a cada anexo e, com outra janela trocando o arquivo no
+                    // meio, guardava o texto do sha novo sob o sha antigo.
+                    if (a.TextoPorSha(anexo.Sha256) is not { } paginas) continue; // sem índice (ainda): fora da pesquisa
                     texto = new Texto([.. paginas], [.. paginas.Select(TextoPesquisa.Normalizar)]);
                     porSha[anexo.Sha256] = texto;
                 }

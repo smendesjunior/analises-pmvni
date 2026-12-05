@@ -65,4 +65,36 @@ public class InstalacaoCorreioTestes
         }
         finally { Directory.Delete(pasta, true); }
     }
+
+    [Fact]
+    public void abertura_fria_volta_a_caixa_de_entrada_sem_aba_de_configuracoes()
+    {
+        var pasta = Directory.CreateTempSubdirectory("pmvni-sessao-").FullName;
+        try
+        {
+            var sessao = Path.Combine(pasta, "session.json");
+            File.WriteAllText(sessao, """
+                {"rev":0,"windows":[{"type":"3pane","tabs":{"rev":0,"selectedIndex":2,"tabs":[
+                  {"mode":"addressBookTab","state":{}},
+                  {"mode":"mail3PaneTab","state":{"firstTab":true,"folderURI":"imap://a/INBOX"}},
+                  {"mode":"preferencesTab","state":{"paneID":"paneGeneral"}},
+                  {"mode":"contentTab","state":{"tabURI":"about:addons"}},
+                  {"mode":"contentTab","state":{"tabURI":"https://exemplo.invalid"}}]}}]}
+                """);
+            InstalacaoCorreio.NormalizarSessao(pasta);
+            var grupo = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(sessao))!["windows"]![0]!["tabs"]!;
+            Assert.Equal(0, (int)grupo["selectedIndex"]!);
+            var modos = grupo["tabs"]!.AsArray().Select(a => (string)a!["mode"]!).ToArray();
+            Assert.Equal(["mail3PaneTab", "addressBookTab", "contentTab"], modos);
+            // Sessão já limpa e arquivo inválido: nada muda e nada falha.
+            var antes = File.ReadAllText(sessao);
+            InstalacaoCorreio.NormalizarSessao(pasta);
+            Assert.Equal(antes, File.ReadAllText(sessao));
+            File.WriteAllText(Path.Combine(pasta, "session.json.backup"), "{quebrado");
+            InstalacaoCorreio.NormalizarSessao(pasta);
+            Assert.Equal("{quebrado", File.ReadAllText(Path.Combine(pasta, "session.json.backup")));
+            Assert.Empty(Directory.GetFiles(pasta, "*.tmp"));
+        }
+        finally { Directory.Delete(pasta, true); }
+    }
 }

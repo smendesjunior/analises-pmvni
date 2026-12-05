@@ -159,7 +159,8 @@ public sealed record DetalhesDasEtapas(IReadOnlyDictionary<string, DetalheEtapa>
         if (analise is { } atual && ProgressoLocal.Texto(atual, "status") == "RUNNING"
             && ProgressoLocal.MedicaoDaEstacao(controle, "analyze", ProgressoLocal.Instante(atual, "started")) is { } medida)
             prontas.UnionWith(medida.Secoes);
-        if (ArquivoJsonDoKit.Ler(Path.Combine(controle, "manifesto.json"), desde) is { } manifesto
+        // Só objeto: TryGetProperty num manifesto que é lista lançaria InvalidOperationException a cada leitura do Monitor.
+        if (ArquivoJsonDoKit.Ler(Path.Combine(controle, "manifesto.json"), desde) is { ValueKind: JsonValueKind.Object } manifesto
             && manifesto.TryGetProperty("section_coverage", out var cobertura) && cobertura.ValueKind == JsonValueKind.Array)
             foreach (var secao in cobertura.EnumerateArray())
                 if (secao.ValueKind == JsonValueKind.Object && ProgressoLocal.Inteiro(secao, "section") is int n

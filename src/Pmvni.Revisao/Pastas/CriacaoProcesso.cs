@@ -26,7 +26,7 @@ public static class CriacaoProcesso
     internal static bool EhDoProcesso(Processo p, int numero, int ano)
     {
         if (p.Numero == numero && p.Ano == ano) return true;
-        var m = Regex.Match(p.NomePasta, @"^FINALIZADO\s*-\s*0*(?<n>\d{1,7})\s*-\s*(?<a>\d{4})(?:\s*-|\s*$)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        var m = Regex.Match(p.NomePasta, @"^FINALIZADO\s*-\s*0*(?<n>[0-9]{1,7})\s*-\s*(?<a>[0-9]{4})(?:\s*-|\s*$)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         return m.Success
             && int.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture) == numero
             && int.Parse(m.Groups["a"].Value, CultureInfo.InvariantCulture) == ano;

@@ -96,6 +96,71 @@ internal static class InstalacaoCorreio
         return executavel;
     }
 
+    /// <summary>2026-12-05 (usuário: numa abertura fria o E-mail às vezes abria nas configurações): o Thunderbird restaura as abas do
+    /// <c>session.json</c>, e a aba de preferências aberta por Ajustes › Correio (ou pela faixa) voltava selecionada; a extensão só
+    /// abre a caixa de entrada quando a primeira aba de correio está à frente. Antes de cada arranque, tira as abas de
+    /// configurações e põe a primeira aba de correio no início, selecionada. Falha de leitura ou formato desconhecido: não mexe.</summary>
+    internal static void NormalizarSessao(string perfil)
+    {
+        foreach (var nome in new[] { "session.json", "session.json.backup" })
+        {
+            var arquivo = Path.Combine(perfil, nome);
+            try
+            {
+                if (!File.Exists(arquivo)) continue;
+                if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(arquivo)) is not System.Text.Json.Nodes.JsonObject raiz ||
+                    raiz["windows"] is not System.Text.Json.Nodes.JsonArray janelas) continue;
+                bool mudou = false;
+                foreach (var janela in janelas)
+                {
+                    if (janela?["tabs"] is not System.Text.Json.Nodes.JsonObject grupo ||
+                        grupo["tabs"] is not System.Text.Json.Nodes.JsonArray abas) continue;
+                    for (int i = abas.Count - 1; i >= 0; i--)
+                        if (AbaDeConfiguracoes(abas[i])) { abas.RemoveAt(i); mudou = true; }
+                    int correio = -1;
+                    for (int i = 0; i < abas.Count && correio < 0; i++)
+                        if (Modo(abas[i]) == "mail3PaneTab") correio = i;
+                    if (correio > 0)
+                    {
+                        var aba = abas[correio];
+                        abas.RemoveAt(correio);
+                        abas.Insert(0, aba);
+                        mudou = true;
+                    }
+                    if (correio >= 0 && (grupo["selectedIndex"] is not System.Text.Json.Nodes.JsonValue sel ||
+                        !sel.TryGetValue(out int indice) || indice != 0))
+                    {
+                        grupo["selectedIndex"] = 0;
+                        mudou = true;
+                    }
+                }
+                if (!mudou) continue;
+                var temporario = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(temporario, raiz.ToJsonString(), new UTF8Encoding(false));
+                    File.Move(temporario, arquivo, overwrite: true);
+                }
+                finally { File.Delete(temporario); }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
+        }
+
+        static string? Modo(System.Text.Json.Nodes.JsonNode? aba) =>
+            aba?["mode"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? s) ? s : null;
+
+        static bool AbaDeConfiguracoes(System.Text.Json.Nodes.JsonNode? aba)
+        {
+            var modo = Modo(aba);
+            if (modo == "preferencesTab") return true;
+            if (modo != "contentTab") return false;
+            var uri = aba?["state"]?["tabURI"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue(out string? s) ? s : "";
+            return uri.StartsWith("about:preferences", StringComparison.OrdinalIgnoreCase)
+                || uri.StartsWith("about:accountsettings", StringComparison.OrdinalIgnoreCase)
+                || uri.StartsWith("about:addons", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     internal static bool EmDia(string raiz, string hash) => File.Exists(Executavel(raiz))
         && File.Exists(Path.Combine(raiz, "Perfil", "chrome", "userChrome.css"))
         && File.Exists(Path.Combine(raiz, "Perfil", "extensions", "cartoes-fluent@local.invalid.xpi"))

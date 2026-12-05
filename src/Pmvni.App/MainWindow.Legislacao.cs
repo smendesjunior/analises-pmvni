@@ -49,7 +49,8 @@ public sealed partial class MainWindow
         };
         P.ArvoreMarcadores.ItemInvoked += async (_, e) =>
         {
-            if ((e.InvokedItem as TreeViewNode)?.Content is NoMarcador { Externo: false } m) await IrMarcadorLegislacaoAsync(m.Caminho);
+            // Como a caixa da página: uma falha do leitor vira aviso, não exceção solta.
+            if ((e.InvokedItem as TreeViewNode)?.Content is NoMarcador { Externo: false } m) await TentarAsync(() => IrMarcadorLegislacaoAsync(m.Caminho));
         };
         P.ListaResultados.ItemClick += async (_, e) =>
         {

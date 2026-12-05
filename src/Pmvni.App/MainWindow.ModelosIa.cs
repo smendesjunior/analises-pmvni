@@ -22,7 +22,7 @@ public sealed partial class MainWindow
 
     /// <summary>2026-11-30: os modelos de um provedor para os seletores da análise. Claude: os do Claude Code instalado, completados com os da
     /// API da Anthropic já lidos (o Claude Code roda qualquer id pelo --model), com o nome da versão. ChatGPT: os do Codex pela rota da análise.</summary>
-    /// <summary>2026-11-30: relê, dos programas e das APIs disponíveis, as listas que nunca foram lidas (reserva) ou têm mais de 30 minutos,
+    /// <summary>2026-11-30: relê, dos programas e das APIs disponíveis, as listas que nunca foram lidas (reserva) ou têm mais de 1 minuto,
     /// para os seletores da análise mostrarem o que o app ChatGPT/Codex e o Claude mostram agora. true se alguma foi relida. Sem resposta,
     /// vale a guardada.</summary>
     internal async Task<bool> AtualizarListasAntigasAsync(params FonteIa[] fontes)

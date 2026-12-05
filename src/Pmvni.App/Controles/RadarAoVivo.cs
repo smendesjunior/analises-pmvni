@@ -29,7 +29,11 @@ public sealed partial class RadarAoVivo : Grid
         Loaded += (_, _) =>
         {
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+            {
+                // O Loaded pode vir duas vezes sem Unloaded no meio (troca de pai): sem o -= a inscrição dobraria e uma ficaria para sempre.
+                preferencias.AnimationsEnabledChanged -= PreferenciaMudou;
                 preferencias.AnimationsEnabledChanged += PreferenciaMudou;
+            }
             Atualizar();
         };
         Unloaded += (_, _) =>

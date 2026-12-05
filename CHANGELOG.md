@@ -2,6 +2,16 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.4
+
+- O E-mail abre sempre na caixa de entrada na abertura fria do Editor, mesmo que a sessão anterior tenha terminado nas configurações do correio.
+- Duas varreduras completas do código, com correções de estabilidade e desempenho: diálogos em fila, gravações fora da tela, geometrias inválidas da base QGIS, leitura de planilhas, alvarás e registros das IAs.
+- As ferramentas de instalação e publicação encontram o Codex e o Claude Code fora do perfil do Windows (CODEX_HOME e CLAUDE_CONFIG_DIR, por exemplo em D:).
+
+## 6.0.3
+
+- O Correio reconhece a janela principal oculta no arranque.
+
 ## 6.0.2
 
 - O Correio abre com o Editor e encerra o Thunderbird ao fechar o Editor, sem deixar a caixa de entrada solta na área de trabalho.

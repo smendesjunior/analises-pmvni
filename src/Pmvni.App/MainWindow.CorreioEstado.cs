@@ -209,7 +209,8 @@ public sealed partial class MainWindow
             var dados = doc.RootElement;
             if (PreferenciasCorreio)
             {
-                if (dados.TryGetProperty("context", out var contexto) && TextoEstado(contexto, "kind") == "settings") aguardandoPreferencias = false;
+                if (dados.ValueKind == JsonValueKind.Object && dados.TryGetProperty("context", out var contexto)
+                    && contexto.ValueKind == JsonValueKind.Object && TextoEstado(contexto, "kind") == "settings") aguardandoPreferencias = false;
                 return;
             }
             // Selo de não lidas no trilho: vale mesmo que o resto do estado não sirva.

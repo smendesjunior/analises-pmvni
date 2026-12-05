@@ -568,8 +568,8 @@ public sealed partial class MainWindow
             }
             catch (Exception e) { RegistroErros.Gravar("diagrama.ampliar", e); }
         };
-        try { await d.ShowAsync(); }
-        catch (Exception e) { RegistroErros.Gravar("diagrama.ampliar", e); }   // outro diálogo aberto: o clique não derruba o editor
+        try { await filaDialogos.MostrarAsync(d); }   // com outro diálogo aberto, espera a vez
+        catch (Exception e) { RegistroErros.Gravar("diagrama.ampliar", e); }
         finally { web?.Close(); }
     }
 }

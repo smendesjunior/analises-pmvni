@@ -587,7 +587,7 @@ public class MapaLocalizacaoTestes : IDisposable
 public class BaseRealTestes
 {
     static readonly string Pasta = Environment.GetEnvironmentVariable("PMVNI_QGIS_TESTE") ?? Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "PMVNI", "SIDNEY JUNIOR", "KIT DE TREINAMENTO DE IA (PMVNI)",
+        Environment.GetEnvironmentVariable("OneDriveConsumer") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive"), "PMVNI", "SIDNEY JUNIOR", "KIT DE TREINAMENTO DE IA (PMVNI)",
         "05 - GEOPROCESSAMENTO (QGIS, LOTEAMENTOS, ZONEAMENTO)", "2 - QGIS");
 
     /// <summary>Visualizador QGIS na base real (2026-11-28): o JSON das camadas sai com todas as camadas presentes e a ficha de um lote

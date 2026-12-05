@@ -23,7 +23,9 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
     public JsonArray? SessoesTecnicas { get; set; }
     long? TotalSessoes(string campo)
     {
-        var valores = SessoesTecnicas?.Select(s => (long?)s?["tokens"]?[campo]).OfType<long>().ToArray();
+        // A lista vem do sessoes.mjs do plugin: item ou "tokens" fora do formato (ou contador não inteiro) fica de fora, sem lançar na tela.
+        var valores = SessoesTecnicas?.Select(s => ((s as JsonObject)?["tokens"] as JsonObject)?[campo] is JsonValue v && v.TryGetValue<long>(out var n) ? n : (long?)null)
+            .OfType<long>().ToArray();
         return valores is { Length: > 0 } ? valores.Sum() : null;
     }
     public AmostraDaConta? Inicial { get; set; }
@@ -247,7 +249,8 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
 
     internal static long ContextoDoEvento(JsonObject? evento)
     {
-        var uso = evento?["usage"] as JsonObject ?? evento?["message"]?["usage"] as JsonObject;
+        // "message" é texto nos eventos de erro do Codex ({"type":"error","message":"…"}): indexar um JsonValue lança InvalidOperationException.
+        var uso = evento?["usage"] as JsonObject ?? (evento?["message"] as JsonObject)?["usage"] as JsonObject;
         if (uso is null) return 0;
         long Ler(string nome) => uso[nome] is JsonValue v && v.TryGetValue<long>(out var n) && n > 0 ? n : 0;
         return Ler("input_tokens") + Ler("cache_read_input_tokens") + Ler("cache_creation_input_tokens");
@@ -260,7 +263,7 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
     internal static bool RecusaCota(JsonObject? evento)
     {
         if (evento?["type"]?.ToString() == "assistant" && evento["error"]?.ToString() == "rate_limit") return true;
-        if (evento?["type"]?.ToString() == "rate_limit_event" && evento["rate_limit_info"]?["status"]?.ToString() == "rejected") return true;
+        if (evento?["type"]?.ToString() == "rate_limit_event" && (evento["rate_limit_info"] as JsonObject)?["status"]?.ToString() == "rejected") return true;
         if (evento?["type"]?.ToString() is not ("turn.failed" or "error")) return false;
         var erro = evento["error"] as JsonObject ?? evento;
         var codigo = erro["code"]?.ToString() ?? erro["type"]?.ToString();

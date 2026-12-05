@@ -551,7 +551,8 @@ public sealed partial class OrquestradorAnalise
             Obs("o texto final do relatório difere da versão conferida na revisão integral");
         var lacunas = new List<string>();
         try { conteudo = CompletarMapaDaEntrega(conteudo, pasta, pe.PastaQgis, ct, lacunas, Path.Combine(plugin, "assets", "aviso-mapa-indisponivel.png")); }
-        catch (Exception e) when (e is InvalidOperationException or JsonException or FormatException)
+        // 2026-12-05: também um registro preso ou sem permissão (consulta-qgis.json, fontes-kit.json, recorte do PDF): vira Obs., nunca recusa.
+        catch (Exception e) when (e is InvalidOperationException or JsonException or FormatException or IOException or UnauthorizedAccessException)
         { lacunas.Add("a estrutura da conferência cartográfica precisa ser revisada"); }
         foreach (var lacuna in lacunas)
             Obs(lacuna, p => ItemPorAssunto(p, "localiza", "zoneamento", "territ", "lote", "app ") ?? DoGrupo15(p));
@@ -622,7 +623,8 @@ public sealed partial class OrquestradorAnalise
             var conta = JsonNode.Parse(r.Saida);
             return conta?["loggedIn"]?.GetValue<bool>() == true && conta["authMethod"]?.ToString() is "claude.ai" or "oauth" or "oauth_token";
         }
-        catch (JsonException) { return false; }
+        // Resposta fora do formato (lista na raiz, "loggedIn" não booleano): conta não confirmada, a espera continua (antes a análise falhava).
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { return false; }
     }
 
     internal const string SemContaChatGpt = "Entre no Codex com sua conta ChatGPT e tente novamente. Esta análise usa a cota da conta ChatGPT.";

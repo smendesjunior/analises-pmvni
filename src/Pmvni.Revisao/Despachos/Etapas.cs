@@ -12,7 +12,8 @@ public sealed record EtapaDespacho(string Pasta, string Nome, int Numero, DateOn
 public static class Etapas
 {
     static readonly Regex QualquerDespacho = new(@"^DESPACHO\s+(\d+)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-    static readonly Regex ComData = new(@"^DESPACHO\s+(\d{1,3})\s+-\s+(\d{4}-\d{2}-\d{2})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    // Só algarismos ASCII: com \d, "DESPACHO ٠١ - …" casava e o int.Parse de Existentes lançava FormatException.
+    static readonly Regex ComData = new(@"^DESPACHO\s+([0-9]{1,3})\s+-\s+([0-9]{4}-[0-9]{2}-[0-9]{2})$",RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     static readonly Regex RelatorioComData = new(@"^RELAT[ÓO]RIO\s+(\d+)\s+-\s+(\d{4}-\d{2}-\d{2})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 

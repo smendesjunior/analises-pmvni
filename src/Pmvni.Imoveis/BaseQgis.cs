@@ -89,7 +89,15 @@ public sealed class BaseQgis
                 foreach (var f in feicoes)
                 {
                     if (f.Geometria is not { IsEmpty: false } g) continue;
-                    if (g is Polygon or MultiPolygon && !g.IsValid) { invalidas++; validas.Add(f with { Geometria = g.Buffer(0) }); }
+                    if (g is Polygon or MultiPolygon && !g.IsValid)
+                    {
+                        invalidas++;
+                        // Se nem o buffer 0 conserta, a feição fica como está em vez de derrubar a carga da base inteira.
+                        Geometry corrigida;
+                        try { corrigida = g.Buffer(0); }
+                        catch (TopologyException) { corrigida = g; }
+                        validas.Add(f with { Geometria = corrigida });
+                    }
                     else validas.Add(f);
                 }
                 if (invalidas > 0) avisos.Add($"{FontesQgis.Rotulo(camada)}: {invalidas} geometria(s) inválida(s) corrigida(s) só na memória (buffer 0) para os cálculos.");
@@ -278,7 +286,9 @@ public sealed class AnaliseImovel
             return new AnaliseImovel { Registro = r, Vinculo = vinculo, NaoConsultadas = naoConsultadas, UnidadesDoTerreno = unidades };
 
         var geoms = lotes.Select(f => f.Geometria!).ToList();
-        var lote = geoms.Count == 1 ? geoms[0] : NetTopologySuite.Operation.Union.UnaryUnionOp.Union(geoms);
+        Geometry lote;
+        try { lote = geoms.Count == 1 ? geoms[0] : NetTopologySuite.Operation.Union.UnaryUnionOp.Union(geoms); }
+        catch (TopologyException) { lote = Shapefile.Fabrica.BuildGeometry(geoms).Buffer(0); }
         double? areaArm = lotes.Sum(f => Numero(f.Atributo("AREA")) ?? 0) is var s && s > 0 ? s : null;
         ct.ThrowIfCancellationRequested();
 
@@ -290,7 +300,10 @@ public sealed class AnaliseImovel
             foreach (var z in zon.Perto(lote.EnvelopeInternal))
                 if (z.Geometria!.Intersects(lote))
                 {
-                    var a = z.Geometria.Intersection(lote).Area;
+                    double a;
+                    // Geometria inválida na base: a zona fica de fora, como no resto do módulo, sem derrubar a análise.
+                    try { a = z.Geometria.Intersection(lote).Area; }
+                    catch (NetTopologySuite.Geometries.TopologyException) { continue; }
                     if (a < 0.01) continue;
                     var nome = z.Atributo("ZONA") ?? "(sem nome)";
                     porZona[nome] = porZona.GetValueOrDefault(nome) + a;
@@ -312,7 +325,10 @@ public sealed class AnaliseImovel
             var vizinhos = camLotes.Perto(env).Where(f => !lotes.Contains(f) && f.Geometria!.IsWithinDistance(lote, ToleranciaDivisa))
                 .Select(f =>
                 {
-                    var comum = borda.Intersection(f.Geometria!.Buffer(ToleranciaDivisa));
+                    Geometry comum;
+                    // Geometria inválida na base: o vizinho fica de fora (divisa 0), sem derrubar a análise.
+                    try { comum = borda.Intersection(f.Geometria!.Buffer(ToleranciaDivisa)); }
+                    catch (TopologyException) { return (F: f, Divisa: 0.0, Meio: f.Geometria!.EnvelopeInternal.Centre); }
                     return (F: f, Divisa: comum.Length, Meio: comum.IsEmpty ? f.Geometria!.InteriorPoint.Coordinate : comum.Centroid.Coordinate);
                 })
                 .Where(v => v.Divisa >= 0.3)
@@ -337,7 +353,9 @@ public sealed class AnaliseImovel
                 .GroupBy(x => x.F.Atributo("NomeLogra") ?? "(sem nome)").Select(g => g.OrderBy(x => x.D).First()).OrderBy(x => x.D).Take(3).ToList();
             foreach (var (f, d) in candidatos)
             {
-                var testada = lote.Boundary.Intersection(f.Geometria!.Buffer(d + 5)).Length;
+                double testada;
+                try { testada = lote.Boundary.Intersection(f.Geometria!.Buffer(d + 5)).Length; }
+                catch (TopologyException) { continue; }
                 frentes.Add(new Frente(f.Atributo("NomeLogra") ?? "(sem nome)", d, testada));
             }
         }
@@ -347,7 +365,9 @@ public sealed class AnaliseImovel
         if (b[Camada.Edificacoes] is { } ed)
             foreach (var f in ed.Perto(lote.EnvelopeInternal).Where(f => f.Geometria!.Intersects(lote)))
             {
-                var a = f.Geometria!.Intersection(lote).Area;
+                double a;
+                try { a = f.Geometria!.Intersection(lote).Area; }
+                catch (NetTopologySuite.Geometries.TopologyException) { continue; }
                 if (a >= 1) edificacoes.Add(new Edificacao(f.Atributo("InscImob"), a, Numero(f.Atributo("area")) ?? f.Geometria.Area));
             }
 

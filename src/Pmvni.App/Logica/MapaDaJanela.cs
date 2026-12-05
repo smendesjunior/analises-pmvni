@@ -128,7 +128,11 @@ public static class MapaDaJanela
     {
         if (texto is not { } s) return (null, "");
         var m = Regex.Match(s, @"^\s*([\d.]+(?:,\d+)?)\s*m²(?:\s*\(([^)]*)\))?");
-        if (!m.Success || !double.TryParse(m.Groups[1].Value, NumberStyles.Number, Br, out var area) || area <= 0) return (null, "");
+        var numero = m.Success ? m.Groups[1].Value : "";
+        // "471.00" (ponto decimal, sem vírgula e sem grupo de milhar de 3 dígitos) não é 47100: lê-se com ponto decimal.
+        var ponto = numero.LastIndexOf('.');
+        var cultura = !numero.Contains(',') && ponto >= 0 && numero.Length - ponto - 1 != 3 ? CultureInfo.InvariantCulture : Br;
+        if (!m.Success || !double.TryParse(numero, NumberStyles.Number, cultura, out var area) || area <= 0) return (null, "");
         return (area, m.Groups[2].Value.Trim());
     }
 

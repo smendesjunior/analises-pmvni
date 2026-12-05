@@ -72,12 +72,9 @@ public sealed partial class MainWindow
                 MostrarMensagem(InfoBarSeverity.Warning, "Marcar o terreno no mapa", "A base QGIS não pôde ser lida. Confira a pasta em Ajustes e tente de novo.");
                 return false;
             }
-            if (!ReferenceEquals(baseDosDadosVisor, b) || dadosVisor is null)
-            {
-                baseDosDadosVisor = b;
-                dadosVisor = Task.Run(() => DadosVisor.Gerar(b));
-            }
-            var camadas = dadosVisor;
+            // Camadas que falharam antes são geradas de novo (como no Visualizador QGIS); antes ficavam falhas até reler a base.
+            PrepararDadosVisor(b);
+            var camadas = dadosVisor!;
             var inscricaoDoRelatorio = MapaDaJanela.Inscricao(MapaDoRelatorio.Dados(p));
             var anterior = TerrenoNoMapa.Ler(MapaDoRelatorio.Indicacao(p));
             var feicaoInicial = TerrenoNoMapa.FeicaoInicial(p);

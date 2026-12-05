@@ -26,7 +26,8 @@ public static class CaminhoImagem
             completo = Path.GetFullPath(Path.Combine(raiz, relativo));
             limite = soNaPasta ? raiz : PastaDoProcesso(raiz);
         }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+        // IOException/UnauthorizedAccessException: PastaDoProcesso lê atributos e links das pastas acima (sem acesso, recusa).
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException or UnauthorizedAccessException) { return null; }
         // Depois de resolver, ainda local (nada de UNC por algum desvio) e dentro do limite (a pasta, ou a pasta do processo).
         if (completo.StartsWith(@"\\", StringComparison.Ordinal) && !raiz.StartsWith(@"\\", StringComparison.Ordinal)) return null;
         if (!Dentro(completo, limite)) return null;

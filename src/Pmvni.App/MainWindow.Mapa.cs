@@ -370,7 +370,7 @@ public sealed partial class MainWindow
     {
         if (listaDosDados is null || resumoDosDados is null || rotulosDosDados is null) return;
         var v = versoesDoMapa;
-        var dados = v is { Pendente: true } ? v.Escolhida.Mapa!["dados"]!.AsArray() : MapaDoRelatorio.Dados(p);
+        var dados = v is { Pendente: true } ? (v.Escolhida.Mapa?["dados"] as JsonArray ?? []) : MapaDoRelatorio.Dados(p);
         var ocultos = MapaDoRelatorio.Ocultos(p);
         var (titulo, rotulos) = MapaDaJanela.Resumo(dados, ocultos);
         resumoDosDados.Text = titulo + (p.Mapa is not null || v is { Pendente: true } ? " · do QGIS" : " · da análise");
@@ -612,7 +612,7 @@ public sealed partial class MainWindow
         var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = titulo, Content = area, CloseButtonText = "Fechar" };
         d.Resources["ContentDialogMaxWidth"] = 960.0;
         d.Resources["ContentDialogMaxHeight"] = 860.0;
-        try { await d.ShowAsync(); }
-        catch (Exception e) { RegistroErros.Gravar("mapa.ampliar", e); }   // outro diálogo aberto: o clique não derruba o editor
+        try { await filaDialogos.MostrarAsync(d); }   // com outro diálogo aberto, espera a vez
+        catch (Exception e) { RegistroErros.Gravar("mapa.ampliar", e); }
     }
 }

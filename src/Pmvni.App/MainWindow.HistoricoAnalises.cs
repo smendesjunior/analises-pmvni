@@ -34,7 +34,9 @@ public sealed partial class MainWindow
         var escolha = await Perguntas.Atual.EscolherNaListaAsync("Descartar pendência", "Escolha a análise que deseja retirar da retomada.",
             itens.Select(h => h.Identificacao).ToArray(), 0, "Descartar");
         if (escolha is not int i || i < 0 || i >= itens.Count) return;
-        var item = AnaliseHistorica.Ler(itens[i].Processo, itens[i].Registro);
+        // Fora da thread da janela, como em AbrirHistoricoAsync: a pasta de processos pode estar na rede.
+        var (processo, registro) = (itens[i].Processo, itens[i].Registro);
+        var item = await Task.Run(() => AnaliseHistorica.Ler(processo, registro));
         if (item is not null && Pendente(item)) DescartarAnalisePendente(item.Processo, item.Registro);
     }
 
@@ -118,7 +120,7 @@ public sealed partial class MainWindow
             else
             {
                 var pdf = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(fluxo);
-                if (evidencia.Pagina > pdf.PageCount) throw new InvalidDataException("A página não existe na peça validada.");
+                if (evidencia.Pagina < 1 || evidencia.Pagina > pdf.PageCount) throw new InvalidDataException("A página não existe na peça validada.");
                 using var pagina = pdf.GetPage((uint)evidencia.Pagina - 1);
                 using var pixels = new Windows.Storage.Streams.InMemoryRandomAccessStream();
                 var escala = 2300 / Math.Max(1, Math.Max(pagina.Size.Width, pagina.Size.Height));

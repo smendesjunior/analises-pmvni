@@ -81,7 +81,7 @@ public sealed class Diario : IDisposable
     public void Descartar()
     {
         Dispose();
-        try { File.Delete(_caminho); } catch (IOException) { }
+        try { File.Delete(_caminho); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Fecha sem apagar (o diário fica para uma recuperação).</summary>
@@ -104,7 +104,7 @@ public sealed class Diario : IDisposable
             using var sr = new StreamReader(f, new UTF8Encoding(false), false);
             texto = sr.ReadToEnd();
         }
-        catch (IOException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
 
         var linhas = texto.Split('\n').Where(l => l.Trim().Length > 0).ToList();
         if (linhas.Count == 0) return null;

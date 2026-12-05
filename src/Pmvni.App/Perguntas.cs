@@ -272,6 +272,10 @@ internal sealed class PerguntasDaJanela(Window janela, Func<XamlRoot?> raiz) : I
     /// <summary>Um diálogo de cada vez (o WinUI recusa dois ContentDialog abertos): quem chega com outro aberto espera a vez em vez de falhar.</summary>
     readonly SemaphoreSlim umDialogo = new(1, 1);
 
+    /// <summary>Um diálogo montado pela janela (atalhos, ampliar, escolher perfil) na mesma fila destas perguntas: com outro aberto, espera
+    /// a vez em vez de falhar.</summary>
+    public Task<ContentDialogResult> MostrarAsync(ContentDialog d) => Mostrar(d);
+
     async Task<ContentDialogResult> Mostrar(ContentDialog d, CancellationToken ct = default)
     {
         await umDialogo.WaitAsync(ct);

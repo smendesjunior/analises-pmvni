@@ -229,7 +229,8 @@ public sealed partial class MainWindow
     /// <summary>O texto como nome de arquivo: sem os caracteres que o Windows recusa, no máximo 120 caracteres.</summary>
     static string NomeDeArquivo(string texto)
     {
-        var limpo = string.Concat(texto.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c)).Trim().TrimEnd('.');
+        var invalidos = Path.GetInvalidFileNameChars();   // uma cópia só (antes, uma por caractere)
+        var limpo = string.Concat(texto.Select(c => invalidos.Contains(c) ? '-' : c)).Trim().TrimEnd('.');
         if (limpo.Length > 120) limpo = limpo[..120].TrimEnd();
         return limpo.Length > 0 ? limpo : "Documento";
     }

@@ -162,12 +162,20 @@ public static class PesquisaGeral
         var norm = new StringBuilder(titulo.Length);
         var origem = new List<int>(titulo.Length);
         for (var i = 0; i < titulo.Length; i++)
-            foreach (var c in Normalizar(titulo[i].ToString())) { norm.Append(c); origem.Add(i); }
+        {
+            // Par substituto (emoji num nome de arquivo) vai inteiro: metade dele faz o Normalize lançar ArgumentException.
+            var par = char.IsSurrogatePair(titulo, i);
+            var pedaco = titulo.Substring(i, par ? 2 : 1);
+            foreach (var c in char.IsSurrogate(pedaco[0]) && !par ? pedaco : Normalizar(pedaco)) { norm.Append(c); origem.Add(i); }
+            if (par) i++;
+        }
         var n = norm.ToString();
         var marca = new bool[titulo.Length];
         foreach (var tok in tokens)
             for (var k = n.IndexOf(tok, StringComparison.Ordinal); k >= 0; k = n.IndexOf(tok, k + 1, StringComparison.Ordinal))
                 for (var j = k; j < k + tok.Length && j < origem.Count; j++) marca[origem[j]] = true;
+        for (var i = 0; i + 1 < titulo.Length; i++)
+            if (char.IsSurrogatePair(titulo, i)) marca[i + 1] = marca[i];
         var trechos = new List<(string, bool)>();
         var ini = 0;
         for (var i = 1; i <= titulo.Length; i++)

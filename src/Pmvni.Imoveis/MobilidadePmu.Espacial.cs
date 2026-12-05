@@ -192,6 +192,14 @@ public sealed partial class MobilidadePmu
         return melhor is null ? null : (melhor,distancia);
     }
 
+    // Geometria inválida na base: sem o corte, a travessia conta como bloqueada (nenhuma frente atribuída por engano).
+    static bool Atravessa(Geometry vizinho,Geometry travessia)
+    {
+        if(!vizinho.Intersects(travessia)) return false;
+        try { return vizinho.Intersection(travessia).Length>0.5; }
+        catch(TopologyException) { return true; }
+    }
+
     public IReadOnlyList<Registro> NaTestada(BaseQgis b,AnaliseImovel a,string via, bool aceitarInscricaoAnterior = false)
     {
         var referenciaAnterior = aceitarInscricaoAnterior && a.Vinculo == VinculoMapa.InscricaoAnterior;
@@ -228,7 +236,7 @@ public sealed partial class MobilidadePmu
                         {
                             var travessia=new LineString([meio,pe]);
                             if(lote.Contains(travessia.InteriorPoint) ||
-                                vizinhos.Any(v=>v.Geometria!.Intersects(travessia) && v.Geometria.Intersection(travessia).Length>0.5)) continue;
+                                vizinhos.Any(v=>Atravessa(v.Geometria!,travessia))) continue;
                         }
                         frentesPossiveis.Add(f);
                         var busca=new Envelope(pe);

@@ -1332,7 +1332,16 @@ public sealed partial class MainWindow
         botao.Flyout = flyout;
         flyout.Opened += (_, _) => { erro.Visibility = Visibility.Collapsed; nomeAmb.Focus(FocusState.Programmatic); };
 
+        // Enter repetido (ou Enter e clique) enquanto o primeiro espera a fila acrescentaria o mesmo ambiente duas vezes.
+        var criando = false;
         async Task Criar()
+        {
+            if (criando) return;
+            criando = true;
+            try { await CriarNaVez(); }
+            finally { criando = false; }
+        }
+        async Task CriarNaVez()
         {
             void Erro(string texto) { erro.Text = texto; erro.Visibility = Visibility.Visible; }
             if (nomeAmb.Text.Trim().Length == 0) { Erro("Escreva o nome do ambiente."); nomeAmb.Focus(FocusState.Programmatic); return; }

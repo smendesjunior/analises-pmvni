@@ -33,7 +33,11 @@ public sealed partial class IndiceAlfresco
         while (pendentes.TryPop(out var atual))
         {
             cancelamento.ThrowIfCancellationRequested();
-            foreach (var item in atual.EnumerateFileSystemInfos())
+            FileSystemInfo[] itens;
+            // Uma subpasta sem permissão fica de fora, sem interromper a indexação do acervo (a raiz inacessível ainda falha).
+            try { itens = atual.GetFileSystemInfos(); }
+            catch (UnauthorizedAccessException) when (!string.Equals(atual.FullName.TrimEnd('\\'), raiz.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) { continue; }
+            foreach (var item in itens)
             {
                 cancelamento.ThrowIfCancellationRequested();
                 if ((item.Attributes & FileAttributes.ReparsePoint) != 0 && item.LinkTarget is not null) continue;

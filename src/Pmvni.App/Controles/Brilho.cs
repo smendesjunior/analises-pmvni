@@ -65,6 +65,8 @@ public static class Brilho
         readonly CompositionSpriteShape tracoAnel;
         bool sobre, pressionado, ligado;
         Vector2 tamanho = new(float.NaN);
+        // Os mesmos objetos no AddHandler e no RemoveHandler: um delegate novo não remove o registrado.
+        readonly Microsoft.UI.Xaml.Input.PointerEventHandler aoPressionar, aoSoltar;
 
         public Estado(Control botao)
         {
@@ -125,8 +127,10 @@ public static class Brilho
             botao.PointerCanceled += AoSair;
             botao.PointerCaptureLost += AoSair;
             // O Button marca o PointerPressed/Released como tratados: só chegam aqui com handledEventsToo.
-            botao.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(AoPressionar), true);
-            botao.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(AoSoltar), true);
+            aoPressionar = AoPressionar;
+            aoSoltar = AoSoltar;
+            botao.AddHandler(UIElement.PointerPressedEvent, aoPressionar, true);
+            botao.AddHandler(UIElement.PointerReleasedEvent, aoSoltar, true);
 
             ElementCompositionPreview.SetElementChildVisual(botao, brilho);
             ligado = true;
@@ -146,8 +150,8 @@ public static class Brilho
             botao.PointerExited -= AoSair;
             botao.PointerCanceled -= AoSair;
             botao.PointerCaptureLost -= AoSair;
-            botao.RemoveHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(AoPressionar));
-            botao.RemoveHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(AoSoltar));
+            botao.RemoveHandler(UIElement.PointerPressedEvent, aoPressionar);
+            botao.RemoveHandler(UIElement.PointerReleasedEvent, aoSoltar);
             ElementCompositionPreview.SetElementChildVisual(botao, null);
         }
 

@@ -248,10 +248,14 @@ public sealed partial class LinhaDoVao : UserControl
         AtualizarValidavel();
     }
 
+    bool? dicaLegivel;   // a dica do ✓ só é refeita quando muda (antes, um ToolTip novo a cada tecla)
+
     void AtualizarValidavel()
     {
         var legivel = MedidasAtuais() is not null;
         Validar.IsEnabled = editavel && legivel;
+        if (dicaLegivel == legivel) return;
+        dicaLegivel = legivel;
         Dicas.Aplicar(Validar, "Validar", "Aplica a esquadria ao relatório (também com Enter); a conta se refaz.",
             motivo: legivel ? null : "Número inválido: corrija a largura ou a altura.");
     }
@@ -412,10 +416,14 @@ public sealed partial class LinhaDosIguais : UserControl
         AtualizarValidavel();
     }
 
+    bool? dicaLegivel;   // a dica do ✓ só é refeita quando muda (antes, um ToolTip novo a cada tecla)
+
     void AtualizarValidavel()
     {
         var legivel = TextoAtual() is not null;
         Validar.IsEnabled = editavel && legivel;
+        if (dicaLegivel == legivel) return;
+        dicaLegivel = legivel;
         Dicas.Aplicar(Validar, "Validar", "Aplica a quantidade e o piso ao relatório (também com Enter).",
             motivo: legivel ? null : "Número inválido: corrija a caixa para validar.");
     }

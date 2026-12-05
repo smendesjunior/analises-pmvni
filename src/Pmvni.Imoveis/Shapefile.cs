@@ -135,7 +135,8 @@ public static class Shapefile
         if (n < 0 || tamCab < 32 || tamReg < 1) throw new InvalidDataException("cabeçalho do .dbf inválido");
         n = (int)Math.Min(n, Math.Max(0, (b.Length - (long)tamCab) / tamReg));
         var campos = new List<(string Nome, char Tipo, int Tamanho)>();
-        for (var p = 32; p + 32 <= tamCab && b[p] != 0x0D; p += 32)
+        // 2026-12-05: cabeçalho declarado maior que o arquivo (cortado) não lê além do fim (IndexOutOfRange solto na carga da base).
+        for (var p = 32; p + 32 <= Math.Min(tamCab, b.Length) && b[p] != 0x0D; p += 32)
         {
             var nome = Encoding.Latin1.GetString(b, p, 11).Split('\0')[0].Trim(); // Latin-1: a base tem campo com acento ("Perímetro", na AUC)
             campos.Add((nome, (char)b[p + 11], b[p + 16]));

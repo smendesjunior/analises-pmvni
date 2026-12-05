@@ -6,7 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (!$Alfresco) {
-    $kit = Join-Path $env:USERPROFILE 'OneDrive\PMVNI\SIDNEY JUNIOR\KIT DE TREINAMENTO DE IA (PMVNI)'
+    $kit = Join-Path $env:OneDriveConsumer 'PMVNI\SIDNEY JUNIOR\KIT DE TREINAMENTO DE IA (PMVNI)'
     $pastas = @(Get-ChildItem "$kit\04*\ALFRESCO*" -Directory)
     if ($pastas.Count -ne 1) { throw 'Informe a pasta do acervo com -Alfresco.' }
     $Alfresco = $pastas[0].FullName

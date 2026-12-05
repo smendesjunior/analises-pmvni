@@ -159,7 +159,8 @@ public static class Planilha
         var i = inicio;
         while (i < r.Length && char.IsAsciiLetter(r[i])) i++;
         var linha = i < r.Length && r[i] == '$' ? i + 1 : i;
-        return (Indice(r[inicio..i]), int.Parse(r.AsSpan(linha), CultureInfo.InvariantCulture));
+        // Coluna inteira ("H:H", comum no sqref da formatação condicional) não tem linha: 0, em vez de FormatException.
+        return (Indice(r[inicio..i]), linha < r.Length ? int.Parse(r.AsSpan(linha), CultureInfo.InvariantCulture) : 0);
     }
 
     /// <summary>Sem acento, minúsculas, espaços simples (inclusive o espaço duro).</summary>

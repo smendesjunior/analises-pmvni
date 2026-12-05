@@ -87,7 +87,11 @@ try {
     else { Write-Warning "O CHANGELOG.md não tem a seção '## $versao': as notas saem dos assuntos dos commits. Suba a versão e escreva a seção a cada entrega." }
 
     $item = Get-Item -LiteralPath $Exe
-    $configKit = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $env:USERPROFILE '.codex\pmvni-kit.json') | ConvertFrom-Json
+    # O registro do kit fica na pasta do Codex (CODEX_HOME, se ele mora fora do perfil); a do perfil vale como reserva.
+    $registroKit = @($env:CODEX_HOME, (Join-Path $env:USERPROFILE '.codex')) | Where-Object { $_ } |
+        ForEach-Object { Join-Path $_ 'pmvni-kit.json' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $registroKit) { throw 'Registro do kit (pmvni-kit.json) não encontrado na pasta do Codex.' }
+    $configKit = Get-Content -Raw -Encoding UTF8 -LiteralPath $registroKit | ConvertFrom-Json
     $plugins = Join-Path $configKit.kit_root '01 - PLUGINS\plugins'
     $correio = Join-Path $configKit.kit_root '06 - COMPLEMENTOS\Correio'
     $componentes = [ordered]@{

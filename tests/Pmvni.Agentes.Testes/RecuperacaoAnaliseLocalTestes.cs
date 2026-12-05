@@ -15,6 +15,19 @@ public class RecuperacaoAnaliseLocalTestes
         File.WriteAllText(path, texto);
     }
     static void Json(string path, object obj) => Gravar(path, JsonSerializer.Serialize(obj));
+    /// <summary>Move uma pasta também entre unidades (repositório em D:, AppData em C:): Directory.Move só vale na mesma unidade.</summary>
+    static void MoverPasta(string de, string para)
+    {
+        if (string.Equals(Path.GetPathRoot(de), Path.GetPathRoot(para), StringComparison.OrdinalIgnoreCase)) { Directory.Move(de, para); return; }
+        Directory.CreateDirectory(para);
+        foreach (var arq in Directory.EnumerateFiles(de, "*", SearchOption.AllDirectories))
+        {
+            var destino = Path.Combine(para, Path.GetRelativePath(de, arq));
+            Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
+            File.Copy(arq, destino);
+        }
+        Directory.Delete(de, true);
+    }
     static string Sha(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
     static string Controle(string raiz) => Em(raiz, @".pmvni-ai\analise");
     static string Registro(string raiz) => Em(raiz, Path.Combine(".pmvni-ai", "editor", Id));
@@ -96,7 +109,7 @@ public class RecuperacaoAnaliseLocalTestes
         var atual = ControlesDoProcesso.Execucao(origem, "retomadas-locais", Id);
         var categoria = Directory.CreateDirectory(ControlesDoProcesso.Legado(origem, "retomadas-locais")).FullName;
         var legado = Em(categoria, Id);
-        Directory.Move(atual, legado);
+        MoverPasta(atual, legado);
         var ponteiro = Em(legado, "ATUAL.JSON");
         var antes = Sha(ponteiro);
         Assert.Equal(local, RecuperacaoAnaliseLocal.Restaurar(origem, retomada, Id, "analise"));
@@ -124,7 +137,7 @@ public class RecuperacaoAnaliseLocalTestes
         var hash = Sha(dados);
         var arquivo = ControlesDoProcesso.RaizArquivada(origem);
         Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
-        Directory.Move(Em(origem, ".pmvni-ai"), arquivo);
+        MoverPasta(Em(origem, ".pmvni-ai"), arquivo);
         var historico = Assert.Single(AnaliseHistorica.Listar(Em(tmp, "processos")));
         Assert.Equal(hash, Sha(historico.Documento!));
         Assert.Equal(historico.Documento, ResultadoAnalise.Localizar(origem, Provedor.ChatGpt, DateTime.MinValue, historico.Registro).Documento);

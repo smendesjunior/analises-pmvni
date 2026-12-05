@@ -488,8 +488,8 @@ internal sealed class EditorTextoDespacho
             while (j < texto.Length && !Especial(texto[j])) j++;
             if (j > i)
             {
-                if (linha is not null) (celula ??= []).AddRange(Trechos(i, j));
-                else atual.AddRange(Trechos(i, j));
+                if (linha is not null) (celula ??= []).AddRange(Trechos(texto, i, j));
+                else atual.AddRange(Trechos(texto, i, j));
             }
             if (j >= texto.Length)
             {
@@ -540,10 +540,10 @@ internal sealed class EditorTextoDespacho
     static bool Especial(char c) => c is '\r' or InicioDeLinha or FimDeCelula or FimDeLinha;
 
     /// <summary>Os trechos entre duas posições, pela formatação de caractere.</summary>
-    List<TrechoRico> Trechos(int de, int ate)
+    List<TrechoRico> Trechos(string texto, int de, int ate)
     {
+        // O texto vem de Ler (já lido uma vez): antes, cada trecho relia o documento inteiro.
         var doc = caixa.Document;
-        doc.GetText(TextGetOptions.None, out var texto);
         var lista = new List<TrechoRico>();
         var pos = de;
         while (pos < ate)

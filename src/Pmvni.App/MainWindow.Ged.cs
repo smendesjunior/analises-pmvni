@@ -26,11 +26,14 @@ public sealed partial class MainWindow
 
     void MarcarUsoDoGed()
     {
+        // Janela fechada (uma consulta ou preparo que terminou depois do Closed): o relógio não volta a correr sobre a árvore desmontada.
+        if (fechada) { ociosoGed?.Stop(); return; }
         if (ociosoGed is null)
         {
             ociosoGed = new DispatcherTimer { Interval = TempoOciosoGed };
             ociosoGed.Tick += (_, _) =>
             {
+                if (fechada) { ociosoGed?.Stop(); return; }
                 // Consulta em curso ou documento do GED ainda aberto numa janela auxiliar: tenta de novo no próximo intervalo.
                 if (consultaGedAtiva is not null || preparandoGed is { IsCompleted: false } || JanelaPopupSite.Abertas > 0) return;
                 ociosoGed.Stop();

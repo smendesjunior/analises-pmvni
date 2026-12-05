@@ -7,7 +7,7 @@ namespace Pmvni.Revisao;
 /// (sem sobrescrever nada) e a cópia de um pacote em conflito.</summary>
 public static class NomesArquivo
 {
-    static readonly Regex Processo = new(@"^\s*(\d{1,6})\s*/\s*(\d{4})\s*$", RegexOptions.CultureInvariant);
+    static readonly Regex Processo = new(@"^\s*([0-9]{1,6})\s*/\s*([0-9]{4})\s*$", RegexOptions.CultureInvariant);
 
     /// <summary><c>RELATORIO_98765_2099.RPMVNI</c> (número com pelo menos 4 dígitos: <c>RELATORIO_0001_2099.RPMVNI</c>); sem número ou ano,
     /// <c>RELATORIO.RPMVNI</c>.</summary>

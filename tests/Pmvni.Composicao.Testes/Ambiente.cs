@@ -12,8 +12,7 @@ public static class Ambiente
         {
             var env = Environment.GetEnvironmentVariable("PMVNI_KIT_DIR");
             if (!string.IsNullOrWhiteSpace(env)) return env;
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "OneDrive", "PMVNI", "SIDNEY JUNIOR", "KIT DE TREINAMENTO DE IA (PMVNI)", "02 - MODELOS DE DOCUMENTOS",
+            return Path.Combine(Environment.GetEnvironmentVariable("OneDriveConsumer") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive"), "PMVNI", "SIDNEY JUNIOR", "KIT DE TREINAMENTO DE IA (PMVNI)", "02 - MODELOS DE DOCUMENTOS",
                 "RELATORIO", "MODELO HTML (USADO PELOS PLUGINS)");
         }
     }

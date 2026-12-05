@@ -58,7 +58,9 @@ static class MenuTexto
             if (texto.Length == 0) return;
             var pacote = new DataPackage();
             pacote.SetText(texto);
-            Clipboard.SetContent(pacote);
+            // Área de transferência presa por outro programa (CLIPBRD_E_CANT_OPEN): registra em vez de a exceção sair do clique.
+            try { Clipboard.SetContent(pacote); }
+            catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { RegistroErros.Gravar("area-transferencia", e); }
         };
         tudo.Click += (_, _) => (m.Target as TextBlock)?.SelectAll();
         return menu = m;

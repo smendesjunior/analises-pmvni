@@ -281,9 +281,9 @@ public sealed class Ajustes
     /// <summary>A pasta de processos escolhida em Ajustes; null = a padrão (<see cref="PastaProcessosPadrao"/>).</summary>
     public string? PastaProcessos { get; set; }
 
-    /// <summary>A pasta de processos do usuário neste computador (<c>%USERPROFILE%\OneDrive\PMVNI\SIDNEY JUNIOR\PROCESSOS</c>).</summary>
+    /// <summary>A pasta de processos do usuário neste computador (<c>%OneDriveConsumer%\PMVNI\SIDNEY JUNIOR\PROCESSOS</c>).</summary>
     public static string PastaProcessosPadrao { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "PMVNI", "SIDNEY JUNIOR", "PROCESSOS");
+        Path.Combine(Environment.GetEnvironmentVariable("OneDriveConsumer") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive"), "PMVNI", "SIDNEY JUNIOR", "PROCESSOS");
 
     /// <summary>A pasta que Processos e Despachos leem: a escolhida em Ajustes ou, sem escolha, a padrão.</summary>
     public string PastaProcessosEfetiva => string.IsNullOrWhiteSpace(PastaProcessos) ? PastaProcessosPadrao : PastaProcessos;
@@ -347,7 +347,7 @@ public sealed class Ajustes
     /// <summary>As leis marcadas com a estrela na Legislação (ids dos anexos), na ordem em que foram marcadas.</summary>
     public List<string> LeisFavoritas { get; } = [];
 
-    /// <summary>O kit PMVNI neste computador (<c>%USERPROFILE%\OneDrive\PMVNI\SIDNEY JUNIOR\KIT DE TREINAMENTO DE IA (PMVNI)</c>).</summary>
+    /// <summary>O kit PMVNI neste computador (<c>%OneDriveConsumer%\PMVNI\SIDNEY JUNIOR\KIT DE TREINAMENTO DE IA (PMVNI)</c>).</summary>
     public static string PastaKitPadrao
     {
         get
@@ -359,7 +359,7 @@ public sealed class Ajustes
                     return kit;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "PMVNI", "SIDNEY JUNIOR", "KIT DE TREINAMENTO DE IA (PMVNI)");
+            return Path.Combine(Environment.GetEnvironmentVariable("OneDriveConsumer") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive"), "PMVNI", "SIDNEY JUNIOR", "KIT DE TREINAMENTO DE IA (PMVNI)");
         }
     }
 

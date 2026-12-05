@@ -11,7 +11,7 @@ public sealed record InfoPdf(int Paginas, double LarguraMm, double AlturaMm)
 {
     static readonly Regex RePagina = new(@"/Type\s*/Page(?![A-Za-z0-9])", RegexOptions.CultureInvariant);
     static readonly Regex ReNoPaginas = new(@"/Type\s*/Pages(?![A-Za-z0-9])", RegexOptions.CultureInvariant);
-    static readonly Regex Contagem = new(@"/Count\s+(\d+)", RegexOptions.CultureInvariant);
+    static readonly Regex Contagem = new(@"/Count\s+([0-9]+)", RegexOptions.CultureInvariant);
     static readonly Regex Caixa = new(@"/MediaBox\s*\[\s*([-+\d.]+)\s+([-+\d.]+)\s+([-+\d.]+)\s+([-+\d.]+)\s*\]", RegexOptions.CultureInvariant);
     static readonly Regex Objeto = new(@"\d+\s+\d+\s+obj\b(.*?)\bendobj", RegexOptions.CultureInvariant | RegexOptions.Singleline);
     static readonly Regex FonteBase = new(@"/BaseFont\s*/([^\s/\[\]<>(){}%]+)", RegexOptions.CultureInvariant);
@@ -43,13 +43,14 @@ public sealed record InfoPdf(int Paginas, double LarguraMm, double AlturaMm)
         var paginas = RePagina.Count(texto);
         // /Count da raiz: o maior entre os nós /Pages (a raiz soma todos).
         var contagem = Objeto.Matches(texto).Select(m => m.Groups[1].Value).Where(o => ReNoPaginas.IsMatch(o))
-            .Select(o => Contagem.Match(o)).Where(m => m.Success).Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))
+            .Select(o => Contagem.Match(o)).Where(m => m.Success).Select(m => int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue)
             .DefaultIfEmpty(-1).Max();
         if (paginas == 0 || contagem != paginas)
             throw new InvalidDataException($"Contagem de páginas do PDF incoerente: {paginas} objetos /Page, /Count {contagem}.");
         var caixas = Caixa.Matches(texto).Select(m =>
         {
-            double V(int i) => double.Parse(m.Groups[i].Value, NumberStyles.Float, CultureInfo.InvariantCulture);
+            double V(int i) => double.TryParse(m.Groups[i].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v)
+                ? v : throw new InvalidDataException("/MediaBox ilegível no PDF.");
             return (L: Math.Abs(V(3) - V(1)) * MmPorPt, A: Math.Abs(V(4) - V(2)) * MmPorPt);
         }).ToList();
         if (caixas.Count == 0) throw new InvalidDataException("PDF sem /MediaBox.");

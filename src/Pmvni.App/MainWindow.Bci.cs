@@ -267,7 +267,8 @@ public sealed partial class MainWindow
                     texto = string.Join("\n", partes);
                 }
                 catch (Exception e) when (e is not OutOfMemoryException) { texto = ""; }
-                lock (textosLidos) textosLidos[chave] = texto;
+                // Teto do guardado (o texto de 3 páginas por PDF, a sessão inteira): passou disso, recomeça do zero.
+                lock (textosLidos) { if (textosLidos.Count >= 2000) textosLidos.Clear(); textosLidos[chave] = texto; }
             }
             sb.AppendLine(texto);
         }

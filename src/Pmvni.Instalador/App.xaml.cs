@@ -245,13 +245,20 @@ sealed class Assistente : Window
         var arquivo = Path.Combine(pasta,"ajustes.json");
         var antigo = Path.Combine(Pasta(Environment.SpecialFolder.LocalApplicationData),"EditorRelatoriosPMVNI","ajustes.json");
         var origem = !File.Exists(arquivo) && custom == null ? antigo : arquivo;
-        var ajustes = File.Exists(origem) ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(origem))!.AsObject() : new System.Text.Json.Nodes.JsonObject();
-        if (ajustes["agentes"]?[provedor]?["modo"]?.GetValue<string>() == modo) return;
-        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(editor)).Length != 0)
-            throw new InvalidOperationException("Feche o Editor para salvar o vínculo da conta e tente novamente.");
-        ajustes["agentes"] ??= new System.Text.Json.Nodes.JsonObject();
+        // ajustes.json com "null", lista ou "agentes" de outro tipo não derruba o vínculo com NullReference/InvalidOperation sem explicação.
+        var ajustes = File.Exists(origem)
+            ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(origem)) as System.Text.Json.Nodes.JsonObject
+                ?? throw new InvalidDataException("O arquivo de ajustes do Editor não é um objeto JSON: " + origem)
+            : new System.Text.Json.Nodes.JsonObject();
+        if (ajustes["agentes"] is not System.Text.Json.Nodes.JsonObject) ajustes["agentes"] = new System.Text.Json.Nodes.JsonObject();
         var agentes = ajustes["agentes"]!.AsObject();
-        agentes[provedor] ??= new System.Text.Json.Nodes.JsonObject();
+        if (agentes[provedor] is not System.Text.Json.Nodes.JsonObject) agentes[provedor] = new System.Text.Json.Nodes.JsonObject();
+        if (agentes[provedor]!["modo"] is System.Text.Json.Nodes.JsonValue atual && atual.TryGetValue<string>(out var modoAtual) && modoAtual == modo) return;
+        // Os Process devolvidos seguram handles do sistema: são soltos logo depois da contagem.
+        var abertos = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(editor));
+        foreach (var aberto in abertos) aberto.Dispose();
+        if (abertos.Length != 0)
+            throw new InvalidOperationException("Feche o Editor para salvar o vínculo da conta e tente novamente.");
         agentes[provedor]!["modo"] = modo;
         Directory.CreateDirectory(pasta);
         var tmp = arquivo + "." + Guid.NewGuid().ToString("N");
@@ -265,7 +272,8 @@ sealed class Assistente : Window
         var pecas = PecasDoEditor();
         var exe = provedor == Provedor.Claude ? pecas.Claude : pecas.Codex;
         if (exe == null) throw new FileNotFoundException("O programa de login de "+provedor+" não foi encontrado neste perfil.");
-        using var p = Process.Start(new ProcessStartInfo(exe,provedor == Provedor.Claude ? "auth login" : "login") { UseShellExecute = true })!;
+        using var p = Process.Start(new ProcessStartInfo(exe,provedor == Provedor.Claude ? "auth login" : "login") { UseShellExecute = true })
+            ?? throw new IOException("O login de " + provedor + " não pôde ser iniciado. Tente novamente.");
         await p.WaitForExitAsync();
         if (p.ExitCode != 0) throw new IOException("Login interrompido. Você pode tentar novamente.");
         Vincular(Provedores.Sufixo(provedor),"conta");

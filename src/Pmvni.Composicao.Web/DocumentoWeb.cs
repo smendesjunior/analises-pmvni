@@ -432,6 +432,8 @@ public sealed class DocumentoWeb : IDisposable
     internal async Task ApagarPastaAsync()
     {
         if (Interlocked.Exchange(ref pastaApagada, 1) != 0) return;
+        // O HostOculto apaga a pasta sem passar pelo Dispose: a sessão sai daqui também (senão ficava para sempre no registro).
+        sessoesVivas.TryRemove(PastaSessao, out _);
         Exception? ultimo = null;
         for (var i = 0; i < 40; i++)
         {

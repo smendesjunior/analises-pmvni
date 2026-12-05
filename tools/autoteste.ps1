@@ -32,8 +32,11 @@ $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $netTemp
 $json = Join-Path $saida 'autoteste.json'
 if (Test-Path -LiteralPath $json) { Remove-Item -LiteralPath $json -Force }
 $sw = [Diagnostics.Stopwatch]::StartNew()
-$p = Start-Process -FilePath $exe -ArgumentList '--autoteste', ('"' + $json + '"') -PassThru -Wait
-"abertura a frio: $([math]::Round($sw.Elapsed.TotalSeconds,2)) s, código $($p.ExitCode)" | Registrar
+# Sem o FIM no log, o build-release esperaria os 5 min inteiros: uma falha ao abrir o .exe vai para o log e segue até o FIM.
+try {
+  $p = Start-Process -FilePath $exe -ArgumentList '--autoteste', ('"' + $json + '"') -PassThru -Wait
+  "abertura a frio: $([math]::Round($sw.Elapsed.TotalSeconds,2)) s, código $($p.ExitCode)" | Registrar
+} catch { "falha ao abrir ${exe}: $($_.Exception.Message)" | Registrar }
 "--- conteúdo de $netTemp ---" | Registrar
 if (Test-Path $netTemp) {
   Get-ChildItem -LiteralPath $netTemp -Directory | ForEach-Object {

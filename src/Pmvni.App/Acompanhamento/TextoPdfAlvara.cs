@@ -34,7 +34,8 @@ internal static class TextoPdfAlvara
                 if (existente is { Incompleto: false } && existente.Tamanho == tamanho && existente.ModificadoUtc == modificado)
                     return existente;
             }
-            catch (System.Text.Json.JsonException) { }
+            // Outra leitura pode estar trocando a entrada (File.Move) neste instante: vale como cache ausente.
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or UnauthorizedAccessException) { }
         }
         var raiz = info.Directory;
         foreach (var _ in relativo.Split('/').Skip(1)) raiz = raiz?.Parent;
@@ -69,7 +70,12 @@ internal static class TextoPdfAlvara
             await File.WriteAllTextAsync(tmp, System.Text.Json.JsonSerializer.Serialize(entrada));
             File.Move(tmp, destino, true);
         }
-        finally { File.Delete(tmp); }
+        // O cache local é só atalho: uma gravação disputada com outra leitura do mesmo PDF não derruba o texto já extraído.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Índice local do Alfresco: {0}", ex.GetType().Name);
+        }
+        finally { try { File.Delete(tmp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
         return entrada;
     }
 

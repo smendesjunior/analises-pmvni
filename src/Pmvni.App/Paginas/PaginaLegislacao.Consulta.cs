@@ -87,7 +87,9 @@ public sealed partial class PaginaLegislacao
         var download = e.DownloadOperation;
         if (download.MimeType != "application/pdf" && !Path.GetExtension(e.ResultFilePath).Equals(".pdf", StringComparison.OrdinalIgnoreCase)) return;
         var pasta = Path.Combine(PastaDados.Raiz, "PortalLeis", "PDFs");
-        Directory.CreateDirectory(pasta);
+        // Pasta que não pode ser criada: o download segue o comportamento padrão em vez de derrubar o app.
+        try { Directory.CreateDirectory(pasta); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
         string arquivo = Path.Combine(pasta, Guid.NewGuid().ToString("N") + ".pdf");
         e.ResultFilePath = arquivo;
         e.Handled = true;
@@ -105,7 +107,8 @@ public sealed partial class PaginaLegislacao
                 pdfsDaConsulta[local.AbsoluteUri] = arquivo;
                 Portal.Source = local;
             }
-            catch (IOException) { MostrarEstado("Não foi possível ler o PDF recebido."); }
+            // Sem permissão de leitura também não pode derrubar o app (handler de evento do WebView2).
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { MostrarEstado("Não foi possível ler o PDF recebido."); }
         };
     }
 

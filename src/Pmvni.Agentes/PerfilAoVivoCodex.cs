@@ -6,9 +6,16 @@ namespace Pmvni.Agentes;
 internal sealed class PerfilAoVivoCodex
 {
     readonly Dictionary<string, (long Tamanho, bool Ativa)> registros = new();
+    readonly object trava = new();
     string? pastaAnterior;
 
+    // A janela lê em Task.Run por execução mostrada: trocar de execução com uma leitura em curso punha duas threads no mesmo dicionário.
     public PerfilRodadaChatGpt? Ler(string pasta, string? casa)
+    {
+        lock (trava) return LerNaTrava(pasta, casa);
+    }
+
+    PerfilRodadaChatGpt? LerNaTrava(string pasta, string? casa)
     {
         if (pastaAnterior != pasta) { registros.Clear(); pastaAnterior = pasta; }
         try
@@ -37,7 +44,8 @@ internal sealed class PerfilAoVivoCodex
                     return new(0, linhas.GetString(1), linhas.IsDBNull(2) ? "" : linhas.GetString(2))
                         { Papel = linhas.GetBoolean(3) ? "Coordenador" : "Grupos" };
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SqliteException or JsonException) { }
+        // Linha do rollout sem "type"/"payload" (KeyNotFound) ou com tipo inesperado (InvalidOperation) não derruba o painel ao vivo.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SqliteException or JsonException or KeyNotFoundException or InvalidOperationException) { }
         return null;
     }
 

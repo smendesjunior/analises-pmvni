@@ -362,7 +362,9 @@ public sealed partial class MainWindow
     static Color? Hex(string? h)
     {
         if (h is null || h.Length != 7) return null;
-        return Color.FromArgb(255, Convert.ToByte(h[1..3], 16), Convert.ToByte(h[3..5], 16), Convert.ToByte(h[5..7], 16));
+        // Cor da planilha com algarismo que não é hexadecimal: sem cor (antes, FormatException no desenho da tabela).
+        static bool Par(string t, int i, out byte v) => byte.TryParse(t.AsSpan(i, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v);
+        return Par(h, 1, out var r) && Par(h, 3, out var g) && Par(h, 5, out var b) ? Color.FromArgb(255, r, g, b) : null;
     }
 
     static Color Misturar(Color a, Color b, double t) =>
@@ -455,7 +457,7 @@ public sealed partial class MainWindow
     static string Titulo(string s)
     {
         if (s.Length == 0 || s.Any(char.IsLower)) return s;
-        var pt = new CultureInfo("pt-BR");
+        var pt = CulturaPt;   // a mesma cultura, sem criar uma por célula
         var palavras = s.ToLower(pt).Split(' ');
         for (var i = 0; i < palavras.Length; i++)
         {
@@ -975,13 +977,12 @@ public sealed partial class MainWindow
         PreencherLista();
     }
 
-    bool PassaNoFiltro(LinhaAc l)
+    bool PassaNoFiltro(LinhaAc l, string busca)
     {
         if (filtroStatus.Count > 0 && !filtroStatus.Contains(Planilha.Normal(l.Status))) return false;
         if (filtroPrioridade.Count > 0 && !filtroPrioridade.Contains(Planilha.Normal(l.Texto(ChaveColuna.Prioridade)))) return false;
         if (filtroAprovacao.Count > 0 && !filtroAprovacao.Contains(Planilha.Normal(l.Aprovacao))) return false;
         if (filtroProfissional.Count > 0 && !filtroProfissional.Contains(Planilha.Normal(l.Texto(ChaveColuna.Profissional)))) return false;
-        var busca = Planilha.Normal(Ac.CaixaBusca.Text);
         if (busca.Length == 0) return true;
         return TextoDeBusca(planilha!, l).Contains(busca, StringComparison.Ordinal)
             || Planilha.Normal(l.ProcessoNormalizado).Contains(busca.Replace(" ", ""), StringComparison.Ordinal);
@@ -1010,7 +1011,9 @@ public sealed partial class MainWindow
     void PreencherLista()
     {
         if (planilha is not { } p) return;
-        var filtrados = p.Linhas.Where(PassaNoFiltro);
+        // A busca normalizada uma vez por lista (antes, uma vez por linha).
+        var busca = Planilha.Normal(Ac.CaixaBusca.Text);
+        var filtrados = p.Linhas.Where(l => PassaNoFiltro(l, busca));
         processosNaTela = (ordemDecrescente ? filtrados.OrderByDescending(Chave) : filtrados.OrderBy(Chave)).ThenBy(l => l.Linha).ToList();
         var escolhido = linhaEscolhida?.ProcessoNormalizado;
         celulasFixas.RemoveAll(b => !ReferenceEquals(b.Parent, Ac.CabecalhoTabela));
@@ -1350,6 +1353,13 @@ public sealed partial class MainWindow
                 // A planilha não foi trocada (a versão nova é conferida num .tmp antes); a alteração fica na fila e as cópias de antes, na pasta
                 // das cópias. Um erro passageiro (o OneDrive trocando o arquivo) passa na próxima tentativa.
                 return (ResultadoGravacao.Erro, null, Erro(e));
+            }
+            catch (ArgumentException e)
+            {
+                // Valor que nunca cabe na planilha (caractere inválido no XML, por exemplo): repetir não resolve. Sai da fila com aviso em vez de
+                // derrubar quem gravou ou travar as pendentes de trás a cada 15 s.
+                RegistroErros.Gravar("acompanhamento.gravacao", e);
+                return (ResultadoGravacao.Descartada, null, Erro(e));
             }
             // 2026-11-28 (auditoria APP-02): a releitura tem o próprio try. Antes, uma releitura que falhava devolvia Erro e a alteração, já
             // gravada, voltava à fila (um "Novo processo" virava linha duplicada). Gravou é Gravou; a releitura é tentada de novo logo depois.

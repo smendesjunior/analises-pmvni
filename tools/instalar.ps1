@@ -24,7 +24,8 @@ $exeDesenvolvimento = Join-Path $raiz 'Aplicativo\Editor de Relatorios PMVNI.exe
 $pastaUso = Join-Path $env:LOCALAPPDATA 'Programs\Analise de Projetos PMVNI'
 $exe = Join-Path $pastaUso 'Editor de Relatorios PMVNI.exe'
 $manifestoUrl = 'https://github.com/smendesjunior/analises-pmvni/releases/latest/download/EditorRelatoriosPMVNI-update.json'
-$base = Join-Path $env:USERPROFILE 'OneDrive\PMVNI\SIDNEY JUNIOR'
+$oneDrive = if ($env:OneDriveConsumer) { $env:OneDriveConsumer } else { Join-Path $env:USERPROFILE 'OneDrive' }
+$base = Join-Path $oneDrive 'PMVNI\SIDNEY JUNIOR'
 $kit = Join-Path $base 'KIT DE TREINAMENTO DE IA (PMVNI)'
 $configKit = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI\instalacao.json'
 if (Test-Path -LiteralPath $configKit) {
@@ -125,9 +126,12 @@ try {
         Get-ChildItem -LiteralPath $pasta -Directory -ErrorAction SilentlyContinue |
             Where-Object { $v = $null; [version]::TryParse($_.Name, [ref]$v) } | Sort-Object { [version]$_.Name } | Select-Object -Last 1
     }
+    # O Codex e o Claude Code podem morar fora do perfil (CODEX_HOME / CLAUDE_CONFIG_DIR, por exemplo em D:).
+    $pastaCodex = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+    $pastaClaude = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
     foreach ($plugin in @(
-            @{ Nome = 'analise-chatgpt'; Pasta = (Join-Path $env:USERPROFILE '.codex\plugins\cache\pmvni-kit\analise-chatgpt'); Onde = 'no cache local do Codex' },
-            @{ Nome = 'analise-claude'; Pasta = (Join-Path $env:USERPROFILE '.claude\plugins\cache\pmvni-local\analise-claude'); Onde = 'no cache local do Claude Code' })) {
+            @{ Nome = 'analise-chatgpt'; Pasta = (Join-Path $pastaCodex 'plugins\cache\pmvni-kit\analise-chatgpt'); Onde = 'no cache local do Codex' },
+            @{ Nome = 'analise-claude'; Pasta = (Join-Path $pastaClaude 'plugins\cache\pmvni-local\analise-claude'); Onde = 'no cache local do Claude Code' })) {
         $v = MaiorVersao $plugin.Pasta
         if ($v) { Registrar "plugin instalado: $($plugin.Nome) $($v.Name)" }
         else { $pendencias.Add("plugin $($plugin.Nome) não localizado $($plugin.Onde)") }

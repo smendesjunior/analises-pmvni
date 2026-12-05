@@ -81,7 +81,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             AtualizarMargensDaBarraDeTitulo();
         };
         BarraTitulo.LayoutUpdated += (_, _) => AtualizarRegioesDaBarraDeTitulo();
-        Perguntas.Atual = new PerguntasDaJanela(this, () => Raiz.XamlRoot);
+        Perguntas.Atual = filaDialogos = new PerguntasDaJanela(this, () => Raiz.XamlRoot);
         ajustes = CarregarAjustes();
         // 2026-12-02: a largura dos painéis laterais ajustada pela alça fica nos Ajustes (NaN = voltou à de fábrica).
         AlcaDeLargura.LarguraGuardada = chave => ajustes.LargurasPaineis.TryGetValue(chave, out var l) ? l : null;
@@ -1808,7 +1808,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             R.TextoZoom.Text = Math.Round(zoom * 100).ToString("0", CultureInfo.InvariantCulture) + " %";
             AtualizarComandos();
         }
-        if (d.TryGetProperty("folha", out var f) && f.ValueKind == JsonValueKind.Number && d.TryGetProperty("total", out var t))
+        if (d.TryGetProperty("folha", out var f) && f.ValueKind == JsonValueKind.Number && d.TryGetProperty("total", out var t) && t.ValueKind == JsonValueKind.Number)
         {
             folhaAtual = f.GetInt32();
             totalFolhas = t.GetInt32();
@@ -1870,13 +1870,14 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Sobre);
     }
 
+    /// <summary>As perguntas da janela: os diálogos montados aqui passam pela mesma fila (o WinUI recusa dois ContentDialog abertos).</summary>
+    PerguntasDaJanela filaDialogos = null!;
+
     async Task MostrarDialogoAsync(string titulo, UIElement conteudo)
     {
+        // A fila esconde a janela embutida do E-mail enquanto o diálogo está aberto (ela o cobriria).
         var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = titulo, Content = conteudo, CloseButtonText = "Fechar" };
-        // No módulo E-mail, a janela embutida cobriria o diálogo: fica escondida enquanto ele está aberto.
-        SuspenderCorreio();
-        try { await d.ShowAsync(); }
-        finally { RetomarCorreio(); }
+        await filaDialogos.MostrarAsync(d);
     }
 
     // ---------- estado da janela ----------

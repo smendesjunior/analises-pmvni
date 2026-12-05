@@ -134,7 +134,8 @@ public static class MapaAusente
     /// <summary>Tira o <c>obs_mapa</c>; as linhas com texto vão para a Obs. a conferir (o analista decide onde citá-las).</summary>
     static void TirarObsDoMapa(JsonObject loc, Action<string> obs)
     {
-        var linhas = (loc["obs_mapa"]?["linhas"] as JsonArray ?? []).OfType<JsonObject>()
+        // obs_mapa que não é objeto (lista, texto): o indexador por chave lançaria InvalidOperationException e a abertura cairia.
+        var linhas = ((loc["obs_mapa"] as JsonObject)?["linhas"] as JsonArray ?? []).OfType<JsonObject>()
             .Select(l => (Texto: l["texto"]?.ToString()?.Trim().TrimEnd('.', ';', ' ') ?? "", Fonte: l["fonte"]?.ToString()?.Trim().TrimEnd('.', ';', ' ') ?? ""))
             .Where(l => l.Texto.Length > 0)
             .Select(l => l.Fonte.Length > 0 ? l.Texto + " (" + l.Fonte + ")" : l.Texto).ToList();

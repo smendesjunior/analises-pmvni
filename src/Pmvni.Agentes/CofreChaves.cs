@@ -33,7 +33,8 @@ public static class CofreChaves
             }
             finally
             {
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (IOException) { }
+                // Apagar o temporário nunca troca o erro original (nem lança depois de uma troca bem-sucedida).
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }

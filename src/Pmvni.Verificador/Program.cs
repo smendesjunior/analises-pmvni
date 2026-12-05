@@ -105,7 +105,7 @@ internal static class Program
         var tipo = a.TipoDespacho == "correcao" ? TipoDespacho.Correcao : TipoDespacho.Aprovacao;
         var env = Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ");
         var kit = a.Kit ?? (!string.IsNullOrWhiteSpace(env) ? env
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "PMVNI", "SIDNEY JUNIOR", "KIT DE TREINAMENTO DE IA (PMVNI)"));
+            : Path.Combine(Environment.GetEnvironmentVariable("OneDriveConsumer") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive"), "PMVNI", "SIDNEY JUNIOR", "KIT DE TREINAMENTO DE IA (PMVNI)"));
         var registro = RegistroModelos.Ler(kit);
         var m = registro.Modelos.FirstOrDefault(x => x.Tipo == tipo);
         if (m is null)

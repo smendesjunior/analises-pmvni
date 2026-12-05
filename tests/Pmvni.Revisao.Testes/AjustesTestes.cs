@@ -95,7 +95,7 @@ public class AjustesTestes
     [Fact]
     public void pasta_de_processos_efetiva_usa_o_padrao_do_usuario_ate_escolherem_outra()
     {
-        var padrao = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "PMVNI", "SIDNEY JUNIOR", "PROCESSOS");
+        var padrao = Path.Combine(Environment.GetEnvironmentVariable("OneDriveConsumer") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive"), "PMVNI", "SIDNEY JUNIOR", "PROCESSOS");
         var a = new Ajustes();
         Assert.Null(a.PastaProcessos);
         Assert.Equal(padrao, a.PastaProcessosEfetiva);
@@ -185,7 +185,7 @@ public class AjustesKitTestes
     [Fact]
     public void ajustes_guardam_a_pasta_do_kit()
     {
-        var padrao = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "PMVNI", "SIDNEY JUNIOR",
+        var padrao = Path.Combine(Environment.GetEnvironmentVariable("OneDriveConsumer") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive"), "PMVNI", "SIDNEY JUNIOR",
             "KIT DE TREINAMENTO DE IA (PMVNI)");
         Assert.Equal(padrao, Ajustes.PastaKitPadrao);
         var antes = Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ");

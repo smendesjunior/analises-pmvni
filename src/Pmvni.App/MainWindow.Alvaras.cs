@@ -273,6 +273,14 @@ public sealed partial class MainWindow
                 return (achado, achado is null ? default : File.GetLastWriteTimeUtc(achado));
             });
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A pasta do kit na rede caiu no meio da procura: aviso, em vez de a exceção sair da entrada no módulo.
+            if (fechada) return;
+            RegistroErros.Gravar("alvaras.localizar", e);
+            AvisarAlvaras(InfoBarSeverity.Error, "A lista de alvarás não pôde ser lida", e.Message);
+            return;
+        }
         finally { lendoAlvaras = false; }
         if (fechada) return;
         if (arquivo is null)
@@ -493,7 +501,7 @@ public sealed partial class MainWindow
             var dialogo = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = $"Localizar imóvel · {linha.Numero}{linha.SufixoAno}",
                 Content = lista, PrimaryButtonText = "Mostrar no mapa", CloseButtonText = "Cancelar", IsPrimaryButtonEnabled = lista.SelectedIndex >= 0 };
             lista.SelectionChanged += (_, _) => dialogo.IsPrimaryButtonEnabled = lista.SelectedIndex >= 0;
-            if (await dialogo.ShowAsync() != ContentDialogResult.Primary || lista.SelectedIndex < 0) return;
+            if (await filaDialogos.MostrarAsync(dialogo) != ContentDialogResult.Primary || lista.SelectedIndex < 0) return;
             var registro = encontrados[lista.SelectedIndex];
             await MudarModuloAsync(Modulo.Imoveis);
             if (relatorioAberto is not null) VoltarAPesquisaDeImoveis();

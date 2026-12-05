@@ -85,10 +85,13 @@ public static class CertificacaoPrancha
         var campoVisto = campos.Elements.GetDictionary(0);
         if (campoVisto?.Elements.GetDictionary("/V")?.Elements.GetString("/Reason") != "Visto do Analista Técnico")
             throw new AssinaturaDigitalException("O visto do analista não foi encontrado na prancha.");
+        if (visto.Local.Pagina < 0 || visto.Local.Pagina >= doc.PageCount)
+            throw new AssinaturaDigitalException("O visto do analista não foi encontrado na prancha.");
         var anotacoesVisto = doc.Pages[visto.Local.Pagina].Elements.GetArray("/Annots");
-        var indice = Enumerable.Range(0, anotacoesVisto?.Elements.Count ?? 0)
-            .Single(i => ReferenceEquals(anotacoesVisto!.Elements.GetDictionary(i), campoVisto));
-        anotacoesVisto!.Elements.RemoveAt(indice);
+        var indices = Enumerable.Range(0, anotacoesVisto?.Elements.Count ?? 0)
+            .Where(i => ReferenceEquals(anotacoesVisto!.Elements.GetDictionary(i), campoVisto)).ToList();
+        if (indices.Count != 1) throw new AssinaturaDigitalException("O visto do analista não foi encontrado na prancha.");
+        anotacoesVisto!.Elements.RemoveAt(indices[0]);
         campos.Elements.Clear();
         // A assinatura de certificação deve ser a primeira do PDF externo. A via exata
         // assinada pelo analista permanece verificável no anexo e a aparência na página.

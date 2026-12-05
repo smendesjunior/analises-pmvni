@@ -30,7 +30,8 @@ public sealed partial class MainWindow
                 var resposta = Path.Combine(pasta, "reply.json");
                 if (!File.Exists(pedido) || File.Exists(resposta) || File.GetLastWriteTimeUtc(pedido) < inicioPonte) continue;
                 var emAndamento = Path.Combine(pasta, "processing.json");
-                File.Move(pedido, emAndamento);
+                // Um processing.json que sobrou (Editor fechado no meio do atendimento) não trava a ponte para sempre.
+                File.Move(pedido, emAndamento, true);
                 int count = 0;
                 string? error = null;
                 try

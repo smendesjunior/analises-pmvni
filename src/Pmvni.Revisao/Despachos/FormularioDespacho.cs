@@ -23,7 +23,8 @@ public sealed class FormularioDespacho
         modelo = ComFecho(modelo);
         this.modelo = modelo;
         using var pacote = new ZipArchive(new MemoryStream(modelo));
-        using var stream = pacote.GetEntry(Parte)!.Open();
+        // DOCX sem o corpo: InvalidDataException (o tipo fica indisponível), não uma NullReferenceException solta.
+        using var stream = (pacote.GetEntry(Parte) ?? throw new InvalidDataException("O modelo não tem " + Parte + ".")).Open();
         var xml = XDocument.Load(stream);
         Campos = xml.Descendants(W + "t").SelectMany(t => Campo.Matches(t.Value))
             .Select(NomeCampo).Distinct().ToArray();
@@ -101,7 +102,7 @@ public sealed class FormularioDespacho
                 var sha = RegistroModelos.Sha(bytes);
                 modelos.Add(new ModeloDespacho(tipo, RegistroModelos.NomeNoArquivo(tipo), relativo, caminho, sha, 0, ""));
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException)
             {
                 falhas[tipo] = $"Não foi possível ler {caminho}: {e.Message}";
             }

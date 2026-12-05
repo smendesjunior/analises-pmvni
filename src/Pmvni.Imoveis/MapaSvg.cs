@@ -701,8 +701,9 @@ public static class MapaSvg
     static Ret QuadroDoLote(StringBuilder svg, string titulo, IReadOnlyList<(string Rotulo, string Valor)> dados, IReadOnlyList<string> observacoes)
     {
         const double corpo = 13 * S, margem = 11 * S, entrelinhas = 17 * S;
-        double coluna = dados.Max(c => Letras.Largura(c.Rotulo, corpo, false)) + 11 * S;
-        double areaValor = Math.Clamp(dados.Max(c => Letras.Largura(c.Valor, corpo, true)), 125 * S, 195 * S);
+        // Todas as linhas do quadro podem estar desmarcadas na janela do mapa (CamposDoQuadro.Nenhum): fica só o título.
+        double coluna = dados.Select(c => Letras.Largura(c.Rotulo, corpo, false)).DefaultIfEmpty(0).Max() + 11 * S;
+        double areaValor = Math.Clamp(dados.Select(c => Letras.Largura(c.Valor, corpo, true)).DefaultIfEmpty(0).Max(), 125 * S, 195 * S);
         var linhas = new List<(string Nome, string Valor)>();
         foreach (var (nome, valor) in dados)
         {

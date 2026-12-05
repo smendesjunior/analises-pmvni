@@ -24,7 +24,7 @@ public static class ConsultaParaAnalise
             JsonSerializer.Serialize(saida, resultado, Json);
             return 0;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or JsonException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or JsonException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
         {
             erros.WriteLine("Consulta territorial indisponível: " + e.GetType().Name + ".");
             return 1;

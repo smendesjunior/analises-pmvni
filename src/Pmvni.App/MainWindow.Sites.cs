@@ -88,17 +88,22 @@ public sealed partial class MainWindow
                 catch (Exception e) { situacao.Text = e.Message; return; }
                 Atualizar();
                 situacao.Text += " · login guardado";
-                // Site já aberto na tela de login: entra agora.
-                await PaginaDeSites.EntrarAgoraAsync(m);
+                // Site já aberto na tela de login: entra agora. (Clique é async void: o navegador fechado no meio não derruba o app.)
+                try { await PaginaDeSites.EntrarAgoraAsync(m); }
+                catch (Exception e) { RegistroErros.Gravar("sites.entrar", e); }
             };
             abrir.Click += async (_, _) => { CofreSites.Voltou(PastaDados.Raiz, m); await MudarModuloAsync(m); };
             sair.Click += async (_, _) =>
             {
                 if (!await Perguntas.Atual.ConfirmarAsync("Sair do " + Modulos.Rotulo(m) + "?", "O login lembrado e o guardado deste site serão apagados deste computador.", "Sair", "Cancelar"))
                     return;
-                if (m == Modulo.Essencial) LimparConsultaGed();
-                if (m == Modulo.Gpi) cancelarBci?.Cancel();
-                await PaginaDeSites.SairAsync(m);
+                try
+                {
+                    if (m == Modulo.Essencial) LimparConsultaGed();
+                    if (m == Modulo.Gpi) cancelarBci?.Cancel();
+                    await PaginaDeSites.SairAsync(m);   // apagar o login guardado pode falhar no disco (fora do try de lá)
+                }
+                catch (Exception e) { RegistroErros.Gravar("sites.sair", e); situacao.Text = e.Message; return; }
                 Atualizar();
             };
             var acoes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { abrir, sair } };

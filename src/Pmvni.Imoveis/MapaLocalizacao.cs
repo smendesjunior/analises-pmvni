@@ -296,8 +296,14 @@ public static class MapaLocalizacao
         var faixas = der.Perto(lote.EnvelopeInternal).Select(f => f.Geometria)
             .Where(g => g is Polygon or MultiPolygon && g.Relate(lote, "T********")).Cast<Geometry>().ToArray();
         if (faixas.Length == 0) return null;
-        var cobertura = NetTopologySuite.Operation.Union.UnaryUnionOp.Union(faixas);
-        return cobertura.Covers(lote) ? "Lote dentro da faixa de domínio do DER." : "Faixa de domínio do DER atinge parte do lote.";
+        // Geometria inválida na base: a faixa já atinge o interior do lote; sem a união, fica a frase de atingimento parcial.
+        try
+        {
+            var cobertura = NetTopologySuite.Operation.Union.UnaryUnionOp.Union(faixas);
+            if (cobertura.Covers(lote)) return "Lote dentro da faixa de domínio do DER.";
+        }
+        catch (TopologyException) { }
+        return "Faixa de domínio do DER atinge parte do lote.";
     }
 
     // ───────────────────────── nomes ─────────────────────────

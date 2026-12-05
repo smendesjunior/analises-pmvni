@@ -1582,7 +1582,9 @@ public sealed partial class PaginaNovoRelatorio
         return null;
     }
 
-    static bool AltoContraste => new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+    // Um objeto só (lido ao vivo): antes um AccessibilitySettings novo era ativado a cada estilo pedido, centenas de vezes por desenho.
+    static Windows.UI.ViewManagement.AccessibilitySettings? acessibilidade;
+    static bool AltoContraste => (acessibilidade ??= new Windows.UI.ViewManagement.AccessibilitySettings()).HighContrast;
 
     TextBlock Texto(string texto, string estilo) => new() { Text = texto, Style = Estilo<Style>(estilo) };
 

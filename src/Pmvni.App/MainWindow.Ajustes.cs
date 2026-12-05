@@ -791,8 +791,10 @@ public sealed partial class MainWindow
         if (menu == ComandosApp.FigurasAbrirEditor) return ItensDoMenuFiguras();
         if (menu != ComandosApp.ArquivoRecentes) return [];
         var lista = ajustes.RecentesExistentes();
-        haRecentes = lista.Count > 0 || HistoricoRecente.Any();
-        return HistoricoRecente.Select(h => (h.Identificacao, h.Registro, h.Registro)).Concat(lista.Where(c => !HistoricoRecente.Any(h => string.Equals(h.Pacote, c, StringComparison.OrdinalIgnoreCase))).Select(c =>
+        // O histórico filtrado uma vez (antes era refiltrado para cada recente).
+        var historico = HistoricoRecente.ToList();
+        haRecentes = lista.Count > 0 || historico.Count > 0;
+        return historico.Select(h => (h.Identificacao, h.Registro, h.Registro)).Concat(lista.Where(c => !historico.Any(h => string.Equals(h.Pacote, c, StringComparison.OrdinalIgnoreCase))).Select(c =>
         {
             var pasta = Path.GetFileName(Path.GetDirectoryName(c)) ?? "";
             return (pasta.Length == 0 ? Path.GetFileName(c) : Path.GetFileName(c) + "  ·  " + pasta, c, c);

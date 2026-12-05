@@ -136,7 +136,8 @@ public sealed partial class MainWindow
         n.BotaoGerar.Click += async (_, _) => await GerarEConferirAsync();
         n.BotaoInterromper.Click += (_, _) => novo?.Interromper(); // fora da fila: o preparo que ele interrompe está na vez
         n.BotaoVoltar.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(() => { VoltarParaEdicao(); return Task.CompletedTask; }));
-        n.BotaoGravar.Click += async (_, _) => await GravarDespachoAsync();
+        // A releitura da lista depois de gravar pode falhar (pasta na rede): o aviso fica na tela, sem exceção solta.
+        n.BotaoGravar.Click += async (_, _) => await TentarAsync(() => GravarDespachoAsync());
         Task FecharPainel() => NaFilaAsync(() => TentarAsync(() => { FecharNovoDespacho(); return Task.CompletedTask; }));
         n.BotaoCancelar.Click += async (_, _) => await FecharPainel();
         n.FecharOrigem.Click += async (_, _) => await FecharPainel();

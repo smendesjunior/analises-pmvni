@@ -11,10 +11,10 @@
     <LangVersion>latest</LangVersion>
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
     <Company>PMVNI</Company>
-    <Product>Editor de RelatÃ³rios PMVNI</Product>
-    <Version>6.0.3</Version>
-    <AssemblyVersion>6.0.3.0</AssemblyVersion>
-    <FileVersion>6.0.3.0</FileVersion>
+    <Product>Editor de Relatórios PMVNI</Product>
+    <Version>6.0.4</Version>
+    <AssemblyVersion>6.0.4.0</AssemblyVersion>
+    <FileVersion>6.0.4.0</FileVersion>
     <VersaoWindowsAppSDK>1.8.260921001</VersaoWindowsAppSDK>
   </PropertyGroup>
 </Project>

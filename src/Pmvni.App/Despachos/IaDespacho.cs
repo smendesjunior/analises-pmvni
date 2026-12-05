@@ -176,11 +176,7 @@ internal static class IaDespacho
                 p.StandardInput.Close();
             }
             catch (IOException) { }
-            try { await p.Processo.WaitForExitAsync(limite.Token); }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                throw new InvalidOperationException($"A IA não respondeu em {tempo.TotalMinutes:0} minutos e foi interrompida. Tente de novo; se repetir, confira a conta em Ajustes › Inteligência artificial.");
-            }
+            await p.Processo.WaitForExitAsync(limite.Token);
             string Ler(Task<string> t) => t.IsCompletedSuccessfully ? t.Result : "";
             await Task.WhenAny(Task.WhenAll(saida, erro), Task.Delay(TimeSpan.FromSeconds(3), CancellationToken.None));
             if (p.Processo.ExitCode != 0)
@@ -202,6 +198,11 @@ internal static class IaDespacho
                 if (final.Trim().Length > 0) return final;
             }
             return Ler(saida);
+        }
+        // O tempo-limite pode vencer ainda na escrita do pedido (programa que não lê a entrada): é erro com mensagem, nunca um cancelamento calado.
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new InvalidOperationException($"A IA não respondeu em {tempo.TotalMinutes:0} minutos e foi interrompida. Tente de novo; se repetir, confira a conta em Ajustes › Inteligência artificial.");
         }
         finally
         {

@@ -17,9 +17,15 @@ public static class AcoesDeAviso
     {
         if (o is not Panel painel || e.NewValue is not true) return;
         void Ajustar() => painel.Visibility = painel.Children.Any(c => c.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
+        // Loaded volta a cada entrada na árvore (troca de página): os callbacks são registrados uma vez só, senão se acumulam.
+        var ligado = false;
         painel.Loaded += (_, _) =>
         {
-            foreach (var c in painel.Children) c.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Ajustar());
+            if (!ligado)
+            {
+                ligado = true;
+                foreach (var c in painel.Children) c.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Ajustar());
+            }
             Ajustar();
         };
     }

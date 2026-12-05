@@ -104,7 +104,9 @@ public static class ComponentesDoKit
             return (tb, leitor == null ? null : VersaoExtensao(leitor));
         }
 
-        static bool Falha(Exception e) => e is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or TimeoutException;
+        // InvalidOperationException: "version" do manifest.json que não é texto (GetValue<string>); ArgumentException: caminho inválido na fonte.
+        static bool Falha(Exception e) => e is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or TimeoutException
+            or InvalidOperationException or ArgumentException;
         string? tbLocal = null, xpiLocal = null;
         string? tbFonte = null, xpiFonte = null;
         var ini = Path.Combine(Path.GetDirectoryName(InstalacaoCorreio.Executavel(raiz))!, "application.ini");

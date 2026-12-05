@@ -201,7 +201,7 @@ public sealed partial class MainWindow
     async Task<(PerfilReauditoria Perfil, string? Instrucao)?> EscolherPerfilAsync(ExecucaoDoRelatorio execucao, EtapaRefeita etapa, int itens, string? numeroDoItem,
         bool comInstrucao = false)
     {
-        // 2026-11-30: a lista do Codex é relida pela rota da análise antes de abrir a janela (guardada há mais de 30 min), para mostrar os
+        // 2026-11-30: a lista do Codex é relida pela rota da análise antes de abrir a janela (guardada há mais de 1 minuto), para mostrar os
         // modelos que a conta oferece agora; sem resposta, vale a guardada.
         if (pecasAgentes.Codex is not null || pecasAgentes.Claude is not null)
         {
@@ -262,7 +262,7 @@ public sealed partial class MainWindow
         provedores.SelectionChanged += (_, _) => { if (provedores.SelectedItem is RadioButton { Tag: Provedor p }) Mostrar(p); };
         provedores.SelectedIndex = execucao.Provedor == Provedor.Claude ? 1 : 0;
         Mostrar(execucao.Provedor);
-        if (await dlg.ShowAsync() != ContentDialogResult.Primary || escolhido is null) return null;
+        if (await filaDialogos.MostrarAsync(dlg) != ContentDialogResult.Primary || escolhido is null) return null;
         var instrucao = comInstrucao ? FluxoReauditoria.Instrucao(caixaInstrucao.Text) : null;
         if (comInstrucao && instrucao is null) return null;
         return (new PerfilReauditoria(provedor, escolhido.Modelo, escolhido.Esforco), instrucao);

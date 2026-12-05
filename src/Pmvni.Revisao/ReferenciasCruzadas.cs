@@ -328,7 +328,9 @@ public static partial class ReferenciasCruzadas
         if (TabelasRevisao.Original(p, id) is not { } original) yield break;
         var incluidos = p.Incluidos;
         // Só os itens recebidos têm número original (o criado na revisão não é citado pelo kit).
-        var porOriginal = p.Itens.Where(i => !i.Criado).ToDictionary(i => i.NumeroOriginal);
+        // TryAdd: um projeto.json gravado à mão com número original repetido não derruba a conferência (vale o primeiro).
+        var porOriginal = new Dictionary<int, ItemRevisao>();
+        foreach (var recebido in p.Itens.Where(i => !i.Criado)) porOriginal.TryAdd(recebido.NumeroOriginal, recebido);
         foreach (var caminho in TabelasRevisao.Caminhos(original))
         {
             var texto = TabelasRevisao.TextoEfetivo(p, id, caminho);

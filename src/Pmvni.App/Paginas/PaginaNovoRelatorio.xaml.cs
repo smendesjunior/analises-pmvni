@@ -213,6 +213,11 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         var noFim = LinhasNoFim();
         if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && e.NewItems is { } novos && e.NewStartingIndex == atividades.Count)
             foreach (string l in novos) atividades.Add(new ItemAtividade(Atividades.DaLinha(l, DateTime.Now)));
+        // Log no limite (2.000 linhas): cada linha nova tira a mais antiga. Antes isso refazia a lista inteira a cada linha (e as horas
+        // de chegada das linhas sem horário se perdiam); agora sai só a do índice removido.
+        else if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove && e.OldItems is { Count: 1 }
+            && e.OldStartingIndex >= 0 && e.OldStartingIndex < atividades.Count && atividades.Count == linhas.Count + 1)
+            atividades.RemoveAt(e.OldStartingIndex);
         else
         {
             atividades.Clear();
@@ -770,8 +775,10 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             var etapaPlugin = IdDaEtapa(nome);
             if (etapaPlugin is not ("analisar_grupos" or "auditar_relatorio")) return (null, false);
             var rodadas = monitor.Rodadas.Where(r => r.Grupos.Any(g => g.Id == 15) == (etapaPlugin == "auditar_relatorio")).ToArray();
-            return rodadas.Length > 0
-                ? (100d * rodadas.Sum(r => r.Realizadas) / rodadas.Sum(r => r.Verificacoes), false)
+            // Sem verificações no plano (total 0) não há percentual: antes saía NaN ("NaN%" e arco inválido).
+            var totalVerificacoes = rodadas.Sum(r => r.Verificacoes);
+            return totalVerificacoes > 0
+                ? (100d * rodadas.Sum(r => r.Realizadas) / totalVerificacoes, false)
                 : (null, false);
         }
         if (estado == EstadoEtapa.Feita) return (100, false);

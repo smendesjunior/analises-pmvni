@@ -141,14 +141,15 @@ public sealed partial class MainWindow
         if (semImagens)
         {
             var cts = figurasLeitura = new CancellationTokenSource();
-            _ = PrepararFigurasAsync(anexo, cts.Token);
+            _ = PrepararFigurasAsync(anexo, cts);
         }
     }
 
     enum EstadoFiguras { Prontas, Preparando, Falharam }
 
-    async Task PrepararFigurasAsync(Anexo anexo, CancellationToken ct)
+    async Task PrepararFigurasAsync(Anexo anexo, CancellationTokenSource cts)
     {
+        var ct = cts.Token;
         try
         {
             var figuras = await legislacao.FigurasAsync(anexo.Id, ct);
@@ -166,6 +167,12 @@ public sealed partial class MainWindow
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
         catch (Exception e) { RegistroErros.Gravar("legislacao.figuras", e); }
+        finally
+        {
+            // Terminada a leitura ninguém mais usa o token: libera (e só some da janela se ainda é a leitura em curso).
+            if (ReferenceEquals(figurasLeitura, cts)) figurasLeitura = null;
+            cts.Dispose();
+        }
     }
 
     void EsconderLeituraPadronizada()

@@ -415,7 +415,8 @@ public static class ConteudoDespacho
         FaltaArea = "Área total a construir (m², ex.: 210,52)";
 
     /// <summary>A regra <c>numero_ano</c> do kit para o processo da capa.</summary>
-    static readonly Regex NumeroAno = new(@"^\s*0*(\d{1,7})\s*(?:[/\-]|\s)\s*((?:19|20)\d{2})\s*$", RegexOptions.CultureInvariant);
+    // Só algarismos ASCII: o \d aceitava dígitos de outras escritas no texto da capa e o int.Parse lançava FormatException.
+    static readonly Regex NumeroAno = new(@"^\s*0*([0-9]{1,7})\s*(?:[/\-]|\s)\s*((?:19|20)[0-9]{2})\s*$", RegexOptions.CultureInvariant);
 
     static readonly string[] NomesIntervencao = { "obra nova", "alteração de obra", "ampliação de obra" };
 

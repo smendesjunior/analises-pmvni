@@ -548,14 +548,30 @@ public sealed partial class MainWindow
         if (l.Aviso is not null || l.Dados.Count == 0 || ChaveBci.Estrita(inscricao) is not { } k) return;
         var cache = CacheBci();
         cache[k] = l;
+        // A gravação (o arquivo de todas as fichas de 30 dias) sai da thread da janela: uma cópia do guardado agora, uma gravação por vez,
+        // e só a mais nova da fila vai ao disco (ela já leva as anteriores).
+        _ = GravarCacheBciAsync(new Dictionary<string, LeituraFicha>(cache, StringComparer.Ordinal), ++versaoCacheBci);
+    }
+
+    readonly SemaphoreSlim gravandoCacheBci = new(1, 1);
+    int versaoCacheBci;
+
+    async Task GravarCacheBciAsync(Dictionary<string, LeituraFicha> copia, int versao)
+    {
+        await gravandoCacheBci.WaitAsync();
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(ArquivoCacheBci)!);
-            var temp = ArquivoCacheBci + ".tmp";
-            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(cache));
-            File.Move(temp, ArquivoCacheBci, true);
+            if (versao != versaoCacheBci) return;
+            await Task.Run(() =>
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(ArquivoCacheBci)!);
+                var temp = ArquivoCacheBci + ".tmp";
+                File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(copia));
+                File.Move(temp, ArquivoCacheBci, true);
+            });
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { RegistroErros.Gravar("imoveis.cacheBci", e); }
+        catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("imoveis.cacheBci", e); }
+        finally { gravandoCacheBci.Release(); }
     }
 
     async Task<LeituraFicha> FichaCadastralAsync(string inscricao, CancellationToken cancelar = default,
@@ -582,7 +598,8 @@ public sealed partial class MainWindow
                     (chave, ct) => adaptador.LerAbasAsync(chave, dados, ct, parcial));
                 var leitura = new LeituraFicha(dados, resultado.Estado == EstadoBci.Aberto ? null : ChaveBci.Texto(resultado), DateTime.UtcNow);
                 GuardarFicha(inscricao, leitura);
-                DiarioTemposGpi(inscricao, resultado, inicio.ElapsedMilliseconds, adaptador.Tempos);
+                var (totalMs, passos) = (inicio.ElapsedMilliseconds, adaptador.Tempos.ToList());
+                _ = Task.Run(() => DiarioTemposGpi(inscricao, resultado, totalMs, passos));   // o diário também fora da thread da janela
                 return leitura;
             }
             finally
@@ -762,6 +779,9 @@ public sealed partial class MainWindow
             var (dados, aviso, _) = FichaGuardada(r.InscricaoMunicipal) is { } guardada && FichaFresca(guardada)
                 ? guardada : await FichaCadastralAsync(r.InscricaoMunicipal);
             if (!Atual()) return "";
+            // Com a ficha guardada, FichaCadastralAsync não roda: a preparação em segundo plano também cede a vez aqui (antes o
+            // relatório podia esperar até 60 s por ela).
+            cancelaPreparo?.Cancel();
             await filaFicha.WaitAsync();
             ResultadoBci boletim;
             try

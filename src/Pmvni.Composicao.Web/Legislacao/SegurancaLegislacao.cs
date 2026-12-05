@@ -82,7 +82,13 @@ public static class SegurancaLegislacao
         foreach (var (nome, valor) in r.Cabecalhos) cabecalhos.Append(nome).Append(": ").Append(valor).Append("\r\n");
         var corpo = r.AbrirCorpo?.Invoke();
         if (corpo is not null && r.Tamanho is { } n) cabecalhos.Append("Content-Length: ").Append(n).Append("\r\n");
-        return ambiente.CreateWebResourceResponse(corpo?.AsRandomAccessStream(), r.Status, r.Razao, cabecalhos.ToString());
+        // A resposta passa a ser dona do corpo; se ela não chega a ser criada, o arquivo aberto é solto aqui.
+        try { return ambiente.CreateWebResourceResponse(corpo?.AsRandomAccessStream(), r.Status, r.Razao, cabecalhos.ToString()); }
+        catch
+        {
+            corpo?.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Origem de uma mensagem web: só <c>https://leg.pmvni.invalid/…</c> (a página do próprio extrator ou leitor).</summary>

@@ -16,9 +16,9 @@ internal static class AreaTransferencia
         if (Simular) return;
         var pacote = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
         pacote.SetText(texto);
-        Clipboard.SetContent(pacote);
-        // O texto continua na área de transferência depois de o editor fechar.
-        try { Clipboard.Flush(); }
+        // O texto continua na área de transferência depois de o editor fechar. A área presa por outro programa (CLIPBRD_E_CANT_OPEN)
+        // também falha no SetContent: registra em vez de a exceção sair do clique.
+        try { Clipboard.SetContent(pacote); Clipboard.Flush(); }
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { RegistroErros.Gravar("area-transferencia", e); }
     }
 }

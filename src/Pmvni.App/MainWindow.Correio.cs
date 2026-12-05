@@ -94,7 +94,13 @@ public sealed partial class MainWindow
                 return;
             }
             var perfil = Path.Combine(RaizCorreio, "Perfil");
-            var exe = await Task.Run(() => InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio));
+            var exe = await Task.Run(async () =>
+            {
+                var preparado = await InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio);
+                // Abertura fria sempre na caixa de entrada, nunca numa aba de configurações restaurada da sessão anterior.
+                InstalacaoCorreio.NormalizarSessao(perfil);
+                return preparado;
+            });
             if (fechada || encerrandoCorreio) return;
             processoCorreio?.Dispose();
             var info = new ProcessStartInfo(exe) { UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetDirectoryName(exe)! };

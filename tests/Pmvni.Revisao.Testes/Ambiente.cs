@@ -57,7 +57,7 @@ public static class Ambiente
             var env = Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ");
             return !string.IsNullOrWhiteSpace(env)
                 ? env
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive", "PMVNI", "SIDNEY JUNIOR",
+                : Path.Combine(Environment.GetEnvironmentVariable("OneDriveConsumer") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive"), "PMVNI", "SIDNEY JUNIOR",
                     "KIT DE TREINAMENTO DE IA (PMVNI)");
         }
     }

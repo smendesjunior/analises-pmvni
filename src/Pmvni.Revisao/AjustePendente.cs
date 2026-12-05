@@ -21,10 +21,12 @@ public static class AjustePendente
 
         // Os registros que valem agora: um comando desfeito sai, um refeito volta.
         var ativos = new SortedDictionary<int, RegistroHistorico>();
+        var porN = new Dictionary<int, RegistroHistorico>();   // o primeiro registro de cada N (o refeito volta a ele)
+        foreach (var r in historico) porN.TryAdd(r.N, r);
         foreach (var r in historico)
         {
             if (r.Tipo == "desfeito" && r.Ref is { } d) ativos.Remove(d);
-            else if (r.Tipo == "refeito" && r.Ref is { } f) { if (historico.FirstOrDefault(x => x.N == f) is { } o) ativos[f] = o; }
+            else if (r.Tipo == "refeito" && r.Ref is { } f) { if (porN.TryGetValue(f, out var o)) ativos[f] = o; }
             else if (r.Tipo != Importador.TipoHistorico) ativos[r.N] = r;
         }
         int motivo = 0, texto = 0;
