@@ -215,6 +215,9 @@ public static class FluxoNovoDespacho
         foreach (var i in Enum.GetValues<Intervencao>()) para.DefinirIntervencao(i, de.Intervencoes.Contains(i));
         para.DefinirIntervencaoManual(de.IntervencaoManual);
         para.DefinirArea(de.AreaTotal);
+        // Os grupos postos fora do despacho (2026-12-06) continuam fora.
+        para.DefinirGrupoVisivel(GruposDespacho.Cabecalho, de.CabecalhoVisivel);
+        foreach (var o in de.GruposOcultos) para.DefinirGrupoVisivel(o, false);
         var ids = para.Pendencias.Select(p => p.ItemId).ToHashSet(StringComparer.Ordinal);
         var ordem = de.Pendencias.Where(p => ids.Contains(p.ItemId)).ToList();
         foreach (var p in ordem)

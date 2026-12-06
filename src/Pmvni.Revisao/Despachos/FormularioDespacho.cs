@@ -18,6 +18,18 @@ public sealed class FormularioDespacho
     readonly byte[] modelo;
     public IReadOnlyList<string> Campos { get; }
 
+    /// <summary>O texto de cada parágrafo do corpo do modelo (com o fecho), na ordem: o índice é o do grupo <c>bloco:&lt;n&gt;</c>.</summary>
+    public IReadOnlyList<string> Paragrafos { get; }
+
+    /// <summary>Os parágrafos do grupo do cabeçalho: os com [Protocolo], [Requerente] ou [Assunto] e o título logo antes deles
+    /// ("INFORMAÇÕES GERAIS").</summary>
+    public IReadOnlySet<int> IndicesDoCabecalho { get; }
+
+    /// <summary>O parágrafo da data (o primeiro com [Data]); −1 = nenhum.</summary>
+    public int IndiceDaData { get; }
+
+    readonly IReadOnlyList<IReadOnlyList<string>> camposPorParagrafo;
+
     public FormularioDespacho(byte[] modelo)
     {
         modelo = ComFecho(modelo);
@@ -29,6 +41,31 @@ public sealed class FormularioDespacho
         Campos = xml.Descendants(W + "t").SelectMany(t => Campo.Matches(t.Value))
             .Select(NomeCampo).Distinct().ToArray();
         if (Campos.Count == 0) throw new InvalidDataException("O modelo não contém campos editáveis.");
+        var ps = xml.Root?.Element(W + "body")?.Elements(W + "p").ToList() ?? [];
+        Paragrafos = ps.Select(PreenchimentoDocx.Texto).ToList();
+        camposPorParagrafo = ps.Select(p => (IReadOnlyList<string>)p.Descendants(W + "t").SelectMany(t => Campo.Matches(t.Value)).Select(NomeCampo).Distinct().ToList()).ToList();
+        var cabecalho = new SortedSet<int>(Enumerable.Range(0, ps.Count)
+            .Where(i => camposPorParagrafo[i].Any(c => c is "Protocolo" or "Requerente" or "Assunto")));
+        if (cabecalho.Count > 0 && cabecalho.Min > 0 && Paragrafos[cabecalho.Min - 1].Trim().Length > 0) cabecalho.Add(cabecalho.Min - 1);
+        IndicesDoCabecalho = cabecalho;
+        IndiceDaData = Enumerable.Range(0, ps.Count).FirstOrDefault(i => camposPorParagrafo[i].Contains("Data"), -1);
+    }
+
+    /// <summary>Os parágrafos do corpo que são grupos (<c>bloco:&lt;n&gt;</c>): os não vazios depois do cabeçalho e antes da data.</summary>
+    public IEnumerable<int> Blocos()
+    {
+        var inicio = IndicesDoCabecalho.Count > 0 ? IndicesDoCabecalho.Max() + 1 : 0;
+        var fim = IndiceDaData >= 0 ? IndiceDaData : Paragrafos.Count;
+        return Enumerable.Range(inicio, Math.Max(0, fim - inicio)).Where(i => Paragrafos[i].Trim().Length > 0);
+    }
+
+    /// <summary>O campo só aparece em parágrafos de <paramref name="ocultos"/> (fora do despacho): não precisa ser preenchido.</summary>
+    public bool SoEm(string campo, IReadOnlySet<int> ocultos)
+    {
+        ArgumentNullException.ThrowIfNull(ocultos);
+        if (ocultos.Count == 0) return false;
+        var onde = Enumerable.Range(0, camposPorParagrafo.Count).Where(i => camposPorParagrafo[i].Contains(campo)).ToList();
+        return onde.Count > 0 && onde.All(ocultos.Contains);
     }
 
     /// <summary>O fecho que todo despacho precisa para a assinatura digital, igual ao dos modelos de Correção e Aprovação do kit: a data à
@@ -110,11 +147,17 @@ public sealed class FormularioDespacho
         return registro with { Modelos = modelos, Indisponiveis = falhas };
     }
 
-    internal IReadOnlyList<ParagrafoPrevia> Previa(InfoModelo info, RascunhoDespacho r)
+    internal IReadOnlyList<ParagrafoPrevia> Previa(InfoModelo info, RascunhoDespacho r, bool comOcultos = false)
     {
         var lista = new List<ParagrafoPrevia>();
-        foreach (var p in info.Paragrafos)
+        var blocos = Blocos().ToHashSet();
+        for (var i = 0; i < info.Paragrafos.Count; i++)
         {
+            var p = info.Paragrafos[i];
+            // 2026-12-06: o grupo do parágrafo (cabeçalho ou bloco do corpo) e se ele está fora do despacho.
+            var grupo = IndicesDoCabecalho.Contains(i) ? GruposDespacho.Cabecalho : blocos.Contains(i) ? GruposDespacho.Bloco(i) : null;
+            var fora = grupo is not null && !r.GrupoVisivel(grupo);
+            if (fora && !comOcultos) continue;
             var trechos = new List<TrechoPrevia>();
             var inicio = 0;
             foreach (Match marca in Campo.Matches(p.Texto))
@@ -122,29 +165,47 @@ public sealed class FormularioDespacho
                 if (marca.Index > inicio) trechos.Add(new(p.Texto[inicio..marca.Index], p.Negrito));
                 var campo = NomeCampo(marca);
                 var valor = r.ValorFormulario(campo);
-                var chave = campo switch
-                {
-                    "Protocolo" or "Requerente" or "Assunto" or "Data" => "cabecalho:" + campo.ToLowerInvariant(),
-                    _ => "formulario:" + campo
-                };
+                var chave = ChaveDoCampo(campo);
                 trechos.Add(new(valor.Length > 0 ? valor : marca.Value, p.Negrito, chave, valor.Length == 0 ? campo : null, valor) { Rico = r.Rico(chave, valor) });
                 inicio = marca.Index + marca.Length;
             }
             if (inicio < p.Texto.Length) trechos.Add(new(p.Texto[inicio..], p.Negrito));
-            lista.Add(new(string.Concat(trechos.Select(t => t.Texto)), EstiloPrevia.Corpo, null, Trechos: trechos, Modelo: lista.Count));
+            // Modelo = o índice do parágrafo no modelo (a formatação dele), mesmo com parágrafos ocultos antes.
+            var paragrafo = new ParagrafoPrevia(string.Concat(trechos.Select(t => t.Texto)), EstiloPrevia.Corpo, null, Trechos: trechos, Modelo: i) { Grupo = grupo, Oculto = fora };
+            // Um parágrafo de um grupo só com texto fixo (o título, um aviso do modelo): o texto se edita na janela do grupo (2026-12-06).
+            if (grupo is not null && trechos.All(t => t.Chave is null)) paragrafo = ConteudoDespacho.TextoDoModelo(paragrafo, r);
+            lista.Add(paragrafo);
         }
         return lista;
     }
 
+    /// <summary>A chave do trecho de um campo do modelo (a mesma da edição na prévia e da formatação no rascunho).</summary>
+    public static string ChaveDoCampo(string campo) => campo switch
+    {
+        "Protocolo" or "Requerente" or "Assunto" or "Data" => "cabecalho:" + campo.ToLowerInvariant(),
+        _ => "formulario:" + campo
+    };
+
     public byte[] Preencher(IReadOnlyDictionary<string, string> valores) => Preencher(valores, null);
+
+    public byte[] Preencher(IReadOnlyDictionary<string, string> valores, IReadOnlyDictionary<string, TextoRico>? ricos) => Preencher(valores, ricos, null);
 
     /// <param name="ricos">Os campos formatados no editor (pelo nome do campo): o campo que ocupa o parágrafo inteiro vira um parágrafo do
     /// DOCX por parágrafo do editor (alinhamento e lista inclusos); o campo no meio de uma frase recebe os runs formatados, com quebra de
     /// linha entre os parágrafos e o alinhamento do primeiro no parágrafo do modelo. Sem <paramref name="ricos"/>, como antes.</param>
-    public byte[] Preencher(IReadOnlyDictionary<string, string> valores, IReadOnlyDictionary<string, TextoRico>? ricos)
+    /// <param name="ocultos">Os parágrafos (índices de <see cref="Paragrafos"/>) que ficaram fora do despacho (2026-12-06): saem do DOCX, e os
+    /// campos que só aparecem neles não precisam de valor.</param>
+    public byte[] Preencher(IReadOnlyDictionary<string, string> valores, IReadOnlyDictionary<string, TextoRico>? ricos, IReadOnlySet<int>? ocultos) =>
+        Preencher(valores, ricos, ocultos, null);
+
+    /// <param name="textos">Os parágrafos só de texto fixo com o texto trocado na janela do grupo (2026-12-06), pelo índice em
+    /// <see cref="Paragrafos"/>: cada um vira os parágrafos do editor, com o formato do parágrafo do modelo.</param>
+    public byte[] Preencher(IReadOnlyDictionary<string, string> valores, IReadOnlyDictionary<string, TextoRico>? ricos, IReadOnlySet<int>? ocultos,
+        IReadOnlyDictionary<int, TextoRico>? textos)
     {
+        ocultos ??= new HashSet<int>();
         foreach (var campo in Campos)
-            if (!valores.TryGetValue(campo, out var v) || string.IsNullOrWhiteSpace(v))
+            if ((!valores.TryGetValue(campo, out var v) || string.IsNullOrWhiteSpace(v)) && !SoEm(campo, ocultos))
                 throw new ArgumentException("Preencha o campo " + campo + ".");
         using var saida = new MemoryStream();
         saida.Write(modelo);
@@ -153,6 +214,23 @@ public sealed class FormularioDespacho
             var parte = pacote.GetEntry(Parte)!;
             XDocument xml;
             using (var entrada = parte.Open()) xml = XDocument.Load(entrada, LoadOptions.PreserveWhitespace);
+            var doModelo = xml.Root!.Element(W + "body")!.Elements(W + "p").ToList();
+            var data = IndiceDaData is int k && k >= 0 && k < doModelo.Count ? doModelo[k] : null;
+            if (ocultos.Count > 0)
+            {
+                // Os parágrafos fora do despacho saem antes do preenchimento. Uma seção que esteja num deles passa para o parágrafo seguinte.
+                var ps = xml.Root!.Element(W + "body")!.Elements(W + "p").ToList();
+                foreach (var i in ocultos.Where(i => i >= 0 && i < ps.Count))
+                {
+                    if (ps[i].Element(W + "pPr")?.Element(W + "sectPr") is { } secao && ps.Skip(i + 1).FirstOrDefault(x => !ocultos.Contains(ps.IndexOf(x))) is { } seguinte)
+                    {
+                        var ppr = seguinte.Element(W + "pPr") ?? new XElement(W + "pPr");
+                        if (ppr.Parent is null) seguinte.AddFirst(ppr);
+                        ppr.Add(new XElement(secao));
+                    }
+                    ps[i].Remove();
+                }
+            }
             foreach (var t in xml.Descendants(W + "t").Where(t => Campo.IsMatch(t.Value)).ToList())
             {
                 if (ricos is { Count: > 0 } && Campo.Matches(t.Value).Any(m => ricos.ContainsKey(NomeCampo(m))))
@@ -188,6 +266,17 @@ public sealed class FormularioDespacho
                     anterior = seguinte;
                 }
             }
+            if (textos is { Count: > 0 })
+            {
+                int largura;
+                try { largura = (int)Math.Round(LayoutDespacho.Ler(modelo).LarguraUtilPt * 20); }
+                catch (ModeloForaDoPadraoException) { largura = 9000; }
+                foreach (var (i, rico) in textos)
+                    if (i >= 0 && i < doModelo.Count && doModelo[i].Parent is not null && i < Paragrafos.Count && !Campo.IsMatch(Paragrafos[i]))
+                        PreenchimentoDocx.TrocarParagrafo(doModelo[i], rico, largura);
+            }
+            // 2026-12-06 ("assinatura com linha sozinha"): a data, a linha e a assinatura não se separam entre páginas, como na correção.
+            if (data?.Parent is not null) PreenchimentoDocx.ManterFechoJunto(data);
             using var destino = parte.Open();
             destino.SetLength(0);
             xml.Save(destino, SaveOptions.DisableFormatting);

@@ -763,6 +763,8 @@ public sealed partial class MainWindow
             ComandosApp.ProcessosAbrirPasta => "escolha um processo na lista",
             ComandosApp.ProcessosAno => "a lista de processos ainda não foi lida",
             ComandosApp.DespachosAbrirPdf => "o despacho escolhido não tem PDF",
+            ComandosApp.DespachosAdicionarExigencia => novo is { Tipo: TipoDespacho.Correcao } ? "termine a etapa em andamento e volte à edição do despacho"
+                : "abra um despacho de correção (Novo despacho › Correção) para adicionar exigências",
             ComandosApp.DespachosDoProcesso => "escolha antes um processo no módulo Processos",
             ComandosApp.DespachosNovoCorrecao or ComandosApp.DespachosNovoAprovacao or ComandosApp.DespachosNovoCorrecaoAutomatica => Faixa.Dica(id).TrimEnd('.'),
             ComandosApp.DespachosGerarPdf => novo is not null ? FluxoNovoDespacho.Compondo.TrimEnd('.').ToLowerInvariant()

@@ -501,6 +501,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             {
                 // Desenvolvimento: um PNG da janela em cada módulo, e fecha.
                 Directory.CreateDirectory(pastaCaptura);
+                // PMVNI_CAPTURA_SO_DESPACHO: só os quadros dos despachos (o resto leva vários minutos).
+                if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_SO_DESPACHO") is { Length: > 0 }) goto CapturaDosDespachos;
                 // A emissão do projeto aprovado: marcas postas, arrastadas e reescolhidas, e o PDF. PMVNI_CAPTURA_APENAS=aprovacao grava só ela.
                 try { await JanelaAprovacao.CapturarAsync(pastaCaptura, TemaAtual); } catch (Exception e) { RegistroErros.Gravar("captura.aprovacao", e); }
                 if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") == "aprovacao") { Application.Current.Exit(); return; }
@@ -771,6 +773,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 }
                 catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 // Novo despacho de correção (com a pasta de processos do ajuste, se houver).
+                CapturaDosDespachos:
                 try
                 {
                     await MudarModuloAsync(Modulo.Despachos);
@@ -779,6 +782,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "novo-despacho.png"));
                 }
                 catch (Exception e) { RegistroErros.Gravar("captura", e); }
+                try { await CapturarGruposDoDespachoAsync(pastaCaptura); } catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 try { await CapturarEditorDeTextoAsync(pastaCaptura); } catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 Application.Current.Exit();
             }

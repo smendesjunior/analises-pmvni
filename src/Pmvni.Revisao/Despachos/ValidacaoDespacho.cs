@@ -23,6 +23,9 @@ public static class ValidacaoDespacho
         try
         {
             var fonte = Entradas(modelo);
+            // O rodapé pode vir também com o único ajuste que o preenchimento faz nele (2026-12-06): cada parágrafo numa linha
+            // (PreenchimentoDocx.AjustarRodapes, determinístico). Qualquer outra mudança no rodapé continua sendo erro.
+            var ajustadas = Entradas(PreenchimentoDocx.AjustarRodapes(modelo));
             var saida = Entradas(documento);
             var xmlFonte = Xml(fonte[PreenchimentoDocx.Documento]);
             var xmlSaida = Xml(saida[PreenchimentoDocx.Documento]);
@@ -32,7 +35,7 @@ public static class ValidacaoDespacho
                 var fixa = nome is "word/styles.xml" or "word/fontTable.xml" or "word/numbering.xml"
                            || nome.StartsWith("word/theme/", StringComparison.Ordinal) || nome.StartsWith("word/media/", StringComparison.Ordinal)
                            || (CabecalhoOuRodape(nome) && nome.EndsWith(".xml", StringComparison.Ordinal));
-                if (fixa && (!saida.TryGetValue(nome, out var b) || !b.AsSpan().SequenceEqual(bytes)))
+                if (fixa && !MesmaParte(saida, nome, bytes, ajustadas))
                     erros.Add("Componente original alterado/ausente: " + nome);
             }
 
@@ -46,7 +49,7 @@ public static class ValidacaoDespacho
 
             var tags = new[] { "rFonts", "sz", "szCs" };
             var permitidos = tags.ToDictionary(t => t, _ => new HashSet<string>(StringComparer.Ordinal));
-            foreach (var (nome, bytes) in fonte)
+            foreach (var (nome, bytes) in fonte.Concat(ajustadas.Where(a => CabecalhoOuRodape(a.Key))))
             {
                 if (!(nome == "word/styles.xml" || nome == PreenchimentoDocx.Documento || (CabecalhoOuRodape(nome) && nome.EndsWith(".xml", StringComparison.Ordinal))))
                     continue;
@@ -84,10 +87,13 @@ public static class ValidacaoDespacho
         try
         {
             var fonte = Entradas(modelo);
+            // O rodapé pode vir também com o único ajuste que o preenchimento faz nele (2026-12-06): cada parágrafo numa linha
+            // (PreenchimentoDocx.AjustarRodapes, determinístico). Qualquer outra mudança no rodapé continua sendo erro.
+            var ajustadas = Entradas(PreenchimentoDocx.AjustarRodapes(modelo));
             var saida = Entradas(documento);
             if (d.ValoresFormulario is { } campos)
             {
-                var esperado = new FormularioDespacho(modelo).Preencher(campos, d.FormularioRico);
+                var esperado = new FormularioDespacho(modelo).Preencher(campos, d.FormularioRico, d.ParagrafosOcultos, d.TextosDoModelo);
                 if (!XNode.DeepEquals(PreenchimentoDocx.LerDocumento(esperado), PreenchimentoDocx.LerDocumento(documento)))
                     erros.Add("Os campos do despacho diferem da prévia conferida.");
             }
@@ -104,9 +110,18 @@ public static class ValidacaoDespacho
                     var p = textos.FirstOrDefault(t => t.TrimStart().StartsWith(rotulo, StringComparison.Ordinal));
                     if (valor.Length == 0 || p is null || !p.Contains(valor, StringComparison.Ordinal)) erros.Add("O despacho não traz o valor de " + nome + ".");
                 }
-                Valor(PreenchimentoDocx.RotuloProtocolo, "Protocolo nº", d.Protocolo);
-                Valor(PreenchimentoDocx.RotuloRequerente, "Requerente", d.Requerente);
-                Valor(PreenchimentoDocx.RotuloAssunto, "Assunto", d.Assunto);
+                // O cabeçalho fora do despacho (2026-12-06): os rótulos não podem estar lá; dentro, cada um com o valor.
+                if (d.CabecalhoOculto)
+                {
+                    if (textos.Any(t => t.TrimStart().StartsWith(PreenchimentoDocx.RotuloProtocolo, StringComparison.Ordinal)))
+                        erros.Add("O cabeçalho foi tirado do despacho, mas o protocolo continua nele.");
+                }
+                else
+                {
+                    Valor(PreenchimentoDocx.RotuloProtocolo, "Protocolo nº", d.Protocolo);
+                    Valor(PreenchimentoDocx.RotuloRequerente, "Requerente", d.Requerente);
+                    Valor(PreenchimentoDocx.RotuloAssunto, "Assunto", d.Assunto);
+                }
                 if (!textos.Any(t => t.Contains(d.DataPorExtenso, StringComparison.Ordinal))) erros.Add("O despacho não traz o valor de data.");
 
                 var cursor = 0;
@@ -154,7 +169,7 @@ public static class ValidacaoDespacho
             }
 
             foreach (var (nome, bytes) in fonte)
-                if (nome != PreenchimentoDocx.Documento && (!saida.TryGetValue(nome, out var b) || !b.AsSpan().SequenceEqual(bytes)))
+                if (nome != PreenchimentoDocx.Documento && !MesmaParte(saida, nome, bytes, ajustadas))
                     erros.Add("Parte do modelo alterada: " + nome);
             foreach (var nome in saida.Keys.Where(n => !fonte.ContainsKey(n)))
                 erros.Add("Parte do modelo alterada: " + nome);
@@ -190,6 +205,12 @@ public static class ValidacaoDespacho
         nome.StartsWith("word/header", StringComparison.Ordinal) || nome.StartsWith("word/footer", StringComparison.Ordinal);
 
     /// <summary>Entradas do ZIP (nome → conteúdo descomprimido), na ordem; nome repetido: a última vence (como o <c>zipfile</c>).</summary>
+    /// <summary>A parte do documento igual à do modelo; no rodapé vale também a do modelo com o ajuste de uma linha
+    /// (<see cref="PreenchimentoDocx.AjustarRodapes"/>, 2026-12-06).</summary>
+    static bool MesmaParte(Dictionary<string, byte[]> saida, string nome, byte[] doModelo, Dictionary<string, byte[]> ajustadas) =>
+        saida.TryGetValue(nome, out var b)
+        && (b.AsSpan().SequenceEqual(doModelo) || (ajustadas.TryGetValue(nome, out var a) && b.AsSpan().SequenceEqual(a)));
+
     static Dictionary<string, byte[]> Entradas(byte[] docx)
     {
         using var zip = new ZipArchive(new MemoryStream(docx), ZipArchiveMode.Read);

@@ -76,6 +76,8 @@ public static class ComandosApp
 
     // Despachos (Tarefa 13): só listar e abrir os que já existem (a criação é das Tarefas 15 e 16).
     public const string DespachosAbrir = "despachos.abrir";
+    /// <summary>Abre a janela flutuante de uma exigência nova, com o editor completo (2026-12-06; só na correção em edição).</summary>
+    public const string DespachosAdicionarExigencia = "despachos.adicionarExigencia";
     public const string DespachosAbrirPdf = "despachos.abrirPdf";
     public const string DespachosMostrar = "despachos.mostrar";
     public const string DespachosIrAoProcesso = "despachos.irAoProcesso";

@@ -102,21 +102,12 @@ public sealed partial class MainWindow
         {
             if (!preenchendoNovo && n.CaixaEtapa.SelectedItem is ComboBoxItem { Tag: EtapaDespacho e }) NaOrigem(() => TrocarEtapaNaVezAsync(e));
         };
-        n.CaixaProtocolo.TextChanged += (_, _) => Editar(r => r.DefinirCabecalho("protocolo", n.CaixaProtocolo.Text));
         // Correções 2026-11-15: editar direto na prévia, exigência escrita à mão, pasta nova e instrução para a IA.
         n.PreviaEditada += (chave, texto) => EditarPelaPrevia(chave, texto);
         n.PreviaEditadaRica += (chave, rico) => EditarPelaPreviaRica(chave, rico);
         n.AjustarTextoComIa = AjustarTextoDaExigenciaAsync;
         n.PedirAIaNoEditor = PedirAIaNoEditorAsync;
-        n.BotaoAdicionarExigencia.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () =>
-        {
-            if (novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } sessaoAtual) return;
-            var texto = await Perguntas.Atual.PedirTextoAsync("Adicionar exigência", "Texto da exigência", "", "Adicionar");
-            if (string.IsNullOrWhiteSpace(texto) || !ReferenceEquals(novo, sessaoAtual)) return;
-            r.AdicionarExigencia(texto.Trim());
-            MontarExigencias(sessaoAtual);
-            AtualizarPrevia();
-        }));
+        LigarGruposDoDespacho();
         n.BotaoNovaPasta.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(CriarPastaNovaNaVezAsync));
         n.BotaoEscolherRelatorio.Click += (_, _) => NaOrigem(EscolherRelatorioNaVezAsync);
         n.BotaoAutomatico.Click += (_, _) => NaOrigem(AutomaticoNoPainelNaVezAsync);
@@ -127,14 +118,6 @@ public sealed partial class MainWindow
             e.Handled = true;
             await AplicarInstrucaoAsync(n.CaixaInstrucao.Text);
         };
-        n.CaixaRequerente.TextChanged += (_, _) => Editar(r => r.DefinirCabecalho("requerente", n.CaixaRequerente.Text));
-        n.CaixaAssunto.TextChanged += (_, _) => Editar(r => r.DefinirCabecalho("assunto", n.CaixaAssunto.Text));
-        foreach (var (caixa, i) in new[] { (n.CaixaObraNova, Intervencao.ObraNova), (n.CaixaAlteracao, Intervencao.AlteracaoDeObra), (n.CaixaAmpliacao, Intervencao.AmpliacaoDeObra) })
-        {
-            caixa.Checked += (_, _) => Editar(r => r.DefinirIntervencao(i, true));
-            caixa.Unchecked += (_, _) => Editar(r => r.DefinirIntervencao(i, false));
-        }
-        n.CaixaArea.TextChanged += (_, _) => Editar(r => r.DefinirArea(n.CaixaArea.Text));
         n.BotaoGerar.Click += async (_, _) => await GerarEConferirAsync();
         n.BotaoInterromper.Click += (_, _) => novo?.Interromper(); // fora da fila: o preparo que ele interrompe está na vez
         n.BotaoVoltar.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(() => { VoltarParaEdicao(); return Task.CompletedTask; }));
@@ -242,6 +225,7 @@ public sealed partial class MainWindow
                 : "Novo despacho de " + RegistroModelos.Rotulo(t).ToLower(Formatos.Cultura) + " a partir do relatório revisado"));
         }
         Faixa.Habilitar(ComandosApp.DespachosGerarPdf, !compondo && docxSemPdf is not null);
+        Faixa.Habilitar(ComandosApp.DespachosAdicionarExigencia, PodeAdicionarExigencia);
     }
 
     /// <summary>Despachos mostra a lista ou, com um despacho em edição, a página Novo despacho no lugar dela.</summary>
@@ -669,62 +653,28 @@ public sealed partial class MainWindow
         finally { preenchendoNovo = false; }
     }
 
-    /// <summary>Passo 2: o cabeçalho, as exigências (correção) ou o tipo de obra e a área (aprovação), a prévia e o que falta.</summary>
+    /// <summary>Passo 2: a prévia por grupos (2026-12-06: os campos saíram da barra lateral; tudo se edita na janela de cada grupo), o que
+    /// falta e a janela do grupo aberta.</summary>
     void PreencherConteudo(SessaoNovoDespacho s)
     {
-        if (s.Rascunho is not { } r || fechada) return;
-        var n = N;
-        n.CaixaProtocolo.Text = r.Protocolo;
-        n.CaixaRequerente.Text = r.Requerente;
-        n.CaixaAssunto.Text = r.Assunto;
-        var aprovacao = r.Tipo == TipoDespacho.Aprovacao;
-        n.PainelAprovacao.Visibility = aprovacao ? Visibility.Visible : Visibility.Collapsed;
-        n.CaixaObraNova.IsChecked = r.Intervencoes.Contains(Intervencao.ObraNova);
-        n.CaixaAlteracao.IsChecked = r.Intervencoes.Contains(Intervencao.AlteracaoDeObra);
-        n.CaixaAmpliacao.IsChecked = r.Intervencoes.Contains(Intervencao.AmpliacaoDeObra);
-        n.CaixaArea.Text = r.AreaTotal;
-        MontarExigencias(s);
+        if (s.Rascunho is null || fechada) return;
         AtualizarPrevia();
-    }
-
-    void MontarExigencias(SessaoNovoDespacho s)
-    {
-        if (s.Rascunho is not { } r) return;
-        N.MostrarExigencias(r,
-            (id, sim) => Editar(x => x.Marcar(id, sim)),
-            (id, campo, texto) => Editar(x =>
-            {
-                switch (campo)
-                {
-                    case "grupo": x.DefinirGrupo(id, texto); break;
-                    case "texto": x.DefinirTexto(id, texto); break;
-                    default: x.DefinirFundamento(id, texto); break;
-                }
-            }),
-            (id, delta) => _ = NaFilaAsync(() => TentarAsync(() =>
-            {
-                if (novo is { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } atual } sessaoAtual && ReferenceEquals(atual, r))
-                {
-                    atual.Mover(id, delta);
-                    MontarExigencias(sessaoAtual);
-                    AtualizarPrevia();
-                }
-                return Task.CompletedTask;
-            })));
     }
 
     /// <summary>Uma alteração no passo 2 vai para o rascunho (texto puro, uma linha) e a prévia é redesenhada.</summary>
     void Editar(Action<RascunhoDespacho> mudar)
     {
         if (novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r }) return;
-        mudar(r);
+        MudarRascunho(r, () => mudar(r));
         AtualizarPrevia();
     }
 
     void AtualizarPrevia()
     {
         if (novo is not { } s || fechada) return;
-        N.MostrarPrevia(s.Previa(), s.Layout); // antes do rascunho, o modelo do kit com os campos a preencher (nunca a folha em branco)
+        N.MostrarPrevia(s.Previa(comOcultos: true), s.Layout); // antes do rascunho, o modelo do kit com os campos a preencher (nunca a folha em branco)
+        N.AtualizarJanelaGrupo();
+        AtualizarDesfazerDoDespacho();
         if (s.Rascunho is not { } r) return;
         N.MostrarFaltando(r.Faltando());
         HabilitarGerar(s);
@@ -741,7 +691,9 @@ public sealed partial class MainWindow
     internal void EditarPelaPrevia(string chave, string texto)
     {
         if (novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } s) return;
-        if (ConteudoDespacho.AplicarEdicao(r, chave, texto)) PreencherConteudo(s);
+        var aplicou = false;
+        MudarRascunho(r, () => aplicou = ConteudoDespacho.AplicarEdicao(r, chave, texto));
+        if (aplicou) PreencherConteudo(s);
     }
 
     /// <summary>O texto editado no editor de texto formatado (2026-12-02): o texto puro e a formatação vão ao rascunho, que leva os dois
@@ -749,7 +701,9 @@ public sealed partial class MainWindow
     internal void EditarPelaPreviaRica(string chave, TextoRico rico)
     {
         if (novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } s) return;
-        if (ConteudoDespacho.AplicarEdicaoRica(r, chave, rico)) PreencherConteudo(s);
+        var aplicou = false;
+        MudarRascunho(r, () => aplicou = ConteudoDespacho.AplicarEdicaoRica(r, chave, rico));
+        if (aplicou) PreencherConteudo(s);
     }
 
     /// <summary>"Ajustar com IA" na caixa do texto da exigência: a mesma IA do "Ajustar o item com a IA" (Codex com o modelo e o esforço
@@ -855,10 +809,13 @@ public sealed partial class MainWindow
                 MostrarMensagem(InfoBarSeverity.Warning, "A IA não alterou o despacho", "A IA devolveu o despacho sem nenhuma exigência; nada mudou. Reescreva a instrução se a ideia era tirar todas.");
                 return;
             }
-            if (resp.Protocolo is { Length: > 0 } pr) r.DefinirCabecalho("protocolo", pr);
-            if (resp.Requerente is { Length: > 0 } rq) r.DefinirCabecalho("requerente", rq);
-            if (resp.Assunto is { Length: > 0 } a) r.DefinirCabecalho("assunto", a);
-            if (r.Tipo == TipoDespacho.Correcao) r.SubstituirExigencias(resp.Exigencias);
+            MudarRascunho(r, () =>
+            {
+                if (resp.Protocolo is { Length: > 0 } pr) r.DefinirCabecalho("protocolo", pr);
+                if (resp.Requerente is { Length: > 0 } rq) r.DefinirCabecalho("requerente", rq);
+                if (resp.Assunto is { Length: > 0 } a) r.DefinirCabecalho("assunto", a);
+                if (r.Tipo == TipoDespacho.Correcao) r.SubstituirExigencias(resp.Exigencias);
+            });
             n.CaixaInstrucao.Text = "";
             iaDaInstrucao = null; // o "Gerar" do redesenho abaixo já vale
             PreencherConteudo(s);

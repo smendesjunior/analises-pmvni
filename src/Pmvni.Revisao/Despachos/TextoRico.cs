@@ -102,6 +102,30 @@ public sealed class TextoRico
         return new TextoRico(lista);
     }
 
+    /// <summary>O texto numa linha só, com a formatação dos trechos (2026-12-06: os campos de uma linha, como protocolo, requerente,
+    /// assunto, destinatário, título do grupo e área, também se editam no editor completo). Os parágrafos com texto ficam separados por um
+    /// espaço e as pontas são aparadas, como em <see cref="TextoEditado.Normalizar"/>: o texto puro dele é o
+    /// <c>TextoEditado.Normalizar(TextoPlano)</c>. Uma tabela entra como o texto dela; sem alinhamento nem lista.</summary>
+    public TextoRico EmUmaLinha()
+    {
+        var trechos = new List<TrechoRico>();
+        foreach (var p in Paragrafos.Where(p => p.Texto.Length > 0))
+        {
+            if (trechos.Count > 0) trechos.Add(new TrechoRico(" "));
+            if (p.Tabela is not null) trechos.Add(new TrechoRico(TextoEditado.Normalizar(p.Texto)));
+            else trechos.AddRange(p.Trechos.Select(t => t with { Texto = Sem(t.Texto) }));
+        }
+        // As pontas: espaços do começo e do fim, atravessando trechos que ficam vazios.
+        while (trechos.Count > 0 && trechos[0].Texto.TrimStart().Length == 0) trechos.RemoveAt(0);
+        if (trechos.Count > 0) trechos[0] = trechos[0] with { Texto = trechos[0].Texto.TrimStart() };
+        while (trechos.Count > 0 && trechos[^1].Texto.TrimEnd().Length == 0) trechos.RemoveAt(trechos.Count - 1);
+        if (trechos.Count > 0) trechos[^1] = trechos[^1] with { Texto = trechos[^1].Texto.TrimEnd() };
+        return new TextoRico([new ParagrafoRico(trechos)]);
+
+        // Uma quebra dentro do trecho (rara: o editor separa parágrafos) vira espaço, como no texto puro.
+        static string Sem(string texto) => texto.ReplaceLineEndings(" ").Replace((char)0x2028, ' ').Replace((char)0x2029, ' ');
+    }
+
     /// <summary>Junta trechos vizinhos com o mesmo formato e tira os vazios.</summary>
     static ParagrafoRico Compactar(ParagrafoRico p)
     {

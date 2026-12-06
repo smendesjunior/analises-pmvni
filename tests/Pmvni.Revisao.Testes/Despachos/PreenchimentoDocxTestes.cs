@@ -51,7 +51,7 @@ public sealed class PreenchimentoDocxTestes
     [Theory]
     [InlineData("Correcao")]
     [InlineData("Aprovacao")]
-    public void so_o_document_xml_muda(string tipo)
+    public void so_o_corpo_e_os_rodapes_mudam(string tipo)
     {
         var t = Enum.Parse<TipoDespacho>(tipo);
         var modelo = Modelo(t);
@@ -62,8 +62,14 @@ public sealed class PreenchimentoDocxTestes
         using var b = new ZipArchive(new MemoryStream(saida), ZipArchiveMode.Read);
         Assert.Equal(a.Entries.Select(e => e.FullName), b.Entries.Select(e => e.FullName));
         Assert.Equal(a.Entries.Select(e => e.LastWriteTime), b.Entries.Select(e => e.LastWriteTime));
-        foreach (var e in a.Entries.Where(e => e.FullName != "word/document.xml"))
+        // 2026-12-06: os rodapés também mudam (RodapeUmaLinha: uma linha por parágrafo); o resto do pacote fica byte a byte igual.
+        foreach (var e in a.Entries.Where(e => e.FullName != "word/document.xml" && !e.FullName.StartsWith("word/footer", StringComparison.Ordinal)))
             Assert.True(Bytes(e).AsSpan().SequenceEqual(Bytes(b.GetEntry(e.FullName)!)), e.FullName);
+        foreach (var e in b.Entries.Where(e => e.FullName.StartsWith("word/footer", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)))
+        {
+            var rodape = Encoding.UTF8.GetString(Bytes(e));
+            Assert.StartsWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>", rodape);
+        }
         var xml = Encoding.UTF8.GetString(Bytes(b.GetEntry("word/document.xml")!));
         Assert.StartsWith("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>", xml);
         Assert.NotEqual('﻿', xml[0]);

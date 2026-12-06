@@ -154,6 +154,8 @@ public static class Faixas
         ArquivoDeModulo,
         new("Página Inicial",
         [
+            // 2026-12-06: a exigência nova se escreve na janela flutuante, com o editor completo (saiu da barra lateral).
+            new(ComandosApp.DespachosAdicionarExigencia, "Adicionar exigência", Glifos.NovoItem),
             new(ComandosApp.DespachosAbrir, "Abrir", Glifos.Abrir),
             Imprimir,
         ]),

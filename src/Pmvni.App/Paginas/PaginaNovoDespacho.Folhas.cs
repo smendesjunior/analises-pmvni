@@ -157,9 +157,15 @@ public sealed partial class PaginaNovoDespacho
         if (fecho.Count == 0) return;
 
         var assinatura = Bloco(l, largura, fecho);
+        // 2026-12-06 (a data "colada" no parágrafo anterior): o bloco do fecho começava no fim exato das linhas do texto, e nem o espaço
+        // depois do último parágrafo nem o antes da data apareciam (o RichTextBlock não desenha a margem de cima do 1º parágrafo nem a de
+        // baixo do último). Agora o espaço entra à parte, como o Word faz (o maior dos dois), e a margem de cima da data fica zerada aqui.
+        if (assinatura.Blocks.FirstOrDefault() is Paragraph primeiraDoFecho)
+            primeiraDoFecho.Margin = new Thickness(primeiraDoFecho.Margin.Left, 0, primeiraDoFecho.Margin.Right, primeiraDoFecho.Margin.Bottom);
+        var espaco = FechoDaPrevia.Espaco(texto.Count > 0 ? l.Formato(texto[^1].Modelo).DepoisPt : 0, PreenchimentoDocx.EspacoAntesDaDataPt) * K;
         assinatura.Measure(new Size(largura, double.PositiveInfinity));
         // A moldura tem a altura do corpo e o texto fica no alto dela: a altura do elemento é a que o texto ocupa nesta folha.
-        if (FechoDaPrevia.NaUltimaFolha(ultimo.ActualHeight, assinatura.DesiredSize.Height, altura) is { } deslocamento)
+        if (FechoDaPrevia.NaUltimaFolha(ultimo.ActualHeight + espaco, assinatura.DesiredSize.Height, altura) is { } deslocamento)
         {
             Canvas.SetLeft(assinatura, l.MargemEsquerdaPt * K);
             Canvas.SetTop(assinatura, l.TopoDoCorpoPt * K + deslocamento);
@@ -181,7 +187,12 @@ public sealed partial class PaginaNovoDespacho
             TextLineBounds = TextLineBounds.Full, VerticalAlignment = VerticalAlignment.Top,
         };
         realcesPendentes.Clear();
-        foreach (var p in paragrafos) b.Blocks.Add(Paragrafo(p, l));
+        string? anterior = null;
+        foreach (var p in paragrafos)
+        {
+            b.Blocks.Add(Paragrafo(p, l, p.Grupo != anterior));
+            anterior = p.Grupo;
+        }
         var indices = IndicesDosRuns(b);
         // Marca-texto na folha: um realce por cor, nos trechos de cada run (posições contadas no conteúdo do bloco).
         foreach (var grupo in realcesPendentes.GroupBy(x => x.Cor))
@@ -251,7 +262,7 @@ public sealed partial class PaginaNovoDespacho
         var blocosRodape = new List<(TextBlock Texto, double Altura)>();
         foreach (var r in l.Rodape)
         {
-            var largura = Math.Max(1, (l.LarguraUtilPt - r.RecuoEsquerdoPt) * K);
+            var largura = Math.Max(1, (l.LarguraUtilPt - r.RecuoEsquerdoPt - r.RecuoDireitoPt) * K);
             var t = new TextBlock
             {
                 FontFamily = new FontFamily(l.Fonte), Foreground = Preto, TextAlignment = Alinhamento(r.Alinhamento), TextWrapping = TextWrapping.Wrap,
@@ -349,7 +360,7 @@ public sealed partial class PaginaNovoDespacho
 
     /// <summary>Um parágrafo com a formatação do parágrafo do modelo de onde ele vem (espaço antes e depois, entrelinha, alinhamento,
     /// tamanho, negrito e sublinhado); os trechos editáveis viram links.</summary>
-    Paragraph Paragrafo(ParagrafoPrevia p, LayoutDespacho l)
+    Paragraph Paragrafo(ParagrafoPrevia p, LayoutDespacho l, bool primeiroDoGrupo = true)
     {
         var f = l.Formato(p.Modelo);
         if (p.Estilo == EstiloPrevia.Data) f = f with { AntesPt = PreenchimentoDocx.EspacoAntesDaDataPt };
@@ -375,19 +386,51 @@ public sealed partial class PaginaNovoDespacho
             if (f.Sublinhado) run.TextDecorations = Windows.UI.Text.TextDecorations.Underline;
             // Texto formatado no editor: os runs com a formatação; o alinhamento do primeiro parágrafo vale para o parágrafo da folha.
             var inlines = t.Rico is { } rico ? InlinesFormatados(rico, t, f, par) : [run];
+            // Fora do despacho (2026-12-06): o grupo continua na folha, em cinza, para voltar com um clique; no DOCX ele não sai.
+            if (p.Oculto)
+                foreach (var r in inlines.OfType<Run>()) r.Foreground = Cinza;
+            // Um grupo (cabeçalho, exigência, título de grupo, parágrafo): todo o texto dele abre a janela do grupo, com o foco no trecho.
+            if (p.Grupo is { } grupo)
+            {
+                var abrir = new Hyperlink { UnderlineStyle = UnderlineStyle.None, Foreground = p.Oculto ? Cinza : run.Foreground };
+                foreach (var i in inlines) abrir.Inlines.Add(i);
+                var nome = GrupoNaDica(grupo);
+                AutomationProperties.SetName(abrir, "Abrir " + nome);
+                Dicas.Aplicar(abrir, "Abrir " + nome, p.Oculto ? "Fora do despacho. Clique para abrir a janela do grupo e trazê-lo de volta."
+                    : "Clique para abrir a janela do grupo: editar o texto e escolher se ele aparece no despacho.");
+                var chaveDoTrecho = t.Chave;
+                abrir.Click += (_, _) => AbrirGrupo(grupo, chaveDoTrecho);
+                par.Inlines.Add(abrir);
+                continue;
+            }
             if (t.Chave is null) { foreach (var i in inlines) par.Inlines.Add(i); continue; }
             var link = new Hyperlink { UnderlineStyle = UnderlineStyle.None, Foreground = run.Foreground };
             foreach (var i in inlines) link.Inlines.Add(i);
-            AutomationProperties.SetName(link, "Editar " + NomeDoCampo(t.Chave).ToLower(CultureInfo.GetCultureInfo("pt-BR")));
-            Dicas.Aplicar(link, "Editar " + NomeDoCampo(t.Chave).ToLower(CultureInfo.GetCultureInfo("pt-BR")),
+            AutomationProperties.SetName(link, "Editar " + GruposDespacho.NomeDoCampo(t.Chave).ToLower(CultureInfo.GetCultureInfo("pt-BR")));
+            Dicas.Aplicar(link, "Editar " + GruposDespacho.NomeDoCampo(t.Chave).ToLower(CultureInfo.GetCultureInfo("pt-BR")),
                 "Clique para mudar este trecho do despacho.");
             var trecho = t;
             var formato = f;
             link.Click += (_, _) => Editar(trecho, formato);
             par.Inlines.Add(link);
         }
+        // A nota vai só no primeiro parágrafo do grupo (o cabeçalho tem quatro).
+        if (p.Oculto && primeiroDoGrupo && par.Inlines.Count > 0)
+            par.Inlines.Add(new Run { Text = "  (fora do despacho)", Foreground = Cinza, FontStyle = Windows.UI.Text.FontStyle.Italic, FontSize = Math.Max(8, f.TamanhoPt - 2) * K });
         return par;
     }
+
+    static readonly SolidColorBrush Cinza = new(Windows.UI.Color.FromArgb(255, 0x8A, 0x8A, 0x8A));
+
+    /// <summary>O nome do grupo na dica e no Narrador ("o cabeçalho", "a exigência"…).</summary>
+    static string GrupoNaDica(string grupo) => grupo switch
+    {
+        GruposDespacho.Cabecalho => "o cabeçalho",
+        GruposDespacho.Destinatario => "o destinatário",
+        _ when GruposDespacho.IdDaExigencia(grupo) is not null => "a exigência",
+        _ when GruposDespacho.TituloDoGrupo(grupo) is not null => "o grupo de exigências",
+        _ => "o parágrafo",
+    };
 
     /// <summary>Os inlines de um trecho formatado: negrito, itálico, sublinhado, tachado, tamanho e marca-texto em cada run; os parágrafos
     /// do editor viram quebras de linha (com "•" ou "1." nas listas). Os espaços que separam o trecho do texto fixo vizinho continuam.</summary>
@@ -429,22 +472,6 @@ public sealed partial class PaginaNovoDespacho
         return lista;
     }
 
-    static string NomeDoCampo(string chave) => chave switch
-    {
-        "cabecalho:protocolo" => "Protocolo nº",
-        "cabecalho:requerente" => "Requerente",
-        "cabecalho:assunto" => "Assunto",
-        "cabecalho:destinatario" => "Destinatário",
-        "cabecalho:data" => "Data (por extenso)",
-        ConteudoDespacho.ChaveIntervencao => "Tipo de obra",
-        ConteudoDespacho.ChaveArea => "Área total a construir (m², ex.: 210,52)",
-        _ when chave.StartsWith("formulario:", StringComparison.Ordinal) => chave["formulario:".Length..],
-        _ when chave.StartsWith("corpo:", StringComparison.Ordinal) => "Texto do despacho",
-        _ when chave.StartsWith("grupo:", StringComparison.Ordinal) => "Título do grupo",
-        _ when chave.EndsWith(":fundamento", StringComparison.Ordinal) => "Fundamento",
-        _ => "Texto da exigência",
-    };
-
     /// <summary>A caixa de edição do trecho, aberta no ponto do clique: Enter grava, Esc desiste; o tipo de obra abre as três caixas.
     /// O texto do despacho (exigência, corpo, campos do formulário) abre o editor de texto formatado (<see cref="EditarFormatado"/>).</summary>
     void Editar(TrechoPrevia t, FormatoParagrafo f)
@@ -466,7 +493,7 @@ public sealed partial class PaginaNovoDespacho
         var fly = new Flyout { Content = painel, Placement = FlyoutPlacementMode.Bottom, FlyoutPresenterStyle = cartao, ShouldConstrainToRootBounds = true };
         if (chave == ConteudoDespacho.ChaveIntervencao)
         {
-            painel.Children.Add(new TextBlock { Text = NomeDoCampo(chave), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
+            painel.Children.Add(new TextBlock { Text = GruposDespacho.NomeDoCampo(chave), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
             var marcadas = valor.Replace(" e ", ",", StringComparison.Ordinal).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             var caixas = ConteudoDespacho.NomesDasIntervencoes
                 .Select(n => new CheckBox { Content = n, IsChecked = marcadas.Contains(n, StringComparer.OrdinalIgnoreCase) }).ToList();
@@ -492,12 +519,12 @@ public sealed partial class PaginaNovoDespacho
             // Altura conforme o texto: uma linha para um trecho curto, crescendo com as quebras até o máximo (daí em diante, rolagem vertical).
             var caixa = new TextBox
             {
-                Header = NomeDoCampo(chave), Text = valor, TextWrapping = TextWrapping.Wrap, AcceptsReturn = chave == "formulario:Texto",
+                Header = GruposDespacho.NomeDoCampo(chave), Text = valor, TextWrapping = TextWrapping.Wrap, AcceptsReturn = chave == "formulario:Texto",
                 MinHeight = m.AlturaMinima, MaxHeight = m.AlturaMaxima, HorizontalAlignment = HorizontalAlignment.Stretch,
             };
             ScrollViewer.SetVerticalScrollBarVisibility(caixa, ScrollBarVisibility.Auto);
             ScrollViewer.SetHorizontalScrollBarVisibility(caixa, ScrollBarVisibility.Disabled);
-            AutomationProperties.SetName(caixa, NomeDoCampo(chave));
+            AutomationProperties.SetName(caixa, GruposDespacho.NomeDoCampo(chave));
             painel.Children.Add(caixa);
             painel.Children.Add(new TextBlock { Text = caixa.AcceptsReturn ? "Clique fora para aplicar. Esc para descartar." : "Enter para aplicar. Esc para descartar.", Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
             var desistiu = false;
@@ -550,7 +577,7 @@ public sealed partial class PaginaNovoDespacho
         cartao.Setters.Add(new Setter(ScrollViewer.HorizontalScrollModeProperty, ScrollMode.Disabled));
         cartao.Setters.Add(new Setter(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled));
         Func<string, string, CancellationToken, Task<string>>? ia = PedirAIaNoEditor is { } pedir ? (instrucao, md, ct) => pedir(chave, instrucao, md, ct) : null;
-        var editor = new EditorTextoDespacho(NomeDoCampo(chave), layout?.Fonte ?? "Verdana", f.TamanhoPt, m.LarguraConteudo, (m.AlturaMinima, m.AlturaMaxima), maximo, ia)
+        var editor = new EditorTextoDespacho(GruposDespacho.NomeDoCampo(chave), layout?.Fonte ?? "Verdana", f.TamanhoPt, m.LarguraConteudo, (m.AlturaMinima, m.AlturaMaxima), maximo, ia)
         {
             AlinhamentoBase = TextoRicoDocx.Jc(AlinhamentoRico.Justificado) == f.Alinhamento || f.Alinhamento == "distribute" ? AlinhamentoRico.Justificado
                 : f.Alinhamento == "center" ? AlinhamentoRico.Centro : f.Alinhamento is "right" or "end" ? AlinhamentoRico.Direita : AlinhamentoRico.Esquerda,
@@ -600,7 +627,8 @@ public sealed partial class PaginaNovoDespacho
     /// <summary>O editor aberto agora (captura do roteiro); null = nenhum.</summary>
     internal EditorTextoDespacho? editorAberto;
 
-    /// <summary>Captura (--captura): abre o editor no primeiro trecho de texto formatável da folha, como se o usuário clicasse nele.</summary>
+    /// <summary>Captura (--captura): abre o editor no primeiro trecho de texto formatável da folha, como se o usuário clicasse nele (num
+    /// grupo, a janela do grupo com o editor completo).</summary>
     internal bool AbrirEditorParaCaptura()
     {
         foreach (var p in previa)
@@ -608,7 +636,8 @@ public sealed partial class PaginaNovoDespacho
                 if (t.Chave is { } c && ConteudoDespacho.AceitaFormatacao(c) && layout is { } l)
                 {
                     ultimoToque = null; // abre preso à prévia, como no clique sem ponto
-                    EditarFormatado(t, l.Formato(p.Modelo));
+                    if (p.Grupo is { } g) AbrirGrupo(g, c);
+                    else EditarFormatado(t, l.Formato(p.Modelo));
                     return true;
                 }
         return false;

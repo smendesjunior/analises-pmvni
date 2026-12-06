@@ -75,6 +75,7 @@ public static class DicasComandos
         [ComandosApp.DespachosNovoDevolucao] = "Registra o recebimento do processo devolvido.",
         [ComandosApp.DespachosNovoGenerico] = "Cria um despacho com título e texto livres.",
         [ComandosApp.DespachosNovoAprovacao] = "Cria um despacho aprovando o projeto analisado.",
+        [ComandosApp.DespachosAdicionarExigencia] = "Abre a janela de uma exigência nova, com o editor de texto completo.",
         [ComandosApp.DespachosAbrir] = "Escolhe um despacho (Word ou PDF) e o abre no programa padrão do Windows.",
         [ComandosApp.DespachosAbrirPdf] = "Abre o PDF do despacho selecionado.",
         [ComandosApp.DespachosGerarPdf] = "Gera o PDF do despacho que ainda só existe em Word.",
