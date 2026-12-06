@@ -80,7 +80,9 @@ public static class RelatorioRenderer
         var config = Dados.Obter(d, "config", new Dictionary<string, object?>());
         ctx["cabecalho_svg"] = new Seguro(Cabecalho.CabecalhoUri(Dados.Txt(Dados.Obter(config, "orgao", Cabecalho.OrgaoPadrao)), m.Brasao));
         var itens = Dados.Lista(Dados.Exigir(d, "itens"));
-        ctx["resumo"] = Conferencia.Resumo(itens);
+        // 2026-12-06: o relatório comparativo de projetos usa o mesmo molde, com os rótulos e as seções dele (Kit/Comparativo.cs).
+        var comparativo = Comparativo.Eh(d);
+        ctx["resumo"] = comparativo ? Comparativo.Resumo(itens) : Conferencia.Resumo(itens);
         AplicarApresentacao(ctx, "indices", "linhas");
         AplicarApresentacao(ctx, "iluminacao", "ambientes");
         var loc = Dados.Obter(d, "localizacao");
@@ -160,6 +162,7 @@ public static class RelatorioRenderer
         var revisoes = Dados.Obter(d, "_textos_da_revisao") as IReadOnlyDictionary<string, object?> ?? new Dictionary<string, object?>();
         var textos = editarTextos || revisoes.Count > 0 ? new TextosDoModelo(revisoes) : null;
         var fonte = NovasLinhas(m.Html);
+        if (comparativo) fonte = Comparativo.AplicarAoMolde(fonte);
         if (loc is not null && Equals(Dados.Obter(loc, "origem_grafica"), "relatorio_pdf"))
         {
             fonte = fonte.Replace("{% if localizacao.origem_grafica %}{% else %}{{ localizacao.situacao|pill }}{% endif %}",
@@ -178,7 +181,7 @@ public static class RelatorioRenderer
                 {% if a._situacao_nominal %}{{ a._situacao_nominal|pill_vao }}{% if a._situacao_tecnica %} {{ a._situacao_tecnica|pill }}{% endif %}{% else %}{{ a.situacao|pill_vao }}{% endif %}{% if a._pendencia_nominal %}<div class="st">{{ a._pendencia_nominal }}</div>{% endif %}
                 """, StringComparison.Ordinal);
         if (textos is not null) fonte = TextosDoModelo.Instrumentar(fonte);
-        var html = Molde.Compilar(fonte).Renderizar(ctx, Filtros.Todos, textos);
+        var html = Molde.Compilar(fonte).Renderizar(ctx, comparativo ? Comparativo.Filtros : Filtros.Todos, textos);
         if (temMarcacoesEditaveis)
             html = html.Replace(" <span class=\"ids\">()</span>", "", StringComparison.Ordinal);
         if (textos is not null) html = GruposDoModelo.Aplicar(html, textos.Campos, revisoes);

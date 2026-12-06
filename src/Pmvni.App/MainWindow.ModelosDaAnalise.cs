@@ -14,11 +14,25 @@ public sealed partial class MainWindow
     {
         var p = PaginaDeAjustes;
         p.GruposDoPlugin.SizeChanged += (_, e) => DistribuirCartoes(p.GruposDoPlugin, e.NewSize.Width, 255, 3);
+        // Um cartão só, com a largura de um cartão dos grupos (a grade tem três colunas; as outras ficam vazias).
+        p.GradeComparativo.SizeChanged += (_, e) => DistribuirCartoesComo(p.GradeComparativo, e.NewSize.Width, 255, 3);
         p.CaixaPreDefinicao.SelectionChanged += (_, _) =>
         {
             if (montandoPreDefinicao || p.CaixaPreDefinicao.SelectedItem is not ComboBoxItem { Tag: string id } || id == PreDefinicoesModelos.Personalizada) return;
             // Fora do SelectionChanged: aplicar remonta os itens desta mesma caixa.
             DispatcherQueue.TryEnqueue(() => aplicarPreDefinicao?.Invoke(id));
+        };
+        p.CaixaPluginDoComparativo.SelectionChanged += (_, _) =>
+        {
+            if (montandoComparativo || p.CaixaPluginDoComparativo.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+            var provedor = tag == "claude" ? Provedor.Claude : Provedor.ChatGpt;
+            try { AjustesDoComparativo.EscolherPlugin(PastaDados.Raiz, provedor); }
+            catch (Exception erro) when (erro is IOException or UnauthorizedAccessException)
+            {
+                p.ResumoComparativo.Text = "Não foi possível salvar o plugin do comparativo. " + erro.Message;
+                return;
+            }
+            DispatcherQueue.TryEnqueue(() => MostrarComparativoDoPlugin(p));
         };
         p.CategoriaMostrada += async tag =>
         {
@@ -53,6 +67,68 @@ public sealed partial class MainWindow
     {
         if (fechada) return;
         MostrarGruposDoPlugin(PaginaDeAjustes);
+        MostrarComparativoDoPlugin(PaginaDeAjustes);
+    }
+
+    bool montandoComparativo;
+
+    /// <summary>2026-12-06: o perfil do comparativo como roda neste computador: no Codex, modelo que ele não conhece vira o mais novo
+    /// da mesma família (como nos grupos da análise).</summary>
+    PerfilComparativo PerfilDoComparativo(Provedor provedor, IReadOnlyList<ModeloIa>? catalogo = null)
+    {
+        var perfil = AjustesDoComparativo.Perfil(PastaDados.Raiz, provedor);
+        if (provedor == Provedor.Claude) return perfil;
+        var ids = (catalogo ?? ModelosDoProvedor(provedor)).Select(m => m.Id).ToList();
+        return ids.Count == 0 || ids.Contains(perfil.Modelo) ? perfil
+            : ModelosInstalados.FamiliaDe(perfil.Modelo) is { } f && ModelosInstalados.MaisNovo(ids, f) is { } novo ? perfil with { Modelo = novo } : perfil;
+    }
+
+    /// <summary>2026-12-06: Ajustes › Modelos da análise › Comparativo de projetos: o plugin (comparativo-chatgpt ou comparativo-claude) e
+    /// o modelo e a inteligência dele (<see cref="AjustesDoComparativo"/>, nos dados do Editor).</summary>
+    void MostrarComparativoDoPlugin(PaginaAjustes pagina)
+    {
+        if (fechada) return;
+        var provedor = AjustesDoComparativo.Plugin(PastaDados.Raiz);
+        montandoComparativo = true;
+        try { pagina.CaixaPluginDoComparativo.SelectedIndex = provedor == Provedor.Claude ? 1 : 0; }
+        finally { montandoComparativo = false; }
+        var catalogo = ModelosDoProvedor(provedor);
+        var padrao = AjustesDoComparativo.Padrao(provedor);
+        var atual = PerfilDoComparativo(provedor, catalogo);
+        var nome = OrquestradorComparativo.NomeDoPlugin(provedor);
+        pagina.ResumoComparativo.Text = pecasAgentes.SkillDoComparativo(provedor) is null
+            ? $"O plugin {nome} não está instalado neste computador. Instale ou atualize o kit em Ajustes › Kit PMVNI."
+            : pecasAgentes.VersaoDoComparativo(provedor) is { } versao ? $"Relatórios › Comparar projetos usa o {nome} {versao}."
+            : $"Relatórios › Comparar projetos usa o {nome}.";
+        var seletores = new SeletoresPerfilPlugin();
+        seletores.Configurar("Comparativo de projetos", new(atual.Modelo, atual.Esforco), new(padrao.Modelo, padrao.Esforco), catalogo, escolhido =>
+        {
+            try
+            {
+                AjustesDoComparativo.EscolherPerfil(PastaDados.Raiz, provedor, new(escolhido.Modelo, escolhido.Esforco));
+                return true;
+            }
+            catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                pagina.ResumoComparativo.Text = "Não foi possível salvar o modelo do comparativo. " + erro.Message;
+                return false;
+            }
+        });
+        var cartao = new CartaoGrupoAnalise("Comparativo", "Comparação dos projetos",
+            "Compara os dois projetos (desenho, textos e cotas), folha a folha, e diz se estão iguais.", seletores, Glifos.Comparar);
+        pagina.GradeComparativo.Children.Clear();
+        pagina.GradeComparativo.Children.Add(new ContentPresenter { Content = cartao, ContentTemplate = (DataTemplate)pagina.Resources["ModeloGrupoAnalise"],
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch });
+        DistribuirCartoesComo(pagina.GradeComparativo, pagina.GradeComparativo.ActualWidth, 255, 3);
+    }
+
+    /// <summary>Como <see cref="DistribuirCartoes"/>, mas o número de colunas vem só da largura: poucos cartões ficam com a largura dos da grade de grupos.</summary>
+    static void DistribuirCartoesComo(Grid grade, double largura, int larguraPorCartao, int maximoColunas)
+    {
+        var colunas = Math.Clamp((int)((largura + grade.ColumnSpacing) / larguraPorCartao), 1, maximoColunas);
+        if (grade.ColumnDefinitions.Count == colunas) return;
+        grade.ColumnDefinitions.Clear();
+        for (var i = 0; i < colunas; i++) grade.ColumnDefinitions.Add(new ColumnDefinition());
     }
 
     /// <summary>2026-12-02: a pré-definição escolhida em Ajustes › Modelos da análise, gravada pelos perfis do plugin (montada a cada exibição).</summary>

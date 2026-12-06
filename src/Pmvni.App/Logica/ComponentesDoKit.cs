@@ -70,6 +70,16 @@ public static class ComponentesDoKit
     // 2026-11-28: a página Kit PMVNI também mostra o plugin da rota Claude, instalado no Claude Code pelo modo plugins-claude do instalador do kit.
     internal static ComponenteDoKit AnaliseClaude { get; } = new("plugin-analise-claude", "Análise de projetos · Claude",
         "O plugin analise-claude faz a mesma análise no Claude Code, com a conta Claude: 28 seções em 15 grupos, auditoria e relatório editável (.rpmvni).", OrigemComponente.PluginNoClaude, "analise-claude", "analise-claude");
+    // 2026-12-06: os plugins do Relatórios › Comparar projetos, instalados pelos mesmos modos do instalador do kit (plugins-chatgpt e plugins-claude).
+    internal static ComponenteDoKit ComparativoChatGpt { get; } = new("comparativo-chatgpt", "Comparativo de projetos · ChatGPT",
+        "O plugin comparativo-chatgpt compara dois projetos (desenho, textos e cotas), folha a folha, para o relatório comparativo do Editor.", OrigemComponente.PluginNoCodex, "comparativo-chatgpt", "comparativo-chatgpt");
+    internal static ComponenteDoKit ComparativoClaude { get; } = new("plugin-comparativo-claude", "Comparativo de projetos · Claude",
+        "O plugin comparativo-claude faz a mesma comparação no Claude Code, com a conta Claude.", OrigemComponente.PluginNoClaude, "comparativo-claude", "comparativo-claude");
+
+    /// <summary>Os plugins do kit, cada um com a IA dona e se é da análise (false: do comparativo).</summary>
+    internal static IReadOnlyList<(ComponenteDoKit Componente, Provedor Dono, bool Analise)> Plugins { get; } =
+        [(AnaliseChatGpt, Provedor.ChatGpt, true), (AnaliseClaude, Provedor.Claude, true),
+         (ComparativoChatGpt, Provedor.ChatGpt, false), (ComparativoClaude, Provedor.Claude, false)];
 
     // 2026-12-06: cada módulo do kit tem o próprio cartão e o próprio botão (Ajustes › Kit PMVNI).
     internal static ComponenteDoKit Modelos { get; } = new("modelos", "Modelos e legislação",
@@ -181,6 +191,8 @@ public static class ComponentesDoKit
     {
         "analise-chatgpt" => "o plugin analise-chatgpt no Codex",
         "analise-claude" => "o plugin analise-claude no Claude Code",
+        "comparativo-chatgpt" => "os plugins do Codex (analise-chatgpt e comparativo-chatgpt)",
+        "comparativo-claude" => "os plugins do Claude Code (analise-claude e comparativo-claude)",
         "modelos" => "os modelos, a legislação e as bases do kit",
         "pdf" => "o gerador de PDF dos despachos",
         "poppler" => "o recorte das pranchas (Poppler)",
@@ -306,7 +318,8 @@ public static class ComponentesDoKit
         return "Última execução do instalador do kit: " + quando + (modo is null ? "" : " (" + modo + ")") + " · " + resultado + "." + Rodape;
     }
 
-    /// <summary>Inicia a atualização fora do Editor. <paramref name="parte"/>: o plugin (<c>analise-chatgpt</c> ou <c>analise-claude</c>); null = "Atualizar todos"
+    /// <summary>Inicia a atualização fora do Editor. <paramref name="parte"/>: o plugin (<c>analise-chatgpt</c>, <c>analise-claude</c>,
+    /// <c>comparativo-chatgpt</c> ou <c>comparativo-claude</c>); null = "Atualizar todos"
     /// (<c>INSTALAR_KIT_PMVNI.cmd atualizar</c> do <paramref name="kitLocal"/>). Grava o <c>.cmd</c> em <paramref name="pastaScripts"/> e chama
     /// <paramref name="iniciar"/>(explorer.exe, .cmd). Com análise em andamento, avisa e não grava nem inicia nada. Devolve o texto para o cartão.</summary>
     public static string IniciarAtualizacao(string? parte, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal, Action<string, string> iniciar,
@@ -324,8 +337,9 @@ public static class ComponentesDoKit
         string? opcoes = parte switch
         {
             null => "",
-            "analise-chatgpt" => " -SomentePlugin",
-            "analise-claude" => " -SomentePlugin -Claude",
+            // O modo plugins-chatgpt (ou plugins-claude) do instalador reinstala todos os plugins daquela IA, o comparativo junto.
+            "analise-chatgpt" or "comparativo-chatgpt" => " -SomentePlugin",
+            "analise-claude" or "comparativo-claude" => " -SomentePlugin -Claude",
             "modelos" or "poppler" or "pdf" => " -Modulo " + parte,
             _ => null,
         };
@@ -398,7 +412,7 @@ public static class ComponentesDoKit
         return await Task.Run(() => Atualizar(linha, analisesEmAndamento, pastaScripts, kitLocal, iniciar, eventos));
     }
 
-    // O analise-claude só tem o manifesto do Claude Code (.claude-plugin); os plugins do Codex têm o .codex-plugin.
+    // O analise-claude e o comparativo-claude só têm o manifesto do Claude Code (.claude-plugin); os plugins do Codex têm o .codex-plugin.
     internal static string? VersaoDoPlugin(string kit, string plugin) =>
         Texto(LerJson(Path.Combine(kit, "01 - PLUGINS", "plugins", plugin, ".codex-plugin", "plugin.json")), "version")
         ?? Texto(LerJson(Path.Combine(kit, "01 - PLUGINS", "plugins", plugin, ".claude-plugin", "plugin.json")), "version");

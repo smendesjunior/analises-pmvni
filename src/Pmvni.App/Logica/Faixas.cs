@@ -96,7 +96,6 @@ public static class Faixas
             RecentesMenu,
             new(ComandosApp.ArquivoSalvar, "Salvar", Glifos.Salvar),
             new(ComandosApp.ArquivoSalvarComo, "Salvar como", Glifos.SalvarComo),
-            new(ComandosApp.EmitirProcessoAprovado, "Emitir processo aprovado…", Glifos.Exportar),
             new(ComandosApp.ArquivoExportarPdf, "Exportar PDF", Glifos.Exportar),
             Imprimir,
             new(ComandosApp.ArquivoFechar, "Fechar", Glifos.Fechar),
@@ -328,6 +327,17 @@ public static class Faixas
         Modulo.Alvaras => Alvaras,
         _ => throw new ArgumentOutOfRangeException(nameof(m), m, "Módulo ainda sem faixa de opções."),
     };
+
+    /// <summary>2026-12-06: os cartões da tela inicial do módulo (Relatórios › Começar) cujo comando não está na faixa. Entram na busca de
+    /// funções (Ctrl+K) como os da faixa; escolhidos, vão ao módulo e rodam o mesmo comando do cartão.</summary>
+    public static IReadOnlyList<ComandoFaixa> CartoesDaTelaInicial(Modulo m) => m == Modulo.Relatorios
+        ?
+        [
+            new(ComandosApp.RelatoriosComparar, "Comparar projetos", Glifos.Comparar),
+            new(ComandosApp.EmitirProcessoAprovado, "Emitir projeto aprovado", Glifos.EmitirProcessoAprovado,
+                Descricao: "Emitir processo aprovado: carimbar e assinar as pranchas aprovadas"),
+        ]
+        : [];
 
     /// <summary>Todos os comandos de uma faixa (o primário e os itens dos menus inclusive), o primário primeiro e depois na ordem das abas.</summary>
     public static IEnumerable<ComandoFaixa> Comandos(DefinicaoFaixa f) =>

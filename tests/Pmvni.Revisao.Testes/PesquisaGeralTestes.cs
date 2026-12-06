@@ -103,6 +103,27 @@ public class PesquisaGeralTestes
         Assert.Contains("Ctrl+S", funcoes.Single(f => (f.Dado as string) == ComandosApp.ArquivoSalvar).Onde, StringComparison.Ordinal);
     }
 
+    /// <summary>2026-12-06: Emitir projeto aprovado saiu da aba Arquivo de Relatórios para um cartão de Começar. A busca de funções continua
+    /// achando o comando (e o Comparar projetos, que só existe no cartão), no módulo Relatórios.</summary>
+    [Fact]
+    public void cartoes_da_tela_inicial_entram_na_busca_e_emitir_aprovado_saiu_da_faixa()
+    {
+        Assert.DoesNotContain(Faixas.Comandos(Faixas.Para(Modulo.Relatorios)), c => c.Id == ComandosApp.EmitirProcessoAprovado);
+        foreach (var m in Faixas.Disponiveis)
+            Assert.DoesNotContain(Faixas.Comandos(Faixas.Para(m)), c => c.Id == ComandosApp.EmitirProcessoAprovado);
+        var itens = PesquisaGeral.Funcoes();
+        foreach (var id in new[] { ComandosApp.EmitirProcessoAprovado, ComandosApp.RelatoriosComparar })
+        {
+            var item = itens.Single(f => (f.Dado as string) == id);
+            Assert.Equal(TipoResultadoGeral.Funcao, item.Tipo);
+            Assert.Equal(Modulo.Relatorios, item.Modulo);
+            Assert.Equal("Comando · Relatórios › Começar", item.Onde);
+        }
+        Assert.Contains(Achados("emitir aprovado", itens), i => (i.Dado as string) == ComandosApp.EmitirProcessoAprovado);
+        Assert.Contains(Achados("processo aprovado", itens), i => (i.Dado as string) == ComandosApp.EmitirProcessoAprovado);
+        Assert.Contains(Achados("comparar projetos", itens), i => (i.Dado as string) == ComandosApp.RelatoriosComparar);
+    }
+
     [Fact]
     public void modulo_acha_pelo_nome_e_por_sinonimo()
     {

@@ -1,0 +1,195 @@
+using System.Globalization;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Pmvni.Agentes;
+using Pmvni.Composicao.Web;
+using Pmvni.Revisao;
+
+namespace Pmvni.App;
+
+/// <summary>2026-12-06: Relatórios › Comparar projetos. Um formulário escolhe os arquivos dos projetos A e B, a IA do plugin do comparativo
+/// (Ajustes › Modelos da análise › Comparativo de projetos) compara e o Editor monta o relatório comparativo, que é importado e aberto.
+/// A comparação roda em segundo plano: o diálogo de andamento pode ser fechado e reaberto pelo mesmo cartão; nada impede o relatório.</summary>
+public sealed partial class MainWindow
+{
+    /// <summary>A comparação em curso (uma de cada vez).</summary>
+    ComparativoEmCurso? comparativo;
+
+    sealed class ComparativoEmCurso
+    {
+        public required CancellationTokenSource Cancelamento { get; init; }
+        public required string Destino { get; init; }
+        public string Linha { get; set; } = "Preparando a comparação.";
+        public ContentDialog? Dialogo { get; set; }
+        public TextBlock? Texto { get; set; }
+    }
+
+    void IniciarComparativo()
+    {
+        // Fora da fila de comandos: o formulário e o andamento são diálogos, e a comparação leva minutos.
+        manipuladores[ComandosApp.RelatoriosComparar] = async () => await TentarAsync(CompararProjetosAsync);
+    }
+
+    async Task CompararProjetosAsync()
+    {
+        if (comparativo is { } emCurso) { await MostrarAndamentoComparativoAsync(emCurso); return; }
+        var raizDados = PastaDados.Raiz;
+        var provedor = AjustesDoComparativo.Plugin(raizDados);
+        var pecas = await LerPecasAsync();
+        var perfil = PerfilDoComparativo(provedor);
+        var raizProcessos = ajustes.PastaProcessosEfetiva;
+        IReadOnlyList<Processo> processos;
+        try { processos = await Task.Run(() => Directory.Exists(raizProcessos) ? Processos.Listar(raizProcessos, CancellationToken.None).Itens : (IReadOnlyList<Processo>)[]); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { processos = []; }
+
+        var motivo = OrquestradorComparativo.MotivoDoPlugin(provedor, pecas);
+        var (d, f) = MontarFormularioComparativo(provedor, perfil, motivo, processos);
+        async Task Escolher(bool a)
+        {
+            var arquivos = await Perguntas.Atual.AbrirArquivosAsync();
+            if (arquivos is { Count: > 0 }) f.Acrescentar(a, arquivos);
+        }
+        f.BotaoArquivosA.Click += async (_, _) => await TentarAsync(() => Escolher(true));
+        f.BotaoArquivosB.Click += async (_, _) => await TentarAsync(() => Escolher(false));
+        if (await filaDialogos.MostrarAsync(d) != ContentDialogResult.Primary || !f.Completo || motivo is not null) return;
+
+        // O destino: na etapa do processo (RELATÓRIO NN - data), ou onde o usuário escolher.
+        var hoje = DateOnly.FromDateTime(DateTime.Now);
+        var processo = f.Processo;
+        string? destino;
+        if (processo is not null)
+        {
+            var etapa = Etapas.SugerirPastaRelatorio(processo.Pasta, hoje);
+            destino = NomesArquivo.Livre(etapa, NomeDoComparativo(processo.Numero, processo.Ano));
+        }
+        else
+        {
+            destino = await Perguntas.Atual.SalvarArquivoAsync(NomeDoComparativo(null, null), ".rpmvni");
+            if (destino is null || !DestinoNovo(destino)) return;
+        }
+
+        var (ladoA, ladoB) = await Task.Run(() => (OrquestradorComparativo.Lado(f.Rotulo(true), f.ArquivosA), OrquestradorComparativo.Lado(f.Rotulo(false), f.ArquivosB)));
+        var dados = new DadosDoComparativo(processo is { Numero: { } n, Ano: { } a } ? $"{n}/{a}" : null, processo?.Requerente, f.Tipo, f.Pedido, ladoA, ladoB,
+            Pmvni.Composicao.Profissional.Atual?.NomeLinha, Pmvni.Composicao.Profissional.Atual?.Cargo(), hoje);
+        var pedido = new PedidoComparativo(provedor, pecas, raizDados, dados)
+        {
+            RotaCodex = ajustes.RotaCodex, PastaKitSessao = ajustes.PastaKitEfetiva, Perfil = perfil,
+        };
+        var c = new ComparativoEmCurso { Cancelamento = new CancellationTokenSource(), Destino = destino };
+        comparativo = c;
+        var progresso = new Progress<string>(linha =>
+        {
+            c.Linha = linha;
+            if (c.Texto is { } t) t.Text = linha;
+        });
+        var tarefa = Task.Run(() => new OrquestradorComparativo().ExecutarAsync(pedido, progresso, c.Cancelamento.Token));
+        _ = ConcluirComparativoAsync(c, tarefa);
+        await MostrarAndamentoComparativoAsync(c);
+    }
+
+    /// <summary>O diálogo do formulário: o plugin e o modelo dos Ajustes, o aviso quando não pode começar e "Comparar" só com os dois lados.</summary>
+    (ContentDialog Dialogo, FormularioComparativo Formulario) MontarFormularioComparativo(Provedor provedor, PerfilComparativo perfil, string? motivo,
+        IReadOnlyList<Processo> processos)
+    {
+        var f = new FormularioComparativo();
+        f.DefinirProcessos(processos, processoNR);
+        f.TextoPlugin.Text = $"Plugin {Provedores.Nome(provedor)} ({OrquestradorComparativo.NomeDoPlugin(provedor)}), modelo {CatalogoIa.NomeDe(perfil.Modelo)}, "
+            + $"nível de inteligência {CatalogoIa.NomeNivel(perfil.Esforco).ToLowerInvariant()}. Para trocar, abra Ajustes › Modelos da análise › Comparativo de projetos.";
+        if (motivo is not null) { f.AvisoPlugin.Title = "O comparativo não pode começar"; f.AvisoPlugin.Message = motivo; f.AvisoPlugin.IsOpen = true; }
+        var d = new ContentDialog
+        {
+            Title = "Comparar projetos", Content = new ScrollViewer { Content = f, MaxHeight = 640 },
+            PrimaryButtonText = "Comparar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
+        };
+        d.Resources["ContentDialogMaxWidth"] = 820.0;
+        void Habilitar() => d.IsPrimaryButtonEnabled = f.Completo && motivo is null;
+        f.Mudou += Habilitar;
+        Habilitar();
+        return (d, f);
+    }
+
+    /// <summary>Desenvolvimento (modo --captura): o formulário do Comparar projetos com o par fictício de tests\corpus\comparativo
+    /// (comparativo-formulario.png). O diálogo abre, é capturado e fecha; nada é comparado.</summary>
+    internal async Task CapturarComparativoAsync(string pasta)
+    {
+        await MudarModuloAsync(Modulo.Relatorios);
+        await LerPecasAsync();
+        var provedor = AjustesDoComparativo.Plugin(PastaDados.Raiz);
+        var (d, f) = MontarFormularioComparativo(provedor, PerfilDoComparativo(provedor), OrquestradorComparativo.MotivoDoPlugin(provedor, pecasAgentes), []);
+        var corpus = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "tests", "corpus", "comparativo"));
+        f.CaixaTipo.SelectedIndex = f.CaixaTipo.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => Equals(i.Tag, TiposDeComparacao.Disciplinas));
+        f.Acrescentar(true, [Path.Combine(corpus, "arquitetura.pdf")]);
+        f.Acrescentar(false, [Path.Combine(corpus, "bombeiros.pdf")]);
+        var mostrando = filaDialogos.MostrarAsync(d);
+        try
+        {
+            await Task.Delay(1500);
+            await CapturaXaml.CapturarXamlAsync(f, Path.Combine(pasta, "comparativo-formulario.png"));
+        }
+        finally { d.Hide(); }
+        await mostrando;
+    }
+
+    static string NomeDoComparativo(int? numero, int? ano) =>
+        numero is { } n && ano is { } a ? string.Create(CultureInfo.InvariantCulture, $"COMPARATIVO_{n:D4}_{a}.RPMVNI") : "COMPARATIVO.RPMVNI";
+
+    /// <summary>O andamento: a última linha da IA, "Segundo plano" (fecha e continua) e "Cancelar comparação".</summary>
+    async Task MostrarAndamentoComparativoAsync(ComparativoEmCurso c)
+    {
+        if (c.Dialogo is not null) return;
+        var texto = new TextBlock { Text = c.Linha, TextWrapping = TextWrapping.Wrap };
+        var painel = new StackPanel { Spacing = 12, MinWidth = 420 };
+        painel.Children.Add(new ProgressBar { IsIndeterminate = true });
+        painel.Children.Add(texto);
+        painel.Children.Add(new TextBlock
+        {
+            Text = "Você pode continuar trabalhando: ao terminar, o relatório comparativo é criado e aberto. Para ver o andamento de novo, use Comparar projetos.",
+            TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"],
+        });
+        var d = new ContentDialog
+        {
+            Title = "Comparando projetos", Content = painel, PrimaryButtonText = "Segundo plano", CloseButtonText = "Cancelar comparação",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        c.Dialogo = d;
+        c.Texto = texto;
+        var resposta = await filaDialogos.MostrarAsync(d);
+        c.Dialogo = null;
+        c.Texto = null;
+        if (resposta == ContentDialogResult.None && comparativo == c && !c.Cancelamento.IsCancellationRequested
+            && await Perguntas.Atual.ConfirmarAsync("Cancelar a comparação?", "A sessão da IA é encerrada e nenhum relatório é criado.", "Cancelar comparação", "Continuar"))
+            c.Cancelamento.Cancel();
+    }
+
+    async Task ConcluirComparativoAsync(ComparativoEmCurso c, Task<FimComparativo> tarefa)
+    {
+        FimComparativo? fim = null;
+        Exception? erro = null;
+        try { fim = await tarefa; }
+        catch (Exception e) { erro = e; }
+        comparativo = null;
+        c.Dialogo?.Hide();
+        c.Cancelamento.Dispose();
+        if (fechada) return;
+        if (erro is not null) { MostrarMensagem(InfoBarSeverity.Error, "O comparativo não pôde ser concluído", Erro(erro)); return; }
+        if (fim is not { Dados: { } dados })
+        {
+            MostrarMensagem(InfoBarSeverity.Informational, "Comparação cancelada", "Nenhum relatório foi criado.");
+            return;
+        }
+        await NaFilaAsync(() => TentarAsync(async () =>
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(c.Destino)!);
+            if (!await ImportarParaAsync(dados, c.Destino, abrir: true, entrega: true)) return;
+            var (titulo, severidade) = fim.Resultado switch
+            {
+                ModeloComparativo.Iguais => ("Comparativo pronto: projetos iguais", InfoBarSeverity.Success),
+                ModeloComparativo.Diferentes => ("Comparativo pronto: projetos diferentes", InfoBarSeverity.Warning),
+                _ => ("Comparativo pronto: comparação inconclusiva", InfoBarSeverity.Warning),
+            };
+            MostrarMensagem(severidade, titulo, fim.Situacao == "concluida"
+                ? "Confira as diferenças no relatório. " + Path.GetFileName(c.Destino) + "."
+                : "A IA não entregou o resultado: " + (fim.Mensagem ?? "motivo não informado.") + " O relatório traz a pendência para conferir.");
+        }));
+    }
+}

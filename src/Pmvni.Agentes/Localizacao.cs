@@ -65,6 +65,14 @@ public sealed record Pecas(string? Codex, string? Claude)
     public string? VersaoAnaliseClaude { get; init; }
     internal string? SkillDoPlugin(Provedor p) => p == Provedor.Claude ? AnaliseClaude : AnaliseChatGpt;
     internal string? VersaoDoPluginAtual(Provedor p) => p == Provedor.Claude ? VersaoAnaliseClaude : VersaoAnaliseChatGpt;
+    /// <summary>2026-12-06: a pasta da skill do plugin comparativo-chatgpt (Relatórios › Comparar projetos); null = não achado.</summary>
+    public string? ComparativoChatGpt { get; init; }
+    public string? VersaoComparativoChatGpt { get; init; }
+    /// <summary>2026-12-06: a pasta da skill do plugin comparativo-claude; null = não achado.</summary>
+    public string? ComparativoClaude { get; init; }
+    public string? VersaoComparativoClaude { get; init; }
+    internal string? SkillDoComparativo(Provedor p) => p == Provedor.Claude ? ComparativoClaude : ComparativoChatGpt;
+    internal string? VersaoDoComparativo(Provedor p) => p == Provedor.Claude ? VersaoComparativoClaude : VersaoComparativoChatGpt;
     public string? Node { get; init; }
 
     /// <summary>A pasta do Codex (<c>CODEX_HOME</c> ou <c>%USERPROFILE%\.codex</c>): o <c>config.toml</c> que a rota "herdar" lê (<see cref="RotaCodex"/>).</summary>
@@ -112,10 +120,31 @@ public static class Localizacao
                 && File.Exists(Path.Combine(p.Skill, "SKILL.md")))
             .OrderByDescending(p => VersaoComparavel(p.Versao)).FirstOrDefault();
         var node = NoPath(o, "node.exe");
+        var (cmpChatGpt, versaoCmpChatGpt) = Comparativo(o, raizes, Provedor.ChatGpt);
+        var (cmpClaude, versaoCmpClaude) = Comparativo(o, raizes, Provedor.Claude);
         return new Pecas(codex, claude)
         {
             CodexHome = o.CodexHome, AnaliseChatGpt = skillChatGpt, VersaoAnaliseChatGpt = versaoChatGpt, AnaliseClaude = skillClaude, VersaoAnaliseClaude = versaoClaude, Node = node,
+            ComparativoChatGpt = cmpChatGpt, VersaoComparativoChatGpt = versaoCmpChatGpt, ComparativoClaude = cmpClaude, VersaoComparativoClaude = versaoCmpClaude,
         };
+    }
+
+    /// <summary>2026-12-06: o plugin do comparativo de projetos (comparativo-chatgpt no Codex, comparativo-claude no Claude Code), achado nas mesmas
+    /// origens dos plugins de análise (kit configurado, rede, OneDrive e a instalação local); vale a maior versão.</summary>
+    static (string? Skill, string? Versao) Comparativo(OpcoesLocalizacao o, string?[] raizes, Provedor p)
+    {
+        var nome = OrquestradorComparativo.NomeDoPlugin(p);
+        var fontes = raizes.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => Path.Combine(r!, "01 - PLUGINS", "plugins", nome)).ToList();
+        var cache = p == Provedor.Claude
+            ? o.PastaClaude is null ? null : Path.Combine(o.PastaClaude, "plugins", "cache", "pmvni-local", nome)
+            : Path.Combine(o.CodexHome, "plugins", "cache", "pmvni-kit", nome);
+        if (cache is not null && MaiorVersao(cache).Pasta is { } instalado) fontes.Add(instalado);
+        var manifesto = p == Provedor.Claude ? ".claude-plugin" : ".codex-plugin";
+        return fontes
+            .Select(f => (Skill: Path.Combine(f, "skills", nome), Versao: VersaoDoPluginJson(Path.Combine(f, manifesto, "plugin.json"))))
+            .Where(f => Version.TryParse(f.Versao, out var v) && v >= new Version(OrquestradorComparativo.VersaoMinima)
+                && OrquestradorComparativo.ArquivosDaSkill.All(a => File.Exists(Path.Combine(f.Skill, a))))
+            .OrderByDescending(f => VersaoComparavel(f.Versao)).FirstOrDefault();
     }
 
     /// <summary>A versão que o próprio plugin instalado declara (<c>.codex-plugin\plugin.json</c>); null sem o arquivo (vale o nome da pasta).</summary>
