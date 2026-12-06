@@ -1147,7 +1147,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             new(ComandosApp.ArquivoAbrir, "Abrir relatório", "Selecionar um arquivo .rpmvni.", "relatorio-abrir"),
             new(ComandosApp.ArquivoImportar, "Importar análise da IA", "Importar o dados.json do kit de análise.", "relatorio-importar-ia"),
             new(ComandosApp.RelatoriosComparar, "Comparar projetos", "Comparar dois projetos e dizer se estão iguais.", "relatorio-comparar"),
-        ], maxColunas: 4, larguraMinima: 200, vertical: true);
+            // 2026-12-06: saiu da aba Arquivo da faixa; o comando é o mesmo (Faixas.CartoesDaTelaInicial o mantém na busca).
+            new(ComandosApp.EmitirProcessoAprovado, "Emitir projeto aprovado", "Carimbar e assinar cópias das pranchas aprovadas.", "relatorio-emitir-aprovado"),
+        ], maxColunas: 3, larguraMinima: 200, vertical: true);
         R.TextoVazio.MostrarRecentes();
         R.TextoVazio.DefinirRecentes([]);
         R.TextoVazio.DefinirRodape("Os relatórios são abertos no editor para consulta e edição.");

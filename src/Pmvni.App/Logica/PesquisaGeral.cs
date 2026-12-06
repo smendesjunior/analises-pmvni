@@ -246,6 +246,8 @@ public static class PesquisaGeral
             foreach (var aba in f.Abas)
                 foreach (var c in aba.Comandos)
                     Acrescentar(c, $"Comando · {rotulo} › {aba.Nome}");
+            foreach (var c in Faixas.CartoesDaTelaInicial(m))
+                Acrescentar(c, $"Comando · {rotulo} › Começar");
 
             void Acrescentar(ComandoFaixa c, string onde)
             {

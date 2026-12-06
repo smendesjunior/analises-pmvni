@@ -205,6 +205,8 @@ ICONES = {
     "relatorio-abrir": abrir,
     "relatorio-importar-ia": lambda: doc_com_placa("Importar análise da IA", "roxo", "magenta", BRILHO_IA),
     "relatorio-comparar": lambda: doc_com_placa("Comparar projetos", "turquesa", "verde", COMPARAR),
+    # 2026-12-06: Emitir projeto aprovado (antes na aba Arquivo da faixa): folha dourada com o visto verde.
+    "relatorio-emitir-aprovado": lambda: doc_com_placa("Emitir projeto aprovado", "dourado", "verde", CHECK),
 }
 
 
