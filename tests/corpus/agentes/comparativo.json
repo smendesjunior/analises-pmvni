@@ -1,0 +1,27 @@
+{
+  "comparativo": {
+    "comparacao": {
+      "versao": 1,
+      "resultado": "DIFERENTES",
+      "resumo": "A planta do térreo mudou a largura da escada; as demais pranchas estão iguais.",
+      "projeto_a": { "rotulo": "Arquitetura", "descricao": "Projeto arquitetônico, 2 pranchas." },
+      "projeto_b": { "rotulo": "Bombeiros", "descricao": "Projeto de prevenção e combate a incêndio, 2 pranchas." },
+      "pares": [
+        { "id": "P01", "a": { "arquivo": "arquitetura.pdf", "pagina": 1, "prancha": "ARQ 01/02", "titulo": "Planta baixa térreo" },
+          "b": { "arquivo": "bombeiros.pdf", "pagina": 1, "prancha": "PCI 01/02", "titulo": "Planta baixa térreo" },
+          "situacao": "DIFERENTE", "visual": "Diferente: escada redesenhada", "texto": "Igual", "cotas": "Diferente: largura da escada", "resumo": "Escada com largura diferente." },
+        { "id": "P02", "a": { "arquivo": "arquitetura.pdf", "pagina": 2, "prancha": "ARQ 02/02", "titulo": "Cortes" },
+          "b": { "arquivo": "bombeiros.pdf", "pagina": 2, "prancha": "PCI 02/02", "titulo": "Cortes" },
+          "situacao": "IGUAL", "visual": "Igual", "texto": "Igual", "cotas": "Igual" }
+      ],
+      "diferencas": [
+        { "id": "D01", "par": "P01", "categoria": "cota", "titulo": "Largura da escada",
+          "descricao": "A escada do térreo tem 1,20 m na arquitetura e 1,10 m no projeto de bombeiros.",
+          "no_projeto_a": "ARQ 01/02, planta do térreo: escada com 1,20 m.", "no_projeto_b": "PCI 01/02, planta do térreo: escada com 1,10 m.",
+          "providencia": "Compatibilizar a largura da escada nos dois projetos." }
+      ],
+      "limitacoes": ["Comparação visual em 150 dpi."],
+      "ferramentas": ["pdftotext", "pdftoppm"]
+    }
+  }
+}

@@ -1,0 +1,347 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+
+namespace Pmvni.Agentes;
+
+/// <summary>Um arquivo de um dos projetos comparados.</summary>
+public sealed record PecaComparada(string Caminho, string Nome, string Sha256, long Tamanho);
+
+/// <summary>Um lado da comparação (projeto A ou B): o rótulo que o analista deu e os arquivos.</summary>
+public sealed record LadoComparado(string Rotulo, IReadOnlyList<PecaComparada> Pecas);
+
+/// <summary>O que o tipo de comparação quer dizer (a escolha do formulário).</summary>
+public static class TiposDeComparacao
+{
+    public const string Revisoes = "revisoes";
+    public const string Disciplinas = "disciplinas";
+    public const string Livre = "livre";
+
+    public static IReadOnlyList<(string Id, string Nome)> Todos { get; } =
+    [
+        (Revisoes, "Revisão anterior × nova revisão"),
+        (Disciplinas, "Projetos de disciplinas diferentes (ex.: arquitetura × bombeiros)"),
+        (Livre, "Outra comparação"),
+    ];
+
+    public static string Nome(string? tipo) => Todos.FirstOrDefault(t => t.Id == tipo).Nome ?? "Outra comparação";
+
+    /// <summary>O objetivo padrão do comparativo, pelo tipo.</summary>
+    public static string Objetivo(string? tipo, string rotuloA, string rotuloB) => tipo switch
+    {
+        Revisoes => $"Conferir se a nova revisão ({rotuloB}) é igual à revisão anterior ({rotuloA}) e apontar tudo o que mudou: desenho, textos e cotas.",
+        Disciplinas => $"Conferir se os projetos {rotuloA} e {rotuloB} representam a mesma edificação, com o mesmo desenho, os mesmos textos e as mesmas cotas.",
+        _ => $"Conferir se os projetos {rotuloA} e {rotuloB} são iguais e apontar as diferenças visuais, de texto e de cotas.",
+    };
+}
+
+/// <summary>Os dados do pedido que entram no relatório.</summary>
+public sealed record DadosDoComparativo(string? Processo, string? Requerente, string Tipo, string? Pedido, LadoComparado A, LadoComparado B,
+    string? NomeProfissional, string? CargoProfissional, DateOnly Data)
+{
+    /// <summary>O plugin e a versão que fizeram a comparação (vão nas fontes).</summary>
+    public string? Plugin { get; init; }
+    public string? Modelo { get; init; }
+}
+
+/// <summary>2026-12-06 (Relatórios › Comparar projetos): monta o <c>dados.json</c> do relatório comparativo a partir do <c>comparacao.json</c> que
+/// o plugin (comparativo-chatgpt ou comparativo-claude) grava. A IA só compara; o Editor monta o relatório, com o modelo oficial na variante
+/// <c>config.tipo = "comparativo"</c>. Nada impede o relatório: sem resultado da IA (ou com ele incompleto), o relatório sai inconclusivo e o
+/// motivo vai no item e no campo conferir.</summary>
+public static class ModeloComparativo
+{
+    public const string Iguais = "IGUAIS";
+    public const string Diferentes = "DIFERENTES";
+    public const string Inconclusivo = "INCONCLUSIVO";
+
+    /// <summary>O conteúdo do relatório. <paramref name="comparacao"/> é o <c>comparacao.json</c> lido (null = a IA não entregou);
+    /// <paramref name="motivo"/> diz por que não há resultado (vai no relatório quando a comparação não veio).</summary>
+    public static JsonObject Montar(DadosDoComparativo d, JsonNode? comparacao, string? motivo = null)
+    {
+        var c = comparacao as JsonObject;
+        var avisos = new List<string>();
+        if (c is null)
+            avisos.Add(string.IsNullOrWhiteSpace(motivo) ? "a IA não entregou o resultado da comparação" : motivo.Trim().TrimEnd('.'));
+
+        var pares = (c?["pares"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
+        var diferencas = (c?["diferencas"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
+        if (c is not null && c["pares"] is not JsonArray) avisos.Add("a IA não listou os pares comparados");
+
+        // Os pares: ids estáveis (P01…), a situação normalizada.
+        var paresSaida = new JsonArray();
+        var situacaoDoPar = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nPar = 0;
+        foreach (var p in pares)
+        {
+            nPar++;
+            var id = Texto(p["id"]) is { Length: > 0 } pid ? pid : "P" + nPar.ToString("00", CultureInfo.InvariantCulture);
+            var sit = SituacaoDoPar(Texto(p["situacao"]));
+            situacaoDoPar[id] = sit;
+            paresSaida.Add(new JsonObject
+            {
+                ["id"] = id,
+                ["a"] = Folha(p["a"]) ?? "Sem correspondente",
+                ["b"] = Folha(p["b"]) ?? "Sem correspondente",
+                ["visual"] = Texto(p["visual"]) ?? "—",
+                ["texto"] = Texto(p["texto"]) ?? "—",
+                ["cotas"] = Texto(p["cotas"]) ?? "—",
+                ["situacao"] = Situacao(sit),
+                ["resumo"] = Texto(p["resumo"]) ?? (sit == "SEM_CORRESPONDENTE" ? "Folha sem correspondente no outro projeto." : null),
+            });
+        }
+
+        // Os itens: primeiro as diferenças, depois os pares que ficaram sem conferência ou sem correspondente, por fim os iguais (um item só).
+        var itens = new JsonArray();
+        var paresComDiferenca = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var contagem = new Dictionary<string, int>(StringComparer.Ordinal) { ["visual"] = 0, ["texto"] = 0, ["cota"] = 0, ["documento"] = 0 };
+        foreach (var dif in diferencas)
+        {
+            var categoria = Categoria(Texto(dif["categoria"]));
+            contagem[categoria]++;
+            var par = Texto(dif["par"]);
+            if (par is not null) paresComDiferenca.Add(par);
+            var titulo = Texto(dif["titulo"]) ?? "Diferença sem título";
+            var conferir = new List<string>();
+            if (Texto(dif["conferir"]) is { } cf) conferir.Add(cf);
+            var descricao = Texto(dif["descricao"]);
+            if (descricao is null) conferir.Add("a IA não descreveu a diferença");
+            var item = new JsonObject
+            {
+                ["titulo"] = NomeCategoria(categoria) + ": " + titulo,
+                ["situacao"] = "DIVERGENCIA_INTERNA",
+                ["verificacao"] = Juntar(descricao ?? "Diferença apontada pela IA, sem descrição.", par is null ? null : "Par " + par + DescricaoDoPar(pares, par) + "."),
+                ["providencia"] = Texto(dif["providencia"]) ?? ProvidenciaPadrao(d.Tipo),
+                ["base_legal"] = Texto(dif["no_projeto_a"]) ?? "Não informado.",
+                ["referencia"] = Texto(dif["no_projeto_b"]) ?? "Não informado.",
+                ["categoria"] = categoria,
+            };
+            if (par is not null) item["par"] = par;
+            if (conferir.Count > 0) item["conferir"] = Obs(conferir);
+            itens.Add(item);
+        }
+        foreach (var p in paresSaida.OfType<JsonObject>())
+        {
+            var id = p["id"]!.ToString();
+            var sit = situacaoDoPar[id];
+            if (paresComDiferenca.Contains(id) || sit == "IGUAL") continue;
+            var (titulo, situacao, verificacao) = sit switch
+            {
+                "SEM_CORRESPONDENTE" => ($"Folha sem correspondente: {id}", "DIVERGENCIA_INTERNA",
+                    $"A folha {Texto(p["a"]) ?? ""} | {Texto(p["b"]) ?? ""} existe em um só dos projetos."),
+                "DIFERENTE" => ($"Par {id} diferente", "DIVERGENCIA_INTERNA", Texto(p["resumo"]) ?? "A IA marcou o par como diferente sem detalhar a diferença."),
+                _ => ($"Par {id} não verificado", "NAO_COMPROVADO", Texto(p["resumo"]) ?? "A IA não conseguiu conferir este par."),
+            };
+            if (sit == "SEM_CORRESPONDENTE") contagem["documento"]++;
+            var item = new JsonObject
+            {
+                ["titulo"] = titulo,
+                ["situacao"] = situacao,
+                ["verificacao"] = verificacao,
+                ["providencia"] = situacao == "NAO_COMPROVADO" ? "Conferir este par manualmente." : ProvidenciaPadrao(d.Tipo),
+                ["base_legal"] = Texto(p["a"]) ?? "—",
+                ["referencia"] = Texto(p["b"]) ?? "—",
+                ["par"] = id,
+            };
+            if (sit is "DIFERENTE" or "NAO_VERIFICADO") item["conferir"] = Obs([sit == "DIFERENTE" ? "a diferença deste par não foi detalhada pela IA" : "par não conferido pela IA"]);
+            itens.Add(item);
+        }
+        var iguais = paresSaida.OfType<JsonObject>().Where(p => situacaoDoPar[p["id"]!.ToString()] == "IGUAL" && !paresComDiferenca.Contains(p["id"]!.ToString())).ToList();
+        if (iguais.Count > 0)
+        {
+            itens.Add(new JsonObject
+            {
+                ["titulo"] = iguais.Count == 1 ? "Par sem diferença" : $"Pares sem diferença ({iguais.Count})",
+                ["situacao"] = "ATENDE",
+                ["verificacao"] = "Desenho, textos e cotas conferidos sem diferença nos pares " + string.Join(", ", iguais.Select(p => p["id"]!.ToString())) + ".",
+                ["providencia"] = "Nenhuma.",
+                ["base_legal"] = string.Join("; ", iguais.Select(p => p["a"]!.ToString())),
+                ["referencia"] = string.Join("; ", iguais.Select(p => p["b"]!.ToString())),
+            });
+        }
+
+        var nDif = itens.OfType<JsonObject>().Count(i => i["situacao"]?.ToString() == "DIVERGENCIA_INTERNA");
+        var nNao = itens.OfType<JsonObject>().Count(i => i["situacao"]?.ToString() == "NAO_COMPROVADO");
+        if (itens.Count == 0 || c is null)
+        {
+            itens.Add(new JsonObject
+            {
+                ["titulo"] = "Comparação não concluída",
+                ["situacao"] = "NAO_COMPROVADO",
+                ["verificacao"] = "A comparação dos projetos não foi concluída: " + string.Join("; ", avisos.DefaultIfEmpty("a IA não listou pares nem diferenças")) + ".",
+                ["providencia"] = "Repetir a comparação ou comparar as pranchas manualmente.",
+                ["base_legal"] = Lista(d.A),
+                ["referencia"] = Lista(d.B),
+                ["conferir"] = Obs(avisos.DefaultIfEmpty("a IA não listou pares nem diferenças")),
+            });
+            nNao++;
+        }
+        var resultado = nDif > 0 ? Diferentes : nNao > 0 || paresSaida.Count == 0 ? Inconclusivo : Iguais;
+        var resultadoDaIa = Texto(c?["resultado"])?.ToUpperInvariant();
+        if (resultadoDaIa is not null && resultadoDaIa != resultado)
+            avisos.Add($"a IA concluiu {resultadoDaIa}, mas os pares e as diferenças entregues indicam {resultado}");
+
+        var nIguais = situacaoDoPar.Values.Count(s => s == "IGUAL");
+        var nParesDif = situacaoDoPar.Values.Count(s => s is "DIFERENTE" or "SEM_CORRESPONDENTE");
+        var nParesNao = situacaoDoPar.Values.Count(s => s == "NAO_VERIFICADO");
+        var resumoPares = $"{Contar(paresSaida.Count, "par", "pares")} • {nIguais} {(nIguais == 1 ? "igual" : "iguais")} • {nParesDif} {(nParesDif == 1 ? "diferente" : "diferentes")}"
+            + (nParesNao > 0 ? $" • {nParesNao} não {(nParesNao == 1 ? "verificado" : "verificados")}" : "");
+        var textoResultado = resultado switch { Iguais => "PROJETOS IGUAIS", Diferentes => "PROJETOS DIFERENTES", _ => "COMPARAÇÃO INCONCLUSIVA" };
+
+        var principais = itens.OfType<JsonObject>().Where(i => i["situacao"]?.ToString() != "ATENDE").Select(i => i["titulo"]!.ToString()).Take(3).ToList();
+        var capa = new JsonObject
+        {
+            ["protocolo"] = "Não se aplica",
+            ["rotulo_data"] = "COMPARAÇÃO",
+            ["data"] = d.Data.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+            ["processo"] = string.IsNullOrWhiteSpace(d.Processo) ? "Sem processo" : d.Processo.Trim(),
+            ["requerente"] = string.IsNullOrWhiteSpace(d.Requerente) ? "Não informado" : d.Requerente.Trim(),
+            ["quadros"] = new JsonArray(
+                Quadro("PROJETO A", "g", d.A.Rotulo, Contar(d.A.Pecas.Count, "arquivo", "arquivos")),
+                Quadro("PROJETO B", "g", d.B.Rotulo, Contar(d.B.Pecas.Count, "arquivo", "arquivos")),
+                Quadro("PARES COMPARADOS", nParesDif > 0 ? "a" : nParesNao > 0 || paresSaida.Count == 0 ? "a" : "g", Contar(paresSaida.Count, "par", "pares"), resumoPares),
+                Quadro("RESULTADO", resultado == Iguais ? "g" : resultado == Diferentes ? "r" : "a", textoResultado,
+                    Contar(nDif, "diferença", "diferenças") + (nNao > 0 ? " • " + Contar(nNao, "ponto não verificado", "pontos não verificados") : ""))),
+            ["pontos_confirmar"] = principais.Count > 0 ? string.Join(" • ", principais) : "Nenhuma diferença encontrada",
+        };
+
+        var objetivo = TiposDeComparacao.Objetivo(d.Tipo, d.A.Rotulo, d.B.Rotulo);
+        var bloco = new JsonObject
+        {
+            ["tipo"] = d.Tipo,
+            ["objetivo"] = string.IsNullOrWhiteSpace(d.Pedido) ? objetivo : objetivo + " Pedido do analista: " + d.Pedido.Trim(),
+            ["resultado"] = textoResultado,
+            ["projeto_a"] = Lado(d.A, Texto((c?["projeto_a"] as JsonObject)?["descricao"])),
+            ["projeto_b"] = Lado(d.B, Texto((c?["projeto_b"] as JsonObject)?["descricao"])),
+            ["pares"] = paresSaida,
+            ["resumo_pares"] = resumoPares,
+        };
+
+        var fontes = new JsonArray(
+            Fonte("Projeto A — " + d.A.Rotulo, Lista(d.A, comHash: true)),
+            Fonte("Projeto B — " + d.B.Rotulo, Lista(d.B, comHash: true)));
+        var ferramentas = (c?["ferramentas"] as JsonArray)?.Select(Texto).OfType<string>().ToList() ?? [];
+        if (ferramentas.Count > 0) fontes.Add(Fonte("Ferramentas", string.Join("; ", ferramentas) + "."));
+        var limitacoes = (c?["limitacoes"] as JsonArray)?.Select(Texto).OfType<string>().ToList() ?? [];
+        if (limitacoes.Count > 0) fontes.Add(Fonte("Limitações", string.Join("; ", limitacoes.Select(l => l.TrimEnd('.'))) + "."));
+        if (avisos.Count > 0) fontes.Add(Fonte("Observações do Editor", Maiuscula(string.Join("; ", avisos)) + "."));
+        if (d.Plugin is not null)
+            fontes.Add(Fonte("Comparação", "Feita pela IA com o plugin " + d.Plugin + (d.Modelo is null ? "" : " (modelo " + d.Modelo + ")") + ", a pedido do Editor PMVNI."));
+
+        var contas = new List<string>();
+        if (contagem["visual"] > 0) contas.Add(Contar(contagem["visual"], "visual", "visuais"));
+        if (contagem["texto"] > 0) contas.Add(contagem["texto"] + " de texto");
+        if (contagem["cota"] > 0) contas.Add(contagem["cota"] + (contagem["cota"] == 1 ? " de cota" : " de cotas"));
+        if (contagem["documento"] > 0) contas.Add(contagem["documento"] + " de documento");
+        var conclusao = resultado switch
+        {
+            Iguais => $"Os projetos {d.A.Rotulo} e {d.B.Rotulo} estão IGUAIS: nos {Contar(paresSaida.Count, "par comparado", "pares comparados")} não foi encontrada diferença de desenho, texto ou cota.",
+            Diferentes => $"Os projetos {d.A.Rotulo} e {d.B.Rotulo} estão DIFERENTES: {Contar(nDif, "diferença encontrada", "diferenças encontradas")}"
+                + (contas.Count > 0 ? " (" + string.Join(", ", contas) + ")" : "") + $" em {resumoPares}.",
+            _ => $"A comparação entre {d.A.Rotulo} e {d.B.Rotulo} ficou INCONCLUSIVA: há pontos não verificados e nenhuma diferença confirmada.",
+        };
+        if (Texto(c?["resumo"]) is { } resumoIa) conclusao += " " + resumoIa;
+
+        return new JsonObject
+        {
+            ["config"] = new JsonObject { ["orgao"] = "SECRETARIA MUNICIPAL DE OBRAS", ["tipo"] = Pmvni.Composicao.Kit.Comparativo.Tipo },
+            ["capa"] = capa,
+            ["comparativo"] = bloco,
+            ["itens"] = itens,
+            ["fontes"] = fontes,
+            ["conclusao"] = conclusao,
+            ["assinatura"] = new JsonObject
+            {
+                ["nome"] = string.IsNullOrWhiteSpace(d.NomeProfissional) ? "Responsável a confirmar na revisão" : d.NomeProfissional.Trim(),
+                ["cargo"] = string.IsNullOrWhiteSpace(d.CargoProfissional) ? "Cargo a confirmar na revisão" : d.CargoProfissional.Trim(),
+            },
+        };
+    }
+
+    /// <summary>O resultado (IGUAIS, DIFERENTES ou INCONCLUSIVO) gravado no relatório montado.</summary>
+    public static string ResultadoDe(JsonObject dados) => dados["comparativo"]?["resultado"]?.ToString() switch
+    {
+        "PROJETOS IGUAIS" => Iguais,
+        "PROJETOS DIFERENTES" => Diferentes,
+        _ => Inconclusivo,
+    };
+
+    static string SituacaoDoPar(string? s) => s?.ToUpperInvariant().Replace(' ', '_').Replace("Ã", "A", StringComparison.Ordinal) switch
+    {
+        "IGUAL" or "IGUAIS" => "IGUAL",
+        "DIFERENTE" or "DIFERENTES" => "DIFERENTE",
+        "SEM_CORRESPONDENTE" => "SEM_CORRESPONDENTE",
+        _ => "NAO_VERIFICADO",
+    };
+
+    static string Situacao(string par) => par switch
+    {
+        "IGUAL" => "ATENDE",
+        "DIFERENTE" or "SEM_CORRESPONDENTE" => "DIVERGENCIA_INTERNA",
+        _ => "NAO_COMPROVADO",
+    };
+
+    static string Categoria(string? c) => c?.ToLowerInvariant() switch
+    {
+        "visual" or "desenho" => "visual",
+        "texto" or "textual" => "texto",
+        "cota" or "cotas" or "medida" => "cota",
+        _ => "documento",
+    };
+
+    static string NomeCategoria(string c) => c switch { "visual" => "Visual", "texto" => "Texto", "cota" => "Cota", _ => "Documento" };
+
+    static string ProvidenciaPadrao(string tipo) => tipo == TiposDeComparacao.Revisoes
+        ? "Confirmar se a mudança foi intencional e se está indicada na nova revisão."
+        : "Compatibilizar os projetos: confirmar com o responsável técnico qual informação prevalece.";
+
+    static string DescricaoDoPar(List<JsonObject> pares, string id)
+    {
+        var p = pares.FirstOrDefault(x => string.Equals(Texto(x["id"]), id, StringComparison.OrdinalIgnoreCase));
+        return p is null ? "" : $" ({Folha(p["a"]) ?? "sem correspondente"} × {Folha(p["b"]) ?? "sem correspondente"})";
+    }
+
+    /// <summary>"ARQ-01.pdf, p. 2 — Planta baixa (ARQ 01/05)".</summary>
+    static string? Folha(JsonNode? no)
+    {
+        if (no is JsonValue) return Texto(no);
+        if (no is not JsonObject f) return null;
+        var arquivo = Texto(f["arquivo"]);
+        if (arquivo is null) return null;
+        var texto = Path.GetFileName(arquivo);
+        if (f["pagina"] is JsonValue v && (v.TryGetValue<int>(out var pg) || int.TryParse(v.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out pg)))
+            texto += ", p. " + pg.ToString(CultureInfo.InvariantCulture);
+        var detalhe = string.Join(" ", new[] { Texto(f["titulo"]), Texto(f["prancha"]) is { } pr ? "(" + pr + ")" : null }.OfType<string>());
+        return detalhe.Length > 0 ? texto + " — " + detalhe : texto;
+    }
+
+    static JsonObject Lado(LadoComparado l, string? descricao) => new()
+    {
+        ["rotulo"] = l.Rotulo,
+        ["descricao"] = descricao,
+        ["pecas"] = new JsonArray(l.Pecas.Select(p => (JsonNode?)JsonValue.Create(p.Nome)).ToArray()),
+    };
+
+    static string Lista(LadoComparado l, bool comHash = false) => l.Pecas.Count == 0 ? "Nenhum arquivo."
+        : string.Join("; ", l.Pecas.Select(p => comHash && p.Sha256.Length >= 12 ? $"{p.Nome} (sha256 {p.Sha256[..12]})" : p.Nome)) + ".";
+
+    static JsonObject Quadro(string titulo, string cor, string destaque, string apoio) =>
+        new() { ["titulo"] = titulo, ["cor"] = cor, ["destaque"] = destaque, ["apoio"] = apoio };
+
+    static JsonObject Fonte(string rotulo, string texto) => new() { ["rotulo"] = rotulo, ["texto"] = texto };
+
+    static string Obs(IEnumerable<string> motivos) => "Obs.: resultado a conferir pelo analista — " + string.Join("; ", motivos.Select(m => m.Trim().TrimEnd('.'))) + ".";
+
+    static string Contar(int n, string um, string varios) => n.ToString(CultureInfo.InvariantCulture) + " " + (n == 1 ? um : varios);
+
+    static string Juntar(string a, string? b) => b is null ? a : a.TrimEnd() + (a.TrimEnd().EndsWith('.') ? " " : ". ") + b;
+
+    static string Maiuscula(string s) => s.Length == 0 ? s : char.ToUpper(s[0], CultureInfo.GetCultureInfo("pt-BR")) + s[1..];
+
+    /// <summary>O texto não vazio do nó (string ou número); null para o resto.</summary>
+    static string? Texto(JsonNode? no)
+    {
+        if (no is not JsonValue v) return null;
+        var s = v.TryGetValue<string>(out var t) ? t : v.ToJsonString();
+        s = s.Trim();
+        return s.Length == 0 || s == "null" ? null : s;
+    }
+}

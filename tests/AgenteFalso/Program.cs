@@ -32,6 +32,7 @@ static class Program
             // fictícia já está na pasta).
             if (args[0].EndsWith("gerar-rpmvni.mjs", StringComparison.OrdinalIgnoreCase)
                 && (args.Contains("--anotar-sessao") || args is [_, "dados.json", "conferencia.json", "entrega-plugin.rpmvni"])) return 0;
+            if (cenario["comparativo"] is JsonObject comparativo) return Comparativo(args, comparativo);
             if (cenario["analise_claude"] is JsonValue pacoteClaude) return AnaliseClaude(args, pacoteClaude.GetValue<string>());
             if (cenario["analise_chatgpt"] is JsonObject chatgpt) return AnaliseChatGpt(args, chatgpt);
             if (args[0] == "dormir") { Dormir(60000); return 0; }
@@ -54,6 +55,41 @@ static class Program
             return Uso();
         }
         finally { saida.Flush(); }
+    }
+
+    /// <summary>2026-12-06: o papel do codex e do claude no comparativo de projetos. Grava o pedido recebido em chamadas-comparativo.jsonl e,
+    /// conforme o cenário, entrega o comparacao.json do cenário (com o id da entrada), sai com erro ("falhar") ou fica parado ("dormir").</summary>
+    static int Comparativo(string[] args, JsonObject cmp)
+    {
+        if (args is ["auth", "status", "--json"])
+        {
+            saida.WriteLine(cmp["sem_conta"]?.GetValue<bool>() == true ? """{"loggedIn":false}""" : """{"loggedIn":true,"authMethod":"claude.ai"}""");
+            return 0;
+        }
+        if (args.TakeLast(2).SequenceEqual(new[] { "login", "status" }))
+        {
+            saida.WriteLine(cmp["sem_conta"]?.GetValue<bool>() == true ? "Not logged in" : "Logged in using ChatGPT");
+            return 0;
+        }
+        var claude = args.Contains("--print");
+        if (!claude && args.FirstOrDefault() != "exec") return Uso();
+        var prompt = Console.In.ReadToEnd();
+        File.AppendAllText("chamadas-comparativo.jsonl", JsonSerializer.Serialize(new { args, kit = Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ"), pedido = prompt }, Opcoes) + Environment.NewLine);
+        saida.WriteLine(claude ? JsonSerializer.Serialize(new { type = "system", subtype = "init", session_id = Guid.NewGuid().ToString("D") })
+            : """{"type":"thread.started","thread_id":"falso"}""");
+        File.AppendAllText("andamento.txt", "Comparando as pranchas (agente falso)" + Environment.NewLine);
+        if (cmp["dormir"]?.GetValue<bool>() == true) { Dormir(60000); return 0; }
+        if (cmp["falhar"]?.GetValue<bool>() == true) { Console.Error.WriteLine("falha fictícia do comparativo"); return 1; }
+        if (cmp["comparacao"] is JsonObject entrega)
+        {
+            var copia = entrega.DeepClone().AsObject();
+            var entrada = JsonNode.Parse(File.ReadAllText("entrada-comparativo.json"))!;
+            copia["id_execucao"] = entrada["id_execucao"]?.ToString();
+            GravarJson("comparacao.json", copia);
+        }
+        else if (cmp["comparacao_texto"]?.ToString() is { } texto) File.WriteAllText("comparacao.json", texto);
+        saida.WriteLine(claude ? """{"type":"result","subtype":"success","result":"Comparativo fictício pronto"}""" : """{"type":"turn.completed"}""");
+        return 0;
     }
 
     static int AnaliseClaude(string[] args, string pacote)
