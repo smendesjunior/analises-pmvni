@@ -39,11 +39,10 @@ internal sealed class JanelaAprovacao : Window
     double inicioHorizontal, inicioVertical;
     readonly Image pagina = new();
     readonly Image selo = new() { IsHitTestVisible = false, Opacity = .9, Visibility = Visibility.Collapsed };
-    // Alinhado à esquerda, em Arial e na altura de linha do PDF (12 pt): o estilo implícito do app centralizaria o texto e a prévia não
-    // mostraria onde as linhas começam no PDF emitido.
+    // Centralizado, em Arial e na altura de linha do PDF (12 pt), na mesma largura do bloco: o PDF centraliza cada linha nessa largura.
     readonly TextBlock notas = new()
     {
-        IsHitTestVisible = false, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Left, FontFamily = new FontFamily("Arial"),
+        IsHitTestVisible = false, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontFamily = new FontFamily("Arial"),
         FontSize = 12, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, LineHeight = 16,
         Foreground = new SolidColorBrush(Colors.Black), Visibility = Visibility.Collapsed,
     };
@@ -580,17 +579,25 @@ internal sealed class JanelaAprovacao : Window
         {
             relato.Add($"PDF: carimbo ({marca.X:0.0},{marca.Y:0.0}) pt; observações {marca.Bloco} pt; {marca.Observacoes.Count} itens");
             using var rsa = System.Security.Cryptography.RSA.Create(2048);
-            var pedido = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=CAPTURA FICTICIA", rsa,
+            var pedido = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=FULANO DE EXEMPLO (FICTICIO):00000000000, O=Captura, C=BR", rsa,
                 System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
             using var certificado = pedido.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(1));
             using var analista = new CertificadoAberto(certificado, []);
             var desenhada = await Task.Run(() => CarimboAprovado.Desenhar(prancha, marca.Pagina, marca.X, marca.Y, "00042/2026", analista,
-                DateTimeOffset.Now, marca.Observacoes, marca.Bloco, marca.TemCarimbo, mostrarCertificado: false));
+                DateTimeOffset.Now, marca.Observacoes, marca.Bloco, marca.TemCarimbo, mostrarCertificado: true));
             using var fluxo = new MemoryStream(desenhada).AsRandomAccessStream();
             var pdf = await PdfDocument.LoadFromStreamAsync(fluxo);
             using var pagina = pdf.GetPage(0);
-            using var arquivo = File.Create(Path.Combine(pasta, "aprovacao-5-pdf.png"));
-            await pagina.RenderToStreamAsync(arquivo.AsRandomAccessStream(), new PdfPageRenderOptions { DestinationWidth = 1600 });
+            using (var arquivo = File.Create(Path.Combine(pasta, "aprovacao-5-pdf.png")))
+                await pagina.RenderToStreamAsync(arquivo.AsRandomAccessStream(), new PdfPageRenderOptions { DestinationWidth = 1600 });
+            // O carimbo ampliado, para conferir a data, a petição e o visto do analista no campo "Analista Técnico".
+            using (var arquivo = File.Create(Path.Combine(pasta, "aprovacao-6-carimbo.png")))
+                await pagina.RenderToStreamAsync(arquivo.AsRandomAccessStream(), new PdfPageRenderOptions
+                {
+                    SourceRect = new Rect((float)(marca.X * DipPorPonto - 8), (float)(marca.Y * DipPorPonto - 8),
+                        (float)(CarimboAprovado.LarguraPt * DipPorPonto + 16), (float)(CarimboAprovado.AlturaPt * DipPorPonto + 16)),
+                    DestinationWidth = 1400,
+                });
         }
         await File.WriteAllLinesAsync(Path.Combine(pasta, "aprovacao.txt"), relato);
     }

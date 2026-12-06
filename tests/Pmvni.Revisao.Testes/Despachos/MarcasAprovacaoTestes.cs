@@ -135,7 +135,7 @@ public class MarcasAprovacaoTestes
         Assert.Equal(615, bloco.Y, 6);
         var desenhada = CarimboAprovado.Desenhar(original, 0, selo.X, selo.Y, "TESTE-42", c, quando,
             [new ObservacaoPrancha("Nota arrastada.", "")], new PdfSharp.Drawing.XRect(bloco.X, bloco.Y, bloco.Largura, bloco.Altura),
-            mostrarCertificado: false);
+            mostrarCertificado: true);
         var assinado = CarimboAprovado.Assinar(desenhada, 0, c, quando);
 
         using var pdf = UglyToad.PdfPig.PdfDocument.Open(assinado.Pdf);
@@ -143,8 +143,27 @@ public class MarcasAprovacaoTestes
         var peticao = Assert.Single(palavras, p => p.Text == "TESTE-42").BoundingBox;
         Assert.InRange(peticao.Left, selo.X, selo.X + CarimboAprovado.LarguraPt);
         Assert.InRange(pagina.Altura - peticao.Top, selo.Y, selo.Y + CarimboAprovado.AlturaPt);
+        // Observações centralizadas na largura do bloco.
         var titulo = Assert.Single(palavras, p => p.Text == "OBSERVAÇÕES:").BoundingBox;
-        Assert.InRange(titulo.Left, bloco.X - 1, bloco.X + 2);
+        Assert.Equal(bloco.X + bloco.Largura / 2, (titulo.Left + titulo.Right) / 2, 1.5);
         Assert.InRange(pagina.Altura - titulo.Top, bloco.Y, bloco.Y + 12);
+
+        // O visto do analista (titular e data da assinatura) fica no campo "Analista Técnico" do carimbo: na arte normalizada para
+        // 1200 de largura, de (645, 600) a (1143, 770), à direita da divisória e acima do sublinhado.
+        var escala = CarimboAprovado.LarguraPt / 1200;
+        double vistoX = selo.X + 645 * escala, vistoY = selo.Y + 600 * escala, vistoL = 498 * escala, vistoA = 170 * escala;
+        // (A prancha fictícia já traz o nome do titular fora do carimbo: só contam as palavras dentro do carimbo.)
+        var visto = palavras.Where(p => (p.Text is "Assinado" or "FULANO" or "Dados:" || p.Text.StartsWith("2031.", StringComparison.Ordinal))
+            && p.BoundingBox.Left >= selo.X && p.BoundingBox.Right <= selo.X + CarimboAprovado.LarguraPt
+            && pagina.Altura - p.BoundingBox.Top >= selo.Y && pagina.Altura - p.BoundingBox.Bottom <= selo.Y + CarimboAprovado.AlturaPt).ToList();
+        foreach (var esperada in new[] { "Assinado", "FULANO", "Dados:" }) Assert.Contains(visto, p => p.Text == esperada);
+        foreach (var p in visto)
+        {
+            var b = p.BoundingBox;
+            Assert.True(b.Left >= vistoX - .5 && b.Right <= vistoX + vistoL + .5
+                && pagina.Altura - b.Top >= vistoY - .5 && pagina.Altura - b.Bottom <= vistoY + vistoA + .5,
+                $"\"{p.Text}\" em ({b.Left:0.0}; {pagina.Altura - b.Top:0.0})–({b.Right:0.0}; {pagina.Altura - b.Bottom:0.0}), fora do visto " +
+                $"({vistoX:0.0}; {vistoY:0.0})–({vistoX + vistoL:0.0}; {vistoY + vistoA:0.0})");
+        }
     }
 }

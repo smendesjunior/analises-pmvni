@@ -22,7 +22,7 @@ public sealed record ObservacaoPrancha(string Texto, string Referencia)
         var normal = new XFont("Arial", 9);
         var negrito = new XFont("Arial", 9, XFontStyleEx.Bold);
         const double alturaLinha = 12;
-        var trechos = new List<(string Texto, XFont Fonte, double X, double Base)>();
+        var trechos = new List<(string Texto, XFont Fonte, double X, double Base, double Largura)>();
         double x = 0, y = alturaLinha;
         void Acrescentar(string texto, XFont fonte)
         {
@@ -37,7 +37,7 @@ public sealed record ObservacaoPrancha(string Texto, string Referencia)
                     x = 0;
                     y += alturaLinha;
                 }
-                trechos.Add((palavra, fonte, x, y));
+                trechos.Add((palavra, fonte, x, y, largura));
                 x += largura + espaco;
             }
         }
@@ -52,9 +52,11 @@ public sealed record ObservacaoPrancha(string Texto, string Referencia)
         }
         if (y + 3 > limites.Height)
             throw new ArgumentException("As observações excedem a altura disponível na prancha.");
+        // Cada linha centralizada na largura do bloco (o título e as observações), como na prévia da janela de emissão.
+        var recuos = trechos.GroupBy(t => t.Base).ToDictionary(l => l.Key, l => (limites.Width - l.Max(t => t.X + t.Largura)) / 2);
         foreach (var trecho in trechos)
             grafico.DrawString(trecho.Texto, trecho.Fonte, XBrushes.Black,
-                limites.X + trecho.X, limites.Y + trecho.Base);
+                limites.X + recuos[trecho.Base] + trecho.X, limites.Y + trecho.Base);
         return y + 3;
     }
 }
