@@ -135,7 +135,7 @@ public class MarcasAprovacaoTestes
         Assert.Equal(615, bloco.Y, 6);
         var desenhada = CarimboAprovado.Desenhar(original, 0, selo.X, selo.Y, "TESTE-42", c, quando,
             [new ObservacaoPrancha("Nota arrastada.", "")], new PdfSharp.Drawing.XRect(bloco.X, bloco.Y, bloco.Largura, bloco.Altura),
-            mostrarCertificado: true);
+            mostrarCertificado: true, matricula: "969744");
         var assinado = CarimboAprovado.Assinar(desenhada, 0, c, quando);
 
         using var pdf = UglyToad.PdfPig.PdfDocument.Open(assinado.Pdf);
@@ -155,8 +155,8 @@ public class MarcasAprovacaoTestes
         // (A prancha fictícia já traz o nome do titular fora do carimbo: só contam as palavras dentro do carimbo.)
         var noCarimbo = palavras.Where(p => p.BoundingBox.Left >= selo.X && p.BoundingBox.Right <= selo.X + CarimboAprovado.LarguraPt
             && pagina.Altura - p.BoundingBox.Top >= selo.Y && pagina.Altura - p.BoundingBox.Bottom <= selo.Y + CarimboAprovado.AlturaPt).ToList();
-        var visto = noCarimbo.Where(p => p.Text is "ASSINADO" or "DIGITALMENTE" or "POR" or "FULANO" or "EXEMPLO" or "(FICTICIO)" or "10/03/2031").ToList();
-        foreach (var esperada in new[] { "ASSINADO", "POR", "FULANO", "(FICTICIO)", "10/03/2031" }) Assert.Contains(visto, p => p.Text == esperada);
+        var visto = noCarimbo.Where(p => p.Text is "ASSINADO" or "DIGITALMENTE" or "POR" or "FULANO" or "EXEMPLO" or "(FICTICIO)" or "10/03/2031" or "MATRÍCULA" or "969744").ToList();
+        foreach (var esperada in new[] { "ASSINADO", "POR", "FULANO", "(FICTICIO)", "10/03/2031", "MATRÍCULA", "969744" }) Assert.Contains(visto, p => p.Text == esperada);
         Assert.DoesNotContain(noCarimbo, p => p.Text.Contains("00000000000", StringComparison.Ordinal)); // sem o CPF do titular
         // Centralizado no campo: a linha "ASSINADO DIGITALMENTE POR" tem o meio no meio do campo.
         var rotulo = visto.Where(p => p.Text is "ASSINADO" or "DIGITALMENTE" or "POR").ToList();
@@ -170,4 +170,18 @@ public class MarcasAprovacaoTestes
                 $"({vistoX:0.0}; {vistoY:0.0})–({vistoX + vistoL:0.0}; {vistoY + vistoA:0.0})");
         }
     }
+
+    [Theory]
+    [InlineData("969744", "MATRÍCULA 969744")]
+    [InlineData("  matrícula 969744 ", "MATRÍCULA 969744")]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void Matricula_do_visto_ganha_o_rotulo_so_quando_falta(string? digitada, string? esperada) =>
+        Assert.Equal(esperada, CarimboAprovado.MatriculaDoVisto(digitada));
+
+    [Theory]
+    [InlineData("FULANO DE TAL:12345678901", "FULANO DE TAL")]
+    [InlineData("FULANO DE TAL", "FULANO DE TAL")]
+    public void Nome_do_visto_vem_sem_o_cpf(string titular, string esperado) =>
+        Assert.Equal(esperado, CarimboAprovado.NomeDoVisto(titular));
 }

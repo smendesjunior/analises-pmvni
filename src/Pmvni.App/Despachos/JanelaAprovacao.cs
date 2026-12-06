@@ -584,7 +584,7 @@ internal sealed class JanelaAprovacao : Window
             using var certificado = pedido.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(1));
             using var analista = new CertificadoAberto(certificado, []);
             var desenhada = await Task.Run(() => CarimboAprovado.Desenhar(prancha, marca.Pagina, marca.X, marca.Y, "00042/2026", analista,
-                DateTimeOffset.Now, marca.Observacoes, marca.Bloco, marca.TemCarimbo, mostrarCertificado: true));
+                DateTimeOffset.Now, marca.Observacoes, marca.Bloco, marca.TemCarimbo, mostrarCertificado: true, matricula: "123456"));
             using var fluxo = new MemoryStream(desenhada).AsRandomAccessStream();
             var pdf = await PdfDocument.LoadFromStreamAsync(fluxo);
             using var pagina = pdf.GetPage(0);

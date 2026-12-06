@@ -40,7 +40,8 @@ public static class CarimboAprovado
 
     public static byte[] Desenhar(byte[] prancha, int pagina, double x, double y, string peticao,
         CertificadoAberto analista, DateTimeOffset emissao,
-        IReadOnlyList<ObservacaoPrancha>? observacoes = null, XRect? areaObservacoes = null, bool incluirCarimbo = true, bool mostrarCertificado = true)
+        IReadOnlyList<ObservacaoPrancha>? observacoes = null, XRect? areaObservacoes = null, bool incluirCarimbo = true, bool mostrarCertificado = true,
+        string? matricula = null)
     {
         if (!incluirCarimbo && observacoes is not { Count: > 0 }) throw new ArgumentException("Selecione um carimbo ou observações.");
         ArgumentException.ThrowIfNullOrWhiteSpace(peticao);
@@ -94,7 +95,7 @@ public static class CarimboAprovado
                 Preencher(Area(186, 429, 98, 55), emissao.ToString("MM", CultureInfo.InvariantCulture));
                 Preencher(Area(324, 429, 139, 55), emissao.ToString("yyyy", CultureInfo.InvariantCulture));
                 Preencher(Area(525, 429, 625, 55), peticao.Trim());
-                if (mostrarCertificado) DesenharVisto(gfx, visto, analista.Info.Titular, emissao);
+                if (mostrarCertificado) DesenharVisto(gfx, visto, analista.Info.Titular, emissao, matricula);
             }
         }
         var forma = new PdfDictionary(doc);
@@ -118,11 +119,15 @@ public static class CarimboAprovado
     static readonly XColor VerdeDaArte = XColor.FromArgb(20, 92, 59), CinzaDaArte = XColor.FromArgb(92, 107, 100);
 
     /// <summary>O visto do analista no campo "Analista Técnico": "ASSINADO DIGITALMENTE POR", o nome em verde negrito (o maior que couber,
-    /// em até três linhas) e a data e a hora, tudo centralizado na largura e na altura do campo. O nome vem sem o CPF que o ICP-Brasil
-    /// acrescenta ao titular ("NOME:00000000000"): o CPF continua no certificado da assinatura digital.</summary>
-    internal static void DesenharVisto(XGraphics gfx, XRect area, string titular, DateTimeOffset quando)
+    /// em até três linhas), a matrícula do analista (dos Ajustes, quando preenchida) e a data e a hora, tudo centralizado na largura e na
+    /// altura do campo. O nome vem sem o CPF que o ICP-Brasil acrescenta ao titular ("NOME:00000000000"): no lugar dele vai a matrícula;
+    /// o CPF continua no certificado da assinatura digital.</summary>
+    internal static void DesenharVisto(XGraphics gfx, XRect area, string titular, DateTimeOffset quando, string? matricula = null)
     {
         var nome = NomeDoVisto(titular);
+        var linhaMatricula = MatriculaDoVisto(matricula);
+        const double espacoMatricula = 0.8;
+        var alturaMatricula = linhaMatricula is null ? 0 : 4.2 + espacoMatricula;
         const double rotulo = 4.2, vao = 1.7, entrelinha = 1.12;
         var fonteRotulo = new XFont("Arial", rotulo, XFontStyleEx.Bold);
         var fonteData = new XFont("Arial", rotulo, XFontStyleEx.Regular);
@@ -135,11 +140,11 @@ public static class CarimboAprovado
         {
             fonteNome = new XFont("Arial", tamanho, XFontStyleEx.Bold);
             linhas = Quebrar(gfx, fonteNome, nome, largura);
-            var alturaTotal = rotulo + vao + linhas.Count * tamanho * entrelinha + vao + rotulo;
+            var alturaTotal = rotulo + vao + linhas.Count * tamanho * entrelinha + vao + alturaMatricula + rotulo;
             if (linhas.Count <= 3 && alturaTotal <= area.Height && linhas.All(l => gfx.MeasureString(l, fonteNome).Width <= largura)) break;
         }
         var passo = fonteNome.Size * entrelinha;
-        var total = rotulo + vao + linhas.Count * passo + vao + rotulo;
+        var total = rotulo + vao + linhas.Count * passo + vao + alturaMatricula + rotulo;
         var y = area.Y + Math.Max(0, (area.Height - total) / 2);
         void Linha(string texto, XFont fonte, XColor cor, double altura)
         {
@@ -150,11 +155,24 @@ public static class CarimboAprovado
         y += vao;
         foreach (var l in linhas) Linha(l, fonteNome, VerdeDaArte, passo);
         y += vao;
+        if (linhaMatricula is not null)
+        {
+            Linha(linhaMatricula, fonteRotulo, CinzaDaArte, rotulo);
+            y += espacoMatricula;
+        }
         Linha(data, fonteData, CinzaDaArte, rotulo);
     }
 
     internal static string NomeDoVisto(string titular) =>
         System.Text.RegularExpressions.Regex.Replace(titular.Trim(), @"\s*:\s*\d{11,14}$", "");
+
+    /// <summary>"MATRÍCULA 969744" (o rótulo entra se veio só o número, como no fecho dos despachos); nulo quando não há matrícula.</summary>
+    internal static string? MatriculaDoVisto(string? matricula)
+    {
+        var m = matricula?.Trim().ToUpperInvariant();
+        if (string.IsNullOrEmpty(m)) return null;
+        return m.StartsWith("MATR", StringComparison.Ordinal) ? m : "MATRÍCULA " + m;
+    }
 
     static List<string> Quebrar(XGraphics gfx, XFont fonte, string texto, double largura)
     {
