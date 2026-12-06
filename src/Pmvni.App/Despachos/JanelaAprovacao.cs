@@ -24,16 +24,29 @@ internal sealed class JanelaAprovacao : Window
     {
         readonly InputSystemCursor mao = InputSystemCursor.Create(InputSystemCursorShape.Hand);
         readonly InputSystemCursor mira = InputSystemCursor.Create(InputSystemCursorShape.Cross);
-        internal void MostrarMao(bool navegar) => ProtectedCursor = navegar ? mao : mira;
+        readonly InputSystemCursor mover = InputSystemCursor.Create(InputSystemCursorShape.SizeAll);
+        internal void MostrarMao(bool navegar, bool sobreMarca = false) => ProtectedCursor = !navegar ? mira : sobreMarca ? mover : mao;
     }
 
     readonly FolhaInterativa folha = new();
     uint? ponteiroDeArraste;
+    // Arraste de uma marca já posta (carimbo ou observações): a posição só é gravada ao soltar; perder a captura devolve a marca ao lugar.
+    readonly ArrasteMarca arrasteMarca = new();
+    FrameworkElement? marcaArrastada;
+    uint? ponteiroDaMarca;
+    bool escolhendoNotas;
     Point inicioArraste;
     double inicioHorizontal, inicioVertical;
     readonly Image pagina = new();
     readonly Image selo = new() { IsHitTestVisible = false, Opacity = .9, Visibility = Visibility.Collapsed };
-    readonly TextBlock notas = new() { IsHitTestVisible = false, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Colors.Black), Visibility = Visibility.Collapsed };
+    // Alinhado à esquerda, em Arial e na altura de linha do PDF (12 pt): o estilo implícito do app centralizaria o texto e a prévia não
+    // mostraria onde as linhas começam no PDF emitido.
+    readonly TextBlock notas = new()
+    {
+        IsHitTestVisible = false, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Left, FontFamily = new FontFamily("Arial"),
+        FontSize = 12, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, LineHeight = 16,
+        Foreground = new SolidColorBrush(Colors.Black), Visibility = Visibility.Collapsed,
+    };
     readonly ScrollViewer vista = new() { ZoomMode = ZoomMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MinZoomFactor = .1f, MaxZoomFactor = 5 };
     readonly TextBlock estado = new() { VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock orientacao = new() { TextAlignment = TextAlignment.Left, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
@@ -53,7 +66,7 @@ internal sealed class JanelaAprovacao : Window
     // Fechada pelo usuário durante o carregamento: o erro do carregamento interrompido vira cancelamento (null), sem um segundo Close().
     bool fechada;
     readonly Button confirmar = new() { Content = "Confirmar prancha", IsEnabled = false };
-    const double DipPorPonto = 96d / 72;
+    const double DipPorPonto = MarcasAprovacao.DipPorPonto;
 
     JanelaAprovacao(string nome, ElementTheme tema, TaskCompletionSource<bool?>? revisao = null)
     {
@@ -148,20 +161,25 @@ internal sealed class JanelaAprovacao : Window
             confirmar.Click += (_, _) =>
             {
                 if (!confirmar.IsEnabled) return;
+                // A posição atual das marcas (também depois de arrastadas) é a que vai para o PDF.
                 var tamanho = dimensoes[indice];
-                var larguraNotas = Math.Min(420 / DipPorPonto, tamanho.Largura);
-                var topoNotas = ny / DipPorPonto;
-                var area = escolhidas.Count == 0 ? (PdfSharp.Drawing.XRect?)null :
-                    new PdfSharp.Drawing.XRect(Math.Clamp(nx / DipPorPonto, 0, tamanho.Largura - larguraNotas),
-                        topoNotas, larguraNotas, tamanho.Altura - topoNotas);
-                fim.TrySetResult(new MarcacaoAprovacao(indice, paginaSelo == indice,
-                    Math.Clamp(x / DipPorPonto, 0, Math.Max(0, tamanho.Largura - CarimboAprovado.LarguraPt)),
-                    Math.Clamp(y / DipPorPonto, 0, Math.Max(0, tamanho.Altura - CarimboAprovado.AlturaPt)), area, escolhidas.ToArray()));
+                PdfSharp.Drawing.XRect? area = null;
+                if (escolhidas.Count > 0)
+                {
+                    var bloco = MarcasAprovacao.NotasEmPontos(nx, ny, tamanho.Largura, tamanho.Altura);
+                    area = new PdfSharp.Drawing.XRect(bloco.X, bloco.Y, bloco.Largura, bloco.Altura);
+                }
+                var carimbo = MarcasAprovacao.CarimboEmPontos(x, y, tamanho.Largura, tamanho.Altura);
+                fim.TrySetResult(new MarcacaoAprovacao(indice, paginaSelo == indice, carimbo.X, carimbo.Y, area, escolhidas.ToArray()));
                 Close();
             };
         }
         var esc = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.Escape };
-        esc.Invoked += (_, a) => { modo = Colocacao.Nenhuma; Atualizar(); a.Handled = true; };
+        esc.Invoked += (_, a) =>
+        {
+            if (ponteiroDaMarca is not null) CancelarArrasteDaMarca(); // Esc no meio do arraste devolve a marca ao lugar
+            modo = Colocacao.Nenhuma; Atualizar(); a.Handled = true;
+        };
         raiz.KeyboardAccelerators.Add(esc);
         Closed += (_, _) => { fechada = true; fim.TrySetResult(null); };
         folha.Background = new SolidColorBrush(Colors.White);
@@ -208,7 +226,16 @@ internal sealed class JanelaAprovacao : Window
         };
         folha.PointerMoved += (_, e) =>
         {
-            if (ponteiroDeArraste == e.Pointer.PointerId)
+            if (ponteiroDaMarca == e.Pointer.PointerId && marcaArrastada is { } marca)
+            {
+                var p = e.GetCurrentPoint(folha).Position;
+                if (arrasteMarca.Mover(p.X, p.Y, folha.Width, folha.Height, marca.ActualWidth, marca.ActualHeight) is { } nova)
+                {
+                    Canvas.SetLeft(marca, nova.X); Canvas.SetTop(marca, nova.Y);
+                }
+                e.Handled = true;
+            }
+            else if (ponteiroDeArraste == e.Pointer.PointerId)
             {
                 ArrastarAte(e.GetCurrentPoint(vista).Position);
                 e.Handled = true;
@@ -218,12 +245,20 @@ internal sealed class JanelaAprovacao : Window
                 var p = e.GetCurrentPoint(folha).Position;
                 Posicionar(p.X, p.Y, false);
             }
+            else if (!carregando) folha.MostrarMao(true, MarcaEm(e.GetCurrentPoint(folha).Position) is not null);
         };
         folha.PointerPressed += (_, e) =>
         {
             var p = e.GetCurrentPoint(folha);
             if (!p.Properties.IsLeftButtonPressed || carregando || pagina.Source is null) return;
             if (modo != Colocacao.Nenhuma) Posicionar(p.Position.X, p.Position.Y, true);
+            else if (MarcaEm(p.Position) is { } marca && folha.CapturePointer(e.Pointer))
+            {
+                // Marca já posta: arrastar move; soltar sem arrastar é clique (nas observações, reabre a escolha).
+                ponteiroDaMarca = e.Pointer.PointerId;
+                marcaArrastada = marca;
+                arrasteMarca.Iniciar(Canvas.GetLeft(marca), Canvas.GetTop(marca), p.Position.X, p.Position.Y);
+            }
             else if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse && folha.CapturePointer(e.Pointer))
             {
                 ponteiroDeArraste = e.Pointer.PointerId;
@@ -234,14 +269,29 @@ internal sealed class JanelaAprovacao : Window
         };
         folha.PointerReleased += (_, e) =>
         {
+            if (ponteiroDaMarca == e.Pointer.PointerId)
+            {
+                ConcluirArrasteDaMarca(e.GetCurrentPoint(folha).Position);
+                folha.ReleasePointerCapture(e.Pointer);
+                e.Handled = true;
+                return;
+            }
             if (ponteiroDeArraste != e.Pointer.PointerId) return;
             ArrastarAte(e.GetCurrentPoint(vista).Position);
             ponteiroDeArraste = null;
             folha.ReleasePointerCapture(e.Pointer);
             e.Handled = true;
         };
-        folha.PointerCaptureLost += (_, e) => { if (ponteiroDeArraste == e.Pointer.PointerId) ponteiroDeArraste = null; };
-        folha.PointerCanceled += (_, e) => { if (ponteiroDeArraste == e.Pointer.PointerId) ponteiroDeArraste = null; };
+        folha.PointerCaptureLost += (_, e) =>
+        {
+            if (ponteiroDaMarca == e.Pointer.PointerId) CancelarArrasteDaMarca();
+            if (ponteiroDeArraste == e.Pointer.PointerId) ponteiroDeArraste = null;
+        };
+        folha.PointerCanceled += (_, e) =>
+        {
+            if (ponteiroDaMarca == e.Pointer.PointerId) CancelarArrasteDaMarca();
+            if (ponteiroDeArraste == e.Pointer.PointerId) ponteiroDeArraste = null;
+        };
         raiz.Loaded += (_, _) => PainelPrancha.Dimensionar(this);
         Atualizar();
     }
@@ -271,18 +321,62 @@ internal sealed class JanelaAprovacao : Window
     void ArrastarAte(Point ponto) => vista.ChangeView(inicioHorizontal + inicioArraste.X - ponto.X,
         inicioVertical + inicioArraste.Y - ponto.Y, null, disableAnimation: true);
 
+    /// <summary>A marca já posta nesta página sob o ponto (as observações ficam por cima do carimbo).</summary>
+    FrameworkElement? MarcaEm(Point p)
+    {
+        if (apenasRevisao || modo != Colocacao.Nenhuma) return null;
+        if (paginaNotas == indice && escolhidas.Count > 0 && MarcasAprovacao.Contem(nx, ny, notas.ActualWidth, notas.ActualHeight, p.X, p.Y))
+            return notas;
+        if (paginaSelo == indice && MarcasAprovacao.Contem(x, y, selo.ActualWidth, selo.ActualHeight, p.X, p.Y)) return selo;
+        return null;
+    }
+
+    void ConcluirArrasteDaMarca(Point p)
+    {
+        var marca = marcaArrastada;
+        if (marca is not null && arrasteMarca.Mover(p.X, p.Y, folha.Width, folha.Height, marca.ActualWidth, marca.ActualHeight) is { } final)
+        {
+            Canvas.SetLeft(marca, final.X); Canvas.SetTop(marca, final.Y);
+        }
+        arrasteMarca.Encerrar();
+        ponteiroDaMarca = null;
+        marcaArrastada = null;
+        if (marca is null) return;
+        if (arrasteMarca.Moveu)
+        {
+            if (marca == selo) { x = Canvas.GetLeft(selo); y = Canvas.GetTop(selo); }
+            else { nx = Canvas.GetLeft(notas); ny = Canvas.GetTop(notas); }
+            Atualizar();
+        }
+        else if (marca == notas) _ = ReabrirNotasAsync();
+    }
+
+    void CancelarArrasteDaMarca()
+    {
+        arrasteMarca.Encerrar();
+        ponteiroDaMarca = null;
+        marcaArrastada = null;
+        folha.ReleasePointerCaptures();
+        Atualizar(); // devolve a marca à posição gravada
+    }
+
+    async Task ReabrirNotasAsync()
+    {
+        try { await EscolherNotasAsync(); }
+        catch (Exception e) { estado.Text = e.Message; }
+    }
+
     void Posicionar(double px, double py, bool aceita)
     {
         bool carimbo = modo == Colocacao.Selo;
         FrameworkElement elemento = carimbo ? selo : notas;
         if (!carimbo && escolhidas.Count == 0) return;
-        var largura = carimbo ? selo.Width : Math.Min(420, folha.Width);
+        var largura = carimbo ? selo.Width : MarcasAprovacao.LarguraNotas(folha.Width);
         if (largura > folha.Width || carimbo && selo.Height > folha.Height) return;
         elemento.Width = largura;
-        px = Math.Clamp(px, 0, folha.Width - largura);
         elemento.Visibility = Visibility.Visible;
         if (!carimbo) notas.Measure(new Windows.Foundation.Size(largura, double.PositiveInfinity));
-        py = Math.Clamp(py, 0, Math.Max(0, folha.Height - (carimbo ? selo.Height : notas.DesiredSize.Height)));
+        (px, py) = MarcasAprovacao.Limitar(px, py, folha.Width, folha.Height, largura, carimbo ? selo.Height : notas.DesiredSize.Height);
         Canvas.SetLeft(elemento, px); Canvas.SetTop(elemento, py); elemento.Visibility = Visibility.Visible;
         if (!aceita) return;
         if (carimbo) { x = px; y = py; paginaSelo = indice; }
@@ -311,32 +405,76 @@ internal sealed class JanelaAprovacao : Window
             Colocacao.Selo => "Clique na prancha para posicionar o carimbo de aprovação.",
             Colocacao.Notas => "Clique na prancha para posicionar as observações.",
             _ when apenasRevisao => "Confira a prancha e escolha se deseja acrescentar uma marcação.",
-            _ when confirmar.IsEnabled => "Prancha preparada para confirmação.",
+            _ when confirmar.IsEnabled => "Prancha preparada para confirmação. " + (paginaSelo == indice, paginaNotas == indice) switch
+            {
+                (true, true) => "Arraste o carimbo ou as observações para movê-los; clique nas observações para alterá-las.",
+                (false, true) => "Arraste as observações para movê-las; clique nelas para alterá-las.",
+                _ => "Arraste o carimbo para movê-lo.",
+            },
             _ => "Arraste para mover a prancha. Use Shift + roda para ampliar ou reduzir. Selecione o carimbo ou as observações para posicioná-los.",
         };
     }
 
+    /// <summary>Abre a escolha das observações com as atuais marcadas. Com o bloco já posto nesta página, a nova escolha o substitui na
+    /// mesma posição (só sobe o necessário para caber na folha); sem bloco posto, a escolha passa a ser posicionada com um clique.</summary>
     async Task EscolherNotasAsync()
     {
-        var painel = new StackPanel { Spacing = 8 };
-        var itens = ObservacaoPrancha.Predefinidas.Concat(personalizadas).ToList();
-        var caixas = itens.Select(o => new CheckBox { Content = new TextBlock { Text = o.Texto + " " + o.Referencia, TextWrapping = TextWrapping.Wrap }, IsChecked = escolhidas.Contains(o) }).ToList();
-        foreach (var c in caixas) painel.Children.Add(c);
-        var nova = new TextBox { Header = "Criar nova observação", AcceptsReturn = true };
-        var referencia = new TextBox { Header = "Referência (opcional)" };
-        painel.Children.Add(nova); painel.Children.Add(referencia);
-        var dialogo = new ContentDialog { XamlRoot = raiz.XamlRoot, Title = "Adicionar observações", Content = new ScrollViewer { Content = painel, MaxHeight = 520 }, PrimaryButtonText = "Aplicar", CloseButtonText = "Cancelar" };
-        if (await dialogo.ShowAsync() != ContentDialogResult.Primary) return;
-        escolhidas = itens.Where((_, i) => caixas[i].IsChecked == true).ToList();
-        if (!string.IsNullOrWhiteSpace(nova.Text))
+        if (escolhendoNotas) return;
+        escolhendoNotas = true;
+        try
         {
-            var obs = new ObservacaoPrancha(nova.Text.Trim(), referencia.Text.Trim());
-            personalizadas.Add(obs); escolhidas.Add(obs);
+            var noLugar = paginaNotas == indice && escolhidas.Count > 0;
+            var painel = new StackPanel { Spacing = 8 };
+            var itens = ObservacaoPrancha.Predefinidas.Concat(personalizadas).ToList();
+            var marcadas = MarcasAprovacao.Marcadas(itens, escolhidas);
+            var caixas = itens.Select((o, i) => new CheckBox { Content = new TextBlock { Text = o.Texto + " " + o.Referencia, TextWrapping = TextWrapping.Wrap }, IsChecked = marcadas[i] }).ToList();
+            foreach (var c in caixas) painel.Children.Add(c);
+            var nova = new TextBox { Header = "Criar nova observação", AcceptsReturn = true };
+            var referencia = new TextBox { Header = "Referência (opcional)" };
+            painel.Children.Add(nova); painel.Children.Add(referencia);
+            var dialogo = new ContentDialog { XamlRoot = raiz.XamlRoot, Title = noLugar ? "Alterar observações" : "Adicionar observações",
+                Content = new ScrollViewer { Content = painel, MaxHeight = 520 }, PrimaryButtonText = "Aplicar", CloseButtonText = "Cancelar" };
+            if (await dialogo.ShowAsync() != ContentDialogResult.Primary) return;
+            ObservacaoPrancha? criada = null;
+            if (!string.IsNullOrWhiteSpace(nova.Text))
+            {
+                criada = new ObservacaoPrancha(nova.Text.Trim(), referencia.Text.Trim());
+                if (!itens.Contains(criada)) personalizadas.Add(criada);
+            }
+            escolhidas = MarcasAprovacao.Reescolher(itens, caixas.Select(c => c.IsChecked == true).ToArray(), criada);
+            PreencherNotas();
+            if (escolhidas.Count == 0)
+            {
+                paginaNotas = -1; modo = Colocacao.Nenhuma;
+            }
+            else if (noLugar)
+            {
+                var largura = MarcasAprovacao.LarguraNotas(folha.Width);
+                notas.Width = largura;
+                notas.Measure(new Windows.Foundation.Size(largura, double.PositiveInfinity));
+                (nx, ny) = MarcasAprovacao.Limitar(nx, ny, folha.Width, folha.Height, largura, notas.DesiredSize.Height);
+                modo = Colocacao.Nenhuma;
+            }
+            else
+            {
+                paginaNotas = -1; modo = Colocacao.Notas;
+            }
+            Atualizar();
         }
-        notas.Text = "OBSERVAÇÕES:\n" + string.Join("\n\n", escolhidas.Select((o,i) => $"{i+1:00} – {o.Texto} {o.Referencia}"));
-        notas.FontSize = 12;
-        modo = escolhidas.Count == 0 ? Colocacao.Nenhuma : Colocacao.Notas;
-        paginaNotas = -1; Atualizar();
+        finally { escolhendoNotas = false; }
+    }
+
+    void PreencherNotas()
+    {
+        notas.Inlines.Clear();
+        notas.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "OBSERVAÇÕES:", FontWeight = Microsoft.UI.Text.FontWeights.Bold });
+        for (int i = 0; i < escolhidas.Count; i++)
+        {
+            notas.Inlines.Add(new Microsoft.UI.Xaml.Documents.LineBreak());
+            notas.Inlines.Add(new Microsoft.UI.Xaml.Documents.LineBreak());
+            notas.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"{i + 1:00} – {escolhidas[i].Texto} " });
+            notas.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = escolhidas[i].Referencia, FontWeight = Microsoft.UI.Text.FontWeights.Bold });
+        }
     }
 
     async Task ExibirAsync(int nova)
@@ -359,6 +497,130 @@ internal sealed class JanelaAprovacao : Window
             vista.ChangeView(0, 0, (float)Math.Clamp(Math.Min(Math.Max(1, vista.ActualWidth - 24) / folha.Width, Math.Max(1, vista.ActualHeight - 24) / folha.Height), .1, 1));
         }
         finally { carregando = false; Atualizar(); }
+    }
+
+    /// <summary>Desenvolvimento (modo --captura): uma prancha fictícia com o carimbo e as observações postos, depois arrastados (pelo mesmo
+    /// caminho do ponteiro), a escolha das observações reaberta pelo clique no bloco, o bloco reescolhido no mesmo lugar e o PDF desenhado
+    /// com a posição final (certificado autoassinado só da captura). Grava aprovacao-*.png e aprovacao.txt com as posições.</summary>
+    internal static async Task CapturarAsync(string pasta, ElementTheme tema)
+    {
+        var relato = new List<string>();
+        async Task Gravar(FrameworkElement elemento, string nome)
+        {
+            try { await CapturaXaml.CapturarXamlAsync(elemento, Path.Combine(pasta, nome)); }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException) { relato.Add($"{nome}: {e.Message}"); }
+        }
+        var prancha = PranchaDaCaptura();
+        async Task Roteiro(JanelaAprovacao janela)
+        {
+            await Task.Delay(800);
+            var f = janela.folha;
+            janela.modo = Colocacao.Selo;
+            janela.Posicionar(f.Width - janela.selo.Width - 60, f.Height - janela.selo.Height - 60, true);
+            janela.escolhidas = [ObservacaoPrancha.Predefinidas[1], ObservacaoPrancha.Predefinidas[2], ObservacaoPrancha.Predefinidas[3]];
+            janela.PreencherNotas();
+            janela.modo = Colocacao.Notas;
+            janela.Posicionar(f.Width - janela.selo.Width - MarcasAprovacao.LarguraNotasDip - 100, f.Height - 420, true);
+            await Task.Delay(500);
+            relato.Add($"postas: carimbo ({janela.x:0},{janela.y:0}) observações ({janela.nx:0},{janela.ny:0}) DIP");
+            await Gravar(janela.raiz, "aprovacao-1-postas.png");
+
+            // Arraste: o carimbo para o alto à esquerda e as observações para logo abaixo dele.
+            void Arrastar(double deX, double deY, double ateX, double ateY)
+            {
+                var alvo = janela.MarcaEm(new Point(deX, deY)) ?? throw new InvalidOperationException($"Nenhuma marca em ({deX:0},{deY:0}).");
+                janela.ponteiroDaMarca = 0; janela.marcaArrastada = alvo;
+                janela.arrasteMarca.Iniciar(Canvas.GetLeft(alvo), Canvas.GetTop(alvo), deX, deY);
+                if (janela.arrasteMarca.Mover((deX + ateX) / 2, (deY + ateY) / 2, f.Width, f.Height, alvo.ActualWidth, alvo.ActualHeight) is { } meio)
+                {
+                    Canvas.SetLeft(alvo, meio.X); Canvas.SetTop(alvo, meio.Y);
+                }
+                janela.ConcluirArrasteDaMarca(new Point(ateX, ateY));
+            }
+            Arrastar(janela.x + 20, janela.y + 20, 80, 80);
+            Arrastar(janela.nx + 20, janela.ny + 10, 80, 80 + janela.selo.Height + 30);
+            await Task.Delay(400);
+            relato.Add($"arrastadas: carimbo ({janela.x:0},{janela.y:0}) observações ({janela.nx:0},{janela.ny:0}) DIP");
+            await Gravar(janela.raiz, "aprovacao-2-arrastadas.png");
+
+            // Clique simples no bloco: reabre a escolha com as atuais marcadas.
+            var (antesX, antesY) = (janela.nx, janela.ny);
+            var cliqueEm = new Point(janela.nx + 30, janela.ny + 8);
+            janela.ponteiroDaMarca = 0; janela.marcaArrastada = janela.MarcaEm(cliqueEm);
+            janela.arrasteMarca.Iniciar(janela.nx, janela.ny, cliqueEm.X, cliqueEm.Y);
+            janela.ConcluirArrasteDaMarca(new Point(cliqueEm.X + 1, cliqueEm.Y + 1));
+            await Task.Delay(900);
+            var dialogo = VisualTreeHelper.GetOpenPopupsForXamlRoot(janela.raiz.XamlRoot).Select(p => p.Child).OfType<ContentDialog>().FirstOrDefault();
+            if (dialogo is null) { relato.Add("ERRO: o clique no bloco não reabriu a escolha."); return; }
+            var caixas = Descendentes(dialogo).OfType<CheckBox>().ToList();
+            relato.Add($"reaberta: \"{dialogo.Title}\", {caixas.Count(c => c.IsChecked == true)} de {caixas.Count} marcadas");
+            await Gravar(dialogo, "aprovacao-3-reaberta.png");
+            caixas[2].IsChecked = false; caixas[0].IsChecked = true; caixas[6].IsChecked = true; // troca a escolha
+            var aplicar = Descendentes(dialogo).OfType<Button>().First(b => b.Name == "PrimaryButton");
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new ButtonAutomationPeer(aplicar)).Invoke();
+            await Task.Delay(700);
+            relato.Add($"reescolhida: {janela.escolhidas.Count} observações; bloco ({janela.nx:0},{janela.ny:0}) DIP, antes ({antesX:0},{antesY:0})"
+                + (janela.nx == antesX && janela.ny == antesY ? " — mesma posição" : " — MUDOU DE POSIÇÃO"));
+            await Gravar(janela.raiz, "aprovacao-4-reescolhida.png");
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new ButtonAutomationPeer(janela.confirmar)).Invoke();
+        }
+        // Qualquer passo que falhe fecha a janela (a marcação volta nula) em vez de deixar a captura parada esperando.
+        var marca = await SelecionarAsync(prancha, "PRANCHA FICTÍCIA.pdf", tema, async janela =>
+        {
+            try
+            {
+                await Roteiro(janela);
+                await Task.WhenAny(janela.fim.Task, Task.Delay(3000));
+            }
+            catch (Exception e) { relato.Add("ERRO no roteiro: " + e); }
+            finally { if (!janela.fim.Task.IsCompleted) janela.Close(); }
+        });
+        if (marca is null) { relato.Add("ERRO: a janela não devolveu a marcação."); }
+        else
+        {
+            relato.Add($"PDF: carimbo ({marca.X:0.0},{marca.Y:0.0}) pt; observações {marca.Bloco} pt; {marca.Observacoes.Count} itens");
+            using var rsa = System.Security.Cryptography.RSA.Create(2048);
+            var pedido = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=CAPTURA FICTICIA", rsa,
+                System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+            using var certificado = pedido.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(1));
+            using var analista = new CertificadoAberto(certificado, []);
+            var desenhada = await Task.Run(() => CarimboAprovado.Desenhar(prancha, marca.Pagina, marca.X, marca.Y, "00042/2026", analista,
+                DateTimeOffset.Now, marca.Observacoes, marca.Bloco, marca.TemCarimbo, mostrarCertificado: false));
+            using var fluxo = new MemoryStream(desenhada).AsRandomAccessStream();
+            var pdf = await PdfDocument.LoadFromStreamAsync(fluxo);
+            using var pagina = pdf.GetPage(0);
+            using var arquivo = File.Create(Path.Combine(pasta, "aprovacao-5-pdf.png"));
+            await pagina.RenderToStreamAsync(arquivo.AsRandomAccessStream(), new PdfPageRenderOptions { DestinationWidth = 1600 });
+        }
+        await File.WriteAllLinesAsync(Path.Combine(pasta, "aprovacao.txt"), relato);
+    }
+
+    static IEnumerable<DependencyObject> Descendentes(DependencyObject raiz)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(raiz); i++)
+        {
+            var filho = VisualTreeHelper.GetChild(raiz, i);
+            yield return filho;
+            foreach (var neto in Descendentes(filho)) yield return neto;
+        }
+    }
+
+    /// <summary>Uma prancha A3 deitada, fictícia, só com moldura e um retângulo de desenho (sem texto, sem depender de fontes), para a captura.</summary>
+    static byte[] PranchaDaCaptura()
+    {
+        using var doc = new PdfSharp.Pdf.PdfDocument();
+        var folha = doc.AddPage();
+        folha.Width = PdfSharp.Drawing.XUnit.FromMillimeter(420);
+        folha.Height = PdfSharp.Drawing.XUnit.FromMillimeter(297);
+        using (var g = PdfSharp.Drawing.XGraphics.FromPdfPage(folha))
+        {
+            var largura = folha.Width.Point; var altura = folha.Height.Point;
+            g.DrawRectangle(new PdfSharp.Drawing.XPen(PdfSharp.Drawing.XColors.Black, 1.5), 28, 14, largura - 42, altura - 28);
+            g.DrawRectangle(new PdfSharp.Drawing.XPen(PdfSharp.Drawing.XColors.Gray, .8), 80, 60, 420, 300);
+        }
+        using var saida = new MemoryStream();
+        doc.Save(saida);
+        return saida.ToArray();
     }
 
     public static async Task<bool?> RevisarAsync(byte[] bytes, string nome, int pagina, ElementTheme tema)

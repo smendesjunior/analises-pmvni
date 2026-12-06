@@ -501,6 +501,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             {
                 // Desenvolvimento: um PNG da janela em cada módulo, e fecha.
                 Directory.CreateDirectory(pastaCaptura);
+                // A emissão do projeto aprovado: marcas postas, arrastadas e reescolhidas, e o PDF. PMVNI_CAPTURA_APENAS=aprovacao grava só ela.
+                try { await JanelaAprovacao.CapturarAsync(pastaCaptura, TemaAtual); } catch (Exception e) { RegistroErros.Gravar("captura.aprovacao", e); }
+                if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") == "aprovacao") { Application.Current.Exit(); return; }
                 var cabecalhos = new System.Text.Json.Nodes.JsonArray();
                 foreach (var m in Faixas.Disponiveis)
                 {

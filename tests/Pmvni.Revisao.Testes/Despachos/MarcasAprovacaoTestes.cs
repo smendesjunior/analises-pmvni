@@ -1,0 +1,150 @@
+using Pmvni.App;
+using Xunit;
+
+namespace Pmvni.Revisao.Testes.DespachosTestes;
+
+/// <summary>Carimbo e observações do projeto aprovado: arrastar depois de postos, distinguir clique de arraste, reescolher as observações
+/// mantendo o bloco no lugar e levar a posição final da tela ao PDF.</summary>
+public class MarcasAprovacaoTestes
+{
+    const double Folha = 1000;
+
+    [Fact]
+    public void Arraste_move_a_marca_pelo_deslocamento_do_ponteiro()
+    {
+        var arraste = new ArrasteMarca();
+        arraste.Iniciar(100, 200, 150, 230);
+        var nova = arraste.Mover(190, 300, Folha, Folha, 50, 40);
+        Assert.Equal((140d, 270d), nova);
+        Assert.True(arraste.Moveu);
+    }
+
+    [Fact]
+    public void Pequeno_tremor_continua_sendo_clique()
+    {
+        var arraste = new ArrasteMarca();
+        arraste.Iniciar(100, 200, 150, 230);
+        Assert.Null(arraste.Mover(152, 232, Folha, Folha, 50, 40));
+        Assert.False(arraste.Moveu);
+        arraste.Encerrar();
+        Assert.Null(arraste.Mover(400, 400, Folha, Folha, 50, 40));
+    }
+
+    [Fact]
+    public void Depois_de_passar_o_limiar_o_arraste_acompanha_mesmo_ao_voltar_perto_do_inicio()
+    {
+        var arraste = new ArrasteMarca();
+        arraste.Iniciar(100, 200, 150, 230);
+        Assert.NotNull(arraste.Mover(170, 230, Folha, Folha, 50, 40));
+        Assert.Equal((101d, 200d), arraste.Mover(151, 230, Folha, Folha, 50, 40));
+    }
+
+    [Theory]
+    [InlineData(-500, -500, 0, 0)]
+    [InlineData(5000, 5000, 950, 960)]
+    public void Arraste_mantem_a_marca_inteira_na_folha(double px, double py, double x, double y)
+    {
+        var arraste = new ArrasteMarca();
+        arraste.Iniciar(100, 200, 150, 230);
+        Assert.Equal((x, y), arraste.Mover(px, py, Folha, Folha, 50, 40));
+    }
+
+    [Fact]
+    public void Acerta_so_dentro_da_marca()
+    {
+        Assert.True(MarcasAprovacao.Contem(10, 10, 100, 50, 60, 30));
+        Assert.False(MarcasAprovacao.Contem(10, 10, 100, 50, 5, 30));
+        Assert.False(MarcasAprovacao.Contem(10, 10, 0, 0, 10, 10)); // marca ainda sem tamanho (não medida)
+    }
+
+    [Fact]
+    public void Reescolha_abre_com_as_atuais_marcadas_e_substitui_o_bloco()
+    {
+        var personalizada = new ObservacaoPrancha("Observação do analista.", "");
+        var itens = ObservacaoPrancha.Predefinidas.Append(personalizada).ToList();
+        var atuais = new[] { ObservacaoPrancha.Predefinidas[1], personalizada };
+        var marcadas = MarcasAprovacao.Marcadas(itens, atuais);
+        Assert.Equal([1, itens.Count - 1], marcadas.Select((m, i) => (m, i)).Where(t => t.m).Select(t => t.i));
+
+        marcadas[1] = false;
+        marcadas[3] = true;
+        var nova = new ObservacaoPrancha("Nova observação.", "(Ref.)");
+        var escolha = MarcasAprovacao.Reescolher(itens, marcadas, nova);
+        Assert.Equal([ObservacaoPrancha.Predefinidas[3], personalizada, nova], escolha);
+    }
+
+    [Fact]
+    public void Reescolha_nao_repete_observacao_ja_marcada()
+    {
+        var itens = ObservacaoPrancha.Predefinidas.ToList();
+        var marcadas = new bool[itens.Count];
+        marcadas[0] = true;
+        var escolha = MarcasAprovacao.Reescolher(itens, marcadas, itens[0] with { });
+        Assert.Single(escolha);
+    }
+
+    [Fact]
+    public void Bloco_reescolhido_mais_alto_so_sobe_o_necessario()
+    {
+        // Mesmo lugar quando cabe; quando o bloco novo passaria do pé da folha, sobe só até caber.
+        Assert.Equal((300d, 600d), MarcasAprovacao.Limitar(300, 600, Folha, Folha, 420, 200));
+        Assert.Equal((300d, 500d), MarcasAprovacao.Limitar(300, 600, Folha, Folha, 420, 500));
+    }
+
+    [Fact]
+    public void Posicao_da_tela_vira_pontos_do_pdf()
+    {
+        var (x, y) = MarcasAprovacao.CarimboEmPontos(400, 200, 842, 595);
+        Assert.Equal(300, x, 6);
+        Assert.Equal(150, y, 6);
+        var bloco = MarcasAprovacao.NotasEmPontos(400, 200, 842, 595);
+        Assert.Equal(300, bloco.X, 6);
+        Assert.Equal(150, bloco.Y, 6);
+        Assert.Equal(315, bloco.Largura, 6);
+        Assert.Equal(445, bloco.Altura, 6);
+        // Fora da página (folha menor que a tela): encosta na borda sem deixar o carimbo ou o bloco sair.
+        Assert.Equal(842 - CarimboAprovado.LarguraPt, MarcasAprovacao.CarimboEmPontos(5000, 0, 842, 595).X, 6);
+        Assert.Equal(842 - 315, MarcasAprovacao.NotasEmPontos(5000, 0, 842, 595).X, 6);
+    }
+
+    [Fact]
+    public void Pdf_sai_com_o_carimbo_e_as_observacoes_na_posicao_final_do_arraste()
+    {
+        var quando = new DateTimeOffset(2031, 3, 10, 13, 38, 45, TimeSpan.FromHours(-3));
+        using var pasta = Ambiente.PastaDeTeste("carimbo-arrastado");
+        using var c = CertificadoDigital.AbrirArquivo(AssinaturaFicticia.GravarPfx(pasta,
+            AssinaturaFicticia.Pfx(de: quando.AddDays(-1), ate: quando.AddYears(1))), AssinaturaFicticia.Senha);
+        var original = AssinaturaFicticia.Pdf(1, comLinha: false).Bytes;
+        var pagina = Assert.Single(CarimboAprovado.DimensoesVisiveis(original));
+        double larguraTela = pagina.Largura * MarcasAprovacao.DipPorPonto, alturaTela = pagina.Altura * MarcasAprovacao.DipPorPonto;
+
+        // Carimbo posto em (20, 20) e arrastado; observações postas no alto e arrastadas para baixo.
+        var carimbo = new ArrasteMarca();
+        carimbo.Iniciar(20, 20, 30, 30);
+        var (cx, cy) = carimbo.Mover(330, 430, larguraTela, alturaTela,
+            CarimboAprovado.LarguraPt * MarcasAprovacao.DipPorPonto, CarimboAprovado.AlturaPt * MarcasAprovacao.DipPorPonto)!.Value;
+        var notas = new ArrasteMarca();
+        notas.Iniciar(20, 20, 40, 40);
+        var (nx, ny) = notas.Mover(140, 840, larguraTela, alturaTela, MarcasAprovacao.LarguraNotas(larguraTela), 200)!.Value;
+
+        var selo = MarcasAprovacao.CarimboEmPontos(cx, cy, pagina.Largura, pagina.Altura);
+        var bloco = MarcasAprovacao.NotasEmPontos(nx, ny, pagina.Largura, pagina.Altura);
+        Assert.Equal(240, selo.X, 6);
+        Assert.Equal(315, selo.Y, 6);
+        Assert.Equal(90, bloco.X, 6);
+        Assert.Equal(615, bloco.Y, 6);
+        var desenhada = CarimboAprovado.Desenhar(original, 0, selo.X, selo.Y, "TESTE-42", c, quando,
+            [new ObservacaoPrancha("Nota arrastada.", "")], new PdfSharp.Drawing.XRect(bloco.X, bloco.Y, bloco.Largura, bloco.Altura),
+            mostrarCertificado: false);
+        var assinado = CarimboAprovado.Assinar(desenhada, 0, c, quando);
+
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(assinado.Pdf);
+        var palavras = pdf.GetPage(1).GetWords().ToList();
+        var peticao = Assert.Single(palavras, p => p.Text == "TESTE-42").BoundingBox;
+        Assert.InRange(peticao.Left, selo.X, selo.X + CarimboAprovado.LarguraPt);
+        Assert.InRange(pagina.Altura - peticao.Top, selo.Y, selo.Y + CarimboAprovado.AlturaPt);
+        var titulo = Assert.Single(palavras, p => p.Text == "OBSERVAÇÕES:").BoundingBox;
+        Assert.InRange(titulo.Left, bloco.X - 1, bloco.X + 2);
+        Assert.InRange(pagina.Altura - titulo.Top, bloco.Y, bloco.Y + 12);
+    }
+}
