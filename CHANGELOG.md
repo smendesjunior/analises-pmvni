@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.8
+
+- Despachos por grupos, como nos relatórios: o cabeçalho e cada exigência abrem uma janela flutuante com a opção de aparecer ou não no documento e o editor de texto completo. A barra lateral ficou só com a Origem, e a barra de opções ganhou Adicionar exigência.
+- Relatórios › Comparar projetos: nova opção, com plugins próprios para ChatGPT e Claude, que compara dois projetos (desenhos, textos e cotas) e gera um relatório comparativo dizendo se estão iguais ou onde diferem. Em Ajustes › Modelos da análise, os modelos ficaram separados em Relatório de análise técnica e Comparativo de projetos.
+- Emitir projeto aprovado virou um cartão na tela inicial dos Relatórios e saiu da barra de opções. O carimbo e as observações podem ser arrastados depois de postos, e um clique nas observações reabre a escolha.
+- Novo certificado institucional de emissão de pranchas. O kit instala os certificados públicos da emissão ao atualizar, para o Windows e o leitor de PDF reconhecerem a assinatura.
+- Acompanhamento › Editar processo redesenhado, com campos organizados e menus corrigidos. A inscrição imobiliária, o local e o profissional são preenchidos automaticamente pelo relatório, pelo cadastro e pela prancha.
+- Ajustes › Kit PMVNI: a Biblioteca de modelos ganhou o mesmo desenho em cartões dos componentes.
+
 ## 6.0.7
 
 - PDF dos despachos pelo Microsoft Word quando o Office está instalado (mais rápido, sem programa extra); o LibreOffice fica de reserva e só é necessário em computadores sem Office.
