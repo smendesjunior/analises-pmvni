@@ -223,29 +223,8 @@ public sealed partial class MainWindow
         AtualizarAgentes();   // o kit tem a versão e a política do análise pro
     }
 
-    void MostrarKitNosAjustes()
-    {
-        if (fechada) return;
-        var p = PaginaDeAjustes;
-        var padrao = string.IsNullOrWhiteSpace(ajustes.PastaKit);
-        p.TextoPastaKit.Text = ajustes.PastaKitEfetiva + (padrao ? "  (pasta padrão)" : "");
-        p.BotaoKitPadrao.IsEnabled = !padrao;
-        p.LinhasModelos.Children.Clear();
-        if (modelos is not { } m) { p.TextoModelos.Text = "Lendo os modelos de despacho do kit…"; return; }
-        foreach (var tipo in RegistroModelos.TiposEmitidos)
-        {
-            var motivo = FluxoNovoDespacho.MotivoDesabilitado(tipo, m, false);
-            var linha = new LinhaComAcoes();
-            linha.Children.Add(new TextBlock { Text = RegistroModelos.Rotulo(tipo), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
-            var selo = new SeloEstado();
-            selo.Definir(motivo == null, motivo == null ? "Disponível" : "Indisponível");
-            linha.Children.Add(selo);
-            p.LinhasModelos.Children.Add(linha);
-            if (motivo != null) p.LinhasModelos.Children.Add(new TextBlock { Text = motivo, TextWrapping = TextWrapping.Wrap });
-        }
-        p.TextoModelos.Text = string.Join(Environment.NewLine,
-            (m.Fonte is { } f ? new[] { "Modelos lidos de: " + f.Origem } : Array.Empty<string>()).Concat(m.Falhas));
-    }
+    // 2026-12-06: os cartões da Biblioteca de modelos são montados em MainWindow.Ajustes.cs (MostrarBibliotecaDeModelos).
+    void MostrarKitNosAjustes() => MostrarBibliotecaDeModelos();
 
     void AtualizarComandosNovoDespacho()
     {

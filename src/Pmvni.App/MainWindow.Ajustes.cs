@@ -491,6 +491,7 @@ public sealed partial class MainWindow
         p.BotaoVerificarComponentes.Click += async (_, _) => await VerificarComponentesAsync();
         p.BotaoAtualizarTodosComponentes.Click += async (_, _) => await AtualizarComponenteAsync(null);
         p.ListaComponentesKit.SizeChanged += (_, _) => OrganizarCartoesDoKit();
+        p.LinhasModelos.SizeChanged += (_, _) => OrganizarEmColunas(p.LinhasModelos, 900, 520);
         // A fonte do kit pode ser uma pasta de rede: só lê quando a página Kit PMVNI é vista (e pelo botão).
         p.ReabrirPreferencias.Click += (_, _) => AlternarCorreio(UsandoCorreio);
         p.CategoriaMostrada += _ => { if (moduloAtual == Modulo.Ajustes) AlternarCorreio(PreferenciasCorreio); };
@@ -740,11 +741,69 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Os cartões em 1, 2 ou 3 colunas, conforme a largura da página.</summary>
-    void OrganizarCartoesDoKit()
+    void OrganizarCartoesDoKit() => OrganizarEmColunas(PaginaDeAjustes.ListaComponentesKit, 1080, 620);
+
+    /// <summary>Ajustes › Kit PMVNI › Biblioteca de modelos (2026-12-06): um cartão por tipo de despacho, no desenho dos cartões do kit —
+    /// ícone, nome, selo Disponível/Indisponível e o motivo quando falta algo. Chamado por MostrarKitNosAjustes (MainWindow.NovoDespacho.cs).</summary>
+    void MostrarBibliotecaDeModelos()
     {
-        var grade = PaginaDeAjustes.ListaComponentesKit;
+        if (fechada) return;
+        var p = PaginaDeAjustes;
+        var recursos = Application.Current.Resources;
+        var padrao = string.IsNullOrWhiteSpace(ajustes.PastaKit);
+        p.TextoPastaKit.Text = ajustes.PastaKitEfetiva;
+        p.TextoSeloPastaKit.Text = padrao ? "Pasta padrão" : "Pasta escolhida";
+        p.BotaoKitPadrao.IsEnabled = !padrao;
+        p.LinhasModelos.Children.Clear();
+        if (modelos is not { } m) { p.TextoModelos.Text = "Lendo os modelos de despacho do kit…"; return; }
+        foreach (var tipo in RegistroModelos.TiposEmitidos)
+        {
+            var motivo = FluxoNovoDespacho.MotivoDesabilitado(tipo, m, false);
+            var cartao = new Grid { ColumnSpacing = 12 };
+            cartao.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            cartao.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            cartao.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            cartao.Children.Add(new Border
+            {
+                Width = 36, Height = 36, CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Top,
+                Background = PincelDoTema("SubtleFillColorSecondaryBrush"),
+                Child = new FontIcon { Glyph = GlifoDoTipo(tipo), FontSize = 16, Foreground = PincelDoTema("AccentTextFillColorPrimaryBrush") },
+            });
+            var textos = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            textos.Children.Add(new TextBlock { Text = RegistroModelos.Rotulo(tipo), TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteTitulo"] });
+            if (motivo is not null)
+                textos.Children.Add(new TextBlock { Text = motivo, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteAjuda"], Foreground = PincelDoTema("SystemFillColorCautionBrush") });
+            Grid.SetColumn(textos, 1);
+            cartao.Children.Add(textos);
+            var selo = SeloDaSituacao(motivo is null ? SituacaoComponente.EmDia : SituacaoComponente.Ausente, motivo is null ? "Disponível" : "Indisponível");
+            selo.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(selo, 2);
+            cartao.Children.Add(selo);
+            p.LinhasModelos.Children.Add(new Border
+            {
+                Background = PincelDoTema("CardBackgroundFillColorSecondaryBrush"), BorderBrush = PincelDoTema("CardStrokeColorDefaultBrush"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Child = cartao,
+            });
+        }
+        OrganizarEmColunas(p.LinhasModelos, 900, 520);
+        p.TextoModelos.Text = string.Join(Environment.NewLine,
+            (m.Fonte is { } f ? new[] { "Modelos lidos de: " + f.Origem } : Array.Empty<string>()).Concat(m.Falhas));
+    }
+
+    static string GlifoDoTipo(TipoDespacho tipo) => tipo switch
+    {
+        TipoDespacho.Correcao => Glifos.Editar,
+        TipoDespacho.Aprovacao => Glifos.Validar,
+        TipoDespacho.Entrega => Glifos.Saida,
+        TipoDespacho.Devolucao => Glifos.Voltar,
+        _ => Glifos.Documento,
+    };
+
+    /// <summary>Os filhos de <paramref name="grade"/> em 3 colunas a partir de <paramref name="tres"/> px, 2 a partir de <paramref name="duas"/>, senão 1.</summary>
+    static void OrganizarEmColunas(Grid grade, double tres, double duas)
+    {
         var largura = grade.ActualWidth;
-        var colunas = largura >= 1080 ? 3 : largura >= 620 ? 2 : 1;
+        var colunas = largura >= tres ? 3 : largura >= duas ? 2 : 1;
         var n = grade.Children.Count;
         var linhas = (n + colunas - 1) / colunas;
         if (grade.ColumnDefinitions.Count != colunas)

@@ -685,14 +685,22 @@
           <StackPanel x:Name="CategoriaKit" Tag="kit" Spacing="12" Visibility="Collapsed">
             <TextBlock TextAlignment="Left" Text="Documentos oficiais" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes x:Name="CartoesDoKit" x:FieldModifier="internal">
+              <!-- 2026-12-06: a biblioteca no mesmo desenho dos cartões do kit: o cabeçalho com ícone, a pasta numa faixa própria,
+                   um cartão por tipo de despacho com a situação e a origem dos modelos no rodapé (MainWindow.Ajustes.cs, MostrarBibliotecaDeModelos). -->
               <Border Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>
-                  <StackPanel Padding="16,12" Spacing="6">
+                  <StackPanel Padding="18" Spacing="14">
                     <local:LinhaComAcoes>
-                      <StackPanel Spacing="4" VerticalAlignment="Center">
-                        <TextBlock TextAlignment="Left" Text="Biblioteca de modelos" Style="{StaticResource PmvniAjusteTitulo}"/>
-                        <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" Text="O Editor usa os modelos e textos desta pasta para emitir os despachos de correção e de aprovação."/>
-                      </StackPanel>
+                      <Grid ColumnSpacing="14">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Border Width="48" Height="48" CornerRadius="24" VerticalAlignment="Center" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                          <FontIcon Glyph="{x:Bind local:Glifos.Despacho}" FontSize="22" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                          <TextBlock TextAlignment="Left" Text="Biblioteca de modelos" Style="{StaticResource PmvniAjusteTitulo}"/>
+                          <TextBlock TextAlignment="Left" TextWrapping="Wrap" Style="{StaticResource PmvniAjusteAjuda}" Text="Os modelos e textos que o Editor usa para emitir cada tipo de despacho."/>
+                        </StackPanel>
+                      </Grid>
                       <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                         <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Editar}" x:Name="BotaoEscolherKit" x:FieldModifier="internal" Content="Alterar…" AutomationProperties.Name="Escolher a pasta do kit PMVNI"
                                   local:Dicas.Titulo="Alterar…" local:Dicas.Descricao="Escolhe outra pasta do kit PMVNI (modelos, plugins e regras)."/>
@@ -702,10 +710,25 @@
                                   local:Dicas.Titulo="Padrão" local:Dicas.Descricao="Volta a usar a pasta do kit PMVNI padrão."/>
                       </StackPanel>
                     </local:LinhaComAcoes>
-                    <TextBlock TextAlignment="Left" x:Name="TextoPastaKit" ToolTipService.ToolTip="{Binding Text, ElementName=TextoPastaKit}" x:FieldModifier="internal" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>
+                    <!-- A pasta do kit numa faixa própria, com o selo "Pasta padrão" ou "Pasta escolhida". -->
+                    <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="6" Padding="12,8">
+                      <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <FontIcon Glyph="{x:Bind local:Glifos.Pasta}" FontSize="16" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Grid.Column="1" TextAlignment="Left" x:Name="TextoPastaKit" ToolTipService.ToolTip="{Binding Text, ElementName=TextoPastaKit}" x:FieldModifier="internal" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
+                        <Border Grid.Column="2" x:Name="SeloPastaKit" x:FieldModifier="internal" CornerRadius="12" Padding="10,3,10,4" VerticalAlignment="Center" Background="{ThemeResource SubtleFillColorTertiaryBrush}">
+                          <TextBlock x:Name="TextoSeloPastaKit" x:FieldModifier="internal" Text="Pasta padrão" Style="{StaticResource PmvniAjusteAjuda}"/>
+                        </Border>
+                      </Grid>
+                    </Border>
                     <TextBlock TextAlignment="Left" x:Name="TextoAvisoKitAmbiente" x:FieldModifier="internal" TextWrapping="Wrap" Visibility="Collapsed" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
-                    <StackPanel x:Name="LinhasModelos" x:FieldModifier="internal" Spacing="6"/>
-                    <TextBlock TextAlignment="Left" x:Name="TextoModelos" x:FieldModifier="internal" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource PmvniAjusteAjuda}"/>
+                    <!-- Um cartão por tipo de despacho (MainWindow.Ajustes.cs, MostrarBibliotecaDeModelos), em 1 a 3 colunas. -->
+                    <Grid x:Name="LinhasModelos" x:FieldModifier="internal" ColumnSpacing="10" RowSpacing="10"/>
+                    <Grid ColumnSpacing="8">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <FontIcon Glyph="{x:Bind local:Glifos.Sobre}" FontSize="14" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                      <TextBlock Grid.Column="1" TextAlignment="Left" x:Name="TextoModelos" x:FieldModifier="internal" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource PmvniAjusteAjuda}"/>
+                    </Grid>
                   </StackPanel>
                 </StackPanel>
               </Border>
