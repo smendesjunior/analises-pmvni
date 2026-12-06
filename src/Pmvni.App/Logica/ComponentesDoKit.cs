@@ -71,6 +71,64 @@ public static class ComponentesDoKit
     internal static ComponenteDoKit AnaliseClaude { get; } = new("plugin-analise-claude", "Análise de projetos · Claude",
         "O plugin analise-claude faz a mesma análise no Claude Code, com a conta Claude: 28 seções em 15 grupos, auditoria e relatório editável (.rpmvni).", OrigemComponente.PluginNoClaude, "analise-claude", "analise-claude");
 
+    // 2026-12-06: cada módulo do kit tem o próprio cartão e o próprio botão (Ajustes › Kit PMVNI).
+    internal static ComponenteDoKit Modelos { get; } = new("modelos", "Modelos e legislação",
+        "Modelos de despacho, normas, bases do município e geoprocessamento usados pela análise e pelos despachos.", OrigemComponente.Correio, "modelos", "modelos");
+    internal static ComponenteDoKit Correio { get; } = new("correio", "E-mail",
+        "Thunderbird incorporado ao Editor e os cartões de correio Fluent, que ligam mensagens, assinaturas e anexos aos processos.", OrigemComponente.Correio, "correio", "correio");
+    internal static ComponenteDoKit Pdf { get; } = new("pdf", "PDF dos despachos",
+        "Converte o despacho em PDF: pelo Microsoft Word quando o Office está instalado; senão, pelo LibreOffice.", OrigemComponente.Correio, "pdf", "pdf");
+    internal static ComponenteDoKit Poppler { get; } = new("poppler", "Recorte das pranchas",
+        "O Poppler recorta as páginas dos projetos em imagens para a análise ler as pranchas mais rápido.", OrigemComponente.Correio, "poppler", "poppler");
+
+    /// <summary>Os modelos e a legislação: a data do índice do kit deste computador e a da fonte (<c>gerado_em</c> do <c>indice_do_kit.json</c>).</summary>
+    internal static LinhaComponente LerModelos(string kitLocal, string? fonte, bool fonteAcessivel)
+    {
+        static string? Data(string kit) => Texto(LerJson(Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json")), "gerado_em") is { } g
+            && DateTime.TryParse(g, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var d) ? d.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) : null;
+        var local = Data(kitLocal);
+        var disponivel = fonteAcessivel && fonte is not null ? Data(fonte) : null;
+        var situacao = local is null ? SituacaoComponente.Ausente : disponivel is null ? SituacaoComponente.NaoVerificado
+            : string.Equals(local, disponivel, StringComparison.Ordinal) ? SituacaoComponente.EmDia : SituacaoComponente.AtualizacaoDisponivel;
+        return new LinhaComponente(Modelos, local, disponivel, situacao, Modelos.Ajuda, false);
+    }
+
+    /// <summary>O e-mail num cartão só: o Thunderbird e a extensão Fluent vêm no mesmo pacote do kit e se atualizam juntos, pelo próprio Editor.</summary>
+    internal static async Task<LinhaComponente> LerCorreioUnicoAsync(string raiz, string? fonte)
+    {
+        var (tb, fluent) = (await LerCorreioAsync(raiz, fonte)) switch { [var a, var b] => (a, b), _ => throw new InvalidOperationException() };
+        static string? Junta(string? a, string? b) => a is null && b is null ? null : $"Thunderbird {a ?? "—"} · Fluent {b ?? "—"}";
+        var situacao = tb.Situacao == SituacaoComponente.Ausente || fluent.Situacao == SituacaoComponente.Ausente ? SituacaoComponente.Ausente
+            : tb.Situacao == SituacaoComponente.AtualizacaoDisponivel || fluent.Situacao == SituacaoComponente.AtualizacaoDisponivel ? SituacaoComponente.AtualizacaoDisponivel
+            : tb.Situacao == SituacaoComponente.EmDia && fluent.Situacao == SituacaoComponente.EmDia ? SituacaoComponente.EmDia : SituacaoComponente.NaoVerificado;
+        return new LinhaComponente(Correio, Junta(tb.Instalada, fluent.Instalada), Junta(tb.Disponivel, fluent.Disponivel), situacao, Correio.Ajuda, false);
+    }
+
+    /// <summary>O gerador de PDF dos despachos deste computador: o Word (principal) ou o LibreOffice (reserva).</summary>
+    internal static LinhaComponente LerPdf(string? soffice)
+    {
+        var word = new Pmvni.Revisao.ConversorWord();
+        var lo = new Pmvni.Revisao.ConversorLibreOffice(Pmvni.Revisao.ConversorLibreOffice.Localizar(soffice));
+        var em = word.Disponivel ? word.Versao + (lo.Disponivel ? " · reserva: " + (lo.Versao ?? "LibreOffice") : "")
+            : lo.Disponivel ? lo.Versao ?? "LibreOffice" : null;
+        return new LinhaComponente(Pdf, em, em, em is null ? SituacaoComponente.Ausente : SituacaoComponente.EmDia,
+            em is null ? "Sem Word e sem LibreOffice: o despacho sai só em Word (DOCX). Instalar traz o LibreOffice." : Pdf.Ajuda, false);
+    }
+
+    /// <summary>O pdftoppm do Poppler que o instalador do kit põe em <c>%LOCALAPPDATA%\PMVNI\ferramentas\poppler</c>.</summary>
+    internal static LinhaComponente LerPoppler(string dadosLocais)
+    {
+        var exe = Path.Combine(dadosLocais, "PMVNI", "ferramentas", "poppler", "Library", "bin", "pdftoppm.exe");
+        string? versao = null;
+        if (File.Exists(exe))
+        {
+            var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).ProductVersion;
+            versao = string.IsNullOrWhiteSpace(v) ? "instalado" : v.Trim();
+        }
+        return new LinhaComponente(Poppler, versao, versao, versao is null ? SituacaoComponente.Ausente : SituacaoComponente.EmDia,
+            versao is null ? "Não instalado: a análise recorta as pranchas por outro meio, mais lento." : Poppler.Ajuda, false);
+    }
+
     internal static async Task<LinhaComponente[]> LerCorreioAsync(string raiz, string? fonte)
     {
         var programa = new ComponenteDoKit("thunderbird", "E-mail · Thunderbird", "Aplicativo de correio incorporado ao Editor.", OrigemComponente.Correio, "thunderbird", null);
@@ -123,6 +181,10 @@ public static class ComponentesDoKit
     {
         "analise-chatgpt" => "o plugin analise-chatgpt no Codex",
         "analise-claude" => "o plugin analise-claude no Claude Code",
+        "modelos" => "os modelos, a legislação e as bases do kit",
+        "pdf" => "o gerador de PDF dos despachos",
+        "poppler" => "o recorte das pranchas (Poppler)",
+        "correio" => "o e-mail (Thunderbird e cartões Fluent)",
         _ => parte,
     };
 
@@ -247,7 +309,8 @@ public static class ComponentesDoKit
     /// <summary>Inicia a atualização fora do Editor. <paramref name="parte"/>: o plugin (<c>analise-chatgpt</c> ou <c>analise-claude</c>); null = "Atualizar todos"
     /// (<c>INSTALAR_KIT_PMVNI.cmd atualizar</c> do <paramref name="kitLocal"/>). Grava o <c>.cmd</c> em <paramref name="pastaScripts"/> e chama
     /// <paramref name="iniciar"/>(explorer.exe, .cmd). Com análise em andamento, avisa e não grava nem inicia nada. Devolve o texto para o cartão.</summary>
-    public static string IniciarAtualizacao(string? parte, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal, Action<string, string> iniciar)
+    public static string IniciarAtualizacao(string? parte, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal, Action<string, string> iniciar,
+        string? eventos = null)
     {
         ArgumentNullException.ThrowIfNull(analisesEmAndamento);
         ArgumentNullException.ThrowIfNull(iniciar);
@@ -263,12 +326,14 @@ public static class ComponentesDoKit
             null => "",
             "analise-chatgpt" => " -SomentePlugin",
             "analise-claude" => " -SomentePlugin -Claude",
+            "modelos" or "poppler" or "pdf" => " -Modulo " + parte,
             _ => null,
         };
         if (opcoes is null) return "Este componente só se atualiza junto com o kit inteiro. Nada foi iniciado.";
         var texto = "@echo off\r\nsetlocal DisableDelayedExpansion\r\n"
             + "\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \""
-            + script.Replace("%", "%%") + "\"" + opcoes + " -KitLocal \"" + kitLocal.Replace("%", "%%") + "\"\r\nexit /b %errorlevel%\r\n";
+            + script.Replace("%", "%%") + "\"" + opcoes + " -KitLocal \"" + kitLocal.Replace("%", "%%") + "\""
+            + (eventos is null ? "" : " -Eventos \"" + eventos.Replace("%", "%%") + "\"") + "\r\nexit /b %errorlevel%\r\n";
         Directory.CreateDirectory(pastaScripts);
         File.WriteAllText(ArquivoGerado.Caminho(cmd), texto, PrimeiraAbertura.CodificacaoDoConsole());
         iniciar(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), cmd);
@@ -308,10 +373,11 @@ public static class ComponentesDoKit
 
     /// <summary>O botão "Atualizar" de uma linha (ou "Atualizar todos", com <paramref name="linha"/> null). Uma linha que só se atualiza com o kit
     /// inteiro (<see cref="LinhaComponente.SoPeloTodos"/>) roda o "Atualizar todos", e o texto diz isso.</summary>
-    public static string Atualizar(LinhaComponente? linha, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal, Action<string, string> iniciar)
+    public static string Atualizar(LinhaComponente? linha, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal, Action<string, string> iniciar,
+        string? eventos = null)
     {
         var parte = linha is null || linha.SoPeloTodos ? null : linha.Componente.Parte;
-        var texto = IniciarAtualizacao(parte, analisesEmAndamento, pastaScripts, kitLocal, iniciar);
+        var texto = IniciarAtualizacao(parte, analisesEmAndamento, pastaScripts, kitLocal, iniciar, eventos);
         return linha is not null && parte is null && analisesEmAndamento.Count == 0
             ? linha.Componente.Nome + " só se atualiza junto com o kit inteiro (a versão nova ainda não foi copiada para este computador). " + texto
             : texto;
@@ -320,7 +386,7 @@ public static class ComponentesDoKit
     /// <summary><see cref="Atualizar"/> fora da thread da interface, com o mesmo limite de espera da fonte para a pasta do kit (que pode ser de rede):
     /// a pasta que não responde não inicia nada.</summary>
     public static async Task<string> AtualizarAsync(LinhaComponente? linha, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal,
-        Action<string, string> iniciar)
+        Action<string, string> iniciar, string? eventos = null)
     {
         ArgumentNullException.ThrowIfNull(analisesEmAndamento);
         if (analisesEmAndamento.Count > 0) return AtualizacaoKit.AvisoAnaliseEmAndamento(analisesEmAndamento);
@@ -329,7 +395,7 @@ public static class ComponentesDoKit
             try { await Task.Run(() => File.Exists(Path.Combine(kitLocal, InstaladorDoKit))).WaitAsync(EsperaDaFonte); }
             catch (TimeoutException) { return "A pasta do kit (" + kitLocal + ") não respondeu a tempo. Nada foi iniciado."; }
         }
-        return await Task.Run(() => Atualizar(linha, analisesEmAndamento, pastaScripts, kitLocal, iniciar));
+        return await Task.Run(() => Atualizar(linha, analisesEmAndamento, pastaScripts, kitLocal, iniciar, eventos));
     }
 
     // O analise-claude só tem o manifesto do Claude Code (.claude-plugin); os plugins do Codex têm o .codex-plugin.
@@ -351,4 +417,51 @@ public static class ComponentesDoKit
 
     static string? Texto(JsonObject? o, string chave) =>
         o?[chave] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s : null;
+}
+
+/// <summary>2026-12-06: o andamento do instalador do kit, lido do arquivo de eventos (<c>--eventos</c>: uma linha JSON por passo, etapa ou
+/// mensagem). <see cref="Texto"/> é a frase do cartão: "Etapa 2 de 3 · Instalando no Codex · Codex/Work: concluído".</summary>
+public sealed class AndamentoDoKit(string arquivo)
+{
+    long posicao;
+    string resto = "";
+    string? passo, etapa;
+
+    public string Texto => string.Join(" · ", new[] { passo, etapa }.Where(t => !string.IsNullOrWhiteSpace(t)));
+
+    /// <summary>Lê o que chegou desde a última leitura; true se o texto mudou.</summary>
+    public bool Ler()
+    {
+        string novo;
+        try
+        {
+            using var f = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (f.Length <= posicao) return false;
+            f.Seek(posicao, SeekOrigin.Begin);
+            using var leitor = new StreamReader(f, System.Text.Encoding.UTF8, false);
+            novo = leitor.ReadToEnd();
+            posicao = f.Length;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        var antes = Texto;
+        var partes = (resto + novo).Split('\n');
+        resto = partes[^1];
+        foreach (var linha in partes[..^1])
+        {
+            JsonObject? o;
+            try { o = JsonNode.Parse(linha) as JsonObject; } catch (JsonException) { continue; }
+            switch (o?["t"]?.ToString())
+            {
+                case "passo":
+                    passo = $"Etapa {o["n"]} de {Math.Max((int?)o["total"] ?? 0, (int?)o["n"] ?? 0)} · {o["titulo"]}";
+                    etapa = null;
+                    break;
+                case "etapa":
+                    var s = o["situacao"]?.ToString() switch { "OK" => "concluído", "FALHOU" => "falhou", "PENDENTE" => "pendente", "EM_ANDAMENTO" => "em andamento", "PULADO" => "pulado", var x => x?.ToLowerInvariant() };
+                    etapa = o["nome"] + ": " + s;
+                    break;
+            }
+        }
+        return Texto != antes;
+    }
 }

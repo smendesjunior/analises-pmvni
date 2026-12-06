@@ -1,4 +1,4 @@
-﻿param([switch]$SomentePlugin, [switch]$Claude, [switch]$Automatico, [Parameter(Mandatory)][string]$KitLocal, [string]$PastaPmvni = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI'))
+﻿param([switch]$SomentePlugin, [switch]$Claude, [switch]$Automatico, [Parameter(Mandatory)][string]$KitLocal, [string]$Modulo, [string]$Eventos, [string]$PastaPmvni = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PMVNI'))
 $ErrorActionPreference = 'Stop'
 # -Automatico (30/11/2026): a verificação que o Editor faz sozinho ao abrir, sem janela. Não faz perguntas e nunca publica o espelho
 # do kit mestre no servidor (a publicação continua manual ou pela tarefa do espelho).
@@ -28,10 +28,18 @@ if (Test-Path -LiteralPath $cfgPath -PathType Leaf) {
     }
 }
 if (-not (Test-CaminhoComPrazo $instalador)) { exit $COD.SEM_FONTE }
+# 2026-12-06: -Eventos (o andamento para o cartão do Editor) e -Modulo (modelos, poppler ou pdf) só valem com o instalador que os conhece;
+# o instalador antigo ainda publicado na fonte recebe a chamada de antes (sem eventos; o módulo avulso vira a atualização completa).
+$novo = [bool](Select-String -LiteralPath $instalador -SimpleMatch "'eventos'" -Quiet -ErrorAction SilentlyContinue)
+$evt = if ($Eventos -and $novo) { @('--eventos', $Eventos) } else { @() }
+if ($Modulo -and $novo) {
+    & $instalador $Modulo --sem-pausa --pasta-local $PastaPmvni @evt
+    exit $LASTEXITCODE
+}
 if ($SomentePlugin) {
     # -Claude: o analise-claude no Claude Code (modo plugins-claude); sem ele, o analise-chatgpt no Codex.
     $modoPlugin = if ($Claude) { 'plugins-claude' } else { 'plugins-chatgpt' }
-    & $instalador $modoPlugin --sem-pausa --pasta-local $PastaPmvni
+    & $instalador $modoPlugin --sem-pausa --pasta-local $PastaPmvni @evt
     exit $LASTEXITCODE
 }
 $arquivoEstado = Join-Path $PastaPmvni 'estado.json'
@@ -40,7 +48,7 @@ $arquivoEstado = Join-Path $PastaPmvni 'estado.json'
 for ($passagem = 0; $passagem -lt 2; $passagem++) {
     $assinaturaInicial = (Get-FileHash -LiteralPath $instalador -Algorithm SHA256).Hash
     $inicio = [DateTime]::UtcNow
-    & $instalador atualizar --sem-pausa --pasta-local $PastaPmvni @extras
+    & $instalador atualizar --sem-pausa --pasta-local $PastaPmvni @extras @evt
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if (!(Test-Path -LiteralPath $arquivoEstado -PathType Leaf) -or
         [IO.File]::GetLastWriteTimeUtc($arquivoEstado) -lt $inicio) { exit $COD.FALHA }

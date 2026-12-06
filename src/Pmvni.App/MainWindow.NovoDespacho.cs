@@ -38,7 +38,9 @@ public sealed partial class MainWindow
     internal IConversorPdf Conversor
     {
         // Um perfil do LibreOffice só, persistente, em <dados>\lo (Ruling T16-C4): a 1ª conversão inicializa o perfil; as seguintes o reaproveitam.
-        get => conversor ??= new ConversorLibreOffice(ConversorLibreOffice.Localizar(ajustes.Soffice), raizPerfil: Path.Combine(PastaDados.Raiz, "lo"));
+        // 2026-12-06: o Word (Office) é o conversor principal; o LibreOffice fica de reserva para quem não tem Office ou se o Word falhar.
+        get => conversor ??= new ConversorPreferido(new ConversorWord(),
+            new ConversorLibreOffice(ConversorLibreOffice.Localizar(ajustes.Soffice), raizPerfil: Path.Combine(PastaDados.Raiz, "lo")));
         set => conversor = value;
     }
     /// <summary>A data local de hoje (a da etapa nova); o roteiro fixa.</summary>

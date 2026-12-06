@@ -14,6 +14,7 @@ public static class EncerramentoDoPreparo
         if (preparo is { IsCompleted: false } t && !((IAsyncResult)t).AsyncWaitHandle.WaitOne(espera))
         {
             ConversorLibreOffice.EncerrarEmCurso();
+            ConversorWord.EncerrarEmCurso();
             ((IAsyncResult)t).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(2));
         }
         apagarTrabalho();

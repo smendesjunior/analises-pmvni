@@ -123,7 +123,7 @@ public sealed class EmissaoDespachoTestes
         Assert.Empty(p.Erros);
         Assert.Null(p.Pdf);
         Assert.Equal("CONVERSAO_FALHOU", p.SemPdfMotivo);
-        Assert.Equal("O LibreOffice não conseguiu gerar o PDF (arquivo preso). O despacho será gravado só em Word (DOCX); use Despachos › Gerar PDF para tentar de novo.",
+        Assert.Equal("Não foi possível gerar o PDF (arquivo preso). O despacho será gravado só em Word (DOCX); use Despachos › Gerar PDF para tentar de novo.",
             p.MensagemSemPdf);
     }
 
@@ -230,7 +230,7 @@ public sealed class EmissaoDespachoTestes
         Assert.Null(p.Pdf);
         Assert.Null(p.Paginas);
         Assert.Equal("SEM_LIBREOFFICE", p.SemPdfMotivo);
-        Assert.Equal("O LibreOffice não está instalado neste computador. O despacho será gravado só em Word (DOCX). Para o PDF, rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e use Despachos › Gerar PDF.",
+        Assert.Equal("Nem o Microsoft Word nem o LibreOffice estão instalados neste computador. O despacho será gravado só em Word (DOCX). Para o PDF, instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e use Despachos › Gerar PDF.",
             p.MensagemSemPdf);
         Assert.NotEmpty(p.Docx);
     }
@@ -244,10 +244,10 @@ public sealed class EmissaoDespachoTestes
         var t = c.Preparar(new ConversorFalso(_ => new ResultadoConversao(null, "TEMPO_ESGOTADO", null)));
 
         Assert.Equal("CONVERSAO_FALHOU", p.SemPdfMotivo);
-        Assert.Equal("O LibreOffice não conseguiu gerar o PDF (código 1). O despacho será gravado só em Word (DOCX); use Despachos › Gerar PDF para tentar de novo.",
+        Assert.Equal("Não foi possível gerar o PDF (código 1). O despacho será gravado só em Word (DOCX); use Despachos › Gerar PDF para tentar de novo.",
             p.MensagemSemPdf);
         Assert.Equal("TEMPO_ESGOTADO", t.SemPdfMotivo);
-        Assert.Equal("O LibreOffice não conseguiu gerar o PDF (tempo esgotado). O despacho será gravado só em Word (DOCX); use Despachos › Gerar PDF para tentar de novo.",
+        Assert.Equal("Não foi possível gerar o PDF (tempo esgotado). O despacho será gravado só em Word (DOCX); use Despachos › Gerar PDF para tentar de novo.",
             t.MensagemSemPdf);
     }
 

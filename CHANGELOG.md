@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.7
+
+- PDF dos despachos pelo Microsoft Word quando o Office está instalado (mais rápido, sem programa extra); o LibreOffice fica de reserva e só é necessário em computadores sem Office.
+- Ajustes › Kit PMVNI redesenhado: resumo da situação do kit com Verificar e Atualizar tudo, e um cartão por módulo (modelos e legislação, plugins de análise, e-mail, conversor de PDF e leitor de PDF), cada um com o próprio botão de atualizar e o andamento ao vivo.
+- Os botões de atualizar componentes voltaram a funcionar.
 ## 6.0.6
 
 - A análise pelo ChatGPT volta a encontrar o Codex depois da atualização do app que deixou de copiar a CLI para a pasta bin: o Editor usa o codex.exe do próprio app instalado.

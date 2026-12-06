@@ -653,6 +653,10 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Sobre);
                         await Task.Delay(900);
                         await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "ajustes-sobre.png"));
+                        // Ajustes › Kit PMVNI (2026-12-06): o resumo e os cartões dos módulos, depois da verificação.
+                        PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Kit);
+                        await Task.Delay(6000);
+                        await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, "ajustes-kit.png"));
                         // Ajustes › Inteligência artificial › Modelos de IA (2026-11-17): espera a leitura das peças e das listas e rola até a seção.
                         PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Ia);
                         await Task.Delay(1500);

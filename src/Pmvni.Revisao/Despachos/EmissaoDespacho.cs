@@ -105,8 +105,8 @@ public static class EmissaoDespacho
 
         if (r.Pdf is null)
             return r.Motivo == "SEM_LIBREOFFICE" || r.Motivo is null
-                ? SemPdf("SEM_LIBREOFFICE", "O LibreOffice não está instalado neste computador. O despacho será gravado só em Word (DOCX). "
-                                            + "Para o PDF, rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e use Despachos › Gerar PDF.")
+                ? SemPdf("SEM_LIBREOFFICE", "Nem o Microsoft Word nem o LibreOffice estão instalados neste computador. O despacho será gravado só em Word (DOCX). "
+                                            + "Para o PDF, instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e use Despachos › Gerar PDF.")
                 : SemPdf(r.Motivo, Falhou(r.Motivo == "TEMPO_ESGOTADO" ? "tempo esgotado" : r.Detalhe ?? "sem detalhe"));
 
         InfoPdf info;
@@ -135,7 +135,7 @@ public static class EmissaoDespacho
     }
 
     static string Falhou(string detalhe) =>
-        "O LibreOffice não conseguiu gerar o PDF (" + detalhe + "). O despacho será gravado só em Word (DOCX); use Despachos › Gerar PDF para tentar de novo.";
+        "Não foi possível gerar o PDF (" + detalhe + "). O despacho será gravado só em Word (DOCX); use Despachos › Gerar PDF para tentar de novo.";
 
     static void ExigirPaginas(int paginas, IReadOnlyList<int>? conferidas)
     {

@@ -462,8 +462,8 @@
               <StackPanel Padding="16,12" Spacing="6">
                 <local:LinhaComAcoes>
                   <StackPanel Spacing="4" VerticalAlignment="Center">
-                    <TextBlock TextAlignment="Left" Text="LibreOffice" Style="{StaticResource PmvniAjusteTitulo}"/>
-                    <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" Text="Gera o PDF dos despachos (sobre uma cópia do DOCX; o Word nunca é usado). Sem ele, sai só o DOCX."/>
+                    <TextBlock TextAlignment="Left" Text="Conversor de PDF" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" Text="Gera o PDF dos despachos sobre uma cópia do DOCX. Usa o Microsoft Word quando o Office está instalado; senão (ou se o Word falhar), o LibreOffice. Sem nenhum dos dois, sai só o DOCX. Os botões abaixo escolhem o LibreOffice de reserva."/>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" x:Name="BotaoEscolherSoffice" x:FieldModifier="internal" Content="Escolher…" AutomationProperties.Name="Escolher o programa do LibreOffice"
@@ -711,21 +711,29 @@
               </Border>
             </local:PainelCartoesAjustes>
             <TextBlock Text="Componentes e atualizações" Style="{StaticResource PmvniTituloSecao}"/>
+            <!-- 2026-12-06: um resumo do kit e um cartão por módulo, cada um com a situação, o andamento e o próprio botão
+                 (MainWindow.Ajustes.cs, MostrarComponentes). -->
             <Border Style="{StaticResource PmvniAjusteGrupo}">
-              <local:LinhaComAcoes Margin="18">
-                <StackPanel Spacing="4">
-                  <TextBlock Text="Atualização do kit" Style="{StaticResource PmvniAjusteTitulo}"/>
-                  <TextBlock Text="A atualização completa sincroniza fontes, modelos, plugins e o pacote de e-mail." Style="{StaticResource PmvniAjusteAjuda}"/>
+              <Grid Padding="18" ColumnSpacing="16">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Border x:Name="SeloResumoKit" x:FieldModifier="internal" Width="48" Height="48" CornerRadius="24" VerticalAlignment="Center"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                  <FontIcon x:Name="IconeResumoKit" x:FieldModifier="internal" Glyph="{x:Bind local:Glifos.Sincronizar}" FontSize="22"/>
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock x:Name="TituloResumoKit" x:FieldModifier="internal" Text="Verificando o kit…" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="TextoResumoKit" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" TextWrapping="Wrap"/>
+                  <ProgressBar x:Name="BarraKit" x:FieldModifier="internal" IsIndeterminate="True" Visibility="Collapsed" Margin="0,8,0,0"/>
                 </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                      <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoVerificarComponentes" x:FieldModifier="internal" Content="Verificar atualizações" AutomationProperties.Name="Verificar atualizações dos plugins e ferramentas"
-                                local:Dicas.Titulo="Verificar atualizações" local:Dicas.Descricao="Lê de novo as versões instaladas neste computador e as disponíveis na fonte do kit."/>
-                      <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoAtualizarTodosComponentes" x:FieldModifier="internal" Content="Atualizar kit completo" AutomationProperties.Name="Atualizar kit completo (plugins e ferramentas)"
-                                local:Dicas.Titulo="Atualizar kit completo" local:Dicas.Descricao="Instala a versão atual do kit, confere os componentes em uso e limpa os arquivos obsoletos das versões anteriores."/>
-                    </StackPanel>
-              </local:LinhaComAcoes>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoVerificarComponentes" x:FieldModifier="internal" Content="Verificar" AutomationProperties.Name="Verificar as versões dos módulos do kit"
+                            local:Dicas.Titulo="Verificar" local:Dicas.Descricao="Lê de novo as versões instaladas neste computador e as disponíveis na fonte do kit."/>
+                  <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Sincronizar}" x:Name="BotaoAtualizarTodosComponentes" x:FieldModifier="internal" Content="Atualizar tudo" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="Atualizar todos os módulos do kit"
+                            local:Dicas.Titulo="Atualizar tudo" local:Dicas.Descricao="Roda a atualização completa do kit: traz o que mudou na fonte, reinstala os plugins que mudaram e confere este computador."/>
+                </StackPanel>
+              </Grid>
             </Border>
-            <StackPanel x:Name="ListaComponentesKit" Spacing="8" x:FieldModifier="internal" AutomationProperties.Name="Componentes instalados"/>
+            <Grid x:Name="ListaComponentesKit" x:FieldModifier="internal" ColumnSpacing="12" RowSpacing="12" AutomationProperties.Name="Módulos do kit"/>
             <Expander Header="Fontes e última execução" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
               <StackPanel Spacing="8">
                 <TextBlock x:Name="TextoTarefaKit" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" IsTextSelectionEnabled="True"/>

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
@@ -304,7 +304,9 @@ public sealed partial class MainWindow
     {
         var efetivo = ConversorLibreOffice.Localizar(ajustes.Soffice);
         var origem = ajustes.Soffice is null ? "achado pelo editor" : ConversorLibreOffice.ProgramaValido(ajustes.Soffice) ? "escolhido" : "o escolhido não foi encontrado; achado pelo editor";
-        PaginaDeAjustes.TextoSoffice.Text = efetivo is null ? "Nenhum LibreOffice encontrado: os despachos saem só em DOCX." : $"{efetivo}  ({origem})";
+        var lo = efetivo is null ? "LibreOffice: não encontrado" : $"LibreOffice (reserva): {efetivo}  ({origem})";
+        PaginaDeAjustes.TextoSoffice.Text = ConversorWord.Instalado ? "Microsoft Word (principal) · " + lo
+            : efetivo is null ? "Nem Word nem LibreOffice encontrados: os despachos saem só em DOCX." : lo;
         // Sempre clicável (correções 2026-11-15): sem escolha manual, procura o LibreOffice de novo.
         PaginaDeAjustes.BotaoSofficeAutomatico.IsEnabled = true;
     }
@@ -313,9 +315,12 @@ public sealed partial class MainWindow
     void TestarSoffice()
     {
         var c = new ConversorLibreOffice(ConversorLibreOffice.Localizar(ajustes.Soffice));
+        var w = new ConversorWord();
         var t = PaginaDeAjustes.TextoTesteSoffice;
-        t.Text = c.Disponivel ? (c.Versao ?? "LibreOffice encontrado (versão não informada).") + " Pronto para gerar o PDF dos despachos."
-            : "Nenhum LibreOffice encontrado: os despachos saem só em DOCX. Instale o LibreOffice ou escolha o soffice.exe.";
+        var lo = c.Disponivel ? (c.Versao ?? "LibreOffice (versão não informada)") : "LibreOffice não encontrado";
+        t.Text = w.Disponivel ? $"{w.Versao} gera o PDF dos despachos; reserva: {lo}."
+            : c.Disponivel ? lo + " pronto para gerar o PDF dos despachos (Word não encontrado)."
+            : "Nem Word nem LibreOffice encontrados: os despachos saem só em DOCX. Instale o Office ou o LibreOffice.";
         t.Visibility = Visibility.Visible;
     }
 
@@ -475,6 +480,8 @@ public sealed partial class MainWindow
     /// <summary>A última leitura mostrada no cartão (null = ainda não lido).</summary>
     internal LeituraDoKit? LeituraDoKitAtual { get; private set; }
     readonly Dictionary<string, Button> botoesDosComponentes = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (StackPanel Painel, TextBlock Texto)> andamentoDosComponentes = new(StringComparer.Ordinal);
+    DateTime? verificadoAs;
     int geracaoComponentes;
     bool atualizandoComponente;
 
@@ -483,6 +490,7 @@ public sealed partial class MainWindow
         var p = PaginaDeAjustes;
         p.BotaoVerificarComponentes.Click += async (_, _) => await VerificarComponentesAsync();
         p.BotaoAtualizarTodosComponentes.Click += async (_, _) => await AtualizarComponenteAsync(null);
+        p.ListaComponentesKit.SizeChanged += (_, _) => OrganizarCartoesDoKit();
         // A fonte do kit pode ser uma pasta de rede: só lê quando a página Kit PMVNI é vista (e pelo botão).
         p.ReabrirPreferencias.Click += (_, _) => AlternarCorreio(UsandoCorreio);
         p.CategoriaMostrada += _ => { if (moduloAtual == Modulo.Ajustes) AlternarCorreio(PreferenciasCorreio); };
@@ -534,7 +542,7 @@ public sealed partial class MainWindow
         var p = PaginaDeAjustes;
         var geracao = ++geracaoComponentes;
         p.BotaoVerificarComponentes.IsEnabled = false;
-        p.TextoResultadoComponentes.Text = "Verificando as versões…";
+        if (!atualizandoComponente) MostrarResumoKit(null, "Verificando o kit…", "Lendo as versões instaladas e as disponíveis na fonte.", true);
         try
         {
             var leitura = await ComponentesDoKit.LerAsync(OrigensDoKitDoComputador());
@@ -569,21 +577,104 @@ public sealed partial class MainWindow
                 var estado = ComponentesDoKit.Comparar(versao, disponivel, versao is not null && motivo is not null);
                 linhasPlugins.Add(new LinhaComponente(componente, versao, disponivel, estado, motivo ?? componente.Ajuda, false));
             }
-            var correio = await ComponentesDoKit.LerCorreioAsync(RaizCorreio, leitura.FonteAcessivel ? leitura.Fonte : null);
-            leitura = leitura with { Linhas = [.. linhasPlugins, .. correio, .. leitura.Linhas] };
+            // 2026-12-06: um cartão por módulo do kit, cada um com o próprio botão.
+            var correio = await ComponentesDoKit.LerCorreioUnicoAsync(RaizCorreio, leitura.FonteAcessivel ? leitura.Fonte : null);
+            var lida = leitura;
+            var modelos = await Task.Run(() => ComponentesDoKit.LerModelos(lida.KitLocal, lida.Fonte, lida.FonteAcessivel));
+            var soffice = ajustes.Soffice;
+            var pdf = await Task.Run(() => ComponentesDoKit.LerPdf(soffice));
+            var poppler = await Task.Run(() => ComponentesDoKit.LerPoppler(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)));
+            leitura = leitura with { Linhas = [modelos, .. linhasPlugins, correio, pdf, poppler, .. leitura.Linhas] };
             if (fechada || geracao != geracaoComponentes) return;
             LeituraDoKitAtual = leitura;
             MostrarComponentes(leitura);
             if (fontesAnalise is not null) p.TextoFonteComponentes.Text += Environment.NewLine + fontesAnalise;
-            p.TextoResultadoComponentes.Text = "Verificado às " + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture) + ".";
+            verificadoAs = DateTime.Now;
+            if (!atualizandoComponente) MostrarResumoKit(leitura);
         }
         catch (Exception e)
         {
             RegistroErros.Gravar("kit.componentes", e);
-            if (geracao == geracaoComponentes) p.TextoResultadoComponentes.Text = "Não foi possível verificar os componentes. " + e.Message;
+            if (geracao == geracaoComponentes) MostrarResumoKit(null, "Não foi possível verificar o kit", MensagensDeErro.ParaUsuario(e), false, SituacaoComponente.ComErro);
         }
         finally { if (geracao == geracaoComponentes) p.BotaoVerificarComponentes.IsEnabled = true; }
     }
+
+    // 2026-12-06: o ícone de cada módulo (Segoe Fluent Icons).
+    static string GlifoDoModulo(string id) => id switch
+    {
+        "modelos" => Glifos.Relatorio,
+        "analise-chatgpt" => Glifos.Ia,
+        "plugin-analise-claude" => Glifos.Lampada,
+        "correio" => Glifos.Despacho,
+        "pdf" => Glifos.Exportar,
+        "poppler" => Glifos.Figuras,
+        _ => Glifos.Sobre,
+    };
+
+    static Microsoft.UI.Xaml.Media.Brush PincelDoTema(string chave) => (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[chave];
+
+    /// <summary>O selo colorido da situação: verde em dia, amarelo atualização ou ausente, vermelho com erro, neutro sem verificar.</summary>
+    static Border SeloDaSituacao(SituacaoComponente s, string texto)
+    {
+        var (fundo, frente, glifo) = s switch
+        {
+            SituacaoComponente.EmDia => ("SystemFillColorSuccessBackgroundBrush", "SystemFillColorSuccessBrush", Glifos.Marca),
+            SituacaoComponente.AtualizacaoDisponivel => ("SystemFillColorCautionBackgroundBrush", "SystemFillColorCautionBrush", Glifos.ImportarAnalise),
+            SituacaoComponente.Ausente => ("SystemFillColorCautionBackgroundBrush", "SystemFillColorCautionBrush", Glifos.Avisos),
+            SituacaoComponente.ComErro => ("SystemFillColorCriticalBackgroundBrush", "SystemFillColorCriticalBrush", Glifos.Erro),
+            _ => ("SubtleFillColorSecondaryBrush", "TextFillColorSecondaryBrush", Glifos.Sobre),
+        };
+        var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        linha.Children.Add(new FontIcon { Glyph = glifo, FontSize = 12, Foreground = PincelDoTema(frente) });
+        linha.Children.Add(new TextBlock { Text = texto, FontSize = 12, Foreground = PincelDoTema(frente) });
+        var b = new Border { Background = PincelDoTema(fundo), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3, 10, 4), VerticalAlignment = VerticalAlignment.Top, Child = linha };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, texto);
+        return b;
+    }
+
+    /// <summary>O resumo no topo: o ícone, a frase e o andamento. Com <paramref name="leitura"/>, conta os módulos; senão usa os textos dados.</summary>
+    void MostrarResumoKit(LeituraDoKit? leitura, string? titulo = null, string? texto = null, bool trabalhando = false, SituacaoComponente? situacao = null)
+    {
+        if (fechada) return;
+        var p = PaginaDeAjustes;
+        if (leitura is not null)
+        {
+            var linhas = leitura.Linhas;
+            var emDia = linhas.Count(l => l.Situacao == SituacaoComponente.EmDia);
+            var atualizar = linhas.Count(l => l.Situacao is SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente or SituacaoComponente.ComErro);
+            situacao = atualizar > 0 ? SituacaoComponente.AtualizacaoDisponivel : emDia == linhas.Count ? SituacaoComponente.EmDia : SituacaoComponente.NaoVerificado;
+            titulo = atualizar > 0 ? (atualizar == 1 ? "1 módulo precisa de atenção" : $"{atualizar} módulos precisam de atenção")
+                : emDia == linhas.Count ? "O kit está em dia"
+                : "Kit funcionando, sem acesso à fonte";
+            var partes = new List<string> { $"{emDia} de {linhas.Count} módulos em dia" };
+            partes.Add(leitura.Fonte is null ? "fonte não configurada" : leitura.FonteAcessivel ? "fonte: " + leitura.Fonte : "fonte fora do alcance agora (fora da rede da Prefeitura?)");
+            if (verificadoAs is { } v) partes.Add("verificado às " + v.ToString("HH:mm", CultureInfo.InvariantCulture));
+            texto = string.Join(" · ", partes);
+        }
+        var (fundo, frente, glifo) = situacao switch
+        {
+            SituacaoComponente.EmDia => ("SystemFillColorSuccessBackgroundBrush", "SystemFillColorSuccessBrush", Glifos.Marca),
+            SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente => ("SystemFillColorCautionBackgroundBrush", "SystemFillColorCautionBrush", Glifos.ImportarAnalise),
+            SituacaoComponente.ComErro => ("SystemFillColorCriticalBackgroundBrush", "SystemFillColorCriticalBrush", Glifos.Erro),
+            _ => ("SubtleFillColorSecondaryBrush", "AccentTextFillColorPrimaryBrush", trabalhando ? Glifos.Sincronizar : Glifos.Sobre),
+        };
+        p.SeloResumoKit.Background = PincelDoTema(fundo);
+        p.IconeResumoKit.Foreground = PincelDoTema(frente);
+        p.IconeResumoKit.Glyph = glifo;
+        p.TituloResumoKit.Text = titulo ?? "";
+        p.TextoResumoKit.Text = texto ?? "";
+        p.BarraKit.Visibility = trabalhando ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>O texto do botão de cada cartão, pela situação.</summary>
+    static string TextoDoBotao(LinhaComponente l) => l.Situacao switch
+    {
+        SituacaoComponente.Ausente => "Instalar",
+        SituacaoComponente.EmDia when l.Componente.Id == "pdf" => "Conferir",
+        SituacaoComponente.EmDia => "Reinstalar",
+        _ => "Atualizar",
+    };
 
     void MostrarComponentes(LeituraDoKit leitura)
     {
@@ -593,59 +684,136 @@ public sealed partial class MainWindow
         p.TextoTarefaKit.Text = leitura.TextoTarefa;
         p.ListaComponentesKit.Children.Clear();
         botoesDosComponentes.Clear();
+        andamentoDosComponentes.Clear();
         foreach (var linha in leitura.Linhas)
         {
-            var grade = new LinhaComAcoes { Margin = new Thickness(18) };
-            var textos = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-            textos.Children.Add(new TextBlock { Text = linha.Componente.Nome, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteTitulo"] });
-            textos.Children.Add(new TextBlock { Text = linha.TextoVersoes, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Style = (Style)recursos["PmvniAjusteAjuda"] });
-            textos.Children.Add(new TextBlock { Text = linha.Componente.Ajuda, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteAjuda"] });
-            if (linha.Detalhe != linha.Componente.Ajuda) textos.Children.Add(new TextBlock { Text = linha.Detalhe, TextWrapping = TextWrapping.Wrap });
-            grade.Children.Add(textos);
-            var acoes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-            var selo = new SeloEstado();
-            selo.Definir(linha.Situacao == SituacaoComponente.EmDia, linha.TextoSituacao);
-            acoes.Children.Add(selo);
-            var botao = new Button { Content = linha.TextoBotao };
-            IconeDeAcao.SetGlifo(botao, Glifos.Atualizar);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botao, "Atualizar " + linha.Componente.Nome + (linha.SoPeloTodos ? " (atualiza todo o kit)" : ""));
-            Dicas.Aplicar(botao, linha.TextoBotao, linha.TextoDica);
+            var cartao = new Grid { Padding = new Thickness(16), RowSpacing = 10 };
+            for (var k = 0; k < 4; k++) cartao.RowDefinitions.Add(new RowDefinition { Height = k == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+
+            var topo = new Grid { ColumnSpacing = 12 };
+            topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            topo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var icone = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Background = PincelDoTema("SubtleFillColorSecondaryBrush"), VerticalAlignment = VerticalAlignment.Top,
+                Child = new FontIcon { Glyph = GlifoDoModulo(linha.Componente.Id), FontSize = 18, Foreground = PincelDoTema("AccentTextFillColorPrimaryBrush") } };
+            topo.Children.Add(icone);
+            var nomes = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            nomes.Children.Add(new TextBlock { Text = linha.Componente.Nome, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteTitulo"] });
+            var versao = linha.Instalada is null ? "não instalado"
+                : linha.Situacao == SituacaoComponente.AtualizacaoDisponivel && linha.Disponivel is not null ? linha.Instalada + "  →  " + linha.Disponivel
+                : linha.Instalada;
+            nomes.Children.Add(new TextBlock { Text = versao, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Style = (Style)recursos["PmvniAjusteAjuda"] });
+            Grid.SetColumn(nomes, 1);
+            topo.Children.Add(nomes);
+            var selo = SeloDaSituacao(linha.Situacao, linha.Situacao == SituacaoComponente.AtualizacaoDisponivel ? "Nova versão" : linha.TextoSituacao);
+            Grid.SetColumn(selo, 2);
+            topo.Children.Add(selo);
+            cartao.Children.Add(topo);
+
+            var detalhe = new TextBlock { Text = linha.Detalhe, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteAjuda"] };
+            if (linha.Situacao == SituacaoComponente.ComErro) detalhe.Foreground = PincelDoTema("SystemFillColorCriticalBrush");
+            Grid.SetRow(detalhe, 1);
+            cartao.Children.Add(detalhe);
+
+            var andamento = new StackPanel { Spacing = 4, Visibility = Visibility.Collapsed };
+            andamento.Children.Add(new ProgressBar { IsIndeterminate = true });
+            var textoAndamento = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteAjuda"] };
+            andamento.Children.Add(textoAndamento);
+            Grid.SetRow(andamento, 2);
+            cartao.Children.Add(andamento);
+
+            var botao = new Button { Content = TextoDoBotao(linha), HorizontalAlignment = HorizontalAlignment.Right };
+            if (linha.Situacao is SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente) botao.Style = (Style)recursos["AccentButtonStyle"];
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botao, TextoDoBotao(linha) + " " + linha.Componente.Nome);
+            Dicas.Aplicar(botao, TextoDoBotao(linha), linha.Componente.Parte is { } parte
+                ? "Atualiza só " + ComponentesDoKit.NomeDaParte(parte) + ". O andamento aparece neste cartão."
+                : linha.TextoDica);
             botao.Click += async (_, _) => await AtualizarComponenteAsync(linha);
-            acoes.Children.Add(botao);
-            grade.Children.Add(acoes);
-            p.ListaComponentesKit.Children.Add(new Border { Style = (Style)recursos["PmvniAjusteGrupo"], Child = grade });
+            Grid.SetRow(botao, 3);
+            cartao.Children.Add(botao);
+
+            p.ListaComponentesKit.Children.Add(new Border { Style = (Style)recursos["PmvniAjusteGrupo"], Child = cartao });
             botoesDosComponentes[linha.Componente.Id] = botao;
+            andamentoDosComponentes[linha.Componente.Id] = (andamento, textoAndamento);
+        }
+        OrganizarCartoesDoKit();
+    }
+
+    /// <summary>Os cartões em 1, 2 ou 3 colunas, conforme a largura da página.</summary>
+    void OrganizarCartoesDoKit()
+    {
+        var grade = PaginaDeAjustes.ListaComponentesKit;
+        var largura = grade.ActualWidth;
+        var colunas = largura >= 1080 ? 3 : largura >= 620 ? 2 : 1;
+        var n = grade.Children.Count;
+        var linhas = (n + colunas - 1) / colunas;
+        if (grade.ColumnDefinitions.Count != colunas)
+        {
+            grade.ColumnDefinitions.Clear();
+            for (var c = 0; c < colunas; c++) grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+        if (grade.RowDefinitions.Count != linhas)
+        {
+            grade.RowDefinitions.Clear();
+            for (var r = 0; r < linhas; r++) grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+        for (var k = 0; k < n; k++)
+        {
+            var filho = (FrameworkElement)grade.Children[k];
+            Grid.SetColumn(filho, k % colunas);
+            Grid.SetRow(filho, k / colunas);
         }
     }
 
-    /// <summary>"Atualizar" de uma linha (ou "Atualizar todos", com <paramref name="linha"/> null): grava o <c>.cmd</c> e o abre pelo
-    /// <c>explorer.exe</c>, fora do Editor. Com análise em andamento, só avisa.</summary>
+    /// <summary>O botão de um cartão (ou "Atualizar tudo", com <paramref name="linha"/> null). O e-mail é reinstalado pelo próprio Editor; os outros
+    /// módulos pelo instalador do kit, fora do Editor (um <c>.cmd</c> aberto pelo <c>explorer.exe</c>), com o andamento lido do arquivo de eventos e
+    /// mostrado no cartão. 2026-12-06: antes, com a atualização automática do Editor ligada, todo botão só procurava versão nova do Editor.</summary>
     internal async Task AtualizarComponenteAsync(LinhaComponente? linha)
     {
         var p = PaginaDeAjustes;
-        if (Atualizador.Habilitado)
-        {
-            var estado = await Atualizador.VerificarAsync();
-            await VerificarComponentesAsync();
-            p.TextoResultadoComponentes.Text = estado.Texto;
-            return;
-        }
-        // Enquanto a atualização é iniciada, nenhum outro "Atualizar" (nem o "Atualizar todos") pode ser clicado.
         void Habilitar(bool sim)
         {
             p.BotaoAtualizarTodosComponentes.IsEnabled = sim;
+            p.BotaoVerificarComponentes.IsEnabled = sim;
             foreach (var b in botoesDosComponentes.Values) b.IsEnabled = sim;
         }
         if (atualizandoComponente) return;
         atualizandoComponente = true;
         Habilitar(false);
+        var nome = linha?.Componente.Nome ?? "o kit";
+        void Andamento(string texto)
+        {
+            if (fechada) return;
+            if (linha is not null && andamentoDosComponentes.TryGetValue(linha.Componente.Id, out var a))
+            {
+                a.Painel.Visibility = Visibility.Visible;
+                a.Texto.Text = texto;
+            }
+            else MostrarResumoKit(null, "Atualizando o kit…", texto, true);
+        }
+        void Resultado(string codigo, string texto)
+        {
+            var severidade = codigo switch { "0" => InfoBarSeverity.Success, "3" => InfoBarSeverity.Informational, "1" or "2" or "42" => InfoBarSeverity.Error, _ => InfoBarSeverity.Warning };
+            MostrarMensagem(severidade, linha is null ? "Atualização do kit" : linha.Componente.Nome, texto);
+            p.TextoResultadoComponentes.Text = texto;
+        }
         try
         {
+            if (linha?.Componente.Parte == "correio")
+            {
+                Andamento("Instalando o e-mail a partir do kit…");
+                await InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio);
+                atualizandoComponente = false;
+                await VerificarComponentesAsync();
+                Resultado("0", "E-mail instalado e em dia.");
+                return;
+            }
             var analises = ProcessosComAnaliseEmAndamento();
             var pasta = await AtualizadorDoKit.ExtrairAsync();
             var origens = OrigensDoKitDoComputador();
             var kit = LeituraDoKitAtual?.KitLocal ?? await Task.Run(() => ComponentesDoKit.FonteDoKit(origens).KitLocal);
             var marcador = Path.Combine(pasta, "resultado-" + Guid.NewGuid().ToString("N") + ".txt");
+            var eventos = Path.ChangeExtension(marcador, ".jsonl");
             string? wrapper = null;
             void Iniciar(string programa, string cmd)
             {
@@ -656,35 +824,60 @@ public sealed partial class MainWindow
                 File.WriteAllText(ArquivoGerado.Caminho(wrapper), corpo, PrimeiraAbertura.CodificacaoDoConsole());
                 AbrirPeloWindows(programa, wrapper);
             }
-            p.TextoResultadoComponentes.Text = await ComponentesDoKit.AtualizarAsync(linha, analises, pasta, kit, Iniciar);
-            if (wrapper is null) return;
-            p.TextoResultadoComponentes.Text = "Aguardando o instalador do kit terminar no Windows…";
+            Andamento("Iniciando…");
+            var texto = await ComponentesDoKit.AtualizarAsync(linha, analises, pasta, kit, Iniciar, eventos);
+            if (wrapper is null)
+            {
+                Resultado("10", texto);
+                atualizandoComponente = false;
+                await VerificarComponentesAsync();
+                return;
+            }
+            var leitor = new AndamentoDoKit(eventos);
             var espera = System.Diagnostics.Stopwatch.StartNew();
             while (!fechada && !File.Exists(marcador))
             {
                 if (espera.Elapsed >= TimeSpan.FromMinutes(30))
                 {
-                    p.TextoResultadoComponentes.Text = "O Windows ainda não confirmou o término da instalação. Confira o instalador e use Verificar atualizações.";
+                    Resultado("10", "O Windows ainda não confirmou o término. Use Verificar daqui a pouco.");
                     return;
                 }
-                await Task.Delay(750);
+                if (await Task.Run(leitor.Ler)) Andamento(leitor.Texto);
+                await Task.Delay(500);
             }
             if (fechada) return;
             var codigo = (await File.ReadAllTextAsync(marcador)).Trim();
-            File.Delete(marcador);
-            File.Delete(wrapper);
+            foreach (var f in new[] { marcador, wrapper, eventos })
+                try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            atualizandoComponente = false;
             await VerificarComponentesAsync();
-            var resultado = ComponentesDoKit.TextoDoCodigo(codigo);
-            if (codigo != "0") p.TextoResultadoComponentes.Text = resultado;
-            if (codigo != "3") NotificacoesWindows.Mostrar("Atualização do kit PMVNI", resultado);
-
+            // "Atualizar tudo" também traz o e-mail, que o instalador do kit não instala (é o Editor quem o prepara).
+            if (linha is null && codigo is "0" or "10" && LeituraDoKitAtual?.Linhas.FirstOrDefault(l => l.Componente.Id == "correio") is { Situacao: not SituacaoComponente.EmDia })
+            {
+                atualizandoComponente = true;
+                Andamento("Instalando o e-mail a partir do kit…");
+                try { await InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio); }
+                catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { RegistroErros.Gravar("kit.correio", e); codigo = "10"; }
+                atualizandoComponente = false;
+                await VerificarComponentesAsync();
+            }
+            var resultado = linha is null ? ComponentesDoKit.TextoDoCodigo(codigo)
+                : codigo == "0" ? nome + ": pronto." : ComponentesDoKit.TextoDoCodigo(codigo);
+            Resultado(codigo, resultado);
+            if (codigo != "3") NotificacoesWindows.Mostrar(linha is null ? "Atualização do kit PMVNI" : "Kit PMVNI · " + nome, resultado);
         }
         catch (Exception e)
         {
             RegistroErros.Gravar("kit.componentes.atualizar", e);
-            p.TextoResultadoComponentes.Text = "Não foi possível iniciar a atualização. " + e.Message;
+            Resultado("1", "Não foi possível atualizar " + (linha is null ? "o kit" : nome) + ". " + MensagensDeErro.ParaUsuario(e));
         }
-        finally { atualizandoComponente = false; Habilitar(true); }
+        finally
+        {
+            atualizandoComponente = false;
+            Habilitar(true);
+            foreach (var a in andamentoDosComponentes.Values) a.Painel.Visibility = Visibility.Collapsed;
+            if (LeituraDoKitAtual is { } l) MostrarResumoKit(l);
+        }
     }
 
     /// <summary>O lançador de verdade: o <c>explorer.exe</c> abre o <c>.cmd</c> fora do processo do Editor.</summary>

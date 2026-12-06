@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -83,7 +83,7 @@ public sealed partial class MainWindow
         sb.Append($"  Alfresco · rede: {alfresco.Rede} · alternativa: {alfresco.Alternativa}").Append(n);
         sb.Append($"  Planilha de acompanhamento: {ajustes.PlanilhaAcompanhamento ?? "(não escolhida)"}").Append(n);
         if (planilha is { } pl) sb.Append($"    aba {pl.Aba} · {pl.Linhas.Count} processos · {pl.Colunas.Count} colunas · lida às {pl.LidoEm:HH:mm:ss}").Append(n);
-        sb.Append($"  LibreOffice: {ajustes.Soffice ?? "(automático)"}").Append(n);
+        sb.Append($"  PDF dos despachos: {(Pmvni.Revisao.ConversorWord.Instalado ? "Microsoft Word (principal), " : "")}LibreOffice {ajustes.Soffice ?? "(automático)"}").Append(n);
         return sb.ToString().TrimEnd();
     }
 
@@ -96,7 +96,7 @@ public sealed partial class MainWindow
         {
             Text = """
                 Relatórios, legislação e despachos
-                PDF.js e PdfPig (Apache-2.0), PDFsharp (MIT). O Editor usa o LibreOffice instalado para converter despachos em PDF.
+                PDF.js e PdfPig (Apache-2.0), PDFsharp (MIT). O Editor usa o Microsoft Word (ou, sem ele, o LibreOffice) instalado para converter despachos em PDF.
 
                 Imóveis e mapas
                 NetTopologySuite (BSD-3-Clause), Microsoft.Data.Sqlite (MIT), SVG.NET (MS-PL) e Three.js (MIT). As bases cartográficas são lidas da pasta QGIS configurada.
