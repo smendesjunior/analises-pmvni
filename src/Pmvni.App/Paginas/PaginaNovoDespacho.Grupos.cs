@@ -443,7 +443,14 @@ public sealed partial class PaginaNovoDespacho
             // O começo do campo cabe na janela sem rolar: a lista fica no topo (o cartão de cima à vista, inteiro); senão, rola até ele.
             var y = alvo.TransformToVisual(GrupoCampos).TransformPoint(default).Y;
             if (y + Math.Min(alvo.ActualHeight, 120) <= GrupoRolagem.ViewportHeight) GrupoRolagem.ChangeView(null, 0, null, true);
-            else alvo.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.2, AnimationDesired = false });
+            else
+            {
+                // Rola até o começo do cartão do campo (nenhum cartão fica cortado no alto da lista).
+                DependencyObject cartao = alvo;
+                while (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(cartao) is { } pai && pai != GrupoCampos) cartao = pai;
+                var topo = ((UIElement)cartao).TransformToVisual(GrupoCampos).TransformPoint(default).Y;
+                GrupoRolagem.ChangeView(null, Math.Max(0, topo - GrupoCampos.Padding.Top), null, true);
+            }
         });
     }
 }

@@ -1,4 +1,4 @@
-using Pmvni.Composicao;
+﻿using Pmvni.Composicao;
 using Xunit;
 
 namespace Pmvni.Revisao.Testes;
@@ -38,6 +38,32 @@ public sealed class ProfissionalTestes
         Assert.DoesNotContain("A297986", tudo);
         Assert.DoesNotContain("ARQUITETO", tudo);
     }
+
+    /// <summary>"Cadê o resto do carimbo?" (2026-12-06): com o perfil todo em branco nos Ajustes, o carimbo do modelo fica inteiro, nunca só
+    /// a linha.</summary>
+    [Theory]
+    [InlineData(TipoDespacho.Aprovacao)]
+    [InlineData(TipoDespacho.Correcao)]
+    public void perfil_em_branco_mantem_o_carimbo_do_modelo(TipoDespacho tipo)
+    {
+        var kit = Ambiente.ExigirKit();
+        var modelo = File.ReadAllBytes(RegistroModelos.Ler(kit).Modelos.Single(m => m.Tipo == tipo).Caminho);
+        Assert.Same(modelo, PreenchimentoDocx.ComProfissional(modelo, new Profissional(null, " ", "", null)));
+    }
+
+    /// <summary>O carimbo chega ao DOCX final em todos os tipos (2026-12-06): nome, profissão, registro e matrícula depois da linha.</summary>
+    [Theory]
+    [MemberData(nameof(Tipos))]
+    public void carimbo_completo_no_despacho_de_cada_tipo(TipoDespacho tipo)
+    {
+        var docx = DespachosTestes.GruposEdicaoTestes.ComCarimbo(tipo, new Profissional("Fulana de Tal", "engenheira civil", "CREA-ES 123456/D", "1234"));
+        var textos = DespachosTestes.GruposEdicaoTestes.TextosDe(docx);
+        var linha = textos.FindIndex(t => t.Length >= 10 && t.All(c => c == '_'));
+        Assert.True(linha >= 0);
+        Assert.Equal(["FULANA DE TAL", "ENGENHEIRA CIVIL", "CREA-ES 123456/D", "MATRÍCULA 1234"], textos.Skip(linha + 1).Take(4));
+    }
+
+    public static TheoryData<TipoDespacho> Tipos => new(RegistroModelos.TiposEmitidos);
 
     [Fact]
     public void cargo_do_relatorio_usa_so_os_ajustes()

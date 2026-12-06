@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
@@ -73,7 +73,8 @@ public static class PreenchimentoDocx
     {
         ArgumentNullException.ThrowIfNull(modelo);
         // 2026-11-17 (correção): com profissional definido, campo vazio sai em branco (nunca o texto do modelo, que traz os dados de outra pessoa).
-        if (p is null) return modelo;
+        // 2026-12-06 ("cadê o resto do carimbo?"): perfil todo em branco = sem profissional; o carimbo do modelo fica inteiro.
+        if (p is null || p.Vazio) return modelo;
         XDocument doc; string declaracao;
         try { (doc, declaracao) = LerDocumentoComDeclaracao(modelo); }
         catch (ModeloForaDoPadraoException) { return modelo; }

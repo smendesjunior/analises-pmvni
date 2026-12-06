@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Xml.Linq;
 using Xunit;
 
@@ -55,6 +55,21 @@ public sealed class GruposEdicaoTestes
         Assert.Empty(ValidacaoDespacho.Conteudo(c.Modelo, docx, d));
         return (d, docx);
     }
+
+    /// <summary>O DOCX final de um tipo com o carimbo do profissional (o mesmo que o app faz com o dos Ajustes, sem mexer no estático).</summary>
+    internal static byte[] ComCarimbo(TipoDespacho tipo, Pmvni.Composicao.Profissional p)
+    {
+        var c = Cena(tipo);
+        var d = c.R.Congelar(c.Tx);
+        if (FormularioDespacho.UsaFormulario(tipo))
+            return PreenchimentoDocx.ComProfissional(PreenchimentoDocx.Preencher(c.Modelo, d), p);
+        var modelo = PreenchimentoDocx.ComProfissional(PreenchimentoDocxTestes.Modelo(tipo), p);
+        var docx = PreenchimentoDocx.Preencher(modelo, d);
+        Assert.Empty(ValidacaoDespacho.Conteudo(modelo, docx, d));
+        return docx;
+    }
+
+    internal static List<string> TextosDe(byte[] docx) => Paragrafos(docx).Select(p => Texto(p).Trim()).Where(t => t.Length > 0).ToList();
 
     [Fact]
     public void em_uma_linha_tem_o_texto_puro_normalizado()
