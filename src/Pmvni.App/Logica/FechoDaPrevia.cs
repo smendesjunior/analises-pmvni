@@ -9,6 +9,11 @@ public static class FechoDaPrevia
     /// <summary>Tolerância de arredondamento do layout, em DIP.</summary>
     public const double Folga = 0.5;
 
+    /// <summary>O espaço (pt) entre o fim do texto e a data, como o Word conta: o maior entre o espaço depois do último parágrafo do texto
+    /// e o espaço antes da data (2026-12-06: na prévia, a data aparecia colada ao parágrafo anterior). Medida que não serve conta como zero.</summary>
+    public static double Espaco(double depoisDoUltimoPt, double antesDaDataPt) =>
+        Math.Max(double.IsFinite(depoisDoUltimoPt) ? Math.Max(0, depoisDoUltimoPt) : 0, double.IsFinite(antesDaDataPt) ? Math.Max(0, antesDaDataPt) : 0);
+
     /// <summary>O deslocamento do fecho a partir do alto do corpo da última folha do texto, ou null se ele vai para uma folha nova.
     /// <paramref name="usado"/>: a altura que o texto ocupa nessa folha; <paramref name="alturaFecho"/>: a do bloco do fecho;
     /// <paramref name="alturaUtil"/>: a do corpo de uma folha. Medida que não serve (NaN, negativa, ou texto que diz ocupar nada):

@@ -238,6 +238,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     static string RotuloDoBotao(ComandoFaixa c) => c.Id switch
     {
         ComandosApp.ArquivoAbrir or ComandosApp.DespachosAbrir => "Abrir…",
+        ComandosApp.DespachosAdicionarExigencia => "Adicionar exigência…",
         ComandosApp.ArquivoSalvarComo => "Salvar como…",
         _ => c.Rotulo,
     };

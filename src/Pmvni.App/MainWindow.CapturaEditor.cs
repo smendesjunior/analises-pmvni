@@ -21,6 +21,62 @@ public sealed partial class MainWindow
         new ParagrafoRico([new("segundo item", Marca: CorMarcaTexto.Verde)], AlinhamentoRico.Centro, ListaRica.Marcadores),
     ]);
 
+    /// <summary>Os grupos do despacho (2026-12-06): a folha com um grupo fora, a janela do cabeçalho, a de uma exigência, a da exigência
+    /// nova (pela faixa), a de um parágrafo da aprovação (tipo de obra) e a de um bloco da devolução.</summary>
+    async Task CapturarGruposDoDespachoAsync(string pasta)
+    {
+        async Task<SessaoNovoDespacho?> Abrir(TipoDespacho t)
+        {
+            foreach (var d in VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Select(p => p.Child).OfType<Microsoft.UI.Xaml.Controls.ContentDialog>()) d.Hide();
+            await MudarModuloAsync(Modulo.Despachos);
+            if (novo is not null) FecharNovoDespacho();
+            // Sem pasta de processos a página fica no passo 1 ("Escolha o processo"): segue pelo "Sem processo".
+            if (!await AbrirNovoDespachoAsync(t) && novo is null) return null;
+            await DespachoSemProcessoAsync();
+            await Task.Delay(1500);
+            return novo is { Rascunho: not null } s ? s : null;
+        }
+        async Task Foto(FrameworkElement e, string nome)
+        {
+            await Task.Delay(900);
+            try { await CapturaXaml.CapturarXamlAsync(e, Path.Combine(pasta, nome)); } catch (ArgumentException ex) { RegistroErros.Gravar("captura", ex); }
+        }
+
+        if (await Abrir(TipoDespacho.Correcao) is { Rascunho: { } r } s)
+        {
+            r.AdicionarExigencia("Apresentar a planta de situação com as cotas do lote e os afastamentos.", "LC 70/1990, art. 10", "GERAL E DOCUMENTAÇÃO");
+            r.AdicionarExigencia("Indicar a área permeável mínima no quadro de áreas.", "LC 70/1990, art. 45", "GERAL E DOCUMENTAÇÃO");
+            var terceira = r.AdicionarExigencia("Corrigir a largura da escada para 1,20 m.", "LC 70/1990, art. 95", "ACESSIBILIDADE");
+            MudarPeloGrupo(x => x.DefinirGrupoVisivel(GruposDespacho.Exigencia(terceira), false));
+            PreencherConteudo(s);
+            await Foto(Raiz, "despacho-grupos.png");
+            N.AbrirGrupo(GruposDespacho.Cabecalho, "cabecalho:protocolo");
+            await Foto(Raiz, "despacho-janela-cabecalho.png");
+            N.FecharJanelaGrupo();
+            N.AbrirGrupo(GruposDespacho.Exigencia(r.Pendencias[0].ItemId), "exigencia:" + r.Pendencias[0].ItemId + ":texto");
+            await Foto(Raiz, "despacho-janela-exigencia.png");
+            await Foto(N.JanelaGrupo, "despacho-janela-exigencia-so.png");
+            N.FecharJanelaGrupo();
+            N.AbrirGrupo(GruposDespacho.Exigencia(terceira), null);
+            await Foto(N.JanelaGrupo, "despacho-janela-exigencia-fora.png");
+            N.FecharJanelaGrupo();
+            await ExecutarComandoAsync(ComandosApp.DespachosAdicionarExigencia);
+            await Foto(Raiz, "despacho-janela-nova.png");
+            N.FecharJanelaGrupo();
+        }
+        if (await Abrir(TipoDespacho.Aprovacao) is { } a)
+        {
+            var grupo = a.Previa(comOcultos: true).FirstOrDefault(p => p.TrechosOuTexto.Any(x => x.Chave == ConteudoDespacho.ChaveIntervencao))?.Grupo;
+            if (grupo is not null) { N.AbrirGrupo(grupo, ConteudoDespacho.ChaveIntervencao); await Foto(Raiz, "despacho-janela-aprovacao.png"); N.FecharJanelaGrupo(); }
+        }
+        if (await Abrir(TipoDespacho.Devolucao) is { } d)
+        {
+            var grupo = d.Previa(comOcultos: true).Select(p => p.Grupo).FirstOrDefault(g => g is not null && GruposDespacho.IndiceDoBloco(g) is not null);
+            if (grupo is not null) { N.AbrirGrupo(grupo, null); await Foto(Raiz, "despacho-janela-bloco.png"); N.FecharJanelaGrupo(); }
+        }
+        if (novo is not null) FecharNovoDespacho();
+    }
+
     async Task CapturarEditorDeTextoAsync(string pasta)
     {
         var relato = new Dictionary<string, object?>();
@@ -37,7 +93,7 @@ public sealed partial class MainWindow
                 if (novo is not null) FecharNovoDespacho(); // sem a pergunta "Descartar o despacho em edição?"
                 var abriu = await AbrirNovoDespachoAsync(t);
                 if (!abriu) { await Task.Delay(1500); if (novo is not null) FecharNovoDespacho(); abriu = await AbrirNovoDespachoAsync(t); }
-                if (!abriu) { item["erro"] = "não abriu: " + InfoMensagemAtual.Title + " " + InfoMensagemAtual.Message; continue; }
+                if (!abriu && novo is null) { item["erro"] = "não abriu: " + InfoMensagemAtual.Title + " " + InfoMensagemAtual.Message; continue; }
                 await DespachoSemProcessoAsync();
                 await Task.Delay(1500);
                 if (novo is not { Rascunho: { } r } s) { item["erro"] = "sem rascunho"; continue; }
@@ -65,7 +121,9 @@ public sealed partial class MainWindow
                 // Seleciona "negrito" para a barra mostrar o estado do trecho.
                 editor.Caixa.Document.Selection.SetRange(21, 28);
                 await Task.Delay(500);
-                try { await CapturaXaml.CapturarXamlAsync(editor.Painel, Path.Combine(pasta, $"editor-texto-{nome}.png")); }
+                // Na janela do grupo (2026-12-06), a janela inteira; no cartão da data e do destinatário, o editor.
+                FrameworkElement quadro = N.JanelaGrupoAberta ? N.JanelaGrupo : editor.Painel;
+                try { await CapturaXaml.CapturarXamlAsync(quadro, Path.Combine(pasta, $"editor-texto-{nome}.png")); }
                 catch (ArgumentException e) { item["captura do editor"] = e.Message; }
                 var lido = editor.Ler();
                 item["lido"] = lido.ToString();
@@ -76,7 +134,7 @@ public sealed partial class MainWindow
                     item["ia_erro"] = await editor.PedirIaParaCapturaAsync("Ponha a palavra \"exemplo\" em negrito e acrescente no fim um parágrafo curto pedindo a devolução em 24 horas.");
                     item["ia_segundos"] = (int)relogio.Elapsed.TotalSeconds;
                     item["ia_texto"] = editor.Ler().ToString();
-                    try { await CapturaXaml.CapturarXamlAsync(editor.Painel, Path.Combine(pasta, $"editor-texto-{nome}-ia.png")); } catch (ArgumentException) { }
+                    try { await CapturaXaml.CapturarXamlAsync(quadro, Path.Combine(pasta, $"editor-texto-{nome}-ia.png")); } catch (ArgumentException) { }
                 }
                 editor.ConfirmarParaCaptura(); // como clicar em ✓
                 for (var espera = 0; espera < 20 && N.editorAberto is not null; espera++) await Task.Delay(200);

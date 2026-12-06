@@ -14,7 +14,10 @@ public sealed record FormatoParagrafo(double AntesPt, double DepoisPt, double En
 public sealed record TrechoFixo(string Texto, bool Negrito, double TamanhoPt);
 
 /// <summary>Um parágrafo do rodapé do modelo (posição já calculada: <see cref="TopoPt"/> a partir do alto da página).</summary>
-public sealed record ParagrafoRodape(IReadOnlyList<TrechoFixo> Trechos, string Alinhamento, double RecuoEsquerdoPt, double TopoPt, double AlturaPt);
+/// <remarks>2026-12-06: lido já com o ajuste de <see cref="RodapeUmaLinha"/> (o mesmo do DOCX gerado): recuos negativos dos dois lados até a
+/// linha vermelha e, se preciso, letra menor, para cada parágrafo caber numa linha.</remarks>
+public sealed record ParagrafoRodape(IReadOnlyList<TrechoFixo> Trechos, string Alinhamento, double RecuoEsquerdoPt, double TopoPt, double AlturaPt,
+    double RecuoDireitoPt = 0);
 
 /// <summary>Uma imagem ancorada do cabeçalho (faixas e brasão, tarja lateral), em pontos a partir do canto da página, com o recorte do modelo
 /// (<c>a:srcRect</c>, frações de 0 a 1). Os bytes são lidos do DOCX do kit em tempo de execução; nunca vão para o repositório.</summary>
@@ -155,7 +158,14 @@ public sealed record LayoutDespacho(double LarguraPt, double AlturaPt, double Ma
             if (Parte("footer") is { } rod && Xml(zip, rod) is { } ftr)
             {
                 var estiloRod = Estilo(estilos, "footer");
-                var ps = ftr.Root!.Elements(W + "p").ToList();
+                // A mesma conta do DOCX gerado (PreenchimentoDocx.AjustarRodapes), numa cópia: a prévia mostra o rodapé como ele sai.
+                var recuoRodape = RodapeUmaLinha.Recuo(esquerda, direita);
+                var ps = ftr.Root!.Elements(W + "p").Select(original =>
+                {
+                    var c = new XElement(original);
+                    RodapeUmaLinha.Ajustar(c, largura - esquerda - direita, recuoRodape, r => TamanhoRun(r.Element(W + "rPr"), c, tamanho));
+                    return c;
+                }).ToList();
                 var alturas = ps.Select(p => AlturaLinha(p, estiloRod, tamanho)).ToList();
                 var y = altura - distRodape - alturas.Sum();
                 for (var i = 0; i < ps.Count; i++)
@@ -168,7 +178,7 @@ public sealed record LayoutDespacho(double LarguraPt, double AlturaPt, double Ma
                             TamanhoRun(r.Element(W + "rPr"), p, tamanho))).ToList();
                     var ppr = p.Element(W + "pPr");
                     rodape.Add(new ParagrafoRodape(trechos, (string?)ppr?.Element(W + "jc")?.Attribute(W + "val") ?? "left",
-                        Twips((string?)ppr?.Element(W + "ind")?.Attribute(W + "left")), y, alturas[i]));
+                        Twips((string?)ppr?.Element(W + "ind")?.Attribute(W + "left")), y, alturas[i], Twips((string?)ppr?.Element(W + "ind")?.Attribute(W + "right"))));
                     y += alturas[i];
                 }
             }
@@ -218,6 +228,9 @@ public sealed record LayoutDespacho(double LarguraPt, double AlturaPt, double Ma
             : lista.FirstOrDefault(x => string.Equals((string?)x.Element(W + "name")?.Attribute(W + "val"), nome, StringComparison.OrdinalIgnoreCase));
         return s?.Element(W + "pPr");
     }
+
+    /// <summary>O tamanho de um run (pt), como a prévia o lê.</summary>
+    internal static double TamanhoDoRun(XElement r, XElement p, double padrao) => TamanhoRun(r.Element(W + "rPr"), p, padrao);
 
     static double TamanhoRun(XElement? rPr, XElement p, double padrao)
     {

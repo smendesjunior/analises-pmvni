@@ -74,15 +74,19 @@ internal sealed class EditorTextoDespacho
     /// <param name="altura">Altura mínima e máxima da caixa (rolagem a partir da máxima).</param>
     /// <param name="maximo">O maior tamanho que a alça pode dar ao editor (o que cabe na janela).</param>
     /// <param name="pedirIa">O "Ajustar com IA" com instrução livre (null = sem a faixa da IA).</param>
+    /// <param name="embutido">Dentro da janela flutuante do grupo (2026-12-06): sem o título e sem o rodapé Inserir/Descartar (quem aplica
+    /// é o Concluir da janela), na largura da janela; a alça muda só a altura.</param>
     public EditorTextoDespacho(string nome, string fonte, double tamanhoPt, double largura, (double Minima, double Maxima) altura,
-        (double Largura, double Altura) maximo, Func<string, string, CancellationToken, Task<string>>? pedirIa = null)
+        (double Largura, double Altura) maximo, Func<string, string, CancellationToken, Task<string>>? pedirIa = null, bool embutido = false)
     {
+        this.embutido = embutido;
         tamanhoBase = tamanhoPt;
         this.fonte = fonte;
         this.maximo = maximo;
         this.pedirIa = pedirIa;
         alturaMinima = altura.Minima;
-        Painel = new StackPanel { Spacing = 8, Width = Math.Clamp(larguraSalva ?? largura, LarguraMinima, Math.Max(LarguraMinima, maximo.Largura)) };
+        Painel = embutido ? new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Stretch }
+            : new StackPanel { Spacing = 8, Width = Math.Clamp(larguraSalva ?? largura, LarguraMinima, Math.Max(LarguraMinima, maximo.Largura)) };
 
         desfazer = BotaoIcone(Glifos.Desfazer, "Desfazer", "Desfaz a última mudança no texto.", "Ctrl+Z", () => caixa!.Document.Undo());
         refazer = BotaoIcone(Glifos.Refazer, "Refazer", "Refaz a mudança desfeita.", "Ctrl+Y", () => caixa!.Document.Redo());
@@ -165,21 +169,21 @@ internal sealed class EditorTextoDespacho
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled, Padding = new Thickness(0, 0, 0, 4),
         };
         AutomationProperties.SetName(barra, "Formatação do texto");
-        Painel.Children.Add(new TextBlock { Text = nome, Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
+        if (!embutido) Painel.Children.Add(new TextBlock { Text = nome, Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
         Painel.Children.Add(rolagem);
 
         // A caixa imita a folha: fundo branco e letra preta (tema claro), na fonte do modelo.
         caixa = new RichEditBox
         {
             FontFamily = new FontFamily(fonte), TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, IsSpellCheckEnabled = true,
-            Height = Math.Clamp(alturaSalva ?? altura.Minima, altura.Minima, Math.Max(altura.Minima, maximo.Altura)),
+            Height = embutido ? altura.Minima : Math.Clamp(alturaSalva ?? altura.Minima, altura.Minima, Math.Max(altura.Minima, maximo.Altura)),
             HorizontalAlignment = HorizontalAlignment.Stretch, RequestedTheme = ElementTheme.Light,
             ClipboardCopyFormat = RichEditClipboardFormat.AllFormats, DisabledFormattingAccelerators = DisabledFormattingAccelerators.All,
         };
         ScrollViewer.SetVerticalScrollBarVisibility(caixa, ScrollBarVisibility.Auto);
         AutomationProperties.SetName(caixa, nome);
         caixa.SelectionChanged += (_, _) => Sincronizar();
-        caixa.TextChanged += (_, _) => AtualizarDesfazer();
+        caixa.TextChanged += (_, _) => { AtualizarDesfazer(); Mudou?.Invoke(); };
         caixa.Paste += ColarSoTexto;
         caixa.PreviewKeyDown += Atalhos;
         // A caixa com a alça de redimensionar no canto de baixo, à direita (largura e altura do editor).
@@ -217,14 +221,20 @@ internal sealed class EditorTextoDespacho
         Grid.SetColumn(descartar, 2);
         rodape.Children.Add(confirmar);
         rodape.Children.Add(descartar);
-        Painel.Children.Add(rodape);
+        if (!embutido) Painel.Children.Add(rodape);
     }
+
+    readonly bool embutido;
+
+    /// <summary>O texto ou a formatação mudou na caixa (a janela do grupo marca a edição como pendente).</summary>
+    public event Action? Mudou;
 
     const double LarguraMinima = 420;
 
     /// <summary>A alça mudou o tamanho: largura do cartão e altura da caixa, dentro da janela; o tamanho fica para os próximos trechos.</summary>
     void Redimensionar(double dx, double dy)
     {
+        if (embutido) { caixa.Height = Math.Clamp(caixa.ActualHeight + dy, alturaMinima, Math.Max(alturaMinima, maximo.Altura)); return; }
         Painel.Width = Math.Clamp(Painel.Width + dx, LarguraMinima, Math.Max(LarguraMinima, maximo.Largura));
         caixa.Height = Math.Clamp(caixa.ActualHeight + dy, alturaMinima, Math.Max(alturaMinima, maximo.Altura));
         larguraSalva = Painel.Width;
@@ -703,6 +713,7 @@ internal sealed class EditorTextoDespacho
         sel.CharacterFormat = f;
         caixa.Focus(FocusState.Programmatic);
         Sincronizar();
+        Mudou?.Invoke();
     }
 
     static FormatEffect Inverter(FormatEffect e) => e == FormatEffect.On ? FormatEffect.Off : FormatEffect.On;
@@ -728,6 +739,7 @@ internal sealed class EditorTextoDespacho
         sel.ParagraphFormat = pf;
         caixa.Focus(FocusState.Programmatic);
         Sincronizar();
+        Mudou?.Invoke();
     }
 
     void Listar(MarkerType tipo)
@@ -739,6 +751,7 @@ internal sealed class EditorTextoDespacho
         sel.ParagraphFormat = pf;
         caixa.Focus(FocusState.Programmatic);
         Sincronizar();
+        Mudou?.Invoke();
     }
 
     static void DefinirLista(ITextParagraphFormat pf, MarkerType tipo)

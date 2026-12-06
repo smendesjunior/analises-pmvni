@@ -107,16 +107,71 @@ public static class PreenchimentoDocx
     {
         ArgumentNullException.ThrowIfNull(modelo);
         ArgumentNullException.ThrowIfNull(d);
-        if (d.ValoresFormulario is { } valores) return new FormularioDespacho(modelo).Preencher(valores, d.FormularioRico);
+        return AjustarRodapes(d.ValoresFormulario is { } valores
+            ? new FormularioDespacho(modelo).Preencher(valores, d.FormularioRico, d.ParagrafosOcultos, d.TextosDoModelo)
+            : PreencherCorpo(modelo, d));
+    }
+
+    /// <summary>O rodapé de todas as seções em uma linha por parágrafo (<see cref="RodapeUmaLinha"/>), com as medidas da página do próprio
+    /// documento. Vale para todos os modelos de despacho; o kit não muda.</summary>
+    internal static byte[] AjustarRodapes(byte[] docx)
+    {
+        LayoutDespacho l;
+        try { l = LayoutDespacho.Ler(docx); }
+        catch (ModeloForaDoPadraoException) { return docx; }
+        var recuo = RodapeUmaLinha.Recuo(l.MargemEsquerdaPt, l.MargemDireitaPt);
+        var mudadas = new Dictionary<string, string>(StringComparer.Ordinal);
+        using (var zip = new ZipArchive(new MemoryStream(docx), ZipArchiveMode.Read))
+            foreach (var parte in zip.Entries.Where(e => e.FullName.StartsWith("word/footer", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)))
+            {
+                if (LerParte(zip, parte.FullName) is not var (xml, declaracao)) continue;
+                var antes = xml.Root!.ToString(SaveOptions.DisableFormatting);
+                foreach (var p in xml.Root.Elements(W + "p")) RodapeUmaLinha.Ajustar(p, l.LarguraUtilPt, recuo, r => LayoutDespacho.TamanhoDoRun(r, p, l.TamanhoPt));
+                var depois = xml.Root.ToString(SaveOptions.DisableFormatting);
+                if (depois != antes) mudadas[parte.FullName] = declaracao + depois;
+            }
+        return mudadas.Count == 0 ? docx : GravarPartes(docx, mudadas);
+    }
+
+    /// <summary>Uma parte XML do pacote e a declaração (e o que vem antes da raiz) como está nela; null se faltar ou não for XML.</summary>
+    static (XDocument Xml, string Declaracao)? LerParte(ZipArchive zip, string nome)
+    {
+        if (zip.GetEntry(nome) is not { } e) return null;
+        string xml;
+        using (var s = e.Open())
+        using (var r = new StreamReader(s, new UTF8Encoding(false), true))
+            xml = r.ReadToEnd();
+        try
+        {
+            var doc = XDocument.Parse(xml, LoadOptions.PreserveWhitespace);
+            var inicio = xml.IndexOf("?>", StringComparison.Ordinal);
+            var declaracao = "";
+            if (xml.StartsWith("<?xml", StringComparison.Ordinal) && inicio > 0)
+            {
+                var fim = inicio + 2;
+                while (fim < xml.Length && char.IsWhiteSpace(xml[fim])) fim++;
+                declaracao = xml[..fim];
+            }
+            return (doc, declaracao);
+        }
+        catch (XmlException) { return null; }
+    }
+
+    static byte[] PreencherCorpo(byte[] modelo, DespachoFinal d)
+    {
         var (doc, declaracao) = LerDocumentoComDeclaracao(modelo);
         var mapa = Mapear(doc, d.Tipo);
 
         var protocolo = mapa.Um(PapelParagrafo.Protocolo);
         var rPrRotulo = Runs(protocolo).First().Element(W + "rPr");
-        AcrescentarValor(protocolo, d.Protocolo);
-        AcrescentarValor(mapa.Um(PapelParagrafo.Requerente), d.Requerente);
-        if (d.Destinatario is { } destinatario) TrocarTexto(mapa.Um(PapelParagrafo.Destinatario), destinatario);
-        TrocarAssunto(mapa.Um(PapelParagrafo.Assunto), d.Assunto);
+        // 2026-12-06: os campos de uma linha podem vir formatados no editor (numa linha só).
+        TextoRico? Rico(string chave) => d.CamposRicos?.GetValueOrDefault(chave);
+        AcrescentarValor(protocolo, d.Protocolo, Rico("cabecalho:protocolo"));
+        AcrescentarValor(mapa.Um(PapelParagrafo.Requerente), d.Requerente, Rico("cabecalho:requerente"));
+        var paragrafoDestinatario = mapa.Um(PapelParagrafo.Destinatario);
+        if (Rico("cabecalho:destinatario") is { } destinatarioRico) TrocarTextoRico(paragrafoDestinatario, destinatarioRico);
+        else if (d.Destinatario is { } destinatario) TrocarTexto(paragrafoDestinatario, destinatario);
+        TrocarAssunto(mapa.Um(PapelParagrafo.Assunto), d.Assunto, Rico("cabecalho:assunto"));
         TrocarData(mapa.Um(PapelParagrafo.Data), d.DataPorExtenso);
         ManterFechoJunto(mapa.Um(PapelParagrafo.Data));
         var layout = LayoutDespacho.Ler(modelo);
@@ -163,7 +218,8 @@ public static class PreenchimentoDocx
             {
                 var titulo = primeiro ? grupo : Clonar(grupo);
                 primeiro = false;
-                TrocarTexto(titulo, g.Titulo);
+                if (Rico("grupo:" + g.Titulo) is { } tituloRico) TrocarTextoRico(titulo, tituloRico);
+                else TrocarTexto(titulo, g.Titulo);
                 novos.Add(titulo);
                 // Cada exigência começa pelo número em negrito ("01. "), seguido do texto e do fundamento (correções 2026-11-15).
                 foreach (var e in g.Exigencias)
@@ -185,8 +241,24 @@ public static class PreenchimentoDocx
 
         foreach (var p in novos.Concat(vagas).Distinct().Where(p => p.Parent is not null).ToList()) p.Remove();
         ancora.AddAfterSelf(novos);
+        if (d.CabecalhoOculto) RemoverCabecalho(protocolo, mapa.Um(PapelParagrafo.Requerente), mapa.Um(PapelParagrafo.Assunto));
+        if (d.DestinatarioOculto) paragrafoDestinatario.Remove();
+        // Os parágrafos fixos com o texto trocado na janela do grupo (o título "INFORMAÇÕES GERAIS"): só os de texto fixo do modelo.
+        foreach (var (i, rico) in d.TextosDoModelo ?? new Dictionary<int, TextoRico>())
+            if (i >= 0 && i < mapa.Paragrafos.Count && mapa.Papeis[i] == PapelParagrafo.Fixo && mapa.Paragrafos[i].Parent is not null)
+                TrocarParagrafo(mapa.Paragrafos[i], rico, larguraTabela);
 
         return GravarDocx(modelo, declaracao + doc.Root!.ToString(SaveOptions.DisableFormatting));
+    }
+
+    /// <summary>O grupo do cabeçalho fora do despacho (2026-12-06): saem o protocolo, o requerente, o assunto e o título logo antes do
+    /// protocolo ("INFORMAÇÕES GERAIS").</summary>
+    static void RemoverCabecalho(XElement protocolo, XElement requerente, XElement assunto)
+    {
+        if (protocolo.ElementsBeforeSelf(W + "p").LastOrDefault() is { } titulo && Texto(titulo).Trim().Length > 0
+            && ReferenceEquals(protocolo.PreviousNode is XElement anterior ? anterior : null, titulo))
+            titulo.Remove();
+        foreach (var p in new[] { protocolo, requerente, assunto }) p.Remove();
     }
 
     // ---------- leitura e mapa ----------
@@ -322,15 +394,66 @@ public static class PreenchimentoDocx
     }
 
     /// <summary>Rótulo + run em negrito com o valor (<c>" " + valor</c> quando o rótulo não termina em espaço), com o <c>rPr</c> do rótulo.</summary>
-    static void AcrescentarValor(XElement p, string valor)
+    static void AcrescentarValor(XElement p, string valor, TextoRico? rico = null)
     {
         var runs = Runs(p).ToList();
         var rotulo = runs[^1];
         var texto = Texto(p).EndsWith(' ') ? valor : " " + valor;
-        rotulo.AddAfterSelf(NovoRun(runs[0].Element(W + "rPr"), texto, true));
+        var rPr = runs[0].Element(W + "rPr");
+        if (rico is null) { rotulo.AddAfterSelf(NovoRun(rPr, texto, true)); return; }
+        var novos = new List<XElement>();
+        if (!Texto(p).EndsWith(' ')) novos.Add(NovoRun(rPr, " ", true));
+        novos.AddRange(RunsEmLinha(rPr, rico, true));
+        rotulo.AddAfterSelf(novos);
     }
 
-    static void TrocarAssunto(XElement p, string assunto)
+    /// <summary>Os runs de um campo de uma linha formatado no editor (<see cref="TextoRico.EmUmaLinha"/>), sobre o formato do run do modelo;
+    /// <paramref name="negrito"/> = o campo é negrito no modelo (continua negrito).</summary>
+    static IEnumerable<XElement> RunsEmLinha(XElement? rPrModelo, TextoRico rico, bool negrito) =>
+        rico.EmUmaLinha().Paragrafos[0].Trechos.Select(t => TextoRicoDocx.Run(rPrModelo, t, negrito)).ToList();
+
+    /// <summary>O texto do parágrafo (destinatário, título do grupo) pelos runs formatados, no lugar dos runs com texto.</summary>
+    static void TrocarTextoRico(XElement p, TextoRico rico)
+    {
+        var runs = Runs(p).ToList();
+        if (runs.Count == 0) { p.Add(RunsEmLinha(null, rico, false)); return; }
+        runs[0].AddBeforeSelf(RunsEmLinha(runs[0].Element(W + "rPr"), rico, RunNegrito(runs[0])));
+        foreach (var r in runs) r.Remove();
+    }
+
+    /// <summary>Um parágrafo fixo do modelo com o texto trocado na janela do grupo (2026-12-06): um parágrafo do DOCX por parágrafo do
+    /// editor, cada um com o formato do parágrafo do modelo (o alinhamento e a lista do editor por cima) e os runs sobre o formato do
+    /// primeiro run do modelo; uma tabela entra inteira. A seção (se o parágrafo tiver uma) fica no último parágrafo novo.</summary>
+    internal static void TrocarParagrafo(XElement p, TextoRico rico, int larguraTwips)
+    {
+        var primeiro = p.Elements(W + "r").FirstOrDefault(r => r.Element(W + "t") is not null);
+        var rPr = primeiro?.Element(W + "rPr") ?? p.Element(W + "pPr")?.Element(W + "rPr");
+        var negrito = primeiro is not null && RunNegrito(primeiro);
+        var secao = p.Element(W + "pPr")?.Element(W + "sectPr");
+        XElement anterior = p;
+        XElement? ultimo = null;
+        foreach (var bloco in TextoRicoDocx.Blocos(rico))
+        {
+            XElement novo;
+            if (bloco.Paragrafo.Tabela is { } tabela) novo = TextoRicoDocx.Tabela(rPr, tabela, larguraTwips);
+            else
+            {
+                novo = Clonar(p);
+                foreach (var e in novo.Elements().Where(e => e.Name != W + "pPr").ToList()) e.Remove();
+                novo.Element(W + "pPr")?.Element(W + "sectPr")?.Remove();
+                TextoRicoDocx.FormatarParagrafo(novo, bloco.Paragrafo.Alinhamento, bloco.Paragrafo.Lista);
+                novo.Add(TextoRicoDocx.Runs(rPr, bloco.Paragrafo, bloco.Marcador, negrito));
+                ultimo = novo;
+            }
+            anterior.AddAfterSelf(novo);
+            anterior = novo;
+        }
+        if (ultimo is null) return;   // só tabela: o parágrafo do modelo fica (a tabela não pode ser o último do corpo)
+        if (secao is not null) ultimo.Element(W + "pPr")?.Add(new XElement(secao));
+        p.Remove();
+    }
+
+    static void TrocarAssunto(XElement p, string assunto, TextoRico? rico = null)
     {
         var negritos = Runs(p).Where(RunNegrito).ToList();
         if (negritos.Count == 0)
@@ -338,7 +461,13 @@ public static class PreenchimentoDocx
             var runs = Runs(p).ToList();
             runs[0].Element(W + "t")!.ReplaceWith(T(RotuloAssunto + " "));
             foreach (var r in runs.Skip(1)) r.Remove();
-            AcrescentarValor(p, assunto);
+            AcrescentarValor(p, assunto, rico);
+            return;
+        }
+        if (rico is not null)
+        {
+            negritos[0].AddBeforeSelf(RunsEmLinha(negritos[0].Element(W + "rPr"), rico, true));
+            foreach (var r in negritos) r.Remove();
             return;
         }
         TrocarTextoRun(negritos[0], assunto);
@@ -347,7 +476,7 @@ public static class PreenchimentoDocx
 
     /// <summary>Data, linha e assinatura (nome, cargo, CAU, matrícula) não se separam entre páginas: "manter com o próximo" do
     /// parágrafo da data até o penúltimo do corpo.</summary>
-    static void ManterFechoJunto(XElement data)
+    internal static void ManterFechoJunto(XElement data)
     {
         var seguintes = new List<XElement> { data };
         seguintes.AddRange(data.ElementsAfterSelf(W + "p"));
@@ -452,7 +581,12 @@ public static class PreenchimentoDocx
     // ---------- zip ----------
 
     /// <summary>Um ZIP novo com as entradas do modelo na mesma ordem, mesma data e conteúdo copiado, exceto o <c>document.xml</c>.</summary>
-    internal static byte[] GravarDocx(byte[] modelo, string documentoXml)
+    internal static byte[] GravarDocx(byte[] modelo, string documentoXml) =>
+        GravarPartes(modelo, new Dictionary<string, string>(StringComparer.Ordinal) { [Documento] = documentoXml });
+
+    /// <summary>O pacote com as partes de <paramref name="partes"/> trocadas (UTF-8 sem BOM); as demais, a ordem, as datas e a compressão
+    /// ficam como no original.</summary>
+    internal static byte[] GravarPartes(byte[] modelo, IReadOnlyDictionary<string, string> partes)
     {
         using var origem = new ZipArchive(new MemoryStream(modelo), ZipArchiveMode.Read);
         using var ms = new MemoryStream();
@@ -463,7 +597,7 @@ public static class PreenchimentoDocx
                 var n = destino.CreateEntry(e.FullName, nivel);
                 n.LastWriteTime = e.LastWriteTime;
                 using var w = n.Open();
-                if (e.FullName == Documento) w.Write(new UTF8Encoding(false).GetBytes(documentoXml));
+                if (partes.TryGetValue(e.FullName, out var xml)) w.Write(new UTF8Encoding(false).GetBytes(xml));
                 else
                 {
                     using var r = e.Open();

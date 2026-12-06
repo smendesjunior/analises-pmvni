@@ -179,7 +179,9 @@ public class FaixasTestes
         // Despachos só cria (2026-11-28, UI-02): a lista dos despachos feitos fica oculta, então a faixa não tem os comandos que dependiam dela.
         var despachos = Faixas.Para(Modulo.Despachos);
         var inicioD = despachos.Abas.Single(a => a.Nome == "Página Inicial");
-        Assert.Equal(new[] { ComandosApp.DespachosAbrir, ComandosApp.ArquivoImprimir }, inicioD.Comandos.Select(c => c.Id));
+        // 2026-12-06: "Adicionar exigência" abre a janela flutuante da exigência nova (os campos saíram da barra lateral).
+        Assert.Equal(new[] { ComandosApp.DespachosAdicionarExigencia, ComandosApp.DespachosAbrir, ComandosApp.ArquivoImprimir }, inicioD.Comandos.Select(c => c.Id));
+        Assert.False(ComandosApp.ValeForaDeDespachos(ComandosApp.DespachosAdicionarExigencia));
         foreach (var id in new[]
         {
             ComandosApp.DespachosAbrirPdf, ComandosApp.DespachosGerarPdf, ComandosApp.DespachosMostrar, ComandosApp.DespachosIrAoProcesso,

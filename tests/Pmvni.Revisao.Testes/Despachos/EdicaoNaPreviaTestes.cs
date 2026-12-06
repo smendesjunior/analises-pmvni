@@ -96,8 +96,14 @@ public sealed class EdicaoNaPreviaTestes
         var r = Montar(t);
         var previa = ConteudoDespacho.Previa(info, r, tx);
 
+        // Fora dos grupos, título, assinatura e vazios não se editam; o título do cabeçalho ("INFORMAÇÕES GERAIS") é do grupo do
+        // cabeçalho e o texto dele se edita na janela (2026-12-06), pela chave do parágrafo do modelo.
         foreach (var p in previa.Where(p => p.Estilo is EstiloPrevia.Titulo or EstiloPrevia.Assinatura or EstiloPrevia.Vazio))
-            Assert.All(p.TrechosOuTexto, x => Assert.Null(x.Chave));
+            Assert.All(p.TrechosOuTexto, x =>
+            {
+                if (p.Grupo is null) Assert.Null(x.Chave);
+                else Assert.Equal(ConteudoDespacho.ChaveTexto(p.Modelo), x.Chave);
+            });
         var destino = previa.Single(p => p.Estilo == EstiloPrevia.Destinatario);
         Assert.True(ConteudoDespacho.AplicarEdicao(r, destino.Chave!, "AO SETOR TÉCNICO:"));
         Assert.Equal("AO SETOR TÉCNICO:", r.Congelar(tx).Destinatario);

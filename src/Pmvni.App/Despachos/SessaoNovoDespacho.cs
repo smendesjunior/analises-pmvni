@@ -202,10 +202,11 @@ internal sealed class SessaoNovoDespacho
         Rascunho = novo;
     }
 
-    /// <summary>A prévia: o rascunho ou, antes dele, o próprio modelo do kit com os campos a preencher (nunca a folha em branco).</summary>
-    public IReadOnlyList<ParagrafoPrevia> Previa() =>
+    /// <summary>A prévia: o rascunho ou, antes dele, o próprio modelo do kit com os campos a preencher (nunca a folha em branco).
+    /// <paramref name="comOcultos"/>: os grupos fora do despacho também (a folha da tela os mostra em cinza; o DOCX não).</summary>
+    public IReadOnlyList<ParagrafoPrevia> Previa(bool comOcultos = false) =>
         Info is { } i && Textos is { } t
-            ? ConteudoDespacho.Previa(i, Rascunho ?? ConteudoDespacho.MontarEmBranco(Tipo, i, Etapa?.Data ?? DateOnly.FromDateTime(DateTime.Today), ProtocoloDoProcesso(), Processo?.Requerente ?? ""), t)
+            ? ConteudoDespacho.Previa(i, Rascunho ?? ConteudoDespacho.MontarEmBranco(Tipo, i, Etapa?.Data ?? DateOnly.FromDateTime(DateTime.Today), ProtocoloDoProcesso(), Processo?.Requerente ?? ""), t, comOcultos)
             : [];
 
     string ProtocoloDoProcesso() =>

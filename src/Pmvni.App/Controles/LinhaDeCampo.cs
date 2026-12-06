@@ -50,15 +50,19 @@ public sealed partial class LinhaDeCampo : UserControl
     /// <summary>"Restaurar" (volta o campo ao original recebido).</summary>
     public event Func<string, Task>? AoRestaurar;
 
-    public LinhaDeCampo(string campo, string rotulo, string orientacao, bool editavel, bool podeOcultar)
+    /// <param name="semColunaDaMarca">Sem a coluna da marca "aparece" (a janela do grupo do despacho, 2026-12-06): a caixa alinha com os
+    /// cartões do editor de texto. Na janela do relatório a coluna fica, para as linhas com e sem marca alinharem entre si.</param>
+    public LinhaDeCampo(string campo, string rotulo, string orientacao, bool editavel, bool podeOcultar, bool semColunaDaMarca = false)
     {
         Campo = campo;
 
         var grade = new Grid { ColumnSpacing = 12 };
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+        // A coluna da marca "aparece" e a da IA (que encolhe quando o botão some) mudam só com semColunaDaMarca.
+        var c0 = podeOcultar || !semColunaDaMarca ? 1 : 0;
+        if (c0 == 1) grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = semColunaDaMarca ? GridLength.Auto : new GridLength(32) });
 
         if (podeOcultar)
         {
@@ -70,7 +74,7 @@ public sealed partial class LinhaDeCampo : UserControl
         }
 
         meio = new StackPanel { Spacing = 6 };
-        Grid.SetColumn(meio, 1);
+        Grid.SetColumn(meio, c0);
         // 5.2.1: o rótulo e as etiquetas quebram para a linha de baixo numa janela estreita (antes eram cortados).
         var cabecalho = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, CentrarNaLinha = true, MinHeight = 20 };
         cabecalho.Children.Add(new TextBlock { Text = rotulo, Style = Estilo("PmvniJanelaRotulo") });
@@ -136,11 +140,11 @@ public sealed partial class LinhaDeCampo : UserControl
 
         Validar = BotaoIcone(Glifos.Validar, "Validar " + rotulo, "Validar", "Aplica o texto da caixa ao relatório (também com Enter). A alteração pode ser desfeita.");
         Validar.Click += async (_, _) => await ValidarAgoraAsync();
-        Grid.SetColumn(Validar, 2);
+        Grid.SetColumn(Validar, c0 + 1);
         grade.Children.Add(Validar);
         Ia = BotaoIcone(Glifos.Ia, "Editar " + rotulo + " com a IA", "Editar com a IA", "Abre um pedido abaixo da caixa; a IA reescreve o texto e você valida.");
         Ia.Click += (_, _) => AlternarPedidoIa();
-        Grid.SetColumn(Ia, 3);
+        Grid.SetColumn(Ia, c0 + 2);
         grade.Children.Add(Ia);
 
         Validar.IsEnabled = Ia.IsEnabled = editavel;

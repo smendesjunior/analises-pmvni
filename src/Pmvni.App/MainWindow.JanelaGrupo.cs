@@ -305,26 +305,11 @@ public sealed partial class MainWindow
     /// <summary>Arrastar pelo cabeçalho move a janela (os botões do cabeçalho continuam clicáveis).</summary>
     void LigarArrasteDaJanelaGrupo()
     {
-        Point? inicio = null;
-        Point origem = default;
-        var cabecalho = R.JanelaGrupoCabecalho;
-        cabecalho.PointerPressed += (_, e) =>
+        ArrasteDeJanela.Ligar(R.JanelaGrupoCabecalho, R.JanelaGrupo, R.AreaCentral, p =>
         {
-            if (e.OriginalSource is DependencyObject o && Ancestral<Button>(o) is not null) return;
-            inicio = e.GetCurrentPoint(R.AreaCentral).Position;
-            origem = new Point(Microsoft.UI.Xaml.Controls.Canvas.GetLeft(R.JanelaGrupo), Microsoft.UI.Xaml.Controls.Canvas.GetTop(R.JanelaGrupo));
-            cabecalho.CapturePointer(e.Pointer);
-        };
-        cabecalho.PointerMoved += (_, e) =>
-        {
-            if (inicio is not { } i) return;
-            var agora = e.GetCurrentPoint(R.AreaCentral).Position;
-            posicaoJanelaGrupo = new Point(origem.X + agora.X - i.X, origem.Y + agora.Y - i.Y);
+            posicaoJanelaGrupo = p;
             PosicionarJanelaGrupo();
-        };
-        void Soltar(object _, PointerRoutedEventArgs e) { inicio = null; cabecalho.ReleasePointerCapture(e.Pointer); }
-        cabecalho.PointerReleased += Soltar;
-        cabecalho.PointerCaptureLost += (_, _) => inicio = null;
+        });
         R.AreaCentral.SizeChanged += (_, _) => { if (JanelaGrupoAberta) PosicionarJanelaGrupo(); };
         R.JanelaGrupo.SizeChanged += (_, _) => { if (JanelaGrupoAberta) PosicionarJanelaGrupo(); };
         R.JanelaGrupo.KeyDown += async (_, e) =>
@@ -333,13 +318,6 @@ public sealed partial class MainWindow
             e.Handled = true;
             await FecharJanelaGrupoAsync();
         };
-    }
-
-    static T? Ancestral<T>(DependencyObject o) where T : DependencyObject
-    {
-        for (var a = o; a is not null; a = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(a))
-            if (a is T t) return t;
-        return null;
     }
 
     /// <summary>Propriedades do item ou da linha selecionada.</summary>

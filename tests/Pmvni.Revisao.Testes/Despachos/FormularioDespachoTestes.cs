@@ -20,7 +20,9 @@ public class FormularioDespachoTestes
         var textos = new TextosFixos(tipo, modelo.CaminhoRelativo, modelo.Sha256, []);
         var r = ConteudoDespacho.MontarEmBranco(tipo, info, new DateOnly(2099, 3, 10), "1000/2099", "Exemplo");
         Assert.NotEmpty(r.Faltando());
-        var campos = ConteudoDespacho.Previa(info, r, textos).SelectMany(p => p.TrechosOuTexto).Where(t => t.Chave != null).ToList();
+        // Os campos do modelo; os parágrafos só de texto fixo (títulos, avisos) têm a chave do texto deles (2026-12-06).
+        var campos = ConteudoDespacho.Previa(info, r, textos).SelectMany(p => p.TrechosOuTexto)
+            .Where(t => t.Chave != null && ConteudoDespacho.IndiceDoTexto(t.Chave) is null).ToList();
         Assert.Equal(info.Formulario!.Campos.Count, campos.Count);
         foreach (var c in campos.Where(t => t.Faltando != null))
             Assert.True(ConteudoDespacho.AplicarEdicao(r, c.Chave!, c.Chave == "formulario:Texto" ? "Linha um\nLinha dois" : "Valor fictício"));
