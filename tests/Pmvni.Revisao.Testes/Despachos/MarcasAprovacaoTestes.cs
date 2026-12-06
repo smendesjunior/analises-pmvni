@@ -153,10 +153,14 @@ public class MarcasAprovacaoTestes
         var escala = CarimboAprovado.LarguraPt / 1200;
         double vistoX = selo.X + 645 * escala, vistoY = selo.Y + 600 * escala, vistoL = 498 * escala, vistoA = 170 * escala;
         // (A prancha fictícia já traz o nome do titular fora do carimbo: só contam as palavras dentro do carimbo.)
-        var visto = palavras.Where(p => (p.Text is "Assinado" or "FULANO" or "Dados:" || p.Text.StartsWith("2031.", StringComparison.Ordinal))
-            && p.BoundingBox.Left >= selo.X && p.BoundingBox.Right <= selo.X + CarimboAprovado.LarguraPt
+        var noCarimbo = palavras.Where(p => p.BoundingBox.Left >= selo.X && p.BoundingBox.Right <= selo.X + CarimboAprovado.LarguraPt
             && pagina.Altura - p.BoundingBox.Top >= selo.Y && pagina.Altura - p.BoundingBox.Bottom <= selo.Y + CarimboAprovado.AlturaPt).ToList();
-        foreach (var esperada in new[] { "Assinado", "FULANO", "Dados:" }) Assert.Contains(visto, p => p.Text == esperada);
+        var visto = noCarimbo.Where(p => p.Text is "ASSINADO" or "DIGITALMENTE" or "POR" or "FULANO" or "EXEMPLO" or "(FICTICIO)" or "10/03/2031").ToList();
+        foreach (var esperada in new[] { "ASSINADO", "POR", "FULANO", "(FICTICIO)", "10/03/2031" }) Assert.Contains(visto, p => p.Text == esperada);
+        Assert.DoesNotContain(noCarimbo, p => p.Text.Contains("00000000000", StringComparison.Ordinal)); // sem o CPF do titular
+        // Centralizado no campo: a linha "ASSINADO DIGITALMENTE POR" tem o meio no meio do campo.
+        var rotulo = visto.Where(p => p.Text is "ASSINADO" or "DIGITALMENTE" or "POR").ToList();
+        Assert.Equal(vistoX + vistoL / 2, (rotulo.Min(p => p.BoundingBox.Left) + rotulo.Max(p => p.BoundingBox.Right)) / 2, 1.0);
         foreach (var p in visto)
         {
             var b = p.BoundingBox;

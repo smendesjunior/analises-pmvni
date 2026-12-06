@@ -94,13 +94,7 @@ public static class CarimboAprovado
                 Preencher(Area(186, 429, 98, 55), emissao.ToString("MM", CultureInfo.InvariantCulture));
                 Preencher(Area(324, 429, 139, 55), emissao.ToString("yyyy", CultureInfo.InvariantCulture));
                 Preencher(Area(525, 429, 625, 55), peticao.Trim());
-                if (mostrarCertificado)
-                {
-                    gfx.TranslateTransform(visto.X, visto.Y);
-                    var interior = new XRect(0, 0, visto.Width, visto.Height);
-                    gfx.IntersectClip(interior);
-                    AssinaturaPdf.DesenharVisto(gfx, interior, analista.Info.Titular, emissao);
-                }
+                if (mostrarCertificado) DesenharVisto(gfx, visto, analista.Info.Titular, emissao);
             }
         }
         var forma = new PdfDictionary(doc);
@@ -119,5 +113,60 @@ public static class CarimboAprovado
         using var saida = new MemoryStream();
         doc.Save(saida);
         return saida.ToArray();
+    }
+
+    static readonly XColor VerdeDaArte = XColor.FromArgb(20, 92, 59), CinzaDaArte = XColor.FromArgb(92, 107, 100);
+
+    /// <summary>O visto do analista no campo "Analista Técnico": "ASSINADO DIGITALMENTE POR", o nome em verde negrito (o maior que couber,
+    /// em até três linhas) e a data e a hora, tudo centralizado na largura e na altura do campo. O nome vem sem o CPF que o ICP-Brasil
+    /// acrescenta ao titular ("NOME:00000000000"): o CPF continua no certificado da assinatura digital.</summary>
+    internal static void DesenharVisto(XGraphics gfx, XRect area, string titular, DateTimeOffset quando)
+    {
+        var nome = NomeDoVisto(titular);
+        const double rotulo = 4.2, vao = 1.7, entrelinha = 1.12;
+        var fonteRotulo = new XFont("Arial", rotulo, XFontStyleEx.Bold);
+        var fonteData = new XFont("Arial", rotulo, XFontStyleEx.Regular);
+        var data = quando.ToString("dd/MM/yyyy 'às' HH:mm", CultureInfo.InvariantCulture) + " · UTC" +
+                   (quando.Offset < TimeSpan.Zero ? "−" : "+") + quando.Offset.ToString("hh\\:mm", CultureInfo.InvariantCulture);
+        var largura = area.Width * 0.94;
+        XFont fonteNome = new("Arial", 6.5, XFontStyleEx.Bold);
+        List<string> linhas = [];
+        for (var tamanho = 6.5; tamanho >= 4.5; tamanho -= 0.25)
+        {
+            fonteNome = new XFont("Arial", tamanho, XFontStyleEx.Bold);
+            linhas = Quebrar(gfx, fonteNome, nome, largura);
+            var alturaTotal = rotulo + vao + linhas.Count * tamanho * entrelinha + vao + rotulo;
+            if (linhas.Count <= 3 && alturaTotal <= area.Height && linhas.All(l => gfx.MeasureString(l, fonteNome).Width <= largura)) break;
+        }
+        var passo = fonteNome.Size * entrelinha;
+        var total = rotulo + vao + linhas.Count * passo + vao + rotulo;
+        var y = area.Y + Math.Max(0, (area.Height - total) / 2);
+        void Linha(string texto, XFont fonte, XColor cor, double altura)
+        {
+            gfx.DrawString(texto, fonte, new XSolidBrush(cor), new XRect(area.X, y, area.Width, altura), XStringFormats.Center);
+            y += altura;
+        }
+        Linha("ASSINADO DIGITALMENTE POR", fonteRotulo, CinzaDaArte, rotulo);
+        y += vao;
+        foreach (var l in linhas) Linha(l, fonteNome, VerdeDaArte, passo);
+        y += vao;
+        Linha(data, fonteData, CinzaDaArte, rotulo);
+    }
+
+    internal static string NomeDoVisto(string titular) =>
+        System.Text.RegularExpressions.Regex.Replace(titular.Trim(), @"\s*:\s*\d{11,14}$", "");
+
+    static List<string> Quebrar(XGraphics gfx, XFont fonte, string texto, double largura)
+    {
+        var linhas = new List<string>();
+        var atual = "";
+        foreach (var palavra in texto.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var tentativa = atual.Length == 0 ? palavra : atual + " " + palavra;
+            if (atual.Length > 0 && gfx.MeasureString(tentativa, fonte).Width > largura) { linhas.Add(atual); atual = palavra; }
+            else atual = tentativa;
+        }
+        if (atual.Length > 0) linhas.Add(atual);
+        return linhas;
     }
 }

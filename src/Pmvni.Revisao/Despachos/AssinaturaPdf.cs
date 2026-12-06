@@ -251,9 +251,6 @@ public static class AssinaturaPdf
 
     /// <summary>Desenha a aparência no retângulo do campo: a logomarca à esquerda (inteira, sem deformar, centrada na altura) e o texto
     /// à direita, com o maior tamanho de letra (até 9,5 pt) em que todas as linhas cabem.</summary>
-    internal static void DesenharVisto(XGraphics gfx, XRect area, string titular, DateTimeOffset hora) =>
-        new Aparencia(Frases(titular, hora), null).DrawAppearance(gfx, area);
-
     sealed class Aparencia(IReadOnlyList<string> frases, LogoAssinatura? logo) : IAnnotationAppearanceHandler
     {
         const string Fonte = "Arial";
