@@ -29,6 +29,7 @@ public static class DicasComandos
         [ComandosApp.ArquivoFechar] = "Fecha o relatório aberto.",
         [ComandosApp.ArquivoImprimir] = "Abre a impressão com a lista de impressoras e a opção Salvar como PDF.",
         [ComandosApp.RelatoriosNovo] = "Pede a uma IA a análise de um processo e monta o relatório dela.",
+        [ComandosApp.RelatoriosComparar] = "Pede a uma IA que compare dois projetos e monta o relatório das diferenças.",
 
         // Página Inicial (o item selecionado)
         [ComandosApp.InicioSituacao] = "Muda a situação do item selecionado: atende, não atende, não comprovado, divergência ou decisão do analista.",

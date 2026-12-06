@@ -551,11 +551,11 @@ public sealed partial class MainWindow
             var provedor = ProvedorDaAnalise;
             var origens = OrigensDoKitDoComputador();
             var pastaClaude = Pmvni.Agentes.OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null).PastaClaude;
-            // 2026-11-28: uma linha por plugin da análise. O ChatGPT fica no cache do Codex; o Claude, no registro do Claude Code.
+            // 2026-11-28: uma linha por plugin da análise (2026-12-06: e do comparativo). O ChatGPT fica no cache do Codex; o Claude, no registro do Claude Code.
             var linhasPlugins = new List<LinhaComponente>();
-            foreach (var (componente, dono) in new[] { (ComponentesDoKit.AnaliseChatGpt, Provedor.ChatGpt), (ComponentesDoKit.AnaliseClaude, Provedor.Claude) })
+            foreach (var (componente, dono, daAnalise) in ComponentesDoKit.Plugins)
             {
-                var motivo = OrquestradorAnalise.MotivoDoPlugin(dono, pecasAgentes);
+                var motivo = daAnalise ? OrquestradorAnalise.MotivoDoPlugin(dono, pecasAgentes) : OrquestradorComparativo.MotivoDoPlugin(dono, pecasAgentes);
                 var versao = await Task.Run(() => dono == Provedor.Claude
                     ? PluginsInstalados.NoClaude(pastaClaude, componente.Chave)?.Versao
                     : PluginsInstalados.NoCodex(origens.CodexHome, componente.Chave)?.Versao);
@@ -563,7 +563,7 @@ public sealed partial class MainWindow
                 if (leitura.FonteAcessivel && leitura.Fonte is { } fonte)
                     try { disponivel = await Task.Run(() => ComponentesDoKit.VersaoDoPlugin(fonte, componente.Chave)).WaitAsync(ComponentesDoKit.EsperaDaFonte); }
                     catch (TimeoutException) { }
-                if (dono == provedor && pecasAgentes.SkillDoPlugin(provedor) is { } skill && pecasAgentes.Node is not null)
+                if (daAnalise && dono == provedor && pecasAgentes.SkillDoPlugin(provedor) is { } skill && pecasAgentes.Node is not null)
                 {
                     var resolucao = await OrquestradorAnalise.ResolverFontesChatGptAsync(pecasAgentes, ajustes.PastaKit, CancellationToken.None, provedor: provedor);
                     var raiz = resolucao["fonte"]?["raiz"]?.ToString();
@@ -606,6 +606,7 @@ public sealed partial class MainWindow
         "modelos" => Glifos.Relatorio,
         "analise-chatgpt" => Glifos.Ia,
         "plugin-analise-claude" => Glifos.Lampada,
+        "comparativo-chatgpt" or "plugin-comparativo-claude" => Glifos.Comparar,
         "correio" => Glifos.Despacho,
         "pdf" => Glifos.Exportar,
         "poppler" => Glifos.Figuras,

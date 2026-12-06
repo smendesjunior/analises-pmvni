@@ -109,6 +109,8 @@ MAIS = f'<path d="M47 40V52M41 46H53" {TRACO}/>'
 CHECK = f'<path d="M41.3 46.2L45.3 50.1L52.7 42.2" {TRACO}/>'
 SETA_SAI = f'<path d="M42.6 50.4L51.4 41.6M44.6 41.4H51.6V48.4" {TRACO}/>'
 SETA_VOLTA = f'<path d="M51.8 40.4V43.6Q51.8 47.2 48.2 47.2H41.8M45.2 43.8L41.8 47.2L45.2 50.6" {TRACO}/>'
+# 2026-12-06: Comparar projetos: duas setas opostas (um projeto ao lado do outro).
+COMPARAR = f'<path d="M41.4 42.6H52.2M49 39.4L52.2 42.6L49 45.8M52.6 49.4H41.8M45 46.2L41.8 49.4L45 52.6" {TRACO}/>'
 BRILHO_IA = ('<path d="M47 39.4Q48.1 44.9 53.6 46Q48.1 47.1 47 52.6Q45.9 47.1 40.4 46Q45.9 44.9 47 39.4Z" fill="#FFFFFF"/>'
              '<path d="M52.7 37Q53.1 38.9 55 39.3Q53.1 39.7 52.7 41.6Q52.3 39.7 50.4 39.3Q52.3 38.9 52.7 37Z" fill="#FFFFFF"/>')
 
@@ -202,6 +204,7 @@ ICONES = {
     "relatorio-novo": lambda: doc_com_placa("Novo relatório", "azul", "ciano", MAIS),
     "relatorio-abrir": abrir,
     "relatorio-importar-ia": lambda: doc_com_placa("Importar análise da IA", "roxo", "magenta", BRILHO_IA),
+    "relatorio-comparar": lambda: doc_com_placa("Comparar projetos", "turquesa", "verde", COMPARAR),
 }
 
 

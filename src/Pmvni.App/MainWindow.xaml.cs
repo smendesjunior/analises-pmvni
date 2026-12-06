@@ -174,6 +174,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         IniciarAssinatura();
         IniciarAgentes();
         IniciarNovoRelatorio();
+        IniciarComparativo();
         Faixa.ComandoInvocado += async id => await ExecutarComandoAsync(id);
         Faixa.AbaMudou += nome => { ajustes.AbaPorModulo[moduloAtual] = nome; SalvarAjustes(); };
         TrilhoModulos.Montar(Faixas.Disponiveis);
@@ -602,6 +603,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                     await Task.Delay(250);
                     await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, $"config-{categoria.Tag}.png"));
                 }
+                try { await CapturarComparativoAsync(pastaCaptura); } catch (Exception e) { RegistroErros.Gravar("captura", e); }
                 // A página de um processo, em Lista e em Miniaturas (o processo cujo nome começa por PMVNI_CAPTURA_PROCESSO, ou o primeiro).
                 try
                 {
@@ -1144,7 +1146,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             new(ComandosApp.RelatoriosNovo, "Novo relatório", "Solicitar um novo relatório à IA.", "relatorio-novo"),
             new(ComandosApp.ArquivoAbrir, "Abrir relatório", "Selecionar um arquivo .rpmvni.", "relatorio-abrir"),
             new(ComandosApp.ArquivoImportar, "Importar análise da IA", "Importar o dados.json do kit de análise.", "relatorio-importar-ia"),
-        ], maxColunas: 3, larguraMinima: 200, vertical: true);
+            new(ComandosApp.RelatoriosComparar, "Comparar projetos", "Comparar dois projetos e dizer se estão iguais.", "relatorio-comparar"),
+        ], maxColunas: 4, larguraMinima: 200, vertical: true);
         R.TextoVazio.MostrarRecentes();
         R.TextoVazio.DefinirRecentes([]);
         R.TextoVazio.DefinirRodape("Os relatórios são abertos no editor para consulta e edição.");

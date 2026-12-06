@@ -1,0 +1,49 @@
+<UserControl x:Class="Pmvni.App.FormularioComparativo"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:local="using:Pmvni.App">
+  <!-- 2026-12-06: Relatórios › Comparar projetos. O formulário do diálogo: processo (opcional), tipo de comparação, os arquivos e o rótulo
+       de cada projeto, o pedido para a IA e o plugin dos Ajustes. A janela (MainWindow.Comparativo.cs) o preenche e lê. -->
+  <StackPanel Spacing="12" MinWidth="560">
+    <TextBlock TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"
+      Text="A IA compara os dois projetos (desenho, textos e cotas) e o Editor monta um relatório que diz se eles estão iguais e mostra cada diferença."/>
+    <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <ComboBox x:Name="CaixaTipo" x:FieldModifier="internal" Header="Tipo de comparação" HorizontalAlignment="Stretch"/>
+      <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" Grid.Column="1" Header="Processo (opcional)" HorizontalAlignment="Stretch"/>
+    </Grid>
+    <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="8" Padding="12">
+        <StackPanel Spacing="8">
+          <TextBox x:Name="RotuloA" x:FieldModifier="internal" Header="Projeto A"/>
+          <ListView x:Name="ListaA" x:FieldModifier="internal" SelectionMode="None" MinHeight="64" MaxHeight="150"/>
+          <TextBlock x:Name="VazioA" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhum arquivo escolhido."/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="BotaoArquivosA" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" Content="Escolher arquivos…"/>
+            <Button x:Name="BotaoLimparA" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" Content="Limpar"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <Border Grid.Column="1" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="8" Padding="12">
+        <StackPanel Spacing="8">
+          <TextBox x:Name="RotuloB" x:FieldModifier="internal" Header="Projeto B"/>
+          <ListView x:Name="ListaB" x:FieldModifier="internal" SelectionMode="None" MinHeight="64" MaxHeight="150"/>
+          <TextBlock x:Name="VazioB" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhum arquivo escolhido."/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="BotaoArquivosB" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" Content="Escolher arquivos…"/>
+            <Button x:Name="BotaoLimparB" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" Content="Limpar"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+    <TextBox x:Name="CaixaPedido" x:FieldModifier="internal" Header="Pedido para a IA (opcional)" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="120"
+      PlaceholderText="Ex.: confira só as plantas e as escadas."/>
+    <Grid ColumnSpacing="8">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <FontIcon Glyph="{x:Bind local:Glifos.Engrenagem}" Style="{StaticResource PmvniIconeAcaoSecundario}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+      <TextBlock x:Name="TextoPlugin" x:FieldModifier="internal" Grid.Column="1" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+    </Grid>
+    <InfoBar x:Name="AvisoPlugin" x:FieldModifier="internal" IsClosable="False" Severity="Warning" IsOpen="False"/>
+  </StackPanel>
+</UserControl>

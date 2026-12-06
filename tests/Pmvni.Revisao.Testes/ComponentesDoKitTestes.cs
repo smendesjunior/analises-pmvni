@@ -115,11 +115,38 @@ public sealed class ComponentesDoKitTestes : IDisposable
         Assert.Contains("atualizar-kit.ps1\" -KitLocal \"" + KitLocal + "\"", File.ReadAllText(chamadas[0].Argumento));
     }
 
+    /// <summary>2026-12-06: os plugins do comparativo têm o próprio cartão e atualizam pelo mesmo modo do instalador da IA dona
+    /// (plugins-chatgpt ou plugins-claude, que reinstala todos os plugins daquela IA).</summary>
+    [Fact]
+    public void Plugins_do_comparativo_atualizam_pelo_modo_da_ia()
+    {
+        Assert.Equal(new[] { "analise-chatgpt", "analise-claude", "comparativo-chatgpt", "comparativo-claude" },
+            ComponentesDoKit.Plugins.Select(p => p.Componente.Chave));
+        Assert.Equal(new[] { true, true, false, false }, ComponentesDoKit.Plugins.Select(p => p.Analise));
+        Assert.Equal(OrigemComponente.PluginNoCodex, ComponentesDoKit.ComparativoChatGpt.Origem);
+        Assert.Equal(OrigemComponente.PluginNoClaude, ComponentesDoKit.ComparativoClaude.Origem);
+        Assert.Equal(ComponentesDoKit.Plugins.Count, ComponentesDoKit.Plugins.Select(p => p.Componente.Id).Distinct().Count());
+
+        var chamadas = new List<(string Programa, string Argumento)>();
+        var texto = ComponentesDoKit.IniciarAtualizacao("comparativo-chatgpt", [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a)));
+        Assert.Equal(Path.Combine(Scripts, "atualizar-comparativo-chatgpt.cmd"), Assert.Single(chamadas).Argumento);
+        Assert.Contains("\" -SomentePlugin -KitLocal \"", File.ReadAllText(chamadas[0].Argumento));
+        Assert.Contains("comparativo-chatgpt", texto);
+
+        chamadas.Clear();
+        ComponentesDoKit.IniciarAtualizacao("comparativo-claude", [], Scripts, KitLocal, (p, a) => chamadas.Add((p, a)));
+        Assert.Contains("\" -SomentePlugin -Claude -KitLocal \"", File.ReadAllText(Assert.Single(chamadas).Argumento));
+
+        var linha = new LinhaComponente(ComponentesDoKit.ComparativoClaude, "1.0.0", "1.0.0", ComponentesDoKit.Comparar("1.0.0", "1.0.0"), "", false);
+        Assert.Equal(SituacaoComponente.EmDia, linha.Situacao);
+        Assert.Equal("Atualiza os plugins do Claude Code (analise-claude e comparativo-claude), fora do Editor.", linha.TextoDica);
+    }
+
     [Fact]
     public async Task Com_analise_em_andamento_nada_e_iniciado()
     {
         var chamadas = 0;
-        foreach (var parte in new[] { "analise-chatgpt", "analise-claude", null })
+        foreach (var parte in new[] { "analise-chatgpt", "analise-claude", "comparativo-chatgpt", "comparativo-claude", null })
         {
             var texto = ComponentesDoKit.IniciarAtualizacao(parte, ["2026-00123"], Scripts, KitLocal, (_, _) => chamadas++);
             Assert.Equal(AtualizacaoKit.AvisoAnaliseEmAndamento(["2026-00123"]), texto);

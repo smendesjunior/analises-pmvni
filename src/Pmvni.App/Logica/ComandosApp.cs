@@ -126,6 +126,9 @@ public static class ComandosApp
     /// <summary>Novo relatório pelos agentes locais (Tarefa 20; desenho §12.2): abre a página Novo relatório no módulo Relatórios, de qualquer módulo que o mostra.</summary>
     public const string RelatoriosNovo = "relatorios.novo";
 
+    /// <summary>2026-12-06: Comparar projetos (só IA): compara dois projetos e monta o relatório comparativo (MainWindow.Comparativo.cs).</summary>
+    public const string RelatoriosComparar = "relatorios.comparar";
+
     // Legislação (Tarefa 18; desenho §11.5): o leitor dos PDFs anexados.
     public const string LegislacaoConsultar = "legislacao.consultar";
     public const string LegislacaoAnexar = "legislacao.anexar";

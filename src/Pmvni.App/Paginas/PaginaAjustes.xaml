@@ -665,6 +665,9 @@
 
           <!-- ===== Modelos da análise ===== -->
           <StackPanel x:Name="CategoriaModelos" Tag="modelos" Spacing="12" Visibility="Collapsed">
+            <!-- 2026-12-06: dois grupos. Relatório de análise técnica (os perfis do analise-chatgpt/analise-claude) e Comparativo de projetos
+                 (o plugin e o modelo do comparativo-chatgpt/comparativo-claude; MainWindow.ModelosDaAnalise.cs, MostrarComparativoDoPlugin). -->
+            <TextBlock TextAlignment="Left" Text="Relatório de análise técnica" Style="{StaticResource PmvniTituloSecao}"/>
             <StackPanel x:Name="CartaoPerfisDoPlugin" x:FieldModifier="internal" Spacing="12">
               <!-- 2026-12-02: ao lado do plugin, as pré-definições (PreDefinicoesModelos): ChatGPT Terra, Sol, Astra; Claude Sonnet, Opus, Fable.
                    Os itens são montados em MainWindow.ModelosDaAnalise.cs, conforme o plugin; "Personalizada" aparece quando um grupo foi mudado à mão. -->
@@ -678,6 +681,16 @@
               </StackPanel>
               <TextBlock x:Name="ResumoGrupos" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteGrupoTitulo}"/>
               <Grid x:Name="GruposDoPlugin" x:FieldModifier="internal" ColumnSpacing="10" RowSpacing="10"/>
+            </StackPanel>
+            <TextBlock TextAlignment="Left" Text="Comparativo de projetos" Style="{StaticResource PmvniTituloSecao}" Margin="0,12,0,0"/>
+            <StackPanel x:Name="CartaoComparativo" x:FieldModifier="internal" Spacing="12">
+              <ComboBox x:Name="CaixaPluginDoComparativo" x:FieldModifier="internal" Header="Plugin do comparativo" MinWidth="210"
+                        local:Dicas.Titulo="Plugin do comparativo" local:Dicas.Descricao="A IA que compara os projetos em Relatórios › Comparar projetos: o comparativo-chatgpt (Codex) ou o comparativo-claude (Claude Code).">
+                <ComboBoxItem Content="ChatGPT" Tag="chatgpt"/>
+                <ComboBoxItem Content="Claude" Tag="claude"/>
+              </ComboBox>
+              <TextBlock x:Name="ResumoComparativo" x:FieldModifier="internal" TextWrapping="Wrap" Style="{StaticResource PmvniAjusteAjuda}"/>
+              <Grid x:Name="GradeComparativo" x:FieldModifier="internal" ColumnSpacing="10" RowSpacing="10"/>
             </StackPanel>
           </StackPanel>
 

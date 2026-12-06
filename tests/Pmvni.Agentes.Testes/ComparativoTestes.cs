@@ -300,8 +300,8 @@ public sealed class ComparativoTestes
         Assert.Equal(chatgpt, pecas.ComparativoChatGpt);
         Assert.Equal("1.0.0", pecas.VersaoComparativoChatGpt);
         Assert.Equal(claude, pecas.ComparativoClaude);
-        // Sem um dos arquivos da skill, o plugin não vale.
+        // Sem um dos arquivos da skill, o plugin não vale (no computador com o kit instalado, vale o do kit real, nunca o incompleto).
         File.Delete(Path.Combine(claude, "scripts", "conferir-comparacao.mjs"));
-        Assert.Null(Localizacao.Ler(o).ComparativoClaude);
+        Assert.NotEqual(claude, Localizacao.Ler(o).ComparativoClaude);
     }
 }
