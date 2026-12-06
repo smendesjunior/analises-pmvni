@@ -95,6 +95,7 @@ public sealed partial class MainWindow
         ChaveColuna.Status => 230,
         ChaveColuna.Aprovacao => 150,
         ChaveColuna.Profissional => 170,
+        ChaveColuna.Inscricao => 150,
         ChaveColuna.DiasSemAtualizacao => 104,
         ChaveColuna.Observacao => 340,
         _ => 110,
@@ -1280,8 +1281,8 @@ public sealed partial class MainWindow
 
     /// <summary>Uma alteração que ainda não entrou na planilha (presa no Excel, ou um erro passageiro de disco/OneDrive): fica numa fila
     /// guardada em disco, com aviso fixo, e é gravada quando der (releitura, a cada 15 s ou no "Tentar de novo"). <see cref="Aba"/> é a aba
-    /// em que foi feita (trocar de aba depois não a leva para outra).</summary>
-    sealed record PendentePlanilha(IReadOnlyList<Alteracao> Alteracoes, string Descricao, string? Aba);
+    /// em que foi feita (trocar de aba depois não a leva para outra). <see cref="NovaColuna"/>: o título da coluna a criar antes (a da inscrição).</summary>
+    sealed record PendentePlanilha(IReadOnlyList<Alteracao> Alteracoes, string Descricao, string? Aba, string? NovaColuna = null);
 
     readonly List<PendentePlanilha> pendentesPlanilha = [];
     readonly SemaphoreSlim filaPlanilha = new(1, 1);
@@ -1293,10 +1294,10 @@ public sealed partial class MainWindow
     /// <summary>Grava na planilha (uma gravação por vez) e relê. Presa no Excel ou com erro passageiro: a alteração vai para a fila de
     /// pendentes (nunca se perde por fechar um aviso). Só um conflito (a linha ou a aba sumiu da planilha) descarta, com aviso. Devolve as
     /// linhas gravadas ou null.</summary>
-    async Task<IReadOnlyList<int>?> GravarNaPlanilhaAsync(IReadOnlyList<Alteracao> alteracoes, string sucesso)
+    async Task<IReadOnlyList<int>?> GravarNaPlanilhaAsync(IReadOnlyList<Alteracao> alteracoes, string sucesso, string? novaColuna = null)
     {
         if (ajustes.PlanilhaAcompanhamento is null || alteracoes.Count == 0) return null;
-        var pendente = new PendentePlanilha(alteracoes, sucesso, ajustes.PlanilhaAba);
+        var pendente = new PendentePlanilha(alteracoes, sucesso, ajustes.PlanilhaAba, novaColuna);
         // Com algo na fila, a ordem importa: a nova entra atrás e a fila é tentada inteira.
         if (pendentesPlanilha.Count > 0)
         {
@@ -1334,7 +1335,7 @@ public sealed partial class MainWindow
             IReadOnlyList<int> linhas;
             try
             {
-                linhas = await Task.Run(() => GravadorPlanilha.Gravar(caminho, p.Alteracoes, PastaCopiasPlanilha, aba: p.Aba));
+                linhas = await Task.Run(() => GravadorPlanilha.Gravar(caminho, p.Alteracoes, PastaCopiasPlanilha, aba: p.Aba, novaColuna: p.NovaColuna));
                 gravouPlanilhaEm = DateTime.UtcNow;
             }
             catch (PlanilhaEmUsoException) // o aviso fixo já explica "aberta no Excel"
@@ -1480,7 +1481,7 @@ public sealed partial class MainWindow
                         vals[c.ToString(CultureInfo.InvariantCulture)] = new System.Text.Json.Nodes.JsonObject { ["t"] = v.Texto, ["d"] = v.Data?.ToString("O", CultureInfo.InvariantCulture), ["n"] = v.Numero };
                     alts.Add(new System.Text.Json.Nodes.JsonObject { ["linha"] = a.Linha, ["processo"] = a.ProcessoEsperado, ["excluir"] = a.Excluir, ["vazias"] = a.SomenteSeVazias, ["valores"] = vals });
                 }
-                lista.Add(new System.Text.Json.Nodes.JsonObject { ["descricao"] = p.Descricao, ["aba"] = p.Aba, ["alteracoes"] = alts });
+                lista.Add(new System.Text.Json.Nodes.JsonObject { ["descricao"] = p.Descricao, ["aba"] = p.Aba, ["coluna_nova"] = p.NovaColuna, ["alteracoes"] = alts });
             }
             var raiz = new System.Text.Json.Nodes.JsonObject { ["planilha"] = ajustes.PlanilhaAcompanhamento, ["pendentes"] = lista };
             Directory.CreateDirectory(Path.GetDirectoryName(ArquivoPendentes)!);
@@ -1532,7 +1533,7 @@ public sealed partial class MainWindow
                 alts.Add(new Alteracao(ao["linha"]?.GetValue<int>(), ao["processo"]?.GetValue<string>(), vals,
                     ao["excluir"]?.GetValue<bool>() ?? false, ao["vazias"]?.GetValue<bool>() ?? false));
             }
-            if (alts.Count > 0) pendentesPlanilha.Add(new PendentePlanilha(alts, po["descricao"]?.GetValue<string>() ?? "alteração", po["aba"]?.GetValue<string>()));
+            if (alts.Count > 0) pendentesPlanilha.Add(new PendentePlanilha(alts, po["descricao"]?.GetValue<string>() ?? "alteração", po["aba"]?.GetValue<string>(), po["coluna_nova"]?.GetValue<string>()));
         }
     }
 
@@ -1560,167 +1561,6 @@ public sealed partial class MainWindow
         if (planilha is null) { await ImportarPlanilhaAsync(); return; }
         await EditarProcessoAsync(null);
     }
-
-    /// <summary>O formulário do processo (todas as colunas, menos as calculadas). <paramref name="l"/> null = processo novo.</summary>
-    async Task EditarProcessoAsync(LinhaAc? l)
-    {
-        if (planilha is not { } p) return;
-        var novo = l is null;
-        var pt = new CultureInfo("pt-BR");
-        var form = new Grid { ColumnSpacing = 16, RowSpacing = 12, Width = 620 };
-        form.ColumnDefinitions.Add(new ColumnDefinition());
-        form.ColumnDefinitions.Add(new ColumnDefinition());
-        var leitores = new List<(Coluna C, Func<ValorNovo> Valor, ValorNovo Antes)>();
-        var pos = 0;
-        CheckBox? hoje = null;
-        TextBox? caixaProcesso = null;
-
-        foreach (var c in p.Colunas.Where(c => c.Tipo != TipoColuna.Calculada))
-        {
-            var cel = l?.Celula(c.Indice) ?? Celula.Vazia;
-            var textoAtual = l is null ? "" : p.TextoDe(l, c);
-            FrameworkElement campo;
-            Func<ValorNovo> ler;
-            ValorNovo antes;
-            var rotulo = c.Chave == ChaveColuna.Aprovacao ? "Aprovação" : c.Titulo;
-            switch (c.Tipo)
-            {
-                case TipoColuna.Data:
-                {
-                    var data = Planilha.ComoData(cel);
-                    if (novo && c.Chave == ChaveColuna.DataInicial) data = DateTime.Now;
-                    if (novo && c.Chave == ChaveColuna.Atualizacao) data = DateTime.Today;
-                    var dp = new CalendarDatePicker { Header = rotulo, Date = data, DateFormat = "{day.integer(2)}/{month.integer(2)}/{year.full}", HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "dd/mm/aaaa", Language = "pt-BR" };
-                    var original = data;
-                    antes = original is { } o ? new ValorNovo(Data: o) : ValorNovo.Vazio;
-                    ler = () =>
-                    {
-                        if (dp.Date is not { } d) return ValorNovo.Vazio;
-                        // A hora da data inicial (ex.: 15:02) fica se o dia não mudou.
-                        if (original is { } o2 && o2.Date == d.Date) return new ValorNovo(Data: o2);
-                        return new ValorNovo(Data: d.Date);
-                    };
-                    campo = dp;
-                    break;
-                }
-                case TipoColuna.Lista:
-                {
-                    var cb = new ComboBox { Header = rotulo, IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = c.Opcoes.Concat(c.Chave == ChaveColuna.Aprovacao ? [""] : []).ToList() };
-                    var inicial = textoAtual;
-                    if (novo && c.Chave == ChaveColuna.Status) inicial = c.Opcoes.FirstOrDefault(o => Planilha.Normal(o) == "aguardando analise") ?? c.Opcoes.FirstOrDefault() ?? "";
-                    if (novo && c.Chave == ChaveColuna.Prioridade) inicial = c.Opcoes.FirstOrDefault() ?? "";
-                    cb.Text = inicial;
-                    cb.SelectedItem = c.Opcoes.FirstOrDefault(o => Planilha.Normal(o) == Planilha.Normal(inicial));
-                    antes = textoAtual.Length == 0 ? ValorNovo.Vazio : new ValorNovo(Texto: textoAtual);
-                    ler = () => { var t = (cb.SelectedItem as string ?? cb.Text ?? "").Trim(); return t.Length == 0 ? ValorNovo.Vazio : new ValorNovo(Texto: t.ToUpper(pt)); };
-                    campo = cb;
-                    break;
-                }
-                case TipoColuna.Numero:
-                {
-                    var inicial = textoAtual;
-                    if (novo && c.Chave == ChaveColuna.Numero)
-                        inicial = ((int)(p.Linhas.Select(x => x.Celula(c.Indice).Numero ?? 0).DefaultIfEmpty(0).Max() + 1)).ToString(CultureInfo.InvariantCulture);
-                    var tb = new TextBox { Header = rotulo, Text = inicial, InputScope = new Microsoft.UI.Xaml.Input.InputScope { Names = { new Microsoft.UI.Xaml.Input.InputScopeName(Microsoft.UI.Xaml.Input.InputScopeNameValue.Number) } } };
-                    antes = cel.Numero is { } n ? new ValorNovo(Numero: n) : textoAtual.Length == 0 ? ValorNovo.Vazio : new ValorNovo(Texto: textoAtual);
-                    ler = () =>
-                    {
-                        var t = tb.Text.Trim();
-                        if (t.Length == 0) return ValorNovo.Vazio;
-                        return double.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? new ValorNovo(Numero: v) : new ValorNovo(Texto: t);
-                    };
-                    campo = tb;
-                    break;
-                }
-                default:
-                {
-                    var longo = c.Chave is ChaveColuna.Observacao or ChaveColuna.Local or ChaveColuna.Requerente;
-                    var tb = new TextBox { Header = rotulo, Text = textoAtual, TextWrapping = longo ? TextWrapping.Wrap : TextWrapping.NoWrap, AcceptsReturn = false };
-                    if (c.Chave == ChaveColuna.Processo) { tb.PlaceholderText = "00000/" + DateTime.Today.Year; caixaProcesso = tb; }
-                    antes = textoAtual.Length == 0 ? ValorNovo.Vazio : new ValorNovo(Texto: textoAtual);
-                    var maiusculas = c.Chave is ChaveColuna.Requerente or ChaveColuna.Local or ChaveColuna.Profissional or ChaveColuna.Observacao;
-                    ler = () => { var t = tb.Text.Trim(); return t.Length == 0 ? ValorNovo.Vazio : new ValorNovo(Texto: maiusculas ? t.ToUpper(pt) : t); };
-                    campo = tb;
-                    if (detectados.TryGetValue(l?.ProcessoNormalizado ?? "", out var ach) && ach.FirstOrDefault(x => x.Campo == c.Chave) is { Fonte: { } f })
-                        ToolTipService.SetToolTip(tb, "Preenchido sozinho: " + f);
-                    break;
-                }
-            }
-            var largo = c.Chave is ChaveColuna.Observacao or ChaveColuna.Requerente or ChaveColuna.Local;
-            if (largo && pos % 2 == 1) pos++;
-            var linhaGrade = pos / 2;
-            while (form.RowDefinitions.Count <= linhaGrade) form.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(campo, linhaGrade);
-            Grid.SetColumn(campo, pos % 2);
-            if (largo) { Grid.SetColumnSpan(campo, 2); pos += 2; } else pos++;
-            form.Children.Add(campo);
-            leitores.Add((c, ler, antes));
-        }
-        if (!novo && p.Coluna(ChaveColuna.Atualizacao) is not null)
-        {
-            hoje = new CheckBox { Content = "Ao gravar, a data de Atualização passa a ser hoje", IsChecked = true };
-            if (pos % 2 == 1) pos++;
-            form.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(hoje, pos / 2);
-            Grid.SetColumnSpan(hoje, 2);
-            form.Children.Add(hoje);
-        }
-        var erro = new TextBlock { Style = (Style)Application.Current.Resources["PmvniTextoErroStyle"], Visibility = Visibility.Collapsed };
-        var conteudo = new StackPanel { Spacing = 12 };
-        conteudo.Children.Add(form);
-        conteudo.Children.Add(erro);
-        var dlg = new ContentDialog
-        {
-            XamlRoot = Raiz.XamlRoot, Title = novo ? "Novo processo" : "Editar processo " + l!.Processo,
-            Content = new ScrollViewer { Content = conteudo, MaxHeight = 560, Padding = new Thickness(0, 0, 14, 0) },
-            PrimaryButtonText = "Gravar na planilha", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
-            RequestedTheme = Raiz.ActualTheme,
-        };
-        dlg.Resources["ContentDialogMaxWidth"] = 760.0;
-        Dictionary<int, ValorNovo>? mudancas = null;
-        dlg.PrimaryButtonClick += (_, e) =>
-        {
-            var valores = leitores.ToDictionary(x => x.C.Indice, x => x.Valor());
-            var proc = p.Coluna(ChaveColuna.Processo)!;
-            var numero = valores.TryGetValue(proc.Indice, out var vp) ? Planilha.ProcessoNormal(vp.Texto ?? "") : "";
-            string? problema = null;
-            if (numero.Length == 0) problema = "Informe o número do processo (ex.: 00123/" + DateTime.Today.Year + ").";
-            else if (p.Linhas.Any(x => x != l && string.Equals(x.ProcessoNormalizado, numero, StringComparison.OrdinalIgnoreCase))) problema = $"O processo {numero} já está na planilha.";
-            if (problema is not null)
-            {
-                erro.Text = problema;
-                erro.Visibility = Visibility.Visible;
-                caixaProcesso?.Focus(FocusState.Programmatic); // o foco volta ao campo do problema
-                e.Cancel = true;
-                return;
-            }
-            mudancas = new Dictionary<int, ValorNovo>();
-            foreach (var (c, _, antes) in leitores)
-            {
-                var v = valores[c.Indice];
-                // Só os campos que o formulário põe em maiúsculas (listas, requerente, local, profissional, observação) comparam sem a caixa.
-                var ignorarCaixa = c.Tipo == TipoColuna.Lista || c.Chave is ChaveColuna.Requerente or ChaveColuna.Local or ChaveColuna.Profissional or ChaveColuna.Observacao;
-                if (novo ? !v.EhVazio : !MesmoValor(v, antes, ignorarCaixa)) mudancas[c.Indice] = v;
-            }
-            if (!novo && hoje?.IsChecked == true && mudancas.Count > 0 && p.Coluna(ChaveColuna.Atualizacao) is { } at && !mudancas.ContainsKey(at.Indice))
-                mudancas[at.Indice] = new ValorNovo(Data: DateTime.Today);
-        };
-        if (await dlg.ShowAsync() != ContentDialogResult.Primary || mudancas is null) return;
-        if (mudancas.Count == 0) { MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada mudou", "A planilha ficou como estava."); return; }
-        var numeroFinal = mudancas.TryGetValue(p.Coluna(ChaveColuna.Processo)!.Indice, out var np) ? np.Texto : l?.Processo;
-        await GravarNaPlanilhaAsync([new Alteracao(l?.Linha, l?.Processo, mudancas)], novo ? $"Processo {numeroFinal} acrescentado" : $"Processo {numeroFinal} atualizado");
-        if (novo && planilha?.Linhas.FirstOrDefault(x => string.Equals(x.ProcessoNormalizado, Planilha.ProcessoNormal(numeroFinal ?? ""), StringComparison.OrdinalIgnoreCase)) is { } criado)
-        {
-            linhaEscolhida = criado;
-            PreencherLista();
-            if (ajustes.AcompanhamentoDetectar) await DetectarLocalEAutorAsync(manual: false, so: criado.ProcessoNormalizado);
-        }
-    }
-
-    /// <summary>O formulário põe o texto em maiúsculas; um campo que só difere na caixa ("Fulano de Tal" × "FULANO DE TAL") não mudou e não é regravado.</summary>
-    static bool MesmoValor(ValorNovo a, ValorNovo b, bool ignorarCaixa) =>
-        a == b || (ignorarCaixa && a.Data is null && b.Data is null && a.Numero == b.Numero
-            && string.Compare((a.Texto ?? "").Trim(), (b.Texto ?? "").Trim(), CulturaPt, CompareOptions.IgnoreCase) == 0);
 
     static readonly CultureInfo CulturaPt = new("pt-BR");
 
@@ -1900,25 +1740,29 @@ public sealed partial class MainWindow
         else AberturaExterna.AbrirPasta(pasta.Pasta);
     }
 
-    /// <summary>Preenche o Local e o Profissional (autor do projeto) vazios: primeiro o relatório analisado mais recente (capa: LOCALIZAÇÃO e
-    /// AUTORIA), depois a consulta QGIS do processo (inscrição → endereço no cadastro do módulo Imóveis) e, por fim, o carimbo das pranchas.
-    /// Só células vazias: o que foi digitado nunca é trocado. <paramref name="manual"/>: carrega a base QGIS se preciso e sempre avisa.</summary>
+    /// <summary>Preenche o Local, o Profissional (autor do projeto) e a Inscrição imobiliária vazios: primeiro o relatório analisado mais
+    /// recente (capa: LOCALIZAÇÃO e AUTORIA; inscrição da localização), depois a consulta QGIS do processo, o PDF do BCI e, por fim, o carimbo
+    /// das pranchas; com a inscrição, o endereço vem do cadastro do módulo Imóveis. Só células vazias: o que foi digitado nunca é trocado. A
+    /// coluna INSCRIÇÃO IMOBILIÁRIA é criada na planilha na primeira inscrição achada. <paramref name="manual"/>: carrega a base QGIS se preciso
+    /// e sempre avisa.</summary>
     async Task DetectarLocalEAutorAsync(bool manual, string? so = null)
     {
         if (planilha is not { } p) return;
         var colLocal = p.Coluna(ChaveColuna.Local);
         var colAutor = p.Coluna(ChaveColuna.Profissional);
-        if (colLocal is null && colAutor is null) return;
+        // Sem a coluna, a inscrição vai para a coluna nova (criada só se alguma for achada).
+        var colInsc = p.Coluna(ChaveColuna.Inscricao) ?? FormularioProcesso.ColunaDeInscricaoNova(p)!;
         if (string.IsNullOrWhiteSpace(ajustes.PastaProcessos))
         {
-            if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Sem pasta de processos", "Para achar local e autor, escolha a pasta de processos em Ajustes › Pastas e fontes de dados.");
+            if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Sem pasta de processos", "Para achar local, autor e inscrição, escolha a pasta de processos em Ajustes › Pastas e fontes de dados.");
             return;
         }
+        bool Falta(LinhaAc l, Coluna? c) => c is not null && p.TextoDe(l, c).Trim().Length == 0;
         var alvos = p.Linhas.Where(l => so is null || string.Equals(l.ProcessoNormalizado, so, StringComparison.OrdinalIgnoreCase))
-            .Where(l => (colLocal is not null && l.Texto(ChaveColuna.Local).Length == 0) || (colAutor is not null && l.Texto(ChaveColuna.Profissional).Length == 0)).ToList();
+            .Where(l => Falta(l, colLocal) || Falta(l, colAutor) || Falta(l, colInsc)).ToList();
         if (alvos.Count == 0)
         {
-            if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada a preencher", "Todos os processos já têm local e profissional.");
+            if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada a preencher", "Todos os processos já têm local, profissional e inscrição.");
             return;
         }
         Ac.Progresso.Visibility = Visibility.Visible;
@@ -1948,23 +1792,21 @@ public sealed partial class MainWindow
             foreach (var (l, d) in achados)
             {
                 var v = new Dictionary<int, ValorNovo>();
-                if (colLocal is not null && l.Texto(ChaveColuna.Local).Length == 0 && !string.IsNullOrWhiteSpace(d.Local))
+                void Por(Coluna? c, ChaveColuna campo, string? valor, string? fonte)
                 {
-                    v[colLocal.Indice] = new ValorNovo(Texto: DadosDoProcesso.ParaPlanilha(d.Local));
-                    valoresDetectados[(l.ProcessoNormalizado, ChaveColuna.Local)] = DadosDoProcesso.ParaPlanilha(d.Local);
-                    notas.Add((l.ProcessoNormalizado, ChaveColuna.Local, d.FonteLocal ?? ""));
+                    if (c is null || !Falta(l, c) || string.IsNullOrWhiteSpace(valor)) return;
+                    v[c.Indice] = new ValorNovo(Texto: valor);
+                    valoresDetectados[(l.ProcessoNormalizado, campo)] = valor;
+                    notas.Add((l.ProcessoNormalizado, campo, fonte ?? ""));
                 }
-                if (colAutor is not null && l.Texto(ChaveColuna.Profissional).Length == 0 && !string.IsNullOrWhiteSpace(d.Autor))
-                {
-                    v[colAutor.Indice] = new ValorNovo(Texto: DadosDoProcesso.ParaPlanilha(d.Autor));
-                    valoresDetectados[(l.ProcessoNormalizado, ChaveColuna.Profissional)] = DadosDoProcesso.ParaPlanilha(d.Autor);
-                    notas.Add((l.ProcessoNormalizado, ChaveColuna.Profissional, d.FonteAutor ?? ""));
-                }
+                Por(colLocal, ChaveColuna.Local, d.Local is null ? null : DadosDoProcesso.ParaPlanilha(d.Local), d.FonteLocal);
+                Por(colAutor, ChaveColuna.Profissional, d.Autor is null ? null : DadosDoProcesso.ParaPlanilha(d.Autor), d.FonteAutor);
+                Por(colInsc, ChaveColuna.Inscricao, d.Inscricao is null ? null : DadosDoProcesso.InscricaoParaPlanilha(d.Inscricao), d.FonteInscricao);
                 if (v.Count > 0) alteracoes.Add(new Alteracao(l.Linha, l.Processo, v, SomenteSeVazias: true));
             }
             if (alteracoes.Count == 0)
             {
-                if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada encontrado", $"Procurei em {alvos.Count} processos (relatórios, consulta QGIS e pranchas) e não achei local nem autor novos."
+                if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Informational, "Nada encontrado", $"Procurei em {alvos.Count} processos (relatórios, consulta QGIS, BCI e pranchas) e não achei local, autor nem inscrição novos."
                     + (baseQgis is null ? " A base QGIS ficou indisponível para esta consulta." : ""));
                 return;
             }
@@ -1972,7 +1814,8 @@ public sealed partial class MainWindow
             // quando a alteração foi para a fila de pendentes e entra mais tarde).
             foreach (var (proc, campo, fonte) in notas)
                 notasAguardando.Add((proc, campo, valoresDetectados.GetValueOrDefault((proc, campo)) ?? "", fonte));
-            await GravarNaPlanilhaAsync(alteracoes, $"Local e autor preenchidos em {alteracoes.Count} {(alteracoes.Count == 1 ? "processo" : "processos")}");
+            var novaColuna = alteracoes.Any(a => a.Valores.ContainsKey(colInsc.Indice)) && p.Coluna(ChaveColuna.Inscricao) is null ? colInsc.Titulo : null;
+            await GravarNaPlanilhaAsync(alteracoes, $"Local, autor e inscrição preenchidos em {alteracoes.Count} {(alteracoes.Count == 1 ? "processo" : "processos")}", novaColuna);
             ConferirNotasAguardando();
         }
         finally { Ac.Progresso.Visibility = Visibility.Collapsed; }

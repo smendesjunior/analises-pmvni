@@ -34,8 +34,11 @@ public static class GravadorPlanilha
     static readonly XNamespace S = PacoteXlsx.S;
     const string MsgEmUso = "A planilha está aberta em outro programa (provavelmente o Excel). Feche-a e tente de novo.";
 
-    /// <summary>Aplica as alterações na aba <paramref name="aba"/> (null = a primeira) e devolve a linha de cada uma (na ordem recebida).</summary>
-    public static IReadOnlyList<int> Gravar(string caminho, IReadOnlyList<Alteracao> alteracoes, string? pastaCopias = null, DateTime? hoje = null, string? aba = null)
+    /// <summary>Aplica as alterações na aba <paramref name="aba"/> (null = a primeira) e devolve a linha de cada uma (na ordem recebida).
+    /// <paramref name="novaColuna"/>: o título de uma coluna que ainda não existe (ex.: "INSCRIÇÃO IMOBILIÁRIA"); ela é criada logo à direita da
+    /// última coluna, dentro da tabela do Excel, antes das alterações (que já podem usar o índice dela, <see cref="IndiceDaNovaColuna"/>).</summary>
+    public static IReadOnlyList<int> Gravar(string caminho, IReadOnlyList<Alteracao> alteracoes, string? pastaCopias = null, DateTime? hoje = null, string? aba = null,
+        string? novaColuna = null)
     {
         FileStream fs;
         try { fs = new FileStream(caminho, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
@@ -58,7 +61,7 @@ public static class GravadorPlanilha
                 ms.Write(original);
                 ms.Position = 0;
                 using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, leaveOpen: true))
-                    linhas = Aplicar(new PacoteXlsx(zip), alteracoes, hoje ?? DateTime.Today, aba);
+                    linhas = Aplicar(new PacoteXlsx(zip), alteracoes, hoje ?? DateTime.Today, aba, novaColuna);
                 // A cópia só depois de as alterações caberem na planilha: uma gravação que falha (e é tentada de novo a cada 15 s) não
                 // enche a pasta das cópias com o mesmo arquivo nem empurra o histórico bom para fora das 15.
                 if (pastaCopias is not null) GuardarCopia(caminho, original, pastaCopias);
@@ -128,13 +131,23 @@ public static class GravadorPlanilha
             try { velho.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    internal static List<int> Aplicar(PacoteXlsx p, IReadOnlyList<Alteracao> alteracoes, DateTime hoje, string? aba = null)
+    /// <summary>Onde a coluna nova entra: logo à direita da última coluna lida.</summary>
+    public static int IndiceDaNovaColuna(PlanilhaLida lida) => lida.Colunas.Count == 0 ? 0 : lida.Colunas.Max(c => c.Indice) + 1;
+
+    internal static List<int> Aplicar(PacoteXlsx p, IReadOnlyList<Alteracao> alteracoes, DateTime hoje, string? aba = null, string? novaColuna = null)
     {
         var lida = LeitorPlanilha.Ler(p, "", aba);
         if (aba is not null && lida.AbaPedidaAusente)
             throw new ConflitoPlanilhaException($"A aba \"{aba}\" não está mais na planilha (ela mudou fora do app). Recarregue e tente de novo.");
         var parte = p.Abas.First(a => a.Nome == lida.Aba).Caminho;
         var doc = p.Ler(parte)!;
+        if (novaColuna is not null && (Planilha.ChaveDe(novaColuna) is var k && (k == ChaveColuna.Outra ? lida.Colunas.All(c => !string.Equals(c.Titulo, novaColuna.Trim(), StringComparison.OrdinalIgnoreCase)) : lida.Coluna(k) is null)))
+        {
+            AdicionarColuna(p, parte, doc, lida, novaColuna.Trim());
+            p.Gravar(parte, doc);
+            lida = LeitorPlanilha.Ler(p, "", aba);
+            doc = p.Ler(parte)!;
+        }
         var dados = doc.Root!.Element(S + "sheetData")!;
         var (_, _, fimTabela) = LeitorPlanilha.IntervaloDaTabela(p, parte, lida.LinhaCabecalho);
         var colunas = lida.Colunas.Select(c => c.Indice).ToList();
@@ -321,6 +334,69 @@ public static class GravadorPlanilha
             if ((string?)cf.Attribute("sqref") is { } sq) cf.SetAttributeValue("sqref", Ajustar(sq));
         foreach (var dv in doc.Root!.Element(S + "dataValidations")?.Elements(S + "dataValidation") ?? [])
             if ((string?)dv.Attribute("sqref") is { } sq) dv.SetAttributeValue("sqref", Ajustar(sq));
+    }
+
+    /// <summary>Cria a coluna <paramref name="titulo"/> à direita da última: o título no cabeçalho (com o estilo do título vizinho), a tabela do
+    /// Excel, o filtro e a dimensão da aba passam a incluí-la e ela ganha uma largura. Se a célula do cabeçalho já tem outro texto, nada muda
+    /// e a gravação falha com <see cref="ConflitoPlanilhaException"/>.</summary>
+    static void AdicionarColuna(PacoteXlsx p, string parte, XDocument doc, PlanilhaLida lida, string titulo)
+    {
+        var c = IndiceDaNovaColuna(lida);
+        var cab = lida.LinhaCabecalho;
+        var dados = doc.Root!.Element(S + "sheetData")!;
+        var row = Linha(dados, cab, null);
+        if (Celula(row, cab, c) is { } ocupada && p.Valor(ocupada).Texto.Trim().Length > 0)
+            throw new ConflitoPlanilhaException($"A célula {Planilha.Letra(c)}{cab} do cabeçalho já tem outro texto; não dá para criar a coluna \"{titulo}\". Crie-a no Excel.");
+        Escrever(row, cab, c, new ValorNovo(Texto: titulo), Celula(row, cab, c - 1));
+
+        var letraNova = Planilha.Letra(c);
+        foreach (var (tipo, caminho) in p.Relacoes(parte).Values)
+        {
+            if (!tipo.EndsWith("/table", StringComparison.Ordinal)) continue;
+            var t = p.Ler(caminho);
+            if (t?.Root is not { } raiz || (string?)raiz.Attribute("ref") is not { } r || !r.Contains(':')) continue;
+            var (a, b) = (Planilha.Referencia(r.Split(':')[0]), Planilha.Referencia(r.Split(':')[1]));
+            if (a.Linha != cab || b.Coluna != c - 1) continue;
+            string Mais(string refs) => refs.Split(':')[0] + ":" + letraNova + Planilha.Referencia(refs.Split(':')[1]).Linha.ToString(CultureInfo.InvariantCulture);
+            raiz.SetAttributeValue("ref", Mais(r));
+            if (raiz.Element(S + "autoFilter") is { } af && (string?)af.Attribute("ref") is { } ar && ar.Contains(':')) af.SetAttributeValue("ref", Mais(ar));
+            if (raiz.Element(S + "tableColumns") is { } tcs)
+            {
+                var id = tcs.Elements(S + "tableColumn").Select(x => (int?)x.Attribute("id") ?? 0).DefaultIfEmpty(0).Max() + 1;
+                tcs.Add(new XElement(S + "tableColumn", new XAttribute("id", id), new XAttribute("name", titulo)));
+                tcs.SetAttributeValue("count", tcs.Elements(S + "tableColumn").Count());
+            }
+            p.Gravar(caminho, t);
+        }
+
+        // Largura: a da coluna vizinha (ou 24), numa entrada própria de <cols>.
+        var cols = doc.Root!.Element(S + "cols");
+        var n = c + 1; // <col> conta a partir de 1
+        if (cols is null || !cols.Elements(S + "col").Any(x => (int?)x.Attribute("min") <= n && (int?)x.Attribute("max") >= n))
+        {
+            var vizinha = cols?.Elements(S + "col").FirstOrDefault(x => (int?)x.Attribute("min") <= n - 1 && (int?)x.Attribute("max") >= n - 1);
+            var largura = (string?)vizinha?.Attribute("width") ?? "24";
+            var col = new XElement(S + "col", new XAttribute("min", n), new XAttribute("max", n), new XAttribute("width", largura), new XAttribute("customWidth", "1"));
+            if (cols is null)
+            {
+                cols = new XElement(S + "cols", col);
+                // A ordem do esquema: sheetPr, dimension, sheetViews, sheetFormatPr, cols, sheetData.
+                dados.AddBeforeSelf(cols);
+            }
+            else
+            {
+                var depois = cols.Elements(S + "col").FirstOrDefault(x => ((int?)x.Attribute("min") ?? 0) > n);
+                if (depois is null) cols.Add(col); else depois.AddBeforeSelf(col);
+            }
+        }
+        // "spans" das linhas é só uma dica de desempenho; a que não cobre a coluna nova sai (o Excel recalcula).
+        foreach (var rr in dados.Elements(S + "row"))
+            if ((string?)rr.Attribute("spans") is { } sp && sp.Split(':') is [_, var fim] && int.TryParse(fim, out var f) && f < n) rr.Attribute("spans")!.Remove();
+        if (doc.Root!.Element(S + "dimension") is { } dim && (string?)dim.Attribute("ref") is { } dr && dr.Contains(':'))
+        {
+            var (c2, l2) = Planilha.Referencia(dr.Split(':')[1]);
+            if (c2 < c) dim.SetAttributeValue("ref", dr.Split(':')[0] + ":" + letraNova + l2.ToString(CultureInfo.InvariantCulture));
+        }
     }
 
     static void AtualizarDimensao(XDocument doc)

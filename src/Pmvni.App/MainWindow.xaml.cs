@@ -504,6 +504,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 Directory.CreateDirectory(pastaCaptura);
                 // PMVNI_CAPTURA_SO_DESPACHO: só os quadros dos despachos (o resto leva vários minutos).
                 if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_SO_DESPACHO") is { Length: > 0 }) goto CapturaDosDespachos;
+                // PMVNI_CAPTURA_APENAS=editar-processo: só o diálogo "Editar processo" do Acompanhamento (MainWindow.CapturaEditarProcesso.cs).
+                if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") == "editar-processo")
+                {
+                    await CapturarEditarProcessoAsync(pastaCaptura);
+                    Application.Current.Exit();
+                    return;
+                }
                 // A emissão do projeto aprovado: marcas postas, arrastadas e reescolhidas, e o PDF. PMVNI_CAPTURA_APENAS=aprovacao grava só ela.
                 try { await JanelaAprovacao.CapturarAsync(pastaCaptura, TemaAtual); } catch (Exception e) { RegistroErros.Gravar("captura.aprovacao", e); }
                 if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") == "aprovacao") { Application.Current.Exit(); return; }
