@@ -1,0 +1,227 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Pmvni.Acompanhamento;
+
+namespace Pmvni.App;
+
+/// <summary>Modo --captura com PMVNI_CAPTURA_APENAS=editar-processo (desenvolvimento): abre "Editar processo" numa cópia da planilha de
+/// PMVNI_CAPTURA_PLANILHA, grava o diálogo em PNG (claro e escuro, em dois tamanhos de janela) e um relato em JSON com o estado de cada
+/// campo; depois muda Status, Aprovação e uma data, grava, relê a cópia do disco e reabre o diálogo para conferir a ida e a volta.</summary>
+public sealed partial class MainWindow
+{
+    async Task CapturarEditarProcessoAsync(string pasta)
+    {
+        var relato = new JsonObject();
+        void Gravar() => File.WriteAllText(Path.Combine(pasta, "editar-processo.json"), relato.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        try
+        {
+            if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_PLANILHA") is not { Length: > 0 } xlsx || !File.Exists(xlsx)) { relato["erro"] = "sem PMVNI_CAPTURA_PLANILHA"; return; }
+            var copia = Path.Combine(pasta, "editar-processo.xlsx");
+            File.Copy(xlsx, ArquivoGerado.Caminho(copia), true);
+            // Preenchimento automático: o processo escolhido fica sem Local e Profissional na cópia, e uma pasta de processo fictícia com
+            // uma prancha em PDF (carimbo com autor, endereço e inscrição) é a fonte.
+            var lidaAntes = LeitorPlanilha.Ler(copia);
+            var escolhido = lidaAntes.Linhas.FirstOrDefault(x => x.Aprovacao.Length == 0 && x.Status.Length > 0) ?? lidaAntes.Linhas[0];
+            var limpar = new Dictionary<int, ValorNovo>();
+            foreach (var k in new[] { ChaveColuna.Local, ChaveColuna.Profissional })
+                if (lidaAntes.Coluna(k) is { } ck) limpar[ck.Indice] = ValorNovo.Vazio;
+            GravadorPlanilha.Gravar(copia, [new Alteracao(escolhido.Linha, escolhido.Processo, limpar)]);
+            var raizProcessos = Path.Combine(pasta, "processos");
+            if (Directory.Exists(raizProcessos)) Directory.Delete(raizProcessos, true);
+            if (NumeroAno(escolhido.Processo) is { } na)
+            {
+                var dirProc = Path.Combine(raizProcessos, na.Ano.ToString(System.Globalization.CultureInfo.InvariantCulture), $"{na.Numero} - {na.Ano} - REQUERENTE TESTE");
+                Directory.CreateDirectory(Path.Combine(dirProc, "PROJETO"));
+                var pdf = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+                var pagina = pdf.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+                var fonte = pdf.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
+                var y = 200.0;
+                foreach (var t in new[] { "PROJETO ARQUITETONICO - RESIDENCIA UNIFAMILIAR", "AUTOR DO PROJETO: MARIA HELENA COSTA - CAU A12345-6",
+                             "ENDERECO: RUA DAS PALMEIRAS, 120, CENTRO", "INSCRICAO IMOBILIARIA: 01.01.118.0077.001", "PRANCHA 01/03" })
+                {
+                    pagina.AddText(t, 10, new UglyToad.PdfPig.Core.PdfPoint(60, y), fonte);
+                    y -= 18;
+                }
+                File.WriteAllBytes(Path.Combine(dirProc, "PROJETO", "PRANCHA 01.pdf"), pdf.Build());
+                ajustes.PastaProcessos = raizProcessos;
+            }
+            ajustes.PlanilhaAcompanhamento = copia;
+            ajustes.AcompanhamentoDetectar = false;
+            planilha = null;
+            await MudarModuloAsync(Modulo.Acompanhamento);
+            await EntrarNoAcompanhamentoAsync();
+            await Task.Delay(1500);
+            if (planilha is not { } p) { relato["erro"] = "planilha não lida"; return; }
+            // Um processo com Aprovação em branco, como o da queixa (senão o primeiro).
+            var alvo = p.Linhas.FirstOrDefault(x => x.Aprovacao.Length == 0 && x.Status.Length > 0) ?? p.Linhas[0];
+            var processo = alvo.ProcessoNormalizado;
+            relato["processo"] = alvo.Processo;
+
+            var tamanhoOriginal = AppWindow.Size;
+            var temaOriginal = Raiz.RequestedTheme;
+            ContentDialog? dlg = null;
+            foreach (var (largura, altura) in new[] { (1366, 768), (1920, 1080) })
+                foreach (var tema in new[] { ElementTheme.Light, ElementTheme.Dark })
+                {
+                    AppWindow.Resize(new Windows.Graphics.SizeInt32(largura, altura));
+                    Raiz.RequestedTheme = tema;
+                    await Task.Delay(400);
+                    var abrindo = EditarProcessoAsync(planilha!.Linhas.First(x => x.ProcessoNormalizado == processo));
+                    dlg = await EsperarDialogoAsync();
+                    if (dlg is null) { relato["erro"] = "o diálogo não abriu: " + abrindo.Exception; return; }
+                    await Task.Delay(2000); // o preenchimento automático lê a pasta do processo
+                    var nome = $"editar-processo-{(tema == ElementTheme.Dark ? "escuro" : "claro")}-{largura}x{altura}";
+                    await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, nome + ".png"));
+                    relato[nome] = EstadoDoDialogo(dlg);
+                    dlg.Hide();
+                    await Task.Delay(500);
+                }
+
+            // Ida e volta: muda os menus e uma data, grava, relê o disco e reabre.
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(1920, 1080));
+            Raiz.RequestedTheme = ElementTheme.Light;
+            await Task.Delay(400);
+            _ = EditarProcessoAsync(planilha!.Linhas.First(x => x.ProcessoNormalizado == processo));
+            dlg = await EsperarDialogoAsync();
+            if (dlg is null) return;
+            await Task.Delay(2000);
+            var passos = new JsonArray();
+            relato["passos"] = passos;
+            passos.Add("gravar habilitado ao abrir: " + dlg.IsPrimaryButtonEnabled);
+            foreach (var nome in new[] { "Status: Despachado", "Aprovação: Aprovado", "Prioridade: Alta" })
+                if (NosDe(dlg).OfType<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>().FirstOrDefault(t => AutomationProperties.GetName(t) == nome) is { } tb)
+                {
+                    tb.IsChecked = true;
+                    passos.Add($"{nome} ligado; no cabeçalho: {string.Join(" | ", NosDe(dlg.Title as DependencyObject ?? dlg).OfType<TextBlock>().Select(t => t.Text))}");
+                }
+                else passos.Add("NÃO ACHOU " + nome);
+            await Task.Delay(300);
+            passos.Add("gravar habilitado depois de mudar: " + dlg.IsPrimaryButtonEnabled);
+            // Datas: texto inválido, data digitada curta e data apagada; Observação em duas linhas; a marca da coluna de "x".
+            TextBox? Caixa(string rotulo) => NosDe(dlg).OfType<TextBox>().FirstOrDefault(t => Rotulo(t) == rotulo);
+            if (Caixa("Recebido") is { } recebido)
+            {
+                recebido.Text = "31/02/2026";
+                await Task.Delay(200);
+                passos.Add($"Recebido \"31/02/2026\": gravar habilitado {dlg.IsPrimaryButtonEnabled}, aviso {NosDe(dlg).OfType<TextBlock>().Any(t => t.Text.StartsWith("Data inválida") && t.Visibility == Visibility.Visible)}");
+                await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, "editar-processo-data-invalida.png"));
+                recebido.Text = "5/11/26";
+                await Task.Delay(200);
+                passos.Add($"Recebido \"5/11/26\": gravar habilitado {dlg.IsPrimaryButtonEnabled}");
+            }
+            if (Caixa("Data inicial") is { } inicial) { inicial.Text = ""; passos.Add("Data inicial apagada"); }
+            if (Caixa("Observação") is { } obs) { obs.Text = "enviado em 05/11/2026" + (char)13 + "correção 01"; passos.Add("Observação em duas linhas"); }
+            foreach (var k in NosDe(dlg).OfType<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>().Where(k => AutomationProperties.GetName(k) == "Coluna1").ToList())
+            {
+                k.IsChecked = !(k.IsChecked == true);
+                passos.Add("Coluna1 marcada: " + k.IsChecked);
+            }
+            await Task.Delay(300);
+            await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, "editar-processo-mudado.png"));
+            var gravar = NosDe(dlg).OfType<Button>().First(b => b.Name == "PrimaryButton");
+            ((IInvokeProvider)new ButtonAutomationPeer(gravar)).Invoke();
+            await Task.Delay(2500);
+            var relida = LeitorPlanilha.Ler(copia);
+            var linha = relida.Linhas.First(x => x.ProcessoNormalizado == processo);
+            relato["gravado"] = new JsonObject
+            {
+                ["Status"] = linha.Status, ["Aprovação"] = linha.Aprovacao, ["Prioridade"] = linha.Texto(ChaveColuna.Prioridade),
+                ["Atualização"] = linha.Texto(ChaveColuna.Atualizacao), ["Recebido"] = linha.Texto(ChaveColuna.Recebido),
+                ["Observação"] = linha.Texto(ChaveColuna.Observacao), ["Data inicial"] = linha.Texto(ChaveColuna.DataInicial),
+                ["Coluna1"] = relida.Colunas.FirstOrDefault(c => c.Titulo == "Coluna1") is { } c1 ? linha.Celula(c1.Indice).Texto : "(sem coluna)",
+                ["Local"] = linha.Texto(ChaveColuna.Local), ["Profissional"] = linha.Texto(ChaveColuna.Profissional),
+                ["Inscrição"] = relida.Coluna(ChaveColuna.Inscricao) is { } ci ? $"{ci.Letra} \"{ci.Titulo}\": {linha.Texto(ChaveColuna.Inscricao)}" : "(sem coluna)",
+                ["colunas"] = relida.Colunas.Count, ["linhas"] = relida.Linhas.Count,
+            };
+            _ = EditarProcessoAsync(planilha!.Linhas.First(x => x.ProcessoNormalizado == processo));
+            dlg = await EsperarDialogoAsync();
+            if (dlg is null) return;
+            await Task.Delay(900);
+            relato["reaberto"] = EstadoDoDialogo(dlg);
+            await CapturaXaml.CapturarXamlAsync(dlg, Path.Combine(pasta, "editar-processo-reaberto.png"));
+            // Esc fecha sem gravar.
+            dlg.Hide();
+            await Task.Delay(400);
+            AppWindow.Resize(tamanhoOriginal);
+            Raiz.RequestedTheme = temaOriginal;
+        }
+        catch (Exception e) { relato["excecao"] = e.ToString(); RegistroErros.Gravar("captura.editar-processo", e); }
+        finally { Gravar(); }
+    }
+
+    async Task<ContentDialog?> EsperarDialogoAsync()
+    {
+        for (var i = 0; i < 40; i++)
+        {
+            await Task.Delay(100);
+            if (VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Select(x => x.Child).OfType<ContentDialog>().FirstOrDefault() is { } d) return d;
+        }
+        return null;
+    }
+
+    static string Rotulo(FrameworkElement e) =>
+        AutomationProperties.GetName(e) is { Length: > 0 } n ? n
+        : e switch { ComboBox c => c.Header as string, TextBox t => t.Header as string, CalendarDatePicker d => d.Header as string, CheckBox k => k.Content as string, _ => null } ?? e.Name;
+
+    static string TextoDoItem(object? item) => item switch { null => "(nada)", string s => s, ComboBoxItem { Content: var c } => c?.ToString() ?? "", _ => item.ToString() ?? "" };
+
+    JsonObject EstadoDoDialogo(ContentDialog dlg)
+    {
+        var campos = new JsonArray();
+        foreach (var e in NosDe(dlg).OfType<FrameworkElement>())
+        {
+            JsonObject? o = e switch
+            {
+                ComboBox cb => new JsonObject
+                {
+                    ["tipo"] = "menu", ["rotulo"] = Rotulo(cb), ["editavel"] = cb.IsEditable, ["itens"] = new JsonArray(cb.Items.Select(i => (JsonNode)TextoDoItem(i)).ToArray()),
+                    ["indice"] = cb.SelectedIndex, ["escolhido"] = TextoDoItem(cb.SelectedItem), ["texto"] = cb.Text,
+                },
+                CalendarDatePicker d => new JsonObject { ["tipo"] = "data", ["rotulo"] = Rotulo(d), ["data"] = d.Date?.ToString("dd/MM/yyyy") ?? "(vazia)" },
+                TextBox t when t.Parent is not ComboBox && FindParent<ComboBox>(t) is null && FindParent<CalendarDatePicker>(t) is null =>
+                    new JsonObject { ["tipo"] = "texto", ["rotulo"] = Rotulo(t), ["texto"] = t.Text, ["linhas"] = t.AcceptsReturn, ["largura"] = Math.Round(t.ActualWidth) },
+                TextBlock n when n.Text.StartsWith("Preenchido sozinho", StringComparison.Ordinal) =>
+                    new JsonObject { ["tipo"] = "nota", ["texto"] = n.Text, ["visivel"] = FindParent<Grid>(n)?.Visibility == Visibility.Visible },
+                CheckBox k => new JsonObject { ["tipo"] = "marca", ["rotulo"] = Rotulo(k), ["marcada"] = k.IsChecked },
+                Microsoft.UI.Xaml.Controls.Primitives.ToggleButton t when t.IsChecked == true => new JsonObject { ["tipo"] = "etiqueta ligada", ["rotulo"] = AutomationProperties.GetName(t) },
+                ScrollViewer s when s.ScrollableHeight > 0.5 || s.Name == "ContentScrollViewer" =>
+                    new JsonObject { ["tipo"] = "rolagem", ["nome"] = s.Name, ["visivel"] = Math.Round(s.ViewportHeight), ["total"] = Math.Round(s.ExtentHeight), ["sobra"] = Math.Round(s.ScrollableHeight) },
+                _ => null,
+            };
+            if (o is not null) campos.Add(o);
+        }
+        var foco = FocusManager.GetFocusedElement(dlg.XamlRoot) as FrameworkElement;
+        return new JsonObject
+        {
+            ["titulo"] = AutomationProperties.GetName(dlg), ["gravar_habilitado"] = dlg.IsPrimaryButtonEnabled,
+            ["foco"] = foco is null ? "(nenhum)" : $"{foco.GetType().Name} {Rotulo(foco)}",
+            ["alteracoes"] = NosDe(dlg.Title as DependencyObject ?? dlg).OfType<TextBlock>().LastOrDefault()?.Text,
+            ["janela"] = $"{Raiz.ActualWidth:0}x{Raiz.ActualHeight:0}",
+            ["campos"] = campos,
+        };
+    }
+
+    static IEnumerable<DependencyObject> NosDe(DependencyObject raiz)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(raiz); i++)
+        {
+            var filho = VisualTreeHelper.GetChild(raiz, i);
+            yield return filho;
+            foreach (var neto in NosDe(filho)) yield return neto;
+        }
+    }
+
+    static T? FindParent<T>(DependencyObject d) where T : DependencyObject
+    {
+        for (var p = VisualTreeHelper.GetParent(d); p is not null; p = VisualTreeHelper.GetParent(p))
+            if (p is T t) return t;
+        return null;
+    }
+}

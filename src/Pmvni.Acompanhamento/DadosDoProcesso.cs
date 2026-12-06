@@ -1,23 +1,27 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Pmvni.Acompanhamento;
 
-/// <summary>O que o app achou sobre um processo fora da planilha (2026-11-17), para preencher as colunas vazias: o local e o autor do
-/// projeto, com a fonte de cada um (o relatório analisado, a consulta QGIS…).</summary>
-public sealed record Descoberta(string? Local, string? FonteLocal, string? Autor, string? FonteAutor)
+/// <summary>O que o app achou sobre um processo fora da planilha (2026-11-17), para preencher as colunas vazias: o local, o autor do
+/// projeto e a inscrição imobiliária do lote (2026-12-06), com a fonte de cada um (o relatório analisado, a consulta QGIS, o BCI, a prancha…).</summary>
+public sealed record Descoberta(string? Local, string? FonteLocal, string? Autor, string? FonteAutor, string? Inscricao = null, string? FonteInscricao = null)
 {
     public static readonly Descoberta Nada = new(null, null, null, null);
-    public bool Vazia => string.IsNullOrWhiteSpace(Local) && string.IsNullOrWhiteSpace(Autor);
+    public bool Vazia => string.IsNullOrWhiteSpace(Local) && string.IsNullOrWhiteSpace(Autor) && string.IsNullOrWhiteSpace(Inscricao);
+    public bool Completa => !string.IsNullOrWhiteSpace(Local) && !string.IsNullOrWhiteSpace(Autor) && !string.IsNullOrWhiteSpace(Inscricao);
 
     /// <summary>Junta duas descobertas: o que esta já tem fica; o que falta vem da outra.</summary>
     public Descoberta Completar(Descoberta outra) => new(
         string.IsNullOrWhiteSpace(Local) ? outra.Local : Local, string.IsNullOrWhiteSpace(Local) ? outra.FonteLocal : FonteLocal,
-        string.IsNullOrWhiteSpace(Autor) ? outra.Autor : Autor, string.IsNullOrWhiteSpace(Autor) ? outra.FonteAutor : FonteAutor);
+        string.IsNullOrWhiteSpace(Autor) ? outra.Autor : Autor, string.IsNullOrWhiteSpace(Autor) ? outra.FonteAutor : FonteAutor,
+        string.IsNullOrWhiteSpace(Inscricao) ? outra.Inscricao : Inscricao, string.IsNullOrWhiteSpace(Inscricao) ? outra.FonteInscricao : FonteInscricao);
 }
 
 /// <summary>Lê o local e o autor do projeto do dados.json de um relatório (a capa do modelo oficial tem os quadros "LOCALIZAÇÃO" e
-/// "AUTORIA INDICADA"/"AUTOR DO PROJETO", com o valor em <c>destaque</c>) e a inscrição do lote de uma consulta QGIS.</summary>
+/// "AUTORIA INDICADA"/"AUTOR DO PROJETO", com o valor em <c>destaque</c>; a inscrição vem da seção de localização) e a inscrição do lote de
+/// uma consulta QGIS, do nome do PDF do BCI ou do carimbo da prancha.</summary>
 public static class DadosDoProcesso
 {
     /// <summary>Valores que não identificam nada ("a confirmar", "não informado"…): não entram na planilha.</summary>
@@ -44,7 +48,61 @@ public static class DadosDoProcesso
             if (local is null && (titulo.StartsWith("localiza", StringComparison.Ordinal) || titulo.StartsWith("endereco", StringComparison.Ordinal))) local = destaque;
             else if (autor is null && (titulo.Contains("autor", StringComparison.Ordinal) || titulo.Contains("responsavel tecnico", StringComparison.Ordinal))) autor = destaque;
         }
-        return new Descoberta(local, local is null ? null : fonte, autor, autor is null ? null : fonte);
+        var inscricao = InscricaoDoRelatorio(raiz);
+        return new Descoberta(local, local is null ? null : fonte, autor, autor is null ? null : fonte, inscricao, inscricao is null ? null : fonte);
+    }
+
+    /// <summary>A inscrição na seção de localização do relatório (<c>localizacao.dados</c>, rótulo "Inscrição…"), num campo
+    /// <c>inscricao_imobiliaria</c>/<c>inscricao</c> da raiz ou no apoio de um quadro da capa ("Inscrição 01.01.118.0077.001").</summary>
+    static string? InscricaoDoRelatorio(JsonNode raiz)
+    {
+        static string? Texto(JsonNode? n) => n is JsonValue v && v.GetValueKind() is JsonValueKind.String or JsonValueKind.Number ? v.ToString() : null;
+        if (raiz["localizacao"]?["dados"] is JsonArray dados)
+            foreach (var d in dados.OfType<JsonObject>())
+                if (Planilha.Normal(Texto(d["rotulo"]) ?? "").StartsWith("inscri", StringComparison.Ordinal) && SoInscricao(Texto(d["valor"])) is { } i) return i;
+        foreach (var k in new[] { "inscricao_imobiliaria", "inscricao_municipal", "inscricao" })
+            if (SoInscricao(Texto(raiz[k]) ?? Texto(raiz["campos"]?[k])) is { } i) return i;
+        if (raiz["capa"]?["quadros"] is JsonArray quadros)
+            foreach (var q in quadros.OfType<JsonObject>())
+                foreach (var t in new[] { Texto(q["destaque"]), Texto(q["apoio"]) })
+                    if (t is not null && InscricaoNoTexto(t) is { } i) return i;
+        return null;
+    }
+
+    static readonly Regex NumeroInscricao = new(@"(?<!\d)(\d{2})[.\s-]?(\d{2})[.\s-]?(\d{3})[.\s-]?(\d{3,5})[.\s-]?(\d{3})(?!\d)", RegexOptions.CultureInvariant);
+    static readonly Regex RotuloInscricao = new(@"INSCRI[ÇC][ÃA]O|INSC\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>O valor de um campo que é só a inscrição ("01.01.118.0077.001", "01011180077001"): os algarismos, de 13 a 15; null se não for.</summary>
+    public static string? SoInscricao(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        var m = NumeroInscricao.Match(s);
+        return m.Success ? string.Concat(m.Value.Where(char.IsAsciiDigit)) : null;
+    }
+
+    /// <summary>A inscrição num texto corrido (carimbo da prancha, capa): o número de 13 a 15 algarismos (com ou sem pontos) que vem depois do
+    /// rótulo "INSCRIÇÃO" (na mesma linha ou na de baixo). Sem rótulo, não vale: o carimbo tem outros números longos (CPF, ART, telefone).</summary>
+    public static string? InscricaoNoTexto(string texto)
+    {
+        var linhas = texto.Replace("\r", "").Split('\n');
+        for (var i = 0; i < linhas.Length; i++)
+        {
+            var rot = RotuloInscricao.Match(linhas[i]);
+            if (!rot.Success) continue;
+            var resto = linhas[i][(rot.Index + rot.Length)..];
+            if (SoInscricao(resto) is { } a) return a;
+            if (i + 1 < linhas.Length && SoInscricao(linhas[i + 1]) is { } b) return b;
+        }
+        return null;
+    }
+
+    static readonly Regex NomeBci = new(@"^BCI\b.*?(?<!\d)(\d{14})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>A inscrição do nome do PDF do boletim que o editor grava em DOCUMENTOS ("BCI - FULANO - 01011180077002.PDF"); null se não for um.</summary>
+    public static string? InscricaoDoBci(string nomeArquivo)
+    {
+        var m = NomeBci.Match(Path.GetFileNameWithoutExtension(nomeArquivo));
+        return m.Success ? m.Groups[1].Value : null;
     }
 
     /// <summary>A inscrição do lote de uma evidência QGIS (<c>lote_candidato</c>, <c>inscricao</c>…); null se não houver.</summary>
@@ -61,6 +119,13 @@ public static class DadosDoProcesso
         }
         catch (JsonException) { }
         return null;
+    }
+
+    /// <summary>A inscrição para a planilha: 01.01.118.0077.001 (distrito.setor.quadra.lote.unidade) quando tem os 14 algarismos; senão como veio.</summary>
+    public static string InscricaoParaPlanilha(string s)
+    {
+        var d = string.Concat(s.Where(char.IsAsciiDigit));
+        return d.Length == 14 ? $"{d[..2]}.{d[2..4]}.{d[4..7]}.{d[7..11]}.{d[11..]}" : s.Trim();
     }
 
     /// <summary>"Av. Prefeito Nicolau Falchetto, nº 1890, Bananeiras" → em maiúsculas, como a planilha usa.</summary>

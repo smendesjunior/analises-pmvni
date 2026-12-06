@@ -5,7 +5,7 @@ namespace Pmvni.Acompanhamento;
 
 /// <summary>O papel de uma coluna da planilha, reconhecido pelo título do cabeçalho (sem acento, sem caixa). Coluna desconhecida: <see cref="Outra"/>
 /// (aparece e é editada como texto, com o título da planilha).</summary>
-public enum ChaveColuna { Outra, Numero, DataInicial, Recebido, Prioridade, Processo, Requerente, Local, Atualizacao, Status, Aprovacao, Profissional, DiasSemAtualizacao, Observacao }
+public enum ChaveColuna { Outra, Numero, DataInicial, Recebido, Prioridade, Processo, Requerente, Local, Atualizacao, Status, Aprovacao, Profissional, DiasSemAtualizacao, Observacao, Inscricao }
 
 /// <summary>Como a coluna é lida e editada: pela validação de dados (lista, data), pelo formato das células e pelas fórmulas.</summary>
 public enum TipoColuna { Texto, Data, Numero, Lista, Calculada }
@@ -207,6 +207,8 @@ public static class Planilha
             "status da aprovacao" or "aprovacao" => ChaveColuna.Aprovacao,
             "profissional" or "autor" or "autor do projeto" or "responsavel tecnico" or "responsavel" => ChaveColuna.Profissional,
             "observacao" or "observacoes" or "obs" or "obs." => ChaveColuna.Observacao,
+            "inscricao" or "inscricao imobiliaria" or "inscricao municipal" or "insc. imobiliaria" or "insc imobiliaria" or "inscricao do imovel"
+                or "inscricao cadastral" => ChaveColuna.Inscricao,
             _ when t.StartsWith("dias", StringComparison.Ordinal) => ChaveColuna.DiasSemAtualizacao,
             _ => ChaveColuna.Outra,
         };

@@ -6,10 +6,13 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace Pmvni.App;
 
-/// <summary>Procura o local e o autor do projeto de um processo nos arquivos que o editor já conhece (2026-11-17), nesta ordem:
-/// 1) o relatório analisado mais recente (.rpmvni ou dados*.json da IA: capa com LOCALIZAÇÃO e AUTORIA);
-/// 2) a consulta QGIS do processo (EVIDENCIA_QGIS.json, gis_consulta.json…: a inscrição do lote) cruzada com o cadastro da base QGIS;
-/// 3) o carimbo das pranchas em PDF da pasta PROJETO ("AUTOR DO PROJETO:", "ENDEREÇO:"…).
+/// <summary>Procura o local, o autor do projeto e a inscrição imobiliária de um processo nos arquivos que o editor já conhece (2026-11-17;
+/// inscrição em 2026-12-06), nesta ordem:
+/// 1) o relatório analisado mais recente (.rpmvni ou dados*.json da IA: capa com LOCALIZAÇÃO e AUTORIA, inscrição da localização);
+/// 2) a consulta QGIS do processo (EVIDENCIA_QGIS.json, gis_consulta.json…: a inscrição do lote);
+/// 3) o PDF do BCI que o editor grava em DOCUMENTOS ("BCI - FULANO - 01011180077002.PDF");
+/// 4) o carimbo das pranchas em PDF da pasta PROJETO ("AUTOR DO PROJETO:", "ENDEREÇO:", "INSCRIÇÃO IMOBILIÁRIA:"…).
+/// Achada a inscrição, o endereço vem do cadastro da base QGIS (vale mais que o local escrito no relatório ou na prancha).
 /// Só lê. Sem UI: roda fora da thread da janela.</summary>
 static class DetectorProcesso
 {
@@ -26,7 +29,7 @@ static class DetectorProcesso
         var d = Descoberta.Nada;
         foreach (var r in detalhe.Relatorios)
         {
-            if (!string.IsNullOrWhiteSpace(d.Local) && !string.IsNullOrWhiteSpace(d.Autor)) break;
+            if (d.Completa) break;
             try
             {
                 byte[] json;
@@ -41,24 +44,49 @@ static class DetectorProcesso
             catch (Exception e) when (e is not OutOfMemoryException) { }
         }
 
-        if (string.IsNullOrWhiteSpace(d.Local) && baseQgis is not null && Inscricao(p.Pasta) is { } insc)
-        {
-            var reg = baseQgis.Cadastro.PorInscricao(insc).FirstOrDefault();
-            if (reg is not null && reg.Endereco.Trim().Length > 0)
-            {
-                var local = reg.Endereco + (reg.Bairro.Length > 0 ? ", " + reg.Bairro : "");
-                d = d.Completar(new Descoberta(local, $"consulta QGIS (inscrição {insc})", null, null));
-            }
-        }
+        if (string.IsNullOrWhiteSpace(d.Inscricao) && Inscricao(p.Pasta) is { } insc)
+            d = d.Completar(new Descoberta(null, null, null, null, insc, "consulta QGIS"));
+        if (string.IsNullOrWhiteSpace(d.Inscricao) && InscricaoDoBci(p.Pasta) is { } bci)
+            d = d.Completar(new Descoberta(null, null, null, null, bci.Inscricao, "BCI " + bci.Arquivo));
 
-        if (string.IsNullOrWhiteSpace(d.Local) || string.IsNullOrWhiteSpace(d.Autor))
+        if (!d.Completa)
             foreach (var pdf in detalhe.Projeto.Where(a => a.Caminho.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && a.Tamanho <= LimitePdf)
                          .OrderByDescending(a => a.AlteradoUtc).Take(5))
             {
-                if (!string.IsNullOrWhiteSpace(d.Local) && !string.IsNullOrWhiteSpace(d.Autor)) break;
+                if (d.Completa) break;
                 d = d.Completar(DoCarimbo(pdf.Caminho));
             }
+
+        // Com a inscrição, o endereço é o do cadastro.
+        if (!string.IsNullOrWhiteSpace(d.Inscricao) && baseQgis is not null && EnderecoDoCadastro(baseQgis, d.Inscricao) is { } endereco)
+            d = d with { Local = endereco, FonteLocal = $"cadastro imobiliário (inscrição {DadosDoProcesso.InscricaoParaPlanilha(d.Inscricao)})" };
         return d;
+    }
+
+    /// <summary>O endereço do cadastro para a inscrição (14 algarismos, ou os 11 do terreno): "Rua X, 120, Bairro"; null se não achar ou se o
+    /// terreno tiver endereços diferentes.</summary>
+    public static string? EnderecoDoCadastro(Pmvni.Imoveis.BaseQgis baseQgis, string inscricao)
+    {
+        var n = Pmvni.Imoveis.Inscricoes.Normalizar(inscricao) ?? string.Concat(inscricao.Where(char.IsAsciiDigit));
+        if (n.Length < 11) return null;
+        if (baseQgis.Cadastro.EnderecoDaInscricao(n) is { Length: > 0 } e) return e;
+        var reg = baseQgis.Cadastro.PorInscricao(n).FirstOrDefault();
+        return reg is not null && reg.Endereco.Trim().Length > 0 ? reg.Endereco + (reg.Bairro.Length > 0 ? ", " + reg.Bairro : "") : null;
+    }
+
+    /// <summary>A inscrição do PDF de BCI mais recente da pasta DOCUMENTOS do processo (até 2 níveis).</summary>
+    internal static (string Inscricao, string Arquivo)? InscricaoDoBci(string pasta)
+    {
+        try
+        {
+            var docs = new DirectoryInfo(Path.Combine(pasta, "DOCUMENTOS"));
+            if (!docs.Exists) return null;
+            foreach (var f in docs.EnumerateFiles("BCI*.pdf", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive })
+                         .OrderByDescending(f => f.LastWriteTimeUtc))
+                if (DadosDoProcesso.InscricaoDoBci(f.Name) is { } i) return (i, f.Name);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
     }
 
     /// <summary>A inscrição do lote da consulta QGIS mais recente da pasta do processo (até 3 níveis).</summary>
@@ -86,7 +114,7 @@ static class DetectorProcesso
         return null;
     }
 
-    static readonly Regex RotuloAutor = new(@"^(?:AUTOR(?:IA)?(?:\s+DO\s+PROJETO)?|RESPONS[ÁA]VEL\s+T[ÉE]CNICO|PROJETISTA|PROFISSIONAL\s+RESPONS[ÁA]VEL)\b\s*[:\-–]?\s*(?<v>.*)$",
+    static readonly Regex RotuloAutor = new(@"^(?:AUTOR(?:IA)?(?:\s+DO\s+PROJETO)?|RESPONS[ÁA]VEL\s+T[ÉE]CNICO|PROJETISTA|PROFISSIONAL\s+RESPONS[ÁA]VEL)(?:\s+(?:ARQUITET[ÔO]NICO|ESTRUTURAL|DO\s+PROJETO|PELO\s+PROJETO|PELA\s+OBRA|PELA\s+EXECU[ÇC][ÃA]O|T[ÉE]CNICO))*\b\s*[:\-–]?\s*(?<v>.*)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex RotuloLocal = new(@"^(?:ENDERE[ÇC]O(?:\s+DA\s+OBRA)?|LOCAL(?:\s+DA\s+OBRA)?|LOCALIZA[ÇC][ÃA]O|LOGRADOURO)\b\s*[:\-–]\s*(?<v>.+)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -123,7 +151,8 @@ static class DetectorProcesso
                 if (v.Length >= 6 && v.Length <= 120 && v.Any(char.IsLetter)) local = v;
             }
         }
-        return new Descoberta(local, local is null ? null : fonte, autor, autor is null ? null : fonte);
+        var inscricao = DadosDoProcesso.InscricaoNoTexto(texto);
+        return new Descoberta(local, local is null ? null : fonte, autor, autor is null ? null : fonte, inscricao, inscricao is null ? null : fonte);
     }
 
     static bool NomeValido(string v) =>
