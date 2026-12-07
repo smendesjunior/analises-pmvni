@@ -126,6 +126,22 @@ public sealed partial class PaginaNovoDespacho
     {
         // Escondida, a folha não tem medida (não daria para paginar): fica para quando a página aparecer.
         if (Visibility != Visibility.Visible || PainelEdicao.Visibility != Visibility.Visible) return;
+        // 2026-12-07: as folhas são refeitas a cada edição; enquanto só a primeira existe, a rolagem encolhia e voltava ao início do
+        // despacho (editar ou ocultar um item da página 2 levava a tela à página 1). A posição é guardada e volta depois do redesenho.
+        var (x, y) = (RolagemPrevia.HorizontalOffset, RolagemPrevia.VerticalOffset);
+        try { DesenharFolhas(); }
+        finally
+        {
+            if (y > 0 || x > 0)
+            {
+                RolagemPrevia.UpdateLayout();
+                RolagemPrevia.ChangeView(x, y, null, disableAnimation: true);
+            }
+        }
+    }
+
+    void DesenharFolhas()
+    {
         ultimoDesenho = Environment.TickCount64;
         Folhas.Children.Clear();
         UltimosRealces.Clear();

@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.15
+
+- Despachos: o PDF gerado pelo Word volta a ser aceito. O Word grava o PDF com fluxos de objetos, que o Editor não sabia ler ("PDF ilegível… o leitor mínimo não sabe contar as páginas"), e o despacho ficava sem PDF.
+- Despachos a partir do relatório (inclusive a correção automática): os campos ocultos no relatório valem também no despacho. Item com a providência oculta não vira exigência, e a base legal oculta sai sem fundamento. Os itens excluídos continuam de fora.
+- Despachos: ao trocar de relatório, de pasta da etapa ou ao recuperar um rascunho, só passa o que você editou no despacho; o resto vem do relatório como está agora (uma providência revisada depois aparece). "Substituir o despacho pelo relatório" troca de fato as edições.
+- Despachos: editar ou ocultar um item não leva mais a prévia de volta à primeira página; a tela fica onde estava.
+- Despachos: cada revisão do despacho é gravada sozinha. Dá para sair da tela, trocar de módulo ou fechar o Editor e voltar depois com as edições no lugar (um aviso diz que o rascunho foi recuperado). O rascunho sai quando o despacho é gravado na pasta do processo.
+
 ## 6.0.14
 
 - Relatório cadastral: nova seção Edificações existentes, que junta cada bloco de edificação desenhado no lote na base QGIS (com a inscrição do bloco, o cadastro dela e a projeção no lote) com a edificação do BCI (área construída, pavimentos, caracterização, tipo de construção, estado de conservação) e compara a área construída com a projeção.

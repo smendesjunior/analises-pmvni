@@ -474,6 +474,38 @@ public sealed class ExportacaoTestes : IClassFixture<ExportacaoFixture>
         Assert.Throws<InvalidDataException>(() => InfoPdf.Ler([1, 2, 3]));
     }
 
+    [Fact]
+    public void leitor_de_pdf_abre_os_fluxos_de_objetos_do_word()
+    {
+        // Como o Word grava (2026-12-07): as páginas, o nó /Pages e a fonte dentro de um /ObjStm comprimido; antes o leitor recusava.
+        var objetos = new[]
+        {
+            (2, "<</Type/Pages/Count 2/Kids[3 0 R 4 0 R]>>"),
+            (3, "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.32 841.92]/Resources<</Font<</F1 5 0 R>>>>>>"),
+            (4, "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.32 841.92]/Resources<</Font<</F1 5 0 R>>>>>>"),
+            (5, "<</Type/Font/Subtype/TrueType/BaseFont/BCDEEE+Verdana>>"),
+        };
+        var corpo = new System.Text.StringBuilder();
+        var cabecalho = new System.Text.StringBuilder();
+        foreach (var (n, o) in objetos) { cabecalho.Append(n).Append(' ').Append(corpo.Length).Append(' '); corpo.Append(o).Append('\n'); }
+        var dados = System.Text.Encoding.Latin1.GetBytes(cabecalho.ToString() + corpo);
+        using var comprimido = new MemoryStream();
+        using (var z = new System.IO.Compression.ZLibStream(comprimido, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true)) z.Write(dados);
+        var fluxo = comprimido.ToArray();
+        var pdf = new MemoryStream();
+        void Escrever(string s) => pdf.Write(System.Text.Encoding.Latin1.GetBytes(s));
+        Escrever("%PDF-1.7\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n");
+        Escrever($"6 0 obj\n<</Type/ObjStm/N 4/First {cabecalho.Length}/Filter/FlateDecode/Length {fluxo.Length}>>\nstream\n");
+        pdf.Write(fluxo);
+        Escrever("\nendstream\nendobj\ntrailer\n<</Root 1 0 R>>\n%%EOF");
+        var bytes = pdf.ToArray();
+
+        var info = InfoPdf.Ler(bytes);
+        Assert.Equal(2, info.Paginas);
+        Assert.InRange(info.LarguraMm, 209.9, 210.1);
+        Assert.Equal(new[] { "Verdana" }, InfoPdf.Fontes(bytes));
+    }
+
     // ---------- apoio ----------
 
     /// <summary>Plano composto no host oculto, como o app faz ao abrir (o que a tela mostra).</summary>

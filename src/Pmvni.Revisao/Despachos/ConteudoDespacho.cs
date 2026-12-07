@@ -21,7 +21,7 @@ public sealed class PendenciaDespacho
     public bool Incluida { get; internal set; } = true;
     public string TextoOriginal { get; internal set; } = "";
     public string FundamentoOriginal { get; internal set; } = "";
-    internal string GrupoOriginal { get; set; } = "";
+    public string GrupoOriginal { get; internal set; } = "";
 
     /// <summary>O texto ou o fundamento difere do que veio do relatório.</summary>
     public bool Editada => Texto != TextoOriginal || Fundamento != FundamentoOriginal;
@@ -162,6 +162,14 @@ public sealed class RascunhoDespacho
         ArgumentNullException.ThrowIfNull(chave);
         if (rico is null || !rico.TemFormatacao) ricos.Remove(chave);
         else ricos[chave] = rico;
+    }
+
+    /// <summary>Traz a formatação dos campos de outro rascunho (troca de relatório, de etapa ou rascunho guardado): cada uma só vale
+    /// enquanto o texto do campo for o dela (<see cref="Rico"/>).</summary>
+    public void CopiarFormatacao(RascunhoDespacho de)
+    {
+        ArgumentNullException.ThrowIfNull(de);
+        foreach (var (k, v) in de.ricos) ricos[k] = v;
     }
 
     /// <summary>A formatação do campo, se ainda vale: o texto puro dela é o texto atual do campo (<paramref name="valorAtual"/>). Mudou
@@ -357,7 +365,68 @@ public sealed class RascunhoDespacho
 
         /// <summary>As duas fotos têm o mesmo conteúdo (um Desfazer entre elas não mudaria nada).</summary>
         public bool Igual(Estado outro) => outro is not null && Assinatura == outro.Assinatura;
+
+        // ---------- rascunho guardado em disco (2026-12-07: cada revisão do despacho é gravada sozinha) ----------
+
+        public JsonObject ParaJson()
+        {
+            var o = new JsonObject
+            {
+                ["protocolo"] = Protocolo, ["requerente"] = Requerente, ["assunto"] = Assunto, ["area"] = Area,
+                ["intervencao_manual"] = IntervencaoManual, ["destinatario"] = Destinatario, ["data"] = Data, ["cabecalho"] = Cabecalho,
+                ["intervencoes"] = new JsonArray(Intervencoes.Order().Select(i => (JsonNode)JsonValue.Create(i.ToString())).ToArray()),
+                ["ocultos"] = new JsonArray(Ocultos.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
+                ["corpo"] = new JsonObject(Corpo.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => KeyValuePair.Create(c.Key, (JsonNode?)c.Value))),
+                ["ricos"] = new JsonObject(Ricos.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => KeyValuePair.Create(c.Key, (JsonNode?)TextoRicoJson.Escrever(c.Value)))),
+            };
+            var ps = new JsonArray();
+            foreach (var p in Pendencias)
+                ps.Add(new JsonObject
+                {
+                    ["id"] = p.ItemId, ["numero"] = p.Numero, ["situacao"] = p.Situacao, ["titulo"] = p.Titulo, ["grupo"] = p.Grupo,
+                    ["grupo_original"] = p.GrupoOriginal, ["texto"] = p.Texto, ["texto_original"] = p.TextoOriginal,
+                    ["fundamento"] = p.Fundamento, ["fundamento_original"] = p.FundamentoOriginal, ["incluida"] = p.Incluida,
+                });
+            o["pendencias"] = ps;
+            return o;
+        }
+
+        /// <summary>Lê o que <see cref="ParaJson"/> gravou; um campo que falta fica no padrão.</summary>
+        public static Estado DeJson(JsonObject o)
+        {
+            ArgumentNullException.ThrowIfNull(o);
+            static string S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+            static string? N(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+            var e = new Estado
+            {
+                Protocolo = S(o["protocolo"]), Requerente = S(o["requerente"]), Assunto = S(o["assunto"]), Area = S(o["area"]),
+                IntervencaoManual = S(o["intervencao_manual"]), Destinatario = N(o["destinatario"]), Data = N(o["data"]),
+                Cabecalho = o["cabecalho"] is not JsonValue c || !c.TryGetValue<bool>(out var cab) || cab,
+            };
+            foreach (var i in (o["intervencoes"] as JsonArray ?? []).Select(S))
+                if (Enum.TryParse<Intervencao>(i, out var iv)) e.Intervencoes.Add(iv);
+            foreach (var x in (o["ocultos"] as JsonArray ?? []).Select(S).Where(x => x.Length > 0)) e.Ocultos.Add(x);
+            foreach (var (k, v) in o["corpo"] as JsonObject ?? []) e.Corpo[k] = S(v);
+            foreach (var (k, v) in o["ricos"] as JsonObject ?? [])
+                if (TextoRicoJson.Ler(v) is { } r) e.Ricos[k] = r;
+            foreach (var p in (o["pendencias"] as JsonArray ?? []).OfType<JsonObject>())
+                e.Pendencias.Add(new PendenciaDespacho
+                {
+                    ItemId = S(p["id"]), Numero = p["numero"] is JsonValue nv && nv.TryGetValue<int>(out var n) ? n : 0,
+                    Situacao = S(p["situacao"]), Titulo = S(p["titulo"]), Grupo = S(p["grupo"]), GrupoOriginal = S(p["grupo_original"]),
+                    Texto = S(p["texto"]), TextoOriginal = S(p["texto_original"]), Fundamento = S(p["fundamento"]),
+                    FundamentoOriginal = S(p["fundamento_original"]),
+                    Incluida = p["incluida"] is not JsonValue iv2 || !iv2.TryGetValue<bool>(out var inc) || inc,
+                });
+            return e;
+        }
     }
+
+    /// <summary>O usuário mudou algo que vale guardar (campo, formatação, exigência escrita, marcada fora ou fora de ordem, grupo oculto).</summary>
+    public bool TemAlteracoes =>
+        CamposEditados.Count > 0 || ricos.Count > 0 || _intervencoes.Count > 0 || AreaTotal.Length > 0 || IntervencaoManual.Length > 0
+        || _pendencias.Any(p => !p.Incluida || p.ItemId.StartsWith("manual-", StringComparison.Ordinal))
+        || !_pendencias.Select(p => p.Numero).SequenceEqual(_pendencias.Select(p => p.Numero).Order());
 
     static PendenciaDespacho Copia(PendenciaDespacho p) => new()
     {
@@ -677,7 +746,30 @@ public static class ConteudoDespacho
         var g = DadosEfetivos.Gerar(p);
         documento = JsonFiel.Ler(g.Json);
         var itens = (documento["itens"] as JsonArray ?? new JsonArray()).ToList();
-        return itens.Select((x, i) => (g.IdsDosItens[i], i + 1, x as JsonObject ?? new JsonObject())).ToList();
+        var lista = itens.Select((x, i) => (g.IdsDosItens[i], i + 1, x as JsonObject ?? new JsonObject())).ToList();
+        AplicarOcultos(documento, lista);
+        return lista;
+    }
+
+    /// <summary>Marca no item que a providência (a exigência) está oculta no relatório: o despacho não a traz (2026-12-07).</summary>
+    internal const string ProvidenciaOculta = "_providencia_oculta";
+
+    /// <summary>2026-12-07: os campos ocultos no relatório (<c>_campos_ocultos</c>: "itens/N/campo") valem também no despacho, como no PDF
+    /// do relatório: o campo oculto fica em branco (fundamento, título) e o item cuja providência — ou o item inteiro — está oculto não
+    /// vira exigência. Antes o despacho lia os campos sem olhar a visibilidade e trazia o que o relatório não mostra.</summary>
+    static void AplicarOcultos(JsonObject documento, List<(string Id, int Numero, JsonObject Item)> itens)
+    {
+        if (documento["_campos_ocultos"] is not JsonArray caminhos) return;
+        foreach (var c in caminhos)
+        {
+            if (Texto(c) is not { } caminho) continue;
+            var partes = caminho.Split('/');
+            if (partes.Length < 2 || partes[0] != "itens" || !int.TryParse(partes[1], NumberStyles.None, CultureInfo.InvariantCulture, out var i)
+                || i < 0 || i >= itens.Count) continue;
+            var item = itens[i].Item;
+            if (partes.Length == 2 || partes[2] == "providencia") { item[ProvidenciaOculta] = true; continue; }
+            if (partes.Length == 3 && item[partes[2]] is JsonValue) item[partes[2]] = "";
+        }
     }
 
     internal static string SituacaoDe(JsonObject item) => Texto(item["situacao"]) ?? item["situacao"]?.ToJsonString() ?? "";

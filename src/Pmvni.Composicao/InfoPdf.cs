@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 namespace Pmvni.Composicao;
 
 /// <summary>Leitura mínima de um PDF (sem dependências): número de páginas e tamanho (MediaBox) em mm. Conta os objetos
-/// <c>/Type /Page</c> e confere com o <c>/Count</c> da raiz <c>/Pages</c>; recusa o que não sabe ler (fluxos de objetos,
-/// páginas de tamanhos diferentes, contagens que não batem) com <see cref="InvalidDataException"/>.</summary>
+/// <c>/Type /Page</c> (também os guardados em fluxos de objetos, como o Word grava) e confere com o <c>/Count</c> da raiz <c>/Pages</c>; recusa o que não sabe ler
+/// (páginas de tamanhos diferentes, contagens que não batem) com <see cref="InvalidDataException"/>.</summary>
 public sealed record InfoPdf(int Paginas, double LarguraMm, double AlturaMm)
 {
     static readonly Regex RePagina = new(@"/Type\s*/Page(?![A-Za-z0-9])", RegexOptions.CultureInvariant);
@@ -23,7 +23,7 @@ public sealed record InfoPdf(int Paginas, double LarguraMm, double AlturaMm)
     public static IReadOnlyList<string> Fontes(byte[] pdf)
     {
         ArgumentNullException.ThrowIfNull(pdf);
-        var texto = Encoding.Latin1.GetString(pdf);
+        var texto = ComObjetosDosFluxos(Encoding.Latin1.GetString(pdf));
         var nomes = new List<string>();
         foreach (Match m in FonteBase.Matches(texto))
         {
@@ -38,8 +38,9 @@ public sealed record InfoPdf(int Paginas, double LarguraMm, double AlturaMm)
         ArgumentNullException.ThrowIfNull(pdf);
         var texto = Encoding.Latin1.GetString(pdf);
         if (!texto.StartsWith("%PDF-", StringComparison.Ordinal)) throw new InvalidDataException("Não é um PDF.");
-        if (texto.Contains("/ObjStm", StringComparison.Ordinal))
-            throw new InvalidDataException("PDF com fluxos de objetos (/ObjStm): o leitor mínimo não sabe contar as páginas.");
+        // 2026-12-07: o Word grava as páginas, as fontes e a árvore /Pages dentro de fluxos de objetos (/ObjStm, FlateDecode); antes o
+        // leitor recusava esses PDFs e o despacho ficava sem PDF. Agora os objetos de cada fluxo são abertos e lidos como os de fora.
+        texto = ComObjetosDosFluxos(texto);
         var paginas = RePagina.Count(texto);
         // /Count da raiz: o maior entre os nós /Pages (a raiz soma todos).
         var contagem = Objeto.Matches(texto).Select(m => m.Groups[1].Value).Where(o => ReNoPaginas.IsMatch(o))
@@ -58,5 +59,55 @@ public sealed record InfoPdf(int Paginas, double LarguraMm, double AlturaMm)
         if (caixas.Any(c => Math.Abs(c.L - l) > 0.01 || Math.Abs(c.A - a) > 0.01))
             throw new InvalidDataException("O PDF tem páginas de tamanhos diferentes.");
         return new InfoPdf(paginas, l, a);
+    }
+
+    static readonly Regex FluxoDeObjetos = new(@"\d+\s+\d+\s+obj\s*(<<(?:(?!endobj|stream).)*?/Type\s*/ObjStm\b(?:(?!endobj|stream).)*?>>)\s*stream\r?\n", RegexOptions.CultureInvariant | RegexOptions.Singleline);
+    static readonly Regex Inteiro = new(@"/(N|First|Length)\s+([0-9]+)(?![0-9])(?!\s+[0-9]+\s+R)", RegexOptions.CultureInvariant);
+
+    /// <summary>O texto do PDF com os objetos guardados nos fluxos de objetos (<c>/Type /ObjStm</c>, com <c>/FlateDecode</c> ou sem filtro)
+    /// acrescentados no fim como objetos comuns (<c>n 0 obj … endobj</c>). O fluxo comprimido em si continua no texto, mas os bytes dele não
+    /// formam as palavras procuradas. Um fluxo que não abre (outro filtro, dados corrompidos) fica de fora: a contagem então não bate e o
+    /// PDF é recusado como antes.</summary>
+    internal static string ComObjetosDosFluxos(string texto)
+    {
+        if (!texto.Contains("/ObjStm", StringComparison.Ordinal)) return texto;
+        var extra = new StringBuilder();
+        foreach (Match m in FluxoDeObjetos.Matches(texto))
+        {
+            var dic = m.Groups[1].Value;
+            var valores = Inteiro.Matches(dic).GroupBy(x => x.Groups[1].Value).ToDictionary(g => g.Key, g => int.Parse(g.First().Groups[2].Value, CultureInfo.InvariantCulture));
+            if (!valores.TryGetValue("N", out var n) || !valores.TryGetValue("First", out var primeiro)) continue;
+            var inicio = m.Index + m.Length;
+            int fim;
+            if (valores.TryGetValue("Length", out var tamanho) && inicio + tamanho <= texto.Length) fim = inicio + tamanho;
+            else if ((fim = texto.IndexOf("endstream", inicio, StringComparison.Ordinal)) < 0) continue;
+            var bruto = Encoding.Latin1.GetBytes(texto[inicio..fim]);
+            string conteudo;
+            try
+            {
+                if (Regex.IsMatch(dic, @"/Filter\s*/FlateDecode\b"))
+                {
+                    using var entrada = new System.IO.Compression.ZLibStream(new MemoryStream(bruto), System.IO.Compression.CompressionMode.Decompress);
+                    using var saida = new MemoryStream();
+                    entrada.CopyTo(saida);
+                    conteudo = Encoding.Latin1.GetString(saida.ToArray());
+                }
+                else if (!dic.Contains("/Filter", StringComparison.Ordinal)) conteudo = Encoding.Latin1.GetString(bruto);
+                else continue;
+            }
+            catch (InvalidDataException) { continue; }
+            if (primeiro > conteudo.Length) continue;
+            // O cabeçalho do fluxo: N pares "número deslocamento"; cada objeto vai do seu deslocamento (a partir de /First) até o próximo.
+            var numeros = Regex.Matches(conteudo[..primeiro], @"[0-9]+").Select(x => int.Parse(x.Value, CultureInfo.InvariantCulture)).ToList();
+            if (numeros.Count < 2 * n) continue;
+            for (var i = 0; i < n; i++)
+            {
+                var de = primeiro + numeros[2 * i + 1];
+                var ate = i + 1 < n ? primeiro + numeros[2 * i + 3] : conteudo.Length;
+                if (de < primeiro || de > ate || ate > conteudo.Length) break;
+                extra.Append('\n').Append(numeros[2 * i]).Append(" 0 obj\n").Append(conteudo, de, ate - de).Append("\nendobj\n");
+            }
+        }
+        return extra.Length == 0 ? texto : texto + extra;
     }
 }

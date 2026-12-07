@@ -316,6 +316,7 @@ public sealed partial class MainWindow
         if (moduloAtual != Modulo.Despachos) return false;
 
         var s = SessaoNovoDespacho.Novo(t, kit, Path.Combine(PastaDados.Raiz, "despachos"));
+        s.LerGuardado = (p, tipo) => RascunhosGuardados.Ler(RaizRascunhos, p.Pasta, tipo);
         novo = s;
         PaginaDeDespachos.AvisoGravado.IsOpen = false;
         N.Reiniciar("Novo despacho");
@@ -423,6 +424,7 @@ public sealed partial class MainWindow
         s.Montar();
         PreencherConteudo(s);
         MostrarPassoAtual(s);
+        AvisarRecuperado(s);
         // Tarefa 15: relatório anexado, as exigências entram montadas pelo editor (ResumoExigencias), sem IA; a IA só a pedido (a caixa
         // de instrução acima da prévia ou "Ajustar com IA" numa exigência). Na correção automática o aviso é o do fim (ConcluirAutomaticoAsync).
         if (s.Tipo == TipoDespacho.Correcao && !automatico && !s.TrouxeEdicoes && s.Rascunho is { } r)
@@ -462,6 +464,12 @@ public sealed partial class MainWindow
                 "As exigências e os campos que você já editou neste despacho serão trocados pelos do relatório.", "Substituir", "Continuar editando", destrutiva: true))
             return;
         if (!ReferenceEquals(novo, s)) return;
+        // 2026-12-07: "Substituir" troca mesmo as edições (antes elas voltavam por cima do relatório) e apaga o rascunho guardado.
+        if (s.Processo is { } proc)
+        {
+            s.EsquecerEdicoes();
+            RascunhosGuardados.Apagar(RaizRascunhos, proc.Pasta, s.Tipo);
+        }
         automatico = true;
         try
         {
@@ -559,6 +567,7 @@ public sealed partial class MainWindow
         PreencherOrigem(s);
         PreencherConteudo(s);
         MostrarPassoAtual(s);
+        AvisarRecuperado(s);
         return true;
     }
 
@@ -670,9 +679,27 @@ public sealed partial class MainWindow
         AtualizarPrevia();
     }
 
+    /// <summary>Onde os rascunhos de despacho ficam guardados (<see cref="RascunhosGuardados"/>): fora da pasta de trabalho, que é limpa.</summary>
+    static string RaizRascunhos => Path.Combine(PastaDados.Raiz, "rascunhos-despacho");
+
+    /// <summary>2026-12-07: cada revisão do despacho é gravada sozinha; sem nada editado, o rascunho guardado sai (o despacho é o do relatório).</summary>
+    void GuardarRascunho(SessaoNovoDespacho s)
+    {
+        if (s is not { SoPdf: false, Processo: { } p, Rascunho: { } r } || s.Gravando) return;
+        if (r.TemAlteracoes) RascunhosGuardados.Gravar(RaizRascunhos, p.Pasta, s.Tipo, r, s.CaminhoPacote, DateTimeOffset.Now);
+        else RascunhosGuardados.Apagar(RaizRascunhos, p.Pasta, s.Tipo);
+    }
+
+    void AvisarRecuperado(SessaoNovoDespacho s)
+    {
+        if (ReferenceEquals(novo, s) && s.Recuperado is { } g)
+            MostrarMensagem(InfoBarSeverity.Informational, "Rascunho recuperado", RascunhosGuardados.Recuperado(g.GravadoEm));
+    }
+
     void AtualizarPrevia()
     {
         if (novo is not { } s || fechada) return;
+        GuardarRascunho(s);
         N.MostrarPrevia(s.Previa(comOcultos: true), s.Layout); // antes do rascunho, o modelo do kit com os campos a preencher (nunca a folha em branco)
         N.AtualizarJanelaGrupo();
         AtualizarDesfazerDoDespacho();
@@ -983,6 +1010,8 @@ public sealed partial class MainWindow
         }
         if (ReferenceEquals(novo, s)) N.MostrarEspera(null, false);
         ultimaEntrega = e;
+        // Gravado na pasta do processo: o rascunho guardado já não serve (o próximo despacho começa do relatório).
+        if (!s.SoPdf && s.Processo is { } gravadoNo) RascunhosGuardados.Apagar(RaizRascunhos, gravadoNo.Pasta, s.Tipo);
         novo = null;
         AtualizarPaginasDeDespachos();
         var arquivos = new[] { e.Docx, e.Pdf, e.Recibo }.Count(a => a is not null);
@@ -1082,11 +1111,14 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Informational, "Aguarde", FluxoNovoDespacho.GravandoAguarde);
             return false;
         }
-        if (s.Passo is PassoNovoDespacho.Conteudo or PassoNovoDespacho.Conferencia || s.Preparando)
+        // 2026-12-07: as edições ficam guardadas (RascunhosGuardados) e voltam ao abrir o despacho do mesmo processo; só pergunta quando
+        // algo se perderia: a geração do PDF em curso ou um despacho sem processo (não há onde guardar).
+        if (s.Preparando || s is { Processo: null, Rascunho: not null })
         {
             if (!await Perguntas.Atual.ConfirmarAsync("Descartar o despacho em edição?", "Nada foi gravado na pasta do processo.", "Descartar", "Continuar editando"))
                 return false;
         }
+        else GuardarRascunho(s);
         if (ReferenceEquals(novo, s)) FecharNovoDespacho();
         return true;
     }

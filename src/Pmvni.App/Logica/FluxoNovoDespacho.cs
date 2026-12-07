@@ -219,13 +219,16 @@ public static class FluxoNovoDespacho
         // Os grupos postos fora do despacho (2026-12-06) continuam fora.
         para.DefinirGrupoVisivel(GruposDespacho.Cabecalho, de.CabecalhoVisivel);
         foreach (var o in de.GruposOcultos) para.DefinirGrupoVisivel(o, false);
+        if (de.Destinatario is { } destinatario) para.DefinirCabecalho("destinatario", destinatario);
+        para.CopiarFormatacao(de);
         var ids = para.Pendencias.Select(p => p.ItemId).ToHashSet(StringComparer.Ordinal);
         var ordem = de.Pendencias.Where(p => ids.Contains(p.ItemId)).ToList();
         foreach (var p in ordem)
         {
-            para.DefinirTexto(p.ItemId, p.Texto);
-            para.DefinirFundamento(p.ItemId, p.Fundamento);
-            para.DefinirGrupo(p.ItemId, p.Grupo);
+            // 2026-12-07: só o que o usuário mudou passa; o resto fica como está agora no relatório (uma providência revisada depois vale).
+            if (p.Texto != p.TextoOriginal) para.DefinirTexto(p.ItemId, p.Texto);
+            if (p.Fundamento != p.FundamentoOriginal) para.DefinirFundamento(p.ItemId, p.Fundamento);
+            if (p.Grupo != p.GrupoOriginal) para.DefinirGrupo(p.ItemId, p.Grupo);
             para.Marcar(p.ItemId, p.Incluida);
         }
         for (var i = 0; i < ordem.Count; i++)

@@ -150,6 +150,23 @@ internal sealed class SessaoNovoDespacho
     /// escrito passa para o rascunho novo em <see cref="Montar"/>.</summary>
     RascunhoDespacho? rascunhoAnterior;
 
+    /// <summary>Lê o rascunho guardado em disco do processo e do tipo (null = nenhum); a janela liga a <see cref="RascunhosGuardados"/>.</summary>
+    public Func<Processo, TipoDespacho, RascunhoGuardado?>? LerGuardado { get; set; }
+
+    /// <summary>O último <see cref="Montar"/> trouxe as edições guardadas em disco (null = não).</summary>
+    public RascunhoGuardado? Recuperado { get; private set; }
+
+    bool ignorarGuardado;
+
+    /// <summary>"Substituir o despacho pelo relatório": o próximo <see cref="Montar"/> começa só do relatório, sem as edições da tela nem as
+    /// guardadas em disco.</summary>
+    public void EsquecerEdicoes()
+    {
+        Rascunho = null;
+        rascunhoAnterior = null;
+        ignorarGuardado = true;
+    }
+
     /// <summary>O último <see cref="Montar"/> trouxe texto que o usuário escreveu: o resumo automático da IA não roda (trocaria esse texto).</summary>
     public bool TrouxeEdicoes { get; private set; }
 
@@ -164,7 +181,17 @@ internal sealed class SessaoNovoDespacho
             ? ConteudoDespacho.MontarEmBranco(Tipo, Info, Etapa.Data, ProtocoloDoProcesso(), Processo?.Requerente ?? "")
             : ConteudoDespacho.Montar(Tipo, Pacote.Conteudo.Projeto, Info, Etapa);
         TrouxeEdicoes = false;
-        if ((Rascunho ?? rascunhoAnterior) is { } antes)
+        Recuperado = null;
+        // 2026-12-07: sem rascunho na tela, as edições guardadas em disco deste processo e tipo voltam (RascunhosGuardados).
+        var anterior = Rascunho ?? rascunhoAnterior;
+        if (anterior is null && !ignorarGuardado && Processo is { } processo && LerGuardado?.Invoke(processo, Tipo) is { } guardado)
+        {
+            anterior = ConteudoDespacho.MontarEmBranco(Tipo, Info, Etapa.Data, "", "");
+            anterior.Restaurar(guardado.Estado);
+            Recuperado = guardado;
+        }
+        ignorarGuardado = false;
+        if (anterior is { } antes)
         {
             TrouxeEdicoes = FluxoNovoDespacho.TemEdicoes(antes);
             if (antes.Tipo != novo.Tipo)

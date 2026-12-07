@@ -37,7 +37,8 @@ public static class ResumoExigencias
     }
 
     internal static IReadOnlyList<Item> DosItens(IEnumerable<(string Id, int Numero, JsonObject Item)> itens) =>
-        itens.Select(x => new Item(x.Id, x.Numero, ConteudoDespacho.SituacaoDe(x.Item), true,
+        // 2026-12-07: item com a providência (ou ele todo) oculta no relatório conta como não incluído: não vira exigência.
+        itens.Select(x => new Item(x.Id, x.Numero, ConteudoDespacho.SituacaoDe(x.Item), x.Item[ConteudoDespacho.ProvidenciaOculta] is null,
             TextoEditado.Normalizar(Texto(x.Item["providencia"]) ?? ""), TextoEditado.Normalizar(Texto(x.Item["base_legal"]) ?? ""),
             Texto(x.Item["titulo"]) ?? "")).ToList();
 

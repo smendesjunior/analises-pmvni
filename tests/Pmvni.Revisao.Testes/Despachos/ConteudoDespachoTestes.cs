@@ -66,6 +66,99 @@ public sealed class ConteudoDespachoTestes
     }
 
     [Fact]
+    public void campos_ocultos_no_relatorio_valem_no_despacho()
+    {
+        // 2026-12-07: providência oculta = o item não vira exigência; base legal oculta = sem fundamento (como no PDF do relatório).
+        var s = Sessao();
+        string id2 = Id(s, 2), id3 = Id(s, 3);
+        s.Aplicar(new DefinirVisibilidadeDoCampo(id2, "providencia", false));
+        s.Aplicar(new DefinirVisibilidadeDoCampo(id3, "base_legal", false));
+
+        var r = Correcao(s);
+
+        Assert.Equal(new[] { id3 }, r.Pendencias.Select(p => p.ItemId));
+        Assert.Equal("", r.Pendencias[0].Fundamento);
+        Assert.NotEqual("", r.Pendencias[0].Texto);
+
+        s.Aplicar(new DefinirVisibilidadeDoCampo(id3, "providencia", false));
+        Assert.Contains(ConteudoDespacho.Bloqueios(TipoDespacho.Correcao, s.Projeto, Processo0001, false),
+            b => b.StartsWith("Nenhum item incluído", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void edicoes_passam_so_no_que_o_usuario_mudou_e_o_relatorio_revisado_vale()
+    {
+        var s = Sessao();
+        string id2 = Id(s, 2), id3 = Id(s, 3);
+        var antes = Correcao(s);
+        antes.DefinirTexto(id2, "Texto do despacho.");
+        antes.Marcar(id3, false);
+        s.Aplicar(new DefinirCampo(id3, "providencia", "Providência revisada depois."));
+
+        var depois = Correcao(s);
+        FluxoNovoDespacho.TransferirEdicoes(antes, depois);
+
+        Assert.Equal("Texto do despacho.", depois.Pendencias.Single(p => p.ItemId == id2).Texto);
+        var p3 = depois.Pendencias.Single(p => p.ItemId == id3);
+        Assert.Equal("Providência revisada depois.", p3.Texto);
+        Assert.False(p3.Incluida);
+    }
+
+    [Fact]
+    public void estado_do_rascunho_ida_e_volta_em_json()
+    {
+        var s = Sessao();
+        var r = Correcao(s);
+        r.DefinirTexto(Id(s, 2), "Editado.");
+        r.DefinirRico("exigencia:" + Id(s, 2) + ":texto", new TextoRico([new ParagrafoRico([new TrechoRico("Editado.", Negrito: true, Marca: CorMarcaTexto.Amarelo)])]));
+        r.DefinirCabecalho("destinatario", "AO ENGENHEIRO:");
+        r.DefinirGrupoVisivel(GruposDespacho.Cabecalho, false);
+        var id = r.AdicionarExigencia("Nova exigência.", "LC 1/2000.");
+        r.Mover(id, -2);
+        var estado = r.Salvar();
+
+        var json = System.Text.Json.Nodes.JsonNode.Parse(estado.ParaJson().ToJsonString())!.AsObject();
+        var volta = RascunhoDespacho.Estado.DeJson(json);
+
+        Assert.True(volta.Igual(estado));
+        Assert.True(r.TemAlteracoes);
+        Assert.False(Correcao(s).TemAlteracoes);
+    }
+
+    [Fact]
+    public void rascunho_guardado_volta_por_cima_do_relatorio_atual()
+    {
+        var raiz = Path.Combine(Path.GetTempPath(), "pmvni-rascunhos-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var s = Sessao();
+            string id2 = Id(s, 2), id3 = Id(s, 3);
+            var r = Correcao(s);
+            r.DefinirTexto(id2, "Guardado.");
+            var manual = r.AdicionarExigencia("Escrita à mão.");
+            Assert.True(RascunhosGuardados.Gravar(raiz, @"C:\Processos\0001 - 2099", TipoDespacho.Correcao, r, null, DateTimeOffset.Now));
+            Assert.Null(RascunhosGuardados.Ler(raiz, @"C:\Processos\0001 - 2099", TipoDespacho.Aprovacao));
+            var g = RascunhosGuardados.Ler(raiz, @"c:\processos\0001 - 2099\", TipoDespacho.Correcao);
+            Assert.NotNull(g);
+
+            // O item 3 foi excluído no relatório depois: não volta.
+            s.Aplicar(new Excluir(id3));
+            var antes = ConteudoDespacho.MontarEmBranco(TipoDespacho.Correcao, Info(TipoDespacho.Correcao), Hoje, "", "");
+            antes.Restaurar(g!.Estado);
+            var novo = Correcao(s);
+            FluxoNovoDespacho.TransferirEdicoes(antes, novo);
+
+            Assert.Equal(new[] { id2 }, novo.Pendencias.Select(p => p.ItemId));
+            Assert.Equal("Guardado.", novo.Pendencias[0].Texto);
+            Assert.Contains(antes.Pendencias, p => p.ItemId == manual);
+
+            RascunhosGuardados.Apagar(raiz, @"C:\Processos\0001 - 2099", TipoDespacho.Correcao);
+            Assert.Null(RascunhosGuardados.Ler(raiz, @"C:\Processos\0001 - 2099", TipoDespacho.Correcao));
+        }
+        finally { if (Directory.Exists(raiz)) Directory.Delete(raiz, true); }
+    }
+
+    [Fact]
     public void textos_do_relatorio_tambem_sao_normalizados()
     {
         var d = JsonFiel.Ler(RelatorioFicticio.CurtoJson());

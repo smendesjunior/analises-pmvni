@@ -58,6 +58,7 @@ public sealed partial class PaginaNovoDespacho : UserControl
         LimparConferencia();
         FecharJanelaGrupo();
         posicaoJanelaGrupo = null;
+        RolagemPrevia.ChangeView(0, 0, null, disableAnimation: true); // outro despacho começa no alto da primeira folha
         MostrarPasso(PassoNovoDespacho.Origem, false);
     }
 
