@@ -13,7 +13,7 @@ public sealed record Feicao(int Indice, Geometry? Geometria, IReadOnlyDictionary
 
 /// <summary>Leitor somente leitura de shapefile (.shp + .dbf + .prj + .cpg): pontos, linhas e polígonos, com Z/M ignorados. Coordenadas
 /// geográficas (o .prj começa com GEOGCS) são convertidas para SIRGAS 2000 / UTM 24S, o sistema da base municipal. Nada é gravado.</summary>
-public static class Shapefile
+public static partial class Shapefile
 {
     internal static readonly GeometryFactory Fabrica = new(new PrecisionModel(), 31984);
 
@@ -95,6 +95,7 @@ public static class Shapefile
     /// um "Ã"/"Â" seguido de um caractere de continuação e a volta dá UTF-8 válido; senão, o texto fica como está.</summary>
     public static string Reparar(string s)
     {
+        s = RepararTil(s);
         if (s.Length < 2 || s.IndexOfAny(['Ã', 'Â']) < 0) return s;
         var cp1252 = Encoding.GetEncoding(1252, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
         var achou = false;
@@ -116,6 +117,19 @@ public static class Shapefile
             catch (EncoderFallbackException) { return c is >= '\u0080' and <= '\u009F' ? (byte)c : null; } // 0x81, 0x8D, 0x8F, 0x90, 0x9D
         }
     }
+
+    /// <summary>2026-12-07: o Per_urb_2022.dbf da base guarda "S?O JO?O DE VIÇOSA" e "N?o Alterado" (o "ã"/"õ" virou "?" byte a byte
+    /// numa exportação antiga; o "Ç" sobreviveu). A perda só se recupera onde não há dúvida: "?" entre uma letra e um "o" final de palavra
+    /// ("ão") e "ç?es" ("ções"). Pontuação de verdade ("Existe? Sim", "php?id") fica como está.</summary>
+    static string RepararTil(string s)
+    {
+        if (s.IndexOf('?') < 0) return s;
+        s = TilAo().Replace(s, m => char.IsUpper(m.Groups["o"].Value[0]) ? "Ã" + m.Groups["o"].Value : "ã" + m.Groups["o"].Value);
+        return TilOes().Replace(s, m => char.IsUpper(m.Groups["e"].Value[0]) ? "Õ" + m.Groups["e"].Value : "õ" + m.Groups["e"].Value);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=\p{L})\?(?<o>[oO])(?!\p{L})")] private static partial System.Text.RegularExpressions.Regex TilAo();
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=[çÇ])\?(?<e>[eE][sS])(?!\p{L})")] private static partial System.Text.RegularExpressions.Regex TilOes();
 
     // ---------- .dbf ----------
 

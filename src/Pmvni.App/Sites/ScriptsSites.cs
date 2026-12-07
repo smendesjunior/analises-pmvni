@@ -292,6 +292,15 @@ static class ScriptsSites
                     if (!/\/acessoclientbase\/report$/.test(this.action) || !topo.__pmvniPdf || topo.__pmvniPdf.pronto) return proto.__pmvniOriginal.call(this);
                     fetch(this.action, { method: 'POST', body: new URLSearchParams(new w.FormData(this)) }).then(async r => {
                       const tipo = r.headers.get('content-type') || '';
+                      if (!/pdf/i.test(tipo)) {
+                        // 2026-12-07: o GPI passou a devolver HTML em vez do boletim; o título e o começo do texto da página vão ao diário
+                        // logs\gpi-boletim.log para se saber o porquê (sem o HTML inteiro).
+                        const html = await r.text();
+                        const doc = new DOMParser().parseFromString(html, 'text/html');
+                        const resumo = ((doc.title || '') + ' | ' + (doc.body ? doc.body.innerText || doc.body.textContent || '' : '')).replace(/\s+/g, ' ').trim().slice(0, 400);
+                        topo.__pmvniPdf = { pronto: true, status: r.status, tipo, resumo, campos: [...new w.FormData(this).keys()].join(',') };
+                        return;
+                      }
                       const bytes = new Uint8Array(await r.arrayBuffer());
                       let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
                       topo.__pmvniPdf = { pronto: true, status: r.status, tipo, base64: btoa(s) };

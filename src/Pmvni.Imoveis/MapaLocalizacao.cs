@@ -95,6 +95,8 @@ public sealed class MapaGerado
     public string PerimetroUrbano { get; init; } = "";
     public FaixaBr262? Br262 { get; init; }
     public int Edificacoes { get; init; }
+    /// <summary>2026-12-07: os blocos de edificação do lote com a inscrição e o cadastro de cada um e o somatório (null sem edificação).</summary>
+    public QuadroEdificacoes? QuadroEdificacoes { get; init; }
     public double AreaEdificada { get; init; }
     public string Proprietario { get; init; } = "";
     public string NomeRio { get; init; } = "";
@@ -742,6 +744,7 @@ public static class MapaLocalizacao
             Svg = svg, Modo = modo, Extensao = ext, Legenda = legenda, Dados = dados, Ruas = ruas, Ficha = ficha, ObservacoesMapa = observacoes,
             Inscricao = ins, Lote = loteN, Quadra = quadra, Zona = zona, Loteamento = loteamento, AreaBase = areaBase, AreaGeometria = Math.Round(areaGeo, 2),
             CursosDagua = cursos, AppAtingeLote = appAtinge, Auc = auc, PerimetroUrbano = perimetro, Br262 = br, Edificacoes = edif.Count, AreaEdificada = areaEdif,
+            QuadroEdificacoes = QuadroEdificacoes.Montar(b, edif.Select(e => (e.Campo("InscImob"), Numero(e.Campo("area", "AREA")) is { } v && v != 0 ? v : Area(e.Partes))), ins),
             Proprietario = proprietario, NomeRio = nomeRio, Confrontantes = confrontantes, DiferencaAreaPct = dif,
             Camadas = usadas.Where(k => b[k] is not null).Select(k => Path.GetFileNameWithoutExtension(b[k]!.Fonte.Caminho)).ToList(),
         };

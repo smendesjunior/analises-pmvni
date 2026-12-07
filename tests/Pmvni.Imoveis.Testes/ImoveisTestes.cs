@@ -132,6 +132,15 @@ public class ShapefileTestes
         finally { Directory.Delete(pasta, true); }
     }
 
+    [Theory]
+    [InlineData("S?O JO?O DE VIÇOSA", "SÃO JOÃO DE VIÇOSA")]    // Per_urb_2022.dbf: o "Ã" foi gravado como "?" (2026-12-07)
+    [InlineData("N?o Alterado", "Não Alterado")]
+    [InlineData("Houve Alteraç?es (aumento)", "Houve Alterações (aumento)")]
+    [InlineData("Adicionou S?o Miguel", "Adicionou São Miguel")]
+    [InlineData("pagina.php?id=3", "pagina.php?id=3")]
+    [InlineData("Existe? Sim", "Existe? Sim")]
+    public void repara_til_gravado_como_interrogacao(string lido, string esperado) => Assert.Equal(esperado, Shapefile.Reparar(lido));
+
     /// <summary>Acrescenta ao .shp um registro com o tamanho declarado (em palavras de 16 bits) e o conteúdo dado.</summary>
     static void AcrescentarRegistro(string shp, int palavras, byte[] conteudo)
     {
@@ -530,6 +539,57 @@ public class MapaLocalizacaoTestes : IDisposable
         Assert.Contains("Observação cadastral válida", html);
         Assert.DoesNotContain(">Área na base<", html);
         Assert.Contains(">Área calculada<", html);
+    }
+
+    [Fact]
+    public void relatorio_junta_as_edificacoes_do_qgis_e_do_bci()
+    {
+        // 2026-12-07 (usuário): os blocos da camada de edificações (cada um com a sua inscrição) e a edificação do BCI ficavam
+        // fora do relatório; só aparecia o total "x m² em n blocos".
+        var r = Assert.Single(b.Cadastro.PorInscricao(BaseFicticia.Lote4));
+        var dados = new Dictionary<string, Dictionary<string, string>>
+        {
+            ["10 - INFORMACOES GERAIS DA EDIFICACAO"] = new()
+            {
+                ["10.35 - CARACTERIZACAO"] = "CASA SOBRADO", ["10.42 - TIPO DE CONSTRUCAO"] = "ALVENARIA",
+                ["10.44 - ESTADO DE CONSERVACAO"] = "REGULAR", ["10.49 - ANO DE CONSTRUCAO"] = "Sem preenchimento",
+            },
+            ["13 - DIMENSOES DA UNIDADE"] = new() { ["13.67 - AREA TOTAL DA EDIFICACAO"] = "346,000000", ["13.72 - Nº DE PAVIMENTOS"] = "2,000000" },
+        };
+        var html = RelatorioHtml.Gerar(b, b.Analisar(r), null, DateTimeOffset.Now, bci: dados);
+        var semGlifos = System.Text.RegularExpressions.Regex.Replace(html,
+            """<span class="rotulo-ilustrado"><svg[^>]*><path[^>]*></svg><span>([^<]*)</span></span>""", "$1");
+        var inicio = semGlifos.IndexOf("<h2>EDIFICAÇÕES EXISTENTES</h2>", StringComparison.Ordinal);
+        Assert.True(inicio > 0, "sem a seção das edificações");
+        var secao = semGlifos[inicio..semGlifos.IndexOf("CADASTRO IMOBILIÁRIO - BCI", inicio, StringComparison.Ordinal)];
+        Assert.Contains(BaseFicticia.Lote4, secao);                         // o bloco da base, com a inscrição dele
+        Assert.Contains("300,00 m²", secao);                                // a projeção do bloco no lote (15 × 20 m)
+        Assert.Matches(@"Total \(1 bloco; 1 unidade com área no cadastro\)</b></td><td class=""n""><b>150,00 m²</b></td><td class=""n""><b>300,00 m²</b>", secao);
+        Assert.Contains("Residencial", secao);                              // o cadastro da inscrição do bloco
+        Assert.Contains("CASA SOBRADO", secao);                             // a edificação no BCI
+        Assert.Contains("346,00 m²", secao);
+        Assert.Contains("Nº de pavimentos", secao);
+        Assert.Contains("<b>2</b>", secao);                                 // "2,000000" do GPI vira "2"
+        Assert.DoesNotContain("Ano de construção", secao);                  // campo vazio no BCI fica fora
+    }
+
+    [Fact]
+    public void rotulos_do_bci_saem_com_acento()
+    {
+        var r = Assert.Single(b.Cadastro.PorInscricao(BaseFicticia.Lote4));
+        var dados = new Dictionary<string, Dictionary<string, string>>
+        {
+            ["9 - INFORMACOES GERAIS DO TERRENO"] = new() { ["9.24 - FATOR LOCALIZACAO"] = "3", ["9.27 - ULTILIZACAO DO IMOVEL"] = "RESIDENCIAL", ["9.33 - ISENTO IPTU"] = "NAO" },
+            ["10 - INFORMACOES GERAIS DA EDIFICACAO"] = new() { ["10.40 - INSTALACAO SANITARIA"] = "INTERNA", ["10.45 - INSTALACAO ELETRICA"] = "APARENTE" },
+            ["11 - SERVICOS URBANOS NO LOGRADOURO"] = new() { ["11.55 - REDE TELEFONICA"] = "SIM", ["11.56 - GIAS SARJETAS"] = "SIM" },
+            ["12 - SERVICOS URBANOS NA UNIDADE"] = new() { ["12.3 - AGUA DE POCO"] = "NAO", ["12.4 - LUZ/FORCA"] = "SIM" },
+        };
+        var html = RelatorioHtml.Gerar(b, b.Analisar(r), null, DateTimeOffset.Now, bci: dados);
+        foreach (var rotulo in new[] { ">Fator localização<", ">Utilização do imóvel<", ">Isento IPTU<", ">Instalação sanitária<", ">Instalação elétrica<",
+                     ">Rede telefônica<", ">Guias e sarjetas<", ">Água de poço<", ">Luz/força<" })
+            Assert.Contains(rotulo, html);
+        foreach (var errado in new[] { "localizacao<", "Ultilizacao", "instalacao", "telefonica<", "Gias", "poco<", "forca<" })
+            Assert.DoesNotContain(errado, html, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

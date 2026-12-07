@@ -26,9 +26,14 @@ internal sealed class TextosDoModelo(IReadOnlyDictionary<string, object?> reviso
         inicio += "<body>".Length;
         var resultado = new StringBuilder(modelo[..inicio]);
         var i = 0;
+        // 2026-12-07: o trecho entre <!--sem-slot--> e <!--/sem-slot--> fica fora da numeração. Os textos revisados dos pacotes salvos
+        // são guardados pelo número do texto no modelo; um bloco novo marcado assim não desloca os números dos textos que vêm depois.
+        var semSlot = false;
         foreach (var token in Blocos.Split(modelo[inicio..fim]))
         {
-            if (string.IsNullOrWhiteSpace(token) || token.StartsWith('<') || token.StartsWith("{%") || token.StartsWith("{#"))
+            if (token == "<!--sem-slot-->") semSlot = true;
+            else if (token == "<!--/sem-slot-->") semSlot = false;
+            if (semSlot || string.IsNullOrWhiteSpace(token) || token.StartsWith('<') || token.StartsWith("{%") || token.StartsWith("{#"))
             {
                 resultado.Append(token);
                 continue;

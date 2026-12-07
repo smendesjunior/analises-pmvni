@@ -515,6 +515,24 @@ public sealed partial class MainWindow
             }
         }
 
+        /// <summary>2026-12-07: o boletim que veio como página em vez de PDF, numa linha de <c>logs\gpi-boletim.log</c> (as 100 últimas):
+        /// status, tipo, os nomes dos campos enviados e o título e começo do texto da página do GPI, para descobrir a causa.</summary>
+        static void DiarioBoletimGpi(string inscricao, JsonElement resposta)
+        {
+            try
+            {
+                Directory.CreateDirectory(RegistroErros.Pasta);
+                var arquivo = Path.Combine(RegistroErros.Pasta, "gpi-boletim.log");
+                string Campo(string nome) => resposta.TryGetProperty(nome, out var v) ? v.ToString().ReplaceLineEndings(" ") : "";
+                var linha = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\t{ChaveBci.Estrita(inscricao) ?? "?"}\tstatus {Campo("status")}\t{Campo("tipo")}\t" +
+                    $"campos: {Campo("campos")}\t{Campo("erro")}{Campo("resumo")}";
+                var linhas = File.Exists(arquivo) ? File.ReadAllLines(arquivo).TakeLast(99).ToList() : [];
+                linhas.Add(linha);
+                File.WriteAllLines(arquivo, linhas);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+
         public async Task<byte[]?> EmitirAsync(string inscricao, CancellationToken ct)
         {
             // No ensaio, um clique logo que a ficha apareceu foi ignorado pelo GPI: espera um pouco e, sem PDF em 15 s, clica mais uma vez
@@ -531,7 +549,10 @@ public sealed partial class MainWindow
             if (p is not { } pdf) throw new TimeoutException("o GPI não devolveu o PDF");
             var tipo = S(pdf, "tipo");
             if (!tipo.Contains("pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                DiarioBoletimGpi(inscricao, pdf);
                 throw new InvalidOperationException("o GPI respondeu " + (tipo.Length == 0 ? S(pdf, "erro") : tipo) + " em vez do PDF");
+            }
             return Convert.FromBase64String(S(pdf, "base64"));
         }
     }

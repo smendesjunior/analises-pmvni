@@ -163,6 +163,7 @@ public static class RelatorioHtml
         Ficha(s, ficha);
         if (avisoBci is not null) Fonte(s, "Consulta ao BCI", avisoBci);
         s.Append("</div>");
+        EdificacoesExistentes(s, b, a, bci);
         CadastroBci(s, bci, complemento);
 
         // ── cadastro completo ──
@@ -438,18 +439,102 @@ public static class RelatorioHtml
     static bool Preenchido(string valor) => !string.IsNullOrWhiteSpace(valor) &&
         valor is not ("Sem preenchimento" or "Opção marcada sem descrição" or "on" or "off");
 
+    // 2026-12-07 (usuário): o GPI grava os rótulos sem acento ("TIPO DE CONSTRUCAO", "ULTILIZACAO DO IMOVEL"); a troca era por trecho
+    // e cobria poucas palavras, e saíam "Fator localizacao", "Instalacao sanitaria", "Isento iptu". Agora é palavra a palavra.
+    static readonly Dictionary<string, string> PalavrasBci = new(StringComparer.Ordinal)
+    {
+        ["agua"] = "água", ["area"] = "área", ["areas"] = "áreas", ["atuacao"] = "atuação", ["automatico"] = "automático",
+        ["calcamento"] = "calçamento", ["calculo"] = "cálculo", ["certidao"] = "certidão", ["cod"] = "cód", ["conservacao"] = "conservação",
+        ["construcao"] = "construção", ["construida"] = "construída", ["construidas"] = "construídas", ["desativacao"] = "desativação",
+        ["dimensoes"] = "dimensões", ["edificacao"] = "edificação", ["edificacoes"] = "edificações", ["eletrica"] = "elétrica",
+        ["forca"] = "força", ["fracao"] = "fração", ["iluminacao"] = "iluminação", ["imobiliario"] = "imobiliário", ["imoveis"] = "imóveis",
+        ["imovel"] = "imóvel", ["informacao"] = "informação", ["informacoes"] = "informações", ["inscricao"] = "inscrição",
+        ["instalacao"] = "instalação", ["limitacao"] = "limitação", ["localizacao"] = "localização", ["numero"] = "número",
+        ["observacao"] = "observação", ["ocupacao"] = "ocupação", ["patrimonio"] = "patrimônio", ["poco"] = "poço", ["posicao"] = "posição",
+        ["proprietario"] = "proprietário", ["publica"] = "pública", ["sanitaria"] = "sanitária", ["hidraulica"] = "hidráulica", ["servicos"] = "serviços", ["situacao"] = "situação",
+        ["telefonica"] = "telefônica", ["ultilizacao"] = "utilização", ["utilizacao"] = "utilização", ["vinculo"] = "vínculo",
+        ["iptu"] = "IPTU", ["tsu"] = "TSU", ["cib"] = "CIB", ["cep"] = "CEP", ["uf"] = "UF",
+    };
+
     static string LegendaBci(string nome)
     {
         var n = System.Text.RegularExpressions.Regex.Replace(nome.Trim(), @"^\d+(?:\.\d+)?\s*-\s*", "");
         n = n.ToLower(Br);
-        foreach (var (de, para) in new[] { ("informacoes gerais do terreno", "Terreno"), ("informacoes gerais da edificacao", "Edificação"),
-            ("servicos urbanos", "Serviços urbanos"), ("dimensoes", "Dimensões"), ("agua", "água"), ("iluminacao", "iluminação"),
-            ("publica", "pública"), ("calcamento", "calçamento"), ("galeria pluvial", "galeria pluvial"),
-            ("conservacao", "conservação"), ("situacao", "situação"), ("ocupacao", "ocupação"), ("imovel", "imóvel"),
-            ("utilizacao", "utilização"), ("edificacao", "edificação"), ("area", "área"), ("informacoes", "informações"),
-            ("inscricao", "inscrição"), ("proprietario", "proprietário"), ("vinculo", "vínculo"), ("calculo", "cálculo") })
+        foreach (var (de, para) in new[] { ("informacoes gerais do terreno", "terreno"), ("informacoes gerais da edificacao", "edificação"),
+            ("gias sarjetas", "guias e sarjetas"), ("guias sarjetas", "guias e sarjetas") })
             n = n.Replace(de, para, StringComparison.Ordinal);
+        n = System.Text.RegularExpressions.Regex.Replace(n, @"\p{L}+", m => PalavrasBci.GetValueOrDefault(m.Value, m.Value));
         return n.Length == 0 ? n : char.ToUpper(n[0], Br) + n[1..];
+    }
+
+    /// <summary>Um campo das abas numeradas do BCI pelo nome sem acento ("13.67 - AREA TOTAL DA EDIFICACAO" → "AREA TOTAL DA EDIFICACAO");
+    /// null quando vazio no GPI.</summary>
+    static string? CampoBci(IReadOnlyDictionary<string, Dictionary<string, string>>? bci, params string[] nomes)
+    {
+        if (bci is null) return null;
+        static string Chave(string t) => string.Concat(t.Normalize(NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)).ToUpperInvariant().Trim();
+        var alvos = nomes.Select(Chave).ToHashSet(StringComparer.Ordinal);
+        return bci.Where(a => a.Key != DadosBci.AbaCadastro).SelectMany(a => a.Value)
+            .Where(p => alvos.Contains(Chave(p.Key.Split(" - ", 2).Last())) && Preenchido(p.Value))
+            .Select(p => p.Value.Trim()).FirstOrDefault();
+    }
+
+    /// <summary>2026-12-07 (usuário): as edificações existentes reunidas — cada bloco desenhado na base dentro do lote (com a inscrição
+    /// do bloco e o cadastro dela) e a edificação do BCI da inscrição consultada, com a comparação da área construída com a projeção.</summary>
+    static void EdificacoesExistentes(StringBuilder s, BaseQgis b, AnaliseImovel a, IReadOnlyDictionary<string, Dictionary<string, string>>? bci)
+    {
+        var r = a.Registro;
+        string? Numero(params string[] nomes) => CampoBci(bci, nomes) is { } v && decimal.TryParse(v, NumberStyles.Number, Br, out var n) && n > 0 ? M2((double)n) : null;
+        var doBci = new List<(string Rotulo, string Valor)>();
+        void Bci(string rotulo, string? valor) { if (!string.IsNullOrWhiteSpace(valor)) doBci.Add((rotulo, valor)); }
+        Bci("Área total da edificação", Numero("AREA TOTAL DA EDIFICACAO"));
+        Bci("Área da unidade", Numero("AREA DA UNIDADE"));
+        string? Contagem(params string[] nomes) => CampoBci(bci, nomes) is { } v
+            ? decimal.TryParse(v, NumberStyles.Number, Br, out var n) ? n.ToString("0.##", Br) : v : null;   // "1,000000" → "1"
+        Bci("Nº de pavimentos", Contagem("Nº DE PAVIMENTOS", "N DE PAVIMENTOS", "NUMERO DE PAVIMENTOS"));
+        Bci("Nº de unidades construídas", Contagem("Nº DE UNIDADES CONSTRUIDAS", "N DE UNIDADES CONSTRUIDAS"));
+        Bci("Ano de construção", Contagem("ANO DE CONSTRUCAO"));
+        Bci("Caracterização", CampoBci(bci, "CARACTERIZACAO"));
+        Bci("Tipo de construção", CampoBci(bci, "TIPO DE CONSTRUCAO"));
+        Bci("Estrutura", CampoBci(bci, "ESTRUTURA"));
+        Bci("Cobertura", CampoBci(bci, "COBERTURA"));
+        Bci("Posição", CampoBci(bci, "POSICAO"));
+        Bci("Estado de conservação", CampoBci(bci, "ESTADO DE CONSERVACAO"));
+        Bci("Situação do imóvel", CampoBci(bci, "SITUACAO DO IMOVEL"));
+        var semCamada = b[Camada.Edificacoes] is null;
+        if (a.Lote is null && doBci.Count == 0) return;
+
+        s.Append("<section class=\"bci-bloco\">");
+        Secao(s, "EDIFICAÇÕES EXISTENTES", "Projeção das edificações desenhadas no lote na base municipal (QGIS) e a edificação registrada no BCI da inscrição consultada.");
+        var projecao = a.Edificacoes.Sum(e => e.AreaNoLote);
+        if (a.Lote is not null)
+        {
+            s.Append("<table class=\"tb\"><colgroup><col style=\"width:6%\"><col style=\"width:21%\"><col><col style=\"width:15%\"><col style=\"width:15%\"></colgroup><thead><tr><th>Nº</th><th>INSCRIÇÃO DO BLOCO</th><th>CADASTRO DA INSCRIÇÃO (QGIS)</th><th style=\"text-align:right\">ÁREA DA UNIDADE</th><th style=\"text-align:right\">PROJEÇÃO NO LOTE</th></tr></thead><tbody>");
+            if (QuadroEdificacoes.Montar(b, a.Edificacoes.Select(e => (e.Inscricao, e.AreaNoLote)), r.InscricaoMunicipal) is { } quadro)
+            {
+                foreach (var l in quadro.Linhas)
+                    s.Append($"<tr{(l.Numero % 2 == 0 ? " class=\"z\"" : "")}><td>{l.Numero}</td><td>{Html.E(l.Inscricao)}{(l.Consultada ? " <i class=\"lchip g\">ESTA</i>" : "")}</td>" +
+                        $"<td>{Html.E(l.Cadastro)}</td><td class=\"n\">{l.AreaUnidade}</td><td class=\"n\">{l.Projecao}</td></tr>");
+                s.Append($"<tr class=\"z\"><td colspan=\"3\"><b>{Html.E(quadro.Total)}</b></td><td class=\"n\"><b>{quadro.TotalAreaUnidades}</b></td><td class=\"n\"><b>{quadro.TotalProjecao}</b></td></tr>");
+            }
+            else
+                s.Append($"<tr><td colspan=\"5\">{(semCamada ? "Camada de edificações indisponível na base consultada." : "Nenhuma edificação desenhada no lote na base.")}</td></tr>");
+            s.Append("</tbody></table>");
+        }
+        if (doBci.Count > 0)
+        {
+            s.Append($"<table class=\"lft bci-pares\"><colgroup><col style=\"width:32%\"><col></colgroup><thead><tr><th colspan=\"2\"><i class=\"lchip fonte\">BCI</i> {RotuloIlustrado("Edificação no BCI · inscrição " + r.InscricaoMunicipal)}</th></tr></thead><tbody>");
+            foreach (var (rotulo, valor) in doBci)
+                s.Append($"<tr><td class=\"lfl\">{RotuloIlustrado(rotulo)}</td><td class=\"lfv\"><b>{Html.E(valor)}</b></td></tr>");
+            s.Append("</tbody></table>");
+        }
+        if (CampoBci(bci, "AREA TOTAL DA EDIFICACAO") is { } total && decimal.TryParse(total, NumberStyles.Number, Br, out var construida) && construida > 0 && projecao > 0)
+            Fonte(s, "Área construída × projeção", $"BCI: {M2((double)construida)} de área construída; base: {M2(projecao)} de projeção no lote. " +
+                "A área do BCI soma todos os pavimentos da inscrição; a projeção é só a cobertura desenhada. Diferença grande pede conferência no local ou no projeto.");
+        else if (doBci.Count == 0 && bci is not null)
+            Fonte(s, "Edificação no BCI", "A ficha do BCI desta inscrição não tem área construída nem dados da edificação preenchidos.");
+        s.Append("</section>");
     }
 
     static void CadastroBci(StringBuilder s, IReadOnlyDictionary<string, Dictionary<string, string>>? bci, IReadOnlyDictionary<string, string>? complemento)

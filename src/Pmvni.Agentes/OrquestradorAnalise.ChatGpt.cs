@@ -1120,6 +1120,20 @@ public sealed partial class OrquestradorAnalise
             if (!dados.Any(d => d?["rotulo"]?.ToString() == linha["rotulo"]?.ToString() && d?["valor"]?.ToString() == linha["valor"]?.ToString()))
                 dados.Add(linha.DeepClone());
         loc["dados"] = dados;
+        // 2026-12-07 (usuário): as edificações existentes do lote (blocos da base com a inscrição e o cadastro de cada um, e os totais);
+        // a edificação do BCI que a análise registrou em edificacoes.bci fica.
+        var bciDaAnalise = (loc["edificacoes"] as JsonObject)?["bci"]?.DeepClone();
+        if (mapa.QuadroEdificacoes is { } quadro)
+        {
+            var linhas = new JsonArray();
+            foreach (var l in quadro.Linhas)
+                linhas.Add(new JsonObject { ["numero"] = l.Numero, ["inscricao"] = l.Inscricao, ["cadastro"] = l.Cadastro,
+                    ["area_unidade"] = l.AreaUnidade, ["projecao"] = l.Projecao, ["esta"] = l.Consultada });
+            loc["edificacoes"] = new JsonObject { ["linhas"] = linhas, ["total"] = quadro.Total,
+                ["total_area_unidades"] = quadro.TotalAreaUnidades, ["total_projecao"] = quadro.TotalProjecao, ["bci"] = bciDaAnalise };
+        }
+        else if (bciDaAnalise is null) loc.Remove("edificacoes");
+        else loc["edificacoes"] = new JsonObject { ["bci"] = bciDaAnalise };
         var fontesMapa = $"Base municipal: {string.Join(", ", mapa.Camadas)}. {MapaLocalizacao.Crs}.";
         var fonteAnterior = loc["fonte"]?.ToString() ?? "";
         if (!fonteAnterior.Contains(fontesMapa, StringComparison.Ordinal))

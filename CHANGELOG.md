@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.14
+
+- Relatório cadastral: nova seção Edificações existentes, que junta cada bloco de edificação desenhado no lote na base QGIS (com a inscrição do bloco, o cadastro dela e a projeção no lote) com a edificação do BCI (área construída, pavimentos, caracterização, tipo de construção, estado de conservação) e compara a área construída com a projeção.
+- Relatório cadastral e relatório de análise: a tabela de edificações traz a linha de total com a soma da área das unidades e da projeção no lote. No relatório de análise (modelo rev18), a seção Edificações existentes entra na Localização, preenchida pela consulta ao QGIS na importação, sem deslocar os textos editados das revisões salvas.
+- Relatório cadastral: os rótulos do BCI saem com acento e as siglas em maiúsculas (Fator localização, Instalação sanitária, Guias e sarjetas, Isento IPTU…), e os nomes da base QGIS gravados com "?" no lugar do til voltam a aparecer certos (SÃO JOÃO DE VIÇOSA).
+- Quando o GPI devolve uma página em vez do PDF do boletim, o Editor anota o motivo em logs\gpi-boletim.log.
+- Kit (plugins de análise 1.1.15 e 1.0.12): o registro de um grupo com acentos trocados por "?" é recusado e o agente é orientado a não passar texto acentuado pelo pipe do PowerShell; a montagem do relatório avisa no item.
+
 ## 6.0.13
 
 - Despachos: o Editor detecta o que o computador tem e converte com o Microsoft Word; se o Word não estiver instalado, falhar, demorar demais ou gerar um PDF sem a fonte Verdana, tenta o LibreOffice. O despacho só fica sem PDF quando nenhum dos dois consegue, e a mensagem conta o que aconteceu com cada um. O Word de 32 bits também passa a ser reconhecido.

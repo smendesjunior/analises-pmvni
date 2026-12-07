@@ -78,6 +78,48 @@ public class RelatorioRendererTestes : IDisposable
         Assert.Contains("<img alt=\"Mapa de localização do lote na base municipal\"", impresso.Html);
     }
 
+    private static string ComEdificacoes(string json)
+    {
+        var dados = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+        dados["localizacao"]!["edificacoes"] = System.Text.Json.Nodes.JsonNode.Parse("""
+            {"linhas":[{"numero":1,"inscricao":"02010220033001","cadastro":"Residencial • Casa","area_unidade":"150,00 m²","projecao":"120,00 m²","esta":true},
+                       {"numero":2,"inscricao":"02010220033002","cadastro":"Comercial","area_unidade":"80,00 m²","projecao":"60,00 m²","esta":false}],
+             "total":"Total (2 blocos; 2 unidades com área no cadastro)","total_area_unidades":"230,00 m²","total_projecao":"180,00 m²",
+             "bci":[{"rotulo":"Nº de pavimentos","valor":"2"}]}
+            """);
+        return dados.ToJsonString();
+    }
+
+    [Fact]
+    public void localizacao_mostra_edificacoes_existentes_com_totais()
+    {
+        var r = RelatorioRenderer.Renderizar(GravarModelo(ComEdificacoes), new OpcoesRender(false, true), _modelo);
+        Assert.True(r.Ok, string.Join("; ", r.Erros));
+        Assert.Contains("<h2>EDIFICAÇÕES EXISTENTES</h2>", r.Html);
+        Assert.Contains("02010220033001 <i class=\"lchip g\">ESTA</i>", r.Html);
+        Assert.DoesNotContain("02010220033002 <i class=\"lchip g\">ESTA</i>", r.Html);
+        Assert.Contains("<b>Total (2 blocos; 2 unidades com área no cadastro)</b>", r.Html);
+        Assert.Contains("<b>230,00 m²</b>", r.Html);
+        Assert.Contains("<b>180,00 m²</b>", r.Html);
+        Assert.Contains("Edificação no BCI", r.Html);
+        Assert.True(r.Html.IndexOf("EDIFICAÇÕES EXISTENTES", StringComparison.Ordinal) < r.Html.IndexOf("<h2>ANÁLISE</h2>", StringComparison.Ordinal));
+
+        var sem = RelatorioRenderer.Renderizar(GravarModelo(), new OpcoesRender(false, true), _modelo);
+        Assert.DoesNotContain("EDIFICAÇÕES EXISTENTES", sem.Html);
+    }
+
+    [Fact]
+    public void edificacoes_nao_deslocam_os_textos_editaveis_do_modelo()
+    {
+        // Os textos salvos de uma revisão são chaveados pela posição; o bloco novo fica fora da numeração.
+        var sem = RelatorioRenderer.Renderizar(GravarModelo(), new OpcoesRender(false, true, EditarTextos: true), _modelo);
+        var com = RelatorioRenderer.Renderizar(GravarModelo(ComEdificacoes), new OpcoesRender(false, true, EditarTextos: true), _modelo);
+        Assert.True(sem.Ok && com.Ok, string.Join("; ", sem.Erros.Concat(com.Erros)));
+        Assert.Equal(sem.Textos.OrderBy(t => t.Key).Select(t => t.Key + "=" + t.Value),
+                     com.Textos.OrderBy(t => t.Key).Select(t => t.Key + "=" + t.Value));
+        Assert.Contains("<h2>EDIFICAÇÕES EXISTENTES</h2>", com.Html);
+    }
+
     [Fact]
     public void tabela_de_vaos_distingue_conta_nominal_da_conclusao_tecnica()
     {
