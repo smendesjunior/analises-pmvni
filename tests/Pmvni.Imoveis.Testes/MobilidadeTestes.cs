@@ -72,6 +72,22 @@ public class MobilidadeTestes
     }
 
     [Fact]
+    public void nona_vitoria_sem_testada_mostra_so_o_trecho_mais_proximo_e_lista_os_demais()
+    {
+        var kit = Environment.GetEnvironmentVariable("PMVNI_TESTE_SQLINK");
+        if (kit is null) return;
+        var b = BaseQgis.Carregar(kit);
+        var a = b.Analisar(Assert.Single(b.Cadastro.PorInscricao("02010220037001")));
+        var referencia = b.Mobilidade.ReferenciaDoLogradouro(a.Lote, "Avenida NONA VITORIA");
+        Assert.True(referencia.Proximos.Count(r => r.Tabela == "Via") <= 1);
+        Assert.True(referencia.Proximos.Count(r => r.Tabela == "Calçada") <= 1);
+        Assert.NotEmpty(referencia.Outros);
+        var html = RelatorioHtml.Gerar(b, a, null, DateTimeOffset.Now);
+        Assert.Contains("Outros trechos da via", html);
+        Assert.True(System.Text.RegularExpressions.Regex.Count(html, "CARACTERÍSTICAS DA VIA") <= 2);
+    }
+
+    [Fact]
     public void garagem_gabriel_zandonadi_seleciona_o_segmento_da_testada()
     {
         var kit = Environment.GetEnvironmentVariable("PMVNI_TESTE_SQLINK");

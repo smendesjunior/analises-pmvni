@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.11
+
+- Relatório cadastral: quando o trecho do SQLink não é achado na frente do lote, o relatório mostra só o trecho de via e a calçada mais próximos (até 40 m) e lista os demais IDs da rua numa linha, em vez de um quadro para cada registro da rua inteira (antes podiam ser dezenas de páginas).
+
 ## 6.0.10
 
 - Emitir projeto aprovado: três novas observações padrão (dispensa ou licenciamento ambiental da movimentação de terra, dimensões do terreno sem reconhecer desmembramento e área demarcada que não caracteriza loteamento ou desmembramento).

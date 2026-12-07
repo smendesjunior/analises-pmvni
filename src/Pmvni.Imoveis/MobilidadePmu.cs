@@ -15,6 +15,12 @@ public sealed partial class MobilidadePmu
     readonly Dictionary<string, List<Registro>> vias = new();
     public Dictionary<string, int> Totais { get; } = new();
     public const string Granularidade = "Vínculo pelo nome da via no cadastro. Cada ID representa um registro do SQLink; a posição do trecho na rua e o atendimento ao lote não estão confirmados.";
+    public const string GranularidadeLote = "Vínculo pelo nome da via no cadastro. Mostram-se só o trecho de via e a calçada do SQLink mais próximos do lote; o atendimento ao lote não está confirmado.";
+
+    /// <summary>Os IDs que ficam sem quadro, agrupados por tema: "Via: 132, 172 · Calçada: 191".</summary>
+    public static string ListarIds(IEnumerable<Registro> registros) =>
+        string.Join(" · ", registros.GroupBy(r => r.Tabela).Select(g =>
+            $"{g.Key}: {string.Join(", ", g.Select(r => r.Id.Length > 0 ? r.Id : "sem ID").OrderBy(id => id.Length).ThenBy(id => id, StringComparer.Ordinal))}"));
 
     static string Chave(string nome)
     {

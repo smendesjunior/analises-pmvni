@@ -571,10 +571,11 @@ public static class FichaVisor
                 if (testada.Count > 0 && a.Vinculo == VinculoMapa.InscricaoAnterior) L("Referência SQLink","Geometria da inscrição anterior, pendente de confirmação.");
                 if (testada.Count > 0)
                     foreach (var local in testada) L("SQLink · "+via,local.Resumo);
-                if (!testada.Any(t => t.Tabela == "Via") && b.Mobilidade.RegistrosDoLogradouro(via) is { Count: > 0 } referencias)
+                if (!testada.Any(t => t.Tabela == "Via") && b.Mobilidade.ReferenciaDoLogradouro(a.Lote, via) is { Vazia: false } referencia)
                 {
-                    L("SQLink · "+via,MobilidadePmu.Granularidade);
-                    foreach (var dado in referencias) L("SQLink · "+via,dado.Resumo);
+                    L("SQLink · "+via,MobilidadePmu.GranularidadeLote);
+                    foreach (var dado in referencia.Proximos) L("SQLink · "+via,dado.Resumo);
+                    if (referencia.Outros.Count > 0) L("SQLink · "+via,"Outros trechos: "+MobilidadePmu.ListarIds(referencia.Outros));
                 }
             }
         return new FichaLote(indice, insc, Inscricoes.Formatar(insc), registro is not null, linhas, ponto.X, ponto.Y, lat, lon) { LoteSelecionado = f };

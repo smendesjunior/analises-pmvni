@@ -200,6 +200,47 @@ public sealed partial class MobilidadePmu
         catch(TopologyException) { return true; }
     }
 
+    /// <summary>Registros do SQLink ligados ao lote só pelo nome da via: o trecho de via e a calçada
+    /// mais próximos do lote (até 40 m) ganham quadro; os demais IDs da rua ficam só listados.</summary>
+    public sealed record ReferenciaLogradouro(IReadOnlyList<Registro> Proximos, IReadOnlyList<Registro> Outros, double? Distancia)
+    {
+        public bool Vazia => Proximos.Count == 0 && Outros.Count == 0;
+    }
+
+    const double AlcanceReferencia = 40;
+
+    public ReferenciaLogradouro ReferenciaDoLogradouro(Geometry? lote, string nome)
+    {
+        var todos = RegistrosDoLogradouro(nome);
+        if (todos.Count == 0) return new([], [], null);
+        var proximos = new List<Registro>();
+        double? distancia = null;
+        if (lote is { IsEmpty: false } && ResolverNome(nome, vias.Keys.Concat(feicoes.Select(f => f.Via))) is {} chave)
+        {
+            var area = lote.EnvelopeInternal.Copy();
+            area.ExpandBy(AlcanceReferencia);
+            var perto = espacial.Query(area).Where(e => e.Via == chave && e.Forma is LineString)
+                .Select(e => (Elemento: e, Dist: e.Forma.Distance(lote))).Where(x => x.Dist <= AlcanceReferencia);
+            foreach (var grupo in perto.GroupBy(x => x.Elemento.Dados.Tabela).OrderBy(g => g.Key == "Via" ? 0 : 1))
+            {
+                var (maisPerto, dist) = grupo.MinBy(x => x.Dist);
+                proximos.Add(maisPerto.Dados);
+                if (grupo.Key == "Via")
+                {
+                    distancia = dist;
+                    proximos.AddRange(PontosDoTrecho(maisPerto).Select(p => p.Dados));
+                }
+            }
+        }
+        // Rua com um único ID no tema (ex.: calçada só na tabela, sem geometria): não há o que escolher.
+        foreach (var grupo in todos.Where(r => r.Tabela is "Via" or "Calçada" && r.Id.Length > 0).GroupBy(r => r.Tabela))
+            if (grupo.DistinctBy(r => r.Id).Count() == 1 && !proximos.Any(p => p.Tabela == grupo.Key && p.Id == grupo.First().Id))
+                proximos.Add(grupo.First());
+        var outros = todos.Where(r => r.Tabela is "Via" or "Calçada" && r.Id.Length > 0 && !proximos.Contains(r))
+            .DistinctBy(r => (r.Tabela, r.Id)).OrderBy(r => r.Tabela).ToList();
+        return new(proximos, outros, distancia);
+    }
+
     public IReadOnlyList<Registro> NaTestada(BaseQgis b,AnaliseImovel a,string via, bool aceitarInscricaoAnterior = false)
     {
         var referenciaAnterior = aceitarInscricaoAnterior && a.Vinculo == VinculoMapa.InscricaoAnterior;

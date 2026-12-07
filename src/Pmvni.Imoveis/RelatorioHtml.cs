@@ -201,16 +201,21 @@ public static class RelatorioHtml
         }
         if (!locais.Any(t => t.Tabela == "Via"))
         {
-            var referencias = b.Mobilidade.RegistrosDoLogradouro(via);
-            if (referencias.Count > 0)
+            var referencia = b.Mobilidade.ReferenciaDoLogradouro(a.Lote, via);
+            if (!referencia.Vazia)
             {
-                Fonte(s, "Referência por logradouro", via + ". " + MobilidadePmu.Granularidade);
-                foreach (var referencia in referencias)
+                Fonte(s, "Referência por logradouro", via + ". " + MobilidadePmu.GranularidadeLote +
+                    (referencia.Distancia is {} d ? $" Trecho de via mais próximo a {M(d)} do lote."
+                        : referencia.Proximos.Count == 0 ? " Nenhum trecho desta via no SQLink a até 40 m do lote." : ""));
+                foreach (var registro in referencia.Proximos)
                 {
-                    if (locais.Contains(referencia)) continue;
-                    Fonte(s, referencia.Tabela, referencia.Id.Length > 0 ? $"ID {referencia.Id}" : "Registro sem ID");
-                    QuadrosPmu(s, [referencia]);
+                    if (locais.Contains(registro)) continue;
+                    Fonte(s, registro.Tabela, registro.Id.Length > 0 ? $"ID {registro.Id}" : "Registro sem ID");
+                    QuadrosPmu(s, [registro]);
                 }
+                if (referencia.Outros.Count > 0)
+                    Fonte(s, "Outros trechos da via", $"{referencia.Outros.Count} registro(s) da mesma via no SQLink, sem quadro. " +
+                        MobilidadePmu.ListarIds(referencia.Outros) + ".");
             }
             else if (locais.Count == 0) Fonte(s, "SQLink PMU", "Sem trecho georreferenciado confirmado para esta frente e sem correspondência inequívoca pelo nome da via.");
         }
