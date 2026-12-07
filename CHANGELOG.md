@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.9
+
+- Emitir projeto aprovado: o carimbo pode ser aumentado ou diminuído arrastando as laterais, sempre na proporção da arte (de 50% a 250% do tamanho padrão). A data, a petição e a assinatura digital acompanham o tamanho do carimbo.
+
 ## 6.0.8
 
 - Despachos por grupos, como nos relatórios: o cabeçalho e cada exigência abrem uma janela flutuante com a opção de aparecer ou não no documento e o editor de texto completo. A barra lateral ficou só com a Origem, e a barra de opções ganhou Adicionar exigência.

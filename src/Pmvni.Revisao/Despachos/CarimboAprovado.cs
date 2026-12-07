@@ -12,6 +12,9 @@ public static class CarimboAprovado
     public const double LarguraPt = 92 * 0.8 * 72 / 25.4;
     public const double AlturaPt = LarguraPt * 8643 / 11571;
 
+    /// <summary>Altura do carimbo de <paramref name="largura"/> pontos, na proporção da arte oficial.</summary>
+    public static double AlturaPara(double largura) => largura * AlturaPt / LarguraPt;
+
     public static (double Largura, double Altura)[] DimensoesVisiveis(byte[] prancha)
     {
         using var entrada = new MemoryStream(prancha, writable: false);
@@ -41,8 +44,14 @@ public static class CarimboAprovado
     public static byte[] Desenhar(byte[] prancha, int pagina, double x, double y, string peticao,
         CertificadoAberto analista, DateTimeOffset emissao,
         IReadOnlyList<ObservacaoPrancha>? observacoes = null, XRect? areaObservacoes = null, bool incluirCarimbo = true, bool mostrarCertificado = true,
-        string? matricula = null)
+        string? matricula = null, double? largura = null)
     {
+        // 2026-12-07: o carimbo pode ser redimensionado na tela (na proporção da arte); a data, a petição e o visto acompanham a escala.
+        var larguraCarimbo = largura ?? LarguraPt;
+        if (incluirCarimbo && (!double.IsFinite(larguraCarimbo) || larguraCarimbo <= 0))
+            throw new ArgumentOutOfRangeException(nameof(largura), "Tamanho do carimbo inválido.");
+        var alturaCarimbo = AlturaPara(larguraCarimbo);
+        var fator = larguraCarimbo / LarguraPt;
         if (!incluirCarimbo && observacoes is not { Count: > 0 }) throw new ArgumentException("Selecione um carimbo ou observações.");
         ArgumentException.ThrowIfNullOrWhiteSpace(peticao);
         ArgumentNullException.ThrowIfNull(analista);
@@ -55,14 +64,14 @@ public static class CarimboAprovado
             throw new ArgumentException("Esta entrada já contém assinatura digital. Selecione a prancha original sem assinatura.");
         var geometria = new GeometriaPrancha(folha);
         if (incluirCarimbo && (!double.IsFinite(x) || !double.IsFinite(y) || x < 0 || y < 0 ||
-            x + LarguraPt - geometria.Largura > 1e-8 || y + AlturaPt - geometria.Altura > 1e-8))
+            x + larguraCarimbo - geometria.Largura > 1e-8 || y + alturaCarimbo - geometria.Altura > 1e-8))
             throw new ArgumentOutOfRangeException(nameof(x), "O carimbo deve caber por inteiro na prancha.");
         AssinaturaPdf.PrepararFontes();
         using var arte = typeof(CarimboAprovado).Assembly.GetManifestResourceStream("Pmvni.CarimboAprovado.pdf")
             ?? throw new InvalidOperationException("Arte do carimbo ausente no aplicativo.");
         using var modelo = XPdfForm.FromStream(arte);
         // Coordenadas da arte oficial normalizadas para 1200 de largura.
-        const double escala = LarguraPt / 1200;
+        var escala = larguraCarimbo / 1200;
         XRect Area(double esquerda, double topo, double largura, double altura) =>
             new(x + esquerda * escala, y + topo * escala, largura * escala, altura * escala);
         var camada = doc.AddPage();
@@ -82,12 +91,12 @@ public static class CarimboAprovado
             }
             if (incluirCarimbo)
             {
-                gfx.DrawImage(modelo, x, y, LarguraPt, AlturaPt);
+                gfx.DrawImage(modelo, x, y, larguraCarimbo, alturaCarimbo);
                 void Preencher(XRect area, string texto)
                 {
-                    var fonte = new XFont("Arial", 8);
-                    var largura = gfx.MeasureString(texto, fonte).Width;
-                    if (largura > area.Width) fonte = new XFont("Arial", 8 * area.Width / largura);
+                    var fonte = new XFont("Arial", 8 * fator);
+                    var medida = gfx.MeasureString(texto, fonte).Width;
+                    if (medida > area.Width) fonte = new XFont("Arial", 8 * fator * area.Width / medida);
                     gfx.DrawString(texto, fonte, XBrushes.Black, area, XStringFormats.Center);
                 }
                 // As barras da data e os sublinhados já fazem parte da arte.
@@ -95,7 +104,7 @@ public static class CarimboAprovado
                 Preencher(Area(186, 429, 98, 55), emissao.ToString("MM", CultureInfo.InvariantCulture));
                 Preencher(Area(324, 429, 139, 55), emissao.ToString("yyyy", CultureInfo.InvariantCulture));
                 Preencher(Area(525, 429, 625, 55), peticao.Trim());
-                if (mostrarCertificado) DesenharVisto(gfx, visto, analista.Info.Titular, emissao, matricula);
+                if (mostrarCertificado) DesenharVisto(gfx, visto, analista.Info.Titular, emissao, matricula, fator);
             }
         }
         var forma = new PdfDictionary(doc);
@@ -121,23 +130,26 @@ public static class CarimboAprovado
     /// <summary>O visto do analista no campo "Analista Técnico": "ASSINADO DIGITALMENTE POR", o nome em verde negrito (o maior que couber,
     /// em até três linhas), a matrícula do analista (dos Ajustes, quando preenchida) e a data e a hora, tudo centralizado na largura e na
     /// altura do campo. O nome vem sem o CPF que o ICP-Brasil acrescenta ao titular ("NOME:00000000000"): no lugar dele vai a matrícula;
-    /// o CPF continua no certificado da assinatura digital.</summary>
-    internal static void DesenharVisto(XGraphics gfx, XRect area, string titular, DateTimeOffset quando, string? matricula = null)
+    /// o CPF continua no certificado da assinatura digital. As medidas são as do carimbo no tamanho padrão, multiplicadas por
+    /// <paramref name="fator"/> quando o carimbo foi redimensionado.</summary>
+    internal static void DesenharVisto(XGraphics gfx, XRect area, string titular, DateTimeOffset quando, string? matricula = null, double fator = 1)
     {
         var nome = NomeDoVisto(titular);
         var linhaMatricula = MatriculaDoVisto(matricula);
-        const double espacoMatricula = 0.8;
-        var alturaMatricula = linhaMatricula is null ? 0 : 4.2 + espacoMatricula;
-        const double rotulo = 4.2, vao = 1.7, entrelinha = 1.12;
+        var espacoMatricula = 0.8 * fator;
+        var alturaMatricula = linhaMatricula is null ? 0 : 4.2 * fator + espacoMatricula;
+        double rotulo = 4.2 * fator, vao = 1.7 * fator;
+        const double entrelinha = 1.12;
         var fonteRotulo = new XFont("Arial", rotulo, XFontStyleEx.Bold);
         var fonteData = new XFont("Arial", rotulo, XFontStyleEx.Regular);
         var data = quando.ToString("dd/MM/yyyy 'às' HH:mm", CultureInfo.InvariantCulture) + " · UTC" +
                    (quando.Offset < TimeSpan.Zero ? "−" : "+") + quando.Offset.ToString("hh\\:mm", CultureInfo.InvariantCulture);
         var largura = area.Width * 0.94;
-        XFont fonteNome = new("Arial", 6.5, XFontStyleEx.Bold);
+        XFont fonteNome = new("Arial", 6.5 * fator, XFontStyleEx.Bold);
         List<string> linhas = [];
-        for (var tamanho = 6.5; tamanho >= 4.5; tamanho -= 0.25)
+        for (var passoNome = 6.5; passoNome >= 4.5; passoNome -= 0.25)
         {
+            var tamanho = passoNome * fator;
             fonteNome = new XFont("Arial", tamanho, XFontStyleEx.Bold);
             linhas = Quebrar(gfx, fonteNome, nome, largura);
             var alturaTotal = rotulo + vao + linhas.Count * tamanho * entrelinha + vao + alturaMatricula + rotulo;

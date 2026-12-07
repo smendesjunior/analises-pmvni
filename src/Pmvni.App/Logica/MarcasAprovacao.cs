@@ -26,9 +26,45 @@ public static class MarcasAprovacao
         largura > 0 && altura > 0 && px >= x && px <= x + largura && py >= y && py <= y + altura;
 
     /// <summary>Posição do carimbo em pontos do PDF, a partir da posição na tela (DIP), dentro da página de
-    /// <paramref name="larguraPagina"/> × <paramref name="alturaPagina"/> pontos.</summary>
-    public static (double X, double Y) CarimboEmPontos(double x, double y, double larguraPagina, double alturaPagina) =>
-        Limitar(x / DipPorPonto, y / DipPorPonto, larguraPagina, alturaPagina, CarimboAprovado.LarguraPt, CarimboAprovado.AlturaPt);
+    /// <paramref name="larguraPagina"/> × <paramref name="alturaPagina"/> pontos. <paramref name="largura"/> é a largura do carimbo em pontos
+    /// (nula = tamanho padrão).</summary>
+    public static (double X, double Y) CarimboEmPontos(double x, double y, double larguraPagina, double alturaPagina, double? largura = null)
+    {
+        var l = largura ?? CarimboAprovado.LarguraPt;
+        return Limitar(x / DipPorPonto, y / DipPorPonto, larguraPagina, alturaPagina, l, CarimboAprovado.AlturaPara(l));
+    }
+
+    /// <summary>Menor e maior tamanho do carimbo, em relação ao padrão.</summary>
+    public const double EscalaMinimaCarimbo = 0.5, EscalaMaximaCarimbo = 2.5;
+
+    /// <summary>Distância, em pixels da tela, até a lateral do carimbo em que o ponteiro pega a lateral para redimensionar.</summary>
+    public const double AlcanceLateral = 7;
+
+    /// <summary>Redimensiona o carimbo arrastando uma lateral, na proporção da arte: puxando a esquerda, a lateral direita fica parada;
+    /// puxando a direita, a esquerda fica parada; o topo nunca se move. O tamanho fica entre <see cref="EscalaMinimaCarimbo"/> e
+    /// <see cref="EscalaMaximaCarimbo"/> do padrão e o carimbo continua inteiro dentro da folha. Tudo em DIP da folha.</summary>
+    /// <returns>A nova esquerda e a nova largura (a altura é <see cref="CarimboAprovado.AlturaPara"/> da largura).</returns>
+    public static (double X, double Largura) RedimensionarCarimbo(bool ladoEsquerdo, double x, double y, double largura,
+        double deslocamento, double larguraFolha, double alturaFolha, double larguraPadrao)
+    {
+        var proporcao = CarimboAprovado.AlturaPt / CarimboAprovado.LarguraPt;
+        var direita = x + largura;
+        var nova = ladoEsquerdo ? largura - deslocamento : largura + deslocamento;
+        var maxima = Math.Min(larguraPadrao * EscalaMaximaCarimbo, ladoEsquerdo ? direita : larguraFolha - x);
+        maxima = Math.Max(0, Math.Min(maxima, (alturaFolha - y) / proporcao));
+        nova = Math.Clamp(nova, Math.Min(larguraPadrao * EscalaMinimaCarimbo, maxima), maxima);
+        return (ladoEsquerdo ? direita - nova : x, nova);
+    }
+
+    /// <summary>Qual lateral do carimbo (em <paramref name="x"/>, <paramref name="y"/>, de <paramref name="largura"/> × <paramref name="altura"/>)
+    /// está sob o ponto: verdadeiro para a esquerda, falso para a direita, nulo para nenhuma. <paramref name="alcance"/> em DIP da folha.</summary>
+    public static bool? LateralEm(double x, double y, double largura, double altura, double px, double py, double alcance)
+    {
+        if (largura <= 0 || altura <= 0 || py < y || py > y + altura) return null;
+        if (Math.Abs(px - x) <= alcance) return true;
+        if (Math.Abs(px - (x + largura)) <= alcance) return false;
+        return null;
+    }
 
     /// <summary>Espaço das observações em pontos do PDF: da posição na tela (DIP) até o pé da página, na largura do bloco.</summary>
     public static (double X, double Y, double Largura, double Altura) NotasEmPontos(double x, double y, double larguraPagina, double alturaPagina)

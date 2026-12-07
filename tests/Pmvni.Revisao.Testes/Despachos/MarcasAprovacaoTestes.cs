@@ -171,6 +171,65 @@ public class MarcasAprovacaoTestes
         }
     }
 
+    [Fact]
+    public void Carimbo_redimensionado_pela_lateral_mantem_a_proporcao_e_fica_na_folha()
+    {
+        const double padrao = 300;
+        // Lateral direita: a esquerda fica parada.
+        var (x, l) = MarcasAprovacao.RedimensionarCarimbo(false, 100, 100, padrao, 60, 2000, 2000, padrao);
+        Assert.Equal((100d, 360d), (x, l));
+        // Lateral esquerda: a direita fica parada.
+        (x, l) = MarcasAprovacao.RedimensionarCarimbo(true, 100, 100, padrao, -60, 2000, 2000, padrao);
+        Assert.Equal(40, x, 6); Assert.Equal(360, l, 6);
+        // Limites de tamanho.
+        Assert.Equal(padrao * MarcasAprovacao.EscalaMinimaCarimbo, MarcasAprovacao.RedimensionarCarimbo(false, 100, 100, padrao, -5000, 2000, 2000, padrao).Largura, 6);
+        Assert.Equal(padrao * MarcasAprovacao.EscalaMaximaCarimbo, MarcasAprovacao.RedimensionarCarimbo(false, 100, 100, padrao, 5000, 9000, 9000, padrao).Largura, 6);
+        // Não passa da borda direita, da esquerda, nem do pé da folha (a altura acompanha a largura).
+        Assert.Equal(200, MarcasAprovacao.RedimensionarCarimbo(false, 800, 0, padrao, 400, 1000, 2000, padrao).Largura, 6);
+        Assert.Equal((0d, 400d), MarcasAprovacao.RedimensionarCarimbo(true, 100, 0, padrao, -400, 2000, 2000, padrao));
+        var alturaLivre = 250;
+        var largura = MarcasAprovacao.RedimensionarCarimbo(false, 0, 1000 - alturaLivre, padrao, 400, 2000, 1000, padrao).Largura;
+        Assert.Equal(alturaLivre, CarimboAprovado.AlturaPara(largura), 6);
+    }
+
+    [Fact]
+    public void Lateral_do_carimbo_sob_o_ponteiro()
+    {
+        Assert.True(MarcasAprovacao.LateralEm(100, 100, 300, 200, 103, 150, 7));
+        Assert.False(MarcasAprovacao.LateralEm(100, 100, 300, 200, 396, 150, 7));
+        Assert.Null(MarcasAprovacao.LateralEm(100, 100, 300, 200, 250, 150, 7)); // meio: mover
+        Assert.Null(MarcasAprovacao.LateralEm(100, 100, 300, 200, 100, 320, 7)); // abaixo do carimbo
+    }
+
+    [Fact]
+    public void Carimbo_redimensionado_leva_data_peticao_e_visto_na_mesma_proporcao()
+    {
+        var quando = new DateTimeOffset(2031, 3, 10, 13, 38, 45, TimeSpan.FromHours(-3));
+        using var pasta = Ambiente.PastaDeTeste("carimbo-redimensionado");
+        using var c = CertificadoDigital.AbrirArquivo(AssinaturaFicticia.GravarPfx(pasta,
+            AssinaturaFicticia.Pfx(de: quando.AddDays(-1), ate: quando.AddYears(1))), AssinaturaFicticia.Senha);
+        var original = AssinaturaFicticia.Pdf(1, comLinha: false).Bytes;
+        var pagina = Assert.Single(CarimboAprovado.DimensoesVisiveis(original));
+        (double Peticao, double Ano, double Rotulo) Tamanhos(double largura)
+        {
+            var desenhada = CarimboAprovado.Desenhar(original, 0, 20, 20, "TESTE-42", c, quando, mostrarCertificado: true, largura: largura);
+            using var pdf = UglyToad.PdfPig.PdfDocument.Open(desenhada);
+            var palavras = pdf.GetPage(1).GetWords().Where(p => p.BoundingBox.Left >= 20 && p.BoundingBox.Right <= 20 + largura
+                && pagina.Altura - p.BoundingBox.Top >= 20 && pagina.Altura - p.BoundingBox.Bottom <= 20 + CarimboAprovado.AlturaPara(largura)).ToList();
+            double Tamanho(string texto) => Assert.Single(palavras, p => p.Text == texto).Letters[0].PointSize;
+            return (Tamanho("TESTE-42"), Tamanho("2031"), Tamanho("ASSINADO"));
+        }
+        var normal = Tamanhos(CarimboAprovado.LarguraPt);
+        var maior = Tamanhos(CarimboAprovado.LarguraPt * 1.5);
+        var menor = Tamanhos(CarimboAprovado.LarguraPt * 0.6);
+        Assert.Equal(1.5, maior.Peticao / normal.Peticao, 2);
+        Assert.Equal(1.5, maior.Ano / normal.Ano, 2);
+        Assert.Equal(1.5, maior.Rotulo / normal.Rotulo, 2);
+        Assert.Equal(0.6, menor.Peticao / normal.Peticao, 2);
+        Assert.Equal(0.6, menor.Ano / normal.Ano, 2);
+        Assert.Equal(0.6, menor.Rotulo / normal.Rotulo, 2);
+    }
+
     [Theory]
     [InlineData("969744", "MATRÍCULA 969744")]
     [InlineData("  matrícula 969744 ", "MATRÍCULA 969744")]
