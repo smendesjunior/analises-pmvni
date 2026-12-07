@@ -93,6 +93,7 @@ internal static class InstalacaoCorreio
             }
             finally { File.Delete(temporario); }
         }
+        CorreioSoImap.Instalar(executavel);
         return executavel;
     }
 

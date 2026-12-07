@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.16
+
+- E-mail: enviados, rascunhos, modelos e arquivo ficam sempre no servidor (IMAP), nunca em Pastas Locais. A cada abertura do e-mail (e a cada 10 minutos) o Editor confere as pastas de cada conta e move para o servidor o que tiver ficado em Pastas Locais. Um e-mail enviado que ficou só no computador e não aparecia em Enviados nem na busca passa a aparecer.
+
 ## 6.0.15
 
 - Despachos: o PDF gerado pelo Word volta a ser aceito. O Word grava o PDF com fluxos de objetos, que o Editor não sabia ler ("PDF ilegível… o leitor mínimo não sabe contar as páginas"), e o despacho ficava sem PDF.

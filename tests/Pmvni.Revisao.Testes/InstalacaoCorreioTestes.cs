@@ -97,4 +97,41 @@ public class InstalacaoCorreioTestes
         }
         finally { Directory.Delete(pasta, true); }
     }
+
+    [Fact]
+    public void correio_recebe_o_autoconfig_que_mantem_tudo_no_imap()
+    {
+        var pasta = Directory.CreateTempSubdirectory("pmvni-correio-imap-").FullName;
+        try
+        {
+            var exe = Path.Combine(pasta, "Correio", "thunderbird.exe");
+            InstalacaoCorreio.ConfigurarServidorMunicipal(exe);
+            var prefs = File.ReadAllText(Path.Combine(pasta, "Correio", "defaults", "pref", CorreioSoImap.NomePreferencias));
+            var cfg = File.ReadAllText(Path.Combine(pasta, "Correio", CorreioSoImap.NomeCfg));
+            Assert.Contains("pref(\"general.config.filename\", \"pmvni.cfg\");", prefs);
+            Assert.Contains("general.config.sandbox_enabled\", false", prefs);
+            // O autoconfig ignora a primeira linha do arquivo: ela precisa ser comentário.
+            Assert.StartsWith("// ", cfg);
+            Assert.DoesNotContain("\r", cfg);
+            Assert.Contains("\"mail-startup-done\"", cfg);
+            Assert.Contains("copyMessages(", cfg);
+            Assert.Contains("fccReplyFollowsParent = false", cfg);
+            var antes = File.GetLastWriteTimeUtc(Path.Combine(pasta, "Correio", CorreioSoImap.NomeCfg));
+            InstalacaoCorreio.ConfigurarServidorMunicipal(exe);
+            Assert.Equal(antes, File.GetLastWriteTimeUtc(Path.Combine(pasta, "Correio", CorreioSoImap.NomeCfg)));
+            Assert.Empty(Directory.GetFiles(pasta, "*.tmp", SearchOption.AllDirectories));
+
+            var node = Environment.GetEnvironmentVariable("PATH")!.Split(Path.PathSeparator)
+                .Select(d => Path.Combine(d.Trim('"'), "node.exe")).FirstOrDefault(File.Exists);
+            if (node is null) return;
+            var copia = Path.Combine(pasta, "cfg.js");
+            File.WriteAllText(copia, cfg);
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(node, ["--check", copia])
+                { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true })!;
+            var erro = p.StandardError.ReadToEnd();
+            p.WaitForExit();
+            Assert.True(p.ExitCode == 0, erro);
+        }
+        finally { Directory.Delete(pasta, true); }
+    }
 }
