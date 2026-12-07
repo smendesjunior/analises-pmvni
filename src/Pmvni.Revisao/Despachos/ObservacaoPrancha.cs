@@ -14,6 +14,10 @@ public sealed record ObservacaoPrancha(string Texto, string Referencia)
         new("O requerente e os profissionais responsáveis respondem, nos limites de suas atribuições, pelas informações ambientais prestadas e pelo cumprimento das licenças e condicionantes exigíveis, inclusive quanto às APPs.", "(Art. 6º do PDM e art. 7º da LC nº 70/1990)."),
         new("A obra deverá ser executada conforme o projeto aprovado e o alvará expedido, sob pena das sanções legalmente cabíveis.", "(Arts. 45 e 52, II, da LC nº 70/1990)."),
         new("O autor do projeto declara, sob sua responsabilidade técnica, a veracidade das informações e a conformidade do projeto com a legislação urbanística e edilícia vigente.", "(Arts. 7º e 52, I, da LC nº 70/1990)."),
+        // 2026-12-07: três novas observações padrão (movimentação de terra, dimensões do terreno e área demarcada).
+        new("Cabe ao requerente e aos profissionais responsáveis, nos limites de suas respectivas responsabilidades, obter a dispensa ou o licenciamento ambiental para a movimentação de terra antes do início da obra, respondendo por eventuais irregularidades, danos e demais consequências dela decorrentes.", "(Decreto Municipal nº 4.177/2022)."),
+        new("As dimensões do terreno adotadas no projeto, para fins de análise e aprovação do projeto arquitetônico, não implicam reconhecimento, aprovação ou regularização de eventual desmembramento da área original.", ""),
+        new("A área demarcada não caracteriza loteamento ou desmembramento. Futuras aprovações ficam condicionadas a nova análise.", "(Art. 82 do PDM – Lei nº 1.382/2020)."),
     ]);
 
     public static double Desenhar(XGraphics grafico, XRect limites, IReadOnlyList<ObservacaoPrancha> itens)

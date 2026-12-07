@@ -193,6 +193,42 @@ public class MarcasAprovacaoTestes
     }
 
     [Fact]
+    public void Observacoes_mudam_so_de_largura_pela_lateral_e_ficam_na_folha()
+    {
+        // Direita: a esquerda fica parada; esquerda: a direita fica parada.
+        Assert.Equal((100d, 300d), MarcasAprovacao.RedimensionarNotas(false, 100, 420, -120, 2000));
+        Assert.Equal((220d, 300d), MarcasAprovacao.RedimensionarNotas(true, 100, 420, 120, 2000));
+        // Nunca abaixo do mínimo nem além das bordas da folha.
+        Assert.Equal(MarcasAprovacao.LarguraMinimaNotasDip, MarcasAprovacao.RedimensionarNotas(false, 100, 420, -5000, 2000).Largura);
+        Assert.Equal(900, MarcasAprovacao.RedimensionarNotas(false, 100, 420, 5000, 1000).Largura);
+        Assert.Equal((0d, 520d), MarcasAprovacao.RedimensionarNotas(true, 100, 420, -5000, 1000));
+        // A largura escolhida vai para o PDF, em pontos.
+        Assert.Equal(300 / MarcasAprovacao.DipPorPonto, MarcasAprovacao.NotasEmPontos(0, 0, 842, 595, 300).Largura, 6);
+    }
+
+    [Fact]
+    public void Observacoes_mais_estreitas_mantem_a_letra_e_ficam_mais_altas()
+    {
+        var itens = ObservacaoPrancha.Predefinidas.Take(3).ToList();
+        double Altura(double largura)
+        {
+            using var doc = new PdfSharp.Pdf.PdfDocument();
+            var pagina = doc.AddPage();
+            using var g = PdfSharp.Drawing.XGraphics.FromPdfPage(pagina);
+            return ObservacaoPrancha.Desenhar(g, new PdfSharp.Drawing.XRect(0, 0, largura, 2000), itens);
+        }
+        Assert.True(Altura(200) > Altura(315));
+    }
+
+    [Fact]
+    public void Novas_observacoes_padrao_estao_na_lista()
+    {
+        Assert.Contains(ObservacaoPrancha.Predefinidas, o => o.Texto.Contains("movimentação de terra") && o.Referencia.Contains("4.177/2022"));
+        Assert.Contains(ObservacaoPrancha.Predefinidas, o => o.Texto.Contains("desmembramento da área original"));
+        Assert.Contains(ObservacaoPrancha.Predefinidas, o => o.Texto.StartsWith("A área demarcada não caracteriza loteamento") && o.Referencia.Contains("Art. 82"));
+    }
+
+    [Fact]
     public void Lateral_do_carimbo_sob_o_ponteiro()
     {
         Assert.True(MarcasAprovacao.LateralEm(100, 100, 300, 200, 103, 150, 7));

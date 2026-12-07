@@ -17,6 +17,20 @@ public static class MarcasAprovacao
 
     public static double LarguraNotas(double larguraFolha) => Math.Min(LarguraNotasDip, larguraFolha);
 
+    /// <summary>Menor largura do bloco de observações, em DIP (a letra não muda de tamanho: o texto só reflui).</summary>
+    public const double LarguraMinimaNotasDip = 200;
+
+    /// <summary>Muda a largura do bloco de observações arrastando uma lateral: puxando a esquerda, a lateral direita fica parada; puxando a
+    /// direita, a esquerda fica parada. Fica entre <see cref="LarguraMinimaNotasDip"/> e a largura da folha. Tudo em DIP da folha.</summary>
+    public static (double X, double Largura) RedimensionarNotas(bool ladoEsquerdo, double x, double largura, double deslocamento, double larguraFolha)
+    {
+        var direita = x + largura;
+        var nova = ladoEsquerdo ? largura - deslocamento : largura + deslocamento;
+        var maxima = Math.Max(0, ladoEsquerdo ? direita : larguraFolha - x);
+        nova = Math.Clamp(nova, Math.Min(LarguraMinimaNotasDip, maxima), maxima);
+        return (ladoEsquerdo ? direita - nova : x, nova);
+    }
+
     /// <summary>Canto superior esquerdo de uma marca de <paramref name="largura"/> × <paramref name="altura"/> mantida por inteiro dentro da
     /// folha (quando a marca é maior que a folha, fica encostada no canto superior esquerdo).</summary>
     public static (double X, double Y) Limitar(double x, double y, double larguraFolha, double alturaFolha, double largura, double altura) =>
@@ -66,10 +80,12 @@ public static class MarcasAprovacao
         return null;
     }
 
-    /// <summary>Espaço das observações em pontos do PDF: da posição na tela (DIP) até o pé da página, na largura do bloco.</summary>
-    public static (double X, double Y, double Largura, double Altura) NotasEmPontos(double x, double y, double larguraPagina, double alturaPagina)
+    /// <summary>Espaço das observações em pontos do PDF: da posição na tela (DIP) até o pé da página, na largura do bloco
+    /// (<paramref name="larguraDip"/>, na tela; o padrão é <see cref="LarguraNotasDip"/>).</summary>
+    public static (double X, double Y, double Largura, double Altura) NotasEmPontos(double x, double y, double larguraPagina, double alturaPagina,
+        double larguraDip = LarguraNotasDip)
     {
-        var largura = Math.Min(LarguraNotasDip / DipPorPonto, larguraPagina);
+        var largura = Math.Min(larguraDip / DipPorPonto, larguraPagina);
         var topo = Math.Clamp(y / DipPorPonto, 0, Math.Max(0, alturaPagina - 1));
         return (Math.Clamp(x / DipPorPonto, 0, Math.Max(0, larguraPagina - largura)), topo, largura, alturaPagina - topo);
     }

@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.10
+
+- Emitir projeto aprovado: três novas observações padrão (dispensa ou licenciamento ambiental da movimentação de terra, dimensões do terreno sem reconhecer desmembramento e área demarcada que não caracteriza loteamento ou desmembramento).
+- O bloco de observações pode ficar mais largo ou mais estreito arrastando as laterais; a letra continua do mesmo tamanho e o texto se reorganiza nas linhas.
+
 ## 6.0.9
 
 - Emitir projeto aprovado: o carimbo pode ser aumentado ou diminuído arrastando as laterais, sempre na proporção da arte (de 50% a 250% do tamanho padrão). A data, a petição e a assinatura digital acompanham o tamanho do carimbo.

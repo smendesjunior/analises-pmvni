@@ -38,14 +38,17 @@ internal sealed class JanelaAprovacao : Window
     readonly ArrasteMarca arrasteMarca = new();
     FrameworkElement? marcaArrastada;
     uint? ponteiroDaMarca;
-    // Redimensionamento do carimbo pelas laterais (2026-12-07): o tamanho só é gravado ao soltar; perder a captura volta ao tamanho gravado.
+    // Redimensionamento pelas laterais (2026-12-07): o carimbo muda de tamanho na proporção da arte; as observações mudam só de largura
+    // (a letra fica do mesmo tamanho e o texto reflui). O tamanho só é gravado ao soltar; perder a captura volta ao tamanho gravado.
     const double LarguraPadraoSelo = CarimboAprovado.LarguraPt * MarcasAprovacao.DipPorPonto;
-    double larguraSelo = LarguraPadraoSelo;
+    double larguraSelo = LarguraPadraoSelo, larguraNotas = MarcasAprovacao.LarguraNotasDip;
     uint? ponteiroDoTamanho;
+    FrameworkElement? redimensionada;
     bool puxandoEsquerda;
     double tamanhoInicioPonteiro, tamanhoInicioX, tamanhoInicioLargura;
-    // Alças nas laterais do carimbo posto, para indicar que elas podem ser puxadas.
-    readonly Microsoft.UI.Xaml.Shapes.Rectangle alcaEsquerda = Alca(), alcaDireita = Alca();
+    // Alças nas laterais do carimbo e das observações postos, para indicar que elas podem ser puxadas.
+    readonly Microsoft.UI.Xaml.Shapes.Rectangle alcaEsquerda = Alca(), alcaDireita = Alca(), alcaNotasEsquerda = Alca(), alcaNotasDireita = Alca();
+    double LarguraNotasNaFolha => Math.Min(larguraNotas, folha.Width > 0 ? folha.Width : larguraNotas);
     bool escolhendoNotas;
     Point inicioArraste;
     double inicioHorizontal, inicioVertical;
@@ -177,7 +180,7 @@ internal sealed class JanelaAprovacao : Window
                 PdfSharp.Drawing.XRect? area = null;
                 if (escolhidas.Count > 0)
                 {
-                    var bloco = MarcasAprovacao.NotasEmPontos(nx, ny, tamanho.Largura, tamanho.Altura);
+                    var bloco = MarcasAprovacao.NotasEmPontos(nx, ny, tamanho.Largura, tamanho.Altura, LarguraNotasNaFolha);
                     area = new PdfSharp.Drawing.XRect(bloco.X, bloco.Y, bloco.Largura, bloco.Altura);
                 }
                 var larguraPt = Math.Min(larguraSelo / DipPorPonto, Math.Min(tamanho.Largura, tamanho.Altura * CarimboAprovado.LarguraPt / CarimboAprovado.AlturaPt));
@@ -197,6 +200,7 @@ internal sealed class JanelaAprovacao : Window
         Closed += (_, _) => { fechada = true; fim.TrySetResult(null); };
         folha.Background = new SolidColorBrush(Colors.White);
         folha.Children.Add(pagina); folha.Children.Add(selo); folha.Children.Add(alcaEsquerda); folha.Children.Add(alcaDireita); folha.Children.Add(notas);
+        folha.Children.Add(alcaNotasEsquerda); folha.Children.Add(alcaNotasDireita);
         vista.Content = folha;
         vista.HorizontalContentAlignment = HorizontalAlignment.Center;
         vista.VerticalContentAlignment = VerticalAlignment.Center;
@@ -250,7 +254,7 @@ internal sealed class JanelaAprovacao : Window
                 if (arrasteMarca.Mover(p.X, p.Y, folha.Width, folha.Height, marca.ActualWidth, marca.ActualHeight) is { } nova)
                 {
                     Canvas.SetLeft(marca, nova.X); Canvas.SetTop(marca, nova.Y);
-                    if (marca == selo) PosicionarAlcas();
+                    PosicionarAlcas();
                 }
                 e.Handled = true;
             }
@@ -267,7 +271,7 @@ internal sealed class JanelaAprovacao : Window
             else if (!carregando)
             {
                 var p = e.GetCurrentPoint(folha).Position;
-                folha.MostrarMao(true, MarcaEm(p) is not null, LateralDoSeloEm(p) is not null);
+                folha.MostrarMao(true, MarcaEm(p) is not null, LateralEm(p) is not null);
             }
         };
         folha.PointerPressed += (_, e) =>
@@ -275,12 +279,11 @@ internal sealed class JanelaAprovacao : Window
             var p = e.GetCurrentPoint(folha);
             if (!p.Properties.IsLeftButtonPressed || carregando || pagina.Source is null) return;
             if (modo != Colocacao.Nenhuma) Posicionar(p.Position.X, p.Position.Y, true);
-            else if (LateralDoSeloEm(p.Position) is { } esquerda && folha.CapturePointer(e.Pointer))
+            else if (LateralEm(p.Position) is { } lateral && folha.CapturePointer(e.Pointer))
             {
-                // Lateral do carimbo: arrastar muda o tamanho, na proporção da arte.
+                // Lateral do carimbo (tamanho, na proporção da arte) ou das observações (só a largura).
                 ponteiroDoTamanho = e.Pointer.PointerId;
-                puxandoEsquerda = esquerda;
-                (tamanhoInicioPonteiro, tamanhoInicioX, tamanhoInicioLargura) = (p.Position.X, x, larguraSelo);
+                IniciarRedimensionamento(lateral.Marca, lateral.Esquerda, p.Position.X);
             }
             else if (MarcaEm(p.Position) is { } marca && folha.CapturePointer(e.Pointer))
             {
@@ -405,54 +408,97 @@ internal sealed class JanelaAprovacao : Window
         Fill = new SolidColorBrush(Colors.White), Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 20, 92, 59)),
     };
 
-    /// <summary>A lateral do carimbo posto nesta página sob o ponto (verdadeiro = esquerda), com alcance fixo na tela qualquer que seja o zoom.</summary>
-    bool? LateralDoSeloEm(Point p)
+    /// <summary>A lateral de uma marca posta nesta página sob o ponto (Esquerda = lateral esquerda), com alcance fixo na tela qualquer que
+    /// seja o zoom. As observações ficam por cima do carimbo: as laterais delas vêm primeiro, e sobre elas o carimbo não é pego.</summary>
+    (FrameworkElement Marca, bool Esquerda)? LateralEm(Point p)
     {
-        if (apenasRevisao || modo != Colocacao.Nenhuma || paginaSelo != indice) return null;
-        // As observações ficam por cima do carimbo: sobre elas, o ponteiro pega as observações.
-        if (paginaNotas == indice && escolhidas.Count > 0 && MarcasAprovacao.Contem(nx, ny, notas.ActualWidth, notas.ActualHeight, p.X, p.Y)) return null;
+        if (apenasRevisao || modo != Colocacao.Nenhuma) return null;
         var alcance = MarcasAprovacao.AlcanceLateral / Math.Max(.1, vista.ZoomFactor);
-        return MarcasAprovacao.LateralEm(Canvas.GetLeft(selo), Canvas.GetTop(selo), selo.Width, selo.Height, p.X, p.Y, alcance);
+        var comNotas = paginaNotas == indice && escolhidas.Count > 0;
+        if (comNotas && MarcasAprovacao.LateralEm(Canvas.GetLeft(notas), Canvas.GetTop(notas), notas.ActualWidth, notas.ActualHeight, p.X, p.Y, alcance) is { } n)
+            return (notas, n);
+        if (paginaSelo != indice) return null;
+        if (comNotas && MarcasAprovacao.Contem(nx, ny, notas.ActualWidth, notas.ActualHeight, p.X, p.Y)) return null;
+        return MarcasAprovacao.LateralEm(Canvas.GetLeft(selo), Canvas.GetTop(selo), selo.Width, selo.Height, p.X, p.Y, alcance) is { } s ? (selo, s) : null;
+    }
+
+    void IniciarRedimensionamento(FrameworkElement marca, bool esquerda, double ponteiroX)
+    {
+        redimensionada = marca;
+        puxandoEsquerda = esquerda;
+        (tamanhoInicioPonteiro, tamanhoInicioX, tamanhoInicioLargura) = marca == selo ? (ponteiroX, x, larguraSelo) : (ponteiroX, nx, LarguraNotasNaFolha);
     }
 
     void Redimensionar(double ponteiroX)
     {
-        var (novoX, novaLargura) = MarcasAprovacao.RedimensionarCarimbo(puxandoEsquerda, tamanhoInicioX, y, tamanhoInicioLargura,
-            ponteiroX - tamanhoInicioPonteiro, folha.Width, folha.Height, LarguraPadraoSelo);
-        selo.Width = novaLargura; selo.Height = CarimboAprovado.AlturaPara(novaLargura);
-        Canvas.SetLeft(selo, novoX);
+        if (redimensionada == selo)
+        {
+            var (novoX, novaLargura) = MarcasAprovacao.RedimensionarCarimbo(puxandoEsquerda, tamanhoInicioX, y, tamanhoInicioLargura,
+                ponteiroX - tamanhoInicioPonteiro, folha.Width, folha.Height, LarguraPadraoSelo);
+            selo.Width = novaLargura; selo.Height = CarimboAprovado.AlturaPara(novaLargura);
+            Canvas.SetLeft(selo, novoX);
+            estado.Text = $"Carimbo: {novaLargura / LarguraPadraoSelo:P0} do tamanho padrão";
+        }
+        else if (redimensionada == notas)
+        {
+            var (novoX, novaLargura) = MarcasAprovacao.RedimensionarNotas(puxandoEsquerda, tamanhoInicioX, tamanhoInicioLargura,
+                ponteiroX - tamanhoInicioPonteiro, folha.Width);
+            notas.Width = novaLargura;
+            Canvas.SetLeft(notas, novoX);
+            estado.Text = $"Observações: {novaLargura / MarcasAprovacao.LarguraNotasDip:P0} da largura padrão";
+        }
         PosicionarAlcas();
-        estado.Text = $"Carimbo: {novaLargura / LarguraPadraoSelo:P0} do tamanho padrão";
     }
 
     void ConcluirRedimensionamento(double ponteiroX)
     {
         Redimensionar(ponteiroX);
         ponteiroDoTamanho = null;
-        x = Canvas.GetLeft(selo); larguraSelo = selo.Width;
+        if (redimensionada == selo) { x = Canvas.GetLeft(selo); larguraSelo = selo.Width; }
+        else if (redimensionada == notas)
+        {
+            nx = Canvas.GetLeft(notas); larguraNotas = notas.Width;
+            // Mais estreito, o texto fica mais alto: sobe o bloco só o necessário para continuar inteiro na folha.
+            notas.Measure(new Windows.Foundation.Size(larguraNotas, double.PositiveInfinity));
+            (nx, ny) = MarcasAprovacao.Limitar(nx, ny, folha.Width, folha.Height, larguraNotas, notas.DesiredSize.Height);
+        }
+        redimensionada = null;
         Atualizar();
     }
 
     void CancelarRedimensionamento()
     {
         ponteiroDoTamanho = null;
+        redimensionada = null;
         folha.ReleasePointerCaptures();
-        Atualizar(); // devolve o carimbo ao tamanho gravado
+        Atualizar(); // devolve a marca ao tamanho gravado
     }
 
-    /// <summary>As alças no meio das laterais do carimbo, com tamanho fixo na tela qualquer que seja o zoom.</summary>
+    /// <summary>As alças no meio das laterais do carimbo e das observações, com tamanho fixo na tela qualquer que seja o zoom.</summary>
     void PosicionarAlcas()
     {
-        var visivel = !apenasRevisao && modo == Colocacao.Nenhuma && paginaSelo == indice && selo.Visibility == Visibility.Visible;
+        var livre = !apenasRevisao && modo == Colocacao.Nenhuma;
         var fator = 1 / Math.Max(.1, vista.ZoomFactor);
-        double largura = 6 * fator, altura = Math.Min(28 * fator, selo.Height * .6);
-        double sx = Canvas.GetLeft(selo), sy = Canvas.GetTop(selo);
-        foreach (var (alca, cx) in new[] { (alcaEsquerda, sx), (alcaDireita, sx + selo.Width) })
+        void Alcas(FrameworkElement marca, bool visivel, double largura, double altura, Microsoft.UI.Xaml.Shapes.Rectangle esquerda, Microsoft.UI.Xaml.Shapes.Rectangle direita)
         {
-            alca.Visibility = visivel ? Visibility.Visible : Visibility.Collapsed;
-            alca.Width = largura; alca.Height = altura; alca.StrokeThickness = 1.2 * fator;
-            Canvas.SetLeft(alca, cx - largura / 2); Canvas.SetTop(alca, sy + (selo.Height - altura) / 2);
+            if (!visivel || !double.IsFinite(largura) || !double.IsFinite(altura))
+            {
+                esquerda.Visibility = direita.Visibility = Visibility.Collapsed;
+                return;
+            }
+            double l = 6 * fator, a = Math.Min(28 * fator, altura * .6);
+            double mx = Canvas.GetLeft(marca), my = Canvas.GetTop(marca);
+            foreach (var (alca, cx) in new[] { (esquerda, mx), (direita, mx + largura) })
+            {
+                alca.Visibility = visivel ? Visibility.Visible : Visibility.Collapsed;
+                alca.Width = l; alca.Height = Math.Max(0, a); alca.StrokeThickness = 1.2 * fator;
+                Canvas.SetLeft(alca, cx - l / 2); Canvas.SetTop(alca, my + (altura - a) / 2);
+            }
         }
+        Alcas(selo, livre && paginaSelo == indice && selo.Visibility == Visibility.Visible, selo.Width, selo.Height, alcaEsquerda, alcaDireita);
+        var comNotas = livre && paginaNotas == indice && escolhidas.Count > 0 && notas.Visibility == Visibility.Visible;
+        if (comNotas) notas.Measure(new Windows.Foundation.Size(notas.Width, double.PositiveInfinity));
+        Alcas(notas, comNotas, notas.Width, notas.DesiredSize.Height, alcaNotasEsquerda, alcaNotasDireita);
     }
 
     async Task ReabrirNotasAsync()
@@ -472,7 +518,7 @@ internal sealed class JanelaAprovacao : Window
             larguraSelo = Math.Min(larguraSelo, Math.Min(folha.Width, folha.Height * CarimboAprovado.LarguraPt / CarimboAprovado.AlturaPt));
             selo.Width = larguraSelo; selo.Height = CarimboAprovado.AlturaPara(larguraSelo);
         }
-        var largura = carimbo ? selo.Width : MarcasAprovacao.LarguraNotas(folha.Width);
+        var largura = carimbo ? selo.Width : LarguraNotasNaFolha;
         if (largura > folha.Width || carimbo && selo.Height > folha.Height) return;
         elemento.Width = largura;
         elemento.Visibility = Visibility.Visible;
@@ -492,6 +538,7 @@ internal sealed class JanelaAprovacao : Window
         selo.Visibility = paginaSelo == indice ? Visibility.Visible : Visibility.Collapsed;
         notas.Visibility = paginaNotas == indice ? Visibility.Visible : Visibility.Collapsed;
         selo.Width = larguraSelo; selo.Height = CarimboAprovado.AlturaPara(larguraSelo);
+        if (paginaNotas == indice) notas.Width = LarguraNotasNaFolha;
         Canvas.SetLeft(selo, x); Canvas.SetTop(selo, y); Canvas.SetLeft(notas, nx); Canvas.SetTop(notas, ny);
         PosicionarAlcas();
         confirmar.IsEnabled = !carregando && (paginaSelo == indice || paginaNotas == indice)
@@ -510,8 +557,8 @@ internal sealed class JanelaAprovacao : Window
             _ when apenasRevisao => "Confira a prancha e escolha se deseja acrescentar uma marcação.",
             _ when confirmar.IsEnabled => "Prancha preparada para confirmação. " + (paginaSelo == indice, paginaNotas == indice) switch
             {
-                (true, true) => "Arraste o carimbo ou as observações para movê-los; puxe as laterais do carimbo para mudar o tamanho; clique nas observações para alterá-las.",
-                (false, true) => "Arraste as observações para movê-las; clique nelas para alterá-las.",
+                (true, true) => "Arraste o carimbo ou as observações para movê-los; puxe as laterais para mudar o tamanho do carimbo ou a largura das observações; clique nas observações para alterá-las.",
+                (false, true) => "Arraste as observações para movê-las; puxe as laterais para mudar a largura; clique nelas para alterá-las.",
                 _ => "Arraste o carimbo para movê-lo; puxe as laterais para mudar o tamanho.",
             },
             _ => "Arraste para mover a prancha. Use Shift + roda para ampliar ou reduzir. Selecione o carimbo ou as observações para posicioná-los.",
@@ -552,7 +599,7 @@ internal sealed class JanelaAprovacao : Window
             }
             else if (noLugar)
             {
-                var largura = MarcasAprovacao.LarguraNotas(folha.Width);
+                var largura = LarguraNotasNaFolha;
                 notas.Width = largura;
                 notas.Measure(new Windows.Foundation.Size(largura, double.PositiveInfinity));
                 (nx, ny) = MarcasAprovacao.Limitar(nx, ny, folha.Width, folha.Height, largura, notas.DesiredSize.Height);
@@ -630,10 +677,10 @@ internal sealed class JanelaAprovacao : Window
 
             // Redimensionamento pela lateral direita (mesmo caminho do ponteiro): amplia 40% na proporção da arte.
             var esquerdaAntes = janela.x;
-            var lado = janela.LateralDoSeloEm(new Point(janela.x + janela.selo.Width, janela.y + janela.selo.Height / 2))
+            var (marcaLateral, lado) = janela.LateralEm(new Point(janela.x + janela.selo.Width, janela.y + janela.selo.Height / 2))
                 ?? throw new InvalidOperationException("A lateral direita do carimbo não foi encontrada.");
-            janela.puxandoEsquerda = lado;
-            (janela.tamanhoInicioPonteiro, janela.tamanhoInicioX, janela.tamanhoInicioLargura) = (janela.x + janela.selo.Width, janela.x, janela.larguraSelo);
+            if (marcaLateral != janela.selo) throw new InvalidOperationException("A lateral pega não é a do carimbo.");
+            janela.IniciarRedimensionamento(marcaLateral, lado, janela.x + janela.selo.Width);
             janela.ponteiroDoTamanho = 0;
             janela.ConcluirRedimensionamento(janela.x + janela.larguraSelo * 1.4);
             relato.Add($"redimensionado: lado {(lado ? "esquerdo" : "direito")}, {janela.larguraSelo / LarguraPadraoSelo:P0} do padrão, "
@@ -653,6 +700,17 @@ internal sealed class JanelaAprovacao : Window
             }
             Arrastar(janela.x + 20, janela.y + 20, 80, 80);
             Arrastar(janela.nx + 20, janela.ny + 10, 80, 80 + janela.selo.Height + 30);
+            // Largura das observações pela lateral direita: de 420 para 300 DIP; a letra fica igual e o texto reflui.
+            var notasAntes = (janela.nx, Altura: janela.notas.ActualHeight, Fonte: janela.notas.FontSize);
+            var (marcaNotas, ladoNotas) = janela.LateralEm(new Point(janela.nx + janela.notas.ActualWidth, janela.ny + janela.notas.ActualHeight / 2))
+                ?? throw new InvalidOperationException("A lateral direita das observações não foi encontrada.");
+            if (marcaNotas != janela.notas) throw new InvalidOperationException("A lateral pega não é a das observações.");
+            janela.IniciarRedimensionamento(marcaNotas, ladoNotas, janela.nx + janela.notas.ActualWidth);
+            janela.ponteiroDoTamanho = 0;
+            janela.ConcluirRedimensionamento(janela.nx + 300);
+            janela.notas.UpdateLayout();
+            relato.Add($"observações: largura {janela.larguraNotas:0} DIP, altura {notasAntes.Altura:0} -> {janela.notas.ActualHeight:0} DIP, letra {notasAntes.Fonte} -> {janela.notas.FontSize}"
+                + (janela.nx == notasAntes.nx ? ", esquerda parada" : ", ESQUERDA MOVEU"));
             await Task.Delay(400);
             relato.Add($"arrastadas: carimbo ({janela.x:0},{janela.y:0}) observações ({janela.nx:0},{janela.ny:0}) DIP");
             await Gravar(janela.raiz, "aprovacao-2-arrastadas.png");
