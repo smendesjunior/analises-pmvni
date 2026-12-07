@@ -238,7 +238,7 @@ public class MarcasAprovacaoTestes
     }
 
     [Fact]
-    public void Carimbo_redimensionado_leva_data_peticao_e_visto_na_mesma_proporcao()
+    public void Carimbo_redimensionado_leva_peticao_e_visto_com_a_data_na_mesma_proporcao()
     {
         var quando = new DateTimeOffset(2031, 3, 10, 13, 38, 45, TimeSpan.FromHours(-3));
         using var pasta = Ambiente.PastaDeTeste("carimbo-redimensionado");
@@ -253,7 +253,9 @@ public class MarcasAprovacaoTestes
             var palavras = pdf.GetPage(1).GetWords().Where(p => p.BoundingBox.Left >= 20 && p.BoundingBox.Right <= 20 + largura
                 && pagina.Altura - p.BoundingBox.Top >= 20 && pagina.Altura - p.BoundingBox.Bottom <= 20 + CarimboAprovado.AlturaPara(largura)).ToList();
             double Tamanho(string texto) => Assert.Single(palavras, p => p.Text == texto).Letters[0].PointSize;
-            return (Tamanho("TESTE-42"), Tamanho("2031"), Tamanho("ASSINADO"));
+            // 2026-12-07: os campos de data da arte ficam em branco; a data que escala é a do visto.
+            Assert.DoesNotContain(palavras, p => p.Text == "2031");
+            return (Tamanho("TESTE-42"), Tamanho("10/03/2031"), Tamanho("ASSINADO"));
         }
         var normal = Tamanhos(CarimboAprovado.LarguraPt);
         var maior = Tamanhos(CarimboAprovado.LarguraPt * 1.5);

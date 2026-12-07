@@ -24,7 +24,7 @@ public static class CertificacaoPrancha
 
     // 2026-12-05: as mesmas vias do instalador do kit. Z: pode estar mapeada para \pmvni\Obras (Z:\Engenharia\...) ou já para
     // \pmvni\Obras\Engenharia (Z:\KIT...), e o nome do servidor pode falhar quando o IP responde (O: e 172.16.100.210).
-    static readonly string[] KitsNaRede =
+    internal static readonly string[] KitsNaRede =
     [
         @"Z:\Engenharia\KIT DE TREINAMENTO DE IA (PMVNI)",
         @"Z:\KIT DE TREINAMENTO DE IA (PMVNI)",

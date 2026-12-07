@@ -122,7 +122,7 @@ public static class ComponentesDoKit
         var em = word.Disponivel ? word.Versao + (lo.Disponivel ? " · reserva: " + (lo.Versao ?? "LibreOffice") : "")
             : lo.Disponivel ? lo.Versao ?? "LibreOffice" : null;
         return new LinhaComponente(Pdf, em, em, em is null ? SituacaoComponente.Ausente : SituacaoComponente.EmDia,
-            em is null ? "Sem Word e sem LibreOffice: o despacho sai só em Word (DOCX). Instalar traz o LibreOffice." : Pdf.Ajuda, false);
+            em is null ? "Sem Word e sem LibreOffice: os despachos não podem ser gerados (o PDF é obrigatório). Instalar traz o LibreOffice." : Pdf.Ajuda, false);
     }
 
     /// <summary>O pdftoppm do Poppler que o instalador do kit põe em <c>%LOCALAPPDATA%\PMVNI\ferramentas\poppler</c>.</summary>

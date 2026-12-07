@@ -172,6 +172,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         IniciarPastas();
         IniciarNovoDespacho();
         IniciarAssinatura();
+        InstalarCertificadosDoKitEmSegundoPlano();
         IniciarAgentes();
         IniciarNovoRelatorio();
         IniciarComparativo();

@@ -885,7 +885,7 @@ public sealed partial class MainWindow
         await MostrarConferenciaAsync(s);
     }
 
-    /// <summary>Passo 3 na tela: os erros da validação (e "Voltar e editar"), ou cada página do PDF com a sua caixa, ou o aviso de que sai só o DOCX.</summary>
+    /// <summary>Passo 3 na tela: os erros da validação (e "Voltar e editar"), ou cada página do PDF com a sua caixa, ou o erro de que o PDF não foi gerado (e nada é gravado).</summary>
     async Task MostrarConferenciaAsync(SessaoNovoDespacho s)
     {
         if (s.Preparacao is not { } p) return;
@@ -903,9 +903,13 @@ public sealed partial class MainWindow
         }
         if (p.Pdf is null)
         {
-            n.AvisoSemPdf.Message = p.MensagemSemPdf ?? "";
+            // 2026-12-07: sem PDF o despacho falha à vista (antes saía só o DOCX, com um aviso fácil de passar despercebido, e a
+            // gravação dizia "Despacho gravado"). O motivo fica na página, numa notificação do Windows e no registro desta estação.
+            n.AvisoSemPdf.Message = p.MensagemSemPdf ?? "O PDF não foi gerado.";
             n.AvisoSemPdf.IsOpen = true;
-            if (!s.SoPdf) n.BotaoGravar.Content = "Gravar só o Word (.docx)";
+            RegistroErros.Gravar("despacho.sem-pdf." + (p.SemPdfMotivo ?? "SEM_MOTIVO") + " · " + (Conversor.Versao ?? "sem Word e sem LibreOffice"),
+                new InvalidOperationException(p.SemPdfMotivo));
+            NotificacoesWindows.Mostrar("O PDF do despacho não foi gerado", "Nada foi gravado. Abra o Editor para ver o motivo.");
             AtualizarGravar(s);
             return;
         }
@@ -930,16 +934,14 @@ public sealed partial class MainWindow
 
     void AtualizarGravar(SessaoNovoDespacho s)
     {
-        N.BotaoGravar.IsEnabled = s.Preparacao is { } p && FluxoNovoDespacho.PodeGravar(p, s.Conferidas) && (!s.SoPdf || p.Pdf is not null)
-                                  && (p.Pdf is null || N.CaixasDasPaginas.Count == p.Paginas);
+        N.BotaoGravar.IsEnabled = s.Preparacao is { } p && FluxoNovoDespacho.PodeGravar(p, s.Conferidas) && N.CaixasDasPaginas.Count == p.Paginas;
         var motivo = s.Preparacao switch
         {
             null => "Aguarde a preparação do documento.",
             { Erros.Count: > 0 } => "Corrija os erros indicados na conferência.",
-            { Pdf: null } when s.SoPdf => "A conversão não gerou um PDF.",
+            { Pdf: null } => "A conversão não gerou o PDF: sem ele, o despacho não é gravado.",
             { Pdf: not null, Paginas: int paginas } when N.CaixasDasPaginas.Count != paginas => "As páginas do PDF não estão disponíveis para conferência.",
-            { Pdf: not null } => "Confira e marque todas as páginas do PDF.",
-            _ => "O arquivo Word não está disponível.",
+            _ => "Confira e marque todas as páginas do PDF.",
         };
         N.AtualizarDicaDeGravacao(motivo);
     }
@@ -954,13 +956,13 @@ public sealed partial class MainWindow
 
     // ---------- gravar ----------
 
-    /// <summary>"Gravar na pasta do processo" (ou "Gravar só o DOCX"): na fila. null se não gravou (o motivo à vista).</summary>
+    /// <summary>"Gravar na pasta do processo": na fila. null se não gravou (o motivo à vista).</summary>
     internal Task<Entrega?> GravarDespachoAsync() => NaFilaAsync(GravarDespachoNaVezAsync);
 
     async Task<Entrega?> GravarDespachoNaVezAsync()
     {
         if (novo is not { Passo: PassoNovoDespacho.Conferencia, Preparacao: { } p } s) return null;
-        if (!FluxoNovoDespacho.PodeGravar(p, s.Conferidas) || (s.SoPdf && p.Pdf is null)) return null;
+        if (!FluxoNovoDespacho.PodeGravar(p, s.Conferidas)) return null;
         N.MostrarEspera("Gravando na pasta do processo…", interromper: false);
         Entrega e;
         try

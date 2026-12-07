@@ -132,7 +132,8 @@ public sealed class FluxoNovoDespachoTestes
         Assert.False(FluxoNovoDespacho.PodeGravar(comPdf, new[] { 1, 2, 3 }));
 
         var semPdf = new Preparacao("trabalho", docx, null, null, [], "SEM_LIBREOFFICE", "O LibreOffice não está instalado…", []);
-        Assert.True(FluxoNovoDespacho.PodeGravar(semPdf, Array.Empty<int>()));
+        // 2026-12-07: sem PDF o despacho falha (não sai mais só o DOCX).
+        Assert.False(FluxoNovoDespacho.PodeGravar(semPdf, Array.Empty<int>()));
 
         var comErro = new Preparacao("trabalho", [], null, null, [], null, null, ["O modelo do kit mudou depois de aberto; abra o Novo despacho de novo."]);
         Assert.False(FluxoNovoDespacho.PodeGravar(comErro, Array.Empty<int>()));

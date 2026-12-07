@@ -195,7 +195,8 @@ public static class FluxoNovoDespacho
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(conferidas);
         if (p.Erros.Count > 0) return false;
-        if (p.Pdf is null) return p.Docx.Length > 0;
+        // 2026-12-07: sem PDF, nada é gravado (o despacho falha com o motivo à vista; não sai mais só o DOCX).
+        if (p.Pdf is null) return false;
         var n = p.Paginas ?? 0;
         return n > 0 && conferidas.Distinct().Order().SequenceEqual(Enumerable.Range(1, n));
     }

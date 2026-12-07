@@ -463,7 +463,7 @@
                 <local:LinhaComAcoes>
                   <StackPanel Spacing="4" VerticalAlignment="Center">
                     <TextBlock TextAlignment="Left" Text="Conversor de PDF" Style="{StaticResource PmvniAjusteTitulo}"/>
-                    <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" Text="Gera o PDF dos despachos sobre uma cópia do DOCX. Usa o Microsoft Word quando o Office está instalado; senão (ou se o Word falhar), o LibreOffice. Sem nenhum dos dois, sai só o DOCX. Os botões abaixo escolhem o LibreOffice de reserva."/>
+                    <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}" Text="Gera o PDF dos despachos sobre uma cópia do DOCX. Usa o Microsoft Word quando o Office está instalado; senão (ou se o Word falhar), o LibreOffice. Sem nenhum dos dois (ou se a conversão falhar), o despacho não é gravado e o motivo aparece na tela. Os botões abaixo escolhem o LibreOffice de reserva."/>
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" x:Name="BotaoEscolherSoffice" x:FieldModifier="internal" Content="Escolher…" AutomationProperties.Name="Escolher o programa do LibreOffice"

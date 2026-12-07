@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.12
+
+- Despachos: quando o PDF não pode ser gerado (sem Word e sem LibreOffice, conversão que falha ou demora demais, ou falta da fonte Verdana), o despacho não é mais gravado só em Word. O motivo aparece em vermelho na tela e numa notificação do Windows, e fica registrado nos logs do computador.
+- Carimbo de projeto aprovado: os campos de data da arte ficam em branco. A data e a hora continuam no visto do analista e na assinatura digital.
+- Quem não tem certificado digital pessoal configurado passa a assinar os despachos e o carimbo com o certificado do Setor de Análise e Aprovação de Projetos. Ele fica no kit da rede e se instala sozinho em cada computador.
+
 ## 6.0.11
 
 - Relatório cadastral: quando o trecho do SQLink não é achado na frente do lote, o relatório mostra só o trecho de via e a calçada mais próximos (até 40 m) e lista os demais IDs da rua numa linha, em vez de um quadro para cada registro da rua inteira (antes podiam ser dezenas de páginas).

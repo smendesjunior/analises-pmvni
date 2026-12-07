@@ -105,8 +105,8 @@ public static class EmissaoDespacho
 
         if (r.Pdf is null)
             return r.Motivo == "SEM_LIBREOFFICE" || r.Motivo is null
-                ? SemPdf("SEM_LIBREOFFICE", "Nem o Microsoft Word nem o LibreOffice estão instalados neste computador. O despacho será gravado só em Word (DOCX). "
-                                            + "Para o PDF, instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e use Despachos › Gerar PDF.")
+                ? SemPdf("SEM_LIBREOFFICE", "Nem o Microsoft Word nem o LibreOffice estão instalados neste computador, e sem PDF o despacho não é gravado. "
+                                            + "Instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e gere o despacho de novo.")
                 : SemPdf(r.Motivo, Falhou(r.Motivo == "TEMPO_ESGOTADO" ? "tempo esgotado" : r.Detalhe ?? "sem detalhe"));
 
         InfoPdf info;
@@ -115,7 +115,7 @@ public static class EmissaoDespacho
         var fontes = InfoPdf.Fontes(r.Pdf);
         if (!fontes.Any(f => f.StartsWith("Verdana", StringComparison.Ordinal)))
             return SemPdf("SEM_VERDANA", "O PDF saiu sem a fonte Verdana (fontes: " + (fontes.Count == 0 ? "nenhuma" : string.Join(", ", fontes))
-                                         + "); será gravado só o DOCX.", fontes);
+                                         + "); sem a Verdana o PDF não vale e o despacho não é gravado. Instale a fonte Verdana neste computador e gere de novo.", fontes);
         if (assinador is null) return new Preparacao(pastaTrabalho, docx, r.Pdf, info.Paginas, fontes, null, null, Array.Empty<string>());
 
         // Assinatura digital: o PDF assinado é o que se confere e o que se grava; se ela falhar, nada pode ser gravado.
@@ -135,7 +135,7 @@ public static class EmissaoDespacho
     }
 
     static string Falhou(string detalhe) =>
-        "Não foi possível gerar o PDF (" + detalhe + "). O despacho será gravado só em Word (DOCX); use Despachos › Gerar PDF para tentar de novo.";
+        "Não foi possível gerar o PDF (" + detalhe + "). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Kit PMVNI.";
 
     static void ExigirPaginas(int paginas, IReadOnlyList<int>? conferidas)
     {

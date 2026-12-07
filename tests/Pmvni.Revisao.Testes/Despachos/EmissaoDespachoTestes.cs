@@ -123,7 +123,7 @@ public sealed class EmissaoDespachoTestes
         Assert.Empty(p.Erros);
         Assert.Null(p.Pdf);
         Assert.Equal("CONVERSAO_FALHOU", p.SemPdfMotivo);
-        Assert.Equal("Não foi possível gerar o PDF (arquivo preso). O despacho será gravado só em Word (DOCX); use Despachos › Gerar PDF para tentar de novo.",
+        Assert.Equal("Não foi possível gerar o PDF (arquivo preso). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Kit PMVNI.",
             p.MensagemSemPdf);
     }
 
@@ -230,7 +230,7 @@ public sealed class EmissaoDespachoTestes
         Assert.Null(p.Pdf);
         Assert.Null(p.Paginas);
         Assert.Equal("SEM_LIBREOFFICE", p.SemPdfMotivo);
-        Assert.Equal("Nem o Microsoft Word nem o LibreOffice estão instalados neste computador. O despacho será gravado só em Word (DOCX). Para o PDF, instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e use Despachos › Gerar PDF.",
+        Assert.Equal("Nem o Microsoft Word nem o LibreOffice estão instalados neste computador, e sem PDF o despacho não é gravado. Instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e gere o despacho de novo.",
             p.MensagemSemPdf);
         Assert.NotEmpty(p.Docx);
     }
@@ -244,10 +244,10 @@ public sealed class EmissaoDespachoTestes
         var t = c.Preparar(new ConversorFalso(_ => new ResultadoConversao(null, "TEMPO_ESGOTADO", null)));
 
         Assert.Equal("CONVERSAO_FALHOU", p.SemPdfMotivo);
-        Assert.Equal("Não foi possível gerar o PDF (código 1). O despacho será gravado só em Word (DOCX); use Despachos › Gerar PDF para tentar de novo.",
+        Assert.Equal("Não foi possível gerar o PDF (código 1). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Kit PMVNI.",
             p.MensagemSemPdf);
         Assert.Equal("TEMPO_ESGOTADO", t.SemPdfMotivo);
-        Assert.Equal("Não foi possível gerar o PDF (tempo esgotado). O despacho será gravado só em Word (DOCX); use Despachos › Gerar PDF para tentar de novo.",
+        Assert.Equal("Não foi possível gerar o PDF (tempo esgotado). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Kit PMVNI.",
             t.MensagemSemPdf);
     }
 
@@ -261,7 +261,7 @@ public sealed class EmissaoDespachoTestes
         Assert.Empty(p.Erros);
         Assert.Null(p.Pdf);
         Assert.Equal("SEM_VERDANA", p.SemPdfMotivo);
-        Assert.Equal("O PDF saiu sem a fonte Verdana (fontes: ArialMT); será gravado só o DOCX.", p.MensagemSemPdf);
+        Assert.Equal("O PDF saiu sem a fonte Verdana (fontes: ArialMT); sem a Verdana o PDF não vale e o despacho não é gravado. Instale a fonte Verdana neste computador e gere de novo.", p.MensagemSemPdf);
     }
 
     [Fact]

@@ -99,10 +99,8 @@ public static class CarimboAprovado
                     if (medida > area.Width) fonte = new XFont("Arial", 8 * fator * area.Width / medida);
                     gfx.DrawString(texto, fonte, XBrushes.Black, area, XStringFormats.Center);
                 }
-                // As barras da data e os sublinhados já fazem parte da arte.
-                Preencher(Area(48, 429, 98, 55), emissao.ToString("dd", CultureInfo.InvariantCulture));
-                Preencher(Area(186, 429, 98, 55), emissao.ToString("MM", CultureInfo.InvariantCulture));
-                Preencher(Area(324, 429, 139, 55), emissao.ToString("yyyy", CultureInfo.InvariantCulture));
+                // 2026-12-07, a pedido: os campos de data da arte (dd/MM/aaaa) ficam em branco; a data e a hora continuam no visto do
+                // analista e na própria assinatura digital.
                 Preencher(Area(525, 429, 625, 55), peticao.Trim());
                 if (mostrarCertificado) DesenharVisto(gfx, visto, analista.Info.Titular, emissao, matricula, fator);
             }

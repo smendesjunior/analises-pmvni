@@ -12,11 +12,7 @@ public sealed partial class MainWindow
         var primeiraPrancha = await File.ReadAllBytesAsync(arquivos[0]);
         var primeiraMarca = await JanelaAprovacao.SelecionarAsync(primeiraPrancha, Path.GetFileName(arquivos[0]), TemaAtual);
         if (primeiraMarca is null) return;
-        if (!ajustes.AssinaturaConfigurada)
-        {
-            MostrarMensagem(InfoBarSeverity.Warning, "Assinatura do analista", "Configure seu certificado em Ajustes antes da emissão.");
-            return;
-        }
+        // 2026-12-07: sem certificado pessoal, o visto sai com o certificado do Setor de Análise e Aprovação de Projetos (PrepararAssinaturaAsync).
         // 2026-12-05: o certificado institucional se instala sozinho a partir do kit (rede ou cópia local) quando a Engenharia deixou a
         // senha de inscrição ao lado do pacote; sem ela, a senha é pedida uma vez, como antes.
         if (!CertificacaoPrancha.DisponivelNesteWindows() && !await Task.Run(() => CertificacaoPrancha.InstalarAutomatico(ajustes.PastaKitEfetiva)))

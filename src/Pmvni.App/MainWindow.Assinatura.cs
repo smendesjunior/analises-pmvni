@@ -192,15 +192,19 @@ public sealed partial class MainWindow
         return aberto;
     }
 
-    /// <summary>Quem assina o PDF do despacho que vai ser gerado agora. (null, false) = sem certificado configurado: o despacho sai como
-    /// sempre. (null, true) = não dá para assinar (senha cancelada ou errada, arquivo ausente, certificado vencido): o motivo já está na
+    /// <summary>Quem assina o PDF do despacho (ou o visto do carimbo) que vai ser gerado agora: o certificado pessoal dos Ajustes ou, sem ele,
+    /// o do Setor de Análise e Aprovação de Projetos (<see cref="CertificadoDoSetor"/>). (null, true) = não dá para assinar (senha cancelada ou errada, arquivo ausente, certificado vencido): o motivo já está na
     /// página e o despacho NÃO é gerado. O certificado devolvido é descartado por quem chama, depois do preparo.</summary>
     async Task<(CertificadoAberto? Certificado, bool Desistir)> PrepararAssinaturaAsync()
     {
-        if (!ajustes.AssinaturaConfigurada) return (null, false);
+        // Roteiro e autoteste sem certificado pessoal e sem a senha no kit de teste: o PDF sai sem assinatura, como antes.
+        if (!ajustes.AssinaturaConfigurada && CertificadoDoSetorSoNoKit
+            && CertificadoDoSetor.SenhaAutomatica(CertificadoDoSetor.Kits(ajustes.PastaKitEfetiva, true).Leitura) is null) return (null, false);
         try
         {
-            var c = await AbrirCertificadoDaAssinaturaAsync();
+            // 2026-12-07, a pedido: sem certificado pessoal, assina o certificado genérico do Setor de Análise e Aprovação de Projetos
+            // (do kit; criado na rede na primeira vez). Sem ele, o motivo fica à vista e nada é gerado.
+            var c = ajustes.AssinaturaConfigurada ? await AbrirCertificadoDaAssinaturaAsync() : await AbrirCertificadoDoSetorAsync();
             if (c is null)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Assinatura digital", TextosAssinatura.SenhaNaoInformada);
@@ -219,5 +223,58 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Error, "Assinatura digital", e.Message);
             return (null, true);
         }
+    }
+
+    /// <summary>Roteiro e autoteste (pasta de dados ou kit próprios): o certificado do setor só no kit de teste, nunca na rede nem no Windows.</summary>
+    static bool CertificadoDoSetorSoNoKit => Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR") is not null
+                                             || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ"));
+
+    /// <summary>O certificado do Setor de Análise e Aprovação de Projetos (2026-12-07): o já instalado neste Windows; senão, instala agora
+    /// a partir do kit (criando-o na rede na primeira vez), com a senha do certificado de aprovação lida de <c>PMVNI-Emissao.senha</c> ou
+    /// pedida uma vez. null = a senha foi cancelada.</summary>
+    async Task<CertificadoAberto?> AbrirCertificadoDoSetorAsync()
+    {
+        var agora = AgoraDaAssinatura();
+        var (leitura, criacao) = CertificadoDoSetor.Kits(ajustes.PastaKitEfetiva, CertificadoDoSetorSoNoKit);
+        if (leitura.Count == 0) throw new AssinaturaDigitalException(CertificadoDoSetor.Indisponivel);
+        if (!CertificadoDoSetorSoNoKit && await Task.Run(() => CertificadoDoSetor.AbrirInstalado(leitura, agora)) is { } instalado) return instalado;
+        var senha = await Task.Run(() => CertificadoDoSetor.SenhaAutomatica(leitura));
+        if (senha is null)
+        {
+            var pedido = await Perguntas.Atual.PedirSenhaAsync("Certificado do setor",
+                "Você não tem certificado pessoal configurado: o Editor assina com o certificado do Setor de Análise e Aprovação de Projetos. "
+                + "Informe a senha do certificado de aprovação (a mesma do certificado de emissão das pranchas) para instalá-lo neste Windows. "
+                + "Ela é pedida só desta vez.", false);
+            if (pedido is null) return null;
+            senha = pedido.Senha;
+        }
+        return CertificadoDoSetorSoNoKit
+            ? await Task.Run(() => CertificadoDoSetor.AbrirDoKit(leitura, criacao, senha, agora))
+            : await Task.Run(() => CertificadoDoSetor.Instalar(leitura, criacao, senha, agora));
+    }
+
+    /// <summary>Na abertura do Editor (2026-12-07): instala sem perguntar nada o certificado do setor e o de emissão das pranchas quando a
+    /// Engenharia deixou <c>PMVNI-Emissao.senha</c> no kit. Sem a senha no kit, ficam para a primeira assinatura (a senha é pedida uma vez).</summary>
+    void InstalarCertificadosDoKitEmSegundoPlano()
+    {
+        if (CertificadoDoSetorSoNoKit) return;
+        var kit = ajustes.PastaKitEfetiva;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (!CertificacaoPrancha.DisponivelNesteWindows()) CertificacaoPrancha.InstalarAutomatico(kit);
+                var (leitura, criacao) = CertificadoDoSetor.Kits(kit, false);
+                var agora = DateTimeOffset.Now;
+                using var instalado = CertificadoDoSetor.AbrirInstalado(leitura, agora);
+                if (instalado is null && CertificadoDoSetor.SenhaAutomatica(leitura) is { } senha)
+                    CertificadoDoSetor.Instalar(leitura, criacao, senha, agora).Dispose();
+            }
+            catch (Exception e) when (e is AssinaturaDigitalException or IOException or UnauthorizedAccessException
+                                          or System.Security.Cryptography.CryptographicException or InvalidOperationException)
+            {
+                RegistroErros.Gravar("assinatura.certificado-do-setor", e);
+            }
+        });
     }
 }
