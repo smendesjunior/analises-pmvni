@@ -34,7 +34,8 @@ public sealed partial class MainWindow
     // ---------- acessores ----------
     internal PaginaNovoDespacho NovoDespacho => PaginaDeNovoDespacho;
     internal SessaoNovoDespacho? DespachoEmEdicao => novo;
-    /// <summary>Quem converte o DOCX em PDF: o LibreOffice do computador (o roteiro troca por um ausente para o caso "sem LibreOffice").</summary>
+    /// <summary>Quem converte o DOCX em PDF: o que o computador tiver, o Word primeiro e o LibreOffice depois (o roteiro troca por um ausente
+    /// para o caso "sem conversor").</summary>
     internal IConversorPdf Conversor
     {
         // Um perfil do LibreOffice só, persistente, em <dados>\lo (Ruling T16-C4): a 1ª conversão inicializa o perfil; as seguintes o reaproveitam.
@@ -907,7 +908,8 @@ public sealed partial class MainWindow
             // gravação dizia "Despacho gravado"). O motivo fica na página, numa notificação do Windows e no registro desta estação.
             n.AvisoSemPdf.Message = p.MensagemSemPdf ?? "O PDF não foi gerado.";
             n.AvisoSemPdf.IsOpen = true;
-            RegistroErros.Gravar("despacho.sem-pdf." + (p.SemPdfMotivo ?? "SEM_MOTIVO") + " · " + (Conversor.Versao ?? "sem Word e sem LibreOffice"),
+            RegistroErros.Gravar("despacho.sem-pdf." + (p.SemPdfMotivo ?? "SEM_MOTIVO") + " · "
+                + (Conversor is ConversorPreferido pref ? pref.Deteccao : Conversor.Versao ?? "sem Word e sem LibreOffice"),
                 new InvalidOperationException(p.SemPdfMotivo));
             NotificacoesWindows.Mostrar("O PDF do despacho não foi gerado", "Nada foi gravado. Abra o Editor para ver o motivo.");
             AtualizarGravar(s);

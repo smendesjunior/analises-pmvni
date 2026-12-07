@@ -38,8 +38,62 @@ public sealed class ConversorWordTestes(ITestOutputHelper saida)
     {
         var principal = new ConversorFalso(_ => new ResultadoConversao(null, "CONVERSAO_FALHOU", "Word: x"));
         var reserva = new ConversorFalso(_ => new ResultadoConversao([1], null, null));
-        var r = new ConversorPreferido(principal, reserva).Converter("a.docx", "t", CancellationToken.None);
+        var preferido = new ConversorPreferido(principal, reserva);
+        var r = preferido.Converter("a.docx", "t", CancellationToken.None);
         Assert.NotNull(r.Pdf);
+        Assert.Same(reserva, preferido.Usado);
+    }
+
+    [Fact]
+    public void Preferido_cai_para_a_reserva_quando_o_principal_lanca_excecao()
+    {
+        var principal = new ConversorFalso(_ => throw new InvalidOperationException("COM quebrado"));
+        var reserva = new ConversorFalso(_ => new ResultadoConversao([1], null, null));
+        var preferido = new ConversorPreferido(principal, reserva);
+        Assert.NotNull(preferido.Converter("a.docx", "t", CancellationToken.None).Pdf);
+        Assert.Same(reserva, preferido.Usado);
+    }
+
+    [Fact]
+    public void Preferido_tenta_a_reserva_quando_o_PDF_do_principal_nao_vale()
+    {
+        // O "PDF" do Word não abre (ou sairia sem Verdana): o LibreOffice tenta e o PDF dele é o que segue.
+        var principal = new ConversorFalso(_ => new ResultadoConversao([1, 2, 3], null, null));
+        var reserva = new ConversorFalso(_ => new ResultadoConversao([9], null, null));
+        var preferido = new ConversorPreferido(principal, reserva);
+        Assert.Equal(new byte[] { 9 }, preferido.Converter("a.docx", "t", CancellationToken.None).Pdf);
+        Assert.Same(reserva, preferido.Usado);
+    }
+
+    [Fact]
+    public void Preferido_fica_com_o_PDF_do_principal_se_a_reserva_tambem_falha()
+    {
+        var principal = new ConversorFalso(_ => new ResultadoConversao([1, 2, 3], null, null));
+        var reserva = new ConversorFalso(_ => new ResultadoConversao(null, "CONVERSAO_FALHOU", "x"));
+        var preferido = new ConversorPreferido(principal, reserva);
+        Assert.Equal(new byte[] { 1, 2, 3 }, preferido.Converter("a.docx", "t", CancellationToken.None).Pdf);
+        Assert.Same(principal, preferido.Usado);
+    }
+
+    [Fact]
+    public void Preferido_sem_reserva_diz_que_o_LibreOffice_falta()
+    {
+        var principal = new ConversorFalso(_ => new ResultadoConversao(null, "CONVERSAO_FALHOU", "Word: x"));
+        var reserva = new ConversorLibreOffice(null);
+        var r = new ConversorPreferido(principal, reserva).Converter("a.docx", "t", CancellationToken.None);
+        Assert.Null(r.Pdf);
+        Assert.Contains("LibreOffice não instalado", r.Detalhe);
+    }
+
+    [Fact]
+    public void Preferido_conta_as_duas_falhas()
+    {
+        var principal = new ConversorFalso(_ => new ResultadoConversao(null, "TEMPO_ESGOTADO", "tempo esgotado no Word"));
+        var reserva = new ConversorFalso(_ => new ResultadoConversao(null, "CONVERSAO_FALHOU", "soffice saiu com 1"));
+        var r = new ConversorPreferido(principal, reserva).Converter("a.docx", "t", CancellationToken.None);
+        Assert.Null(r.Pdf);
+        Assert.Contains("tempo esgotado no Word", r.Detalhe);
+        Assert.Contains("LibreOffice: soffice saiu com 1", r.Detalhe);
     }
 }
 

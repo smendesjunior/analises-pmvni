@@ -16,25 +16,52 @@ public sealed class ConversorWord(TimeSpan? limite = null) : IConversorPdf
 
     readonly TimeSpan _limite = limite ?? TimeSpan.FromMinutes(3);
 
-    /// <summary>O Word está registrado para automação neste computador (sem abrir nada).</summary>
+    /// <summary>O Word está registrado para automação neste computador (sem abrir nada). 2026-12-07: basta o registro COM com um WINWORD.EXE
+    /// que exista, achado pelo App Paths (vista de 64 e de 32 bits) ou pelo próprio registro COM (Office de 32 bits, instalação por usuário).</summary>
     public static bool Instalado => OperatingSystem.IsWindows() && Type.GetTypeFromProgID("Word.Application") is not null && Executavel() is not null;
 
     public bool Disponivel => Instalado;
 
-    /// <summary>O WINWORD.EXE registrado (App Paths), ou null.</summary>
+    /// <summary>O WINWORD.EXE registrado (App Paths nas vistas de 64/32 bits, depois o LocalServer32 do Word.Application), ou null.</summary>
     public static string? Executavel()
     {
         if (!OperatingSystem.IsWindows()) return null;
-        foreach (var raiz in new[] { Microsoft.Win32.Registry.LocalMachine, Microsoft.Win32.Registry.CurrentUser })
+        foreach (var (colmeia, vista) in new[]
+                 {
+                     (Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64),
+                     (Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry32),
+                     (Microsoft.Win32.RegistryHive.CurrentUser, Microsoft.Win32.RegistryView.Default),
+                 })
+            if (Ler(colmeia, vista, @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Winword.exe") is { } p) return p;
+        foreach (var vista in new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 })
         {
+            string? clsid = null;
             try
             {
-                using var k = raiz.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Winword.exe");
-                if (k?.GetValue(null) is string p && File.Exists(p.Trim('"'))) return p.Trim('"');
+                using var raiz = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.ClassesRoot, vista);
+                using var k = raiz.OpenSubKey(@"Word.Application\CLSID");
+                clsid = k?.GetValue(null) as string;
             }
             catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+            if (clsid is not null && Ler(Microsoft.Win32.RegistryHive.ClassesRoot, vista, @"CLSID\" + clsid + @"\LocalServer32") is { } p) return p;
         }
         return null;
+    }
+
+    /// <summary>O caminho de um .exe existente no valor padrão da chave (aspas e argumentos como <c>/Automation</c> removidos), ou null.</summary>
+    static string? Ler(Microsoft.Win32.RegistryHive colmeia, Microsoft.Win32.RegistryView vista, string chave)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            using var raiz = Microsoft.Win32.RegistryKey.OpenBaseKey(colmeia, vista);
+            using var k = raiz.OpenSubKey(chave);
+            if (k?.GetValue(null) is not string v) return null;
+            v = v.Trim();
+            var caminho = v.StartsWith('"') ? v[1..].Split('"')[0] : v[..(v.IndexOf(".exe", StringComparison.OrdinalIgnoreCase) is var i and >= 0 ? i + 4 : v.Length)];
+            return File.Exists(caminho) ? caminho : null;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { return null; }
     }
 
     /// <summary><c>"Microsoft Word " + versão</c> do WINWORD.EXE (sem abrir o Word); null se não houver.</summary>
@@ -179,29 +206,64 @@ public sealed class ConversorWord(TimeSpan? limite = null) : IConversorPdf
     }
 }
 
-/// <summary>O conversor que o app usa: o Word primeiro (quando instalado); se ele faltar ou falhar, o LibreOffice (quando instalado).</summary>
+/// <summary>O conversor que o app usa: detecta o que o computador tem, com prioridade para o Word; se o Word faltar, falhar, esgotar o
+/// tempo ou gerar um PDF que não vale (ilegível ou sem a Verdana), o LibreOffice (quando instalado). As duas opções são sempre consideradas.</summary>
 public sealed class ConversorPreferido(IConversorPdf principal, IConversorPdf reserva) : IConversorPdf
 {
     public IConversorPdf Principal { get; } = principal;
 
     public IConversorPdf Reserva { get; } = reserva;
 
+    /// <summary>Quem gerou o último PDF (null antes da primeira conversão ou quando nenhum gerou).</summary>
+    public IConversorPdf? Usado { get; private set; }
+
     public bool Disponivel => Principal.Disponivel || Reserva.Disponivel;
 
-    public string? Versao => Principal.Disponivel ? Principal.Versao : Reserva.Disponivel ? Reserva.Versao : null;
+    /// <summary>A versão de quem gerou o último PDF; antes disso, a de quem será tentado primeiro.</summary>
+    public string? Versao => Usado?.Versao ?? (Principal.Disponivel ? Principal.Versao : Reserva.Disponivel ? Reserva.Versao : null);
+
+    /// <summary>Os dois conversores e se cada um foi encontrado neste computador (para o log de quem fica sem PDF).</summary>
+    public string Deteccao =>
+        (Principal.Disponivel ? Principal.Versao ?? "Word" : "sem Word") + "; " + (Reserva.Disponivel ? Reserva.Versao ?? "LibreOffice" : "sem LibreOffice");
 
     public ResultadoConversao Converter(string docx, string pastaTrabalho, CancellationToken ct)
     {
+        Usado = null;
         ResultadoConversao? primeiro = null;
         if (Principal.Disponivel)
         {
             try { primeiro = Principal.Converter(docx, pastaTrabalho, ct); }
-            catch (Exception e) when (e is not OperationCanceledException) { primeiro = new ResultadoConversao(null, "CONVERSAO_FALHOU", e.Message); }
-            if (primeiro.Pdf is not null || !Reserva.Disponivel) return primeiro;
+            catch (Exception e) when (e is not OperationCanceledException) { primeiro = new ResultadoConversao(null, "CONVERSAO_FALHOU", "Word: " + e.Message); }
+            if (primeiro.Pdf is not null)
+            {
+                var problema = ProblemaDoPdf(primeiro.Pdf);
+                if (problema is null || !Reserva.Disponivel) { Usado = Principal; return primeiro; }
+                // O Word gerou um PDF que não vale: o LibreOffice tenta; se ele também não der, fica o do Word (a emissão explica o porquê).
+                var alternativo = TentarReserva(docx, pastaTrabalho, ct);
+                if (alternativo.Pdf is not null) { Usado = Reserva; return alternativo; }
+                Usado = Principal;
+                return primeiro;
+            }
+            if (!Reserva.Disponivel) return primeiro with { Detalhe = (primeiro.Detalhe ?? primeiro.Motivo) + "; LibreOffice não instalado neste computador" };
         }
         if (!Reserva.Disponivel) return new ResultadoConversao(null, "SEM_LIBREOFFICE", null);
-        var r = Reserva.Converter(docx, pastaTrabalho, ct);
+        var r = TentarReserva(docx, pastaTrabalho, ct);
+        if (r.Pdf is not null) { Usado = Reserva; return r; }
         // As duas falharam: a mensagem conta as duas.
-        return r.Pdf is null && primeiro is not null ? r with { Detalhe = primeiro.Detalhe + "; LibreOffice: " + (r.Detalhe ?? r.Motivo) } : r;
+        return primeiro is not null ? r with { Detalhe = (primeiro.Detalhe ?? primeiro.Motivo) + "; LibreOffice: " + (r.Detalhe ?? r.Motivo) } : r;
+    }
+
+    ResultadoConversao TentarReserva(string docx, string pastaTrabalho, CancellationToken ct)
+    {
+        try { return Reserva.Converter(docx, pastaTrabalho, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return new ResultadoConversao(null, "CONVERSAO_FALHOU", "LibreOffice: " + e.Message); }
+    }
+
+    /// <summary>O mesmo critério da emissão: o PDF abre e usa a Verdana. Null se vale.</summary>
+    static string? ProblemaDoPdf(byte[] pdf)
+    {
+        try { Pmvni.Composicao.InfoPdf.Ler(pdf); }
+        catch (InvalidDataException e) { return e.Message; }
+        return Pmvni.Composicao.InfoPdf.Fontes(pdf).Any(f => f.StartsWith("Verdana", StringComparison.Ordinal)) ? null : "sem Verdana";
     }
 }

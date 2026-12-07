@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.0.13
+
+- Despachos: o Editor detecta o que o computador tem e converte com o Microsoft Word; se o Word não estiver instalado, falhar, demorar demais ou gerar um PDF sem a fonte Verdana, tenta o LibreOffice. O despacho só fica sem PDF quando nenhum dos dois consegue, e a mensagem conta o que aconteceu com cada um. O Word de 32 bits também passa a ser reconhecido.
+
 ## 6.0.12
 
 - Despachos: quando o PDF não pode ser gerado (sem Word e sem LibreOffice, conversão que falha ou demora demais, ou falta da fonte Verdana), o despacho não é mais gravado só em Word. O motivo aparece em vermelho na tela e numa notificação do Windows, e fica registrado nos logs do computador.
