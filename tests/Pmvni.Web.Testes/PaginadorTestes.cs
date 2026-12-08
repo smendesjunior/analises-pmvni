@@ -556,9 +556,18 @@ public sealed class PaginadorTestes : IClassFixture<PaginadorFixture>
             await host.ExecutarAsync(async core =>
             {
                 await core.CallDevToolsProtocolMethodAsync("Page.setBypassCSP", """{"enabled":true}""");
-                await core.ExecuteScriptAsync("const i = document.querySelector('img'); i.loading = 'eager'; i.src = " + JsonSerializer.Serialize(Url));
                 return true;
             });
+            var src = await Js($$"""
+                (() => {
+                    const imagem = document.querySelector('.figura img');
+                    if (!imagem) throw new Error('Figura do ensaio ausente em ' + document.URL);
+                    imagem.loading = 'eager';
+                    imagem.src = {{JsonSerializer.Serialize(Url)}};
+                    return imagem.src;
+                })()
+                """);
+            Assert.Equal(Url, src.GetString());
             await requisitada.Task.WaitAsync(TimeSpan.FromSeconds(10));
             var r = await acao();
             if (exigirServida) Assert.True(servidas >= 1, "a imagem não passou pelo manipulador de teste");

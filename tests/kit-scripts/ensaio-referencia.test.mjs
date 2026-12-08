@@ -66,7 +66,7 @@ test('gerar_rpmvni_na_copia', { skip: !existe && 'pasta de referência ausente' 
     { cwd: dir, encoding: 'utf8' });
   assert.equal(t.status, 0, t.stderr);
   const manifesto = lerJson(join(extraido, 'manifesto.json'));
-  assert.equal(manifesto.app_versao, 'analise-claude 1.0.13');
+  assert.equal(manifesto.app_versao, 'analise-claude 1.0.14');
   const projeto = readFileSync(join(extraido, 'projeto.json'), 'utf8');
   assert.ok(!/prioridade/iu.test(projeto), 'prioridade não entra no .rpmvni');
 });

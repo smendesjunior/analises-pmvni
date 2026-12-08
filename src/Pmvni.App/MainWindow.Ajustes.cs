@@ -25,8 +25,6 @@ public sealed partial class MainWindow
     internal bool PaginaAjustesVisivel => PaginaDeAjustes.Visibility == Visibility.Visible;
 
     /// <summary>As caixas de escolha da página: cada opção tem o texto e o valor guardado em ajustes.json.</summary>
-    static readonly (string Valor, string Texto)[] TextosAbrirEm =
-        [("ultimo", "Último usado"), ("Relatorios", "Relatórios"), ("Despachos", "Despachos"), ("Processos", "Processos"), ("Legislacao", "Legislação"), ("Imoveis", "Imóveis"), ("Acompanhamento", "Acompanhamento")];
     static readonly (string Valor, string Texto)[] TextosRotulos = [("automatico", "Automático"), ("sempre", "Sempre"), ("icones", "Só ícones")];
     static readonly (string Valor, string Texto)[] TextosAvisos = [("indicador", "Indicador no rodapé"), ("faixas", "Faixas no topo")];
     static readonly (string Valor, string Texto)[] TextosZoom = [("largura", "Ajustar largura"), ("pagina", "Página inteira"), ("100", "100 %")];
@@ -47,7 +45,8 @@ public sealed partial class MainWindow
         }
         Preencher(p.CaixaIntervalo, Ajustes.Intervalos.Select(s => ((object)s, s + " segundos")));
         Preencher(p.CaixaTema, Ajustes.Temas.Select(t => ((object)t, TextosTema.De(t))));
-        Preencher(p.CaixaAbrirEm, TextosAbrirEm.Select(x => ((object)x.Valor, x.Texto)));
+        Preencher(p.CaixaAbrirEm, Ajustes.OpcoesAbrirEm.Select(valor =>
+            ((object)valor, valor == "ultimo" ? "Último usado" : Modulos.Rotulo(Enum.Parse<Modulo>(valor)))));
         Preencher(p.CaixaRecentes, Ajustes.OpcoesRecentes.Select(n => ((object)n, n + " arquivos")));
         Preencher(p.CaixaRotulosFaixa, TextosRotulos.Select(x => ((object)x.Valor, x.Texto)));
         Preencher(p.CaixaAvisosLayout, TextosAvisos.Select(x => ((object)x.Valor, x.Texto)));
