@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.12
+
+- As etiquetas de itens excluídos na margem do relatório mantêm o espaçamento ao reduzir ou ampliar o zoom e ao ajustar a página à janela.
+
 ## 6.1.11
 
 - Ao salvar anexos pelo Correio, a lista mostra o nome do processo. É possível criar o processo ou uma subpasta diretamente na janela de destino.

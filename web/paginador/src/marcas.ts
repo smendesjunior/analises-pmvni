@@ -6,7 +6,6 @@
 // --pmvni-zoom).
 
 import { pedacosDoBloco } from './linhas';
-import { zoomAtual } from './tela';
 
 export const ID_CAMADA = 'pmvni-camada';
 export const CLASSE_MARCA = 'pmvni-marca';
@@ -89,12 +88,11 @@ export function golaDosExcluidos(): number {
  * pedaço dele) e uma por excluído cuja âncora foi achada (a etiqueta; a linha vermelha dele não conta à parte).
  * `aoClicarExcluido` recebe o id e o ponto do clique. Sem `visiveis`, remove a camada e devolve 0.
  */
-export function desenharMarcas(m: EstadoMarcas, aoClicarExcluido: (id: string, x: number, y: number) => void): number {
+export function desenharMarcas(m: EstadoMarcas, z: number, aoClicarExcluido: (id: string, x: number, y: number) => void): number {
   limparMarcas();
   if (!m.visiveis) return 0;
   const c = camada();
   const origem = c.getBoundingClientRect(); // a camada tem tamanho zero em left/top 0: dá a origem das coordenadas locais
-  const z = zoomAtual();
   const localX = (tela: number) => (tela - origem.left) / z;
   const localY = (tela: number) => (tela - origem.top) / z;
   let desenhadas = 0;
@@ -125,7 +123,6 @@ export function desenharMarcas(m: EstadoMarcas, aoClicarExcluido: (id: string, x
     const folha = p.closest('section.folha')!.getBoundingClientRect();
     return [{ e, x: localX(folha.left), largura: folha.width / z, y: localY(e.lado === 'antes' ? r.top : r.bottom) }];
   }).sort((a, b) => a.y - b.y);
-  let ultimo = -Infinity;
   const linhas = new Set<string>();
   for (const { e, x, largura, y } of posicoes) {
     const chave = `${x.toFixed(1)}|${y.toFixed(1)}`;
@@ -138,18 +135,27 @@ export function desenharMarcas(m: EstadoMarcas, aoClicarExcluido: (id: string, x
       linha.style.top = `calc(${y}px - ${LINHA_ESPESSURA_PX / 2}px / var(--pmvni-zoom, 1))`;
       c.appendChild(linha);
     }
-    const topo = Math.max(y, ultimo + (BOTAO_ALTURA_PX + 2) / z); // centros a 20 px de tela, no mínimo
-    ultimo = topo;
     const b = document.createElement('button');
     b.type = 'button';
     b.className = `${CLASSE_MARCA} ${CLASSE_EXCLUIDO}`;
     b.textContent = e.texto ?? `ITEM EXCLUÍDO ${e.rotulo}`;
     b.title = e.titulo ?? `Item ${e.rotulo} excluído: clique para ver`;
     b.style.left = `calc(${x}px - ${BOTAO_FOLGA_PX}px / var(--pmvni-zoom, 1))`;
-    b.style.top = `calc(${topo}px - ${BOTAO_ALTURA_PX / 2}px / var(--pmvni-zoom, 1))`;
+    b.dataset.ancoraY = String(y);
     b.addEventListener('click', (ev) => { ev.stopPropagation(); aoClicarExcluido(e.id, ev.clientX, ev.clientY); });
     c.appendChild(b);
     desenhadas++;
   }
+  posicionarEtiquetas(z);
   return desenhadas;
+}
+
+/** Mantém 2 px de tela entre etiquetas vizinhas. A ordem no DOM é a das âncoras no documento sem zoom. */
+export function posicionarEtiquetas(zoom: number): void {
+  let ultimoCentro = -Infinity;
+  document.querySelectorAll<HTMLElement>(`#${ID_CAMADA} .${CLASSE_EXCLUIDO}`).forEach((botao) => {
+    const centro = Math.max(Number(botao.dataset.ancoraY), ultimoCentro + (BOTAO_ALTURA_PX + 2) / zoom);
+    botao.style.top = `calc(${centro}px - ${BOTAO_ALTURA_PX / 2}px / var(--pmvni-zoom, 1))`;
+    ultimoCentro = centro;
+  });
 }

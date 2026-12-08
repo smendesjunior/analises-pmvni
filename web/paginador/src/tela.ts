@@ -5,6 +5,7 @@
 // Ativação: a primeira mensagem `definirZoom` injeta o <style> da tela (os testes de composição, que não pedem zoom, ficam
 // como estavam).
 
+import { posicionarEtiquetas } from './marcas';
 import { ErroComposicao } from './plano';
 import type { Manipulador } from './index';
 import type { TipoHost, TipoWeb } from './mensagens';
@@ -129,7 +130,10 @@ function aplicarZoom(novo: number): void {
   centralizar();
   // offsetHeight é o layout sem transform; a rolagem acompanha o tamanho escalado.
   raiz.style.setProperty('--pmvni-tela-altura', `${document.body.offsetHeight * zoom}px`);
-  if (antes !== zoom) window.scrollTo({ top: Math.max(0, centroDoc * zoom - raiz.clientHeight / 2), behavior: 'instant' });
+  if (antes !== zoom) {
+    posicionarEtiquetas(zoom);
+    window.scrollTo({ top: Math.max(0, centroDoc * zoom - raiz.clientHeight / 2), behavior: 'instant' });
+  }
 }
 
 function limitar(z: number, minimo = ZOOM_MIN): number {

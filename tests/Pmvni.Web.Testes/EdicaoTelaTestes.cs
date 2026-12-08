@@ -634,23 +634,30 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
         var alterado = a.Ids[1];
         var ancora = a.Ids[3];
         var excluido = new { id = "it_EXCLUIDO_04", rotulo = "04", ancora, lado = "antes" };
-        await EstadoAsync(null, true, Marcas(true, [alterado], [excluido]));
+        var outro = new { id = "it_EXCLUIDO_05", rotulo = "05", ancora, lado = "antes" };
+        await EstadoAsync(alterado, true, Marcas(true, [alterado], [excluido, outro]));
         double? larguraDoBotao = null;
-        foreach (var zoom in new[] { 1.0, 0.5, 2.0 })
+        foreach (var zoom in new[] { 1.0, 0.5, 0.75, 2.0 })
         {
             await tela.Documento.ChamarAsync("definirZoom", new { zoom }, Limite);
             var m = await Js($$"""
                 (() => {
-                  const card = document.querySelector('section.folha .card[data-ref="{{alterado}}"]').getBoundingClientRect();
+                  const item = document.querySelector('section.folha .card[data-ref="{{alterado}}"]');
+                  const card = item.getBoundingClientRect();
                   const t = document.querySelector('#pmvni-camada .pmvni-marca-traco').getBoundingClientRect();
                   const alvo = document.querySelector('section.folha .card[data-ref="{{ancora}}"]');
                   const b = document.querySelector('#pmvni-camada .pmvni-marca-excl').getBoundingClientRect();
+                  const botoes = [...document.querySelectorAll('#pmvni-camada .pmvni-marca-excl')];
+                  const espaco = botoes[1].getBoundingClientRect().top - b.bottom;
                   const f = alvo.closest('section.folha').getBoundingClientRect();
                   const l = document.querySelector('#pmvni-camada .pmvni-marca-linha').getBoundingClientRect();
-                  return { dLinha: l.top + l.height / 2 - alvo.getBoundingClientRect().top, alturaLinha: l.height, dLinhaEsq: l.left - f.left, dLinhaDir: l.right - f.right, dTopo: t.top - card.top, dAltura: t.height - card.height, larguraTraco: t.width, direitaTraco: t.right - f.left,
+                  return { espaco, botoes: botoes.length, selecionado: item.hasAttribute('data-pmvni-selecionado'), dLinha: l.top + l.height / 2 - alvo.getBoundingClientRect().top, alturaLinha: l.height, dLinhaEsq: l.left - f.left, dLinhaDir: l.right - f.right, dTopo: t.top - card.top, dAltura: t.height - card.height, larguraTraco: t.width, direitaTraco: t.right - f.left,
                            dCentro: b.top + b.height / 2 - alvo.getBoundingClientRect().top, direitaBotao: b.right - f.left, larguraBotao: b.width, alturaBotao: b.height };
                 })()
                 """);
+            Assert.Equal(2, m.GetProperty("botoes").GetInt32());
+            Assert.True(m.GetProperty("selecionado").GetBoolean());
+            Assert.InRange(m.GetProperty("espaco").GetDouble(), 1.8, 2.2);
             Assert.InRange(m.GetProperty("dTopo").GetDouble(), -1, 1);
             Assert.InRange(m.GetProperty("dAltura").GetDouble(), -1.5, 1.5);
             Assert.InRange(m.GetProperty("larguraTraco").GetDouble(), 2.9, 3.1); // 3 px de tela em qualquer zoom

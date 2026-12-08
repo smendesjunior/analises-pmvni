@@ -1197,6 +1197,134 @@ var Paginador = (() => {
     return true;
   }
 
+  // src/marcas.ts
+  var ID_CAMADA = "pmvni-camada";
+  var CLASSE_MARCA = "pmvni-marca";
+  var CLASSE_TRACO = "pmvni-marca-traco";
+  var CLASSE_EXCLUIDO = "pmvni-marca-excl";
+  var CLASSE_LINHA = "pmvni-marca-linha";
+  var TRACO_LARGURA_PX = 3;
+  var TRACO_AFASTAMENTO_PX = 12;
+  var BOTAO_FOLGA_PX = 6;
+  var BOTAO_ALTURA_PX = 18;
+  var LINHA_ESPESSURA_PX = 2;
+  var BOTAO_FOLGA_JANELA_PX = 6;
+  var CSS_MARCAS = `
+@media screen {
+  #${ID_CAMADA} { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; z-index: 5; pointer-events: none; }
+  #${ID_CAMADA} .${CLASSE_TRACO} { position: absolute; width: calc(${TRACO_LARGURA_PX}px / var(--pmvni-zoom, 1)); background: #1a73e8; border-radius: 2px; pointer-events: none; }
+  #${ID_CAMADA} .${CLASSE_EXCLUIDO} {
+    position: absolute; margin: 0; padding: 0 7px; box-sizing: border-box; height: ${BOTAO_ALTURA_PX}px; white-space: nowrap;
+    font: 600 11px/16px "Segoe UI", system-ui, sans-serif; letter-spacing: .2px; color: #fff; background: #c42b1c; border: 1px solid #c42b1c; border-radius: 9px;
+    cursor: pointer; pointer-events: auto; transform-origin: 0 0; transform: scale(calc(1 / var(--pmvni-zoom, 1))) translateX(-100%);
+  }
+  #${ID_CAMADA} .${CLASSE_EXCLUIDO}:hover { background: #a32418; border-color: #a32418; }
+  #${ID_CAMADA} .${CLASSE_LINHA} { position: absolute; height: calc(${LINHA_ESPESSURA_PX}px / var(--pmvni-zoom, 1)); background: #c42b1c; pointer-events: none; }
+}
+@media screen and (prefers-color-scheme: dark) {
+  #${ID_CAMADA} .${CLASSE_TRACO} { background: #6ea8fe; }
+  #${ID_CAMADA} .${CLASSE_EXCLUIDO}:hover { background: #d9483a; border-color: #d9483a; }
+}
+@media print { #${ID_CAMADA} { display: none !important; } }
+`;
+  var pedacosDe = (ref) => {
+    const blocos = pedacosDoBloco(ref);
+    if (blocos.length > 0) return blocos;
+    return Array.from(document.querySelectorAll("section.folha .fig[data-ref]")).filter((e) => e.getAttribute("data-ref") === ref);
+  };
+  function limparMarcas() {
+    document.getElementById(ID_CAMADA)?.remove();
+  }
+  function camada() {
+    let c = document.getElementById(ID_CAMADA);
+    if (c && c.parentElement !== document.body) {
+      c.remove();
+      c = null;
+    }
+    if (!c) {
+      c = document.createElement("div");
+      c.id = ID_CAMADA;
+      document.body.appendChild(c);
+    }
+    return c;
+  }
+  function golaDosExcluidos() {
+    const botoes = document.querySelectorAll(`#${ID_CAMADA} .${CLASSE_EXCLUIDO}`);
+    let maior = 0;
+    botoes.forEach((b) => {
+      maior = Math.max(maior, b.offsetWidth);
+    });
+    return maior === 0 ? 0 : Math.ceil(maior + BOTAO_FOLGA_PX + BOTAO_FOLGA_JANELA_PX);
+  }
+  function desenharMarcas(m, z, aoClicarExcluido) {
+    limparMarcas();
+    if (!m.visiveis) return 0;
+    const c = camada();
+    const origem = c.getBoundingClientRect();
+    const localX = (tela) => (tela - origem.left) / z;
+    const localY = (tela) => (tela - origem.top) / z;
+    let desenhadas = 0;
+    for (const ref of m.alterados) {
+      const pedacos = pedacosDe(ref);
+      if (pedacos.length === 0) continue;
+      desenhadas++;
+      for (const p of pedacos) {
+        const r = p.getBoundingClientRect();
+        const folha = p.closest("section.folha").getBoundingClientRect();
+        const traco = document.createElement("div");
+        traco.className = `${CLASSE_MARCA} ${CLASSE_TRACO}`;
+        traco.style.left = `calc(${localX(folha.left)}px - ${TRACO_AFASTAMENTO_PX}px / var(--pmvni-zoom, 1))`;
+        traco.style.top = `${localY(r.top)}px`;
+        traco.style.height = `${r.height / z}px`;
+        c.appendChild(traco);
+      }
+    }
+    const posicoes = m.excluidos.flatMap((e) => {
+      const pedacos = pedacosDe(e.ancora);
+      if (pedacos.length === 0) return [];
+      const p = e.lado === "antes" ? pedacos[0] : pedacos[pedacos.length - 1];
+      const r = p.getBoundingClientRect();
+      const folha = p.closest("section.folha").getBoundingClientRect();
+      return [{ e, x: localX(folha.left), largura: folha.width / z, y: localY(e.lado === "antes" ? r.top : r.bottom) }];
+    }).sort((a, b) => a.y - b.y);
+    const linhas = /* @__PURE__ */ new Set();
+    for (const { e, x, largura, y } of posicoes) {
+      const chave = `${x.toFixed(1)}|${y.toFixed(1)}`;
+      if (!linhas.has(chave)) {
+        linhas.add(chave);
+        const linha = document.createElement("div");
+        linha.className = `${CLASSE_MARCA} ${CLASSE_LINHA}`;
+        linha.style.left = `${x}px`;
+        linha.style.width = `${largura}px`;
+        linha.style.top = `calc(${y}px - ${LINHA_ESPESSURA_PX / 2}px / var(--pmvni-zoom, 1))`;
+        c.appendChild(linha);
+      }
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `${CLASSE_MARCA} ${CLASSE_EXCLUIDO}`;
+      b.textContent = e.texto ?? `ITEM EXCLUÍDO ${e.rotulo}`;
+      b.title = e.titulo ?? `Item ${e.rotulo} excluído: clique para ver`;
+      b.style.left = `calc(${x}px - ${BOTAO_FOLGA_PX}px / var(--pmvni-zoom, 1))`;
+      b.dataset.ancoraY = String(y);
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        aoClicarExcluido(e.id, ev.clientX, ev.clientY);
+      });
+      c.appendChild(b);
+      desenhadas++;
+    }
+    posicionarEtiquetas(z);
+    return desenhadas;
+  }
+  function posicionarEtiquetas(zoom2) {
+    let ultimoCentro = -Infinity;
+    document.querySelectorAll(`#${ID_CAMADA} .${CLASSE_EXCLUIDO}`).forEach((botao) => {
+      const centro = Math.max(Number(botao.dataset.ancoraY), ultimoCentro + (BOTAO_ALTURA_PX + 2) / zoom2);
+      botao.style.top = `calc(${centro}px - ${BOTAO_ALTURA_PX / 2}px / var(--pmvni-zoom, 1))`;
+      ultimoCentro = centro;
+    });
+  }
+
   // src/tela.ts
   var ID_CSS2 = "pmvni-tela-css";
   var ATR_TRANSBORDA = "data-pmvni-transborda";
@@ -1295,7 +1423,10 @@ var Paginador = (() => {
     raiz.style.setProperty("--pmvni-zoom", String(zoom));
     centralizar();
     raiz.style.setProperty("--pmvni-tela-altura", `${document.body.offsetHeight * zoom}px`);
-    if (antes !== zoom) window.scrollTo({ top: Math.max(0, centroDoc * zoom - raiz.clientHeight / 2), behavior: "instant" });
+    if (antes !== zoom) {
+      posicionarEtiquetas(zoom);
+      window.scrollTo({ top: Math.max(0, centroDoc * zoom - raiz.clientHeight / 2), behavior: "instant" });
+    }
   }
   function limitar(z, minimo = ZOOM_MIN) {
     return Math.min(ZOOM_MAX, Math.max(minimo, z));
@@ -1374,129 +1505,6 @@ var Paginador = (() => {
     const naFolha = alvo.getBoundingClientRect().top - folha.getBoundingClientRect().top;
     const naFolhaTopo = naFolha < 40 * PX_POR_MM2 * zoom;
     irPara(naFolhaTopo ? folha : alvo, naFolhaTopo ? 8 * PX_POR_MM2 * zoom : 16);
-  }
-
-  // src/marcas.ts
-  var ID_CAMADA = "pmvni-camada";
-  var CLASSE_MARCA = "pmvni-marca";
-  var CLASSE_TRACO = "pmvni-marca-traco";
-  var CLASSE_EXCLUIDO = "pmvni-marca-excl";
-  var CLASSE_LINHA = "pmvni-marca-linha";
-  var TRACO_LARGURA_PX = 3;
-  var TRACO_AFASTAMENTO_PX = 12;
-  var BOTAO_FOLGA_PX = 6;
-  var BOTAO_ALTURA_PX = 18;
-  var LINHA_ESPESSURA_PX = 2;
-  var BOTAO_FOLGA_JANELA_PX = 6;
-  var CSS_MARCAS = `
-@media screen {
-  #${ID_CAMADA} { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; z-index: 5; pointer-events: none; }
-  #${ID_CAMADA} .${CLASSE_TRACO} { position: absolute; width: calc(${TRACO_LARGURA_PX}px / var(--pmvni-zoom, 1)); background: #1a73e8; border-radius: 2px; pointer-events: none; }
-  #${ID_CAMADA} .${CLASSE_EXCLUIDO} {
-    position: absolute; margin: 0; padding: 0 7px; box-sizing: border-box; height: ${BOTAO_ALTURA_PX}px; white-space: nowrap;
-    font: 600 11px/16px "Segoe UI", system-ui, sans-serif; letter-spacing: .2px; color: #fff; background: #c42b1c; border: 1px solid #c42b1c; border-radius: 9px;
-    cursor: pointer; pointer-events: auto; transform-origin: 0 0; transform: scale(calc(1 / var(--pmvni-zoom, 1))) translateX(-100%);
-  }
-  #${ID_CAMADA} .${CLASSE_EXCLUIDO}:hover { background: #a32418; border-color: #a32418; }
-  #${ID_CAMADA} .${CLASSE_LINHA} { position: absolute; height: calc(${LINHA_ESPESSURA_PX}px / var(--pmvni-zoom, 1)); background: #c42b1c; pointer-events: none; }
-}
-@media screen and (prefers-color-scheme: dark) {
-  #${ID_CAMADA} .${CLASSE_TRACO} { background: #6ea8fe; }
-  #${ID_CAMADA} .${CLASSE_EXCLUIDO}:hover { background: #d9483a; border-color: #d9483a; }
-}
-@media print { #${ID_CAMADA} { display: none !important; } }
-`;
-  var pedacosDe = (ref) => {
-    const blocos = pedacosDoBloco(ref);
-    if (blocos.length > 0) return blocos;
-    return Array.from(document.querySelectorAll("section.folha .fig[data-ref]")).filter((e) => e.getAttribute("data-ref") === ref);
-  };
-  function limparMarcas() {
-    document.getElementById(ID_CAMADA)?.remove();
-  }
-  function camada() {
-    let c = document.getElementById(ID_CAMADA);
-    if (c && c.parentElement !== document.body) {
-      c.remove();
-      c = null;
-    }
-    if (!c) {
-      c = document.createElement("div");
-      c.id = ID_CAMADA;
-      document.body.appendChild(c);
-    }
-    return c;
-  }
-  function golaDosExcluidos() {
-    const botoes = document.querySelectorAll(`#${ID_CAMADA} .${CLASSE_EXCLUIDO}`);
-    let maior = 0;
-    botoes.forEach((b) => {
-      maior = Math.max(maior, b.offsetWidth);
-    });
-    return maior === 0 ? 0 : Math.ceil(maior + BOTAO_FOLGA_PX + BOTAO_FOLGA_JANELA_PX);
-  }
-  function desenharMarcas(m, aoClicarExcluido) {
-    limparMarcas();
-    if (!m.visiveis) return 0;
-    const c = camada();
-    const origem = c.getBoundingClientRect();
-    const z = zoomAtual();
-    const localX = (tela) => (tela - origem.left) / z;
-    const localY = (tela) => (tela - origem.top) / z;
-    let desenhadas = 0;
-    for (const ref of m.alterados) {
-      const pedacos = pedacosDe(ref);
-      if (pedacos.length === 0) continue;
-      desenhadas++;
-      for (const p of pedacos) {
-        const r = p.getBoundingClientRect();
-        const folha = p.closest("section.folha").getBoundingClientRect();
-        const traco = document.createElement("div");
-        traco.className = `${CLASSE_MARCA} ${CLASSE_TRACO}`;
-        traco.style.left = `calc(${localX(folha.left)}px - ${TRACO_AFASTAMENTO_PX}px / var(--pmvni-zoom, 1))`;
-        traco.style.top = `${localY(r.top)}px`;
-        traco.style.height = `${r.height / z}px`;
-        c.appendChild(traco);
-      }
-    }
-    const posicoes = m.excluidos.flatMap((e) => {
-      const pedacos = pedacosDe(e.ancora);
-      if (pedacos.length === 0) return [];
-      const p = e.lado === "antes" ? pedacos[0] : pedacos[pedacos.length - 1];
-      const r = p.getBoundingClientRect();
-      const folha = p.closest("section.folha").getBoundingClientRect();
-      return [{ e, x: localX(folha.left), largura: folha.width / z, y: localY(e.lado === "antes" ? r.top : r.bottom) }];
-    }).sort((a, b) => a.y - b.y);
-    let ultimo = -Infinity;
-    const linhas = /* @__PURE__ */ new Set();
-    for (const { e, x, largura, y } of posicoes) {
-      const chave = `${x.toFixed(1)}|${y.toFixed(1)}`;
-      if (!linhas.has(chave)) {
-        linhas.add(chave);
-        const linha = document.createElement("div");
-        linha.className = `${CLASSE_MARCA} ${CLASSE_LINHA}`;
-        linha.style.left = `${x}px`;
-        linha.style.width = `${largura}px`;
-        linha.style.top = `calc(${y}px - ${LINHA_ESPESSURA_PX / 2}px / var(--pmvni-zoom, 1))`;
-        c.appendChild(linha);
-      }
-      const topo = Math.max(y, ultimo + (BOTAO_ALTURA_PX + 2) / z);
-      ultimo = topo;
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = `${CLASSE_MARCA} ${CLASSE_EXCLUIDO}`;
-      b.textContent = e.texto ?? `ITEM EXCLUÍDO ${e.rotulo}`;
-      b.title = e.titulo ?? `Item ${e.rotulo} excluído: clique para ver`;
-      b.style.left = `calc(${x}px - ${BOTAO_FOLGA_PX}px / var(--pmvni-zoom, 1))`;
-      b.style.top = `calc(${topo}px - ${BOTAO_ALTURA_PX / 2}px / var(--pmvni-zoom, 1))`;
-      b.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        aoClicarExcluido(e.id, ev.clientX, ev.clientY);
-      });
-      c.appendChild(b);
-      desenhadas++;
-    }
-    return desenhadas;
   }
 
   // src/edicao.ts
@@ -1839,7 +1847,7 @@ ${CSS_MARCAS}`;
       if (e.campos) camposMarcados = marcarCampos();
       else desmarcarCampos();
       aplicarSelecao(e.selecao);
-      const marcasDesenhadas = desenharMarcas(e.marcas, (id, x, y) => evento("excluidoClicado", { id, x, y }));
+      const marcasDesenhadas = desenharMarcas(e.marcas, zoomAtual(), (id, x, y) => evento("excluidoClicado", { id, x, y }));
       definirGola(e.marcas.visiveis ? Math.max(GOLA_COM_MARCAS_PX, golaDosExcluidos()) : GOLA_ESQUERDA_PX);
       if (e.ancora) restaurarAncora(e.ancora, lerVizinhos(dados.ancora));
       return { tipo: "estadoAplicado", dados: { camposMarcados, marcasDesenhadas } };

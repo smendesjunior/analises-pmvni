@@ -422,7 +422,7 @@ export function registrarEdicao(registrar: Registrar, enviar: Enviar): void {
     if (e.campos) camposMarcados = marcarCampos();
     else desmarcarCampos();
     aplicarSelecao(e.selecao);
-    const marcasDesenhadas = desenharMarcas(e.marcas, (id, x, y) => evento('excluidoClicado', { id, x, y }));
+    const marcasDesenhadas = desenharMarcas(e.marcas, zoomAtual(), (id, x, y) => evento('excluidoClicado', { id, x, y }));
     // A margem só cresce além da das marcas quando há etiqueta de excluído para caber (as marcas ficam na camada, que
     // anda junto com as folhas: mudar a margem depois de desenhar não as desalinha).
     definirGola(e.marcas.visiveis ? Math.max(GOLA_COM_MARCAS_PX, golaDosExcluidos()) : GOLA_ESQUERDA_PX);
