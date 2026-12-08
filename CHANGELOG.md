@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.13
+
+- As observações do projeto aprovado aparecem em linhas consecutivas na prévia e no PDF.
+
 ## 6.1.12
 
 - As etiquetas de itens excluídos na margem do relatório mantêm o espaçamento ao reduzir ou ampliar o zoom e ao ajustar a página à janela.

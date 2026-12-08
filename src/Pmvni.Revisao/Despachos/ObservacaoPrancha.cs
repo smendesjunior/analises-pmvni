@@ -50,7 +50,7 @@ public sealed record ObservacaoPrancha(string Texto, string Referencia)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(itens[i].Texto);
             x = 0;
-            y += alturaLinha + 4;
+            y += alturaLinha + (i == 0 ? 4 : 0);
             Acrescentar($"{i + 1:00} – {itens[i].Texto}", normal);
             Acrescentar(itens[i].Referencia, negrito);
         }

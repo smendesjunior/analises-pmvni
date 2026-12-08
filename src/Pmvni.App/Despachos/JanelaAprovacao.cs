@@ -620,7 +620,7 @@ internal sealed class JanelaAprovacao : Window
         notas.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "OBSERVAÇÕES:", FontWeight = Microsoft.UI.Text.FontWeights.Bold });
         for (int i = 0; i < escolhidas.Count; i++)
         {
-            notas.Inlines.Add(new Microsoft.UI.Xaml.Documents.LineBreak());
+            if (i == 0) notas.Inlines.Add(new Microsoft.UI.Xaml.Documents.LineBreak());
             notas.Inlines.Add(new Microsoft.UI.Xaml.Documents.LineBreak());
             notas.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"{i + 1:00} – {escolhidas[i].Texto} " });
             notas.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = escolhidas[i].Referencia, FontWeight = Microsoft.UI.Text.FontWeights.Bold });
