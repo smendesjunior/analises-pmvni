@@ -27,7 +27,7 @@ public sealed partial class MainWindow
     void MarcarUsoDoGed()
     {
         // Janela fechada (uma consulta ou preparo que terminou depois do Closed): o relógio não volta a correr sobre a árvore desmontada.
-        if (fechada) { ociosoGed?.Stop(); return; }
+        if (fechada || gedOculto is null) { ociosoGed?.Stop(); return; }
         if (ociosoGed is null)
         {
             ociosoGed = new DispatcherTimer { Interval = TempoOciosoGed };
@@ -46,6 +46,8 @@ public sealed partial class MainWindow
 
     void FecharGedOculto()
     {
+        preparoGed?.Cancel();
+        ociosoGed?.Stop();
         if (gedOculto is { } web) { (web.Parent as Panel)?.Children.Remove(web); try { web.Close(); } catch (Exception) { } }
         gedOculto = null;
         criandoGedOculto = null;
@@ -73,6 +75,7 @@ public sealed partial class MainWindow
         try
         {
             await web.EnsureCoreWebView2Async(await PaginaSites.Ambiente());
+            if (fechada || !ReferenceEquals(gedOculto, web)) throw new OperationCanceledException();
             var core = web.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
@@ -90,6 +93,7 @@ public sealed partial class MainWindow
                 if (ReferenceEquals(gedOculto, web)) { criandoGedOculto = null; preparandoGed = null; }
             };
             await PaginaDeSites.PrepararPerfilAsync(core);
+            if (fechada || !ReferenceEquals(gedOculto, web)) throw new OperationCanceledException();
             core.Navigate(Modulos.Endereco(Modulo.Essencial));
             return core;
         }
@@ -107,7 +111,7 @@ public sealed partial class MainWindow
     void PrepararGedEmSegundoPlano()
     {
         // O roteiro e o autoteste não abrem o Essencial de verdade (mesma trava do GPI invisível).
-        if (TravaDeProgramas.Permitidos is not null || preparandoGed is { IsCompleted: false } || consultaGedAtiva is not null) return;
+        if (fechada || TravaDeProgramas.Permitidos is not null || preparandoGed is { IsCompleted: false } || consultaGedAtiva is not null) return;
         var preparo = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         preparoGed = preparo;
         preparandoGed = PrepararAsync();
@@ -121,6 +125,7 @@ public sealed partial class MainWindow
                 await ConsultaGed.PrepararAsync(core, () => EntrarNoGedAsync(core), preparo.Token);
             }
             catch (OperationCanceledException) { }   // a consulta do usuário assumiu a página, ou o prazo acabou
+            catch (System.Runtime.InteropServices.COMException) when (preparo.IsCancellationRequested) { }
             catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("sites.ged.preparar", e); }
             finally
             {
@@ -138,7 +143,6 @@ public sealed partial class MainWindow
     void LimparConsultaGed()
     {
         consultaGedAtiva?.Cancel();
-        ociosoGed?.Stop();
         FecharGedOculto();
         titulosGedAlvaras.Clear();
         FiltrarAlvaras();
