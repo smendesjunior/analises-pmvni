@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.9
+
+- O Correio mantém a barra visível quando há duas ou mais abas abertas, inclusive na tela de ajustes.
+
 ## 6.1.8
 
 - Na aprovação de pranchas, o Editor usa o certificado institucional quando o analista não tem um certificado pessoal configurado. O PDF aceita coassinatura e leva o rodapé institucional de 9 mm em todas as páginas.
