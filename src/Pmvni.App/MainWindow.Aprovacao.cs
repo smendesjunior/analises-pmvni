@@ -9,19 +9,16 @@ public sealed partial class MainWindow
     {
         var arquivos = await Perguntas.Atual.AbrirArquivosAsync(".pdf");
         if (arquivos.Count == 0) return;
-        if (!ajustes.AssinaturaConfigurada)
+        var pessoal = ajustes.AssinaturaConfigurada;
+        var (certificado, desistir) = await PrepararAssinaturaAsync();
+        using var signatario = certificado;
+        if (desistir) return;
+        if (signatario is null)
         {
-            MostrarMensagem(InfoBarSeverity.Warning, "Certificado ICP-Brasil",
-                "Configure seu certificado pessoal ICP-Brasil nos Ajustes para emitir uma prancha para coassinatura.");
+            MostrarMensagem(InfoBarSeverity.Warning, "Assinatura digital", CertificadoDoSetor.Indisponivel);
             return;
         }
-        var primeiraPrancha = await File.ReadAllBytesAsync(arquivos[0]);
-        var primeiraMarca = await JanelaAprovacao.SelecionarAsync(primeiraPrancha, Path.GetFileName(arquivos[0]), TemaAtual);
-        if (primeiraMarca is null) return;
-        var (certificado, desistir) = await PrepararAssinaturaAsync();
-        using var analista = certificado;
-        if (desistir || analista is null) return;
-        if (analista.Certificado.SubjectName.RawData.AsSpan().SequenceEqual(analista.Certificado.IssuerName.RawData))
+        if (pessoal && signatario.Certificado.SubjectName.RawData.AsSpan().SequenceEqual(signatario.Certificado.IssuerName.RawData))
         {
             MostrarMensagem(InfoBarSeverity.Warning, "Certificado ICP-Brasil",
                 "O certificado configurado é autoemitido. Selecione um certificado pessoal ICP-Brasil nos Ajustes.");
@@ -33,12 +30,12 @@ public sealed partial class MainWindow
         {
             var nome = Path.GetFileName(caminho);
             var peticao = PeticaoDaPrancha.Identificar(caminho);
-            var desenhada = revisadas.Count == 0 ? primeiraPrancha : await File.ReadAllBytesAsync(caminho);
+            var original = await File.ReadAllBytesAsync(caminho);
+            var desenhada = await Task.Run(() => CertificacaoPrancha.AplicarRodapeInstitucional(original, agora));
             int quantidade = 0, pagina;
             do
             {
-                var marca = primeiraMarca ?? await JanelaAprovacao.SelecionarAsync(desenhada, nome, TemaAtual);
-                primeiraMarca = null;
+                var marca = await JanelaAprovacao.SelecionarAsync(desenhada, nome, TemaAtual);
                 if (marca is null) return;
                 if (peticao is null)
                 {
@@ -48,7 +45,8 @@ public sealed partial class MainWindow
                 }
                 pagina = marca.Pagina;
                 desenhada = await Task.Run(() => CarimboAprovado.Desenhar(desenhada, pagina, marca.X, marca.Y, peticao,
-                    analista, agora, marca.Observacoes, marca.Bloco, marca.TemCarimbo, ajustes.MostrarCertificadoCarimbo, ajustes.ProfissionalMatricula, marca.LarguraCarimbo));
+                    signatario, agora, marca.Observacoes, marca.Bloco, marca.TemCarimbo, ajustes.MostrarCertificadoCarimbo,
+                    pessoal ? ajustes.ProfissionalMatricula : null, marca.LarguraCarimbo));
                 quantidade++;
                 var escolha = await JanelaAprovacao.RevisarAsync(desenhada, nome, pagina, TemaAtual);
                 if (escolha is null) return;
@@ -73,14 +71,16 @@ public sealed partial class MainWindow
             marcacoes.Add((nome, destino, revisada.Desenhada, revisada.Pagina, revisada.Quantidade, revisada.Peticao, substituir));
         }
         var resumo = string.Join(Environment.NewLine, marcacoes.Select(i => $"{i.Nome} · petição {i.Peticao} · {i.Quantidade} marcação(ões)"));
-        if (!await Perguntas.Atual.ConfirmarAsync("Emitir as pranchas aprovadas?", $"{pasta}\n\n{resumo}", "Emitir", "Cancelar", false)) return;
+        if (!await Perguntas.Atual.ConfirmarAsync("Emitir as pranchas aprovadas?",
+            $"{pasta}\n\n{resumo}\n\nPrimeira assinatura: {signatario.Info.Titular}. O PDF ficará disponível para coassinatura.",
+            "Emitir", "Cancelar", false)) return;
         var preparadas = new List<(string Temporario, string Destino, bool Substituir)>();
         try
         {
             foreach (var item in marcacoes)
             {
                 var bytes = await Task.Run(() =>
-                    CarimboAprovado.Assinar(item.Desenhada, item.Pagina, analista, agora).Pdf);
+                    CarimboAprovado.Assinar(item.Desenhada, item.Pagina, signatario, agora).Pdf);
                 var temporario = Path.Combine(pasta, $".PMVNI-{Guid.NewGuid():N}.TMP");
                 preparadas.Add((temporario, item.Destino, item.Substituir));
                 await File.WriteAllBytesAsync(temporario, bytes);

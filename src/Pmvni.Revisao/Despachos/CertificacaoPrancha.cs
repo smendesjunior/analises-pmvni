@@ -98,6 +98,21 @@ public static class CertificacaoPrancha
         store.Add(certificado);
     }
 
+    /// <summary>Imprime o rodapé institucional nas páginas da via que ainda vai receber a primeira assinatura.</summary>
+    public static byte[] AplicarRodapeInstitucional(byte[] pdf, DateTimeOffset quando)
+    {
+        const double ptPorMm = 72 / 25.4;
+        using var entrada = new MemoryStream(pdf, writable: false);
+        using var doc = PdfReader.Open(entrada, PdfDocumentOpenMode.Modify);
+        CarimboAprovado.ValidarPranchaSemAssinatura(doc);
+        var logo = CarregarLogo(doc);
+        for (var i = 0; i < doc.PageCount; i++)
+            AparenciaNoCanto(doc, doc.Pages[i], quando, logo, alturaFixa: 9 * ptPorMm, recuoInferior: 0.5 * ptPorMm, numeroPagina: i + 1);
+        using var saida = new MemoryStream();
+        doc.Save(saida);
+        return saida.ToArray();
+    }
+
     internal static byte[] Certificar(PdfAssinado visto, DateTimeOffset agora, CertificadoAberto titular, X509Certificate2 publico)
     {
         if (!titular.Certificado.RawData.AsSpan().SequenceEqual(publico.RawData))
@@ -229,29 +244,21 @@ public static class CertificacaoPrancha
         return logo;
     }
 
-    static PdfRectangle AparenciaNoCanto(PdfDocument doc, PdfPage pagina, DateTimeOffset agora, PdfDictionary logo)
+    static PdfRectangle AparenciaNoCanto(PdfDocument doc, PdfPage pagina, DateTimeOffset agora, PdfDictionary logo,
+        double? alturaFixa = null, double recuoInferior = 0, int numeroPagina = 0)
     {
-        var media = pagina.MediaBox;
-        var crop = pagina.Elements.ContainsKey("/CropBox") ? pagina.CropBox : media;
-        if (crop.IsZero) crop = media;
-        var l = Math.Max(media.X1, crop.X1);
-        var b = Math.Max(media.Y1, crop.Y1);
-        var r = Math.Min(media.X2, crop.X2);
-        var t = Math.Min(media.Y2, crop.Y2);
-        var unidade = pagina.Elements.ContainsKey("/UserUnit") ? pagina.Elements.GetReal("/UserUnit") : 1;
-        var giro = (pagina.Rotate % 360 + 360) % 360;
-        if (!double.IsFinite(unidade) || unidade <= 0 || r <= l || t <= b || giro % 90 != 0)
-            throw new AssinaturaDigitalException("Geometria inválida na página.");
-        var escala = Math.Min(1 / unidade, Math.Min((giro % 180 == 0 ? r-l : t-b)/360, (giro % 180 == 0 ? t-b : r-l)/28));
-        var w = 360 * escala;
-        var h = 28 * escala;
-        var (a, c, d, e, x, y) = giro switch
-        {
-            0 => (escala, 0d, 0d, escala, r-w, b),
-            90 => (0d, escala, -escala, 0d, r, t-w),
-            180 => (-escala, 0d, 0d, -escala, l+w, t),
-            _ => (0d, -escala, escala, 0d, l, b+w),
-        };
+        var geometria = new GeometriaPrancha(pagina);
+        var maxX = geometria.Largura / 360;
+        var maxY = (geometria.Altura - recuoInferior) / 28;
+        var escalaY = alturaFixa.HasValue ? alturaFixa.Value / 28 : Math.Min(1, Math.Min(maxX, maxY));
+        if (escalaY - maxY > 1e-8)
+            throw new AssinaturaDigitalException($"A página {numeroPagina} é baixa demais para o rodapé institucional de 9 mm.");
+        var escalaX = Math.Min(escalaY, maxX);
+        var esquerda = geometria.Largura - 360 * escalaX;
+        var origem = geometria.ParaPdf(esquerda, recuoInferior);
+        var eixoX = geometria.ParaPdf(esquerda + escalaX, recuoInferior);
+        var eixoY = geometria.ParaPdf(esquerda, recuoInferior + escalaY);
+        var oposto = geometria.ParaPdf(geometria.Largura, recuoInferior + 28 * escalaY);
         var fonte = new PdfDictionary(doc);
         fonte.Elements.SetName("/Type", "/Font");
         fonte.Elements.SetName("/Subtype", "/Type1");
@@ -264,14 +271,9 @@ public static class CertificacaoPrancha
         var objetos = pagina.Resources.Elements.GetDictionary("/XObject");
         if (objetos is null) pagina.Resources.Elements["/XObject"] = objetos = new PdfDictionary(doc);
         objetos.Elements[id] = logo.Reference!;
-        var desenho = FormattableString.Invariant($"q {a:0.########} {c:0.########} {d:0.########} {e:0.########} {x:0.########} {y:0.########} cm 1 g 0 0 360 28 re f q 65 0 0 21.21 2 3.395 cm {id} Do Q 0 g BT {id} 7 Tf 72 16 Td (ASSINATURA DIGITAL, {agora:dd/MM/yyyy HH:mm:ss}. PROJETO APROVADO EM {agora:dd/MM/yyyy}.) Tj 0 -8 Td (NÃO DEVE SER DESCARACTERIZADO OU ADULTERADO APÓS APROVADO.) Tj ET Q");
+        var desenho = FormattableString.Invariant($"q {eixoX.X - origem.X:0.########} {eixoX.Y - origem.Y:0.########} {eixoY.X - origem.X:0.########} {eixoY.Y - origem.Y:0.########} {origem.X:0.########} {origem.Y:0.########} cm 1 g 0 0 360 28 re f q 65 0 0 21.21 2 3.395 cm {id} Do Q 0 g BT {id} 7 Tf 72 16 Td (ASSINATURA DIGITAL, {agora:dd/MM/yyyy HH:mm:ss}. PROJETO APROVADO EM {agora:dd/MM/yyyy}.) Tj 0 -8 Td (NÃO DEVE SER DESCARACTERIZADO OU ADULTERADO APÓS APROVADO.) Tj ET Q");
         pagina.Contents.AppendContent().CreateStream(Encoding.Latin1.GetBytes(desenho));
-        return giro switch
-        {
-            0 => new PdfRectangle(new PdfSharp.Drawing.XRect(r-w, b, w, h)),
-            90 => new PdfRectangle(new PdfSharp.Drawing.XRect(r-h, t-w, h, w)),
-            180 => new PdfRectangle(new PdfSharp.Drawing.XRect(l, t-h, w, h)),
-            _ => new PdfRectangle(new PdfSharp.Drawing.XRect(l, b, h, w)),
-        };
+        return new PdfRectangle(new PdfSharp.Drawing.XRect(Math.Min(origem.X, oposto.X), Math.Min(origem.Y, oposto.Y),
+            Math.Abs(oposto.X - origem.X), Math.Abs(oposto.Y - origem.Y)));
     }
 }

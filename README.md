@@ -16,7 +16,7 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
 | Módulo | Para quê |
 |---|---|
 | Relatórios | Abrir, revisar e exportar em PDF o relatório técnico (`.rpmvni`); clicar num grupo da folha abre a janela de edição dele; Novo relatório pela IA |
-| Despachos | Emitir despachos de correção e de aprovação no modelo do kit (Word e PDF, com assinatura digital conforme os Ajustes). A emissão de pranchas aprovadas gera uma via para coassinatura com o certificado pessoal do analista |
+| Despachos | Emitir despachos de correção e de aprovação no modelo do kit (Word e PDF, com assinatura digital conforme os Ajustes). A emissão de pranchas aprovadas gera uma via para coassinatura com o certificado pessoal do analista ou, na ausência dele, com o certificado institucional do setor |
 | Processos | As pastas dos processos: relatórios, despachos, projeto e documentos |
 | Legislação | Leis anexadas, leitura padronizada e citação |
 | Acompanhamento de processos | A planilha de tramitação: resumo por status, tabela, edição e gravação na própria planilha |

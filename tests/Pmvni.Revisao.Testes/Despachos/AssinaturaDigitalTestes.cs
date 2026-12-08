@@ -362,6 +362,58 @@ public sealed class AssinaturaDigitalTestes
             File.WriteAllBytes(Path.Combine(dest, $"certificado-ficticio-{giro}.pdf"), bytes);
     }
     [Fact]
+    public void Rodape_institucional_cabe_na_margem_de_todas_as_paginas_e_a_assinatura_admite_coassinatura()
+    {
+        using var pasta = Ambiente.PastaDeTeste("rodape-coassinatura");
+        using var setor = Abrir(pasta, AssinaturaFicticia.Pfx("SETOR FICTICIO", de: Quando.AddDays(-1), ate: Quando.AddYears(1)));
+        var basePdf = AssinaturaFicticia.Pdf(4, comLinha: false).Bytes;
+        using var entrada = PdfReader.Open(new MemoryStream(basePdf), PdfDocumentOpenMode.Modify);
+        for (var i = 0; i < entrada.PageCount; i++)
+        {
+            var folha = entrada.Pages[i];
+            folha.CropBox = new PdfRectangle(new XRect(15, 25, 500, 700));
+            folha.Rotate = 90 * i;
+            folha.Elements.SetReal("/UserUnit", i % 2 + 1);
+        }
+        using var original = new MemoryStream();
+        entrada.Save(original);
+        var preparada = CertificacaoPrancha.AplicarRodapeInstitucional(original.ToArray(), Quando);
+        var marcada = CarimboAprovado.Desenhar(preparada, 0, 20, 60, "TESTE", setor, Quando);
+        var assinada = CarimboAprovado.Assinar(marcada, 0, setor, Quando).Pdf;
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(assinada);
+        foreach (var pagina in pdf.GetPages())
+        {
+            Assert.Single(Regex.Matches(pagina.Text, "ASSINATURA DIGITAL, "));
+            Assert.Contains($"PROJETO APROVADO EM {Quando:dd/MM/yyyy}.", pagina.Text);
+            Assert.Contains("OU ADULTERADO APÓS APROVADO.", pagina.Text);
+            Assert.Single(pagina.GetImages(), imagem => imagem.WidthInSamples == 1771 && imagem.HeightInSamples == 578);
+            // Medir a faixa desenhada na página visível, com a rotação já aplicada pelo leitor.
+            var unidade = (pagina.Number - 1) % 2 + 1;
+            var larguraVisivel = (unidade == 1 ? 500 : 700) * unidade;
+            var mmPorUnidade = larguraVisivel / pagina.Width * 25.4 / 72;
+            var fundos = pagina.Paths.Where(p => p.IsFilled).Select(p => p.GetBoundingRectangle());
+            var faixa = Assert.Single(fundos, r => r.HasValue && r.Value.Width > r.Value.Height * 10
+                && Math.Abs(r.Value.Right - pagina.Width) * mmPorUnidade < 0.01);
+            Assert.Equal(9, faixa!.Value.Height * mmPorUnidade, 2);
+            Assert.Equal(0.5, faixa.Value.Bottom * mmPorUnidade, 2);
+            Assert.Equal(9.5, faixa.Value.Top * mmPorUnidade, 2);
+        }
+        using var estrutura = PdfReader.Open(new MemoryStream(assinada), PdfDocumentOpenMode.Import);
+        var catalogo = estrutura.Internals.Catalog;
+        Assert.False(catalogo.Elements.ContainsKey("/Perms"));
+        var campos = catalogo.Elements.GetDictionary("/AcroForm")!.Elements.GetArray("/Fields")!;
+        Assert.Single(campos.Elements);
+        var campo = campos.Elements.GetDictionary(0)!;
+        Assert.False(campo.Elements.ContainsKey("/Lock"));
+        Assert.False(campo.Elements.GetDictionary("/V")!.Elements.ContainsKey("/Reference"));
+        var (conteudo, der, _) = AssinaturaFicticia.Extrair(assinada);
+        var cms = new SignedCms(new ContentInfo(conteudo), detached: true);
+        cms.Decode(der);
+        cms.CheckSignature(verifySignatureOnly: true);
+        Assert.Equal(setor.Certificado.Thumbprint, cms.SignerInfos[0].Certificate!.Thumbprint);
+    }
+
+    [Fact]
     public void Assinatura_preserva_as_marcas_de_duas_paginas()
     {
         using var pasta = Ambiente.PastaDeTeste("carimbo-multiplo");

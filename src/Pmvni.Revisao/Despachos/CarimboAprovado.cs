@@ -41,6 +41,13 @@ public static class CarimboAprovado
         return AssinaturaPdf.AssinarNoLocal(desenhada, analista, emissao, null, local, "Visto do Analista Técnico", semAparencia: true);
     }
 
+    internal static void ValidarPranchaSemAssinatura(PdfDocument doc)
+    {
+        if (doc.Internals.Catalog.Elements.ContainsKey("/Perms") ||
+            doc.Internals.Catalog.Elements.GetDictionary("/AcroForm")?.Elements.GetInteger("/SigFlags") > 0)
+            throw new ArgumentException("Esta entrada já contém assinatura digital. Selecione a prancha original sem assinatura.");
+    }
+
     public static byte[] Desenhar(byte[] prancha, int pagina, double x, double y, string peticao,
         CertificadoAberto analista, DateTimeOffset emissao,
         IReadOnlyList<ObservacaoPrancha>? observacoes = null, XRect? areaObservacoes = null, bool incluirCarimbo = true, bool mostrarCertificado = true,
@@ -59,9 +66,7 @@ public static class CarimboAprovado
         using var doc = PdfReader.Open(entrada, PdfDocumentOpenMode.Modify);
         if ((uint)pagina >= (uint)doc.PageCount) throw new ArgumentOutOfRangeException(nameof(pagina));
         var folha = doc.Pages[pagina];
-        if (doc.Internals.Catalog.Elements.ContainsKey("/Perms") ||
-            doc.Internals.Catalog.Elements.GetDictionary("/AcroForm")?.Elements.GetInteger("/SigFlags") > 0)
-            throw new ArgumentException("Esta entrada já contém assinatura digital. Selecione a prancha original sem assinatura.");
+        ValidarPranchaSemAssinatura(doc);
         var geometria = new GeometriaPrancha(folha);
         if (incluirCarimbo && (!double.IsFinite(x) || !double.IsFinite(y) || x < 0 || y < 0 ||
             x + larguraCarimbo - geometria.Largura > 1e-8 || y + alturaCarimbo - geometria.Altura > 1e-8))

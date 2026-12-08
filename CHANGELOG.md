@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.8
+
+- Na aprovação de pranchas, o Editor usa o certificado institucional quando o analista não tem um certificado pessoal configurado. O PDF aceita coassinatura e leva o rodapé institucional de 9 mm em todas as páginas.
+
 ## 6.1.7
 
 - Janelas de edição de relatórios e despachos preservam o texto durante a atualização dos controles. A sugestão da IA pode ser aplicada e desfeita, e a digitação feita enquanto ela responde tem preferência.

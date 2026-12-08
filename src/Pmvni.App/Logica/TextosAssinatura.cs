@@ -9,18 +9,18 @@ public sealed record RespostaSenha(string Senha, bool Lembrar);
 /// (compilado também nos testes). Nenhum deles leva senha.</summary>
 public static class TextosAssinatura
 {
-    public const string SemCertificado = "Nenhum certificado pessoal escolhido: os despachos e o carimbo saem assinados com o certificado do Setor de Análise e Aprovação de Projetos.";
+    public const string SemCertificado = "Sem certificado pessoal configurado, o Setor de Análise e Aprovação de Projetos assina os despachos e as pranchas. As pranchas permitem coassinatura.";
 
     /// <summary>O aviso discreto da conferência quando não há certificado configurado.</summary>
     public const string ConferenciaSemAssinatura = "Sem assinatura digital (escolha o certificado em Ajustes › Profissional e assinatura)";
 
-    public const string SenhaNaoInformada = "A senha do certificado não foi informada; o despacho não foi gerado.";
+    public const string SenhaNaoInformada = "Emissão cancelada. A senha do certificado é necessária para assinar o documento.";
 
     public const string PedirSenhaTitulo = "Senha do certificado digital";
 
     /// <summary>O texto da caixa de senha: de qual certificado e para quê.</summary>
     public static string PedirSenhaTexto(string arquivo) =>
-        "Digite a senha do certificado " + Path.GetFileName(arquivo) + " para assinar o despacho. A senha não aparece na tela nem fica em registro.";
+        "Digite a senha do certificado " + Path.GetFileName(arquivo) + " para assinar o documento. A senha não aparece na tela nem fica em registro.";
 
     /// <summary>O que a página de Ajustes mostra sobre o certificado escolhido; <paramref name="conferido"/> = os dados lidos pelo
     /// "Conferir" (ou do repositório do Windows), se houver.</summary>
