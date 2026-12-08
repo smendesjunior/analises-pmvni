@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.1
+
+- Imóveis, ficha do lote no Visualizador QGIS: o nome do contribuinte vem sempre do BCI (Ficha do Contribuinte do GPI) quando ele existe, mesmo divergente do QGIS. A leitura do GPI passou a achar o nome também fora do trecho da ficha e em campos só de leitura (texto ao lado do rótulo); quando ainda assim não acha, grava o cabeçalho visto em logs\gpi-sem-nome.log para ajuste.
+- Kit (instalador 2026-12-07): a atualização aberta por uma pessoa (Explorer ou botão do Editor) mostra a janela do instalador, com as 8 etapas, a barra de andamento, os detalhes e o resultado, no lugar do console. A tarefa agendada continua sem janela; `--sem-janela` mantém o console.
+
 ## 6.1.0
 
 - Relatório de análise: o DIAGRAMA DOS ÍNDICES (chamadas, vista de implantação e volumetria) saiu do relatório, do modelo rev. 18 do Editor, da prévia, do PDF e das janelas flutuantes. Os relatórios antigos (.rpmvni) continuam abrindo: as linhas, acréscimos e edições do diagrama gravados neles são ignorados sem erro, e o restante da revisão é reproduzido como antes. A reauditoria refaz só a auditoria (não há mais "refazer as vistas").

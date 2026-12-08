@@ -500,6 +500,16 @@ public sealed partial class MainWindow
             if (lista.TryGetProperty("cabecalho", out var cab) && cab.ValueKind == JsonValueKind.Object)
                 dados[DadosBci.AbaCadastro] = cab.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String && DadosBci.CampoDoCadastro(p.Name))
                     .ToDictionary(p => "GPI - " + p.Name, p => p.Value.GetString()!);
+            if (lista.TryGetProperty("amostra", out var amostra) && amostra.ValueKind == JsonValueKind.Array)
+                try
+                {
+                    // 2026-12-07: a ficha veio sem o nome do contribuinte; guarda o cabeçalho visto para ajustar a leitura do GPI.
+                    Directory.CreateDirectory(RegistroErros.Pasta);
+                    File.AppendAllText(Path.Combine(RegistroErros.Pasta, "gpi-sem-nome.log"),
+                        $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {inscricao}{Environment.NewLine}  "
+                        + string.Join(Environment.NewLine + "  ", amostra.EnumerateArray().Select(x => x.GetString())) + Environment.NewLine);
+                }
+                catch (IOException) { }
             Marcar("cabecalho");
             parcial?.Invoke(dados);
             foreach (var item in lista.GetProperty("abas").EnumerateArray())

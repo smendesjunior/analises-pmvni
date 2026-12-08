@@ -225,10 +225,32 @@ static class ScriptsSites
                   for (let i = 0; i < 3 && bloco && raiz.contains(bloco) && !campo; i++, bloco = bloco.parentElement)
                     campo = [...bloco.querySelectorAll('input, select, textarea')].filter(vis)
                       .find(c => !navegacao(c) && (rot.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
-                  const v = campo ? valorDe(campo) : '';
+                  let v = campo ? valorDe(campo) : '';
+                  // 2026-12-07: sem campo editável (ficha em consulta), o valor é o texto do próximo elemento visível do mesmo bloco.
+                  if (!v) {
+                    let irmao = rot.nextElementSibling || rot.parentElement?.nextElementSibling;
+                    while (irmao && !vis(irmao)) irmao = irmao.nextElementSibling;
+                    const t = irmao && !navegacao(irmao) ? txt(irmao) : '';
+                    if (t && t.length <= 160 && t.replace(/\s*[:*]+\s*$/, '') !== r) v = t;
+                  }
                   if (v) cabecalho['Rótulo - ' + r] = v;
                 }
-                return { abas: [...new Set(abas.map(txt))], cabecalho };
+                // 2026-12-07 (usuário): o nome do contribuinte do BCI prevalece sempre. Se o trecho da ficha não o trouxe, procura na página
+                // inteira um [tid] de nome/contribuinte; e devolve uma amostra do cabeçalho para o diário (para ajustar a leitura).
+                const nomeTid = /(^|\.)(nome|nomeContribuinte|nomeProprietario|razaoSocial|nomeRazaoSocial|contribuinte|proprietario)$/i;
+                const temNome = Object.keys(cabecalho).some(k => nomeTid.test(k) || /^Rótulo - (Nome|Contribuinte|Proprietário|Razão Social|Nome\/Razão Social)$/i.test(k));
+                let amostra = null;
+                if (!temNome) {
+                  for (const el of document.querySelectorAll('[tid]')) {
+                    const t = el.getAttribute('tid');
+                    if (!t || !nomeTid.test(t) || t in cabecalho || navegacao(el)) continue;
+                    const v = valorDe(el);
+                    if (v) { cabecalho[t] = v; break; }
+                  }
+                  amostra = todos('[tid], label, input', raiz).slice(0, 120)
+                    .map(e => `${e.tagName.toLowerCase()}${e.getAttribute('tid') ? '[' + e.getAttribute('tid') + ']' : ''}=${(controle(e) ? String(e.value ?? '') : txt(e)).slice(0, 60)}`);
+                }
+                return { abas: [...new Set(abas.map(txt))], cabecalho, amostra };
               }
               const alvo = abas.find(e => txt(e) === a.aba);
               if (!alvo) return {};
