@@ -1237,9 +1237,6 @@ public sealed partial class MainWindow
     DispatcherTimer? relogioIa;
     readonly Stopwatch tempoIa = new();
     string descricaoIa = "", etapaIa = "";
-    /// <summary>Itens (id + justificativa) que a IA já conferiu sem mudar nada: o aviso "a justificativa mudou" não insiste.</summary>
-    readonly HashSet<string> conferidosPelaIa = new(StringComparer.Ordinal);
-
     /// <summary>Uma pergunta da revisão à IA. Só vale entre <see cref="IniciarEsperaIa"/> e <see cref="TerminarEsperaIa"/> (o Cancelar a interrompe).</summary>
     async Task<string> PerguntarNaRevisaoAsync(string prompt)
     {
@@ -1324,11 +1321,6 @@ public sealed partial class MainWindow
         RegistroErros.Gravar("ia", e);
         MostrarMensagem(InfoBarSeverity.Error, "A IA não respondeu", e is InvalidOperationException or IOException ? e.Message : "A chamada à IA falhou: " + Erro(e));
     }
-
-    /// <summary>O aviso "A justificativa mudou: reajuste o item" (<see cref="AjustePendente"/>): só avisa; quem dispara a IA é o botão.</summary>
-    bool ReajustePendente(Projeto p, string id, string? justificativa) =>
-        sessao is { } s && AjustePendente.JustificativaMudou(p, s.Revisao.HistoricoCompleto, id)
-        && !conferidosPelaIa.Contains(id + "\n" + TextoEditado.Normalizar(justificativa ?? ""));
 
     /// <summary>"Ajustar o item com a IA": grava a justificativa digitada e manda à IA o item, a situação e a justificativa (com ou sem
     /// mudança de situação). A IA reajusta o item inteiro, com cada campo no tamanho do original, e a resposta é conferida
@@ -1425,7 +1417,11 @@ public sealed partial class MainWindow
             }
             if (comandos.Count == 0)
             {
-                conferidosPelaIa.Add(id + "\n" + TextoEditado.Normalizar(justificativa));
+                if (!s.Revisao.RegistrarConferenciaSemAlteracoes(id, ignorados))
+                {
+                    MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "Os campos foram editados durante a consulta. Confira o texto atual e repita o ajuste.");
+                    return;
+                }
                 MostrarMensagem(InfoBarSeverity.Success, "Ajustar com a IA", "A IA manteve o texto: nada mudou.");
                 return;
             }
@@ -1551,9 +1547,12 @@ public sealed partial class MainWindow
             }
             if (comandos.Count == 0)
             {
-                conferidosPelaIa.Add(linhaEditada + "\n" + TextoEditado.Normalizar(TabelasRevisao.Justificativa(p, linhaEditada) ?? ""));
-                MostrarMensagem(InfoBarSeverity.Success, "Rever com a IA", "A IA conferiu a tabela a partir de " + TabelasRevisao.Rotulo(linhaEditada) + ": nada mudou."
-                    + (ignoradas > 0 ? $" ({ignoradas} {(ignoradas == 1 ? "sugestão não pôde" : "sugestões não puderam")} ser aplicada{(ignoradas == 1 ? "" : "s")}.)" : ""));
+                if (!s.Revisao.RegistrarConferenciaSemAlteracoes(linhaEditada, ignoradas))
+                {
+                    MostrarMensagem(InfoBarSeverity.Warning, "Rever com a IA", "As sugestões foram descartadas durante a conferência. Confira os valores atuais e repita o recálculo.");
+                    return;
+                }
+                MostrarMensagem(InfoBarSeverity.Success, "Rever com a IA", "A IA conferiu a tabela a partir de " + TabelasRevisao.Rotulo(linhaEditada) + ": nada mudou.");
                 return;
             }
             if (!await AplicarResultadoDaRevisaoAsync(s, new Lote(linhaEditada, comandos, "Revisto pela IA"))) return;

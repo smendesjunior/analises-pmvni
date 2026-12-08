@@ -284,7 +284,7 @@ public static class ProgressoLocal
         Numero(o, nome) is { } s && s > 0 && s < 253402300799 ? DateTimeOffset.FromUnixTimeMilliseconds((long)Math.Round(s * 1000)) : null;
 }
 
-/// <summary>Leitura dos JSON que o kit grava enquanto a análise roda. Cada arquivo só é relido quando a data ou o tamanho mudam; se o conteúdo novo não é JSON
+/// <summary>Leitura dos JSON que o kit grava enquanto a análise roda. O leitor pode pedir releitura a cada consulta, mesmo quando data e tamanho coincidem; se o conteúdo novo não é JSON
 /// válido (o kit está no meio da gravação), fica o último válido. O que vem de volta é uma cópia independente (<see cref="JsonElement.Clone"/>), segura para
 /// ler de várias threads.</summary>
 internal static class ArquivoJsonDoKit
@@ -297,7 +297,7 @@ internal static class ArquivoJsonDoKit
     static readonly object trava = new();
 
     /// <summary>null se o arquivo não existe, nunca foi válido ou o último conteúdo válido é de antes de <paramref name="desdeUtc"/>.</summary>
-    public static JsonElement? Ler(string arquivo, DateTime desdeUtc = default)
+    public static JsonElement? Ler(string arquivo, DateTime desdeUtc = default, bool reler = false)
     {
         string caminho;
         FileInfo info;
@@ -317,7 +317,7 @@ internal static class ArquivoJsonDoKit
         lock (trava) cache.TryGetValue(caminho, out anterior);
         var escrita = info.LastWriteTimeUtc;
         var tamanho = info.Length;
-        if (anterior is null || anterior.Escrita != escrita || anterior.Tamanho != tamanho)
+        if (reler || anterior is null || anterior.Escrita != escrita || anterior.Tamanho != tamanho)
         {
             JsonElement? valido = anterior?.Valido;
             var escritaDoValido = anterior?.EscritaDoValido ?? default;

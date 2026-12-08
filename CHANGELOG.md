@@ -8,6 +8,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 - A exportação recupera o PDF anterior se o recibo estiver bloqueado. Uma lista de exigências incompleta devolvida pela IA é recusada antes de alterar o despacho.
 - Correio preserva a pasta IMAP configurada quando está offline e evita transferir mensagens para a conta errada. Acompanhamento informa quando duas linhas têm o mesmo número e não é possível identificar a linha movida.
 - Ajustes na consulta de imóveis, criação de pastas de processos e recuperação do catálogo de legislação. A atualização pelo instalador aguarda o fechamento do Editor para preservar o trabalho aberto.
+- O monitor acompanha atualizações de telemetria com a mesma data e tamanho. A revisão pela IA considera a sessão e a alteração de justificativa de cada relatório.
 
 ## 6.1.6
 

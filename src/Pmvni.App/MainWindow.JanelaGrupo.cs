@@ -504,7 +504,7 @@ public sealed partial class MainWindow
             Dicas.SetDescricao(R.PropAjustarTexto, "A IA reajusta o item inteiro (verificação, providência, base legal, referência e, se a justificativa pedir, a situação), com o texto curto como o original. Um Desfazer volta tudo.");
             R.PropAjustarTexto.IsEnabled = editavel && it.Incluido && !ajustandoComIa;
             R.PropAjustarAviso.Text = "A justificativa mudou: reajuste o item (o botão abaixo) ou edite os textos.";
-            R.PropAjustarAviso.Visibility = it.Incluido && ReajustePendente(p, it.Id, it.Situacao.Justificativa) ? Visibility.Visible : Visibility.Collapsed;
+            R.PropAjustarAviso.Visibility = it.Incluido && sessao!.Revisao.ReajustePendente(it.Id) ? Visibility.Visible : Visibility.Collapsed;
             itemNasPropriedades = it.Id;
 
             var id = it.Id;
@@ -570,7 +570,7 @@ public sealed partial class MainWindow
         R.PropJustificativaAviso.Visibility = Visibility.Collapsed;
         R.PropAjustarTexto.Visibility = Visibility.Visible;
         R.PropAjustarTexto.IsEnabled = editavel && !ajustandoComIa;
-        var pendente = ReajustePendente(p, linha, rev?.Justificativa);
+        var pendente = sessao!.Revisao.ReajustePendente(linha);
         R.PropAjustarRotulo.Text = "Rever com a IA";
         R.JanelaGrupoIaDoGrupo.Visibility = Visibility.Visible;
         R.PropAjustarIcone.Glyph = Glifos.Ia;

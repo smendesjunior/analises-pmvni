@@ -60,7 +60,7 @@ public sealed record ConsumoAoVivo(string Rota, DateTimeOffset? TokensObservados
         var uso = UsoDasIas.Ler(controle, desde, ordem, sessoes, agora);
         var rota = provedor switch { Provedor.ChatGpt => "codex", Provedor.Claude => "claude", _ => "" };
         var processo = Directory.GetParent(controle)?.Parent?.Name;
-        if (ArquivoJsonDoKit.Ler(Path.Combine(controle, Arquivo), desde) is not { ValueKind: JsonValueKind.Object } registro
+        if (ArquivoJsonDoKit.Ler(Path.Combine(controle, Arquivo), desde, reler: true) is not { ValueKind: JsonValueKind.Object } registro
             || ProgressoLocal.Inteiro(registro, "schema") != 1 || ProgressoLocal.Texto(registro, "rota") != rota
             || !string.Equals(ProgressoLocal.Texto(registro, "processo"), processo, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(ProgressoLocal.Texto(registro, "execucao_id"), execucao, StringComparison.OrdinalIgnoreCase)

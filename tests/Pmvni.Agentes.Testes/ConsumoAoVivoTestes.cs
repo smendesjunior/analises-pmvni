@@ -24,8 +24,14 @@ public class ConsumoAoVivoTestes
         var a = Sessao("terra");
         var b = Sessao("sol");
         amostra["sessoes"] = new JsonObject { ["a"] = a, ["b"] = b };
-        string? LerAoVivo() => ConsumoAoVivo.Ler(Gravar(pasta, amostra), default, Provedor.ChatGpt,
-            "registro", OrdemDasEtapas.Padrao, null, agora).Amostra?.ModelosEmExecucao;
+        string? LerAoVivo()
+        {
+            var controle = Gravar(pasta, amostra);
+            // Compartilhamentos podem manter o mesmo horário em duas gravações rápidas de igual tamanho.
+            File.SetLastWriteTimeUtc(Path.Combine(controle, "TELEMETRIA-IA.JSON"), agora.UtcDateTime);
+            return ConsumoAoVivo.Ler(controle, default, Provedor.ChatGpt,
+                "registro", OrdemDasEtapas.Padrao, null, agora).Amostra?.ModelosEmExecucao;
+        }
         Assert.Equal("sol / terra", LerAoVivo());
         a["esforco_observado"] = "low";
         b["esforco_solicitado"] = "high";

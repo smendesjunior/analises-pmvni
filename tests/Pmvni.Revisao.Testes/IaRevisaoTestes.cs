@@ -327,6 +327,27 @@ public class IaRevisaoTestes
         Assert.False(AjustePendente.JustificativaMudou(s.Projeto, s.HistoricoCompleto, s.Projeto.Incluidos[0].Id));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Conferencia_da_IA_pertence_ao_relatorio_e_ao_motivo(bool tabela)
+    {
+        var a = Sessao(Importar("longo"));
+        var b = new SessaoRevisao(a.Projeto.Clonar(), a.HistoricoCompleto, Ambiente.Contexto());
+        var id = tabela ? "ambientes/01" : a.Projeto.Incluidos[1].Id;
+        foreach (var sessao in new[] { a, b })
+            sessao.Aplicar(new DefinirJustificativa(id, "Conferir a cota."));
+        Assert.True(a.RegistrarConferenciaSemAlteracoes(id, 0));
+        Assert.False(a.ReajustePendente(id));
+        Assert.True(b.ReajustePendente(id));
+        Assert.False(a.RegistrarConferenciaSemAlteracoes(id, 1));
+        Assert.True(a.ReajustePendente(id));
+        Assert.True(a.RegistrarConferenciaSemAlteracoes(id, 0));
+        a.Aplicar(new DefinirJustificativa(id, "Conferir a área."));
+        a.Aplicar(new DefinirJustificativa(id, "Conferir a cota."));
+        Assert.True(a.ReajustePendente(id));
+    }
+
     [Fact]
     public void justificativa_de_linha_de_tabela_tambem_pede_a_revisao()
     {

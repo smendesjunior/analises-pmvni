@@ -11,6 +11,7 @@ public sealed class SessaoRevisao
     private readonly List<RegistroHistorico> _historico;
     private Stack<RegistroHistorico> _desfazer = new();
     private Stack<RegistroHistorico> _refazer = new();
+    private readonly Dictionary<string, int> _motivosConferidos = new(StringComparer.Ordinal);
     private int _gravadoAte;
     private int _ultimoN;
 
@@ -28,6 +29,25 @@ public sealed class SessaoRevisao
     }
 
     public Projeto Projeto { get; }
+
+    public bool ReajustePendente(string id)
+    {
+        var motivo = AjustePendente.MotivoPendente(Projeto, _historico, id);
+        return motivo != 0 && motivo != _motivosConferidos.GetValueOrDefault(id);
+    }
+
+    /// <summary>A resposta sem alterações resolve somente o motivo atual desta sessão. Sugestões descartadas deixam a revisão pendente.</summary>
+    public bool RegistrarConferenciaSemAlteracoes(string id, int sugestoesIgnoradas)
+    {
+        if (sugestoesIgnoradas > 0)
+        {
+            _motivosConferidos.Remove(id);
+            return false;
+        }
+        var motivo = AjustePendente.MotivoPendente(Projeto, _historico, id);
+        if (motivo != 0) _motivosConferidos[id] = motivo;
+        return true;
+    }
 
     public bool PodeDesfazer => _desfazer.Count > 0;
 
