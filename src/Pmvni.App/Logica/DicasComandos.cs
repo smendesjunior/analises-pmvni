@@ -48,7 +48,6 @@ public static class DicasComandos
         [ComandosApp.RevisaoConferencia] = "Lista os erros que impedem exportar o PDF e os avisos sobre citações.",
         [ComandosApp.RevisaoComparar] = "Resume o que mudou no relatório em relação ao original da IA.",
         [ComandosApp.RevisaoReauditar] = "Refaz só a auditoria final com a IA, sem refazer a análise dos grupos.",
-        [ComandosApp.RevisaoRefazerVistas] = "Refaz só as vistas de implantação e volumetria com a IA, mantendo suas edições.",
 
         // Figuras
         [ComandosApp.FigurasInserirRegiao] = "Recorta uma região de uma prancha do projeto (PDF) e a insere como figura.",

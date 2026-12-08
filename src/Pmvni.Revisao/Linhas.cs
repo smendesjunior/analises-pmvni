@@ -41,27 +41,25 @@ public static class TabelasRevisao
     public const string ProtocoloCapa = "capa/01";
     public const string Indices = "indices";
     public const string Ambientes = "ambientes";
-    /// <summary>Correção 2026-11-16: o DIAGRAMA DOS ÍNDICES também se revisa (as chamadas são linhas; a planta e a volumetria, uma
-    /// linha cada), para acompanhar os valores novos dos índices.</summary>
-    public const string Chamadas = "chamadas";
-    public const string Planta = "planta";
-    public const string Volumetria = "volumetria";
+    /// <summary>6.1.0: o DIAGRAMA DOS ÍNDICES saiu do relatório. Os blocos dele (as chamadas, a planta e a volumetria) ficam só como
+    /// ids retirados: um .rpmvni antigo que os revisou abre normalmente e essas revisões são ignoradas (<see cref="EhIdRetirado"/>).</summary>
+    public static IReadOnlyList<string> BlocosRetirados { get; } = new[] { "chamadas", "planta", "volumetria" };
+
+    /// <summary>O id (de linha ou de acréscimo) pertence a um bloco retirado do relatório (o antigo diagrama).</summary>
+    public static bool EhIdRetirado(string? id)
+    {
+        if (id is null) return false;
+        var barra = id.IndexOf('/', StringComparison.Ordinal);
+        return barra > 0 && BlocosRetirados.Contains(id[..barra]);
+    }
     /// <summary>A LOCALIZAÇÃO NA BASE MUNICIPAL (janela do mapa, 28/11/2026): uma linha só (<see cref="MapaDoRelatorio.Linha"/>), com a
     /// situação da identificação e o texto da seção; o mapa refeito fica em <see cref="Projeto.Mapa"/>.</summary>
     public const string Localizacao = "localizacao";
 
-    public static IReadOnlyList<string> Blocos { get; } = new[] { Indices, Ambientes, Chamadas, Planta, Volumetria, "capa", Localizacao };
+    public static IReadOnlyList<string> Blocos { get; } = new[] { Indices, Ambientes, "capa", Localizacao };
 
-    /// <summary>Formas da volumetria que o desenho entende; entram na linha "volumetria/01" mesmo que o original não as tenha
-    /// (o original do kit desenha 2 pavimentos com telhado de duas águas e nenhum destaque).</summary>
-    public static IReadOnlyDictionary<string, string> FormaPadraoVolumetria { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["pavimentos"] = "2", ["telhado"] = "duas águas", ["destaque"] = "nenhum",
-    };
-
-    /// <summary>Chaves da linha que não são texto editável (o ícone e a situação, que tem comando próprio; a âncora e a vista de uma
-    /// chamada do diagrama, que dizem onde fica a marca).</summary>
-    private static readonly HashSet<string> NaoEditaveis = new(StringComparer.Ordinal) { "icone", "situacao", "ancora", "vista" };
+    /// <summary>Chaves da linha que não são texto editável (o ícone e a situação, que tem comando próprio).</summary>
+    private static readonly HashSet<string> NaoEditaveis = new(StringComparer.Ordinal) { "icone", "situacao" };
 
     /// <summary>Campo de texto que a tecla F2 edita quando nenhum foi clicado.</summary>
     public static string CampoPadrao(string id) => id == ProtocoloCapa ? "protocolo" : Bloco(id) == Ambientes ? "nome" : Bloco(id) == Localizacao ? "texto" : "calculo";
@@ -97,33 +95,23 @@ public static class TabelasRevisao
     {
         Indices => (documento["indices"] as JsonObject)?["linhas"] as JsonArray,
         Ambientes => (documento["iluminacao"] as JsonObject)?["ambientes"] as JsonArray,
-        Chamadas => (documento["diagrama"] as JsonObject)?["chamadas"] as JsonArray,
         _ => null,
     };
 
-    /// <summary>Planta e volumetria: um objeto só (posição 01).</summary>
+    /// <summary>Capa e localização: um objeto só (posição 01).</summary>
     static JsonObject? Unico(JsonObject documento, string bloco) =>
         bloco switch
         {
             "capa" => documento["capa"] as JsonObject,
             Localizacao => documento["localizacao"] as JsonObject,
-            Planta or Volumetria => (documento["diagrama"] as JsonObject)?[bloco] as JsonObject,
             _ => null
         };
-
-    /// <summary>A volumetria com as chaves de forma que faltam (cópia; o documento não muda).</summary>
-    static JsonObject ComForma(JsonObject v)
-    {
-        var c = (JsonObject)v.DeepClone();
-        foreach (var (k, valor) in FormaPadraoVolumetria) if (!c.ContainsKey(k)) c[k] = valor;
-        return c;
-    }
 
     /// <summary>A linha <paramref name="id"/> em <paramref name="documento"/>; null se não existe.</summary>
     internal static JsonObject? Linha(JsonObject documento, string id)
     {
         if (!TentarLer(id, out var bloco, out var posicao)) return null;
-        if (bloco is Planta or Volumetria or "capa" or Localizacao) return posicao == 1 ? Unico(documento, bloco) : null;
+        if (bloco is "capa" or Localizacao) return posicao == 1 ? Unico(documento, bloco) : null;
         var lista = Lista(documento, bloco);
         return lista is not null && posicao <= lista.Count ? lista[posicao - 1] as JsonObject : null;
     }
@@ -137,53 +125,15 @@ public static class TabelasRevisao
         ArgumentNullException.ThrowIfNull(id);
         var l = Linha(p.Documento, id);
         if (id == ProtocoloCapa && l is not null) return OriginalDaCapa(l);
-        if (id == MapaDoRelatorio.Linha && l is not null) return OriginalDaLocalizacao(l);
-        if (p.Acrescimos.Count == 0) return l is null ? null : ComNota(p, id, id == Id(Volumetria, 1) ? ComForma(l) : l);
+        if (id == MapaDoRelatorio.Linha && l is not null) return OriginalDaLocalizacao(l, p.Mapa);
+        if (p.Acrescimos.Count == 0) return l;
         if (l is null && !p.Acrescimos.TryGetValue(id, out l)) return null;
-        if (id == Id(Volumetria, 1)) l = ComForma(l);
-        l = ComNota(p, id, l);
         var partes = PartesDe(p, id);
         if (partes.Count == 0) return l;
         var c = (JsonObject)l.DeepClone();
         foreach (var (caminho, modelo) in partes) AcrescentarParte(c, caminho, modelo.DeepClone());
         return c;
     }
-
-    // ---------- a nota do diagrama (5.2.1, docs/esbocos-janela/9-volumetria.png) ----------
-
-    /// <summary>O campo da "Nota do diagrama" (<c>diagrama.nota</c>, comum às duas vistas) na linha que a leva.</summary>
-    public const string CampoNota = "nota";
-
-    /// <summary>A linha que leva a nota do diagrama: a volumetria (onde a janela a mostra) ou, sem volumetria, a planta; null se o
-    /// relatório não tem nota. Uma linha só, para o mesmo texto não ter duas revisões.</summary>
-    public static string? LinhaDaNota(Projeto p)
-    {
-        ArgumentNullException.ThrowIfNull(p);
-        if (p.Documento["diagrama"] is not JsonObject d || d[CampoNota] is not JsonValue v || !v.TryGetValue<string>(out _)) return null;
-        return d[Volumetria] is JsonObject ? Id(Volumetria, 1) : d[Planta] is JsonObject ? Id(Planta, 1) : null;
-    }
-
-    /// <summary>A linha com a nota do diagrama como texto próprio (cópia; o documento não muda), se for a linha da nota.</summary>
-    static JsonObject ComNota(Projeto p, string id, JsonObject linha)
-    {
-        if (LinhaDaNota(p) != id) return linha;
-        var nota = p.Documento["diagrama"]![CampoNota]!.GetValue<string>();
-        if (!ReferenceEquals(linha, Linha(p.Documento, id)))
-        {
-            linha[CampoNota] = nota;   // já é uma cópia (a volumetria com as formas, ou a linha com acréscimos)
-            return linha;
-        }
-        // A linha do documento (a planta sem volumetria): uma cópia só por linha e nota, não uma por chamada (revisão 5.2.1, M9). O
-        // original não muda; quem precisa mudar a linha devolvida faz a própria cópia, como antes.
-        if (CopiasComNota.TryGetValue(linha, out var guardada) && guardada.Nota == nota) return guardada.Linha;
-        var c = (JsonObject)linha.DeepClone();
-        c[CampoNota] = nota;
-        CopiasComNota.AddOrUpdate(linha, new CopiaComNota(nota, c));
-        return c;
-    }
-
-    sealed record CopiaComNota(string Nota, JsonObject Linha);
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<JsonObject, CopiaComNota> CopiasComNota = new();
 
     // ---------- a capa (docs/esbocos-janela/7-capa.png) ----------
 
@@ -232,16 +182,46 @@ public static class TabelasRevisao
         return o;
     }
 
-    /// <summary>Marca da linha da localização no original montado: só a situação e o texto da seção (o mapa, a legenda e a ficha vêm do
-    /// QGIS e não se editam como texto).</summary>
+    /// <summary>Marca da linha da localização no original montado: a situação, o texto da seção e os valores da ficha ("Dados do imóvel",
+    /// 6.1.0). O mapa e a legenda vêm do QGIS e não se editam como texto.</summary>
     const string MarcaDaLocalizacao = "_localizacao";
 
-    static JsonObject OriginalDaLocalizacao(JsonObject loc) => new()
+    /// <summary>A localização como linha. A ficha (<c>dados</c>) é a efetiva: a do mapa refeito na revisão (<paramref name="mapa"/>), senão
+    /// a recebida; cada linha dela entra com o rótulo e o valor, para o valor ser editável em <c>dados/N/valor</c>
+    /// (<see cref="MapaDoRelatorio.CampoDoValor"/>). O rótulo não se edita: é a chave da visibilidade da linha.</summary>
+    static JsonObject OriginalDaLocalizacao(JsonObject loc, JsonObject? mapa)
     {
-        [MarcaDaLocalizacao] = true,
-        ["situacao"] = loc["situacao"]?.DeepClone(),
-        ["texto"] = loc["texto"] is JsonValue v && v.TryGetValue<string>(out var t) ? t : "",
-    };
+        var o = new JsonObject
+        {
+            [MarcaDaLocalizacao] = true,
+            ["situacao"] = loc["situacao"]?.DeepClone(),
+            ["texto"] = loc["texto"] is JsonValue v && v.TryGetValue<string>(out var t) ? t : "",
+        };
+        var dados = new JsonArray();
+        foreach (var d in ((mapa is { } m && m["dados"] is JsonArray dm ? dm : loc["dados"] as JsonArray) ?? []))
+        {
+            var linha = new JsonObject();
+            if (d is JsonObject dado)
+            {
+                if (dado["rotulo"] is JsonValue r && r.TryGetValue<string>(out var rotulo)) linha["rotulo"] = rotulo;
+                if (dado["valor"] is JsonValue vv && vv.TryGetValue<string>(out var valor)) linha["valor"] = valor;
+                else if (dado["valor"] is JsonValue outro) linha["valor"] = outro.ToString();
+            }
+            dados.Add(linha);
+        }
+        o["dados"] = dados;
+        return o;
+    }
+
+    /// <summary>Os caminhos da localização: o texto da seção e o valor de cada linha da ficha que tem rótulo e valor.</summary>
+    static List<string> CaminhosDaLocalizacao(JsonObject linha)
+    {
+        var lista = new List<string> { "texto" };
+        if (linha["dados"] is JsonArray dados)
+            for (var i = 0; i < dados.Count; i++)
+                if (dados[i] is JsonObject d && d["rotulo"] is JsonValue && d["valor"] is JsonValue) lista.Add(MapaDoRelatorio.CampoDoValor(i));
+        return lista;
+    }
 
     /// <summary>Os caminhos da capa, inclusive os textos vazios (a capa tem lugar fixo para cada um).</summary>
     static List<string> CaminhosDaCapa(JsonObject linha)
@@ -267,9 +247,9 @@ public static class TabelasRevisao
         return null;
     }
 
-    // ---------- acréscimos (esquadrias e chamadas criadas pelo usuário) ----------
+    // ---------- acréscimos (esquadrias e ambientes criados pelo usuário) ----------
 
-    /// <summary>A chave de um acréscimo: o id de uma linha nova (<c>chamadas/07</c>) ou o id da linha mais o caminho da parte nova
+    /// <summary>A chave de um acréscimo: o id de uma linha nova (<c>ambientes/07</c>) ou o id da linha mais o caminho da parte nova
     /// (<c>ambientes/01/vaos/1</c>).</summary>
     public static string ChaveDeAcrescimo(string linha, string? caminho) => string.IsNullOrEmpty(caminho) ? linha : linha + "/" + caminho;
 
@@ -285,7 +265,7 @@ public static class TabelasRevisao
         if (!TentarLer(id, out var bloco, out _)) return false;
         if (segunda < 0)
         {
-            if (bloco != Chamadas && bloco != Ambientes) return false;   // só chamadas do diagrama e ambientes se acrescentam como linha
+            if (bloco != Ambientes) return false;   // só ambientes se acrescentam como linha
             linha = id;
             return true;
         }
@@ -330,16 +310,6 @@ public static class TabelasRevisao
     public static bool TemAcrescimo(Projeto p, string linha) =>
         p.Acrescimos.Count > 0 && (p.Acrescimos.ContainsKey(linha) || p.Acrescimos.Keys.Any(k => k.StartsWith(linha + "/", StringComparison.Ordinal)));
 
-    /// <summary>O id da próxima chamada do diagrama (a seguinte à última); null se o relatório não tem diagrama.</summary>
-    public static string? ProximaChamada(Projeto p)
-    {
-        ArgumentNullException.ThrowIfNull(p);
-        if (Lista(p.Documento, Chamadas) is not { } lista) return null;
-        var n = lista.Count + 1;
-        while (p.Acrescimos.ContainsKey(Id(Chamadas, n))) n++;
-        return Id(Chamadas, n);
-    }
-
     /// <summary>O id do próximo ambiente da tabela de iluminação (o seguinte ao último, com os acrescentados); null se o relatório não
     /// tem a tabela.</summary>
     public static string? ProximoAmbiente(Projeto p)
@@ -381,7 +351,7 @@ public static class TabelasRevisao
     {
         ArgumentNullException.ThrowIfNull(linha);
         if (linha[MarcaDaCapa] is not null) return CaminhosDaCapa(linha);
-        if (linha[MarcaDaLocalizacao] is not null) return ["texto"];
+        if (linha[MarcaDaLocalizacao] is not null) return CaminhosDaLocalizacao(linha);
         var lista = new List<string>();
         foreach (var (chave, valor) in linha)
         {
@@ -528,11 +498,9 @@ public static class TabelasRevisao
         {
             Indices => "ÍNDICE " + n.ToString("D2", CultureInfo.InvariantCulture),
             Ambientes => "AMBIENTE " + n.ToString("D2", CultureInfo.InvariantCulture),
-            Chamadas => "DIAGRAMA · CHAMADA " + n.ToString("D2", CultureInfo.InvariantCulture),
             "capa" => "CAPA",
             Localizacao => "LOCALIZAÇÃO",
-            Planta => "DIAGRAMA · PLANTA",
-            _ => "DIAGRAMA · VOLUMETRIA",
+            _ => id,
         } : id;
 
     /// <summary><c>Índice 02 (Taxa de ocupação (TO))</c>: o rótulo com o nome atual da linha, para listas e mensagens.</summary>
@@ -564,6 +532,7 @@ public static class TabelasRevisao
             "processo" when p.Length == 1 => "Processo",
             "requerente" when p.Length == 1 => "Requerente",
             "pontos_confirmar" when p.Length == 1 => "Pontos a confirmar",
+            "dados" when p.Length == 3 && Indice(1) && p[2] == "valor" => "Dado " + N(1) + " da ficha do imóvel",
             "quadros" when p.Length == 3 && Indice(1) => "Quadro " + N(1) + " — " + p[2] switch
             {
                 "cor" => "cor",
@@ -585,7 +554,6 @@ public static class TabelasRevisao
                 "sem_area" => "aviso sem área",
                 _ => p[2],
             },
-            "nota" when p.Length == 1 => "Nota do diagrama",
             "resultado" when p.Length == 2 => p[1] switch
             {
                 "total" => "Vão total",
@@ -621,9 +589,6 @@ public static class TabelasRevisao
             if (id == ProtocoloCapa || id == MapaDoRelatorio.Linha)
                 foreach (var caminho in r.Campos.Keys)
                     if (!caminho.Contains('/') && linha[caminho] is null) linha[caminho] = "";
-            if (id == Id(Volumetria, 1))
-                foreach (var (k, valor) in FormaPadraoVolumetria)
-                    if (!linha.ContainsKey(k) && r.Campos.ContainsKey(k)) linha[k] = valor;
             if (r.Situacao is not null && linha.ContainsKey("situacao"))
             {
                 if (linha["apresentacao"] is JsonObject apresentacao)
@@ -647,10 +612,12 @@ public static class TabelasRevisao
                 }
                 else linha["situacao"] = r.Situacao;
             }
-            var daNota = id == LinhaDaNota(p);
             foreach (var (caminho, texto) in r.Campos)
-                if (daNota && caminho == CampoNota) { if (documento["diagrama"] is JsonObject d) d[CampoNota] = texto; }
-                else Trocar(linha, caminho, texto);
+            {
+                // Os valores da ficha da localização entram em MapaDoRelatorio.Aplicar, sobre a ficha efetiva (a do mapa refeito).
+                if (id == MapaDoRelatorio.Linha && MapaDoRelatorio.IndiceDoValor(caminho) is not null) continue;
+                Trocar(linha, caminho, texto);
+            }
         }
     }
 }
@@ -670,7 +637,6 @@ internal static class MotorLinhas
         switch (c)
         {
             case AcrescentarVao v: return CalcularVao(p, v);
-            case AcrescentarChamada ch: return CalcularChamada(p, ch);
             case AcrescentarAmbiente am: return CalcularAmbiente(p, am);
             case RemoverAcrescimo rm: return CalcularRemocao(p, rm);
             case TrocarMapa m: return MapaDoRelatorio.Calcular(p, m);
@@ -759,49 +725,6 @@ internal static class MotorLinhas
         return new Efeito(TipoAcrescimo, v.Item, caminho, null, new JsonObject { ["modelo"] = modelo });
     }
 
-    private static Efeito CalcularChamada(Projeto p, AcrescentarChamada c)
-    {
-        if (TabelasRevisao.ProximaChamada(p) is not { } proxima) throw new ComandoRecusadoException("O relatório não tem o diagrama dos índices: não há onde pôr a chamada.");
-        if (c.Item != proxima) throw new ComandoRecusadoException("A chamada nova tem de ser a " + TabelasRevisao.Rotulo(proxima) + ".");
-        // Correção 2026-11-17: a chamada nova leva a vista (planta ou volumetria) explícita; a coluna e o desenho seguem a vista, e a
-        // âncora é resolvida dentro dela (a pedida, a equivalente ou um ponto livre). Sem vista, a âncora diz a vista, como no kit.
-        string vista, ancora;
-        if (c.Vista is not null)
-        {
-            vista = Diagrama.NormalizarVista(c.Vista) ?? throw new ComandoRecusadoException("Vista desconhecida para a chamada: " + c.Vista + " (use planta ou volumetria).");
-            ancora = Diagrama.ResolverAncora(vista, c.Ancora, AncorasUsadas(p, vista));
-        }
-        else
-        {
-            vista = Diagrama.VistaDaAncora(c.Ancora) ?? throw new ComandoRecusadoException("Âncora desconhecida para a chamada: " + c.Ancora + ".");
-            ancora = c.Ancora;
-        }
-        if (!Situacoes.SitIndice.Contains(c.Situacao)) throw new ComandoRecusadoException("Situação inválida para a chamada: " + c.Situacao + ".");
-        var modelo = new JsonObject
-        {
-            ["ancora"] = ancora,
-            ["vista"] = vista,
-            ["titulo"] = Limpo(c.Titulo, "Título da chamada"),
-            ["situacao"] = c.Situacao,
-            ["texto"] = Limpo(c.Texto, "Texto da chamada"),
-        };
-        return new Efeito(TipoAcrescimo, c.Item, null, null, new JsonObject { ["modelo"] = modelo });
-    }
-
-    /// <summary>As âncoras já ocupadas na vista pelas chamadas que existem (as recebidas e as acrescentadas).</summary>
-    private static List<string> AncorasUsadas(Projeto p, string vista)
-    {
-        var r = new List<string>();
-        foreach (var id in TabelasRevisao.Ids(p))
-        {
-            if (!TabelasRevisao.TentarLer(id, out var bloco, out _) || bloco != TabelasRevisao.Chamadas || TabelasRevisao.Original(p, id) is not { } l) continue;
-            var a = l["ancora"] is JsonValue va && va.TryGetValue<string>(out var sa) ? sa : null;
-            var v = l["vista"] is JsonValue vv && vv.TryGetValue<string>(out var sv) ? Diagrama.NormalizarVista(sv) : Diagrama.VistaDaAncora(a);
-            if (v == vista && a is not null) r.Add(a);
-        }
-        return r;
-    }
-
     private static Efeito CalcularAmbiente(Projeto p, AcrescentarAmbiente a)
     {
         if (TabelasRevisao.ProximoAmbiente(p) is not { } proximo) throw new ComandoRecusadoException("O relatório não tem a tabela de iluminação e ventilação: não há onde pôr o ambiente.");
@@ -848,9 +771,9 @@ internal static class MotorLinhas
         if (string.IsNullOrEmpty(r.Campo))
         {
             var ambiente = TabelasRevisao.TentarLer(r.Item, out var blocoDoItem, out _) && blocoDoItem == TabelasRevisao.Ambientes;
-            var proximaDoBloco = ambiente ? TabelasRevisao.ProximoAmbiente(p) : TabelasRevisao.ProximaChamada(p);
+            var proximaDoBloco = ambiente ? TabelasRevisao.ProximoAmbiente(p) : null;
             if (proximaDoBloco is not { } proxima || !TabelasRevisao.TentarLer(proxima, out var b, out var n) || r.Item != TabelasRevisao.Id(b, n - 1))
-                throw new ComandoRecusadoException(ambiente ? "Remova antes os ambientes acrescentados depois deste." : "Remova antes as chamadas acrescentadas depois desta.");
+                throw new ComandoRecusadoException("Remova antes os ambientes acrescentados depois deste.");
             if (ambiente && TabelasRevisao.Vaos(p, r.Item) > 0)
                 throw new ComandoRecusadoException("Remova antes as esquadrias deste ambiente.");
             if (rev is not null)

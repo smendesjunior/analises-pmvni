@@ -108,34 +108,4 @@ public class ResultadoDaIaTestes
         Assert.Equal("Mudou no segundo.", Efetivo(s.Projeto, "ia-02", "providencia"));
         Assert.NotEqual("Mudou no primeiro.", Efetivo(s.Projeto, "ia-01", "providencia"));
     }
-
-    [Fact]
-    public void vistas_refeitas_trocam_so_as_imagens_com_desfazer()
-    {
-        var c = Importar();
-        var s = Sessao(c);
-        s.Aplicar(new DefinirCampo(DaIa(s.Projeto, "ia-01").Id, "verificacao", "Edição que fica."));
-        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 1, 2, 3 };
-        var chave = "assets/" + Convert.ToHexStringLower(SHA256.HashData(png)) + ".png";
-        var projetoNovo = c.Projeto.Clonar();
-        projetoNovo.Documento["diagrama"]!["planta"]!["imagem"] = chave;
-        var novo = c with { Projeto = projetoNovo, Assets = new Dictionary<string, byte[]> { [chave] = png } };
-        var guardadas = new List<byte[]>();
-
-        var (lote, trocadas) = ResultadoDaIa.Vistas(s.Projeto, novo, b => { guardadas.Add(b); return chave; });
-        Assert.Equal([VistasDoDiagrama.Planta], trocadas);
-        Assert.Single(guardadas);
-        s.Aplicar(lote!);
-
-        var diagrama = JsonFiel.Ler(DadosEfetivos.Gerar(s.Projeto).Json)["diagrama"]!;
-        Assert.Equal(chave, diagrama["planta"]!["imagem"]!.GetValue<string>());
-        Assert.Null(diagrama["volumetria"]!["imagem"]);
-        Assert.Null(s.Projeto.Documento["diagrama"]!["planta"]!["imagem"]);   // o recebido não muda
-        Assert.Equal("Edição que fica.", Efetivo(s.Projeto, "ia-01", "verificacao"));
-        Assert.Equal(chave, VistasDoDiagrama.Imagem(ProjetoJson.Ler(ProjetoJson.Escrever(s.Projeto)), VistasDoDiagrama.Planta));
-        Assert.Contains("refeita pela IA", DescricaoHistorico.Texto(s.HistoricoCompleto.Last() with { Tipo = nameof(TrocarVista), Item = "planta", Depois = JsonValue.Create(chave) }, s.Projeto));
-        s.Desfazer();
-        Assert.Null(VistasDoDiagrama.Imagem(s.Projeto, VistasDoDiagrama.Planta));
-        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new TrocarVista(VistasDoDiagrama.Planta, "assets/x.jpg")));
-    }
 }

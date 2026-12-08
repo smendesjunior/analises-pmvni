@@ -36,10 +36,11 @@ public class SemIaPorPadraoTestes
         };
 
         Assert.Equal(["b", "d", "e"], ResumoExigencias.Pendentes(itens).Select(i => i.Id));
+        // Auditoria 2026-12-07: toda exigência termina em ponto final, com ou sem fundamento.
         Assert.Equal(
             "01. Apresentar a cota do recuo frontal (LC 70/1990, art. 12).\n" +
-            "02. Corrigir a área do quadro\n" +
-            "03. Apresentar a matrícula atualizada (Lei 1.382/2020)",
+            "02. Corrigir a área do quadro.\n" +
+            "03. Apresentar a matrícula atualizada (Lei 1.382/2020).",
             ResumoExigencias.Montar(itens));
         Assert.Equal("", ResumoExigencias.Montar([itens[0], itens[2]]));
 
@@ -57,8 +58,11 @@ public class SemIaPorPadraoTestes
         Assert.StartsWith("01. ", ResumoExigencias.Montar(ResumoExigencias.DoProjeto(s.Projeto)));
     }
 
+    /// <summary>2026-12-07 (contrato novo): a montagem do despacho de correção continua determinística, sem IA, e é o que fica quando a IA
+    /// falha; a IA entra no carregamento do relatório (inclusive na correção automática) só para RESUMIR essas exigências, com o fallback
+    /// para o despacho determinístico, e continua sob comando na caixa de instrução e no "Ajustar com IA".</summary>
     [Fact]
-    public void Correcao_NaoChamaIA()
+    public void Correcao_MontagemSemIA_ResumoComFallback()
     {
         // Montar o despacho de correção é só código: as exigências são as do ResumoExigencias, na ordem, com os textos do relatório.
         var c = RelatorioFicticio.Curto();
@@ -67,27 +71,39 @@ public class SemIaPorPadraoTestes
         Assert.Equal(pendentes.Select(x => (x.Id, x.Numero, x.Situacao, x.Texto, x.Fundamento)),
             r.Pendencias.Select(x => (x.ItemId, x.Numero, x.Situacao, x.Texto, x.Fundamento)));
         Assert.All(r.Pendencias, x => Assert.False(x.Editada));
+        Assert.False(r.ResumoIaAplicado);
+        Assert.Empty(r.ItensSubstituidos);
 
-        // O pedido automático de resumo à IA não existe mais, e o Novo despacho só chama a IA com o texto da caixa de instrução.
-        Assert.Null(typeof(IaDespacho).GetField("PedidoResumo", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static));
+        // O resumo entra no carregamento do relatório (CarregarPacoteAsync), com fallback: a correção automática espera por ele, o fluxo
+        // comum o roda em paralelo; o rascunho recuperado ou editado não é resumido de novo (SessaoNovoDespacho.PedeResumoIa).
         var fonte = File.ReadAllText(FonteApp("MainWindow.NovoDespacho.cs"));
-        Assert.DoesNotContain("PedidoResumo", fonte, StringComparison.Ordinal);
+        Assert.Contains("if (s.PedeResumoIa)", fonte, StringComparison.Ordinal);
+        Assert.Contains("if (automatico)", fonte, StringComparison.Ordinal);
+        Assert.Contains("await ResumirComIaAsync(s);", fonte, StringComparison.Ordinal);
+        Assert.Contains("else _ = ResumirComIaAsync(s);", fonte, StringComparison.Ordinal);
+        Assert.Contains("IaDespacho.PromptResumo(r)", fonte, StringComparison.Ordinal);
+        Assert.Contains("FluxoNovoDespacho.ExigenciasSemIa(r, motivo)", fonte, StringComparison.Ordinal);
+        Assert.Contains("FluxoNovoDespacho.RotuloTentarResumo", fonte, StringComparison.Ordinal);
+        Assert.Contains("FluxoNovoDespacho.RotuloCancelarResumo", fonte, StringComparison.Ordinal);
+        Assert.Contains("r.DefinirResumoIa(true);", fonte, StringComparison.Ordinal);
+        var sessao = File.ReadAllText(FonteApp("Despachos", "SessaoNovoDespacho.cs"));
+        Assert.Contains("Rascunho is { ResumoIaAplicado: false } r", sessao, StringComparison.Ordinal);
+        Assert.Contains("!TrouxeEdicoes", sessao, StringComparison.Ordinal);
+
+        // A IA continua sob comando também: a caixa de instrução e o "Ajustar com IA" da exigência.
         var chamadas = fonte.Split("AplicarInstrucaoAsync(").Skip(1).ToList();
         Assert.Equal(3, chamadas.Count);   // o clique, o Enter e a definição
-        Assert.Equal(2, chamadas.Count(x => x.StartsWith("n.CaixaInstrucao.Text)", StringComparison.Ordinal)));
-        Assert.Single(chamadas, x => x.StartsWith("string instrucao)", StringComparison.Ordinal));
-        Assert.Contains("MostrarMensagem(InfoBarSeverity.Informational, FluxoNovoDespacho.TituloExigenciasSemIa, FluxoNovoDespacho.ExigenciasSemIa(r));", fonte, StringComparison.Ordinal);
-
-        // A IA continua sob comando: a caixa de instrução e o "Ajustar com IA" da exigência.
         Assert.Contains("n.BotaoAplicarInstrucao.Click += async (_, _) => await AplicarInstrucaoAsync(n.CaixaInstrucao.Text);", fonte, StringComparison.Ordinal);
         Assert.Contains("\"Ajustar com IA\"", File.ReadAllText(FonteApp("Paginas", "PaginaNovoDespacho.Folhas.cs")), StringComparison.Ordinal);
         Assert.Contains("Instrução: junte os itens de cotas", IaDespacho.Prompt(r, "junte os itens de cotas"), StringComparison.Ordinal);
 
-        // O aviso diz que entrou sem IA e onde pedir a IA.
-        var aviso = FluxoNovoDespacho.ExigenciasSemIa(r);
+        // Os avisos: enquanto resume, sem resumo (com o motivo) e resumido.
+        Assert.StartsWith("2 exigências do relatório: 1 NÃO ATENDE e 1 FALTA COMPROVAR.", FluxoNovoDespacho.Resumindo(r), StringComparison.Ordinal);
+        var aviso = FluxoNovoDespacho.ExigenciasSemIa(r, "O login do Claude Code venceu.");
         Assert.StartsWith("2 exigências do relatório: 1 NÃO ATENDE e 1 FALTA COMPROVAR.", aviso, StringComparison.Ordinal);
-        Assert.Contains("sem IA", aviso, StringComparison.Ordinal);
-        Assert.Contains("«Ajustar com IA»", aviso, StringComparison.Ordinal);
+        Assert.Contains("sem IA: O login do Claude Code venceu.", aviso, StringComparison.Ordinal);
+        Assert.Contains("«" + FluxoNovoDespacho.RotuloTentarResumo + "»", aviso, StringComparison.Ordinal);
+        Assert.Contains("montadas pelo editor sem IA.", FluxoNovoDespacho.ExigenciasSemIa(r, ""), StringComparison.Ordinal);
     }
 
     // ---------- "Rever" das tabelas ----------
@@ -162,14 +178,11 @@ public class SemIaPorPadraoTestes
 
         // O "Rever" sem IA é das tabelas com conta; a IA é a segunda opção, oferecida só com texto novo na justificativa.
         Assert.True(RecalculoLinha.ReveSemIa(TO) && RecalculoLinha.ReveSemIa(Ambiente01));
-        Assert.False(RecalculoLinha.ReveSemIa("chamadas/01"));
         Assert.False(RecalculoLinha.OfereceReverComIa(TO, null, false));
         Assert.False(RecalculoLinha.OfereceReverComIa(TO, "Conferido na prancha 02.", false));   // já atendida
         Assert.True(RecalculoLinha.OfereceReverComIa(TO, "Considerar a projeção de 230,00 m².", true));
         Assert.True(RecalculoLinha.OfereceReverComIa(Ambiente01, "Adicionar a porta de 80x210cm.", true));
         Assert.False(RecalculoLinha.OfereceReverComIa(Ambiente01, RecalculoLinha.MarcaJustificativa + " vão total 1,80 m²; mínimo 2,00 m².", true));
-        Assert.False(RecalculoLinha.OfereceReverComIa("chamadas/01", "Marcar o recuo.", true));   // no diagrama o único "Rever" já é com a IA
-        Assert.Throws<ArgumentException>(() => RecalculoLinha.Rever(s.Projeto, "chamadas/01"));
 
         var propriedades = File.ReadAllText(FonteApp("MainWindow.JanelaGrupo.cs"));
         Assert.Contains("R.PropAjustarRotulo.Text = \"Rever com a IA\";", propriedades, StringComparison.Ordinal);

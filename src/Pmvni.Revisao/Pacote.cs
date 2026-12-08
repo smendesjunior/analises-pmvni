@@ -391,7 +391,7 @@ public static class Pacote
         var limite = (limites ?? new LimitesPacote()).Total;
         return total <= limite ? null
             : "O pacote ficaria com " + (total + 1_048_575) / 1_048_576 + " MB descomprimidos, acima do limite de " + limite / 1_048_576
-              + " MB; reduza ou tire imagens (localização, diagrama, figuras) antes de gravar.";
+              + " MB; reduza ou tire imagens (localização, figuras) antes de gravar.";
     }
 
     private static void Adicionar(ZipArchive zip, string nome, byte[] bytes)

@@ -275,14 +275,6 @@
                     <FontIcon Glyph="{x:Bind local:Glifos.Calculadora}" Style="{StaticResource PmvniIconeAcaoSucesso}"/>
                     <TextBlock Grid.Column="1" x:Name="PropPeloCalculoTexto" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                   </Grid>
-                  <!-- Numa chamada do diagrama: o índice que ela segue e o atalho para abri-lo (docs/esbocos-janela/4-chamada.png). -->
-                  <StackPanel x:Name="PropLigacao" x:FieldModifier="internal" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="Collapsed">
-                    <FontIcon Glyph="{x:Bind local:Glifos.Ligado}" Style="{StaticResource PmvniIconeAcaoSecundario}"/>
-                    <TextBlock x:Name="PropLigacaoTexto" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/>
-                  </StackPanel>
-                  <Button x:Name="PropAbrirIndice" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.AbrirEmOutraJanela}" Content="Abrir índice"
-                          Visibility="Collapsed" VerticalAlignment="Center" AutomationProperties.Name="Abrir o índice que a chamada segue"
-                          local:Dicas.Descricao="Abre a janela do índice que esta chamada segue."/>
                 </local:PainelQuebra>
               </StackPanel>
               <ToggleSwitch x:Name="PropNoPdf" x:FieldModifier="internal" Grid.Column="1" Header="No relatório" OnContent="Aparece" OffContent="Fora"
@@ -328,9 +320,6 @@
                 <!-- CAPA (docs/esbocos-janela/7-capa.png): identificação (tipo e data com menu e calendário), quadros com menu de cor e
                      pontos a confirmar; montada em MainWindow.Capa.cs. -->
                 <StackPanel x:Name="PropCapa" x:FieldModifier="internal" Spacing="8" Visibility="Collapsed"/>
-                <!-- SITUAÇÃO DO LOTE e VOLUMETRIA (docs/esbocos-janela/8-situacao.png e 9-volumetria.png): prévia do desenho com "Ampliar",
-                     "Remodelar com a IA" (pedido, sugestões, versões) e os textos do desenho; montada em MainWindow.Diagrama.cs. -->
-                <StackPanel x:Name="PropDiagrama" x:FieldModifier="internal" Spacing="8" Visibility="Collapsed"/>
                 <!-- LOCALIZAÇÃO (docs/esbocos-janela/10-mapa.png): situação da identificação em menu, prévia do mapa com "Atualizar do QGIS"
                      e "Ampliar", quadro do terreno, "Ajustar o mapa com a IA" (versões), dados da base e o texto da seção; montada em
                      MainWindow.Mapa.cs. -->

@@ -79,10 +79,6 @@ public class KitTestes
         Assert.Equal(L(t["SIT_ITEM"]).Cast<string>().Order(StringComparer.Ordinal), Situacoes.SitItem.Order(StringComparer.Ordinal));
         Assert.Equal(L(t["SIT_INDICE"]).Cast<string>().Order(StringComparer.Ordinal), Situacoes.SitIndice.Order(StringComparer.Ordinal));
         Igual(t["LEGENDA_PADRAO"], Situacoes.LegendaPadrao);
-        Assert.Equal(D(t["POS_PLANTA"]).Keys, Diagrama.PosPlanta.Keys);
-        foreach (var (k, v) in D(t["POS_PLANTA"])) Assert.Equal(((long)L(v)[0]!, (long)L(v)[1]!), ((long)Diagrama.PosPlanta[k].X, (long)Diagrama.PosPlanta[k].Y));
-        Assert.Equal(D(t["POS_VOLUME"]).Keys, Diagrama.PosVolume.Keys);
-        foreach (var (k, v) in D(t["POS_VOLUME"])) Assert.Equal(((long)L(v)[0]!, (long)L(v)[1]!), ((long)Diagrama.PosVolume[k].X, (long)Diagrama.PosVolume[k].Y));
     }
 
     [Fact]
@@ -135,52 +131,6 @@ public class KitTestes
         var brasao = ModeloOficial.Carregar().Brasao;
         Assert.Equal(Referencias.Texto("cabecalho_padrao.txt"), Cabecalho.CabecalhoUri(Cabecalho.OrgaoPadrao, brasao));
         Assert.Equal(Referencias.Texto("cabecalho_orgao.txt"), Cabecalho.CabecalhoUri("SECRETARIA <TESTE> & \"CIA\" D'ÓRGÃOS", brasao));
-    }
-
-    // ---------- diagrama ----------
-
-    [Fact]
-    public void planta_svg_igual_ao_kit()
-    {
-        var arqs = Referencias.Nomes("planta_", ".txt").ToList();
-        Assert.Equal(4, arqs.Count);
-        foreach (var a in arqs)
-        {
-            var ent = D(Referencias.Json(a[..^".txt".Length] + ".entrada.json"));
-            Assert.Equal(Referencias.Texto(a), Diagrama.PlantaSvg(D(ent["p"]), Marcas(ent["marcas"])));
-        }
-    }
-
-    [Fact]
-    public void volumetria_svg_igual_ao_kit()
-    {
-        var arqs = Referencias.Nomes("volumetria_", ".txt").ToList();
-        Assert.Equal(4, arqs.Count);
-        foreach (var a in arqs)
-        {
-            var ent = D(Referencias.Json(a[..^".txt".Length] + ".entrada.json"));
-            Assert.Equal(Referencias.Texto(a), Diagrama.VolumetriaSvg(D(ent["v"]), Marcas(ent["marcas"])));
-        }
-    }
-
-    [Fact]
-    public void montar_diagrama_igual_ao_kit()
-    {
-        var ent = D(Referencias.Json("diagrama_ok.entrada.json"));
-        var obtido = Diagrama.MontarDiagrama(ent);
-        Igual(Referencias.Json("diagrama_ok.json"), obtido);
-        Assert.IsType<Seguro>(obtido["planta_svg"]);
-        Assert.IsType<Seguro>(obtido["volumetria_svg"]);
-    }
-
-    [Fact]
-    public void montar_diagrama_erros_iguais_ao_kit()
-    {
-        foreach (var caso in new[] { "diagrama_erro_ancora", "diagrama_erro_situacao" })
-        {
-            var ent = D(Referencias.Json(caso + ".entrada.json"));
-            Assert.Equal(Referencias.Texto(caso + ".txt"), "ERRO: " + Assert.Throws<MoldeErro>(() => Diagrama.MontarDiagrama(ent)).Message);
-        }
     }
 
     // ---------- resumo e conferência ----------

@@ -162,13 +162,50 @@ public static class FluxoNovoDespacho
                + (lista.Length == 0 ? "." : ": " + lista + ".");
     }
 
-    /// <summary>Tarefa 15: ao anexar o relatório num despacho de correção, as exigências entram montadas pelo editor, sem IA (a regra de
-    /// <see cref="ResumoExigencias"/>); a IA só a pedido. O aviso diz isso e onde pedir.</summary>
-    public const string TituloExigenciasSemIa = "Exigências montadas sem IA";
+    // ---------- resumo da IA (2026-12-07) ----------
 
-    public static string ExigenciasSemIa(RascunhoDespacho r) =>
-        ResumoAutomatico(r) + " Entram como estão no relatório, montadas pelo editor sem IA. Para reescrever, digite uma instrução na caixa "
-        + "acima da prévia ou use «Ajustar com IA» no texto de uma exigência.";
+    /// <summary>Despacho a partir do relatório (inclusive a correção automática): o editor monta as exigências sem IA
+    /// (<see cref="ResumoExigencias"/>) e a IA as reescreve de forma resumida, por assunto (<c>IaDespacho.PromptResumo</c>). Enquanto ela
+    /// responde, a tela mostra o rascunho determinístico com este aviso e um botão para cancelar.</summary>
+    public const string TituloResumindo = "Resumindo as exigências com a IA…";
+
+    public static string Resumindo(RascunhoDespacho r) =>
+        ResumoAutomatico(r) + " A IA está reescrevendo o despacho de forma resumida, por assunto; enquanto isso, as exigências aparecem como "
+        + "estão no relatório. Dá para cancelar e seguir com elas.";
+
+    public const string RotuloCancelarResumo = "Cancelar o resumo", RotuloTentarResumo = "Tentar o resumo de novo";
+
+    /// <summary>A IA não resumiu (sem programa, login vencido, erro, tempo excedido, resposta inválida, cancelada ou despacho editado no
+    /// meio): fica o despacho determinístico, com o motivo e o botão para tentar de novo.</summary>
+    public const string TituloExigenciasSemIa = "Exigências sem o resumo da IA";
+
+    public static string ExigenciasSemIa(RascunhoDespacho r, string motivo)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        var m = (motivo ?? "").Trim().TrimEnd('.');
+        return ResumoAutomatico(r) + " Entram como estão no relatório, montadas pelo editor sem IA" + (m.Length == 0 ? "." : ": " + m + ".")
+               + " Para resumir, use «" + RotuloTentarResumo + "»; para mudar algo, digite uma instrução na caixa acima da prévia.";
+    }
+
+    public const string ResumoCancelado = "o resumo foi cancelado";
+    public const string ResumoDescartadoEdicao = "o despacho foi editado enquanto a IA respondia, e a resposta foi descartada para não apagar a edição";
+    public const string ResumoDescartadoSaiu = "o despacho saiu da edição enquanto a IA respondia, e a resposta foi descartada";
+    public const string ResumoInvalido = "a resposta da IA não veio no formato esperado";
+    public const string ResumoVazio = "a IA devolveu o despacho sem nenhuma exigência";
+
+    /// <summary>O resumo entrou: quantas exigências e assuntos ficaram, e de quantos itens do relatório.</summary>
+    public const string TituloResumido = "Exigências resumidas pela IA";
+
+    public static string Resumido(RascunhoDespacho r, int itensDoRelatorio)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        var marcadas = r.Pendencias.Where(p => p.Incluida).ToList();
+        var assuntos = marcadas.Select(p => p.Grupo).Distinct(StringComparer.Ordinal).Count();
+        string N(int n, string um, string varios) => n == 1 ? "1 " + um : n.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + varios;
+        return N(itensDoRelatorio, "item pendente do relatório virou", "itens pendentes do relatório viraram") + " "
+               + N(marcadas.Count, "exigência", "exigências") + " em " + N(assuntos, "assunto", "assuntos")
+               + ". Confira o texto antes de gerar; um Desfazer volta às exigências do relatório.";
+    }
 
     /// <summary>O relatório que a correção automática usa a partir do painel: o que está escolhido na caixa ou, com "Sem relatório", o mais
     /// novo da pasta do processo; null se o processo não tem nenhum.</summary>
@@ -221,6 +258,8 @@ public static class FluxoNovoDespacho
         foreach (var o in de.GruposOcultos) para.DefinirGrupoVisivel(o, false);
         if (de.Destinatario is { } destinatario) para.DefinirCabecalho("destinatario", destinatario);
         para.CopiarFormatacao(de);
+        // 2026-12-07: os itens que a IA já resumiu não voltam por cima das exigências reescritas, e o resumo não é refeito.
+        para.CopiarResumoIa(de);
         var ids = para.Pendencias.Select(p => p.ItemId).ToHashSet(StringComparer.Ordinal);
         var ordem = de.Pendencias.Where(p => ids.Contains(p.ItemId)).ToList();
         foreach (var p in ordem)

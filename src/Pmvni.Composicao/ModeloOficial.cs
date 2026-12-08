@@ -33,14 +33,15 @@ public static class ModeloOficial
 
     /// <summary>Hashes sha256 (minúsculos) de todos os arquivos da revisão 18 (os <c>files</c> do TEMPLATES_OFICIAIS.json). 2026-11-28: a
     /// revisão 18 do kit não tem mais o gerar_relatorio.py (o gerador é o gerar-rpmvni.mjs do plugin), e o dados_modelo.json é o do kit
-    /// (só os textos de orientação "_leia" e "_como" mudaram).</summary>
+    /// (só os textos de orientação "_leia" e "_como" mudaram). 2026-12-07 (6.1.0): o modelo do Editor não tem mais o DIAGRAMA DOS
+    /// ÍNDICES (html, css e dados_modelo.json sem o bloco "diagrama"); o brasão e as imagens de exemplo continuam os do kit.</summary>
     public static IReadOnlyDictionary<string, string> HashesDoRegistro { get; } =
         new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["modelo_relatorio.html"] = "bb33bb5929819d52340fc1f1c139c0bc009e65ba3b21e0fbabf5d8f0c6255e6e",
-            ["relatorio.css"] = "602068b76684b960f45fac8cfcfa07fde82ab68839a4d7a8bed785438f59ac22",
+            ["modelo_relatorio.html"] = "5b8a1fe0d8d028c4c8190918ee6a716727c99b630650b5397aef7b382cdc57a6",
+            ["relatorio.css"] = "7bb079e35dcdfdb7e638ef1a9e1d87441712b39f56d9a4e0067c9f740904916d",
             ["brasao.png"] = "93f35890bd35ddd405ee407f05e5cea059301c7e62634415f19d5c4d9b4092cd",
-            ["dados_modelo.json"] = "7273aecbe218dddbdd3e954ec44d9a422f364bd3c89ab55e412cda71734495b2",
+            ["dados_modelo.json"] = "0bdc2cdc1d92e8169e51d365f3c5b7fe4bb34dc26365a5e42048da64eddd4fc8",
             ["exemplo_figura.png"] = "cbbf837e4eb816a42b642bf7e139090364ea98d6e9f603edcfc8e42a65a2244e",
             ["exemplo_mapa.png"] = "eb394af4244712323ece453db1296f48617fd3e47a3a815ac27deabbe1e50eea",
         });

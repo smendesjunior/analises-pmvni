@@ -1,6 +1,6 @@
 {
   "caso": "longo",
-  "folhas": 25,
+  "folhas": 24,
   "escala": 1,
   "inicioDasFolhas": [
     {
@@ -152,15 +152,7 @@
     },
     {
       "caminho": [
-        69
-      ],
-      "deslocamentoTexto": null,
-      "linha": 1,
-      "forcada": false
-    },
-    {
-      "caminho": [
-        69
+        66
       ],
       "deslocamentoTexto": null,
       "linha": 4,
@@ -168,7 +160,7 @@
     },
     {
       "caminho": [
-        69
+        66
       ],
       "deslocamentoTexto": null,
       "linha": 7,
@@ -176,7 +168,7 @@
     },
     {
       "caminho": [
-        69
+        66
       ],
       "deslocamentoTexto": null,
       "linha": 10,
@@ -184,7 +176,7 @@
     },
     {
       "caminho": [
-        71
+        68
       ],
       "deslocamentoTexto": null,
       "linha": null,
@@ -192,7 +184,7 @@
     },
     {
       "caminho": [
-        75
+        72
       ],
       "deslocamentoTexto": null,
       "linha": null,
@@ -200,7 +192,7 @@
     },
     {
       "caminho": [
-        77
+        74
       ],
       "deslocamentoTexto": null,
       "linha": null,
@@ -208,7 +200,7 @@
     },
     {
       "caminho": [
-        80,
+        77,
         1,
         2
       ],

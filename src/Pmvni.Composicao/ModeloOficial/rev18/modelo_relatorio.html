@@ -140,22 +140,6 @@ declarado não confere com a conta (impresso INFORMAÇÕES DIVERGENTES). Termine
 Ícones disponíveis: plot, to, ca, tp, pav, afa. Na OBSERVAÇÃO: de onde vêm os limites, que área entrou no cálculo e o que falta para aprovar os índices.</div>{% endif %}
 {% endif %}
 
-{# ───────────────────────── DIAGRAMA ───────────────────────── #}
-{% if diagrama %}
-<div class="sec brk"><div><h2>DIAGRAMA DOS ÍNDICES</h2><p>Esquema didático, sem escala, para leitura dos índices, parâmetros e inconsistências apontados no relatório.</p></div></div>
-<div class="dgrid">
- <div class="panel"><div class="chip">PLANTA DO TERRENO (VISTA SUPERIOR)</div>{{ diagrama.planta_svg|safe }}
-  <div class="cos">{% for c in diagrama.chamadas_planta %}<div class="co"><span class="cn">{{ c.numero }}</span><div><div class="coh"><b>{{ c.titulo }}</b>{{ c.situacao|pill }}</div><p>{{ c.texto }}</p></div></div>{% endfor %}</div></div>
- <div class="panel"><div class="chip">VOLUMETRIA DA EDIFICAÇÃO</div>{{ diagrama.volumetria_svg|safe }}
-  <div class="cos">{% for c in diagrama.chamadas_volumetria %}<div class="co"><span class="cn">{{ c.numero }}</span><div><div class="coh"><b>{{ c.titulo }}</b>{{ c.situacao|pill }}</div><p>{{ c.texto }}</p></div></div>{% endfor %}</div></div>
-</div>
-<p class="foot">{{ diagrama.nota }}</p>
-{% if instrucoes %}<div class="ins"><b>O diagrama ajuda quem não lê planta a entender os índices.</b> Ele é desenhado pelo gerador a partir dos rótulos do JSON: não é cópia do projeto e não tem escala.
-Em cada chamada, "ancora" diz onde fica o número: lote, permeavel, edificacao ou lateral (na planta); telhado ou altura (na volumetria). A numeração é automática, na ordem das chamadas.
-Use limites_confirmados = false enquanto a poligonal não estiver comprovada (o lote sai tracejado) e escreva "não confirmado" ou "não cotado" no que não foi comprovado.
-A nota deve dizer que o esquema não representa a implantação real. Sem índices a discutir, omita "diagrama" no JSON.</div>{% endif %}
-{% endif %}
-
 {# ───────────────────── ILUMINAÇÃO E VENTILAÇÃO ───────────────────── #}
 {% if iluminacao %}
 <div class="sec brk"><div><h2>ILUMINAÇÃO E VENTILAÇÃO</h2>{% if iluminacao.subtitulo %}<p>{{ iluminacao.subtitulo }}</p>{% endif %}</div>{% if iluminacao.tag %}<div class="tag">{{ iluminacao.tag }}</div>{% endif %}</div>

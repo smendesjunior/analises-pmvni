@@ -15,7 +15,7 @@ public sealed partial class MainWindow
 
     /// <summary>Uma correção na edição, fora do preparo: só aí cabe uma exigência nova.</summary>
     bool PodeAdicionarExigencia =>
-        novo is { Tipo: TipoDespacho.Correcao, Passo: PassoNovoDespacho.Conteudo, Preparando: false, Rascunho: not null } && iaDaInstrucao is null;
+        novo is { Tipo: TipoDespacho.Correcao, Passo: PassoNovoDespacho.Conteudo, Preparando: false, Rascunho: not null } && !IaRespondendo;
 
     void LigarGruposDoDespacho()
     {

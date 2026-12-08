@@ -360,16 +360,7 @@ public sealed class AnaliseImovel
             }
         }
 
-        // Projeção das edificações dentro do lote (telhados; não é área construída total).
-        var edificacoes = new List<Edificacao>();
-        if (b[Camada.Edificacoes] is { } ed)
-            foreach (var f in ed.Perto(lote.EnvelopeInternal).Where(f => f.Geometria!.Intersects(lote)))
-            {
-                double a;
-                try { a = f.Geometria!.Intersection(lote).Area; }
-                catch (NetTopologySuite.Geometries.TopologyException) { continue; }
-                if (a >= 1) edificacoes.Add(new Edificacao(f.Atributo("InscImob"), a, Numero(f.Atributo("area")) ?? f.Geometria.Area));
-            }
+        var edificacoes = ProjecoesNoLote(b, lote);
 
         var ponto = lote.InteriorPoint;
         string? Contem(Camada c, string campo) => b[c]?.Perto(ponto.EnvelopeInternal).FirstOrDefault(f => f.Geometria!.Covers(ponto))?.Atributo(campo);
@@ -388,6 +379,25 @@ public sealed class AnaliseImovel
             NumeroLoteDesenho = numeros is { Count: > 0 } ? string.Join(", ", numeros) : null,
             UnidadesDoTerreno = unidades, NaoConsultadas = naoConsultadas,
         };
+    }
+
+    /// <summary>2026-12-07 (usuário): a ÚNICA conta da projeção das edificações no lote, para a análise, o mapa, o resumo e a capa — cada bloco
+    /// da camada que toca o lote entra com a área RECORTADA pelo lote (telhado dentro da divisa; não é área construída), descartando sobras
+    /// de encaixe menores que 1 m². Com <paramref name="feicoes"/>, devolve também a feição de cada bloco (para o desenho do mapa).</summary>
+    public static List<Edificacao> ProjecoesNoLote(BaseQgis b, Geometry lote, List<Feicao>? feicoes = null)
+    {
+        var edificacoes = new List<Edificacao>();
+        if (b[Camada.Edificacoes] is { } ed)
+            foreach (var f in ed.Perto(lote.EnvelopeInternal).Where(f => f.Geometria is { IsEmpty: false, Dimension: Dimension.Surface } && f.Geometria.Intersects(lote)))
+            {
+                double a;
+                try { a = f.Geometria!.Intersection(lote).Area; }
+                catch (TopologyException) { continue; }
+                if (a < 1) continue;
+                edificacoes.Add(new Edificacao(f.Atributo("InscImob"), a, Numero(f.Atributo("area")) ?? f.Geometria.Area));
+                feicoes?.Add(f);
+            }
+        return edificacoes;
     }
 
     internal static double? Numero(string? s) =>

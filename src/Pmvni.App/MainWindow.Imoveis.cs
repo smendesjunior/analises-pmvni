@@ -769,7 +769,8 @@ public sealed partial class MainWindow
             RegistroErros.Gravar("imoveis.relatorio", e);
             if (pedido != pedidoRelatorioImoveis) return;   // falha de um pedido antigo não fecha o relatório que está aberto agora
             VoltarAPesquisaDeImoveis();
-            MostrarAvisoImoveis(InfoBarSeverity.Error, "O relatório não foi gerado", e.Message);
+            MostrarAvisoImoveis(e is BciIncompletoException ? InfoBarSeverity.Warning : InfoBarSeverity.Error,
+                e is BciIncompletoException ? "O relatório espera o BCI completo" : "O relatório não foi gerado", e.Message);
         }
         finally { if (pedido == pedidoRelatorioImoveis) I.ProgressoRelatorio.IsActive = false; }
 
@@ -779,6 +780,9 @@ public sealed partial class MainWindow
             var (dados, aviso, _) = FichaGuardada(r.InscricaoMunicipal) is { } guardada && FichaFresca(guardada)
                 ? guardada : await FichaCadastralAsync(r.InscricaoMunicipal);
             if (!Atual()) return "";
+            // 2026-12-07 (usuário): o relatório cadastral só sai com o BCI lido por inteiro; o aviso diz o motivo e o usuário tenta de novo.
+            if (DadosBci.MotivoIncompleto(dados) is { } incompleto)
+                throw new BciIncompletoException(incompleto + " O relatório só é gerado com a Ficha do Contribuinte completa; abra o imóvel de novo para reler a ficha.");
             // Com a ficha guardada, FichaCadastralAsync não roda: a preparação em segundo plano também cede a vez aqui (antes o
             // relatório podia esperar até 60 s por ela).
             cancelaPreparo?.Cancel();

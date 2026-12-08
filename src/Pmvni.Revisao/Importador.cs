@@ -193,8 +193,9 @@ public static class Importador
         }
 
         Reescrever(documento["localizacao"]);
-        Reescrever((documento["diagrama"] as JsonObject)?["planta"]);
-        Reescrever((documento["diagrama"] as JsonObject)?["volumetria"]);
+        // 6.1.0: o DIAGRAMA DOS ÍNDICES saiu do relatório; um dados.json do kit que ainda o traga entra sem ele (as vistas não são copiadas).
+        documento.Remove("diagrama");
+        documento.Remove("vistas");
         if (documento["figuras"] is JsonArray figuras) foreach (var f in figuras) Reescrever(f);
 
         if (erros.Count > 0) throw new ImportacaoRecusadaException(erros) { Sha256 = shaRecebido };

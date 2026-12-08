@@ -229,7 +229,6 @@ public class IaRevisaoTestes
         Assert.DoesNotContain("pasta de trabalho", p, StringComparison.OrdinalIgnoreCase);
         var editado = IaRecalculoIndices.Prompt("indices", "indices/05", linhas, null, ["projeto"]);
         Assert.Contains("editou à mão nela: projeto", editado);
-        Assert.DoesNotContain("pasta de trabalho", IaRecalculoIndices.PromptVolumetria("mais um pavimento", linhas), StringComparison.OrdinalIgnoreCase);
     }
 
     // ---------- um lote = uma alteração ----------

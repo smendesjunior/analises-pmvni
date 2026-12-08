@@ -50,10 +50,17 @@ public sealed partial class PaginaNovoDespacho
     /// <summary>Uma caixa da janela: o campo descrito e o controle que o edita.</summary>
     sealed class CampoNaJanela
     {
-        public required CampoGrupo Campo { get; init; }
+        public required CampoGrupo Campo { get; set; }
         public LinhaDeCampo? Linha { get; init; }
         public EditorTextoDespacho? Editor { get; init; }
         public TextoRico? Carregado { get; set; }
+        /// <summary>O editor completo já recebeu o texto (a caixa só o aceita depois de aparecer na tela); antes disso ele não é lido.</summary>
+        public bool Pronto { get; set; }
+        public Border? MarcaAlterado { get; init; }
+        public Border? MarcaPendente { get; init; }
+        public Button? Restaurar { get; init; }
+        public StackPanel? BlocoOriginal { get; init; }
+        public TextBlock? TextoOriginal { get; init; }
         public List<CheckBox>? Opcoes { get; init; }
         public TextBox? Outro { get; init; }
     }
@@ -150,12 +157,58 @@ public sealed partial class PaginaNovoDespacho
     }
 
     /// <summary>O despacho mudou (uma edição aplicada, Desfazer, a IA): a janela aberta mostra os valores novos e guarda o que ainda
-    /// não foi aplicado; o grupo que deixou de existir fecha a janela.</summary>
+    /// não foi aplicado; o grupo que deixou de existir fecha a janela. Auditoria 2026-12-07: com os mesmos campos, a janela é atualizada
+    /// no lugar (<see cref="AtualizarNoLugar"/>) — o foco, o cursor e uma consulta à IA em outro campo continuam; só com campos
+    /// diferentes (outro grupo, trecho que apareceu ou sumiu) ela é remontada.</summary>
     internal void AtualizarJanelaGrupo()
     {
         if (GrupoAberto is not { } id || id == IdExigenciaNova) return;
         if (DescreverGrupo?.Invoke(id) is not { } g) { FecharJanelaGrupo(); return; }
+        if (grupoNaJanela is { } atual && GruposNaJanela.MesmaEstrutura(atual, g)) { AtualizarNoLugar(g); return; }
         Montar(g, Pendentes().ToDictionary(e => e.Chave));
+    }
+
+    /// <summary>Os valores novos nas caixas que já existem: a caixa com edição pendente mantém o que foi digitado; a sem pendência recebe
+    /// o valor gravado (o editor completo só é recarregado se o texto gravado mudou de fato).</summary>
+    void AtualizarNoLugar(GrupoDespacho g)
+    {
+        grupoNaJanela = g;
+        Cabecalho(g, g.Id == IdExigenciaNova);
+        for (var i = 0; i < g.Campos.Count && i < camposNaJanela.Count; i++)
+        {
+            var c = camposNaJanela[i];
+            var campo = g.Campos[i];
+            var pendenteAntes = Lido(c) is not null;
+            c.Campo = campo;
+            if (c.Linha is { } linha)
+            {
+                linha.Mostrar(campo.Valor, campo.Alterado, null, Lido(c) is not null);
+                linha.MostrarOriginal(campo.Original is { } o && campo.Alterado ? o : null);
+                continue;
+            }
+            if (c.Editor is { } editor)
+            {
+                var gravado = campo.Rico ?? TextoRico.DeTexto(campo.Valor);
+                var antes = c.Carregado ?? gravado;
+                c.Carregado = gravado;
+                // Sem pendência e com o gravado mudado (✓ de outra caixa, Desfazer, IA): a caixa recebe o texto novo. Com pendência, o
+                // digitado fica (quem digita não perde o texto), avaliado contra o gravado novo.
+                if (c.Pronto && !pendenteAntes && GruposNaJanela.RicoMudou(gravado, antes)) editor.Carregar(gravado);
+                if (c.MarcaAlterado is { } ma) ma.Visibility = campo.Alterado ? Visibility.Visible : Visibility.Collapsed;
+                if (c.Restaurar is { } rb) rb.Visibility = campo.Alterado ? Visibility.Visible : Visibility.Collapsed;
+                if (c.BlocoOriginal is { } bo) bo.Visibility = campo.Original is not null && campo.Alterado ? Visibility.Visible : Visibility.Collapsed;
+                if (c.TextoOriginal is { } to) to.Text = campo.Original ?? "";
+                if (c.MarcaPendente is { } mp) mp.Visibility = Lido(c) is not null ? Visibility.Visible : Visibility.Collapsed;
+                continue;
+            }
+            if (c.Opcoes is { } opcoes && !pendenteAntes)
+            {
+                var (marcadas, outro) = GruposNaJanela.LerIntervencao(campo.Valor);
+                foreach (var o in opcoes) o.IsChecked = marcadas.Contains((string)o.Content, StringComparer.OrdinalIgnoreCase);
+                if (c.Outro is { } caixa && caixa.Text != outro) caixa.Text = outro;
+            }
+        }
+        AtualizarEstado();
     }
 
     /// <summary>Fecha sem perguntar (o despacho foi trocado ou saiu da edição).</summary>
@@ -212,7 +265,7 @@ public sealed partial class PaginaNovoDespacho
     }
 
     bool ExigenciaNovaEscrita() => camposNaJanela.Any(c =>
-        c.Editor is { } e ? e.Ler().TextoPlano.Trim().Length > 0 : c.Linha is { } l && c.Campo.Chave != "nova:grupo" && l.Caixa.Text.Trim().Length > 0);
+        c.Editor is { } e ? c.Pronto && e.Ler().TextoPlano.Trim().Length > 0 : c.Linha is { } l && c.Campo.Chave != "nova:grupo" && l.Caixa.Text.Trim().Length > 0);
 
     /// <summary>O que foi digitado e ainda não foi aplicado, na ordem das caixas.</summary>
     List<EdicaoDeCampo> Pendentes()
@@ -229,8 +282,10 @@ public sealed partial class PaginaNovoDespacho
             return GruposNaJanela.LinhaMudou(l.Caixa.Text, c.Campo.Valor) ? new EdicaoDeCampo(c.Campo.Chave, l.Caixa.Text, null) : null;
         if (c.Editor is { } e && c.Carregado is { } carregado)
         {
+            // Auditoria 2026-12-07: a caixa ainda não carregada está vazia; lida, o vazio virava uma edição que apagava o texto.
+            if (!c.Pronto) return null;
             var novo = e.Ler();
-            return GruposNaJanela.RicoMudou(novo, carregado) ? new EdicaoDeCampo(c.Campo.Chave, novo.TextoPlano, novo) : null;
+            return GruposNaJanela.RicoPendente(c.Pronto, novo, carregado) ? new EdicaoDeCampo(c.Campo.Chave, novo.TextoPlano, novo) : null;
         }
         if (c.Opcoes is { } opcoes)
         {
@@ -246,6 +301,31 @@ public sealed partial class PaginaNovoDespacho
         foreach (var c in camposNaJanela) c.Editor?.CancelarIa();
         var nova = g.Id == IdExigenciaNova;
         grupoNaJanela = g;
+        Cabecalho(g, nova);
+
+        camposNaJanela.Clear();
+        GrupoCampos.Children.Clear();
+        if (g.Campos.Count == 0)
+            GrupoCampos.Children.Add(LinhaDeCampo.Orientacao(
+                "Este parágrafo não tem texto para editar. Aqui você escolhe se ele aparece no despacho (No despacho: Aparece/Fora)."));
+        foreach (var campo in g.Campos)
+        {
+            manter.TryGetValue(campo.Chave, out var digitado);
+            var c = campo.Tipo switch
+            {
+                TipoCampoGrupo.Rico => CampoRico(campo, digitado),
+                TipoCampoGrupo.Intervencao => CampoIntervencao(campo, digitado),
+                _ => CampoLinha(campo, digitado, nova),
+            };
+            camposNaJanela.Add(c);
+        }
+        AtualizarEstado();
+        editorAberto = EditorDaJanela;
+    }
+
+    /// <summary>O cabeçalho da janela (tipo, título, "No despacho", situação, mover, Restaurar e Concluir) com o grupo <paramref name="g"/>.</summary>
+    void Cabecalho(GrupoDespacho g, bool nova)
+    {
         sincronizandoJanela = true;
         try
         {
@@ -267,25 +347,6 @@ public sealed partial class PaginaNovoDespacho
             AutomationProperties.SetName(GrupoConcluir, nova ? "Adicionar a exigência ao despacho" : "Concluir e fechar a janela");
         }
         finally { sincronizandoJanela = false; }
-
-        camposNaJanela.Clear();
-        GrupoCampos.Children.Clear();
-        if (g.Campos.Count == 0)
-            GrupoCampos.Children.Add(LinhaDeCampo.Orientacao(
-                "Este parágrafo não tem texto para editar. Aqui você escolhe se ele aparece no despacho (No despacho: Aparece/Fora)."));
-        foreach (var campo in g.Campos)
-        {
-            manter.TryGetValue(campo.Chave, out var digitado);
-            var c = campo.Tipo switch
-            {
-                TipoCampoGrupo.Rico => CampoRico(campo, digitado),
-                TipoCampoGrupo.Intervencao => CampoIntervencao(campo, digitado),
-                _ => CampoLinha(campo, digitado, nova),
-            };
-            camposNaJanela.Add(c);
-        }
-        AtualizarEstado();
-        editorAberto = EditorDaJanela;
     }
 
     CampoNaJanela CampoLinha(CampoGrupo campo, EdicaoDeCampo? digitado, bool nova)
@@ -317,9 +378,10 @@ public sealed partial class PaginaNovoDespacho
         restaurar.Click += (_, _) => CampoRestaurado?.Invoke(campo.Chave);
         var cabeca = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, CentrarNaLinha = true, MinHeight = 20 };
         cabeca.Children.Add(new TextBlock { Text = campo.Rotulo, Style = (Style)Application.Current.Resources["PmvniJanelaRotulo"] });
-        if (campo.Alterado)
-            cabeca.Children.Add(new Border { Style = (Style)Application.Current.Resources["PmvniPainelMarca"],
-                Child = new TextBlock { Text = "Alterado", Style = (Style)Application.Current.Resources["PmvniPainelMarcaTexto"] } });
+        // A marca "Alterado" existe sempre (escondida quando não vale), para a atualização no lugar poder ligá-la e desligá-la.
+        var marcaAlterado = new Border { Style = (Style)Application.Current.Resources["PmvniPainelMarca"], Visibility = campo.Alterado ? Visibility.Visible : Visibility.Collapsed,
+            Child = new TextBlock { Text = "Alterado", Style = (Style)Application.Current.Resources["PmvniPainelMarcaTexto"] } };
+        cabeca.Children.Add(marcaAlterado);
         var marcaPendente = new Border { Style = (Style)Application.Current.Resources["PmvniJanelaMarcaPendente"], Visibility = Visibility.Collapsed,
             Child = new TextBlock { Text = "Não aplicado", Style = (Style)Application.Current.Resources["PmvniPainelMarcaTexto"] } };
         cabeca.Children.Add(marcaPendente);
@@ -338,31 +400,37 @@ public sealed partial class PaginaNovoDespacho
             AlinhamentoBase = AlinhamentoRico.Justificado,
         };
         var carregado = campo.Rico ?? TextoRico.DeTexto(campo.Valor);
-        var c = new CampoNaJanela { Campo = campo, Editor = editor, Carregado = carregado };
+        // O bloco do original existe sempre (escondido quando não vale), para a atualização no lugar poder mostrá-lo.
+        var textoOriginal = CartoesDePainel.Valor(campo.Original ?? "");
+        textoOriginal.Opacity = 0.75;
+        textoOriginal.IsTextSelectionEnabled = true;
+        var deOnde = ConteudoDespacho.IndiceDoTexto(chave) is not null ? "Original do modelo" : "Original do relatório";
+        var blocoOriginal = new StackPanel { Spacing = 2, Children = { CartoesDePainel.Apoio(deOnde), textoOriginal },
+            Visibility = campo.Original is not null && campo.Alterado ? Visibility.Visible : Visibility.Collapsed };
+        var c = new CampoNaJanela
+        {
+            Campo = campo, Editor = editor, Carregado = carregado, MarcaAlterado = marcaAlterado, MarcaPendente = marcaPendente, Restaurar = restaurar,
+            BlocoOriginal = blocoOriginal, TextoOriginal = textoOriginal,
+        };
         var bloco = new StackPanel { Spacing = 6 };
         bloco.Children.Add(cabeca);
         bloco.Children.Add(editor.Painel);
         if (OrientacaoDoCampo(chave) is { } orientacao && orientacao != OrientacaoPadrao) bloco.Children.Add(LinhaDeCampo.Orientacao(orientacao));
-        if (campo.Original is { } original && campo.Alterado)
-        {
-            var o = CartoesDePainel.Valor(original);
-            o.Opacity = 0.75;
-            o.IsTextSelectionEnabled = true;
-            var deOnde = ConteudoDespacho.IndiceDoTexto(chave) is not null ? "Original do modelo" : "Original do relatório";
-            bloco.Children.Add(new StackPanel { Spacing = 2, Children = { CartoesDePainel.Apoio(deOnde), o } });
-        }
+        bloco.Children.Add(blocoOriginal);
         GrupoCampos.Children.Add(new Border { Style = (Style)Application.Current.Resources["PmvniJanelaLinha"], Child = bloco });
-        // Carrega quando a caixa existe na tela (o RichEditBox só aceita o documento depois de carregado).
-        var pronto = false;
+        // Carrega quando a caixa existe na tela (o RichEditBox só aceita o documento depois de carregado). Até lá a caixa não é lida
+        // (CampoNaJanela.Pronto): vazia, ela parecia uma edição que apagava o texto (auditoria 2026-12-07).
         editor.Caixa.Loaded += (_, _) =>
         {
-            if (pronto) return;
-            pronto = true;
-            editor.Carregar(digitado?.Rico ?? carregado);
+            if (c.Pronto) return;
+            editor.Carregar(digitado?.Rico ?? c.Carregado ?? carregado);
+            c.Pronto = true;
+            marcaPendente.Visibility = Lido(c) is not null ? Visibility.Visible : Visibility.Collapsed;
+            AtualizarEstado();
         };
         editor.Mudou += () =>
         {
-            if (!pronto) return;
+            if (!c.Pronto) return;
             marcaPendente.Visibility = Lido(c) is not null ? Visibility.Visible : Visibility.Collapsed;
             AtualizarEstado();
         };

@@ -225,11 +225,14 @@ print(json.dumps(saida))";
     public void kit_e_editor_distribuem_o_mesmo_modelo_oficial()
     {
         var modelo = ModeloOficial.Carregar();
-        foreach (var nome in new[] { "modelo_relatorio.html", "relatorio.css", "brasao.png", "exemplo_figura.png", "exemplo_mapa.png" })
+        // 6.1.0: o html, o css e o dados_modelo.json do Editor não têm mais o DIAGRAMA DOS ÍNDICES; só as imagens continuam as do kit.
+        foreach (var nome in new[] { "brasao.png", "exemplo_figura.png", "exemplo_mapa.png" })
             Assert.Equal(ModeloOficial.LerArquivo(nome), File.ReadAllBytes(Path.Combine(Ambiente.PastaModeloKit, nome)));
+        // O dados_modelo.json do kit (ainda com o bloco "diagrama") renderiza no modelo do Editor sem erro e sem o diagrama.
         var exemplo = Path.Combine(Ambiente.PastaModeloKit, "dados_modelo.json");
         var render = RelatorioRenderer.Renderizar(exemplo, new OpcoesRender(true, true), modelo);
         Assert.True(render.Ok, string.Join("; ", render.Erros));
+        Assert.DoesNotContain("DIAGRAMA DOS ÍNDICES", render.Html);
     }
 
     private static string[]? RodarPythonComArg(string codigo, string entradaJson, string arg)

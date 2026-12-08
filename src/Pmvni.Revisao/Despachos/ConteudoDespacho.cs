@@ -263,6 +263,39 @@ public sealed class RascunhoDespacho
 
     public void Marcar(string itemId, bool incluida) => Pendencia(itemId).Incluida = incluida;
 
+    // ---------- resumo da IA (2026-12-07: a IA reescreve o despacho do relatório de forma resumida) ----------
+
+    /// <summary>O resumo da IA já foi aplicado a este rascunho: ao recuperar o rascunho (ou trocar a etapa) ele não é refeito.</summary>
+    public bool ResumoIaAplicado { get; private set; }
+
+    public void DefinirResumoIa(bool aplicado) => ResumoIaAplicado = aplicado;
+
+    /// <summary>Os itens do relatório cujas exigências a IA trocou (<see cref="SubstituirExigencias"/>): ao remontar o rascunho a partir do
+    /// relatório (recuperação, troca de etapa), eles não voltam por cima das exigências reescritas.</summary>
+    readonly SortedSet<string> substituidos = new(StringComparer.Ordinal);
+
+    public IReadOnlySet<string> ItensSubstituidos => substituidos;
+
+    /// <summary>Tira a exigência do rascunho (o item do relatório que a IA já resumiu, ao remontar). Id desconhecido: nada muda.</summary>
+    public void Remover(string itemId)
+    {
+        ArgumentNullException.ThrowIfNull(itemId);
+        _pendencias.RemoveAll(p => p.ItemId == itemId);
+    }
+
+    /// <summary>Ao remontar o rascunho a partir do relatório (recuperação, troca de etapa ou de relatório): o que a IA já trocou em
+    /// <paramref name="de"/> não volta — os itens substituídos saem deste rascunho e a marca do resumo passa junto.</summary>
+    public void CopiarResumoIa(RascunhoDespacho de)
+    {
+        ArgumentNullException.ThrowIfNull(de);
+        ResumoIaAplicado = de.ResumoIaAplicado;
+        foreach (var id in de.substituidos)
+        {
+            substituidos.Add(id);
+            Remover(id);
+        }
+    }
+
     // ---------- grupos (2026-12-06: o sistema de grupos dos relatórios nos despachos) ----------
 
     /// <summary>Os parágrafos do corpo postos fora do despacho: <c>paragrafo:&lt;id do texto fixo&gt;</c> e <c>bloco:&lt;n&gt;</c> (ver <see cref="GruposDespacho"/>).</summary>
@@ -357,7 +390,11 @@ public sealed class RascunhoDespacho
         internal Dictionary<string, TextoRico> Ricos = new(StringComparer.Ordinal);
         internal bool Cabecalho = true;
         internal SortedSet<string> Ocultos = new(StringComparer.Ordinal);
+        /// <summary>2026-12-07: o resumo da IA já foi aplicado, e os itens do relatório que ele trocou.</summary>
+        internal bool ResumoIa;
+        internal SortedSet<string> Substituidos = new(StringComparer.Ordinal);
         internal string Assinatura => string.Join("\u0001", Protocolo, Requerente, Assunto, Area, IntervencaoManual, Destinatario, Data, Cabecalho,
+            ResumoIa, string.Join(",", Substituidos),
             string.Join(",", Intervencoes.Order()), string.Join(",", Ocultos),
             string.Join("|", Pendencias.Select(p => $"{p.ItemId}\u0002{p.Grupo}\u0002{p.Texto}\u0002{p.Fundamento}\u0002{p.Incluida}")),
             string.Join("|", Corpo.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + c.Value)),
@@ -376,6 +413,8 @@ public sealed class RascunhoDespacho
                 ["intervencao_manual"] = IntervencaoManual, ["destinatario"] = Destinatario, ["data"] = Data, ["cabecalho"] = Cabecalho,
                 ["intervencoes"] = new JsonArray(Intervencoes.Order().Select(i => (JsonNode)JsonValue.Create(i.ToString())).ToArray()),
                 ["ocultos"] = new JsonArray(Ocultos.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
+                ["resumo_ia"] = ResumoIa,
+                ["substituidos"] = new JsonArray(Substituidos.Select(x => (JsonNode)JsonValue.Create(x)).ToArray()),
                 ["corpo"] = new JsonObject(Corpo.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => KeyValuePair.Create(c.Key, (JsonNode?)c.Value))),
                 ["ricos"] = new JsonObject(Ricos.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => KeyValuePair.Create(c.Key, (JsonNode?)TextoRicoJson.Escrever(c.Value)))),
             };
@@ -402,7 +441,9 @@ public sealed class RascunhoDespacho
                 Protocolo = S(o["protocolo"]), Requerente = S(o["requerente"]), Assunto = S(o["assunto"]), Area = S(o["area"]),
                 IntervencaoManual = S(o["intervencao_manual"]), Destinatario = N(o["destinatario"]), Data = N(o["data"]),
                 Cabecalho = o["cabecalho"] is not JsonValue c || !c.TryGetValue<bool>(out var cab) || cab,
+                ResumoIa = o["resumo_ia"] is JsonValue ri && ri.TryGetValue<bool>(out var resumo) && resumo,
             };
+            foreach (var x in (o["substituidos"] as JsonArray ?? []).Select(S).Where(x => x.Length > 0)) e.Substituidos.Add(x);
             foreach (var i in (o["intervencoes"] as JsonArray ?? []).Select(S))
                 if (Enum.TryParse<Intervencao>(i, out var iv)) e.Intervencoes.Add(iv);
             foreach (var x in (o["ocultos"] as JsonArray ?? []).Select(S).Where(x => x.Length > 0)) e.Ocultos.Add(x);
@@ -425,6 +466,7 @@ public sealed class RascunhoDespacho
     /// <summary>O usuário mudou algo que vale guardar (campo, formatação, exigência escrita, marcada fora ou fora de ordem, grupo oculto).</summary>
     public bool TemAlteracoes =>
         CamposEditados.Count > 0 || ricos.Count > 0 || _intervencoes.Count > 0 || AreaTotal.Length > 0 || IntervencaoManual.Length > 0
+        || ResumoIaAplicado || substituidos.Count > 0
         || _pendencias.Any(p => !p.Incluida || p.ItemId.StartsWith("manual-", StringComparison.Ordinal))
         || !_pendencias.Select(p => p.Numero).SequenceEqual(_pendencias.Select(p => p.Numero).Order());
 
@@ -439,7 +481,7 @@ public sealed class RascunhoDespacho
         Protocolo = Protocolo, Requerente = Requerente, Assunto = Assunto, Area = AreaTotal, IntervencaoManual = IntervencaoManual,
         Destinatario = Destinatario, Data = _dataEditada, Pendencias = _pendencias.Select(Copia).ToList(), Intervencoes = [.. _intervencoes],
         Corpo = new(textosDoCorpo, StringComparer.Ordinal), Ricos = new(ricos, StringComparer.Ordinal), Cabecalho = CabecalhoVisivel,
-        Ocultos = new(ocultos, StringComparer.Ordinal),
+        Ocultos = new(ocultos, StringComparer.Ordinal), ResumoIa = ResumoIaAplicado, Substituidos = new(substituidos, StringComparer.Ordinal),
     };
 
     /// <summary>Volta o rascunho à foto (no lugar: quem guarda o rascunho continua com o mesmo objeto).</summary>
@@ -453,6 +495,8 @@ public sealed class RascunhoDespacho
         textosDoCorpo.Clear(); foreach (var (k, v) in e.Corpo) textosDoCorpo[k] = v;
         ricos.Clear(); foreach (var (k, v) in e.Ricos) ricos[k] = v;
         ocultos.Clear(); ocultos.UnionWith(e.Ocultos);
+        ResumoIaAplicado = e.ResumoIa;
+        substituidos.Clear(); substituidos.UnionWith(e.Substituidos);
     }
 
     /// <summary>O grupo das exigências novas (o título do grupo do modelo).</summary>
@@ -484,6 +528,8 @@ public sealed class RascunhoDespacho
         var lista = novas.ToList();
         // Antes da primeira incluída só há desmarcadas: depois de tirar as incluídas, o índice dela é o lugar das novas.
         var lugar = _pendencias.FindIndex(p => p.Incluida);
+        // 2026-12-07: os itens do relatório trocados ficam anotados, para não voltarem por cima das novas ao remontar o rascunho.
+        foreach (var p in _pendencias.Where(p => p.Incluida && !p.ItemId.StartsWith("manual-", StringComparison.Ordinal))) substituidos.Add(p.ItemId);
         _pendencias.RemoveAll(p => p.Incluida);
         if (lugar < 0) lugar = _pendencias.Count;
         var inicio = _pendencias.Count;
@@ -711,8 +757,11 @@ public static class ConteudoDespacho
 
     public static bool AreaValida(string area) => !string.IsNullOrWhiteSpace(area);
 
-    /// <summary>Aparar; tirar um ponto final do fundamento; sem fundamento, o texto como está; senão o ponto final do texto passa para depois
-    /// do parêntese: <c>("Apresentar a cota", " (LC 70/1990).")</c>.</summary>
+    /// <summary>Aparar; tirar um ponto final do fundamento; o ponto final do texto passa para depois do parêntese:
+    /// <c>("Apresentar a cota", " (LC 70/1990).")</c>. Auditoria 2026-12-07 (padronização dos despachos): toda exigência termina em ponto
+    /// final — texto sem pontuação final ganha o ponto depois do fundamento (<c>("Corrigir a área", " (LC 70/1990).")</c>) ou, sem
+    /// fundamento, no próprio <see cref="ExigenciaFinal.Fundamento"/> (<c>("Corrigir a área", ".")</c>), para o texto formatado do editor
+    /// continuar igual ao texto puro. Texto que termina em outra pontuação (";", ":", "?", "!") fica como está.</summary>
     public static ExigenciaFinal Exigencia(string providencia, string baseLegal)
     {
         ArgumentNullException.ThrowIfNull(providencia);
@@ -720,10 +769,13 @@ public static class ConteudoDespacho
         var texto = providencia.Trim();
         var fundamento = baseLegal.Trim();
         if (fundamento.EndsWith('.')) fundamento = fundamento[..^1].TrimEnd();
-        if (fundamento.Length == 0) return new ExigenciaFinal(texto, "");
-        return texto.EndsWith('.')
-            ? new ExigenciaFinal(texto[..^1], " (" + fundamento + ").")
-            : new ExigenciaFinal(texto, " (" + fundamento + ")");
+        if (texto.Length == 0) return new ExigenciaFinal(texto, fundamento.Length == 0 ? "" : " (" + fundamento + ").");
+        var pontoFinal = texto.EndsWith('.');
+        var outraPontuacao = !pontoFinal && texto[^1] is ';' or ':' or '?' or '!' or '…';
+        if (pontoFinal) texto = texto[..^1].TrimEnd();
+        var fecho = outraPontuacao ? "" : ".";
+        if (fundamento.Length == 0) return new ExigenciaFinal(texto + (pontoFinal ? "." : ""), pontoFinal ? "" : fecho);
+        return new ExigenciaFinal(texto, " (" + fundamento + ")" + fecho);
     }
 
     internal static string Resolver(string texto, string intervencao, string area) =>

@@ -47,6 +47,25 @@ public sealed partial class PaginaNovoDespacho : UserControl
         AtualizarDicasDaEdicao();
     }
 
+    /// <summary>A faixa de aviso da página (<see cref="AvisoMensagem"/>), com ou sem um botão de ação (2026-12-07: "Cancelar o resumo",
+    /// "Tentar o resumo de novo"). O botão de um aviso anterior nunca fica no seguinte.</summary>
+    internal void MostrarAviso(InfoBarSeverity severidade, string titulo, string mensagem, string? rotuloAcao = null, Action? acao = null)
+    {
+        AvisoMensagem.ActionButton = rotuloAcao is null || acao is null ? null : BotaoDoAviso(rotuloAcao, acao);
+        AvisoMensagem.Severity = severidade;
+        AvisoMensagem.Title = titulo;
+        AvisoMensagem.Message = mensagem;
+        AvisoMensagem.IsOpen = true;
+    }
+
+    static Button BotaoDoAviso(string rotulo, Action acao)
+    {
+        var b = new Button { Content = rotulo };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, rotulo);
+        b.Click += (_, _) => acao();
+        return b;
+    }
+
     /// <summary>A página limpa, para um despacho novo (ou para o Gerar PDF de um que já existe).</summary>
     internal void Reiniciar(string titulo)
     {
@@ -55,6 +74,7 @@ public sealed partial class PaginaNovoDespacho : UserControl
         TextoTituloConferencia.Text = "Conferência";
         AvisoBloqueio.IsOpen = false;
         AvisoMensagem.IsOpen = false;
+        AvisoMensagem.ActionButton = null;
         LimparConferencia();
         FecharJanelaGrupo();
         posicaoJanelaGrupo = null;

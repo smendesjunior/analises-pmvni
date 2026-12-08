@@ -315,20 +315,17 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
         const string Figura = "document.querySelector('section.folha .area .fig[data-ref]')";
         const string Linha = "[...document.querySelectorAll('section.folha tr[data-pmvni-linha=\"indices/02\"]')].find(e => !e.closest('[data-pmvni-oculto]'))";
         var celula = $"{Linha}.querySelector('td[data-campo=\"calculo\"]')";
-        const string Volumetria = "document.querySelector('section.folha svg.dg[data-pmvni-clicavel]')";
         const string Leve = "rgba(26, 115, 232, 0.45)";
 
-        // Seta de clique em todo bloco clicável: item, figura, linha de tabela e o desenho da volumetria.
-        Assert.Equal(2, (await Js("document.querySelectorAll('section.folha svg.dg[data-pmvni-clicavel]').length")).GetInt32());
-        foreach (var s in new[] { card, Figura, Linha, Volumetria })
+        // Seta de clique em todo bloco clicável: item, figura e linha de tabela (6.1.0: o diagrama saiu do relatório).
+        Assert.Equal(0, (await Js("document.querySelectorAll('section.folha svg.dg').length")).GetInt32());
+        foreach (var s in new[] { card, Figura, Linha })
             Assert.StartsWith("pointer|", await EstiloDe(s));
 
         // Sob o mouse: o contorno do item em azul claro (na linha da tabela, por dentro); no campo, o contorno fino arredondado
         // (na célula, por dentro e sem arredondar).
         await MoverAsync(Figura);
         Assert.Equal($"pointer|solid 1px 1px|{Leve}", await EstiloDe(Figura));
-        await MoverAsync(Volumetria);
-        Assert.Equal($"pointer|solid 1px 1px|{Leve}", await EstiloDe(Volumetria));
         await MoverAsync(celula);
         Assert.Equal($"pointer|solid 1px -1px|{Leve}", await EstiloDe(Linha));
         Assert.Equal("solid 1px -2px|0px", (await Js($"(() => {{ const c = getComputedStyle({celula}); return c.outlineStyle + ' ' + c.outlineWidth + ' ' + c.outlineOffset + '|' + c.borderTopLeftRadius; }})()")).GetString());

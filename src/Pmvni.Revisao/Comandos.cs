@@ -73,13 +73,6 @@ public static class ItemNovo
 /// lista de vãos do ambiente e passa a ser editada como as outras. <see cref="Item"/> é a linha do ambiente (<c>ambientes/01</c>).</summary>
 public sealed record AcrescentarVao(string Item, string Codigo, string Medidas, string Tipo, string Area) : Comando(Item);
 
-/// <summary>Acrescenta uma chamada numerada ao DIAGRAMA DOS ÍNDICES (correções 2026-11-16). <see cref="Item"/> é o id da linha nova
-/// (<see cref="TabelasRevisao.ProximaChamada"/>); <see cref="Ancora"/> diz em que desenho e em que ponto fica a marca com o número
-/// (lote, permeavel, edificacao, lateral: planta; telhado, altura, frente, lateral_direita…: volumetria); a situação é a de linha de
-/// tabela. <see cref="Vista"/> (correção 2026-11-17: "planta" ou "volumetria") diz em que desenho e em que coluna a chamada entra; com
-/// ela, a âncora vale dentro da vista (uma da outra vista vira a equivalente ou um ponto livre). Sem vista, vale a da âncora.</summary>
-public sealed record AcrescentarChamada(string Item, string Ancora, string Titulo, string Texto, string Situacao, string? Vista = null) : Comando(Item);
-
 /// <summary>Acrescenta um ambiente à tabela ILUMINAÇÃO E VENTILAÇÃO (pedido do usuário, 2026-11-16: "você adiciona um ambiente e pode
 /// pôr janelas e portas"). <see cref="Item"/> é o id da linha nova (<see cref="TabelasRevisao.ProximoAmbiente"/>); entra sem esquadrias,
 /// com o mínimo exigido = área do piso ÷ divisor e a situação "falta comprovar" até ganhar as esquadrias (cada uma refaz a conta).</summary>
@@ -111,8 +104,8 @@ internal sealed record Efeito(string Tipo, string Item, string? Campo, JsonNode?
 /// <c>{situacao, campos{nome: revisado}}</c> com só o que está revisado.</summary>
 internal static class Motor
 {
-    /// <param name="seguirIndice">Com true, o comando que muda a situação de um índice leva junto, no mesmo lote, a chamada do diagrama
-    /// ligada a ele (<see cref="LigacaoChamadas"/>); o lote já faz isso por conta própria, então passa false aos comandos dele.</param>
+    /// <param name="seguirIndice">Com true, excluir um item ou uma figura leva junto, no mesmo lote, a limpeza das citações; o lote já
+    /// faz isso por conta própria, então passa false aos comandos dele.</param>
     public static Efeito? Calcular(Projeto p, Comando c, bool seguirIndice = true)
     {
         ArgumentNullException.ThrowIfNull(p);
@@ -130,25 +123,12 @@ internal static class Motor
             var oQue = c is ExcluirFigura ? "Figura excluída" : "Item excluído";
             return CalcularLote(p, new Lote(c.Item, [c, .. limpezas], oQue + "; citações removidas do campo Referência"));
         }
-        if (c is TrocarVista vista) return VistasDoDiagrama.Calcular(p, vista);      // 2026-11-30: vistas refeitas pela IA
         if (c is DefinirObsAConferir obs) return ResultadoDaIa.CalcularObs(p, obs);   // 2026-11-30: Obs. da reauditoria
         if (c is DefinirTextoDoModelo texto) return TextosRevisados.Calcular(p, texto);
         if (c is DefinirVisibilidadeDoCampo visibilidade) return TextosRevisados.Calcular(p, visibilidade);
         if (c is DefinirVeredito { Veredito: Veredito.Automatico } auto) return CalcularLote(p, MotorLinhas.LoteAutomatico(p, auto));
-        if (TabelasRevisao.EhLinha(c.Item))
-        {
-            var efeito = MotorLinhas.Calcular(p, c); // linha de tabela (Linhas.cs)
-            if (seguirIndice && efeito is not null && c is DefinirSituacao or DefinirVeredito or LimparVeredito or RestaurarItemOriginal
-                && LigacaoChamadas.IndiceDoComando(c) is { } indice)
-            {
-                var depois = p.Clonar();
-                var antes = TabelasRevisao.SituacaoEfetiva(p, indice);
-                Definir(depois, efeito.Tipo, efeito.Item, efeito.Campo, efeito.Depois);
-                var seguem = LigacaoChamadas.Acompanhar(depois, indice, antes);
-                if (seguem.Count > 0) return CalcularLote(p, new Lote(indice, [c, .. seguem], "Situação do índice e da chamada ligada"));
-            }
-            return efeito;
-        }
+        if (TabelasRevisao.EhLinha(c.Item)) return MotorLinhas.Calcular(p, c); // linha de tabela (Linhas.cs)
+        if (TabelasRevisao.EhIdRetirado(c.Item)) throw new ComandoRecusadoException("O relatório não tem mais o diagrama dos índices.");
         if (c is ComandoFigura cf) return MotorFiguras.Calcular(p, cf);
         if (c is CriarItem criar) return CalcularCriacao(p, criar);
         var it = p.Item(c.Item) ?? throw new ComandoRecusadoException("O item não existe no relatório.");
@@ -171,7 +151,8 @@ internal static class Motor
     public static void Definir(Projeto p, string tipo, string item, string? campo, JsonNode? valor)
     {
         if (tipo == nameof(Lote)) { DefinirLote(p, valor); return; }
-        if (tipo == nameof(TrocarVista)) { VistasDoDiagrama.Definir(p, item, valor); return; }
+        // 6.1.0: registros do antigo diagrama dos índices (a troca de vista, as linhas e os acréscimos dele) num .rpmvni anterior: nada a aplicar.
+        if (tipo == "TrocarVista" || TabelasRevisao.EhIdRetirado(item)) return;
         if (tipo == nameof(DefinirObsAConferir)) { ResultadoDaIa.DefinirObs(p, item, valor); return; }
         if (tipo is nameof(DefinirTextoDoModelo) or nameof(DefinirVisibilidadeDoCampo)) { TextosRevisados.Definir(p, campo!, valor); return; }
         if (TabelasRevisao.EhLinha(item)) { MotorLinhas.Definir(p, tipo, item, campo, valor); return; } // linha de tabela (Linhas.cs)
@@ -265,19 +246,9 @@ internal static class Motor
         var efeitos = new List<Efeito>();
         foreach (var c in l.Comandos)
         {
-            var indice = LigacaoChamadas.IndiceDoComando(c);
-            var sitAntes = indice is null ? null : TabelasRevisao.SituacaoEfetiva(copia, indice);
             if (Calcular(copia, c, seguirIndice: false) is not { } ef) continue;
             Definir(copia, ef.Tipo, ef.Item, ef.Campo, ef.Depois);
             efeitos.Add(ef);
-            // A situação do índice mudou: a chamada ligada que a seguia vai junto (no mesmo lote, um Desfazer).
-            if (indice is not null)
-                foreach (var seguir in LigacaoChamadas.Acompanhar(copia, indice, sitAntes))
-                    if (Calcular(copia, seguir, seguirIndice: false) is { } e2)
-                    {
-                        Definir(copia, e2.Tipo, e2.Item, e2.Campo, e2.Depois);
-                        efeitos.Add(e2);
-                    }
         }
         if (efeitos.Count == 0) return null;
         static JsonNode Passo(Efeito e, JsonNode? valor) =>

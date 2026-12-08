@@ -1156,7 +1156,7 @@ public sealed partial class MainWindow
             }
             catch (OperationCanceledException) when (e.Cancelamento.IsCancellationRequested) { fim = fim with { Situacao = "cancelada" }; }
         }
-        // 2026-11-30 (Reauditar e Refazer as vistas): o pacote fica na pasta da execução; o resultado entra no relatório aberto como alteração
+        // 2026-11-30 (Reauditar): o pacote fica na pasta da execução; o resultado entra no relatório aberto como alteração
         // com histórico, sem desfazer as edições do analista (nada é publicado na etapa).
         if (fim.Situacao == OrquestradorAnalise.AguardandoAplicacao && e.Reauditoria is not null && fim.Documento is { } resultado && !fechada && !e.Abandonada)
         {
@@ -1338,7 +1338,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A análise terminou sem relatório: mostra o motivo e oferece acesso ao registro e à retomada quando disponível.</summary>
-    static string NomeDaEtapaRefeita(ExecucaoEmCurso e) => e.Reauditoria?.Etapa == EtapaRefeita.Vistas ? "A nova versão das vistas" : "A reauditoria";
+    static string NomeDaEtapaRefeita(ExecucaoEmCurso e) => "A reauditoria";
 
     void MostrarResultadoNR(ExecucaoEmCurso e, FimAnalise fim, bool continuavelChatGpt = false)
     {

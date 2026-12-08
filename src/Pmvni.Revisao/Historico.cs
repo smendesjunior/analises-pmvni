@@ -125,8 +125,8 @@ public static class DescricaoHistorico
                 return "Restaurado o " + item;
             case nameof(RestaurarItemOriginal):
                 return item + " restaurado ao original";
-            case nameof(TrocarVista):
-                return (r.Item == VistasDoDiagrama.Planta ? "Vista de implantação" : "Vista de volumetria")
+            case "TrocarVista":   // registro de um .rpmvni anterior a 6.1.0 (o diagrama dos índices saiu do relatório)
+                return (r.Item == "planta" ? "Vista de implantação" : "Vista de volumetria")
                        + (r.Depois is null ? " recebida de volta" : " refeita pela IA");
             case nameof(DefinirObsAConferir):
                 return "Obs. a conferir do " + item + (r.Depois is null ? " removida pela reauditoria" : " atualizada pela reauditoria");

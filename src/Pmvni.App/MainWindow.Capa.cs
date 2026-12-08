@@ -54,11 +54,7 @@ public sealed partial class MainWindow
         R.PropNoPdf.IsOn = true;
         R.PropNoPdf.IsEnabled = false;
         itemNasPropriedades = Capa;
-        if (grupoNaJanela != Capa)
-        {
-            pendentes.Limpar();
-            grupoNaJanela = Capa;
-        }
+        TrocarGrupoNaJanela(Capa);
         p.Linhas.TryGetValue(Capa, out var rev);
         var caminhos = TabelasRevisao.Caminhos(TabelasRevisao.Original(p, Capa)!);
         var assinatura = editavel + "|" + string.Join(",", caminhos);
@@ -167,7 +163,10 @@ public sealed partial class MainWindow
             return v;
         }
 
-        R.PropCapa.Children.Add(TituloDeSecao(Glifos.Texto, "Identificação", primeiro: true));
+        // 6.1.0: a ordem lógica da identificação (FichaDoImovel.OrdemDaCapa): processo, requerente e protocolo primeiro; tipo e data depois.
+        R.PropCapa.Children.Add(TituloDeSecao(Glifos.Texto, FichaDoImovel.TituloDaIdentificacaoDaCapa, primeiro: true));
+        foreach (var campo in FichaDoImovel.OrdemDaCapa.Where(c => c != LinhaTipoEData))
+            if (caminhos.Contains(campo)) R.PropCapa.Children.Add(Vaga(campo));
         if (caminhos.Contains("rotulo_data") || caminhos.Contains("data"))
         {
             var meio = new StackPanel { Spacing = 6 };
@@ -194,8 +193,6 @@ public sealed partial class MainWindow
             meio.Children.Add(LinhaDeCampo.Orientacao(OrientacaoDosCampos.DaCapa(LinhaTipoEData)));
             R.PropCapa.Children.Add(LinhaComValidar(meio, LinhaTipoEData, "tipo e data", editavel));
         }
-        foreach (var campo in new[] { "processo", "requerente", "protocolo" })
-            if (caminhos.Contains(campo)) R.PropCapa.Children.Add(Vaga(campo));
 
         var quadros = caminhos.Where(c => c.StartsWith("quadros/", StringComparison.Ordinal))
             .Select(c => int.Parse(c.Split('/')[1], Formatos.Cultura)).Distinct().Order().ToList();
@@ -378,14 +375,15 @@ public sealed partial class MainWindow
         if (atualizandoPropriedades || !Editavel || grupoNaJanela != Capa) return;
         var campos = CamposDaLinhaDaCapa(linha).Select(c => (Campo: c, Texto: pendentes.Texto(c))).Where(x => x.Texto is not null).ToList();
         if (campos.Count == 0) return;
-        if (campos.Count == 1) await TentarAsync(() => EditarTextoAsync(Capa, campos[0].Campo, campos[0].Texto!));
+        var aplicou = false;
+        if (campos.Count == 1) await TentarAsync(async () => aplicou = await EditarTextoAsync(Capa, campos[0].Campo, campos[0].Texto!));
         else
         {
             var descricao = linha == LinhaTipoEData ? "Capa: tipo e data" : "Capa: quadro " + (int.Parse(linha.Split('/')[1], Formatos.Cultura) + 1).ToString(Formatos.Cultura);
-            await TentarAsync(() => NaFilaAsync(() => AplicarAsync(new Lote(Capa, campos.Select(x => (Comando)new DefinirCampo(Capa, x.Campo, x.Texto!)).ToList(), descricao))));
+            await TentarAsync(async () => aplicou = await NaFilaAsync(() => AplicarAsync(new Lote(Capa, campos.Select(x => (Comando)new DefinirCampo(Capa, x.Campo, x.Texto!)).ToList(), descricao))));
         }
-        if (ultimosErros.Count == 0)
-            foreach (var (campo, _) in campos) pendentes.Validado(campo);
+        // 6.1.0: a pendência só sai se a edição entrou (não aplicada sem aviso, a janela avisa e o texto fica na caixa).
+        foreach (var (campo, _) in campos) ConcluirValidacao(campo, aplicou);
         if (sessao?.Revisao.Projeto is { } p) AtualizarEscolhasDaCapa(p, Editavel);
         AtualizarRodapeDaJanela();
     }

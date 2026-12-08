@@ -8,15 +8,15 @@ namespace Pmvni.Agentes;
 /// (ChatGPT pelo Codex ou Claude pelo Claude Code), o modelo e o nível de inteligência do auditor.</summary>
 public sealed record PerfilReauditoria(Provedor Provedor, string Modelo, string Esforco);
 
-/// <summary>2026-11-30: o que a execução refaz: a auditoria final (Reauditar) ou as vistas de implantação e volumetria (Refazer as vistas).</summary>
-public enum EtapaRefeita { Auditoria, Vistas }
+/// <summary>2026-11-30: o que a execução refaz. Só a auditoria final (Reauditar); 6.1.0: "Refazer as vistas" saiu com o diagrama dos índices.</summary>
+public enum EtapaRefeita { Auditoria }
 
 /// <summary>2026-11-29: refazer só uma etapa (<paramref name="Etapa"/>) de uma execução já gravada. <paramref name="Pasta"/>: a pasta da execução
 /// (<c>pasta_de_trabalho</c> do <c>execucao.json</c>). <paramref name="Itens"/> vazio = o relatório inteiro; senão, só esses ids internos
 /// (com o grupo de cada um; só na auditoria). <paramref name="RelatorioOriginal"/>: o <c>.rpmvni</c> aberto quando foi pedida. 2026-11-30: o
 /// resultado não é publicado como um arquivo novo; o Editor aplica ao relatório aberto (sem desfazer as edições do analista).</summary>
 public sealed record PedidoReauditoria(string Pasta, PerfilReauditoria Perfil, IReadOnlyList<string> Itens, string? RelatorioOriginal,
-    EtapaRefeita Etapa = EtapaRefeita.Auditoria, string? Vista = null, string? InstrucaoGrafica = null, string? Instrucao = null)
+    EtapaRefeita Etapa = EtapaRefeita.Auditoria, string? Instrucao = null)
 {
     /// <summary>2026-12-03: o <c>inicio</c> da entrada que esta execução criou em <c>reauditorias[]</c> do <c>execucao.json</c>; null enquanto
     /// não criou. O fim da execução só altera essa entrada (nunca a de uma reauditoria anterior).</summary>
@@ -27,7 +27,7 @@ public sealed partial class OrquestradorAnalise
 {
     internal const string ArquivoAuditoriaFinal = "auditoria-final.json";
     internal const string ArquivoGrafica = "grafica.json";
-    /// <summary>A situação com que a reauditoria (ou as vistas refeitas) termina: o pacote está na pasta da execução, para o Editor aplicar.</summary>
+    /// <summary>A situação com que a reauditoria termina: o pacote está na pasta da execução, para o Editor aplicar.</summary>
     public const string AguardandoAplicacao = "aguardando_aplicacao";
     /// <summary>Lote da auditoria do relatório inteiro (references/auditoria-final.md, "Auditoria em lotes").</summary>
     internal const int ItensPorLote = 15;
@@ -73,32 +73,13 @@ public sealed partial class OrquestradorAnalise
         return pendencia is null ? texto : texto + "\nCorrija: " + pendencia;
     }
 
-    /// <summary>2026-11-30 (Refazer as vistas): só o agente gráfico (references/composicao-grafica.md, perfil de references/perfil-grafica.json desta
-    /// cópia) e a nova entrega pelo gerador do plugin; nem os grupos nem a auditoria são refeitos.</summary>
-    internal static string PedidoDasVistas(Provedor provedor, string skillMd, string idExecucao, string? copiaClaude, string? pendencia = null)
-    {
-        var grafico = provedor == Provedor.Claude
-            ? $"delegando ao agente gráfico com a ferramenta Agent (subagent_type {copiaClaude ?? PerfisDoPlugin.NomeCopiaClaude}:grafico)"
-            : "delegando ao agente gráfico com spawn_agent (fork_turns=none), com o modelo e o esforço de references/perfil-grafica.json desta cópia";
-        // 2026-12-03: o gerador pelo caminho completo (a sessão roda na pasta da execução, onde não há a pasta scripts).
-        var gerador = Path.Combine(Path.GetDirectoryName(skillMd) ?? "", "scripts", "gerar-rpmvni.mjs");
-        var texto = $"""
-            Vistas refeitas na execução {idExecucao} do plugin {NomeDoPlugin(provedor)} ("{skillMd}") nesta pasta. Não refaça a análise dos grupos nem a auditoria final: os registros já gravados continuam valendo.
-            Refaça apenas as vistas de implantação e volumetria do Diagrama dos índices conforme references/composicao-grafica.md, {grafico}.
-            O agente gráfico grava {ArquivoGrafica}; registre a sessão dele com node "{gerador}" --anotar-sessao {ArquivoGrafica} <sessão>.
-            Use id_execucao="{idExecucao}" e gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin; corrija na mesma sessão o que a conferência de publicação do gerador apontar.
-            A entrega é sempre o relatório final: a vista que não passar na conferência sai com o motivo no campo conferir do item dos índices, sem interromper.
-            """;
-        return pendencia is null ? texto : texto + "\nCorrija: " + pendencia;
-    }
-
     /// <summary>2026-12-02 (Reauditar com instrução): o pedido livre do analista, acrescentado ao pedido da reauditoria do relatório inteiro. Ele
     /// prevalece sobre o "não refaça a análise" só no que pedir; o que mudar por causa dele fica dito no conferir de cada item.</summary>
     internal static string PedidoDaInstrucao(string instrucao) => $"""
 
         Pedido do analista para esta reauditoria (siga-o; ele prevalece sobre a regra de não refazer a análise, só no que pedir):
         "{instrucao.Trim()}"
-        Interprete o pedido e aplique-o ao relatório inteiro: refaça o que ele exigir (contas, valores, enquadramento, limites, situação e textos) nos itens de dados.json e nas tabelas do relatório (índices urbanísticos, iluminação e ventilação e as chamadas do diagrama), com base nos documentos do processo e na legislação do kit.
+        Interprete o pedido e aplique-o ao relatório inteiro: refaça o que ele exigir (contas, valores, enquadramento, limites, situação e textos) nos itens de dados.json e nas tabelas do relatório (índices urbanísticos e iluminação e ventilação), com base nos documentos do processo e na legislação do kit.
         Mantenha os ids dos itens e a ordem e a quantidade das linhas das tabelas. No campo conferir de cada item mudado por causa do pedido, diga em uma frase que a mudança veio do pedido do analista.
         Se o pedido não puder ser cumprido (falta de dado, contradição com a lei ou com os documentos), não invente: explique no conferir do item afetado.
         Depois audite o relatório inteiro e gere a entrega.
@@ -143,8 +124,7 @@ public sealed partial class OrquestradorAnalise
         var skill = PerfisDoPlugin.PrepararExecucao(instalado, pasta, pe.RaizDados, retomadaAntiga: false, pe.Provedor, aviso,
             pe.Provedor == Provedor.ChatGpt ? ModelosInstalados.DaRota(pe.Pecas.Codex, pe.Pecas.CodexHome, RotaCodex.Resolver(ModoAcesso.Conta, pe.RotaCodex, pe.Pecas.CodexHome).Rota) : null, nome);
         var perfil = new PerfilDoPlugin(r.Perfil.Modelo, r.Perfil.Esforco);
-        if (r.Etapa == EtapaRefeita.Vistas) PerfisDoPlugin.DefinirGrafica(skill, pe.Provedor, perfil);
-        else PerfisDoPlugin.DefinirAuditoria(skill, pe.Provedor, perfil);
+        PerfisDoPlugin.DefinirAuditoria(skill, pe.Provedor, perfil);
         return skill;
     }
 
@@ -202,22 +182,20 @@ public sealed partial class OrquestradorAnalise
         var entrega = Path.Combine(pasta, "entrega-plugin.rpmvni");
         var pacote = Path.Combine(pasta, NomePacoteChatGpt);
         var resposta = Path.Combine(pasta, "ultima-mensagem.md");
-        var vistas = r.Etapa == EtapaRefeita.Vistas;
-        // O registro que a etapa refeita precisa regravar: auditoria-final.json (auditor) ou grafica.json (agente gráfico).
-        var registroDaEtapa = vistas ? ArquivoGrafica : ArquivoAuditoriaFinal;
+        // O registro que a etapa refeita precisa regravar: auditoria-final.json (auditor).
+        var registroDaEtapa = ArquivoAuditoriaFinal;
         var auditoria = Path.Combine(pasta, registroDaEtapa);
         var inicio = DateTime.UtcNow;
         bool AuditoriaRefeita() => File.Exists(auditoria) && File.GetLastWriteTimeUtc(auditoria) >= inicio;
-        var nomeEtapa = vistas ? "As vistas" : "A reauditoria";
+        var nomeEtapa = "A reauditoria";
 
         // 2026-11-30: itens pedidos = a sessão é o próprio auditor (sem coordenador nem subagente), no perfil escolhido.
         // 2026-12-02: com instrução do analista, o coordenador conduz (o pedido pode exigir refazer contas e tabelas, não só conferir).
-        var direto = !vistas && r.Itens.Count > 0 && string.IsNullOrWhiteSpace(r.Instrucao);
+        var direto = r.Itens.Count > 0 && string.IsNullOrWhiteSpace(r.Instrucao);
         var args = ArgumentosDoCoordenador(claude, plugin, rota, pe.Pecas, resposta,
             auditorDireto: direto ? new PerfilDoPlugin(r.Perfil.Modelo, r.Perfil.Esforco) : null);
-        var comInstrucao = !vistas && !string.IsNullOrWhiteSpace(r.Instrucao);
-        var alcance = vistas ? "Vistas de implantação e volumetria refeitas"
-            : (comInstrucao ? "Reauditoria com instrução " : "Reauditoria ") + (r.Itens.Count == 0 ? "do relatório inteiro" : r.Itens.Count == 1 ? "de 1 item" : $"de {r.Itens.Count} itens");
+        var comInstrucao = !string.IsNullOrWhiteSpace(r.Instrucao);
+        var alcance = (comInstrucao ? "Reauditoria com instrução " : "Reauditoria ") + (r.Itens.Count == 0 ? "do relatório inteiro" : r.Itens.Count == 1 ? "de 1 item" : $"de {r.Itens.Count} itens");
         var marca = DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture);
         pe.Registro.Atualizar(o =>
         {
@@ -225,7 +203,7 @@ public sealed partial class OrquestradorAnalise
             lista.Add(new JsonObject
             {
                 ["inicio"] = marca,
-                ["etapa"] = vistas ? "vistas" : "auditoria",
+                ["etapa"] = "auditoria",
                 ["provedor"] = Provedores.Sufixo(pe.Provedor),
                 ["modelo"] = r.Perfil.Modelo,
                 ["esforco"] = r.Perfil.Esforco,
@@ -253,12 +231,9 @@ public sealed partial class OrquestradorAnalise
                 File.Delete(resposta);
                 if (File.Exists(entrega)) File.Move(entrega, entrega + ".anterior", overwrite: true);
                 var copiaClaude = claude ? PerfisDoPlugin.NomeDaCopiaClaude(plugin) : null;
-                var pedido = vistas ? PedidoDasVistas(pe.Provedor, skillMd, idExecucao, copiaClaude, pendencia)
-                    : direto ? PedidoDoAuditorDireto(pe.Provedor, skillMd, plugin, idExecucao, r.Itens, gruposDosItens, pendencia)
+                var pedido = direto ? PedidoDoAuditorDireto(pe.Provedor, skillMd, plugin, idExecucao, r.Itens, gruposDosItens, pendencia)
                     : PedidoDeReauditoria(pe.Provedor, skillMd, idExecucao, copiaClaude, r.Itens, gruposDosItens, pendencia);
                 if (comInstrucao) pedido += PedidoDaInstrucao(r.Instrucao!);
-                if (vistas && r.Vista == VistasDoDiagrama.Volumetria)
-                    pedido += "\nRemodele somente a volumetria. Abra a planta baixa, a cobertura, os cortes e as fachadas nas pranchas originais do projeto. Reconstrua livremente o contorno, os níveis, a cobertura e os volumes técnicos com base nessas vistas. Registre a prancha e as evidências usadas. Se faltarem fontes, informe a limitação; não entregue uma casa genérica. Pedido do analista: " + r.InstrucaoGrafica;
                 // 2026-11-30: cada tentativa começa sem pendência; a que vale é a desta volta (antes a velha voltava no pedido seguinte).
                 pendencia = null;
                 string? sessaoDaIa = null;
@@ -316,7 +291,7 @@ public sealed partial class OrquestradorAnalise
                     diario.Registrar("diagnostico", "Retorno da reauditoria", mensagem);
                     pendencia ??= mensagem[..Math.Min(mensagem.Length, 1600)];
                 }
-                pendencia ??= vistas ? "Conclua as vistas e gere entrega-plugin.rpmvni." : "Conclua a auditoria final e gere entrega-plugin.rpmvni.";
+                pendencia ??= "Conclua a auditoria final e gere entrega-plugin.rpmvni.";
                 if (direto)
                 {
                     diario.Registrar("diagnostico", "Reauditoria pontual encerrada após uma sessão", pendencia);

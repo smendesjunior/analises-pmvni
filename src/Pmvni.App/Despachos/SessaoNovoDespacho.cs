@@ -200,23 +200,31 @@ internal sealed class SessaoNovoDespacho
                 novo.DefinirCabecalho("protocolo", antes.Protocolo);
                 novo.DefinirCabecalho("requerente", antes.Requerente);
             }
-            else
-            {
-                var ids = novo.Pendencias.Select(p => p.ItemId).ToHashSet(StringComparer.Ordinal);
-                foreach (var p in antes.Pendencias.Where(p => !ids.Contains(p.ItemId) && (Pacote is null || p.ItemId.StartsWith("manual-", StringComparison.Ordinal))))
-                {
-                    var id = novo.AdicionarExigencia(p.Texto, p.Fundamento, p.Grupo);
-                    novo.Marcar(id, p.Incluida);
-                }
-                FluxoNovoDespacho.TransferirEdicoes(antes, novo);
-            }
+            else TrazerDoAnterior(antes, novo);
         }
         rascunhoAnterior = null;
         Rascunho = novo;
         Passo = PassoNovoDespacho.Conteudo;
     }
 
-    /// <summary>Outra pasta da etapa (outra data): um rascunho novo com o que já foi editado (<see cref="FluxoNovoDespacho.TransferirEdicoes"/>).</summary>
+    /// <summary>O que o rascunho anterior tinha passa ao novo: as exigências escritas à mão ou pela IA (sem relatório, todas), com a
+    /// marcação, e as edições (<see cref="FluxoNovoDespacho.TransferirEdicoes"/>, que também tira os itens já resumidos pela IA).
+    /// Auditoria 2026-12-07: a troca de etapa com relatório perdia as exigências escritas à mão e as reescritas pela IA (só sem relatório
+    /// elas passavam); agora Montar e DefinirEtapa usam a mesma regra.</summary>
+    void TrazerDoAnterior(RascunhoDespacho antes, RascunhoDespacho novo)
+    {
+        var ids = novo.Pendencias.Select(p => p.ItemId).ToHashSet(StringComparer.Ordinal);
+        foreach (var p in antes.Pendencias.Where(p => !ids.Contains(p.ItemId) && (Pacote is null || p.ItemId.StartsWith("manual-", StringComparison.Ordinal))))
+        {
+            var id = novo.AdicionarExigencia(p.Texto, p.Fundamento, p.Grupo);
+            novo.Marcar(id, p.Incluida);
+            // A formatação do editor segue a exigência (a chave muda com o id novo).
+            novo.DefinirRico("exigencia:" + id + ":texto", antes.Rico("exigencia:" + p.ItemId + ":texto", p.Texto));
+        }
+        FluxoNovoDespacho.TransferirEdicoes(antes, novo);
+    }
+
+    /// <summary>Outra pasta da etapa (outra data): um rascunho novo com o que já foi editado (<see cref="TrazerDoAnterior"/>).</summary>
     public void DefinirEtapa(EtapaDespacho etapa)
     {
         Etapa = etapa;
@@ -224,10 +232,21 @@ internal sealed class SessaoNovoDespacho
         var novo = Pacote is null
             ? ConteudoDespacho.MontarEmBranco(Tipo, Info, etapa.Data, antes.Protocolo, antes.Requerente)
             : ConteudoDespacho.Montar(Tipo, Pacote.Conteudo.Projeto, Info, etapa);
-        if (Pacote is null) foreach (var p in antes.Pendencias) novo.AdicionarExigencia(p.Texto, p.Fundamento, p.Grupo);
-        FluxoNovoDespacho.TransferirEdicoes(antes, novo);
+        TrazerDoAnterior(antes, novo);
         Rascunho = novo;
     }
+
+    // ---------- resumo da IA (2026-12-07) ----------
+
+    /// <summary>Por que o último resumo da IA não entrou (null = entrou, ou ainda não foi tentado); a correção automática o acrescenta à
+    /// mensagem do fim.</summary>
+    public string? MotivoSemResumo { get; set; }
+
+    /// <summary>O rascunho atual pede o resumo da IA: correção a partir do relatório, com exigência incluída, sem edições trazidas de antes
+    /// e sem o resumo já aplicado (rascunho recuperado).</summary>
+    public bool PedeResumoIa =>
+        Tipo == TipoDespacho.Correcao && Pacote is not null && !TrouxeEdicoes
+        && Rascunho is { ResumoIaAplicado: false } r && r.Pendencias.Any(p => p.Incluida);
 
     /// <summary>A prévia: o rascunho ou, antes dele, o próprio modelo do kit com os campos a preencher (nunca a folha em branco).
     /// <paramref name="comOcultos"/>: os grupos fora do despacho também (a folha da tela os mostra em cinza; o DOCX não).</summary>

@@ -564,8 +564,8 @@ public class MapaLocalizacaoTestes : IDisposable
         var secao = semGlifos[inicio..semGlifos.IndexOf("CADASTRO IMOBILIÁRIO - BCI", inicio, StringComparison.Ordinal)];
         Assert.Contains(BaseFicticia.Lote4, secao);                         // o bloco da base, com a inscrição dele
         Assert.Contains("300,00 m²", secao);                                // a projeção do bloco no lote (15 × 20 m)
-        Assert.Matches(@"Total \(1 bloco; 1 unidade com área no cadastro\)</b></td><td class=""n""><b>150,00 m²</b></td><td class=""n""><b>300,00 m²</b>", secao);
-        Assert.Contains("Residencial", secao);                              // o cadastro da inscrição do bloco
+        Assert.Matches(@"Total \(1 bloco; 1 inscrição; 1 unidade com área no cadastro\)</b></td><td class=""n""><b>1</b></td><td class=""n""><b>150,00 m²</b></td><td class=""n""><b>346,00 m²</b></td><td class=""n""><b>300,00 m²</b>", secao);
+        Assert.Contains("Imóvel consultado", secao);                      // a linha da inscrição consultada remete à ficha (sem repetir o cadastro)
         Assert.Contains("CASA SOBRADO", secao);                             // a edificação no BCI
         Assert.Contains("346,00 m²", secao);
         Assert.Contains("Nº de pavimentos", secao);
@@ -585,7 +585,7 @@ public class MapaLocalizacaoTestes : IDisposable
             ["12 - SERVICOS URBANOS NA UNIDADE"] = new() { ["12.3 - AGUA DE POCO"] = "NAO", ["12.4 - LUZ/FORCA"] = "SIM" },
         };
         var html = RelatorioHtml.Gerar(b, b.Analisar(r), null, DateTimeOffset.Now, bci: dados);
-        foreach (var rotulo in new[] { ">Fator localização<", ">Utilização do imóvel<", ">Isento IPTU<", ">Instalação sanitária<", ">Instalação elétrica<",
+        foreach (var rotulo in new[] { ">Fator localização<", ">Isento IPTU<", ">Instalação sanitária<", ">Instalação elétrica<",
                      ">Rede telefônica<", ">Guias e sarjetas<", ">Água de poço<", ">Luz/força<" })
             Assert.Contains(rotulo, html);
         foreach (var errado in new[] { "localizacao<", "Ultilizacao", "instalacao", "telefonica<", "Gias", "poco<", "forca<" })

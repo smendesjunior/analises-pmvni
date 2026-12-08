@@ -70,9 +70,8 @@ public class DadosEfetivosTestes
         Assert.Contains("Ressalva do índice", render.Html);
         Assert.Contains("Ressalva do vão", render.Html);
 
-        reabertos.Remove("diagrama");
-        var semDiagrama = RelatorioRenderer.Renderizar(JsonFiel.Escrever(reabertos), Path.Combine(pasta, "dados.json"), new(false, false), Modelo);
-        Assert.Contains("Tabela de índices sem diagrama de conferência.", semDiagrama.Erros);
+        // 6.1.0: o relatório não tem mais o diagrama; um dados.json antigo com o bloco "diagrama" renderiza sem ele.
+        Assert.DoesNotContain("DIAGRAMA DOS ÍNDICES", render.Html);
     }
 
     [Fact]

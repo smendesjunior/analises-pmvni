@@ -12,7 +12,6 @@ public class DependenciasIndicesTestes
     private static readonly ModeloCarregado Modelo = ModeloOficial.Carregar();
 
     const string Terreno = "indices/01", TO = "indices/02", CA = "indices/03", TP = "indices/04", Recuo = "indices/05", Subsolo = "indices/06";
-    const string Planta = "planta/01", ChamadaLote = "chamadas/01";
 
     /// <summary>A tabela do relatório do usuário (lote de 360,00 m², ZOC 2). <paramref name="comTerreno"/>: a 1ª linha é "Área do
     /// terreno" (360,00 m²); senão é o gabarito e a área do lote só está no subtítulo.</summary>
@@ -43,10 +42,6 @@ public class DependenciasIndicesTestes
             "O quadro informa 10%, mas a conta dá 20,0% (item 04).");
         Linha(4, "afa", "Recuo frontal", "cotado 2,80 m", "2,80 m", "≥ 3,00 m", "NAO_ATENDE", "Faltam 0,20 m (item 03).");
         Linha(5, "to", "Ocupação do subsolo", "50,00 ÷ 360,00 × 100 = 13,9%", "13,9%", "≤ 20%", "PENDENTE", "Falta a planta do subsolo (item 06).");
-        var planta = dados["diagrama"]!["planta"]!["permeavel"]!.AsObject();
-        planta["linha1"] = "10% no projeto";
-        planta["linha2"] = "20,0% no cálculo";
-        dados["diagrama"]!["chamadas"]![0]!["texto"] = "Lote de 360,00 m² conforme matrícula (item 02).";
         var c = Importador.Importar(JsonFiel.Escrever(dados), caminho, Modelo, Ambiente.Contexto());
         return new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
     }
@@ -186,10 +181,6 @@ public class DependenciasIndicesTestes
         Assert.Equal("PENDENTE", Sit(s, Subsolo));
         // Linhas sem conta não mudam.
         Assert.Equal("2,80 m", T(s, Recuo, "projeto"));
-        // Diagrama: a área do lote na chamada "lote" e a permeabilidade "no cálculo" da planta.
-        Assert.Equal("Lote de 400,00 m² conforme matrícula (item 02).", T(s, ChamadaLote, "texto"));
-        Assert.Equal("18,0% no cálculo", T(s, Planta, "permeavel/linha2"));
-        Assert.Equal("10% no projeto", T(s, Planta, "permeavel/linha1"));
         // O aviso diz o que mudou e que o subtítulo não é editável.
         Assert.Contains("ÍNDICE 03: conta = 0,41", e.Mensagem);
         Assert.Contains("subtítulo", e.Mensagem);
@@ -218,7 +209,6 @@ public class DependenciasIndicesTestes
         Assert.Equal("126,40 ÷ 400,00 × 100 = 31,6%.", T(s, TO, "calculo"));
         Assert.Equal("31,6%", T(s, TO, "projeto"));
         Assert.Equal("0,41", T(s, CA, "projeto"));
-        Assert.Equal("Lote de 400,00 m² conforme matrícula (item 02).", T(s, ChamadaLote, "texto"));
 
         // E uma conta que muda a área leva junto a linha do terreno.
         var t = Relatorio(comTerreno: true);
@@ -236,15 +226,13 @@ public class DependenciasIndicesTestes
         // 12% ainda não é o da conta (20,0%): continua divergente, nada de ATENDE.
         var e = Editar(s, TP, "projeto", "12%");
         Assert.Equal("DIVERGENCIA", Sit(s, TP));
-        Assert.Equal("12% no projeto", T(s, Planta, "permeavel/linha1"));   // o diagrama acompanha o valor
-        Assert.Contains("não bate com a conta", e.Mensagem);
+        Assert.Contains("continua diferente do resultado da conta", e.Mensagem);   // só a própria linha muda (6.1.0: sem o diagrama)
 
         // 20% bate com a conta: a comparação com o limite decide (≥ 15%: ATENDE).
         var f = Editar(s, TP, "projeto", "20%");
         Assert.True(f.Recalculado);
         Assert.Equal("CONTA_CONFERE", Sit(s, TP));
         Assert.Equal("Dentro do limite.", T(s, TP, "texto"));
-        Assert.Equal("20% no projeto", T(s, Planta, "permeavel/linha1"));
         Assert.StartsWith(RecalculoLinha.MarcaJustificativa, TabelasRevisao.Justificativa(s.Projeto, TP));
         Assert.Empty(ConferenciaRevisao.Erros(s.Projeto));
     }

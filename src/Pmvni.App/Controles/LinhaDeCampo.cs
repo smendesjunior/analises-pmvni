@@ -21,8 +21,7 @@ public sealed partial class LinhaDeCampo : UserControl
     public Button Ia { get; }
     public Button Restaurar { get; }
 
-    readonly Border marcaPendente, marcaAlterado, marcaLigado;
-    readonly TextBlock textoLigado;
+    readonly Border marcaPendente, marcaAlterado;
     readonly StackPanel pedidoIa;
     readonly TextBox caixaPedido;
     readonly TextBlock textoOriginal;
@@ -31,13 +30,6 @@ public sealed partial class LinhaDeCampo : UserControl
     string gravado = "";
     // TextChanged chega depois (assíncrono no WinUI): guarda o texto posto pela janela e ignora o evento que ele gera.
     string? trocado;
-
-    /// <summary>A etiqueta "Ligado ao Índice 03" ao lado do rótulo (chamada do diagrama); null a esconde.</summary>
-    public void MostrarLigacao(string? texto)
-    {
-        textoLigado.Text = texto ?? "";
-        marcaLigado.Visibility = texto is null ? Visibility.Collapsed : Visibility.Visible;
-    }
 
     /// <summary>O texto mudou na caixa por digitação (não pela janela): campo e texto.</summary>
     public event Action<string, string>? AoDigitar;
@@ -82,9 +74,6 @@ public sealed partial class LinhaDeCampo : UserControl
             Child = new TextBlock { Text = "Não validado", Style = Estilo("PmvniPainelMarcaTexto") } };
         marcaAlterado = new Border { Style = Estilo("PmvniPainelMarca"), Visibility = Visibility.Collapsed,
             Child = new TextBlock { Text = "Alterado", Style = Estilo("PmvniPainelMarcaTexto") } };
-        textoLigado = new TextBlock { Style = Estilo("PmvniPainelMarcaTexto") };
-        marcaLigado = new Border { Style = Estilo("PmvniPainelMarca"), Visibility = Visibility.Collapsed, Child = textoLigado };
-        cabecalho.Children.Add(marcaLigado);
         cabecalho.Children.Add(marcaPendente);
         cabecalho.Children.Add(marcaAlterado);
         Restaurar = CartoesDePainel.BotaoPequeno(Glifos.Restaurar, "Restaurar", "Restaurar " + rotulo, "Volta este texto ao original recebido.");

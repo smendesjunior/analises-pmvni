@@ -94,7 +94,7 @@ public sealed class ReauditoriaTestes
         var instrucao = OrquestradorAnalise.PedidoDaInstrucao("  Corrija os cálculos usando a zona ZR2 como base.  ");
         Assert.Contains("\"Corrija os cálculos usando a zona ZR2 como base.\"", instrucao);
         Assert.Contains("prevalece sobre a regra de não refazer a análise, só no que pedir", instrucao);
-        Assert.Contains("índices urbanísticos, iluminação e ventilação e as chamadas do diagrama", instrucao);
+        Assert.Contains("índices urbanísticos e iluminação e ventilação", instrucao);
         Assert.Contains("ordem e a quantidade das linhas", instrucao);
         Assert.Contains("veio do pedido do analista", instrucao);
         Assert.Contains("não invente", instrucao);
@@ -111,23 +111,6 @@ public sealed class ReauditoriaTestes
         Assert.Contains("\"Auditoria em lotes\"", pedido);
         Assert.DoesNotContain("Audite todos os itens", pedido);
         Assert.EndsWith("Corrija: faltou o item it_08", pedido);
-    }
-
-    [Fact]
-    public void pedido_das_vistas_roda_so_o_agente_grafico()
-    {
-        var claude = OrquestradorAnalise.PedidoDasVistas(Provedor.Claude, @"C:\exec\SKILL.md", "id-5", "analise-claude-exec");
-        Assert.Contains("analise-claude-exec:grafico", claude);
-        Assert.Contains("references/composicao-grafica.md", claude);
-        Assert.Contains("Não refaça a análise dos grupos nem a auditoria final", claude);
-        Assert.Contains("--anotar-sessao grafica.json", claude);
-        // 2026-12-03: o gerador pelo caminho completo da cópia do plugin (a sessão roda na pasta da execução).
-        Assert.Contains(@"node ""C:\exec\scripts\gerar-rpmvni.mjs"" --anotar-sessao", claude);
-        Assert.DoesNotContain("node scripts/", claude);
-        Assert.Contains("entrega-plugin.rpmvni", claude);
-        var codex = OrquestradorAnalise.PedidoDasVistas(Provedor.ChatGpt, @"C:\exec\SKILL.md", "id-5", null, "faltou a volumetria");
-        Assert.Contains("references/perfil-grafica.json", codex);
-        Assert.EndsWith("Corrija: faltou a volumetria", codex);
     }
 
     [Fact]

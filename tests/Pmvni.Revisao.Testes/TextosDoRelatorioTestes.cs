@@ -19,7 +19,7 @@ public sealed class TextosDoRelatorioTestes
         var sessao = new SessaoRevisao(pacote.Projeto, pacote.Historico, Ambiente.Contexto());
         var antes = Render(sessao.Projeto);
         Assert.True(antes.Ok, string.Join(" ", antes.Erros));
-        var titulo = Assert.Single(antes.Textos, t => t.Value.Original == "DIAGRAMA DOS ÍNDICES").Key;
+        var titulo = Assert.Single(antes.Textos, t => t.Value.Original == "ÍNDICES URBANÍSTICOS").Key;
         var ambiente = TabelasRevisao.Id(TabelasRevisao.Ambientes, 1);
         Assert.True(TabelasRevisao.Editavel(sessao.Projeto, ambiente, "vaos/0/codigo"));
         var desenho = new DefinirTextoDoModelo(titulo, "Esquemas revisados & conferidos", true);
@@ -28,8 +28,7 @@ public sealed class TextosDoRelatorioTestes
         var alterado = Render(sessao.Projeto);
         Assert.True(alterado.Ok);
         Assert.Contains("Esquemas revisados &amp; conferidos", alterado.Html);
-        Assert.Contains("data-vista-diagrama=\"planta\"", alterado.Html);
-        Assert.Contains("data-vista-diagrama=\"volumetria\"", alterado.Html);
+        Assert.DoesNotContain("data-vista-diagrama", alterado.Html);
         Assert.True(antes.Textos[titulo].Visivel);
         Assert.False(TextosRevisados.CampoVisivel(sessao.Projeto, ambiente, "vaos/0"));
         Assert.NotNull(sessao.Desfazer());

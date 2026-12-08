@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -27,6 +28,34 @@ public static class MapaDoRelatorio
 
     /// <summary>O campo de visibilidade de uma linha da ficha (pelo rótulo: segue a linha quando o mapa é refeito).</summary>
     public static string CampoDoDado(string rotulo) => PrefixoDado + rotulo;
+
+    /// <summary>O campo editável do valor da linha <paramref name="indice"/> da ficha ("Dados do imóvel", 6.1.0): <c>dados/N/valor</c>.
+    /// Pela posição, porque o rótulo pode trazer "/" ("Lote / quadra") e não serve de caminho.</summary>
+    public static string CampoDoValor(int indice) => PrefixoDado + indice.ToString(CultureInfo.InvariantCulture) + "/valor";
+
+    /// <summary>A posição na ficha de um campo <c>dados/N/valor</c>; null se o campo não é um valor da ficha.</summary>
+    public static int? IndiceDoValor(string? campo)
+    {
+        if (campo is null || !campo.StartsWith(PrefixoDado, StringComparison.Ordinal) || !campo.EndsWith("/valor", StringComparison.Ordinal)) return null;
+        var meio = campo[PrefixoDado.Length..^"/valor".Length];
+        return meio.Length > 0 && meio.All(char.IsAsciiDigit) && int.TryParse(meio, NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : null;
+    }
+
+    /// <summary>O rótulo da linha da ficha a que o campo <c>dados/N/valor</c> pertence (a chave da visibilidade); null fora da ficha.</summary>
+    public static string? RotuloDoValor(Projeto p, string campo)
+    {
+        if (IndiceDoValor(campo) is not { } i) return null;
+        var dados = Dados(p);
+        return i < dados.Count ? Rotulo(dados[i]) : null;
+    }
+
+    /// <summary>O grupo da ficha ("Identificação", "Zona e condicionantes"…) da linha do campo <c>dados/N/valor</c>; "" sem grupo.</summary>
+    public static string GrupoDoValor(Projeto p, string campo)
+    {
+        if (IndiceDoValor(campo) is not { } i) return "";
+        var dados = Dados(p);
+        return i < dados.Count && dados[i]?["grupo"] is JsonValue v && v.TryGetValue<string>(out var g) ? g : "";
+    }
 
     static JsonObject? Recebida(Projeto p) => p.Documento["localizacao"] as JsonObject;
 
@@ -159,6 +188,11 @@ public static class MapaDoRelatorio
             }
             else loc.Remove(ChaveIndicacao);
         }
+        // Os valores da ficha editados na janela ("Dados do imóvel", 6.1.0): pela posição, sobre a ficha efetiva (a do mapa refeito, se
+        // houver). Uma posição que a ficha atual não tem (o mapa foi refeito com menos linhas) é ignorada.
+        if (loc["dados"] is JsonArray ficha && p.Linhas.TryGetValue(Linha, out var r))
+            foreach (var (campo, texto) in r.Campos)
+                if (IndiceDoValor(campo) is { } i && i < ficha.Count && ficha[i] is JsonObject d && d["valor"] is JsonValue) d["valor"] = texto;
         var ocultos = Ocultos(p);
         if (ocultos.Count > 0 && loc["dados"] is JsonArray dados)
             for (var i = dados.Count - 1; i >= 0; i--)

@@ -169,7 +169,7 @@ public class RelatorioRendererTestes : IDisposable
         Assert.Equal(
             new[]
             {
-                "LOCALIZAÇÃO NA BASE MUNICIPAL", "ANÁLISE", "ÍNDICES URBANÍSTICOS", "DIAGRAMA DOS ÍNDICES",
+                "LOCALIZAÇÃO NA BASE MUNICIPAL", "ANÁLISE", "ÍNDICES URBANÍSTICOS",
                 "ILUMINAÇÃO E VENTILAÇÃO", "IMAGENS DO PROJETO", "FONTES E REFERÊNCIAS", "CONCLUSÃO",
             },
             secoes.Select(s => s.Rotulo));

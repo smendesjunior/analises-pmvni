@@ -151,7 +151,6 @@ public class RecalculoLinhaTestes
             Assert.False(e.NaoInterpretado);
             Assert.Null(e.Mensagem);
         }
-        Assert.IsType<DefinirCampo>(RecalculoLinha.AoEditar(s.Projeto, "chamadas/01", "texto", "3 m").Comando);
         // O mesmo valor de antes: nada a recalcular (e nada a dizer).
         Assert.Null(RecalculoLinha.AoEditar(s.Projeto, L, "projeto", "2,80 m").Mensagem);
         // Texto vazio: a edição é recusada pelo comando de sempre, sem recálculo no caminho.

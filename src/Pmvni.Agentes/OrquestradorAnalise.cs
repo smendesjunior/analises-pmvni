@@ -202,7 +202,7 @@ public sealed partial class OrquestradorAnalise
                         lista.Add(entrada = new JsonObject
                         {
                             ["inicio"] = inicio.ToString("o", CultureInfo.InvariantCulture),
-                            ["etapa"] = r.Etapa == EtapaRefeita.Vistas ? "vistas" : "auditoria",
+                            ["etapa"] = "auditoria",
                             ["provedor"] = Provedores.Sufixo(pe.Provedor),
                             ["modelo"] = r.Perfil.Modelo,
                             ["esforco"] = r.Perfil.Esforco,

@@ -105,6 +105,60 @@ public static partial class DadosBci
         return r;
     }
 
+    /// <summary>O texto que o leitor da ficha grava numa aba que não respondeu (MainWindow.Bci.cs, LerAbasAsync).</summary>
+    public const string AbaSemCampos = "Aba sem campos legíveis";
+
+    /// <summary>2026-12-07 (usuário): o relatório cadastral só sai com o BCI lido por inteiro. Null quando a ficha está completa; senão, o
+    /// motivo em uma frase: ficha não lida, sem as abas numeradas, ou uma aba que ficou sem campos (o GPI não respondeu a tempo).</summary>
+    public static string? MotivoIncompleto(IReadOnlyDictionary<string, Dictionary<string, string>>? dados)
+    {
+        if (dados is null || dados.Count == 0) return "A Ficha do Contribuinte do GPI não foi lida.";
+        var abas = dados.Where(a => a.Key != AbaCadastro).ToList();
+        if (abas.Count == 0) return "A Ficha do Contribuinte veio só com o cabeçalho, sem as abas numeradas do BCI.";
+        var semCampos = abas.Where(a => a.Value.Count == 0 || a.Value.All(c => c.Value == AbaSemCampos)).Select(a => a.Key.Trim()).ToList();
+        if (semCampos.Count > 0)
+            return $"O GPI não respondeu {(semCampos.Count == 1 ? "a aba" : "as abas")} {string.Join(", ", semCampos)} da Ficha do Contribuinte.";
+        return null;
+    }
+
+    /// <summary>2026-12-07 (usuário): o cadastro do imóvel consolidado para o relatório — o BCI (mais novo) prevalece em cada dado e o QGIS
+    /// só preenche o que o BCI não tem. Cada valor leva a origem na frente ("(BCI) " ou "(QGis) ", como as linhas da ficha do Visualizador);
+    /// null quando nenhuma das duas fontes tem o dado.</summary>
+    public static CadastroConsolidado Consolidar(RegistroCadastro r, IReadOnlyDictionary<string, Dictionary<string, string>>? bci)
+    {
+        var doBci = Linhas(bci).ToDictionary(l => l.Rotulo, l => l.Valor, StringComparer.Ordinal);
+        string? Qgis(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : "(QGis) " + valor.Trim();
+        string? Dado(string rotulo, string? qgis) => doBci.TryGetValue(rotulo, out var v) ? v : Qgis(qgis);
+        var areaUnidadeQgis = AnaliseImovel.Numero(r.Campo("area_unidade_m2")) is { } au ? au.ToString("N2", Br) + " m²" : r.Campo("area_da_unidade");
+        var inscricaoBci = bci is not null && bci.TryGetValue(AbaCadastro, out var cab)
+            ? cab.Where(p => p.Key.EndsWith(".inscricaoMunicipal", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(p.Value))
+                .Select(p => p.Value.Trim()).FirstOrDefault()
+            : null;
+        return new CadastroConsolidado
+        {
+            Inscricao = inscricaoBci is not null && Inscricoes.Normalizar(inscricaoBci) == Inscricoes.Normalizar(r.InscricaoMunicipal)
+                ? "(BCI) " + r.InscricaoMunicipal : Qgis(r.InscricaoMunicipal) ?? "",
+            Contribuinte = Dado("Contribuinte", r.Contribuinte),
+            Endereco = Dado("Endereço", r.Endereco),
+            Bairro = Dado("Bairro", r.Bairro),
+            Situacao = Dado("Situação", r.Situacao),
+            Utilizacao = Dado("Utilização", r.Campo("ultilizacao_do_imovel")),
+            Ocupacao = Dado("Ocupação", r.Campo("ocupacao")),
+            QuadraLote = doBci.GetValueOrDefault("Quadra e lote"),
+            Loteamento = Dado("Loteamento", r.Campo("loteamento")),
+            AreaTerreno = doBci.GetValueOrDefault("Área do terreno"),
+            AreaUnidade = Dado("Área da unidade", areaUnidadeQgis),
+            AreaConstruida = doBci.GetValueOrDefault("Área construída"),
+            Testada = doBci.GetValueOrDefault("Testada"),
+        };
+    }
+
+    /// <summary>O valor sem a marca de origem ("(BCI) X" → "X").</summary>
+    public static string Texto(string? valor) => valor is null ? "" : valor.StartsWith("(BCI) ", StringComparison.Ordinal) ? valor[6..]
+        : valor.StartsWith("(QGis) ", StringComparison.OrdinalIgnoreCase) ? valor[7..] : valor;
+
+    public static bool DoBci(string? valor) => valor is not null && valor.StartsWith("(BCI) ", StringComparison.Ordinal);
+
     [GeneratedRegex(@"^(cod|codigo|id|tipo|cd)[A-Z_]|^(cod|codigo|id)$|Codigo|Cod$|^seq", RegexOptions.IgnoreCase)] private static partial Regex Codigo();
     [GeneratedRegex(@"^(nome|nomeContribuinte|nomeProprietario|razaoSocial|nomeRazaoSocial|contribuinte|proprietario)$", RegexOptions.IgnoreCase)] private static partial Regex Contribuinte();
     [GeneratedRegex(@"^(logradouro|nomeLogradouro|endereco|descricaoLogradouro)$", RegexOptions.IgnoreCase)] private static partial Regex Logradouro();
@@ -116,3 +170,28 @@ public static partial class DadosBci
     [GeneratedRegex(@"^lote$", RegexOptions.IgnoreCase)] private static partial Regex Lote();
     [GeneratedRegex(@"^(loteamento|nomeLoteamento)$", RegexOptions.IgnoreCase)] private static partial Regex Loteamento();
 }
+
+/// <summary>O cadastro do imóvel com o BCI por cima do QGIS (<see cref="DadosBci.Consolidar"/>). Cada valor traz a origem na frente.</summary>
+public sealed class CadastroConsolidado
+{
+    public string Inscricao { get; init; } = "";
+    public string? Contribuinte { get; init; }
+    public string? Endereco { get; init; }
+    public string? Bairro { get; init; }
+    public string? Situacao { get; init; }
+    public string? Utilizacao { get; init; }
+    public string? Ocupacao { get; init; }
+    public string? QuadraLote { get; init; }
+    public string? Loteamento { get; init; }
+    public string? AreaTerreno { get; init; }
+    public string? AreaUnidade { get; init; }
+    public string? AreaConstruida { get; init; }
+    public string? Testada { get; init; }
+
+    /// <summary>"Endereço, Bairro" sem as marcas de origem (para o mapa e os títulos).</summary>
+    public string EnderecoCompleto => string.Join(", ", new[] { DadosBci.Texto(Endereco), DadosBci.Texto(Bairro) }.Where(x => x.Length > 0));
+}
+
+/// <summary>2026-12-07 (usuário): o relatório cadastral não sai com o BCI pela metade (ficha incompleta ou boletim sem leitura); a tela diz
+/// por quê e oferece tentar de novo.</summary>
+public sealed class BciIncompletoException(string motivo) : InvalidOperationException(motivo);

@@ -24,8 +24,6 @@ public static class Conferencia
         ("indices.declaracoes", "rotulo valor fonte"),
         ("indices.sem_calculo", "motivo evidencia"),
         ("indices.pendencias_quadro", "rotulo fonte motivo"),
-        ("diagrama", "nota"),
-        ("diagrama.chamadas", "titulo texto"),
         ("iluminacao", "fonte"),
         ("iluminacao.ambientes", "nome"),
         ("iluminacao.ambientes.vaos", "codigo tipo"),
@@ -125,11 +123,6 @@ public static class Conferencia
                 string.IsNullOrWhiteSpace(Dados.Obter(dado, "motivo") as string) ||
                 string.IsNullOrWhiteSpace(Dados.Obter(dado, "evidencia") as string)))
             erros.Add("Índices sem cálculo: informe motivo e evidência da peça examinada.");
-        // Pacotes antigos não exigiam diagrama. Podem ser reabertos e reexportados na revisão original.
-        var revisao = Dados.Txt(Dados.Obter(d, "revisao_modelo_relatorio"));
-        if (!rascunho && linhas.Count > 0 && (!int.TryParse(revisao, out var numero) || numero >= 12)
-            && !PythonTexto.Verdadeiro(Dados.Obter(SeVerdadeiro(Dados.Obter(d, "diagrama")), "chamadas")))
-            erros.Add("Tabela de índices sem diagrama de conferência.");
         foreach (var l in linhas)
         {
             var sit = Dados.Obter(l, "situacao");

@@ -6,7 +6,7 @@ namespace Pmvni.Revisao;
 /// <summary><c>projeto.json</c> ↔ <see cref="Projeto"/>. Formato: <c>{versao_esquema, itens[{id, ordem, numero_original, incluido, criado?, chaves[],
 /// situacao{original, revisada, justificativa}, campos{nome:{original?, revisado}}, outros{}}], documento{}, linhas?{id:{situacao,
 /// justificativa, campos{caminho: texto}}}, acrescimos?{chave:{…}}}</c> (<c>linhas</c> só com alguma linha de tabela revisada;
-/// <c>acrescimos</c> só com alguma esquadria ou chamada criada pelo usuário);
+/// <c>acrescimos</c> só com alguma esquadria ou ambiente criado pelo usuário);
 /// um campo sem <c>original</c> é um campo ausente no original que o usuário criou.</summary>
 public static class ProjetoJson
 {
@@ -26,19 +26,21 @@ public static class ProjetoJson
             if (j["acrescimos"] is JsonObject acrescimos)
                 foreach (var (chave, valor) in acrescimos)
                 {
+                    if (TabelasRevisao.EhIdRetirado(chave)) continue;   // 6.1.0: chamada do antigo diagrama dos índices: ignorada
                     if (!TabelasRevisao.EhChaveDeAcrescimo(chave)) throw new JsonException("projeto.json inválido: acréscimo com chave inválida: " + chave);
                     p.Acrescimos[chave] = valor!.AsObject().DeepClone().AsObject();
                 }
             if (j["linhas"] is JsonObject linhas)
                 foreach (var (id, valor) in linhas)
                 {
+                    if (TabelasRevisao.EhIdRetirado(id)) continue;   // 6.1.0: linha do antigo diagrama dos índices: ignorada
                     if (!TabelasRevisao.EhLinha(id)) throw new JsonException("projeto.json inválido: linha de tabela com id inválido: " + id);
                     p.Linhas[id] = LerLinha(valor!.AsObject());
                 }
             if (j["figuras"] is { } figuras) p.Figuras = CamadaFiguras.Ler(figuras);
             // O mapa refeito na janela do mapa (28/11/2026): opcional; um .rpmvni anterior não o tem.
             if (j["mapa"] is JsonObject mapa) p.Mapa = mapa.DeepClone().AsObject();
-            if (j["vistas"] is JsonObject vistas) p.Vistas = vistas.DeepClone().AsObject();   // 2026-11-30: opcional
+            // "vistas" (as vistas do antigo diagrama refeitas pela IA, 2026-11-30) não é mais lido: o diagrama saiu do relatório em 6.1.0.
             if (j["textos_do_modelo"] is JsonObject textos)
             {
                 p.TextosDoModelo = (JsonObject)textos.DeepClone();
@@ -131,7 +133,7 @@ public static class ProjetoJson
             }
             o["linhas"] = linhas;
         }
-        // O que o usuário acrescentou às tabelas (esquadrias, chamadas): a chave só existe quando há algum.
+        // O que o usuário acrescentou às tabelas (esquadrias, ambientes): a chave só existe quando há algum.
         if (p.Acrescimos.Count > 0)
         {
             var acrescimos = new JsonObject();
@@ -142,7 +144,6 @@ public static class ProjetoJson
         if (p.Figuras is not null) o["figuras"] = CamadaFiguras.Escrever(p.Figuras);
         if (p.TextosDoModelo.Count > 0) o["textos_do_modelo"] = p.TextosDoModelo.DeepClone();
         if (p.Mapa is not null) o["mapa"] = p.Mapa.DeepClone();
-        if (p.Vistas is not null) o["vistas"] = p.Vistas.DeepClone();
         return JsonFiel.Escrever(o);
     }
 

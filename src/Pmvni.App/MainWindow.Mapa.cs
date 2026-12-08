@@ -30,7 +30,7 @@ public sealed partial class MainWindow
     CancellationTokenSource? geracaoDoMapa;
     DropDownButton? situacaoDoMapa;
     Image? previaDoMapa;
-    TextBlock? avisoDaPreviaDoMapa, legendaDaPreviaDoMapa, motivoSemQgisDoMapa, resumoDosDados, rotulosDosDados;
+    TextBlock? avisoDaPreviaDoMapa, legendaDaPreviaDoMapa, motivoSemQgisDoMapa, resumoDosDados;
     Button? atualizarDoQgis, ampliarMapa, cancelarMapa, ajustarMapa, validarMapa;
     TextBox? pedidoDoMapa;
     PainelQuebra? versoesDoMapaPainel;
@@ -49,10 +49,11 @@ public sealed partial class MainWindow
     {
         mapaNaJanela = true;
         const string linha = MapaDoRelatorio.Linha;
-        if (grupoNaJanela != linha || versoesDoMapa is null || !ReferenceEquals(sessaoDoMapa, sessao))
+        var outroGrupo = grupoNaJanela != linha;
+        TrocarGrupoNaJanela(linha);
+        if (outroGrupo || versoesDoMapa is null || !ReferenceEquals(sessaoDoMapa, sessao))
         {
-            pendentes.Limpar();
-            grupoNaJanela = linha;
+            pendentes.Validado(VersoesDoMapa.Campo);   // as versões recomeçam: a escolha de antes não vale
             versoesDoMapa = new VersoesDoMapa();
             sessaoDoMapa = sessao;
             escolhasDoMapa = MapaDaJanela.Opcoes(MapaDoRelatorio.Opcoes(p));
@@ -66,12 +67,14 @@ public sealed partial class MainWindow
         R.PropSituacaoOriginal.Text = "O relatório aceita só Confirmado ou A confirmar.";
         R.JanelaGrupoIaDoGrupo.Visibility = Visibility.Collapsed;   // o "Ajustar o mapa com a IA" faz o papel da IA aqui
         semQgis = MapaDaJanela.SemQgis(p, ajustes.RedeQgisConfigurada);
-        var assinatura = editavel + "|" + (semQgis ?? "");
+        // 6.1.0: a ficha ("Dados do imóvel") faz parte da estrutura: outra ficha (mapa refeito) remonta as vagas das caixas.
+        var dados = MapaDoRelatorio.Dados(p);
+        var assinatura = editavel + "|" + (semQgis ?? "") + "|" + string.Join(";", dados.OfType<JsonObject>().Select(d => d["grupo"] + "/" + d["rotulo"]));
         if (assinatura != assinaturaMapa || textoDaSecaoDoMapa is null)
         {
             assinaturaMapa = assinatura;
-            assinaturaCampos = "";   // a caixa do texto da seção vai para a vaga nova
-            MontarEstruturaDoMapa();
+            assinaturaCampos = "";   // as caixas (ficha e texto da seção) vão para as vagas novas
+            MontarEstruturaDoMapa(p, dados);
         }
         R.PropMapa.Visibility = Visibility.Visible;
         AtualizarMapaNaJanela(p);
@@ -102,7 +105,7 @@ public sealed partial class MainWindow
         marcasDoQuadro.Clear();
         situacaoDoMapa = null;
         previaDoMapa = null;
-        avisoDaPreviaDoMapa = legendaDaPreviaDoMapa = motivoSemQgisDoMapa = resumoDosDados = rotulosDosDados = null;
+        avisoDaPreviaDoMapa = legendaDaPreviaDoMapa = motivoSemQgisDoMapa = resumoDosDados = null;
         atualizarDoQgis = ampliarMapa = cancelarMapa = ajustarMapa = validarMapa = marcarTerreno = null;
         pedidoDoMapa = null;
         versoesDoMapaPainel = null;
@@ -112,10 +115,37 @@ public sealed partial class MainWindow
 
     static Style EstiloDoMapa(string chave) => (Style)Application.Current.Resources[chave];
 
-    void MontarEstruturaDoMapa()
+    /// <summary>As vagas das caixas dos valores da ficha (<c>dados/N/valor</c>), na seção "Dados do imóvel" (6.1.0).</summary>
+    readonly Dictionary<string, StackPanel> vagasDosDados = new(StringComparer.Ordinal);
+
+    void MontarEstruturaDoMapa(Projeto p, JsonArray dados)
     {
         R.PropMapa.Children.Clear();
         marcasDoQuadro.Clear();
+        vagasDosDados.Clear();
+
+        // 6.1.0: "Dados do imóvel" primeiro — a ficha, agrupada (identificação e inscrição, zona, áreas, o resto), cada valor numa caixa
+        // editável (LinhaDeCampo, montada por MontarCampos na vaga dela) com a marca que tira a linha da tabela da seção.
+        R.PropMapa.Children.Add(TituloDeSecao(Glifos.Lista, FichaDoImovel.Titulo, primeiro: true));
+        resumoDosDados = new TextBlock { Style = EstiloDoMapa("PmvniSecondaryTextStyle"), TextWrapping = TextWrapping.Wrap };
+        R.PropMapa.Children.Add(resumoDosDados);
+        var porGrupo = new Dictionary<string, StackPanel>(StringComparer.Ordinal);
+        var grupos = FichaDoImovel.OrdemDosGrupos(dados.OfType<JsonObject>().Select(d => d["grupo"]?.ToString() ?? ""));
+        foreach (var g in grupos)
+        {
+            var corpoDoGrupo = new StackPanel { Spacing = 8 };
+            if (g.Length > 0) R.PropMapa.Children.Add(new TextBlock { Text = g, Style = EstiloDoMapa("PmvniJanelaRotulo"), Margin = new Thickness(0, 4, 0, 0) });
+            R.PropMapa.Children.Add(corpoDoGrupo);
+            porGrupo[g] = corpoDoGrupo;
+        }
+        for (var i = 0; i < dados.Count; i++)
+        {
+            if (dados[i] is not JsonObject d || (d["rotulo"]?.ToString() ?? "").Length == 0) continue;
+            var vaga = new StackPanel();
+            vagasDosDados[MapaDoRelatorio.CampoDoValor(i)] = vaga;
+            porGrupo[d["grupo"]?.ToString() ?? ""].Children.Add(vaga);
+        }
+        R.PropMapa.Children.Add(LinhaDeCampo.Orientacao("Os valores vêm da base municipal (QGIS) e das peças do processo. Corrija só com documento à vista; o ✓ grava e a ficha do relatório acompanha. Desmarque a linha para tirá-la da tabela."));
 
         // A situação da identificação: um menu na faixa da situação, no lugar da etiqueta das situações de item.
         if (situacaoDoMapa?.Parent is Panel antiga) antiga.Children.Remove(situacaoDoMapa);
@@ -231,21 +261,8 @@ public sealed partial class MainWindow
         corpo.Children.Add(LinhaDeCampo.Orientacao("Cada mapa refeito vira uma versão. Clique numa versão para ver a prévia; o ✓ valida a versão escolhida."));
         R.PropMapa.Children.Add(new Border { Style = EstiloDoMapa("PmvniJanelaLinha"), Child = corpo });
 
-        // Dados da base municipal: só leitura, recolhidos; a marca tira a linha da tabela da seção.
-        R.PropMapa.Children.Add(TituloDeSecao(Glifos.Lista, "Dados da base municipal"));
-        var cabecalho = new StackPanel { Spacing = 2 };
-        resumoDosDados = new TextBlock { Style = EstiloDoMapa("PmvniJanelaRotulo") };
-        rotulosDosDados = new TextBlock { Style = EstiloDoMapa("PmvniSecondaryTextStyle"), TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
-        cabecalho.Children.Add(resumoDosDados);
-        cabecalho.Children.Add(rotulosDosDados);
-        listaDosDados = new StackPanel { Spacing = 4 };
-        var expansor = new Expander { Header = cabecalho, Content = listaDosDados, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(expansor, "Dados da base municipal");
-        R.PropMapa.Children.Add(expansor);
-        R.PropMapa.Children.Add(LinhaDeCampo.Orientacao("Somente leitura: abra para conferir ou desmarcar dados que não devem sair na tabela da seção."));
-
-        // Texto da seção: a caixa de sempre (LinhaDeCampo), montada por MontarCampos nesta vaga.
-        R.PropMapa.Children.Add(TituloDeSecao(Glifos.Texto, "Texto da seção"));
+        // Conclusão da localização: a caixa de sempre (LinhaDeCampo), montada por MontarCampos nesta vaga.
+        R.PropMapa.Children.Add(TituloDeSecao(Glifos.Texto, "Conclusão da localização"));
         textoDaSecaoDoMapa = new StackPanel { Spacing = 8 };
         R.PropMapa.Children.Add(textoDaSecaoDoMapa);
     }
@@ -365,32 +382,15 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>A lista dos dados da base (todas as linhas da ficha, com a marca de quem sai no relatório) e o resumo recolhido.</summary>
+    /// <summary>O resumo da ficha ("13 dados no relatório · do QGIS"); as caixas dos valores são montadas por MontarCampos (6.1.0). Com uma
+    /// versão do mapa ainda não validada, o resumo avisa que a ficha dela só entra com o ✓.</summary>
     void AtualizarDadosDoMapa(Projeto p, bool editavel)
     {
-        if (listaDosDados is null || resumoDosDados is null || rotulosDosDados is null) return;
+        if (resumoDosDados is null) return;
         var v = versoesDoMapa;
-        var dados = v is { Pendente: true } ? (v.Escolhida.Mapa?["dados"] as JsonArray ?? []) : MapaDoRelatorio.Dados(p);
-        var ocultos = MapaDoRelatorio.Ocultos(p);
-        var (titulo, rotulos) = MapaDaJanela.Resumo(dados, ocultos);
-        resumoDosDados.Text = titulo + (p.Mapa is not null || v is { Pendente: true } ? " · do QGIS" : " · da análise");
-        rotulosDosDados.Text = rotulos;
-        listaDosDados.Children.Clear();
-        foreach (var d in dados.OfType<JsonObject>())
-        {
-            var rotulo = d["rotulo"]?.ToString() ?? "";
-            if (rotulo.Length == 0) continue;
-            var texto = rotulo + ": " + d["valor"] + (d["chip"] is { } chip ? " (" + chip + ")" : "");
-            var marca = new CheckBox
-            {
-                Content = new TextBlock { Text = texto, TextWrapping = TextWrapping.Wrap },
-                IsChecked = !ocultos.Contains(rotulo), IsEnabled = editavel, MinWidth = 0,
-            };
-            AutomationProperties.SetName(marca, rotulo + " na tabela da seção");
-            ToolTipService.SetToolTip(marca, d["grupo"]?.ToString());
-            marca.Click += async (_, _) => await DefinirDadoNoRelatorioAsync(rotulo, marca.IsChecked == true);
-            listaDosDados.Children.Add(marca);
-        }
+        var (titulo, _) = MapaDaJanela.Resumo(MapaDoRelatorio.Dados(p), MapaDoRelatorio.Ocultos(p));
+        resumoDosDados.Text = titulo + (p.Mapa is not null ? " · do QGIS" : " · da análise")
+            + (v is { Pendente: true } ? " · a versão escolhida do mapa traz outra ficha: valide-a no ✓ para editá-la aqui" : "");
     }
 
     // ---------- ações ----------

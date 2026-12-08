@@ -46,12 +46,13 @@ const ATALHOS: ReadonlySet<string> = new Set([
   'Ctrl+1', 'Ctrl+2', 'Ctrl+3', 'Ctrl+4', 'Ctrl+5',
 ]);
 
-/** Outro alvo clicável que não é bloco selecionável (hoje, o desenho da volumetria): ganha a mesma indicação de clique. */
+/** Outro alvo clicável que não é bloco selecionável: ganha a mesma indicação de clique (6.1.0: sem uso desde a saída do diagrama;
+ *  fica para o próximo alvo). */
 const ATR_CLICAVEL = 'data-pmvni-clicavel';
 
 // Indicação de clique e de edição, só na tela (@media screen; o PDF e a impressão nunca a mostram, e o HTML exportado não tem
 // estes atributos). Tudo é `outline` (nunca borda ou margem): nada muda a medida nem a paginação.
-//  - Bloco clicável (item, figura, linha de tabela, volumetria): seta de clique e, sob o mouse, o contorno do item em azul claro;
+//  - Bloco clicável (item, figura, linha de tabela): seta de clique e, sob o mouse, o contorno do item em azul claro;
 //    selecionado, o contorno cheio do item (a curva vem do border-radius do próprio bloco no kit).
 //  - Campo editável (data-campo; só existe com a edição ligada, nunca no somente leitura): fundo azul leve e contorno fino e
 //    arredondado colado ao texto; numa célula de tabela, o contorno fica por dentro (não invade a vizinha nem arredonda a célula).
@@ -105,25 +106,6 @@ const pedacosDe = (ref: string): HTMLElement[] => {
   if (pedacos.length > 0 || ehLinha(ref)) return pedacos;
   return Array.from(document.querySelectorAll<HTMLElement>(SELETOR_FIGURAS)).filter((e) => e.getAttribute('data-ref') === ref);
 };
-
-/** O desenho da volumetria (svg.dg no painel cujo título diz VOLUMETRIA) sob o alvo, ou null: o clique nele abre o pedido à IA. */
-function vistaDoDiagrama(alvo: EventTarget | null): 'planta' | 'volumetria' | null {
-  if (!(alvo instanceof Element)) return null;
-  const painel = alvo.closest('.panel');
-  const desenho = alvo.closest('svg.dg');
-  if (!painel || !desenho) return null;
-  const vista = desenho.getAttribute('data-vista-diagrama');
-  if (vista === 'planta' || vista === 'volumetria') return vista;
-  if (!painel.parentElement?.matches('.dgrid')) return null;
-  return painel.previousElementSibling?.classList.contains('panel') ? 'volumetria' : 'planta';
-}
-
-/** Marca os outros alvos clicáveis das folhas (hoje, os desenhos da volumetria) para a indicação de clique. Idempotente. */
-function marcarClicaveis(): void {
-  for (const svg of Array.from(document.querySelectorAll('section.folha .area .panel svg.dg'))) {
-    if (vistaDoDiagrama(svg)) svg.setAttribute(ATR_CLICAVEL, '');
-  }
-}
 
 function garantirCss(): void {
   if (document.getElementById(ID_CSS)) return;
@@ -436,7 +418,6 @@ export function registrarEdicao(registrar: Registrar, enviar: Enviar): void {
       else if (edicao.pendente || !e.campos) restaurarEdicao();
     }
     marcarLinhas(); // as linhas das tabelas se selecionam como os itens, com ou sem os campos marcados
-    marcarClicaveis();
     let camposMarcados = 0;
     if (e.campos) camposMarcados = marcarCampos();
     else desmarcarCampos();
@@ -497,22 +478,8 @@ export function registrarEdicao(registrar: Registrar, enviar: Enviar): void {
       return;
     }
     aplicarSelecao(ref);
-    const textoModelo = e.target instanceof Element ? (e.target.closest('[data-texto-modelo]') ?? e.target.closest('.ic,.confirm,.obs,.note,.att,.rf,.sign,.sec,.panel,.band,.ttl-row')?.querySelector('[data-texto-modelo]'))?.getAttribute('data-texto-modelo') : undefined;
-    const vista = vistaDoDiagrama(e.target);
-    if (e.target instanceof Element) {
-      const campoDiagrama = e.target.closest('[data-campo-diagrama]')?.getAttribute('data-campo-diagrama');
-      if (vista && campoDiagrama) {
-        evento('selecionado', { ref: vista + '/01', campo: campoDiagrama });
-        return;
-      }
-      const chamada = e.target.closest('.dgrid .co');
-      const numero = chamada?.querySelector('.cn')?.textContent?.trim();
-      if (chamada && numero && /^\d+$/.test(numero)) {
-        evento('selecionado', { ref: 'chamadas/' + numero.padStart(2, '0'), campo: e.target.closest('.coh b') ? 'titulo' : 'texto' });
-        return;
-      }
-    }
-    evento('selecionado', vista ? { ref, campo, vista, volumetria: vista === 'volumetria', x: e.clientX, y: e.clientY } : { ref, campo, textoModelo });
+    const textoModelo = e.target instanceof Element ? (e.target.closest('[data-texto-modelo]') ?? e.target.closest('.ic,.confirm,.obs,.note,.att,.rf,.sign,.sec,.band,.ttl-row')?.querySelector('[data-texto-modelo]'))?.getAttribute('data-texto-modelo') : undefined;
+    evento('selecionado', { ref, campo, textoModelo });
   });
 
   document.addEventListener('dblclick', (e) => {

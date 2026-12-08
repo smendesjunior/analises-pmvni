@@ -22,6 +22,39 @@ public sealed class GruposNaJanelaTestes
         Assert.True(GruposNaJanela.RicoMudou(TextoRico.DeTexto("Outro"), a));
     }
 
+    /// <summary>Auditoria 2026-12-07 (a): o editor completo lido antes de carregar está vazio; isso não é edição pendente (aplicada no
+    /// "Concluir" ou mantida ao remontar a janela, ela apagava o texto da exigência). Depois de carregado, vale a comparação de sempre.</summary>
+    [Fact]
+    public void editor_nao_carregado_nao_tem_edicao_pendente()
+    {
+        var aberto = TextoRico.DeTexto("Apresentar a cota do recuo.");
+        var vazio = TextoRico.DeTexto("");
+        Assert.False(GruposNaJanela.RicoPendente(carregado: false, vazio, aberto));
+        Assert.True(GruposNaJanela.RicoPendente(carregado: true, vazio, aberto));
+        Assert.False(GruposNaJanela.RicoPendente(carregado: true, TextoRico.DeTexto("Apresentar a cota do recuo."), aberto));
+    }
+
+    /// <summary>Auditoria 2026-12-07 (b): a janela com os mesmos campos (chave e tipo, na ordem) é atualizada no lugar, não remontada
+    /// (remontar perdia o foco e o cursor e cancelava a IA pedida em outro campo); campo a mais, a menos, de outro tipo ou outro grupo remonta.</summary>
+    [Fact]
+    public void janela_com_os_mesmos_campos_e_atualizada_no_lugar()
+    {
+        CampoGrupo Linha(string chave, string valor) => new(chave, chave, TipoCampoGrupo.Linha, valor, null, null, false);
+        CampoGrupo Rico(string chave, string valor) => new(chave, chave, TipoCampoGrupo.Rico, valor, null, null, false);
+        var atual = new GrupoDespacho("exigencia:a", "Exigência", "Título", true, "NAO_ATENDE", [Linha("exigencia:a:grupo", "GERAL"), Rico("exigencia:a:texto", "Texto"), Linha("exigencia:a:fundamento", "")]);
+        // Valores, título, visibilidade e "Alterado" diferentes: a mesma estrutura.
+        var editado = atual with
+        {
+            Titulo = "Outro", Visivel = false,
+            Campos = [Linha("exigencia:a:grupo", "PRANCHA 01") with { Alterado = true }, Rico("exigencia:a:texto", "Texto novo"), Linha("exigencia:a:fundamento", "LC 70/1990")],
+        };
+        Assert.True(GruposNaJanela.MesmaEstrutura(atual, editado));
+        Assert.False(GruposNaJanela.MesmaEstrutura(atual, atual with { Id = "exigencia:b" }));
+        Assert.False(GruposNaJanela.MesmaEstrutura(atual, atual with { Campos = atual.Campos.Take(2).ToList() }));
+        Assert.False(GruposNaJanela.MesmaEstrutura(atual, atual with { Campos = [atual.Campos[1], atual.Campos[0], atual.Campos[2]] }));
+        Assert.False(GruposNaJanela.MesmaEstrutura(atual, atual with { Campos = [atual.Campos[0], Linha("exigencia:a:texto", "Texto"), atual.Campos[2]] }));
+    }
+
     [Fact]
     public void intervencao_ida_e_volta()
     {

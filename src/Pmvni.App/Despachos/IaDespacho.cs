@@ -36,6 +36,58 @@ internal static class IaDespacho
                "\n\nResponda SOMENTE com um JSON no mesmo formato (protocolo, requerente, assunto, exigencias[{grupo, texto, fundamento}]), sem comentários.";
     }
 
+    // ---------- resumo do despacho gerado a partir do relatório (2026-12-07) ----------
+
+    /// <summary>As regras do resumo: a IA reescreve o despacho montado pelo editor (as pendências incluídas do relatório, já sem os itens
+    /// excluídos e ocultos) de forma resumida e institucional, agrupando por assunto. Só o que veio entra; nada é inventado.</summary>
+    internal const string RegrasResumo =
+        "Você redige o despacho de correção de projeto da Secretaria Municipal de Obras de Venda Nova do Imigrante/ES a partir das pendências " +
+        "de um relatório de análise. Reescreva as exigências de forma RESUMIDA, em texto institucional curto, em português do Brasil formal, " +
+        "no imperativo institucional (\"Apresentar…\", \"Corrigir…\", \"Compatibilizar…\", \"Indicar…\"). Regras:\n" +
+        "1. Agrupe as exigências por assunto, nesta ordem quando houver: titularidade e documentação; implantação e afastamentos; índices " +
+        "urbanísticos; iluminação e ventilação; acessibilidade; instalações; representação gráfica e cotas; outros. O campo \"grupo\" é o " +
+        "título do assunto, em MAIÚSCULAS (ex.: \"TITULARIDADE E DOCUMENTAÇÃO\").\n" +
+        "2. Uma exigência por assunto quando possível: junte as pendências do mesmo assunto numa só, sem perder nenhuma providência pedida.\n" +
+        "3. Cada exigência diz, nesta ordem, o problema, a correção a fazer e o fundamento legal, em uma ou duas frases.\n" +
+        "4. Não repita o texto técnico do relatório (medidas, contas e descrições longas): resuma o que o requerente precisa fazer.\n" +
+        "5. Nada de hipóteses, suposições, recomendações nem itens que atendem: só o que está nas pendências recebidas.\n" +
+        "6. O campo \"fundamento\" leva SOMENTE os fundamentos que vieram nas pendências do assunto (junte-os com \"; \" se forem vários, sem " +
+        "repetir). Nunca invente lei, artigo ou norma; sem fundamento recebido, deixe o campo vazio.\n" +
+        "7. Não mude protocolo, requerente nem assunto; não acrescente saudação, fechamento nem assinatura.";
+
+    /// <summary>Monta o pedido de resumo: as regras e as pendências incluídas do rascunho (item, situação, texto e fundamento), em JSON;
+    /// pede só o JSON das exigências de volta (<see cref="Ler"/> lê a resposta).</summary>
+    internal static string PromptResumo(RascunhoDespacho r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        var pendencias = new JsonArray(r.Pendencias.Where(p => p.Incluida).Select(p => (JsonNode)new JsonObject
+        {
+            ["item"] = p.Numero, ["situacao"] = EtiquetasSituacao.Texto(p.Situacao), ["titulo"] = p.Titulo, ["grupo"] = p.Grupo,
+            ["texto"] = p.Texto, ["fundamento"] = p.Fundamento,
+        }).ToArray());
+        var atual = new JsonObject { ["protocolo"] = r.Protocolo, ["requerente"] = r.Requerente, ["assunto"] = r.Assunto, ["pendencias"] = pendencias };
+        // Acentos como estão (sem escape \u): a IA lê o texto do relatório tal qual.
+        var opcoes = new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        return RegrasResumo + "\n\nPendências do relatório (JSON):\n" + atual.ToJsonString(opcoes) +
+               "\n\nResponda SOMENTE com um JSON no formato {\"exigencias\": [{\"grupo\": \"ASSUNTO\", \"texto\": \"…\", \"fundamento\": \"…\"}]}, " +
+               "na ordem em que as exigências devem sair no despacho, sem comentários.";
+    }
+
+    /// <summary>Lê a resposta do resumo e a confere contra o rascunho: resposta fora do formato ou sem nenhuma exigência é null (o despacho
+    /// determinístico fica). Os títulos de assunto saem em maiúsculas (como os grupos do modelo do kit) e um fundamento que a IA escreveu
+    /// sem nenhum item incluído ter fundamento é descartado (inventado).</summary>
+    internal static IReadOnlyList<(string Grupo, string Texto, string Fundamento)>? LerResumo(string saida, RascunhoDespacho r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        if (Ler(saida ?? "") is not { Exigencias.Count: > 0 } resp) return null;
+        var temFundamento = r.Pendencias.Any(p => p.Incluida && p.Fundamento.Trim().Length > 0);
+        var cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        return resp.Exigencias.Select(e => (
+            TextoEditado.Normalizar(e.Grupo.Length > 0 ? e.Grupo : r.GrupoPadrao).ToUpper(cultura),
+            TextoEditado.Normalizar(e.Texto),
+            temFundamento ? TextoEditado.Normalizar(e.Fundamento) : "")).ToList();
+    }
+
     internal sealed record Resposta(string? Protocolo, string? Requerente, string? Assunto, IReadOnlyList<(string Grupo, string Texto, string Fundamento)> Exigencias);
 
     /// <summary>Lê a resposta do despacho. Sem a lista "exigencias" (ou com outro formato) é resposta inválida: null, e nada muda —
@@ -54,6 +106,10 @@ internal static class IaDespacho
 
     /// <summary>Tempo máximo de uma pergunta à IA; passado isso, o programa é encerrado e o usuário recebe a mensagem.</summary>
     internal static readonly TimeSpan Limite = TimeSpan.FromMinutes(10);
+
+    /// <summary>Tempo máximo do resumo do despacho (2026-12-07): a correção automática espera por ele antes de gerar, então é mais curto;
+    /// vencido, fica o despacho determinístico com o motivo e o botão para tentar de novo.</summary>
+    internal static readonly TimeSpan LimiteResumo = TimeSpan.FromMinutes(5);
 
     /// <summary>Opções de uma pergunta à IA (revisão do relatório, 2026-11-16). <see cref="PreferirCodex"/>: usa o Codex quando ele existe
     /// (o padrão é o Claude Code primeiro); <see cref="ArgumentosCodex"/>: modelo e esforço (<see cref="ModeloIaAjuste.ArgumentosCodex"/>);

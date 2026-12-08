@@ -34,7 +34,6 @@ public static class DadosEfetivos
         }
         TabelasRevisao.Aplicar(p, documento); // linhas de tabela revisadas (sem revisão, nada muda)
         MapaDoRelatorio.Aplicar(p, documento); // o mapa refeito e as linhas da ficha tiradas do relatório (sem revisão, nada muda)
-        VistasDoDiagrama.Aplicar(p, documento); // 2026-11-30: as vistas refeitas pela IA (sem troca, nada muda)
         if (apresentarContaNominal && TabelasRevisao.Lista(documento, TabelasRevisao.Ambientes) is { } ambientes)
             for (var i = 0; i < ambientes.Count; i++)
             {
@@ -98,10 +97,6 @@ public static class DadosEfetivos
                 {
                     TabelasRevisao.Ambientes => $"iluminacao/ambientes/{posicao - 1}",
                     TabelasRevisao.Indices => $"indices/linhas/{posicao - 1}",
-                    TabelasRevisao.Chamadas => $"diagrama/chamadas/{posicao - 1}",
-                    // A nota do diagrama (5.2.1) é texto da linha da volumetria, mas sai em diagrama.nota.
-                    TabelasRevisao.Planta or TabelasRevisao.Volumetria when campo == TabelasRevisao.CampoNota && alvo == TabelasRevisao.LinhaDaNota(p) => "diagrama",
-                    TabelasRevisao.Planta or TabelasRevisao.Volumetria => $"diagrama/{bloco}",
                     "capa" => "capa",
                     // A localização: só o texto da seção (a seção inteira e as linhas da ficha saem em MapaDoRelatorio.Aplicar).
                     TabelasRevisao.Localizacao when campo == "texto" => "localizacao",

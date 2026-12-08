@@ -6,8 +6,7 @@ using Pmvni.Revisao;
 
 namespace Pmvni.App;
 
-/// <summary>2026-11-29: Reauditar; 2026-11-30: Refazer as vistas. Refaz só uma etapa de um relatório gerado pela análise com IA (a auditoria
-/// final, do relatório inteiro ou de um item; ou as vistas de implantação e volumetria do Diagrama dos índices), na pasta da execução que ainda
+/// <summary>2026-11-29: Reauditar. Refaz só a auditoria final de um relatório gerado pela análise com IA (do relatório inteiro ou de um item), na pasta da execução que ainda
 /// está neste computador, sem refazer os 15 grupos. A janela de escolha (provedor, modelo e nível) vale só para essa execução. O andamento é o
 /// de uma análise (pílula do título e monitor); ao terminar, o resultado entra no relatório aberto como alteração com histórico
 /// (<see cref="ResultadoDaIa"/>, um Desfazer), sem desfazer as edições do analista.</summary>
@@ -16,16 +15,12 @@ public sealed partial class MainWindow
     /// <summary>A execução do relatório aberto (null = não veio de uma análise com IA cuja pasta ainda existe, ou a procura não terminou).</summary>
     ExecucaoDoRelatorio? execucaoDoAberto;
     string? execucaoProcuradaPara;
-    /// <summary>O que o botão da janela do grupo faz agora ("Reauditar este item" ou "Refazer as vistas").</summary>
+    /// <summary>O que o botão da janela do grupo faz agora ("Reauditar este item" ou "Reauditar com instrução").</summary>
     Func<Task>? acaoReauditarNaJanela;
 
     /// <summary>O relatório aberto pode ter uma etapa refeita agora: tem a pasta da execução e não há análise em andamento no processo.</summary>
     bool Reauditavel => sessao is not null && execucaoDoAberto is { } x && MesmoRegistro(execucaoProcuradaPara ?? "", sessao.Caminho)
         && !sessaoNR.EmAndamento(x.Processo.Pasta);
-
-    /// <summary>O relatório aberto tem as vistas do Diagrama dos índices.</summary>
-    bool TemVistas => sessao?.Revisao.Projeto.Documento["diagrama"] is JsonObject d
-        && (d[VistasDoDiagrama.Planta] is JsonObject || d[VistasDoDiagrama.Volumetria] is JsonObject);
 
     /// <summary>Procura (fora da thread da janela) a execução do relatório aberto quando ele muda; ao achar, atualiza os comandos.</summary>
     void ProcurarExecucaoDoAberto()
@@ -72,20 +67,11 @@ public sealed partial class MainWindow
             ReauditarItemAsync);
     }
 
-    /// <summary>"Refazer as vistas" na janela da vista do diagrama (situação do lote ou volumetria).</summary>
-    void MostrarRefazerVistasNaJanela()
-    {
-        if (!Reauditavel || !TemVistas) { R.PropReauditar.Visibility = Visibility.Collapsed; return; }
-        MostrarBotaoDaJanela(FluxoReauditoria.TituloVistas,
-            "O agente gráfico desenha de novo as vistas de implantação e volumetria, com o modelo e o nível que você escolher; só as imagens mudam.",
-            () => RefazerAsync(EtapaRefeita.Vistas, []));
-    }
-
     /// <summary>2026-12-02: "Reauditar com instrução" na janela de uma linha das tabelas grandes (índices urbanísticos, iluminação e
-    /// ventilação, chamadas do diagrama): o relatório inteiro, com o pedido livre do analista.</summary>
+    /// ventilação): o relatório inteiro, com o pedido livre do analista.</summary>
     void MostrarReauditarComInstrucaoNaJanela(string linha)
     {
-        // Outras linhas (planta e volumetria usam o botão para "Refazer as vistas") ficam como estão.
+        // Outras linhas ficam como estão.
         if (!TabelasRevisao.TentarLer(linha, out var bloco, out _) || !ResultadoDaIa.BlocosDaInstrucao.Contains(bloco)) return;
         if (!Reauditavel) { R.PropReauditar.Visibility = Visibility.Collapsed; return; }
         MostrarBotaoDaJanela(FluxoReauditoria.TituloInstrucao, FluxoReauditoria.DicaInstrucao,
@@ -103,8 +89,7 @@ public sealed partial class MainWindow
     Task ReauditarAsync(IReadOnlyList<string> itens) => RefazerAsync(EtapaRefeita.Auditoria, itens);
 
     /// <summary>A partida: a janela de escolha e a execução (no mesmo registro da análise).</summary>
-    async Task RefazerAsync(EtapaRefeita etapa, IReadOnlyList<string> itens, string? numeroDoItem = null, string? vista = null, string? instrucaoGrafica = null,
-        bool comInstrucao = false)
+    async Task RefazerAsync(EtapaRefeita etapa, IReadOnlyList<string> itens, string? numeroDoItem = null, bool comInstrucao = false)
     {
         if (sessao is null) return;
         var caminho = sessao.Caminho;
@@ -113,11 +98,6 @@ public sealed partial class MainWindow
         if (execucao is null)
         {
             MostrarMensagem(InfoBarSeverity.Informational, titulo, FluxoReauditoria.SemExecucao);
-            return;
-        }
-        if (etapa == EtapaRefeita.Vistas && !TemVistas)
-        {
-            MostrarMensagem(InfoBarSeverity.Informational, titulo, FluxoReauditoria.SemVistas);
             return;
         }
         if (sessaoNR.EmAndamento(execucao.Processo.Pasta))
@@ -130,7 +110,7 @@ public sealed partial class MainWindow
         var (perfil, instrucao) = escolha;
         // O resultado entra neste relatório: o que estava sem gravar é gravado antes (a aplicação vai para o histórico depois dele).
         if (sessao is { TemAlteracoesNaoGravadas: true }) await GravarAgoraAsync();
-        var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, caminho, etapa, vista, instrucaoGrafica, instrucao);
+        var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, caminho, etapa, instrucao);
         var iniciada = await PartirAsync(async () => await sessaoNR.ReauditarAsync(execucao, pedido, await ajustes.ResolverPastaQgisAsync(), ajustes.PastaKit, ajustes.PastaKitEfetiva), null);
         if (iniciada is null) return;
         MostrarMensagem(InfoBarSeverity.Informational, titulo, instrucao is not null ? FluxoReauditoria.IniciadaInstrucao : FluxoReauditoria.Iniciada(etapa, itens.Count));
@@ -138,7 +118,7 @@ public sealed partial class MainWindow
         if (JanelaGrupoAberta) AtualizarPropriedades();
     }
 
-    /// <summary>O fim de uma reauditoria (ou das vistas refeitas): o pacote da pasta da execução entra no relatório pedido (reaberto, se outro
+    /// <summary>O fim de uma reauditoria: o pacote da pasta da execução entra no relatório pedido (reaberto, se outro
     /// estiver aberto) como um Lote com histórico. true = aplicado (mesmo sem mudança).</summary>
     async Task<bool> AplicarResultadoDaIaAsync(ExecucaoEmCurso e, string pacote, CancellationToken cancelar)
     {
@@ -155,23 +135,13 @@ public sealed partial class MainWindow
             if (sessao is not { } s) return false;
             var conteudo = await Task.Run(() => Pacote.Ler(pacote, completarMapa: false).Conteudo);
             if (cancelar.IsCancellationRequested) return false;
-            string texto;
-            if (r.Etapa == EtapaRefeita.Vistas)
-            {
-                var (lote, trocadas) = ResultadoDaIa.Vistas(s.Revisao.Projeto, conteudo, s.AdicionarImagem, r.Vista);
-                if (lote is not null) await AplicarAsync(lote);
-                texto = FluxoReauditoria.Aplicado(r.Etapa, 0, [], 0, trocadas.Count);
-            }
-            else
-            {
-                var valoresDaIa = ResultadoDaIa.ValoresDaIa(s.Revisao.HistoricoCompleto);
-                var mescla = ResultadoDaIa.Mesclar(s.Revisao.Projeto, conteudo.Projeto, r.Itens, valoresDaIa);
-                // 2026-12-02: com a instrução do analista, as tabelas (índices, iluminação e ventilação, chamadas) também entram, no mesmo lote.
-                if (!string.IsNullOrWhiteSpace(r.Instrucao))
-                    mescla = ResultadoDaIa.Juntar(mescla, ResultadoDaIa.MesclarTabelas(s.Revisao.Projeto, conteudo.Projeto, ResultadoDaIa.BlocosDaInstrucao, valoresDaIa));
-                if (mescla.Lote is not null) await AplicarAsync(mescla.Lote);
-                texto = FluxoReauditoria.Aplicado(r.Etapa, mescla.Alterados, mescla.Preservados, mescla.SemCorrespondencia);
-            }
+            var valoresDaIa = ResultadoDaIa.ValoresDaIa(s.Revisao.HistoricoCompleto);
+            var mescla = ResultadoDaIa.Mesclar(s.Revisao.Projeto, conteudo.Projeto, r.Itens, valoresDaIa);
+            // 2026-12-02: com a instrução do analista, as tabelas (índices, iluminação e ventilação) também entram, no mesmo lote.
+            if (!string.IsNullOrWhiteSpace(r.Instrucao))
+                mescla = ResultadoDaIa.Juntar(mescla, ResultadoDaIa.MesclarTabelas(s.Revisao.Projeto, conteudo.Projeto, ResultadoDaIa.BlocosDaInstrucao, valoresDaIa));
+            if (mescla.Lote is not null) await AplicarAsync(mescla.Lote);
+            var texto = FluxoReauditoria.Aplicado(r.Etapa, mescla.Alterados, mescla.Preservados, mescla.SemCorrespondencia);
             MostrarMensagem(InfoBarSeverity.Success, titulo, texto);
             return true;
         });
@@ -185,7 +155,7 @@ public sealed partial class MainWindow
         string? modelo = null, esforco = null;
         try
         {
-            var nome = etapa == EtapaRefeita.Vistas ? "perfil-grafica.json" : "perfil-auditoria.json";
+            const string nome = "perfil-auditoria.json";
             if (pecasAgentes.SkillDoPlugin(p) is { } skill && File.Exists(Path.Combine(skill, "references", nome))
                 && JsonNode.Parse(File.ReadAllText(Path.Combine(skill, "references", nome))) is JsonObject perfil)
             {
@@ -235,7 +205,7 @@ public sealed partial class MainWindow
         {
             XamlRoot = Raiz.XamlRoot, Title = comInstrucao ? FluxoReauditoria.TituloInstrucao : FluxoReauditoria.TituloDa(etapa, itens),
             Content = new ScrollViewer { Content = conteudo, MaxHeight = 560, Padding = new Thickness(0, 0, 14, 0) },
-            PrimaryButtonText = etapa == EtapaRefeita.Vistas ? "Refazer" : "Reauditar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
+            PrimaryButtonText = "Reauditar", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Primary,
             RequestedTheme = Raiz.ActualTheme,
         };
         Provedor provedor = execucao.Provedor;

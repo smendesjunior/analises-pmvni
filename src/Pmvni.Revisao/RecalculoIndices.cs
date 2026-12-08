@@ -139,7 +139,6 @@ public static partial class RecalculoLinha
             }
             propria = Reavaliar(pl, linha, direta: true);
         }
-        foreach (var l in pl.Linhas.ToList()) DiagramaAcompanha(pl, l);
 
         var comandos = pl.Comandos();
         var outras = pl.Linhas.Where(l => l != linha).ToList();
@@ -341,13 +340,6 @@ public static partial class RecalculoLinha
         foreach (var id in TabelasRevisao.Ids(p))
         {
             if (id == exceto || !TabelasRevisao.TentarLer(id, out var bloco, out _)) continue;
-            if (bloco == TabelasRevisao.Chamadas)
-            {
-                if (TabelasRevisao.Original(p, id)?["ancora"] is JsonValue v && v.TryGetValue<string>(out var ancora) && ancora == "lote"
-                    && TrocarNumero(pl.Texto(id, CampoTexto), antiga, null, "m²", Formatar(nova, ContaIndice.CasasDeArea, "")) is { } t)
-                    pl.Definir(id, CampoTexto, t);
-                continue;
-            }
             if (bloco != TabelasRevisao.Indices) continue;
             if (EhTerreno(p, id))
             {
@@ -366,23 +358,6 @@ public static partial class RecalculoLinha
             SeguirResultado(pl, id, conta, ContaIndice.Ler(novoCalculo)!);
             Reavaliar(pl, id, direta: false);
         }
-    }
-
-    /// <summary>A taxa de permeabilidade mudou: a área permeável da planta do diagrama ("35% no projeto" / "35,1% no cálculo") acompanha,
-    /// quando o número escrito lá é o antigo.</summary>
-    static void DiagramaAcompanha(Plano pl, string linha)
-    {
-        var p = pl.P;
-        if (!TabelasRevisao.TentarLer(linha, out var bloco, out _) || bloco != TabelasRevisao.Indices || !EhPermeabilidade(p, linha)) return;
-        var planta = TabelasRevisao.Id(TabelasRevisao.Planta, 1);
-        if (!TabelasRevisao.Existe(p, planta)) return;
-        if (pl.Mudou(linha, CampoValor) && LerMedida(TabelasRevisao.TextoEfetivo(p, linha, CampoValor)) is { } va && LerMedida(pl.Texto(linha, CampoValor)) is { } vd
-            && TrocarNumero(pl.Texto(planta, "permeavel/linha1"), va.Valor, va.Casas, "%", Formatar(vd.Valor, vd.Casas, "")) is { } l1)
-            pl.Definir(planta, "permeavel/linha1", l1);
-        if (pl.Mudou(linha, CampoCalculo) && ContaIndice.Ler(TabelasRevisao.TextoEfetivo(p, linha, CampoCalculo)) is { } ca
-            && ContaIndice.Ler(pl.Texto(linha, CampoCalculo)) is { } cd && ca.Resultado.Valor != cd.Resultado.Valor
-            && TrocarNumero(pl.Texto(planta, "permeavel/linha2"), ca.Resultado.Valor, ca.Resultado.Casas, "%", Formatar(cd.Resultado.Valor, cd.Resultado.Casas, "")) is { } l2)
-            pl.Definir(planta, "permeavel/linha2", l2);
     }
 
     /// <summary>O texto com o número que vale <paramref name="valor"/> (na precisão <paramref name="casas"/>, ou exato) trocado por
@@ -510,7 +485,6 @@ public static partial class RecalculoLinha
                 }
                 Reavaliar(pl, id, direta: false);
             }
-            foreach (var l in pl.Linhas.ToList()) DiagramaAcompanha(pl, l);
             comandos.AddRange(pl.Comandos());
         }
         else

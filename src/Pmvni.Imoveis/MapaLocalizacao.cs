@@ -453,9 +453,15 @@ public static class MapaLocalizacao
         return new FaixaBr262(Math.Round(dist, 1), dominio, par?.Linha, dist < dominio, par?.Lote);
     }
 
-    /// <summary>Edificações da base cujo centro fica dentro do lote do projeto.</summary>
-    internal static List<Fe> EdificacoesDoLote(BaseQgis b, Fe alvo) =>
-        Em(b, Camada.Edificacoes, alvo.Bb).Where(e => e.Tipo == 'A' && Dentro(Centro(e.Partes), alvo.Partes)).ToList();
+    /// <summary>Edificações da base que tocam o lote do projeto (ao menos 1 m² dentro dele). 2026-12-07 (usuário): a mesma seleção da
+    /// análise (<see cref="AnaliseImovel.ProjecoesNoLote"/>), não mais pelo centro do bloco — o mapa desenha exatamente os blocos que o
+    /// quadro das edificações soma.</summary>
+    internal static List<Fe> EdificacoesDoLote(BaseQgis b, Fe alvo)
+    {
+        var feicoes = new List<Feicao>();
+        AnaliseImovel.ProjecoesNoLote(b, alvo.G, feicoes);
+        return feicoes.Select(De).Where(e => e.Tipo == 'A').ToList();
+    }
 
     /// <summary>Lotes que fazem divisa com o lote do projeto (bordas a menos de <paramref name="tol"/> metros).</summary>
     static List<Fe> Vizinhos(BaseQgis b, Fe alvo, IReadOnlySet<int> proprios, double tol = 0.6)
@@ -601,8 +607,10 @@ public static class MapaLocalizacao
         var loteamento = Em(b, Camada.Loteamentos, envLot)
             .Where(n => (n.Tipo == 'A' && Dentro(cen, n.Partes)) || (n.Tipo == 'P' && Dentro(n.Partes[0][0], alvo.Partes))).Select(n => n.Campo("nome")).FirstOrDefault() ?? "";
 
-        var edif = EdificacoesDoLote(b, alvo);
-        var areaEdif = edif.Count > 0 ? Math.Round(edif.Sum(e => Numero(e.Campo("area", "AREA")) is { } v && v != 0 ? v : Area(e.Partes)), 2) : 0;
+        // 2026-12-07 (usuário): uma só conta da projeção em todo o relatório — a do recorte pelo lote (AnaliseImovel.ProjecoesNoLote), não
+        // mais a área gravada no atributo dos blocos cujo centro cai no lote.
+        var edif = AnaliseImovel.ProjecoesNoLote(b, lote);
+        var areaEdif = edif.Count > 0 ? Math.Round(edif.Sum(e => e.AreaNoLote), 2) : 0;
         var viz = o.ComDonos || o.NomesDosVizinhos ? Vizinhos(b, alvo, proprios) : [];
         var donoNoQuadro = o.Quadro?.HasFlag(CamposDoQuadro.Proprietario) == true;
         var donos = o.ComDonos || o.Candidato || o.NomesDosVizinhos || donoNoQuadro ? Proprietarios(b, viz.Select(v => v.Campo("InscImob")).Prepend(ins)) : [];
@@ -744,7 +752,7 @@ public static class MapaLocalizacao
             Svg = svg, Modo = modo, Extensao = ext, Legenda = legenda, Dados = dados, Ruas = ruas, Ficha = ficha, ObservacoesMapa = observacoes,
             Inscricao = ins, Lote = loteN, Quadra = quadra, Zona = zona, Loteamento = loteamento, AreaBase = areaBase, AreaGeometria = Math.Round(areaGeo, 2),
             CursosDagua = cursos, AppAtingeLote = appAtinge, Auc = auc, PerimetroUrbano = perimetro, Br262 = br, Edificacoes = edif.Count, AreaEdificada = areaEdif,
-            QuadroEdificacoes = QuadroEdificacoes.Montar(b, edif.Select(e => (e.Campo("InscImob"), Numero(e.Campo("area", "AREA")) is { } v && v != 0 ? v : Area(e.Partes))), ins),
+            QuadroEdificacoes = QuadroEdificacoes.Montar(b, edif.Select(e => (e.Inscricao, e.AreaNoLote)), ins),
             Proprietario = proprietario, NomeRio = nomeRio, Confrontantes = confrontantes, DiferencaAreaPct = dif,
             Camadas = usadas.Where(k => b[k] is not null).Select(k => Path.GetFileNameWithoutExtension(b[k]!.Fonte.Caminho)).ToList(),
         };

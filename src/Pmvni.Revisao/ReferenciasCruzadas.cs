@@ -285,7 +285,7 @@ public static partial class ReferenciasCruzadas
         {
             TabelasRevisao.Indices => "ÍNDICES URBANÍSTICOS · ",
             TabelasRevisao.Ambientes => "ILUMINAÇÃO E VENTILAÇÃO · ",
-            _ => "",   // o rótulo do diagrama já diz "DIAGRAMA · …"
+            _ => "",
         };
         return secao + TabelasRevisao.Rotulo(id);
     }

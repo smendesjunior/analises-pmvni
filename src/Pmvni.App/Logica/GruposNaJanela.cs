@@ -18,6 +18,20 @@ public static class GruposNaJanela
     public static bool RicoMudou(TextoRico novo, TextoRico carregado) =>
         novo.TextoPlano != carregado.TextoPlano || novo.ToString() != carregado.ToString();
 
+    /// <summary>O editor completo tem edição pendente: só depois de carregado (auditoria 2026-12-07: a caixa do RichEditBox só recebe o
+    /// texto depois de aparecer na tela; lida antes disso ela está vazia, e o vazio parecia uma edição que, aplicada no "Concluir" ou
+    /// mantida ao remontar a janela, apagava o texto da exigência).</summary>
+    public static bool RicoPendente(bool carregado, TextoRico lido, TextoRico aberto) => carregado && RicoMudou(lido, aberto);
+
+    /// <summary>A janela aberta pode ser atualizada no lugar (os mesmos campos, na mesma ordem e do mesmo tipo) em vez de remontada
+    /// (auditoria 2026-12-07: remontar a cada edição aplicada perdia o foco e o cursor e cancelava a IA pedida em outro campo).</summary>
+    public static bool MesmaEstrutura(GrupoDespacho atual, GrupoDespacho novo)
+    {
+        ArgumentNullException.ThrowIfNull(atual);
+        ArgumentNullException.ThrowIfNull(novo);
+        return atual.Id == novo.Id && atual.Campos.Select(c => (c.Chave, c.Tipo)).SequenceEqual(novo.Campos.Select(c => (c.Chave, c.Tipo)));
+    }
+
     /// <summary>O tipo de obra gravado ("obra nova, ampliação de obra e regularização"): as opções marcadas e o que não é opção (o "Outro").</summary>
     public static (IReadOnlyList<string> Marcadas, string Outro) LerIntervencao(string valor)
     {

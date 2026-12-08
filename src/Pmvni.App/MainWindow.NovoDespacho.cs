@@ -26,6 +26,11 @@ public sealed partial class MainWindow
     bool preenchendoNovo;
     /// <summary>A IA responde a uma instrução da caixa acima da prévia (null = nenhuma); fechar ou descartar o despacho a cancela.</summary>
     CancellationTokenSource? iaDaInstrucao;
+    /// <summary>A IA resume as exigências do despacho montado a partir do relatório (2026-12-07; null = nenhum resumo em curso); fechar,
+    /// descartar ou trocar o relatório o cancela, e o botão "Cancelar o resumo" da faixa também.</summary>
+    CancellationTokenSource? iaDoResumo;
+    /// <summary>Alguma IA está respondendo sobre o despacho (instrução ou resumo): nada de gerar nem de exigência nova enquanto isso.</summary>
+    bool IaRespondendo => iaDaInstrucao is not null || iaDoResumo is not null;
     /// <summary>A correção automática está em curso: o relatório é carregado sem o resumo da IA (entram as exigências como estão no relatório).</summary>
     bool automatico;
 
@@ -340,10 +345,8 @@ public sealed partial class MainWindow
             PreencherOrigem(s);
             if (sugestao.Processo is not { } p)
             {
-                N.AvisoMensagem.Severity = InfoBarSeverity.Informational;
-                N.AvisoMensagem.Title = "Escolha o processo";
-                N.AvisoMensagem.Message = processos.Count == 0 ? "Nenhum processo foi encontrado na pasta de processos (" + raiz + ")." : "Escolha na lista o processo do despacho.";
-                N.AvisoMensagem.IsOpen = true;
+                N.MostrarAviso(InfoBarSeverity.Informational, "Escolha o processo",
+                    processos.Count == 0 ? "Nenhum processo foi encontrado na pasta de processos (" + raiz + ")." : "Escolha na lista o processo do despacho.");
                 return false;
             }
             return await CarregarProcessoAsync(s, p, sugestao.Pacote, sugestao.Etapa);
@@ -421,15 +424,104 @@ public sealed partial class MainWindow
             s.AvisosConfirmados.Add(aviso);
         }
         if (!ReferenceEquals(novo, s)) return false;
+        CancelarResumo(); // outro relatório ou outro rascunho: o resumo do anterior não serve
         s.Montar();
         PreencherConteudo(s);
         MostrarPassoAtual(s);
         AvisarRecuperado(s);
-        // Tarefa 15: relatório anexado, as exigências entram montadas pelo editor (ResumoExigencias), sem IA; a IA só a pedido (a caixa
-        // de instrução acima da prévia ou "Ajustar com IA" numa exigência). Na correção automática o aviso é o do fim (ConcluirAutomaticoAsync).
-        if (s.Tipo == TipoDespacho.Correcao && !automatico && !s.TrouxeEdicoes && s.Rascunho is { } r)
-            MostrarMensagem(InfoBarSeverity.Informational, FluxoNovoDespacho.TituloExigenciasSemIa, FluxoNovoDespacho.ExigenciasSemIa(r));
+        // 2026-12-07: relatório anexado, as exigências entram montadas pelo editor (ResumoExigencias, sem IA) e a IA as reescreve de forma
+        // resumida, por assunto; se ela falhar, fica o despacho determinístico com o motivo à vista. A correção automática espera o resumo
+        // antes de gerar; no fluxo comum ele roda em paralelo (a tela já mostra o rascunho e permite cancelar).
+        if (s.PedeResumoIa)
+        {
+            if (automatico)
+            {
+                N.MostrarEspera(null, false); // a folha com o rascunho determinístico e o "Cancelar o resumo" ficam à vista enquanto a IA responde
+                await ResumirComIaAsync(s);
+            }
+            else _ = ResumirComIaAsync(s);
+        }
         return true;
+    }
+
+    // ---------- resumo da IA (2026-12-07) ----------
+
+    void CancelarResumo()
+    {
+        try { iaDoResumo?.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    /// <summary>A IA reescreve o despacho montado a partir do relatório de forma resumida (<see cref="IaDespacho.PromptResumo"/>): a entrada
+    /// é a lista determinística (as pendências incluídas, já sem excluídos e ocultos) e a resposta troca as exigências do rascunho
+    /// (<see cref="RascunhoDespacho.SubstituirExigencias"/>), com Desfazer, mantendo protocolo, requerente e assunto. Enquanto responde, a
+    /// faixa diz "Resumindo…" com "Cancelar o resumo". A resposta é descartada se o despacho foi editado ou saiu da edição no meio. Em
+    /// qualquer falha (sem programa, login vencido, erro, tempo, resposta inválida ou vazia, cancelamento) fica o despacho determinístico,
+    /// com o motivo e "Tentar o resumo de novo". Nenhum erro da IA derruba o editor.</summary>
+    async Task ResumirComIaAsync(SessaoNovoDespacho s)
+    {
+        if (fechada || !ReferenceEquals(novo, s) || s is not { Passo: PassoNovoDespacho.Conteudo, Preparando: false, Rascunho: { } r }) return;
+        CancelarResumo();
+        var cancelar = new CancellationTokenSource();
+        iaDoResumo = cancelar;
+        s.MotivoSemResumo = null;
+        N.MostrarAviso(InfoBarSeverity.Informational, FluxoNovoDespacho.TituloResumindo, FluxoNovoDespacho.Resumindo(r),
+            FluxoNovoDespacho.RotuloCancelarResumo, () => { try { cancelar.Cancel(); } catch (ObjectDisposedException) { } });
+        HabilitarGerar(s);
+        AtualizarDesfazerDoDespacho();
+        var itens = r.Pendencias.Count(p => p.Incluida);
+        string? motivo = null;
+        try
+        {
+            var retrato = IaDespacho.Prompt(r, "");
+            var pecas = await LerPecasAsync();
+            cancelar.Token.ThrowIfCancellationRequested();
+            // A IA e o modelo de Ajustes › Inteligência artificial › Modelos de IA, com o tempo-limite do resumo.
+            var ia = PrepararIa(pecas, IaDespacho.LimiteResumo);
+            var saida = await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, IaDespacho.PromptResumo(r), cancelar.Token, null, null, ia.Opcoes);
+            if (fechada || !ReferenceEquals(novo, s) || !ReferenceEquals(s.Rascunho, r)) return;
+            if (s.Passo != PassoNovoDespacho.Conteudo || s.Preparando) motivo = FluxoNovoDespacho.ResumoDescartadoSaiu;
+            else if (IaDespacho.Prompt(r, "") != retrato) motivo = FluxoNovoDespacho.ResumoDescartadoEdicao;
+            else if (IaDespacho.LerResumo(saida, r) is not { } novas) motivo = IaDespacho.Ler(saida) is null ? FluxoNovoDespacho.ResumoInvalido : FluxoNovoDespacho.ResumoVazio;
+            else
+            {
+                MudarRascunho(r, () =>
+                {
+                    r.SubstituirExigencias(novas);
+                    r.DefinirResumoIa(true);
+                });
+                iaDoResumo = null; // o "Gerar" do redesenho abaixo já vale
+                N.MostrarAviso(InfoBarSeverity.Success, FluxoNovoDespacho.TituloResumido, FluxoNovoDespacho.Resumido(r, itens));
+                PreencherConteudo(s);
+                return;
+            }
+        }
+        catch (OperationCanceledException) when (cancelar.IsCancellationRequested)
+        {
+            // Cancelado pelo botão: o motivo fica à vista; pelo fechamento ou pela troca do relatório: nada a dizer.
+            if (!fechada && ReferenceEquals(novo, s) && ReferenceEquals(s.Rascunho, r) && ReferenceEquals(iaDoResumo, cancelar)) motivo = FluxoNovoDespacho.ResumoCancelado;
+        }
+        catch (Exception e)
+        {
+            RegistroErros.Gravar("ia", e);
+            motivo = e is InvalidOperationException or IOException ? e.Message : "a chamada à IA falhou: " + Erro(e);
+        }
+        finally
+        {
+            if (ReferenceEquals(iaDoResumo, cancelar)) iaDoResumo = null;
+            cancelar.Dispose();
+            if (!fechada && ReferenceEquals(novo, s))
+            {
+                HabilitarGerar(s);
+                AtualizarDesfazerDoDespacho();
+            }
+        }
+        if (motivo is null || fechada || !ReferenceEquals(novo, s) || !ReferenceEquals(s.Rascunho, r)) return;
+        s.MotivoSemResumo = motivo;
+        N.MostrarAviso(InfoBarSeverity.Warning, FluxoNovoDespacho.TituloExigenciasSemIa, FluxoNovoDespacho.ExigenciasSemIa(r, motivo),
+            FluxoNovoDespacho.RotuloTentarResumo, () =>
+            {
+                if (ReferenceEquals(novo, s) && s.Rascunho is { } atual && atual.Pendencias.Any(p => p.Incluida)) _ = ResumirComIaAsync(s);
+            });
     }
 
     // ---------- correção automática (2026-11-16) ----------
@@ -496,10 +588,9 @@ public sealed partial class MainWindow
             // Não gerou (erro ou cancelado): a mensagem do preparo fica; nada de "despacho criado".
             if (!ReferenceEquals(novo, s) || s.Passo != PassoNovoDespacho.Conferencia) return false;
         }
-        N.AvisoMensagem.Severity = plano.Destino == DestinoAutomatico.Conferir ? InfoBarSeverity.Success : InfoBarSeverity.Warning;
-        N.AvisoMensagem.Title = plano.Titulo;
-        N.AvisoMensagem.Message = plano.Mensagem;
-        N.AvisoMensagem.IsOpen = true;
+        // 2026-12-07: o resumo da IA que não entrou é dito junto com o resultado (as exigências saíram como estão no relatório).
+        var semResumo = s.MotivoSemResumo is { } m ? " As exigências entraram sem o resumo da IA: " + m.TrimEnd('.') + "." : "";
+        N.MostrarAviso(plano.Destino == DestinoAutomatico.Conferir ? InfoBarSeverity.Success : InfoBarSeverity.Warning, plano.Titulo, plano.Mensagem + semResumo);
         return plano.Destino == DestinoAutomatico.Conferir && s.Preparacao is { Erros.Count: 0 };
     }
 
@@ -510,10 +601,8 @@ public sealed partial class MainWindow
         if (novo is not { SoPdf: false } s || t == s.Tipo) return;
         if (modelos is not { } m || FluxoNovoDespacho.MotivoDesabilitado(t, m, false) is { } motivo)
         {
-            N.AvisoMensagem.Severity = InfoBarSeverity.Warning;
-            N.AvisoMensagem.Title = "Tipo indisponível";
-            N.AvisoMensagem.Message = modelos is { } mm ? FluxoNovoDespacho.MotivoDesabilitado(t, mm, false)! : "Os modelos do kit ainda não foram lidos.";
-            N.AvisoMensagem.IsOpen = true;
+            N.MostrarAviso(InfoBarSeverity.Warning, "Tipo indisponível",
+                modelos is { } mm ? FluxoNovoDespacho.MotivoDesabilitado(t, mm, false)! : "Os modelos do kit ainda não foram lidos.");
             PreencherOrigem(s);
             return;
         }
@@ -709,10 +798,10 @@ public sealed partial class MainWindow
         N.AtualizarDicasDaEdicao();
     }
 
-    /// <summary>"Gerar e conferir" só vale no passo 2, com o que falta preenchido, fora do preparo e sem a IA respondendo a uma instrução.</summary>
+    /// <summary>"Gerar e conferir" só vale no passo 2, com o que falta preenchido, fora do preparo e sem a IA respondendo (instrução ou resumo).</summary>
     void HabilitarGerar(SessaoNovoDespacho s) =>
         N.BotaoGerar.IsEnabled = s is { Passo: PassoNovoDespacho.Conteudo, Preparando: false, Rascunho: { } r } && FluxoNovoDespacho.PodeGerar(r)
-            && iaDaInstrucao is null;
+            && !IaRespondendo;
 
     /// <summary>Um trecho editado direto na folha vai para o rascunho (<see cref="ConteudoDespacho.AplicarEdicao"/>): cabeçalho, data, título
     /// de grupo, texto ou fundamento da exigência, tipo de obra e área. O rascunho é o que vai para o DOCX e o PDF.</summary>
@@ -798,7 +887,7 @@ public sealed partial class MainWindow
     {
         // Auditoria 2026-11-28: uma consulta por vez (dois Enter não abrem duas IAs), com cancelamento próprio (fechar ou descartar o despacho
         // encerra o programa da IA), a caixa e o "Gerar" desabilitados enquanto ela responde e, na volta, o passo conferido de novo.
-        if (iaDaInstrucao is not null || novo is not { Passo: PassoNovoDespacho.Conteudo, Preparando: false, Rascunho: { } r } s
+        if (IaRespondendo || novo is not { Passo: PassoNovoDespacho.Conteudo, Preparando: false, Rascunho: { } r } s
             || instrucao.Trim().Length == 0) return;
         var n = N;
         using var cancelar = new CancellationTokenSource();
@@ -883,8 +972,8 @@ public sealed partial class MainWindow
 
     async Task GerarEConferirNaVezAsync()
     {
-        // Auditoria 2026-11-28: com a IA respondendo a uma instrução, não gera (a resposta mudaria o rascunho depois do PDF).
-        if (iaDaInstrucao is not null || novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } s || !FluxoNovoDespacho.PodeGerar(r)) return;
+        // Auditoria 2026-11-28: com a IA respondendo (instrução ou resumo), não gera (a resposta mudaria o rascunho depois do PDF).
+        if (IaRespondendo || novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } s || !FluxoNovoDespacho.PodeGerar(r)) return;
         N.AvisoMensagem.IsOpen = false;
         N.LimparConferencia();
         // Assinatura digital (2026-11-16): com certificado configurado, a senha é pedida (ou lida do cofre) ANTES de gerar; cancelada ou
@@ -1090,8 +1179,9 @@ public sealed partial class MainWindow
     void FecharNovoDespacho()
     {
         if (novo is not { } s) return;
-        // Auditoria 2026-11-28: fechar ou descartar encerra também a IA que responde a uma instrução (o programa dela é encerrado).
+        // Auditoria 2026-11-28: fechar ou descartar encerra também a IA que responde a uma instrução ou resume (o programa dela é encerrado).
         try { iaDaInstrucao?.Cancel(); } catch (ObjectDisposedException) { }
+        CancelarResumo();
         novo = null;
         s.Descartar();
         if (fechada) return;

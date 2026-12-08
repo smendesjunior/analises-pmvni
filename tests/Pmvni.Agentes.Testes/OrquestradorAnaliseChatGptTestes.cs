@@ -547,28 +547,19 @@ public partial class OrquestradorTestes
         Assert.Equal(fim.Documento, registro["document"]!.GetValue<string>());   // o relatório da análise continua o mesmo
         Assert.False(File.Exists(c.TravaDoKit));
 
-        // Refazer as vistas: só o agente gráfico, com o perfil escolhido em perfil-grafica.json e no agente grafico da cópia.
-        File.WriteAllLines(Path.Combine(copia, "agents", "grafico.md"), ["---", "name: grafico", "model: claude-opus-5-5", "effort: medium", "---", "Fictício."]);
-        var vistas = pedido with { Retomar = true, Reauditoria = new PedidoReauditoria(achada.Pasta, new PerfilReauditoria(Provedor.Claude, "claude-fable-5-2", "max"), [], fim.Documento, EtapaRefeita.Vistas) };
-        var refeitas = await orq.ExecutarAsync(vistas, c.Progresso, ct.Token);
-        Assert.True(refeitas.Situacao == OrquestradorAnalise.AguardandoAplicacao, refeitas.Mensagem);
-        Assert.StartsWith("Vistas refeitas na execu", File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")).Select(l => JsonNode.Parse(l)!).Last()["pedido"]!.GetValue<string>());
-        Assert.Contains("model: claude-fable-5-2", File.ReadAllLines(Path.Combine(copia, "agents", "grafico.md")));
-        Assert.Contains("claude-fable-5-2", File.ReadAllText(Path.Combine(copia, "skills", "analise-claude", "references", "perfil-grafica.json")));
-
-        // 2026-12-03: a reauditoria que para antes de se registrar ganha a própria entrada; a anterior (as vistas) fica como estava.
+        // 2026-12-03: a reauditoria que para antes de se registrar ganha a própria entrada; a anterior fica como estava.
         JsonArray Entradas() => JsonNode.Parse(File.ReadAllText(Path.Combine(c.Registro.Pasta, "execucao.json")))!["reauditorias"]!.AsArray();
         var antes = Entradas().Select(x => x!.ToJsonString()).ToArray();
-        Assert.Equal(2, antes.Length);
+        Assert.Single(antes);
         File.Delete(Path.Combine(pasta, "dados.json"));
         var semDados = await orq.ExecutarAsync(reauditoria, c.Progresso, ct.Token);
         Assert.Equal("falhou", semDados.Situacao);
         var depois = Entradas();
-        Assert.Equal(3, depois.Count);
-        Assert.Equal(antes, depois.Take(2).Select(x => x!.ToJsonString()).ToArray());
-        Assert.Equal("falhou", depois[2]!["situacao"]!.GetValue<string>());
-        Assert.Equal(semDados.Mensagem, depois[2]!["mensagem"]!.GetValue<string>());
-        Assert.Equal("claude-sonnet-5-5", depois[2]!["modelo"]!.GetValue<string>());
+        Assert.Equal(2, depois.Count);
+        Assert.Equal(antes, depois.Take(1).Select(x => x!.ToJsonString()).ToArray());
+        Assert.Equal("falhou", depois[1]!["situacao"]!.GetValue<string>());
+        Assert.Equal(semDados.Mensagem, depois[1]!["mensagem"]!.GetValue<string>());
+        Assert.Equal("claude-sonnet-5-5", depois[1]!["modelo"]!.GetValue<string>());
         Assert.Equal("analise-claude", JsonNode.Parse(File.ReadAllText(Path.Combine(c.Registro.Pasta, "execucao.json")))!["plugin"]!.GetValue<string>());
     }
 

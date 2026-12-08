@@ -61,6 +61,117 @@ public sealed class EdicoesPendentes
         ilegiveis.Clear();
         pendentes.Clear();
     }
+
+    // ---------- pendências guardadas por grupo (6.1.0) ----------
+
+    /// <summary>As pendências de grupos que saíram da janela sem passar pela pergunta (Desfazer, Refazer, a seleção que sumiu): ficam
+    /// guardadas e voltam quando o grupo entra de novo na janela. Nada é descartado em silêncio.</summary>
+    readonly Dictionary<string, List<(string Campo, string Texto)>> guardadas = new(StringComparer.Ordinal);
+
+    /// <summary>Guarda as pendências com texto do grupo <paramref name="grupo"/> e limpa a lista; devolve quantas foram guardadas (as
+    /// ilegíveis não têm texto a guardar e saem).</summary>
+    public int Guardar(string grupo)
+    {
+        var comTexto = Todas().ToList();
+        if (comTexto.Count > 0) guardadas[grupo] = comTexto;
+        else guardadas.Remove(grupo);
+        Limpar();
+        return comTexto.Count;
+    }
+
+    /// <summary>Quantas pendências estão guardadas para o grupo.</summary>
+    public int Guardadas(string grupo) => guardadas.TryGetValue(grupo, out var g) ? g.Count : 0;
+
+    /// <summary>Devolve às pendências o que estava guardado para o grupo (comparando com o texto gravado de agora: o que já é igual ao
+    /// gravado não volta); devolve quantas voltaram.</summary>
+    public int Retomar(string grupo, Func<string, string> gravado)
+    {
+        if (!guardadas.Remove(grupo, out var lista)) return 0;
+        var voltaram = 0;
+        foreach (var (campo, texto) in lista)
+        {
+            Digitado(campo, texto, gravado(campo));
+            if (Pendente(campo)) voltaram++;
+        }
+        return voltaram;
+    }
+
+    /// <summary>Esquece o que estava guardado (o relatório fechou).</summary>
+    public void EsquecerGuardadas() => guardadas.Clear();
+}
+
+/// <summary>O que o ✓ faz com a pendência depois de a edição passar pela fila (6.1.0). Antes, "sem erro registrado" valia como
+/// sucesso: quando a fila saía cedo (outra operação em andamento, nenhum relatório aberto, exceção engolida) a pendência era limpa e a
+/// remontagem devolvia o texto gravado — o usuário via a digitação sumir.</summary>
+public enum DesfechoDaValidacao
+{
+    /// <summary>A edição entrou (ou já era igual ao gravado): a pendência sai.</summary>
+    Aplicada,
+    /// <summary>A conferência recusou e o aviso já está na tela: a pendência fica, sem outro aviso.</summary>
+    RecusadaComAviso,
+    /// <summary>Nada entrou e nenhum aviso foi dado: a pendência fica e a janela avisa.</summary>
+    NaoAplicadaSemAviso,
+}
+
+public static class ValidacaoDaJanela
+{
+    /// <summary>Decide pelo resultado da rota de edição: <paramref name="aplicou"/> é o que a fila devolveu (true = o comando correu até
+    /// o fim sem recusa); <paramref name="houveErro"/>, se algum erro ficou registrado.</summary>
+    public static DesfechoDaValidacao Decidir(bool aplicou, bool houveErro) =>
+        aplicou && !houveErro ? DesfechoDaValidacao.Aplicada
+        : houveErro ? DesfechoDaValidacao.RecusadaComAviso
+        : DesfechoDaValidacao.NaoAplicadaSemAviso;
+
+    /// <summary>A pendência sai só quando a edição entrou.</summary>
+    public static bool LimparPendencia(DesfechoDaValidacao d) => d == DesfechoDaValidacao.Aplicada;
+
+    public const string TituloDoAviso = "Edição ainda não aplicada";
+    public const string AvisoSemAplicar = "O texto continua na caixa, marcado como não validado. Tente o ✓ de novo em seguida.";
+
+    /// <summary>O aviso de uma validação que não entrou: o motivo conhecido (outra operação em andamento, relatório somente leitura) ou o
+    /// genérico.</summary>
+    public static string Aviso(string? motivo) => string.IsNullOrWhiteSpace(motivo) ? AvisoSemAplicar : motivo.TrimEnd('.') + ". " + AvisoSemAplicar;
+}
+
+/// <summary>Para onde a janela rola depois de montar o conteúdo (6.1.0): ao abrir ou ao trocar de grupo, para o topo (antes abria rolada
+/// no fim, na posição deixada pelo grupo anterior); ao remontar o mesmo grupo depois de um ✓, fica onde estava.</summary>
+public static class RolagemDaJanela
+{
+    public static bool VoltarAoTopo(string? grupoAntes, string? grupoDepois, bool abrindo) =>
+        abrindo || grupoDepois is null || !string.Equals(grupoAntes, grupoDepois, StringComparison.Ordinal);
+
+    /// <summary>O primeiro campo ganha o foco só quando a janela abre ou troca de grupo sem um campo pedido.</summary>
+    public static bool FocarPrimeiroCampo(bool voltouAoTopo, string? campoPedido) => voltouAoTopo && campoPedido is null;
+}
+
+/// <summary>A ordem lógica dos campos da primeira seção do relatório (6.1.0, pedido do usuário): na capa, a identificação do processo e do
+/// requerente (processo, requerente, protocolo, tipo e data); na localização, a ficha "Dados do imóvel" por grupo: identificação do
+/// imóvel e inscrição, zona, áreas, e depois os demais grupos na ordem em que vêm do QGIS.</summary>
+public static class FichaDoImovel
+{
+    public const string Titulo = "Dados do imóvel";
+    public const string TituloDaIdentificacaoDaCapa = "Identificação do processo e do requerente";
+    public const string LinhaTipoEData = "tipo-e-data";
+
+    /// <summary>A ordem das linhas da seção Identificação da janela da capa.</summary>
+    public static IReadOnlyList<string> OrdemDaCapa { get; } = ["processo", "requerente", "protocolo", LinhaTipoEData];
+
+    /// <summary>Os grupos da ficha na ordem da janela: identificação, zona, áreas; o resto como veio, sem repetir.</summary>
+    public static IReadOnlyList<string> OrdemDosGrupos(IEnumerable<string> grupos)
+    {
+        var lista = grupos.Select(g => g ?? "").Distinct(StringComparer.Ordinal).ToList();
+        static int Prioridade(string g)
+        {
+            var n = g.ToUpperInvariant();
+            if (n.Contains("IDENTIFICA", StringComparison.Ordinal) || n.Contains("INSCRI", StringComparison.Ordinal)) return 0;
+            if (n.Contains("ZONA", StringComparison.Ordinal) || n.Contains("ZONEAMENTO", StringComparison.Ordinal)) return 1;
+            if (n.Contains("ÁREA", StringComparison.Ordinal) || n.Contains("AREA", StringComparison.Ordinal)) return 2;
+            return 3;
+        }
+        return lista.Select((g, i) => (g, i)).OrderBy(x => Prioridade(x.g)).ThenBy(x => x.i).Select(x => x.g).ToList();
+    }
+
+    public const string OrientacaoDoValor = "Valor como sai na ficha da seção. Veio da base municipal (QGIS) ou das peças do processo; corrija só com documento à vista. Desmarque para tirar a linha da tabela.";
 }
 
 /// <summary>Os textos "como preencher" que ficam embaixo de cada caixa da janela do grupo (docs/esbocos-janela).</summary>
@@ -89,13 +200,6 @@ public static class OrientacaoDosCampos
         ["calculo"] = "A conta como está no quadro de áreas. Ex.: “126,40 ÷ 360,00 × 100 = 35,1%”.",
         ["projeto"] = "Valor declarado pelo projeto, com a unidade. Ex.: “35,1%”.",
         ["limite"] = "Limite da zona (PDM, Anexo VI). Ex.: “≥ 10%” ou “≤ 60%”.",
-    };
-
-    /// <summary>Os textos de uma chamada do diagrama (docs/esbocos-janela/4-chamada.png).</summary>
-    static readonly Dictionary<string, string> DaChamada = new(StringComparer.Ordinal)
-    {
-        ["titulo"] = "Nome do índice como na tabela de índices.",
-        ["texto"] = "Resumo do índice em uma linha: o valor encontrado e o que falta, com o item entre parênteses.",
     };
 
     /// <summary>As orientações das linhas com caixas de número e menus (<c>LinhaDeConta</c>) da janela do índice.</summary>
@@ -132,27 +236,6 @@ public static class OrientacaoDosCampos
         ["pontos_confirmar"] = "Assuntos que dependem de documento ou visita, separados por •. Desmarque se não houver.",
     };
 
-    /// <summary>Os textos do desenho da situação do lote e da volumetria (docs/esbocos-janela/8-situacao.png e 9-volumetria.png), pelo
-    /// começo do caminho.</summary>
-    static readonly (string Prefixo, string Texto)[] DoDesenho =
-    [
-        ("via", "Nome da via, como na matrícula ou no BCI."),
-        ("testada", "Medida do lote com a unidade, como na matrícula. Ex.: “Testada (12,00 m)”."),
-        ("profundidade", "Medida do lote com a unidade, como na matrícula. Ex.: “Profundidade (40,00 m)”."),
-        ("permeavel/", "Rótulo da área permeável: o título e os percentuais do projeto e do cálculo."),
-        ("edificacao/", "O que escrever sobre a edificação no desenho, em uma ou duas linhas."),
-        ("frente", "Afastamento mostrado no desenho, com a unidade. Os valores vêm dos índices."),
-        ("fundos", "Afastamento mostrado no desenho, com a unidade. Os valores vêm dos índices."),
-        ("lateral/", "Afastamento mostrado no desenho, com a unidade. Os valores vêm dos índices."),
-        ("beiral", "Beiral mostrado no desenho, com a unidade."),
-        ("altura_esquerda/", "Corte e referência de nível mostrados à esquerda."),
-        ("altura_direita/", "Corte e altura mostrados à direita."),
-        ("pavimentos", "Número de pavimentos do desenho, de 1 a 6."),
-        ("telhado", "Escreva “duas águas” ou “sem”."),
-        ("destaque", "Frase curta que sai em vermelho embaixo do desenho, ou “nenhum”."),
-        ("nota", "De onde partem as cotas e o que o desenho não mostra."),
-    ];
-
     public const string Padrao = "Escreva como deve sair no relatório.";
 
     /// <summary>A orientação de um campo ou parte da janela da capa: tipo-e-data, processo, requerente, protocolo, quadro, destaque, apoio
@@ -170,11 +253,8 @@ public static class OrientacaoDosCampos
     public static string Para(string campo, string? grupo = null)
     {
         if (grupo is not null && grupo.StartsWith("indices/", StringComparison.Ordinal) && DoIndice.TryGetValue(campo, out var doIndice)) return doIndice;
-        if (grupo is not null && grupo.StartsWith("chamadas/", StringComparison.Ordinal) && DaChamada.TryGetValue(campo, out var daChamada)) return daChamada;
         if (grupo == TabelasRevisao.ProtocoloCapa) return DaCapa(campo);
-        if (grupo is not null && (grupo.StartsWith(TabelasRevisao.Planta + "/", StringComparison.Ordinal) || grupo.StartsWith(TabelasRevisao.Volumetria + "/", StringComparison.Ordinal)))
-            foreach (var (prefixo, texto) in DoDesenho)
-                if (campo.StartsWith(prefixo, StringComparison.Ordinal)) return texto;
+        if (grupo == MapaDoRelatorio.Linha && MapaDoRelatorio.IndiceDoValor(campo) is not null) return FichaDoImovel.OrientacaoDoValor;
         if (grupo is not null && grupo.StartsWith("ambientes/", StringComparison.Ordinal))
         {
             if (campo == "nome") return DoAmbiente("nome");
