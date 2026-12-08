@@ -390,8 +390,8 @@ public sealed partial class MainWindow
         var area = R.AreaCentral;
         if (area.ActualWidth <= 0 || area.ActualHeight <= 0) return;
         const double margem = 16;
-        R.JanelaGrupo.MaxHeight = Math.Max(240, area.ActualHeight - 2 * margem);
-        var largura = Math.Max(LarguraMinimaJanelaGrupo, Math.Min(560, area.ActualWidth - 2 * margem));
+        R.JanelaGrupo.MaxHeight = Math.Min(area.ActualHeight, Math.Max(240, area.ActualHeight - 2 * margem));
+        var largura = Math.Max(Math.Min(LarguraMinimaJanelaGrupo, area.ActualWidth), Math.Min(560, area.ActualWidth - 2 * margem));
         if (R.JanelaGrupo.Width != largura) R.JanelaGrupo.Width = largura;
         EstreitarJanelaGrupo(largura);
         var padrao = new Point(area.ActualWidth - largura - margem, margem);
@@ -720,12 +720,13 @@ public sealed partial class MainWindow
                 ToolTipService.SetToolTip(linha.Restaurar, dicaRestaurar);
                 linha.AoDigitar += (c, texto) =>
                 {
+                    if (grupoNaJanela != id || !camposNoPainel.TryGetValue(c, out var atual) || atual.Linha != linha) return;
                     pendentes.Digitado(c, texto, linha.Caixa.Tag as string ?? "");
                     linha.DefinirPendente(pendentes.Pendente(c));
                     AtualizarRodapeDaJanela();
                 };
                 linha.AoValidar += (c, texto) => ValidarCampoDaJanelaAsync(id, c, texto, linha);
-                linha.AoPedirIa += (c, pedido) => PedirIaParaCampoAsync(rotulo, c, pedido, linha);
+                linha.AoPedirIa += (c, pedido) => PedirIaParaCampoAsync(c, linha, antes => PedirTextoDaIaAsync(rotulo, pedido, antes));
                 linha.AoRestaurar += c =>
                 {
                     pendentes.Validado(c);
@@ -789,6 +790,9 @@ public sealed partial class MainWindow
         {
             var aplicou = false;
             await TentarAsync(async () => aplicou = await EditarTextoAsync(id, campo, texto));
+            if (grupoNaJanela != id || !camposNoPainel.TryGetValue(campo, out var atual)) return;
+            linha = atual.Linha;
+            if (linha.Caixa.Text != texto && pendentes.Pendente(campo)) return;
             ConcluirValidacao(campo, aplicou);
         }
         else pendentes.Validado(campo);
@@ -797,13 +801,20 @@ public sealed partial class MainWindow
     }
 
     /// <summary>"Melhorar" no pedido à IA de uma caixa: a resposta vai para a caixa como edição pendente (o usuário confere e valida).</summary>
-    async Task PedirIaParaCampoAsync(string nome, string campo, string pedido, LinhaDeCampo linha)
+    async Task PedirIaParaCampoAsync(string campo, LinhaDeCampo linha, Func<string, Task<string?>> pedir)
     {
         var antes = linha.Caixa.Text;
         var grupo = grupoNaJanela;
-        if (await PedirTextoDaIaAsync(nome, pedido, antes) is not { } novo || linha.Caixa.Text != antes) return;
-        // A janela pode ter mudado de grupo durante a consulta: a resposta não vai para outro item.
-        if (grupoNaJanela != grupo || !camposNoPainel.TryGetValue(campo, out var atual) || !ReferenceEquals(atual.Linha, linha)) return;
+        var gravado = linha.Caixa.Tag as string;
+        var origem = sessao;
+        if (await pedir(antes) is not { } novo || !ReferenceEquals(origem, sessao) || grupoNaJanela != grupo || !JanelaGrupoAberta) return;
+        if (!camposNoPainel.TryGetValue(campo, out var atual) || atual.Caixa.IsReadOnly) return;
+        linha = atual.Linha;
+        if (linha.Caixa.Text != antes || linha.Caixa.Tag as string != gravado)
+        {
+            MostrarMensagem(InfoBarSeverity.Warning, "O campo mudou durante a consulta", "Confira o texto atual e repita o pedido à IA.");
+            return;
+        }
         linha.TrocarTexto(novo);
         pendentes.Digitado(campo, novo, linha.Caixa.Tag as string ?? "");
         linha.DefinirPendente(pendentes.Pendente(campo));

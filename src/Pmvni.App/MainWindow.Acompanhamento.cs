@@ -106,14 +106,6 @@ public sealed partial class MainWindow
         // 2026-12-02: o painel do processo tem largura ajustável; a coluna reservada a ele (com o espaço de 12) acompanha.
         Ac.AlcaPainel.Alvo = Ac.Painel;
         Ac.AlcaPainel.Redimensionado += largura => { if (Ac.ColunaPainel.Width.Value > 0) Ac.ColunaPainel.Width = new GridLength(largura + 12); };
-        Ac.AddHandler(UIElement.PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
-        {
-            if (origemMovimento == null) return;
-            var ponto = e.GetCurrentPoint(null);
-            if (!ponto.Properties.IsLeftButtonPressed) EncerrarArraste();
-            else MostrarArraste(ponto.Position.X);
-        }), true);
-        Ac.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => EncerrarArraste()), true);
         Ac.Unloaded += (_, _) => EncerrarArraste();
         Ac.BotaoEscolherVazio.Click += async (_, _) => await ImportarPlanilhaAsync();
         Ac.BotaoAjustesVazio.Click += async (_, _) => await ConfigurarPlanilhaAsync();
@@ -869,6 +861,8 @@ public sealed partial class MainWindow
                 destinosMovimento.Add((Grid.GetColumn(celula), limites, Canvas.GetZIndex(celula)));
             }
         };
+        superficie.MovendoColuna += MostrarArraste;
+        superficie.ArrasteCancelado += EncerrarArraste;
         superficie.SoltouColuna += ponto =>
         {
             var origem = origemMovimento;

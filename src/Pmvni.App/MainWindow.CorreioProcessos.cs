@@ -73,8 +73,7 @@ public sealed partial class MainWindow
             if (acao == "open") { await IrAoProcessoPelaPesquisaAsync(processo); return 1; }
             var nomes = pedido.GetProperty("names").EnumerateArray().Select(x => x.GetString() ?? "anexo").ToList();
             if (nomes.Count == 0) throw new IOException("Nenhum anexo disponível.");
-            await SalvarNoProcessoAsync(processo, pasta, nomes);
-            return 1;
+            return await SalvarNoProcessoAsync(processo, pasta, nomes);
         }
         finally { RetomarCorreio(); }
     }
@@ -94,7 +93,7 @@ public sealed partial class MainWindow
         return await d.ShowAsync() == ContentDialogResult.Primary ? lista.SelectedItem as Processo : null;
     }
 
-    async Task SalvarNoProcessoAsync(Processo processo, string origem, List<string> nomes)
+    async Task<int> SalvarNoProcessoAsync(Processo processo, string origem, List<string> nomes)
     {
         var subpastas = await Task.Run(() => AnexosDoCorreio.Subpastas(processo.Pasta));
         var opcoes = new ComboBox { Header = "Subpasta", ItemsSource = subpastas,
@@ -110,7 +109,7 @@ public sealed partial class MainWindow
         nova.TextChanged += (_, _) => Validar();
         opcoes.SelectionChanged += (_, _) => Validar();
         Validar();
-        if (await d.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await d.ShowAsync() != ContentDialogResult.Primary) return 0;
         var sub = Escolhida()!;
         var destino = AnexosDoCorreio.CaminhoDaSubpasta(processo.Pasta, sub);
         await File.WriteAllTextAsync(Path.Combine(origem, "download"), "");
@@ -143,6 +142,8 @@ public sealed partial class MainWindow
         {
             var (_, mantidos) = await Task.Run(() => AnexosDoCorreio.Desfazer(copia.Salvos));
             if (mantidos.Count > 0) throw new IOException("Arquivos mantidos: " + string.Join(", ", mantidos));
+            return 0;
         }
+        return copia.Salvos.Count;
     }
 }

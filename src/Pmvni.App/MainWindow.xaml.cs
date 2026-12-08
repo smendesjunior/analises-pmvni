@@ -479,7 +479,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         var janelas = await AutotesteJanelas.ConferirAsync();
                         // E o ciclo do brilho "trabalhando" (sem halo ocioso, em página oculta ou depois do fim).
                         var brilho = await AutotesteBrilho.ConferirAsync(ambiente);
-                        try { await AutotesteConsumo.ConferirAsync(); }
+                        try { await AutotesteConsumo.ConferirAsync(); await AutotesteGrupoDespacho.ConferirAsync(); }
                         catch (Exception erro) { Autoteste.GravarErro(erro.ToString()); Application.Current.Exit(); return; }
                         Autoteste.GravarSucesso(ambiente.BrowserVersionString, janelas, brilho, AutotesteDosAgentes());
                     }
@@ -503,6 +503,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             {
                 // Desenvolvimento: um PNG da janela em cada módulo, e fecha.
                 Directory.CreateDirectory(pastaCaptura);
+                if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") == "janela-relatorio")
+                {
+                    try { await ConferirJanelaRelatorioAsync(pastaCaptura); }
+                    catch (Exception e) { await File.WriteAllTextAsync(Path.Combine(pastaCaptura, "falha.txt"), e.ToString()); }
+                    Application.Current.Exit();
+                    return;
+                }
                 // PMVNI_CAPTURA_SO_DESPACHO: só os quadros dos despachos (o resto leva vários minutos).
                 if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_SO_DESPACHO") is { Length: > 0 }) goto CapturaDosDespachos;
                 // PMVNI_CAPTURA_APENAS=editar-processo: só o diálogo "Editar processo" do Acompanhamento (MainWindow.CapturaEditarProcesso.cs).

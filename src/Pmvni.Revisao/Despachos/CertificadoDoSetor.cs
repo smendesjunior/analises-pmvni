@@ -4,7 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 namespace Pmvni.Revisao;
 
 /// <summary>2026-12-07, a pedido: o certificado genérico do Setor de Análise e Aprovação de Projetos. Quem não configurou um certificado
-/// pessoal em Ajustes assina com ele o carimbo das pranchas e o PDF dos despachos. É autoassinado (fora da ICP-Brasil), criado pelo próprio
+/// pessoal em Ajustes assina com ele o PDF dos despachos. É autoassinado (fora da ICP-Brasil), criado pelo próprio
 /// Editor na primeira vez que alguém precisa dele e guardado no kit da rede (<c>09 - CERTIFICADO DE EMISSAO\PMVNI-Setor-Analise.pfx</c>, com a
 /// parte pública em <c>.cer</c> ao lado), protegido com a <b>mesma senha</b> do certificado de emissão das pranchas (<c>PMVNI-Emissao.pfx</c>).
 /// Cada PC o instala no repositório pessoal do Windows (como o de emissão): sozinho quando a Engenharia deixou <c>PMVNI-Emissao.senha</c> ao

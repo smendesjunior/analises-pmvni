@@ -141,6 +141,19 @@ public sealed class PlanilhaTestes : IDisposable
     }
 
     [Fact]
+    public void Linha_movida_com_dois_protocolos_iguais_exige_recarregar()
+    {
+        var p = LeitorPlanilha.Ler(arquivo);
+        var alvo = p.Linhas[1];
+        var numero = p.Coluna(ChaveColuna.Processo)!.Indice;
+        GravadorPlanilha.Gravar(arquivo, [new Alteracao(null, null, new Dictionary<int, ValorNovo> { [numero] = new(Texto: alvo.Processo) })]);
+        var antes = File.ReadAllBytes(arquivo);
+        Assert.Throws<ConflitoPlanilhaException>(() => GravadorPlanilha.Gravar(arquivo,
+            [new Alteracao(p.Linhas[0].Linha, alvo.Processo, new Dictionary<int, ValorNovo>(), Excluir: true)]));
+        Assert.Equal(antes, File.ReadAllBytes(arquivo));
+    }
+
+    [Fact]
     public void Planilha_aberta_no_excel_nao_grava()
     {
         using var trava = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.Read);

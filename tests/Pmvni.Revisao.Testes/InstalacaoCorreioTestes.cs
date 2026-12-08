@@ -126,7 +126,7 @@ public class InstalacaoCorreioTestes
             if (node is null) return;
             var copia = Path.Combine(pasta, "cfg.js");
             File.WriteAllText(copia, cfg);
-            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(node, ["--check", copia])
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(node, [Path.Combine(AppContext.BaseDirectory, "correio-imap.cjs"), copia])
                 { UseShellExecute = false, RedirectStandardError = true, CreateNoWindow = true })!;
             var erro = p.StandardError.ReadToEnd();
             p.WaitForExit();

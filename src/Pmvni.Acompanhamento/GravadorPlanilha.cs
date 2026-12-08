@@ -167,9 +167,12 @@ public static class GravadorPlanilha
                     var atual = lida.Linhas.FirstOrDefault(x => x.Linha == l)?.ProcessoNormalizado;
                     if (!string.Equals(atual, processoEsperado, StringComparison.OrdinalIgnoreCase))
                     {
-                        var achada = lida.Linhas.FirstOrDefault(x => string.Equals(x.ProcessoNormalizado, processoEsperado, StringComparison.OrdinalIgnoreCase))
-                            ?? throw new ConflitoPlanilhaException($"O processo {esperado} não está mais na planilha (ela mudou fora do app). Recarregue e tente de novo.");
-                        linha = achada.Linha;
+                        var achadas = lida.Linhas.Where(x => string.Equals(x.ProcessoNormalizado, processoEsperado, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+                        if (achadas.Count == 0)
+                            throw new ConflitoPlanilhaException($"O processo {esperado} não está mais na planilha (ela mudou fora do app). Recarregue e tente de novo.");
+                        if (achadas.Count > 1)
+                            throw new ConflitoPlanilhaException($"Há mais de uma linha para o processo {esperado}. Recarregue a planilha e selecione a linha correta.");
+                        linha = achadas[0].Linha;
                     }
                 }
             }

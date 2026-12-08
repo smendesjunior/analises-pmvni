@@ -25,7 +25,7 @@ internal static class CatalogoLegislacao
         dados = null;
         try
         {
-            if (JsonNode.Parse(bytes, null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Disallow }) is not JsonObject raiz) return false;
+            if (JsonNode.Parse(bytes, null, new JsonDocumentOptions { AllowDuplicateProperties = false }) is not JsonObject raiz) return false;
             if (raiz["versao_catalogo"] is not JsonValue v || !v.TryGetValue<int>(out var versao) || versao < 1) return false;
             if (raiz["anexos"] is not JsonArray lista) return false;
             var estrito = versao <= AcervoLegislacao.VersaoCatalogo;

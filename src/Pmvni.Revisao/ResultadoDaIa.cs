@@ -91,7 +91,7 @@ public static class ResultadoDaIa
             if (!abertos.TryGetValue(idIa, out var a)) { semCorrespondencia++; continue; }
             var rotulo = "item " + (aberto.NumeroAtual(a.Id) ?? a.NumeroOriginal).ToString("D2", System.Globalization.CultureInfo.InvariantCulture);
             var sitNova = Texto(n.Situacao.Original);
-            if (sitNova is not null && sitNova != Texto(a.Situacao.Original))
+            if (sitNova is not null && sitNova != (DaIa(a.Id, "situacao", a.Situacao.Revisada) ? a.Situacao.Revisada : Texto(a.Situacao.Original)))
             {
                 if (a.Situacao.Revisada is null || DaIa(a.Id, "situacao", a.Situacao.Revisada)) { comandos.Add(new DefinirSituacao(a.Id, sitNova)); alterados.Add(a.Id); }
                 else if (a.Situacao.Revisada != sitNova) preservados.Add(rotulo + " (situação)");
@@ -102,7 +102,7 @@ public static class ResultadoDaIa
                 if (textoNovo is null) continue;
                 textoNovo = Religar(textoNovo);
                 a.Campos.TryGetValue(campo, out var ca);
-                if (textoNovo == Texto(ca?.Original)) continue;
+                if (textoNovo == (DaIa(a.Id, campo, ca?.Revisado) ? ca?.Revisado : Texto(ca?.Original))) continue;
                 if (ca?.Revisado is not null && !DaIa(a.Id, campo, ca.Revisado)) { preservados.Add(rotulo + " (" + campo.Replace('_', ' ') + ")"); continue; }
                 var impresso = Imprimir(textoNovo);
                 if (impresso.Trim().Length == 0) continue;
@@ -148,15 +148,14 @@ public static class ResultadoDaIa
                 if (!TabelasRevisao.Editavel(aberto, id, campo)) continue;
                 var textoNovo = TabelasRevisao.TextoOriginal(novo, id, campo);
                 if (textoNovo is null || TextoEditado.Normalizar(textoNovo).Length == 0) continue;
-                if (textoNovo == TabelasRevisao.TextoOriginal(aberto, id, campo)) continue;
                 var revisado = rev is not null && rev.Campos.TryGetValue(campo, out var rv) ? rv : null;
-                if (revisado == textoNovo) continue;
+                if (textoNovo == revisado || textoNovo == (DaIa(id, campo, revisado) ? revisado : TabelasRevisao.TextoOriginal(aberto, id, campo))) continue;
                 if (revisado is not null && !DaIa(id, campo, revisado)) { preservados.Add(rotulo + " (" + TabelasRevisao.NomeDoCampo(campo) + ")"); continue; }
                 comandos.Add(new DefinirCampo(id, campo, textoNovo));
                 alterados.Add(id);
             }
             var sitNova = TabelasRevisao.SituacaoOriginal(novo, id);
-            if (sitNova is not null && Pmvni.Composicao.Kit.Situacoes.SitIndice.Contains(sitNova) && sitNova != TabelasRevisao.SituacaoOriginal(aberto, id)
+            if (sitNova is not null && Pmvni.Composicao.Kit.Situacoes.SitIndice.Contains(sitNova) && (sitNova != TabelasRevisao.SituacaoOriginal(aberto, id) || DaIa(id, "situacao", rev?.Situacao))
                 && sitNova != TabelasRevisao.SituacaoEfetiva(aberto, id))
             {
                 if (TabelasRevisao.SituacaoLivreParaIa(aberto, id) && (rev?.Situacao is null || DaIa(id, "situacao", rev.Situacao)))

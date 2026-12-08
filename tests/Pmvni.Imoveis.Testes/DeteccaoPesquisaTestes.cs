@@ -23,6 +23,7 @@ public class DeteccaoPesquisaTestes
     [InlineData("01011180077001")]
     [InlineData("01.01.118.0077.001")]
     [InlineData("0101118 0077 001")]
+    [InlineData("01011180077001001")]
     public void inscricao_completa_com_ou_sem_pontos(string v)
     {
         var d = D(v);
@@ -48,6 +49,7 @@ public class DeteccaoPesquisaTestes
         Assert.Equal("das Acácias", d.Alternativas[0].Valor);
         Assert.Equal(new AlvoPesquisa("n_metrico", "120"), d.Numero);
         Assert.Equal("Buscando por Logradouro, número 120", d.Descricao);
+        Assert.Equal(d.Numero, D("Rua das Acácias Nº 120").Numero);
         Assert.Equal("PREFEITO NICOLAU", D("av. PREFEITO NICOLAU").Alternativas[0].Valor);
         var br = D("BR-262");
         Assert.Equal("BR-262", br.Alternativas[0].Valor);

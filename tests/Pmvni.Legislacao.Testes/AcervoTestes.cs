@@ -342,14 +342,16 @@ public sealed class AcervoTestes : IDisposable
         Assert.Single(c.Acervo.Listar());
     }
 
-    [Fact]
-    public void catalogo_corrompido_usa_o_bak()
+    [Theory]
+    [InlineData("lixo { não é json")]
+    [InlineData("""{"versao_catalogo":1,"anexos":[],"anexos":[]}""")]
+    public void catalogo_corrompido_usa_o_bak(string conteudo)
     {
         var lei = c.Anexar(Cenario.Lei);
         var nt = c.Anexar(Cenario.Nt);
         c.Acervo.Renomear(lei.Id, "Título novo"); // o .bak guarda o catálogo anterior (com os dois anexos)
         var doBak = c.Novo();
-        File.WriteAllBytes(Catalogo, "lixo { não é json"u8.ToArray());
+        File.WriteAllText(Catalogo, conteudo);
         var esperado = JsonNode.Parse(File.ReadAllText(Bak))!["anexos"]!.AsArray().Select(n => n!["id"]!.GetValue<string>()).ToArray();
 
         var lista = doBak.Listar();

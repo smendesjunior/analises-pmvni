@@ -18,9 +18,14 @@ public static class CriacaoProcesso
         var sb = new StringBuilder(s.Length);
         foreach (var c in s.Normalize(NormalizationForm.FormD))
             if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) sb.Append(c);
-        var limpo = Espacos.Replace(Invalidos.Replace(sb.ToString().Normalize(NormalizationForm.FormC), " "), " ").Trim().Trim('.').ToUpperInvariant();
+        var limpo = Espacos.Replace(Invalidos.Replace(sb.ToString().Normalize(NormalizationForm.FormC), " "), " ").Trim(' ', '.').ToUpperInvariant();
+        if (limpo.Length > 80)
+        {
+            var limite = char.IsHighSurrogate(limpo[79]) ? 79 : 80;
+            limpo = limpo[..limite].TrimEnd(' ', '.');
+        }
         if (limpo.Length == 0) throw new ArgumentException("Informe o nome do requerente.", nameof(s));
-        return (limpo.Length > 80 ? limpo[..80] : limpo).TrimEnd();
+        return limpo;
     }
 
     internal static bool EhDoProcesso(Processo p, int numero, int ano)

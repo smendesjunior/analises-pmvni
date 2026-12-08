@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.7
+
+- Janelas de edição de relatórios e despachos preservam o texto durante a atualização dos controles. A sugestão da IA pode ser aplicada e desfeita, e a digitação feita enquanto ela responde tem preferência.
+- A exportação recupera o PDF anterior se o recibo estiver bloqueado. Uma lista de exigências incompleta devolvida pela IA é recusada antes de alterar o despacho.
+- Correio preserva a pasta IMAP configurada quando está offline e evita transferir mensagens para a conta errada. Acompanhamento informa quando duas linhas têm o mesmo número e não é possível identificar a linha movida.
+- Ajustes na consulta de imóveis, criação de pastas de processos e recuperação do catálogo de legislação. A atualização pelo instalador aguarda o fechamento do Editor para preservar o trabalho aberto.
+
 ## 6.1.6
 
 - Atualizar tudo: correção na abertura da janela de progresso do kit pelo botão nos Ajustes.

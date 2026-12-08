@@ -8,6 +8,7 @@ namespace Pmvni.Agentes;
 public sealed record OpcoesLocalizacao(string LocalAppData, string CodexHome, IReadOnlyList<string> Path, string PastaKit, string? CodexEscolhido,
     string? PastaClaude = null, string? PerfilClaude = null)
 {
+    public IReadOnlyList<string> KitsAlternativos { get; init; } = [];
     public string? PastaKitAnalise { get; init; }
     /// <summary>2026-12-05: as pastas de instalação do app Codex (pacote OpenAI.Codex da Store). Desde o runtime 26.1205 o app deixou de copiar a
     /// CLI para <c>%LOCALAPPDATA%\OpenAI\Codex\bin</c> (a pasta ficou vazia) e roda o <c>app\resources\codex.exe</c> do próprio pacote, que
@@ -22,12 +23,14 @@ public sealed record OpcoesLocalizacao(string LocalAppData, string CodexHome, IR
             home = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex");
         var path = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(System.IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var perfil = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var oneDrive = Environment.GetEnvironmentVariable("OneDriveConsumer") ?? System.IO.Path.Combine(perfil, "OneDrive");
         var configClaude = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
         var (pastaClaude, perfilClaude) = string.IsNullOrWhiteSpace(configClaude)
             ? (System.IO.Path.Combine(perfil, ".claude"), System.IO.Path.Combine(perfil, ".claude.json"))
             : (configClaude, System.IO.Path.Combine(configClaude, ".claude.json"));
         return new OpcoesLocalizacao(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), home, path, pastaKit, codex, pastaClaude, perfilClaude)
         {
+            KitsAlternativos = [Localizacao.KitNaRede, System.IO.Path.Combine(oneDrive, "PMVNI", "SIDNEY JUNIOR", System.IO.Path.GetFileName(Localizacao.KitNaRede))],
             PastasAppCodex = PastasDoPacoteCodex(),
         };
     }
@@ -96,9 +99,7 @@ public static class Localizacao
         // tem ele fica sem plugin, e a análise pede para atualizar o kit (OrquestradorAnalise.MotivoDoPlugin).
         var cacheKit = Path.Combine(o.CodexHome, "plugins", "cache", "pmvni-kit");
         var nomeChatGpt = OrquestradorAnalise.NomeAnaliseChatGpt;
-        var pessoal = Environment.GetEnvironmentVariable("OneDriveConsumer") ??
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive");
-        var raizes = new[] { o.PastaKitAnalise, KitNaRede, Path.Combine(pessoal, "PMVNI", "SIDNEY JUNIOR", Path.GetFileName(KitNaRede)) };
+        string?[] raizes = [o.PastaKitAnalise, .. o.KitsAlternativos];
         var fontes = raizes.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => Path.Combine(p!, "01 - PLUGINS", "plugins", nomeChatGpt));
         var (_, repositorioChatGpt) = MaiorVersao(Path.Combine(cacheKit, nomeChatGpt));
         // 2026-11-28: entre as origens válidas (kit configurado, rede, OneDrive, cache) vale a maior versão; no empate, a ordem acima.

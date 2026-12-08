@@ -94,6 +94,31 @@ public class ResultadoDaIaTestes
     }
 
     [Fact]
+    public void segunda_auditoria_pode_restabelecer_os_originais_de_item_e_tabela()
+    {
+        var s = Sessao(Importar());
+        var original = Importar().Projeto;
+        var anterior = Importar(d =>
+        {
+            d["itens"]![1]!["providencia"] = "Texto da primeira revisão.";
+            d["itens"]![1]!["situacao"] = "ATENDE";
+            d["indices"]!["linhas"]![1]!["calculo"] = "Cálculo da primeira revisão.";
+            d["indices"]!["linhas"]![1]!["situacao"] = "CONTA_CONFERE";
+        }).Projeto;
+        ResultadoDaIa.Mescla Mesclar(Projeto novo)
+        {
+            var valores = ResultadoDaIa.ValoresDaIa(s.HistoricoCompleto);
+            return ResultadoDaIa.Juntar(ResultadoDaIa.Mesclar(s.Projeto, novo, valoresDaIa: valores),
+                ResultadoDaIa.MesclarTabelas(s.Projeto, novo, ResultadoDaIa.BlocosDaInstrucao, valores));
+        }
+        s.Aplicar(Assert.IsType<Lote>(Mesclar(anterior).Lote));
+        Assert.Null(Mesclar(anterior).Lote);
+        s.Aplicar(Assert.IsType<Lote>(Mesclar(original).Lote));
+        Assert.Equal(DadosEfetivos.Gerar(original).Json, DadosEfetivos.Gerar(s.Projeto).Json);
+        Assert.Null(Mesclar(original).Lote);
+    }
+
+    [Fact]
     public void reauditoria_de_um_item_nao_mexe_nos_outros()
     {
         var s = Sessao(Importar());

@@ -49,6 +49,32 @@ public sealed class ExportacaoTestes : IClassFixture<ExportacaoFixture>
         finally { raiz.Delete(true); }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task recibo_bloqueado_preserva_o_pdf_anterior(bool haviaPdf)
+    {
+        var pasta = Directory.CreateTempSubdirectory("pmvni-recibo-bloqueado-");
+        var pdf = Path.Combine(pasta.FullName, "relatorio.pdf");
+        var recibo = Exportador.CaminhoReciboDe(pdf);
+        try
+        {
+            if (haviaPdf) await File.WriteAllTextAsync(pdf, "PDF anterior");
+            await File.WriteAllTextAsync(recibo, "Recibo anterior");
+            using (File.Open(recibo, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var erro = await Record.ExceptionAsync(() =>
+                    Exportador.ExportarAnaliseAsync(CaminhoCorpus("curto"), pdf, impressaoNativa: true));
+                Assert.True(erro is IOException or UnauthorizedAccessException, erro?.ToString());
+            }
+            Assert.Equal("Recibo anterior", await File.ReadAllTextAsync(recibo));
+            Assert.Equal(haviaPdf, File.Exists(pdf));
+            if (haviaPdf) Assert.Equal("PDF anterior", await File.ReadAllTextAsync(pdf));
+            Assert.Equal(haviaPdf ? 2 : 1, pasta.GetFiles().Length);
+        }
+        finally { pasta.Delete(true); }
+    }
+
     [Fact]
     public void conferencia_identifica_as_duas_linhas_quando_to_e_tp_sao_trocadas()
     {

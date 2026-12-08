@@ -151,7 +151,7 @@ public static class Exportador
         // Tamanho medido no MediaBox do PDF (não faz parte da lista do brief; registrado para a calibração da página).
         recibo["pagina_mm"] = new { largura = Math.Round(info.LarguraMm, 3), altura = Math.Round(info.AlturaMm, 3) };
         Directory.CreateDirectory(Path.GetDirectoryName(pdfFinal)!);
-        await GravarAsync([(pdfFinal, pdf), (reciboFinal, JsonSerializer.SerializeToUtf8Bytes(recibo, new JsonSerializerOptions { WriteIndented = true }))]);
+        await GravarAsync(pdfFinal, pdf, reciboFinal, JsonSerializer.SerializeToUtf8Bytes(recibo, new JsonSerializerOptions { WriteIndented = true }));
         return new ResultadoExportacao(pdfFinal, reciboFinal, info.Paginas, info.LarguraMm, info.AlturaMm, sha256Pdf, plano) { Avisos = avisos };
     }
 
@@ -204,26 +204,49 @@ public static class Exportador
 
     static string Hex(byte[] b) => Convert.ToHexStringLower(b);
 
-    /// <summary>Grava cada arquivo num temporário da mesma pasta e troca: o arquivo final nunca fica pela metade. 2026-11-28 (auditoria
-    /// LIB-10): os dois temporários (PDF e recibo) são gravados e descarregados no disco (<c>Flush(true)</c>) antes da primeira troca; antes, um
-    /// erro ao gravar o recibo deixava o PDF novo com o recibo velho, e uma queda de energia podia deixar o arquivo trocado sem os dados.</summary>
-    static async Task GravarAsync(IReadOnlyList<(string Caminho, byte[] Conteudo)> arquivos)
+    /// <summary>Publica PDF e recibo juntos. Se a troca do recibo falhar, restaura o PDF anterior.</summary>
+    static async Task GravarAsync(string pdfFinal, byte[] pdf, string reciboFinal, byte[] recibo)
     {
-        var temporarios = arquivos.Select(a => ArquivoGerado.Caminho(a.Caminho + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp")).ToArray();
+        pdfFinal = ArquivoGerado.Caminho(pdfFinal);
+        reciboFinal = ArquivoGerado.Caminho(reciboFinal);
+        var sufixo = "." + Guid.NewGuid().ToString("N");
+        var pdfTemporario = pdfFinal + sufixo + ".TMP";
+        var reciboTemporario = reciboFinal + sufixo + ".TMP";
+        var anterior = pdfFinal + sufixo + ".BAK";
+        // Exportações simultâneas para este recibo não podem intercalar as trocas ou desfazer a outra.
+        using var trava = new FileStream(reciboFinal + ".LOCK", FileMode.CreateNew, FileAccess.Write,
+            FileShare.None, 1, FileOptions.DeleteOnClose);
         try
         {
-            for (var i = 0; i < arquivos.Count; i++)
+            await PrepararArquivoAsync(pdfTemporario, pdf);
+            await PrepararArquivoAsync(reciboTemporario, recibo);
+            var haviaPdf = File.Exists(pdfFinal);
+            if (haviaPdf) File.Replace(pdfTemporario, pdfFinal, anterior, ignoreMetadataErrors: true);
+            else File.Move(pdfTemporario, pdfFinal);
+            try
             {
-                await using var fs = new FileStream(temporarios[i], FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-                await fs.WriteAsync(arquivos[i].Conteudo);
-                fs.Flush(flushToDisk: true);
+                File.Move(reciboTemporario, reciboFinal, overwrite: true);
             }
-            for (var i = 0; i < arquivos.Count; i++) File.Move(temporarios[i], ArquivoGerado.Caminho(arquivos[i].Caminho), overwrite: true);
+            catch
+            {
+                if (haviaPdf) File.Move(anterior, pdfFinal, overwrite: true);
+                else File.Delete(pdfFinal);
+                throw;
+            }
+            if (haviaPdf) File.Delete(anterior);
         }
         finally
         {
-            foreach (var t in temporarios) if (File.Exists(t)) File.Delete(t);
+            File.Delete(pdfTemporario);
+            File.Delete(reciboTemporario);
         }
+    }
+
+    static async Task PrepararArquivoAsync(string temporario, byte[] conteudo)
+    {
+        await using var fs = new FileStream(temporario, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+        await fs.WriteAsync(conteudo);
+        fs.Flush(flushToDisk: true);
     }
 }
 

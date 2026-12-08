@@ -69,6 +69,9 @@ public class CriacaoProcessoTestes
     {
         var longo = new string('A', 79) + " " + new string('B', 20);
         var r = CriacaoProcesso.NomeRequerente(longo);
+        Assert.Equal(new string('A', 79), CriacaoProcesso.NomeRequerente(new string('A', 79) + ".B"));
+        Assert.Equal(new string('A', 79), CriacaoProcesso.NomeRequerente(new string('A', 79) + "🏠"));
+        Assert.Throws<ArgumentException>(() => CriacaoProcesso.NomeRequerente(". ."));
         Assert.Equal(79, r.Length);   // o corte cai no espaço e o espaço final sai
     }
 

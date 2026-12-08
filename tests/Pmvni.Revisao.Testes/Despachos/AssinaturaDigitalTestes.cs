@@ -408,8 +408,18 @@ public sealed class AssinaturaDigitalTestes
         Assert.Equal(id + "/2026", peticao);
         using var c = Abrir(pasta, AssinaturaFicticia.Pfx(de: Quando.AddDays(-1), ate: Quando.AddYears(1)));
         var visto = CarimboAprovado.Aplicar(File.ReadAllBytes(original), 0, 10, 10, peticao!, c, Quando);
-        var destino = Path.Combine(reaberto.Pasta, "Prancha - Aprovado.pdf");
-        File.WriteAllBytes(destino, CertificacaoPrancha.Certificar(visto, Quando, c, c.Certificado));
+        var destino = Path.Combine(reaberto.Pasta, "PRANCHA - APROVADO - PARA COASSINATURA.PDF");
+        File.WriteAllBytes(destino, visto.Pdf);
+        using var estrutura = PdfReader.Open(destino, PdfDocumentOpenMode.Import);
+        var catalogo = estrutura.Internals.Catalog;
+        Assert.False(catalogo.Elements.ContainsKey("/Perms"));
+        var campos = catalogo.Elements.GetDictionary("/AcroForm")!.Elements.GetArray("/Fields")!;
+        Assert.Single(campos.Elements);
+        Assert.Equal("Visto do Analista Técnico", campos.Elements.GetDictionary(0)!.Elements.GetDictionary("/V")!.Elements.GetString("/Reason"));
+        var (conteudo, der, _) = AssinaturaFicticia.Extrair(visto.Pdf);
+        var assinatura = new SignedCms(new ContentInfo(conteudo), detached: true);
+        assinatura.Decode(der);
+        assinatura.CheckSignature(verifySignatureOnly: true);
         using var pdf = UglyToad.PdfPig.PdfDocument.Open(destino);
         Assert.Contains(id + "/2026", pdf.GetPage(1).Text);
     }

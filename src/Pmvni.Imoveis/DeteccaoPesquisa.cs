@@ -30,12 +30,11 @@ public static class DeteccaoPesquisa
     public const string RotuloAutomatico = "Detectar automaticamente";
 
     static readonly Regex SoDigitos = new(@"^[\d.\-/\s]+$", RegexOptions.CultureInvariant);
-    static readonly Regex InscricaoPontuada = new(@"^\d{2}[.\-/\s]\d{2}[.\-/\s]\d{3}[.\-/\s]\d{3,5}[.\-/\s]\d{3}$", RegexOptions.CultureInvariant);
     static readonly Regex Rodovia = new(@"^\s*(BR|ES)\s*-?\s*\d+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex TipoLogradouro = new(
         @"^\s*(rua|r\.|av\.?|avenida|travessa|tv\.?|trav\.?|rodovia|rod\.?|estrada|estr\.?|alameda|al\.|pra[cç]a|p[cç]a\.?|beco|ladeira|largo|servid[aã]o)\s+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    static readonly Regex NumeroNoFim = new(@"^(?<rua>.+?)\s*(,|\s+n[º°o.]*\s*|\s+-\s+)\s*(?<num>\d{1,6}[A-Za-z]?)\s*$", RegexOptions.CultureInvariant);
+    static readonly Regex NumeroNoFim = new(@"^(?<rua>.+?)\s*(,|\s+n[º°o.]*\s*|\s+-\s+)\s*(?<num>\d{1,6}[A-Za-z]?)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Sem acento e em maiúsculas, espaços simples (para comparar nomes da base).</summary>
     public static string Chave(string s)
@@ -73,8 +72,7 @@ public static class DeteccaoPesquisa
         if (SoDigitos.IsMatch(v) && v.Any(char.IsAsciiDigit))
         {
             var d = new string(v.Where(char.IsAsciiDigit).ToArray());
-            var pontuada = InscricaoPontuada.IsMatch(v);
-            if ((d.Length is 13 or 14 or 15 || pontuada) && Inscricoes.Normalizar(d) is { } insc)
+            if (Inscricoes.Normalizar(d) is { } insc)
                 return Com([new("inscricao_municipal", insc)], reserva: Com([new("inscricao_municipal", d), new("inscricao_municipal_anterior", insc)]));
             if (d.Length >= 6)
                 return Com([new("inscricao_municipal", d), new("inscricao_reduzida", d), new("inscricao_municipal_anterior", d)]);

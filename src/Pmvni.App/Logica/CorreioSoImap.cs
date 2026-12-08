@@ -85,12 +85,12 @@ internal static class CorreioSoImap
 
             function pastaDoServidor(servidor, tipo) {
               const pastas = descendentes(servidor.rootFolder);
+              const marcada = pastas.find(p => p.getFlag(tipo.flag));
+              if (marcada) return marcada;
               for (const n of tipo.nomes) {
                 const achada = pastas.find(p => nome(p) == n);
                 if (achada) return achada;
               }
-              const marcada = pastas.find(p => p.getFlag(tipo.flag));
-              if (marcada) return marcada;
               return null;
             }
 
@@ -120,6 +120,8 @@ internal static class CorreioSoImap
                     const precisaExistir = tipo.chave == "enviados" || tipo.chave == "rascunhos";
                     if (noServidor && (!precisaExistir || existe(servidor, atual))) continue;
                     const pasta = pastaDoServidor(servidor, tipo);
+                    // Durante uma abertura offline o servidor ainda pode não ter listado as pastas.
+                    if (noServidor && !pasta) continue;
                     const nova = pasta ? pasta.URI : uriPadrao(servidor, tipo);
                     if (nova == atual) continue;
                     identidade[tipo.uri] = nova;
@@ -150,7 +152,7 @@ internal static class CorreioSoImap
             function identidadeDoRemetente(cabecalho, porEmail, padrao) {
               let email = "";
               try { email = MailServices.headerParser.extractHeaderAddressMailboxes(cabecalho.author || "").split(",")[0].trim().toLowerCase(); } catch (e) {}
-              return porEmail.get(email) || padrao;
+              return porEmail.has(email) ? porEmail.get(email) : padrao;
             }
 
             function mover(origem, cabecalhos, destino) {
@@ -174,15 +176,16 @@ internal static class CorreioSoImap
                 const locais = MailServices.accounts.localFoldersServer;
                 if (!locais) return;
                 const porEmail = new Map();
-                let padrao = null;
-                for (const conta of contasImap())
+                const contas = contasImap();
+                const padrao = contas.length == 1 ? contas[0].defaultIdentity : null;
+                for (const conta of contas)
                   for (const identidade of conta.identities) {
-                    const email = String(identidade.email || "").toLowerCase();
-                    if (email && !porEmail.has(email)) porEmail.set(email, identidade);
+                    const email = String(identidade.email || "").trim().toLowerCase();
+                    if (!email) continue;
+                    // O mesmo endereço pode estar configurado em duas contas. Nesse caso a origem é ambígua.
+                    if (porEmail.has(email)) porEmail.set(email, null);
+                    else porEmail.set(email, identidade);
                   }
-                const contaPadrao = MailServices.accounts.defaultAccount;
-                if (contaPadrao && contaPadrao.incomingServer && contaPadrao.incomingServer.type == "imap") padrao = contaPadrao.defaultIdentity;
-                if (!padrao && porEmail.size == 1) padrao = [...porEmail.values()][0];
 
                 for (const pasta of descendentes(locais.rootFolder)) {
                   const tipo = tipoDaPastaLocal(pasta);

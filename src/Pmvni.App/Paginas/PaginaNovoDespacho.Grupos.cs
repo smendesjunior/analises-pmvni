@@ -147,7 +147,7 @@ public sealed partial class PaginaNovoDespacho
         var h = AreaPrevia.ActualHeight;
         if (w <= 0 || h <= 0) return;
         const double margem = 16;
-        JanelaGrupo.MaxHeight = Math.Max(240, h - 2 * margem);
+        JanelaGrupo.MaxHeight = Math.Min(h, Math.Max(240, h - 2 * margem));
         var largura = Math.Max(Math.Min(360, w), Math.Min(560, w - 2 * margem));
         if (JanelaGrupo.Width != largura) JanelaGrupo.Width = largura;
         var p = ArrasteDeJanela.Limitar(posicaoJanelaGrupo ?? new Point(w - largura - margem, margem), largura,
@@ -182,6 +182,7 @@ public sealed partial class PaginaNovoDespacho
             c.Campo = campo;
             if (c.Linha is { } linha)
             {
+                if (!pendenteAntes) linha.TrocarTexto(campo.Valor);
                 linha.Mostrar(campo.Valor, campo.Alterado, null, Lido(c) is not null);
                 linha.MostrarOriginal(campo.Original is { } o && campo.Alterado ? o : null);
                 continue;
@@ -227,7 +228,9 @@ public sealed partial class PaginaNovoDespacho
     internal async Task<bool> FecharJanelaGrupoAsync()
     {
         if (!JanelaGrupoAberta) return true;
-        var pendentes = GrupoAberto == IdExigenciaNova ? (ExigenciaNovaEscrita() ? 1 : 0) : Pendentes().Count;
+        var pendentes = GrupoAberto == IdExigenciaNova
+            ? camposNaJanela.Count(c => c.Editor is { } editor ? c.Pronto && editor.Ler().TextoPlano.Trim().Length > 0 : Lido(c) is not null)
+            : Pendentes().Count;
         if (pendentes > 0)
         {
             switch (await Perguntas.Atual.PerguntarFechamentoAsync(pendentes))
@@ -263,9 +266,6 @@ public sealed partial class PaginaNovoDespacho
         if (edicoes.Count > 0) GrupoEditado?.Invoke(edicoes);
         return true;
     }
-
-    bool ExigenciaNovaEscrita() => camposNaJanela.Any(c =>
-        c.Editor is { } e ? c.Pronto && e.Ler().TextoPlano.Trim().Length > 0 : c.Linha is { } l && c.Campo.Chave != "nova:grupo" && l.Caixa.Text.Trim().Length > 0);
 
     /// <summary>O que foi digitado e ainda não foi aplicado, na ordem das caixas.</summary>
     List<EdicaoDeCampo> Pendentes()
@@ -357,16 +357,16 @@ public sealed partial class PaginaNovoDespacho
         linha.Mostrar(campo.Valor, campo.Alterado, null, false);
         if (digitado is not null) linha.TrocarTexto(digitado.Texto);
         linha.MostrarOriginal(campo.Original is { } o && campo.Alterado ? o : null);
+        var c = new CampoNaJanela { Campo = campo, Linha = linha };
         linha.AoDigitar += (_, _) => AtualizarEstado();
         linha.AoValidar += (chave, texto) =>
         {
             if (nova) return Task.CompletedTask;
-            if (GruposNaJanela.LinhaMudou(texto, campo.Valor)) GrupoEditado?.Invoke([new EdicaoDeCampo(chave, texto, null)]);
+            if (GruposNaJanela.LinhaMudou(texto, c.Campo.Valor)) GrupoEditado?.Invoke([new EdicaoDeCampo(chave, texto, null)]);
             return Task.CompletedTask;
         };
         linha.AoRestaurar += chave => { CampoRestaurado?.Invoke(chave); return Task.CompletedTask; };
         GrupoCampos.Children.Add(linha);
-        var c = new CampoNaJanela { Campo = campo, Linha = linha };
         linha.DefinirPendente(Lido(c) is not null);
         return c;
     }
@@ -507,6 +507,7 @@ public sealed partial class PaginaNovoDespacho
         if (alvo is null) return;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
+            if (!camposNaJanela.Contains(c) || alvo.XamlRoot is null) return;
             alvo.Focus(FocusState.Programmatic);
             // O começo do campo cabe na janela sem rolar: a lista fica no topo (o cartão de cima à vista, inteiro); senão, rola até ele.
             var y = alvo.TransformToVisual(GrupoCampos).TransformPoint(default).Y;

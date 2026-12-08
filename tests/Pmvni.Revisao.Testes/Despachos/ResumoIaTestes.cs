@@ -48,6 +48,8 @@ public sealed class ResumoIaTestes
         Assert.Null(IaDespacho.LerResumo("Não consegui.", r));
         Assert.Null(IaDespacho.LerResumo("""{"exigencias": []}""", r));
         Assert.Null(IaDespacho.LerResumo("""{"exigencias": [{"grupo": "X", "texto": "   "}]}""", r));
+        Assert.Null(IaDespacho.LerResumo("""{"exigencias": [{"texto":"Primeira exigência."},{"texto":4}]}""", r));
+        Assert.Null(IaDespacho.Ler("""{"exigencias": [{"texto":"Primeira exigência."},null]}"""));
         Assert.Equal(ids, r.Pendencias.Select(p => p.ItemId));
 
         var novas = IaDespacho.LerResumo("""

@@ -81,9 +81,9 @@ public sealed partial class MainWindow
             {
                 var bytes = await Task.Run(() =>
                     CarimboAprovado.Assinar(item.Desenhada, item.Pagina, analista, agora).Pdf);
-                var temporario = Path.Combine(pasta, $".pmvni-{Guid.NewGuid():N}.tmp");
+                var temporario = Path.Combine(pasta, $".PMVNI-{Guid.NewGuid():N}.TMP");
                 preparadas.Add((temporario, item.Destino, item.Substituir));
-                await File.WriteAllBytesAsync(ArquivoGerado.Caminho(temporario), bytes);
+                await File.WriteAllBytesAsync(temporario, bytes);
             }
             foreach (var item in preparadas) File.Move(item.Temporario, ArquivoGerado.Caminho(item.Destino), item.Substituir);
         }
@@ -99,7 +99,7 @@ public sealed partial class MainWindow
                 try { File.Delete(item.Temporario); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { RegistroErros.Gravar("aprovacao.temporario", e); }
         }
-        MostrarMensagem(InfoBarSeverity.Success, "Processo aprovado", $"{preparadas.Count} PDF(s) emitido(s) em {pasta}.");
+        MostrarMensagem(InfoBarSeverity.Success, "Processo aprovado", $"{preparadas.Count} PDF(s) para coassinatura em {pasta}.");
         NotificacoesWindows.Mostrar("Pranchas aprovadas emitidas", preparadas.Count == 1
             ? "A prancha aprovada foi gravada em PDF."
             : $"{preparadas.Count} pranchas aprovadas foram gravadas em PDF.");

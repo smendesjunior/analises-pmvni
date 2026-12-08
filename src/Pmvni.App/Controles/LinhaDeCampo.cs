@@ -243,9 +243,10 @@ public sealed partial class LinhaDeCampo : UserControl
     /// <summary>Os valores gravados: a caixa só é trocada se o usuário não estiver nela e sem pendência (quem digita não perde o texto).</summary>
     public void Mostrar(string textoGravado, bool alterado, bool? visivel, bool pendente)
     {
+        var semDigitacao = Caixa.Text == gravado;
         gravado = textoGravado;
         Caixa.Tag = textoGravado;
-        if (!TemFoco && !pendente) TrocarTexto(textoGravado);
+        if (!pendente && (!TemFoco || semDigitacao)) TrocarTexto(textoGravado);
         marcaAlterado.Visibility = Restaurar.Visibility = alterado ? Visibility.Visible : Visibility.Collapsed;
         if (Visivel is not null && visivel is { } v) Visivel.IsChecked = v;
         DefinirPendente(pendente);

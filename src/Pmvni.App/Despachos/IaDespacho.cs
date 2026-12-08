@@ -97,11 +97,15 @@ internal static class IaDespacho
     {
         if (RespostaJson.Objeto(saida, o => o["exigencias"] is JsonArray) is not { } o) return null;
         static string? T(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
-        var lista = ((JsonArray)o["exigencias"]!)
-            .OfType<JsonObject>()
-            .Select(e => (T(e["grupo"]) ?? "", T(e["texto"]) ?? "", T(e["fundamento"]) ?? ""))
-            .Where(e => e.Item2.Trim().Length > 0)
-            .ToList();
+        var lista = new List<(string Grupo, string Texto, string Fundamento)>();
+        foreach (var entrada in (JsonArray)o["exigencias"]!)
+        {
+            if (entrada is not JsonObject e || T(e["texto"]) is not { } texto || string.IsNullOrWhiteSpace(texto))
+                return null;
+            if ((e["grupo"] is not null && T(e["grupo"]) is null) || (e["fundamento"] is not null && T(e["fundamento"]) is null))
+                return null;
+            lista.Add((T(e["grupo"]) ?? "", texto, T(e["fundamento"]) ?? ""));
+        }
         return new Resposta(T(o["protocolo"]), T(o["requerente"]), T(o["assunto"]), lista);
     }
 

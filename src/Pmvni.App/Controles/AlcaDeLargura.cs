@@ -30,7 +30,7 @@ public sealed partial class AlcaDeLargura : Grid
     public event Action<double>? Redimensionado;
 
     double inicioX, inicioLargura, larguraDeFabrica = double.NaN;
-    bool arrastando;
+    uint? ponteiro;
 
     public AlcaDeLargura()
     {
@@ -56,7 +56,8 @@ public sealed partial class AlcaDeLargura : Grid
         PointerPressed += AoPressionar;
         PointerMoved += AoMover;
         PointerReleased += (_, e) => Soltar(e);
-        PointerCaptureLost += (_, _) => arrastando = false;
+        PointerCaptureLost += (_, e) => { if (ponteiro == e.Pointer.PointerId) ponteiro = null; };
+        PointerCanceled += (_, e) => { if (ponteiro == e.Pointer.PointerId) ponteiro = null; };
         DoubleTapped += (_, e) =>
         {
             if (Painel is not { } p || double.IsNaN(larguraDeFabrica)) return;
@@ -76,8 +77,8 @@ public sealed partial class AlcaDeLargura : Grid
 
     void AoPressionar(object sender, PointerRoutedEventArgs e)
     {
-        if (Painel is not { } p) return;
-        arrastando = CapturePointer(e.Pointer);
+        if (ponteiro is not null || Painel is not { } p || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || !CapturePointer(e.Pointer)) return;
+        ponteiro = e.Pointer.PointerId;
         inicioX = e.GetCurrentPoint(null).Position.X;
         inicioLargura = p.ActualWidth;
         e.Handled = true;
@@ -85,7 +86,7 @@ public sealed partial class AlcaDeLargura : Grid
 
     void AoMover(object sender, PointerRoutedEventArgs e)
     {
-        if (!arrastando || Painel is not { } p) return;
+        if (ponteiro != e.Pointer.PointerId || Painel is not { } p) return;
         var dx = e.GetCurrentPoint(null).Position.X - inicioX;
         if (Borda == HorizontalAlignment.Left) dx = -dx;
         // Auditoria 2026-11-16: cada painel fica com no máximo 40 % da janela, para os dois juntos nunca esmagarem as folhas.
@@ -96,8 +97,8 @@ public sealed partial class AlcaDeLargura : Grid
 
     void Soltar(PointerRoutedEventArgs e)
     {
-        if (!arrastando) return;
-        arrastando = false;
+        if (ponteiro != e.Pointer.PointerId) return;
+        ponteiro = null;
         ReleasePointerCapture(e.Pointer);
         if (Chave.Length > 0 && Painel is { } p) LarguraMudou?.Invoke(Chave, p.Width);
         e.Handled = true;

@@ -4,7 +4,7 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
 
 - abre e revisa os relatórios técnicos de análise;
 - pede análises à IA (ChatGPT pelo Codex ou Claude) com os anexos do processo;
-  (as duas rotas ativas vêm do plugin único `analise` do kit PMVNI, versão 4.0.0 ou mais nova; o programa prepara o caso e monta o relatório, e a IA faz só a análise e as auditorias);
+  (o Editor usa os plugins `analise-chatgpt` e `analise-claude` do kit PMVNI);
 - emite despachos de correção e de aprovação (o próprio Editor emite; não há plugin de despacho);
 - consulta a legislação e os imóveis da base QGIS;
 - acompanha a tramitação dos processos na planilha padrão.
@@ -16,7 +16,7 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
 | Módulo | Para quê |
 |---|---|
 | Relatórios | Abrir, revisar e exportar em PDF o relatório técnico (`.rpmvni`); clicar num grupo da folha abre a janela de edição dele; Novo relatório pela IA |
-| Despachos | Emitir despachos de correção e de aprovação no modelo do kit (Word e PDF, com assinatura digital opcional) |
+| Despachos | Emitir despachos de correção e de aprovação no modelo do kit (Word e PDF, com assinatura digital conforme os Ajustes). A emissão de pranchas aprovadas gera uma via para coassinatura com o certificado pessoal do analista |
 | Processos | As pastas dos processos: relatórios, despachos, projeto e documentos |
 | Legislação | Leis anexadas, leitura padronizada e citação |
 | Acompanhamento de processos | A planilha de tramitação: resumo por status, tabela, edição e gravação na própria planilha |
@@ -63,8 +63,8 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
 ## Para quem desenvolve
 
 - **Código:** `src` (WinUI 3, .NET 10). **Testes:** `tests`, com `dotnet test EditorRelatoriosPMVNI.sln -c Release -p:Platform=x64`. Os projetos portáveis usam `net10.0` sem RID; os testes Web herdam `win-x64`.
-- **Testes com o kit de desenvolvimento:** defina `PMVNI_KIT_RAIZ` para `%OneDriveConsumer%\PMVNI\SIDNEY JUNIOR\KIT DE TREINAMENTO DE IA (PMVNI)\_DESENVOLVIMENTO\repositorio` ao executar `tests/Pmvni.Agentes.Testes` e `tests/Pmvni.Revisao.Testes`.
-- **Build e publicação:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1`. Executa os sete projetos sequencialmente, exige TRX válido sem falhas e testa o executável duas vezes antes de publicar no GitHub. Não repete automaticamente testes reprovados. `-SemGitHub` gera somente a build local; `-SemLimpeza` preserva os intermediários para auditoria. Para incluir os testes opcionais do LibreOffice instalado, defina `$env:PMVNI_TESTES_LIBREOFFICE='1'` antes de executar.
+- **Testes com o kit de desenvolvimento:** defina `PMVNI_KIT_RAIZ` para `%OneDriveConsumer%\PMVNI\SIDNEY JUNIOR\KIT DE TREINAMENTO DE IA (PMVNI)` ao executar `tests/Pmvni.Agentes.Testes` e `tests/Pmvni.Revisao.Testes`.
+- **Build e publicação:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1`. Seleciona os projetos afetados e executa os testes de entrega sequencialmente (use `-SuiteCompleta` para os sete projetos completos), exige TRX válido sem falhas e testa o executável duas vezes antes de publicar no GitHub. Não repete automaticamente testes reprovados. `-SemGitHub` gera somente a build local; `-SemLimpeza` preserva os intermediários para auditoria. Para incluir os testes opcionais do LibreOffice instalado, defina `$env:PMVNI_TESTES_LIBREOFFICE='1'` antes de executar.
 - **Reenvio de build validada:** `$v = Get-Content '.\Aplicativo\build-validada.json' -Raw | ConvertFrom-Json; & .\tools\publicar-github.ps1 -Exe '.\Aplicativo\Editor de Relatorios PMVNI.exe' -Compilacao $v.Compilacao`. O script exige o comprovante da build e confere o SHA-256 antes de criar a etiqueta e a Release. Uma compilação já publicada não é reenviada.
 - **Notas técnicas:** [docs/notas-tecnicas.md](docs/notas-tecnicas.md). **Auditoria e pendências:** [docs/auditoria/plano.md](docs/auditoria/plano.md).
 - **Telas para conferência:** o modo de captura (`tools\capturar-janela.cmd`, aberto pelo Explorador) grava um PNG de cada tela em `tests\saida\captura`.

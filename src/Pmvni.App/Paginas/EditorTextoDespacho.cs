@@ -359,12 +359,19 @@ internal sealed class EditorTextoDespacho
                 estadoIa!.Visibility = Visibility.Collapsed;
                 return;
             }
+            if (GruposNaJanela.RicoMudou(Ler(), antes))
+            {
+                erroIa.Text = "O texto mudou durante a consulta. Confira a edição atual e repita o pedido à IA.";
+                erroIa.Visibility = Visibility.Visible;
+                estadoIa!.Visibility = Visibility.Collapsed;
+                return;
+            }
             antesDaIa.Push(antes);
             EsperandoIa(false);
             Carregar(TextoRicoMarkdown.Ler(resposta, antes));
             instrucao.Text = "";
             desfazerIa!.Visibility = Visibility.Visible;
-            estadoIa!.Text = "A IA ajustou o texto. Confira e clique em ✓ para inserir no despacho.";
+            estadoIa!.Text = embutido ? "A IA ajustou o texto. Confira e clique em Concluir." : "A IA ajustou o texto. Confira e clique em Inserir.";
             estadoIa.Visibility = Visibility.Visible;
         }
         catch (OperationCanceledException) { estadoIa!.Visibility = Visibility.Collapsed; }
@@ -404,6 +411,21 @@ internal sealed class EditorTextoDespacho
 
     /// <summary>Põe o texto na caixa, com a formatação; o cursor vai para o fim (nada selecionado: digitar não apaga o texto).</summary>
     public void Carregar(TextoRico texto)
+    {
+        // O WinUI também impede SetText do próprio aplicativo quando IsReadOnly está ativo durante um pedido à IA.
+        var bloqueada = caixa.IsReadOnly;
+        try
+        {
+            if (bloqueada) caixa.IsReadOnly = false;
+            CarregarDocumento(texto);
+        }
+        finally
+        {
+            if (bloqueada) caixa.IsReadOnly = true;
+        }
+    }
+
+    void CarregarDocumento(TextoRico texto)
     {
         var doc = caixa.Document;
         // As tabelas entram depois, por RTF, no lugar de um parágrafo vazio (de trás para a frente, para as posições não mudarem).

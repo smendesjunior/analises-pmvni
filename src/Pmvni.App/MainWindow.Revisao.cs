@@ -1348,6 +1348,21 @@ public sealed partial class MainWindow
         finally { TerminarEsperaIa(); }
     }
 
+    // A fila pode concluir primeiro uma edição do A4 ou abrir outro relatório. Só aplique o lote
+    // se a sessão e a revisão ainda forem aquelas em que a resposta foi comparada aos campos atuais.
+    Task<bool> AplicarResultadoDaRevisaoAsync(SessaoEdicao origem, Lote lote)
+    {
+        var registros = origem.Revisao.HistoricoCompleto.Count;
+        void Conferir(SessaoEdicao atual)
+        {
+            if (cancelamentoIa?.IsCancellationRequested == true || !ReferenceEquals(atual, origem) ||
+                atual.Revisao.HistoricoCompleto.Count != registros)
+                throw new ComandoRecusadoException("O ajuste foi cancelado ou o relatório mudou antes da aplicação. Sua edição foi preservada.");
+        }
+        return ExecutarRevisaoAsync(atual => { Conferir(atual); return atual.Revisao.Testar(lote); },
+            atual => { Conferir(atual); return atual.Revisao.Aplicar(lote); });
+    }
+
     /// <summary>O corpo de <see cref="AjustarTextoComIaAsync"/> para um item; só roda com a espera já ligada.</summary>
     async Task AjustarItemNaVezAsync(string id)
     {
@@ -1380,7 +1395,12 @@ public sealed partial class MainWindow
                 etapaIa = "Pedindo um texto mais curto";
                 novos = IaAjusteItem.Ler(await PerguntarNaRevisaoAsync(IaAjusteItem.PromptCorrecao(prompt, novos, recusados)));
             }
-            if (!ReferenceEquals(sessao, s) || p.Item(id) is not { } agora) return;
+            if (!ReferenceEquals(sessao, s) || p.Item(id) is not { Incluido: true } agora) return;
+            if ((agora.Situacao.Justificativa ?? "") != justificativa || (SituacaoEfetiva(agora) ?? "NAO_COMPROVADO") != situacao)
+            {
+                MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "A situação ou a instrução do item mudou. Peça o ajuste novamente.");
+                return;
+            }
             if (novos is not { Count: > 0 })
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Ajustar com a IA", "A resposta da IA não veio no formato esperado; nada mudou.");
@@ -1409,8 +1429,7 @@ public sealed partial class MainWindow
                 MostrarMensagem(InfoBarSeverity.Success, "Ajustar com a IA", "A IA manteve o texto: nada mudou.");
                 return;
             }
-            await TentarAsync(() => AplicarAsync(new Lote(id, comandos, "Ajustado pela IA")));
-            if (ultimosErros.Count > 0) return; // recusado pela conferência: o aviso já está na tela
+            if (!await AplicarResultadoDaRevisaoAsync(s, new Lote(id, comandos, "Ajustado pela IA"))) return;
             var textos = comandos.Count(c => c is DefinirCampo);
             MostrarMensagem(InfoBarSeverity.Success, "Ajustar com a IA",
                 $"A IA reajustou o item ({textos} {(textos == 1 ? "campo" : "campos")}"
@@ -1439,12 +1458,18 @@ public sealed partial class MainWindow
             linhas[id] = d;
         }
         var editados = p.Linhas.TryGetValue(linhaEditada, out var rev) ? rev.Campos.Keys.ToList() : [];
-        var prompt = IaRecalculoIndices.Prompt(bloco, linhaEditada, linhas, TabelasRevisao.Justificativa(p, linhaEditada), editados);
+        var justificativa = TabelasRevisao.Justificativa(p, linhaEditada);
+        var prompt = IaRecalculoIndices.Prompt(bloco, linhaEditada, linhas, justificativa, editados);
 
         try
         {
             var saida = await PerguntarNaRevisaoAsync(prompt);
             if (!ReferenceEquals(sessao, s)) return;
+            if (justificativa != TabelasRevisao.Justificativa(p, linhaEditada))
+            {
+                MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "A instrução da linha mudou. Peça o recálculo novamente.");
+                return;
+            }
             if (IaRecalculoIndices.Ler(saida, linhas.Keys) is not { } novas)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Rever com a IA", "A resposta da IA não veio no formato esperado; nada mudou.");
@@ -1531,8 +1556,7 @@ public sealed partial class MainWindow
                     + (ignoradas > 0 ? $" ({ignoradas} {(ignoradas == 1 ? "sugestão não pôde" : "sugestões não puderam")} ser aplicada{(ignoradas == 1 ? "" : "s")}.)" : ""));
                 return;
             }
-            await TentarAsync(() => AplicarAsync(new Lote(linhaEditada, comandos, "Revisto pela IA")));
-            if (ultimosErros.Count > 0) return;
+            if (!await AplicarResultadoDaRevisaoAsync(s, new Lote(linhaEditada, comandos, "Revisto pela IA"))) return;
             var partes = new List<string>();
             if (acrescentadas > 0) partes.Add($"{acrescentadas} {(acrescentadas == 1 ? "esquadria acrescentada" : "esquadrias acrescentadas")}");
             if (mudou > 0) partes.Add($"{mudou} {(mudou == 1 ? "texto atualizado" : "textos atualizados")}");

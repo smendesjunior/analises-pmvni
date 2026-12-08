@@ -98,13 +98,6 @@ public static class CertificacaoPrancha
         store.Add(certificado);
     }
 
-    public static byte[] Emitir(PdfAssinado visto, DateTimeOffset agora)
-    {
-        using var publico = CertificadoPublico();
-        using var titular = CertificadoDigital.AbrirDoWindows(publico.Thumbprint);
-        return Certificar(visto, agora, titular, publico);
-    }
-
     internal static byte[] Certificar(PdfAssinado visto, DateTimeOffset agora, CertificadoAberto titular, X509Certificate2 publico)
     {
         if (!titular.Certificado.RawData.AsSpan().SequenceEqual(publico.RawData))
