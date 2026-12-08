@@ -37,7 +37,7 @@ Documento de referência das quatro frentes da revisão do kit PMVNI. Cada frent
 - O instalador grava `pmvni-kit.json` em `~\.codex` e em `~\.claude`.
 
 ## C6. Versões
-- analise-claude **1.0.5**, analise-chatgpt **1.1.8** (plugin.json e `.claude-plugin`/`.codex-plugin`).
+- analise-claude **1.0.13**, analise-chatgpt **1.1.16** (plugin.json e `.claude-plugin`/`.codex-plugin`); o Editor exige no mínimo 1.0.5 / 1.1.8.
 - `gerar-rpmvni.mjs` lê a versão do próprio plugin.json para o manifesto (não fixa no código).
 - O Editor exige no mínimo essas versões.
 - CSS do modelo continua `7993bda5266ebfe5eac4f4274a5818f5df24ba2c55263a5308d166d0e9e9b21c`.
@@ -48,6 +48,12 @@ Documento de referência das quatro frentes da revisão do kit PMVNI. Cada frent
 - O Editor nunca encerra a análise por tentativas: depois de 8 sessões seguidas sem entrega, pausa 15 min e recomeça com sessão nova; só o cancelamento do analista termina.
 - O Editor lança o coordenador com `--model claude-sonnet-5-5`.
 - Rota ChatGPT: mantém os modelos atuais; ganha `references\perfil-grafica.json` lido pelo gerador e pelo Editor (no lugar do valor fixo).
+
+## C9. Ocorrências frequentes (2026-12-07)
+- `references/ocorrencias-frequentes.json`, compartilhado pelos dois plugins: 28 ocorrências com grupo dono (item com o id da ocorrência e prioridade 1), 13 gatilhos, lacunas agrupadas e teto de recortes por grupo; o contexto de cada grupo imprime o bloco «Prioridades do grupo».
+- Ordem de execução: (a) grupos 1 e 2; (b) grupo 5 sozinho, que grava `transcricao-pranchas.json` e registra em lote as evidências das ocorrências; (c) grupos 3, 4 e 6 a 14; (d) registro em série; (e) grupo 15 e gráfico; (f) montagem e auditoria.
+- `matriz.mjs` ganha a ação `registrar_lote` (vários IDs na mesma trava, resposta por ID, sem sobrescrever); as ações existentes não mudam.
+- `prioridades.json` e `montar-dados.mjs --lacunas` são internos à execução: o campo `prioridade` ordena o relatório e orienta a reabertura do auditor, mas não entra no dados.json nem no .rpmvni; o contrato do Editor não muda.
 
 ## C8. Legislação
 - `KIT\00 - INDICE DO KIT\catalogo_legislacao.json`: uma linha por norma real, com `id` curto, título, esfera, caminho do JSON, modo (texto/licenciada), vigência estruturada (`vigente|substituida|revogada|a_confirmar`), assuntos e páginas sem texto.

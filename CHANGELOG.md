@@ -4,6 +4,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 6.0.16
 
+- Kit (plugins de análise 1.0.13 e 1.1.16, 07/12/2026): análise dirigida por ocorrências frequentes. Cada grupo recebe no contexto as conferências que o setor mais exige nos despachos de correção (titularidade, ART, cotas, níveis, afastamentos, permeabilidade, índices, calçada, escadas, iluminação, vagas, instalações, existente) e as resolve primeiro, com veredito ou com o dado exato que falta; o restante da seção recebe conferência leve e as lacunas genéricas viram um único item. O grupo 5 transcreve as pranchas uma vez para os demais grupos lerem, com teto de recortes por grupo, e a matriz grava evidências em lote. Os itens prioritários abrem as pendências do relatório e o auditor reabre o original em todos eles. Modelos e esforço por grupo não mudam; o Editor não muda.
 - E-mail: enviados, rascunhos, modelos e arquivo ficam sempre no servidor (IMAP), nunca em Pastas Locais. A cada abertura do e-mail (e a cada 10 minutos) o Editor confere as pastas de cada conta e move para o servidor o que tiver ficado em Pastas Locais. Um e-mail enviado que ficou só no computador e não aparecia em Enviados nem na busca passa a aparecer.
 
 ## 6.0.15
