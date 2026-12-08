@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.6
+
+- Atualizar tudo: correção na abertura da janela de progresso do kit pelo botão nos Ajustes.
+
 ## 6.1.5
 
 - O botão Atualizar tudo abre a janela de progresso do instalador do kit PMVNI.

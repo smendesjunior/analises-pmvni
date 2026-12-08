@@ -48,7 +48,7 @@ $arquivoEstado = Join-Path $PastaPmvni 'estado.json'
 for ($passagem = 0; $passagem -lt 2; $passagem++) {
     $assinaturaInicial = (Get-FileHash -LiteralPath $instalador -Algorithm SHA256).Hash
     $inicio = [DateTime]::UtcNow
-    $janela = if (-not $Automatico -and -not $Modulo -and
+    [string[]]$janela = if (-not $Automatico -and -not $Modulo -and
         (Select-String -LiteralPath $instalador -SimpleMatch 'function Deve-AbrirJanelaAtualizacao' -Quiet)) { @('--janela') } else { @() }
     & $instalador atualizar --sem-pausa --pasta-local $PastaPmvni @extras @evt @janela
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
