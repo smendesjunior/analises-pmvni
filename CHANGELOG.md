@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.4
+
+- Pranchas aprovadas: o Editor emite diretamente a via para coassinatura com o visto do analista.
+
 ## 6.1.3
 
 - Pranchas aprovadas: a opção Para coassinatura gera o PDF com o visto do analista e permite assinaturas posteriores. A opção de certificação institucional emite a via fechada.
