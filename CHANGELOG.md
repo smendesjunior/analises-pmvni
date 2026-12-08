@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.2
+
+- Despacho de correção a partir do relatório: a IA trata o despacho como apenas um resumo do relatório. Cada exigência sai curta e objetiva (o problema e a correção, em uma frase, sem justificativas), e o fundamento traz só a norma e o dispositivo (ex.: "Lei Municipal nº 1.234/2011, art. 45"), sem transcrever nem explicar o texto da lei.
+
 ## 6.1.1
 
 - Imóveis, ficha do lote no Visualizador QGIS: o nome do contribuinte vem sempre do BCI (Ficha do Contribuinte do GPI) quando ele existe, mesmo divergente do QGIS. A leitura do GPI passou a achar o nome também fora do trecho da ficha e em campos só de leitura (texto ao lado do rótulo); quando ainda assim não acha, grava o cabeçalho visto em logs\gpi-sem-nome.log para ajuste.

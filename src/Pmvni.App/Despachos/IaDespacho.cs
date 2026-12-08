@@ -42,17 +42,18 @@ internal static class IaDespacho
     /// excluídos e ocultos) de forma resumida e institucional, agrupando por assunto. Só o que veio entra; nada é inventado.</summary>
     internal const string RegrasResumo =
         "Você redige o despacho de correção de projeto da Secretaria Municipal de Obras de Venda Nova do Imigrante/ES a partir das pendências " +
-        "de um relatório de análise. Reescreva as exigências de forma RESUMIDA, em texto institucional curto, em português do Brasil formal, " +
+        "de um relatório de análise. O despacho é APENAS um resumo do relatório: texto curto e objetivo, sem explicações. Reescreva as exigências de forma RESUMIDA, em texto institucional curto, em português do Brasil formal, " +
         "no imperativo institucional (\"Apresentar…\", \"Corrigir…\", \"Compatibilizar…\", \"Indicar…\"). Regras:\n" +
         "1. Agrupe as exigências por assunto, nesta ordem quando houver: titularidade e documentação; implantação e afastamentos; índices " +
         "urbanísticos; iluminação e ventilação; acessibilidade; instalações; representação gráfica e cotas; outros. O campo \"grupo\" é o " +
         "título do assunto, em MAIÚSCULAS (ex.: \"TITULARIDADE E DOCUMENTAÇÃO\").\n" +
         "2. Uma exigência por assunto quando possível: junte as pendências do mesmo assunto numa só, sem perder nenhuma providência pedida.\n" +
-        "3. Cada exigência diz, nesta ordem, o problema, a correção a fazer e o fundamento legal, em uma ou duas frases.\n" +
+        "3. Cada exigência é curta e objetiva: o problema e a correção a fazer, em uma frase (no máximo duas), sem justificativas.\n" +
         "4. Não repita o texto técnico do relatório (medidas, contas e descrições longas): resuma o que o requerente precisa fazer.\n" +
         "5. Nada de hipóteses, suposições, recomendações nem itens que atendem: só o que está nas pendências recebidas.\n" +
         "6. O campo \"fundamento\" leva SOMENTE os fundamentos que vieram nas pendências do assunto (junte-os com \"; \" se forem vários, sem " +
-        "repetir). Nunca invente lei, artigo ou norma; sem fundamento recebido, deixe o campo vazio.\n" +
+        "repetir), de forma objetiva: só a norma e o dispositivo (ex.: \"Lei Municipal nº 1.234/2011, art. 45\"), sem transcrever nem explicar " +
+        "o texto da lei. Nunca invente lei, artigo ou norma; sem fundamento recebido, deixe o campo vazio.\n" +
         "7. Não mude protocolo, requerente nem assunto; não acrescente saudação, fechamento nem assinatura.";
 
     /// <summary>Monta o pedido de resumo: as regras e as pendências incluídas do rascunho (item, situação, texto e fundamento), em JSON;

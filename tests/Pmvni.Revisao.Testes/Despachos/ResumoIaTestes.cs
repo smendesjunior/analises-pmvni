@@ -28,6 +28,8 @@ public sealed class ResumoIaTestes
         Assert.Contains("imperativo institucional", prompt, StringComparison.Ordinal);
         Assert.Contains("Agrupe as exigências por assunto", prompt, StringComparison.Ordinal);
         Assert.Contains("Nunca invente lei", prompt, StringComparison.Ordinal);
+        Assert.Contains("APENAS um resumo do relatório", prompt, StringComparison.Ordinal);
+        Assert.Contains("sem transcrever nem explicar", prompt, StringComparison.Ordinal);
         Assert.Contains("nem itens que atendem", prompt, StringComparison.Ordinal);
         Assert.Contains("Não repita o texto técnico", prompt, StringComparison.Ordinal);
         Assert.Contains("\"exigencias\"", prompt, StringComparison.Ordinal);
