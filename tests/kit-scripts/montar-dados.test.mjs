@@ -81,6 +81,19 @@ test('referencia_resolve_para_dono', async () => {
   assert.equal(itens.find(i => i.id === 'C').verificacao, `Ver também item ${n}.`);
 });
 
+test('mais de uma repetição conserva um ID distinto para cada achado e prioridade', async () => {
+  const dir = pasta({ intruso: true });
+  const caminho = join(dir, 'itens-grupo-06.json');
+  const grupo = lerJson(caminho);
+  grupo.itens.push(item('OF-AFAST', 9, 'ATENDE'), item('OF-AFAST', 9, 'NAO_COMPROVADO', { prioridade: 1 }));
+  gravar(dir, 'itens-grupo-06.json', grupo);
+  await montar(dir);
+  const itens = lerJson(join(dir, 'dados.json')).itens;
+  assert.equal(new Set(itens.map(i => i.id)).size, itens.length);
+  assert.equal(Object.keys(lerJson(join(dir, 'prioridades.json'))).length, itens.length);
+  assert.equal(itens.find(i => i.id === 'OF-AFAST').situacao, 'NAO_ATENDE');
+});
+
 test('prioridades_apos_consolidacao', async () => {
   const dir = pasta({ consolidar: true });
   await montar(dir);

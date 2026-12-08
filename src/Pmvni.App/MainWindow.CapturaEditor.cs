@@ -10,6 +10,55 @@ namespace Pmvni.App;
 /// de exemplo; a folha depois de aplicar; e o DOCX e o PDF gerados (sem assinatura), para conferir que a formatação chega ao arquivo.</summary>
 public sealed partial class MainWindow
 {
+    async Task ConferirGeracaoComJanelaAbertaAsync(string pasta)
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ")))
+            throw new InvalidOperationException("Use pastas de dados e kit de teste para esta captura.");
+        var raiz = Path.Combine(pasta, "processos");
+        var pastaProcesso = Path.Combine(raiz, "2099", "0001 - 2099 - TESTE FICTICIO");
+        Directory.CreateDirectory(pastaProcesso);
+        DefinirPastaProcessos(raiz);
+        await AbrirNovoDespachoAsync(TipoDespacho.Correcao);
+        var s = novo ?? throw new InvalidOperationException("O modelo de correção não abriu.");
+        await TrocarProcessoNaVezAsync(s.Processos.Single());
+        var r = s.Rascunho ?? throw new InvalidOperationException("O processo fictício não abriu.");
+        var id = r.AdicionarExigencia("Texto inicial fictício.", "", "GRUPO TESTE");
+        AtualizarPrevia();
+        var chave = "exigencia:" + id + ":texto";
+        N.PedirAIaNoEditor = (_, _, _, _) => Task.FromResult("Conferir a **medida fictícia**.");
+        N.AbrirGrupo(GruposDespacho.Exigencia(id), chave);
+        var editor = N.EditorDaJanela ?? throw new InvalidOperationException("A janela da exigência não abriu.");
+        for (var i = 0; i < 50 && (!editor.Caixa.IsLoaded || editor.TextoPuro != "Texto inicial fictício."); i++) await Task.Delay(100);
+        if (editor.TextoPuro != "Texto inicial fictício.") throw new InvalidOperationException("O texto da exigência não carregou.");
+        editor.Carregar(TextoRico.DeTexto("Texto manual fictício."));
+
+        async Task GerarEscolhendoAsync(string botao)
+        {
+            var geracao = GerarEConferirAsync();
+            var dialogo = await EsperarDialogoAsync() ?? throw new InvalidOperationException("O Editor avançou sem consultar as edições da janela.");
+            var acao = NosDe(dialogo).OfType<Microsoft.UI.Xaml.Controls.Button>().First(b => b.Name == botao);
+            ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(acao)).Invoke();
+            await geracao;
+        }
+
+        await GerarEscolhendoAsync("CloseButton");
+        if (!N.JanelaGrupoAberta || s.Preparacao is not null || editor.TextoPuro != "Texto manual fictício.")
+            throw new InvalidOperationException("Voltar não manteve a edição aberta.");
+        if (await editor.PedirIaParaCapturaAsync("Ajuste o texto fictício.") is { } erro) throw new InvalidOperationException(erro);
+        await GerarEscolhendoAsync("PrimaryButton");
+        if (r.Pendencias.Single().Texto != "Conferir a medida fictícia." || s.Preparacao is not { Erros.Count: 0, Pdf: { } pdf } prep)
+            throw new InvalidOperationException("A edição não chegou ao preparo. " + s.Preparacao?.MensagemSemPdf);
+        await File.WriteAllBytesAsync(Path.Combine(pasta, "despacho-ficticio.docx"), prep.Docx);
+        await File.WriteAllBytesAsync(Path.Combine(pasta, "despacho-ficticio.pdf"), pdf);
+        VoltarParaEdicao();
+        await TrocarTipoNaVezAsync(TipoDespacho.Aprovacao);
+        await TrocarTipoNaVezAsync(TipoDespacho.Correcao);
+        if (s.Rascunho?.Pendencias.SingleOrDefault()?.Texto != "Conferir a medida fictícia.")
+            throw new InvalidOperationException("A troca de tipo perdeu o rascunho de correção.");
+        await File.WriteAllTextAsync(Path.Combine(pasta, "janela-despacho.ok"), "Voltar, validar ajuste da IA, gerar Word e PDF e recuperar o rascunho por tipo conferidos.");
+    }
+
     static readonly TipoDespacho[] TiposDaCaptura =
         [TipoDespacho.Aprovacao, TipoDespacho.Correcao, TipoDespacho.Entrega, TipoDespacho.Devolucao, TipoDespacho.Generico];
 

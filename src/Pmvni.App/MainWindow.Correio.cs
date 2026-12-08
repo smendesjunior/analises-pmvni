@@ -352,6 +352,41 @@ public sealed partial class MainWindow
         AjustarGeometriaCorreio();
     }
 
+    bool fechandoAuxiliarCorreio;
+
+    bool AguardarJanelasDoCorreioAoFechar()
+    {
+        if (fechandoAuxiliarCorreio) return true;
+        if (processoCorreio is not { HasExited: false } correio || janelaCorreio == 0) return false;
+        var auxiliar = CorreioWin.Auxiliar(correio.Id, janelaCorreio);
+        if (auxiliar == 0) return false;
+        fechandoAuxiliarCorreio = true;
+        _ = FecharAuxiliarCorreioAsync(auxiliar);
+        return true;
+    }
+
+    async Task FecharAuxiliarCorreioAsync(nint janela)
+    {
+        try
+        {
+            // WM_CLOSE deixa a composição decidir se deve gravar, descartar ou continuar editando.
+            // Um diálogo que já estava aberto também pertence ao Thunderbird.
+            var ativa = CorreioWin.GetLastActivePopup(janela);
+            CorreioWin.SetForegroundWindow(ativa != 0 ? ativa : janela);
+            if (CorreioWin.IsWindowEnabled(janela) && !CorreioWin.PostMessage(janela, 0x10, 0, 0)) return;
+            var livre = Stopwatch.StartNew();
+            while (!fechada && CorreioWin.IsWindow(janela) && CorreioWin.IsWindowVisible(janela))
+            {
+                if (!CorreioWin.IsWindowEnabled(janela)) livre.Restart();
+                // Cancelar a confirmação deixa a janela habilitada para continuar escrevendo.
+                else if (livre.Elapsed >= TimeSpan.FromSeconds(2)) return;
+                await Task.Delay(100);
+            }
+            if (!fechada) DispatcherQueue.TryEnqueue(Close);
+        }
+        finally { fechandoAuxiliarCorreio = false; }
+    }
+
     void LiberarCorreio()
     {
         encerrandoCorreio = true;
@@ -366,11 +401,7 @@ public sealed partial class MainWindow
                     CorreioWin.ShowWindow(janela, 0);
                     CorreioWin.PostMessage(janela, 0x10, 0, 0);
                 }
-                if (!processo.WaitForExit(4000))
-                {
-                    processo.Kill(entireProcessTree: true);
-                    processo.WaitForExit(3000);
-                }
+                // O Thunderbird termina as gravações do perfil e do IMAP no próprio processo.
             }
             catch (InvalidOperationException) when (processo.HasExited) { }
         }
@@ -395,6 +426,8 @@ public sealed partial class MainWindow
         [DllImport("user32",CharSet=CharSet.Unicode)] static extern int GetClassName(nint h,StringBuilder classe,int tamanho);
         [DllImport("user32")] internal static extern nint GetWindow(nint h,uint cmd);
         [DllImport("user32")] internal static extern bool IsWindowVisible(nint h);
+        [DllImport("user32")] internal static extern bool IsWindowEnabled(nint h);
+        [DllImport("user32")] internal static extern nint GetLastActivePopup(nint h);
         [DllImport("user32")] internal static extern bool IsWindow(nint h);
         [StructLayout(LayoutKind.Sequential)] internal struct Ponto { internal int X, Y; }
         [DllImport("user32")] internal static extern bool ClientToScreen(nint h, ref Ponto ponto);
@@ -406,6 +439,25 @@ public sealed partial class MainWindow
         [DllImport("user32")] internal static extern bool SetWindowPos(nint h,nint depois,int x,int y,int w,int altura,uint flags);
         [DllImport("user32")] internal static extern bool ShowWindow(nint h,int cmd);
         [DllImport("user32")] internal static extern bool PostMessage(nint h,uint msg,nint w,nint l);
+        internal static nint Auxiliar(int pid, nint principal)
+        {
+            nint encontrada = 0;
+            EnumWindows((h, _) =>
+            {
+                if (h == principal || !IsWindowVisible(h)) return true;
+                GetWindowThreadProcessId(h, out int dono);
+                if (dono != pid) return true;
+                var proprietaria = GetWindow(h, 4);
+                if (proprietaria != 0 && proprietaria != principal) return true;
+                var classe = new StringBuilder(80);
+                GetClassName(h, classe, classe.Capacity);
+                if (classe.ToString() != "MozillaWindowClass") return true;
+                encontrada = h;
+                return false;
+            }, 0);
+            return encontrada;
+        }
+
         internal static nint Principal(int pid, bool ocultaDoEditor = false)
         {
             nint found=0;

@@ -129,7 +129,7 @@ public sealed partial class MainWindow
         n.BotaoVoltar.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(() => { VoltarParaEdicao(); return Task.CompletedTask; }));
         // A releitura da lista depois de gravar pode falhar (pasta na rede): o aviso fica na tela, sem exceção solta.
         n.BotaoGravar.Click += async (_, _) => await TentarAsync(() => GravarDespachoAsync());
-        Task FecharPainel() => NaFilaAsync(() => TentarAsync(() => { FecharNovoDespacho(); return Task.CompletedTask; }));
+        Task FecharPainel() => NaFilaAsync(() => TentarAsync(async () => { await SairDoNovoDespachoAsync(); }));
         n.BotaoCancelar.Click += async (_, _) => await FecharPainel();
         n.FecharOrigem.Click += async (_, _) => await FecharPainel();
         n.BotaoMarcarTodas.Click += (_, _) => { foreach (var c in n.CaixasDasPaginas) c.IsChecked = true; };
@@ -362,7 +362,7 @@ public sealed partial class MainWindow
     {
         var hoje = Hoje();
         var (relatorios, etapas, sugerida) = await Task.Run(() => SessaoNovoDespacho.LerProcesso(p, hoje));
-        if (!ReferenceEquals(novo, s)) return false;
+        if (!await ResolverJanelaDoDespachoAsync(s)) return false;
         s.DefinirProcesso(p, relatorios, etapas, etapa ?? sugerida);
         pacote ??= FluxoNovoDespacho.MaisNovo(relatorios);
         PreencherOrigem(s);
@@ -405,7 +405,7 @@ public sealed partial class MainWindow
             if (ReferenceEquals(novo, s)) N.MostrarBloqueios(["O relatório " + Path.GetFileName(caminho) + " não pôde ser lido: " + Erro(e)]);
             return false;
         }
-        if (!ReferenceEquals(novo, s)) return false;
+        if (!await ResolverJanelaDoDespachoAsync(s)) return false;
         s.DefinirPacote(caminho, pacote, bloqueios);
         PreencherOrigem(s);
         if (bloqueios.Count > 0)
@@ -472,7 +472,7 @@ public sealed partial class MainWindow
         string? motivo = null;
         try
         {
-            var retrato = IaDespacho.Prompt(r, "");
+            var retrato = r.Salvar();
             var pecas = await LerPecasAsync();
             cancelar.Token.ThrowIfCancellationRequested();
             // A IA e o modelo de Ajustes › Inteligência artificial › Modelos de IA, com o tempo-limite do resumo.
@@ -480,7 +480,7 @@ public sealed partial class MainWindow
             var saida = await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, IaDespacho.PromptResumo(r), cancelar.Token, null, null, ia.Opcoes);
             if (fechada || !ReferenceEquals(novo, s) || !ReferenceEquals(s.Rascunho, r)) return;
             if (s.Passo != PassoNovoDespacho.Conteudo || s.Preparando) motivo = FluxoNovoDespacho.ResumoDescartadoSaiu;
-            else if (IaDespacho.Prompt(r, "") != retrato) motivo = FluxoNovoDespacho.ResumoDescartadoEdicao;
+            else if (N.GrupoComEdicao || !r.Salvar().Igual(retrato)) motivo = FluxoNovoDespacho.ResumoDescartadoEdicao;
             else if (IaDespacho.LerResumo(saida, r) is not { } novas) motivo = IaDespacho.Ler(saida) is null ? FluxoNovoDespacho.ResumoInvalido : FluxoNovoDespacho.ResumoVazio;
             else
             {
@@ -551,6 +551,7 @@ public sealed partial class MainWindow
     async Task AutomaticoNoPainelNaVezAsync()
     {
         if (novo is not { SoPdf: false, Tipo: TipoDespacho.Correcao } s || s.Passo == PassoNovoDespacho.Conferencia || s.Preparando) return;
+        if (!await ResolverJanelaDoDespachoAsync(s)) return;
         if (s.Processo is not null && FluxoNovoDespacho.TemEdicoes(s.Rascunho)
             && !await Perguntas.Atual.ConfirmarAsync("Substituir o despacho pelo relatório?",
                 "As exigências e os campos que você já editou neste despacho serão trocados pelos do relatório.", "Substituir", "Continuar editando", destrutiva: true))
@@ -596,6 +597,14 @@ public sealed partial class MainWindow
 
     // ---------- trocas na origem ----------
 
+    async Task<bool> ResolverJanelaDoDespachoAsync(SessaoNovoDespacho s)
+    {
+        if (!ReferenceEquals(novo, s)) return false;
+        if (await N.FecharJanelaGrupoAsync()) return ReferenceEquals(novo, s);
+        if (ReferenceEquals(novo, s)) PreencherOrigem(s);
+        return false;
+    }
+
     async Task TrocarTipoNaVezAsync(TipoDespacho t)
     {
         if (novo is not { SoPdf: false } s || t == s.Tipo) return;
@@ -607,7 +616,7 @@ public sealed partial class MainWindow
             return;
         }
         var modelo = await Task.Run(() => SessaoNovoDespacho.LerModelo(m, t));
-        if (!ReferenceEquals(novo, s)) return;
+        if (!await ResolverJanelaDoDespachoAsync(s)) return;
         s.DefinirModelo(modelo);
         if (s.CaminhoPacote is { } c) await CarregarPacoteAsync(s, c);
         else if (s.Etapa is not null) MontarSemRelatorio(s);
@@ -664,19 +673,18 @@ public sealed partial class MainWindow
     {
         if (caminho.Length == 0)
         {
-            if (novo is { SoPdf: false } s0 && s0.Pacote is not null) MontarSemRelatorio(s0);
+            if (novo is { SoPdf: false } s0 && s0.Pacote is not null && await ResolverJanelaDoDespachoAsync(s0)) MontarSemRelatorio(s0);
             return;
         }
         if (novo is not { SoPdf: false } s || string.Equals(s.CaminhoPacote, caminho, StringComparison.OrdinalIgnoreCase) && s.Pacote is not null) return;
         await CarregarPacoteAsync(s, caminho);
     }
 
-    Task TrocarEtapaNaVezAsync(EtapaDespacho e)
+    async Task TrocarEtapaNaVezAsync(EtapaDespacho e)
     {
-        if (novo is not { SoPdf: false } s || s.Etapa?.Nome == e.Nome) return Task.CompletedTask;
+        if (novo is not { SoPdf: false } s || s.Etapa?.Nome == e.Nome || !await ResolverJanelaDoDespachoAsync(s)) return;
         s.DefinirEtapa(e);
         if (s.Rascunho is not null) PreencherConteudo(s);
-        return Task.CompletedTask;
     }
 
     /// <summary>"Escolher arquivo…" do relatório base: o seletor (um <c>.rpmvni</c> de qualquer pasta ou o <c>dados.json</c> da análise).</summary>
@@ -867,6 +875,7 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Warning, "Nome de pasta inválido", "Escreva um nome de pasta (por exemplo, a data do despacho); ele não pode ser vazio, \".\" nem \"..\".");
             return;
         }
+        if (!await ResolverJanelaDoDespachoAsync(s)) return;
         try { Directory.CreateDirectory(pasta); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -901,7 +910,7 @@ public sealed partial class MainWindow
         {
             var pecas = await LerPecasAsync();
             cancelar.Token.ThrowIfCancellationRequested();
-            var retrato = IaDespacho.Prompt(r, "");
+            var retrato = r.Salvar();
             // A IA e o modelo de Ajustes › Inteligência artificial › Modelos de IA (2026-11-17), com o tempo-limite de sempre do despacho.
             var ia = PrepararIa(pecas, null);
             var saida = await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, IaDespacho.Prompt(r, instrucao), cancelar.Token, null, null, ia.Opcoes);
@@ -911,7 +920,7 @@ public sealed partial class MainWindow
                 MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "O despacho saiu da edição enquanto a IA respondia; a resposta foi descartada para o PDF e o recibo continuarem iguais. Volte à edição e aplique a instrução de novo.");
                 return;
             }
-            if (IaDespacho.Prompt(r, "") != retrato)
+            if (n.GrupoComEdicao || !r.Salvar().Igual(retrato))
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "O despacho foi editado enquanto a IA respondia; a resposta foi descartada para não apagar a sua edição. Aplique a instrução de novo.");
                 return;
@@ -973,7 +982,13 @@ public sealed partial class MainWindow
     async Task GerarEConferirNaVezAsync()
     {
         // Auditoria 2026-11-28: com a IA respondendo (instrução ou resumo), não gera (a resposta mudaria o rascunho depois do PDF).
-        if (IaRespondendo || novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } s || !FluxoNovoDespacho.PodeGerar(r)) return;
+        if (IaRespondendo || novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } s) return;
+        if (N.GrupoAguardandoIa)
+        {
+            N.MostrarAviso(InfoBarSeverity.Informational, "Ajuste de texto em andamento", "Aguarde a resposta da IA ou cancele o ajuste na janela do grupo antes de gerar.");
+            return;
+        }
+        if (!await ResolverJanelaDoDespachoAsync(s) || !FluxoNovoDespacho.PodeGerar(r)) return;
         N.AvisoMensagem.IsOpen = false;
         N.LimparConferencia();
         // Assinatura digital (2026-11-16): com certificado configurado, a senha é pedida (ou lida do cofre) ANTES de gerar; cancelada ou
@@ -1208,7 +1223,11 @@ public sealed partial class MainWindow
             if (!await Perguntas.Atual.ConfirmarAsync("Descartar o despacho em edição?", "Nada foi gravado na pasta do processo.", "Descartar", "Continuar editando"))
                 return false;
         }
-        else GuardarRascunho(s);
+        else
+        {
+            if (!await ResolverJanelaDoDespachoAsync(s)) return false;
+            GuardarRascunho(s);
+        }
         if (ReferenceEquals(novo, s)) FecharNovoDespacho();
         return true;
     }

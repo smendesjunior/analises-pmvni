@@ -61,8 +61,18 @@ public sealed class GruposNaJanelaTestes
         var (marcadas, outro) = GruposNaJanela.LerIntervencao("obra nova, ampliação de obra e regularização");
         Assert.Equal(["obra nova", "ampliação de obra"], marcadas);
         Assert.Equal("regularização", outro);
-        Assert.Equal("obra nova, ampliação de obra, regularização", GruposNaJanela.Intervencao(marcadas, outro));
+        Assert.Equal("obra nova, ampliação de obra e regularização", GruposNaJanela.Intervencao(marcadas, outro));
         Assert.Equal("obra nova", GruposNaJanela.Intervencao(["obra nova"], "  "));
+    }
+
+    [Theory]
+    [InlineData("obra nova, ampliação de obra e reforma e demolição", "reforma e demolição")]
+    [InlineData("reforma, regularização e demolição", "reforma, regularização e demolição")]
+    public void reabrir_intervencao_preserva_o_texto_manual_sem_criar_pendencia(string gravado, string esperado)
+    {
+        var (marcadas, outro) = GruposNaJanela.LerIntervencao(gravado);
+        Assert.Equal(esperado, outro);
+        Assert.False(GruposNaJanela.LinhaMudou(GruposNaJanela.Intervencao(marcadas, outro), gravado));
     }
 
     [Theory]

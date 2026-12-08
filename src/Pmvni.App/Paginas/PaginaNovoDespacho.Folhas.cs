@@ -510,7 +510,7 @@ public sealed partial class PaginaNovoDespacho
         if (chave == ConteudoDespacho.ChaveIntervencao)
         {
             painel.Children.Add(new TextBlock { Text = GruposDespacho.NomeDoCampo(chave), Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
-            var marcadas = valor.Replace(" e ", ",", StringComparison.Ordinal).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var (marcadas, manual) = GruposNaJanela.LerIntervencao(valor);
             var caixas = ConteudoDespacho.NomesDasIntervencoes
                 .Select(n => new CheckBox { Content = n, IsChecked = marcadas.Contains(n, StringComparer.OrdinalIgnoreCase) }).ToList();
             foreach (var c in caixas) painel.Children.Add(c);
@@ -518,15 +518,14 @@ public sealed partial class PaginaNovoDespacho
             var outro = new TextBox
             {
                 Header = "Outro (digitar)", PlaceholderText = "Ex.: regularização de obra",
-                Text = string.Join(", ", marcadas.Where(n => !ConteudoDespacho.NomesDasIntervencoes.Contains(n, StringComparer.OrdinalIgnoreCase))),
+                Text = manual,
             };
             AutomationProperties.SetName(outro, "Outro tipo de obra");
             outro.KeyDown += (_, e) => { if ( e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; fly.Hide(); } };
             painel.Children.Add(outro);
             fly.Closed += (_, _) =>
             {
-                var novo = string.Join(", ", caixas.Where(c => c.IsChecked == true).Select(c => (string)c.Content)
-                    .Concat(string.IsNullOrWhiteSpace(outro.Text) ? [] : [outro.Text.Trim().Replace(" e ", ", ", StringComparison.Ordinal)]));
+                var novo = GruposNaJanela.Intervencao(caixas.Where(c => c.IsChecked == true).Select(c => (string)c.Content), outro.Text);
                 if (!string.Equals(novo, valor, StringComparison.Ordinal)) PreviaEditada?.Invoke(chave, novo);
             };
         }

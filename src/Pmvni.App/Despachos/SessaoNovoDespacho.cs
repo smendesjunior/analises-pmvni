@@ -184,7 +184,8 @@ internal sealed class SessaoNovoDespacho
         Recuperado = null;
         // 2026-12-07: sem rascunho na tela, as edições guardadas em disco deste processo e tipo voltam (RascunhosGuardados).
         var anterior = Rascunho ?? rascunhoAnterior;
-        if (anterior is null && !ignorarGuardado && Processo is { } processo && LerGuardado?.Invoke(processo, Tipo) is { } guardado)
+        var deOutroTipo = anterior is not null && anterior.Tipo != Tipo ? anterior : null;
+        if (anterior?.Tipo != Tipo && !ignorarGuardado && Processo is { } processo && LerGuardado?.Invoke(processo, Tipo) is { } guardado)
         {
             anterior = ConteudoDespacho.MontarEmBranco(Tipo, Info, Etapa.Data, "", "");
             anterior.Restaurar(guardado.Estado);
@@ -194,13 +195,13 @@ internal sealed class SessaoNovoDespacho
         if (anterior is { } antes)
         {
             TrouxeEdicoes = FluxoNovoDespacho.TemEdicoes(antes);
-            if (antes.Tipo != novo.Tipo)
-            {
-                // Outro tipo de despacho: o cabeçalho digitado continua valendo.
-                novo.DefinirCabecalho("protocolo", antes.Protocolo);
-                novo.DefinirCabecalho("requerente", antes.Requerente);
-            }
-            else TrazerDoAnterior(antes, novo);
+            if (antes.Tipo == novo.Tipo) TrazerDoAnterior(antes, novo);
+        }
+        if (deOutroTipo is { } origem)
+        {
+            // O cabeçalho acompanha a troca de tipo. Os demais campos pertencem ao rascunho de destino.
+            novo.DefinirCabecalho("protocolo", origem.Protocolo);
+            novo.DefinirCabecalho("requerente", origem.Requerente);
         }
         rascunhoAnterior = null;
         Rascunho = novo;

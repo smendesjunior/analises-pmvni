@@ -1,0 +1,15 @@
+--- a/XPI/api.js
++++ b/XPI/api.js
+@@ -1815,7 +1815,11 @@
+     key, name:MailServices.tags.getTagForKey(key), color:MailServices.tags.getColorForKey(key),
+     inherited:!direct.has(key)
+   }));
+-  return inboxLabelList(folder, native, []);
++  const labels = inboxLabelList(folder, native, []);
++  // Uma atribuição explícita nesta mensagem prevalece sobre responsáveis históricos.
++  if (labels.some(label => label.owner && !label.inherited))
++    return labels.filter(label => !label.owner || !label.inherited);
++  return labels;
+ }
+ function nativeMessageTagKeys(header) {
+   const keys = (header.getStringProperty("keywords") || "").split(/\s+/).filter(Boolean);

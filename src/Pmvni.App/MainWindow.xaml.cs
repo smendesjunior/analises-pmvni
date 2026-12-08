@@ -503,9 +503,14 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             {
                 // Desenvolvimento: um PNG da janela em cada módulo, e fecha.
                 Directory.CreateDirectory(pastaCaptura);
-                if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS") == "janela-relatorio")
+                var cenarioJanela = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS");
+                if (cenarioJanela is "janela-relatorio" or "janela-despacho")
                 {
-                    try { await ConferirJanelaRelatorioAsync(pastaCaptura); }
+                    try
+                    {
+                        if (cenarioJanela == "janela-relatorio") await ConferirJanelaRelatorioAsync(pastaCaptura);
+                        else await ConferirGeracaoComJanelaAbertaAsync(pastaCaptura);
+                    }
                     catch (Exception e) { await File.WriteAllTextAsync(Path.Combine(pastaCaptura, "falha.txt"), e.ToString()); }
                     Application.Current.Exit();
                     return;
@@ -1353,6 +1358,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     /// em andamento), grava e fecha; só pergunta se a gravação falhar (<see cref="FecharSessaoAsync"/>).</summary>
     async void AoFecharJanela(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        if (AguardarJanelasDoCorreioAoFechar()) { args.Cancel = true; return; }
         if (fecharDeVez || (sessao is null && novo is null && !ocupado && naFila == 0 && !sessaoNR.Execucoes.Any(e => !e.Abandonada)))
         {
             // 2026-11-28 (OBS-31): o fechamento é certo; antes de a janela sair, os cookies dos sites são guardados uma última vez (o

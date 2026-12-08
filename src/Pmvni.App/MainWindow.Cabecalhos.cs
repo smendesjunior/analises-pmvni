@@ -12,15 +12,12 @@ public sealed partial class MainWindow
 {
     internal JsonObject MedirCabecalhoDoModulo()
     {
-        var estilo = Application.Current.Resources["PmvniCabecalhoModulo"];
-        var pagina = AreaPaginas.Children.OfType<FrameworkElement>().FirstOrDefault(p => p.Visibility == Visibility.Visible);
         var r = new JsonObject { ["modulo"] = moduloAtual.ToString() };
-        if (pagina is null) return r;
         Windows.Foundation.Rect Caixa(FrameworkElement e) => e.TransformToVisual(Raiz).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
         bool Visivel(FrameworkElement e)
         {
             for (DependencyObject? o = e; o is not null; o = VisualTreeHelper.GetParent(o))
-                if (o is UIElement { Visibility: Visibility.Collapsed }) return false;
+                if (o is UIElement { Visibility: Visibility.Collapsed } or UIElement { Opacity: 0 }) return false;
             return e.ActualWidth > 0 && e.ActualHeight > 0;
         }
         IEnumerable<FrameworkElement> Todos(DependencyObject o)
@@ -28,7 +25,10 @@ public sealed partial class MainWindow
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
                 if (VisualTreeHelper.GetChild(o, i) is FrameworkElement f) { yield return f; foreach (var x in Todos(f)) yield return x; }
         }
-        var cab = Todos(pagina).OfType<Grid>().FirstOrDefault(g => ReferenceEquals(g.Style, estilo) && Visivel(g));
+        // BCI, GED e selos inserem navegadores transparentes no início de AreaPaginas.
+        var pagina = AreaPaginas.Children.OfType<FrameworkElement>().FirstOrDefault(p => p is not WebView2 && Visivel(p));
+        if (pagina is null) { r["sem_cabecalho"] = true; return r; }
+        var cab = Todos(pagina).OfType<Grid>().FirstOrDefault(g => g.Tag is "PmvniCabecalhoModulo" && Visivel(g));
         var barra = Todos(Faixa).OfType<Border>().FirstOrDefault(Visivel);
         var area = Caixa(AreaPaginas);
         r["area_x0"] = area.X; r["area_x1"] = area.X + area.Width;

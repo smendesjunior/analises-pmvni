@@ -10,11 +10,11 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 test('versoes', () => {
   const pc = lerJson(join(RAIZ_AC, '.claude-plugin', 'plugin.json'));
   const pg = lerJson(join(RAIZ_AG, '.codex-plugin', 'plugin.json'));
-  assert.equal(pc.version, '1.0.14');
-  assert.equal(pg.version, '1.1.17');
+  assert.equal(pc.version, '1.0.15');
+  assert.equal(pg.version, '1.1.18');
   // O analise-chatgpt tem também o manifesto da raiz (agent-plugins); o instalador recusa versões divergentes.
-  assert.equal(lerJson(join(RAIZ_AG, 'plugin.json')).version, '1.1.17');
-  assert.ok(pc.description.includes('1.1.17'), 'descrição do analise-claude cita o equivalente');
+  assert.equal(lerJson(join(RAIZ_AG, 'plugin.json')).version, '1.1.18');
+  assert.ok(pc.description.includes('1.1.18'), 'descrição do analise-claude cita o equivalente');
 });
 
 test('skill_ordem_nova', () => {

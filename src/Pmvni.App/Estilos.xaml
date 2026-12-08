@@ -1026,6 +1026,7 @@
   <x:Double x:Key="PmvniEspacoModulo">12</x:Double>
   <Thickness x:Key="PmvniRecuoPaginaModulo">0,6,0,0</Thickness>
   <Style x:Key="PmvniCabecalhoModulo" TargetType="Grid" BasedOn="{StaticResource PmvniSuperficieElevada}">
+    <Setter Property="Tag" Value="PmvniCabecalhoModulo"/>
     <Setter Property="MinHeight" Value="76"/>
     <Setter Property="Padding" Value="14,10"/>
     <Setter Property="ColumnSpacing" Value="12"/>

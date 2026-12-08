@@ -33,18 +33,11 @@ public static class GruposNaJanela
     }
 
     /// <summary>O tipo de obra gravado ("obra nova, ampliação de obra e regularização"): as opções marcadas e o que não é opção (o "Outro").</summary>
-    public static (IReadOnlyList<string> Marcadas, string Outro) LerIntervencao(string valor)
-    {
-        var partes = (valor ?? "").Replace(" e ", ",", StringComparison.Ordinal)
-            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        var marcadas = ConteudoDespacho.NomesDasIntervencoes.Where(n => partes.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList();
-        var outro = string.Join(", ", partes.Where(n => !ConteudoDespacho.NomesDasIntervencoes.Contains(n, StringComparer.OrdinalIgnoreCase)));
-        return (marcadas, outro);
-    }
+    public static (IReadOnlyList<string> Marcadas, string Outro) LerIntervencao(string valor) => ConteudoDespacho.LerIntervencao(valor);
 
     /// <summary>O texto a aplicar em <see cref="ConteudoDespacho.ChaveIntervencao"/>: as opções marcadas e o "Outro" digitado.</summary>
     public static string Intervencao(IEnumerable<string> marcadas, string outro) =>
-        string.Join(", ", marcadas.Concat(string.IsNullOrWhiteSpace(outro) ? [] : [outro.Trim().Replace(" e ", ", ", StringComparison.Ordinal)]));
+        ConteudoDespacho.Intervencoes(Enum.GetValues<Intervencao>().Where(i => marcadas.Contains(ConteudoDespacho.NomesDasIntervencoes[(int)i])), outro);
 
     /// <summary>O rodapé da janela: quantas edições ainda não foram aplicadas ao despacho.</summary>
     public static string Rodape(int pendentes) => pendentes switch

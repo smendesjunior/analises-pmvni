@@ -788,7 +788,7 @@ async function iniciar(){
   partEnds[type].push({end:array.length/3,fid});
  }
  const estadio=(data.lotBuildings||[]).find(([r])=>r==='01010270421001');
- const fidsEstadio=new Set(estadio?.[3]||[]);
+ const fidsEstadio=new Set(estadio?.[3]||[]),modeloDoEstadio=new Set();
  if(estadio){
   const inicio=landmarkVertices.length;
   construirEstadio(landmarkVertices,landmarkColors,elevation);
@@ -800,7 +800,11 @@ async function iniciar(){
   if(height===null||unassignedBuildingIds.has(fid)){for(const ring of rings)outline({g:[ring.flat()]},footprints,.55);recordPart(fid,footprints,f0,2);continue;}
   const candidates=pickCandidatesByFid.get(fid);
   if(candidates?.length)pickParcelByFid.set(fid,choosePickParcel(candidates,rings));
-  if(fidsEstadio.has(fid)&&(fid===4454||fid===4455||(fid>=3837&&fid<=3856)))continue;
+  if(fidsEstadio.has(fid)&&(fid===4454||fid===4455||(fid>=3837&&fid<=3856))){
+   // Essas feições foram desenhadas como uma única malha do estádio.
+   modeloDoEstadio.add(fid);
+   continue;
+  }
   const points=rings.map(r=>r.slice(0,-1).map(([x,y])=>new THREE.Vector2(x,y)));if(points[0].length<3)continue;
   const flat=points.flat(),ground=flat.map(p=>elevation(p.x,p.y)),top=ground.reduce((a,b)=>a+b,0)/ground.length+height;
   const landmark=data.landmarks?.[fid];
@@ -1001,13 +1005,14 @@ async function iniciar(){
   byRegistration.get(k).push({x,z,fids,pano,labels});
  }
  let previousFids=new Set();
- function markBuildings(selectedLots){
-  const next=new Set();let view=null,labels=null;
+ function markBuildings(selectedLots,fid){
+  const next=new Set(fid==null?[]:[fid]);let view=null,labels=null;
   for(const lot of selectedLots)for(const row of byRegistration.get(key(lot.r))||[]){
    if(lot.g.reduce((inside,r)=>inside!==contains(r,row.x,row.z),false)){view=view||row.pano;labels=labels||row.labels;for(const fid of row.fids)next.add(fid);}
   }
+  for(const id of modeloDoEstadio)if(next.delete(id))next.add(4455);
   function paint(fid,value){for(const [type,start,end] of buildingRanges.get(fid)||[]){
-   const attr=selectable[type];attr.array.fill(fid===4455&&estadio?value*.065:value,start,end);attr.needsUpdate=true;
+   const attr=selectable[type];attr.array.fill(value,start,end);attr.needsUpdate=true;
   }}
   for(const fid of previousFids)if(!next.has(fid))paint(fid,0);
   for(const fid of next)if(!previousFids.has(fid))paint(fid,1);
@@ -1018,7 +1023,28 @@ async function iniciar(){
   previousFids=next;
  }
  function focus(x,z,distance){const y=elevation(x,z)||900;orbit.target.set(x,y,z);cam.position.set(x+distance*.45,y+distance*.72,z+distance*.68);orbit.update()}
- let selecionados=[];window.selecionar3d=(ids,zoom)=>{selecionados=ids;document.getElementById("lot").disabled=!ids.length;if(highlight){scene.remove(highlight);highlight.geometry.dispose();highlight.material.dispose()}const selected=ids.map(i=>lotes[i]).filter(Boolean),a=[];for(const l of selected)outline(l,a,.9);markBuildings(selected);highlight=line(a,0xe22d28);highlight.material.depthTest=false;highlight.renderOrder=3;info.textContent=selected.length?'Inscrição '+selected.map(l=>l.r||'sem inscrição').join(', '):'';if(zoom&&a.length){const box=highlight.geometry.boundingBox || (highlight.geometry.computeBoundingBox(),highlight.geometry.boundingBox);const mid=box.getCenter(new THREE.Vector3());focus(mid.x,mid.z,Math.max(85,box.max.x-box.min.x,box.max.z-box.min.z)*2)}render()};
+ let selecionados=[],edificacaoAtual=null;
+ window.selecionar3d=(ids,zoom,fid=null)=>{
+  selecionados=ids;edificacaoAtual=fid;
+  document.getElementById("lot").disabled=!ids.length&&fid==null;
+  if(highlight){scene.remove(highlight);highlight.geometry.dispose();highlight.material.dispose()}
+  const selected=ids.map(i=>lotes[i]).filter(Boolean),a=[];
+  for(const lot of selected)outline(lot,a,.9);
+  if(fid!=null){
+   const rings=host?.contornoEdificacao?.(fid,data.ox,data.oy) ??
+    data.buildings.find(row=>row[0]===fid)?.[3].map(r=>r.flat());
+   if(rings)outline({g:rings},a,.9);
+  }
+  markBuildings(selected,fid);
+  highlight=line(a,0xe22d28);highlight.material.depthTest=false;highlight.renderOrder=3;
+  info.textContent=selected.length?'Inscrição '+selected.map(l=>l.r||'sem inscrição').join(', '):'';
+  if(zoom&&a.length){
+   highlight.geometry.computeBoundingBox();
+   const box=highlight.geometry.boundingBox,mid=box.getCenter(new THREE.Vector3());
+   focus(mid.x,mid.z,Math.max(85,box.max.x-box.min.x,box.max.z-box.min.z)*2);
+  }
+  render();
+ };
  const light=new THREE.DirectionalLight(0xfff7eb,.50);light.position.set(-2,4,-2);scene.add(light,new THREE.HemisphereLight(0xf5f8ff,0xe5e0d5,.68));
  const overlay=document.createElement('canvas');overlay.style.cssText='position:fixed;inset:0;pointer-events:none';overlay.setAttribute('aria-hidden','true');document.body.insertBefore(overlay,document.getElementById('paineis'));const pen=overlay.getContext('2d');
  const paineis=document.querySelectorAll('#paineis > *');
@@ -1214,7 +1240,7 @@ async function iniciar(){
   cam.position.copy(orbit.target).add(offset.setLength(raio));orbit.update();
  }
  const commands={near:()=>ajustarZoom(.67),far:()=>ajustarZoom(1.5),
-  home:()=>focus(nx*dx/2,ny*dy/2,20500),lot:()=>window.selecionar3d(selecionados,true)};
+  home:()=>focus(nx*dx/2,ny*dy/2,20500),lot:()=>window.selecionar3d(selecionados,true,edificacaoAtual)};
  for(const [id,action] of Object.entries(commands))document.getElementById(id).onclick=action;
  renderer.domElement.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.altKey||e.metaKey)return;
@@ -1232,7 +1258,7 @@ async function iniciar(){
  }
  orbit.addEventListener('change',cameraAlterada);window.addEventListener('resize',resize);focus(nx*dx/2,ny*dy/2,20500);resize();
  const ray=new THREE.Raycaster();
- const pickParts=new Map([[wallMesh,partEnds[0]],[roofMesh,partEnds[1]],[balconyMesh,partEnds[3]],[landmarkMesh,partEnds[4]]]);
+ const pickParts=new Map([[wallMesh,partEnds[0]],[roofMesh,partEnds[1]],[balconyMesh,partEnds[3]],[landmarkMesh,partEnds[4]],[footprintMesh,partEnds[2]]]);
  function contains(r,x,y){let inside=false;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){if((r[i+1]>y)!=(r[j+1]>y)&&x<(r[j]-r[i])*(y-r[i+1])/(r[j+1]-r[i+1])+r[i])inside=!inside}return inside}
  function choosePickParcel(candidates,rings){
   if(candidates.length===1)return candidates[0];
@@ -1253,19 +1279,23 @@ async function iniciar(){
   }
   return best;
  }
- function pickedLot(hit){
-  if(hit.object===terrain||hit.object===rochaBR){
-   const {x,z}=hit.point;
-   return lotes.findIndex(lot=>lot.g.reduce((inside,ring)=>inside!==contains(ring,x,z),false));
-  }
+ function pickedBuilding(hit){
+  if(!pickParts.has(hit.object))return null;
   // Each mesh batches its buildings in vertex order. A wall or overhang can project onto a different parcel.
-  const parts=pickParts.get(hit.object),vertex=hit.face.a;
+  const parts=pickParts.get(hit.object),vertex=hit.face?.a ?? hit.index;
   let lo=0,hi=parts.length;
   while(lo<hi){
    const mid=Math.floor((lo+hi)/2);
    if(parts[mid].end<=vertex)lo=mid+1;else hi=mid;
   }
-  const lot=pickParcelByFid.get(parts[lo]?.fid);
+  return parts[lo]?.fid ?? null;
+ }
+ function pickedLot(hit,fid){
+  if(hit.object===terrain||hit.object===rochaBR){
+   const {x,z}=hit.point;
+   return lotes.findIndex(lot=>lot.g.reduce((inside,ring)=>inside!==contains(ring,x,z),false));
+  }
+  const lot=pickParcelByFid.get(fid);
   return lot?lotes.indexOf(lot):-1;
  }
  const canvas=renderer.domElement;
@@ -1286,14 +1316,14 @@ async function iniciar(){
   const rect=canvas.getBoundingClientRect();
   cam.updateMatrixWorld();
   ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),cam);
-  const alvos=[terrain,roofMesh,wallMesh,balconyMesh,landmarkMesh];if(rochaBR)alvos.push(rochaBR);
+  const alvos=[terrain,roofMesh,wallMesh,balconyMesh,landmarkMesh,footprintMesh];if(rochaBR)alvos.push(rochaBR);
   const hit=ray.intersectObjects(alvos)[0];if(!hit)return;
-  if (host && hit.object!==terrain && hit.object!==rochaBR &&
-      host.escolherEdificacaoUtm(data.ox+hit.point.x,data.oy-hit.point.z)) return;
-  const i=pickedLot(hit);
+  const fid=pickedBuilding(hit);
+  if(fid!=null && host?.escolherEdificacaoUtm?.(data.ox+hit.point.x,data.oy-hit.point.z,fid))return;
+  const i=pickedLot(hit,fid);
   if(host)host.escolher(i);
-  else window.selecionar3d(i<0?[]:[i],false);
- });info.textContent='';if(host)window.selecionar3d(host.selecao(),true);
+  else window.selecionar3d(i<0?[]:[i],false,fid);
+ });info.textContent='';if(host)window.selecionar3d(host.selecao(),true,host.edificacaoSelecionada?.());
 }
 // Eixo local do campo em metros, medido na ortofoto municipal. U aponta para a Av. Domingos Perim e V para o gol sul.
 function construirEstadio(vertices,cores,elevation){

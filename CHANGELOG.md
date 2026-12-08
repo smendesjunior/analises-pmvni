@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.10
+
+- O visor 3D do QGIS destaca a edificação selecionada ao clicar no telhado ou ao abrir a cena com a edificação já selecionada. A troca de seleção remove o destaque anterior.
+- A geração do despacho permite aplicar as edições pendentes da janela flutuante. Alternar modelos recupera o rascunho de cada um.
+- Os plugins de análise descartam os itens superados quando uma prancha é substituída. A conferência das medidas e dos arquivos do comparativo também foi corrigida.
+- O Correio respeita a etiqueta atribuída explicitamente à mensagem IMAP. Ao fechar o Editor com uma composição aberta, o Thunderbird permite salvar o rascunho.
+
 ## 6.1.9
 
 - O Correio mantém a barra visível quando há duas ou mais abas abertas, inclusive na tela de ajustes.

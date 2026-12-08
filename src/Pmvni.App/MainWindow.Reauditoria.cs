@@ -91,8 +91,8 @@ public sealed partial class MainWindow
     /// <summary>A partida: a janela de escolha e a execução (no mesmo registro da análise).</summary>
     async Task RefazerAsync(EtapaRefeita etapa, IReadOnlyList<string> itens, string? numeroDoItem = null, bool comInstrucao = false)
     {
-        if (sessao is null) return;
-        var caminho = sessao.Caminho;
+        if (sessao is not { } origem) return;
+        var caminho = origem.Caminho;
         var execucao = execucaoDoAberto ?? await Task.Run(() => ExecucaoDoRelatorio.Localizar(caminho));
         var titulo = comInstrucao ? FluxoReauditoria.TituloInstrucao : FluxoReauditoria.TituloDa(etapa, itens.Count);
         if (execucao is null)
@@ -109,8 +109,10 @@ public sealed partial class MainWindow
         if (await EscolherPerfilAsync(execucao, etapa, itens.Count, numeroDoItem, comInstrucao) is not { } escolha) return;
         var (perfil, instrucao) = escolha;
         // O resultado entra neste relatório: o que estava sem gravar é gravado antes (a aplicação vai para o histórico depois dele).
-        if (sessao is { TemAlteracoesNaoGravadas: true }) await GravarAgoraAsync();
-        var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, caminho, etapa, instrucao);
+        if (!ReferenceEquals(sessao, origem)) return;
+        if (origem.TemAlteracoesNaoGravadas && !await GravarAgoraAsync()) return;
+        if (!ReferenceEquals(sessao, origem)) return;
+        var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, origem.Caminho, etapa, instrucao);
         var iniciada = await PartirAsync(async () => await sessaoNR.ReauditarAsync(execucao, pedido, await ajustes.ResolverPastaQgisAsync(), ajustes.PastaKit, ajustes.PastaKitEfetiva), null);
         if (iniciada is null) return;
         MostrarMensagem(InfoBarSeverity.Informational, titulo, instrucao is not null ? FluxoReauditoria.IniciadaInstrucao : FluxoReauditoria.Iniciada(etapa, itens.Count));
@@ -140,7 +142,7 @@ public sealed partial class MainWindow
             // 2026-12-02: com a instrução do analista, as tabelas (índices, iluminação e ventilação) também entram, no mesmo lote.
             if (!string.IsNullOrWhiteSpace(r.Instrucao))
                 mescla = ResultadoDaIa.Juntar(mescla, ResultadoDaIa.MesclarTabelas(s.Revisao.Projeto, conteudo.Projeto, ResultadoDaIa.BlocosDaInstrucao, valoresDaIa));
-            if (mescla.Lote is not null) await AplicarAsync(mescla.Lote);
+            if (mescla.Lote is not null && !await AplicarAsync(mescla.Lote)) return false;
             var texto = FluxoReauditoria.Aplicado(r.Etapa, mescla.Alterados, mescla.Preservados, mescla.SemCorrespondencia);
             MostrarMensagem(InfoBarSeverity.Success, titulo, texto);
             return true;

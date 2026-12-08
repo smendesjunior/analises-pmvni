@@ -407,6 +407,8 @@ internal sealed class EditorTextoDespacho
         try { esperaIa?.Cancel(); } catch (ObjectDisposedException) { }
     }
 
+    internal bool AguardandoIa => esperaIa is not null;
+
     // ---------- conteúdo ----------
 
     /// <summary>Põe o texto na caixa, com a formatação; o cursor vai para o fim (nada selecionado: digitar não apaga o texto).</summary>

@@ -916,6 +916,25 @@ public static class ConteudoDespacho
     /// <summary>Os nomes do tipo de obra, na ordem das caixas.</summary>
     public static IReadOnlyList<string> NomesDasIntervencoes => NomesIntervencao;
 
+    public static (IReadOnlyList<string> Marcadas, string Outro) LerIntervencao(string valor)
+    {
+        var partes = Regex.Split(TextoEditado.Normalizar(valor), @"(\s*,\s*| e )", RegexOptions.CultureInvariant);
+        var marcadas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var manual = new StringBuilder();
+        for (var i = 0; i < partes.Length; i += 2)
+        {
+            var nome = partes[i].Trim();
+            if (nome.Length == 0) continue;
+            if (NomesIntervencao.Contains(nome, StringComparer.OrdinalIgnoreCase)) marcadas.Add(nome);
+            else
+            {
+                if (manual.Length > 0) manual.Append(partes[i - 1]);
+                manual.Append(nome);
+            }
+        }
+        return (NomesIntervencao.Where(marcadas.Contains).ToList(), manual.ToString());
+    }
+
     /// <summary>Aplica ao rascunho a edição de um trecho da prévia: <c>cabecalho:protocolo|requerente|assunto|data</c>,
     /// <c>grupo:&lt;título atual&gt;</c>, <c>exigencia:&lt;id&gt;[:texto|:fundamento]</c>, <see cref="ChaveArea"/> e <see cref="ChaveIntervencao"/>
     /// (os nomes do tipo de obra separados por vírgula ou " e ", como aparecem no texto). false = chave desconhecida (nada muda).</summary>
@@ -949,11 +968,10 @@ public static class ConteudoDespacho
                 r.DefinirArea(texto);
                 return true;
             case "aprovacao" when chave == ChaveIntervencao:
-                var nomes = texto.Replace(" e ", ",", StringComparison.Ordinal).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                var (nomes, manual) = LerIntervencao(texto);
                 for (var i = 0; i < NomesIntervencao.Length; i++)
-                    r.DefinirIntervencao((Intervencao)i, nomes.Any(n => string.Equals(n, NomesIntervencao[i], StringComparison.OrdinalIgnoreCase)));
-                // O que não é um dos três tipos é o tipo digitado à mão (2026-11-17, "opção manual").
-                r.DefinirIntervencaoManual(string.Join(", ", nomes.Where(n => !NomesIntervencao.Contains(n, StringComparer.OrdinalIgnoreCase))));
+                    r.DefinirIntervencao((Intervencao)i, nomes.Contains(NomesIntervencao[i]));
+                r.DefinirIntervencaoManual(manual);
                 return true;
             default:
                 return false;

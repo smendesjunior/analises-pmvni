@@ -40,12 +40,15 @@ public sealed partial class PaginaNovoDespacho
     internal string? GrupoAberto { get; private set; }
     const string IdExigenciaNova = "nova-exigencia";
     internal bool JanelaGrupoAberta => GrupoAberto is not null;
+    internal bool GrupoAguardandoIa => camposNaJanela.Any(c => c.Editor?.AguardandoIa == true);
+    internal bool GrupoComEdicao => GrupoAguardandoIa || camposNaJanela.Any(c => Lido(c) is not null);
 
     GrupoDespacho? grupoNaJanela;
     readonly List<CampoNaJanela> camposNaJanela = [];
     Point? posicaoJanelaGrupo;
     bool janelaGrupoLigada;
     bool sincronizandoJanela;
+    bool perguntandoFechamento;
 
     /// <summary>Uma caixa da janela: o campo descrito e o controle que o edita.</summary>
     sealed class CampoNaJanela
@@ -227,13 +230,20 @@ public sealed partial class PaginaNovoDespacho
     /// <summary>Fechar (✕ ou Esc): com edições não aplicadas, pergunta (Aplicar / Descartar / Voltar). false = a janela continua aberta.</summary>
     internal async Task<bool> FecharJanelaGrupoAsync()
     {
+        if (perguntandoFechamento) return false;
         if (!JanelaGrupoAberta) return true;
         var pendentes = GrupoAberto == IdExigenciaNova
             ? camposNaJanela.Count(c => c.Editor is { } editor ? c.Pronto && editor.Ler().TextoPlano.Trim().Length > 0 : Lido(c) is not null)
             : Pendentes().Count;
         if (pendentes > 0)
         {
-            switch (await Perguntas.Atual.PerguntarFechamentoAsync(pendentes))
+            var id = GrupoAberto;
+            RespostaFechamento resposta;
+            perguntandoFechamento = true;
+            try { resposta = await Perguntas.Atual.PerguntarFechamentoAsync(pendentes); }
+            finally { perguntandoFechamento = false; }
+            if (GrupoAberto != id) return false;
+            switch (resposta)
             {
                 case RespostaFechamento.Voltar: return false;
                 case RespostaFechamento.Validar: return Concluir();

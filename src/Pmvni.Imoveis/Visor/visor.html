@@ -1220,12 +1220,20 @@ function escolherLote(indice){
 }
 function escolherEdificacao(f){
   loteamentoSelecionado = null; selecao = []; trechoSelecionado = null; edificioSelecionado = f;
+  const indice = porId.edificacoes.f.indexOf(f);
+  $("cena3d")?.contentWindow?.selecionar3d?.([], false, indice);
   desenhar();
-  enviar({tipo:"edificacao",i:porId.edificacoes.f.indexOf(f)});
+  enviar({tipo:"edificacao",i:indice});
 }
 window.visorTerreno = {
-  escolherEdificacaoUtm(x,y){
+  edificacaoSelecionada(){return edificioSelecionado ? porId.edificacoes.f.indexOf(edificioSelecionado) : null;},
+  contornoEdificacao(i,ox,oy){
+    return porId.edificacoes?.f[i]?.g?.map(r=>r.map((v,j)=>j%2?oy-origem[1]-v/10:origem[0]+v/10-ox));
+  },
+  escolherEdificacaoUtm(x,y,fid){
     if (modoSel || !porId.edificacoes?.visivel) return false;
+    const peloModelo = porId.edificacoes.f[fid];
+    if (peloModelo?.g?.length){ escolherEdificacao(peloModelo);return true; }
     const [wx,wy]=utmParaMundo(x,y);
     aplicarTransformacao();
     const alvo=noQuadro(porId.edificacoes,[wx,wy,wx,wy]).find(f => ctx.isPointInPath(f.p,telaX(wx)*dpr,telaY(wy)*dpr,"evenodd"));
@@ -1271,8 +1279,7 @@ function selecionar(indices, enquadrarSelecao){
   edificioSelecionado=null;
   trechoSelecionado=null;
   selecao = indices.filter(i => porId.lotes && porId.lotes.f[i]);
-  if (!selecao.length && enquadrarSelecao) return;
-  if (enquadrarSelecao) irAoLote();
+  if (enquadrarSelecao && selecao.length) irAoLote();
   $("cena3d")?.contentWindow?.selecionar3d?.(selecao, enquadrarSelecao);
   desenhar();
   enviar({ tipo:"lote", i:selecao[0] ?? -1 });
