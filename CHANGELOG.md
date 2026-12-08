@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.5
+
+- O botão Atualizar tudo abre a janela de progresso do instalador do kit PMVNI.
+
 ## 6.1.4
 
 - Pranchas aprovadas: o Editor emite diretamente a via para coassinatura com o visto do analista.
