@@ -28,6 +28,11 @@ static class Program
         try
         {
             if (args.Length == 0) return Uso();
+            if (args is [var script, "diario", _, _] && Path.GetFileName(script) == "sessoes.mjs" && cenario["telemetria_sessoes"] is JsonObject telemetria)
+            {
+                saida.WriteLine(telemetria.ToJsonString());
+                return 0;
+            }
             // 2026-11-30: no papel do node, o registro da sessão do auditor direto e a remontagem da entrega da reauditoria (a entrega
             // fictícia já está na pasta).
             if (args[0].EndsWith("gerar-rpmvni.mjs", StringComparison.OrdinalIgnoreCase)

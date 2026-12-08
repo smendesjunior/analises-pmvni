@@ -334,6 +334,30 @@ public sealed class PlanilhaTestes : IDisposable
         Assert.Equal(nomes.IndexOf("functionGroups") + 1, nomes.IndexOf("calcPr"));
     }
 
+    [Theory]
+    [InlineData("lessThanOrEqual", 10, 11)]
+    [InlineData("lessThan", 9, 10)]
+    [InlineData("greaterThan", 11, 10)]
+    [InlineData("equal", 10, 11)]
+    public void Regra_de_cor_vinda_do_excel_respeita_limiar_numerico(string operador, double temCor, double semCor)
+    {
+        var coluna = LeitorPlanilha.Ler(arquivo).Coluna(ChaveColuna.Status)!;
+        XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        TrocarParte("xl/worksheets/sheet1.xml", doc =>
+        {
+            var cf = doc.Root!.Elements(ns + "conditionalFormatting").First();
+            doc.Root!.Elements(ns + "conditionalFormatting").Skip(1).Remove();
+            cf.SetAttributeValue("sqref", coluna.Letra + "9:" + coluna.Letra + "100");
+            cf.ReplaceNodes(new XElement(ns + "cfRule", new XAttribute("type", "cellIs"),
+                new XAttribute("operator", operador), new XAttribute("dxfId", "0"), new XAttribute("priority", "1"),
+                new XElement(ns + "formula", "10")));
+        });
+        var status = LeitorPlanilha.Ler(arquivo).Coluna(ChaveColuna.Status)!;
+        Assert.NotNull(status.CorDe("", temCor));
+        Assert.Null(status.CorDe("", semCor));
+        Assert.Null(status.CorDe("", null));
+    }
+
     /// <summary>Reescreve uma parte do .xlsx de teste.</summary>
     void TrocarParte(string parte, Action<XDocument> mudar)
     {

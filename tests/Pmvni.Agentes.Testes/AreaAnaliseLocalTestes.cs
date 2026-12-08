@@ -98,6 +98,47 @@ public sealed class AreaAnaliseLocalTestes
     }
 
     [Fact]
+    public void Consulta_lê_estado_da_estacao_e_do_checkpoint_conferindo_a_assinatura()
+    {
+        using var c = new Caso();
+        var registro = c.Pedido.Registro.Pasta;
+        var outra = Path.Combine(c.Estacao, "outra");
+        Assert.Null(RecuperacaoAnaliseLocal.Consultar(c.Origem, registro, outra));
+        var area = c.Preparar();
+        c.Associar(area);
+        const string relativo = @".pmvni-ai\analise\engine_state.json";
+        var arquivo = Path.Combine(area.ProcessoLocal, relativo);
+        Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
+        File.WriteAllText(arquivo, JsonSerializer.Serialize(new
+        {
+            editor_execution = c.Id, etapa = "preparo",
+            stages = new { prepare = new { status = "EXECUTED", started = 1800000000, ended = 1800000180 } }
+        }));
+        Assert.Throws<IOException>(() => RecuperacaoAnaliseLocal.Consultar(c.Origem, registro, outra));
+        RecuperacaoAnaliseLocal.Salvar(c.Origem, area.ProcessoLocal, c.Id, "analise");
+        foreach (var (estacao, emDisco) in new[] { (c.Estacao.Caminho, true), (outra, false) })
+        {
+            var consulta = RecuperacaoAnaliseLocal.Consultar(c.Origem, registro, estacao)!;
+            Assert.Equal(emDisco, consulta.EmDisco);
+            Assert.Equal(area.ProcessoLocal, consulta.RaizRegistrada);
+            Assert.Equal("preparo", consulta.LerJson(relativo)!.Value.GetProperty("etapa").GetString());
+            Assert.Null(consulta.LerJson(@".pmvni-ai\analise\ausente.json"));
+            var duracao = Assert.Single(UsoDasIas.Historico(Path.Combine(c.Raiz, "processos"), null, estacao));
+            Assert.Equal(new DuracaoEtapa("prepare", Provedor.ChatGpt, TimeSpan.FromMinutes(3)), duracao);
+        }
+        var remota = RecuperacaoAnaliseLocal.Consultar(c.Origem, registro, outra)!;
+        var sha = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(arquivo)));
+        var checkpoint = ControlesDoProcesso.Execucao(c.Origem, "retomadas-locais", c.Id);
+        File.WriteAllText(Path.Combine(checkpoint, "objetos", sha[..2], sha), "{}");
+        Assert.Throws<InvalidDataException>(() => remota.LerJson(relativo));
+        const string peca = @"PROJETO\planta.pdf";
+        Assert.Equal(Path.Combine(c.Origem, peca),
+            RecuperacaoAnaliseLocal.OriginalConsultado(c.Origem, area.ProcessoLocal, Path.Combine(area.ProcessoLocal, peca)));
+        Assert.Null(RecuperacaoAnaliseLocal.OriginalConsultado(c.Origem, area.ProcessoLocal, peca));
+        Assert.Null(RecuperacaoAnaliseLocal.OriginalConsultado(c.Origem, area.ProcessoLocal, arquivo));
+    }
+
+    [Fact]
     public void Memoria_de_calculo_abre_parcela_e_recorte_da_execucao_e_recusa_substituicao()
     {
         using var c = new Caso();

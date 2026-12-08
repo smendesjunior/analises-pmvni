@@ -52,9 +52,14 @@ public static class LeitorPlanilha
 
         // Todas as células, por linha e coluna (com as fórmulas compartilhadas resolvidas pelo texto da mestra).
         var celulas = new Dictionary<int, Dictionary<int, (Celula Valor, int Estilo)>>();
-        var mestras = new Dictionary<string, string>(StringComparer.Ordinal);
+        var mestras = new Dictionary<string, (string Formula, int Coluna, int Linha)>(StringComparer.Ordinal);
         foreach (var c in dados.Descendants(S + "c"))
-            if (c.Element(S + "f") is { } f && (string?)f.Attribute("t") == "shared" && f.Value.Length > 0) mestras[(string?)f.Attribute("si") ?? ""] = f.Value;
+            if (c.Element(S + "f") is { } f && (string?)f.Attribute("t") == "shared" && f.Value.Length > 0
+                && (string?)c.Attribute("r") is { } referencia && (string?)f.Attribute("si") is { } grupo)
+            {
+                var (coluna, linha) = Planilha.Referencia(referencia);
+                mestras[grupo] = (f.Value, coluna, linha);
+            }
         var anterior = 0;
         foreach (var row in dados.Elements(S + "row"))
         {
@@ -71,7 +76,9 @@ public static class LeitorPlanilha
                 if (refc is null) continue;
                 var (col, _) = Planilha.Referencia(refc);
                 var v = p.Valor(c);
-                if (c.Element(S + "f") is { } f && f.Value.Length == 0 && mestras.TryGetValue((string?)f.Attribute("si") ?? "", out var m)) v = v with { Formula = m };
+                if (c.Element(S + "f") is { } f && f.Value.Length == 0 && (string?)f.Attribute("t") == "shared"
+                    && (string?)f.Attribute("si") is { } grupo && mestras.TryGetValue(grupo, out var m))
+                    v = v with { Formula = GravadorPlanilha.Deslocar(m.Formula, m.Linha, r, col - m.Coluna) };
                 linha[col] = (v, (int?)c.Attribute("s") ?? 0);
             }
         }
@@ -200,14 +207,19 @@ public static class LeitorPlanilha
         var m = Regex.Match(f, @"^(?:'?(?<aba>[^'!]+)'?!)?\$?(?<c1>[A-Z]+)\$?(?<l1>\d+)(?::\$?(?<c2>[A-Z]+)\$?(?<l2>\d+))?$");
         if (!m.Success) return [];
         var dados = celulas;
-        if (m.Groups["aba"].Success && p.Abas.FirstOrDefault(a => a.Nome == m.Groups["aba"].Value) is { Caminho.Length: > 0 } outra && outra.Caminho != parteAtual)
+        var parte = m.Groups["aba"].Success
+            ? p.Abas.FirstOrDefault(a => string.Equals(a.Nome, m.Groups["aba"].Value, StringComparison.OrdinalIgnoreCase)).Caminho
+            : parteAtual;
+        if (string.IsNullOrEmpty(parte)) return [];
+        if (parte != parteAtual)
         {
             dados = [];
-            foreach (var row in p.Ler(outra.Caminho)?.Root!.Element(S + "sheetData")?.Elements(S + "row") ?? [])
+            foreach (var c in p.Ler(parte)?.Root!.Element(S + "sheetData")?.Elements(S + "row").Elements(S + "c") ?? [])
             {
-                var l = dados[(int?)row.Attribute("r") ?? 0] = [];
-                foreach (var c in row.Elements(S + "c"))
-                    if ((string?)c.Attribute("r") is { } rr) l[Planilha.Referencia(rr).Coluna] = (p.Valor(c), 0);
+                if ((string?)c.Attribute("r") is not { } referencia) continue;
+                var (coluna, linha) = Planilha.Referencia(referencia);
+                if (!dados.TryGetValue(linha, out var valores)) dados[linha] = valores = [];
+                valores[coluna] = (p.Valor(c), 0);
             }
         }
         int c1 = Planilha.Indice(m.Groups["c1"].Value), l1 = int.Parse(m.Groups["l1"].Value, CultureInfo.InvariantCulture);

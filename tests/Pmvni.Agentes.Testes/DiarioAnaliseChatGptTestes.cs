@@ -30,6 +30,40 @@ public sealed class DiarioAnaliseChatGptTestes
     }
 
     [Fact]
+    public async Task Diario_soma_turnos_e_recupera_telemetria_das_sessoes_tecnicas()
+    {
+        using var t = Ambiente.PastaDeTeste("diario-telemetria");
+        var pasta = Path.Combine(t, DiarioAnaliseChatGpt.Pasta);
+        var script = Path.Combine(t, "sessoes.mjs");
+        var cenario = Path.Combine(t, "cenario.json");
+        File.WriteAllText(script, "");
+        var hora = DateTimeOffset.UtcNow;
+        var primeira = new { hora, usada = 5, reinicia = 999 };
+        var ultima = new { hora = hora.AddMinutes(1), usada = 9, reinicia = 999 };
+        File.WriteAllText(cenario, JsonSerializer.Serialize(new
+        {
+            telemetria_sessoes = new { primeira, ultima, pico = ultima,
+                sessoes = new[] { new { tokens = new { input_tokens = 60, cached_input_tokens = 20, output_tokens = 8 } } } }
+        }));
+        using var diario = new DiarioAnaliseChatGpt(t, "processo", _ => { });
+        Assert.Contains("aguardando leitura", Assert.Single(DiarioAnaliseChatGpt.Listar(pasta)).Consumo.Texto());
+        diario.Linha("mensagem simples", false);
+        for (var i = 0; i < 2; i++)
+            diario.Linha("""{"type":"turn.completed","usage":{"input_tokens":15,"cached_input_tokens":3,"output_tokens":2}}""", false);
+        await diario.MedirSessoesAsync(Ambiente.AgenteFalso, script, t, env => env["AGENTE_FALSO_CENARIO"] = cenario, default);
+        diario.Encerrar("concluida", null);
+        var consumo = Assert.Single(DiarioAnaliseChatGpt.Listar(pasta)).Consumo;
+        Assert.Equal(2, consumo.TurnosMedidos);
+        Assert.Equal(6, consumo.Cache);
+        Assert.Equal(9, consumo.UsoDaSessao().Usada5h);
+        Assert.Equal(60, consumo.UsoDaSessao().Entrada);
+        Assert.Equal(20, consumo.UsoDaSessao().CacheLido);
+        Assert.Equal(8, consumo.UsoDaSessao().Saida);
+        Assert.Contains("Maior leitura 9%", consumo.Texto());
+        Assert.Contains("Semana · sem leitura registrada", consumo.Texto());
+    }
+
+    [Fact]
     public void linha_gigante_da_sessao_entra_no_log_dentro_do_limite()
     {
         using var t = Ambiente.PastaDeTeste("diario-limite-linha");

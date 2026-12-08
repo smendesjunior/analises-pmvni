@@ -27,6 +27,27 @@ public class RelatorioRendererTestes : IDisposable
         return caminho;
     }
 
+    [Fact]
+    public void Figuras_da_previa_tem_referencias_distintas_quando_colidem_com_um_id_gerado()
+    {
+        var caminho = GravarModelo(json =>
+        {
+            var dados = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+            var figuras = dados["figuras"]!.AsArray();
+            var modelo = figuras[0]!.DeepClone().AsObject();
+            figuras.Clear();
+            modelo.Remove("id");
+            var primeira = modelo.DeepClone();
+            primeira["id"] = "figura-2";
+            figuras.Add(primeira);
+            figuras.Add(modelo);
+            return dados.ToJsonString();
+        });
+        var r = RelatorioRenderer.Renderizar(caminho, new(false, true), _modelo);
+        Assert.True(r.Ok, string.Join(", ", r.Erros));
+        Assert.Equal(["figura-2", "figura-2-2"], r.Refs.Where(x => x.Seletor == ".fig").Select(x => x.Id));
+    }
+
     /// <summary>Troca só a n-ésima (1ª = 1) ocorrência de <paramref name="de"/>.</summary>
     private static string TrocarNesima(string texto, string de, string por, int n)
     {

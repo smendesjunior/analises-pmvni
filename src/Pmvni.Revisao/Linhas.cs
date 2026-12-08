@@ -516,8 +516,8 @@ public static class TabelasRevisao
     public static string NomeDoCampo(string caminho)
     {
         var p = caminho.Split('/');
-        string N(int i) => (int.Parse(p[i], CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture);
-        bool Indice(int i) => p.Length > i && p[i].All(char.IsAsciiDigit) && p[i].Length > 0;
+        string? numero = p.Length > 1 && int.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out var indice) && indice < int.MaxValue
+            ? (indice + 1).ToString(CultureInfo.InvariantCulture) : null;
         return p[0] switch
         {
             "nome" when p.Length == 1 => "Nome",
@@ -532,8 +532,8 @@ public static class TabelasRevisao
             "processo" when p.Length == 1 => "Processo",
             "requerente" when p.Length == 1 => "Requerente",
             "pontos_confirmar" when p.Length == 1 => "Pontos a confirmar",
-            "dados" when p.Length == 3 && Indice(1) && p[2] == "valor" => "Dado " + N(1) + " da ficha do imóvel",
-            "quadros" when p.Length == 3 && Indice(1) => "Quadro " + N(1) + " — " + p[2] switch
+            "dados" when p.Length == 3 && numero is not null && p[2] == "valor" => "Dado " + numero + " da ficha do imóvel",
+            "quadros" when p.Length == 3 && numero is not null => "Quadro " + numero + " — " + p[2] switch
             {
                 "cor" => "cor",
                 "titulo" => "título",
@@ -542,10 +542,10 @@ public static class TabelasRevisao
                 _ => p[2],
             },
             "situacao_titulo" when p.Length == 1 => "Título da situação",
-            "detalhes" when p.Length == 2 && Indice(1) => "Detalhe " + N(1),
-            "textos" when p.Length == 2 && Indice(1) => "Texto da situação " + N(1),
-            "minimo" when p.Length == 3 && Indice(1) && p[2] == "texto" => "Mínimo exigido " + N(1),
-            "vaos" when p.Length == 3 && Indice(1) => "Vão " + N(1) + " — " + p[2] switch
+            "detalhes" when p.Length == 2 && numero is not null => "Detalhe " + numero,
+            "textos" when p.Length == 2 && numero is not null => "Texto da situação " + numero,
+            "minimo" when p.Length == 3 && numero is not null && p[2] == "texto" => "Mínimo exigido " + numero,
+            "vaos" when p.Length == 3 && numero is not null => "Vão " + numero + " — " + p[2] switch
             {
                 "codigo" => "código",
                 "medidas" => "medidas",

@@ -14,6 +14,7 @@ internal static class ConferenciaImpressao
         using var documento = PdfDocument.Open(pdf);
         if (folhas < 1 || documento.NumberOfPages != folhas + 1) return false;
         var pagina = documento.GetPage(folhas + 1);
+        if (pagina.GetAnnotations().Any()) return false;
         using var comandos = new MemoryStream();
         foreach (var op in pagina.Operations) op.Write(comandos);
         var texto = Encoding.ASCII.GetString(comandos.ToArray());

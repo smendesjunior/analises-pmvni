@@ -7,6 +7,22 @@ namespace Pmvni.Agentes.Testes;
 public class ModelosInstaladosTestes
 {
     [Fact]
+    public void Catalogo_local_parcial_preserva_modelos_validos_em_ordem()
+    {
+        using var t = Ambiente.PastaDeTeste("cache-modelos-parcial");
+        var arquivo = Path.Combine(t, "models_cache.json");
+        Assert.Empty(ModelosInstalados.Codex(t));
+        const string lista = """[null,{"slug":"modelo-a"},{"slug":5},"incompleto",{"slug":"modelo-b"}]""";
+        File.WriteAllText(arquivo, """{"models":""" + lista + "}");
+        Assert.Equal(new[] { "modelo-a", "modelo-b" }, ModelosInstalados.DaRota(null, t, null));
+        Assert.Equal(new[] { "modelo-a", "modelo-b" }, ModelosInstalados.Slugs(lista));
+        File.WriteAllText(arquivo, "false");
+        Assert.Empty(ModelosInstalados.Codex(t));
+        File.WriteAllText(arquivo, "{");
+        Assert.Empty(ModelosInstalados.Codex(t));
+    }
+
+    [Fact]
     public void MaisNovoDaFamiliaPeloNumeroDaVersao()
     {
         string[] slugs = ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.10-terra", "gpt-5.5", "codex-auto-review"];

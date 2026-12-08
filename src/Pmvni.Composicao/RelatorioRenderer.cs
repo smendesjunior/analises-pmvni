@@ -14,6 +14,20 @@ public sealed record OpcoesRender(bool Instrucoes, bool Rascunho, bool ImagensSo
 /// elementos do mesmo seletor, id estável e, nas seções, o texto do h2. Os refs NÃO alteram o HTML.</summary>
 public sealed record RefElemento(string Seletor, int Indice, string Id, string? Rotulo);
 
+/// <summary>Identifica cada figura recebida com a mesma chave na revisão e na prévia.</summary>
+public static class IdFigura
+{
+    public static string Registrar(string? recebido, int indice, HashSet<string> usados)
+    {
+        if (!string.IsNullOrEmpty(recebido) && usados.Add(recebido)) return recebido;
+        var raiz = "figura-" + (indice + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var id = raiz;
+        for (var sufixo = 2; !usados.Add(id); sufixo++)
+            id = raiz + "-" + sufixo.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return id;
+    }
+}
+
 /// <summary>Resultado do render. Com erros de conferência, <see cref="Html"/> é "" e <see cref="Refs"/> é vazio.</summary>
 public sealed record ResultadoRender(string Html, IReadOnlyList<string> Erros, IReadOnlyList<RefElemento> Refs)
 {
@@ -251,7 +265,12 @@ public static class RelatorioRenderer
     {
         var refs = new List<RefElemento>();
         for (var i = 0; i < itens.Count; i++) refs.Add(new RefElemento(".card", i, IdOu(itens[i], i, "item-"), null));
-        for (var i = 0; i < figuras.Count; i++) refs.Add(new RefElemento(".fig", i, IdOu(figuras[i], i, "figura-"), null));
+        var idsFiguras = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < figuras.Count; i++)
+        {
+            var id = IdFigura.Registrar(Dados.Obter(figuras[i], "id") as string, i, idsFiguras);
+            refs.Add(new RefElemento(".fig", i, id, null));
+        }
         var n = 0;
         foreach (Match s in Secao.Matches(html))
         {

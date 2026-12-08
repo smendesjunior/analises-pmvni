@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { promises as fs, readFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { join } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { cli, gravar, modulo, pastaTeste, provedores } from './lacunas-apoio.mjs';
+
+const sha = b => createHash('sha256').update(b).digest('hex');
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+const gif = Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==','base64');
+const jpg = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2Q==','base64');
+
+function partesPacote(arquivo) {
+  const bytes=readFileSync(arquivo), partes=new Map();
+  for(let p=0;bytes.readUInt32LE(p)===0x04034b50;) {
+    const tamanho=bytes.readUInt32LE(p+18), nomeFim=p+30+bytes.readUInt16LE(p+26);
+    const nome=bytes.toString('utf8',p+30,nomeFim), inicio=nomeFim+bytes.readUInt16LE(p+28);
+    partes.set(nome,bytes.subarray(inicio,inicio+tamanho));
+    p=inicio+tamanho;
+  }
+  return partes;
+}
+const figura=(id,imagem)=>({id,imagem,prancha:'Folha A',titulo:'Detalhe',fonte:'Prancha fictícia',
+  notas:[{elemento:'janela',itens:'01',texto:'Verificar altura.'}],marcacoes:[
+    {tipo:'regiao',caixa:[0.1,0.1,0.8,0.8],alvo:[0.2,0.2],lado:'direita',altura:0.5,numero:1},
+    {tipo:'texto',texto:'Peitoril',posicao:[0.2,0.4]}]});
+
+for (const provedor of provedores) {
+ const plugin='analise-'+provedor;
+ test(plugin+' preserva conferência ilegível, verifica recibo de mapa PDF e figuras do projeto editável',t=>{
+   const p=pastaTeste(t), id='A1', hash=sha(png), nome='mapa-pdf-'+hash+'.png';
+   const dados={itens:[{id,titulo:'[NOME DO REQUERENTE]'},{id},{id:'item-revisao-2'}],
+     localizacao:{imagem:nome,situacao:'CONFIRMADO',obs_mapa:{x_pct:1,y_pct:1,largura_pct:40,linhas:[{texto:'Divisa',fonte:'Territorial'}]}},
+     diagrama:{nota:'[DD/MM/AAAA]'},iluminacao:{sem_calculo:{motivo:'Sem medidas.',evidencia:'Folha A.'}},
+     figuras:[figura('F1','foto.jpg'),figura('F2','icone.gif'),figura('F3','danificada.bin')]};
+   const consulta={modalidade:'RELATORIO_PDF',situacao:'CONSULTADA',fonte:'Relatório fictício',resultado:'CONFIRMADO',
+     relatorio:{arquivo:'mapa.pdf',sha256:'a'.repeat(64),paginas:[1]},mapa_pdf:{sha256_pdf:'a'.repeat(64),pagina:1,sha256_png:hash,arquivo_png:nome,recorte:[0,0,1,1]}};
+   const origem=join(p,'dados.json'), conf=join(p,'conferencia.json'), saida=join(p,'entrega.rpmvni');
+   gravar(origem,dados); gravar(join(p,nome),png);
+   gravar(join(p,'foto.jpg'),jpg); gravar(join(p,'icone.gif'),gif); gravar(join(p,'danificada.bin'),'sem imagem');
+   gravar(join(p,'consulta-qgis.json'),consulta); gravar(join(p,'grafica.json'),{});
+   gravar(join(p,'matriz-evidencias.json'),{atribuicoes:{largura:{grupo:1}}});
+   gravar(join(p,'auditoria-final.json'),{objecoes_registradas:[{}, {id,texto:'Verificar largura.'}]});
+   gravar(conf,'{corrompido');
+   const gerar=()=>cli(plugin,'gerar-rpmvni',[origem,conf,saida],p);
+   const r=gerar(), avisos=r.avisos.map(a=>a.mensagem).join('\n');
+   assert.match(avisos,/identificador repetido/);
+   assert.match(avisos,/danificada.bin/);
+   assert.match(avisos,/Verificar largura/);
+   assert.match(avisos,/ainda não registrada: largura/);
+   assert.match(avisos,/marcador de exemplo/);
+   assert.match(r.informes.join('\n'),/análise manual/);
+   assert.equal(readFileSync(conf,'utf8'),'{corrompido');
+   const partes=partesPacote(saida), projeto=JSON.parse(partes.get('projeto.json'));
+   assert.equal(projeto.documento.iluminacao.atencao,'Sem medidas. Folha A.');
+   for(const [ext,conteudo] of [['jpg',jpg],['gif',gif],['png',png]]) assert.deepEqual(partes.get('assets/'+sha(conteudo)+'.'+ext),conteudo);
+   assert.equal(projeto.documento.localizacao.origem_grafica,'relatorio_pdf');
+   assert.ok(!projeto.documento.figuras[2].imagem);
+   gravar(join(p,'entrada-editor.json'),{pecas:[]});
+   gravar(join(p,nome),gif);
+   const errado=gerar().avisos.map(a=>a.mensagem).join('\n');
+   assert.match(errado,/deve estar no manifesto/);
+   assert.match(errado,/Mapa original do PDF diverge/);
+ });
+
+ test(plugin+' substitui mapa e painéis com comprovantes divergentes e completa a feição da ficha',t=>{
+   const p=pastaTeste(t), conf=join(p,'conferencia.json'), saida=join(p,'ensaiado.rpmvni');
+   gravar(join(p,'dados.json'),{itens:[{id:'A1'}],localizacao:{imagem:'vista.png'},
+     diagrama:{planta:{imagem:'vista.png'},volumetria:{imagem:'vista.png'}}});
+   gravar(join(p,'vista.png'),png); gravar(join(p,'geometria.geojson'),'{}');
+   const comprovante={origem:'terra_vetorial',sha256_png:sha(png),arquivo_png:'vista.png',
+       geometria:{arquivo:'geometria.geojson',sha256:sha('{}')},fontes:[{arquivo:'outra.geojson',sha256:'0'.repeat(64)}]};
+   gravar(join(p,'grafica.json'),{mapa:comprovante,planta:comprovante,volumetria:comprovante});
+   gravar(join(p,'auditoria-final.json'),'{ilegivel');
+   gravar(join(p,'consulta-qgis.json'),{});
+   gravar(join(p,'mapa-nativo','FICHA.JSON'),{feicao:42,resultado:'CANDIDATO'});
+   const r=cli(plugin,'gerar-rpmvni',['dados.json','conferencia.json','ensaiado.rpmvni'],p);
+   const avisos=r.avisos.map(a=>a.mensagem).join('\n');
+   assert.match(avisos,/fonte ou geometria divergente/);
+   assert.match(avisos,/conferência visual incompleta/);
+   assert.match(avisos,/Registro de conferência ilegível/);
+   assert.match(r.informes.join('\n'),/Feição da consulta completada/);
+   assert.equal(JSON.parse(readFileSync(conf)).consulta_qgis.feicao,42);
+   const proj=JSON.parse(partesPacote(saida).get('projeto.json'));
+   assert.equal(proj.documento.localizacao.origem_grafica,'mapa_nativo');
+   assert.ok(!proj.documento.diagrama.planta.imagem);
+   assert.ok(!proj.documento.diagrama.volumetria.imagem);
+ });
+
+ test(plugin+' registra novamente grupo parcial, associa sessão e isola identificadores de execução',t=>{
+   const p=pastaTeste(t), sessao=provedor==='claude'?'teste123456':randomUUID();
+   const env={CODEX_HOME:join(p,'codex'),CLAUDE_CONFIG_DIR:join(p,'claude')};
+   const gerar=(args,op={})=>cli(plugin,'gerar-rpmvni',args,p,{env,...op});
+   const grupo=join(p,'grupo-01.json'), matriz=join(p,'matriz-evidencias.json');
+   const parcial={id:1,id_execucao:'exec1',secoes:[{numero:1,estado:'ANALISADO',evidencia:'Norma municipal'}],auditoria:'conferida'};
+   gravar(join(p,'id-execucao.txt'),'exec1');
+   gravar(grupo,{...parcial,motivo:'matr?cula'});
+   assert.equal(gerar(['--registrar-grupo',grupo,matriz]).registrado,false);
+   const stamp=new Date(),data=stamp.toISOString();
+   const rollout=join(env.CODEX_HOME,'sessions',String(stamp.getFullYear()),String(stamp.getMonth()+1).padStart(2,'0'),String(stamp.getDate()).padStart(2,'0'),'rollout-ficticio-'+sessao+'.jsonl');
+   const registroClaude=join(env.CLAUDE_CONFIG_DIR,'projects','teste','sessao','subagents','agent-'+sessao+'.jsonl');
+   if(provedor==='claude') gravar(registroClaude,JSON.stringify({type:'assistant',cwd:p,timestamp:data,effort:'low',message:{id:'1',model:'modelo-divergente'}})+'\n');
+   else gravar(rollout,[{type:'session_meta',payload:{id:sessao,cwd:p,parent_thread_id:'pai',timestamp:data}},{type:'turn_context',payload:{model:'modelo-divergente',effort:'low'}}].map(r=>JSON.stringify(r)).join('\n')+'\n');
+   gravar(grupo,parcial);
+   const r=gerar(['--registrar-grupo',grupo,matriz,sessao]);
+   assert.match(r.avisos.join('\n'),/registro da sessão indica modelo-divergente/);
+   assert.match(r.avisos.join('\n'),/seções pendentes/);
+   assert.equal(JSON.parse(readFileSync(grupo)).sessao_agente,sessao);
+   gravar(grupo,{...parcial,secoes:[{numero:2,estado:'ANALISADO',evidencia:'Segunda seção'}]});
+   assert.equal(gerar(['--registrar-grupo',grupo,matriz]).secoes,2);
+   gravar(grupo,{...parcial,id_execucao:'exec2'});
+   assert.equal(gerar(['--registrar-grupo',grupo,matriz]).registrado,false);
+   gravar(join(p,'grafica.json'),{});
+   assert.equal(gerar(['--anotar-sessao','grafica.json',sessao]).sessao_agente,sessao);
+   gerar(['--anotar-sessao'],{erro:/Uso:/});
+ });
+
+ test(plugin+' sinaliza instalação com manifestos de identidade ausentes',async t=>{
+   const {montarRelatorio}=await modulo(plugin,'gerar-rpmvni'), ler=fs.readFile;
+   const desviar=t.mock.method(fs,'readFile',async function(arquivo,...opcoes){
+     if(/[\\/]plugin\.json$/u.test(String(arquivo))) throw Object.assign(new Error('manifesto ausente'),{code:'ENOENT'});
+     return ler.call(fs,arquivo,...opcoes);
+   });
+   syncBuiltinESMExports();
+   try { await assert.rejects(montarRelatorio(Buffer.from('{}'),{},async()=>png),/plugin.json.*não encontrado/); }
+   finally {desviar.mock.restore();syncBuiltinESMExports();}
+ });
+}

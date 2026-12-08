@@ -20,11 +20,7 @@ public static class ModelosInstalados
             var arquivo = Path.Combine(codexHome, "models_cache.json");
             if (!File.Exists(arquivo)) return [];
             using var doc = JsonDocument.Parse(File.ReadAllBytes(arquivo));
-            var lista = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement
-                : doc.RootElement.TryGetProperty("models", out var m) ? m : default;
-            if (lista.ValueKind != JsonValueKind.Array) return [];
-            return lista.EnumerateArray().Select(x => x.TryGetProperty("slug", out var s) ? s.GetString() : null)
-                .OfType<string>().Where(s => s.Length > 0).ToList();
+            return Slugs(doc.RootElement);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; }
     }
@@ -86,13 +82,21 @@ public static class ModelosInstalados
             var inicio = json.IndexOfAny(['{', '[']);
             if (inicio < 0) return [];
             using var doc = JsonDocument.Parse(json[inicio..]);
-            var lista = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement
-                : doc.RootElement.TryGetProperty("models", out var m) ? m : default;
-            if (lista.ValueKind != JsonValueKind.Array) return [];
-            return lista.EnumerateArray().Select(x => x.TryGetProperty("slug", out var s) ? s.GetString() : null)
-                .OfType<string>().Where(s => s.Length > 0).ToList();
+            return Slugs(doc.RootElement);
         }
         catch (JsonException) { return []; }
+    }
+
+    static IReadOnlyList<string> Slugs(JsonElement raiz)
+    {
+        var lista = raiz.ValueKind == JsonValueKind.Object && raiz.TryGetProperty("models", out var modelos) ? modelos : raiz;
+        if (lista.ValueKind != JsonValueKind.Array) return [];
+        var nomes = new List<string>();
+        foreach (var item in lista.EnumerateArray())
+            if (item.ValueKind == JsonValueKind.Object && item.TryGetProperty("slug", out var slug)
+                && slug.ValueKind == JsonValueKind.String && slug.GetString() is { Length: > 0 } nome)
+                nomes.Add(nome);
+        return nomes;
     }
 
     /// <summary>O modelo mais novo da família (<paramref name="familia"/> = "terra", "sol"…) entre <paramref name="slugs"/>; null se não houver.</summary>

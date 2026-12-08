@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.UI.Xaml.Controls;
@@ -63,12 +64,12 @@ public sealed partial class MainWindow
         var chave = AnexosDoCorreio.DoAssunto(pedido.GetProperty("subject").GetString());
         var candidatos = chave is { } n ? AnexosDoCorreio.Localizar(listaCorreio, n.Numero, n.Ano) : listaCorreio;
         if (acao == "lookup") return candidatos.Count;
-        if (candidatos.Count == 0) throw new IOException("Pasta não encontrada. Confira a pasta de processos configurada no Editor.");
+        if (candidatos.Count == 0 && acao == "open") throw new IOException("Pasta não encontrada. Confira a pasta de processos configurada no Editor.");
         if (moduloAtual != Modulo.Correio || fechada) return 0;
         SuspenderCorreio();
         try
         {
-            var processo = candidatos.Count == 1 && chave != null ? candidatos[0] : await EscolherProcessoCorreioAsync(candidatos);
+            var processo = candidatos.Count == 1 && chave != null ? candidatos[0] : await EscolherProcessoCorreioAsync(candidatos, acao == "save");
             if (processo == null) return 0;
             if (acao == "open") { await IrAoProcessoPelaPesquisaAsync(processo); return 1; }
             var nomes = pedido.GetProperty("names").EnumerateArray().Select(x => x.GetString() ?? "anexo").ToList();
@@ -78,19 +79,32 @@ public sealed partial class MainWindow
         finally { RetomarCorreio(); }
     }
 
-    async Task<Processo?> EscolherProcessoCorreioAsync(IReadOnlyList<Processo> candidatos)
+    async Task<Processo?> EscolherProcessoCorreioAsync(IReadOnlyList<Processo> candidatos, bool permiteCriar)
     {
-        var busca = new TextBox { PlaceholderText = "Buscar por número, nome ou pasta" };
-        var lista = new ListView { Height = 280, DisplayMemberPath = nameof(Processo.Pasta), ItemsSource = candidatos };
+        var busca = new TextBox { PlaceholderText = "Buscar por número ou nome" };
+        var lista = new ListView { Height = 280, DisplayMemberPath = nameof(Processo.NomePasta), ItemsSource = candidatos };
         var painel = new StackPanel { Spacing = 8 };
-        painel.Children.Add(busca);
-        painel.Children.Add(lista);
+        if (candidatos.Count == 0)
+            painel.Children.Add(new TextBlock { Text = "Nenhuma pasta de processo foi encontrada para este e-mail." });
+        else
+        {
+            painel.Children.Add(busca);
+            painel.Children.Add(lista);
+        }
         var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = "Escolher processo", Content = painel,
-            PrimaryButtonText = "Escolher", CloseButtonText = "Cancelar", IsPrimaryButtonEnabled = false };
-        busca.TextChanged += (_, _) => lista.ItemsSource = candidatos.Where(p => p.Pasta.Contains(busca.Text.Trim(), StringComparison.CurrentCultureIgnoreCase) ||
+            PrimaryButtonText = candidatos.Count > 0 ? "Escolher" : "", SecondaryButtonText = permiteCriar ? "Criar processo…" : "",
+            CloseButtonText = "Cancelar", IsPrimaryButtonEnabled = false };
+        busca.TextChanged += (_, _) => lista.ItemsSource = candidatos.Where(p => p.NomePasta.Contains(busca.Text.Trim(), StringComparison.CurrentCultureIgnoreCase) ||
             p.Protocolo?.Contains(busca.Text.Trim(), StringComparison.OrdinalIgnoreCase) == true).ToList();
         lista.SelectionChanged += (_, _) => d.IsPrimaryButtonEnabled = lista.SelectedItem is Processo;
-        return await d.ShowAsync() == ContentDialogResult.Primary ? lista.SelectedItem as Processo : null;
+        var escolha = await d.ShowAsync();
+        if (escolha == ContentDialogResult.Secondary && permiteCriar)
+        {
+            var criado = await CriarPastaProcessoAsync();
+            if (criado != null) proximaLista = DateTime.MinValue;
+            return criado;
+        }
+        return escolha == ContentDialogResult.Primary ? lista.SelectedItem as Processo : null;
     }
 
     async Task<int> SalvarNoProcessoAsync(Processo processo, string origem, List<string> nomes)
@@ -98,14 +112,29 @@ public sealed partial class MainWindow
         var subpastas = await Task.Run(() => AnexosDoCorreio.Subpastas(processo.Pasta));
         var opcoes = new ComboBox { Header = "Subpasta", ItemsSource = subpastas,
             SelectedIndex = AnexosDoCorreio.Preferida(subpastas, ajustes.CorreioUltimaSubpasta) };
-        var nova = new TextBox { Header = "Ou criar uma subpasta", PlaceholderText = "Nome da nova subpasta" };
+        var criar = new CheckBox { Content = "Criar nova subpasta", IsChecked = subpastas.Count == 0 };
+        var nova = new TextBox { Header = "Nova subpasta no processo", PlaceholderText = @"Ex.: DOCUMENTOS\REVISÃO 02" };
+        var motivo = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var painel = new StackPanel { Spacing = 8 };
         painel.Children.Add(opcoes);
+        painel.Children.Add(criar);
         painel.Children.Add(nova);
+        painel.Children.Add(motivo);
         var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = processo.NomePasta, Content = painel,
             PrimaryButtonText = "Salvar", CloseButtonText = "Cancelar" };
-        string? Escolhida() => nova.Text.Length > 0 ? nova.Text : opcoes.SelectedItem as string;
-        void Validar() => d.IsPrimaryButtonEnabled = AnexosDoCorreio.MotivoSubpastaInvalida(Escolhida()) == null;
+        string? Escolhida() => criar.IsChecked == true ? nova.Text.Trim() : opcoes.SelectedItem as string;
+        void Validar()
+        {
+            var criando = criar.IsChecked == true;
+            opcoes.Visibility = criando ? Visibility.Collapsed : Visibility.Visible;
+            nova.Visibility = criando ? Visibility.Visible : Visibility.Collapsed;
+            var erro = AnexosDoCorreio.MotivoSubpastaInvalida(Escolhida());
+            motivo.Text = criando && nova.Text.Length > 0 ? erro ?? "" : "";
+            motivo.Visibility = motivo.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            d.IsPrimaryButtonEnabled = erro == null;
+        }
+        criar.Checked += (_, _) => { Validar(); nova.Focus(FocusState.Programmatic); };
+        criar.Unchecked += (_, _) => Validar();
         nova.TextChanged += (_, _) => Validar();
         opcoes.SelectionChanged += (_, _) => Validar();
         Validar();
@@ -126,7 +155,8 @@ public sealed partial class MainWindow
         var copia = await Task.Run(() =>
         {
             if (!Directory.Exists(processo.Pasta)) throw new IOException("A pasta do processo está indisponível.");
-            for (var dir = new DirectoryInfo(destino); dir != null && AnexosDoCorreio.Dentro(ajustes.PastaProcessos!, dir.FullName); dir = dir.Parent)
+            var raiz = ajustes.PastaProcessosEfetiva;
+            for (var dir = new DirectoryInfo(destino); dir != null && AnexosDoCorreio.Dentro(raiz, dir.FullName); dir = dir.Parent)
                 if (dir.LinkTarget != null) throw new IOException("A subpasta contém um atalho.");
             return AnexosDoCorreio.Copiar(destino, nomes.Select((nome, i) => (Path.Combine(origem, i.ToString()), nome)));
         });
@@ -134,7 +164,7 @@ public sealed partial class MainWindow
         ajustes.CorreioUltimaSubpasta = sub;
         ajustes.Salvar(PastaDados.Itinerante);
         var aviso = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = $"{copia.Salvos.Count} arquivo(s) salvo(s)",
-            Content = string.Join(Environment.NewLine, new[] { destino }.Concat(copia.Falhas)),
+            Content = string.Join(Environment.NewLine, new[] { Path.Combine(processo.NomePasta, sub) }.Concat(copia.Falhas)),
             PrimaryButtonText = "Abrir pasta", SecondaryButtonText = "Desfazer", CloseButtonText = "Fechar" };
         var resultado = await aviso.ShowAsync();
         if (resultado == ContentDialogResult.Primary) Process.Start(new ProcessStartInfo(destino) { UseShellExecute = true });

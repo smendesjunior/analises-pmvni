@@ -150,10 +150,7 @@ public static partial class CamadaFiguras
         for (var i = 0; i < figuras.Count; i++)
         {
             if (figuras[i] is not JsonObject f) continue;
-            var id = f["id"] is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0 && !usados.Contains(s)
-                ? s
-                : "figura-" + (i + 1).ToString(CultureInfo.InvariantCulture);
-            usados.Add(id);
+            var id = Pmvni.Composicao.IdFigura.Registrar(TextoDe(f["id"]), i, usados);
             var fig = new FiguraRevisao
             {
                 Id = id,
@@ -163,12 +160,18 @@ public static partial class CamadaFiguras
             };
             var notas = f["notas"] as JsonArray ?? new JsonArray();
             var vetoriais = MarcasDoDados(f["marcacoes"]);
+            var porNumero = new Dictionary<int, Marcacao>();
+            var semNumero = new Queue<Marcacao>();
+            foreach (var (numero, marca) in vetoriais.Where(x => x.Marca.Numerada))
+                if (numero is not > 0 || !porNumero.TryAdd(numero.Value, marca)) semNumero.Enqueue(marca);
             var k = 0;
             foreach (var n in notas)
             {
                 if (n is not JsonObject nota) continue;
-                var m = vetoriais.Count > k ? vetoriais[k] : new Marcacao { Gravada = true, Tipo = TiposMarcacao.Seta };
                 k++;
+                // Uma nota pode já estar desenhada na imagem, mesmo se a seguinte for vetorial.
+                if (!porNumero.TryGetValue(k, out var m) && !semNumero.TryDequeue(out m))
+                    m = new Marcacao { Gravada = true, Tipo = TiposMarcacao.Seta };
                 m.Id = "mk_" + id + "_" + k.ToString(CultureInfo.InvariantCulture);
                 m.Elemento = TextoDe(nota["elemento"]);
                 m.Texto = TextoDe(nota["texto"]);
@@ -177,7 +180,7 @@ public static partial class CamadaFiguras
                 fig.Marcacoes.Add(m);
             }
             // Marcações vetoriais sem nota (texto livre) entram também.
-            foreach (var resto in vetoriais.Skip(k).Where(x => !x.Numerada))
+            foreach (var (_, resto) in vetoriais.Where(x => !x.Marca.Numerada))
             {
                 resto.Id = "mk_" + id + "_t" + (++k).ToString(CultureInfo.InvariantCulture);
                 fig.Marcacoes.Add(resto);
@@ -349,27 +352,28 @@ public static partial class CamadaFiguras
 
     static string TextoDe(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
 
-    static List<Marcacao> MarcasDoDados(JsonNode? n)
+    static List<(int? Numero, Marcacao Marca)> MarcasDoDados(JsonNode? n)
     {
-        var lista = new List<Marcacao>();
+        var lista = new List<(int?, Marcacao)>();
         if (n is not JsonArray a) return lista;
-        foreach (var x in a.OfType<JsonObject>().OrderBy(o => o["numero"]?.GetValue<int>() ?? int.MaxValue))
+        for (var i = 0; i < a.Count; i++)
         {
+            if (a[i] is not JsonObject x) continue;
             var tipo = TextoDe(x["tipo"]);
             if (!TiposMarcacao.Valido(tipo)) continue;
-            lista.Add(new Marcacao
+            int? numero = x["numero"] is JsonValue v && v.TryGetValue<int>(out var valor) ? valor : null;
+            lista.Add((numero, new Marcacao
             {
                 Tipo = tipo,
-                PosicaoNoDesenhoOriginal = a.IndexOf(x),
+                PosicaoNoDesenhoOriginal = i,
                 Alvo = Marcacao.LerVetor(x["alvo"]),
                 Caixa = Marcacao.LerVetor(x["caixa"]),
                 Lado = TextoDe(x["lado"]) == "direita" ? "direita" : "esquerda",
                 Altura = x["altura"] is JsonValue h && h.TryGetValue<double>(out var d) ? d : .5,
                 Posicao = Marcacao.LerVetor(x["posicao"]),
                 Texto = tipo == TiposMarcacao.Texto ? TextoDe(x["texto"]) : "",
-            });
+            }));
         }
-        // As numeradas primeiro (casam com as notas, na ordem), as de texto livre depois.
-        return lista.Where(m => m.Numerada).Concat(lista.Where(m => !m.Numerada)).ToList();
+        return lista;
     }
 }

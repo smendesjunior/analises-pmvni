@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.11
+
+- Ao salvar anexos pelo Correio, a lista mostra o nome do processo. É possível criar o processo ou uma subpasta diretamente na janela de destino.
+- A leitura de planilhas de acompanhamento reconhece fórmulas compartilhadas e evita importar valores da aba errada.
+- A leitura do histórico de IA preserva caracteres recebidos em partes. O catálogo de modelos aproveita as entradas válidas mesmo quando outra entrada está danificada.
+- A conferência de impressão preserva páginas que contêm anotações. A emissão procura o próximo certificado institucional configurado se o primeiro arquivo estiver ilegível.
+- Os plugins de análise localizam palavras divididas entre linhas do PDF durante a consulta à legislação.
+
 ## 6.1.10
 
 - O visor 3D do QGIS destaca a edificação selecionada ao clicar no telhado ou ao abrir a cena com a edificação já selecionada. A troca de seleção remove o destaque anterior.

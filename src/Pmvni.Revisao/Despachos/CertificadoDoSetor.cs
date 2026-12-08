@@ -139,8 +139,7 @@ public static class CertificadoDoSetor
                 using var c = X509CertificateLoader.LoadPkcs12FromFile(pacote, senha, X509KeyStorageFlags.EphemeralKeySet);
                 return true;
             }
-            catch (CryptographicException) { return false; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { }
         return false;
     }
 

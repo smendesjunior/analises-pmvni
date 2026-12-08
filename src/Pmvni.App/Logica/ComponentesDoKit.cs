@@ -438,7 +438,6 @@ public static class ComponentesDoKit
 public sealed class AndamentoDoKit(string arquivo)
 {
     long posicao;
-    string resto = "";
     string? passo, etapa;
 
     public string Texto => string.Join(" · ", new[] { passo, etapa }.Where(t => !string.IsNullOrWhiteSpace(t)));
@@ -452,15 +451,18 @@ public sealed class AndamentoDoKit(string arquivo)
             using var f = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             if (f.Length <= posicao) return false;
             f.Seek(posicao, SeekOrigin.Begin);
-            using var leitor = new StreamReader(f, System.Text.Encoding.UTF8, false);
-            novo = leitor.ReadToEnd();
-            posicao = f.Length;
+            using var bytes = new MemoryStream();
+            f.CopyTo(bytes);
+            var lidos = bytes.GetBuffer().AsSpan(0, (int)bytes.Length);
+            // Confirma só linhas inteiras: até um caractere UTF-8 pode estar dividido entre leituras.
+            var fim = lidos.LastIndexOf((byte)'\n') + 1;
+            if (fim == 0) return false;
+            novo = System.Text.Encoding.UTF8.GetString(lidos[..fim]);
+            posicao += fim;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         var antes = Texto;
-        var partes = (resto + novo).Split('\n');
-        resto = partes[^1];
-        foreach (var linha in partes[..^1])
+        foreach (var linha in novo.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             JsonObject? o;
             try { o = JsonNode.Parse(linha) as JsonObject; } catch (JsonException) { continue; }
