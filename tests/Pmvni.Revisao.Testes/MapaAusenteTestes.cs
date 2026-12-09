@@ -70,7 +70,7 @@ public sealed class MapaAusenteTestes
 
         var r = Renderizar(c, Path.Combine(pasta, "aberto"));
         Assert.True(r.Ok, string.Join("; ", r.Erros));
-        Assert.Contains("Obs.: resultado a conferir pelo analista — mapa de localização ainda não gerado (pasta da base QGIS não configurada)", r.Html,
+        Assert.DoesNotContain("mapa de localização ainda não gerado (pasta da base QGIS não configurada)", r.Html,
             StringComparison.Ordinal);
 
         // Salvo pelo analista: a mudança vai para o arquivo; reaberto, nada se repete.

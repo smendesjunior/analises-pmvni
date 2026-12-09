@@ -25,6 +25,9 @@ public sealed record PdfAssinado(byte[] Pdf, LocalAssinatura Local, InfoCertific
 /// <summary>Quem assina o PDF do despacho (o app usa o <see cref="AssinadorComCertificado"/>; os testes, um certificado gerado na hora).</summary>
 public interface IAssinadorPdf
 {
+    /// <summary>Titular mostrado na aparência visível do PDF, quando houver.</summary>
+    string? TitularVisivel => null;
+
     /// <summary>Assina <paramref name="pdf"/>; <paramref name="docx"/> é o despacho que o gerou (de onde vem a logomarca do cabeçalho).
     /// Qualquer falha: <see cref="AssinaturaDigitalException"/>.</summary>
     PdfAssinado Assinar(byte[] pdf, byte[] docx, CancellationToken ct);
@@ -33,6 +36,8 @@ public interface IAssinadorPdf
 /// <summary>Assina com um certificado já aberto (a senha já foi conferida), na hora de <paramref name="agora"/>.</summary>
 public sealed class AssinadorComCertificado(CertificadoAberto certificado, Func<DateTimeOffset> agora, bool visivel = true) : IAssinadorPdf
 {
+    public string? TitularVisivel => visivel ? certificado.Info.Titular : null;
+
     public PdfAssinado Assinar(byte[] pdf, byte[] docx, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

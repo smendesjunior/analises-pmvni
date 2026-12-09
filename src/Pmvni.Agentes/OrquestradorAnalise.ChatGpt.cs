@@ -513,7 +513,7 @@ public sealed partial class OrquestradorAnalise
 
     // C1 (29/11/2026): só bloqueia (e pede nova tentativa) o que impede de abrir o relatório: pacote ilegível, modelo incompatível,
     // processo claramente errado na capa, ou um relatório que não renderiza no modelo. O resto o Editor aceita e registra no campo
-    // conferir do item afetado ("Obs.: resultado a conferir pelo analista — …"), com o aviso também no manifesto (rastreio).
+    // conferir do item afetado para a janela de revisão, com o aviso também no manifesto (rastreio).
     // 2026-11-29: saiu de dentro de ExecutarComDiarioAsync para a reauditoria usar a mesma validação.
     void ValidarEntregaChatGpt(PedidoExecucao pe, string pasta, string plugin, bool claude, string idExecucao, DiarioAnaliseChatGpt diario, CancellationToken ct, string? avisoEtapa = null)
     {

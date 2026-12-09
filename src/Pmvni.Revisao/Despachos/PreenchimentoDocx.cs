@@ -1,4 +1,5 @@
-﻿using System.IO.Compression;
+﻿using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
@@ -102,6 +103,36 @@ public static class PreenchimentoDocx
         if (livres.Count > 0) Trocar(livres[0], p.NomeLinha);
         if (livres.Count > 1) Trocar(livres[1], p.ProfissaoLinha);
         return mudou ? GravarDocx(modelo, declaracao + doc.Root!.ToString(SaveOptions.DisableFormatting)) : modelo;
+    }
+
+    /// <summary>Na cópia para impressão, retira o nome do fecho quando ele coincide com o titular visível da assinatura.</summary>
+    internal static byte[] SemNomeRedundanteNaAssinatura(byte[] docx, string titular)
+    {
+        var sufixo = titular.LastIndexOf(':');
+        if (sufixo >= 0 && titular[(sufixo + 1)..].Trim() is { Length: 11 } cpf && cpf.All(char.IsAsciiDigit))
+            titular = titular[..sufixo];
+
+        var (doc, declaracao) = LerDocumentoComDeclaracao(docx);
+        var paragrafos = doc.Root?.Element(W + "body")?.Elements(W + "p").ToList() ?? [];
+        var linha = paragrafos.FindLastIndex(p => Texto(p).Trim() is { Length: >= 10 } t && t.All(c => c == '_'));
+        if (linha < 0) return docx;
+
+        var fecho = paragrafos.Skip(linha + 1);
+        var nome = fecho.FirstOrDefault(p => p.Elements(W + "bookmarkStart")
+            .Any(m => (string?)m.Attribute(W + "name") == "AssinaturaNomeProfissional"))
+            ?? fecho.FirstOrDefault(p => Texto(p).Trim().Length > 0);
+        if (nome is null) return docx;
+
+        static string NormalizarEspacos(string valor) => string.Join(" ", valor.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var titularNormalizado = NormalizarEspacos(titular);
+        var comparador = CultureInfo.GetCultureInfo("pt-BR").CompareInfo;
+        if (titularNormalizado.Length == 0 || comparador.Compare(NormalizarEspacos(Texto(nome)), titularNormalizado,
+            CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) != 0)
+            return docx;
+
+        if (nome.Element(W + "pPr")?.Element(W + "sectPr") is not null) TrocarTexto(nome, "");
+        else nome.Remove();
+        return GravarDocx(docx, declaracao + doc.Root!.ToString(SaveOptions.DisableFormatting));
     }
 
     public static byte[] Preencher(byte[] modelo, DespachoFinal d)

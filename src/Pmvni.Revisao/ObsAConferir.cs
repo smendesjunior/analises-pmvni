@@ -3,37 +3,26 @@ using System.Text.Json.Nodes;
 
 namespace Pmvni.Revisao;
 
-/// <summary>O campo <c>conferir</c> de um item (contrato C1, 29/11/2026): o que a montagem automática (o gerador do plugin ou o próprio
-/// Editor ao validar a entrega) deixou para o analista conferir. Fica nas chaves do item que o editor não modela
-/// (<see cref="ItemRevisao.Outros"/>); enquanto visível, sai ao fim da verificação como o parágrafo
-/// "Obs.: resultado a conferir pelo analista — …" (<see cref="DadosEfetivos"/>). "Marcar como conferido" o esconde
-/// (<see cref="DefinirVisibilidadeDoCampo"/>, com histórico e Desfazer); escondido, some da tela e do PDF.</summary>
+/// <summary>Observação interna exibida na janela do item e dispensada por “Marcar como conferido”.</summary>
 public static class ObsAConferir
 {
     public const string Campo = "conferir";
-    public const string Prefixo = "Obs.: resultado a conferir pelo analista — ";
 
     /// <summary>O texto do campo (vários motivos separados por "; "); null se o item não tem o campo ou ele está vazio.</summary>
     public static string? Texto(ItemRevisao it) =>
         it.Outros[Campo] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s.Trim() : null;
 
-    /// <summary>O item tem Obs. a conferir que ainda aparece no relatório.</summary>
-    public static bool Visivel(Projeto p, ItemRevisao it) => Texto(it) is not null && TextosRevisados.CampoVisivel(p, it.Id, Campo);
-
-    /// <summary>O parágrafo impresso ("Obs.: resultado a conferir pelo analista — motivo."), ou null se não há o que imprimir.</summary>
-    public static string? Paragrafo(Projeto p, ItemRevisao it) =>
-        Visivel(p, it) ? Prefixo + Texto(it)!.TrimEnd('.', ' ') + "." : null;
-
-    /// <summary>Os itens incluídos com Obs. visível (os que o aviso da abertura conta).</summary>
-    public static int ItensVisiveis(Projeto p) => p.Incluidos.Count(i => Visivel(p, i));
-
-    /// <summary>O texto do aviso da abertura ("2 itens com Obs. a conferir…"); null se não há nenhum visível.</summary>
-    public static string? Aviso(Projeto p) => ItensVisiveis(p) switch
+    /// <summary>Motivo pendente para a janela do item. Pacotes antigos podem trazer apenas a situação interna.</summary>
+    public static string? TextoNaJanela(Projeto p, ItemRevisao it)
     {
-        0 => null,
-        1 => "1 item com Obs. a conferir. Abra o item, confira e use \"Marcar como conferido\"; a Obs. sai do relatório.",
-        var n => $"{n} itens com Obs. a conferir. Abra cada item, confira e use \"Marcar como conferido\"; a Obs. sai do relatório.",
-    };
+        if (!it.Incluido || !TextosRevisados.CampoVisivel(p, it.Id, Campo)) return null;
+        if (Texto(it) is { } motivo) return motivo;
+        if ((it.Situacao.Revisada ?? it.Situacao.Original?.ToString()) != "DECISAO_DO_ANALISTA") return null;
+        return it.Outros["id"]?.ToString() is { } id
+            && p.Documento["notas_pendencias_normativas"]?[id]?.ToString() is { Length: > 0 } nota
+            ? nota
+            : "Conferir a verificação técnica e a base legal do item.";
+    }
 
     /// <summary>O primeiro item incluído cujo título efetivo tem um dos <paramref name="termos"/> (sem acento nem caixa); null se nenhum.
     /// Usado para escolher o item que recebe a Obs. (veio do orquestrador em 29/11/2026, para a abertura do pacote usar o mesmo critério).</summary>

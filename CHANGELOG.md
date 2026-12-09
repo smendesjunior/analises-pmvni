@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.15
+
+- O PDF do despacho mostra o nome uma vez quando o profissional e o titular da assinatura digital são a mesma pessoa.
+- A conferência interna fica no aviso amarelo do item. As orientações do modelo de análise pedem frases curtas e providências no infinitivo.
+
 ## 6.1.14
 
 - A barra lateral ficou mais estreita, com botões de cantos arredondados, rótulos menores e glifos finos nos módulos e nos cabeçalhos. Os botões se ajustam à altura da janela. Acompanhamento aparece logo abaixo de Processos, e Consulta de alvarás passa a se chamar Alvarás.

@@ -5,8 +5,7 @@ using Xunit;
 
 namespace Pmvni.Revisao.Testes;
 
-/// <summary>O campo <c>conferir</c> do item (contrato C1, 29/11/2026): aceito na importação e no pacote, impresso ao fim da verificação enquanto
-/// visível, escondido por "Marcar como conferido" (com Desfazer), contado no aviso da abertura; o manifesto aceita <c>avisos</c>.</summary>
+/// <summary>O aviso de conferência pertence à janela do item e não é renderizado no relatório.</summary>
 public class ObsAConferirTestes
 {
     private static readonly ModeloCarregado Modelo = ModeloOficial.Carregar();
@@ -22,41 +21,40 @@ public class ObsAConferirTestes
     private static JsonObject Item(Projeto p, int i) => (JsonObject)JsonFiel.Ler(DadosEfetivos.Gerar(p).Json)["itens"]![i]!;
 
     [Fact]
-    public void conferir_do_dados_json_e_aceito_e_sai_ao_fim_da_verificacao_enquanto_visivel()
+    public void aviso_e_situacao_interna_ficam_na_janela_sem_alterar_o_texto_tecnico()
     {
-        var c = Importar(d => d["itens"]![0]!["conferir"] = "a cota da escada não foi confirmada na prancha");
+        const string motivo = "a cota da escada não foi confirmada na prancha";
+        const string observacaoTecnica = "A planta informa largura de 1,20 m.";
+        var c = Importar(d =>
+        {
+            d["itens"]![0]!["conferir"] = motivo;
+            d["itens"]![0]!["situacao"] = "DECISAO_DO_ANALISTA";
+            d["itens"]![0]!["deficits_calculados"] = new JsonArray(observacaoTecnica);
+        });
         var s = new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
         var it = s.Projeto.Incluidos[0];
-        Assert.Equal("a cota da escada não foi confirmada na prancha", ObsAConferir.Texto(it));
+        Assert.Equal(motivo, ObsAConferir.TextoNaJanela(s.Projeto, it));
         var efetivo = Item(s.Projeto, 0);
-        Assert.Null(efetivo["conferir"]);   // o campo não vai ao modelo; o parágrafo, sim
-        Assert.Equal("Obs.: resultado a conferir pelo analista — a cota da escada não foi confirmada na prancha.", efetivo["deficits_calculados"]!.AsArray().Last()!.GetValue<string>());
-        Assert.Null(Item(s.Projeto, 1)["deficits_calculados"]);
+        Assert.Equal("DECISAO_DO_ANALISTA", efetivo["situacao"]!.ToString());
+        Assert.Null(efetivo["conferir"]);
+        Assert.Equal(observacaoTecnica, Assert.Single(efetivo["deficits_calculados"]!.AsArray())!.ToString());
 
         using var pasta = Ambiente.PastaDeTeste("obs-conferir-render");
         c.ExtrairAssets(pasta);
-        string Html() => RelatorioRenderer.Renderizar(DadosEfetivos.Gerar(s.Projeto).Json, Path.Combine(pasta, "dados.json"), new(false, false), Modelo).Html;
         var render = RelatorioRenderer.Renderizar(DadosEfetivos.Gerar(s.Projeto).Json, Path.Combine(pasta, "dados.json"), new(false, false), Modelo);
         Assert.True(render.Ok, string.Join(", ", render.Erros));
-        Assert.Contains("Obs.: resultado a conferir pelo analista", Html());
-        Assert.Equal(1, ObsAConferir.ItensVisiveis(s.Projeto));
-        Assert.StartsWith("1 item com Obs. a conferir", ObsAConferir.Aviso(s.Projeto));
+        Assert.Contains(observacaoTecnica, render.Html);
+        Assert.DoesNotContain(motivo, render.Html);
+        Assert.DoesNotContain("O ANALISTA DEVE CONFERIR", render.Html);
+        Assert.DoesNotContain("Obs.: resultado a conferir pelo analista", render.Html);
 
-        // "Marcar como conferido": o campo some do relatório (tela e PDF) e da contagem; Desfazer o traz de volta.
         Assert.NotNull(s.Aplicar(new DefinirVisibilidadeDoCampo(it.Id, ObsAConferir.Campo, false)));
-        Assert.DoesNotContain("Obs.: resultado a conferir pelo analista", Html());
-        Assert.Equal(0, ObsAConferir.ItensVisiveis(s.Projeto));
-        Assert.Null(ObsAConferir.Aviso(s.Projeto));
+        Assert.Null(ObsAConferir.TextoNaJanela(s.Projeto, it));
         s.Desfazer();
-        Assert.Contains("Obs.: resultado a conferir pelo analista", Html());
-        Assert.Equal(1, ObsAConferir.ItensVisiveis(s.Projeto));
-        // A marca "aparece" também a traz de volta depois de escondida.
-        s.Aplicar(new DefinirVisibilidadeDoCampo(it.Id, ObsAConferir.Campo, false));
-        s.Aplicar(new DefinirVisibilidadeDoCampo(it.Id, ObsAConferir.Campo, true));
-        Assert.True(ObsAConferir.Visivel(s.Projeto, it));
-        // Com a verificação escondida, a Obs. também não sai (não haveria verificação a completar).
-        s.Aplicar(new DefinirVisibilidadeDoCampo(it.Id, "verificacao", false));
-        Assert.Null(Item(s.Projeto, 0)["deficits_calculados"]);
+        Assert.Equal(motivo, ObsAConferir.TextoNaJanela(s.Projeto, it));
+
+        it.Outros.Remove("conferir");
+        Assert.NotNull(ObsAConferir.TextoNaJanela(s.Projeto, it));
     }
 
     [Fact]
@@ -78,8 +76,7 @@ public class ObsAConferirTestes
         Assert.Equal("motivo sem item", ObsAConferir.Texto(p.Incluidos[^1]));
         ObsAConferir.Acrescentar(p, null, "na capa", pr => pr.Incluidos[0]);
         Assert.Equal("na capa", ObsAConferir.Texto(p.Incluidos[0]));
-        Assert.Equal(3, ObsAConferir.ItensVisiveis(p));
-        Assert.StartsWith("3 itens com Obs. a conferir", ObsAConferir.Aviso(p));
+        Assert.Equal(3, p.Incluidos.Count(i => ObsAConferir.TextoNaJanela(p, i) is not null));
     }
 
     [Fact]

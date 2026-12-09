@@ -87,8 +87,24 @@ public static class EmissaoDespacho
     static Preparacao Converter(string pastaTrabalho, string caminhoDocx, byte[] docx, IConversorPdf conv, IAssinadorPdf? assinador, CancellationToken ct)
     {
         var sha = RegistroModelos.Sha(docx);
+        var fontePdf = caminhoDocx;
+        var shaFontePdf = sha;
         ResultadoConversao r;
-        try { r = conv.Disponivel ? conv.Converter(caminhoDocx, pastaTrabalho, ct) : new ResultadoConversao(null, "SEM_LIBREOFFICE", null); }
+        try
+        {
+            var disponivel = conv.Disponivel;
+            if (disponivel && assinador?.TitularVisivel is { } titular)
+            {
+                var paraPdf = PreenchimentoDocx.SemNomeRedundanteNaAssinatura(docx, titular);
+                if (!ReferenceEquals(paraPdf, docx))
+                {
+                    fontePdf = Path.Combine(pastaTrabalho, "despacho-para-assinatura.docx");
+                    File.WriteAllBytes(ArquivoGerado.Caminho(fontePdf), paraPdf);
+                    shaFontePdf = RegistroModelos.Sha(paraPdf);
+                }
+            }
+            r = disponivel ? conv.Converter(fontePdf, pastaTrabalho, ct) : new ResultadoConversao(null, "SEM_LIBREOFFICE", null);
+        }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // Falha do conversor (arquivo preso, disco cheio, processo que não abre): sem PDF, com o motivo; nunca uma exceção crua.
@@ -96,7 +112,11 @@ public static class EmissaoDespacho
         }
         ct.ThrowIfCancellationRequested();
         bool mudou;
-        try { mudou = !File.Exists(caminhoDocx) || RegistroModelos.Sha(File.ReadAllBytes(caminhoDocx)) != sha; }
+        try
+        {
+            mudou = !File.Exists(caminhoDocx) || RegistroModelos.Sha(File.ReadAllBytes(caminhoDocx)) != sha ||
+                (fontePdf != caminhoDocx && (!File.Exists(fontePdf) || RegistroModelos.Sha(File.ReadAllBytes(fontePdf)) != shaFontePdf));
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { mudou = true; }
         if (mudou) return new Preparacao(pastaTrabalho, docx, null, null, Array.Empty<string>(), null, null, new[] { DocxMudou });
 

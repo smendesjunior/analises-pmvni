@@ -41,6 +41,16 @@ public static class RelatorioRenderer
 {
     private static readonly Regex Secao = new(@"<div class=""sec(?: [^""]*)?""><div><h2>(.*?)</h2>", RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
+    private static readonly IReadOnlyDictionary<string, Func<object?, object?>> FiltrosDeAnalise =
+        new Dictionary<string, Func<object?, object?>>(Filtros.Todos, StringComparer.Ordinal)
+        {
+            ["pill"] = valor => SituacaoInterna(valor) ? new Seguro("") : Filtros.Todos["pill"](valor),
+            ["pill_vao"] = valor => SituacaoInterna(valor) ? new Seguro("") : Filtros.Todos["pill_vao"](valor),
+            ["cor"] = valor => SituacaoInterna(valor) ? "" : Filtros.Todos["cor"](valor),
+        };
+
+    private static bool SituacaoInterna(object? valor) => Equals(valor, "DECISAO_DO_ANALISTA");
+
     public static ResultadoRender Renderizar(string caminhoDados, OpcoesRender op, ModeloCarregado m) =>
         Renderizar(File.ReadAllBytes(Path.GetFullPath(caminhoDados)), caminhoDados, op, m);
 
@@ -96,7 +106,8 @@ public static class RelatorioRenderer
         var itens = Dados.Lista(Dados.Exigir(d, "itens"));
         // 2026-12-06: o relatório comparativo de projetos usa o mesmo molde, com os rótulos e as seções dele (Kit/Comparativo.cs).
         var comparativo = Comparativo.Eh(d);
-        ctx["resumo"] = comparativo ? Comparativo.Resumo(itens) : Conferencia.Resumo(itens);
+        ctx["resumo"] = comparativo ? Comparativo.Resumo(itens)
+            : Conferencia.Resumo(itens.Where(item => !SituacaoInterna(Dados.Obter(item, "situacao"))));
         AplicarApresentacao(ctx, "indices", "linhas");
         AplicarApresentacao(ctx, "iluminacao", "ambientes");
         var loc = Dados.Obter(d, "localizacao");
@@ -150,7 +161,7 @@ public static class RelatorioRenderer
                 {% if a._situacao_nominal %}{{ a._situacao_nominal|pill_vao }}{% if a._situacao_tecnica %} {{ a._situacao_tecnica|pill }}{% endif %}{% else %}{{ a.situacao|pill_vao }}{% endif %}{% if a._pendencia_nominal %}<div class="st">{{ a._pendencia_nominal }}</div>{% endif %}
                 """, StringComparison.Ordinal);
         if (textos is not null) fonte = TextosDoModelo.Instrumentar(fonte);
-        var html = Molde.Compilar(fonte).Renderizar(ctx, comparativo ? Comparativo.Filtros : Filtros.Todos, textos);
+        var html = Molde.Compilar(fonte).Renderizar(ctx, comparativo ? Comparativo.Filtros : FiltrosDeAnalise, textos);
         if (temMarcacoesEditaveis)
             html = html.Replace(" <span class=\"ids\">()</span>", "", StringComparison.Ordinal);
         if (textos is not null) html = GruposDoModelo.Aplicar(html, textos.Campos, revisoes);
