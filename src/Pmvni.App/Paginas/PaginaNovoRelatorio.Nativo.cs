@@ -345,14 +345,23 @@ public sealed partial class PaginaNovoRelatorio
         topo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
 
         var anel = new Grid { Width = 92, Height = 92, VerticalAlignment = VerticalAlignment.Center };
-        // Sombra projetada embaixo do anel, no formato dele, para destacá-lo do brilho verde do cartão.
-        var aro = Anel(92, 8, [(BarraResumoEtapas.Value, "MnArcoVerde")]);
-        anel.Children.Add(SombraDoAnel(aro, 92));
+        var aro = new ProgressRing
+        {
+            Width = anel.Width,
+            Height = anel.Height,
+            Maximum = 100,
+            Value = BarraResumoEtapas.Value,
+            IsActive = true,
+            IsIndeterminate = emCurso && animacoes,
+            Foreground = Estilo<Brush>("MnVerde"),
+            Background = Estilo<Brush>("MnTrilho"),
+        };
+        Trabalhando.SetAutomatico(aro, false);
+        AutomationProperties.SetAccessibilityView(aro, AccessibilityView.Raw);
         anel.Children.Add(aro);
         var centro = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var percentual = Id(Texto(string.IsNullOrEmpty(TextoPercentual.Text) ? "—" : TextoPercentual.Text, "MnPercentual"), "percent");
         centro.Children.Add(percentual);
-        var valorArco = BarraResumoEtapas.Value;
         atualizarCamposCabecalho.Add(() =>
         {
             var texto = string.IsNullOrEmpty(TextoPercentual.Text) ? "—" : TextoPercentual.Text;
@@ -361,9 +370,7 @@ public sealed partial class PaginaNovoRelatorio
                 percentual.Text = texto;
                 AutomationProperties.SetName(anel, "Progresso global da análise: " + TextoPercentual.Text);
             }
-            if (valorArco == BarraResumoEtapas.Value) return;
-            valorArco = BarraResumoEtapas.Value;
-            AtualizarArcos(aro, 92, 8, [(valorArco, "MnArcoVerde")]);
+            if (aro.Value != BarraResumoEtapas.Value) aro.Value = BarraResumoEtapas.Value;
         });
         if (RotuloEstimado.Visibility == Visibility.Visible)
         {
@@ -1792,29 +1799,6 @@ public sealed partial class PaginaNovoRelatorio
         var valor = Math.Clamp(percentual, 0, 100);
         grade.ColumnDefinitions[0].Width = new GridLength(valor, GridUnitType.Star);
         grade.ColumnDefinitions[1].Width = new GridLength(100 - valor, GridUnitType.Star);
-    }
-
-    /// <summary>Sombra suave (DropShadow da composição) com o contorno da trilha do anel, deslocada para baixo.</summary>
-    static FrameworkElement SombraDoAnel(Grid aro, double tamanho)
-    {
-        var hospede = new Border { Width = tamanho, Height = tamanho, IsHitTestVisible = false };
-        if (aro.Children.FirstOrDefault() is not Shape trilha) return hospede;
-        trilha.Loaded += (_, _) =>
-        {
-            var compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(hospede).Compositor;
-            var sombra = compositor.CreateDropShadow();
-            sombra.Mask = trilha.GetAlphaMask();
-            sombra.BlurRadius = 9;
-            sombra.Offset = new Vector3(0, 4, 0);
-            sombra.Color = Windows.UI.Color.FromArgb(70, 0, 0, 0);
-            var visual = compositor.CreateSpriteVisual();
-            // A máscara tem o tamanho da própria trilha (o anel menos a margem da espessura).
-            visual.Size = new Vector2((float)trilha.ActualWidth, (float)trilha.ActualHeight);
-            visual.Offset = new Vector3((float)trilha.Margin.Left, (float)trilha.Margin.Top, 0);
-            visual.Shadow = sombra;
-            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(hospede, visual);
-        };
-        return hospede;
     }
 
     /// <summary>Anel de progresso: a trilha e, por cima, cada fatia (valor 0–100) no estilo de arco indicado, começando no topo.</summary>
