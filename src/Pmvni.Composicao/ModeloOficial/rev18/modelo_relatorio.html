@@ -97,8 +97,9 @@ Situação (etiqueta): ATENDE; NAO_ATENDE (impresso NÃO ATENDE); NAO_COMPROVADO
 <li><b>VERIFICAÇÃO TÉCNICA</b>, em 2 a 4 frases curtas, nesta ordem: (1) o que o projeto mostra, com medidas e onde; (2) o que a norma exige, em palavras simples;
 (3) a conta, com números e unidade ("16 × 0,18 = 2,88 m"). Explique o termo técnico entre parênteses na primeira vez: "espelho (altura do degrau)",
 "usufruto (direito de uso)", "APP (área de preservação permanente)". Não escreva "atende" ou "não atende": a etiqueta já diz.</li>
-<li><b>PROVIDÊNCIA:</b> comece com verbo concreto (Apresentar, Corrigir, Indicar, Cotar, Informar), uma ação por frase. Quando atende: "Nenhuma correção nessas medidas."
+<li><b>PROVIDÊNCIA:</b> Use um verbo no infinitivo por frase, como “Informar”, “Indicar”, “Apresentar”, “Cotar” ou “Corrigir”. Quando atende: "Nenhuma correção nessas medidas."
 e diga onde está o que não foi conferido ("A rota acessível está no item 14.").</li>
+<li><b>Conferência interna:</b> registre o motivo em <code>conferir</code>. O aviso fica no balão amarelo da janela do item.</li>
 <li><b>Evite</b> frases que só um técnico entende sem dizer qual é o problema ("Manobra e vinculação de todas as vagas" → "A faixa de manobra não está cotada e não se sabe a qual unidade pertence cada vaga."),
 repetições e textos sobre o método da análise.</li>
 <li><b>BASE LEGAL:</b> norma e dispositivo ("Código de Obras (LC nº 70/1990), art. 127"). <b>REFERÊNCIA NO PROJETO:</b> prancha, vista e figura ("ARQ 01/03, planta do térreo. Figura 1.").</li>
@@ -191,7 +192,7 @@ ou o que foi conferido, e o item entre parênteses. Em pendência a solução é
 <div class="endblk">
 <div class="sec"><div><h2>FONTES E REFERÊNCIAS</h2><p>Documentos do processo, legislação e bases consultadas.</p></div></div>
 <div class="refs">{% for r in fontes %}<div class="rf"><b>{{ r.rotulo }}</b><p>{{ r.texto }}{% if r.url %}<span class="url">{{ r.url }}</span>{% endif %}</p></div>{% endfor %}</div>
-{% if instrucoes %}<div class="ins">Liste só o que foi usado. Para leis, informe artigos, data da consulta e o link oficial (campo url).</div>{% endif %}
+{% if instrucoes %}<div class="ins">Listar as fontes usadas. Para leis, informar os artigos, a data da consulta e o link oficial (campo url).</div>{% endif %}
 {% if historico_reanalise %}
 <div class="sec"><div><h2>PENDÊNCIAS DA ANÁLISE ANTERIOR</h2><p>{{ historico_reanalise.arquivo }}</p></div></div>
 <div class="refs">{% for p in historico_reanalise.pendencias %}<div class="rf"><b>{{ p.origem }} · {{ p.situacao }}</b><p>{{ p.pendencia }}<br>{{ p.confronto }}<br>{{ p.evidencia }}</p></div>{% endfor %}</div>

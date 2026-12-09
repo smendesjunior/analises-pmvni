@@ -173,7 +173,7 @@
   },
   "itens": [
     {
-      "_como": "Um por item, na ordem: primeiro os que atendem, depois as pendências por assunto. Numeração ITEM 01, 02… automática. situacao: ATENDE | NAO_ATENDE | NAO_COMPROVADO | DIVERGENCIA_INTERNA. Nos plugins, cada item leva também a chave id (ID interno do manifesto), que não aparece no PDF. Verificação: o que o projeto mostra → o que a norma exige em palavras simples (termo técnico explicado entre parênteses na 1ª vez) → a conta. Providência: começa com verbo; uma ação por frase.",
+      "_como": "Um por item, na ordem: primeiro os que atendem, depois as pendências por assunto. Numeração ITEM 01, 02… automática. situacao: ATENDE | NAO_ATENDE | NAO_COMPROVADO | DIVERGENCIA_INTERNA. Nos plugins, cada item leva também a chave id (ID interno do manifesto), que não aparece no PDF. Verificação: o que o projeto mostra → o que a norma exige em palavras simples (termo técnico explicado entre parênteses na 1ª vez) → a conta. Providência: usar um verbo no infinitivo por frase, como Informar, Indicar ou Apresentar. Registrar a conferência interna em conferir, no balão amarelo da janela do item.",
       "titulo": "[Título curto do item]",
       "situacao": "ATENDE",
       "verificacao": "[O que o projeto mostra, com medidas e localização.] [O que a norma exige, em palavras simples.] [A conta, se houver: 4,00 × 3,00 = 12,00 m².]",
@@ -185,7 +185,7 @@
       "titulo": "[Título curto do item]",
       "situacao": "NAO_COMPROVADO",
       "verificacao": "[O que o projeto mostra ou o que falta.] [O que a norma exige, com o termo técnico explicado entre parênteses.] [Por que não é possível concluir.]",
-      "providencia": "[Apresentar …] [Indicar …] [Corrigir …]",
+      "providencia": "[Informar … no quadro de áreas.] [Indicar … na planta correspondente.] [Apresentar … para comprovar o atendimento.]",
       "base_legal": "[Norma (lei nº/ano), art. XX.]",
       "referencia": "[ARQ XX/XX, vista. Figura X.]"
     },

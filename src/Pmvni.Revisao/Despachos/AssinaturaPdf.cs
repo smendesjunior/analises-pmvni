@@ -154,15 +154,14 @@ public static class AssinaturaPdf
             using var doc = PdfReader.Open(new MemoryStream(pdf, writable: false), PdfDocumentOpenMode.Modify);
             if (local.Pagina >= doc.PageCount) throw new AssinaturaDigitalException(SemLinha);
             var pagina = doc.Pages[local.Pagina];
-            var aparencia = new Aparencia(Frases(info.Titular, quando), logo);
-            // A impressão pode omitir widgets. O conteúdo visível entra no documento antes do cálculo do CMS.
+            // O selo fica na página para aparecer também na impressão sem anotações.
             if (!semAparencia)
-            using (var gfx = XGraphics.FromPdfPage(pagina, XGraphicsPdfPageOptions.Append))
             {
+                using var gfx = XGraphics.FromPdfPage(pagina, XGraphicsPdfPageOptions.Append);
                 gfx.TranslateTransform(local.XPt, pagina.Height.Point - local.YPt - local.AlturaPt);
                 var area = new XRect(0, 0, local.LarguraPt, local.AlturaPt);
                 gfx.IntersectClip(area);
-                aparencia.DrawAppearance(gfx, area);
+                new Aparencia(Frases(info.Titular, quando), logo).Desenhar(gfx, area);
             }
             var opcoes = new DigitalSignatureOptions
             {
@@ -171,7 +170,7 @@ public static class AssinaturaPdf
                 AppName = "Editor de Relatórios PMVNI",
                 PageIndex = local.Pagina,
                 Rectangle = new XRect(local.XPt, local.YPt, local.LarguraPt, local.AlturaPt),
-                AppearanceHandler = semAparencia ? null : aparencia,
+                AppearanceHandler = semAparencia ? null : new CampoTransparente(),
             };
             DigitalSignatureHandler.ForDocument(doc, new Assinante(certificado, quando), opcoes);
             using var saida = new MemoryStream();
@@ -254,17 +253,21 @@ public static class AssinaturaPdf
 
     // ---------- a aparência ----------
 
+    // Mantém o campo de assinatura clicável. O recorte cria uma aparência explícita sem desenhar sobre o selo.
+    sealed class CampoTransparente : IAnnotationAppearanceHandler
+    {
+        public void DrawAppearance(XGraphics gfx, XRect rect) => gfx.IntersectClip(new XRect(0, 0, rect.Width, rect.Height));
+    }
+
     /// <summary>Desenha a aparência no retângulo do campo: a logomarca à esquerda (inteira, sem deformar, centrada na altura) e o texto
     /// à direita, com o maior tamanho de letra (até 9,5 pt) em que todas as linhas cabem.</summary>
-    sealed class Aparencia(IReadOnlyList<string> frases, LogoAssinatura? logo) : IAnnotationAppearanceHandler
+    sealed class Aparencia(IReadOnlyList<string> frases, LogoAssinatura? logo)
     {
         const string Fonte = "Arial";
         const double Entrelinha = 1.18, TamanhoMaximo = 9.5, TamanhoMinimo = 4, Vao = 0.018;
 
-        public void DrawAppearance(XGraphics gfx, XRect rect)
+        public void Desenhar(XGraphics gfx, XRect rect)
         {
-            // O PDFsharp entrega o retângulo do campo na página, mas o desenho é na caixa da própria aparência: de (0,0) à largura e altura.
-            rect = new XRect(0, 0, rect.Width, rect.Height);
             var larguraLogo = logo is null ? 0 : rect.Width * ParteDaLogo;
             if (logo is not null) DesenharLogo(gfx, new XRect(rect.X, rect.Y, larguraLogo, rect.Height), logo);
             var xTexto = rect.X + larguraLogo + (logo is null ? 0 : rect.Width * Vao);

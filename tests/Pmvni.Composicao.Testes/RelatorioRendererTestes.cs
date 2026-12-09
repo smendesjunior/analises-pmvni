@@ -254,5 +254,8 @@ public class RelatorioRendererTestes : IDisposable
         Assert.True(com.Ok, string.Join("; ", com.Erros));
         Assert.DoesNotContain("Como usar este modelo", sem.Html);
         Assert.Contains("Como usar este modelo", com.Html);
+        Assert.Contains("Use um verbo no infinitivo por frase", com.Html);
+        Assert.Contains("balão amarelo da janela do item", com.Html);
+        Assert.DoesNotContain("balão amarelo da janela do item", sem.Html);
     }
 }

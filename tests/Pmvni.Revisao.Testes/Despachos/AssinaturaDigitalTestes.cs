@@ -133,6 +133,10 @@ public sealed class AssinaturaDigitalTestes
         Assert.Contains("Assinado de forma digital", pagina.Text);
         Assert.Contains("FULANO", pagina.Text);
         Assert.DoesNotContain("Assinado de forma digital", doc.GetPage(1).Text);
+        var campo = AssinaturaFicticia.Campo(resultado.Pdf).Campo;
+        var sobreposicao = campo.Elements.GetDictionary("/AP")?.Elements.GetDictionary("/N")?.Stream
+            ?? throw new InvalidOperationException("O campo clicável precisa de uma aparência transparente explícita.");
+        Assert.DoesNotMatch(@"\b(?:Tj|TJ|Do)\b", Encoding.Latin1.GetString(sobreposicao.UnfilteredValue));
         var (bytes, assinatura, _) = AssinaturaFicticia.Extrair(resultado.Pdf);
         var cms = new SignedCms(new ContentInfo(bytes), detached: true);
         cms.Decode(assinatura);
@@ -292,11 +296,19 @@ public sealed class AssinaturaDigitalTestes
         using var c = Abrir(pasta, AssinaturaFicticia.Pfx(de: Quando.AddDays(-1), ate: Quando.AddYears(1)));
         var novo = AssinaturaPdf.Assinar(AssinaturaFicticia.Pdf().Bytes, c, Quando, null);
         Assert.Null(ImpressaoDespacho.PrepararCopia(novo.Pdf));
-        // A estrutura antiga s� cont�m a apar�ncia no widget. Remover a �ltima camada
-        // de p�gina reproduz essa condi��o, preservando o XObject e suas fontes.
-        using var documento = PdfSharp.Pdf.IO.PdfReader.Open(new MemoryStream(novo.Pdf), PdfSharp.Pdf.IO.PdfDocumentOpenMode.Modify);
-        var conteudos = documento.Pages[novo.Local.Pagina].Contents.Elements;
+        // Os PDFs antigos desenhavam o selo só no campo da assinatura.
+        using var documento = PdfReader.Open(new MemoryStream(novo.Pdf), PdfDocumentOpenMode.Modify);
+        var pagina = documento.Pages[novo.Local.Pagina];
+        var conteudos = pagina.Contents.Elements;
+        var camadaDoSelo = conteudos.GetDictionary(conteudos.Count - 1)!.Stream!.UnfilteredValue;
         conteudos.RemoveAt(conteudos.Count - 1);
+        var campo = pagina.Elements.GetArray("/Annots")!.Elements.GetDictionary(0)!;
+        var ap = campo.Elements.GetDictionary("/AP")!.Elements.GetDictionary("/N")!;
+        var retangulo = campo.Elements.GetRectangle("/Rect");
+        ap.Elements["/Resources"] = pagina.Resources;
+        ap.Elements.Remove("/Filter");
+        ap.Stream!.Value = Encoding.ASCII.GetBytes(FormattableString.Invariant($"q 1 0 0 1 {-retangulo.X1} {-retangulo.Y1} cm\n"))
+            .Concat(camadaDoSelo).Concat("\nQ"u8.ToArray()).ToArray();
         using var memoria = new MemoryStream();
         documento.Save(memoria);
         var antigo = memoria.ToArray();
@@ -534,33 +546,17 @@ public sealed class AssinaturaDigitalTestes
         Assert.Equal(a.Local.LarguraPt, r.Width, 2);
         Assert.Equal(a.Local.AlturaPt, r.Height, 2);
 
-        // A aparência tem a logomarca (imagem) e o texto (fonte) desenhados.
+        // O selo, com o texto e a logomarca, fica dentro do campo sem ser desenhado por ele.
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(a.Pdf);
+        var folha = doc.GetPage(pagina + 1);
+        Assert.Single(folha.GetImages());
+        var selo = folha.GetWords().Where(palavra => palavra.BoundingBox.Left >= r.X1 - 0.5
+            && palavra.BoundingBox.Right <= r.X2 + 0.5 && palavra.BoundingBox.Bottom >= r.Y1 - 0.5
+            && palavra.BoundingBox.Top <= r.Y2 + 0.5);
+        Assert.Equal("Assinado de forma digital por " + AssinaturaFicticia.Titular + " Dados: 2031.03.10 13:38:45 -03'00'",
+            string.Join(" ", selo.Select(palavra => palavra.Text)));
         var ap = campo.Elements.GetDictionary("/AP")!.Elements.GetDictionary("/N")!;
-        var recursos = ap.Elements.GetDictionary("/Resources")!;
-        Assert.NotNull(recursos.Elements.GetDictionary("/XObject"));
-        Assert.NotNull(recursos.Elements.GetDictionary("/Font"));
-
-        // E desenhados DENTRO da caixa da aparência (0,0 – largura,altura): o recorte da logomarca na metade esquerda, a primeira linha
-        // de texto na metade direita, perto do alto, e as frases da assinatura visível, na ordem.
-        var caixa = ap.Elements.GetRectangle("/BBox");
-        Assert.Equal(r.Width, caixa.Width, 1);
-        Assert.Equal(r.Height, caixa.Height, 1);
-        var desenho = Encoding.Latin1.GetString(ap.Stream!.UnfilteredValue);
-        static double N(string s) => double.Parse(s, CultureInfo.InvariantCulture);
-        var recorte = Regex.Match(desenho, @"(-?[\d.]+) (-?[\d.]+) m\b");
-        Assert.True(recorte.Success);
-        Assert.InRange(N(recorte.Groups[1].Value), 0, caixa.Width * AssinaturaPdf.ParteDaLogo);
-        Assert.InRange(N(recorte.Groups[2].Value), 0, caixa.Height);
-        var texto = Regex.Match(desenho, @"(-?[\d.]+) (-?[\d.]+) Td\b");
-        Assert.True(texto.Success);
-        Assert.InRange(N(texto.Groups[1].Value), caixa.Width * AssinaturaPdf.ParteDaLogo, caixa.Width * 0.6);
-        Assert.InRange(N(texto.Groups[2].Value), caixa.Height * 0.5, caixa.Height);
-        var linhas = Regex.Matches(desenho, @"\((.*?)\) Tj").Select(m => m.Groups[1].Value.Replace("\\(", "(", StringComparison.Ordinal).Replace("\\)", ")", StringComparison.Ordinal)).ToList();
-        Assert.InRange(linhas.Count, 3, 6);
-        Assert.Equal("Assinado de forma digital por " + AssinaturaFicticia.Titular + " Dados: 2031.03.10 13:38:45 -03'00'", string.Join(" ", linhas));
-        var tamanho = N(Regex.Match(desenho, @"/F\d+ ([\d.]+) Tf").Groups[1].Value);
-        Assert.InRange(tamanho, 6, 9.5);
-        Assert.True(linhas.Count * tamanho * 1.18 <= caixa.Height + 0.01, "o texto não cabe na altura da aparência");
+        Assert.DoesNotMatch(@"\b(?:Tj|TJ|Do)\b", Encoding.Latin1.GetString(ap.Stream!.UnfilteredValue));
     }
 
     [Fact]
@@ -622,8 +618,8 @@ public sealed class AssinaturaDigitalTestes
         Assert.NotEqual(pdf.Bytes, p.Pdf); // o PDF que se confere e que se grava é o assinado
         AssinaturaFicticia.Extrair(p.Pdf!);
         // A aparência leva a logomarca do cabeçalho do próprio despacho.
-        var campo = AssinaturaFicticia.Campo(p.Pdf!).Campo;
-        Assert.NotNull(campo.Elements.GetDictionary("/AP")!.Elements.GetDictionary("/N")!.Elements.GetDictionary("/Resources")!.Elements.GetDictionary("/XObject"));
+        using (var pdfAssinado = UglyToad.PdfPig.PdfDocument.Open(p.Pdf!))
+            Assert.Single(pdfAssinado.GetPage(p.Assinatura.Local.Pagina + 1).GetImages());
 
         var e = cena.Gravar(p, new[] { 1, 2 });
         Assert.Equal(p.Pdf, File.ReadAllBytes(e.Pdf!));
