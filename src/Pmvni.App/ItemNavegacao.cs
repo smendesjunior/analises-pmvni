@@ -103,7 +103,7 @@ public sealed class ItemNavegacao(string rotulo, int folha, string? @ref, bool s
     /// <summary>O item tem revisão (situação ou texto).</summary>
     public bool Alterado { get; set; }
 
-    public string TextoSituacao => EtiquetasSituacao.Texto(Situacao);
+    public string TextoSituacao => Situacao == "DECISAO_DO_ANALISTA" ? "" : EtiquetasSituacao.Texto(Situacao);
     public Visibility SituacaoVisivel => Situacao is null ? Visibility.Collapsed : Visibility.Visible;
     public Visibility AlteradoVisivel => Alterado ? Visibility.Visible : Visibility.Collapsed;
 

@@ -427,6 +427,7 @@ public sealed partial class MainWindow
         atualizandoPropriedades = true;
         valoresNaJanela = ambienteNaJanela = capaNaJanela = mapaNaJanela = false;
         avisoDoRodape = null;
+        R.PropAvisoConferir.IsOpen = false;
         // 6.1.0: ao abrir ou trocar de grupo a janela rola para o topo; ao remontar o mesmo grupo (depois de um ✓) fica onde estava.
         var grupoAntes = grupoNaJanela;
         var rolagemAntes = R.PropRolagem.VerticalOffset;
@@ -482,12 +483,14 @@ public sealed partial class MainWindow
             R.PropNoPdf.IsEnabled = editavel;
 
             var efetiva = SituacaoEfetiva(it);
-            R.JanelaGrupoFaixaSituacao.Visibility = Visibility.Visible;
             R.PropSituacao.Situacao = efetiva;
             R.PropSituacao.IsEnabled = editavel && it.Incluido;
             var original = it.Situacao.Original is JsonValue v && v.TryGetValue<string>(out var so) ? so : null;
             R.PropSituacaoOriginal.Text = it.Criado ? "Item criado na revisão (sem original)"
+                : original == "DECISAO_DO_ANALISTA" ? ""
                 : "Original: " + TextoSituacao(original) + (it.Situacao.Revisada is null ? " (sem revisão)" : " · revisada");
+            R.JanelaGrupoFaixaSituacao.Visibility = efetiva == "DECISAO_DO_ANALISTA" && R.PropSituacaoOriginal.Text.Length == 0
+                ? Visibility.Collapsed : Visibility.Visible;
 
             // A justificativa que o usuário está digitando (com o foco na caixa) não é trocada pelo valor gravado do mesmo item.
             var digitando = itemNasPropriedades == it.Id && (TemFoco(R.PropJustificativa) || pendentes.Pendente(CampoJustificativa));

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.17
+
+- O aviso de conferência fica no topo da janela do item, mesmo ao rolar o texto. A lista lateral e o cabeçalho do item deixam de repetir o aviso.
+
 ## 6.1.16
 
 - O selo digital aparece uma vez nos despachos, na leitura e na impressão do PDF.

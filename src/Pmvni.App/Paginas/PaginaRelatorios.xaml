@@ -260,6 +260,7 @@
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
               </Grid.RowDefinitions>
               <StackPanel x:Name="JanelaGrupoFaixaSituacao" x:FieldModifier="internal" Spacing="6">
                 <TextBlock Text="Situação" Style="{StaticResource PmvniPainelRotulo}"/>
@@ -280,6 +281,8 @@
               <ToggleSwitch x:Name="PropNoPdf" x:FieldModifier="internal" Grid.Column="1" Header="No relatório" OnContent="Aparece" OffContent="Fora"
                             VerticalAlignment="Bottom" MinWidth="0" AutomationProperties.Name="O grupo inteiro aparece no relatório"
                             local:Dicas.Descricao="Desligado, o grupo inteiro sai do relatório (pode voltar a qualquer momento)."/>
+              <InfoBar x:Name="PropAvisoConferir" x:FieldModifier="internal" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,0"
+                       Severity="Warning" IsClosable="False" Title="Conferir este item" AutomationProperties.AutomationId="AvisoObsAConferir"/>
             </Grid>
 
             <!-- Corpo: as caixas do grupo (LinhaDeCampo), as esquadrias de um ambiente e, recolhido, o ajuste do grupo inteiro com a IA. -->
