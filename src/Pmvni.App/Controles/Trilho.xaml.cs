@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
@@ -10,14 +11,16 @@ namespace Pmvni.App;
 /// <see cref="ModuloEscolhido"/> e chama <see cref="Marcar"/> para atualizar o destaque.</summary>
 public sealed partial class Trilho : UserControl
 {
+    const int EspacoIconeRotulo = 3;
     sealed record Item(Button Botao, Border Fundo, Border Indicador, TextBlock Rotulo, IconeDeModulo Icone,
-        Border Selo, Border SeloFundo, TextBlock SeloTexto);
+        Grid FaixaIcone, Border Selo, TextBlock SeloTexto);
 
     readonly Dictionary<Modulo, Item> itens = new();
     readonly HashSet<Modulo> sob = new();
     readonly HashSet<Modulo> pressionados = new();
     /// <summary>Os selos de pendentes pedidos (sobrevivem a um novo <see cref="Montar"/>).</summary>
     readonly Dictionary<Modulo, (int Quantidade, string? Descricao)> selos = new();
+    readonly Windows.UI.ViewManagement.UISettings preferencias = new();
     Modulo? atual;
 
     public Trilho()
@@ -33,12 +36,14 @@ public sealed partial class Trilho : UserControl
         var espacos = Math.Max(0, Cima.Children.Count - 1) * Cima.Spacing
             + Math.Max(0, Baixo.Children.Count - 1) * Baixo.Spacing;
         var alturaUtil = Raiz.ActualHeight - Raiz.Padding.Top - Raiz.Padding.Bottom - Baixo.Margin.Top - espacos;
-        var alturaMinima = itens.Values.Max(item => Math.Max(12, item.Rotulo.ActualHeight)) + 30;
+        var alturaMinima = AlturaDoRotulo() + 30;
         // Quatro DIP de folga para o arredondamento quando a escala do monitor é fracionária.
         var altura = Math.Max(alturaMinima, Math.Min(76, Math.Floor((alturaUtil - 4) / itens.Count)));
         foreach (var item in itens.Values)
             item.Botao.Height = altura;
     }
+
+    double AlturaDoRotulo() => itens.Values.Select(i => Math.Max(12, i.Rotulo.ActualHeight)).DefaultIfEmpty(12).Max();
 
     /// <summary>Quanto o trilho ainda rola (0 = todos os módulos cabem). Para o modo --captura.</summary>
     internal double SobraDeRolagem => Rolagem.ScrollableHeight;
@@ -64,20 +69,20 @@ public sealed partial class Trilho : UserControl
         foreach (var m in modulos)
         {
             var icone = new IconeDeModulo { Modulo = m };
-            var conteudo = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 3 };
+            var conteudo = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = EspacoIconeRotulo };
             var rotulo = new TextBlock { Text = Pmvni.App.Modulos.Rotulo(m), Style = Estilo("PmvniTrilhoRotuloStyle") };
             rotulo.SizeChanged += (_, _) => AjustarBotoes();
 
             var faixaIcone = new Grid { Height = 26, Children = { icone } };
+            ElementCompositionPreview.SetIsTranslationEnabled(faixaIcone, true);
 
-            // O selo fica no canto do glifo e cresce para a direita sem deslocar o rótulo.
+            // O selo acompanha o centro do glifo, com folga à direita.
             var seloTexto = new TextBlock { Style = (Style)Resources["PmvniSeloTextoStyle"] };
             var seloFundo = new Border { Style = (Style)Resources["PmvniSeloFundoStyle"], Child = seloTexto };
             var selo = new Border
             {
                 Style = (Style)Resources["PmvniSeloContornoStyle"], Child = seloFundo,
-                Margin = new Thickness(57, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                RenderTransform = new TranslateTransform { Y = -8 },
+                RenderTransform = new TranslateTransform { X = 28 },
             };
             AutomationProperties.SetAccessibilityView(selo, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             faixaIcone.Children.Add(selo);
@@ -89,7 +94,6 @@ public sealed partial class Trilho : UserControl
             var botao = new Button
             {
                 Content = grade,
-                Height = 62,
                 Style = Estilo("PmvniTrilhoItemStyle"),
                 Tag = m,
                 AccessKey = Pmvni.App.Modulos.Numero(m).ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -106,14 +110,14 @@ public sealed partial class Trilho : UserControl
             botao.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => { pressionados.Add(m); Pintar(m); }), true);
             botao.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => { pressionados.Remove(m); Pintar(m); }), true);
             (Pmvni.App.Modulos.Embaixo(m) ? Baixo : Cima).Children.Add(botao);
-            itens[m] = new Item(botao, fundo, indicador, rotulo, icone, selo, seloFundo, seloTexto);
+            itens[m] = new Item(botao, fundo, indicador, rotulo, icone, faixaIcone, selo, seloTexto);
             PintarSelo(m);
         }
         AjustarBotoes();
         if (atual is { } a) Marcar(a);
     }
 
-    /// <summary>Selo de pendentes sobre o ícone do módulo (2026-12-04): círculo vermelho com a quantidade ("99+" acima de 99). Zero ou
+    /// <summary>Selo de pendentes ao lado do ícone do módulo: círculo vermelho com a quantidade ("99+" acima de 99). Zero ou
     /// desconhecido (null) esconde o selo. A <paramref name="descricao"/> ("3 não lidas") entra no nome lido pelo Narrador.</summary>
     public void DefinirSelo(Modulo m, int? quantidade, string? descricao)
     {
@@ -133,26 +137,46 @@ public sealed partial class Trilho : UserControl
         (int Quantidade, string? Descricao)? s = selos.TryGetValue(m, out var v) ? v : null;
         var texto = SeloDePendentes.Texto(s?.Quantidade);
         i.SeloTexto.Text = texto ?? "";
-        // Um algarismo: círculo de 16. Dois ou mais: pílula com 4 de cada lado.
-        i.SeloFundo.Padding = new Thickness(texto is { Length: > 1 } ? 4 : 0, 0, texto is { Length: > 1 } ? 4 : 0, 0);
         i.Selo.Visibility = texto is null ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetName(i.Botao, SeloDePendentes.NomeAcessivel(Pmvni.App.Modulos.Rotulo(m), s?.Quantidade, s?.Descricao));
     }
 
-    /// <summary>Marca o módulo ativo (e só ele): fundo arredondado, barrinha, rótulo forte e "Selecionado" para o Narrador.</summary>
+    /// <summary>Marca o módulo ativo com o ícone preenchido e centralizado, indicador e estado para o Narrador.</summary>
     public void Marcar(Modulo ativo)
     {
+        var animar = atual is not null && atual != ativo && IsLoaded && preferencias.AnimationsEnabled;
+        var deslocamento = (float)((AlturaDoRotulo() + EspacoIconeRotulo) / 2);
         atual = ativo;
         foreach (var (m, i) in itens)
         {
             var sim = m == ativo;
             i.Icone.Style = Estilo(sim ? "PmvniGlifoModuloStyle" : "PmvniGlifoModuloInativoStyle");
-            i.Icone.Destacado = sim;
+            if (i.Icone.MostrarPreenchido(sim, animar))
+                MoverIcone(i.FaixaIcone, sim ? -deslocamento : deslocamento, animar);
             i.Indicador.Visibility = sim ? Visibility.Visible : Visibility.Collapsed;
-            i.Rotulo.Style = Estilo(sim ? "PmvniTrilhoRotuloAtivoStyle" : "PmvniTrilhoRotuloStyle");
+            i.Rotulo.Visibility = sim ? Visibility.Collapsed : Visibility.Visible;
             AutomationProperties.SetItemStatus(i.Botao, sim ? "Selecionado" : "");
             Pintar(m);
         }
+    }
+
+    static void MoverIcone(Grid faixa, float deslocamento, bool animar)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(faixa);
+        const string eixo = "Translation.Y";
+        if (!animar)
+        {
+            visual.StopAnimation(eixo);
+            visual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+            return;
+        }
+        var transicao = visual.Compositor.CreateScalarKeyFrameAnimation();
+        transicao.SetScalarParameter("deslocamento", deslocamento);
+        // A pilha é centralizada pelo layout. Compensa a mudança antes de animar até a nova posição.
+        transicao.InsertExpressionKeyFrame(0f, "this.StartingValue + deslocamento");
+        transicao.InsertKeyFrame(1f, 0f);
+        transicao.Duration = IconeDeModulo.DuracaoDaTransicao;
+        visual.StartAnimation(eixo, transicao);
     }
 
     void Pintar(Modulo m)

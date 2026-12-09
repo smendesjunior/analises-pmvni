@@ -4,9 +4,7 @@
   <!-- Uma parada de Tab para o trilho. As setas percorrem os módulos. -->
   <UserControl.Resources>
    <ResourceDictionary>
-    <!-- Selo de pendentes sobre o ícone (2026-12-04, pedido do usuário, como o do iPhone): círculo vermelho de 16 com o número em branco;
-         com dois ou mais algarismos vira pílula. O vermelho é a única cor fora da paleta do app, só aqui. O contorno de 1,5 tem a cor de
-         fundo da barra (a base sólida do Mica), para destacar o selo do ícone. -->
+    <!-- Selo circular ao lado do ícone. O contorno separa o círculo do fundo do trilho. -->
     <ResourceDictionary.ThemeDictionaries>
       <ResourceDictionary x:Key="Light">
         <SolidColorBrush x:Key="PmvniSeloFundoBrush" Color="#E5352B"/>
@@ -29,23 +27,23 @@
     <Style x:Key="PmvniSeloContornoStyle" TargetType="Border">
       <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}"/>
       <Setter Property="Padding" Value="1.5"/>
-      <Setter Property="CornerRadius" Value="8.5"/>
-      <Setter Property="HorizontalAlignment" Value="Left"/>
-      <Setter Property="VerticalAlignment" Value="Top"/>
+      <Setter Property="CornerRadius" Value="10.5"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="IsHitTestVisible" Value="False"/>
       <Setter Property="Visibility" Value="Collapsed"/>
     </Style>
     <Style x:Key="PmvniSeloFundoStyle" TargetType="Border">
       <Setter Property="Background" Value="{ThemeResource PmvniSeloFundoBrush}"/>
-      <Setter Property="Height" Value="14"/>
-      <Setter Property="MinWidth" Value="14"/>
-      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Height" Value="18"/>
+      <Setter Property="Width" Value="18"/>
+      <Setter Property="CornerRadius" Value="9"/>
     </Style>
     <Style x:Key="PmvniSeloTextoStyle" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{ThemeResource PmvniSeloTextoBrush}"/>
-      <Setter Property="FontSize" Value="9.5"/>
+      <Setter Property="FontSize" Value="8.5"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="LineHeight" Value="14"/>
+      <Setter Property="LineHeight" Value="18"/>
       <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
       <Setter Property="TextLineBounds" Value="Full"/>
       <Setter Property="TextAlignment" Value="Center"/>

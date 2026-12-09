@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 
@@ -28,7 +29,14 @@ public sealed class IconeDeModulo : UserControl
         StrokeLineJoin = PenLineJoin.Round,
     };
 
-    internal bool Destacado { set => desenho.StrokeThickness = value ? 1.45 : 1.2; }
+    readonly Microsoft.UI.Xaml.Shapes.Path solido = new();
+    bool preenchido;
+
+    const string FormatoAlfresco = "M3 9V8Q3 3 8 3H9Q10 3 10 4V5Q10 10 5 10H4Q3 10 3 9Z M14 9V8Q14 3 19 3H20Q21 3 21 4V5Q21 10 16 10H15Q14 10 14 9Z M3 20V19Q3 14 8 14H9Q10 14 10 15V16Q10 21 5 21H4Q3 21 3 20Z M14 20V19Q14 14 19 14H20Q21 14 21 15V16Q21 21 16 21H15Q14 21 14 20Z";
+
+    const string FormatoAjustes = "M10 3H14L14.5 5.4L16 6.3L18.3 5.5L20.4 9L18.7 10.8V13.2L20.4 15L18.3 18.5L16 17.7L14.5 18.6L14 21H10L9.5 18.6L8 17.7L5.7 18.5L3.6 15L5.3 13.2V10.8L3.6 9L5.7 5.5L8 6.3L9.5 5.4Z M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12Z";
+
+    internal static readonly TimeSpan DuracaoDaTransicao = TimeSpan.FromMilliseconds(190);
     internal bool Desenhado => desenho.Data is not null && ActualWidth > 0 && ActualHeight > 0;
 
     public IconeDeModulo()
@@ -41,7 +49,39 @@ public sealed class IconeDeModulo : UserControl
         Style = (Style)Application.Current.Resources["PmvniGlifoModuloStyle"];
         desenho.SetBinding(Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty,
             new Binding { Source = this, Path = new PropertyPath(nameof(Foreground)) });
-        Content = new Viewbox { Child = new Canvas { Width = 24, Height = 24, Children = { desenho } } };
+        solido.SetBinding(Microsoft.UI.Xaml.Shapes.Shape.FillProperty,
+            new Binding { Source = this, Path = new PropertyPath(nameof(Foreground)) });
+        Content = new Viewbox { Child = new Canvas { Width = 24, Height = 24, Children = { desenho, solido } } };
+    }
+
+    internal bool MostrarPreenchido(bool sim, bool animar)
+    {
+        if (preenchido == sim) return false;
+        preenchido = sim;
+        if (sim && solido.Data is null)
+        {
+            ElementCompositionPreview.GetElementVisual(solido).Opacity = 0;
+            solido.Data = GeometriaPreenchida(Modulo);
+        }
+        AlterarOpacidade(desenho, sim ? 0 : 1, animar);
+        AlterarOpacidade(solido, sim ? 1 : 0, animar);
+        return true;
+    }
+
+    static void AlterarOpacidade(UIElement elemento, float destino, bool animar)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(elemento);
+        if (!animar)
+        {
+            visual.StopAnimation(nameof(visual.Opacity));
+            visual.Opacity = destino;
+            return;
+        }
+        var transicao = visual.Compositor.CreateScalarKeyFrameAnimation();
+        transicao.InsertExpressionKeyFrame(0f, "this.StartingValue");
+        transicao.InsertKeyFrame(1f, destino);
+        transicao.Duration = DuracaoDaTransicao;
+        visual.StartAnimation(nameof(visual.Opacity), transicao);
     }
 
     // As formas mantêm os motivos dos ícones dos módulos, desenhados em uma grade de 24 DIP.
@@ -59,10 +99,34 @@ public sealed class IconeDeModulo : UserControl
             Modulo.Imoveis => "M20 10C20 15 12 22 12 22S4 15 4 10A8 8 0 1 1 20 10Z M7.5 10.5L12 6.5L16.5 10.5M9 9.2V14H15V9.2",
             Modulo.Essencial => "M8 7V5Q8 3.5 9.5 3.5H14.5Q16 3.5 16 5V7M3 7H21Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18V9Q2 7 3 7Z M2 10.5Q12 15 22 10.5M10 13H14V15.5H10Z",
             Modulo.Gpi => "M2.5 8L12 2.5L21.5 8V9.5H2.5Z M5.5 9.5V18M9.8 9.5V18M14.2 9.5V18M18.5 9.5V18M4 18H20V21H4Z",
-            Modulo.Alfresco => "M3 9V8Q3 3 8 3H9Q10 3 10 4V5Q10 10 5 10H4Q3 10 3 9Z M14 9V8Q14 3 19 3H20Q21 3 21 4V5Q21 10 16 10H15Q14 10 14 9Z M3 20V19Q3 14 8 14H9Q10 14 10 15V16Q10 21 5 21H4Q3 21 3 20Z M14 20V19Q14 14 19 14H20Q21 14 21 15V16Q21 21 16 21H15Q14 21 14 20Z",
-            Modulo.Ajustes => "M10 3H14L14.5 5.4L16 6.3L18.3 5.5L20.4 9L18.7 10.8V13.2L20.4 15L18.3 18.5L16 17.7L14.5 18.6L14 21H10L9.5 18.6L8 17.7L5.7 18.5L3.6 15L5.3 13.2V10.8L3.6 9L5.7 5.5L8 6.3L9.5 5.4Z M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12Z",
+            Modulo.Alfresco => FormatoAlfresco,
+            Modulo.Ajustes => FormatoAjustes,
             _ => throw new ArgumentOutOfRangeException(nameof(modulo)),
         };
         desenho.Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), caminho);
+        if (solido.Data is not null) solido.Data = GeometriaPreenchida(modulo);
     }
+
+    // As áreas vazadas preservam os detalhes em todos os temas, inclusive em alto contraste.
+    static Geometry GeometriaPreenchida(Modulo modulo)
+    {
+        var caminho = modulo switch
+        {
+            Modulo.Correio => "M3 10.5L12 16L21 10.5V19Q21 21 19 21H5Q3 21 3 19Z M6.5 4.8Q6.5 3 8.3 3H15.7Q17.5 3 17.5 4.8V11.2L12 14.6L6.5 11.2Z M9 6H15V7.3H9Z M9 9H15V10.3H9Z",
+            Modulo.Relatorios => "M6 2.5H13.5V7.2Q13.5 8.5 15 8.5H19.5V19.5Q19.5 21.5 17.5 21.5H6Q4 21.5 4 19.5V4.5Q4 2.5 6 2.5Z M15 3.2L18.8 7H15.8Q15 7 15 6.2Z M7.5 11.3H16.5V12.7H7.5Z M7.5 14.3H16.5V15.7H7.5Z M7.5 17.3H13.5V18.7H7.5Z",
+            Modulo.Despachos => "M6 3H16Q18 3 18 5V8.1L11.1 15L9.6 20.2L14.5 18.7L18 15.2V18.7Q18 21 15.7 21H6Q4 21 4 19V5Q4 3 6 3Z M7 6.3H14.5V7.7H7Z M7 9.8H13V11.2H7Z M7 13.3H10V14.7H7Z M11.2 18.9L12.2 15.7L18.4 9.5L20.9 12L14.7 18.2Z M19.4 8.5L20 7.9Q20.6 7.3 21.2 7.9L22.5 9.2Q23.1 9.8 22.5 10.4L21.9 11Z",
+            Modulo.Processos => "M2 6Q2 4 4 4H8L11 7H18Q19.8 7 20 8.6H8Q6.1 8.6 5.4 10.8L3 17.7Q2 17.6 2 16.2Z M4.1 20L7 11.6Q7.5 10 9 10H20.8Q22.6 10 22 11.7L19.5 18.4Q18.9 20 17.3 20Z",
+            Modulo.Legislacao => "M3.2 3H7V21H3.2Z M8.3 3H12.1V21H8.3Z M13.2 5.1L17 3.8L22.2 19.9L18.4 21.2Z M4 6.5H6.2V7.8H4Z M9.1 6.5H11.3V7.8H9.1Z M4 16.8H6.2V18.1H4Z M9.1 16.8H11.3V18.1H9.1Z M14.9 8.2L17.1 7.5L17.5 8.7L15.3 9.4Z M17.7 16.9L19.9 16.2L20.3 17.4L18.1 18.1Z",
+            Modulo.Acompanhamento => "M2.5 20.5H4V13.5H8V20.5H10V9H14V20.5H16V4H20V20.5H21.5V22H2.5Z",
+            Modulo.Alvaras => "M5 3H15Q17 3 17 5V10.4Q11 10.4 10.5 16Q10.2 19 11.9 21H5Q3 21 3 19V5Q3 3 5 3Z M6 6.3H14V7.7H6Z M6 9.3H13V10.7H6Z M6 12.3H9.5V13.7H6Z M22 17A5 5 0 1 1 12 17A5 5 0 1 1 22 17Z M14 17.2L15 16.2L16.4 17.6L19.1 14.8L20.1 15.8L16.4 19.6Z",
+            Modulo.Imoveis => "M20 10C20 15 12 22 12 22S4 15 4 10A8 8 0 1 1 20 10Z M12 5.9L17.6 11.1H15.9V14.8H12.8V11.9H11.2V14.8H8.1V11.1H6.4Z",
+            Modulo.Essencial => "M7.3 6.4V5.3Q7.3 3.4 9.3 3.4H14.7Q16.7 3.4 16.7 5.3V6.4H15.2V5.4Q15.2 4.9 14.6 4.9H9.4Q8.8 4.9 8.8 5.4V6.4Z M4 7.6H20Q22 7.6 22 9.5V18Q22 20 20 20H4Q2 20 2 18V9.5Q2 7.6 4 7.6Z M3.5 11Q6 12.1 9.1 12.3V13.7Q6 13.5 3.5 12.4Z M14.9 12.3Q18 12.1 20.5 11V12.4Q18 13.5 14.9 13.7Z M10.3 12.3H13.7V15.1H10.3Z",
+            Modulo.Gpi => "M2.5 8L12 2.5L21.5 8V9.5H2.5Z M4.6 10.9H6.6V18H8.9V10.9H10.9V18H13.1V10.9H15.1V18H17.4V10.9H19.4V18H21V21H3V18H4.6Z",
+            Modulo.Alfresco => FormatoAlfresco,
+            Modulo.Ajustes => FormatoAjustes,
+            _ => throw new ArgumentOutOfRangeException(nameof(modulo)),
+        };
+        return (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), "F0 " + caminho);
+    }
+
 }

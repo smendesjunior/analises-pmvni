@@ -32,11 +32,13 @@ public class TrilhoTestes
         var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
         var glifos = File.ReadAllText(Path.Combine(app, "Controles", "IconeDeModulo.cs"));
         foreach (var modulo in Enum.GetValues<Modulo>())
-            Assert.Contains($"Modulo.{modulo} =>", glifos);
+            Assert.Equal(3, glifos.Split($"Modulo.{modulo} =>", StringSplitOptions.None).Length);
 
         var trilho = File.ReadAllText(Path.Combine(app, "Controles", "Trilho.xaml.cs"));
         Assert.Contains("new IconeDeModulo { Modulo = m }", trilho);
         Assert.DoesNotContain("Modulos26", trilho);
+        Assert.Contains("i.Icone.MostrarPreenchido(sim, animar)", trilho);
+        Assert.Contains("i.Rotulo.Visibility = sim ? Visibility.Collapsed : Visibility.Visible", trilho);
 
         var xaml = Directory.EnumerateFiles(Path.Combine(app, "Paginas"), "*.xaml")
             .Append(Path.Combine(app, "MainWindow.xaml"))
