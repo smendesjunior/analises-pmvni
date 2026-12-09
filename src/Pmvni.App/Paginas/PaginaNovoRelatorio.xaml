@@ -89,7 +89,7 @@
       <Grid x:Name="ColunaFormulario" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Top"
           Margin="0,16" RowSpacing="16" RowDefinitions="Auto,Auto,*">
         <Grid Style="{StaticResource PmvniCabecalhoModulo}" x:Name="CabecalhoFormulario" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Relatorios.png"/><StackPanel Grid.Column="1" Spacing="2">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12"><local:IconeDeModulo Modulo="Relatorios"/><StackPanel Grid.Column="1" Spacing="2">
             <TextBlock Text="Análise de projetos" TextAlignment="Left" Style="{StaticResource PmvniTituloPaginaStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
             <TextBlock Text="Selecione um processo, adicione os documentos e inicie a análise." TextAlignment="Left" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
           </StackPanel></Grid>
@@ -299,7 +299,7 @@
 
       <Grid Style="{StaticResource PmvniCabecalhoModulo}" x:Name="GradeCabecalho" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="12">
         <Grid x:Name="TituloMonitor" ColumnDefinitions="40,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="10">
-          <Image Width="26" Height="26" Source="ms-appx:///Recursos/Modulos26/Relatorios.png" AutomationProperties.AccessibilityView="Raw"/>
+          <local:IconeDeModulo Modulo="Relatorios"/>
           <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Top">
             <TextBlock Text="Monitor de análise" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1" TextWrapping="Wrap"/>
             <TextBlock Text="Acompanhamento de execução, evidências e auditoria técnica em tempo real" Style="{StaticResource MonitorLegenda}" TextWrapping="Wrap"/>
@@ -643,7 +643,7 @@
          PaginaNovoRelatorio.Nativo.cs, a partir dos mesmos dados do monitor de controles escondido (RolagemMonitor). -->
     <Grid Grid.Row="2" x:Name="MonitorNativo" x:FieldModifier="internal" Visibility="Collapsed" Background="Transparent" RowDefinitions="Auto,*">
       <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto">
-        <Image Width="26" Height="26" Source="ms-appx:///Recursos/Modulos26/Relatorios.png" AutomationProperties.AccessibilityView="Raw"/>
+        <local:IconeDeModulo Modulo="Relatorios"/>
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
           <TextBlock Text="Monitor de análise" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
           <TextBlock Text="Acompanhamento de execução, evidências e auditoria técnica em tempo real" Style="{StaticResource MnSubtituloMonitor}"/>

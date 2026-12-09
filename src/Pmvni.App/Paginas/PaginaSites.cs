@@ -207,7 +207,7 @@ public sealed partial class PaginaSites : Grid
     {
         if (atual != m)
         {
-            icone.Content = Trilho.NovoIcone(m);
+            icone.Content = new IconeDeModulo { Modulo = m };
             titulo.Text = Modulos.Rotulo(m);
             descricao.Text = Modulos.Descricao(m);
         }

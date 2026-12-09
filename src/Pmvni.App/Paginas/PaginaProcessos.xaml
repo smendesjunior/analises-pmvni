@@ -53,7 +53,7 @@
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
-      <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PmvniCabecalhoModulo}"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Processos.png"/><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Acervo de processos" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource PmvniTituloPaginaStyle}"/><TextBlock TextAlignment="Left" Text="Gestão de documentos e histórico" Style="{StaticResource PmvniSecondaryTextStyle}"/></StackPanel><TextBlock TextAlignment="Left" Grid.Column="2" VerticalAlignment="Center" Text="{Binding Text, ElementName=TextoContagem}" Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.AccessibilityView="Raw"/></Grid>
+      <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PmvniCabecalhoModulo}"><local:IconeDeModulo Modulo="Processos"/><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Acervo de processos" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource PmvniTituloPaginaStyle}"/><TextBlock TextAlignment="Left" Text="Gestão de documentos e histórico" Style="{StaticResource PmvniSecondaryTextStyle}"/></StackPanel><TextBlock TextAlignment="Left" Grid.Column="2" VerticalAlignment="Center" Text="{Binding Text, ElementName=TextoContagem}" Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.AccessibilityView="Raw"/></Grid>
 
 
       <!-- Lista de processos. -->

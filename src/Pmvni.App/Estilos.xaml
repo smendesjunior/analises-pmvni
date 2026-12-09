@@ -8,22 +8,6 @@
   <!-- 3.2.2: raio único dos controles (botões, caixas de texto e de seleção) = o nativo do WinUI 3, 4 px. Cartões e painéis seguem com 8. -->
   <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
   <CornerRadius x:Key="PmvniRaioFaixa">4</CornerRadius>
-  <Style x:Key="PmvniSombraIconeAlvaras" TargetType="Ellipse">
-    <Setter Property="Width" Value="24"/>
-    <Setter Property="Height" Value="4"/>
-    <Setter Property="HorizontalAlignment" Value="Center"/>
-    <Setter Property="VerticalAlignment" Value="Center"/>
-    <Setter Property="RenderTransform"><Setter.Value><TranslateTransform Y="12"/></Setter.Value></Setter>
-    <Setter Property="IsHitTestVisible" Value="False"/>
-    <Setter Property="Fill">
-      <Setter.Value>
-        <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
-          <GradientStop Color="#70000000" Offset="0"/>
-          <GradientStop Color="#00000000" Offset="1"/>
-        </RadialGradientBrush>
-      </Setter.Value>
-    </Setter>
-  </Style>
   <Style x:Key="PmvniSuperficieElevada" TargetType="FrameworkElement">
     <Setter Property="Shadow"><Setter.Value><ThemeShadow/></Setter.Value></Setter>
     <!-- 2026-12-02: um pouco mais de sombra (8 → 12), a mesma em todos os cartões: barra de botões, cabeçalhos, painéis e tabelas. -->
@@ -265,45 +249,47 @@
     <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}"/>
   </Style>
 
-  <!-- Item do trilho de módulos (como o Gmail): 68 x 66, ícone colorido de 28 px sobre um fundo arredondado 56 x 36 que só aparece no módulo
-       ativo (e ao passar o mouse), rótulo de 11 px embaixo. O botão em si nunca pinta fundo: quem muda é o Border "Fundo" (estilos
-       PmvniTrilhoFundo*), trocado pelo Trilho conforme o estado. -->
+  <Style x:Key="PmvniGlifoModuloStyle" TargetType="local:IconeDeModulo">
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+  </Style>
+  <Style x:Key="PmvniGlifoModuloInativoStyle" TargetType="local:IconeDeModulo" BasedOn="{StaticResource PmvniGlifoModuloStyle}">
+    <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+  </Style>
+  <Style x:Key="PmvniTrilhoIndicadorStyle" TargetType="Border" BasedOn="{StaticResource PmvniRailIndicatorStyle}">
+    <Setter Property="Width" Value="4"/>
+    <Setter Property="Height" Value="24"/>
+    <Setter Property="CornerRadius" Value="2"/>
+  </Style>
+  <!-- O fundo do item recebe o estado visual e o botão mantém o foco e a navegação por teclado. -->
   <Style x:Key="PmvniTrilhoItemStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
-    <Setter Property="Width" Value="108"/>
-    <Setter Property="MinHeight" Value="0"/>   <!-- a altura vem do fundo (Trilho.AjustarAlturaDosItens) -->
     <Setter Property="Padding" Value="0"/>
-    <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
+    <Setter Property="CornerRadius" Value="6"/>
     <Setter Property="FocusVisualMargin" Value="-2"/>
-    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="VerticalContentAlignment" Value="Stretch"/>
   </Style>
   <Style x:Key="PmvniTrilhoFundoInativoStyle" TargetType="Border">
+    <Setter Property="CornerRadius" Value="6"/>
     <Setter Property="Background" Value="Transparent"/>
   </Style>
-  <!-- Item ativo como no NavigationView do WinUI 3: só o fundo suave, sem contorno (o indicador 3 x 16 marca a seleção). -->
-  <Style x:Key="PmvniTrilhoFundoAtivoStyle" TargetType="Border">
-    <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
-    <Setter Property="BorderBrush" Value="Transparent"/>
-    <Setter Property="BorderThickness" Value="0"/>
+  <Style x:Key="PmvniTrilhoFundoAtivoStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
+    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
   </Style>
-  <Style x:Key="PmvniTrilhoFundoSobreStyle" TargetType="Border">
+  <Style x:Key="PmvniTrilhoFundoSobreStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
   </Style>
-  <Style x:Key="PmvniTrilhoFundoPressionadoStyle" TargetType="Border">
+  <Style x:Key="PmvniTrilhoFundoPressionadoStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}"/>
   </Style>
   <Style x:Key="PmvniTrilhoRotuloStyle" TargetType="TextBlock">
     <Setter Property="TextAlignment" Value="Center"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="9.5"/>
     <Setter Property="HorizontalAlignment" Value="Center"/>
-    <Setter Property="Margin" Value="0,0,0,0"/>
-    <Setter Property="MaxLines" Value="2"/>
-    <Setter Property="TextWrapping" Value="NoWrap"/>
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
   <Style x:Key="PmvniTrilhoRotuloAtivoStyle" TargetType="TextBlock" BasedOn="{StaticResource PmvniTrilhoRotuloStyle}">

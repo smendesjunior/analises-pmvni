@@ -11,12 +11,9 @@
   </UserControl.Resources>
   <Grid Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,Auto,*,Auto">
     <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto">
-      <Grid Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
-        <Ellipse Style="{StaticResource PmvniSombraIconeAlvaras}"/>
-        <Image Source="ms-appx:///Recursos/Modulos26/Alvaras.png" AutomationProperties.AccessibilityView="Raw"/>
-      </Grid>
+      <local:IconeDeModulo Modulo="Alvaras"/>
       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="Consulta de processos" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+        <TextBlock Text="Alvarás" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
         <TextBlock Text="Localize processos e consulte os documentos digitalizados do acervo." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
       </StackPanel>
       <ProgressRing x:Name="Anel" x:FieldModifier="internal" Grid.Column="2" IsActive="False" Width="18" Height="18" VerticalAlignment="Center"/>

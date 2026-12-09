@@ -22,7 +22,7 @@ public static class Modulos
         Modulo.Imoveis => "Imóveis",
         Modulo.Acompanhamento => "Acompanhamento",
         Modulo.Correio => "E-mail",
-        Modulo.Alvaras => "Consulta de alvarás",
+        Modulo.Alvaras => "Alvarás",
         _ => throw new ArgumentOutOfRangeException(nameof(m)),
     };
 

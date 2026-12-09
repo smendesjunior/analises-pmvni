@@ -32,7 +32,7 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
-    <Grid Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,0,0,12" ColumnDefinitions="Auto,*"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Relatorios.png"/><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Text="Relatórios" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock x:Name="SubtituloModulo" Text="Edite as seções e revise o relatório do processo." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel></Grid>
+    <Grid Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,0,0,12" ColumnDefinitions="Auto,*"><local:IconeDeModulo Modulo="Relatorios"/><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Text="Relatórios" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock x:Name="SubtituloModulo" Text="Edite as seções e revise o relatório do processo." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel></Grid>
 
     <!-- Avisos (InfoBar) que pedem ação imediata e o resultado das operações (no máximo 2 à vista; o resto em "+n"). Os de layout (largura,
          blocos que não cabem, conteúdo além da borda) vão para o indicador do rodapé; com Ajustes › Geral › Aparência › "Faixas no topo", voltam

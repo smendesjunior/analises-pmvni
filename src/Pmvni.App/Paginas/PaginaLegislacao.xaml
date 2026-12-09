@@ -42,7 +42,7 @@
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
-      <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PmvniCabecalhoModulo}"><Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Legislacao.png"/><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Text="Acervo de legislação" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Consulte as normas e os documentos do acervo municipal." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Column="2" x:Name="TotalAcervo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/></Grid>
+      <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Style="{StaticResource PmvniCabecalhoModulo}"><local:IconeDeModulo Modulo="Legislacao"/><StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Text="Acervo de legislação" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Consulte as normas e os documentos do acervo municipal." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Column="2" x:Name="TotalAcervo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center"/></Grid>
       <Grid Grid.Row="1" x:Name="Painel" x:FieldModifier="internal" Width="320" Padding="4" Style="{StaticResource PmvniPainelLateral}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
@@ -83,7 +83,7 @@
                      Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhuma lei com este filtro."/>
           <StackPanel x:Name="VazioLeis" x:FieldModifier="internal" Grid.Row="3" Visibility="Collapsed" Padding="14,8" Spacing="10">
             <!-- 2026-12-02: o ícone colorido do módulo, como nas outras telas vazias (antes, um glifo cinza genérico). -->
-            <Image Width="48" Height="48" Source="ms-appx:///Recursos/Modulos26/Legislacao.png" HorizontalAlignment="Left" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+            <local:IconeDeModulo Modulo="Legislacao" Width="48" Height="48" HorizontalAlignment="Left"/>
             <TextBlock TextWrapping="Wrap" Text="Nenhuma lei anexada ainda." Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <!-- 2026-12-02: um botão embaixo do outro, na largura do painel ("Gerenciar anexos" não cabia na metade). -->
             <StackPanel Spacing="8">

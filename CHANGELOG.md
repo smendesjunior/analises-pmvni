@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.14
+
+- A barra lateral ficou mais estreita, com botões de cantos arredondados, rótulos menores e glifos finos nos módulos e nos cabeçalhos. Os botões se ajustam à altura da janela. Acompanhamento aparece logo abaixo de Processos, e Consulta de alvarás passa a se chamar Alvarás.
+
 ## 6.1.13
 
 - As observações do projeto aprovado aparecem em linhas consecutivas na prévia e no PDF.

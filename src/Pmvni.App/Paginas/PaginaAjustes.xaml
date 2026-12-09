@@ -91,7 +91,7 @@
             <StackPanel Spacing="4">
               <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="4">
-                <Image Width="26" Height="26" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Ajustes.png"/>
+                <local:IconeDeModulo Modulo="Ajustes"/>
                 <TextBlock Grid.Column="1" x:Name="TituloCategoria" Style="{StaticResource PmvniTituloPaginaStyle}" MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
                 <TextBlock Grid.Column="1" Grid.Row="1" x:Name="DescricaoCategoria" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
               </Grid>
@@ -301,7 +301,7 @@
               </StackPanel>
             </Border>
             <!-- Acompanhamento de processos (2026-11-17): a planilha padrão que o módulo mostra e atualiza. -->
-            <TextBlock TextAlignment="Left" Text="Acompanhamento de processos" Style="{StaticResource PmvniTituloSecao}"/>
+            <TextBlock TextAlignment="Left" Text="Acompanhamento" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
               <Border Style="{StaticResource PmvniAjusteGrupo}">
                 <StackPanel>

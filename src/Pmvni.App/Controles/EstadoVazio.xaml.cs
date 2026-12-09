@@ -28,7 +28,7 @@ public sealed partial class EstadoVazio : UserControl
     /// <summary>Monta a tela: o ícone do módulo, os textos e os dois botões (rótulo, glifo e id do comando; null = sem o botão).</summary>
     public void Definir(Modulo modulo, string titulo, string frase, (string Rotulo, string Glifo, string Id)? primario, (string Rotulo, string Id)? secundario, string? glifoSecundario = null)
     {
-        if (moduloAtual != modulo) VagaIcone.Child = Trilho.NovoIcone(modulo);
+        if (moduloAtual != modulo) VagaIcone.Child = new IconeDeModulo { Modulo = modulo };
         moduloAtual = modulo;
         Titulo.Text = titulo;
         DefinirFrase(frase);
@@ -84,7 +84,7 @@ public sealed partial class EstadoVazio : UserControl
     public string TextoFrase => Frase.Text;
 
     /// <summary>O ícone do módulo está desenhado (roteiro).</summary>
-    public bool IconeDesenhado => Trilho.IconeDesenhado(VagaIcone.Child as FrameworkElement);
+    public bool IconeDesenhado => VagaIcone.Child is IconeDeModulo { Desenhado: true };
 
     /// <summary>Os recentes que ainda existem (nome e pasta, caminho na dica), no máximo 5; vazio = some a seção.</summary>
     public void DefinirRecentes(IReadOnlyList<(string Texto, string Caminho)> recentes)

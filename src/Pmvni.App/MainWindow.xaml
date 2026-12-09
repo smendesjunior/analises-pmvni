@@ -241,7 +241,7 @@
       <local:PaginaAcompanhamento x:Name="PaginaDeAcompanhamento" Visibility="Collapsed"/>
       <Grid x:Name="PainelDoCorreio" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
         <Grid Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,0,0,12" ColumnDefinitions="Auto,*,Auto" SizeChanged="AoRedimensionarCabecalhoCorreio">
-          <Image Width="26" Height="26" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Recursos/Modulos26/Correio.png"/>
+          <local:IconeDeModulo Modulo="Correio"/>
           <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
             <!-- 2026-12-04: uma linha só, com reticências e a dica com o texto inteiro (AtualizarCabecalhoDoCorreio): um assunto longo em
                  duas linhas aumentava o cabeçalho e deslocava a janela embutida do e-mail. -->

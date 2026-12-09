@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         var abaixo = Todos(pagina).Where(e => !dentro.Contains(e) && Visivel(e) && e.ActualWidth > 120 && e is Control or Panel or Border)
             .Select(Caixa).Where(b => b.Y >= c.Y + c.Height - 0.5 && b.Height > 8).Select(b => b.Y).DefaultIfEmpty(double.NaN).Min();
         r["espaco_abaixo"] = double.IsNaN(abaixo) ? null : abaixo - (c.Y + c.Height);
-        var icone = Todos(cab).OfType<Image>().FirstOrDefault(Visivel);
+        var icone = Todos(cab).OfType<IconeDeModulo>().FirstOrDefault(Visivel);
         if (icone is not null) r["icone"] = $"{icone.ActualWidth}x{icone.ActualHeight}";
         var textos = Todos(cab).OfType<TextBlock>().Where(t => Visivel(t) && t.Text.Length > 0).Take(3)
             .Select(t => $"{t.FontSize}/{t.FontWeight.Weight}:{t.Text[..Math.Min(24, t.Text.Length)]}");

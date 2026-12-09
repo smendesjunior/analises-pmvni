@@ -1,8 +1,7 @@
 <UserControl x:Class="Pmvni.App.Trilho"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Trilho de módulos (como o Gmail): ícone colorido sobre um fundo arredondado no módulo ativo, barrinha 3 x 16 e rótulo; Ajustes
-       embaixo. Uma parada de Tab para o trilho inteiro; as setas andam entre os módulos. -->
+  <!-- Uma parada de Tab para o trilho. As setas percorrem os módulos. -->
   <UserControl.Resources>
    <ResourceDictionary>
     <!-- Selo de pendentes sobre o ícone (2026-12-04, pedido do usuário, como o do iPhone): círculo vermelho de 16 com o número em branco;
@@ -56,17 +55,15 @@
     </Style>
    </ResourceDictionary>
   </UserControl.Resources>
-  <Grid x:Name="Raiz" Width="124" Padding="0,4,0,8" XYFocusKeyboardNavigation="Enabled" TabFocusNavigation="Once">
+  <Grid x:Name="Raiz" Width="104" Padding="2,6,2,8" XYFocusKeyboardNavigation="Enabled" TabFocusNavigation="Once">
     <Grid.RowDefinitions>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <!-- Correção 2026-11-17 (auditoria de interface): em janelas baixas os módulos rolam; Ajustes fica sempre à vista no pé. -->
-    <!-- 2026-12-02: a altura dos itens se ajusta para todos caberem (Trilho.AjustarAlturaDosItens); a rolagem só sobra em janelas muito baixas. -->
-    <ScrollViewer x:Name="Rolagem" Grid.Row="0" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Auto" HorizontalScrollMode="Disabled" IsTabStop="False">
+    <!-- Os botões se ajustam à altura. Em alturas extremas, o teclado ainda alcança todos os módulos. -->
+    <ScrollViewer x:Name="Rolagem" Grid.Row="0" VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Auto" HorizontalScrollMode="Disabled" IsTabStop="False">
       <StackPanel x:Name="Cima" Spacing="2" VerticalAlignment="Top" XYFocusKeyboardNavigation="Enabled"/>
     </ScrollViewer>
-    <Border Grid.Row="1" VerticalAlignment="Top" Margin="8,0" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
     <StackPanel x:Name="Baixo" Grid.Row="1" Spacing="2" Margin="0,6,0,0" XYFocusKeyboardNavigation="Enabled"/>
   </Grid>
 </UserControl>
