@@ -1,9 +1,11 @@
+using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 
 namespace Pmvni.App;
 
@@ -12,7 +14,7 @@ namespace Pmvni.App;
 public sealed partial class Trilho : UserControl
 {
     const int EspacoIconeRotulo = 3;
-    sealed record Item(Button Botao, Border Fundo, Border Indicador, TextBlock Rotulo, IconeDeModulo Icone,
+    sealed record Item(Button Botao, Border Fundo, TextBlock Rotulo, IconeDeModulo Icone,
         Grid FaixaIcone, Border Selo, TextBlock SeloTexto);
 
     readonly Dictionary<Modulo, Item> itens = new();
@@ -21,12 +23,17 @@ public sealed partial class Trilho : UserControl
     /// <summary>Os selos de pendentes pedidos (sobrevivem a um novo <see cref="Montar"/>).</summary>
     readonly Dictionary<Modulo, (int Quantidade, string? Descricao)> selos = new();
     readonly Windows.UI.ViewManagement.UISettings preferencias = new();
+    readonly Vector3Transition transicaoDaSelecao = new() { Duration = IconeDeModulo.DuracaoDaTransicao };
+    readonly RectangleGeometry recorteDaSelecao = new();
     Modulo? atual;
 
     public Trilho()
     {
         InitializeComponent();
         Raiz.SizeChanged += (_, _) => AjustarBotoes();
+        DestaqueDaSelecao.Clip = recorteDaSelecao;
+        Raiz.LayoutUpdated += (_, _) => PosicionarDestaque(animar: false);
+        Rolagem.ViewChanged += (_, _) => PosicionarDestaque(animar: false);
     }
 
     void AjustarBotoes()
@@ -63,6 +70,7 @@ public sealed partial class Trilho : UserControl
 
     public void Montar(IReadOnlyList<Modulo> modulos)
     {
+        DestaqueDaSelecao.Visibility = Visibility.Collapsed;
         Cima.Children.Clear();
         Baixo.Children.Clear();
         itens.Clear();
@@ -73,7 +81,13 @@ public sealed partial class Trilho : UserControl
             var rotulo = new TextBlock { Text = Pmvni.App.Modulos.Rotulo(m), Style = Estilo("PmvniTrilhoRotuloStyle") };
             rotulo.SizeChanged += (_, _) => AjustarBotoes();
 
-            var faixaIcone = new Grid { Height = 26, Children = { icone } };
+            var faixaIcone = new Grid
+            {
+                Height = icone.Height,
+                ColumnDefinitions = { new(), new() { Width = new GridLength(icone.Width) }, new() },
+                Children = { icone },
+            };
+            Grid.SetColumn(icone, 1);
             ElementCompositionPreview.SetIsTranslationEnabled(faixaIcone, true);
 
             // O selo acompanha o centro do glifo, com folga à direita.
@@ -82,18 +96,17 @@ public sealed partial class Trilho : UserControl
             var selo = new Border
             {
                 Style = (Style)Resources["PmvniSeloContornoStyle"], Child = seloFundo,
-                RenderTransform = new TranslateTransform { X = 28 },
+                Margin = new Thickness(2, 0, 0, 0),
             };
+            Grid.SetColumn(selo, 2);
             AutomationProperties.SetAccessibilityView(selo, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             faixaIcone.Children.Add(selo);
             conteudo.Children.Add(faixaIcone);
             conteudo.Children.Add(rotulo);
             var fundo = new Border { Style = Estilo("PmvniTrilhoFundoInativoStyle"), Child = conteudo };
-            var indicador = new Border { Style = Estilo("PmvniTrilhoIndicadorStyle"), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
-            var grade = new Grid { Children = { fundo, indicador } };
             var botao = new Button
             {
-                Content = grade,
+                Content = fundo,
                 Style = Estilo("PmvniTrilhoItemStyle"),
                 Tag = m,
                 AccessKey = Pmvni.App.Modulos.Numero(m).ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -110,7 +123,7 @@ public sealed partial class Trilho : UserControl
             botao.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => { pressionados.Add(m); Pintar(m); }), true);
             botao.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => { pressionados.Remove(m); Pintar(m); }), true);
             (Pmvni.App.Modulos.Embaixo(m) ? Baixo : Cima).Children.Add(botao);
-            itens[m] = new Item(botao, fundo, indicador, rotulo, icone, faixaIcone, selo, seloTexto);
+            itens[m] = new Item(botao, fundo, rotulo, icone, faixaIcone, selo, seloTexto);
             PintarSelo(m);
         }
         AjustarBotoes();
@@ -153,11 +166,45 @@ public sealed partial class Trilho : UserControl
             i.Icone.Style = Estilo(sim ? "PmvniGlifoModuloStyle" : "PmvniGlifoModuloInativoStyle");
             if (i.Icone.MostrarPreenchido(sim, animar))
                 MoverIcone(i.FaixaIcone, sim ? -deslocamento : deslocamento, animar);
-            i.Indicador.Visibility = sim ? Visibility.Visible : Visibility.Collapsed;
             i.Rotulo.Visibility = sim ? Visibility.Collapsed : Visibility.Visible;
             AutomationProperties.SetItemStatus(i.Botao, sim ? "Selecionado" : "");
             Pintar(m);
         }
+        PosicionarDestaque(animar);
+    }
+
+    void PosicionarDestaque(bool animar)
+    {
+        if (atual is not { } modulo || !itens.TryGetValue(modulo, out var item) || !item.Botao.IsLoaded || CamadaDaSelecao.ActualHeight <= 0)
+            return;
+
+        var botao = item.Botao;
+        var posicao = botao.TransformToVisual(CamadaDaSelecao).TransformPoint(default);
+        FrameworkElement area = Pmvni.App.Modulos.Embaixo(modulo) ? Baixo : Rolagem;
+        var inicioDaArea = area.TransformToVisual(CamadaDaSelecao).TransformPoint(default).Y;
+        var topo = Math.Max(posicao.Y, inicioDaArea);
+        var fim = Math.Min(posicao.Y + botao.ActualHeight, inicioDaArea + area.ActualHeight);
+        if (fim <= topo || botao.ActualWidth <= 0)
+        {
+            DestaqueDaSelecao.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var altura = fim - topo;
+        var translacao = new Vector3((float)posicao.X, (float)topo, 0);
+        var visivel = DestaqueDaSelecao.Visibility == Visibility.Visible;
+        if (DestaqueDaSelecao.Width != botao.ActualWidth || DestaqueDaSelecao.Height != altura)
+        {
+            DestaqueDaSelecao.Width = botao.ActualWidth;
+            DestaqueDaSelecao.Height = altura;
+            recorteDaSelecao.Rect = new Rect(0, 0, botao.ActualWidth, altura);
+        }
+        if (DestaqueDaSelecao.Translation != translacao)
+        {
+            DestaqueDaSelecao.TranslationTransition = animar && visivel ? transicaoDaSelecao : null;
+            DestaqueDaSelecao.Translation = translacao;
+        }
+        DestaqueDaSelecao.Visibility = Visibility.Visible;
     }
 
     static void MoverIcone(Grid faixa, float deslocamento, bool animar)
@@ -167,7 +214,7 @@ public sealed partial class Trilho : UserControl
         if (!animar)
         {
             visual.StopAnimation(eixo);
-            visual.Properties.InsertVector3("Translation", System.Numerics.Vector3.Zero);
+            visual.Properties.InsertVector3("Translation", Vector3.Zero);
             return;
         }
         var transicao = visual.Compositor.CreateScalarKeyFrameAnimation();
@@ -183,8 +230,7 @@ public sealed partial class Trilho : UserControl
     {
         if (!itens.TryGetValue(m, out var i)) return;
         var chave = pressionados.Contains(m) ? "PmvniTrilhoFundoPressionadoStyle"
-            : m == atual ? "PmvniTrilhoFundoAtivoStyle"
-            : sob.Contains(m) ? "PmvniTrilhoFundoSobreStyle" : "PmvniTrilhoFundoInativoStyle";
+            : m != atual && sob.Contains(m) ? "PmvniTrilhoFundoSobreStyle" : "PmvniTrilhoFundoInativoStyle";
         var estilo = Estilo(chave);
         if (i.Fundo.Style != estilo) i.Fundo.Style = estilo;
     }
