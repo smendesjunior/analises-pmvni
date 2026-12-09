@@ -22,14 +22,14 @@ public sealed record AbaFaixa(string Nome, IReadOnlyList<ComandoFaixa> Comandos)
 /// esquerda dos comandos e visível em todas as abas do módulo (como "Novo email"); null = sem primário (Ajustes). O primário é verde
 /// (<see cref="DestaquePrimario"/>) quando é a ação que cria o trabalho do módulo; senão fica no lugar dele com o visual comum
 /// (Imóveis: o trabalho é a pesquisa, e o verde dela fica na página).</summary>
-public sealed record DefinicaoFaixa(Modulo Modulo, IReadOnlyList<AbaFaixa> Abas, int AbaPadrao, ComandoFaixa? Primario = null, ComandoFaixa? Secundario = null,
+public sealed record DefinicaoFaixa(Modulo Modulo, IReadOnlyList<AbaFaixa> Abas, int AbaPadrao = 0, ComandoFaixa? Primario = null, ComandoFaixa? Secundario = null,
     bool DestaquePrimario = true);
 
-/// <summary>Faixa de opções por dados (desenho §9.1): uma definição por módulo; a faixa troca inteira com o módulo. Arquivo e Ajuda
-/// existem em todas; a aba padrão é a segunda (Relatórios: Página Inicial; Ajustes: a primeira, porque a sua segunda é Ajuda). Só aparece o que funciona:
-/// cada tarefa seguinte acrescenta as suas abas e comandos e põe o módulo em <see cref="Disponiveis"/>.</summary>
+/// <summary>Faixa de opções por dados: cada módulo tem a sua definição, com Página Inicial primeiro e Ajuda por último.</summary>
 public static class Faixas
 {
+    internal const string NomePaginaInicial = "Página Inicial";
+
     /// <summary>As situações de item do kit (<see cref="Situacoes.SitItem"/>) na ordem do menu Situação.</summary>
     public static IReadOnlyList<string> OrdemSituacoes { get; } = ["ATENDE", "NAO_ATENDE", "NAO_COMPROVADO", "DIVERGENCIA_INTERNA", "DECISAO_DO_ANALISTA"];
 
@@ -71,8 +71,7 @@ public static class Faixas
         new(ComandosApp.AjudaSobre, "Sobre", Glifos.Sobre),
     ]);
 
-    /// <summary>A aba Arquivo dos módulos que não têm um relatório nas folhas (Despachos, Processos, Ajustes): importar, abrir e recentes
-    /// levam ao módulo Relatórios.</summary>
+    /// <summary>A aba Arquivo compartilhada: importar, abrir e recentes levam ao módulo Relatórios.</summary>
     static readonly AbaFaixa ArquivoDeModulo = new("Arquivo",
     [
         new(ComandosApp.ArquivoImportar, "Importar análise da IA…", Glifos.Importar),
@@ -90,17 +89,7 @@ public static class Faixas
 
     static readonly DefinicaoFaixa Relatorios = new(Modulo.Relatorios,
     [
-        new("Arquivo",
-        [
-            new(ComandosApp.ArquivoImportar, "Importar análise da IA…", Glifos.Importar),
-            RecentesMenu,
-            new(ComandosApp.ArquivoSalvar, "Salvar", Glifos.Salvar),
-            new(ComandosApp.ArquivoSalvarComo, "Salvar como", Glifos.SalvarComo),
-            new(ComandosApp.ArquivoExportarPdf, "Exportar PDF", Glifos.Exportar),
-            Imprimir,
-            new(ComandosApp.ArquivoFechar, "Fechar", Glifos.Fechar),
-        ]),
-        new("Página Inicial",
+        new(NomePaginaInicial,
         [
             new(ComandosApp.InicioSituacao, "Situação", Glifos.Situacao, TipoComando.Menu, OrdemSituacoes
                 .Select(c => new ComandoFaixa(ComandosApp.ComandoDaSituacao(c), Situacoes.Sit[c].Texto, Glifos.SituacaoItem)).ToList()),
@@ -116,6 +105,16 @@ public static class Faixas
             // Menu dinâmico: as figuras do relatório (a janela as informa cada vez que o menu abre), como Recentes.
             new(ComandosApp.FigurasAbrirEditor, "Figuras", Glifos.Figuras, TipoComando.Menu, [], Descricao: "Abrir uma figura no editor de figuras"),
             NovoDespacho,
+        ]),
+        new("Arquivo",
+        [
+            new(ComandosApp.ArquivoImportar, "Importar análise da IA…", Glifos.Importar),
+            RecentesMenu,
+            new(ComandosApp.ArquivoSalvar, "Salvar", Glifos.Salvar),
+            new(ComandosApp.ArquivoSalvarComo, "Salvar como", Glifos.SalvarComo),
+            new(ComandosApp.ArquivoExportarPdf, "Exportar PDF", Glifos.Exportar),
+            Imprimir,
+            new(ComandosApp.ArquivoFechar, "Fechar", Glifos.Fechar),
         ]),
         new("Revisão",
         [
@@ -142,28 +141,27 @@ public static class Faixas
             ]),
         ]),
         Ajuda,
-    ], AbaPadrao: 1, Primario: NovoRelatorio, Secundario: new(ComandosApp.ArquivoAbrir, "Abrir", Glifos.Abrir));
+    ], Primario: NovoRelatorio, Secundario: new(ComandosApp.ArquivoAbrir, "Abrir", Glifos.Abrir));
 
     /// <summary>Despachos só cria (a lista dos despachos feitos fica oculta; eles se consultam em Processos). Auditoria 2026-11-28 (UI-02):
     /// saíram da faixa os comandos que dependiam dessa lista (Abrir PDF, Gerar PDF, Mostrar no Explorador, Ir ao processo, Atualizar lista,
     /// Tipo, Só do processo e a aba Exibir com Agrupar e Ordenar), que ficavam inalcançáveis ou não mudavam nada à vista.</summary>
     static readonly DefinicaoFaixa Despachos = new(Modulo.Despachos,
     [
-        ArquivoDeModulo,
-        new("Página Inicial",
+        new(NomePaginaInicial,
         [
             // 2026-12-06: a exigência nova se escreve na janela flutuante, com o editor completo (saiu da barra lateral).
             new(ComandosApp.DespachosAdicionarExigencia, "Adicionar exigência", Glifos.NovoItem),
             new(ComandosApp.DespachosAbrir, "Abrir", Glifos.Abrir),
             Imprimir,
         ]),
+        ArquivoDeModulo,
         Ajuda,
-    ], AbaPadrao: 1, Primario: NovoDespacho);
+    ], Primario: NovoDespacho);
 
     static readonly DefinicaoFaixa Processos = new(Modulo.Processos,
     [
-        ArquivoDeModulo,
-        new("Página Inicial",
+        new(NomePaginaInicial,
         [
             new(ComandosApp.ProcessosAbrirRelatorio, "Abrir relatório", Glifos.Abrir),
             // 2026-11-28 (UI-24): "do processo" separa este (a análise gravada na pasta do processo) do "Importar análise da IA…" de Arquivo.
@@ -176,6 +174,7 @@ public static class Faixas
             // Menu dinâmico: os anos vêm da pasta de processos (a janela os informa cada vez que o menu abre), como Recentes.
             new(ComandosApp.ProcessosAno, "Ano", Glifos.Ano, TipoComando.Menu, []),
         ]),
+        ArquivoDeModulo,
         new("Exibir",
         [
             new(ComandosApp.ProcessosOrdenar, "Ordenar", Glifos.Ordenar, TipoComando.Menu,
@@ -186,20 +185,13 @@ public static class Faixas
             ]),
         ]),
         Ajuda,
-    ], AbaPadrao: 1, Primario: NovoRelatorio, Secundario: NovoProcesso);
+    ], Primario: NovoRelatorio, Secundario: NovoProcesso);
 
     /// <summary>Legislação (desenho §11.5): o leitor dos PDFs anexados. Comandos que dependem de uma lei aberta, de seleção ou de
     /// marcadores ficam desabilitados sem eles (<see cref="ComandosLegislacao.Habilitados"/>).</summary>
     static readonly DefinicaoFaixa Legislacao = new(Modulo.Legislacao,
     [
-        new("Arquivo",
-        [
-            new(ComandosApp.LegislacaoGerenciar, "Gerenciar anexos", Glifos.Gerenciar),
-            new(ComandosApp.ArquivoImportar, "Importar análise da IA…", Glifos.Importar),
-            new(ComandosApp.ArquivoAbrir, "Abrir", Glifos.Abrir),
-            RecentesMenu,
-        ]),
-        new("Página Inicial",
+        new(NomePaginaInicial,
         [
             new(ComandosApp.LegislacaoCopiar, "Copiar", Glifos.Copiar),
             new(ComandosApp.LegislacaoCopiarCitacao, "Copiar citação", Glifos.Citacao),
@@ -214,6 +206,13 @@ public static class Faixas
             new(ComandosApp.LegislacaoOcorrenciaAnterior, "Ocorrência anterior", Glifos.Ocorrencia),
             new(ComandosApp.LegislacaoOcorrenciaProxima, "Próxima ocorrência", Glifos.OcorrenciaProxima),
         ]),
+        new("Arquivo",
+        [
+            new(ComandosApp.LegislacaoGerenciar, "Gerenciar anexos", Glifos.Gerenciar),
+            new(ComandosApp.ArquivoImportar, "Importar análise da IA…", Glifos.Importar),
+            new(ComandosApp.ArquivoAbrir, "Abrir", Glifos.Abrir),
+            RecentesMenu,
+        ]),
         new("Exibir",
         [
             new(ComandosApp.LegislacaoZoomMenos, "Diminuir", Glifos.Diminuir),
@@ -224,10 +223,10 @@ public static class Faixas
             new(ComandosApp.LegislacaoLista, "Lista de leis", Glifos.Lista, TipoComando.Alternar),
         ]),
         Ajuda,
-    ], AbaPadrao: 1, Primario: AnexarLeis, Secundario: new(ComandosApp.LegislacaoConsultar, "Consultar outras leis", Glifos.Pesquisar));
+    ], Primario: AnexarLeis, Secundario: new(ComandosApp.LegislacaoConsultar, "Consultar outras leis", Glifos.Pesquisar));
 
     /// <summary>Os sistemas da Prefeitura (2026-11-16): a navegação básica do navegador embutido.</summary>
-    static readonly AbaFaixa NavegacaoDoSite = new("Página Inicial",
+    static readonly AbaFaixa NavegacaoDoSite = new(NomePaginaInicial,
     [
         new(ComandosApp.SiteVoltar, "Voltar", Glifos.Voltar),
         new(ComandosApp.SiteAvancar, "Avançar", Glifos.Avancar),
@@ -237,7 +236,7 @@ public static class Faixas
         Imprimir,
     ]);
 
-    static DefinicaoFaixa Site(Modulo m) => new(m, [ArquivoDeModulo, NavegacaoDoSite, Ajuda], AbaPadrao: 1);
+    static DefinicaoFaixa Site(Modulo m) => new(m, [NavegacaoDoSite, ArquivoDeModulo, Ajuda]);
     static readonly DefinicaoFaixa SiteEssencial = Site(Modulo.Essencial);
     static readonly DefinicaoFaixa SiteGpi = Site(Modulo.Gpi);
     static readonly DefinicaoFaixa SiteAlfresco = Site(Modulo.Alfresco);
@@ -245,8 +244,7 @@ public static class Faixas
     /// <summary>Imóveis (2026-11-16): com um relatório aberto, voltar, PDF e imprimir; sempre, a releitura e a pasta QGIS.</summary>
     static readonly DefinicaoFaixa Imoveis = new(Modulo.Imoveis,
     [
-        ArquivoDeModulo,
-        new("Página Inicial",
+        new(NomePaginaInicial,
         [
             new(ComandosApp.ImoveisVoltar, "Voltar à pesquisa", Glifos.Voltar),
             new(ComandosApp.ImoveisSalvarPdf, "Salvar PDF…", Glifos.Exportar),
@@ -255,15 +253,15 @@ public static class Faixas
             new(ComandosApp.ImoveisConfigurar, "Pasta QGIS", Glifos.Pasta),
             new(ComandosApp.ImoveisDemarcar, "Demarcar terreno e gerar relatório", Glifos.Mapa),
         ]),
+        ArquivoDeModulo,
         Ajuda,
-    ], AbaPadrao: 1, Primario: NovoProcesso, DestaquePrimario: false);
+    ], Primario: NovoProcesso, DestaquePrimario: false);
 
     /// <summary>Acompanhamento de processos (2026-11-17): a planilha de tramitação. O primário acrescenta uma linha na planilha; "na planilha"
     /// (2026-11-28, UI-13) o separa do Novo processo de Processos e Imóveis, que cria a pasta.</summary>
     static readonly DefinicaoFaixa Acompanhamento = new(Modulo.Acompanhamento,
     [
-        ArquivoDeModulo,
-        new("Página Inicial",
+        new(NomePaginaInicial,
         [
             new(ComandosApp.AcompanhamentoEditar, "Editar processo…", Glifos.Editar),
             new(ComandosApp.AcompanhamentoExcluir, "Excluir processo", Glifos.Excluir),
@@ -273,26 +271,28 @@ public static class Faixas
             new(ComandosApp.AcompanhamentoImportar, "Escolher planilha…", Glifos.Importar),
             new(ComandosApp.AcompanhamentoConfigurar, "Local da planilha", Glifos.Pasta),
         ]),
+        ArquivoDeModulo,
         Ajuda,
-    ], AbaPadrao: 1, Primario: new(ComandosApp.AcompanhamentoNovo, "Novo processo na planilha", Glifos.Adicionar));
+    ], Primario: new(ComandosApp.AcompanhamentoNovo, "Novo processo na planilha", Glifos.Adicionar));
 
     /// <summary>Consulta de alvarás (2026-12-02): a lista do cadastro, só para consulta (nada é gravado na planilha).</summary>
     static readonly DefinicaoFaixa Alvaras = new(Modulo.Alvaras,
     [
-        ArquivoDeModulo,
-        new("Página Inicial",
+        new(NomePaginaInicial,
         [
             new(ComandosApp.AlvarasRecarregar, "Ler a lista de novo", Glifos.Atualizar),
             new(ComandosApp.AlvarasAbrirExcel, "Abrir no Excel", Glifos.AbrirEmOutraJanela),
         ]),
+        ArquivoDeModulo,
         Ajuda,
-    ], AbaPadrao: 1);
+    ]);
 
-    /// <summary>Ajustes não abre relatórios: só a Ajuda (auditoria de interface, 2026-11-17: a aba Arquivo aqui confundia).</summary>
+    /// <summary>Os controles de Página Inicial dos Ajustes estão no corpo da página.</summary>
     static readonly DefinicaoFaixa Ajustes = new(Modulo.Ajustes,
     [
+        new(NomePaginaInicial, []),
         Ajuda,
-    ], AbaPadrao: 0);
+    ]);
 
     /// <summary>A faixa do módulo. Módulo cuja tarefa ainda não chegou: <see cref="ArgumentOutOfRangeException"/>.</summary>
     public static DefinicaoFaixa Para(Modulo m) => m switch
@@ -306,7 +306,7 @@ public static class Faixas
         Modulo.Gpi => SiteGpi,
         Modulo.Alfresco => SiteAlfresco,
         Modulo.Correio => new(Modulo.Correio, [
-            new("Página Inicial", [
+            new(NomePaginaInicial, [
                 new(ComandosApp.CorreioResponder, "Responder", Glifos.Responder),
                 new(ComandosApp.CorreioEncaminhar, "Encaminhar", Glifos.Avancar),
                 new(ComandosApp.CorreioArquivar, "Arquivar", Glifos.Arquivar),
@@ -320,12 +320,27 @@ public static class Faixas
                 new(ComandosApp.CorreioConversa, "Conversa", Glifos.Comentario),
                 new(ComandosApp.CorreioAjustes, "Ajustes", Glifos.Engrenagem)
             ]), Ajuda
-        ], 0),
+        ]),
         Modulo.Imoveis => Imoveis,
         Modulo.Acompanhamento => Acompanhamento,
         Modulo.Alvaras => Alvaras,
         _ => throw new ArgumentOutOfRangeException(nameof(m), m, "Módulo ainda sem faixa de opções."),
     };
+
+    internal static DefinicaoFaixa ParaCorreioContextual(IEnumerable<AbaFaixa> abasContextuais)
+    {
+        var modelo = Para(Modulo.Correio);
+        var abas = abasContextuais.OrderBy(a => a.Nome switch
+        {
+            NomePaginaInicial => 0,
+            "Arquivo" => 1,
+            "Exibir" => 2,
+            _ => 3,
+        }).ToList();
+        if (abas.FirstOrDefault()?.Nome != NomePaginaInicial) abas.Insert(0, new(NomePaginaInicial, []));
+        abas.AddRange(modelo.Abas.Skip(1));
+        return modelo with { Abas = abas };
+    }
 
     /// <summary>2026-12-06: os cartões da tela inicial do módulo (Relatórios › Começar) cujo comando não está na faixa. Entram na busca de
     /// funções (Ctrl+K) como os da faixa; escolhidos, vão ao módulo e rodam o mesmo comando do cartão.</summary>
@@ -343,7 +358,7 @@ public static class Faixas
         new[] { f.Primario, f.Secundario }.OfType<ComandoFaixa>().Concat(f.Abas.SelectMany(a => a.Comandos))
             .SelectMany(c => c.Itens is null ? [c] : c.Itens.Prepend(c));
 
-    /// <summary>O índice da aba lembrada (pelo nome), ou a padrão se ela não existe mais.</summary>
+    /// <summary>O índice da aba pelo nome, ou a padrão se ela não existe.</summary>
     public static int IndiceDaAba(DefinicaoFaixa f, string? nome)
     {
         for (var i = 0; i < f.Abas.Count; i++)

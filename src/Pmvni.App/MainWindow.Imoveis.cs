@@ -728,11 +728,7 @@ public sealed partial class MainWindow
     {
         if ((ficha is null ? baseImoveis : baseDoVisor) is not { } b || (r is null && ficha?.LoteSelecionado is null)) return;
         var identificador = r?.InscricaoMunicipal ?? (ficha!.Inscricao.Length > 0 ? ficha.Inscricao : $"Lote {ficha.Indice + 1}");
-        I.CabecalhoImoveis.Visibility = Visibility.Collapsed;
-        I.VistaPesquisa.Visibility = Visibility.Collapsed;
-        I.VistaVisor.Visibility = Visibility.Collapsed;
-        I.VistaGoogleMaps.Visibility = Visibility.Collapsed;
-        I.VistaRelatorio.Visibility = Visibility.Visible;
+        MostrarVistaDoRelatorioDeImoveis();
         var aoMapa = relatorioDoVisor;
         I.TextoVoltar.Text = aoMapa ? "Voltar ao mapa" : "Voltar à pesquisa";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(I.BotaoVoltar, I.TextoVoltar.Text);
@@ -879,6 +875,7 @@ public sealed partial class MainWindow
 
     void VoltarAPesquisaDeImoveis()
     {
+        bool relatorioVisivel = I.VistaRelatorio.Visibility == Visibility.Visible;
         relatorioAberto = null;
         registroAberto = null;
         fichaDoRelatorio = null;
@@ -894,6 +891,15 @@ public sealed partial class MainWindow
         I.VistaVisor.Visibility = VisorAtivo ? Visibility.Visible : Visibility.Collapsed;
         I.VistaGoogleMaps.Visibility = GoogleMapsAtivo ? Visibility.Visible : Visibility.Collapsed;
         AtualizarComandosDeImoveis();
+        if (relatorioVisivel) SelecionarAbaInicialDe(Modulo.Imoveis);
+    }
+
+    void MostrarVistaDoRelatorioDeImoveis()
+    {
+        bool abrindoVista = I.VistaRelatorio.Visibility != Visibility.Visible;
+        I.CabecalhoImoveis.Visibility = I.VistaPesquisa.Visibility = I.VistaVisor.Visibility = I.VistaGoogleMaps.Visibility = Visibility.Collapsed;
+        I.VistaRelatorio.Visibility = Visibility.Visible;
+        if (abrindoVista) SelecionarAbaInicialDe(Modulo.Imoveis);
     }
 
     async Task SalvarPdfDoImovelAsync()

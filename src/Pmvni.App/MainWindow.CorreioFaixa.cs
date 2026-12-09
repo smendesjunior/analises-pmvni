@@ -52,10 +52,10 @@ public sealed partial class MainWindow
             string grupo = TextoEstado(item, "group");
             string aba = TextoEstado(item, "tab") switch
             {
-                "home" => "Página Inicial",
+                "home" => Faixas.NomePaginaInicial,
                 "file" => "Arquivo",
                 "view" => "Exibir",
-                "" => grupo is "Arquivo" or "Exibir" ? grupo : "Página Inicial",
+                "" => grupo is "Arquivo" or "Exibir" ? grupo : Faixas.NomePaginaInicial,
                 var outra => outra
             };
             bool menu = Verdadeiro(item, "menu");
@@ -69,29 +69,18 @@ public sealed partial class MainWindow
         bool novaEstrutura = faixaContextual == null || !acoesDoContexto.Select(a => (a.Aba, a.Botao))
             .SequenceEqual(novas.Select(a => (a.Aba, a.Botao)));
         bool mudouCategoria = tipo != categoriaDoCorreio;
-        bool tinhaInicio = faixaContextual?.Abas.Any(a => a.Nome == "Página Inicial") == true;
         categoriaDoCorreio = tipo;
         contextoDoCorreio = token;
         acoesDoContexto = novas;
         if (novaEstrutura)
         {
-            var modelo = Faixas.Para(Modulo.Correio);
-            var abas = new List<AbaFaixa>();
-            var porAba = novas.GroupBy(a => a.Aba).OrderBy(a => a.Key switch
-                { "Página Inicial" => 0, "Arquivo" => 1, "Exibir" => 2, _ => 3 });
-            foreach (var aba in porAba)
-            {
-                var botoes = aba.GroupBy(a => a.Botao.Grupo).SelectMany(grupo => grupo.Select(a => a.Botao)).ToArray();
-                abas.Add(new(aba.Key, botoes));
-            }
-            abas.AddRange(modelo.Abas.Where(a => a.Nome is "Navegação" or "Ajuda"));
-            faixaContextual = modelo with { Abas = abas, AbaPadrao = 0 };
+            var abas = novas.GroupBy(a => a.Aba).Select(aba => new AbaFaixa(aba.Key,
+                aba.GroupBy(a => a.Botao.Grupo).SelectMany(grupo => grupo.Select(a => a.Botao)).ToArray()));
+            faixaContextual = Faixas.ParaCorreioContextual(abas);
             SincronizarFaixaContextual();
         }
-        // Uma seleção ou troca de pasta também muda o token. Só a categoria de página
-        // (ou a chegada da primeira faixa útil) determina a aba que abre por padrão.
-        if ((mudouCategoria || !tinhaInicio) && faixaContextual?.Abas.Any(a => a.Nome == "Página Inicial") == true)
-            Faixa.EscolherAba("Página Inicial");
+        // Selecionar outra mensagem ou pasta muda o token. A aba inicial é selecionada quando a categoria da página muda.
+        if (mudouCategoria) SelecionarAbaInicialDe(Modulo.Correio);
         foreach (var acao in novas)
         {
             if (Faixa.Habilitado(acao.Botao.Id) != acao.Habilitada) Faixa.Habilitar(acao.Botao.Id, acao.Habilitada);

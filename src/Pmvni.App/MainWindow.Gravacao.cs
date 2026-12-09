@@ -76,7 +76,11 @@ public sealed partial class MainWindow
     /// <summary>Fecha o relatório sem gravar nada (quem chamou já decidiu): solta a trava; o diário fica se houver alterações não gravadas.</summary>
     async Task DescartarSessaoAsync(SessaoEdicao s)
     {
-        if (ReferenceEquals(sessao, s)) sessao = null;
+        if (ReferenceEquals(sessao, s))
+        {
+            sessao = null;
+            if (!novoRelatorioAberto) SelecionarAbaInicialDe(Modulo.Relatorios);
+        }
         if (ReferenceEquals(falhaSalvamentoNotificada, s)) falhaSalvamentoNotificada = null;
         DesligarSessao(s);
         Reiniciar();

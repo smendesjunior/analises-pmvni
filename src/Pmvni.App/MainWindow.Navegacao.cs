@@ -6,6 +6,7 @@ public sealed partial class MainWindow
 {
     readonly record struct PaginaVisitada(Modulo Modulo, bool NovoRelatorio, TipoDespacho? Despacho, string? Categoria);
     readonly List<PaginaVisitada> paginasVisitadas = [];
+    PaginaVisitada? paginaDaFaixa;
     int paginaVisitada = -1;
     bool percorrendoPaginas;
 
@@ -14,13 +15,24 @@ public sealed partial class MainWindow
 
     void RegistrarPaginaVisitada()
     {
-        if (percorrendoPaginas || fechada) return;
+        if (fechada) return;
         var destino = DestinoAtual();
+        if (paginaDaFaixa != destino)
+        {
+            paginaDaFaixa = destino;
+            SelecionarAbaInicialDe(destino.Modulo);
+        }
+        if (percorrendoPaginas) return;
         if (paginaVisitada >= 0 && paginasVisitadas[paginaVisitada] == destino) return;
         paginasVisitadas.RemoveRange(paginaVisitada + 1, paginasVisitadas.Count - paginaVisitada - 1);
         paginasVisitadas.Add(destino);
         paginaVisitada = paginasVisitadas.Count - 1;
         AtualizarSetasNavegacao();
+    }
+
+    void SelecionarAbaInicialDe(Modulo modulo)
+    {
+        if (!fechada && moduloAtual == modulo && Faixa.Definicao?.Modulo == modulo) Faixa.EscolherAbaInicial();
     }
 
     void AtualizarSetasNavegacao()

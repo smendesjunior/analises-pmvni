@@ -4,14 +4,14 @@ using Xunit;
 
 namespace Pmvni.Revisao.Testes;
 
-/// <summary>Faixa de opções por dados (Tarefa 8): uma definição por módulo, Arquivo primeiro e Ajuda por último, aba padrão a segunda.</summary>
+/// <summary>Faixa de opções por dados: Página Inicial primeiro e Ajuda por último em cada módulo.</summary>
 public class FaixasTestes
 {
     /// <summary>Os módulos com faixa: os disponíveis no trilho (Relatórios e Ajustes, o último embaixo).</summary>
     private static IEnumerable<Modulo> ComFaixa() => Faixas.Disponiveis.Append(Modulo.Ajustes).Distinct();
 
     [Fact]
-    public void toda_faixa_comeca_em_arquivo_e_termina_em_ajuda()
+    public void toda_faixa_comeca_na_pagina_inicial_e_termina_em_ajuda()
     {
         Assert.NotEmpty(Faixas.Disponiveis);
         Assert.Contains(Modulo.Relatorios, Faixas.Disponiveis);
@@ -19,13 +19,10 @@ public class FaixasTestes
         {
             var f = Faixas.Para(m);
             Assert.Equal(m, f.Modulo);
-            if (m == Modulo.Correio) Assert.Equal("Página Inicial", f.Abas[0].Nome);
-            else if (m != Modulo.Ajustes) Assert.Equal("Arquivo", f.Abas[0].Nome); // Ajustes não abre relatórios: só a Ajuda (2026-11-17)
+            Assert.Equal("Página Inicial", f.Abas[0].Nome);
             Assert.Equal("Ajuda", f.Abas[^1].Nome);
-            Assert.All(f.Abas, a => Assert.NotEmpty(a.Comandos));
+            Assert.All(f.Abas.Where(a => m != Modulo.Ajustes || a.Nome != "Página Inicial"), a => Assert.NotEmpty(a.Comandos));
         }
-        Assert.Equal(new[] { "Ajuda" }, Faixas.Para(Modulo.Ajustes).Abas.Select(a => a.Nome));
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Revisão", "Figuras", "Exibir", "Ajuda" }, Faixas.Para(Modulo.Relatorios).Abas.Select(a => a.Nome));
     }
 
     [Fact]
@@ -39,14 +36,36 @@ public class FaixasTestes
     }
 
     [Fact]
-    public void aba_padrao_e_a_segunda_exceto_ajustes()
+    public void aba_padrao_e_a_pagina_inicial_em_todos_os_modulos()
     {
         foreach (var m in ComFaixa())
         {
             var f = Faixas.Para(m);
-            Assert.Equal(m is Modulo.Ajustes or Modulo.Correio ? 0 : 1, f.AbaPadrao);
-            Assert.InRange(f.AbaPadrao, 0, f.Abas.Count - 1);
+            Assert.Equal(0, f.AbaPadrao);
+            Assert.Equal("Página Inicial", f.Abas[Faixas.IndiceDaAba(f, null)].Nome);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void correio_contextual_abre_na_pagina_inicial_mesmo_sem_comandos_nela(bool comandosIniciais)
+    {
+        var abas = new List<AbaFaixa>
+        {
+            new("Exibir", [new("correio.ui.exibir", "Exibir", Glifos.Painel)]),
+            new("Arquivo", [new("correio.ui.arquivo", "Arquivo", Glifos.Abrir)]),
+        };
+        if (comandosIniciais) abas.Add(new("Página Inicial", [new("correio.ui.novo", "Novo", Glifos.Adicionar)]));
+
+        var f = Faixas.ParaCorreioContextual(abas);
+        Assert.Equal(new[] { "Página Inicial", "Arquivo", "Exibir", "Navegação", "Ajuda" }, f.Abas.Select(a => a.Nome));
+        Assert.Equal(comandosIniciais ? 1 : 0, f.Abas[0].Comandos.Count);
+        Assert.Equal(0, Faixas.IndiceDaAba(f, "Aba removida"));
+        Assert.Equal(2, Faixas.IndiceDaAba(f, "Exibir"));
+        Assert.Contains(Faixas.Comandos(f), c => c.Id == "correio.ui.arquivo");
+        Assert.Contains(Faixas.Comandos(f), c => c.Id == "correio.ui.exibir");
+        Assert.Contains(Faixas.Comandos(f), c => c.Id == ComandosApp.CorreioEmail);
     }
 
     [Fact]
@@ -101,10 +120,11 @@ public class FaixasTestes
     [Fact]
     public void ajustes_no_trilho_e_comandos_de_pesquisa_tema_recentes_e_comparar()
     {
-        // Ajustes é módulo do trilho (embaixo) e tem faixa própria, só com a Ajuda (auditoria de interface 2026-11-17: a aba Arquivo confundia).
-        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
+        // Ajustes é módulo do trilho (embaixo) e tem faixa própria, com Página Inicial e Ajuda.
+        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.True(Modulos.Embaixo(Modulo.Ajustes));
-        Assert.Equal(new[] { ComandosApp.AjudaAtalhos, ComandosApp.AjudaSobre }, Faixas.Para(Modulo.Ajustes).Abas[0].Comandos.Select(c => c.Id));
+        Assert.Equal(new[] { ComandosApp.AjudaAtalhos, ComandosApp.AjudaSobre },
+            Faixas.Para(Modulo.Ajustes).Abas.Single(a => a.Nome == "Ajuda").Comandos.Select(c => c.Id));
 
         var arquivo = Faixas.Para(Modulo.Relatorios).Abas.Single(a => a.Nome == "Arquivo");
         var recentes = arquivo.Comandos.Single(c => c.Id == ComandosApp.ArquivoRecentes);
@@ -144,7 +164,7 @@ public class FaixasTestes
     public void trilho_na_ordem_do_desenho()
     {
         // E-mail e Relatórios abrem o trilho. Ajustes fica embaixo.
-        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Legislacao, Modulo.Acompanhamento, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
+        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.Equal(new[] { Modulo.Ajustes }, Faixas.Disponiveis.Where(Modulos.Embaixo));
     }
 
@@ -152,12 +172,12 @@ public class FaixasTestes
     public void cada_modulo_tem_a_faixa_do_desenho()
     {
         static string[] Abas(Modulo m) => Faixas.Para(m).Abas.Select(a => a.Nome).ToArray();
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Revisão", "Figuras", "Exibir", "Ajuda" }, Abas(Modulo.Relatorios));
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Ajuda" }, Abas(Modulo.Despachos));
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Exibir", "Ajuda" }, Abas(Modulo.Processos));
-        Assert.Equal(new[] { "Ajuda" }, Abas(Modulo.Ajustes));
+        Assert.Equal(new[] { "Página Inicial", "Arquivo", "Revisão", "Figuras", "Exibir", "Ajuda" }, Abas(Modulo.Relatorios));
+        Assert.Equal(new[] { "Página Inicial", "Arquivo", "Ajuda" }, Abas(Modulo.Despachos));
+        Assert.Equal(new[] { "Página Inicial", "Arquivo", "Exibir", "Ajuda" }, Abas(Modulo.Processos));
+        Assert.Equal(new[] { "Página Inicial", "Ajuda" }, Abas(Modulo.Ajustes));
         Assert.Equal(new[] { "Página Inicial", "Navegação", "Ajuda" }, Abas(Modulo.Correio));
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Exibir", "Ajuda" }, Abas(Modulo.Legislacao));
+        Assert.Equal(new[] { "Página Inicial", "Arquivo", "Exibir", "Ajuda" }, Abas(Modulo.Legislacao));
 
         // Processos (desenho §9.1).
         var processos = Faixas.Para(Modulo.Processos);
@@ -193,8 +213,7 @@ public class FaixasTestes
         foreach (var m in new[] { Modulo.Despachos, Modulo.Processos })
         {
             Assert.Equal(new[] { ComandosApp.ArquivoImportar, ComandosApp.ArquivoAbrir, ComandosApp.ArquivoRecentes },
-                Faixas.Para(m).Abas[0].Comandos.Select(c => c.Id));
-            Assert.Equal(1, Faixas.Para(m).AbaPadrao);
+                Faixas.Para(m).Abas.Single(a => a.Nome == "Arquivo").Comandos.Select(c => c.Id));
         }
     }
 
@@ -405,7 +424,7 @@ public class FaixasTestes
             Assert.Equal(vizinho, inicio[imprimir - 1].Id);
         }
         // Relatórios: também em Arquivo, depois de Exportar PDF.
-        var arquivo = Faixas.Para(Modulo.Relatorios).Abas[0].Comandos.Select(c => c.Id).ToList();
+        var arquivo = Faixas.Para(Modulo.Relatorios).Abas.Single(a => a.Nome == "Arquivo").Comandos.Select(c => c.Id).ToList();
         Assert.Equal(arquivo.IndexOf(ComandosApp.ArquivoExportarPdf) + 1, arquivo.IndexOf(ComandosApp.ArquivoImprimir));
         // Imóveis segue com o seu Imprimir (relatório do imóvel).
         Assert.Contains(Faixas.Comandos(Faixas.Para(Modulo.Imoveis)), c => c.Id == ComandosApp.ImoveisImprimir);
@@ -427,15 +446,14 @@ public class FaixasTestes
     {
         var f = Faixas.Para(Modulo.Legislacao);
         Assert.Equal(Modulo.Legislacao, f.Modulo);
-        Assert.Equal(new[] { "Arquivo", "Página Inicial", "Exibir", "Ajuda" }, f.Abas.Select(a => a.Nome));
-        Assert.Equal(1, f.AbaPadrao);
         static (string, string, TipoComando)[] Linhas(AbaFaixa a) => a.Comandos.Select(c => (c.Id, c.Rotulo, c.Tipo)).ToArray();
 
         Assert.Equal(new[]
         {
             ("legislacao.gerenciar", "Gerenciar anexos", TipoComando.Botao),
             ("arquivo.importar", "Importar análise da IA…", TipoComando.Botao), ("arquivo.abrir", "Abrir", TipoComando.Botao), ("arquivo.recentes", "Recentes", TipoComando.Menu),
-        }, Linhas(f.Abas[0]));
+        }, Linhas(f.Abas.Single(a => a.Nome == "Arquivo")));
+        var inicio = f.Abas[0];
         Assert.Equal(new[]
         {
             ("legislacao.copiar", "Copiar", TipoComando.Botao), ("legislacao.copiarCitacao", "Copiar citação", TipoComando.Botao),
@@ -443,8 +461,8 @@ public class FaixasTestes
             ("legislacao.paginaAnterior", "Página anterior", TipoComando.Botao), ("legislacao.paginaProxima", "Próxima página", TipoComando.Botao),
             ("legislacao.escopo", "Pesquisar em", TipoComando.Menu),
             ("legislacao.ocorrenciaAnterior", "Ocorrência anterior", TipoComando.Botao), ("legislacao.ocorrenciaProxima", "Próxima ocorrência", TipoComando.Botao),
-        }, Linhas(f.Abas[1]));
-        var escopo = f.Abas[1].Comandos.Single(c => c.Id == "legislacao.escopo");
+        }, Linhas(inicio));
+        var escopo = inicio.Comandos.Single(c => c.Id == "legislacao.escopo");
         Assert.Equal(new[] { ("legislacao.escopo.lei", "Nesta lei"), ("legislacao.escopo.todas", "Em todas as leis") }, escopo.Itens!.Select(i => (i.Id, i.Rotulo)));
         Assert.Equal(new[]
         {

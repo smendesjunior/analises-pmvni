@@ -53,7 +53,11 @@ public sealed partial class MainWindow
 
     void IniciarVisor()
     {
-        I.AbasImoveis.SelectionChanged += async (_, _) => await MostrarVistaDeImoveisAsync();
+        I.AbasImoveis.SelectionChanged += async (_, _) =>
+        {
+            if (relatorioAberto is null) SelecionarAbaInicialDe(Modulo.Imoveis);
+            await MostrarVistaDeImoveisAsync();
+        };
         I.SuperficieMapaVisor.SizeChanged += (_, _) => DisporPaineisDoVisor();
         I.AlternarCamadasVisor.Click += (_, _) => DisporPaineisDoVisor();
         I.AlternarSateliteVisor.Click += (_, _) =>
@@ -78,8 +82,7 @@ public sealed partial class MainWindow
                 relatorioDoVisor = true;
                 relatorioAberto = string.Concat(via.Nome.Where(c => !System.IO.Path.GetInvalidFileNameChars().Contains(c)));
                 registroAberto = null;
-                I.CabecalhoImoveis.Visibility = I.VistaVisor.Visibility = Visibility.Collapsed;
-                I.VistaRelatorio.Visibility = Visibility.Visible;
+                MostrarVistaDoRelatorioDeImoveis();
                 I.TituloRelatorio.Text = "Relatório da rua • " + via.Nome;
                 I.TextoVoltar.Text = "Voltar ao mapa";
                 I.BotaoCotas.Visibility = Visibility.Collapsed;
@@ -672,8 +675,7 @@ public sealed partial class MainWindow
                     relatorioDoVisor = true;
                     relatorioAberto = "Terreno demarcado";
                     registroAberto = null;
-                    I.CabecalhoImoveis.Visibility = I.VistaVisor.Visibility = Visibility.Collapsed;
-                    I.VistaRelatorio.Visibility = Visibility.Visible;
+                    MostrarVistaDoRelatorioDeImoveis();
                     I.TituloRelatorio.Text = "Relatório de terreno demarcado";
                     I.TextoVoltar.Text = "Voltar ao mapa";
                     I.BotaoCotas.Visibility = Visibility.Collapsed;

@@ -177,7 +177,6 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         IniciarNovoRelatorio();
         IniciarComparativo();
         Faixa.ComandoInvocado += async id => await ExecutarComandoAsync(id);
-        Faixa.AbaMudou += nome => { ajustes.AbaPorModulo[moduloAtual] = nome; SalvarAjustes(); };
         TrilhoModulos.Montar(Faixas.Disponiveis);
         TrilhoModulos.ModuloEscolhido += async m => await TentarAsync(() => MudarModuloAsync(m));
         // Ajustes › Geral › "Ao abrir o editor": o último módulo usado (padrão) ou o escolhido.
@@ -920,14 +919,11 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Modulos) Soltar(EntrarNaLegislacaoDosAjustesAsync);
         }
         AlternarCorreio(UsandoCorreio);
-        var f = Faixas.Para(m);
-        ajustes.AbaPorModulo.TryGetValue(m, out var aba);
-        Faixa.Montar(f, Faixas.IndiceDaAba(f, aba));
-        if (m == Modulo.Correio)
+        if (Faixa.Definicao?.Modulo != m)
         {
-            SincronizarFaixaContextual();
-            if (Faixa.Definicao?.Abas.Any(a => a.Nome == "Página Inicial") == true)
-                Faixa.EscolherAba("Página Inicial");
+            var f = Faixas.Para(m);
+            Faixa.Montar(f, f.AbaPadrao);
+            if (m == Modulo.Correio) SincronizarFaixaContextual();
         }
         Soltar(() => AtualizarModelosAsync(forcar: false)); // o registro de modelos do kit, lido uma vez por pasta do kit (habilita o Novo despacho)
         TrilhoModulos.Marcar(m);
@@ -1329,6 +1325,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (sessao.Estado == EstadoGravacao.NaoSalvo) ReiniciarAutosave(); // o que foi recuperado também é gravado sozinho
             R.Navegador.Opacity = 1;
             R.TextoVazio.Visibility = Visibility.Collapsed;
+            if (!novoRelatorioAberto) SelecionarAbaInicialDe(Modulo.Relatorios);
             RegistrarRecente(sessao.Caminho);
             // 2026-11-30: relatório gravado antes da limpeza automática do campo Referência: tira as citações mortas depois de liberar a janela.
             if (!sessao.SomenteLeitura && ReferenciasCruzadas.LimparReferencias(sessao.Revisao.Projeto).Count > 0)

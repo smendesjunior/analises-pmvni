@@ -92,9 +92,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
     /// <summary>Um item de menu dinâmico foi escolhido: id do menu e valor do item.</summary>
     public event Action<string, string>? ItemDinamicoEscolhido;
 
-    /// <summary>A aba escolhida pelo usuário (nome), para a janela lembrar nos ajustes.</summary>
-    public event Action<string>? AbaMudou;
-
     public DefinicaoFaixa? Definicao => definicao;
 
     public string? AbaAtual => definicao is null || Abas.SelectedItem is not SelectorBarItem i ? null : (string)i.Tag;
@@ -166,7 +163,13 @@ public sealed partial class FaixaDeOpcoes : UserControl
         if (botaoEmissao is not null) AplicarEstiloDaVaga(botaoEmissao, sim);
     }
 
-    /// <summary>Escolhe a aba pelo nome (o roteiro e os ajustes lembrados usam).</summary>
+    /// <summary>Seleciona a aba padrão quando uma página do mesmo módulo é aberta.</summary>
+    internal void EscolherAbaInicial()
+    {
+        if (definicao is { } f) Abas.SelectedItem = Abas.Items[f.AbaPadrao];
+    }
+
+    /// <summary>Escolhe a aba pelo nome (o roteiro usa).</summary>
     public void EscolherAba(string nome)
     {
         var item = Abas.Items.FirstOrDefault(i => (string)i.Tag == nome);
@@ -319,7 +322,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
             entrada.Duration = TimeSpan.FromMilliseconds(160);
             visual.StartAnimation("Opacity", entrada);
         }
-        if (AbaAtual is { } nome) AbaMudou?.Invoke(nome);
     }
 
     void MontarBotoes()
