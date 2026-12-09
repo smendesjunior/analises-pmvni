@@ -349,12 +349,10 @@ public sealed partial class PaginaNovoRelatorio
         {
             Width = anel.Width,
             Height = anel.Height,
-            Maximum = 100,
-            Value = BarraResumoEtapas.Value,
             IsActive = true,
-            IsIndeterminate = emCurso && animacoes,
+            IsIndeterminate = true,
             Foreground = Estilo<Brush>("MnVerde"),
-            Background = Estilo<Brush>("MnTrilho"),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
         Trabalhando.SetAutomatico(aro, false);
         AutomationProperties.SetAccessibilityView(aro, AccessibilityView.Raw);
@@ -370,7 +368,6 @@ public sealed partial class PaginaNovoRelatorio
                 percentual.Text = texto;
                 AutomationProperties.SetName(anel, "Progresso global da análise: " + TextoPercentual.Text);
             }
-            if (aro.Value != BarraResumoEtapas.Value) aro.Value = BarraResumoEtapas.Value;
         });
         if (RotuloEstimado.Visibility == Visibility.Visible)
         {
