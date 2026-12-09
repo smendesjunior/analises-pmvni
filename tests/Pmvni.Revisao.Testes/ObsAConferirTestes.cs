@@ -50,6 +50,7 @@ public class ObsAConferirTestes
 
         Assert.NotNull(s.Aplicar(new DefinirVisibilidadeDoCampo(it.Id, ObsAConferir.Campo, false)));
         Assert.Null(ObsAConferir.TextoNaJanela(s.Projeto, it));
+        Assert.Empty(TextosRevisados.CamposOcultos(s.Projeto));
         s.Desfazer();
         Assert.Equal(motivo, ObsAConferir.TextoNaJanela(s.Projeto, it));
 

@@ -107,7 +107,8 @@ public static class TextosRevisados
 
     public static IReadOnlyList<(string Alvo, string Campo)> CamposOcultos(Projeto p) =>
         p.TextosDoModelo.Select(o => o.Key.Split('/')).Where(k => k.Length == 3 && k[0] == "campo")
-            .Select(k => (Uri.UnescapeDataString(k[1]), Uri.UnescapeDataString(k[2]))).ToArray();
+            .Select(k => (Alvo: Uri.UnescapeDataString(k[1]), Campo: Uri.UnescapeDataString(k[2])))
+            .Where(c => c.Campo != ObsAConferir.Campo).ToArray();
 
     internal static Efeito? Calcular(Projeto p, DefinirVisibilidadeDoCampo comando)
     {
