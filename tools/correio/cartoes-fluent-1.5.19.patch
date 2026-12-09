@@ -1,0 +1,400 @@
+--- a/XPI/api.js
++++ b/XPI/api.js
+@@ -37,6 +37,293 @@
+ function processAction(win, action, subject, files) {
+   return processRequest(win,action,subject,files).catch(error =>
+     Services.prompt.alert(win,"Processos",error.message));
++}
++
++const historyAction = "merge-mail-history";
++const mailHistorySupported = !!processBridge && Services.env.get("PMVNI_MAIL_HISTORY") === "1";
++const historyLabel = "Exportar todo o histórico em PDF…";
++let activeHistory = null;
++
++async function clearAbandonedMailHistory() {
++  if (!mailHistorySupported) return;
++  try {
++    const cutoff = Date.now() - 86400000;
++    for (const work of await IOUtils.getChildren(processBridge)) {
++      if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(PathUtils.filename(work))) continue;
++      try {
++        const marker = await IOUtils.stat(PathUtils.join(work, "history"));
++        if (marker.type === "regular" && marker.lastModified < cutoff)
++          await IOUtils.remove(work, {recursive:true, ignoreAbsent:true});
++      } catch (error) {
++        if (error.name !== "NotFoundError") console.warn("PMVNI: limpeza de histórico incompleto.", error);
++      }
++    }
++  } catch (error) {
++    if (error.name !== "NotFoundError") console.warn("PMVNI: pasta de exportação indisponível.", error);
++  }
++}
++
++function canExportMailHistory(win) {
++  return mailHistorySupported && !!win?.document.getElementById("tabmail") && !!MailServices.accounts.allServers.length;
++}
++
++function openHistorySaveMenu(button, canSave, save) {
++  if (!mailHistorySupported) {
++    if (canSave()) save();
++    return;
++  }
++  const doc = button.ownerDocument;
++  const win = doc.defaultView.top;
++  let popup = doc.getElementById("pmvni-history-save-menu");
++  if (!popup) {
++    const host = doc.createXULElement("popupset");
++    popup = doc.createXULElement("menupopup");
++    popup.id = "pmvni-history-save-menu";
++    doc.documentElement.append(host);
++    host.append(popup);
++  }
++  popup.replaceChildren();
++  for (const [label, enabled, run] of [
++    ["Salvar mensagem…", canSave(), save],
++    [historyLabel, canExportMailHistory(win) && !activeHistory, () => void chooseMailHistory(win)],
++  ]) {
++    const item = doc.createXULElement("menuitem");
++    item.setAttribute("label", label);
++    if (!enabled) item.setAttribute("disabled", "true");
++    item.addEventListener("command", run, {once:true});
++    popup.append(item);
++  }
++  openEditorPopup(popup, button.getClientRects().length ? button : doc.documentElement, "after_start");
++}
++
++function mailHistoryCount(count) {
++  return count.toLocaleString("pt-BR") + (count === 1 ? " mensagem" : " mensagens");
++}
++
++function mailHistoryProgress(win, controller) {
++  const doc = win.document;
++  const bar = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
++  bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 16px;border-bottom:1px solid var(--toolbarseparator-color,GrayText);background:var(--toolbar-bgcolor,Canvas);color:var(--toolbar-color,CanvasText)";
++  const label = doc.createElementNS(bar.namespaceURI, "span");
++  label.setAttribute("role", "status");
++  label.textContent = "Preparando o histórico de e-mails…";
++  const cancel = doc.createElementNS(bar.namespaceURI, "button");
++  cancel.textContent = "Cancelar exportação";
++  cancel.type = "button";
++  cancel.addEventListener("click", () => {
++    controller.abort();
++    cancel.disabled = true;
++    label.textContent = "Cancelando a exportação…";
++  });
++  bar.append(label, cancel);
++  doc.getElementById("tabmail").before(bar);
++  return {
++    show(message) { if (!controller.signal.aborted && label.textContent !== message) label.textContent = message; },
++    close() { bar.remove(); },
++  };
++}
++
++function mailHistoryWait(win, signal, timeout, message, start) {
++  signal.throwIfAborted();
++  return new Promise((resolve, reject) => {
++    let cleanup;
++    const timer = win.setTimeout(() => finish(reject, new Error(message)), timeout);
++    const abort = () => finish(reject, signal.reason);
++    function finish(callback, value) {
++      win.clearTimeout(timer);
++      signal.removeEventListener("abort", abort);
++      cleanup?.();
++      callback(value);
++    }
++    signal.addEventListener("abort", abort, {once:true});
++    try { cleanup = start(value => finish(resolve, value), error => finish(reject, error)); }
++    catch (error) { finish(reject, error); }
++  });
++}
++
++function loadHistoryMessage(win, browser, url, signal, mailE10s) {
++  return mailHistoryWait(win, signal, 120000, "Tempo esgotado ao carregar a mensagem.", (resolve, reject) => {
++    const listener = {
++      QueryInterface: ChromeUtils.generateQI(["nsIWebProgressListener", "nsISupportsWeakReference"]),
++      onStateChange(progress, request, state, status) {
++        if (!progress.isTopLevel || !(state & Ci.nsIWebProgressListener.STATE_STOP) ||
++            browser.currentURI?.spec === "about:blank") return;
++        if (Components.isSuccessCode(status)) resolve();
++        else reject(new Error("O Thunderbird não conseguiu carregar a mensagem (0x" + status.toString(16) + ")."));
++      },
++    };
++    const progress = browser.webProgress;
++    progress.addProgressListener(listener, Ci.nsIWebProgress.NOTIFY_STATE_WINDOW);
++    try { mailE10s.loadURI(browser, url); }
++    catch (error) {
++      progress.removeProgressListener(listener);
++      throw error;
++    }
++    return () => progress.removeProgressListener(listener);
++  });
++}
++
++async function exportMailHistory(win, work, signal, onProgress = () => {}) {
++  const { MailE10SUtils } = ChromeUtils.importESModule("resource:///modules/MailE10SUtils.sys.mjs");
++  const { MailUtils } = ChromeUtils.importESModule("resource:///modules/MailUtils.sys.mjs");
++  const { nsMsgFolderFlags: flags, nsIPrintSettings: print } = Ci;
++  const folders = [];
++  const seenFolders = new Set();
++  let saved = 0;
++  let renderedAt = 0;
++
++  // Igual à impressão nativa de várias mensagens, com um browser separado.
++  const browser = win.document.createXULElement("browser");
++  browser.setAttribute("type", "content");
++  browser.hidden = true;
++  win.document.getElementById("tabmail").append(browser);
++  try {
++    browser.docShellIsActive = false;
++    browser.docShell.allowAuth = false;
++    browser.docShell.allowDNSPrefetch = false;
++    browser.browsingContext.sandboxFlags = 0xfffff & ~0x10; // bloqueia scripts, preserva a origem das imagens incorporadas
++    const ps = win.PrintUtils.getPrintSettings(win.PrintUtils.SAVE_TO_PDF_PRINTER, true);
++    ps.outputDestination = print.kOutputDestinationFile;
++    ps.outputFormat = print.kOutputFormatPDF;
++    ps.printSilent = true;
++    ps.paperSizeUnit = print.kPaperSizeMillimeters;
++    ps.paperWidth = 210;
++    ps.paperHeight = 297;
++    ps.headerStrLeft = ps.headerStrCenter = ps.headerStrRight = "";
++    ps.footerStrLeft = ps.footerStrCenter = ps.footerStrRight = "";
++
++    async function visit(folder, parent, ancestors) {
++      signal.throwIfAborted();
++      if (seenFolders.has(folder.URI) || (folder.flags & flags.Virtual)) return;
++      seenFolders.add(folder.URI);
++      const name = (folder.isServer ? folder.server.prettyName : folder.localizedName) || folder.prettyName || folder.name || "Pasta sem nome";
++      const path = [...ancestors, name];
++      const index = folders.push({parent, name, messages:[]}) - 1;
++      onProgress("Lendo " + path.join(" › ") + "…", {saved});
++      try {
++        if (!folder.isServer && !(folder.flags & flags.ImapNoselect)) {
++          if (folder instanceof Ci.nsIMsgImapMailFolder) {
++            if (Services.io.offline) throw new Error("Conecte o e-mail para verificar todas as mensagens IMAP.");
++            await mailHistoryWait(win, signal, 120000, "Tempo esgotado ao sincronizar a pasta.", (resolve, reject) => {
++              MailUtils.updateFolderAsync(folder).then(resolve, reject);
++            });
++          }
++          const headers = [...folder.messages].sort((left, right) => left.date - right.date || left.messageKey - right.messageKey);
++          for (const hdr of headers) {
++            signal.throwIfAborted();
++            const uri = folder.getUriForMsg(hdr);
++            const spec = MailServices.messageServiceFromURI(uri).getUrlForUri(uri).spec;
++            const url = spec + (spec.includes("?") ? "&" : "?") + "header=print";
++            await loadHistoryMessage(win, browser, url, signal, MailE10SUtils);
++            signal.throwIfAborted();
++            ps.toFileName = PathUtils.join(work, saved + ".pdf");
++            await browser.browsingContext.print(ps);
++            signal.throwIfAborted();
++            if (!(await IOUtils.stat(ps.toFileName)).size) throw new Error("A impressão retornou um PDF vazio.");
++            folders[index].messages.push(saved++);
++            const now = Date.now();
++            if (now - renderedAt >= 250 || headers.length <= 2) {
++              renderedAt = now;
++              onProgress(mailHistoryCount(saved) + " no histórico · " + path.join(" › "), {saved});
++            }
++          }
++        }
++      } catch (error) {
++        if (signal.aborted) throw error;
++        throw new Error(path.join(" › ") + "\n" + (error.message || String(error)));
++      }
++      for (const child of folder.subFolders) await visit(child, index, path);
++    }
++
++    for (const server of MailServices.accounts.allServers) {
++      if (server.rootFolder) await visit(server.rootFolder, null, []);
++    }
++    return {folders, saved};
++  } finally {
++    browser.remove();
++  }
++}
++
++async function awaitMailHistoryMerge(win, work, signal) {
++  const reply = PathUtils.join(work, "reply.json");
++  const cancel = PathUtils.join(work, "cancel");
++  const deadline = Date.now() + 1800000;
++  let requestedCancel = false;
++  while (!win.closed && Date.now() < deadline) {
++    if (await IOUtils.exists(reply)) return IOUtils.readJSON(reply);
++    if (signal.aborted && !requestedCancel) {
++      await IOUtils.writeUTF8(cancel, "");
++      requestedCancel = true;
++    }
++    await new Promise(resolve => win.setTimeout(resolve, 250));
++  }
++  if (!requestedCancel) await IOUtils.writeUTF8(cancel, "");
++  throw new Error("O Editor não concluiu a montagem do PDF a tempo.");
++}
++
++async function chooseMailHistory(win) {
++  if (activeHistory || !canExportMailHistory(win)) return;
++  const controller = new win.AbortController();
++  const {signal} = controller;
++  activeHistory = controller;
++  const id = Services.uuid.generateUUID().toString().slice(1, -1);
++  const work = PathUtils.join(processBridge, id);
++  let workCreated = false;
++  let pendingMerge = false;
++  let progress;
++  let temporary;
++  try {
++    if (!Services.prompt.confirm(win, "Exportar histórico de e-mails",
++        "O PDF reunirá as mensagens de todas as contas e pastas, com marcadores para navegar entre elas. Arquivos anexados não são incorporados. A leitura das mensagens no servidor pode demorar. Continuar?")) return;
++    const picker = Cc["@mozilla.org/filepicker;1"].createInstance(Ci.nsIFilePicker);
++    const fp = Ci.nsIFilePicker;
++    picker.init(win.browsingContext, "Salvar histórico de e-mails em PDF", fp.modeSave);
++    picker.defaultString = "Histórico de e-mails.pdf";
++    picker.defaultExtension = "pdf";
++    picker.appendFilter("Documento PDF", "*.pdf");
++    const choice = await new Promise(resolve => picker.open(resolve));
++    if (choice !== fp.returnOK && choice !== fp.returnReplace) return;
++    const destination = picker.file.path;
++    if (!/\.pdf$/i.test(destination)) throw new Error("Escolha um nome de arquivo que termine em .pdf.");
++    progress = mailHistoryProgress(win, controller);
++    win.addEventListener("unload", () => controller.abort(), {once:true, signal});
++    await IOUtils.makeDirectory(work, {ignoreExisting:false});
++    workCreated = true;
++    await IOUtils.writeUTF8(PathUtils.join(work, "history"), "");
++    const {folders, saved} = await exportMailHistory(win, work, signal, progress.show);
++    signal.throwIfAborted();
++    if (!saved) throw new Error("Nenhuma mensagem foi encontrada nas contas de e-mail.");
++
++    progress.show("Montando o PDF com " + mailHistoryCount(saved) + "…");
++    await IOUtils.writeJSON(PathUtils.join(work, "request.json"), {action:historyAction, folders},
++      {tmpPath:PathUtils.join(work, "writing")});
++    pendingMerge = true;
++    const result = await awaitMailHistoryMerge(win, work, signal);
++    pendingMerge = false;
++    signal.throwIfAborted();
++    if (result.error) throw new Error(result.error);
++    if (result.count !== saved) throw new Error("O Editor não confirmou a quantidade de mensagens do PDF.");
++    const staging = picker.file.parent;
++    staging.append(".pmvni-historico-" + id + ".tmp");
++    staging.createUnique(Ci.nsIFile.NORMAL_FILE_TYPE, 0o600);
++    temporary = staging.path;
++    await IOUtils.copy(PathUtils.join(work, "history.pdf"), temporary);
++    signal.throwIfAborted();
++    await IOUtils.move(temporary, destination, {noOverwrite:choice !== fp.returnReplace});
++    Services.prompt.alert(win, "Histórico exportado", mailHistoryCount(saved) + " em um PDF.\n\n" + destination);
++  } catch (error) {
++    if (!win.closed && !signal.aborted)
++      Services.prompt.alert(win, "Exportação do histórico interrompida", error.message || String(error));
++  } finally {
++    controller.abort();
++    progress?.close();
++    activeHistory = null;
++    try {
++      if (temporary) await IOUtils.remove(temporary, {ignoreAbsent:true});
++      // Após publicar o pedido, o Editor ainda pode estar usando os arquivos.
++      if (workCreated && !pendingMerge) await IOUtils.remove(work, {recursive:true, ignoreAbsent:true});
++    } catch (error) { console.warn("PMVNI: limpeza da exportação de e-mails.", error); }
++  }
+ }
+ 
+ // The native grouped view owns row indices, virtual scrolling and message commands.
+@@ -523,10 +810,15 @@
+   const ctl = command => win.commandController?.isCommandEnabled(command) ? win.commandController : null;
+   addAction("file","Abrir mensagem…","folder",() => typeof win.top.MsgOpenFromFile === "function",
+     () => win.top.MsgOpenFromFile());
+-  for (const [label,icon,command] of [["Salvar como…","folder-save","cmd_saveAsFile"],["Imprimir…","print","cmd_print"]]) {
+-    addAction("file",label,icon,() => hasMessageSelection() && !!ctl(command),
+-      () => ctl(command)?.doCommand(command));
+-  }
++  const canSave = () => hasMessageSelection() && !!ctl("cmd_saveAsFile");
++  const save = addAction("file","Salvar como…","folder-save",() => canSave() || canExportMailHistory(win.top),
++    button => openHistorySaveMenu(button, canSave, () => ctl("cmd_saveAsFile")?.doCommand("cmd_saveAsFile")));
++  if (mailHistorySupported) {
++    save.id = "fc-save-as";
++    save.setAttribute("aria-haspopup","menu");
++  }
++  addAction("file","Imprimir…","print",() => hasMessageSelection() && !!ctl("cmd_print"),
++    () => ctl("cmd_print")?.doCommand("cmd_print"));
+   addAction("view","Filtro rápido","filter",() => !!quick && !!win.gDBView && !quick.disabled,
+     () => quick.click(),() => quick?.getAttribute("aria-pressed") === "true");
+   const group = addAction("view","Agrupar por leitura","sort",() => readGroups.available(win),
+@@ -1240,7 +1532,10 @@
+   }
+   function refresh() {
+     for (const item of actions) {
+-      try { item.button.disabled = !win.commandController.isCommandEnabled(item.command); }
++      try {
++        item.button.disabled = !win.commandController.isCommandEnabled(item.command) &&
++          !(item.command === "cmd_saveAsFile" && canExportMailHistory(win.top));
++      }
+       catch { item.button.disabled = true; }
+     }
+   }
+@@ -1288,11 +1583,17 @@
+       button.textContent = title;
+       button.title = title;
+       button.dataset.command = command;
++      if (command === "cmd_saveAsFile" && mailHistorySupported) button.setAttribute("aria-haspopup","menu");
+       panel.append(button);
+       actions.push({ command, button });
+       button.addEventListener("click", () => {
+         refresh();
+-        if (!button.disabled) win.commandController.doCommand(command);
++        if (!button.disabled) {
++          if (command === "cmd_saveAsFile")
++            openHistorySaveMenu(button, () => win.commandController.isCommandEnabled(command),
++              () => win.commandController.doCommand(command));
++          else win.commandController.doCommand(command);
++        }
+         refresh();
+       }, opts);
+     }
+@@ -4076,6 +4377,7 @@
+ var cards = class extends ExtensionCommon.ExtensionAPI {
+   getAPI(context) {
+     return {cards:{start:async css => {
++      void clearAbandonedMailHistory();
+       const { ExtensionSupport } = ChromeUtils.importESModule("resource:///modules/ExtensionSupport.sys.mjs");
+       const sheetService = Cc["@mozilla.org/content/style-sheet-service;1"].getService(Ci.nsIStyleSheetService);
+       const sheets = [];
+@@ -4306,9 +4608,10 @@
+               if (button.hidden) continue;
+               const label = names[button.id] || button.querySelector("span")?.textContent || labelOf(button);
+               const key = button.id || button.dataset.command || label;
+-              const popupId = menus[button.id] || (button.getAttribute("aria-haspopup")==="menu" && "threadPaneDisplayContext");
++              const saveMenu = button.id === "fc-save-as" && mailHistorySupported;
++              const popupId = menus[button.id] || (!saveMenu && button.getAttribute("aria-haspopup")==="menu" && "threadPaneDisplayContext");
+               const popup = popupId && doc.getElementById(popupId);
+-              const ok = add(button,{key,label,group,allowHidden:true,menu:!!popup,
++              const ok = add(button,{key,label,group,allowHidden:true,menu:saveMenu || !!popup,
+                 invoke:popup ? () => openEditorPopup(popup,localAnchor(doc),"after_start") : () => button.click()});
+               if (!ok) complete = false;
+               if (button.id === "folderPaneGetMessages") {
+@@ -4332,7 +4635,7 @@
+             // three tabs. Once all are present it would repeat its whole menu.
+             if (key === "more" && [
+               "cmd_replyall","cmd_markAsFlagged","folderPaneMoreButton:menu","Exibição e ordenação:menu",
+-              "Abrir mensagem…","Salvar como…","Imprimir…","Pastas","Filtro rápido","fc-group-by-read"
++              "Abrir mensagem…",mailHistorySupported ? "fc-save-as:menu" : "Salvar como…","Imprimir…","Pastas","Filtro rápido","fc-group-by-read"
+             ].every(id => rows.some(row => row.id.endsWith(":" + id)))) {
+               moved.add(el);
+               continue;
+@@ -4410,7 +4713,10 @@
+               const cmd=el.dataset.command, ctl=reading.commandController;
+               // A selected message already supplies Save/Print through the list ribbon.
+               if (embedded && panel === "file" && rows.some(row => row.group===group && row.label.replace(/…/g,"")===labelOf(el).replace(/…/g,""))) continue;
+-              add(el,{key:cmd,group,allowHidden:true,enabled:!!ctl?.isCommandEnabled(cmd),invoke:()=>ctl.doCommand(cmd)});
++              const saveMenu = cmd === "cmd_saveAsFile" && mailHistorySupported;
++              add(el,{key:cmd,group,allowHidden:true,menu:saveMenu,
++                enabled:!!ctl?.isCommandEnabled(cmd) || (saveMenu && canExportMailHistory(main)),
++                invoke:saveMenu ? () => el.click() : () => ctl.doCommand(cmd)});
+             }
+           }
+           if (rows.some(row=>row.tab==="file") && rows.some(row=>row.tab==="view")) {
+--- a/XPI/manifest.json
++++ b/XPI/manifest.json
+@@ -1,7 +1,7 @@
+ {
+   "manifest_version": 2,
+   "name": "Cartões de correio Fluent",
+-  "version": "1.5.18",
++  "version": "1.5.19",
+   "description": "Lista de e-mails com responsáveis, prévias, contagem de anexos, filtros e agrupamento por data ou leitura no Thunderbird.",
+   "browser_specific_settings": {
+     "gecko": {

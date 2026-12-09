@@ -107,6 +107,7 @@ public sealed partial class MainWindow
             info.Environment["LOCALAPPDATA"] = DadosLocaisCorreio;
             Directory.CreateDirectory(ponteProcessos);
             info.Environment["PMVNI_PROCESS_BRIDGE"] = ponteProcessos;
+            info.Environment["PMVNI_MAIL_HISTORY"] = "1";
             info.Environment["PMVNI_EDITOR_NAV"] = "1";
             info.ArgumentList.Add("-no-remote");
             info.ArgumentList.Add("-profile");

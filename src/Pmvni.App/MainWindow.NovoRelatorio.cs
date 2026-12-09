@@ -897,6 +897,7 @@ public sealed partial class MainWindow
     void MostrarExecucaoNR(ExecucaoEmCurso e)
     {
         if (fechada) return;
+        if (novoRelatorioAberto && !ReferenceEquals(execucaoMostrada, e)) SelecionarAbaInicialDe(Modulo.Relatorios);
         execucaoMostrada = e;
         NR.MostrarEvidencias(Directory.Exists(PastaEvidenciasDoMonitor(e)));
         NR.MostrarAchados([]);
@@ -950,6 +951,7 @@ public sealed partial class MainWindow
 
     void MostrarFormularioNR()
     {
+        if (novoRelatorioAberto && execucaoMostrada is not null) SelecionarAbaInicialDe(Modulo.Relatorios);
         execucaoMostrada = null;
         NR.LigarLinhas(null);
         NR.MostrarExecucao(false);

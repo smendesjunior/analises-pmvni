@@ -14,7 +14,7 @@ public static class HistoricoDoCorreio
     {
         var destino = Path.Combine(pasta, "history.pdf");
         var temporario = destino + ".tmp";
-        UsarCancelamento();
+        VerificarCancelamento();
         AssinaturaPdf.PrepararFontes();
         var fonteTitulo = new XFont("Arial", 22, XFontStyleEx.Bold);
         var fonteLegenda = new XFont("Arial", 11);
@@ -25,7 +25,7 @@ public static class HistoricoDoCorreio
 
         foreach (var item in pastas.EnumerateArray())
         {
-            UsarCancelamento();
+            VerificarCancelamento();
             var nome = item.GetProperty("name").GetString()?.Trim();
             if (string.IsNullOrWhiteSpace(nome)) throw new InvalidDataException("O histórico tem uma pasta sem nome.");
             var pai = item.GetProperty("parent");
@@ -59,7 +59,7 @@ public static class HistoricoDoCorreio
 
             foreach (var mensagem in itens.EnumerateArray())
             {
-                UsarCancelamento();
+                VerificarCancelamento();
                 if (!mensagem.TryGetInt32(out var id) || id < 0 || !mensagens.Add(id))
                     throw new InvalidDataException("A lista de mensagens para exportação está inválida.");
                 var entrada = Path.Combine(pasta, id.ToString(CultureInfo.InvariantCulture) + ".pdf");
@@ -67,16 +67,20 @@ public static class HistoricoDoCorreio
                     throw new InvalidDataException("O arquivo de uma mensagem é um atalho.");
                 using var impresso = PdfReader.Open(entrada, PdfDocumentOpenMode.Import);
                 if (impresso.PageCount == 0) throw new InvalidDataException("A impressão de uma mensagem não contém páginas.");
-                foreach (var folha in impresso.Pages) pdf.AddPage(folha);
+                foreach (var folha in impresso.Pages)
+                {
+                    VerificarCancelamento();
+                    pdf.AddPage(folha);
+                }
             }
         }
 
         if (mensagens.Count == 0) throw new InvalidDataException("Não há mensagens para exportar.");
         try
         {
-            UsarCancelamento();
+            VerificarCancelamento();
             pdf.Save(temporario);
-            UsarCancelamento();
+            VerificarCancelamento();
             File.Move(temporario, destino);
             return mensagens.Count;
         }
@@ -85,7 +89,7 @@ public static class HistoricoDoCorreio
             if (File.Exists(temporario)) File.Delete(temporario);
         }
 
-        void UsarCancelamento()
+        void VerificarCancelamento()
         {
             if (cancelado()) throw new OperationCanceledException("Exportação cancelada.");
         }

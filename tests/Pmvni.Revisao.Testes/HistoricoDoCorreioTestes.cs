@@ -51,8 +51,11 @@ public sealed class HistoricoDoCorreioTestes : IDisposable
 
         Assert.Throws<OperationCanceledException>(() => HistoricoDoCorreio.Mesclar(pasta.FullName, pedido.RootElement, () => true));
         Assert.Throws<FileNotFoundException>(() => HistoricoDoCorreio.Mesclar(pasta.FullName, pedido.RootElement, () => false));
+        CriarMensagem(1, "Segunda mensagem disponível");
+        var temporario = Path.Combine(pasta.FullName, "history.pdf.tmp");
+        Assert.Throws<OperationCanceledException>(() => HistoricoDoCorreio.Mesclar(pasta.FullName, pedido.RootElement, () => File.Exists(temporario)));
         Assert.False(File.Exists(Path.Combine(pasta.FullName, "history.pdf")));
-        Assert.False(File.Exists(Path.Combine(pasta.FullName, "history.pdf.tmp")));
+        Assert.False(File.Exists(temporario));
     }
 
     void CriarMensagem(int numero, params string[] textos)

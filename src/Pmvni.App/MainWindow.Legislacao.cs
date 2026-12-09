@@ -325,6 +325,7 @@ public sealed partial class MainWindow
                 return false;
             }
             if (fechada) return false;
+            if (leiAberta?.Id != anexo.Id) SelecionarAbaInicialDe(Modulo.Legislacao);
             leiAberta = anexo;
             totalPaginasLei = aberta.Paginas;
             paginaLei = pagina is { } p ? Math.Clamp(p, 1, Math.Max(1, aberta.Paginas)) : 1;
@@ -373,12 +374,14 @@ public sealed partial class MainWindow
     async Task FecharLeiNaVezAsync()
     {
         var l = leitorPdf;
+        var estavaAberta = leiAberta is not null;
         leiAberta = null;
         marcadoresLei = [];
         selecaoNaLei = false;
         paginaLei = totalPaginasLei = 0;
         if (l is not null) await l.FecharAsync();
         if (fechada) return;
+        if (estavaAberta) SelecionarAbaInicialDe(Modulo.Legislacao);
         P.Leitor.Opacity = 0;
         EsconderLeituraPadronizada();
         P.Leitor.Visibility = Visibility.Visible;
