@@ -225,6 +225,7 @@ public sealed partial class MainWindow
                 exibindoCorreio = false;
                 // O selo de não lidas continua em dia com o e-mail em segundo plano (no máximo uma leitura a cada 5 s).
                 _ = LerNaoLidasDoCorreioAsync();
+                _ = LerPedidosProcessoAsync();
                 return;
             }
             LerEstadoDoCorreio();
@@ -242,7 +243,7 @@ public sealed partial class MainWindow
                     EnviarTeclaDestinoCorreio(5);
                 }
             }
-            else if (!PreferenciasCorreio) _ = LerPedidosProcessoAsync();
+            _ = LerPedidosProcessoAsync();
         }
         catch (Exception ex) { MostrarFalhaCorreio(ex.Message); }
     }

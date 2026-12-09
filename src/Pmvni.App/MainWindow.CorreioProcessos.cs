@@ -18,18 +18,20 @@ public sealed partial class MainWindow
 
     async Task LerPedidosProcessoAsync()
     {
-        if (lendoPedidos || CorreioEncoberto) return;
+        if (lendoPedidos || fechada) return;
         lendoPedidos = true;
         try
         {
             if (!Directory.Exists(ponteProcessos)) return;
             foreach (var pasta in Directory.GetDirectories(ponteProcessos))
             {
-                if (fechada || moduloAtual != Modulo.Correio) break;
+                if (fechada) break;
                 if (!Guid.TryParseExact(Path.GetFileName(pasta), "D", out _) || new DirectoryInfo(pasta).LinkTarget != null) continue;
                 var pedido = Path.Combine(pasta, "request.json");
                 var resposta = Path.Combine(pasta, "reply.json");
                 if (!File.Exists(pedido) || File.Exists(resposta) || File.GetLastWriteTimeUtc(pedido) < inicioPonte) continue;
+                var emSegundoPlano = moduloAtual != Modulo.Correio || CorreioEncoberto;
+                if (emSegundoPlano && !File.Exists(Path.Combine(pasta, "history"))) continue;
                 var emAndamento = Path.Combine(pasta, "processing.json");
                 // Um processing.json que sobrou (Editor fechado no meio do atendimento) não trava a ponte para sempre.
                 File.Move(pedido, emAndamento, true);
@@ -38,7 +40,7 @@ public sealed partial class MainWindow
                 try
                 {
                     using var doc = JsonDocument.Parse(await File.ReadAllBytesAsync(emAndamento));
-                    count = await AtenderPedidoProcessoAsync(doc.RootElement, pasta);
+                    count = await AtenderPedidoProcessoAsync(doc.RootElement, pasta, emSegundoPlano);
                 }
                 catch (Exception ex) { error = ex.Message; }
                 var temp = resposta + ".tmp";
@@ -51,10 +53,13 @@ public sealed partial class MainWindow
         finally { lendoPedidos = false; }
     }
 
-    async Task<int> AtenderPedidoProcessoAsync(JsonElement pedido, string pasta)
+    async Task<int> AtenderPedidoProcessoAsync(JsonElement pedido, string pasta, bool emSegundoPlano)
     {
         var acao = pedido.GetProperty("action").GetString();
-        if (acao is not ("lookup" or "open" or "save")) throw new IOException("Pedido desconhecido.");
+        if (acao == "merge-mail-history")
+            return await Task.Run(() => HistoricoDoCorreio.Mesclar(pasta, pedido.GetProperty("folders"),
+                () => File.Exists(Path.Combine(pasta, "cancel")) || !Directory.Exists(pasta)));
+        if (emSegundoPlano || acao is not ("lookup" or "open" or "save")) throw new IOException("Pedido desconhecido.");
         if (raizLista != ajustes.PastaProcessos || DateTime.UtcNow >= proximaLista || acao != "lookup")
         {
             raizLista = ajustes.PastaProcessos;
