@@ -156,7 +156,7 @@
               </Button>
             </Grid>
           </Border>
-          <Grid x:Name="JanelaGrupo" Visibility="Collapsed" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto">
+          <Grid x:Name="JanelaGrupo" x:FieldModifier="internal" Visibility="Collapsed" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto">
             <Grid x:Name="JanelaGrupoCabecalho" x:FieldModifier="internal" Grid.Row="0" Padding="4" ColumnSpacing="4" Background="Transparent">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -245,7 +245,7 @@
         <ScrollViewer Grid.Row="1" x:Name="RolagemPrevia" x:FieldModifier="internal" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
           <StackPanel Padding="24" HorizontalAlignment="Center" Spacing="16">
             <StackPanel x:Name="Folhas" x:FieldModifier="internal" Spacing="16" AutomationProperties.Name="Folhas do despacho"/>
-            <ContentControl x:Name="CampoAdicional" HorizontalContentAlignment="Stretch" Background="White" RequestedTheme="Light"/>
+            <ContentControl x:Name="CampoAdicional" x:FieldModifier="internal" HorizontalContentAlignment="Stretch" Background="White" RequestedTheme="Light"/>
           </StackPanel>
         </ScrollViewer>
       </Grid>

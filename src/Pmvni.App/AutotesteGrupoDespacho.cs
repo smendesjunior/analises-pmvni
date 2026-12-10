@@ -52,6 +52,9 @@ internal static class AutotesteGrupoDespacho
     {
         const string chave = "exigencia:teste:texto";
         var rico = TextoRico.DeTexto("Texto original.");
+        var layout = new LayoutDespacho(595, 842, 72, 72, 72, 72, "Verdana", 10, [], [], [], []);
+        pagina.MostrarPrevia([new ParagrafoPrevia(rico.TextoPlano, EstiloPrevia.Corpo, null, chave, rico.TextoPlano)
+            { Grupo = "exigencia:teste" }], layout);
         pagina.DescreverGrupo = id => new GrupoDespacho(id, "Exigência", "Teste", true, null,
             [new CampoGrupo(chave, "Texto", TipoCampoGrupo.Rico, rico.TextoPlano, rico, null, false)]);
         var resposta = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -63,6 +66,8 @@ internal static class AutotesteGrupoDespacho
             pagina.UpdateLayout();
             var editor = pagina.EditorDaJanela!;
             for (var i = 0; i < 60 && (!editor.Caixa.IsLoaded || editor.TextoPuro != rico.TextoPlano); i++) await Task.Delay(50);
+            if (pagina.Folhas.Children.Count == 0 || pagina.CampoAdicional.Content is not null || !editor.Caixa.IsLoaded)
+                throw new InvalidOperationException("O campo de texto deve estar carregado na folha do despacho.");
             if (editor.TextoPuro != rico.TextoPlano) throw new InvalidOperationException("O texto da exigência não apareceu ao abrir a janela.");
             return editor;
         }
