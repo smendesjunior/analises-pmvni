@@ -63,6 +63,23 @@ public sealed class PreviaModeloSemFormularioTestes
     }
 
     [Fact]
+    public void Nova_exigencia_entra_depois_da_atual_e_herda_seu_grupo()
+    {
+        var info = Modelo(TipoDespacho.Correcao);
+        var r = ConteudoDespacho.MontarEmBranco(info.Tipo, info, Hoje);
+        var primeira = r.AdicionarExigencia("Primeira", grupo: "PROJETO");
+        var antiga = r.AdicionarExigencia("Existente", grupo: "PROJETO");
+        var outro = r.AdicionarExigencia("Separada", grupo: "DOCUMENTOS");
+        var segunda = r.AdicionarExigencia(depoisDe: primeira);
+        var terceira = r.AdicionarExigencia(depoisDe: segunda);
+        Assert.Equal(new[] { primeira, segunda, terceira, antiga, outro }, r.Pendencias.Select(p => p.ItemId));
+        Assert.All(r.Pendencias.Take(4), p => Assert.Equal("PROJETO", p.Grupo));
+        var previa = ConteudoDespacho.Previa(info, r, new TextosFixos(info.Tipo, "", "", []));
+        Assert.StartsWith("02.", previa.Single(p => p.Grupo == GruposDespacho.Exigencia(segunda)).Texto);
+        Assert.StartsWith("03.", previa.Single(p => p.Grupo == GruposDespacho.Exigencia(terceira)).Texto);
+    }
+
+    [Fact]
     public void Aprovacao_edita_cada_lacuna_e_preserva_tabela_e_paragrafos_no_congelamento()
     {
         var info = Modelo(TipoDespacho.Aprovacao);

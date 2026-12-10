@@ -1155,6 +1155,12 @@ SOFTWARE.
       }
     });
     main.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing &&
+          textoDeExigencia(e.target) && !e.target.closest('.fora')) {
+        e.preventDefault();
+        if (!e.repeat) enviar('exigenciaSeguinte');
+        return;
+      }
       if (e.ctrlKey && ['z', 'y'].includes(e.key.toLowerCase())) {
         e.preventDefault();
         enviar(e.shiftKey || e.key.toLowerCase() === 'y' ? 'refazer' : 'desfazer');

@@ -521,14 +521,16 @@ public sealed class RascunhoDespacho
     public string GrupoPadrao { get; init; } = "";
 
     /// <summary>Exigência escrita à mão ou pela IA (sem item do relatório). Devolve o id.</summary>
-    public string AdicionarExigencia(string texto = "", string fundamento = "", string? grupo = null)
+    public string AdicionarExigencia(string texto = "", string fundamento = "", string? grupo = null, string? depoisDe = null)
     {
         var numero = _pendencias.Count == 0 ? 1 : _pendencias.Max(p => p.Numero) + 1;
         var id = "manual-" + Guid.NewGuid().ToString("N")[..8];
         var t = TextoEditado.Normalizar(texto);
         var f = TextoEditado.Normalizar(fundamento);
-        var g = TextoEditado.Normalizar(grupo ?? GrupoPadrao);
-        _pendencias.Add(new PendenciaDespacho
+        var indice = depoisDe is null ? _pendencias.Count : _pendencias.FindIndex(p => p.ItemId == depoisDe) + 1;
+        if (depoisDe is not null && indice == 0) throw new ArgumentException("A exigência de origem não existe.", nameof(depoisDe));
+        var g = depoisDe is null ? TextoEditado.Normalizar(grupo ?? GrupoPadrao) : _pendencias[indice - 1].Grupo;
+        _pendencias.Insert(indice, new PendenciaDespacho
         {
             ItemId = id, Numero = numero, Situacao = "NAO ATENDE", Titulo = "", Grupo = g, GrupoOriginal = g,
             Texto = t, TextoOriginal = "", Fundamento = f, FundamentoOriginal = "",

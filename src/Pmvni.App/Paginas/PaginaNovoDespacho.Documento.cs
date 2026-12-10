@@ -22,6 +22,7 @@ public sealed partial class PaginaNovoDespacho
     internal Func<string, Task>? InstruirDocumento { get; set; }
     internal event Action<Windows.Foundation.Point>? MenuDespachoPedido;
     internal event Action? PrimeiraExigencia;
+    internal event Action<string>? ExigenciaSeguinte;
     internal void EstadoInstrucao(bool ocupado, bool limpar = false) =>
         EnviarDocumento(new { tipo = "estadoInstrucao", ocupado, limpar });
     internal bool GrupoAguardandoIa => iaNaFolha is not null;
@@ -138,6 +139,9 @@ public sealed partial class PaginaNovoDespacho
                     break;
                 case "menuDespacho":
                     MenuDespachoPedido?.Invoke(new(m["x"]?.GetValue<double>() ?? 0, m["y"]?.GetValue<double>() ?? 0));
+                    break;
+                case "exigenciaSeguinte" when GruposDespacho.IdDaExigencia(grupo) is { } origem && chave == grupo + ":texto":
+                    ExigenciaSeguinte?.Invoke(origem);
                     break;
                 case "primeiraExigencia":
                     PrimeiraExigencia?.Invoke();

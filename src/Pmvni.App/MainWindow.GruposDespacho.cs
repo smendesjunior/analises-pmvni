@@ -33,6 +33,11 @@ public sealed partial class MainWindow
         n.CampoRestaurado += chave => MudarPeloGrupo(r => r.RestaurarCampo(chave));
         n.ExigenciaMovida += (id, delta) => MudarPeloGrupo(r => r.Mover(id, delta));
         n.DesfazerPedido += () => DesfazerDespacho(desfazer: true);
+        n.ExigenciaSeguinte += origem =>
+        {
+            if (PodeAdicionarExigencia && novo!.Rascunho!.Pendencias.Any(p => p.ItemId == origem && p.Incluida))
+                AdicionarExigenciaNaFolha(depoisDe: origem);
+        };
         n.RefazerPedido += () => DesfazerDespacho(desfazer: false);
         manipuladores[ComandosApp.DespachosAdicionarExigencia] = () =>
         {
@@ -42,10 +47,10 @@ public sealed partial class MainWindow
         };
     }
 
-    void AdicionarExigenciaNaFolha(string? grupo = null)
+    void AdicionarExigenciaNaFolha(string? grupo = null, string? depoisDe = null)
     {
         string? id = null;
-        MudarPeloGrupo(r => id = r.AdicionarExigencia(grupo: grupo ?? (r.Pendencias.LastOrDefault()?.Grupo is { Length: > 0 } g ? g : r.GrupoPadrao)));
+        MudarPeloGrupo(r => id = r.AdicionarExigencia(grupo: grupo ?? (r.Pendencias.LastOrDefault()?.Grupo is { Length: > 0 } g ? g : r.GrupoPadrao), depoisDe: depoisDe));
         if (id is not null) N.AbrirGrupo(GruposDespacho.Exigencia(id), "exigencia:" + id + ":texto");
     }
 
