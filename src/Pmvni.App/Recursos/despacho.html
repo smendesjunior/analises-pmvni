@@ -173,6 +173,10 @@
       color: #b33828;
       cursor: pointer;
     }
+    [data-chave^="exigencia:"][data-chave$=":texto"]:empty:focus::before {
+      content: '\200b';
+      cursor: text;
+    }
     .fora {
       color: #777;
     }
@@ -668,11 +672,13 @@
     }
     let campoEmPreenchimento;
     const caixaValor = $('#preenchimento');
+    function textoDeExigencia(campo) {
+      return campo.matches('[data-chave^="exigencia:"][data-chave$=":texto"]');
+    }
     function abrirPreenchimento(campo) {
-      const exigencia = campo.hasAttribute('data-exigencia');
-      if (!exigencia && (!campo.dataset.placeholder || campo.textContent.trim())) return;
+      if (!campo.dataset.placeholder || campo.textContent.trim() || textoDeExigencia(campo)) return;
       campoEmPreenchimento = campo;
-      $('#rotuloValor').textContent = exigencia ? 'Texto da exigência' : campo.getAttribute('aria-label');
+      $('#rotuloValor').textContent = campo.getAttribute('aria-label');
       $('#valor').value = '';
       $('#valor').rows = campo.dataset.curto === 'true' ? 1 : 3;
       caixaValor.showModal();
@@ -691,10 +697,6 @@
       let valor = $('#valor').value.trim();
       if (!valor || !campo?.isConnected) return;
       caixaValor.close();
-      if (campo.hasAttribute('data-exigencia')) {
-        enviar('primeiraExigencia', { texto: valor });
-        return;
-      }
       if (campo.dataset.curto === 'true') valor = valor.replace(/\s*\n\s*/g, ' ');
       campo.innerText = valor;
       selecionar(campo);
@@ -881,7 +883,8 @@
       if (!p) return;
       const alvo = e.target.closest('[data-chave], [data-exigencia]');
       if (alvo) {
-        abrirPreenchimento(alvo);
+        if (alvo.hasAttribute('data-exigencia')) enviar('primeiraExigencia');
+        else abrirPreenchimento(alvo);
         return;
       }
       const s = p.querySelector('[data-chave]');
@@ -1005,7 +1008,7 @@
         enviar(e.shiftKey || e.key.toLowerCase() === 'y' ? 'refazer' : 'desfazer');
         return;
       }
-      if (e.key === 'Enter' && e.target.dataset.placeholder && !e.target.textContent) {
+      if (e.key === 'Enter' && e.target.dataset.placeholder && !e.target.textContent && !textoDeExigencia(e.target)) {
         e.preventDefault();
         abrirPreenchimento(e.target);
       } else if (e.key === 'Enter' && e.target.closest('[data-curto=true]')) e.preventDefault();

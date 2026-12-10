@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.23
+
+- Clique no marcador da primeira exigência para escrever diretamente na folha. Exigências adicionadas pela faixa também recebem o cursor no próprio texto.
+
 ## 6.1.22
 
 - A folha reúne formatação, propriedades do trecho, comandos do despacho e IA em uma única faixa. Clicar em um marcador vermelho abre uma caixa para preencher apenas o valor.

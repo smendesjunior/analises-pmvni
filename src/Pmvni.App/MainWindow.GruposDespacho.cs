@@ -35,13 +35,16 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.DespachosAdicionarExigencia] = () =>
         {
             if (PodeAdicionarExigencia)
-            {
-                string? id = null;
-                MudarPeloGrupo(r => id = r.AdicionarExigencia(grupo: r.Pendencias.LastOrDefault()?.Grupo is { Length: > 0 } g ? g : r.GrupoPadrao));
-                if (id is not null) n.AbrirGrupo(GruposDespacho.Exigencia(id), "exigencia:" + id + ":texto");
-            }
+                AdicionarExigenciaNaFolha();
             return Task.CompletedTask;
         };
+    }
+
+    void AdicionarExigenciaNaFolha(string? grupo = null)
+    {
+        string? id = null;
+        MudarPeloGrupo(r => id = r.AdicionarExigencia(grupo: grupo ?? (r.Pendencias.LastOrDefault()?.Grupo is { Length: > 0 } g ? g : r.GrupoPadrao)));
+        if (id is not null) N.AbrirGrupo(GruposDespacho.Exigencia(id), "exigencia:" + id + ":texto");
     }
 
     /// <summary>Uma mudança vinda da janela do grupo: no rascunho em edição, com Desfazer, e a prévia redesenhada.</summary>

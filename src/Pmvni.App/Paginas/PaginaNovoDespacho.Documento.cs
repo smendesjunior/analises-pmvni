@@ -20,7 +20,7 @@ public sealed partial class PaginaNovoDespacho
     internal Func<string, string, string, CancellationToken, Task<string>>? PedirAIaNoEditor { get; set; }
     internal Func<string, Task>? InstruirDocumento { get; set; }
     internal event Action<Windows.Foundation.Point>? MenuDespachoPedido;
-    internal event Action<string>? PrimeiraExigencia;
+    internal event Action? PrimeiraExigencia;
     internal void EstadoInstrucao(bool ocupado, bool limpar = false) =>
         EnviarDocumento(new { tipo = "estadoInstrucao", ocupado, limpar });
     internal bool GrupoAguardandoIa => iaNaFolha is not null;
@@ -138,8 +138,8 @@ public sealed partial class PaginaNovoDespacho
                 case "menuDespacho":
                     MenuDespachoPedido?.Invoke(new(m["x"]?.GetValue<double>() ?? 0, m["y"]?.GetValue<double>() ?? 0));
                     break;
-                case "primeiraExigencia" when !string.IsNullOrWhiteSpace(S("texto")):
-                    PrimeiraExigencia?.Invoke(S("texto"));
+                case "primeiraExigencia":
+                    PrimeiraExigencia?.Invoke();
                     break;
                 case "instruirDocumento" when InstruirDocumento is { } instruir: await instruir(S("instrucao")); break;
                 case "atualizar": AtualizarDocumento(); break;

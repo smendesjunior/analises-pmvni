@@ -116,10 +116,10 @@ public sealed partial class MainWindow
         n.BotaoAutomatico.Click += (_, _) => NaOrigem(AutomaticoNoPainelNaVezAsync);
         n.InstruirDocumento = AplicarInstrucaoAsync;
         n.MenuDespachoPedido += ponto => Faixa.AbrirMenuDespacho(n.DocumentoEditavel, ponto);
-        n.PrimeiraExigencia += texto =>
+        n.PrimeiraExigencia += () =>
         {
             if (PodeAdicionarExigencia && novo!.Rascunho!.Pendencias.All(p => !p.Incluida))
-                MudarPeloGrupo(r => r.AdicionarExigencia(texto, grupo: r.GrupoPadrao));
+                AdicionarExigenciaNaFolha(novo.Rascunho.GrupoPadrao);
         };
         n.DocumentoEditavel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => AtualizarFaixaDespacho());
         n.BotaoGerar.Click += async (_, _) => await GerarEConferirAsync();
