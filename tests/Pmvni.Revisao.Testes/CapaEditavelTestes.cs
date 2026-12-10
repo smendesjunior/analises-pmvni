@@ -43,9 +43,9 @@ public class CapaEditavelTestes
         Assert.Equal("Quadro 2 — cor", TabelasRevisao.NomeDoCampo("quadros/1/cor"));
         Assert.Equal("Requerente", TabelasRevisao.NomeDoCampo("requerente"));
         // As orientações da janela da capa (7-capa.png).
-        Assert.Equal("Número e ano do processo, no formato 00000/0000.", OrientacaoDosCampos.Para("processo", Capa));
-        Assert.StartsWith("Escolha a cor no menu", OrientacaoDosCampos.DaCapa("quadro"));
-        Assert.StartsWith("Escolha no menu a prancha", OrientacaoDosCampos.Para("prancha", "fig_01"));
+        Assert.Equal("Informar o número e o ano do processo no formato 00000/0000.", OrientacaoDosCampos.Para("processo", Capa));
+        Assert.StartsWith("Escolher verde para dados conferidos ou amarelo para dados a conferir", OrientacaoDosCampos.DaCapa("quadro"));
+        Assert.StartsWith("Escolher a prancha de origem da figura", OrientacaoDosCampos.Para("prancha", "fig_01"));
     }
 
     [Theory]

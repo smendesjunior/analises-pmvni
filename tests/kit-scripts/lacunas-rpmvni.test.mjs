@@ -28,14 +28,14 @@ const figura=(id,imagem)=>({id,imagem,prancha:'Folha A',titulo:'Detalhe',fonte:'
 
 for (const provedor of provedores) {
  const plugin='analise-'+provedor;
- test(plugin+' preserva conferência ilegível, verifica recibo de mapa PDF e figuras do projeto editável',t=>{
+ test(plugin+' preserva conferência ilegível, cita o PDF, exige mapa nativo e confere figuras do projeto editável',t=>{
    const p=pastaTeste(t), id='A1', hash=sha(png), nome='mapa-pdf-'+hash+'.png';
    const dados={itens:[{id,titulo:'[NOME DO REQUERENTE]'},{id},{id:'item-revisao-2'}],
      localizacao:{imagem:nome,situacao:'CONFIRMADO',obs_mapa:{x_pct:1,y_pct:1,largura_pct:40,linhas:[{texto:'Divisa',fonte:'Territorial'}]}},
      diagrama:{nota:'[DD/MM/AAAA]'},iluminacao:{sem_calculo:{motivo:'Sem medidas.',evidencia:'Folha A.'}},
      figuras:[figura('F1','foto.jpg'),figura('F2','icone.gif'),figura('F3','danificada.bin')]};
-   const consulta={modalidade:'RELATORIO_PDF',situacao:'CONSULTADA',fonte:'Relatório fictício',resultado:'CONFIRMADO',
-     relatorio:{arquivo:'mapa.pdf',sha256:'a'.repeat(64),paginas:[1]},mapa_pdf:{sha256_pdf:'a'.repeat(64),pagina:1,sha256_png:hash,arquivo_png:nome,recorte:[0,0,1,1]}};
+   const consulta={feicao:42,situacao:'CONSULTADA',fonte:'Relatório fictício',resultado:'CONFIRMADO',
+     relatorio:{arquivo:'mapa.pdf',sha256:'a'.repeat(64),paginas:[1]}};
    const origem=join(p,'dados.json'), conf=join(p,'conferencia.json'), saida=join(p,'entrega.rpmvni');
    gravar(origem,dados); gravar(join(p,nome),png);
    gravar(join(p,'foto.jpg'),jpg); gravar(join(p,'icone.gif'),gif); gravar(join(p,'danificada.bin'),'sem imagem');
@@ -54,14 +54,26 @@ for (const provedor of provedores) {
    assert.equal(readFileSync(conf,'utf8'),'{corrompido');
    const partes=partesPacote(saida), projeto=JSON.parse(partes.get('projeto.json'));
    assert.equal(projeto.documento.iluminacao.atencao,'Sem medidas. Folha A.');
-   for(const [ext,conteudo] of [['jpg',jpg],['gif',gif],['png',png]]) assert.deepEqual(partes.get('assets/'+sha(conteudo)+'.'+ext),conteudo);
-   assert.equal(projeto.documento.localizacao.origem_grafica,'relatorio_pdf');
+   for(const [ext,conteudo] of [['jpg',jpg],['gif',gif]]) assert.deepEqual(partes.get('assets/'+sha(conteudo)+'.'+ext),conteudo);
+   assert.equal(projeto.documento.localizacao.origem_grafica,'mapa_nativo');
+   assert.ok(!projeto.documento.localizacao.imagem);
+   assert.ok(!partes.has('assets/'+hash+'.png'));
    assert.ok(!projeto.documento.figuras[2].imagem);
-   gravar(join(p,'entrada-editor.json'),{pecas:[]});
-   gravar(join(p,nome),gif);
-   const errado=gerar().avisos.map(a=>a.mensagem).join('\n');
-   assert.match(errado,/deve estar no manifesto/);
-   assert.match(errado,/Mapa original do PDF diverge/);
+   const referencia=consulta.relatorio;
+   const avisosDaCitacao=(relatorio, hashManifesto=relatorio.sha256)=>{
+     gravar(join(p,'consulta-qgis.json'),{...consulta,relatorio});
+     gravar(join(p,'entrada-editor.json'),{pecas:[{relativo:relatorio.arquivo,sha256:hashManifesto}]});
+     return gerar().avisos.map(a=>a.mensagem).join('\n');
+   };
+   assert.doesNotMatch(avisosDaCitacao(referencia),/conferir a referência e as páginas|deve estar no manifesto/);
+   assert.match(avisosDaCitacao(referencia,'b'.repeat(64)),/deve estar no manifesto/);
+   for(const invalida of [{arquivo:'anexo.txt'},{sha256:'abc'},{paginas:[]},{paginas:[0]}])
+     assert.match(avisosDaCitacao({...referencia,...invalida}),/conferir a referência e as páginas/);
+   gravar(join(p,'consulta-qgis.json'),{...consulta,modalidade:'RELATORIO_PDF',feicao:undefined});
+   gerar();
+   const semMapa=JSON.parse(partesPacote(saida).get('projeto.json')).documento.localizacao;
+   assert.ok(semMapa.sem_mapa.motivo);
+   assert.notEqual(semMapa.imagem,'assets/'+hash+'.png');
  });
 
  test(plugin+' substitui mapa e painéis com comprovantes divergentes e completa a feição da ficha',t=>{
@@ -73,7 +85,7 @@ for (const provedor of provedores) {
        geometria:{arquivo:'geometria.geojson',sha256:sha('{}')},fontes:[{arquivo:'outra.geojson',sha256:'0'.repeat(64)}]};
    gravar(join(p,'grafica.json'),{mapa:comprovante,planta:comprovante,volumetria:comprovante});
    gravar(join(p,'auditoria-final.json'),'{ilegivel');
-   gravar(join(p,'consulta-qgis.json'),{});
+   gravar(join(p,'consulta-qgis.json'),{situacao:'CONSULTADA'});
    gravar(join(p,'mapa-nativo','FICHA.JSON'),{feicao:42,resultado:'CANDIDATO'});
    const r=cli(plugin,'gerar-rpmvni',['dados.json','conferencia.json','ensaiado.rpmvni'],p);
    const avisos=r.avisos.map(a=>a.mensagem).join('\n');

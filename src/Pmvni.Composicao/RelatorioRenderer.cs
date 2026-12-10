@@ -148,7 +148,7 @@ public static class RelatorioRenderer
         var textos = editarTextos || revisoes.Count > 0 ? new TextosDoModelo(revisoes) : null;
         var fonte = NovasLinhas(m.Html);
         if (comparativo) fonte = Comparativo.AplicarAoMolde(fonte);
-        if (loc is not null && Equals(Dados.Obter(loc, "origem_grafica"), "relatorio_pdf"))
+        if (loc is not null && Dados.Obter(loc, "origem_grafica") is ("mapa_nativo" or "relatorio_pdf"))
         {
             fonte = fonte.Replace("{% if localizacao.origem_grafica %}{% else %}{{ localizacao.situacao|pill }}{% endif %}",
                 "{{ localizacao.situacao|pill }}", StringComparison.Ordinal);

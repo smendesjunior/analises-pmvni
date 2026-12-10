@@ -1,4 +1,7 @@
+using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
 using Pmvni.Revisao;
 
 namespace Pmvni.App;
@@ -19,6 +22,19 @@ public sealed partial class MainWindow
         AbrirJanelaGrupo(campo);
         LinhaDeCampo Linha() => camposNoPainel[campo].Linha;
         var original = Linha().Caixa.Text;
+        var vizinho = camposNoPainel.First(par => par.Key != campo);
+        var salvo = vizinho.Value.Caixa.Text;
+        const string textoVizinho = "Medida ainda em revisão: 3,25 m.";
+        vizinho.Value.Caixa.Text = textoVizinho;
+        var prompt = PromptDoCampo(s.Revisao.Projeto, item, campo, "Conferir título", original);
+        using var dados = JsonDocument.Parse(prompt[(prompt.IndexOf('\n') + 1)..]);
+        var contexto = dados.RootElement.GetProperty("contexto");
+        if (string.IsNullOrWhiteSpace(R.PropTitulo.Text) || contexto.GetProperty("titulo").GetString() != R.PropTitulo.Text ||
+            !contexto.GetProperty("campos_relacionados").EnumerateArray().Any(c =>
+                c.GetProperty("chave").GetString() == vizinho.Key && c.GetProperty("texto").GetString() == textoVizinho))
+            throw new InvalidOperationException("O pedido perdeu o título do grupo ou a edição atual de um campo vizinho.");
+        vizinho.Value.Caixa.Text = salvo;
+        await ConferirAcoesDaLinhaAsync();
         var linha = Linha();
         linha.Caixa.Focus(FocusState.Programmatic);
         var resposta = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -51,4 +67,30 @@ public sealed partial class MainWindow
         if (Linha().Caixa.Text != "Texto em digitação") throw new InvalidOperationException("A resposta atrasada apagou a digitação.");
         await File.WriteAllTextAsync(Path.Combine(pasta, "janela-relatorio.ok"), "Ajuste, validação, histórico, reabertura e edição concorrente conferidos.");
     }
+    async Task ConferirAcoesDaLinhaAsync()
+    {
+        var linha = new LinhaDeCampo("teste", "Título extenso para conferir a quebra do cabeçalho da janela", "", true, true)
+            { Width = 270 };
+        R.PropCampos.Children.Insert(0, linha);
+        try
+        {
+            linha.Mostrar("Texto fictício", true, true, true);
+            R.PropCampos.UpdateLayout();
+            double Topo(FrameworkElement controle) => controle.TransformToVisual(linha).TransformPoint(default).Y;
+            if (linha.Caixa.ActualWidth <= 0 || new FrameworkElement[] { linha.Validar, linha.Ia, linha.Visivel! }
+                .Any(controle => Math.Abs(Topo(controle) - Topo(linha.Caixa)) > 1))
+                throw new InvalidOperationException("As ações não acompanharam a caixa após a quebra do cabeçalho.");
+            var enviado = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            linha.AoPedirIa += (_, instrucao) => { enviado.TrySetResult(instrucao); return Task.CompletedTask; };
+            new ButtonAutomationPeer(linha.Ia).Invoke();
+            R.PropCampos.UpdateLayout();
+            var melhorar = NosDe(linha).OfType<Button>().Single(b => Equals(b.Content, "Melhorar"));
+            new ButtonAutomationPeer(melhorar).Invoke();
+            var instrucao = await enviado.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if (!instrucao.Contains("infinitivo") || !instrucao.Contains("linguagem simples"))
+                throw new InvalidOperationException("Melhorar sem instrução não iniciou a revisão geral do texto.");
+        }
+        finally { R.PropCampos.Children.Remove(linha); }
+    }
+
 }

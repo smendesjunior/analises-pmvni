@@ -127,20 +127,23 @@ public sealed partial class MainWindow
     static TextBlock RotuloDaCapa(string texto) => new() { Text = texto, Style = EstiloDaCapa("PmvniJanelaRotulo") };
 
     /// <summary>A linha da janela com o ✓ à direita (a marca da esquerda fica vazia: estes campos não saem da capa).</summary>
-    Border LinhaComValidar(UIElement meio, string linha, string nome, bool editavel)
+    Border LinhaComValidar(FrameworkElement cabecalho, StackPanel meio, string linha, string nome, bool editavel)
     {
         var grade = new Grid { ColumnSpacing = 12 };
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
-        Grid.SetColumn((FrameworkElement)meio, 1);
+        GradeDoCampo.PosicionarCabecalho(grade, cabecalho, 1);
+        Grid.SetRow(meio, 1);
+        Grid.SetColumn(meio, 1);
         grade.Children.Add(meio);
-        var validar = new Button { Style = EstiloDaCapa("PmvniJanelaBotaoIcone"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 26, 0, 0),
+        var validar = new Button { Style = EstiloDaCapa("PmvniJanelaBotaoIcone"), VerticalAlignment = VerticalAlignment.Top,
             Content = new FontIcon { Glyph = Glifos.Validar, Style = EstiloDaCapa("PmvniIconeAcao") }, IsEnabled = editavel };
         AutomationProperties.SetName(validar, "Validar " + nome);
         Dicas.Aplicar(validar, "Validar", "Aplica a escolha ao relatório (também com Enter). Pode ser desfeita.");
         validar.Click += async (_, _) => await ValidarLinhaDaCapaAsync(linha);
+        Grid.SetRow(validar, 1);
         Grid.SetColumn(validar, 2);
         grade.Children.Add(validar);
         validarDaCapa[linha] = validar;
@@ -170,7 +173,6 @@ public sealed partial class MainWindow
         if (caminhos.Contains("rotulo_data") || caminhos.Contains("data"))
         {
             var meio = new StackPanel { Spacing = 6 };
-            meio.Children.Add(RotuloDaCapa("Tipo e data"));
             // 5.2.1: o menu do tipo e o calendário quebram para a linha de baixo numa janela estreita (antes o calendário era cortado).
             var escolhas = new PainelQuebra { Espaco = 8, EspacoLinhas = 8, CentrarNaLinha = true };
             if (caminhos.Contains("rotulo_data"))
@@ -191,7 +193,7 @@ public sealed partial class MainWindow
             }
             meio.Children.Add(escolhas);
             meio.Children.Add(LinhaDeCampo.Orientacao(OrientacaoDosCampos.DaCapa(LinhaTipoEData)));
-            R.PropCapa.Children.Add(LinhaComValidar(meio, LinhaTipoEData, "tipo e data", editavel));
+            R.PropCapa.Children.Add(LinhaComValidar(RotuloDaCapa("Tipo e data"), meio, LinhaTipoEData, "tipo e data", editavel));
         }
 
         var quadros = caminhos.Where(c => c.StartsWith("quadros/", StringComparison.Ordinal))
@@ -233,7 +235,7 @@ public sealed partial class MainWindow
 
         var meio = new StackPanel { Spacing = 6 };
         // 2026-11-29: o rótulo diz o que a linha é (antes só "Quadro 2", que não se entendia).
-        meio.Children.Add(RotuloDaCapa("Cor e título do quadro " + (n + 1).ToString(Formatos.Cultura) + " da capa"));
+        var rotulo = RotuloDaCapa("Cor e título do quadro " + (n + 1).ToString(Formatos.Cultura) + " da capa");
         FrameworkElement? menuDaCor = null, caixaDoTitulo = null;
         if (caminhos.Contains(prefixo + "/cor"))
         {
@@ -262,7 +264,7 @@ public sealed partial class MainWindow
         }
         var expander = new Expander
         {
-            Header = cabecalho, Content = LinhaComValidar(meio, prefixo, "quadro " + (n + 1).ToString(Formatos.Cultura), editavel),
+            Header = cabecalho, Content = LinhaComValidar(rotulo, meio, prefixo, "quadro " + (n + 1).ToString(Formatos.Cultura), editavel),
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsExpanded = quadrosAbertos.Contains(n),
         };
         expander.Expanding += (_, _) => quadrosAbertos.Add(n);

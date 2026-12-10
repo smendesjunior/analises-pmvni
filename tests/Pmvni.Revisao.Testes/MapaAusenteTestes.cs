@@ -107,7 +107,7 @@ public sealed class MapaAusenteTestes
         var loc = gerado.Conteudo.Projeto.Documento["localizacao"]!;
         Assert.Equal(MapaAusente.Chave(png), loc["imagem"]!.GetValue<string>());
         Assert.Single(loc["legenda"]!.AsArray());
-        Assert.Null(loc["origem_grafica"]);
+        Assert.Equal("mapa_nativo", loc["origem_grafica"]!.GetValue<string>());
         Assert.True(gerado.MapaCompletado!.MapaGerado);
         // 2026-11-29: com o mapa nativo gerado, as linhas do obs_mapa vão desenhadas no quadro do lote (o gerador as recebe): nenhuma Obs.
         Assert.Empty(gerado.MapaCompletado.Obs);

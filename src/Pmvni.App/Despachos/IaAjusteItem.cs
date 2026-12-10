@@ -73,7 +73,7 @@ internal static partial class IaAjusteItem
           .Append("situação\", \"com base na justificativa\".\n")
           .Append("4. Não invente medidas, artigos, leis nem documentos: use só o que está no item e na justificativa. O que a justificativa ")
           .Append("afirma (por exemplo, que a lei mudou ou que a medida é aceita) entra como fato, em poucas palavras.\n")
-          .Append("5. Estilo técnico, neutro, em português do Brasil; mantenha as citações \"item NN\" como estão.\n\n");
+          .Append("5. Use linguagem simples em português do Brasil. Comece cada ação solicitada com um verbo no infinitivo (indicar, cotar, fazer). Mantenha as citações \"item NN\" como estão.\n\n");
         sb.Append("Item atual (JSON):\n").Append(atual.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = Relaxado.Encoder }));
         sb.Append("\n\nResponda SOMENTE com um JSON com as chaves situacao, titulo, verificacao, providencia, base_legal e referencia, sem comentários.");
         return sb.ToString();

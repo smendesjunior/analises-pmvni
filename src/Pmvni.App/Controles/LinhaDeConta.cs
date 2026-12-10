@@ -136,10 +136,11 @@ public sealed partial class LinhaDeConta : UserControl
 
         if (podeOcultar)
         {
-            Visivel = new CheckBox { MinWidth = 0, Padding = new Thickness(0), Margin = new Thickness(0, 26, 0, 0), VerticalAlignment = VerticalAlignment.Top, IsEnabled = editavel };
+            Visivel = new CheckBox { MinWidth = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top, IsEnabled = editavel };
             AutomationProperties.SetName(Visivel, "Mostrar " + rotulo + " no relatório");
             Dicas.Aplicar(Visivel, "Aparece no relatório", "Desmarcado, este valor sai do relatório; dá para desfazer.");
             Visivel.Click += async (_, _) => { if (AoMudarVisibilidade is { } f) await f(Campo, Visivel.IsChecked == true); };
+            Grid.SetRow(Visivel, 1);
             grade.Children.Add(Visivel);
         }
 
@@ -157,7 +158,8 @@ public sealed partial class LinhaDeConta : UserControl
         Restaurar.Visibility = Visibility.Collapsed;
         Restaurar.Click += async (_, _) => { if (AoRestaurar is { } f) await f(Campo); };
         cabecalho.Children.Add(Restaurar);
-        meio.Children.Add(cabecalho);
+        GradeDoCampo.PosicionarCabecalho(grade, cabecalho, 1);
+        Grid.SetRow(meio, 1);
 
         // 5.2.1: números, menus e chips quebram para a linha de baixo quando a janela é estreita (nada é cortado); o texto do chip quebra.
         var valores = new PainelQuebra { Espaco = 8, EspacoLinhas = 8, CentrarNaLinha = true };
@@ -261,11 +263,12 @@ public sealed partial class LinhaDeConta : UserControl
         meio.Children.Add(LinhaDeCampo.Orientacao(orientacao));
         grade.Children.Add(meio);
 
-        Validar = new Button { Style = Estilo("PmvniJanelaBotaoIcone"), Margin = new Thickness(0, 26, 0, 0),
+        Validar = new Button { Style = Estilo("PmvniJanelaBotaoIcone"),
             Content = new FontIcon { Glyph = Glifos.Validar, Style = Estilo("PmvniIconeAcao") }, IsEnabled = editavel };
         AutomationProperties.SetName(Validar, "Validar " + rotulo);
         Dicas.Aplicar(Validar, "Validar", "Aplica o valor ao relatório (também com Enter); a conta se refaz sozinha.");
         Validar.Click += async (_, _) => await ValidarAgoraAsync();
+        Grid.SetRow(Validar, 1);
         Grid.SetColumn(Validar, 2);
         grade.Children.Add(Validar);
         Content = new Border { Style = Estilo("PmvniJanelaLinha"), Child = grade };

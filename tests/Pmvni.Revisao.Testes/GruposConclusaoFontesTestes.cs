@@ -41,7 +41,7 @@ public class GruposConclusaoFontesTestes
         var c = Assert.Single(campos);
         Assert.Equal("Conclusão", c.Rotulo);
         Assert.Equal(dados["conclusao"]!.GetValue<string>(), textos[c.Chave].Original);
-        Assert.StartsWith("Em 3 ou 4 frases", c.Orientacao);
+        Assert.StartsWith("Resumir em 3 ou 4 frases", c.Orientacao);
     }
 
     [Fact]

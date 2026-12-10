@@ -1,5 +1,5 @@
 {
-  "_leia": "Exemplo estrutural da revisão 18. Crie dados.json com fatos, fontes e lacunas do processo. Use gerar-rpmvni.mjs para entregar o pacote editável.",
+  "_leia": "Exemplo estrutural da revisão 18. Crie dados.json com fatos, fontes e lacunas do processo. Use gerar-rpmvni.mjs para entregar o pacote editável. Escrever para quem recebe o relatório. Usar palavras comuns e frases curtas. Explicar siglas e termos técnicos na primeira ocorrência. Começar cada pedido com um verbo no infinitivo, inclusive em notas, tabelas e conclusão. Exemplo: “Indicar na planta a largura da escada.” Preservar medidas, fontes e ressalvas.",
   "config": {
     "orgao": "SECRETARIA MUNICIPAL DE OBRAS"
   },
@@ -39,7 +39,7 @@
     "pontos_confirmar": "[Tema 1] • [Tema 2] • [Tema 3]"
   },
   "localizacao": {
-    "_como": "Use a consulta territorial e a ficha geradas a partir da biblioteca QGIS. situacao: CONFIRMADO | A_CONFIRMAR. texto: por que o lote ainda precisa ser confirmado (sai em \"Situação do lote na base\"). dados: grupo (Identificação | Áreas e edificação | Zona e condicionantes | Cadastro e entorno), rótulo curto, valor, e quando couber chip + alerta (r/a/g) e nota. Para mapa sem legenda no PNG, preencha legenda com os itens visíveis (lote, edif, app, rio, dnit, zona). Eles aparecem abaixo da imagem. Quando a legenda já estiver no rodapé do PNG, indique legenda_na_imagem: true. Reserve uma única legenda para o mapa. observacoes: o que o PDM diz para a zona e as condicionantes (artigo/anexo). Dados pessoais do cadastro: uso interno. No quadro do lote, registre em vermelho somente as incidências pertinentes e suas ressalvas. Em PDF anexado, complemente as linhas ausentes por localizacao.obs_mapa conforme o contrato do plugin.",
+    "_como": "O Editor gera o mapa a partir da base QGIS municipal, inclusive quando houver relatório cadastral e territorial anexado. Registrar a feição ou inscrição identificada na base e a evidência que a liga às peças. Usar localizacao.origem_grafica = mapa_nativo, sem imagem. Se faltar acesso à base ou identificação suficiente, registrar motivo e evidência em localizacao.sem_mapa. Citar o anexo como fonte documental. Informar a situação do lote, os dados da ficha e as fontes. Registrar apenas incidências comprovadas em obs_mapa.linhas, cada uma com texto e fonte. A imagem exemplo_mapa.png serve apenas para visualizar o modelo.",
     "subtitulo": "Conferência do endereço com a base cartográfica e cadastral do município.",
     "situacao": "A_CONFIRMAR",
     "imagem": "exemplo_mapa.png",
@@ -193,7 +193,7 @@
       "titulo": "[Título curto do item]",
       "situacao": "DIVERGENCIA_INTERNA",
       "verificacao": "[Valor informado no projeto], mas a conta com os dados do próprio projeto dá [valor]: [operação completa]. [Consequência.]",
-      "providencia": "[Corrigir …] [Refazer …]",
+      "providencia": "[Corrigir a informação divergente nas peças indicadas.] [Refazer o cálculo com os dados corrigidos.]",
       "base_legal": "[Norma (lei nº/ano), art. XX.]",
       "referencia": "[ARQ XX/XX, vista. Figura X.]"
     }

@@ -18,7 +18,7 @@ namespace Pmvni.App;
 /// versão (<see cref="VersoesDoMapa"/>) que não muda o relatório; o ✓ aplica a escolhida (<see cref="TrocarMapa"/>, um Desfazer).</summary>
 public sealed partial class MainWindow
 {
-    const string OrientacaoDoTextoDoMapa = "Se matrícula, BCI e projeto apontam o mesmo lote, e as diferenças de medida encontradas. Subtítulo e fonte saem sozinhos do QGIS.";
+    const string OrientacaoDoTextoDoMapa = "Conferir se a matrícula, o cadastro imobiliário e o projeto indicam o mesmo lote. Informar as diferenças de medida. O Editor preenche o subtítulo e a fonte a partir do QGIS.";
 
     /// <summary>A seção do mapa foi montada nesta atualização (senão some).</summary>
     bool mapaNaJanela;

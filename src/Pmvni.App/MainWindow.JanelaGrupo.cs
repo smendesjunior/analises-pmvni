@@ -19,7 +19,7 @@ namespace Pmvni.App;
 public sealed partial class MainWindow
 {
     /// <summary>Um campo de texto do cartão Conteúdo.</summary>
-    sealed record CampoNoPainel(LinhaDeCampo Linha)
+    sealed record CampoNoPainel(LinhaDeCampo Linha, string Nome, string Orientacao)
     {
         public TextBox Caixa => Linha.Caixa;
     }
@@ -714,7 +714,8 @@ public sealed partial class MainWindow
                 // que têm a inclusão no cartão, nem no texto avulso do modelo, que usa a chave da faixa).
                 var podeOcultar = ehGrupo ? TextosDoRelatorio?.ContainsKey(campo) == true
                     : chaveNota is null && !id.StartsWith("modelo/", StringComparison.Ordinal);
-                var linha = new LinhaDeCampo(campo, rotulo, orientacao?.Invoke(campo) ?? OrientacaoDosCampos.Para(campo, id), editavel, podeOcultar);
+                var ajuda = orientacao?.Invoke(campo) ?? OrientacaoDosCampos.Para(campo, id);
+                var linha = new LinhaDeCampo(campo, rotulo, ajuda, editavel, podeOcultar);
                 ToolTipService.SetToolTip(linha.Restaurar, dicaRestaurar);
                 linha.AoDigitar += (c, texto) =>
                 {
@@ -724,7 +725,7 @@ public sealed partial class MainWindow
                     AtualizarRodapeDaJanela();
                 };
                 linha.AoValidar += (c, texto) => ValidarCampoDaJanelaAsync(id, c, texto, linha);
-                linha.AoPedirIa += (c, pedido) => PedirIaParaCampoAsync(c, linha, antes => PedirTextoDaIaAsync(rotulo, pedido, antes));
+                linha.AoPedirIa += (c, pedido) => PedirIaParaCampoAsync(c, linha, antes => PedirTextoDaIaAsync(id, c, pedido, antes));
                 linha.AoRestaurar += c =>
                 {
                     pendentes.Validado(c);
@@ -735,7 +736,7 @@ public sealed partial class MainWindow
                     ehGrupo && TextosDoRelatorio?.GetValueOrDefault(c) is { } membro
                         ? AplicarAsync(new DefinirTextoDoModelo(c, membro.Atual == membro.Original ? null : membro.Atual, visivel))
                         : AplicarAsync(new DefinirVisibilidadeDoCampo(id, CampoVisivel(c), visivel)));
-                camposNoPainel[campo] = new CampoNoPainel(linha);
+                camposNoPainel[campo] = new CampoNoPainel(linha, nome, ajuda);
                 destino.Children.Add(linha);
             }
         }

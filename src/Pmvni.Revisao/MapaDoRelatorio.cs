@@ -179,6 +179,7 @@ public static class MapaDoRelatorio
             // mapa novo: o QGIS põe as observações no quadro do terreno e a legenda sai da lista.
             loc.Remove("obs_mapa");
             loc.Remove("legenda_na_imagem");
+            loc["origem_grafica"] = "mapa_nativo";
             // 2026-11-29: o terreno indicado pelo analista vai junto (para a próxima análise); um mapa refeito sem indicação a tira. Com o
             // mapa feito a partir da indicação, o registro de "não há mapa para este lote" deixa de valer.
             if (m["indicacao"] is JsonObject ind)

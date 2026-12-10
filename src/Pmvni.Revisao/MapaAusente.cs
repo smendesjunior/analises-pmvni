@@ -77,7 +77,7 @@ public static class MapaAusente
             var origem = loc["origem_grafica"]?.ToString();
             var semMapa = loc["sem_mapa"] as JsonObject;
             string? falta = null;
-            if (origem == "mapa_nativo" && semMapa is null)
+            if ((origem is "mapa_nativo" or "relatorio_pdf") && semMapa is null)
             {
                 string motivo;
                 byte[]? png = null;
@@ -95,7 +95,8 @@ public static class MapaAusente
                         foreach (var (k, v) in copia) if (k != "imagem") loc[k] = v?.DeepClone();
                         loc["imagem"] = chave;
                         loc.Remove("sem_mapa");
-                        loc.Remove("origem_grafica");
+                        loc.Remove("legenda_na_imagem");
+                        loc["origem_grafica"] = "mapa_nativo";
                         gerado = true;
                     }
                     else if (string.IsNullOrWhiteSpace(motivo)) motivo = "falha ao gerar o desenho";
@@ -105,8 +106,6 @@ public static class MapaAusente
             else if (semMapa is not null)
                 falta = "mapa de localização indisponível (" + (semMapa["motivo"]?.ToString() is { Length: > 0 } m ? m.Trim().TrimEnd('.') : "registrado na análise")
                     + "); confira a localização do lote";
-            else if (origem == "relatorio_pdf")
-                falta = "mapa de localização indisponível (o recorte do relatório territorial em PDF não está no pacote); confira o relatório territorial";
             else
                 falta = "mapa de localização ainda não gerado (a imagem do mapa não está no pacote); gere pela janela do mapa";
 

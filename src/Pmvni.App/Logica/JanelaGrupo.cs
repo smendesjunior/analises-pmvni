@@ -179,63 +179,63 @@ public static class OrientacaoDosCampos
 {
     static readonly Dictionary<string, string> Textos = new(StringComparer.Ordinal)
     {
-        ["titulo"] = "Assunto do item em poucas palavras, sem ponto final. Ex.: “Escada: largura e degraus”.",
-        ["verificacao"] = "O que foi conferido no projeto: medidas encontradas, mínimo exigido e a conta. Cite os números como estão nas pranchas.",
-        ["providencia"] = "O que o requerente deve corrigir ou apresentar. Se não houver nada, comece com “Nenhuma correção”.",
-        ["base_legal"] = "Lei, artigo e parágrafo que fundamentam a exigência. Ex.: “Código de Obras (LC nº 70/1990), art. 95”.",
-        ["referencia"] = "Prancha e vista onde está a informação, e a figura do relatório. Ex.: “ARQ 02/03, corte BB. Figura 4”.",
-        ["prancha"] = "Escolha no menu a prancha de onde a figura foi recortada.",
-        ["fonte"] = "De onde veio a imagem.",
-        ["texto"] = "O que o leitor deve olhar na figura.",
+        ["titulo"] = "Indicar o assunto em poucas palavras, sem ponto final. Exemplo: “Largura da escada”.",
+        ["verificacao"] = "Descrever o que foi conferido. Indicar as medidas das pranchas, o mínimo exigido e a conta.",
+        ["providencia"] = "Indicar o que corrigir ou apresentar. Começar cada ação com um verbo no infinitivo. Exemplo: “Cotar a largura da escada”. Se estiver tudo certo, usar “Nenhuma correção”.",
+        ["base_legal"] = "Indicar a lei, o artigo e o parágrafo que justificam a exigência.",
+        ["referencia"] = "Indicar a prancha, a vista e a figura onde conferir a informação.",
+        ["prancha"] = "Escolher a prancha de origem da figura.",
+        ["fonte"] = "Indicar a origem da imagem.",
+        ["texto"] = "Indicar o que observar na figura.",
     };
 
     /// <summary>Os textos de uma linha da tabela de índices (docs/esbocos-janela/2-indice.png): "texto" ali é o texto da situação, não a
     /// nota de uma figura. As caixas de texto (sem menus) do cálculo, do valor e do limite valem quando a conta não se lê.</summary>
     static readonly Dictionary<string, string> DoIndice = new(StringComparer.Ordinal)
     {
-        ["nome"] = "Nome do índice como sai na tabela.",
-        ["descricao"] = "O que o índice mede, em uma linha curta.",
-        ["texto"] = "O que falta ou deve ser corrigido, com o número do item da análise entre parênteses.",
-        ["calculo"] = "A conta como está no quadro de áreas. Ex.: “126,40 ÷ 360,00 × 100 = 35,1%”.",
-        ["projeto"] = "Valor declarado pelo projeto, com a unidade. Ex.: “35,1%”.",
-        ["limite"] = "Limite da zona (PDM, Anexo VI). Ex.: “≥ 10%” ou “≤ 60%”.",
+        ["nome"] = "Indicar o nome do índice como deve aparecer na tabela.",
+        ["descricao"] = "Explicar em uma frase o que o índice mede.",
+        ["texto"] = "Indicar o que corrigir e citar o número do item entre parênteses.",
+        ["calculo"] = "Mostrar a conta do quadro de áreas. Exemplo: “126,40 ÷ 360,00 × 100 = 35,1%”.",
+        ["projeto"] = "Informar o valor do projeto com a unidade. Exemplo: “35,1%”.",
+        ["limite"] = "Indicar o limite da zona segundo o Anexo VI do PDM. Exemplo: “≥ 10%”.",
     };
 
     /// <summary>As orientações das linhas com caixas de número e menus (<c>LinhaDeConta</c>) da janela do índice.</summary>
     static readonly Dictionary<string, string> DasContas = new(StringComparer.Ordinal)
     {
-        ["calculo"] = "Digite os números como estão no quadro de áreas e escolha o operador no menu. O resultado e a linha do relatório se refazem sozinhos.",
-        ["projeto"] = "Valor declarado pelo projeto. Se difere do cálculo, o menu do resultado permite aceitar mesmo assim, com o motivo na caixa.",
-        ["limite"] = "Escolha a comparação no menu e digite o limite da zona (PDM, Anexo VI). O menu do resultado permite mudar o veredito.",
+        ["calculo"] = "Digitar os números do quadro de áreas e escolher a operação. O Editor atualiza o resultado.",
+        ["projeto"] = "Informar o valor do projeto. Para aceitar uma diferença em relação à conta, escolher a opção no menu do resultado e indicar o motivo.",
+        ["limite"] = "Escolher a comparação e informar o limite da zona segundo o Anexo VI do PDM.",
     };
 
     /// <summary>As orientações da janela do ambiente (docs/esbocos-janela/3-ambiente.png): nome, ambientes iguais e piso, cada vão, o
     /// mínimo (piso ÷ fração), o resultado e a base do mínimo.</summary>
     static readonly Dictionary<string, string> DasPartesDoAmbiente = new(StringComparer.Ordinal)
     {
-        ["nome"] = "Nome dos ambientes como no projeto. Ambientes iguais ficam numa linha só.",
-        ["iguais"] = "Quantos ambientes iguais há e a área do piso de um deles, em m².",
-        ["vao"] = "Largura × altura do quadro de esquadrias, em metros. Escolha janela ou porta no menu e descreva a abertura.",
-        ["minimo"] = "Área do piso dividida pela fração da tabela (5 para quartos e salas, 8 para banheiros).",
-        ["resultado"] = "Soma automática das esquadrias marcadas. O menu do resultado permite aceitar mesmo que não atenda.",
-        ["base"] = "Lei e artigo da fração usada no mínimo.",
-        ["sem_area"] = "Por que o vão está sem área. Ex.: “VÃO LIVRE NÃO COTADO”. Sai em destaque no relatório.",
+        ["nome"] = "Indicar o nome usado no projeto. Agrupar os ambientes iguais na mesma linha.",
+        ["iguais"] = "Informar quantos ambientes são iguais e a área de piso de um deles, em m².",
+        ["vao"] = "Informar a largura e a altura em metros, escolher janela ou porta e descrever a abertura.",
+        ["minimo"] = "Dividir a área do piso pelo valor indicado na tabela (5 para quartos e salas, 8 para banheiros).",
+        ["resultado"] = "Conferir a soma das áreas das esquadrias marcadas. Para aceitar uma diferença, usar o menu do resultado.",
+        ["base"] = "Indicar a lei e o artigo que definem a fração usada no cálculo.",
+        ["sem_area"] = "Explicar por que o vão está sem área. Exemplo: “Vão sem cotas”.",
     };
 
     /// <summary>As orientações da janela da capa (docs/esbocos-janela/7-capa.png): os campos e as partes de cada quadro.</summary>
     static readonly Dictionary<string, string> DaCapaTextos = new(StringComparer.Ordinal)
     {
-        ["tipo-e-data"] = "Escolha no menu se é análise ou reanálise, e a data do relatório no calendário.",
-        ["processo"] = "Número e ano do processo, no formato 00000/0000.",
-        ["requerente"] = "Nome completo como no requerimento, em maiúsculas.",
-        ["protocolo"] = "Data do protocolo do processo. Se não estiver nos autos, deixe o aviso.",
-        ["quadro"] = "Escolha a cor no menu: verde quando confere, amarelo quando há algo a conferir. O título fica em maiúsculas.",
-        ["destaque"] = "A informação principal do quadro, em uma linha.",
-        ["apoio"] = "Complemento curto: de onde veio a informação e o que falta conferir.",
-        ["pontos_confirmar"] = "Assuntos que dependem de documento ou visita, separados por •. Desmarque se não houver.",
+        ["tipo-e-data"] = "Escolher análise ou reanálise e selecionar a data do relatório no calendário.",
+        ["processo"] = "Informar o número e o ano do processo no formato 00000/0000.",
+        ["requerente"] = "Informar o nome completo do requerente em maiúsculas, como no requerimento.",
+        ["protocolo"] = "Informar a data do protocolo. Manter o aviso se a data faltar nos autos.",
+        ["quadro"] = "Escolher verde para dados conferidos ou amarelo para dados a conferir. Escrever o título em maiúsculas.",
+        ["destaque"] = "Indicar em uma linha a informação principal do quadro.",
+        ["apoio"] = "Indicar a fonte da informação e o que falta conferir.",
+        ["pontos_confirmar"] = "Listar os assuntos que dependem de documento ou visita, separados por •. Desmarcar se não houver pendências.",
     };
 
-    public const string Padrao = "Escreva como deve sair no relatório.";
+    public const string Padrao = "Escrever o texto como deve aparecer no relatório.";
 
     /// <summary>A orientação de um campo ou parte da janela da capa: tipo-e-data, processo, requerente, protocolo, quadro, destaque, apoio
     /// ou pontos_confirmar.</summary>
@@ -263,8 +263,8 @@ public static class OrientacaoDosCampos
         }
         if (campo.StartsWith("marcacao/", StringComparison.Ordinal))
             return campo.EndsWith("/elemento", StringComparison.Ordinal)
-                ? "Título da nota: o elemento e o problema, em uma linha."
-                : "Texto da nota: o que corrigir ou apresentar, com o item da análise entre parênteses.";
+                ? "Indicar o elemento e o problema em uma linha."
+                : "Indicar o que corrigir ou apresentar e citar o item entre parênteses.";
         return Textos.GetValueOrDefault(campo, Padrao);
     }
 

@@ -25,13 +25,14 @@ public sealed class MapaDaEntregaTestes
         try
         {
             var lote = Assert.Single(BaseQgis.Carregar(pastaQgis)[Camada.Lotes]!.Feicoes, l => l.Atributo("InscImob") == BaseFicticia.Lote4);
-            var consulta = new { situacao = "CONSULTADA", resultado = "CONFIRMADO", feicao = lote.Indice, inscricao = BaseFicticia.Lote4 };
+            var consulta = new { situacao = "CONSULTADA", resultado = "CONFIRMADO", feicao = lote.Indice, inscricao = BaseFicticia.Lote4,
+                relatorio = new { arquivo = "territorial.pdf", paginas = new[] { 2 } } };
             File.WriteAllText(Path.Combine(tmp, "conferencia.json"), JsonSerializer.Serialize(new { consulta_qgis = consulta }));
             var pacote = PacoteExemplo();
             var doc = pacote.Projeto.Documento;
             doc["_conferencia_chatgpt"] = JsonSerializer.SerializeToNode(new { consulta_qgis = consulta });
             doc["localizacao"] = JsonNode.Parse("""
-                {"situacao":"CONFIRMADO","origem_grafica":"mapa_nativo","dados":[{"rotulo":"Medida da peça","valor":"30 m"}]}
+                {"situacao":"CONFIRMADO","origem_grafica":"relatorio_pdf","imagem":"recorte.png","legenda_na_imagem":true,"dados":[{"rotulo":"Medida da peça","valor":"30 m"}]}
                 """);
             var lacunas = new List<string>();
             var completo = OrquestradorAnalise.CompletarMapaDaEntrega(pacote, tmp, pastaQgis, default, lacunas);
@@ -40,6 +41,8 @@ public sealed class MapaDaEntregaTestes
             Assert.True(MapaAusente.EhPng(bytes));
             Assert.NotEqual(MapaAusente.ChaveDoAviso, local["imagem"]!.GetValue<string>());
             Assert.Empty(lacunas);
+            Assert.Equal("mapa_nativo", local["origem_grafica"]!.GetValue<string>());
+            Assert.Null(local["legenda_na_imagem"]);
             Assert.Contains(local["dados"]!.AsArray(), d => d?["valor"]?.ToString() == "30 m");
             var abrir = OrquestradorAnalise.MapaNativoAoAbrir(pastaQgis);
             Assert.True(MapaAusente.EhPng(abrir(doc, local, out var motivo)));

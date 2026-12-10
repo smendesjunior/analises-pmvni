@@ -141,7 +141,6 @@ public static class MapaDaJanela
     {
         if (string.IsNullOrWhiteSpace(pastaQgis)) return "Configure a pasta QGIS em Ajustes (módulo Imóveis) para refazer o mapa.";
         if (p.Documento["localizacao"] is not JsonObject loc) return "O relatório não tem a seção de localização.";
-        if (loc["origem_grafica"]?.ToString() == "relatorio_pdf") return "O mapa veio do relatório territorial em PDF: ele não se refaz pelo QGIS.";
         if (loc["sem_mapa"] is not null && MapaDoRelatorio.Indicacao(p) is null) return "A análise registrou que não há mapa para este lote. Use Marcar o terreno no mapa.";
         // 2026-11-29: o terreno indicado à mão no seletor do mapa também diz qual é o lote.
         if (Feicao(p.Documento) is null && Inscricao(MapaDoRelatorio.Dados(p)) is null && MapaDoRelatorio.Indicacao(p) is null)

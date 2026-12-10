@@ -22,12 +22,14 @@ public sealed partial class PainelQuebra : Panel
         alturaMaxima = 0;
         foreach (var filho in Children)
         {
+            if (filho.Visibility == Visibility.Collapsed) continue;
             filho.Measure(new Size(disponivel.Width, double.PositiveInfinity));
             alturaMaxima = Math.Max(alturaMaxima, filho.DesiredSize.Height);
         }
         double x = 0, y = 0, alturaLinha = 0, larguraMax = 0;
         foreach (var filho in Children)
         {
+            if (filho.Visibility == Visibility.Collapsed) continue;
             var d = filho.DesiredSize;
             if (x > 0 && x + d.Width > disponivel.Width + 0.5)
             {
@@ -49,6 +51,7 @@ public sealed partial class PainelQuebra : Panel
         double x = 0, y = 0, alturaLinha = 0;
         foreach (var filho in Children)
         {
+            if (filho.Visibility == Visibility.Collapsed) continue;
             var d = filho.DesiredSize;
             if (x > 0 && x + d.Width > final.Width + 0.5)
             {
@@ -70,6 +73,7 @@ public sealed partial class PainelQuebra : Panel
         double x = 0, altura = 0;
         foreach (var filho in Children)
         {
+            if (filho.Visibility == Visibility.Collapsed) continue;
             var d = filho.DesiredSize;
             if (x > 0 && x + d.Width > final.Width + 0.5)
             {

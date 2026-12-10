@@ -105,14 +105,14 @@ public class AmbienteDaJanelaTestes
     [Fact]
     public void orientacoes_do_ambiente()
     {
-        Assert.StartsWith("Nome dos ambientes como no projeto", OrientacaoDosCampos.Para("nome", "ambientes/01"));
-        Assert.StartsWith("Quantos ambientes iguais", OrientacaoDosCampos.Para("detalhes/0", "ambientes/01"));
-        Assert.StartsWith("Lei e artigo", OrientacaoDosCampos.Para("minimo/1/texto", "ambientes/01"));
-        Assert.StartsWith("Por que o vão está sem área", OrientacaoDosCampos.Para("vaos/0/sem_area", "ambientes/01"));
-        Assert.StartsWith("Largura × altura", OrientacaoDosCampos.DoAmbiente("vao"));
-        Assert.StartsWith("Área do piso dividida", OrientacaoDosCampos.DoAmbiente("minimo"));
-        Assert.StartsWith("Soma automática", OrientacaoDosCampos.DoAmbiente("resultado"));
+        Assert.StartsWith("Indicar o nome usado no projeto", OrientacaoDosCampos.Para("nome", "ambientes/01"));
+        Assert.StartsWith("Informar quantos ambientes são iguais e a área de piso de um deles, em m²", OrientacaoDosCampos.Para("detalhes/0", "ambientes/01"));
+        Assert.StartsWith("Indicar a lei e o artigo que definem a fração usada no cálculo", OrientacaoDosCampos.Para("minimo/1/texto", "ambientes/01"));
+        Assert.StartsWith("Explicar por que o vão está sem área", OrientacaoDosCampos.Para("vaos/0/sem_area", "ambientes/01"));
+        Assert.StartsWith("Informar a largura e a altura em metros, escolher janela ou porta e descrever a abertura", OrientacaoDosCampos.DoAmbiente("vao"));
+        Assert.StartsWith("Dividir a área do piso pelo valor indicado na tabela (5 para quartos e salas, 8 para banheiros)", OrientacaoDosCampos.DoAmbiente("minimo"));
+        Assert.StartsWith("Conferir a soma das áreas das esquadrias marcadas", OrientacaoDosCampos.DoAmbiente("resultado"));
         // Num índice e num item, nada muda.
-        Assert.Equal("Nome do índice como sai na tabela.", OrientacaoDosCampos.Para("nome", "indices/01"));
+        Assert.Equal("Indicar o nome do índice como deve aparecer na tabela.", OrientacaoDosCampos.Para("nome", "indices/01"));
     }
 }

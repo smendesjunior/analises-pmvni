@@ -54,8 +54,8 @@ public class TerrenoNoMapaTestes
         Assert.True(TerrenoNoMapa.PrecisaIndicar(p));
         Assert.Equal(3880, TerrenoNoMapa.FeicaoInicial(p));
         p.Documento["localizacao"]!["origem_grafica"] = "relatorio_pdf";
-        Assert.False(TerrenoNoMapa.PrecisaIndicar(p));
-        Assert.Contains("PDF", TerrenoNoMapa.SemSeletor(p, @"C:\base"));
+        Assert.True(TerrenoNoMapa.PrecisaIndicar(p));
+        Assert.Null(TerrenoNoMapa.SemSeletor(p, @"C:\base"));
     }
 
     [Fact]

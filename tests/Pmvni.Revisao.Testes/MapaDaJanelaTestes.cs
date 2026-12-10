@@ -134,7 +134,7 @@ public class MapaDaJanelaTestes
         p.Documento["_conferencia_chatgpt"] = new JsonObject { ["consulta_qgis"] = new JsonObject { ["feicao"] = 3 } };
         Assert.Null(MapaDaJanela.SemQgis(p, @"C:\base"));
         p.Documento["localizacao"]!["origem_grafica"] = "relatorio_pdf";
-        Assert.Contains("PDF", MapaDaJanela.SemQgis(p, @"C:\base"));
+        Assert.Null(MapaDaJanela.SemQgis(p, @"C:\base"));
     }
 
     [Fact]

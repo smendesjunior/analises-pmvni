@@ -48,11 +48,11 @@ public class JanelaGrupoTestes
     [Fact]
     public void orientacao_dos_campos_conhecidos_e_padrao()
     {
-        Assert.Equal("Assunto do item em poucas palavras, sem ponto final. Ex.: “Escada: largura e degraus”.", OrientacaoDosCampos.Para("titulo"));
-        Assert.StartsWith("O que o requerente deve corrigir", OrientacaoDosCampos.Para("providencia"));
-        Assert.StartsWith("Título da nota", OrientacaoDosCampos.Para("marcacao/m1/elemento"));
-        Assert.StartsWith("Texto da nota", OrientacaoDosCampos.Para("marcacao/m1/texto"));
-        Assert.Equal("Escreva como deve sair no relatório.", OrientacaoDosCampos.Para("qualquer/coisa"));
+        Assert.Equal("Indicar o assunto em poucas palavras, sem ponto final. Exemplo: “Largura da escada”.", OrientacaoDosCampos.Para("titulo"));
+        Assert.StartsWith("Indicar o que corrigir ou apresentar", OrientacaoDosCampos.Para("providencia"));
+        Assert.StartsWith("Indicar o elemento e o problema em uma linha", OrientacaoDosCampos.Para("marcacao/m1/elemento"));
+        Assert.StartsWith("Indicar o que corrigir ou apresentar e citar o item entre parênteses", OrientacaoDosCampos.Para("marcacao/m1/texto"));
+        Assert.Equal("Escrever o texto como deve aparecer no relatório.", OrientacaoDosCampos.Para("qualquer/coisa"));
     }
 
     [Fact]

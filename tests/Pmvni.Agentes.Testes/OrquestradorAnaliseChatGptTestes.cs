@@ -39,18 +39,7 @@ public partial class OrquestradorTestes
     }
 
     [Fact]
-    public void AnaliseChatGpt_RelatorioTerritorialRenomeadoUsaManifestoEPaginas()
-    {
-        var fonte = new JsonObject { ["arquivo"] = "anexo-sem-titulo.pdf", ["sha256"] = new string('a', 64), ["paginas"] = new JsonArray(2) };
-        var consulta = new JsonObject { ["modalidade"] = "RELATORIO_PDF", ["situacao"] = "CONSULTADA", ["resultado"] = "CANDIDATO", ["relatorio"] = fonte };
-        var entrada = new JsonObject { ["pecas"] = new JsonArray(new JsonObject { ["relativo"] = "anexo-sem-titulo.pdf", ["sha256"] = new string('a', 64) }) };
-        OrquestradorAnalise.ConferirRelatorioTerritorial(consulta, entrada, consulta);
-        fonte["sha256"] = new string('b', 64);
-        Assert.Throws<InvalidDataException>(() => OrquestradorAnalise.ConferirRelatorioTerritorial(consulta, entrada, consulta));
-    }
-
-    [Fact]
-    public void AnaliseChatGpt_MapaDoPdfPreservaImagemELegendaComBaseIndisponivel()
+    public void AnaliseChatGpt_PdfSemConsultaDiretaPreservaAnexoEMostraAusenciaDoMapa()
     {
         using var c = new Cena("pdf-territorial", "ok", Provedor.ChatGpt);
         var exemplo = Ambiente.Corpus("curto.json");
@@ -76,13 +65,13 @@ public partial class OrquestradorTestes
         doc["localizacao"] = JsonSerializer.SerializeToNode(new { situacao = "A_CONFIRMAR", imagem, origem_grafica = "relatorio_pdf" });
         var lacunas = new List<string>();
         ConteudoPacote Conferir() => OrquestradorAnalise.CompletarMapaDaEntrega(pacote, c.Pasta, Path.Combine(c.Pasta, "base-ausente"), default, lacunas);
-        Assert.Same(pacote, Conferir());
-        Assert.Empty(lacunas);
-        // C2: a divergência do recorte não recusa mais a entrega: a imagem fica e o motivo vai para a Obs. do item de localização.
-        File.AppendAllText(Path.Combine(c.Pasta,nome), "alterado");
-        Assert.Same(pacote, Conferir());
-        Assert.Contains("relatório territorial", Assert.Single(lacunas));
-        Assert.Equal(imagem, pacote.Projeto.Documento["localizacao"]!["imagem"]!.GetValue<string>());
+        var completo = Conferir();
+        Assert.Contains("não foi identificado", Assert.Single(lacunas));
+        var local = completo.Projeto.Documento["localizacao"]!;
+        Assert.Equal(MapaAusente.ChaveDoAviso, local["imagem"]!.GetValue<string>());
+        Assert.NotNull(local["sem_mapa"]);
+        Assert.Equal(png, completo.Assets[imagem]);
+        Assert.Equal(arquivo, doc["_conferencia_chatgpt"]!["consulta_qgis"]!["relatorio"]!["arquivo"]!.ToString());
     }
 
     [Fact]
@@ -169,25 +158,6 @@ public partial class OrquestradorTestes
     }
 
     [Fact]
-    public void AnaliseChatGpt_UsaReferenciaConfirmadaPelaAuditoriaSemSubstituirOCandidato()
-    {
-        using var c = new Cena("revisao-cartografica", "ok", Provedor.ChatGpt);
-        var candidato = Directory.CreateDirectory(Path.Combine(c.Pasta, "mapa-nativo")).FullName;
-        File.WriteAllText(Path.Combine(candidato, "FICHA.JSON"), """{"resultado":"CANDIDATO"}""");
-        var confirmado = Directory.CreateDirectory(Path.Combine(c.Pasta, "confirmado")).FullName;
-        var mapa = Path.Combine(confirmado, "MAPA.PNG");
-        File.WriteAllBytes(mapa, ModeloOficial.LerArquivo("exemplo_mapa.png"));
-        var hashMapa = EstadoDisco.Ler(mapa).Sha256.ToLowerInvariant();
-        var ficha = Path.Combine(confirmado, "FICHA.JSON");
-        File.WriteAllText(ficha, JsonSerializer.Serialize(new { resultado = "CONFIRMADO", sha256_png = hashMapa }));
-        var fontes = new JsonArray(new JsonObject { ["arquivo"] = "confirmado/FICHA.JSON", ["sha256"] = EstadoDisco.Ler(ficha).Sha256.ToLowerInvariant() });
-        Assert.Equal("CONFIRMADO", OrquestradorAnalise.LerFichaCartografica(c.Pasta, fontes, hashMapa)?["resultado"]?.ToString());
-        Assert.Equal("CANDIDATO", OrquestradorAnalise.LerFichaCartografica(c.Pasta, null, hashMapa)?["resultado"]?.ToString());
-        File.AppendAllText(mapa, "alterado");
-        Assert.Throws<InvalidDataException>(() => OrquestradorAnalise.LerFichaCartografica(c.Pasta, fontes, hashMapa));
-    }
-
-    [Fact]
     public void AnaliseChatGpt_PlanoSoECompativelQuandoIgual()
     {
         // 2026-11-29: saiu a migração dos perfis "Sol"; o plano salvo só vale se for o mesmo do plugin.
@@ -199,7 +169,7 @@ public partial class OrquestradorTestes
     }
 
     [Fact]
-    public void AnaliseChatGpt_ConfereTresVistasDoTerraComFontesPerfilEPng()
+    public void AnaliseChatGpt_ConfereDuasVistasDoTerraComFontesPerfilEPng()
     {
         using var c = new Cena("vistas-terra", "ok", Provedor.ChatGpt);
         var exemplo = Ambiente.Corpus("curto.json");
@@ -231,10 +201,10 @@ public partial class OrquestradorTestes
         IReadOnlyList<string> Conferir(PerfilDoPlugin? esperado = null) => OrquestradorAnalise.ConferirVistasGraficas(pacote, conferencia, c.Pasta, esperado ?? perfil, claude: false);
         Assert.Empty(Conferir());
         // O perfil vem de references/perfil-grafica.json do plugin: outro perfil esperado não confere; sem o arquivo, também não.
-        Assert.Equal(3, Conferir(new PerfilDoPlugin("gpt-6.1-terra", "high")).Count);
-        Assert.Equal(3, OrquestradorAnalise.ConferirVistasGraficas(pacote, conferencia, c.Pasta, null, claude: false).Count);
+        Assert.Equal(2, Conferir(new PerfilDoPlugin("gpt-6.1-terra", "high")).Count);
+        Assert.Equal(2, OrquestradorAnalise.ConferirVistasGraficas(pacote, conferencia, c.Pasta, null, claude: false).Count);
         grafica["perfil_efetivo"]!["esforco"] = "low";
-        Assert.Equal(3, Conferir().Count);
+        Assert.Equal(2, Conferir().Count);
         grafica["perfil_efetivo"]!["esforco"] = "medium";
         grafica["planta"]!["fontes"] = new JsonArray();
         Assert.Contains("a vista de implantação", Assert.Single(Conferir()));
@@ -244,7 +214,7 @@ public partial class OrquestradorTestes
         grafica["planta"]!["fontes"] = new JsonArray();
         Assert.Empty(Conferir());
         File.AppendAllText(Path.Combine(c.Pasta, "vista.png"), "alterado");
-        Assert.Equal(2, Conferir().Count);   // mapa e volumetria (com imagem) não conferem mais; nada lança
+        Assert.Contains("volumetria", Assert.Single(Conferir()));
     }
 
     [Fact]

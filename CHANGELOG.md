@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.18
+
+- A reescrita com IA considera os campos da mesma janela. As orientações do relatório usam linguagem simples e pedem ações no infinitivo.
+- Os botões de validar e reescrever acompanham a caixa quando o título ocupa mais de uma linha.
+- Nos novos relatórios, o mapa do imóvel vem da base municipal do QGIS. O relatório territorial anexado serve de fonte para identificar e conferir o imóvel.
+
 ## 6.1.17
 
 - O aviso de conferência fica no topo da janela do item, mesmo ao rolar o texto. A lista lateral e o cabeçalho do item deixam de repetir o aviso.

@@ -23,7 +23,7 @@ public static class TerrenoNoMapa
     /// consulta, nada muda na janela.</summary>
     public static bool PrecisaIndicar(Projeto p)
     {
-        if (p.Documento["localizacao"] is not JsonObject loc || loc["origem_grafica"]?.ToString() == "relatorio_pdf") return false;
+        if (p.Documento["localizacao"] is not JsonObject) return false;
         if (MapaDoRelatorio.Indicacao(p) is not null) return true;
         var consulta = p.Documento["_conferencia_chatgpt"]?["consulta_qgis"];
         return MapaDaJanela.Feicao(p.Documento) is null
@@ -36,8 +36,7 @@ public static class TerrenoNoMapa
     public static string? SemSeletor(Projeto p, string? pastaQgis)
     {
         if (string.IsNullOrWhiteSpace(pastaQgis)) return "Configure a pasta QGIS em Ajustes (módulo Imóveis) para marcar o terreno no mapa.";
-        if (p.Documento["localizacao"] is not JsonObject loc) return "O relatório não tem a seção de localização.";
-        if (loc["origem_grafica"]?.ToString() == "relatorio_pdf") return "O mapa veio do relatório territorial em PDF: ele não se refaz pelo QGIS.";
+        if (p.Documento["localizacao"] is not JsonObject) return "O relatório não tem a seção de localização.";
         return null;
     }
 

@@ -30,20 +30,22 @@ static class MolduraDoAmbiente
         Child = new TextBlock { Text = "Não validado", Style = Estilo("PmvniPainelMarcaTexto") },
     };
 
-    public static Button Botao(string glifo, string nomeAcessivel, string nome, string descricao, double topo)
+    public static Button Botao(string glifo, string nomeAcessivel, string nome, string descricao)
     {
-        var b = new Button { Style = Estilo("PmvniJanelaBotaoIcone"), Margin = new Thickness(0, topo, 0, 0), VerticalAlignment = VerticalAlignment.Top,
+        var b = new Button { Style = Estilo("PmvniJanelaBotaoIcone"), VerticalAlignment = VerticalAlignment.Top,
             Content = new FontIcon { Glyph = glifo, Style = Estilo("PmvniIconeAcao") } };
         AutomationProperties.SetName(b, nomeAcessivel);
         Dicas.Aplicar(b, nome, descricao);
+        Grid.SetRow(b, 1);
         return b;
     }
 
-    public static CheckBox Marca(string nome, string descricao, bool editavel, double topo)
+    public static CheckBox Marca(string nome, string descricao, bool editavel)
     {
-        var c = new CheckBox { MinWidth = 0, Padding = new Thickness(0), Margin = new Thickness(0, topo, 0, 0), VerticalAlignment = VerticalAlignment.Top, IsEnabled = editavel };
+        var c = new CheckBox { MinWidth = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top, IsEnabled = editavel };
         AutomationProperties.SetName(c, nome);
         Dicas.Aplicar(c, "Aparece no relatório", descricao);
+        Grid.SetRow(c, 1);
         return c;
     }
 
@@ -115,7 +117,7 @@ public sealed partial class LinhaDoVao : UserControl
         var res = Application.Current.Resources;
         var grade = MolduraDoAmbiente.Grade(2);
 
-        Visivel = MolduraDoAmbiente.Marca($"Mostrar a esquadria {ordinal} no relatório", "Desmarcada, esta esquadria sai do relatório; dá para desfazer.", editavel, 40);
+        Visivel = MolduraDoAmbiente.Marca($"Mostrar a esquadria {ordinal} no relatório", "Desmarcada, esta esquadria sai do relatório; dá para desfazer.", editavel);
         Visivel.Click += async (_, _) => { if (AoMudarVisibilidade is { } f) await f(Caminho, Visivel.IsChecked == true); };
         grade.Children.Add(Visivel);
 
@@ -139,7 +141,8 @@ public sealed partial class LinhaDoVao : UserControl
         marcaPendente = MolduraDoAmbiente.MarcaPendente();
         marcaPendente.VerticalAlignment = VerticalAlignment.Center;
         cabecalho.Children.Add(marcaPendente);
-        meio.Children.Add(cabecalho);
+        GradeDoCampo.PosicionarCabecalho(grade, cabecalho, 1);
+        Grid.SetRow(meio, 1);
 
         var conta = MolduraDoAmbiente.Fileira();
         textoArea = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
@@ -208,14 +211,14 @@ public sealed partial class LinhaDoVao : UserControl
             };
         }
 
-        Validar = MolduraDoAmbiente.Botao(Glifos.Validar, $"Validar a esquadria {ordinal}", "Validar", "Aplica a esquadria ao relatório (também com Enter); a conta se refaz.", 40);
+        Validar = MolduraDoAmbiente.Botao(Glifos.Validar, $"Validar a esquadria {ordinal}", "Validar", "Aplica a esquadria ao relatório (também com Enter); a conta se refaz.");
         Validar.IsEnabled = editavel;
         Validar.Click += async (_, _) => await ValidarAgoraAsync();
         Grid.SetColumn(Validar, 2);
         grade.Children.Add(Validar);
         if (removivel)
         {
-            Remover = MolduraDoAmbiente.Botao(Glifos.Excluir, $"Remover a esquadria {ordinal}", "Remover esquadria", "Tira esta esquadria que você acrescentou e refaz a conta.", 40);
+            Remover = MolduraDoAmbiente.Botao(Glifos.Excluir, $"Remover a esquadria {ordinal}", "Remover esquadria", "Tira esta esquadria que você acrescentou e refaz a conta.");
             Remover.IsEnabled = editavel;
             Remover.Click += async (_, _) => { if (AoRemover is { } f) await f(Indice); };
             Grid.SetColumn(Remover, 3);
@@ -349,7 +352,7 @@ public sealed partial class LinhaDosIguais : UserControl
         Campo = campo;
         this.editavel = editavel;
         var grade = MolduraDoAmbiente.Grade(2);
-        Visivel = MolduraDoAmbiente.Marca("Mostrar ambientes iguais e piso no relatório", "Desmarcado, este texto sai do relatório; dá para desfazer.", editavel, 26);
+        Visivel = MolduraDoAmbiente.Marca("Mostrar ambientes iguais e piso no relatório", "Desmarcado, este texto sai do relatório; dá para desfazer.", editavel);
         Visivel.Click += async (_, _) => { if (AoMudarVisibilidade is { } f) await f(Campo, Visivel.IsChecked == true); };
         grade.Children.Add(Visivel);
 
@@ -360,7 +363,8 @@ public sealed partial class LinhaDosIguais : UserControl
         cabecalho.Children.Add(new TextBlock { Text = "Ambientes iguais e piso", Style = MolduraDoAmbiente.Estilo("PmvniJanelaRotulo") });
         marcaPendente = MolduraDoAmbiente.MarcaPendente();
         cabecalho.Children.Add(marcaPendente);
-        meio.Children.Add(cabecalho);
+        GradeDoCampo.PosicionarCabecalho(grade, cabecalho, 1);
+        Grid.SetRow(meio, 1);
 
         var valores = MolduraDoAmbiente.Fileira();
         if (comQuantidade)
@@ -388,7 +392,7 @@ public sealed partial class LinhaDosIguais : UserControl
         meio.Children.Add(LinhaDeCampo.Orientacao(orientacao));
         grade.Children.Add(meio);
 
-        Validar = MolduraDoAmbiente.Botao(Glifos.Validar, "Validar ambientes iguais e piso", "Validar", "Aplica a quantidade e o piso ao relatório (também com Enter).", 26);
+        Validar = MolduraDoAmbiente.Botao(Glifos.Validar, "Validar ambientes iguais e piso", "Validar", "Aplica a quantidade e o piso ao relatório (também com Enter).");
         Validar.IsEnabled = editavel;
         Validar.Click += async (_, _) => await ValidarAgoraAsync();
         Grid.SetColumn(Validar, 2);

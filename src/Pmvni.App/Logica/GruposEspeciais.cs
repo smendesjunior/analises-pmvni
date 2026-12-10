@@ -58,9 +58,9 @@ public static class GruposEspeciais
                 anterior = t.Original;
                 if (!t.Variavel || doSubtitulo) continue;
                 if (campos.Count == 0)
-                    campos.Add((chave, "Conclusão", "Em 3 ou 4 frases: o que chegou, o que falta (pela faixa de itens), o alcance do que atende e o próximo passo. Não repita os itens um a um."));
+                    campos.Add((chave, "Conclusão", "Resumir em 3 ou 4 frases o que foi apresentado, o que atende e o que falta. Indicar o próximo passo."));
                 else
-                    campos.Add((chave, "Déficit de vãos " + ++deficit, "O déficit de iluminação e ventilação como deve sair na conclusão."));
+                    campos.Add((chave, "Déficit de vãos " + ++deficit, "Informar quanto falta para atender ao mínimo de iluminação e ventilação."));
             }
         }
         else if (grupo == Grupo(textos, Fontes))
@@ -75,9 +75,9 @@ public static class GruposEspeciais
                     if (!t.Variavel) continue;
                     var (nome, orientacao) = parte++ switch
                     {
-                        0 => ("nome", "Nome do documento, da lei ou da base consultada."),
-                        1 => ("texto", "O que foi usado: folhas, artigos, data da consulta."),
-                        _ => ("link", "Endereço oficial, quando houver."),
+                        0 => ("nome", "Indicar o nome do documento, da lei ou da base consultada."),
+                        1 => ("texto", "Citar as folhas ou os artigos usados e a data da consulta."),
+                        _ => ("link", "Informar o endereço eletrônico oficial, se houver."),
                     };
                     campos.Add((chave, $"Fonte {n} · {nome}", orientacao));
                 }

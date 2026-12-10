@@ -260,8 +260,7 @@ public sealed partial class OrquestradorAnalise
                 Gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin. A entrega é sempre o relatório final: o que não puder ser confirmado vai para o campo conferir do item afetado, sem interromper a análise.
                 Comandos do Editor (use exatamente estes caminhos):
                 - converter um desenho SVG em PNG: "{Environment.ProcessPath}" --rasterizar-vista "vista.svg" "vista.png"
-                - recortar o mapa e a legenda do relatório territorial em PDF: "{Environment.ProcessPath}" --recortar-mapa-pdf SHA PAGINA X Y LARGURA ALTURA
-                O mapa da base municipal é gerado pelo Editor ao importar: registre a feição ou a inscrição e localizacao.origem_grafica = "mapa_nativo", sem imagem.
+                Consulte diretamente a base QGIS mesmo com relatório territorial anexado. Cite o PDF como fonte documental. O Editor gera o mapa nativo ao importar: registre a feição ou a inscrição e localizacao.origem_grafica = "mapa_nativo", sem imagem. Se o imóvel não for identificado, registre a ausência do mapa.
                 """;
             prompt += BlocoDoPedidoDoAnalista(pe.Texto);
             if (avisoDaCopia is not null) prompt += "\n" + avisoDaCopia;
@@ -551,12 +550,20 @@ public sealed partial class OrquestradorAnalise
             Obs("o texto final do relatório difere da versão conferida na revisão integral");
         var lacunas = new List<string>();
         try { conteudo = CompletarMapaDaEntrega(conteudo, pasta, pe.PastaQgis, ct, lacunas, Path.Combine(plugin, "assets", "aviso-mapa-indisponivel.png")); }
-        // 2026-12-05: também um registro preso ou sem permissão (consulta-qgis.json, fontes-kit.json, recorte do PDF): vira Obs., nunca recusa.
+        // 2026-12-05: também um registro preso ou sem permissão (consulta-qgis.json, fontes-kit.json): vira Obs., nunca recusa.
         catch (Exception e) when (e is InvalidOperationException or JsonException or FormatException or IOException or UnauthorizedAccessException)
-        { lacunas.Add("a estrutura da conferência cartográfica precisa ser revisada"); }
+        {
+            if (conteudo.Projeto.Documento["localizacao"] is JsonObject local)
+            {
+                local.Remove("imagem");
+                local.Remove("legenda_na_imagem");
+                local["origem_grafica"] = "mapa_nativo";
+            }
+            lacunas.Add("a estrutura da conferência cartográfica precisa ser revisada");
+        }
         foreach (var lacuna in lacunas)
             Obs(lacuna, p => ItemPorAssunto(p, "localiza", "zoneamento", "territ", "lote", "app ") ?? DoGrupo15(p));
-        // Último anteparo (29/11/2026): uma localização que ainda ficou sem imagem válida (recorte em PDF não confirmado, mapa
+        // Último anteparo (29/11/2026): uma localização que ainda ficou sem imagem válida (mapa
         // antigo sem a imagem no pacote) recebe o aviso embutido e a Obs., como na abertura; o relatório sempre renderiza.
         var assetsFinais = new Dictionary<string, byte[]>(conteudo.Assets, StringComparer.Ordinal);
         if (MapaAusente.Completar(conteudo.Projeto, assetsFinais, null) is { } ajusteMapa)
@@ -774,15 +781,18 @@ public sealed partial class OrquestradorAnalise
         var metadados = aberto.Conteudo.Manifesto;
         // O kit distribuído também gera pacotes com o CSS oficial da revisão 18 anterior à 5.4.3.
         const string cssAnteriorRev18 = "7993bda5266ebfe5eac4f4274a5818f5df24ba2c55263a5308d166d0e9e9b21c";
-        var cssDoKitRev18 = metadados.TemplateRevisao == 18 && string.Equals(metadados.Sha256Css, cssAnteriorRev18, StringComparison.OrdinalIgnoreCase);
+        const string cssAtualDoKit = "602068b76684b960f45fac8cfcfa07fde82ab68839a4d7a8bed785438f59ac22";
+        var cssDoKitRev18 = metadados.TemplateRevisao == 18 &&
+            (string.Equals(metadados.Sha256Css, cssAnteriorRev18, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(metadados.Sha256Css, cssAtualDoKit, StringComparison.OrdinalIgnoreCase));
         if (metadados.TemplateRevisao.ToString(CultureInfo.InvariantCulture) != ModeloOficial.Revisao ||
             !cssDoKitRev18 && !string.Equals(metadados.Sha256Css, ModeloOficial.HashesDoRegistro["relatorio.css"], StringComparison.OrdinalIgnoreCase))
             throw new ModeloDoPluginIncompativel();
         return (aberto, capa, obs);
     }
 
-    /// <summary>As vistas desenhadas pela IA (contrato C3, 29/11/2026): só se confere o PNG de um painel que traz <c>imagem</c> (implantação,
-    /// volumetria e, num pacote antigo, o mapa desenhado pelo agente). O perfil esperado é o de <c>references/perfil-grafica.json</c> do plugin
+    /// <summary>As vistas desenhadas pela IA (contrato C3, 29/11/2026): só se confere o PNG de um painel que traz <c>imagem</c> (implantação e
+    /// volumetria). O perfil esperado é o de <c>references/perfil-grafica.json</c> do plugin
     /// (<paramref name="esperado"/>; null = o plugin não o tem). Nunca recusa: devolve, por vista, o motivo para a Obs. do item (vazio = tudo
     /// conferido). Sem imagem, o Editor desenha o esquema nativo e a nota do diagrama diz o motivo.</summary>
     internal static IReadOnlyList<string> ConferirVistasGraficas(ConteudoPacote pacote, JsonNode conferencia, string pasta, PerfilDoPlugin? esperado, bool claude)
@@ -792,14 +802,11 @@ public sealed partial class OrquestradorAnalise
         var registro = (conferencia as JsonObject)?["grafica"] as JsonObject;
         var diagrama = documento["diagrama"] as JsonObject;
         var motivos = new List<string>();
-        foreach (var (nome, descricao) in new[] { ("mapa", "o mapa de localização"), ("planta", "a vista de implantação"), ("volumetria", "a vista de volumetria") })
+        foreach (var (nome, descricao) in new[] { ("planta", "a vista de implantação"), ("volumetria", "a vista de volumetria") })
         {
-            var painel = (nome == "mapa" ? documento["localizacao"] : diagrama?[nome]) as JsonObject;
+            var painel = diagrama?[nome] as JsonObject;
             var imagem = painel?["imagem"]?.ToString();
             if (string.IsNullOrWhiteSpace(imagem)) continue;
-            // O mapa da base (gerado pelo Editor), o aviso de mapa indisponível e o recorte do PDF territorial não são desenhos da IA.
-            if (nome == "mapa" && (painel?["sem_mapa"] is not null || painel?["origem_grafica"]?.ToString() is "mapa_nativo" or "relatorio_pdf" ||
-                ((conferencia as JsonObject)?["consulta_qgis"] as JsonObject)?["modalidade"]?.ToString() == "RELATORIO_PDF" || registro?["mapa"] is null)) continue;
             var vista = registro?[nome] as JsonObject;
             var hash = vista?["sha256_png"]?.ToString();
             var perfil = registro?["perfil_efetivo"] as JsonObject;
@@ -850,23 +857,6 @@ public sealed partial class OrquestradorAnalise
             throw new InvalidDataException($"Arquivo da prova gráfica divergente: {relativo}.");
     }
 
-    internal static JsonNode? LerFichaCartografica(string pasta, JsonArray? fontes, string hashMapa)
-    {
-        // A confirmação do lote pode gerar uma nova referência sem apagar o mapa candidato.
-        foreach (var fonte in fontes?.OfType<JsonObject>() ?? [])
-        {
-            var relativo = fonte["arquivo"]?.ToString();
-            if (!string.Equals(Path.GetFileName(relativo), "FICHA.JSON", StringComparison.OrdinalIgnoreCase)) continue;
-            ConferirArquivoDaVista(pasta, fonte["arquivo"], fonte["sha256"]?.ToString());
-            var ficha = JsonNode.Parse(LerJsonChatGpt(Path.Combine(pasta, relativo!)));
-            if (ficha?["sha256_png"]?.ToString() != hashMapa) continue;
-            var png = Path.Combine(Path.GetDirectoryName(relativo) ?? "", "MAPA.PNG");
-            ConferirArquivoDaVista(pasta, JsonValue.Create(png), hashMapa);
-            return ficha;
-        }
-        return JsonNode.Parse(LerJsonChatGpt(Path.Combine(pasta, "mapa-nativo", "FICHA.JSON")));
-    }
-
     internal static bool ConsultasQgisEquivalentes(JsonNode pacote, JsonNode conferencia)
     {
         if (JsonNode.DeepEquals(pacote, conferencia)) return true;
@@ -882,29 +872,6 @@ public sealed partial class OrquestradorAnalise
         return JsonNode.DeepEquals(copia, conferencia);
     }
 
-    internal static void ConferirRelatorioTerritorial(JsonNode consulta, JsonNode? entrada, JsonNode? ficha)
-    {
-        var origem = consulta["relatorio"];
-        var nome = origem?["arquivo"]?.ToString();
-        var hash = origem?["sha256"]?.ToString();
-        if (consulta["situacao"]?.ToString() != "CONSULTADA" ||
-            consulta["resultado"]?.ToString() is not ("CONFIRMADO" or "CANDIDATO" or "SEM_CANDIDATO") ||
-            !string.Equals(Path.GetExtension(nome), ".pdf", StringComparison.OrdinalIgnoreCase) ||
-            hash?.Length != 64 || !hash.All(Uri.IsHexDigit) ||
-            entrada?["pecas"] is not JsonArray pecas || !pecas.Any(p => p?["relativo"]?.ToString() == nome &&
-                string.Equals(p?["sha256"]?.ToString(), hash, StringComparison.OrdinalIgnoreCase)) ||
-            origem?["paginas"] is not JsonArray { Count: > 0 } paginas ||
-            !paginas.All(p => p is JsonValue v && v.TryGetValue<int>(out var n) && n > 0) ||
-            ficha?["modalidade"]?.ToString() != "RELATORIO_PDF" || !JsonNode.DeepEquals(ficha["relatorio"], origem) ||
-            ficha["resultado"]?.ToString() != consulta["resultado"]?.ToString() || !JsonNode.DeepEquals(ficha["mapa_pdf"], consulta["mapa_pdf"]))
-            throw new InvalidDataException("Confira o relatório territorial, as páginas, o hash do anexo e a ficha da execução.");
-    }
-
-    /// <summary>O mapa de localização na importação da entrega (contrato C2, 29/11/2026). Com <c>origem_grafica = "mapa_nativo"</c> (ou uma
-    /// consulta direta sem PNG), o Editor gera o mapa da base municipal (quadro do lote, cotas, Obs.) e põe a imagem; o recorte do relatório
-    /// territorial em PDF continua como veio. Nunca recusa: sem base, sem feição ou com divergência, usa o aviso de mapa indisponível (o PNG do
-    /// plugin em <paramref name="avisoPng"/>) quando não há mapa a mostrar e devolve o motivo em <paramref name="lacunas"/>, que vira a Obs.
-    /// do item de localização.</summary>
     internal static ConteudoPacote CompletarMapaDaEntrega(ConteudoPacote pacote, string pasta, string? pastaQgis, CancellationToken ct,
         ICollection<string>? lacunas = null, string? avisoPng = null, GeracaoDoMapa? geracao = null)
     {
@@ -927,7 +894,8 @@ public sealed partial class OrquestradorAnalise
             loc["legenda"] = new JsonArray();
             loc.Remove("origem_grafica");
             // Com a feição conhecida e só a base faltando, a lacuna fica na Obs.: o analista pode refazer o mapa depois pela janela do mapa.
-            if (registrarSemMapa) loc["sem_mapa"] = new JsonObject { ["motivo"] = char.ToUpperInvariant(motivo[0]) + motivo[1..] + ".", ["evidencia"] = evidencia };
+            loc.Remove("legenda_na_imagem");
+            if (registrarSemMapa && loc["sem_mapa"] is not JsonObject) loc["sem_mapa"] = new JsonObject { ["motivo"] = char.ToUpperInvariant(motivo[0]) + motivo[1..] + ".", ["evidencia"] = evidencia };
             return pacote with { Assets = assets };
         }
 
@@ -941,49 +909,15 @@ public sealed partial class OrquestradorAnalise
             Lacuna("a consulta à base municipal registrada na conferência difere da incluída no relatório");
         consulta ??= embutida;
         if (loc is null) return pacote;
-        var origem = loc["origem_grafica"]?.ToString();
+
         var resultado = consulta?["resultado"]?.ToString();
 
-        // Relatório territorial em PDF: o recorte do anexo, como antes; uma divergência vira Obs. e a imagem do pacote fica.
-        if (consulta?["modalidade"]?.ToString() == "RELATORIO_PDF" || origem == "relatorio_pdf")
+        if (consulta is null || consulta["modalidade"]?.ToString() == "RELATORIO_PDF")
         {
-            try
-            {
-                if (consulta is null) throw new InvalidDataException("sem consulta");
-                ConferirRelatorioTerritorial(consulta, LerRegistroParcial(Path.Combine(pasta, NomeEntradaChatGpt)),
-                    LerRegistroParcial(Path.Combine(pasta, "consulta-qgis.json")));
-                var mapaPdf = consulta["mapa_pdf"];
-                if (embutida is null || loc["situacao"]?.ToString() != (resultado == "CONFIRMADO" ? "CONFIRMADO" : "A_CONFIRMAR"))
-                    throw new InvalidDataException("situação");
-                if (loc["sem_mapa"] is JsonObject lacuna && mapaPdf is null &&
-                    !string.IsNullOrWhiteSpace(lacuna["motivo"]?.ToString()) && !string.IsNullOrWhiteSpace(lacuna["evidencia"]?.ToString())) return pacote;
-                var hash = mapaPdf?["sha256_png"]?.ToString();
-                var nome = mapaPdf?["arquivo_png"]?.ToString();
-                if (mapaPdf is null || loc["sem_mapa"] is not null || nome != $"mapa-pdf-{hash}.png" ||
-                    mapaPdf["sha256_pdf"]?.ToString() != consulta["relatorio"]?["sha256"]?.ToString() ||
-                    consulta["relatorio"]?["paginas"] is not JsonArray paginas || !paginas.Any(p => JsonNode.DeepEquals(p, mapaPdf["pagina"])) ||
-                    !JsonNode.DeepEquals(mapaPdf, LerRegistroParcial(Path.Combine(pasta, nome + ".json"))) ||
-                    loc["imagem"]?.ToString() != $"assets/{hash}.png" || !pacote.Assets.TryGetValue($"assets/{hash}.png", out var pngPdf) ||
-                    Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pngPdf)) != hash)
-                    throw new InvalidDataException("recorte");
-                ConferirArquivoDaVista(pasta, mapaPdf["arquivo_png"], hash);
-            }
-            catch (InvalidDataException)
-            {
-                if (string.IsNullOrWhiteSpace(loc["imagem"]?.ToString()) && loc["sem_mapa"] is null)
-                    return SemMapa("o mapa do relatório territorial em PDF não pôde ser confirmado com o anexo", "Relatório territorial do processo.", true);
-                Lacuna("o mapa e a legenda do relatório territorial em PDF não puderam ser confirmados com o anexo");
-            }
-            return pacote;
-        }
-        if (consulta is null)
-        {
-            if (!string.IsNullOrWhiteSpace(loc["imagem"]?.ToString()) || loc["sem_mapa"] is not null) return pacote;
             return SemMapa("o lote não foi identificado na base municipal durante a análise", "A entrega não registra a consulta à base municipal.", true);
         }
         if (resultado is "SEM_ACESSO" or "SEM_CANDIDATO")
         {
-            if (loc["sem_mapa"] is JsonObject) return pacote;
             return SemMapa(resultado == "SEM_ACESSO" ? "a base municipal não pôde ser consultada durante a análise" : "o lote não foi localizado na base municipal",
                 "Consulta à base municipal registrada na análise.", true);
         }
@@ -1001,28 +935,6 @@ public sealed partial class OrquestradorAnalise
             Lacuna("a situação da localização difere do resultado da consulta à base municipal");
         if (indice is not null && evidencia?["feicao"] is JsonValue registrada && registrada.ToString() != indice.Value.ToString(CultureInfo.InvariantCulture))
             Lacuna("a feição consultada na análise difere da registrada na conferência");
-
-        // Pacote de um plugin anterior a 29/11/2026: o mapa desenhado pelo agente a partir da referência local. Confere; divergência vira Obs.
-        if (origem != "mapa_nativo" && consulta["sha256_png"]?.ToString() is { } hashMapa)
-        {
-            try
-            {
-                var ficha = LerFichaCartografica(pasta, registroAuditado?["grafica"]?["mapa"]?["fontes"] as JsonArray, hashMapa);
-                var imagem = loc["imagem"]?.ToString() ?? "";
-                var hashFinal = registroAuditado?["grafica"]?["mapa"]?["sha256_png"]?.ToString() ?? hashMapa;
-                if (ficha is null || ficha["feicao"]?.ToString() != consulta["feicao"]?.ToString() || ficha["resultado"]?.ToString() != resultado ||
-                    ficha["crs"]?.ToString() != MapaLocalizacao.Crs || ficha["cotas"]?.GetValue<bool>() != true || ficha["completo"]?.GetValue<bool>() != true ||
-                    ficha["sha256_png"]?.ToString() != hashMapa || !pacote.Assets.TryGetValue(imagem, out var bytes) ||
-                    Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)) != hashFinal ||
-                    (!string.IsNullOrWhiteSpace(inscricaoConsultada) && Inscricoes.Normalizar(inscricaoConsultada) != Inscricoes.Normalizar(ficha["inscricao"]?.ToString() ?? "")))
-                    throw new InvalidDataException("mapa");
-            }
-            catch (Exception e) when (e is InvalidDataException or JsonException or IOException or InvalidOperationException)
-            {
-                Lacuna("o mapa de localização não pôde ser confirmado com a consulta à base municipal");
-            }
-            return pacote;
-        }
 
         // Mapa nativo: o Editor gera com a base municipal.
         if (string.IsNullOrWhiteSpace(pastaQgis))
@@ -1110,6 +1022,8 @@ public sealed partial class OrquestradorAnalise
     internal static void AplicarMapaNativo(JsonObject loc, MapaGerado mapa, string chave)
     {
         loc["imagem"] = chave;
+        loc["origem_grafica"] = "mapa_nativo";
+        loc.Remove("legenda_na_imagem");
         loc.Remove("sem_mapa");
         // 2026-11-29: o mapa nativo traz as observações calculadas da base no quadro do lote; o quadro posicionado da IA não vale para ele.
         loc.Remove("obs_mapa");

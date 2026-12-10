@@ -246,11 +246,11 @@ public class VereditoDaLinhaTestes
     [Fact]
     public void orientacao_do_texto_depende_do_grupo()
     {
-        Assert.Equal("O que o leitor deve olhar na figura.", OrientacaoDosCampos.Para("texto"));
-        Assert.Equal("O que falta ou deve ser corrigido, com o número do item da análise entre parênteses.", OrientacaoDosCampos.Para("texto", "indices/02"));
-        Assert.Equal("O que o índice mede, em uma linha curta.", OrientacaoDosCampos.Para("descricao", "indices/02"));
-        Assert.StartsWith("Digite os números como estão no quadro de áreas", OrientacaoDosCampos.DaConta("calculo"));
-        Assert.StartsWith("Escolha a comparação no menu", OrientacaoDosCampos.DaConta("limite"));
+        Assert.Equal("Indicar o que observar na figura.", OrientacaoDosCampos.Para("texto"));
+        Assert.Equal("Indicar o que corrigir e citar o número do item entre parênteses.", OrientacaoDosCampos.Para("texto", "indices/02"));
+        Assert.Equal("Explicar em uma frase o que o índice mede.", OrientacaoDosCampos.Para("descricao", "indices/02"));
+        Assert.StartsWith("Digitar os números do quadro de áreas e escolher a operação", OrientacaoDosCampos.DaConta("calculo"));
+        Assert.StartsWith("Escolher a comparação e informar o limite da zona segundo o Anexo VI do PDM", OrientacaoDosCampos.DaConta("limite"));
     }
 
     [Fact]

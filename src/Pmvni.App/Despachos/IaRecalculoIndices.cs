@@ -41,7 +41,7 @@ internal static class IaRecalculoIndices
             "comparação com o mínimo), atualizando o cálculo/descrição, o valor no projeto (com a unidade), o texto da situação e a " +
             "situação (ATENDE, NAO_ATENDE, NAO_COMPROVADO ou DIVERGENCIA_INTERNA) comparando com o limite ou o mínimo que está na própria " +
             "linha. Use vírgula decimal e ponto de milhar, como no texto atual, e mantenha cada texto curto como está (sem contar a " +
-            "história da revisão nem citar o revisor). Não invente dados: use só os números da tabela e os da instrução.\n\n" +
+            "história da revisão nem citar o revisor). Usar linguagem simples e iniciar cada ação pedida com um verbo no infinitivo. Usar apenas os números da tabela e da instrução.\n\n" +
             (bloco == Pmvni.Revisao.TabelasRevisao.Ambientes
                 ? "ESQUADRIAS: se a instrução pedir para acrescentar uma esquadria a um ambiente (uma porta, outra janela), devolva-a na linha " +
                   "dele em \"novos_vaos\": [{\"codigo\": \"P1\", \"tipo\": \"Porta\", \"medidas\": \"0,80 × 2,10 m\"}] (medidas = largura × altura " +
