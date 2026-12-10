@@ -66,7 +66,7 @@ public sealed class PreviaModeloSemFormularioTestes
     public void Nova_exigencia_entra_depois_da_atual_e_herda_seu_grupo()
     {
         var info = Modelo(TipoDespacho.Correcao);
-        var r = ConteudoDespacho.MontarEmBranco(info.Tipo, info, Hoje);
+        var r = ConteudoDespacho.MontarEmBranco(info.Tipo, info, Hoje, "", "");
         var primeira = r.AdicionarExigencia("Primeira", grupo: "PROJETO");
         var antiga = r.AdicionarExigencia("Existente", grupo: "PROJETO");
         var outro = r.AdicionarExigencia("Separada", grupo: "DOCUMENTOS");
