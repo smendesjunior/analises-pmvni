@@ -14,6 +14,7 @@ public sealed partial class PaginaNovoDespacho
     IReadOnlyList<ParagrafoPrevia> previa = [];
     internal event Action<IReadOnlyList<EdicaoDeCampo>>? GrupoEditado;
     internal event Action<string, bool>? GrupoVisibilidade;
+    internal event Action<string, bool, IReadOnlyList<CampoGrupo>>? CampoCabecalhoVisibilidade;
     internal event Action<string>? CampoRestaurado;
     internal event Action<string, int>? ExigenciaMovida;
     internal event Action? DesfazerPedido, RefazerPedido;
@@ -143,7 +144,11 @@ public sealed partial class PaginaNovoDespacho
                     break;
                 case "instruirDocumento" when InstruirDocumento is { } instruir: await instruir(S("instrucao")); break;
                 case "atualizar": AtualizarDocumento(); break;
-                case "visibilidade" when DescreverNaFolha?.Invoke(grupo) is { } g: GrupoVisibilidade?.Invoke(grupo, !g.Visivel); break;
+                case "visibilidade" when DescreverNaFolha?.Invoke(grupo) is { } g:
+                    if (grupo == GruposDespacho.Cabecalho && g.Campos.Any(c => c.Chave == chave))
+                        CampoCabecalhoVisibilidade?.Invoke(chave, m["incluir"]?.GetValue<bool>() == true, g.Campos);
+                    else if (grupo != GruposDespacho.Cabecalho) GrupoVisibilidade?.Invoke(grupo, !g.Visivel);
+                    break;
                 case "mover" when GruposDespacho.IdDaExigencia(grupo) is { } id: ExigenciaMovida?.Invoke(id, m["delta"]?.GetValue<int>() == -1 ? -1 : 1); break;
                 case "restaurar" when CampoValido(): CampoRestaurado?.Invoke(chave); break;
                 case "desfazer": DesfazerPedido?.Invoke(); break;

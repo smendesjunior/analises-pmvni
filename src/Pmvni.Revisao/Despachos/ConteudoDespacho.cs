@@ -60,6 +60,7 @@ public sealed record DespachoFinal(TipoDespacho Tipo, string Protocolo, string R
     /// <summary>O grupo do cabeçalho (título "INFORMAÇÕES GERAIS", protocolo, requerente e assunto) ficou fora do despacho (2026-12-06,
     /// sistema de grupos): os parágrafos dele saem do DOCX.</summary>
     public bool CabecalhoOculto { get; init; }
+    public IReadOnlySet<string> CamposCabecalhoOcultos { get; init; } = new HashSet<string>();
 
     /// <summary>O destinatário ("AO PROFISSIONAL RESPONSÁVEL:") ficou fora do despacho (2026-12-06): o parágrafo dele sai do DOCX.</summary>
     public bool DestinatarioOculto { get; init; }
@@ -311,6 +312,20 @@ public sealed class RascunhoDespacho
     public IReadOnlySet<string> GruposOcultos => ocultos;
 
     /// <summary>O grupo aparece no despacho? Título de grupo de exigências: aparece se alguma exigência dele aparece.</summary>
+    internal const string PrefixoCampoCabecalho = "campo-cabecalho:";
+    public bool CampoCabecalhoVisivel(string chave) => CabecalhoVisivel && !ocultos.Contains(PrefixoCampoCabecalho + chave);
+
+    public void DefinirCampoCabecalhoVisivel(string chave, bool visivel, IReadOnlyList<CampoGrupo> campos)
+    {
+        if (!campos.Any(c => c.Chave == chave)) return;
+        if (!CabecalhoVisivel)
+        {
+            foreach (var c in campos) ocultos.Add(PrefixoCampoCabecalho + c.Chave);
+            CabecalhoVisivel = true;
+        }
+        DefinirGrupoVisivel(PrefixoCampoCabecalho + chave, visivel);
+    }
+
     public bool GrupoVisivel(string grupo)
     {
         ArgumentNullException.ThrowIfNull(grupo);
@@ -331,7 +346,7 @@ public sealed class RascunhoDespacho
             foreach (var p in _pendencias.Where(p => p.Grupo == titulo)) p.Incluida = visivel;
             return;
         }
-        if (!GruposDespacho.EhParagrafo(grupo)) throw new ArgumentException("Grupo desconhecido: " + grupo, nameof(grupo));
+        if (!GruposDespacho.EhParagrafo(grupo) && !grupo.StartsWith(PrefixoCampoCabecalho, StringComparison.Ordinal)) throw new ArgumentException("Grupo desconhecido: " + grupo, nameof(grupo));
         if (visivel) ocultos.Remove(grupo); else ocultos.Add(grupo);
     }
 
@@ -585,7 +600,8 @@ public sealed class RascunhoDespacho
     internal IReadOnlySet<int> BlocosOcultos()
     {
         var s = new SortedSet<int>(ocultos.Select(GruposDespacho.IndiceDoBloco).OfType<int>());
-        if (!CabecalhoVisivel && Formulario is { } f) s.UnionWith(f.IndicesDoCabecalho);
+        if (Formulario is { } f)
+            s.UnionWith(f.IndicesDoCabecalho.Where(i => !CampoCabecalhoVisivel(f.ChaveLinhaCabecalho(i))));
         return s;
     }
 
@@ -597,9 +613,9 @@ public sealed class RascunhoDespacho
             return Formulario.Campos.Where(c => string.IsNullOrWhiteSpace(ValorFormulario(c)) && !Formulario.SoEm(c, fora)).ToList();
         }
         var f = new List<string>();
-        if (Protocolo.Length == 0) f.Add(ConteudoDespacho.FaltaProtocolo);
-        if (Requerente.Length == 0) f.Add(ConteudoDespacho.FaltaRequerente);
-        if (Assunto.Length == 0) f.Add(ConteudoDespacho.FaltaAssunto);
+        if (CampoCabecalhoVisivel("cabecalho:protocolo") && Protocolo.Length == 0) f.Add(ConteudoDespacho.FaltaProtocolo);
+        if (CampoCabecalhoVisivel("cabecalho:requerente") && Requerente.Length == 0) f.Add(ConteudoDespacho.FaltaRequerente);
+        if (CampoCabecalhoVisivel("cabecalho:assunto") && Assunto.Length == 0) f.Add(ConteudoDespacho.FaltaAssunto);
         if (DataPorExtenso.Length == 0) f.Add(ConteudoDespacho.FaltaData);
         if (Tipo == TipoDespacho.Correcao)
         {
@@ -670,6 +686,8 @@ public sealed class RascunhoDespacho
         return new DespachoFinal(Tipo, Protocolo, Requerente, Assunto, DataPorExtenso, grupos, corpo, Destinatario)
         {
             CabecalhoOculto = !CabecalhoVisivel,
+            CamposCabecalhoOcultos = ocultos.Where(k => k.StartsWith(PrefixoCampoCabecalho, StringComparison.Ordinal))
+                .Select(k => k[PrefixoCampoCabecalho.Length..]).ToHashSet(StringComparer.Ordinal),
             DestinatarioOculto = !GrupoVisivel(GruposDespacho.Destinatario),
             CamposRicos = linhas.Count > 0 ? linhas : null,
             TextosDoModelo = textos.Count > 0 ? textos : null,
@@ -1041,7 +1059,6 @@ public static class ConteudoDespacho
         ArgumentNullException.ThrowIfNull(tx);
         if (m.Formulario is { } formulario) return formulario.Previa(m, r, comOcultos);
         var lista = new List<ParagrafoPrevia>();
-        var cabecalhoFora = !r.CabecalhoVisivel;
         var antesDoProtocolo = true;
         var depoisDaAssinatura = false;
         var corpoPosto = false;
@@ -1049,6 +1066,7 @@ public static class ConteudoDespacho
 
         void Rotulo(int i, string rotulo, string valor, string falta, string chave)
         {
+            var cabecalhoFora = !r.CampoCabecalhoVisivel(chave);
             if (cabecalhoFora && !comOcultos) return;
             var semValor = valor.Length == 0;
             var mostrado = semValor ? Preencher(falta) : valor;
@@ -1068,6 +1086,7 @@ public static class ConteudoDespacho
                     if (lista.Count > 0 && lista[^1] is { Estilo: EstiloPrevia.Titulo } tituloCabecalho && tituloCabecalho.Modelo == i - 1)
                     {
                         lista.RemoveAt(lista.Count - 1);
+                        var cabecalhoFora = !r.CampoCabecalhoVisivel(ChaveTexto(i - 1));
                         if (!cabecalhoFora || comOcultos) lista.Add(TextoDoModelo(tituloCabecalho, r) with { Grupo = GruposDespacho.Cabecalho, Oculto = cabecalhoFora });
                     }
                     Rotulo(i, PreenchimentoDocx.RotuloProtocolo, r.Protocolo, FaltaProtocolo, "cabecalho:protocolo");

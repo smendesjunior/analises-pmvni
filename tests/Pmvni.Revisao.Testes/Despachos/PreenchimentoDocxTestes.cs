@@ -75,6 +75,35 @@ public sealed class PreenchimentoDocxTestes
         Assert.NotEqual('﻿', xml[0]);
     }
 
+    [Theory]
+    [InlineData(TipoDespacho.Correcao)]
+    [InlineData(TipoDespacho.Generico)]
+    public void OcultarProtocoloPreservaOsDemaisCamposDoCabecalho(TipoDespacho tipo)
+    {
+        var kit = Ambiente.ExigirKit();
+        var modelo = FormularioDespacho.IncluirModelos(RegistroModelos.Ler(kit), kit).Modelos.Single(m => m.Tipo == tipo);
+        var bytes = File.ReadAllBytes(modelo.Caminho);
+        var info = PreenchimentoDocx.LerModelo(bytes, tipo);
+        var tx = new TextosFixos(tipo, modelo.CaminhoRelativo, modelo.Sha256, []);
+        var r = ConteudoDespacho.MontarEmBranco(tipo, info, new DateOnly(2099, 1, 1), "9021/2099", "Pessoa Exemplo");
+        if (tipo == TipoDespacho.Correcao) r.AdicionarExigencia("Entregar planta.", grupo: "PROJETO");
+        var previa = ConteudoDespacho.Previa(info, r, tx, true);
+        foreach (var t in previa.SelectMany(p => p.TrechosOuTexto).Where(t => t.Chave != null && t.Faltando != null))
+            ConteudoDespacho.AplicarEdicao(r, t.Chave!, "Valor de exemplo");
+        var campos = GruposDespacho.Descrever(previa, r, GruposDespacho.Cabecalho)!.Campos;
+        r.DefinirCampoCabecalhoVisivel("cabecalho:protocolo", false, campos);
+        var tela = ConteudoDespacho.Previa(info, r, tx, true).Where(p => p.Grupo == GruposDespacho.Cabecalho);
+        Assert.Contains(Assert.Single(tela, p => p.Oculto).TrechosOuTexto, t => t.Chave == "cabecalho:protocolo");
+        var final = r.Congelar(tx);
+        var documento = PreenchimentoDocx.Preencher(bytes, final);
+        var texto = string.Join("\n", Paragrafos(Documento(documento)).Select(Texto));
+        Assert.DoesNotContain("9021/2099", texto);
+        Assert.Contains("Pessoa Exemplo", texto);
+        Assert.Empty(ValidacaoDespacho.Conteudo(tipo == TipoDespacho.Generico ? FormularioDespacho.ComFecho(bytes) : bytes, documento, final));
+        r.DefinirCampoCabecalhoVisivel("cabecalho:protocolo", true, campos);
+        Assert.Contains("9021/2099", string.Join("\n", ConteudoDespacho.Previa(info, r, tx).Select(p => p.Texto)));
+    }
+
     static byte[] Bytes(ZipArchiveEntry e)
     {
         using var s = e.Open();

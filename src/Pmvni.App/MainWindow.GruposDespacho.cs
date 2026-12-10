@@ -28,6 +28,8 @@ public sealed partial class MainWindow
                 else ConteudoDespacho.AplicarEdicao(r, e.Chave, e.Texto);
         });
         n.GrupoVisibilidade += (grupo, visivel) => MudarPeloGrupo(r => r.DefinirGrupoVisivel(grupo, visivel));
+        n.CampoCabecalhoVisibilidade += (chave, visivel, campos) =>
+            MudarPeloGrupo(r => r.DefinirCampoCabecalhoVisivel(chave, visivel, campos));
         n.CampoRestaurado += chave => MudarPeloGrupo(r => r.RestaurarCampo(chave));
         n.ExigenciaMovida += (id, delta) => MudarPeloGrupo(r => r.Mover(id, delta));
         n.DesfazerPedido += () => DesfazerDespacho(desfazer: true);

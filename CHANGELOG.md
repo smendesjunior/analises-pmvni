@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.24
+
+- O controle Incluir age sobre a linha selecionada do cabeçalho, tanto na folha quanto no documento emitido. A faixa reúne comandos por tarefa e usa ícones vetoriais Microsoft Fluent.
+
 ## 6.1.23
 
 - Clique no marcador da primeira exigência para escrever diretamente na folha. Exigências adicionadas pela faixa também recebem o cursor no próprio texto.

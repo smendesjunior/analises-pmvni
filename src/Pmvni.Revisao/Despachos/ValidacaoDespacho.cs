@@ -106,9 +106,14 @@ public static class ValidacaoDespacho
                     if (textos.Any(t => t.Contains(resto, StringComparison.Ordinal)))
                         erros.Add("Texto do modelo não preenchido: " + resto);
 
-                void Valor(string rotulo, string nome, string valor)
+                void Valor(string rotulo, string nome, string valor, string chave)
                 {
                     var p = textos.FirstOrDefault(t => t.TrimStart().StartsWith(rotulo, StringComparison.Ordinal));
+                    if (d.CamposCabecalhoOcultos.Contains(chave))
+                    {
+                        if (p is not null) erros.Add("O campo excluído continua no despacho: " + nome + ".");
+                        return;
+                    }
                     if (valor.Length == 0 || p is null || !p.Contains(valor, StringComparison.Ordinal)) erros.Add("O despacho não traz o valor de " + nome + ".");
                 }
                 // O cabeçalho fora do despacho (2026-12-06): os rótulos não podem estar lá; dentro, cada um com o valor.
@@ -119,9 +124,9 @@ public static class ValidacaoDespacho
                 }
                 else
                 {
-                    Valor(PreenchimentoDocx.RotuloProtocolo, "Protocolo nº", d.Protocolo);
-                    Valor(PreenchimentoDocx.RotuloRequerente, "Requerente", d.Requerente);
-                    Valor(PreenchimentoDocx.RotuloAssunto, "Assunto", d.Assunto);
+                    Valor(PreenchimentoDocx.RotuloProtocolo, "Protocolo nº", d.Protocolo, "cabecalho:protocolo");
+                    Valor(PreenchimentoDocx.RotuloRequerente, "Requerente", d.Requerente, "cabecalho:requerente");
+                    Valor(PreenchimentoDocx.RotuloAssunto, "Assunto", d.Assunto, "cabecalho:assunto");
                 }
                 if (!textos.Any(t => t.Contains(d.DataPorExtenso, StringComparison.Ordinal))) erros.Add("O despacho não traz o valor de data.");
 

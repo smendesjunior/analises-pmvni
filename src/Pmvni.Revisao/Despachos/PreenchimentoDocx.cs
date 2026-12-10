@@ -274,6 +274,19 @@ public static class PreenchimentoDocx
         foreach (var p in novos.Concat(vagas).Distinct().Where(p => p.Parent is not null).ToList()) p.Remove();
         ancora.AddAfterSelf(novos);
         if (d.CabecalhoOculto) RemoverCabecalho(protocolo, mapa.Um(PapelParagrafo.Requerente), mapa.Um(PapelParagrafo.Assunto));
+        else foreach (var chave in d.CamposCabecalhoOcultos)
+        {
+            var linha = chave switch
+            {
+                "cabecalho:protocolo" => protocolo,
+                "cabecalho:requerente" => mapa.Um(PapelParagrafo.Requerente),
+                "cabecalho:assunto" => mapa.Um(PapelParagrafo.Assunto),
+                _ when ConteudoDespacho.IndiceDoTexto(chave) is int i && i == mapa.Paragrafos.IndexOf(protocolo) - 1
+                    && i >= 0 => mapa.Paragrafos[i],
+                _ => null
+            };
+            linha?.Remove();
+        }
         if (d.DestinatarioOculto) paragrafoDestinatario.Remove();
         // Os parágrafos fixos com o texto trocado na janela do grupo (o título "INFORMAÇÕES GERAIS"): só os de texto fixo do modelo.
         foreach (var (i, rico) in d.TextosDoModelo ?? new Dictionary<int, TextoRico>())

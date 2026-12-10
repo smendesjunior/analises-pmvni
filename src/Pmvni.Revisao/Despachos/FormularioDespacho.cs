@@ -52,6 +52,9 @@ public sealed class FormularioDespacho
     }
 
     /// <summary>Os parágrafos do corpo que são grupos (<c>bloco:&lt;n&gt;</c>): os não vazios depois do cabeçalho e antes da data.</summary>
+    internal string ChaveLinhaCabecalho(int indice) => camposPorParagrafo[indice].FirstOrDefault() is { } campo
+        ? ChaveDoCampo(campo) : ConteudoDespacho.ChaveTexto(indice);
+
     public IEnumerable<int> Blocos()
     {
         var inicio = IndicesDoCabecalho.Count > 0 ? IndicesDoCabecalho.Max() + 1 : 0;
@@ -156,7 +159,7 @@ public sealed class FormularioDespacho
             var p = info.Paragrafos[i];
             // 2026-12-06: o grupo do parágrafo (cabeçalho ou bloco do corpo) e se ele está fora do despacho.
             var grupo = IndicesDoCabecalho.Contains(i) ? GruposDespacho.Cabecalho : blocos.Contains(i) ? GruposDespacho.Bloco(i) : null;
-            var fora = grupo is not null && !r.GrupoVisivel(grupo);
+            var fora = grupo == GruposDespacho.Cabecalho ? !r.CampoCabecalhoVisivel(ChaveLinhaCabecalho(i)) : grupo is not null && !r.GrupoVisivel(grupo);
             if (fora && !comOcultos) continue;
             var trechos = new List<TrechoPrevia>();
             var inicio = 0;
