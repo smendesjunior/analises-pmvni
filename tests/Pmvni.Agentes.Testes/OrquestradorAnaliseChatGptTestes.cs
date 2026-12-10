@@ -560,6 +560,7 @@ public partial class OrquestradorTestes
         {
             Pecas = c.Pecas with { Codex = null, AnaliseClaude = skill, VersaoAnaliseClaude = OrquestradorAnalise.VersaoMinimaAnaliseClaude, Node = c.Pecas.Claude },
             PastaKitSessao = kit,
+            Texto = "Priorize a drenagem da via.",
         };
         var orq = new OrquestradorAnalise { AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = cenario }, CaminhoTravaDoKit = c.TravaDoKit };
         using var ct = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -569,10 +570,15 @@ public partial class OrquestradorTestes
             .SelectMany(File.ReadAllLines).Select(l => l.Length > 400 ? l[..400] : l));
         Assert.Equal("interrompida", fim.Situacao);
         Assert.Single(File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")));
-        fim = await orq.ExecutarAsync(pedido with { Retomar = true }, c.Progresso, ct.Token);
+        var pedidoRevisto = pedido with { Retomar = true, Texto = "Reavalie também os acessos do lote." };
+        fim = await orq.ExecutarAsync(pedidoRevisto, c.Progresso, ct.Token);
         Assert.True(fim.Situacao == "aguardando_abertura", fim.Mensagem + "\n" + Diario());
         var chamadas = File.ReadAllLines(Path.Combine(pasta, "chamadas-claude.jsonl")).Select(l => JsonNode.Parse(l)!).ToList();
         Assert.Equal(2, chamadas.Count);
+        Assert.Contains(pedido.Texto!, chamadas[0]["pedido"]!.ToString());
+        Assert.Contains(pedidoRevisto.Texto!, chamadas[1]["pedido"]!.ToString());
+        Assert.Contains("entrada-anterior.json", chamadas[1]["pedido"]!.ToString());
+        Assert.Equal(pedidoRevisto.Texto, JsonNode.Parse(File.ReadAllText(Path.Combine(pasta, "entrada-editor.json")))!["pedido_para_ia"]!.ToString());
         string[] Args(JsonNode n) => n["args"]!.AsArray().Select(a => a!.GetValue<string>()).ToArray();
         // C7: o coordenador no Sonnet; B2: a segunda tentativa retoma a sessão da primeira com o pedido curto; C5: o kit dos Ajustes.
         var primeira = Args(chamadas[0]);
@@ -597,7 +603,7 @@ public partial class OrquestradorTestes
 
         // Retomada sem a cópia do plugin desta execução: ela é recriada a partir do plugin instalado (antes, a análise parava).
         Directory.Delete(Path.Combine(pasta, "plugin-da-execucao"), true);
-        var retomada = await orq.ExecutarAsync(pedido with { Retomar = true }, c.Progresso, ct.Token);
+        var retomada = await orq.ExecutarAsync(pedidoRevisto, c.Progresso, ct.Token);
         Assert.Equal(fim.Documento, retomada.Documento);
         Assert.True(Directory.Exists(Path.Combine(pasta, "plugin-da-execucao", "agents")));
     }
@@ -725,6 +731,7 @@ public partial class OrquestradorTestes
         var pedido = c.Pedido(Provedor.ChatGpt) with
         {
             RotaCodex = rota,
+            Texto = "Confira as peças da reapresentação.",
             Pecas = c.Pecas with { AnaliseChatGpt = skill, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex }
         };
         var orq = new OrquestradorAnalise { AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = arquivoCenario } };
@@ -739,10 +746,12 @@ public partial class OrquestradorTestes
         var cancelada = await analise;
         Assert.True(cancelada.Situacao == "cancelada", cancelada.Mensagem);
         var trabalho = OrquestradorAnalise.PastaAnaliseChatGpt(pedido.RaizDados, pedido.Processo.Pasta, pedido.Registro.Pasta);
+        string PromptRecebido() => File.ReadAllText(Path.Combine(trabalho, "pedido-recebido-codex.txt"));
+        Assert.Contains(pedido.Texto!, PromptRecebido());
         File.Delete(bloqueio);
         File.WriteAllText(invalida, "recusar");
         Assert.Equal(rota, pedido.Registro.AcessoDaExecucao().RotaCodex);
-        var retomar = pedido with { Retomar = true, Texto = "", RotaCodex = rota == "openai" ? "codex-lb" : "openai" };
+        var retomar = pedido with { Retomar = true, Texto = "Reavalie também a drenagem.", RotaCodex = rota == "openai" ? "codex-lb" : "openai" };
         using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var parcialSalvo = Path.Combine(trabalho, "grupo-07.json");
         var id = File.ReadAllText(Path.Combine(trabalho, "id-execucao.txt"));
@@ -751,6 +760,8 @@ public partial class OrquestradorTestes
         File.WriteAllText(recusaCota, "recusa estruturada do serviço simulado");
         var semCota = await orq.ExecutarAsync(retomar, c.Progresso, prazo.Token);
         Assert.Equal("cota_esgotada", semCota.Situacao);
+        Assert.Contains(retomar.Texto!, PromptRecebido());
+        Assert.Contains("entrada-anterior.json", PromptRecebido());
         Assert.Null(semCota.Documento);
         Assert.Equal(evidencia, File.ReadAllText(parcialSalvo));
         Assert.Equal(id, File.ReadAllText(Path.Combine(trabalho, "id-execucao.txt")));

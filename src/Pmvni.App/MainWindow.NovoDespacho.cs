@@ -831,6 +831,19 @@ public sealed partial class MainWindow
         if (aplicou) PreencherConteudo(s);
     }
 
+    string? ContextoDaEdicaoDoDespacho(string chave)
+    {
+        if (novo is not { Rascunho: { } r } s) return null;
+        var grupo = N.ContextoDoCampo(chave);
+        if (grupo is null)
+        {
+            var previa = s.Previa(comOcultos: true);
+            var id = previa.FirstOrDefault(p => p.TrechosOuTexto.Any(t => t.Chave == chave))?.Grupo;
+            if (id is not null) grupo = GruposDespacho.Descrever(previa, r, id);
+        }
+        return IaAjusteTexto.Contexto(r, chave, grupo);
+    }
+
     /// <summary>"Ajustar com IA" na caixa do texto da exigência: a mesma IA do "Ajustar o item com a IA" (Codex com o modelo e o esforço
     /// de Ajustes › Inteligência artificial, sem abrir arquivos; sem o Codex, o Claude Code), com o grupo, o título do item e o fundamento
     /// como contexto. Devolve a resposta crua; a caixa a limpa (<see cref="IaAjusteTexto.Ler"/>) e o usuário confere antes de gravar.</summary>
@@ -838,7 +851,7 @@ public sealed partial class MainWindow
     {
         var partes = chave.Split(':', 3);
         var pendencia = novo?.Rascunho?.Pendencias.FirstOrDefault(p => partes.Length >= 2 && p.ItemId == partes[1]);
-        var prompt = IaAjusteTexto.Prompt(texto, pendencia?.Grupo, pendencia?.Titulo, pendencia?.Fundamento);
+        var prompt = IaAjusteTexto.Prompt(texto, pendencia?.Grupo, pendencia?.Titulo, pendencia?.Fundamento, ContextoDaEdicaoDoDespacho(chave));
         var pecas = await LerPecasAsync();
         ct.ThrowIfCancellationRequested();
         // A IA, o modelo e o nível escolhidos em Ajustes › Inteligência artificial › Modelos de IA (2026-11-17).
@@ -852,7 +865,7 @@ public sealed partial class MainWindow
     {
         var partes = chave.Split(':', 3);
         var pendencia = novo?.Rascunho?.Pendencias.FirstOrDefault(p => partes.Length >= 2 && p.ItemId == partes[1]);
-        var prompt = IaAjusteTexto.PromptLivre(instrucao, markdown, novo?.Tipo, pendencia?.Grupo, pendencia?.Titulo, pendencia?.Fundamento);
+        var prompt = IaAjusteTexto.PromptLivre(instrucao, markdown, novo?.Tipo, pendencia?.Grupo, pendencia?.Titulo, pendencia?.Fundamento, ContextoDaEdicaoDoDespacho(chave));
         var pecas = await LerPecasAsync();
         ct.ThrowIfCancellationRequested();
         var ia = PrepararIaFixa(pecas, ModeloEditorTexto, EsforcoEditorTexto, IaDespacho.Limite);
@@ -896,8 +909,18 @@ public sealed partial class MainWindow
     {
         // Auditoria 2026-11-28: uma consulta por vez (dois Enter não abrem duas IAs), com cancelamento próprio (fechar ou descartar o despacho
         // encerra o programa da IA), a caixa e o "Gerar" desabilitados enquanto ela responde e, na volta, o passo conferido de novo.
-        if (IaRespondendo || novo is not { Passo: PassoNovoDespacho.Conteudo, Preparando: false, Rascunho: { } r } s
-            || instrucao.Trim().Length == 0) return;
+        if (IaRespondendo || novo is not { Passo: PassoNovoDespacho.Conteudo, Preparando: false, Rascunho: { } r } s) return;
+        if (string.IsNullOrWhiteSpace(instrucao))
+        {
+            MostrarMensagem(InfoBarSeverity.Informational, "Instrução para a IA", "Descreva o que mudar no despacho.");
+            N.CaixaInstrucao.Focus(FocusState.Programmatic);
+            return;
+        }
+        if (N.GrupoComEdicao)
+        {
+            MostrarMensagem(InfoBarSeverity.Warning, "Conclua a edição do grupo", "Aplique ou descarte o texto pendente antes de ajustar o despacho inteiro.");
+            return;
+        }
         var n = N;
         using var cancelar = new CancellationTokenSource();
         iaDaInstrucao = cancelar;
@@ -908,12 +931,15 @@ public sealed partial class MainWindow
         HabilitarGerar(s);
         try
         {
+            var retrato = r.Salvar();
+            var campos = IaDespacho.CamposDaPrevia(s.Previa());
+            var pedido = IaDespacho.Prompt(r, instrucao, campos);
             var pecas = await LerPecasAsync();
             cancelar.Token.ThrowIfCancellationRequested();
-            var retrato = r.Salvar();
             // A IA e o modelo de Ajustes › Inteligência artificial › Modelos de IA (2026-11-17), com o tempo-limite de sempre do despacho.
             var ia = PrepararIa(pecas, null);
-            var saida = await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, IaDespacho.Prompt(r, instrucao), cancelar.Token, null, null, ia.Opcoes);
+            var saida = await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, pedido, cancelar.Token, null, null, ia.Opcoes);
+            cancelar.Token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(novo, s) || !ReferenceEquals(s.Rascunho, r)) return;
             if (s.Passo != PassoNovoDespacho.Conteudo || s.Preparando)
             {
@@ -925,23 +951,23 @@ public sealed partial class MainWindow
                 MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "O despacho foi editado enquanto a IA respondia; a resposta foi descartada para não apagar a sua edição. Aplique a instrução de novo.");
                 return;
             }
-            if (IaDespacho.Ler(saida) is not { } resp)
+            if (IaDespacho.LerEdicao(saida, r.Tipo, campos) is not { } edicao)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "A IA não alterou o despacho", "A resposta da IA não veio no formato esperado; nada mudou.");
                 return;
             }
-            if (r.Tipo == TipoDespacho.Correcao && resp.Exigencias.Count == 0 && r.Pendencias.Any(x => x.Incluida))
+            if (edicao.Lista is { Exigencias.Count: 0 } && r.Pendencias.Any(x => x.Incluida))
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "A IA não alterou o despacho", "A IA devolveu o despacho sem nenhuma exigência; nada mudou. Reescreva a instrução se a ideia era tirar todas.");
                 return;
             }
-            MudarRascunho(r, () =>
+            MudarRascunho(r, () => IaDespacho.AplicarEdicao(r, edicao, campos));
+            if (r.Salvar().Igual(retrato))
             {
-                if (resp.Protocolo is { Length: > 0 } pr) r.DefinirCabecalho("protocolo", pr);
-                if (resp.Requerente is { Length: > 0 } rq) r.DefinirCabecalho("requerente", rq);
-                if (resp.Assunto is { Length: > 0 } a) r.DefinirCabecalho("assunto", a);
-                if (r.Tipo == TipoDespacho.Correcao) r.SubstituirExigencias(resp.Exigencias);
-            });
+                MostrarMensagem(InfoBarSeverity.Informational, "A IA manteve o despacho", "O conteúdo recebido já está na prévia. Especifique a alteração desejada.");
+                return;
+            }
+            MostrarMensagem(InfoBarSeverity.Success, "Despacho ajustado", "Confira as alterações na prévia. Desfazer recupera a versão anterior.");
             n.CaixaInstrucao.Text = "";
             iaDaInstrucao = null; // o "Gerar" do redesenho abaixo já vale
             PreencherConteudo(s);

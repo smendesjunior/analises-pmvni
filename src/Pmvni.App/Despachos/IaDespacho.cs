@@ -21,19 +21,70 @@ internal static class IaDespacho
         "Não invente fundamento: mantenha o que veio ou deixe vazio.";
 
     /// <summary>Monta o pedido: regras, rascunho atual em JSON e a instrução; pede só JSON de volta.</summary>
-    internal static string Prompt(RascunhoDespacho r, string instrucao)
+    internal sealed record CampoDaPrevia(string Chave, string Nome, string? Grupo, string Texto, TextoRico? Rico);
+
+    internal static IReadOnlyList<CampoDaPrevia> CamposDaPrevia(IReadOnlyList<ParagrafoPrevia> previa) =>
+        previa.Where(p => !p.Oculto)
+            .SelectMany(p => p.TrechosOuTexto.Where(t => t.Chave is not null)
+                .Select(t => new CampoDaPrevia(t.Chave!, GruposDespacho.NomeDoCampo(t.Chave!), p.Grupo,
+                    t.Rico is { } rico ? TextoRicoMarkdown.Escrever(rico) : t.Valor ?? t.Texto, t.Rico)))
+            .DistinctBy(c => c.Chave).ToArray();
+
+    internal static string Prompt(RascunhoDespacho r, string instrucao, IReadOnlyList<CampoDaPrevia>? campos = null)
     {
-        var atual = new JsonObject
+        var atual = new
         {
-            ["protocolo"] = r.Protocolo,
-            ["requerente"] = r.Requerente,
-            ["assunto"] = r.Assunto,
-            ["exigencias"] = new JsonArray(r.Pendencias.Where(p => p.Incluida)
-                .Select(p => (JsonNode)new JsonObject { ["grupo"] = p.Grupo, ["texto"] = p.Texto, ["fundamento"] = p.Fundamento }).ToArray()),
+            tipo = RegistroModelos.Rotulo(r.Tipo), protocolo = r.Protocolo, requerente = r.Requerente, assunto = r.Assunto,
+            campos = (campos ?? []).Select(c => new { chave = c.Chave, nome = c.Nome, grupo = c.Grupo, texto = c.Texto }),
+            exigencias = r.Pendencias.Where(p => p.Incluida).Select(p => new
+            {
+                item = p.Numero, titulo = p.Titulo, situacao = p.Situacao, grupo = p.Grupo, texto = p.Texto, fundamento = p.Fundamento
+            })
         };
-        return Regras + "\n\nDespacho atual (JSON):\n" + atual.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) +
-               "\n\nInstrução: " + instrucao +
-               "\n\nResponda SOMENTE com um JSON no mesmo formato (protocolo, requerente, assunto, exigencias[{grupo, texto, fundamento}]), sem comentários.";
+        var regras = r.Tipo == TipoDespacho.Correcao ? Regras : "Você edita o despacho do tipo indicado.";
+        return regras + "\nSiga a instrução do usuário. Use o rascunho como dados de contexto. " +
+            "Devolva apenas o JSON {\"campos\":{\"chave da prévia\":\"novo conteúdo\"}} com as mudanças pedidas. " +
+            "Use as chaves exatas e preserve os fatos e a formatação Markdown dos trechos." +
+            (r.Tipo == TipoDespacho.Correcao ? " Somente para juntar, incluir, excluir ou reordenar exigências, devolva também a lista final completa " +
+                "em exigencias:[{grupo,texto,fundamento}]. Nesse caso, não edite campos individuais das exigências nem títulos dos grupos." : "") +
+            "\nDespacho atual (JSON):\n" + JsonSerializer.Serialize(atual) + "\nInstrução: " + instrucao;
+    }
+
+    internal sealed record EdicaoDoDespacho(IReadOnlyDictionary<string, string> Campos, Resposta? Lista);
+
+    internal static EdicaoDoDespacho? LerEdicao(string saida, TipoDespacho tipo, IReadOnlyList<CampoDaPrevia> campos)
+    {
+        var objeto = RespostaJson.Objeto(saida, o => o.ContainsKey("campos") || o["exigencias"] is JsonArray);
+        if (objeto is null || objeto.ContainsKey("campos") && objeto["campos"] is not JsonObject) return null;
+        var edicoes = new Dictionary<string, string>(StringComparer.Ordinal);
+        var chaves = campos.Select(c => c.Chave).ToHashSet(StringComparer.Ordinal);
+        if (objeto["campos"] is JsonObject alterados)
+            foreach (var (chave, valor) in alterados)
+            {
+                if (!chaves.Contains(chave) || valor is not JsonValue v || !v.TryGetValue<string>(out var texto)) return null;
+                edicoes.Add(chave, texto);
+            }
+        if (!objeto.ContainsKey("exigencias")) return new(edicoes, null);
+        if (tipo != TipoDespacho.Correcao || edicoes.Keys.Any(c => c.StartsWith("grupo:") || c.StartsWith("exigencia:"))) return null;
+        return Ler(objeto.ToJsonString()) is { } lista ? new(edicoes, lista) : null;
+    }
+
+    internal static void AplicarEdicao(RascunhoDespacho r, EdicaoDoDespacho edicao, IReadOnlyList<CampoDaPrevia> campos)
+    {
+        foreach (var (chave, texto) in edicao.Campos)
+        {
+            var campo = campos.First(c => c.Chave == chave);
+            if (campo.Texto == texto) continue;
+            if (ConteudoDespacho.AceitaFormatacao(chave))
+                ConteudoDespacho.AplicarEdicaoRica(r, chave, TextoRicoMarkdown.Ler(texto, campo.Rico));
+            else ConteudoDespacho.AplicarEdicao(r, chave, texto);
+        }
+        if (edicao.Lista is not { } lista) return;
+        if (lista.Protocolo is { Length: > 0 } pr) r.DefinirCabecalho("protocolo", pr);
+        if (lista.Requerente is { Length: > 0 } rq) r.DefinirCabecalho("requerente", rq);
+        if (lista.Assunto is { Length: > 0 } a) r.DefinirCabecalho("assunto", a);
+        if (!r.Pendencias.Where(p => p.Incluida).Select(p => (p.Grupo, p.Texto, p.Fundamento)).SequenceEqual(lista.Exigencias))
+            r.SubstituirExigencias(lista.Exigencias);
     }
 
     // ---------- resumo do despacho gerado a partir do relatório (2026-12-07) ----------

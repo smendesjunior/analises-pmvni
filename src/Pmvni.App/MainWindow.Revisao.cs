@@ -119,7 +119,7 @@ public sealed partial class MainWindow
         {
             if (e.Key != Windows.System.VirtualKey.Enter) return;
             e.Handled = true;
-            await AplicarJustificativaAsync();
+            await AjustarTextoComIaAsync();
         };
         R.PropAjustarTexto.Click += async (_, _) => await AjustarTextoComIaAsync();
         R.PropAjustarCancelar.Click += (_, _) => CancelarIa();
@@ -1355,19 +1355,16 @@ public sealed partial class MainWindow
             atual => { Conferir(atual); return atual.Revisao.Aplicar(lote); });
     }
 
+    string ContextoParaAjuste(Projeto p, string id) => grupoNaJanela == id
+        ? "\nContexto da janela selecionada (dados atuais para interpretar o pedido): " + JsonSerializer.Serialize(ContextoDaJanela(p, id))
+        : "";
+
     /// <summary>O corpo de <see cref="AjustarTextoComIaAsync"/> para um item; só roda com a espera já ligada.</summary>
     async Task AjustarItemNaVezAsync(string id)
     {
         await AplicarJustificativaAsync();
         if (sessao is not { Revisao.Projeto: { } p } s || p.Item(id) is not { Incluido: true } it || !Editavel) return;
         var justificativa = it.Situacao.Justificativa ?? "";
-        if (justificativa.Trim().Length == 0)
-        {
-            MostrarMensagem(InfoBarSeverity.Warning, "Ajustar com a IA", "Escreva antes o que rever no item: é disso que a IA parte.");
-            R.JanelaGrupoIaDoGrupo.IsExpanded = true;
-            R.PropJustificativa.Focus(FocusState.Programmatic);
-            return;
-        }
         var original = it.Situacao.Original is JsonValue v && v.TryGetValue<string>(out var so) ? so : null;
         var situacao = SituacaoEfetiva(it) ?? "NAO_COMPROVADO";
         var fixa = it.Situacao.Revisada is not null || situacao == "DECISAO_DO_ANALISTA";
@@ -1376,7 +1373,10 @@ public sealed partial class MainWindow
             it.Campos.TryGetValue(c, out var ct) && ct.Original is JsonValue ov && ov.TryGetValue<string>(out var os)
                 ? Citacoes.Imprimir(os, x => p.NumeroAtual(x), x => p.Item(x)?.NumeroOriginal) : "");
         var limites = IaAjusteItem.Limites(originais, campos);
-        var prompt = IaAjusteItem.Prompt(original, situacao, fixa, justificativa, campos, limites);
+        var instrucao = string.IsNullOrWhiteSpace(justificativa)
+            ? "Revisar a clareza do item, mantendo os fatos e a situação. Usar o infinitivo nas providências."
+            : justificativa;
+        var prompt = IaAjusteItem.Prompt(original, situacao, fixa, instrucao, campos, limites) + ContextoParaAjuste(p, id);
 
         try
         {
@@ -1455,7 +1455,7 @@ public sealed partial class MainWindow
         }
         var editados = p.Linhas.TryGetValue(linhaEditada, out var rev) ? rev.Campos.Keys.ToList() : [];
         var justificativa = TabelasRevisao.Justificativa(p, linhaEditada);
-        var prompt = IaRecalculoIndices.Prompt(bloco, linhaEditada, linhas, justificativa, editados);
+        var prompt = IaRecalculoIndices.Prompt(bloco, linhaEditada, linhas, justificativa, editados) + ContextoParaAjuste(p, linhaEditada);
 
         try
         {

@@ -16,7 +16,7 @@ public enum EtapaRefeita { Auditoria }
 /// (com o grupo de cada um; só na auditoria). <paramref name="RelatorioOriginal"/>: o <c>.rpmvni</c> aberto quando foi pedida. 2026-11-30: o
 /// resultado não é publicado como um arquivo novo; o Editor aplica ao relatório aberto (sem desfazer as edições do analista).</summary>
 public sealed record PedidoReauditoria(string Pasta, PerfilReauditoria Perfil, IReadOnlyList<string> Itens, string? RelatorioOriginal,
-    EtapaRefeita Etapa = EtapaRefeita.Auditoria, string? Instrucao = null)
+    EtapaRefeita Etapa = EtapaRefeita.Auditoria, string? Instrucao = null, string? ContextoDaJanela = null)
 {
     /// <summary>2026-12-03: o <c>inicio</c> da entrada que esta execução criou em <c>reauditorias[]</c> do <c>execucao.json</c>; null enquanto
     /// não criou. O fim da execução só altera essa entrada (nunca a de uma reauditoria anterior).</summary>
@@ -233,6 +233,7 @@ public sealed partial class OrquestradorAnalise
                 var copiaClaude = claude ? PerfisDoPlugin.NomeDaCopiaClaude(plugin) : null;
                 var pedido = direto ? PedidoDoAuditorDireto(pe.Provedor, skillMd, plugin, idExecucao, r.Itens, gruposDosItens, pendencia)
                     : PedidoDeReauditoria(pe.Provedor, skillMd, idExecucao, copiaClaude, r.Itens, gruposDosItens, pendencia);
+                if (!string.IsNullOrEmpty(r.ContextoDaJanela)) pedido += r.ContextoDaJanela;
                 if (comInstrucao) pedido += PedidoDaInstrucao(r.Instrucao!);
                 // 2026-11-30: cada tentativa começa sem pendência; a que vale é a desta volta (antes a velha voltava no pedido seguinte).
                 pendencia = null;

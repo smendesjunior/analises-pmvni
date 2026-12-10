@@ -63,6 +63,8 @@ public sealed class VersoesDoMapa
     public IEnumerable<string> Imagens => todas.Select(v => v.Mapa?["imagem"]?.GetValue<string>()).OfType<string>();
 }
 
+public sealed record AjusteDoMapaIa(OpcoesMapa? Novas, string? Motivo);
+
 /// <summary>A lógica sem tela da janela do mapa: as escolhas (<see cref="OpcoesMapa"/>) guardadas com o mapa, o lote do relatório na base
 /// (feição ou inscrição), o mapa novo como valor de <see cref="TrocarMapa"/>, o resumo dos dados e o pedido à IA (que só traduz o pedido
 /// em escolhas do mapa: nunca muda dados).</summary>
@@ -94,13 +96,23 @@ public static class MapaDaJanela
         return new JsonObject { ["quadro"] = quadro, ["aproximacao"] = o.AproximacaoEfetiva, ["nomes_vizinhos"] = o.NomesDosVizinhos, ["cotas"] = o.Cotas };
     }
 
+    static string Normalizar(string s) => Regex.Replace(s.Normalize(System.Text.NormalizationForm.FormD)
+        .ToLowerInvariant(), @"\p{Mn}", "").Trim();
+
+    static CamposDoQuadro? CampoDoQuadro(string nome)
+    {
+        var chave = Normalizar(nome).Replace(" ", "").Replace("_", "");
+        foreach (var (campo, rotulo) in MapaLocalizacao.NomesDoQuadro)
+            if (chave == Normalizar(rotulo).Replace(" ", "") || chave == campo.ToString().ToLowerInvariant()) return campo;
+        return null;
+    }
+
     static CamposDoQuadro? LerQuadro(JsonArray lista)
     {
         var r = CamposDoQuadro.Nenhum;
         foreach (var x in lista)
         {
-            if (x is not JsonValue v || !v.TryGetValue<string>(out var s) || !Enum.TryParse<CamposDoQuadro>(s, out var c)
-                || !MapaLocalizacao.NomesDoQuadro.Any(n => n.Campo == c)) return null;
+            if (x is not JsonValue v || !v.TryGetValue<string>(out var s) || CampoDoQuadro(s) is not { } c) return null;
             r |= c;
         }
         return r;
@@ -118,7 +130,19 @@ public static class MapaDaJanela
             && s.Trim().Length > 0 ? s.Trim() : null;
 
     /// <summary>A inscrição da ficha (só os dígitos e pontos), para achar o lote quando a feição não foi registrada.</summary>
-    public static string? Inscricao(JsonArray dados) => ValorDaFicha(dados, "Inscrição") is { } s && s.Any(char.IsAsciiDigit) ? s : null;
+    public static string? Inscricao(JsonArray dados) => dados.OfType<JsonObject>()
+        .Where(d => Normalizar(d["rotulo"]?.ToString() ?? "") is "inscricao" or "inscricao imobiliaria" or "inscricao municipal" or "inscricao do imovel")
+        .Select(d => InscricaoValida(d["valor"])).FirstOrDefault(s => s is not null);
+
+    static string? InscricaoValida(JsonNode? valor) =>
+        valor?.ToString().Trim() is { } s && Regex.IsMatch(s, @"^[0-9.\- /]+$") && Inscricoes.Normalizar(s) is not null ? s : null;
+
+    public static string? Inscricao(Projeto p)
+    {
+        var consulta = p.Documento["_conferencia_chatgpt"]?["consulta_qgis"];
+        return InscricaoValida(consulta?["feicao_cartografica"]?["inscricao"]) ?? InscricaoValida(consulta?["inscricao"])
+            ?? Inscricao(MapaDoRelatorio.Dados(p));
+    }
 
     /// <summary>A área declarada da ficha ("471,00 m² (matrícula)") e a fonte entre parênteses, para o quadro e a ficha do mapa novo.</summary>
     public static (double? Area, string Fonte) AreaDeclarada(JsonArray dados)
@@ -141,10 +165,9 @@ public static class MapaDaJanela
     {
         if (string.IsNullOrWhiteSpace(pastaQgis)) return "Configure a pasta QGIS em Ajustes (módulo Imóveis) para refazer o mapa.";
         if (p.Documento["localizacao"] is not JsonObject loc) return "O relatório não tem a seção de localização.";
-        if (loc["sem_mapa"] is not null && MapaDoRelatorio.Indicacao(p) is null) return "A análise registrou que não há mapa para este lote. Use Marcar o terreno no mapa.";
         // 2026-11-29: o terreno indicado à mão no seletor do mapa também diz qual é o lote.
-        if (Feicao(p.Documento) is null && Inscricao(MapaDoRelatorio.Dados(p)) is null && MapaDoRelatorio.Indicacao(p) is null)
-            return "O relatório não diz qual é o lote na base (feição ou inscrição). Use Marcar o terreno no mapa.";
+        if (Feicao(p.Documento) is null && Inscricao(p) is null && MapaDoRelatorio.Indicacao(p) is null)
+            return loc["sem_mapa"] is not null ? "A análise registrou que não há mapa para este lote. Use Marcar o terreno no mapa." : "O relatório não diz qual é o lote na base (feição ou inscrição). Use Marcar o terreno no mapa.";
         return null;
     }
 
@@ -233,14 +256,87 @@ public static class MapaDaJanela
         ["Aproxime o lote", "Mostre os nomes dos vizinhos", "Afaste para ver a rua e o rio", "Tire as cotas"];
 
     /// <summary>O pedido à IA: traduzir o pedido em escolhas do mapa (só as que o gerador entende), em JSON.</summary>
+    public static string Prompt(string pedido, OpcoesMapa atual, Projeto p, VersaoDoMapa versao)
+    {
+        var mapa = versao.Mapa ?? p.Mapa;
+        var indicacao = mapa?["indicacao"] as JsonObject ?? MapaDoRelatorio.Indicacao(p);
+        var dados = mapa?["dados"] as JsonArray ?? MapaDoRelatorio.Dados(p);
+        var contexto = new
+        {
+            versao = versao.Nome, modo = indicacao?["modo"]?.ToString() ?? "consulta",
+            feicao = indicacao is null ? Feicao(p.Documento) : (int?)indicacao["feicao"],
+            inscricao = indicacao is null ? Inscricao(p) : indicacao["inscricao"]?.ToString(),
+            situacao = TabelasRevisao.SituacaoEfetiva(p, MapaDoRelatorio.Linha),
+            legenda = mapa?["legenda"] ?? p.Documento["localizacao"]?["legenda"],
+            campos_da_ficha = dados.OfType<JsonObject>().Select(d => d["rotulo"]?.ToString()).ToList()
+        };
+        return Prompt(pedido, atual) + "\nContexto da versão exibida: " + JsonSerializer.Serialize(contexto);
+    }
+
     public static string Prompt(string pedido, OpcoesMapa atual) =>
         "Traduza o pedido do analista em escolhas do mapa de localização gerado pelo QGIS. Você não desenha nem muda dados: " +
         "só escolhe estas opções. Devolva apenas um JSON com as chaves que mudam: " +
         "\"aproximacao\" (número de 0,5 a 3; 1 = enquadramento normal, maior aproxima o lote, menor afasta), " +
         "\"nomes_vizinhos\" (true/false: nomes do cadastro sobre os lotes vizinhos), \"cotas\" (true/false: medidas do lote, da rua, da rodovia e do rio), " +
         "\"quadro\" (lista com o que aparece no quadro do terreno: " + string.Join(", ", MapaLocalizacao.NomesDoQuadro.Select(n => n.Campo.ToString())) + "). " +
-        "Use {} se o pedido não muda nenhuma dessas opções (APP, cores e camadas seguem a base e não mudam).\n" +
+        "Trate o pedido inteiro. Em ajustes relativos, parta das escolhas atuais. Em quadro, envie a lista final completa preservando os campos não mencionados. Se alguma parte não puder ser atendida (por exemplo, mudar geometria, cores ou camadas), devolva somente {\"nao_atendido\":\"explique qual parte e por quê\"}. Se as opções já estiverem como solicitado, repita os valores solicitados.\n" +
         JsonSerializer.Serialize(new { pedido, atual = Gravar(atual) });
+
+    public static AjusteDoMapaIa? ResolverPedido(string pedido, OpcoesMapa atual)
+    {
+        var texto = Regex.Replace(Normalizar(pedido).TrimEnd('.', '!'), @"\s+", " ");
+        // A sugestão completa inclui uma conjunção que descreve o entorno, não uma segunda ação.
+        texto = texto.Replace("afaste para ver a rua e o rio", "afaste", StringComparison.Ordinal);
+        var opcoes = atual;
+        foreach (var parte in Regex.Split(texto, @"\s+e\s+|\s*;\s*"))
+        {
+            var zoom = Regex.Match(parte, @"^(aproxime|aproximar|afaste|afastar)(?: (?:mais|um pouco|o lote|o mapa))?(?: (?:em )?(\d+(?:[.,]\d+)?)\s*(%|x))?$");
+            if (zoom.Success)
+            {
+                bool aproximar = zoom.Groups[1].Value.StartsWith("aprox", StringComparison.Ordinal);
+                var fator = aproximar ? 1.5 : 1 / 1.5;
+                if (zoom.Groups[2].Success)
+                {
+                    if (!double.TryParse(zoom.Groups[2].Value.Replace(',', '.'), NumberStyles.AllowDecimalPoint,
+                            CultureInfo.InvariantCulture, out var n) || !double.IsFinite(n) || n <= 0) return null;
+                    if (zoom.Groups[3].Value == "%") fator = 1 + (aproximar ? n : -n) / 100;
+                    else fator = aproximar ? n : 1 / n;
+                    if (fator <= 0) return null;
+                }
+                opcoes = opcoes with { Aproximacao = Math.Clamp(opcoes.AproximacaoEfetiva * fator,
+                    OpcoesMapa.AproximacaoMinima, OpcoesMapa.AproximacaoMaxima) };
+                continue;
+            }
+            var mostrar = Regex.Match(parte, @"^(mostre|exiba|inclua|ative|tire|remova|oculte|desative) (?:o |a |os |as )?(.+)$");
+            if (!mostrar.Success) return null;
+            var ligar = mostrar.Groups[1].Value is "mostre" or "exiba" or "inclua" or "ative";
+            var alvo = mostrar.Groups[2].Value;
+            if (alvo == "cotas") opcoes = opcoes with { Cotas = ligar };
+            else if (alvo == "nomes dos vizinhos") opcoes = opcoes with { NomesDosVizinhos = ligar };
+            else if (CampoDoQuadro(alvo) is { } campo)
+            {
+                var quadro = opcoes.Quadro ?? QuadroPadrao;
+                opcoes = opcoes with { Quadro = ligar ? quadro | campo : quadro & ~campo };
+            }
+            else return null;
+        }
+        return Resultado(atual, opcoes);
+    }
+
+    static AjusteDoMapaIa Resultado(OpcoesMapa atual, OpcoesMapa novas) =>
+        JsonNode.DeepEquals(Gravar(atual), Gravar(novas))
+            ? new(null, "A versão selecionada já usa as opções solicitadas ou atingiu o limite de aproximação.")
+            : new(novas, null);
+
+    public static AjusteDoMapaIa? InterpretarResposta(string saida, OpcoesMapa atual)
+    {
+        var r = RespostaJson.Objeto(saida ?? "", o => o.All(k => k.Key == "nao_atendido" || ChavesDaResposta.Contains(k.Key)));
+        if (r is null) return null;
+        if (r.Count == 1 && r["nao_atendido"] is JsonValue motivo && motivo.TryGetValue<string>(out var texto) && !string.IsNullOrWhiteSpace(texto))
+            return new(null, texto.Trim());
+        if (r.Count == 0) return new(null, "A IA não identificou um ajuste aplicável às opções do mapa.");
+        return LerOpcoes(r, atual) is { } novas ? Resultado(atual, novas) : null;
+    }
 
     static readonly HashSet<string> ChavesDaResposta = new(StringComparer.Ordinal) { "aproximacao", "nomes_vizinhos", "cotas", "quadro" };
 
@@ -249,6 +345,11 @@ public static class MapaDaJanela
     public static OpcoesMapa? LerResposta(string saida, OpcoesMapa atual)
     {
         if (RespostaJson.Objeto(saida ?? "", o => o.All(k => ChavesDaResposta.Contains(k.Key))) is not { } r) return null;
+        return LerOpcoes(r, atual);
+    }
+
+    static OpcoesMapa? LerOpcoes(JsonObject r, OpcoesMapa atual)
+    {
         var o = atual;
         foreach (var (chave, valor) in r)
             switch (chave)
@@ -270,6 +371,7 @@ public static class MapaDaJanela
                     if (valor is not JsonArray lista || LerQuadro(lista) is not { } q) return null;
                     o = o with { Quadro = q };
                     break;
+                default: return null;
             }
         return o;
     }

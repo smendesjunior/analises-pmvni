@@ -345,12 +345,25 @@ internal sealed class EditorTextoDespacho
             return;
         }
         var antes = Ler();
+        var documento = caixa.Document;
+        var selecao = documento.Selection;
+        var inicio = selecao.StartPosition;
+        var fim = selecao.EndPosition;
+        var markdown = TextoRicoMarkdown.Escrever(antes);
+        selecao.GetText(TextGetOptions.None, out var selecionado);
+        var parcial = fim > inicio && !string.IsNullOrWhiteSpace(selecionado);
+        if (parcial)
+        {
+            pedido += "\nAplicar a instrução somente à seleção. Devolver apenas o texto substituto. " +
+                "O campo completo serve como contexto: " + System.Text.Json.JsonSerializer.Serialize(markdown);
+            markdown = selecionado;
+        }
         using var cts = new CancellationTokenSource();
         esperaIa = cts;
         EsperandoIa(true);
         try
         {
-            var resposta = IaAjusteTexto.LerMarkdown(await pedirIa(pedido, TextoRicoMarkdown.Escrever(antes), cts.Token));
+            var resposta = IaAjusteTexto.LerMarkdown(await pedirIa(pedido, markdown, cts.Token));
             cts.Token.ThrowIfCancellationRequested();
             if (resposta is null)
             {
@@ -366,9 +379,31 @@ internal sealed class EditorTextoDespacho
                 estadoIa!.Visibility = Visibility.Collapsed;
                 return;
             }
-            antesDaIa.Push(antes);
             EsperandoIa(false);
-            Carregar(TextoRicoMarkdown.Ler(resposta, antes));
+            var novoTexto = TextoRicoMarkdown.Ler(resposta, parcial ? null : antes);
+            if (parcial)
+            {
+                // O RichEdit converte o Markdown recebido em RTF usando a mesma rotina de carga do campo.
+                // Recolocar o documento original antes de trocar apenas a faixa preserva o restante, inclusive tabelas.
+                documento.GetText(TextGetOptions.FormatRtf, out var original);
+                string substituto;
+                try
+                {
+                    Carregar(novoTexto);
+                    documento.GetText(TextGetOptions.None, out var plano);
+                    documento.GetRange(0, plano.TrimEnd('\r').Length).GetText(TextGetOptions.FormatRtf, out substituto);
+                }
+                finally { documento.SetText(TextSetOptions.FormatRtf, original); }
+                documento.GetRange(inicio, fim).SetText(TextSetOptions.FormatRtf, substituto);
+            }
+            else Carregar(novoTexto);
+            if (!GruposNaJanela.RicoMudou(Ler(), antes))
+            {
+                estadoIa!.Text = "A IA manteve o texto. Especifique a alteração desejada.";
+                estadoIa.Visibility = Visibility.Visible;
+                return;
+            }
+            antesDaIa.Push(antes);
             instrucao.Text = "";
             desfazerIa!.Visibility = Visibility.Visible;
             estadoIa!.Text = embutido ? "A IA ajustou o texto. Confira e clique em Concluir." : "A IA ajustou o texto. Confira e clique em Inserir.";

@@ -199,7 +199,7 @@ internal sealed class SessaoNovoRelatorio(DispatcherQueue janela, Func<Orquestra
                         registroPlugin.Atualizar(o => { o["plugin"] = OrquestradorAnalise.NomeDoPlugin(p); o["area_local_solicitada"] = false; });
                         registroPlugin.GravarAnexos(selecao);
                     }
-                    if (registroAnterior is not null && texto == FluxoNovoRelatorio.PedidoContinuar)
+                    if (registroAnterior is not null && texto is null)
                         texto = registroPlugin.PedidoOriginal();
                     registroPlugin.GravarPedido(texto ?? "");
                     return (t, registroPlugin, selecao, avisos);

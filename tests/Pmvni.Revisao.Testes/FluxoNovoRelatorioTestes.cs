@@ -8,6 +8,27 @@ namespace Pmvni.Revisao.Testes;
 /// <summary>Novo relatório (Tarefa 20, desenho §12.2, §12.5–§12.8, §12.11): a lógica da página, sem WinUI.</summary>
 public class FluxoNovoRelatorioTestes
 {
+    [Fact]
+    public void Pedido_da_retomada_pertence_ao_processo_e_pode_ser_limpo()
+    {
+        var caixa = new PedidosDoFormulario();
+        caixa.Editar(null, "Confira as escadas.");
+        caixa.Selecionar(null, "A");
+        caixa.Enviado("A", "Confira as escadas.");
+        Assert.Null(caixa.ParaRetomar("A"));
+        caixa.Editar("A", "Reveja a drenagem.");
+        caixa.Selecionar("A", "B");
+        Assert.Equal("Padrão", caixa.Texto("B", "Padrão"));
+        Assert.Null(caixa.ParaRetomar("B"));
+        caixa.Editar("B", "");
+        Assert.Equal("", caixa.ParaRetomar("B"));
+        caixa.Selecionar("B", "A");
+        Assert.Equal("Reveja a drenagem.", caixa.Texto("A", "Padrão"));
+        Assert.Equal("Reveja a drenagem.", caixa.ParaRetomar("A"));
+        caixa.Enviado("A", "Pedido diferente");
+        Assert.NotNull(caixa.ParaRetomar("A"));
+    }
+
     const string Arvore = @"C:\processos-ficticios";
     static readonly Processo P0001 = new(Arvore + @"\2099\0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)", "0001 - 2099 - FULANO DE EXEMPLO (FICTICIO)", 1, 2099, "FULANO DE EXEMPLO (FICTICIO)");
     static readonly Processo P0012 = new(Arvore + @"\2099\0012-2099 - BELTRANO DE EXEMPLO (FICTICIO)", "0012-2099 - BELTRANO DE EXEMPLO (FICTICIO)", 12, 2099, "BELTRANO DE EXEMPLO (FICTICIO)");

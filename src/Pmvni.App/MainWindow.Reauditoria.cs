@@ -75,23 +75,24 @@ public sealed partial class MainWindow
         if (!TabelasRevisao.TentarLer(linha, out var bloco, out _) || !ResultadoDaIa.BlocosDaInstrucao.Contains(bloco)) return;
         if (!Reauditavel) { R.PropReauditar.Visibility = Visibility.Collapsed; return; }
         MostrarBotaoDaJanela(FluxoReauditoria.TituloInstrucao, FluxoReauditoria.DicaInstrucao,
-            () => RefazerAsync(EtapaRefeita.Auditoria, [], comInstrucao: true));
+            () => RefazerAsync(EtapaRefeita.Auditoria, [], comInstrucao: true, grupo: linha));
     }
 
     Task ReauditarItemAsync()
     {
         if (ItemSelecionado is not { } it || IdDaIa(it) is not { } id) return Task.CompletedTask;
         var numero = sessao?.Revisao.Projeto.NumeroAtual(it.Id) is { } n ? $"{n:00}" : null;
-        return RefazerAsync(EtapaRefeita.Auditoria, [id], numero);
+        return RefazerAsync(EtapaRefeita.Auditoria, [id], numero, grupo: it.Id);
     }
 
     /// <summary>Faixa › Revisão › Reauditar (itens vazio).</summary>
     Task ReauditarAsync(IReadOnlyList<string> itens) => RefazerAsync(EtapaRefeita.Auditoria, itens);
 
     /// <summary>A partida: a janela de escolha e a execução (no mesmo registro da análise).</summary>
-    async Task RefazerAsync(EtapaRefeita etapa, IReadOnlyList<string> itens, string? numeroDoItem = null, bool comInstrucao = false)
+    async Task RefazerAsync(EtapaRefeita etapa, IReadOnlyList<string> itens, string? numeroDoItem = null, bool comInstrucao = false, string? grupo = null)
     {
         if (sessao is not { } origem) return;
+        var contexto = grupo is not null ? ContextoParaAjuste(origem.Revisao.Projeto, grupo) : null;
         var caminho = origem.Caminho;
         var execucao = execucaoDoAberto ?? await Task.Run(() => ExecucaoDoRelatorio.Localizar(caminho));
         var titulo = comInstrucao ? FluxoReauditoria.TituloInstrucao : FluxoReauditoria.TituloDa(etapa, itens.Count);
@@ -112,7 +113,7 @@ public sealed partial class MainWindow
         if (!ReferenceEquals(sessao, origem)) return;
         if (origem.TemAlteracoesNaoGravadas && !await GravarAgoraAsync()) return;
         if (!ReferenceEquals(sessao, origem)) return;
-        var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, origem.Caminho, etapa, instrucao);
+        var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, origem.Caminho, etapa, instrucao, contexto);
         var iniciada = await PartirAsync(async () => await sessaoNR.ReauditarAsync(execucao, pedido, await ajustes.ResolverPastaQgisAsync(), ajustes.PastaKit, ajustes.PastaKitEfetiva), null);
         if (iniciada is null) return;
         MostrarMensagem(InfoBarSeverity.Informational, titulo, instrucao is not null ? FluxoReauditoria.IniciadaInstrucao : FluxoReauditoria.Iniciada(etapa, itens.Count));

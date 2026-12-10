@@ -10,6 +10,28 @@ public sealed record DadosNovoProcesso(string Numero, int Ano, string Requerente
     public DadosNovoProcesso(int numero, int ano, string requerente) : this(numero.ToString(CultureInfo.InvariantCulture), ano, requerente) { }
 }
 
+/// <summary>O formulário guarda o texto por pasta. Só uma edição pendente substitui o pedido de uma execução na retomada.</summary>
+internal sealed class PedidosDoFormulario
+{
+    readonly Dictionary<string, (string Texto, bool Editado)> pedidos = new(StringComparer.OrdinalIgnoreCase);
+
+    public string Texto(string? pasta, string padrao) => pedidos.TryGetValue(pasta ?? "", out var r) ? r.Texto : padrao;
+
+    public void Editar(string? pasta, string texto) => pedidos[pasta ?? ""] = (texto, true);
+
+    public void Selecionar(string? anterior, string? proxima)
+    {
+        if (anterior is null && proxima is not null && pedidos.Remove("", out var inicial)) pedidos[proxima] = inicial;
+    }
+
+    public string? ParaRetomar(string pasta) => pedidos.TryGetValue(pasta, out var r) && r.Editado ? r.Texto : null;
+
+    public void Enviado(string pasta, string? texto)
+    {
+        if (pedidos.TryGetValue(pasta, out var r) && r.Texto == texto) pedidos[pasta] = (r.Texto, false);
+    }
+}
+
 /// <summary>Em que pé está uma etapa da análise na vista da execução.</summary>
 public enum EstadoEtapa { Feita, Agora, Pendente, Erro }
 
@@ -31,7 +53,6 @@ public static class FluxoNovoRelatorio
     public const string CancelarAnalise = "Cancelar análise";
     public const string Voltar = "Voltar";
     public const string RetomarTitulo = "Retomar a análise?";
-    public const string PedidoContinuar = "Continue a análise deste processo de onde ela parou: aproveite os arquivos de trabalho já gravados na pasta .pmvni-ai e não refaça o que já foi feito.";
     public const string FecharTitulo = "Pausar a análise e fechar?";
     public const string FecharSim = "Pausar e fechar";
     public const string FecharNao = "Continuar";

@@ -78,6 +78,51 @@ public class MapaDaJanelaTestes
     }
 
     [Fact]
+    public void comandos_do_mapa_sao_relativos_e_precisam_atender_o_pedido_inteiro()
+    {
+        var atual = MapaDaJanela.Opcoes(null) with { Aproximacao = 1.6 };
+        foreach (var sugestao in MapaDaJanela.Sugestoes) Assert.NotNull(MapaDaJanela.ResolverPedido(sugestao, atual));
+        var novas = MapaDaJanela.ResolverPedido("Aproxime o lote em 25% e tire as cotas e mostre o proprietário", atual)!.Novas!;
+        Assert.Equal(2, novas.Aproximacao);
+        Assert.False(novas.Cotas);
+        Assert.Equal(atual.Quadro | CamposDoQuadro.Proprietario, novas.Quadro);
+        Assert.Null(MapaDaJanela.ResolverPedido("Aproxime o lote e pinte o rio", atual));
+        Assert.Null(MapaDaJanela.ResolverPedido("Afaste para ver a rua e o rio sem remover as cotas", atual));
+        Assert.Null(MapaDaJanela.ResolverPedido("Aproxime", atual with { Aproximacao = 3 })!.Novas);
+        var mesmo = MapaDaJanela.InterpretarResposta("""{"cotas":true}""", atual);
+        Assert.Contains("já usa", mesmo!.Motivo);
+        var inaplicavel = MapaDaJanela.InterpretarResposta("""{"nao_atendido":"A cor do rio vem da base."}""", atual);
+        Assert.Null(inaplicavel!.Novas);
+        Assert.Contains("rio", inaplicavel.Motivo);
+        Assert.Null(MapaDaJanela.InterpretarResposta("""{"nao_atendido":"cor","cotas":false}""", atual));
+        Assert.Null(MapaDaJanela.InterpretarResposta("""{"cotas":true,"cotas":false}""", atual));
+        Assert.Equal(CamposDoQuadro.AreaNaBase | CamposDoQuadro.Inscricao,
+            MapaDaJanela.InterpretarResposta("""{"quadro":["Área na base","inscrição"]}""", atual)!.Novas!.Quadro);
+    }
+
+    [Fact]
+    public void inscricao_do_imovel_pode_vir_da_ficha_ou_da_consulta_e_o_prompt_usa_a_versao_escolhida()
+    {
+        var p = Sessao().Projeto;
+        var loc = p.Documento["localizacao"]!;
+        loc["sem_mapa"] = new JsonObject();
+        loc["dados"] = JsonNode.Parse("""[{"rotulo":"Inscrição do bloco 2","valor":"01.05.028.0146.002"}]""");
+        Assert.Null(MapaDaJanela.Inscricao(p));
+        loc["dados"]!.AsArray().Add(JsonNode.Parse("""{"rotulo":"Inscrição imobiliária","valor":"01.05.028.0146.001"}"""));
+        Assert.Equal("01.05.028.0146.001", MapaDaJanela.Inscricao(p));
+        Assert.Null(MapaDaJanela.SemQgis(p, @"C:\base"));
+        p.Documento["_conferencia_chatgpt"] = JsonNode.Parse("""{"consulta_qgis":{"feicao":4,"feicao_cartografica":{"inscricao":"01.05.028.0144.001"}}}""");
+        Assert.Equal("01.05.028.0144.001", MapaDaJanela.Inscricao(p));
+        var v = new VersoesDoMapa();
+        var mapa = JsonNode.Parse("""{"indicacao":{"modo":"LOTE","feicao":17,"inscricao":"01.05.028.0145.001"}}""")!.AsObject();
+        var selecionada = v.Adicionar("lote marcado", mapa, []);
+        var prompt = MapaDaJanela.Prompt("aproxime", MapaDaJanela.Opcoes(null), p, selecionada);
+        Assert.Contains("\"feicao\":17", prompt);
+        Assert.Contains("01.05.028.0145.001", prompt);
+        Assert.Contains("lote marcado", prompt);
+    }
+
+    [Fact]
     public void ia_so_traduz_o_pedido_em_escolhas_do_mapa()
     {
         var atual = MapaDaJanela.Opcoes(null);

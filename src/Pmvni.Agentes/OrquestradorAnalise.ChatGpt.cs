@@ -262,6 +262,8 @@ public sealed partial class OrquestradorAnalise
                 - converter um desenho SVG em PNG: "{Environment.ProcessPath}" --rasterizar-vista "vista.svg" "vista.png"
                 Consulte diretamente a base QGIS mesmo com relatório territorial anexado. Cite o PDF como fonte documental. O Editor gera o mapa nativo ao importar: registre a feição ou a inscrição e localizacao.origem_grafica = "mapa_nativo", sem imagem. Se o imóvel não for identificado, registre a ausência do mapa.
                 """;
+            if (pe.Retomar && File.Exists(Path.Combine(pasta, "entrada-anterior.json")))
+                prompt += "\nA entrada mudou. Compare entrada-editor.json com entrada-anterior.json e reavalie os grupos, a auditoria e o relatório afetados pelo pedido ou pelas peças.";
             prompt += BlocoDoPedidoDoAnalista(pe.Texto);
             if (avisoDaCopia is not null) prompt += "\n" + avisoDaCopia;
             string PedidoDeRetomada(string? pendencia) =>

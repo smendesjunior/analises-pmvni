@@ -85,4 +85,31 @@ public sealed class IaDespachoExecucaoTestes : IDisposable
         Assert.Equal("**Medidas**\n- Área", IaAjusteTexto.LerMarkdown("```markdown\nTexto ajustado: “**Medidas**\n- Área”\n```"));
         Assert.Null(IaAjusteTexto.LerMarkdown("Texto ajustado: \"\""));
     }
+    [Theory]
+    [InlineData(TipoDespacho.Correcao)]
+    [InlineData(TipoDespacho.Aprovacao)]
+    [InlineData(TipoDespacho.Entrega)]
+    [InlineData(TipoDespacho.Devolucao)]
+    [InlineData(TipoDespacho.Generico)]
+    public void Instrucao_da_previa_edita_o_paragrafo_pela_chave_e_preserva_os_demais(TipoDespacho tipo)
+    {
+        var r = new RascunhoDespacho(tipo, "1/2099", "Exemplo", "Teste", new DateOnly(2099, 1, 1), []);
+        var paragrafos = new[]
+        {
+            new ParagrafoPrevia("Texto recebido", EstiloPrevia.Corpo, null, "texto:3", "Texto recebido") { Grupo = "bloco:1" },
+            new ParagrafoPrevia("Texto oculto", EstiloPrevia.Corpo, null, "texto:4", "Texto oculto") { Oculto = true }
+        };
+        var campos = IaDespacho.CamposDaPrevia(paragrafos);
+        var prompt = IaDespacho.Prompt(r, "Escreva Revisado", campos);
+        Assert.Contains("Texto recebido", prompt);
+        Assert.DoesNotContain("Texto oculto", prompt);
+        Assert.Null(IaDespacho.LerEdicao("""{"campos":{"texto:4":"Outra edição"}}""", tipo, campos));
+        var edicao = IaDespacho.LerEdicao("""{"campos":{"texto:3":"**Revisado**"}}""", tipo, campos);
+        Assert.NotNull(edicao);
+        IaDespacho.AplicarEdicao(r, edicao, campos);
+        Assert.Equal("Revisado", r.TextoDoModelo(3));
+        Assert.True(r.Rico("texto:3", "Revisado")!.Paragrafos.Single().Trechos.Single().Negrito);
+        Assert.Equal("Teste", r.Assunto);
+    }
+
 }

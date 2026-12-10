@@ -9,6 +9,86 @@ namespace Pmvni.App;
 /// <summary>Executa a edição da janela sobre uma cópia de um relatório de teste no modo --captura.</summary>
 public sealed partial class MainWindow
 {
+    async Task ConferirJanelaMapaAsync(string pasta)
+    {
+        var dados = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_DADOS")
+            ?? throw new InvalidOperationException("Informar o dados.json fictício com a localização do lote.");
+        var baseQgis = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_QGIS");
+        if (!Directory.Exists(baseQgis)) throw new DirectoryNotFoundException("Informar a base em PMVNI_CAPTURA_QGIS.");
+        var pacote = Path.Combine(pasta, "janela-mapa.rpmvni");
+        var pastaAnterior = ajustes.PastaQgisRede;
+        ajustes.PastaQgisRede = baseQgis;
+        try
+        {
+            if (!await ImportarParaAsync(dados, pacote) || sessao is not { } s)
+                throw new InvalidOperationException("O relatório de teste não abriu: " + InfoMensagemAtual.Message);
+            await SelecionarAsync(MapaDoRelatorio.Linha);
+            AbrirJanelaGrupo();
+            if (semQgis is not null || pedidoDoMapa is null || ajustarMapa is null)
+                throw new InvalidOperationException("A janela de localização não abriu para ajuste: " + semQgis);
+            var anterior = MapaDoRelatorio.Imagem(s.Revisao.Projeto);
+            var inicial = escolhasDoMapa;
+
+            async Task<VersaoDoMapa> PedirAsync(string pedido)
+            {
+                var numero = versoesDoMapa!.Todas.Count;
+                pedidoDoMapa!.Text = pedido;
+                new ButtonAutomationPeer(ajustarMapa!).Invoke();
+                var tempo = System.Diagnostics.Stopwatch.StartNew();
+                do
+                {
+                    await Task.Delay(100);
+                    if (versoesDoMapa is { Pendente: true } v && v.Todas.Count == numero + 1 && validarMapa?.IsEnabled == true)
+                        return v.Escolhida;
+                } while (tempo.Elapsed < TimeSpan.FromMinutes(2));
+                throw new InvalidOperationException($"O botão Ajustar não gerou a versão para «{pedido}»: {estadoDoPedidoDoMapa?.Text} {InfoMensagemAtual.Message}");
+            }
+
+            var perto = await PedirAsync("Aproxime o lote");
+            if (perto.Png is not { Length: > 8 } pngPerto || escolhasDoMapa.AproximacaoEfetiva <= inicial.AproximacaoEfetiva)
+                throw new InvalidOperationException("O primeiro pedido não aproximou o lote.");
+            var semCotas = await PedirAsync("Tire as cotas");
+            if (semCotas.Png is not { Length: > 8 } png || escolhasDoMapa.Cotas ||
+                escolhasDoMapa.AproximacaoEfetiva <= inicial.AproximacaoEfetiva || pngPerto.AsSpan().SequenceEqual(png))
+                throw new InvalidOperationException("Retirar as cotas não preservou o enquadramento ou não gerou outro PNG.");
+            var ultima = semCotas;
+            var testarProvedor = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_MAPA_PROVEDOR") == "1";
+            if (testarProvedor)
+            {
+                const string livre = "Para ver mais do entorno, gostaria que a aproximação ficasse em 0,75 e as cotas continuassem desligadas.";
+                if (MapaDaJanela.ResolverPedido(livre, escolhasDoMapa) is not null)
+                    throw new InvalidOperationException("O pedido de teste precisa passar pelo provedor externo.");
+                ultima = await PedirAsync(livre);
+                if (escolhasDoMapa.AproximacaoEfetiva != 0.75 || escolhasDoMapa.Cotas ||
+                    ultima.Png is not { Length: > 8 } livrePng || png.AsSpan().SequenceEqual(livrePng))
+                    throw new InvalidOperationException("O pedido ao provedor não gerou o mapa solicitado.");
+                png = livrePng;
+            }
+            if (MapaDoRelatorio.Imagem(s.Revisao.Projeto) != anterior)
+                throw new InvalidOperationException("A prévia mudou o relatório antes da validação.");
+            var imagem = ultima.Mapa!["imagem"]!.GetValue<string>();
+            var opcoes = escolhasDoMapa;
+            new ButtonAutomationPeer(validarMapa!).Invoke();
+            var espera = System.Diagnostics.Stopwatch.StartNew();
+            while ((versoesDoMapa?.Pendente != false || MapaDoRelatorio.Imagem(s.Revisao.Projeto) != imagem) && espera.Elapsed < TimeSpan.FromSeconds(30))
+                await Task.Delay(100);
+            if (versoesDoMapa?.Pendente != false || MapaDoRelatorio.Imagem(s.Revisao.Projeto) != imagem)
+                throw new InvalidOperationException("O botão de validação não aplicou a versão escolhida: " + InfoMensagemAtual.Message);
+            await SalvarAsync();
+            if (!await FecharSessaoAsync() || !await AbrirPacoteAsync(pacote))
+                throw new InvalidOperationException("Não foi possível reabrir o relatório de teste.");
+            await SelecionarAsync(MapaDoRelatorio.Linha);
+            AbrirJanelaGrupo();
+            if (MapaDoRelatorio.Imagem(sessao!.Revisao.Projeto) != imagem || escolhasDoMapa.Cotas ||
+                escolhasDoMapa.AproximacaoEfetiva != opcoes.AproximacaoEfetiva || imagemDaPreviaDoMapa is not { } caminho ||
+                !(await File.ReadAllBytesAsync(caminho)).SequenceEqual(png))
+                throw new InvalidOperationException("A imagem ou as opções do mapa mudaram após reabrir o pacote.");
+            var origem = testarProvedor ? "Duas sugestões locais e pedido livre ao provedor verificados." : "Duas sugestões locais verificadas.";
+            await File.WriteAllTextAsync(Path.Combine(pasta, "janela-mapa.ok"), $"{origem} Aproximação {opcoes.AproximacaoEfetiva}; cotas desativadas. Imagem validada e reaberta: {imagem}.");
+        }
+        finally { ajustes.PastaQgisRede = pastaAnterior; }
+    }
+
     async Task ConferirJanelaRelatorioAsync(string pasta)
     {
         var json = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_DADOS")

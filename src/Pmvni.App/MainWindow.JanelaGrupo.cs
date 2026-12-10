@@ -814,6 +814,12 @@ public sealed partial class MainWindow
             MostrarMensagem(InfoBarSeverity.Warning, "O campo mudou durante a consulta", "Confira o texto atual e repita o pedido à IA.");
             return;
         }
+        if (novo == antes)
+        {
+            MostrarMensagem(InfoBarSeverity.Informational, "Texto mantido pela IA",
+                "A resposta repetiu o texto da caixa. O pedido continua aberto para você ajustar a instrução.");
+            return;
+        }
         linha.TrocarTexto(novo);
         pendentes.Digitado(campo, novo, linha.Caixa.Tag as string ?? "");
         linha.DefinirPendente(pendentes.Pendente(campo));

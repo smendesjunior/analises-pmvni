@@ -74,6 +74,13 @@ internal static class AutotesteGrupoDespacho
         if (rico.TextoPlano != "Texto revisado." || !rico.Paragrafos.SelectMany(p => p.Trechos).Any(t => t.Negrito))
             throw new InvalidOperationException("Concluir não guardou a resposta formatada da IA.");
         editor = await Abrir();
+        editor.Caixa.Document.Selection.SetRange(6, 14);
+        resposta = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var parcial = editor.PedirIaParaCapturaAsync("Corrija só a seleção.");
+        resposta.SetResult("**corrigido**");
+        if (await parcial is not null || editor.TextoPuro != "Texto corrigido.")
+            throw new InvalidOperationException("A edição da seleção alterou o texto ao redor: " + editor.TextoPuro);
+        editor.Carregar(rico);
         resposta = new(TaskCreationOptions.RunContinuationsAsynchronously);
         ajuste = editor.PedirIaParaCapturaAsync("Ajuste novamente.");
         rico = TextoRico.DeTexto("Edição concorrente.");

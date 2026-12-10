@@ -5,6 +5,9 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 ## 6.1.18
 
 - A reescrita com IA considera os campos da mesma janela. As orientações do relatório usam linguagem simples e pedem ações no infinitivo.
+- Na janela do mapa, o pedido usa a versão selecionada. O Editor mostra a prévia gerada no QGIS ou explica por que o ajuste não foi aplicado.
+- Nos despachos, a IA pode editar os campos do tipo de documento aberto. Na retomada de uma análise, o Editor considera a instrução atual do processo.
+- A reauditoria recebe a linha selecionada e suas informações atuais. No grupo do relatório, Enter envia a instrução para a IA.
 - Os botões de validar e reescrever acompanham a caixa quando o título ocupa mais de uma linha.
 - Nos novos relatórios, o mapa do imóvel vem da base municipal do QGIS. O relatório territorial anexado serve de fonte para identificar e conferir o imóvel.
 

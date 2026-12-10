@@ -12,8 +12,24 @@ internal static partial class IaAjusteTexto
 {
     static readonly JsonSerializerOptions Relaxado = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    internal static string Contexto(RascunhoDespacho r, string chave, GrupoDespacho? grupo)
+    {
+        var exigencia = grupo is null ? null : GruposDespacho.IdDaExigencia(grupo.Id);
+        var assunto = r.Pendencias.FirstOrDefault(p => p.ItemId == exigencia)?.Grupo ??
+            (grupo is null ? null : GruposDespacho.TituloDoGrupo(grupo.Id));
+        return JsonSerializer.Serialize(new
+        {
+            tipo = RegistroModelos.Rotulo(r.Tipo), assunto = r.Assunto,
+            campo = grupo?.Campos.FirstOrDefault(c => c.Chave == chave)?.Rotulo ?? GruposDespacho.NomeDoCampo(chave),
+            titulo = grupo?.Titulo, situacao = grupo?.Situacao,
+            campos_relacionados = grupo?.Campos.Where(c => c.Chave != chave).Select(c => new { nome = c.Rotulo, texto = c.Valor }),
+            exigencias_relacionadas = r.Pendencias.Where(p => p.Incluida && p.Grupo == assunto && p.ItemId != exigencia)
+                .Select(p => new { item = p.Numero, titulo = p.Titulo, texto = p.Texto, fundamento = p.Fundamento })
+        }, Relaxado);
+    }
+
     /// <summary>O pedido: regras de redação do despacho, o contexto (grupo, título do item, fundamento) e o texto atual, como dados JSON.</summary>
-    internal static string Prompt(string texto, string? grupo = null, string? tituloItem = null, string? fundamento = null)
+    internal static string Prompt(string texto, string? grupo = null, string? tituloItem = null, string? fundamento = null, string? contexto = null)
     {
         ArgumentNullException.ThrowIfNull(texto);
         var sb = new StringBuilder();
@@ -25,6 +41,7 @@ internal static partial class IaAjusteTexto
           .Append("citações de lei e referências \"item NN\" exatamente como estão.\n")
           .Append("3. Tamanho parecido com o original; uma frase ou poucas frases, sem quebras de linha, sem lista, sem título.\n")
           .Append("4. O contexto abaixo serve só para entender o texto; não o copie para dentro da exigência.\n\n");
+        if (contexto is not null) sb.Append("Dados relacionados do despacho (contexto JSON): ").Append(contexto).Append('\n');
         if (!string.IsNullOrWhiteSpace(grupo)) sb.Append("Grupo (contexto): ").Append(JsonSerializer.Serialize(grupo.Trim(), Relaxado)).Append('\n');
         if (!string.IsNullOrWhiteSpace(tituloItem)) sb.Append("Item do relatório (contexto): ").Append(JsonSerializer.Serialize(tituloItem.Trim(), Relaxado)).Append('\n');
         if (!string.IsNullOrWhiteSpace(fundamento)) sb.Append("Fundamento (contexto): ").Append(JsonSerializer.Serialize(fundamento.Trim(), Relaxado)).Append('\n');
@@ -35,7 +52,7 @@ internal static partial class IaAjusteTexto
 
     /// <summary>O pedido livre do editor de texto (2026-12-02): a instrução do usuário, o texto atual em Markdown simples
     /// (<see cref="TextoRicoMarkdown"/>) e as marcas que a resposta pode usar; o contexto da exigência, se houver.</summary>
-    internal static string PromptLivre(string instrucao, string markdown, TipoDespacho? tipo = null, string? grupo = null, string? tituloItem = null, string? fundamento = null)
+    internal static string PromptLivre(string instrucao, string markdown, TipoDespacho? tipo = null, string? grupo = null, string? tituloItem = null, string? fundamento = null, string? contexto = null)
     {
         ArgumentNullException.ThrowIfNull(instrucao);
         ArgumentNullException.ThrowIfNull(markdown);
@@ -52,6 +69,7 @@ internal static partial class IaAjusteTexto
           .Append("uma linha por parágrafo, listas com \"- \" ou \"1. \" e tabelas com | coluna | coluna | (linha de separação | --- | depois da primeira). ")
           .Append("Mantenha a formatação do texto atual onde ela continuar fazendo sentido. Não use títulos (#), links nem blocos de código.\n")
           .Append("4. O contexto abaixo serve só para entender o texto; não o copie para a resposta.\n\n");
+        if (contexto is not null) sb.Append("Dados relacionados do despacho (contexto JSON): ").Append(contexto).Append('\n');
         if (!string.IsNullOrWhiteSpace(grupo)) sb.Append("Grupo (contexto): ").Append(JsonSerializer.Serialize(grupo.Trim(), Relaxado)).Append('\n');
         if (!string.IsNullOrWhiteSpace(tituloItem)) sb.Append("Item do relatório (contexto): ").Append(JsonSerializer.Serialize(tituloItem.Trim(), Relaxado)).Append('\n');
         if (!string.IsNullOrWhiteSpace(fundamento)) sb.Append("Fundamento (contexto): ").Append(JsonSerializer.Serialize(fundamento.Trim(), Relaxado)).Append('\n');

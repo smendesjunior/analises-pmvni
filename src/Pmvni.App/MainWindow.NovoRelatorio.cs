@@ -45,6 +45,14 @@ public sealed partial class MainWindow
     ExecucaoEmCurso? execucaoMostrada, ultimoResultadoNR;
     IReadOnlyList<Processo> processosNR = [];
     Processo? processoNR;
+    readonly PedidosDoFormulario pedidosNR = new();
+    bool preenchendoPedidoNR;
+    void MostrarPedidoDoProcesso(string? pasta)
+    {
+        preenchendoPedidoNR = true;
+        try { PedidoTexto = pedidosNR.Texto(pasta, ajustes.PedidoPadrao); }
+        finally { preenchendoPedidoNR = false; }
+    }
     List<AnexoNovo> anexosNR = [];
     readonly Dictionary<string, List<AnexoNovo>> rascunhosAnexos = new(StringComparer.OrdinalIgnoreCase);
     bool importandoAnexos, iniciandoAnalise;
@@ -143,7 +151,10 @@ public sealed partial class MainWindow
         };
         n.BotaoCriarProcesso.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(async () => await CriarProcessoNaVezAsync()));
         MontarCategoriasDeAnexos();
-        n.CaixaPedido.TextChanged += (_, _) => { };
+        n.CaixaPedido.BeforeTextChanging += (_, e) =>
+        {
+            if (!preenchendoPedidoNR) pedidosNR.Editar(processoNR?.Pasta, e.NewText);
+        };
         n.BotaoChatGpt.Click += async (_, _) => await AnalisarAsync(Provedor.ChatGpt);
         n.BotaoClaude.Click += async (_, _) => await AnalisarAsync(Provedor.Claude);
         n.BotaoVoltarRelatorio.Click += (_, _) => FecharPaginaNovoRelatorio();
@@ -239,7 +250,7 @@ public sealed partial class MainWindow
         if (execucaoMostrada is null && emCurso.Count > 0) MostrarExecucaoNR(emCurso[0]);
         else if (execucaoMostrada is null) NR.MostrarExecucao(false);
         // Ajustes › Inteligência artificial › Pedido padrão: o texto que já vem na caixa (só se ela estiver vazia; nada digitado se perde).
-        if (string.IsNullOrEmpty(NR.CaixaPedido.Text) && ajustes.PedidoPadrao.Length > 0) NR.CaixaPedido.Text = ajustes.PedidoPadrao;
+        MostrarPedidoDoProcesso(processoNR?.Pasta);
         tarefaListaNR = CarregarProcessosNRAsync(origem, selecionado, aberto);
         await tarefaListaNR;
         await LerPecasAsync();
@@ -336,6 +347,8 @@ public sealed partial class MainWindow
     {
         if (!string.Equals(processoNR?.Pasta, p?.Pasta, StringComparison.OrdinalIgnoreCase))
         {
+            pedidosNR.Selecionar(processoNR?.Pasta, p?.Pasta);
+            MostrarPedidoDoProcesso(p?.Pasta);
             // Anexos temporários acompanham a primeira seleção. Depois pertencem à pasta escolhida.
             if (processoNR is { } anterior)
             {
@@ -796,6 +809,7 @@ public sealed partial class MainWindow
             AtualizarBotoesNR();
         }
         if (e is null) return null;
+        pedidosNR.Enviado(e.Processo.Pasta, e.Texto);
         EsquecerImportacaoPendente(e.Registro.Pasta);
         // 2026-11-30: a reauditoria não é guardada como análise a continuar: se ela falhar ou o Editor fechar, a reabertura não retoma a análise inteira.
         if (e.Reauditoria is null && !ajustes.ExecucoesChatGpt.Any(x => MesmoRegistro(x.Registro, e.Registro.Pasta)))
@@ -874,14 +888,14 @@ public sealed partial class MainWindow
             // A análise continua no mesmo registro, com o mesmo plugin, a partir das rodadas já confirmadas.
             NR.AvisoResultado.IsOpen = false;
             await LerPecasAsync();
-            var iniciada = await AnalisarComPerfilAsync(cg.Provedor, cg.Processo, [], FluxoNovoRelatorio.PedidoContinuar, null, cg.Registro);
+            var iniciada = await AnalisarComPerfilAsync(cg.Provedor, cg.Processo, [], pedidosNR.ParaRetomar(cg.Processo.Pasta), null, cg.Registro);
             if (iniciada is not null) continuarChatGpt = null;
             return iniciada;
         }
         if (ultimoResultadoNR is not { } anterior || !Provedores.PeloKit(anterior.Provedor)) return null;
         NR.AvisoResultado.IsOpen = false;
         await LerPecasAsync();
-        return await AnalisarComPerfilAsync(anterior.Provedor, anterior.Processo, [], anterior.Texto, enviados: null, registroAnterior: anterior.Registro.Pasta);
+        return await AnalisarComPerfilAsync(anterior.Provedor, anterior.Processo, [], pedidosNR.ParaRetomar(anterior.Processo.Pasta), enviados: null, registroAnterior: anterior.Registro.Pasta);
     });
 
     // ---------- vista da execução ----------
@@ -1559,6 +1573,10 @@ public sealed partial class MainWindow
         var texto = $"A análise de {FluxoNovoRelatorio.Identificacao(processo)} com o {Provedores.Nome(original)} parou"
             + (string.IsNullOrWhiteSpace(motivo) ? "." : $": {motivo}")
             + " A retomada usa as rodadas já confirmadas no registro.";
+        var instrucao = pedidosNR.ParaRetomar(processo.Pasta);
+        texto += instrucao is null ? " Será usado o pedido gravado nesta análise."
+            : string.IsNullOrWhiteSpace(instrucao) ? " O pedido foi limpo no formulário."
+            : "\nPedido atualizado: " + instrucao;
         var indice = await Perguntas.Atual.EscolherNaListaAsync(FluxoNovoRelatorio.RetomarTitulo, texto, itens, 0, "Retomar", "Descartar análise");
         if (indice == itens.Length)
         {
@@ -1569,11 +1587,11 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Continua a análise do registro (sem anexos novos); a retomada só vale com o plugin que fez a análise.</summary>
-    Task<ExecucaoEmCurso?> ContinuarComOutraIaAsync(Provedor p, Processo processo, string pastaRegistro) => NaFilaAsync(async () =>
+    Task<ExecucaoEmCurso?> ContinuarComOutraIaAsync(Provedor p, Processo processo, string pastaRegistro, bool usarPedidoDoFormulario = true) => NaFilaAsync(async () =>
     {
         NR.AvisoResultado.IsOpen = false;
         await LerPecasAsync();
-        return await AnalisarComPerfilAsync(p, processo, [], FluxoNovoRelatorio.PedidoContinuar, enviados: null, registroAnterior: pastaRegistro);
+        return await AnalisarComPerfilAsync(p, processo, [], usarPedidoDoFormulario ? pedidosNR.ParaRetomar(processo.Pasta) : null, enviados: null, registroAnterior: pastaRegistro);
     });
 
     async Task AtualizarReferenciasDeRegistroAsync(List<ExecucaoClaudePendente> pendentes)
@@ -1613,7 +1631,7 @@ public sealed partial class MainWindow
                 await ImportarPendenteAsync(c with { Documento = null, Pdf = null });
                 return;
             }
-            if (await ContinuarComOutraIaAsync(c.Provedor, c.Processo, c.Registro) is not null)
+            if (await ContinuarComOutraIaAsync(c.Provedor, c.Processo, c.Registro, usarPedidoDoFormulario: false) is not null)
                 importacoesPendentes.RemoveAll(i => MesmoRegistro(i.Registro, c.Registro));
         }
         else await ImportarPendenteAsync(c);

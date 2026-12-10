@@ -43,6 +43,13 @@ public sealed partial class PaginaNovoDespacho
     internal bool GrupoAguardandoIa => camposNaJanela.Any(c => c.Editor?.AguardandoIa == true);
     internal bool GrupoComEdicao => GrupoAguardandoIa || camposNaJanela.Any(c => Lido(c) is not null);
 
+    internal GrupoDespacho? ContextoDoCampo(string chave)
+    {
+        if (grupoNaJanela is not { } grupo || camposNaJanela.All(c => c.Campo.Chave != chave)) return null;
+        return grupo with { Campos = camposNaJanela.Select(c => Lido(c) is { } e
+            ? c.Campo with { Valor = e.Texto, Rico = e.Rico } : c.Campo).ToArray() };
+    }
+
     GrupoDespacho? grupoNaJanela;
     readonly List<CampoNaJanela> camposNaJanela = [];
     Point? posicaoJanelaGrupo;

@@ -503,11 +503,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 // Desenvolvimento: um PNG da janela em cada módulo, e fecha.
                 Directory.CreateDirectory(pastaCaptura);
                 var cenarioJanela = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS");
-                if (cenarioJanela is "janela-relatorio" or "janela-despacho")
+                if (cenarioJanela is "janela-relatorio" or "janela-despacho" or "janela-mapa")
                 {
                     try
                     {
                         if (cenarioJanela == "janela-relatorio") await ConferirJanelaRelatorioAsync(pastaCaptura);
+                        else if (cenarioJanela == "janela-mapa") await ConferirJanelaMapaAsync(pastaCaptura);
                         else await ConferirGeracaoComJanelaAbertaAsync(pastaCaptura);
                     }
                     catch (Exception e) { await File.WriteAllTextAsync(Path.Combine(pastaCaptura, "falha.txt"), e.ToString()); }
