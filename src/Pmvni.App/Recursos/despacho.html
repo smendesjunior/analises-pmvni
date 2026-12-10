@@ -445,6 +445,15 @@
       grupos = new Map(d.grupos.map((g) => [g.id, g]));
       const y = main.scrollTop,
         key = ativo?.dataset.chave;
+      const manterFoco = ativo && document.activeElement === ativo;
+      const sel = getSelection();
+      let offset = null;
+      if (manterFoco && sel.rangeCount && ativo.contains(sel.focusNode)) {
+        const antes = document.createRange();
+        antes.selectNodeContents(ativo);
+        antes.setEnd(sel.focusNode, sel.focusOffset);
+        offset = antes.toString().length;
+      }
       ativo = intervalo = null;
       renomear = null;
       main.replaceChildren();
@@ -468,7 +477,21 @@
       }
       if (key) {
         let s = buscar(key);
-        if (s) selecionar(s);
+        if (s) {
+          selecionar(s);
+          if (manterFoco) {
+            s.focus({ preventScroll: true });
+            const walker = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+            let restante = offset ?? 0;
+            while (walker.nextNode()) {
+              if (restante <= walker.currentNode.length) {
+                sel.collapse(walker.currentNode, restante);
+                break;
+              }
+              restante -= walker.currentNode.length;
+            }
+          }
+        }
       }
       $('#contexto').hidden = !ativo;
       main.scrollTop = y;
@@ -537,7 +560,9 @@
         $('#campos'),
         campos.map((c) => [c.rotulo, c.chave]),
       );
-      $('#campos').value = s.dataset.chave;
+      $('#campos').hidden = !campos.length;
+      $('#campos').value = s.dataset.chave || '';
+      for (const el of [$('#instrucao'), $('#pedir'), $('[data-action=restaurar]')]) el.hidden = !s.dataset.chave;
       $('#vis').hidden = !g;
       $('#aparece').checked = g?.visivel || false;
       $('#situacao').textContent = g?.situacao || '';
@@ -575,6 +600,7 @@
       if (!p || e.target.closest('[data-chave]')) return;
       const s = p.querySelector('[data-chave]');
       if (s) s.focus();
+      else if (grupos.has(p.dataset.grupo)) selecionar(p);
     });
     document.addEventListener('selectionchange', () => {
       const sel = getSelection();
@@ -688,6 +714,11 @@
       }
     });
     main.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && ['z', 'y'].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+        enviar(e.shiftKey || e.key.toLowerCase() === 'y' ? 'refazer' : 'desfazer');
+        return;
+      }
       if (e.key === 'Enter' && e.target.closest('[data-curto=true]')) e.preventDefault();
     });
     main.addEventListener('paste', (e) => {
@@ -730,8 +761,7 @@
       }
       const a = b.dataset.action;
       if (a === 'undo' || a === 'redo') {
-        if (ativo && document.queryCommandEnabled(a)) comando(a);
-        else enviar(a === 'undo' ? 'desfazer' : 'refazer');
+        enviar(a === 'undo' ? 'desfazer' : 'refazer');
       }
       if (a === 'table' && retomar())
         comando(
@@ -834,12 +864,16 @@
         const { s, r } = pendenteIA,
           tmp = node('span');
         rico(tmp, d.rico);
+        if (r) {
+          r.deleteContents();
+          const fragment = document.createDocumentFragment();
+          fragment.append(...tmp.childNodes);
+          r.insertNode(fragment);
+        } else {
+          s.replaceChildren(...tmp.childNodes);
+        }
         s.focus();
-        const range = r || document.createRange();
-        if (!r) range.selectNodeContents(s);
-        getSelection().removeAllRanges();
-        getSelection().addRange(range);
-        document.execCommand('insertHTML', false, tmp.innerHTML);
+        getSelection().collapse(s, s.childNodes.length);
         gravar(s);
       }
       if (d.tipo === 'fimIa') {

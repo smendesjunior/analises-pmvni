@@ -31,7 +31,8 @@ internal static class AutotesteGrupoDespacho
             { Grupo = "exigencia:teste" }], layout);
         pagina.DescreverNaFolha = id => new GrupoDespacho(id, "Exigência", "Teste", true, null,
             [new CampoGrupo(chave, "Texto", TipoCampoGrupo.Rico, rico.TextoPlano, rico, null, false)]);
-        pagina.PedirAIaNoEditor = (_, _, _, _) => Task.FromResult("Texto **revisado**.");
+        bool pediuIa = false;
+        pagina.PedirAIaNoEditor = (_, _, _, _) => { pediuIa = true; return Task.FromResult("Texto **revisado**."); };
         pagina.GrupoEditado += edicoes => rico = edicoes.Single().Rico!;
         var web = pagina.DocumentoEditavel;
         for (var i = 0; i < 160; i++)
@@ -39,6 +40,7 @@ internal static class AutotesteGrupoDespacho
             if (web.CoreWebView2 is not null && await web.ExecuteScriptAsync("!!document.querySelector('[contenteditable=true]')") == "true") break;
             await Task.Delay(50);
         }
+        web.Focus(FocusState.Programmatic);
         var ok = await web.ExecuteScriptAsync("""
             (() => {
                 const el = document.querySelector('[contenteditable=true]');
@@ -65,6 +67,7 @@ internal static class AutotesteGrupoDespacho
         await web.ExecuteScriptAsync("""
             (() => {
                 const el = document.querySelector('[data-chave]');
+                escolher(el.dataset.chave);
                 getSelection().collapse(el, el.childNodes.length);
                 document.querySelector('#instrucao').value = 'Reescreva';
                 pedirIa();
@@ -72,7 +75,7 @@ internal static class AutotesteGrupoDespacho
             """);
         for (var i = 0; i < 80 && rico.TextoPlano != "Texto revisado."; i++) await Task.Delay(50);
         if (rico.TextoPlano != "Texto revisado." || !rico.Paragrafos.SelectMany(p => p.Trechos).Any(t => t.Negrito))
-            throw new InvalidOperationException("A IA não aplicou o texto formatado na folha fictícia: " + rico + " / "
-                + await web.ExecuteScriptAsync("document.querySelector('[data-chave]').innerHTML"));
+            throw new InvalidOperationException("A IA não aplicou o texto formatado na folha fictícia. Pedido recebido: " + pediuIa + ". Texto: " + rico + " / "
+                + await web.ExecuteScriptAsync("[document.querySelector('[data-chave]').innerHTML,!!pendenteIA, typeof pedirIa,document.querySelector('#instrucao').value,ativo?.dataset.chave]"));
     }
 }
