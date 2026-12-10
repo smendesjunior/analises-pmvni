@@ -2,17 +2,11 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Revisao;
-using Windows.Foundation;
+using Microsoft.UI.Xaml.Documents;
 
 namespace Pmvni.App;
 
-/// <summary>A janela flutuante do grupo do despacho (2026-12-06, pedido do usuário: "o mesmo sistema de grupos dos relatórios em todos os
-/// tipos de despacho"). Clicar num grupo da folha (cabeçalho, exigência, título de grupo, parágrafo) abre a janela dele, montada a partir
-/// de <see cref="GruposDespacho.Descrever"/>: "No despacho: Aparece/Fora", as caixas de uma linha (<see cref="LinhaDeCampo"/>, como no
-/// relatório: ✓ ou Enter aplica) e, no texto do despacho, o editor de texto completo (<see cref="EditorTextoDespacho"/> embutido, com
-/// todas as ferramentas). "Concluir" aplica o que falta e fecha; Fechar ou Esc perguntam antes de perder edições. A mesma janela abre vazia
-/// para escrever uma exigência nova (Página Inicial › Adicionar exigência). Quem muda o rascunho é a janela principal
-/// (MainWindow.NovoDespacho.cs), pelos eventos abaixo; depois de cada mudança ela chama <see cref="AtualizarJanelaGrupo"/>.</summary>
+/// <summary>Edição do campo selecionado na folha e comandos contextuais da faixa de ferramentas.</summary>
 public sealed partial class PaginaNovoDespacho
 {
     /// <summary>A descrição atual de um grupo (null = ele não existe mais).</summary>
@@ -52,7 +46,10 @@ public sealed partial class PaginaNovoDespacho
 
     GrupoDespacho? grupoNaJanela;
     readonly List<CampoNaJanela> camposNaJanela = [];
-    Point? posicaoJanelaGrupo;
+    internal StackPanel GrupoCampos { get; } = new() { RequestedTheme = ElementTheme.Light };
+    InlineUIContainer? campoNaFolha;
+    string? chaveAtiva;
+    bool escolhendoCampo;
     bool janelaGrupoLigada;
     bool sincronizandoJanela;
     bool perguntandoFechamento;
@@ -60,6 +57,7 @@ public sealed partial class PaginaNovoDespacho
     /// <summary>Uma caixa da janela: o campo descrito e o controle que o edita.</summary>
     sealed class CampoNaJanela
     {
+        public StackPanel? Ferramentas { get; init; }
         public required CampoGrupo Campo { get; set; }
         public LinhaDeCampo? Linha { get; init; }
         public EditorTextoDespacho? Editor { get; init; }
@@ -89,9 +87,10 @@ public sealed partial class PaginaNovoDespacho
     {
         if (janelaGrupoLigada) return;
         janelaGrupoLigada = true;
-        ArrasteDeJanela.Ligar(JanelaGrupoCabecalho, JanelaGrupo, AreaPrevia, p => { posicaoJanelaGrupo = p; PosicionarJanelaGrupo(); });
-        AreaPrevia.SizeChanged += (_, _) => { if (JanelaGrupoAberta) PosicionarJanelaGrupo(); };
-        JanelaGrupo.SizeChanged += (_, _) => { if (JanelaGrupoAberta) PosicionarJanelaGrupo(); };
+        CampoSelecionado.SelectionChanged += (_, _) =>
+        {
+            if (!escolhendoCampo && CampoSelecionado.SelectedItem is CampoGrupo campo) Focar(campo.Chave);
+        };
         JanelaGrupo.KeyDown += async (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Escape || e.Handled) return;
@@ -119,8 +118,15 @@ public sealed partial class PaginaNovoDespacho
     internal async void AbrirGrupo(string grupo, string? foco)
     {
         if (GrupoAberto == grupo) { Focar(foco); return; }
-        if (JanelaGrupoAberta && !await FecharJanelaGrupoAsync()) return;
-        if (DescreverGrupo?.Invoke(grupo) is not { } g) return;
+        if (JanelaGrupoAberta)
+        {
+            if (GrupoAguardandoIa || GrupoAberto == IdExigenciaNova)
+            {
+                if (!await FecharJanelaGrupoAsync()) return;
+            }
+            else Concluir();
+        }
+        if (DescreverCampoOuGrupo(grupo) is not { } g) return;
         LigarJanelaGrupo();
         GrupoAberto = grupo;
         Montar(g, new Dictionary<string, EdicaoDeCampo>());
@@ -145,25 +151,25 @@ public sealed partial class PaginaNovoDespacho
         Focar("nova:texto");
     }
 
-    void MostrarJanela()
+    GrupoDespacho? DescreverCampoOuGrupo(string id)
     {
-        JanelaGrupo.Visibility = Visibility.Visible;
-        PosicionarJanelaGrupo();
+        if (!id.StartsWith("campo:", StringComparison.Ordinal)) return DescreverGrupo?.Invoke(id);
+        var chave = id[6..];
+        var trecho = previa.SelectMany(p => p.TrechosOuTexto).FirstOrDefault(t => t.Chave == chave);
+        if (trecho is null) return null;
+        var nome = GruposDespacho.NomeDoCampo(chave);
+        var campo = new CampoGrupo(chave, nome, ConteudoDespacho.AceitaFormatacao(chave) ? TipoCampoGrupo.Rico : TipoCampoGrupo.Linha,
+            trecho.Valor ?? "", trecho.Rico, null, false);
+        return new GrupoDespacho(id, nome, nome, true, null, [campo]);
     }
 
-    void PosicionarJanelaGrupo()
+    void MostrarJanela() => JanelaGrupo.Visibility = Visibility.Visible;
+
+    void SoltarCampo()
     {
-        var w = AreaPrevia.ActualWidth;
-        var h = AreaPrevia.ActualHeight;
-        if (w <= 0 || h <= 0) return;
-        const double margem = 16;
-        JanelaGrupo.MaxHeight = Math.Min(h, Math.Max(240, h - 2 * margem));
-        var largura = Math.Max(Math.Min(360, w), Math.Min(560, w - 2 * margem));
-        if (JanelaGrupo.Width != largura) JanelaGrupo.Width = largura;
-        var p = ArrasteDeJanela.Limitar(posicaoJanelaGrupo ?? new Point(w - largura - margem, margem), largura,
-            Math.Min(JanelaGrupo.ActualHeight, JanelaGrupo.MaxHeight), w, h);
-        Canvas.SetLeft(JanelaGrupo, p.X);
-        Canvas.SetTop(JanelaGrupo, p.Y);
+        if (campoNaFolha is not null) campoNaFolha.Child = null;
+        campoNaFolha = null;
+        CampoAdicional.Content = null;
     }
 
     /// <summary>O despacho mudou (uma edição aplicada, Desfazer, a IA): a janela aberta mostra os valores novos e guarda o que ainda
@@ -173,9 +179,10 @@ public sealed partial class PaginaNovoDespacho
     internal void AtualizarJanelaGrupo()
     {
         if (GrupoAberto is not { } id || id == IdExigenciaNova) return;
-        if (DescreverGrupo?.Invoke(id) is not { } g) { FecharJanelaGrupo(); return; }
+        if (DescreverCampoOuGrupo(id) is not { } g) { FecharJanelaGrupo(); return; }
         if (grupoNaJanela is { } atual && GruposNaJanela.MesmaEstrutura(atual, g)) { AtualizarNoLugar(g); return; }
         Montar(g, Pendentes().ToDictionary(e => e.Chave));
+        Focar(chaveAtiva);
     }
 
     /// <summary>Os valores novos nas caixas que já existem: a caixa com edição pendente mantém o que foi digitado; a sem pendência recebe
@@ -226,6 +233,10 @@ public sealed partial class PaginaNovoDespacho
     internal void FecharJanelaGrupo()
     {
         foreach (var c in camposNaJanela) c.Editor?.CancelarIa();
+        SoltarCampo();
+        FerramentasCampo.Content = null;
+        chaveAtiva = null;
+        AgendarRedesenho();
         GrupoAberto = null;
         grupoNaJanela = null;
         camposNaJanela.Clear();
@@ -336,6 +347,10 @@ public sealed partial class PaginaNovoDespacho
             };
             camposNaJanela.Add(c);
         }
+        escolhendoCampo = true;
+        try { CampoSelecionado.ItemsSource = g.Campos; }
+        finally { escolhendoCampo = false; }
+        CampoSelecionado.Visibility = g.Campos.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         AtualizarEstado();
         editorAberto = EditorDaJanela;
     }
@@ -349,7 +364,7 @@ public sealed partial class PaginaNovoDespacho
             GrupoTipo.Text = g.Tipo;
             GrupoTitulo.Text = g.Titulo;
             AutomationProperties.SetName(JanelaGrupo, g.Tipo + ": " + g.Titulo);
-            GrupoFaixa.Visibility = nova ? Visibility.Collapsed : Visibility.Visible;
+            GrupoFaixa.Visibility = nova || g.Id.StartsWith("campo:", StringComparison.Ordinal) ? Visibility.Collapsed : Visibility.Visible;
             GrupoNoDespacho.IsOn = g.Visivel;
             GrupoSituacao.Situacao = g.Situacao;
             GrupoBlocoSituacao.Visibility = g.Situacao is null ? Visibility.Collapsed : Visibility.Visible;
@@ -412,7 +427,8 @@ public sealed partial class PaginaNovoDespacho
         Func<string, string, CancellationToken, Task<string>>? ia = PedirAIaNoEditor is { } pedir && !chave.StartsWith("nova:", StringComparison.Ordinal) && !curto
             ? (instrucao, md, ct) => pedir(chave, instrucao, md, ct) : null;
         var altura = curto ? (56d, Math.Min(160d, alturaMaxima)) : (ConteudoDespacho.IndiceDoTexto(chave) is not null ? 96d : 180d, alturaMaxima);
-        var editor = new EditorTextoDespacho(campo.Rotulo, layout?.Fonte ?? "Verdana", layout?.TamanhoPt ?? 10, 480, altura, (480, alturaMaxima), ia, embutido: true)
+        var ferramentas = new StackPanel();
+        var editor = new EditorTextoDespacho(campo.Rotulo, layout?.Fonte ?? "Verdana", layout?.TamanhoPt ?? 10, 480, altura, (480, alturaMaxima), ia, embutido: true, ferramentas: ferramentas)
         {
             AlinhamentoBase = AlinhamentoRico.Justificado,
         };
@@ -424,17 +440,17 @@ public sealed partial class PaginaNovoDespacho
         var deOnde = ConteudoDespacho.IndiceDoTexto(chave) is not null ? "Original do modelo" : "Original do relatório";
         var blocoOriginal = new StackPanel { Spacing = 2, Children = { CartoesDePainel.Apoio(deOnde), textoOriginal },
             Visibility = campo.Original is not null && campo.Alterado ? Visibility.Visible : Visibility.Collapsed };
+        ferramentas.Children.Add(cabeca);
+        ferramentas.Children.Add(blocoOriginal);
         var c = new CampoNaJanela
         {
-            Campo = campo, Editor = editor, Carregado = carregado, MarcaAlterado = marcaAlterado, MarcaPendente = marcaPendente, Restaurar = restaurar,
+            Campo = campo, Ferramentas = ferramentas, Editor = editor, Carregado = carregado, MarcaAlterado = marcaAlterado, MarcaPendente = marcaPendente, Restaurar = restaurar,
             BlocoOriginal = blocoOriginal, TextoOriginal = textoOriginal,
         };
-        var bloco = new StackPanel { Spacing = 6 };
-        bloco.Children.Add(cabeca);
-        bloco.Children.Add(editor.Painel);
-        if (OrientacaoDoCampo(chave) is { } orientacao && orientacao != OrientacaoPadrao) bloco.Children.Add(LinhaDeCampo.Orientacao(orientacao));
-        bloco.Children.Add(blocoOriginal);
-        GrupoCampos.Children.Add(new Border { Style = (Style)Application.Current.Resources["PmvniJanelaLinha"], Child = bloco });
+        GrupoCampos.Children.Add(editor.Painel);
+        editor.Caixa.Height = double.NaN;
+        editor.Caixa.MaxHeight = curto ? 120 : 360;
+        editor.Caixa.MinHeight = 32;
         // Carrega quando a caixa existe na tela (o RichEditBox só aceita o documento depois de carregado). Até lá a caixa não é lida
         // (CampoNaJanela.Pronto): vazia, ela parecia uma edição que apagava o texto (auditoria 2026-12-07).
         editor.Caixa.Loaded += (_, _) =>
@@ -520,23 +536,20 @@ public sealed partial class PaginaNovoDespacho
     {
         var c = camposNaJanela.FirstOrDefault(x => x.Campo.Chave == chave) ?? camposNaJanela.FirstOrDefault();
         if (c is null) return;
+        chaveAtiva = c.Campo.Chave;
+        escolhendoCampo = true;
+        try { CampoSelecionado.SelectedIndex = camposNaJanela.IndexOf(c); }
+        finally { escolhendoCampo = false; }
+        FerramentasCampo.Content = c.Ferramentas;
+        for (var i = 0; i < camposNaJanela.Count; i++)
+            GrupoCampos.Children[i].Visibility = camposNaJanela[i] == c ? Visibility.Visible : Visibility.Collapsed;
+        Desenhar();
         Control? alvo = c.Linha?.Caixa ?? (Control?)c.Editor?.Caixa ?? c.Opcoes?.FirstOrDefault();
-        if (alvo is null) return;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.TryEnqueue(() =>
         {
-            if (!camposNaJanela.Contains(c) || alvo.XamlRoot is null) return;
+            if (alvo?.XamlRoot is null || chaveAtiva != c.Campo.Chave) return;
             alvo.Focus(FocusState.Programmatic);
-            // O começo do campo cabe na janela sem rolar: a lista fica no topo (o cartão de cima à vista, inteiro); senão, rola até ele.
-            var y = alvo.TransformToVisual(GrupoCampos).TransformPoint(default).Y;
-            if (y + Math.Min(alvo.ActualHeight, 120) <= GrupoRolagem.ViewportHeight) GrupoRolagem.ChangeView(null, 0, null, true);
-            else
-            {
-                // Rola até o começo do cartão do campo (nenhum cartão fica cortado no alto da lista).
-                DependencyObject cartao = alvo;
-                while (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(cartao) is { } pai && pai != GrupoCampos) cartao = pai;
-                var topo = ((UIElement)cartao).TransformToVisual(GrupoCampos).TransformPoint(default).Y;
-                GrupoRolagem.ChangeView(null, Math.Max(0, topo - GrupoCampos.Padding.Top), null, true);
-            }
+            alvo.StartBringIntoView();
         });
     }
 }

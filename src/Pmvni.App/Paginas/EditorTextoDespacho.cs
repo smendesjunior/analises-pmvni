@@ -77,7 +77,7 @@ internal sealed class EditorTextoDespacho
     /// <param name="embutido">Dentro da janela flutuante do grupo (2026-12-06): sem o título e sem o rodapé Inserir/Descartar (quem aplica
     /// é o Concluir da janela), na largura da janela; a alça muda só a altura.</param>
     public EditorTextoDespacho(string nome, string fonte, double tamanhoPt, double largura, (double Minima, double Maxima) altura,
-        (double Largura, double Altura) maximo, Func<string, string, CancellationToken, Task<string>>? pedirIa = null, bool embutido = false)
+        (double Largura, double Altura) maximo, Func<string, string, CancellationToken, Task<string>>? pedirIa = null, bool embutido = false, StackPanel? ferramentas = null)
     {
         this.embutido = embutido;
         tamanhoBase = tamanhoPt;
@@ -170,7 +170,7 @@ internal sealed class EditorTextoDespacho
         };
         AutomationProperties.SetName(barra, "Formatação do texto");
         if (!embutido) Painel.Children.Add(new TextBlock { Text = nome, Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
-        Painel.Children.Add(rolagem);
+        (ferramentas ?? Painel).Children.Add(rolagem);
 
         // A caixa imita a folha: fundo branco e letra preta (tema claro), na fonte do modelo.
         caixa = new RichEditBox
@@ -195,7 +195,7 @@ internal sealed class EditorTextoDespacho
         alca.Arrastou += Redimensionar;
         moldura.Children.Add(alca);
         Painel.Children.Add(moldura);
-        if (pedirIa is not null) Painel.Children.Add(FaixaDaIa());
+        if (pedirIa is not null) (ferramentas ?? Painel).Children.Add(FaixaDaIa());
 
         // Rodapé: a dica, e ✓ (vai para o despacho) e ✗ (descarta).
         aviso = new TextBlock

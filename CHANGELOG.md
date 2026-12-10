@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.19
+
+- O despacho continua a ser preenchido automaticamente. Clique no texto para editá-lo na folha. A faixa de ferramentas reúne formatação, IA e controles do grupo selecionado.
+
 ## 6.1.18
 
 - A reescrita com IA considera os campos da mesma janela. As orientações do relatório usam linguagem simples e pedem ações no infinitivo.

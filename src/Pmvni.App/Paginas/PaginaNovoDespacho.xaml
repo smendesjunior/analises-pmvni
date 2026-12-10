@@ -137,12 +137,10 @@
       <!-- A prévia no modelo oficial (correções 2026-11-15): uma folha A4 por página, com cabeçalho, tarja e rodapé lidos do DOCX do kit; o
            texto variável se edita clicando nele na folha. Atualizada a cada mudança. -->
       <Grid Grid.Column="0" x:Name="AreaPrevia" x:FieldModifier="internal">
-      <ScrollViewer x:Name="RolagemPrevia" x:FieldModifier="internal" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-        <StackPanel Padding="24" HorizontalAlignment="Center">
-          <!-- Instrução para a IA (como o Copilot do Word): modifica o despacho em edição. -->
-          <!-- Pílula de 44 px (32 do botão + 5 + 5 de respiro + 1 + 1 de borda): raio 22, e o botão circular de raio 16 fica concêntrico,
-               com o mesmo respiro de 5 px em cima, embaixo e à direita. -->
-          <Border Width="794" Margin="0,0,0,12" Padding="14,5,5,5" CornerRadius="22" BorderThickness="1"
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <ScrollViewer MaxHeight="290" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+        <StackPanel Padding="12,6" Spacing="4" Background="{ThemeResource LayerFillColorDefaultBrush}">
+          <Border MaxWidth="920" HorizontalAlignment="Stretch" Padding="14,5,5,5" CornerRadius="22" BorderThickness="1"
                   BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
             <Grid ColumnSpacing="6">
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -158,31 +156,8 @@
               </Button>
             </Grid>
           </Border>
-          <TextBlock Text="Prévia no modelo oficial. Clique num grupo (cabeçalho, exigência, parágrafo) para editá-lo. As páginas finais são conferidas no PDF."
-                     Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" Width="794" Margin="0,0,0,8"/>
-          <StackPanel x:Name="Folhas" x:FieldModifier="internal" Spacing="16" AutomationProperties.Name="Prévia do despacho"/>
-        </StackPanel>
-      </ScrollViewer>
-        <!-- Janela flutuante do grupo (2026-12-06, o mesmo desenho da janela dos relatórios, PaginaRelatorios.xaml): abre ao clicar num
-             grupo da folha e pode ser arrastada pelo cabeçalho. Cabeçalho (tipo e título, Desfazer, Refazer, Fechar), faixa (situação do
-             item no relatório, Mover acima/abaixo e "No despacho"), corpo com as caixas (montadas em PaginaNovoDespacho.Grupos.cs) e rodapé
-             (estado das edições, Restaurar original e Concluir). Também abre vazia para escrever uma exigência nova. -->
-        <Canvas x:Name="CamadaJanelaGrupo" x:FieldModifier="internal" Canvas.ZIndex="5">
-          <Grid x:Name="JanelaGrupo" x:FieldModifier="internal" Width="560" Visibility="Collapsed"
-                Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-                BorderThickness="1" CornerRadius="8" Translation="0,0,32" AutomationProperties.Name="Edição do grupo do despacho">
-            <Grid.Shadow>
-              <ThemeShadow/>
-            </Grid.Shadow>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="*"/>
-              <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <!-- Cabeçalho: arrastar move a janela. -->
-            <Grid x:Name="JanelaGrupoCabecalho" x:FieldModifier="internal" Grid.Row="0" Padding="20,14,12,8" ColumnSpacing="4" Background="Transparent">
+          <Grid x:Name="JanelaGrupo" Visibility="Collapsed" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto">
+            <Grid x:Name="JanelaGrupoCabecalho" x:FieldModifier="internal" Grid.Row="0" Padding="4" ColumnSpacing="4" Background="Transparent">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -203,13 +178,13 @@
                 <FontIcon Glyph="{x:Bind local:Glifos.Refazer}" Style="{StaticResource PmvniIconeAcao}"/>
               </Button>
               <Button x:Name="GrupoFechar" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource PmvniJanelaBotaoIcone}"
-                      AutomationProperties.Name="Fechar a janela do grupo" local:Dicas.Descricao="Fecha esta janela (também Esc). Edições não aplicadas são perguntadas antes.">
+                      AutomationProperties.Name="Encerrar edição" local:Dicas.Descricao="Encerra a edição do trecho (Esc).">
                 <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" Style="{StaticResource PmvniIconeAcao}"/>
               </Button>
             </Grid>
 
             <!-- Faixa: a situação do item no relatório (exigência), Mover acima/abaixo (exigência) e o grupo inteiro no despacho. -->
-            <Grid x:Name="GrupoFaixa" x:FieldModifier="internal" Grid.Row="1" Padding="20,0,20,14" ColumnSpacing="12">
+            <Grid x:Name="GrupoFaixa" x:FieldModifier="internal" Grid.Row="0" Grid.Column="1" Padding="8,0" ColumnSpacing="12">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -238,14 +213,11 @@
                             local:Dicas.Descricao="Desligado, o grupo inteiro sai do despacho (o DOCX e o PDF); pode voltar a qualquer momento."/>
             </Grid>
 
-            <!-- Corpo: as caixas do grupo (LinhaDeCampo para uma linha, o editor de texto completo para o texto do despacho). -->
-            <ScrollViewer x:Name="GrupoRolagem" x:FieldModifier="internal" Grid.Row="2" Background="{ThemeResource LayerFillColorDefaultBrush}"
-                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
-              <StackPanel x:Name="GrupoCampos" x:FieldModifier="internal" Padding="20,14,20,16" Spacing="8"/>
-            </ScrollViewer>
-
-            <!-- Rodapé: estado das edições, Restaurar original e Concluir (aplica o que falta e fecha). -->
-            <Grid x:Name="GrupoRodape" x:FieldModifier="internal" Grid.Row="3" Padding="20,12,20,12" ColumnSpacing="8" RowSpacing="8">
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Spacing="3">
+              <ComboBox x:Name="CampoSelecionado" DisplayMemberPath="Rotulo" AutomationProperties.Name="Campo em edição"/>
+              <ContentControl x:Name="FerramentasCampo" HorizontalContentAlignment="Stretch"/>
+            </StackPanel>
+            <Grid x:Name="GrupoRodape" x:FieldModifier="internal" Grid.Row="2" Grid.ColumnSpan="2" Padding="4" ColumnSpacing="8" RowSpacing="8">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -263,12 +235,19 @@
                 <Button x:Name="GrupoRestaurar" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" Content="Restaurar original"
                         AutomationProperties.Name="Restaurar original" local:Dicas.Descricao="Desfaz as edições deste grupo e volta ao texto original."/>
                 <Button x:Name="GrupoConcluir" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Marca}" Content="Concluir"
-                        Style="{StaticResource PmvniBotaoPrimarioStyle}" AutomationProperties.Name="Concluir e fechar a janela"
-                        local:Dicas.Descricao="Aplica as edições desta janela ao despacho e fecha."/>
+                        Style="{StaticResource PmvniBotaoPrimarioStyle}" AutomationProperties.Name="Concluir edição"
+                        local:Dicas.Descricao="Grava as alterações na folha."/>
               </local:PainelQuebra>
             </Grid>
           </Grid>
-        </Canvas>
+        </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer Grid.Row="1" x:Name="RolagemPrevia" x:FieldModifier="internal" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+          <StackPanel Padding="24" HorizontalAlignment="Center" Spacing="16">
+            <StackPanel x:Name="Folhas" x:FieldModifier="internal" Spacing="16" AutomationProperties.Name="Folhas do despacho"/>
+            <ContentControl x:Name="CampoAdicional" HorizontalContentAlignment="Stretch" Background="White" RequestedTheme="Light"/>
+          </StackPanel>
+        </ScrollViewer>
       </Grid>
     </Grid>
 

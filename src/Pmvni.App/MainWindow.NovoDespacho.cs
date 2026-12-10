@@ -109,9 +109,6 @@ public sealed partial class MainWindow
             if (!preenchendoNovo && n.CaixaEtapa.SelectedItem is ComboBoxItem { Tag: EtapaDespacho e }) NaOrigem(() => TrocarEtapaNaVezAsync(e));
         };
         // Correções 2026-11-15: editar direto na prévia, exigência escrita à mão, pasta nova e instrução para a IA.
-        n.PreviaEditada += (chave, texto) => EditarPelaPrevia(chave, texto);
-        n.PreviaEditadaRica += (chave, rico) => EditarPelaPreviaRica(chave, rico);
-        n.AjustarTextoComIa = AjustarTextoDaExigenciaAsync;
         n.PedirAIaNoEditor = PedirAIaNoEditorAsync;
         LigarGruposDoDespacho();
         n.BotaoNovaPasta.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(CriarPastaNovaNaVezAsync));
@@ -1011,7 +1008,7 @@ public sealed partial class MainWindow
         if (IaRespondendo || novo is not { Passo: PassoNovoDespacho.Conteudo, Rascunho: { } r } s) return;
         if (N.GrupoAguardandoIa)
         {
-            N.MostrarAviso(InfoBarSeverity.Informational, "Ajuste de texto em andamento", "Aguarde a resposta da IA ou cancele o ajuste na janela do grupo antes de gerar.");
+            N.MostrarAviso(InfoBarSeverity.Informational, "Ajuste de texto em andamento", "Aguarde a resposta da IA ou cancele o ajuste na faixa de ferramentas antes de gerar.");
             return;
         }
         if (!await ResolverJanelaDoDespachoAsync(s) || !FluxoNovoDespacho.PodeGerar(r)) return;
