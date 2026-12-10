@@ -242,6 +242,7 @@
           </Grid>
         </StackPanel>
         </ScrollViewer>
+        <WebView2 Grid.Row="1" x:Name="DocumentoEditavel" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
         <ScrollViewer Grid.Row="1" x:Name="RolagemPrevia" x:FieldModifier="internal" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
           <StackPanel Padding="24" HorizontalAlignment="Center" Spacing="16">
             <StackPanel x:Name="Folhas" x:FieldModifier="internal" Spacing="16" AutomationProperties.Name="Folhas do despacho"/>

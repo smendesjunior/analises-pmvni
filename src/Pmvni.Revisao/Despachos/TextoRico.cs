@@ -14,13 +14,13 @@ public enum CorMarcaTexto { Nenhuma, Amarelo, Verde, Ciano, Rosa, Vermelho, Azul
 
 /// <summary>Um trecho com a mesma formatação. <see cref="TamanhoPt"/> null = o tamanho do modelo.</summary>
 public sealed record TrechoRico(string Texto, bool Negrito = false, bool Italico = false, bool Sublinhado = false, bool Tachado = false,
-    double? TamanhoPt = null, CorMarcaTexto Marca = CorMarcaTexto.Nenhuma)
+    double? TamanhoPt = null, CorMarcaTexto Marca = CorMarcaTexto.Nenhuma, string? Cor = null)
 {
     /// <summary>Mesma formatação (para juntar trechos vizinhos).</summary>
     public bool MesmoFormato(TrechoRico o) =>
-        Negrito == o.Negrito && Italico == o.Italico && Sublinhado == o.Sublinhado && Tachado == o.Tachado && TamanhoPt == o.TamanhoPt && Marca == o.Marca;
+        Negrito == o.Negrito && Italico == o.Italico && Sublinhado == o.Sublinhado && Tachado == o.Tachado && TamanhoPt == o.TamanhoPt && Marca == o.Marca && Cor == o.Cor;
 
-    public bool Simples => !Negrito && !Italico && !Sublinhado && !Tachado && TamanhoPt is null && Marca == CorMarcaTexto.Nenhuma;
+    public bool Simples => !Negrito && !Italico && !Sublinhado && !Tachado && TamanhoPt is null && Marca == CorMarcaTexto.Nenhuma && Cor is null;
 }
 
 /// <summary>Um parágrafo do editor: os trechos, o alinhamento e a lista — ou uma tabela (<see cref="Tabela"/>: linhas › células › trechos),
@@ -181,6 +181,7 @@ public sealed class TextoRico
                 sb.Append(a);
                 if (t.TamanhoPt is { } tam) sb.Append('{').Append(tam.ToString(CultureInfo.InvariantCulture)).Append('}');
                 if (t.Marca != CorMarcaTexto.Nenhuma) sb.Append("==");
+                if (t.Cor is not null) sb.Append('{').Append(t.Cor).Append('}');
                 sb.Append(t.Texto);
                 if (t.Marca != CorMarcaTexto.Nenhuma) sb.Append("==");
                 sb.Append(new string(a.Reverse().ToArray()));

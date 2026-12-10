@@ -57,41 +57,41 @@ internal static class AutotesteGrupoDespacho
             { Grupo = "exigencia:teste" }], layout);
         pagina.DescreverGrupo = id => new GrupoDespacho(id, "Exigência", "Teste", true, null,
             [new CampoGrupo(chave, "Texto", TipoCampoGrupo.Rico, rico.TextoPlano, rico, null, false)]);
-        var resposta = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        pagina.PedirAIaNoEditor = (_, _, _, _) => resposta.Task;
+        pagina.DescreverNaFolha = pagina.DescreverGrupo;
+        pagina.PedirAIaNoEditor = (_, _, _, _) => Task.FromResult("Texto **revisado**.");
         pagina.GrupoEditado += edicoes => rico = edicoes.Single().Rico!;
-        async Task<EditorTextoDespacho> Abrir()
+        var web = pagina.DocumentoEditavel;
+        for (var i = 0; i < 160; i++)
         {
-            pagina.AbrirGrupo("exigencia:teste", chave);
-            pagina.UpdateLayout();
-            var editor = pagina.EditorDaJanela!;
-            for (var i = 0; i < 60 && (!editor.Caixa.IsLoaded || editor.TextoPuro != rico.TextoPlano); i++) await Task.Delay(50);
-            if (pagina.Folhas.Children.Count == 0 || pagina.CampoAdicional.Content is not null || !editor.Caixa.IsLoaded)
-                throw new InvalidOperationException("O campo de texto deve estar carregado na folha do despacho.");
-            if (editor.TextoPuro != rico.TextoPlano) throw new InvalidOperationException("O texto da exigência não apareceu ao abrir a janela.");
-            return editor;
+            if (web.CoreWebView2 is not null && await web.ExecuteScriptAsync("!!document.querySelector('[contenteditable=true]')") == "true") break;
+            await Task.Delay(50);
         }
-        var editor = await Abrir();
-        var ajuste = editor.PedirIaParaCapturaAsync("Reescreva a exigência.");
-        resposta.SetResult("Texto **revisado**.");
-        if (await ajuste is { } falha) throw new InvalidOperationException(falha);
-        editor.ConfirmarParaCaptura();
+        var ok = await web.ExecuteScriptAsync("""
+            (() => {
+                const el = document.querySelector('[contenteditable=true]');
+                if (!el || el.textContent !== 'Texto original.') return false;
+                el.focus();
+                const r = document.createRange(); r.setStart(el.firstChild, 6); r.setEnd(el.firstChild, 14);
+                getSelection().removeAllRanges(); getSelection().addRange(r);
+                document.execCommand('insertText', false, 'conferido');
+                return el.textContent === 'Texto conferido.' && document.activeElement === el;
+            })()
+            """);
+        for (var i = 0; i < 50 && rico.TextoPlano != "Texto conferido."; i++) await Task.Delay(50);
+        if (ok != "true" || rico.TextoPlano != "Texto conferido.") throw new InvalidOperationException("A edição na palavra não atualizou o rascunho.");
+        await web.ExecuteScriptAsync("""
+            (() => {
+                const el = document.activeElement, r = document.createRange();
+                r.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(r);
+                document.execCommand('foreColor', false, '#174c9b');
+                gravar(el);
+            })()
+            """);
+        for (var i = 0; i < 50 && !rico.Paragrafos.SelectMany(p => p.Trechos).Any(t => t.Cor == "174C9B"); i++) await Task.Delay(50);
+        if (!rico.Paragrafos.SelectMany(p => p.Trechos).Any(t => t.Cor == "174C9B")) throw new InvalidOperationException("A cor da seleção não foi gravada.");
+        await web.ExecuteScriptAsync("document.querySelector('#instrucao').value='Reescreva'; pedirIa()");
+        for (var i = 0; i < 80 && rico.TextoPlano != "Texto revisado."; i++) await Task.Delay(50);
         if (rico.TextoPlano != "Texto revisado." || !rico.Paragrafos.SelectMany(p => p.Trechos).Any(t => t.Negrito))
-            throw new InvalidOperationException("Concluir não guardou a resposta formatada da IA.");
-        editor = await Abrir();
-        editor.Caixa.Document.Selection.SetRange(6, 14);
-        resposta = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        var parcial = editor.PedirIaParaCapturaAsync("Corrija só a seleção.");
-        resposta.SetResult("**corrigido**");
-        if (await parcial is not null || editor.TextoPuro != "Texto corrigido.")
-            throw new InvalidOperationException("A edição da seleção alterou o texto ao redor: " + editor.TextoPuro);
-        editor.Carregar(rico);
-        resposta = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        ajuste = editor.PedirIaParaCapturaAsync("Ajuste novamente.");
-        rico = TextoRico.DeTexto("Edição concorrente.");
-        pagina.AtualizarJanelaGrupo();
-        resposta.SetResult("Resposta antiga.");
-        if (await ajuste is null || editor.TextoPuro != rico.TextoPlano)
-            throw new InvalidOperationException("Uma resposta atrasada substituiu a edição mais recente.");
+            throw new InvalidOperationException("A IA não aplicou o texto formatado na folha.");
     }
 }

@@ -20,6 +20,7 @@ public sealed partial class MainWindow
     void LigarGruposDoDespacho()
     {
         var n = N;
+        n.DescreverNaFolha = id => novo?.Rascunho is { } r ? GruposDespacho.Descrever(n.ParagrafosNaFolha, r, id) : null;
         n.DescreverGrupo = grupo => novo is { Rascunho: { } r } s ? GruposDespacho.Descrever(s.Previa(comOcultos: true), r, grupo) : null;
         n.GrupoDaExigenciaNova = () => novo?.Rascunho is { } r ? r.Pendencias.LastOrDefault()?.Grupo is { Length: > 0 } g ? g : r.GrupoPadrao : "";
         n.GrupoEditado += edicoes => MudarPeloGrupo(r =>
@@ -41,7 +42,12 @@ public sealed partial class MainWindow
         n.RefazerPedido += () => DesfazerDespacho(desfazer: false);
         manipuladores[ComandosApp.DespachosAdicionarExigencia] = () =>
         {
-            if (PodeAdicionarExigencia) N.AbrirExigenciaNova();
+            if (PodeAdicionarExigencia)
+            {
+                string? id = null;
+                MudarPeloGrupo(r => id = r.AdicionarExigencia(grupo: n.GrupoDaExigenciaNova?.Invoke()));
+                if (id is not null) n.AbrirGrupo(GruposDespacho.Exigencia(id), "exigencia:" + id + ":texto");
+            }
             return Task.CompletedTask;
         };
     }

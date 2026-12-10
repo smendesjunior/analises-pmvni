@@ -1,0 +1,138 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Web.WebView2.Core;
+using Pmvni.Revisao;
+using Pmvni.Composicao.Web;
+
+namespace Pmvni.App;
+
+public sealed partial class PaginaNovoDespacho
+{
+    internal IReadOnlyList<ParagrafoPrevia> ParagrafosNaFolha => previa;
+    internal Func<string, GrupoDespacho?>? DescreverNaFolha { get; set; }
+    bool documentoInicializando, documentoPronto, recebendoDigitacao;
+    int versaoFolha;
+    LayoutDespacho? molduraEnviada;
+    CancellationTokenSource? iaNaFolha;
+    static readonly JsonSerializerOptions JsonFolha = new(JsonSerializerDefaults.Web);
+
+    async void ExibirDocumento()
+    {
+        DocumentoEditavel.Visibility = Visibility.Visible;
+        RolagemPrevia.Visibility = Visibility.Collapsed;
+        if (recebendoDigitacao) return;
+        if (documentoPronto) { AtualizarDocumento(); return; }
+        if (documentoInicializando) return;
+        documentoInicializando = true;
+        try
+        {
+            var ambiente = await FabricaWebView2.CriarAmbienteAsync();
+            await DocumentoEditavel.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
+            var web = DocumentoEditavel.CoreWebView2;
+            web.Settings.AreDefaultContextMenusEnabled = false;
+            web.Settings.AreHostObjectsAllowed = false;
+            web.NavigationStarting += (_, e) => { if (e.Uri != "about:blank" && !e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase)) e.Cancel = true; };
+            web.NewWindowRequested += (_, e) => e.Handled = true;
+            web.WebMessageReceived += (_, e) => ReceberDocumento(e.WebMessageAsJson);
+            using var arquivo = typeof(PaginaNovoDespacho).Assembly.GetManifestResourceStream("Pmvni.App.despacho.html")!;
+            using var leitor = new StreamReader(arquivo);
+            DocumentoEditavel.NavigateToString(leitor.ReadToEnd());
+        }
+        catch (Exception erro)
+        {
+            RegistroErros.Gravar("folha do despacho", erro);
+            MostrarAviso(InfoBarSeverity.Error, "Não foi possível abrir a folha", MensagensDeErro.ParaUsuario(erro));
+            documentoInicializando = false;
+        }
+    }
+
+    void OcultarDocumento()
+    {
+        versaoFolha++;
+        iaNaFolha?.Cancel();
+        DocumentoEditavel.Visibility = Visibility.Collapsed;
+        RolagemPrevia.Visibility = Visibility.Visible;
+    }
+
+    void EnviarDocumento(object mensagem)
+    {
+        if (documentoPronto) DocumentoEditavel.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(mensagem, JsonFolha));
+    }
+
+    void AtualizarDocumento()
+    {
+        if (layout is not { } l || DocumentoEditavel.Visibility != Visibility.Visible) return;
+        if (!ReferenceEquals(molduraEnviada, l))
+        {
+            molduraEnviada = l;
+            EnviarDocumento(new { tipo = "modelo", l.LarguraPt, l.AlturaPt, l.TopoDoCorpoPt, l.MargemDireitaPt, l.MargemBaixoPt,
+                l.MargemEsquerdaPt, l.Fonte, l.TamanhoPt, l.Linhas, l.Rodape, imagens = l.Imagens.Select(i => new { i.Bytes, i.XPt, i.YPt,
+                    i.LarguraPt, i.AlturaPt, i.CorteEsquerdo, i.CorteDireito, i.CorteTopo, i.CorteBaixo,
+                    mime = i.Bytes.AsSpan().StartsWith("<svg"u8) || i.Bytes.AsSpan().StartsWith("<?xml"u8) ? "image/svg+xml" :
+                        i.Bytes.Length > 1 && i.Bytes[0] == 0xff ? "image/jpeg" : "image/png" }) });
+        }
+        var grupos = previa.Select(p => p.Grupo).OfType<string>().Distinct().Select(id => DescreverNaFolha?.Invoke(id))
+            .OfType<GrupoDespacho>().Select(g => new { g.Id, g.Tipo, g.Visivel, g.Situacao,
+                campos = g.Campos.Select(c => new { c.Chave, c.Rotulo, c.Valor }) });
+        var paragrafos = previa.Select(p => new { p.Grupo, p.Oculto, estilo = p.Estilo.ToString(), formato = l.Formato(p.Modelo),
+            trechos = p.TrechosOuTexto.Select(t => new { t.Chave, t.Texto, t.Valor, t.Negrito, t.Faltando,
+                curto = t.Chave is { } c && ConteudoDespacho.EmUmaLinha(c),
+                formatavel = t.Chave is { } k && ConteudoDespacho.AceitaFormatacao(k),
+                rico = t.Rico is null ? null : TextoRicoJson.Escrever(t.Rico) }) });
+        EnviarDocumento(new { tipo = "documento", versao = ++versaoFolha, grupos, paragrafos });
+    }
+
+    async void ReceberDocumento(string json)
+    {
+        try
+        {
+            if (JsonNode.Parse(json) is not JsonObject m) return;
+            string S(string nome) => m[nome]?.GetValue<string>() ?? "";
+            var tipo = S("tipo");
+            if (tipo == "pronto") { documentoPronto = true; AtualizarDocumento(); return; }
+            if (m["versao"]?.GetValue<int>() != versaoFolha || DocumentoEditavel.Visibility != Visibility.Visible) return;
+            var grupo = S("grupo");
+            var chave = S("chave");
+            bool CampoValido() => previa.SelectMany(p => p.TrechosOuTexto).Any(t => t.Chave == chave)
+                || DescreverNaFolha?.Invoke(grupo)?.Campos.Any(c => c.Chave == chave) == true;
+            switch (tipo)
+            {
+                case "editar" when CampoValido() && TextoRicoJson.Ler(m["rico"]) is { } rico:
+                    recebendoDigitacao = true;
+                    try { GrupoEditado?.Invoke([new(chave, rico.TextoPlano, ConteudoDespacho.AceitaFormatacao(chave) ? rico : null)]); }
+                    finally { recebendoDigitacao = false; }
+                    break;
+                case "atualizar": AtualizarDocumento(); break;
+                case "visibilidade" when DescreverNaFolha?.Invoke(grupo) is { } g: GrupoVisibilidade?.Invoke(grupo, !g.Visivel); break;
+                case "mover" when GruposDespacho.IdDaExigencia(grupo) is { } id: ExigenciaMovida?.Invoke(id, m["delta"]?.GetValue<int>() == -1 ? -1 : 1); break;
+                case "restaurar" when CampoValido(): CampoRestaurado?.Invoke(chave); break;
+                case "desfazer": DesfazerPedido?.Invoke(); break;
+                case "refazer": RefazerPedido?.Invoke(); break;
+                case "cancelarIa": iaNaFolha?.Cancel(); break;
+                case "ia" when CampoValido() && PedirAIaNoEditor is { } pedir && TextoRicoJson.Ler(m["rico"]) is { } original:
+                    if (iaNaFolha is not null) break;
+                    using (var cts = new CancellationTokenSource())
+                    {
+                        var versao = versaoFolha;
+                        iaNaFolha = cts;
+                        try
+                        {
+                            var resposta = await pedir(chave, S("instrucao"), TextoRicoMarkdown.Escrever(original), cts.Token);
+                            if (versao == versaoFolha && !cts.IsCancellationRequested)
+                                EnviarDocumento(new { tipo = "resposta", chave, pedido = S("pedido"), rico = TextoRicoJson.Escrever(TextoRicoMarkdown.Ler(resposta, original)) });
+                        }
+                        catch (OperationCanceledException) { }
+                        finally { iaNaFolha = null; EnviarDocumento(new { tipo = "fimIa" }); }
+                    }
+                    break;
+            }
+        }
+        catch (Exception erro)
+        {
+            RegistroErros.Gravar("edição do despacho", erro);
+            MostrarAviso(InfoBarSeverity.Error, "Falha na edição do despacho", MensagensDeErro.ParaUsuario(erro));
+        }
+    }
+}

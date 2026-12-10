@@ -34,7 +34,7 @@ public sealed partial class PaginaNovoDespacho
     internal string? GrupoAberto { get; private set; }
     const string IdExigenciaNova = "nova-exigencia";
     internal bool JanelaGrupoAberta => GrupoAberto is not null;
-    internal bool GrupoAguardandoIa => camposNaJanela.Any(c => c.Editor?.AguardandoIa == true);
+    internal bool GrupoAguardandoIa => iaNaFolha is not null || camposNaJanela.Any(c => c.Editor?.AguardandoIa == true);
     internal bool GrupoComEdicao => GrupoAguardandoIa || camposNaJanela.Any(c => Lido(c) is not null);
 
     internal GrupoDespacho? ContextoDoCampo(string chave)
@@ -117,6 +117,11 @@ public sealed partial class PaginaNovoDespacho
     /// Com edições não aplicadas no grupo que estava aberto, pergunta antes.</summary>
     internal async void AbrirGrupo(string grupo, string? foco)
     {
+        if (DocumentoEditavel.Visibility == Visibility.Visible)
+        {
+            EnviarDocumento(new { tipo = "focar", grupo, chave = foco });
+            return;
+        }
         if (GrupoAberto == grupo) { Focar(foco); return; }
         if (JanelaGrupoAberta)
         {
@@ -139,6 +144,7 @@ public sealed partial class PaginaNovoDespacho
     {
         if (JanelaGrupoAberta && !await FecharJanelaGrupoAsync()) return;
         LigarJanelaGrupo();
+        OcultarDocumento();
         GrupoAberto = IdExigenciaNova;
         var grupo = GrupoDaExigenciaNova?.Invoke() ?? "";
         Montar(new GrupoDespacho(IdExigenciaNova, "Exigência nova", "Escreva a exigência", true, null,
@@ -237,12 +243,14 @@ public sealed partial class PaginaNovoDespacho
         FerramentasCampo.Content = null;
         chaveAtiva = null;
         AgendarRedesenho();
+        var eraNova = GrupoAberto == IdExigenciaNova;
         GrupoAberto = null;
         grupoNaJanela = null;
         camposNaJanela.Clear();
         GrupoCampos.Children.Clear();
         JanelaGrupo.Visibility = Visibility.Collapsed;
         editorAberto = null;
+        if (eraNova && layout is not null) ExibirDocumento();
     }
 
     /// <summary>Fechar (✕ ou Esc): com edições não aplicadas, pergunta (Aplicar / Descartar / Voltar). false = a janela continua aberta.</summary>
@@ -538,7 +546,7 @@ public sealed partial class PaginaNovoDespacho
         if (c is null) return;
         chaveAtiva = c.Campo.Chave;
         escolhendoCampo = true;
-        try { CampoSelecionado.SelectedIndex = camposNaJanela.IndexOf(c); }
+        try { if (camposNaJanela.Count > 1 && CampoSelecionado.SelectedIndex != camposNaJanela.IndexOf(c)) CampoSelecionado.SelectedIndex = camposNaJanela.IndexOf(c); }
         finally { escolhendoCampo = false; }
         FerramentasCampo.Content = c.Ferramentas;
         for (var i = 0; i < camposNaJanela.Count; i++)

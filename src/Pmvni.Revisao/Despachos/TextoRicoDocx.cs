@@ -58,6 +58,7 @@ public static class TextoRicoDocx
         var rPr = rPrModelo is null ? new XElement(W + "rPr") : new XElement(rPrModelo);
         if (t.Negrito || negritoBase) Definir(rPr, new XElement(W + "b"), OrdemRPr);
         else if (rPr.Element(W + "b") is not null) Definir(rPr, Val("b", "0"), OrdemRPr);
+        if (t.Cor is { Length: 6 } cor && cor.All(Uri.IsHexDigit)) Definir(rPr, Val("color", cor), OrdemRPr);
         if (t.Italico) Definir(rPr, new XElement(W + "i"), OrdemRPr);
         if (t.Tachado) Definir(rPr, new XElement(W + "strike"), OrdemRPr);
         if (t.TamanhoPt is { } pt)
