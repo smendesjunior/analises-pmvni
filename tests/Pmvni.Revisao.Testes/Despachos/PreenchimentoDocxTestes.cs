@@ -77,6 +77,9 @@ public sealed class PreenchimentoDocxTestes
 
     [Theory]
     [InlineData(TipoDespacho.Correcao)]
+    [InlineData(TipoDespacho.Aprovacao)]
+    [InlineData(TipoDespacho.Entrega)]
+    [InlineData(TipoDespacho.Devolucao)]
     [InlineData(TipoDespacho.Generico)]
     public void OcultarProtocoloPreservaOsDemaisCamposDoCabecalho(TipoDespacho tipo)
     {
@@ -87,6 +90,11 @@ public sealed class PreenchimentoDocxTestes
         var tx = new TextosFixos(tipo, modelo.CaminhoRelativo, modelo.Sha256, []);
         var r = ConteudoDespacho.MontarEmBranco(tipo, info, new DateOnly(2099, 1, 1), "9021/2099", "Pessoa Exemplo");
         if (tipo == TipoDespacho.Correcao) r.AdicionarExigencia("Entregar planta.", grupo: "PROJETO");
+        if (tipo == TipoDespacho.Aprovacao)
+        {
+            r.DefinirArea("140,20");
+            r.DefinirIntervencaoManual("Reforma");
+        }
         var previa = ConteudoDespacho.Previa(info, r, tx, true);
         foreach (var t in previa.SelectMany(p => p.TrechosOuTexto).Where(t => t.Chave != null && t.Faltando != null))
             ConteudoDespacho.AplicarEdicao(r, t.Chave!, "Valor de exemplo");
@@ -99,7 +107,7 @@ public sealed class PreenchimentoDocxTestes
         var texto = string.Join("\n", Paragrafos(Documento(documento)).Select(Texto));
         Assert.DoesNotContain("9021/2099", texto);
         Assert.Contains("Pessoa Exemplo", texto);
-        Assert.Empty(ValidacaoDespacho.Conteudo(tipo == TipoDespacho.Generico ? FormularioDespacho.ComFecho(bytes) : bytes, documento, final));
+        Assert.Empty(ValidacaoDespacho.Conteudo(info.Formulario is not null ? FormularioDespacho.ComFecho(bytes) : bytes, documento, final));
         r.DefinirCampoCabecalhoVisivel("cabecalho:protocolo", true, campos);
         Assert.Contains("9021/2099", string.Join("\n", ConteudoDespacho.Previa(info, r, tx).Select(p => p.Texto)));
     }

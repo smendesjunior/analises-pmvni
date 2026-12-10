@@ -928,7 +928,7 @@ public static class ConteudoDespacho
     }
 
 
-    static string Preencher(string? falta) => "[preencher: " + falta + "]";
+    internal static string Preencher(string? falta) => "[preencher: " + falta + "]";
 
     /// <summary>O número da exigência no despacho ("01. "), em negrito antes do texto (correções 2026-11-15: como os despachos do kit).</summary>
     public static string Numero(int n) => n.ToString("D2", CultureInfo.InvariantCulture) + ". ";
@@ -1001,6 +1001,12 @@ public static class ConteudoDespacho
         }
     }
 
+    /// <summary>Trechos de redação livre recebem o cursor na folha, inclusive quando ainda estão vazios.</summary>
+    public static bool RedacaoNaFolha(string chave) =>
+        chave.StartsWith("exigencia:", StringComparison.Ordinal) && chave.EndsWith(":texto", StringComparison.Ordinal)
+        || chave.StartsWith("corpo:", StringComparison.Ordinal) || IndiceDoTexto(chave) is not null
+        || chave is "formulario:Descrição do material" or "formulario:Encaminhamento" or "formulario:Texto";
+
     /// <summary>As chaves editadas no editor de texto formatado (negrito, tamanho, alinhamento, listas…): o texto da exigência, os
     /// trechos do corpo e os campos do formulário que não são do cabeçalho. Os demais (protocolo, data, grupo, fundamento, tipo de obra,
     /// área) continuam na caixa de uma linha.</summary>
@@ -1016,7 +1022,8 @@ public static class ConteudoDespacho
     /// fica numa linha só (<see cref="TextoRico.EmUmaLinha"/>): protocolo, requerente, assunto, destinatário, título do grupo de
     /// exigências, área e o título do uso geral.</summary>
     public static bool EmUmaLinha(string chave) =>
-        chave is "cabecalho:protocolo" or "cabecalho:requerente" or "cabecalho:assunto" or "cabecalho:destinatario" or ChaveArea or "formulario:Título"
+        chave is "cabecalho:protocolo" or "cabecalho:requerente" or "cabecalho:assunto" or "cabecalho:destinatario" or ChaveArea
+        or "formulario:Título" or "formulario:Processo retirado" or "formulario:Processo devolvido" or "formulario:Prazo"
         || chave.StartsWith("grupo:", StringComparison.Ordinal);
 
     /// <summary>A chave do texto de um parágrafo fixo do modelo (o índice dele no modelo; ver <see cref="RascunhoDespacho.TextoDoModelo"/>).</summary>

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.26
+
+- Os cinco despachos distinguem os campos de preenchimento dos trechos de redação na folha. A descrição de materiais, o encaminhamento e o texto de uso geral aceitam parágrafos e listas. Os formulários identificam os campos pendentes como os demais despachos e mantêm a data junto da assinatura na folha.
+
 ## 6.1.25
 
 - Enter no texto de uma exigência insere a próxima logo abaixo, no mesmo grupo, e posiciona o cursor nela. Shift+Enter quebra a linha dentro da exigência atual.

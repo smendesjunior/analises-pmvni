@@ -169,12 +169,14 @@ public sealed class FormularioDespacho
                 var campo = NomeCampo(marca);
                 var valor = r.ValorFormulario(campo);
                 var chave = ChaveDoCampo(campo);
-                trechos.Add(new(valor.Length > 0 ? valor : marca.Value, p.Negrito, chave, valor.Length == 0 ? campo : null, valor) { Rico = r.Rico(chave, valor) });
+                var falta = valor.Length == 0 ? GruposDespacho.NomeDoCampo(chave) : null;
+                trechos.Add(new(falta is null ? valor : ConteudoDespacho.Preencher(falta), p.Negrito, chave, falta, valor) { Rico = r.Rico(chave, valor) });
                 inicio = marca.Index + marca.Length;
             }
             if (inicio < p.Texto.Length) trechos.Add(new(p.Texto[inicio..], p.Negrito));
             // Modelo = o índice do parágrafo no modelo (a formatação dele), mesmo com parágrafos ocultos antes.
-            var paragrafo = new ParagrafoPrevia(string.Concat(trechos.Select(t => t.Texto)), EstiloPrevia.Corpo, null, Trechos: trechos, Modelo: i) { Grupo = grupo, Oculto = fora };
+            var estilo = i == IndiceDaData ? EstiloPrevia.Data : EstiloPrevia.Corpo;
+            var paragrafo = new ParagrafoPrevia(string.Concat(trechos.Select(t => t.Texto)), estilo, null, Trechos: trechos, Modelo: i) { Grupo = grupo, Oculto = fora };
             // Um parágrafo de um grupo só com texto fixo (o título, um aviso do modelo): o texto se edita na janela do grupo (2026-12-06).
             if (grupo is not null && trechos.All(t => t.Chave is null)) paragrafo = ConteudoDespacho.TextoDoModelo(paragrafo, r);
             lista.Add(paragrafo);

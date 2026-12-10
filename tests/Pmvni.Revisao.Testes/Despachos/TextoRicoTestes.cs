@@ -190,6 +190,8 @@ public sealed class TextoRicoTestes
         var r = ConteudoDespacho.MontarEmBranco(tipo, info, Hoje, "1000/2099", "Exemplo");
         foreach (var c in ConteudoDespacho.Previa(info, r, textos).SelectMany(p => p.TrechosOuTexto).Where(t => t.Faltando != null && t.Chave != chave))
             ConteudoDespacho.AplicarEdicao(r, c.Chave!, "Valor fictício");
+        Assert.True(ConteudoDespacho.RedacaoNaFolha(chave));
+        Assert.False(ConteudoDespacho.RedacaoNaFolha("cabecalho:protocolo"));
         Assert.True(ConteudoDespacho.AplicarEdicaoRica(r, chave, Exemplo()));
         Assert.Empty(r.Faltando());
 

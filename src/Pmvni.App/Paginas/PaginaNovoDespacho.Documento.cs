@@ -111,7 +111,9 @@ public sealed partial class PaginaNovoDespacho
                 campos = g.Campos.Select(c => new { c.Chave, c.Rotulo, c.Valor }) });
         var paragrafos = previa.Select(p => new { p.Grupo, p.Oculto, estilo = p.Estilo.ToString(), formato = l.Formato(p.Modelo),
             trechos = p.TrechosOuTexto.Select(t => new { t.Chave, t.Texto, t.Valor, t.Negrito, t.Faltando,
-                curto = t.Chave is { } c && ConteudoDespacho.EmUmaLinha(c),
+                curto = t.Chave is { } c && (ConteudoDespacho.EmUmaLinha(c) || c is "cabecalho:data" or ConteudoDespacho.ChaveIntervencao),
+                direto = t.Chave is { } campo && ConteudoDespacho.RedacaoNaFolha(campo),
+                rotulo = t.Chave is { } chave ? GruposDespacho.NomeDoCampo(chave) : null,
                 formatavel = t.Chave is { } k && ConteudoDespacho.AceitaFormatacao(k),
                 rico = t.Rico is null ? null : TextoRicoJson.Escrever(t.Rico) }) });
         EnviarDocumento(new { tipo = "documento", versao = ++versaoFolha, grupos, paragrafos });

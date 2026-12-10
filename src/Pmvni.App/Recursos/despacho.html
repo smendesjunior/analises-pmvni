@@ -156,7 +156,13 @@
       color: #b33828;
       cursor: pointer;
     }
-    [data-chave^='exigencia:'][data-chave$=':texto']:empty:focus::before {
+    [data-direto='true'] {
+      display: inline;
+    }
+    [data-direto='true']:has(ol, ul, table) {
+      display: block;
+    }
+    [data-direto='true']:empty:focus::before {
       content: '\200b';
       cursor: text;
     }
@@ -785,7 +791,7 @@ SOFTWARE.
           { both: 'justify', distribute: 'justify', center: 'center', right: 'right' }[f.alinhamento] || 'left',
       });
       for (const t of p.trechos) {
-        const s = node('span');
+        const s = node(t.direto ? 'div' : 'span');
         if (t.negrito) s.style.fontWeight = 'bold';
         el.append(s);
         if (!t.chave) {
@@ -799,13 +805,14 @@ SOFTWARE.
         }
         s.dataset.chave = t.chave;
         s.dataset.curto = String(t.curto);
+        s.dataset.direto = String(t.direto);
         s.dataset.formatavel = String(t.formatavel);
         s.dataset.placeholder = t.faltando ? t.texto : '';
         s.contentEditable = t.formatavel ? 'true' : 'plaintext-only';
         s.spellcheck = true;
         s.setAttribute(
           'aria-label',
-          grupos.get(p.grupo)?.campos.find((c) => c.chave === t.chave)?.rotulo || t.chave,
+          grupos.get(p.grupo)?.campos.find((c) => c.chave === t.chave)?.rotulo || t.rotulo || t.chave,
         );
         const v = t.valor ?? t.texto;
         if (t.rico) rico(s, t.rico);
@@ -826,7 +833,7 @@ SOFTWARE.
       return campo.matches('[data-chave^="exigencia:"][data-chave$=":texto"]');
     }
     function abrirPreenchimento(campo) {
-      if (!campo.dataset.placeholder || campo.textContent.trim() || textoDeExigencia(campo)) return;
+      if (!campo.dataset.placeholder || campo.textContent.trim() || campo.dataset.direto === 'true') return;
       campoEmPreenchimento = campo;
       $('#rotuloValor').textContent = campo.getAttribute('aria-label');
       $('#valor').value = '';
@@ -978,10 +985,10 @@ SOFTWARE.
       $('#instrucao').disabled = !s;
       $('#pedir').disabled = !s && !pendenteIA;
       const simples = s?.dataset.formatavel !== 'true';
-      for (const c of document.querySelectorAll(
-        '#formatoFonte :is(button,select), #formatoParagrafo button, [data-action=table]',
-      ))
+      for (const c of document.querySelectorAll('#formatoFonte :is(button,select)'))
         c.disabled = !s || (simples && c.id !== 'caixa');
+      for (const c of document.querySelectorAll('#formatoParagrafo button, [data-action=table]'))
+        c.disabled = simples || s?.dataset.curto === 'true';
     }
     function selecionar(s) {
       ativo = s;
@@ -1122,7 +1129,8 @@ SOFTWARE.
         const a = Object.keys(alinha).find((k) => alinha[k] === n.style.textAlign) || align;
         const l = tag === 'ul' ? 'Marcadores' : tag === 'ol' ? 'Numerada' : list;
         const bloco = ['p', 'div', 'li'].includes(tag);
-        if (bloco) linha(a, l);
+        const contemLista = bloco && ['ol', 'ul'].includes(n.firstChild?.localName);
+        if (bloco && !contemLista) linha(a, l);
         const f = formato(n, fmt);
         for (const child of n.childNodes) walk(child, f, a, l);
         if (bloco) atual = null;
@@ -1155,8 +1163,16 @@ SOFTWARE.
       }
     });
     main.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing &&
-          textoDeExigencia(e.target) && !e.target.closest('.fora')) {
+      if (
+        e.key === 'Enter' &&
+        !e.shiftKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        !e.isComposing &&
+        textoDeExigencia(e.target) &&
+        !e.target.closest('.fora')
+      ) {
         e.preventDefault();
         if (!e.repeat) enviar('exigenciaSeguinte');
         return;
@@ -1170,7 +1186,7 @@ SOFTWARE.
         e.key === 'Enter' &&
         e.target.dataset.placeholder &&
         !e.target.textContent &&
-        !textoDeExigencia(e.target)
+        e.target.dataset.direto !== 'true'
       ) {
         e.preventDefault();
         abrirPreenchimento(e.target);
@@ -1201,6 +1217,21 @@ SOFTWARE.
     }
     function comando(cmd, arg) {
       if (!retomar()) return;
+      // O Chromium precisa de um parágrafo dentro do campo quando há um rótulo fixo na mesma linha.
+      if (['insertOrderedList', 'insertUnorderedList'].includes(cmd) && !ativo.querySelector('div,p,li,table')) {
+        const sel = getSelection();
+        const { anchorNode, anchorOffset, focusNode, focusOffset } = sel;
+        const bloco = node('div');
+        bloco.append(...ativo.childNodes);
+        if (!bloco.childNodes.length) bloco.append(node('br'));
+        ativo.append(bloco);
+        sel.setBaseAndExtent(
+          anchorNode === ativo ? bloco : anchorNode,
+          anchorOffset,
+          focusNode === ativo ? bloco : focusNode,
+          focusOffset,
+        );
+      }
       document.execCommand(cmd, false, arg);
       gravar(ativo);
     }
