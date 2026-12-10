@@ -19,12 +19,8 @@ public sealed partial class PaginaNovoDespacho
     internal event Action? DesfazerPedido, RefazerPedido;
     internal Func<string, string, string, CancellationToken, Task<string>>? PedirAIaNoEditor { get; set; }
     internal Func<string, Task>? InstruirDocumento { get; set; }
-    string? abaDaFolha;
-    internal void EscolherFerramentas(string? aba)
-    {
-        abaDaFolha = aba;
-        EnviarDocumento(new { tipo = "ferramentas", aba });
-    }
+    internal event Action<Windows.Foundation.Point>? MenuDespachoPedido;
+    internal event Action<string>? PrimeiraExigencia;
     internal void EstadoInstrucao(bool ocupado, bool limpar = false) =>
         EnviarDocumento(new { tipo = "estadoInstrucao", ocupado, limpar });
     internal bool GrupoAguardandoIa => iaNaFolha is not null;
@@ -126,7 +122,7 @@ public sealed partial class PaginaNovoDespacho
             if (JsonNode.Parse(json) is not JsonObject m) return;
             string S(string nome) => m[nome]?.GetValue<string>() ?? "";
             var tipo = S("tipo");
-            if (tipo == "pronto") { documentoPronto = true; EscolherFerramentas(abaDaFolha); AtualizarDocumento(); return; }
+            if (tipo == "pronto") { documentoPronto = true; AtualizarDocumento(); return; }
             if (m["versao"]?.GetValue<int>() != versaoFolha || DocumentoEditavel.Visibility != Visibility.Visible) return;
             var grupo = S("grupo");
             var chave = S("chave");
@@ -138,6 +134,12 @@ public sealed partial class PaginaNovoDespacho
                     recebendoDigitacao = true;
                     try { GrupoEditado?.Invoke([new(chave, rico.TextoPlano, ConteudoDespacho.AceitaFormatacao(chave) ? rico : null)]); }
                     finally { recebendoDigitacao = false; }
+                    break;
+                case "menuDespacho":
+                    MenuDespachoPedido?.Invoke(new(m["x"]?.GetValue<double>() ?? 0, m["y"]?.GetValue<double>() ?? 0));
+                    break;
+                case "primeiraExigencia" when !string.IsNullOrWhiteSpace(S("texto")):
+                    PrimeiraExigencia?.Invoke(S("texto"));
                     break;
                 case "instruirDocumento" when InstruirDocumento is { } instruir: await instruir(S("instrucao")); break;
                 case "atualizar": AtualizarDocumento(); break;

@@ -159,12 +159,6 @@ public static class Faixas
         Ajuda,
     ], Primario: NovoDespacho);
 
-    internal static readonly DefinicaoFaixa EdicaoDespacho = Despachos with
-    {
-        Abas = [new(NomePaginaInicial, []), new("Trecho", []), new("Assistente IA", []),
-            Despachos.Abas[0] with { Nome = "Despacho" }, ArquivoDeModulo, Ajuda]
-    };
-
     static readonly DefinicaoFaixa Processos = new(Modulo.Processos,
     [
         new(NomePaginaInicial,

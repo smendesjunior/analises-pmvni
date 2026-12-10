@@ -115,7 +115,12 @@ public sealed partial class MainWindow
         n.BotaoEscolherRelatorio.Click += (_, _) => NaOrigem(EscolherRelatorioNaVezAsync);
         n.BotaoAutomatico.Click += (_, _) => NaOrigem(AutomaticoNoPainelNaVezAsync);
         n.InstruirDocumento = AplicarInstrucaoAsync;
-        Faixa.AbaAlterada += MostrarFerramentasDespacho;
+        n.MenuDespachoPedido += ponto => Faixa.AbrirMenuDespacho(n.DocumentoEditavel, ponto);
+        n.PrimeiraExigencia += texto =>
+        {
+            if (PodeAdicionarExigencia && novo!.Rascunho!.Pendencias.All(p => !p.Incluida))
+                MudarPeloGrupo(r => r.AdicionarExigencia(texto, grupo: r.GrupoPadrao));
+        };
         n.DocumentoEditavel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => AtualizarFaixaDespacho());
         n.BotaoGerar.Click += async (_, _) => await GerarEConferirAsync();
         n.BotaoInterromper.Click += (_, _) => novo?.Interromper(); // fora da fila: o preparo que ele interrompe está na vez
@@ -210,18 +215,8 @@ public sealed partial class MainWindow
 
     void AtualizarFaixaDespacho()
     {
-        if (moduloAtual != Modulo.Despachos || Faixa.Definicao?.Modulo != Modulo.Despachos) return;
-        var faixa = novo is not null && N.DocumentoEditavel.Visibility == Visibility.Visible
-            ? Faixas.EdicaoDespacho : Faixas.Para(Modulo.Despachos);
-        if (Faixa.Definicao != faixa) Faixa.Montar(faixa, faixa.AbaPadrao);
-    }
-
-    void MostrarFerramentasDespacho()
-    {
-        var aba = Faixa.Definicao == Faixas.EdicaoDespacho ? Faixa.AbaAtual : null;
-        bool naFolha = aba is Faixas.NomePaginaInicial or "Trecho" or "Assistente IA";
-        Faixa.MostrarComandosNativos(!naFolha);
-        N.EscolherFerramentas(naFolha ? aba : null);
+        Faixa.Visibility = moduloAtual == Modulo.Despachos && novo is not null && N.DocumentoEditavel.Visibility == Visibility.Visible
+            ? Visibility.Collapsed : Visibility.Visible;
     }
 
     void AtualizarComandosNovoDespacho()

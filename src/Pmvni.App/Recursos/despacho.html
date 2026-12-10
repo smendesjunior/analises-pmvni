@@ -171,7 +171,7 @@
     [data-placeholder]:empty:before {
       content: attr(data-placeholder);
       color: #b33828;
-      pointer-events: none;
+      cursor: pointer;
     }
     .fora {
       color: #777;
@@ -217,176 +217,241 @@
         background: #373c38;
       }
     }
+    #formato {
+      display: contents;
+    }
+    .grupo {
+      padding-inline: 7px;
+    }
+    .painel {
+      flex-wrap: wrap;
+      row-gap: 6px;
+    }
+    #assistente {
+      flex: 1 0 192px;
+      max-width: 420px;
+    }
+    #assistente .linhas {
+      min-width: 0;
+    }
+    #assistente input {
+      width: 0;
+      min-width: 80px;
+      flex: 1;
+    }
+    #campos {
+      max-width: 142px;
+    }
+    #situacao {
+      max-width: 105px;
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    dialog {
+      border: 1px solid #98a99d;
+      border-radius: 9px;
+      padding: 18px;
+      width: min(360px, 90vw);
+      box-shadow: 0 8px 32px #14261a33;
+    }
+    dialog::backdrop {
+      background: #22362822;
+    }
+    dialog form {
+      display: grid;
+      gap: 12px;
+    }
+    dialog label {
+      font-weight: 600;
+    }
+    dialog textarea {
+      width: 100%;
+      font: inherit;
+      padding: 7px;
+      resize: vertical;
+    }
+    .acoes {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+    .acoes button {
+      font: inherit;
+      border: 1px solid #9ba79e;
+      border-radius: 4px;
+      padding: 5px 12px;
+    }
+    .marcador {
+      color: #b33828;
+      cursor: pointer;
+      font: inherit;
+      border: none;
+      padding: 0;
+      background: transparent;
+    }
   </style>
   <header aria-label="Ferramentas do despacho">
-    <div class="painel" data-aba="Página Inicial">
-      <div class="grupo" role="group" aria-label="Histórico">
+    <div class="painel">
+      <div class="grupo">
         <div class="linhas">
-          <div class="linha">
-            <button data-action="undo" title="Desfazer" aria-label="Desfazer">
-              <span class="icone" aria-hidden="true">&#xe7a7;</span>
-            </button>
-          </div>
-          <div class="linha">
-            <button data-action="redo" title="Refazer" aria-label="Refazer">
-              <span class="icone" aria-hidden="true">&#xe7a6;</span>
-            </button>
-          </div>
+          <button class="grande" id="menuDespacho" aria-haspopup="menu">
+            <span aria-hidden="true" class="icone">&#xe8a5;</span>Comandos ▾
+          </button>
         </div>
-        <div class="legenda">Histórico</div>
+        <div class="legenda">Despacho</div>
       </div>
-      <div class="grupo" role="group" aria-label="Fonte">
-        <div class="linhas">
-          <div class="linha">
-            <select id="fonte" aria-label="Fonte" title="Fonte">
-              <option value="">Fonte do modelo</option></select
-            ><select id="size" aria-label="Tamanho em pontos" title="Tamanho em pontos">
-              <option value="">Tamanho</option>
-            </select>
-          </div>
-          <div class="linha">
-            <button data-cmd="bold" aria-label="Negrito (Ctrl+B)" title="Negrito (Ctrl+B)"><b>N</b></button
-            ><button data-cmd="italic" aria-label="Itálico (Ctrl+I)" title="Itálico (Ctrl+I)"><i>I</i></button
-            ><button data-cmd="underline" aria-label="Sublinhado (Ctrl+U)" title="Sublinhado (Ctrl+U)">
-              <u>S</u></button
-            ><button data-cmd="strikeThrough" aria-label="Tachado" title="Tachado"><s>ab</s></button
-            ><button data-cmd="subscript" aria-label="Subscrito" title="Subscrito">x<sub>2</sub></button
-            ><button data-cmd="superscript" aria-label="Sobrescrito" title="Sobrescrito">x<sup>2</sup></button>
-          </div>
-        </div>
-        <div class="legenda">Fonte</div>
-      </div>
-      <div class="grupo" role="group" aria-label="Cor e efeitos">
-        <div class="linhas">
-          <div class="linha">
-            <select id="marca" aria-label="Marca-texto" title="Marca-texto">
-              <option value="">Marca-texto</option></select
-            ><select id="cor" aria-label="Cor do texto" title="Cor do texto">
-              <option value="">Cor do texto</option>
-            </select>
-          </div>
-          <div class="linha">
-            <select id="caixa" aria-label="Maiúsculas e minúsculas" title="Maiúsculas e minúsculas">
-              <option value="">Aa</option>
-              <option>MAIÚSCULAS</option>
-              <option>minúsculas</option></select
-            ><button data-cmd="removeFormat" title="Limpar formatação" aria-label="Limpar formatação">
-              <span class="icone" aria-hidden="true">&#xe75c;</span>
-            </button>
-          </div>
-        </div>
-        <div class="legenda">Cor e efeitos</div>
-      </div>
-      <div class="grupo" role="group" aria-label="Parágrafo">
-        <div class="linhas">
-          <div class="linha">
-            <button data-cmd="insertUnorderedList" title="Lista com marcadores" aria-label="Lista com marcadores">
-              <span class="icone" aria-hidden="true">&#xe8fd;</span></button
-            ><button data-cmd="insertOrderedList" aria-label="Lista numerada" title="Lista numerada">1. ≡</button>
-          </div>
-          <div class="linha">
-            <button data-cmd="justifyLeft" title="Alinhar à esquerda" aria-label="Alinhar à esquerda">
-              <span class="icone" aria-hidden="true">&#xe8e4;</span></button
-            ><button data-cmd="justifyCenter" title="Centralizar" aria-label="Centralizar">
-              <span class="icone" aria-hidden="true">&#xe8e3;</span></button
-            ><button data-cmd="justifyRight" title="Alinhar à direita" aria-label="Alinhar à direita">
-              <span class="icone" aria-hidden="true">&#xe8e2;</span></button
-            ><button data-cmd="justifyFull" aria-label="Justificar" title="Justificar">☰</button>
-          </div>
-        </div>
-        <div class="legenda">Parágrafo</div>
-      </div>
-      <div class="grupo" role="group" aria-label="Inserir">
-        <div class="linhas">
-          <div class="linha">
-            <button data-action="table" title="Tabela" aria-label="Tabela" class="grande">
-              <span class="icone" aria-hidden="true">&#xe80a;</span>Tabela
-            </button>
-          </div>
-        </div>
-        <div class="legenda">Inserir</div>
-      </div>
-    </div>
-    <div data-aba="Trecho" hidden>
-      <div class="painel" id="contexto" hidden>
-        <div class="grupo" role="group" aria-label="Campo">
+      <div id="formato">
+        <div class="grupo" role="group" aria-label="Histórico">
           <div class="linhas">
             <div class="linha">
-              <select id="campos" aria-label="Trecho do despacho" title="Trecho do despacho">
-                <option value="">Trecho</option>
-              </select>
+              <button data-action="undo" title="Desfazer" aria-label="Desfazer">
+                <span class="icone" aria-hidden="true">&#xe7a7;</span>
+              </button>
             </div>
             <div class="linha">
-              <label id="vis"><input id="aparece" type="checkbox" />Incluir no despacho</label>
-            </div>
-          </div>
-          <div class="legenda">Campo</div>
-        </div>
-        <div class="grupo" role="group" aria-label="Conteúdo">
-          <div class="linhas">
-            <div class="linha">
-              <button
-                data-action="restaurar"
-                title="Restaurar original"
-                aria-label="Restaurar original"
-                class="grande"
-              >
-                <span class="icone" aria-hidden="true">&#xe777;</span>Restaurar original
+              <button data-action="redo" title="Refazer" aria-label="Refazer">
+                <span class="icone" aria-hidden="true">&#xe7a6;</span>
               </button>
             </div>
           </div>
-          <div class="legenda">Conteúdo</div>
+          <div class="legenda">Histórico</div>
         </div>
-        <div id="mover">
-          <div class="grupo" role="group" aria-label="Ordem da exigência">
-            <div class="linhas">
-              <div class="linha">
-                <button data-action="up" title="Mover acima" aria-label="Mover acima" class="grande">
-                  <span class="icone" aria-hidden="true">&#xe74a;</span>Mover acima</button
-                ><button data-action="down" title="Mover abaixo" aria-label="Mover abaixo" class="grande">
-                  <span class="icone" aria-hidden="true">&#xe74b;</span>Mover abaixo
-                </button>
-              </div>
+        <div class="grupo" role="group" aria-label="Fonte">
+          <div class="linhas">
+            <div class="linha">
+              <select id="fonte" aria-label="Fonte" title="Fonte">
+                <option value="">Fonte do modelo</option></select
+              ><select id="size" aria-label="Tamanho em pontos" title="Tamanho em pontos">
+                <option value="">Tamanho</option>
+              </select>
             </div>
-            <div class="legenda">Ordem da exigência</div>
+            <div class="linha">
+              <button data-cmd="bold" aria-label="Negrito (Ctrl+B)" title="Negrito (Ctrl+B)"><b>N</b></button
+              ><button data-cmd="italic" aria-label="Itálico (Ctrl+I)" title="Itálico (Ctrl+I)"><i>I</i></button
+              ><button data-cmd="underline" aria-label="Sublinhado (Ctrl+U)" title="Sublinhado (Ctrl+U)">
+                <u>S</u></button
+              ><button data-cmd="strikeThrough" aria-label="Tachado" title="Tachado"><s>ab</s></button
+              ><button data-cmd="subscript" aria-label="Subscrito" title="Subscrito">x<sub>2</sub></button
+              ><button data-cmd="superscript" aria-label="Sobrescrito" title="Sobrescrito">x<sup>2</sup></button>
+            </div>
           </div>
+          <div class="legenda">Fonte</div>
         </div>
-        <span id="situacao" class="vazio"></span>
+        <div class="grupo" role="group" aria-label="Cor e efeitos">
+          <div class="linhas">
+            <div class="linha">
+              <select id="marca" aria-label="Marca-texto" title="Marca-texto">
+                <option value="">Marca-texto</option></select
+              ><select id="cor" aria-label="Cor do texto" title="Cor do texto">
+                <option value="">Cor do texto</option>
+              </select>
+            </div>
+            <div class="linha">
+              <select id="caixa" aria-label="Maiúsculas e minúsculas" title="Maiúsculas e minúsculas">
+                <option value="">Aa</option>
+                <option>MAIÚSCULAS</option>
+                <option>minúsculas</option></select
+              ><button data-cmd="removeFormat" title="Limpar formatação" aria-label="Limpar formatação">
+                <span class="icone" aria-hidden="true">&#xe75c;</span>
+              </button>
+            </div>
+          </div>
+          <div class="legenda">Cor e efeitos</div>
+        </div>
+        <div class="grupo" role="group" aria-label="Parágrafo">
+          <div class="linhas">
+            <div class="linha">
+              <button
+                data-cmd="insertUnorderedList"
+                title="Lista com marcadores"
+                aria-label="Lista com marcadores"
+              >
+                <span class="icone" aria-hidden="true">&#xe8fd;</span></button
+              ><button data-cmd="insertOrderedList" aria-label="Lista numerada" title="Lista numerada">
+                1. ≡
+              </button>
+            </div>
+            <div class="linha">
+              <button data-cmd="justifyLeft" title="Alinhar à esquerda" aria-label="Alinhar à esquerda">
+                <span class="icone" aria-hidden="true">&#xe8e4;</span></button
+              ><button data-cmd="justifyCenter" title="Centralizar" aria-label="Centralizar">
+                <span class="icone" aria-hidden="true">&#xe8e3;</span></button
+              ><button data-cmd="justifyRight" title="Alinhar à direita" aria-label="Alinhar à direita">
+                <span class="icone" aria-hidden="true">&#xe8e2;</span></button
+              ><button data-cmd="justifyFull" aria-label="Justificar" title="Justificar">☰</button>
+            </div>
+          </div>
+          <div class="legenda">Parágrafo</div>
+        </div>
+        <div class="grupo" role="group" aria-label="Inserir">
+          <div class="linhas">
+            <div class="linha">
+              <button data-action="table" title="Tabela" aria-label="Tabela" class="grande">
+                <span class="icone" aria-hidden="true">&#xe80a;</span>Tabela
+              </button>
+            </div>
+          </div>
+          <div class="legenda">Inserir</div>
+        </div>
       </div>
-      <div id="escolha" class="vazio">Clique em um campo na folha para editar suas propriedades.</div>
-    </div>
-    <div data-aba="Assistente IA" class="painel" hidden>
-      <div class="grupo" role="group" aria-label="Despacho inteiro">
+      <div class="grupo" role="group" aria-label="Trecho">
         <div class="linhas">
-          <div class="linha"><label for="instrucaoDocumento">Alteração no despacho</label></div>
           <div class="linha">
-            <input type="text" id="instrucaoDocumento" placeholder="Ex.: junte os itens de cotas" /><button
-              id="aplicarDocumento"
-              class="acao"
-            >
-              Aplicar
+            <select id="campos" title="Trecho do despacho" aria-label="Trecho do despacho">
+              <option>Clique em um campo</option></select
+            ><button data-action="restaurar" title="Restaurar original" aria-label="Restaurar original">
+              <span class="icone">&#xe777;</span>
             </button>
           </div>
-        </div>
-        <div class="legenda">Despacho inteiro</div>
-      </div>
-      <div class="grupo" role="group" aria-label="Seleção ou trecho">
-        <div class="linhas">
-          <div class="linha"><label for="instrucao">Alteração no texto selecionado</label></div>
           <div class="linha">
-            <input type="text" id="instrucao" placeholder="Descreva o ajuste no trecho" /><button
-              id="pedir"
-              data-action="ia"
-            >
-              Ajustar com IA
-            </button>
+            <label id="vis"><input id="aparece" type="checkbox" />Incluir</label
+            ><span id="mover" hidden
+              ><button data-action="up" title="Mover acima" aria-label="Mover acima">↑</button
+              ><button data-action="down" title="Mover abaixo" aria-label="Mover abaixo">↓</button></span
+            ><span id="situacao"></span>
           </div>
         </div>
-        <div class="legenda">Seleção ou trecho</div>
+        <div class="legenda">Trecho</div>
+      </div>
+      <div class="grupo" id="assistente" role="group" aria-label="Assistente IA">
+        <div class="linhas">
+          <div class="linha">
+            <select id="escopo" aria-label="Aplicar instrução a">
+              <option value="documento">Despacho inteiro</option>
+              <option value="trecho">Seleção ou trecho</option>
+            </select>
+          </div>
+          <div class="linha">
+            <input
+              type="text"
+              id="instrucaoDocumento"
+              aria-label="Instrução para o despacho"
+              placeholder="Descreva a alteração"
+            /><input
+              type="text"
+              id="instrucao"
+              aria-label="Instrução para o trecho"
+              placeholder="Descreva o ajuste"
+              hidden
+            /><button id="aplicarDocumento" class="acao">Aplicar</button
+            ><button id="pedir" data-action="ia" hidden>Aplicar</button>
+          </div>
+        </div>
+        <div class="legenda">Assistente IA</div>
       </div>
     </div>
   </header>
   <main aria-label="Folhas do despacho"></main>
+  <dialog id="preenchimento" aria-labelledby="rotuloValor">
+    <form method="dialog">
+      <label id="rotuloValor" for="valor"></label>
+      <textarea id="valor" rows="1" required></textarea>
+      <div class="acoes">
+        <button type="button" id="cancelarValor">Cancelar</button><button class="acao">Preencher</button>
+      </div>
+    </form>
+  </dialog>
   <script>
     'use strict';
     const $ = (s) => document.querySelector(s),
@@ -570,7 +635,12 @@
         if (t.negrito) s.style.fontWeight = 'bold';
         el.append(s);
         if (!t.chave) {
-          s.textContent = t.texto;
+          if (t.faltando) {
+            const botao = node('button', 'marcador');
+            botao.dataset.exigencia = t.faltando;
+            botao.textContent = t.texto;
+            s.append(botao);
+          } else s.textContent = t.texto;
           continue;
         }
         s.dataset.chave = t.chave;
@@ -596,7 +666,49 @@
       }
       return el;
     }
+    let campoEmPreenchimento;
+    const caixaValor = $('#preenchimento');
+    function abrirPreenchimento(campo) {
+      const exigencia = campo.hasAttribute('data-exigencia');
+      if (!exigencia && (!campo.dataset.placeholder || campo.textContent.trim())) return;
+      campoEmPreenchimento = campo;
+      $('#rotuloValor').textContent = exigencia ? 'Texto da exigência' : campo.getAttribute('aria-label');
+      $('#valor').value = '';
+      $('#valor').rows = campo.dataset.curto === 'true' ? 1 : 3;
+      caixaValor.showModal();
+      $('#valor').focus();
+    }
+    $('#cancelarValor').onclick = () => caixaValor.close();
+    $('#valor').onkeydown = (e) => {
+      if (e.key === 'Enter' && !e.isComposing && ($('#valor').rows === 1 || e.ctrlKey)) {
+        e.preventDefault();
+        caixaValor.querySelector('form').requestSubmit();
+      }
+    };
+    caixaValor.querySelector('form').onsubmit = (e) => {
+      e.preventDefault();
+      const campo = campoEmPreenchimento;
+      let valor = $('#valor').value.trim();
+      if (!valor || !campo?.isConnected) return;
+      caixaValor.close();
+      if (campo.hasAttribute('data-exigencia')) {
+        enviar('primeiraExigencia', { texto: valor });
+        return;
+      }
+      if (campo.dataset.curto === 'true') valor = valor.replace(/\s*\n\s*/g, ' ');
+      campo.innerText = valor;
+      selecionar(campo);
+      gravar(campo);
+      if (renomear) {
+        enviar('editar', renomear);
+        renomear = null;
+        enviar('atualizar');
+      }
+      campo.focus();
+      getSelection().collapse(campo, campo.childNodes.length);
+    };
     function desenhar(d) {
+      if (caixaValor.open) caixaValor.close();
       dados = d;
       grupos = new Map(d.grupos.map((g) => [g.id, g]));
       const y = main.scrollTop,
@@ -704,14 +816,17 @@
       return [...main.querySelectorAll('[data-chave]')].find((s) => s.dataset.chave === key);
     }
     function estadoDoCampo(s) {
-      $('#contexto').hidden = !s;
-      $('#escolha').hidden = !!s;
+      for (const el of [$('#campos'), $('#aparece'), $('[data-action=restaurar]')]) el.disabled = !s;
+      if (!s) {
+        $('#campos').replaceChildren(new Option('Clique em um campo'));
+        $('#aparece').checked = false;
+        $('#situacao').textContent = '';
+        $('#mover').hidden = true;
+      }
       $('#instrucao').disabled = !s;
       $('#pedir').disabled = !s && !pendenteIA;
       const simples = s?.dataset.formatavel !== 'true';
-      for (const c of document.querySelectorAll(
-        '[data-aba="Página Inicial"] .grupo:not(:first-child) :is(button,select)',
-      ))
+      for (const c of document.querySelectorAll('#formato .grupo:not(:first-child) :is(button,select)'))
         c.disabled = !s || (simples && c.id !== 'caixa');
     }
     function selecionar(s) {
@@ -726,7 +841,9 @@
       );
       $('#campos').hidden = !campos.length;
       $('#campos').value = s.dataset.chave || '';
-      for (const el of [$('#instrucao'), $('#pedir'), $('[data-action=restaurar]')]) el.hidden = !s.dataset.chave;
+      $('#instrucao').disabled = !s.dataset.chave;
+      $('#pedir').disabled = !s.dataset.chave && !pendenteIA;
+      $('[data-action=restaurar]').disabled = !s.dataset.chave;
       $('#vis').hidden = !g;
       $('#aparece').checked = g?.visivel || false;
       $('#situacao').textContent = g?.situacao || '';
@@ -761,7 +878,12 @@
     });
     main.addEventListener('click', (e) => {
       const p = e.target.closest('.par');
-      if (!p || e.target.closest('[data-chave]')) return;
+      if (!p) return;
+      const alvo = e.target.closest('[data-chave], [data-exigencia]');
+      if (alvo) {
+        abrirPreenchimento(alvo);
+        return;
+      }
       const s = p.querySelector('[data-chave]');
       if (s) s.focus();
       else if (grupos.has(p.dataset.grupo)) selecionar(p);
@@ -883,7 +1005,10 @@
         enviar(e.shiftKey || e.key.toLowerCase() === 'y' ? 'refazer' : 'desfazer');
         return;
       }
-      if (e.key === 'Enter' && e.target.closest('[data-curto=true]')) e.preventDefault();
+      if (e.key === 'Enter' && e.target.dataset.placeholder && !e.target.textContent) {
+        e.preventDefault();
+        abrirPreenchimento(e.target);
+      } else if (e.key === 'Enter' && e.target.closest('[data-curto=true]')) e.preventDefault();
     });
     main.addEventListener('paste', (e) => {
       e.preventDefault();
@@ -1015,16 +1140,21 @@
       if (instrucao) enviar('instruirDocumento', { instrucao });
       else $('#instrucaoDocumento').focus();
     }
+    $('#escopo').onchange = () => {
+      const trecho = $('#escopo').value === 'trecho';
+      for (const id of ['instrucao', 'pedir']) $('#' + id).hidden = !trecho;
+      for (const id of ['instrucaoDocumento', 'aplicarDocumento']) $('#' + id).hidden = trecho;
+    };
+    $('#menuDespacho').onclick = () => {
+      const pos = $('#menuDespacho').getBoundingClientRect();
+      enviar('menuDespacho', { x: pos.left, y: pos.bottom });
+    };
     $('#aplicarDocumento').onclick = instruirDocumento;
     $('#instrucaoDocumento').onkeydown = (e) => {
       if (e.key === 'Enter') instruirDocumento();
     };
     estadoDoCampo(null);
     chrome.webview.addEventListener('message', ({ data: d }) => {
-      if (d.tipo === 'ferramentas') {
-        $('header').hidden = !d.aba;
-        for (const painel of document.querySelectorAll('[data-aba]')) painel.hidden = painel.dataset.aba !== d.aba;
-      }
       if (d.tipo === 'estadoInstrucao') {
         $('#aplicarDocumento').disabled = $('#instrucaoDocumento').disabled = d.ocupado;
         $('#aplicarDocumento').textContent = d.ocupado ? 'Aplicando…' : 'Aplicar';
@@ -1057,7 +1187,7 @@
       }
       if (d.tipo === 'fimIa') {
         pendenteIA = null;
-        $('#pedir').textContent = 'Ajustar com IA';
+        $('#pedir').textContent = 'Aplicar';
       }
     });
     enviar('pronto');

@@ -113,7 +113,7 @@
                       <TextBlock Text="Como funciona" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
                     </StackPanel>
                     <TextBlock Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"
-                               Text="O relatório é opcional. Escolha o processo e a pasta da etapa. Clique no texto da folha para editar. Na aba Trecho, escolha se o item aparece no despacho. Para incluir uma exigência, use Despacho › Adicionar exigência. Depois, Gerar e conferir."/>
+                               Text="O relatório é opcional. Escolha o processo e a pasta da etapa. Clique no texto da folha para editar. No grupo Trecho, escolha se o item aparece no despacho. Para incluir uma exigência, use Despacho › Adicionar exigência. Depois, Gerar e conferir."/>
                   </StackPanel>
                 </Border>
 

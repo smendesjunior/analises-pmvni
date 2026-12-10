@@ -48,9 +48,40 @@ public sealed partial class FaixaDeOpcoes : UserControl
         };
     }
 
-    internal event Action? AbaAlterada;
-    internal void MostrarComandosNativos(bool mostrar) =>
-        PainelComandos.Visibility = mostrar ? Visibility.Visible : Visibility.Collapsed;
+    // O menu compacto da folha usa os mesmos comandos, permissões e recentes da faixa do módulo.
+    internal void AbrirMenuDespacho(FrameworkElement ancora, Windows.Foundation.Point posicao)
+    {
+        if (definicao is not { Modulo: Modulo.Despachos } f) return;
+        var menu = new MenuFlyout();
+        void Adicionar(IList<MenuFlyoutItemBase> destino, ComandoFaixa c)
+        {
+            if (c.Tipo != TipoComando.Menu) { destino.Add(CriarItemMenu(c, c)); return; }
+            var sub = new MenuFlyoutSubItem { Text = c.Rotulo, IsEnabled = Habilitado(c.Id) };
+            if (c.Itens is { Count: > 0 } filhos)
+                foreach (var filho in filhos) Adicionar(sub.Items, filho);
+            else
+            {
+                var recentes = ItensDinamicos?.Invoke(c.Id) ?? [];
+                foreach (var (texto, valor, _) in recentes)
+                {
+                    var item = new MenuFlyoutItem { Text = texto };
+                    item.Click += (_, _) => ItemDinamicoEscolhido?.Invoke(c.Id, valor);
+                    sub.Items.Add(item);
+                }
+                sub.IsEnabled &= recentes.Count > 0;
+            }
+            destino.Add(sub);
+        }
+        if (f.Primario is { } primario) Adicionar(menu.Items, primario);
+        foreach (var comando in f.Abas[0].Comandos) Adicionar(menu.Items, comando);
+        foreach (var aba in f.Abas.Skip(1))
+        {
+            var sub = new MenuFlyoutSubItem { Text = aba.Nome };
+            foreach (var comando in aba.Comandos) Adicionar(sub.Items, comando);
+            menu.Items.Add(sub);
+        }
+        menu.ShowAt(ancora, posicao);
+    }
 
     public event Action<string>? ComandoInvocado;
 
@@ -130,7 +161,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
             MontarPrimario();
         }
         finally { montando = false; }
-        AbaAlterada?.Invoke();
     }
 
     // Conserva a aba aberta, o overflow e o foco quando somente a seleção da mensagem muda.
@@ -318,7 +348,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
     {
         if (montando || definicao is null) return;
         MontarBotoes();
-        AbaAlterada?.Invoke();
         if (IsLoaded && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
         {
             var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(Barra);

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.22
+
+- A folha reúne formatação, propriedades do trecho, comandos do despacho e IA em uma única faixa. Clicar em um marcador vermelho abre uma caixa para preencher apenas o valor.
+
 ## 6.1.21
 
 - A edição na folha ganhou uma faixa por abas. Página Inicial reúne fonte, cores, parágrafo e tabelas. Trecho controla a exibição e a ordem das exigências. Assistente IA permite ajustar o trecho selecionado ou o despacho inteiro.
