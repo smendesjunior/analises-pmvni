@@ -114,13 +114,9 @@ public sealed partial class MainWindow
         n.BotaoNovaPasta.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(CriarPastaNovaNaVezAsync));
         n.BotaoEscolherRelatorio.Click += (_, _) => NaOrigem(EscolherRelatorioNaVezAsync);
         n.BotaoAutomatico.Click += (_, _) => NaOrigem(AutomaticoNoPainelNaVezAsync);
-        n.BotaoAplicarInstrucao.Click += async (_, _) => await AplicarInstrucaoAsync(n.CaixaInstrucao.Text);
-        n.CaixaInstrucao.KeyDown += async (_, e) =>
-        {
-            if (e.Key != Windows.System.VirtualKey.Enter) return;
-            e.Handled = true;
-            await AplicarInstrucaoAsync(n.CaixaInstrucao.Text);
-        };
+        n.InstruirDocumento = AplicarInstrucaoAsync;
+        Faixa.AbaAlterada += MostrarFerramentasDespacho;
+        n.DocumentoEditavel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => AtualizarFaixaDespacho());
         n.BotaoGerar.Click += async (_, _) => await GerarEConferirAsync();
         n.BotaoInterromper.Click += (_, _) => novo?.Interromper(); // fora da fila: o preparo que ele interrompe está na vez
         n.BotaoVoltar.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(() => { VoltarParaEdicao(); return Task.CompletedTask; }));
@@ -212,8 +208,25 @@ public sealed partial class MainWindow
     // 2026-12-06: os cartões da Biblioteca de modelos são montados em MainWindow.Ajustes.cs (MostrarBibliotecaDeModelos).
     void MostrarKitNosAjustes() => MostrarBibliotecaDeModelos();
 
+    void AtualizarFaixaDespacho()
+    {
+        if (moduloAtual != Modulo.Despachos || Faixa.Definicao?.Modulo != Modulo.Despachos) return;
+        var faixa = novo is not null && N.DocumentoEditavel.Visibility == Visibility.Visible
+            ? Faixas.EdicaoDespacho : Faixas.Para(Modulo.Despachos);
+        if (Faixa.Definicao != faixa) Faixa.Montar(faixa, faixa.AbaPadrao);
+    }
+
+    void MostrarFerramentasDespacho()
+    {
+        var aba = Faixa.Definicao == Faixas.EdicaoDespacho ? Faixa.AbaAtual : null;
+        bool naFolha = aba is Faixas.NomePaginaInicial or "Trecho" or "Assistente IA";
+        Faixa.MostrarComandosNativos(!naFolha);
+        N.EscolherFerramentas(naFolha ? aba : null);
+    }
+
     void AtualizarComandosNovoDespacho()
     {
+        AtualizarFaixaDespacho();
         var compondo = novo is not null;
         Faixa.Habilitar(ComandosApp.DespachosNovo, novo is not { Gravando: true });
         foreach (var (id, t) in new[] { (ComandosApp.DespachosNovoCorrecao, TipoDespacho.Correcao), (ComandosApp.DespachosNovoCorrecaoAutomatica, TipoDespacho.Correcao),
@@ -904,7 +917,6 @@ public sealed partial class MainWindow
         if (string.IsNullOrWhiteSpace(instrucao))
         {
             MostrarMensagem(InfoBarSeverity.Informational, "Instrução para a IA", "Descreva o que mudar no despacho.");
-            N.CaixaInstrucao.Focus(FocusState.Programmatic);
             return;
         }
         if (N.GrupoAguardandoIa)
@@ -915,10 +927,7 @@ public sealed partial class MainWindow
         var n = N;
         using var cancelar = new CancellationTokenSource();
         iaDaInstrucao = cancelar;
-        n.CaixaInstrucao.IsEnabled = false;
-        n.BotaoAplicarInstrucao.Visibility = Visibility.Collapsed;
-        n.AnelInstrucao.Visibility = Visibility.Visible;
-        n.AnelInstrucao.IsActive = true;
+        n.EstadoInstrucao(true);
         HabilitarGerar(s);
         try
         {
@@ -959,7 +968,7 @@ public sealed partial class MainWindow
                 return;
             }
             MostrarMensagem(InfoBarSeverity.Success, "Despacho ajustado", "Confira as alterações na prévia. Desfazer recupera a versão anterior.");
-            n.CaixaInstrucao.Text = "";
+            n.EstadoInstrucao(true, limpar: true);
             iaDaInstrucao = null; // o "Gerar" do redesenho abaixo já vale
             PreencherConteudo(s);
         }
@@ -975,10 +984,7 @@ public sealed partial class MainWindow
             iaDaInstrucao = null;
             if (!fechada)
             {
-                n.AnelInstrucao.IsActive = false;
-                n.AnelInstrucao.Visibility = Visibility.Collapsed;
-                n.BotaoAplicarInstrucao.Visibility = Visibility.Visible;
-                n.CaixaInstrucao.IsEnabled = true;
+                n.EstadoInstrucao(false);
                 if (ReferenceEquals(novo, s)) HabilitarGerar(s);
             }
         }

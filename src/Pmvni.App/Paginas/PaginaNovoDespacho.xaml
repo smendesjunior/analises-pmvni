@@ -113,7 +113,7 @@
                       <TextBlock Text="Como funciona" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
                     </StackPanel>
                     <TextBlock Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"
-                               Text="O relatório é opcional. Escolha o processo e a pasta da etapa. Na prévia, clique no cabeçalho, numa exigência ou num parágrafo: a janela dele edita o texto e escolhe se ele aparece no despacho. Exigência nova: Página Inicial › Adicionar exigência. Depois, Gerar e conferir."/>
+                               Text="O relatório é opcional. Escolha o processo e a pasta da etapa. Clique no texto da folha para editar. Na aba Trecho, escolha se o item aparece no despacho. Para incluir uma exigência, use Despacho › Adicionar exigência. Depois, Gerar e conferir."/>
                   </StackPanel>
                 </Border>
 
@@ -137,28 +137,7 @@
       <!-- A prévia no modelo oficial (correções 2026-11-15): uma folha A4 por página, com cabeçalho, tarja e rodapé lidos do DOCX do kit; o
            texto variável se edita clicando nele na folha. Atualizada a cada mudança. -->
       <Grid Grid.Column="0" x:Name="AreaPrevia" x:FieldModifier="internal">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <ScrollViewer MaxHeight="290" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
-        <StackPanel Padding="12,6" Spacing="4" Background="{ThemeResource LayerFillColorDefaultBrush}">
-          <Border MaxWidth="920" HorizontalAlignment="Stretch" Padding="14,5,5,5" CornerRadius="22" BorderThickness="1"
-                  BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" Background="{ThemeResource ControlFillColorDefaultBrush}">
-            <Grid ColumnSpacing="6">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" Style="{StaticResource PmvniIconeDestaqueStyle}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-              <TextBox x:Name="CaixaInstrucao" x:FieldModifier="internal" Grid.Column="1" BorderThickness="0" Background="Transparent" AcceptsReturn="False"
-                       TextWrapping="Wrap" PlaceholderText="Descreva o que mudar no despacho. Ex.: junte os itens de cotas."
-                       AutomationProperties.Name="Instrução para a IA modificar o despacho"/>
-              <ProgressRing x:Name="AnelInstrucao" x:FieldModifier="internal" Grid.Column="2" AutomationProperties.Name="Aplicando a instrução com IA" AutomationProperties.LiveSetting="Polite" IsActive="False" Width="18" Height="18" Visibility="Collapsed"/>
-              <Button x:Name="BotaoAplicarInstrucao" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource PmvniBotaoEnviarComumStyle}"
-                      AutomationProperties.Name="Pedir à IA" local:Dicas.Titulo="Pedir à IA" local:Dicas.Atalho="Enter"
-                      local:Dicas.Descricao="Manda a instrução escrita ao lado para a IA mudar o despacho.">
-                <FontIcon Glyph="{x:Bind local:Glifos.Avancar}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
-              </Button>
-            </Grid>
-          </Border>
-        </StackPanel>
-        </ScrollViewer>
-        <WebView2 Grid.Row="1" x:Name="DocumentoEditavel" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
+        <WebView2 x:Name="DocumentoEditavel" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
 
       </Grid>
     </Grid>

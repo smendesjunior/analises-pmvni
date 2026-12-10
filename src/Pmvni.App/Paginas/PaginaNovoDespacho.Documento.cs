@@ -18,6 +18,15 @@ public sealed partial class PaginaNovoDespacho
     internal event Action<string, int>? ExigenciaMovida;
     internal event Action? DesfazerPedido, RefazerPedido;
     internal Func<string, string, string, CancellationToken, Task<string>>? PedirAIaNoEditor { get; set; }
+    internal Func<string, Task>? InstruirDocumento { get; set; }
+    string? abaDaFolha;
+    internal void EscolherFerramentas(string? aba)
+    {
+        abaDaFolha = aba;
+        EnviarDocumento(new { tipo = "ferramentas", aba });
+    }
+    internal void EstadoInstrucao(bool ocupado, bool limpar = false) =>
+        EnviarDocumento(new { tipo = "estadoInstrucao", ocupado, limpar });
     internal bool GrupoAguardandoIa => iaNaFolha is not null;
     internal void AbrirGrupo(string grupo, string? chave) => EnviarDocumento(new { tipo = "focar", grupo, chave });
     internal void MostrarPrevia(IReadOnlyList<ParagrafoPrevia> paragrafos, LayoutDespacho? modelo)
@@ -117,7 +126,7 @@ public sealed partial class PaginaNovoDespacho
             if (JsonNode.Parse(json) is not JsonObject m) return;
             string S(string nome) => m[nome]?.GetValue<string>() ?? "";
             var tipo = S("tipo");
-            if (tipo == "pronto") { documentoPronto = true; AtualizarDocumento(); return; }
+            if (tipo == "pronto") { documentoPronto = true; EscolherFerramentas(abaDaFolha); AtualizarDocumento(); return; }
             if (m["versao"]?.GetValue<int>() != versaoFolha || DocumentoEditavel.Visibility != Visibility.Visible) return;
             var grupo = S("grupo");
             var chave = S("chave");
@@ -130,6 +139,7 @@ public sealed partial class PaginaNovoDespacho
                     try { GrupoEditado?.Invoke([new(chave, rico.TextoPlano, ConteudoDespacho.AceitaFormatacao(chave) ? rico : null)]); }
                     finally { recebendoDigitacao = false; }
                     break;
+                case "instruirDocumento" when InstruirDocumento is { } instruir: await instruir(S("instrucao")); break;
                 case "atualizar": AtualizarDocumento(); break;
                 case "visibilidade" when DescreverNaFolha?.Invoke(grupo) is { } g: GrupoVisibilidade?.Invoke(grupo, !g.Visivel); break;
                 case "mover" when GruposDespacho.IdDaExigencia(grupo) is { } id: ExigenciaMovida?.Invoke(id, m["delta"]?.GetValue<int>() == -1 ? -1 : 1); break;

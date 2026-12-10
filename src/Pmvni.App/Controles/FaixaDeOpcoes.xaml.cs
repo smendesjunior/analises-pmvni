@@ -48,6 +48,10 @@ public sealed partial class FaixaDeOpcoes : UserControl
         };
     }
 
+    internal event Action? AbaAlterada;
+    internal void MostrarComandosNativos(bool mostrar) =>
+        PainelComandos.Visibility = mostrar ? Visibility.Visible : Visibility.Collapsed;
+
     public event Action<string>? ComandoInvocado;
 
     internal Windows.Foundation.Rect? AncoraDoComando { get; private set; }
@@ -126,6 +130,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             MontarPrimario();
         }
         finally { montando = false; }
+        AbaAlterada?.Invoke();
     }
 
     // Conserva a aba aberta, o overflow e o foco quando somente a seleção da mensagem muda.
@@ -313,6 +318,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     {
         if (montando || definicao is null) return;
         MontarBotoes();
+        AbaAlterada?.Invoke();
         if (IsLoaded && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
         {
             var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(Barra);
