@@ -77,10 +77,13 @@ public sealed record DespachoFinal(TipoDespacho Tipo, string Protocolo, string R
     public IReadOnlySet<int>? ParagrafosOcultos { get; init; }
 
     /// <summary>Os tamanhos de letra escolhidos no editor (a validação aceita o <c>w:sz</c> deles).</summary>
-    public IEnumerable<double> TamanhosDoEditor =>
-        Grupos.SelectMany(g => g.Exigencias).Select(e => e.Rico).Concat(CorpoRico ?? []).Concat(FormularioRico?.Values ?? [])
+    public IEnumerable<double> TamanhosDoEditor => TextosFormatados.SelectMany(r => r.Tamanhos).Distinct();
+    public IEnumerable<string> FontesDoEditor => TextosFormatados.SelectMany(r => r.Paragrafos).SelectMany(p => p.TodosOsTrechos)
+        .Select(t => t.Fonte).OfType<string>().Distinct();
+
+    IEnumerable<TextoRico> TextosFormatados => Grupos.SelectMany(g => g.Exigencias).Select(e => e.Rico).Concat(CorpoRico ?? []).Concat(FormularioRico?.Values ?? [])
             .Concat(CamposRicos?.Values ?? []).Concat(TextosDoModelo?.Values ?? [])
-            .OfType<TextoRico>().SelectMany(r => r.Tamanhos).Distinct();
+            .OfType<TextoRico>();
 }
 
 public enum EstiloPrevia { Titulo, Rotulo, Destinatario, Grupo, Corpo, Data, Assinatura, Vazio }

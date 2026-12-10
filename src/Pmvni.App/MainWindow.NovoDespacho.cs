@@ -477,7 +477,7 @@ public sealed partial class MainWindow
             var saida = await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, IaDespacho.PromptResumo(r), cancelar.Token, null, null, ia.Opcoes);
             if (fechada || !ReferenceEquals(novo, s) || !ReferenceEquals(s.Rascunho, r)) return;
             if (s.Passo != PassoNovoDespacho.Conteudo || s.Preparando) motivo = FluxoNovoDespacho.ResumoDescartadoSaiu;
-            else if (N.GrupoComEdicao || !r.Salvar().Igual(retrato)) motivo = FluxoNovoDespacho.ResumoDescartadoEdicao;
+            else if (N.GrupoAguardandoIa || !r.Salvar().Igual(retrato)) motivo = FluxoNovoDespacho.ResumoDescartadoEdicao;
             else if (IaDespacho.LerResumo(saida, r) is not { } novas) motivo = IaDespacho.Ler(saida) is null ? FluxoNovoDespacho.ResumoInvalido : FluxoNovoDespacho.ResumoVazio;
             else
             {
@@ -597,9 +597,8 @@ public sealed partial class MainWindow
     async Task<bool> ResolverJanelaDoDespachoAsync(SessaoNovoDespacho s)
     {
         if (!ReferenceEquals(novo, s)) return false;
-        if (await N.FecharJanelaGrupoAsync()) return ReferenceEquals(novo, s);
-        if (ReferenceEquals(novo, s)) PreencherOrigem(s);
-        return false;
+        await N.ConcluirDigitacaoAsync();
+        return ReferenceEquals(novo, s);
     }
 
     async Task TrocarTipoNaVezAsync(TipoDespacho t)
@@ -795,7 +794,6 @@ public sealed partial class MainWindow
         if (novo is not { } s || fechada) return;
         GuardarRascunho(s);
         N.MostrarPrevia(s.Previa(comOcultos: true), s.Layout); // antes do rascunho, o modelo do kit com os campos a preencher (nunca a folha em branco)
-        N.AtualizarJanelaGrupo();
         AtualizarDesfazerDoDespacho();
         if (s.Rascunho is not { } r) return;
         N.MostrarFaltando(r.Faltando());
@@ -831,13 +829,9 @@ public sealed partial class MainWindow
     string? ContextoDaEdicaoDoDespacho(string chave)
     {
         if (novo is not { Rascunho: { } r } s) return null;
-        var grupo = N.ContextoDoCampo(chave);
-        if (grupo is null)
-        {
-            var previa = s.Previa(comOcultos: true);
-            var id = previa.FirstOrDefault(p => p.TrechosOuTexto.Any(t => t.Chave == chave))?.Grupo;
-            if (id is not null) grupo = GruposDespacho.Descrever(previa, r, id);
-        }
+        var previa = novo!.Previa(comOcultos: true);
+        var id = previa.FirstOrDefault(p => p.TrechosOuTexto.Any(t => t.Chave == chave))?.Grupo;
+        var grupo = id is null ? null : GruposDespacho.Descrever(previa, r, id);
         return IaAjusteTexto.Contexto(r, chave, grupo);
     }
 
@@ -913,9 +907,9 @@ public sealed partial class MainWindow
             N.CaixaInstrucao.Focus(FocusState.Programmatic);
             return;
         }
-        if (N.GrupoComEdicao)
+        if (N.GrupoAguardandoIa)
         {
-            MostrarMensagem(InfoBarSeverity.Warning, "Conclua a edição do grupo", "Aplique ou descarte o texto pendente antes de ajustar o despacho inteiro.");
+            MostrarMensagem(InfoBarSeverity.Warning, "Ajuste de texto em andamento", "Aguarde a resposta ou cancele a IA do trecho antes de ajustar o despacho inteiro.");
             return;
         }
         var n = N;
@@ -943,7 +937,7 @@ public sealed partial class MainWindow
                 MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "O despacho saiu da edição enquanto a IA respondia; a resposta foi descartada para o PDF e o recibo continuarem iguais. Volte à edição e aplique a instrução de novo.");
                 return;
             }
-            if (n.GrupoComEdicao || !r.Salvar().Igual(retrato))
+            if (n.GrupoAguardandoIa || !r.Salvar().Igual(retrato))
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "O despacho foi editado enquanto a IA respondia; a resposta foi descartada para não apagar a sua edição. Aplique a instrução de novo.");
                 return;

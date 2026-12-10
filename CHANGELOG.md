@@ -5,7 +5,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 ## 6.1.20
 
 - Na folha do despacho, clique em uma palavra para posicionar o cursor. A digitação atualiza o rascunho e desloca os parágrafos seguintes, inclusive a assinatura.
-- A faixa de formatação fica visível durante a edição e inclui tamanho, cor do texto, marca-texto, maiúsculas e minúsculas, listas, alinhamento e tabelas.
+- A faixa de formatação fica visível durante a edição e inclui fonte, tamanho, subscrito, sobrescrito, cor do texto, marca-texto, maiúsculas e minúsculas, listas, alinhamento e tabelas.
 
 ## 6.1.19
 

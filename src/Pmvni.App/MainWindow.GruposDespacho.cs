@@ -21,8 +21,6 @@ public sealed partial class MainWindow
     {
         var n = N;
         n.DescreverNaFolha = id => novo?.Rascunho is { } r ? GruposDespacho.Descrever(n.ParagrafosNaFolha, r, id) : null;
-        n.DescreverGrupo = grupo => novo is { Rascunho: { } r } s ? GruposDespacho.Descrever(s.Previa(comOcultos: true), r, grupo) : null;
-        n.GrupoDaExigenciaNova = () => novo?.Rascunho is { } r ? r.Pendencias.LastOrDefault()?.Grupo is { Length: > 0 } g ? g : r.GrupoPadrao : "";
         n.GrupoEditado += edicoes => MudarPeloGrupo(r =>
         {
             foreach (var e in edicoes)
@@ -31,13 +29,7 @@ public sealed partial class MainWindow
         });
         n.GrupoVisibilidade += (grupo, visivel) => MudarPeloGrupo(r => r.DefinirGrupoVisivel(grupo, visivel));
         n.CampoRestaurado += chave => MudarPeloGrupo(r => r.RestaurarCampo(chave));
-        n.GrupoRestaurado += chaves => MudarPeloGrupo(r => { foreach (var c in chaves) r.RestaurarCampo(c); });
         n.ExigenciaMovida += (id, delta) => MudarPeloGrupo(r => r.Mover(id, delta));
-        n.ExigenciaCriada += (grupo, texto, fundamento) => MudarPeloGrupo(r =>
-        {
-            var id = r.AdicionarExigencia(texto.TextoPlano.Trim(), fundamento, grupo.Length > 0 ? grupo : null);
-            r.DefinirRico("exigencia:" + id + ":texto", texto);
-        });
         n.DesfazerPedido += () => DesfazerDespacho(desfazer: true);
         n.RefazerPedido += () => DesfazerDespacho(desfazer: false);
         manipuladores[ComandosApp.DespachosAdicionarExigencia] = () =>
@@ -45,7 +37,7 @@ public sealed partial class MainWindow
             if (PodeAdicionarExigencia)
             {
                 string? id = null;
-                MudarPeloGrupo(r => id = r.AdicionarExigencia(grupo: n.GrupoDaExigenciaNova?.Invoke()));
+                MudarPeloGrupo(r => id = r.AdicionarExigencia(grupo: r.Pendencias.LastOrDefault()?.Grupo is { Length: > 0 } g ? g : r.GrupoPadrao));
                 if (id is not null) n.AbrirGrupo(GruposDespacho.Exigencia(id), "exigencia:" + id + ":texto");
             }
             return Task.CompletedTask;
@@ -83,8 +75,6 @@ public sealed partial class MainWindow
 
     void AtualizarDesfazerDoDespacho()
     {
-        var mesmo = novo?.Rascunho is { } r && ReferenceEquals(rascunhoDoHistorico, r);
-        N.DefinirDesfazer(mesmo && desfazerDespacho.Count > 0, mesmo && refazerDespacho.Count > 0);
         Faixa.Habilitar(ComandosApp.DespachosAdicionarExigencia, PodeAdicionarExigencia);
     }
 }

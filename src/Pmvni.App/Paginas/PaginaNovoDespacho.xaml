@@ -156,99 +156,10 @@
               </Button>
             </Grid>
           </Border>
-          <Grid x:Name="JanelaGrupo" x:FieldModifier="internal" Visibility="Collapsed" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto">
-            <Grid x:Name="JanelaGrupoCabecalho" x:FieldModifier="internal" Grid.Row="0" Padding="4" ColumnSpacing="4" Background="Transparent">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-              </Grid.ColumnDefinitions>
-              <StackPanel>
-                <TextBlock x:Name="GrupoTipo" x:FieldModifier="internal" Text="" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                <TextBlock TextAlignment="Left" x:Name="GrupoTitulo" x:FieldModifier="internal" Text="" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap"
-                           MaxLines="3" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level2"/>
-              </StackPanel>
-              <Button x:Name="GrupoDesfazer" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Desfazer"
-                      local:Dicas.Descricao="Desfaz a última alteração do despacho.">
-                <FontIcon Glyph="{x:Bind local:Glifos.Desfazer}" Style="{StaticResource PmvniIconeAcao}"/>
-              </Button>
-              <Button x:Name="GrupoRefazer" x:FieldModifier="internal" Grid.Column="2" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Refazer"
-                      local:Dicas.Descricao="Refaz a última alteração desfeita.">
-                <FontIcon Glyph="{x:Bind local:Glifos.Refazer}" Style="{StaticResource PmvniIconeAcao}"/>
-              </Button>
-              <Button x:Name="GrupoFechar" x:FieldModifier="internal" Grid.Column="3" Style="{StaticResource PmvniJanelaBotaoIcone}"
-                      AutomationProperties.Name="Encerrar edição" local:Dicas.Descricao="Encerra a edição do trecho (Esc).">
-                <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" Style="{StaticResource PmvniIconeAcao}"/>
-              </Button>
-            </Grid>
-
-            <!-- Faixa: a situação do item no relatório (exigência), Mover acima/abaixo (exigência) e o grupo inteiro no despacho. -->
-            <Grid x:Name="GrupoFaixa" x:FieldModifier="internal" Grid.Row="0" Grid.Column="1" Padding="8,0" ColumnSpacing="12">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-              </Grid.ColumnDefinitions>
-              <local:PainelQuebra Espaco="12" EspacoLinhas="6" CentrarNaLinha="True" VerticalAlignment="Bottom">
-                <StackPanel x:Name="GrupoBlocoSituacao" x:FieldModifier="internal" Spacing="6" Visibility="Collapsed">
-                  <TextBlock Text="Situação no relatório" Style="{StaticResource PmvniPainelRotulo}"/>
-                  <local:EtiquetaSituacao x:Name="GrupoSituacao" x:FieldModifier="internal" IsTabStop="False" AutomationProperties.Name="Situação do item no relatório"/>
-                </StackPanel>
-                <StackPanel x:Name="GrupoBlocoMover" x:FieldModifier="internal" Spacing="6" Visibility="Collapsed">
-                  <TextBlock Text="Posição" Style="{StaticResource PmvniPainelRotulo}"/>
-                  <StackPanel Orientation="Horizontal" Spacing="4">
-                    <Button x:Name="GrupoAcima" x:FieldModifier="internal" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Mover a exigência acima"
-                            local:Dicas.Descricao="Sobe esta exigência uma posição no despacho.">
-                      <FontIcon Glyph="{x:Bind local:Glifos.Anterior}" Style="{StaticResource PmvniIconeAcao}"/>
-                    </Button>
-                    <Button x:Name="GrupoAbaixo" x:FieldModifier="internal" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Mover a exigência abaixo"
-                            local:Dicas.Descricao="Desce esta exigência uma posição no despacho.">
-                      <FontIcon Glyph="{x:Bind local:Glifos.Proximo}" Style="{StaticResource PmvniIconeAcao}"/>
-                    </Button>
-                  </StackPanel>
-                </StackPanel>
-              </local:PainelQuebra>
-              <ToggleSwitch x:Name="GrupoNoDespacho" x:FieldModifier="internal" Grid.Column="1" Header="No despacho" OnContent="Aparece" OffContent="Fora"
-                            VerticalAlignment="Bottom" MinWidth="0" AutomationProperties.Name="O grupo inteiro aparece no despacho"
-                            local:Dicas.Descricao="Desligado, o grupo inteiro sai do despacho (o DOCX e o PDF); pode voltar a qualquer momento."/>
-            </Grid>
-
-            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Spacing="3">
-              <ComboBox x:Name="CampoSelecionado" DisplayMemberPath="Rotulo" AutomationProperties.Name="Campo em edição"/>
-              <ContentControl x:Name="FerramentasCampo" HorizontalContentAlignment="Stretch"/>
-            </StackPanel>
-            <Grid x:Name="GrupoRodape" x:FieldModifier="internal" Grid.Row="2" Grid.ColumnSpan="2" Padding="4" ColumnSpacing="8" RowSpacing="8">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-              </Grid.ColumnDefinitions>
-              <Grid ColumnSpacing="6" VerticalAlignment="Center">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto"/>
-                  <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <FontIcon x:Name="GrupoEstadoIcone" x:FieldModifier="internal" Glyph="{x:Bind local:Glifos.Marca}" Style="{StaticResource PmvniIconeAcaoSucesso}"/>
-                <TextBlock Grid.Column="1" x:Name="GrupoEstado" x:FieldModifier="internal" Text="Sem edições pendentes" Style="{StaticResource PmvniSecondaryTextStyle}"
-                           TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-              </Grid>
-              <local:PainelQuebra x:Name="GrupoRodapeBotoes" x:FieldModifier="internal" Grid.Column="1" Espaco="8" EspacoLinhas="8" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button x:Name="GrupoRestaurar" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" Content="Restaurar original"
-                        AutomationProperties.Name="Restaurar original" local:Dicas.Descricao="Desfaz as edições deste grupo e volta ao texto original."/>
-                <Button x:Name="GrupoConcluir" x:FieldModifier="internal" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Marca}" Content="Concluir"
-                        Style="{StaticResource PmvniBotaoPrimarioStyle}" AutomationProperties.Name="Concluir edição"
-                        local:Dicas.Descricao="Grava as alterações na folha."/>
-              </local:PainelQuebra>
-            </Grid>
-          </Grid>
         </StackPanel>
         </ScrollViewer>
         <WebView2 Grid.Row="1" x:Name="DocumentoEditavel" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
-        <ScrollViewer Grid.Row="1" x:Name="RolagemPrevia" x:FieldModifier="internal" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-          <StackPanel Padding="24" HorizontalAlignment="Center" Spacing="16">
-            <StackPanel x:Name="Folhas" x:FieldModifier="internal" Spacing="16" AutomationProperties.Name="Folhas do despacho"/>
-            <ContentControl x:Name="CampoAdicional" x:FieldModifier="internal" HorizontalContentAlignment="Stretch" Background="White" RequestedTheme="Light"/>
-          </StackPanel>
-        </ScrollViewer>
+
       </Grid>
     </Grid>
 

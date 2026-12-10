@@ -10,6 +10,31 @@ namespace Pmvni.App;
 
 public sealed partial class PaginaNovoDespacho
 {
+    LayoutDespacho? layout;
+    IReadOnlyList<ParagrafoPrevia> previa = [];
+    internal event Action<IReadOnlyList<EdicaoDeCampo>>? GrupoEditado;
+    internal event Action<string, bool>? GrupoVisibilidade;
+    internal event Action<string>? CampoRestaurado;
+    internal event Action<string, int>? ExigenciaMovida;
+    internal event Action? DesfazerPedido, RefazerPedido;
+    internal Func<string, string, string, CancellationToken, Task<string>>? PedirAIaNoEditor { get; set; }
+    internal bool GrupoAguardandoIa => iaNaFolha is not null;
+    internal void AbrirGrupo(string grupo, string? chave) => EnviarDocumento(new { tipo = "focar", grupo, chave });
+    internal void MostrarPrevia(IReadOnlyList<ParagrafoPrevia> paragrafos, LayoutDespacho? modelo)
+    {
+        previa = paragrafos;
+        layout = modelo;
+        if (modelo is not null && paragrafos.Count > 0) ExibirDocumento();
+        else OcultarDocumento();
+    }
+
+    internal async Task ConcluirDigitacaoAsync()
+    {
+        if (!documentoPronto || DocumentoEditavel.Visibility != Visibility.Visible) return;
+        var json = await DocumentoEditavel.ExecuteScriptAsync("JSON.stringify(retirarRenomeacao())");
+        if (JsonSerializer.Deserialize<string>(json) is { } mensagem) ReceberDocumento(mensagem);
+    }
+
     internal IReadOnlyList<ParagrafoPrevia> ParagrafosNaFolha => previa;
     internal Func<string, GrupoDespacho?>? DescreverNaFolha { get; set; }
     bool documentoInicializando, documentoPronto, recebendoDigitacao;
@@ -21,7 +46,7 @@ public sealed partial class PaginaNovoDespacho
     async void ExibirDocumento()
     {
         DocumentoEditavel.Visibility = Visibility.Visible;
-        RolagemPrevia.Visibility = Visibility.Collapsed;
+
         if (recebendoDigitacao) return;
         if (documentoPronto) { AtualizarDocumento(); return; }
         if (documentoInicializando) return;
@@ -53,7 +78,8 @@ public sealed partial class PaginaNovoDespacho
         versaoFolha++;
         iaNaFolha?.Cancel();
         DocumentoEditavel.Visibility = Visibility.Collapsed;
-        RolagemPrevia.Visibility = Visibility.Visible;
+        previa = [];
+        layout = null;
     }
 
     void EnviarDocumento(object mensagem)
@@ -119,7 +145,11 @@ public sealed partial class PaginaNovoDespacho
                         iaNaFolha = cts;
                         try
                         {
-                            var resposta = await pedir(chave, S("instrucao"), TextoRicoMarkdown.Escrever(original), cts.Token);
+                            var instrucao = S("instrucao");
+                            if (TextoRicoJson.Ler(m["contexto"]) is { } contexto)
+                                instrucao += "\nAplicar somente à seleção. Devolver apenas o texto substituto. Campo completo para contexto: " + TextoRicoMarkdown.Escrever(contexto);
+                            var resposta = IaAjusteTexto.LerMarkdown(await pedir(chave, instrucao, TextoRicoMarkdown.Escrever(original), cts.Token));
+                            if (resposta is null) throw new InvalidOperationException("A IA não devolveu texto para a seleção.");
                             if (versao == versaoFolha && !cts.IsCancellationRequested)
                                 EnviarDocumento(new { tipo = "resposta", chave, pedido = S("pedido"), rico = TextoRicoJson.Escrever(TextoRicoMarkdown.Ler(resposta, original)) });
                         }

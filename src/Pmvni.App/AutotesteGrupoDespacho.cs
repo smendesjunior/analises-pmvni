@@ -13,37 +13,11 @@ internal static class AutotesteGrupoDespacho
         {
             janela.Activate();
             pagina.MostrarPasso(PassoNovoDespacho.Conteudo, false);
-            var valor = "GRUPO A";
-            const string chave = "exigencia:teste:grupo";
-            pagina.DescreverGrupo = id => new GrupoDespacho(id, "Exigência", "Teste", true, null,
-                [new CampoGrupo(chave, "Grupo", TipoCampoGrupo.Linha, valor, null, null, false)]);
-            pagina.GrupoEditado += edicoes =>
-            {
-                valor = edicoes.Single().Texto;
-                pagina.AtualizarJanelaGrupo();
-            };
-            pagina.AbrirGrupo("exigencia:teste", chave);
-            var linha = pagina.GrupoCampos.Children.OfType<LinhaDeCampo>().Single();
-            linha.Caixa.Text = "GRUPO B";
-            await linha.ValidarAsync();
-            if (valor != "GRUPO B") throw new InvalidOperationException("O primeiro ✓ do grupo não gravou a edição.");
-            linha.Caixa.Text = "GRUPO A";
-            await linha.ValidarAsync();
-            if (valor != "GRUPO A") throw new InvalidOperationException("O segundo ✓ do grupo não restaurou o texto inicial.");
-
-            valor = "GRUPO C";
-            pagina.AtualizarJanelaGrupo();
-            if (linha.Caixa.Text != valor) throw new InvalidOperationException("O campo sem pendência não acompanhou a mudança do rascunho.");
-            linha.Caixa.Text = "PENDENTE";
-            valor = "GRUPO D";
-            pagina.AtualizarJanelaGrupo();
-            if (linha.Caixa.Text != "PENDENTE") throw new InvalidOperationException("A atualização do grupo perdeu a digitação pendente.");
-            pagina.FecharJanelaGrupo();
             await ConferirTextoRicoAsync(pagina);
         }
         finally
         {
-            pagina.FecharJanelaGrupo();
+            pagina.DocumentoEditavel.Close();
             janela.Close();
         }
     }
@@ -55,9 +29,8 @@ internal static class AutotesteGrupoDespacho
         var layout = new LayoutDespacho(595, 842, 72, 72, 72, 72, "Verdana", 10, [], [], [], []);
         pagina.MostrarPrevia([new ParagrafoPrevia(rico.TextoPlano, EstiloPrevia.Corpo, null, chave, rico.TextoPlano)
             { Grupo = "exigencia:teste" }], layout);
-        pagina.DescreverGrupo = id => new GrupoDespacho(id, "Exigência", "Teste", true, null,
+        pagina.DescreverNaFolha = id => new GrupoDespacho(id, "Exigência", "Teste", true, null,
             [new CampoGrupo(chave, "Texto", TipoCampoGrupo.Rico, rico.TextoPlano, rico, null, false)]);
-        pagina.DescreverNaFolha = pagina.DescreverGrupo;
         pagina.PedirAIaNoEditor = (_, _, _, _) => Task.FromResult("Texto **revisado**.");
         pagina.GrupoEditado += edicoes => rico = edicoes.Single().Rico!;
         var web = pagina.DocumentoEditavel;
@@ -89,9 +62,17 @@ internal static class AutotesteGrupoDespacho
             """);
         for (var i = 0; i < 50 && !rico.Paragrafos.SelectMany(p => p.Trechos).Any(t => t.Cor == "174C9B"); i++) await Task.Delay(50);
         if (!rico.Paragrafos.SelectMany(p => p.Trechos).Any(t => t.Cor == "174C9B")) throw new InvalidOperationException("A cor da seleção não foi gravada.");
-        await web.ExecuteScriptAsync("document.querySelector('#instrucao').value='Reescreva'; pedirIa()");
+        await web.ExecuteScriptAsync("""
+            (() => {
+                const el = document.querySelector('[data-chave]');
+                getSelection().collapse(el, el.childNodes.length);
+                document.querySelector('#instrucao').value = 'Reescreva';
+                pedirIa();
+            })()
+            """);
         for (var i = 0; i < 80 && rico.TextoPlano != "Texto revisado."; i++) await Task.Delay(50);
         if (rico.TextoPlano != "Texto revisado." || !rico.Paragrafos.SelectMany(p => p.Trechos).Any(t => t.Negrito))
-            throw new InvalidOperationException("A IA não aplicou o texto formatado na folha.");
+            throw new InvalidOperationException("A IA não aplicou o texto formatado na folha fictícia: " + rico + " / "
+                + await web.ExecuteScriptAsync("document.querySelector('[data-chave]').innerHTML"));
     }
 }

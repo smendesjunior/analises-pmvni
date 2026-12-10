@@ -15,7 +15,7 @@ public static class ValidacaoDespacho
 
     /// <param name="tamanhosDoEditor">Os tamanhos de letra (pt) escolhidos no editor de texto do despacho (<see cref="DespachoFinal.TamanhosDoEditor"/>):
     /// o <c>w:sz</c>/<c>w:szCs</c> deles é aceito além dos que o modelo já tem.</param>
-    public static IReadOnlyList<string> Comparar(byte[] modelo, byte[] documento, IEnumerable<double>? tamanhosDoEditor)
+    public static IReadOnlyList<string> Comparar(byte[] modelo, byte[] documento, IEnumerable<double>? tamanhosDoEditor, IEnumerable<string>? fontesDoEditor = null)
     {
         ArgumentNullException.ThrowIfNull(modelo);
         ArgumentNullException.ThrowIfNull(documento);
@@ -57,6 +57,7 @@ public static class ValidacaoDespacho
                 foreach (var t in tags)
                     foreach (var e in x.Descendants(W + t)) permitidos[t].Add(Atributos(e));
             }
+            foreach (var nome in fontesDoEditor ?? []) permitidos["rFonts"].Add(Atributos(TextoRicoDocx.FonteDoEditor(nome)));
             foreach (var pt in tamanhosDoEditor ?? [])
                 foreach (var t in new[] { "sz", "szCs" })
                     permitidos[t].Add(Atributos(new XElement(W + t, new XAttribute(W + "val", TextoRicoDocx.MeiosPontos(pt)))));

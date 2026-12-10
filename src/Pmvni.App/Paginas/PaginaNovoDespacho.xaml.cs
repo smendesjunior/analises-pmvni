@@ -38,12 +38,12 @@ public sealed partial class PaginaNovoDespacho : UserControl
         var conferencia = passo == PassoNovoDespacho.Conferencia;
         PainelEdicao.Visibility = conferencia ? Visibility.Collapsed : Visibility.Visible;
         PainelConferencia.Visibility = conferencia ? Visibility.Visible : Visibility.Collapsed;
-        if (passo != PassoNovoDespacho.Conteudo) FecharJanelaGrupo();
+        if (passo != PassoNovoDespacho.Conteudo) OcultarDocumento();
         BotaoGerar.Visibility = conferencia ? Visibility.Collapsed : Visibility.Visible;
         BotaoGravar.Visibility = conferencia ? Visibility.Visible : Visibility.Collapsed;
         BotaoVoltar.Visibility = conferencia && !soPdf ? Visibility.Visible : Visibility.Collapsed;
         if (passo != PassoNovoDespacho.Conteudo) MostrarFaltando([]);
-        if (passo == PassoNovoDespacho.Origem) { LimparFolhas(); BotaoGerar.IsEnabled = false; }
+        if (passo == PassoNovoDespacho.Origem) { BotaoGerar.IsEnabled = false; }
         AtualizarDicasDaEdicao();
     }
 
@@ -76,8 +76,6 @@ public sealed partial class PaginaNovoDespacho : UserControl
         AvisoMensagem.IsOpen = false;
         AvisoMensagem.ActionButton = null;
         LimparConferencia();
-        FecharJanelaGrupo();
-        RolagemPrevia.ChangeView(0, 0, null, disableAnimation: true); // outro despacho começa no alto da primeira folha
         MostrarPasso(PassoNovoDespacho.Origem, false);
     }
 

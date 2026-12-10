@@ -20,6 +20,19 @@ public sealed class TextoRicoTestes
         new ParagrafoRico([new("Planta de cobertura")], AlinhamentoRico.Centro, ListaRica.Marcadores),
     ]);
 
+    [Fact]
+    public void Cor_fonte_e_sobrescrito_da_folha_sobrevivem_ao_rascunho_e_ao_Docx()
+    {
+        var trecho = new TrechoRico("2", Cor: "174C9B", Fonte: "Cambria", Posicao: "superscript");
+        var rico = new TextoRico([new ParagrafoRico([trecho])]);
+        var lido = TextoRicoJson.Ler(TextoRicoJson.Escrever(rico))!.Paragrafos.Single().Trechos.Single();
+        Assert.Equal(trecho, lido);
+        var formato = TextoRicoDocx.Run(null, lido).Element(W + "rPr")!;
+        Assert.Equal("174C9B", (string?)formato.Element(W + "color")?.Attribute(W + "val"));
+        Assert.Equal("Cambria", (string?)formato.Element(W + "rFonts")?.Attribute(W + "hAnsi"));
+        Assert.Equal("superscript", (string?)formato.Element(W + "vertAlign")?.Attribute(W + "val"));
+    }
+
     static List<XElement> Paragrafos(byte[] docx) => PreenchimentoDocxTestes.Paragrafos(PreenchimentoDocxTestes.Documento(docx));
 
     static string Texto(XElement p) => PreenchimentoDocxTestes.Texto(p);

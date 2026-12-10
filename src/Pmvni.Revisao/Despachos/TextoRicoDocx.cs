@@ -39,6 +39,8 @@ public static class TextoRicoDocx
         else pai.AddFirst(novo);
     }
 
+    internal static XElement FonteDoEditor(string nome) => new(W + "rFonts", new XAttribute(W + "ascii", nome), new XAttribute(W + "hAnsi", nome));
+
     static XElement Val(string nome, string valor) => new(W + nome, new XAttribute(W + "val", valor));
 
     /// <summary>O valor de <c>w:highlight</c> de cada marca-texto.</summary>
@@ -58,6 +60,8 @@ public static class TextoRicoDocx
         var rPr = rPrModelo is null ? new XElement(W + "rPr") : new XElement(rPrModelo);
         if (t.Negrito || negritoBase) Definir(rPr, new XElement(W + "b"), OrdemRPr);
         else if (rPr.Element(W + "b") is not null) Definir(rPr, Val("b", "0"), OrdemRPr);
+        if (t.Fonte is { } fonte) Definir(rPr, FonteDoEditor(fonte), OrdemRPr);
+        if (t.Posicao is "superscript" or "subscript") Definir(rPr, Val("vertAlign", t.Posicao), OrdemRPr);
         if (t.Cor is { Length: 6 } cor && cor.All(Uri.IsHexDigit)) Definir(rPr, Val("color", cor), OrdemRPr);
         if (t.Italico) Definir(rPr, new XElement(W + "i"), OrdemRPr);
         if (t.Tachado) Definir(rPr, new XElement(W + "strike"), OrdemRPr);

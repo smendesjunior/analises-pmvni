@@ -24,6 +24,8 @@ public static class TextoRicoJson
     static JsonArray Trechos(IEnumerable<TrechoRico> trechos) => new(trechos.Select(x =>
     {
         var o = new JsonObject { ["texto"] = x.Texto };
+        if (x.Fonte is not null) o["fonte"] = x.Fonte;
+        if (x.Posicao is not null) o["posicao"] = x.Posicao;
         if (x.Cor is not null) o["cor"] = x.Cor;
         if (x.Negrito) o["negrito"] = true;
         if (x.Italico) o["italico"] = true;
@@ -54,7 +56,9 @@ public static class TextoRicoJson
         Bool(o["negrito"]), Bool(o["italico"]), Bool(o["sublinhado"]), Bool(o["tachado"]),
         o["tamanho_pt"] is JsonValue v && v.TryGetValue<double>(out var pt) ? pt : null,
         Enum.TryParse<CorMarcaTexto>(Texto(o["marca"]), out var m) ? m : CorMarcaTexto.Nenhuma,
-        Texto(o["cor"]) is { Length: 6 } cor && cor.All(Uri.IsHexDigit) ? cor.ToUpperInvariant() : null)).ToList();
+        Texto(o["cor"]) is { Length: 6 } cor && cor.All(Uri.IsHexDigit) ? cor.ToUpperInvariant() : null,
+        Texto(o["fonte"]) is { Length: > 0 and <= 64 } fonte ? fonte : null,
+        Texto(o["posicao"]) is "superscript" or "subscript" ? Texto(o["posicao"]) : null)).ToList();
 
     static string? Texto(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
     static bool Bool(JsonNode? n) => n is JsonValue v && v.TryGetValue<bool>(out var b) && b;
