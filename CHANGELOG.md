@@ -6,7 +6,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 - Relatórios › Arquivo ganhou Descartar rascunho: depois de confirmar, fecha o relatório sem gravar as alterações feitas desde a última gravação e sem guardar a recuperação. Fica desabilitado quando não há nada por gravar.
 - O aviso de análise que ficou pela metade ganhou o botão Descartar, ao lado de Retomar análise.
-- A folha do despacho deixou de ter fundo próprio: a página mostra o fundo da janela, e a folha branca flutua com sombra.
+- A folha do despacho deixou de ter fundo próprio: a página mostra o fundo da janela, e a folha branca flutua com sombra. No Novo despacho a moldura da página some, para não sobrar borda solta atrás da folha.
 
 ## 6.2.0
 
