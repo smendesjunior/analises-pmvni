@@ -4,7 +4,7 @@ namespace Pmvni.App;
 /// Os sistemas da Prefeitura (2026-11-16) vêm depois de Ajustes no enum, para Ctrl+1 … Ctrl+5 e o número de Ajustes não mudarem.
 /// Imóveis (consulta à base QGIS, 2026-11-16) e Acompanhamento de processos (2026-11-17) também vêm no fim do enum, sem atalho.
 /// Consulta de alvarás (2026-12-02) entra no fim, sem atalho.
-public enum Modulo { Relatorios, Despachos, Processos, Legislacao, Ajustes, Essencial, Gpi, Alfresco, Imoveis, Acompanhamento, Alvaras, Correio }
+public enum Modulo { Relatorios, Despachos, Processos, Legislacao, Ajustes, Essencial, Gpi, Alfresco, Imoveis, Acompanhamento, Alvaras, Correio, Cad }
 
 /// <summary>Rótulo, ícone e atalho de cada módulo no trilho. Sem tipos WinUI: compilado também nos testes.</summary>
 public static class Modulos
@@ -20,6 +20,7 @@ public static class Modulos
         Modulo.Gpi => "GPI",
         Modulo.Alfresco => "Alfresco",
         Modulo.Imoveis => "Imóveis",
+        Modulo.Cad => "CAD",
         Modulo.Acompanhamento => "Acompanhamento",
         Modulo.Correio => "E-mail",
         Modulo.Alvaras => "Alvarás",
@@ -36,6 +37,7 @@ public static class Modulos
         Modulo.Ajustes => Glifos.Engrenagem,
         Modulo.Essencial or Modulo.Gpi or Modulo.Alfresco => Glifos.Globo,
         Modulo.Imoveis => Glifos.Mapa,
+        Modulo.Cad => Glifos.Cotas,
         Modulo.Acompanhamento => Glifos.Grafico,
         Modulo.Correio => Glifos.Despacho,
         Modulo.Alvaras => Glifos.Certificado,
@@ -60,6 +62,7 @@ public static class Modulos
         Modulo.Gpi => ComandosApp.ModuloGpi,
         Modulo.Alfresco => ComandosApp.ModuloAlfresco,
         Modulo.Imoveis => ComandosApp.ModuloImoveis,
+        Modulo.Cad => ComandosApp.ModuloCad,
         Modulo.Acompanhamento => ComandosApp.ModuloAcompanhamento,
         Modulo.Correio => ComandosApp.ModuloCorreio,
         Modulo.Alvaras => ComandosApp.ModuloAlvaras,
@@ -94,6 +97,7 @@ public static class Modulos
         Modulo.Gpi => "Gestão pública integrada (GPI)",
         Modulo.Alfresco => "Documentos de Obras no Alfresco",
         Modulo.Imoveis => "Consulta de imóveis na base QGIS",
+        Modulo.Cad => "Desenhos DWG, medições e conferência de projetos",
         Modulo.Acompanhamento => "Acompanhamento de processos (planilha de tramitação)",
         Modulo.Correio => "Caixa de entrada, mensagens e calendário",
         Modulo.Alvaras => "Alvarás expedidos desde 1978 (lista do cadastro municipal)",

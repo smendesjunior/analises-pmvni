@@ -248,6 +248,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             try { gpiOculto?.Close(); } catch { }
             try { FecharGedOculto(); } catch { }
             try { leitorImoveis?.Close(); } catch { }
+            vidaCad.Cancel();
+            try { webCad?.Close(); } catch { }
             try { webVisor?.Close(); } catch { }   // 2026-11-28: o Visualizador QGIS e as janelas soltas (boletim, evidência) também
             FecharJanelasSoltas();
             try { R.Navegador.Close(); } catch { }
@@ -826,6 +828,17 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         if (!abriu) Close();
                     }
                 }
+                else if (Path.GetExtension(arquivo).ToLowerInvariant() is ".dwg" or ".dxf")
+                {
+                    await MudarModuloAsync(Modulo.Cad);
+                    await EntrarNoCadAsync();
+                    await paginaCadPronta.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                    await operacaoCad.WaitAsync();
+                    cadEmOperacao = true;
+                    HabilitarFaixaCad();
+                    try { await AbrirDocumentoCadAsync(arquivo, false); }
+                    finally { cadEmOperacao = false; operacaoCad.Release(); HabilitarFaixaCad(); }
+                }
                 else await ImportarComSeletorAsync(arquivo);
             }
         }
@@ -908,6 +921,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         PaginaDeLegislacao.Visibility = m == Modulo.Legislacao ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAjustes.Visibility = m == Modulo.Ajustes ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeSites.Visibility = Modulos.EhSite(m) ? Visibility.Visible : Visibility.Collapsed;
+        PainelCad.Visibility = m == Modulo.Cad ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeImoveis.Visibility = m == Modulo.Imoveis ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAcompanhamento.Visibility = m == Modulo.Acompanhamento ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAlvaras.Visibility = m == Modulo.Alvaras ? Visibility.Visible : Visibility.Collapsed;
@@ -934,6 +948,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         AtualizarComandos();
         // Na fila (logo depois do comando que trocou de módulo, antes dos seguintes): a lista e o leitor ficam prontos na ordem dos comandos.
         if (m == Modulo.Legislacao) Soltar(() => NaFilaAsync(EntrarNaLegislacaoAsync));
+        if (m == Modulo.Cad) Soltar(EntrarNoCadAsync);
         if (m == Modulo.Imoveis) Soltar(EntrarEmImoveisAsync);
         if (m == Modulo.Acompanhamento) Soltar(EntrarNoAcompanhamentoAsync);
         if (m == Modulo.Alvaras) Soltar(EntrarEmAlvarasAsync);
@@ -943,6 +958,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     void RegistrarManipuladores()
     {
+        RegistrarComandosCad();
         // Sistemas da Prefeitura (navegador embutido).
         manipuladores[ComandosApp.SiteVoltar] = () => { PaginaDeSites.Voltar(); return Task.CompletedTask; };
         manipuladores[ComandosApp.SiteAvancar] = () => { PaginaDeSites.Avancar(); return Task.CompletedTask; };
@@ -1357,7 +1373,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     async void AoFecharJanela(AppWindow sender, AppWindowClosingEventArgs args)
     {
         if (AguardarJanelasDoCorreioAoFechar()) { args.Cancel = true; return; }
-        if (fecharDeVez || (sessao is null && novo is null && !ocupado && naFila == 0 && !sessaoNR.Execucoes.Any(e => !e.Abandonada)))
+        if (fecharDeVez || (!cadModificado && !cadEmOperacao && sessao is null && novo is null && !ocupado && naFila == 0 && !sessaoNR.Execucoes.Any(e => !e.Abandonada)))
         {
             // 2026-11-28 (OBS-31): o fechamento é certo; antes de a janela sair, os cookies dos sites são guardados uma última vez (o
             // PaginaSites.GuardarTudoAsync existia para isso e nunca era chamado: perdia-se até um minuto de sessão dos sites).
@@ -1376,6 +1392,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         fechando = true;
         try
         {
+            if (!await PodeFecharCadAsync()) return;
             // Análises em andamento (desenho §12.7): o ChatGPT pergunta (Continuar ⇒ não fecha); o Claude só informa e segue sozinho.
             var tratadas = new HashSet<ExecucaoEmCurso>();
             if (!await PodeFecharComAnalisesAsync(tratadas)) return;

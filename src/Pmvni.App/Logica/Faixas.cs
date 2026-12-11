@@ -34,7 +34,7 @@ public static class Faixas
     public static IReadOnlyList<string> OrdemSituacoes { get; } = ["ATENDE", "NAO_ATENDE", "NAO_COMPROVADO", "DIVERGENCIA_INTERNA", "DECISAO_DO_ANALISTA"];
 
     /// <summary>Módulos que já funcionam, na ordem do trilho (Ajustes, se presente, embaixo).</summary>
-    public static IReadOnlyList<Modulo> Disponiveis { get; } = [Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes];
+    public static IReadOnlyList<Modulo> Disponiveis { get; } = [Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes];
 
     /// <summary>Menu de recentes: <see cref="ComandoFaixa.Itens"/> vazio de propósito; a faixa pede os itens a quem a monta
     /// (<see cref="FaixaDeOpcoes.ItensDinamicos"/>) cada vez que o menu abre, porque eles vêm dos ajustes e dos arquivos que ainda existem.</summary>
@@ -321,6 +321,30 @@ public static class Faixas
                 new(ComandosApp.CorreioConversa, "Conversa", Glifos.Comentario),
                 new(ComandosApp.CorreioAjustes, "Ajustes", Glifos.Engrenagem)
             ]), Ajuda
+        ]),
+        Modulo.Cad => new(Modulo.Cad, [
+            new(NomePaginaInicial, [
+                new(ComandosApp.CadAbrir, "Abrir DWG", Glifos.Abrir),
+                new(ComandosApp.CadSalvar, "Salvar cópia", Glifos.SalvarComo),
+                new(ComandosApp.CadCotas, "Cotas", Glifos.Cotas),
+                new(ComandosApp.CadCadeia, "Cotas parciais", Glifos.Calculadora),
+                new(ComandosApp.CadEscala, "Escala da vista", Glifos.PaginaInteira),
+                new(ComandosApp.CadUnidades, "Unidades", Glifos.Inspecionar)
+            ]),
+            new("Terreno e construção", [
+                new(ComandosApp.CadAreas, "Áreas", Glifos.Regiao),
+                new(ComandosApp.CadRecuos, "Divisas e recuos", Glifos.Cotas),
+                new(ComandosApp.CadIndices, "Índices", Glifos.Calculadora),
+                new(ComandosApp.CadRampas, "Rampas e escadas", Glifos.Grafico),
+                new(ComandosApp.CadLarguras, "Larguras", Glifos.Cotas)
+            ]),
+            new("Revisão da prancha", [
+                new(ComandosApp.CadNiveis, "Níveis e vistas", Glifos.CamadasMapa),
+                new(ComandosApp.CadQgis, "Lote do QGIS", Glifos.Mapa),
+                new(ComandosApp.CadRevisoes, "Revisões", Glifos.Comparar),
+                new(ComandosApp.CadQualidade, "Qualidade", Glifos.Conferir)
+            ]),
+            Ajuda
         ]),
         Modulo.Imoveis => Imoveis,
         Modulo.Acompanhamento => Acompanhamento,

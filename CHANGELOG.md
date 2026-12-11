@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.5.0
+
+- Novo módulo CAD para abrir desenhos, selecionar entidades sobre uma grade preta, editar textos e cotas, mover linhas e polilinhas e salvar uma cópia DWG.
+- A faixa oferece treze conferências de projeto, com seleção no desenho, localização dos apontamentos e comparação com revisões e com o lote do QGIS.
+- A IA local do Ollama pode interpretar a seleção e redigir observações para revisão pelo analista.
+
 ## 6.4.1
 
 - O mapa 2D ganhou os botões Colorir zonas e Colorir bairros. Cada nome recebe uma cor e outro clique desliga o preenchimento.

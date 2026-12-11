@@ -23,6 +23,7 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ACadSharp" Version="3.8.67" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(VersaoWindowsAppSDK)" />
     <!-- Brilho arco-íris de "trabalhando" (2026-11-17): o desfoque das máscaras, como no WinStatusBar (mesma versão). -->
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.3.2" />
@@ -43,6 +44,8 @@
     <EmbeddedResource Include="Recursos\Modulos\*.png" LogicalName="Pmvni.App.modulos.%(Filename)%(Extension)" />
     <!-- O ícone do app no cartão "Sobre" dos Ajustes (2026-11-17). -->
     <Content Include="Recursos\Modulos\imoveis-128.png;Recursos\Acoes48\*.png;Recursos\Provedores\*.svg;Recursos\cabecalho-pmvni*.svg;Recursos\app.ico" CopyToOutputDirectory="PreserveNewest"/>
+    <EmbeddedResource Include="Cad\*-MIT.txt" LogicalName="Pmvni.App.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Recursos\cad.html;Recursos\cad-checks.js" LogicalName="Pmvni.App.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Recursos\despacho.html" LogicalName="Pmvni.App.despacho.html" />
     <EmbeddedResource Include="Recursos\atualizar-kit.ps1" LogicalName="kit.atualizar-kit.ps1" />
     <EmbeddedResource Include="Recursos\Provedores\openai.svg" LogicalName="Pmvni.App.openai.svg" />

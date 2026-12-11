@@ -278,6 +278,7 @@ public static class PesquisaGeral
         Modulo.Legislacao => "leis normas",
         Modulo.Acompanhamento => "planilha tramitação",
         Modulo.Alvaras => "alvará alvaras licença obra projeto aprovado lista",
+        Modulo.Cad => "dwg desenho projetos cotas escala conferência",
         Modulo.Imoveis => "qgis cadastro lotes",
         _ => "",
     };

@@ -63,10 +63,17 @@ public static class Atalhos
             _ => p.Value,
         }, StringComparer.Ordinal);
 
+    static readonly Dictionary<string,string> MapaCad = new(Mapa.Where(p => p.Value.StartsWith("modulo.") || p.Key == "F6"))
+    {
+        ["Ctrl+O"] = ComandosApp.CadAbrir,
+        ["Ctrl+Shift+S"] = ComandosApp.CadSalvar,
+    };
+
     /// <summary>O mapa do módulo: o do leitor na Legislação; o de Imóveis lá; o <see cref="Mapa"/> nos outros.</summary>
     public static IReadOnlyDictionary<string, string> MapaDe(Modulo m) => m switch
     {
         Modulo.Legislacao => MapaLegislacao,
+        Modulo.Cad => MapaCad,
         Modulo.Imoveis => MapaImoveis,
         _ => Mapa,
     };
@@ -83,11 +90,12 @@ public static class Atalhos
     public static string? Tecla(string id) => PorComando.TryGetValue(id, out var t) ? t : null;
 
     static readonly Dictionary<string, string> PorComandoLegislacao = MapaLegislacao.ToDictionary(p => p.Value, p => p.Key, StringComparer.Ordinal);
+    static readonly Dictionary<string, string> PorComandoCad = MapaCad.ToDictionary(p => p.Value, p => p.Key, StringComparer.Ordinal);
     static readonly Dictionary<string, string> PorComandoImoveis = MapaImoveis.ToDictionary(p => p.Value, p => p.Key, StringComparer.Ordinal);
 
     /// <summary>A tecla do comando no módulo (para dicas e para a lista de atalhos), ou null.</summary>
     public static string? Tecla(string id, Modulo m) =>
-        (m switch { Modulo.Legislacao => PorComandoLegislacao, Modulo.Imoveis => PorComandoImoveis, _ => PorComando }).TryGetValue(id, out var t) ? t : null;
+        (m switch { Modulo.Legislacao => PorComandoLegislacao, Modulo.Imoveis => PorComandoImoveis, Modulo.Cad => PorComandoCad, _ => PorComando }).TryGetValue(id, out var t) ? t : null;
 
     /// <summary>A tecla como o usuário lê: "Ctrl++", "Alt+↑", "Del".</summary>
     public static string Legivel(string tecla) => tecla
