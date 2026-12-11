@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.3.0
+
+- Folha do despacho: os ícones da faixa passaram a ter todos o mesmo traço.
+- Autocorreção ao digitar (Revisão › Autocorreção): acentos de palavras comuns, maiúscula no começo da frase, 1o → 1º, m2 → m². Backspace logo depois desfaz a troca.
+- Botão direito sobre uma palavra sublinhada pelo corretor mostra as sugestões de ortografia no alto do menu.
+- Revisar texto (F7): lista espaços sobrando, palavras repetidas, pontuação repetida, parênteses sem par e campos por preencher; clicar leva ao trecho, e os espaços podem ser corrigidos de uma vez.
+- Inserir › Número por extenso: escreve o número selecionado, ou o que está antes do cursor, por extenso entre parênteses.
+- Atalhos do teclado em Revisão › Atalhos (F1).
+
 ## 6.2.5
 
 - Novo despacho: os botões Gerar e conferir e Cancelar foram para o pé do painel lateral; a faixa do rodapé some na edição e a barra de zoom da folha fica no fim da janela.

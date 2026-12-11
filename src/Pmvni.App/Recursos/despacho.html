@@ -820,6 +820,61 @@
       text-align: right;
       font-variant-numeric: tabular-nums;
     }
+    #verificacao,
+    #atalhos {
+      width: min(520px, 92vw);
+    }
+    #resumoVerificacao {
+      margin: 0;
+      color: var(--suave, #5b6660);
+    }
+    #achadosTexto,
+    dialog .rolavel {
+      max-height: min(46vh, 380px);
+      overflow: auto;
+    }
+    #achadosTexto {
+      display: grid;
+      gap: 2px;
+    }
+    #achadosTexto button {
+      display: grid;
+      grid-template-columns: 1fr;
+      text-align: left;
+      gap: 1px;
+      padding: 6px 8px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    #achadosTexto button:hover,
+    #achadosTexto button:focus-visible {
+      background: #1f6b3d1f;
+    }
+    #achadosTexto b {
+      font-weight: 600;
+    }
+    #achadosTexto small {
+      opacity: 0.75;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #listaAtalhos td:first-child {
+      white-space: nowrap;
+      font-family: Consolas, monospace;
+      font-size: 12.5px;
+    }
+    #listaAtalhos td:last-child {
+      text-align: left;
+      padding-left: 14px;
+    }
+    #contexto .sugestao {
+      font-weight: 600;
+    }
     .acoes {
       display: flex;
       justify-content: flex-end;
@@ -881,122 +936,143 @@ SOFTWARE.
     <symbol id="i-ia" viewBox="0 0 20 20"><path d="M7.4 12.8a1.04 1.04 0 0 0 1.59-.51l.45-1.37a2.3 2.3 0 0 1 1.47-1.48l1.4-.45A1.04 1.04 0 0 0 12.25 7l-1.37-.45A2.3 2.3 0 0 1 9.4 5.08L8.95 3.7a1 1 0 0 0-.82-.68 1.04 1.04 0 0 0-1.15.7l-.46 1.4a2.3 2.3 0 0 1-1.44 1.45L3.7 7a1.04 1.04 0 0 0 .02 1.97l1.37.45a2.3 2.3 0 0 1 1.48 1.48l.46 1.4q.1.3.38.5m.08-7.4.53-1.38.44 1.37a3.3 3.3 0 0 0 2.12 2.12l1.4.53-1.38.45a3.3 3.3 0 0 0-2.11 2.11l-.53 1.38-.45-1.38a3.3 3.3 0 0 0-2.1-2.12L4 7.96 5.4 7.5a3.4 3.4 0 0 0 2.08-2.12m6.06 11.45a.8.8 0 0 0 1.22-.4l.25-.76a1.1 1.1 0 0 1 .68-.68l.77-.25a.8.8 0 0 0-.02-1.52l-.77-.25a1.1 1.1 0 0 1-.68-.68l-.25-.77a.8.8 0 0 0-1.52.01l-.24.76a1.1 1.1 0 0 1-.67.68l-.77.25a.8.8 0 0 0 0 1.52l.77.25a1.1 1.1 0 0 1 .68.68l.25.77q.09.25.3.4m-.92-2.8-.18-.05.19-.06a2.1 2.1 0 0 0 1.3-1.32l.06-.18.05.18a2 2 0 0 0 1.32 1.32l.2.06-.18.06a2 2 0 0 0-1.32 1.32l-.06.18-.06-.18a2 2 0 0 0-1.32-1.32" /></symbol>
     <!-- Ícones de traço, desenhados para esta faixa. -->
     <symbol id="i-colar" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round">
         <rect x="4" y="4" width="12" height="14" rx="1.5" />
         <rect x="7" y="2.5" width="6" height="3" rx="1" fill="currentColor" fill-opacity=".15" />
         <path d="M7 10h6M7 13h6" stroke-linecap="round" />
       </g>
     </symbol>
     <symbol id="i-recortar" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
         <circle cx="6" cy="15" r="2" />
         <circle cx="14" cy="15" r="2" />
         <path d="M7.2 13.4 14 3M12.8 13.4 6 3" />
       </g>
     </symbol>
     <symbol id="i-copiar" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
         <rect x="7" y="7" width="10" height="10" rx="1.5" />
         <path d="M4 13V4.5A1.5 1.5 0 0 1 5.5 3H13" />
       </g>
     </symbol>
     <symbol id="i-pincel" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3.5" y="3" width="10" height="4" rx="1" />
         <path d="M13.5 5H16v4h-6v2" />
         <rect x="8.5" y="11" width="3" height="6" rx="1" />
       </g>
     </symbol>
     <symbol id="i-localizar" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
         <circle cx="8.5" cy="8.5" r="5" />
         <path d="M12.3 12.3 17 17" />
       </g>
     </symbol>
     <symbol id="i-substituir" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 7h11l-3-3M16 13H5l3 3" />
       </g>
     </symbol>
     <symbol id="i-seltudo" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.25">
+      <g fill="none" stroke="currentColor" stroke-width="1">
         <rect x="3" y="3" width="14" height="14" rx="1.5" stroke-dasharray="2.4 1.6" />
         <rect x="6.5" y="6.5" width="7" height="7" fill="currentColor" fill-opacity=".25" />
       </g>
     </symbol>
     <symbol id="i-data" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
         <rect x="3" y="4.5" width="14" height="12.5" rx="1.5" />
         <path d="M3 8.5h14M7 3v3M13 3v3M6.5 11.5h2M11.5 11.5h2M6.5 14h2" />
       </g>
     </symbol>
     <symbol id="i-quebra" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
         <path d="M16 4v6a2 2 0 0 1-2 2H5m3-3-3 3 3 3" />
       </g>
     </symbol>
     <symbol id="i-simbolo" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 16h4v-1.6A5.6 5.6 0 1 1 12 14.4V16h4" />
       </g>
     </symbol>
     <symbol id="i-mais" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
         <circle cx="8.5" cy="8.5" r="5" />
         <path d="M12.3 12.3 17 17M6.3 8.5h4.4M8.5 6.3v4.4" />
       </g>
     </symbol>
     <symbol id="i-menos" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
         <circle cx="8.5" cy="8.5" r="5" />
         <path d="M12.3 12.3 17 17M6.3 8.5h4.4" />
       </g>
     </symbol>
     <symbol id="i-largura" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
         <path d="M2.5 4v12M17.5 4v12M5 10h10M7.5 7.5 5 10l2.5 2.5M12.5 7.5 15 10l-2.5 2.5" />
       </g>
     </symbol>
     <symbol id="i-pagina" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
         <rect x="5" y="2.5" width="10" height="15" rx="1.2" />
         <path d="M7.5 6h5M7.5 9h5M7.5 12h3" />
       </g>
     </symbol>
     <symbol id="i-nav" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
         <rect x="3" y="3" width="14" height="14" rx="1.5" />
         <path d="M8 3v14M4.8 6.5h1.6M4.8 9.5h1.6M4.8 12.5h1.6" />
       </g>
     </symbol>
     <symbol id="i-ortografia" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3 10 6 3l3 7M4 8h4M11.5 3v7M11.5 3h2a1.7 1.7 0 0 1 0 3.5h-2h2.4a1.75 1.75 0 0 1 0 3.5h-2.4M6 15l2.5 2.5L15 12" />
       </g>
     </symbol>
     <symbol id="i-contar" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
         <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
         <path d="M5 8.2 6.2 7v6M8.8 8a1.3 1.3 0 1 1 2.2 1L8.8 13h2.6M13.2 7.2h2L14 9.6a1.7 1.7 0 1 1-1.2 2.9" />
       </g>
     </symbol>
     <symbol id="i-pendente" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
         <path d="M5 17.5V3h10l-2.2 3.5L15 10H5" />
       </g>
     </symbol>
     <symbol id="i-exigencia" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
         <path d="M3 5h9M3 9h7M3 13h5M14.5 10.5v6M11.5 13.5h6" />
       </g>
     </symbol>
     <symbol id="i-fechar" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15" /></g>
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15" /></g>
     </symbol>
     <symbol id="i-faixa" viewBox="0 0 20 20">
-      <g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="3" width="14" height="14" rx="1.5" />
         <path d="M3 7.5h14M7.5 13.5 10 11l2.5 2.5" />
+      </g>
+    </symbol>
+    <symbol id="i-auto" viewBox="0 0 20 20">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 16.5 12 8.5M10.5 7l2.5 2.5M14.5 3v3M13 4.5h3M16.5 9.5v2M15.5 10.5h2M7 3.5v2M6 4.5h2" />
+      </g>
+    </symbol>
+    <symbol id="i-verificar" viewBox="0 0 20 20">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m3.5 5.5 1.5 1.5 2.5-3M10 5.5h6.5M3.5 11 5 12.5l2.5-3M10 11h6.5M4 16h3M10 16h6.5" />
+      </g>
+    </symbol>
+    <symbol id="i-teclado" viewBox="0 0 20 20">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2.5" y="5" width="15" height="10" rx="1.5" />
+        <path d="M5.5 8h.6M8.4 8H9M11.2 8h.6M14 8h.6M5.5 10.4h.6M8.4 10.4H9M11.2 10.4h.6M14 10.4h.6M7 12.8h6" />
+      </g>
+    </symbol>
+    <symbol id="i-extenso" viewBox="0 0 20 20">
+      <g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6.5 4.5 5v6M7.2 6.2a1.3 1.3 0 1 1 2.2.9L7.2 11h2.6M12 8h5M14.8 5.8 17 8l-2.2 2.2M3 15h14" />
       </g>
     </symbol>
   </svg>
@@ -1124,6 +1200,7 @@ SOFTWARE.
           <button class="grande" data-pop="popSimbolos" data-i="simbolo" data-req="campo" title="Inserir símbolo">Símbolo ▾</button>
           <button class="grande" data-pop="popData" data-i="data" data-req="campo" title="Inserir a data de hoje">Data ▾</button>
           <button class="grande" data-action="quebra" data-i="quebra" data-req="bloco" title="Quebra de linha no mesmo parágrafo (Shift+Enter)">Quebra<br />de linha</button>
+          <button class="grande" data-action="extenso" data-i="extenso" data-req="campo" title="Escreve por extenso, entre parênteses, o número selecionado ou o que está logo antes do cursor: 30 (trinta)">Número por<br />extenso</button>
         </div>
         <div class="legenda">Texto</div>
       </div>
@@ -1171,6 +1248,8 @@ SOFTWARE.
       <div class="grupo" role="group" aria-label="Revisão de texto">
         <div class="corpo">
           <button class="grande" data-action="ortografia" data-i="ortografia" id="btOrtografia" aria-pressed="true" title="Sublinhar erros de ortografia enquanto digita">Ortografia</button>
+          <button class="grande" data-action="autocorrecao" data-i="auto" id="btAuto" aria-pressed="true" title="Corrige ao digitar: acentos de palavras comuns, maiúscula no começo da frase, 1o → 1º, m2 → m². Backspace logo depois desfaz.">Auto-<br />correção</button>
+          <button class="grande" data-action="verificar" data-i="verificar" title="Revisar o texto: espaços sobrando, palavras repetidas, pontuação e campos por preencher (F7)">Revisar<br />texto</button>
           <button class="grande" data-action="contar" data-i="contar" title="Contar páginas, palavras e caracteres">Contar<br />palavras</button>
         </div>
         <div class="legenda">Revisão de texto</div>
@@ -1181,6 +1260,12 @@ SOFTWARE.
           <button class="grande" data-action="substituir" data-i="substituir" title="Substituir (Ctrl+H)">Substituir</button>
         </div>
         <div class="legenda">Localizar</div>
+      </div>
+      <div class="grupo" role="group" aria-label="Ajuda">
+        <div class="corpo">
+          <button class="grande" data-action="atalhos" data-i="teclado" title="Atalhos do teclado (F1)">Atalhos</button>
+        </div>
+        <div class="legenda">Ajuda</div>
       </div>
     </div>
 
@@ -1323,6 +1408,24 @@ SOFTWARE.
     <form method="dialog">
       <h3 id="tituloContagem">Contar palavras</h3>
       <table id="numeros"></table>
+      <div class="acoes"><button class="acao">Fechar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="verificacao" aria-labelledby="tituloVerificacao">
+    <form method="dialog">
+      <h3 id="tituloVerificacao">Revisar o texto</h3>
+      <p id="resumoVerificacao"></p>
+      <div id="achadosTexto"></div>
+      <div class="acoes">
+        <button type="button" id="corrigirEspacos" hidden>Corrigir os espaços</button><button class="acao">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="atalhos" aria-labelledby="tituloAtalhos">
+    <form method="dialog">
+      <h3 id="tituloAtalhos">Atalhos do teclado</h3>
+      <div class="rolavel"><table id="listaAtalhos"></table></div>
       <div class="acoes"><button class="acao">Fechar</button></div>
     </form>
   </dialog>
@@ -1946,7 +2049,9 @@ SOFTWARE.
       pop.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 6)) + 'px';
     }
     area.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
+      // Num campo editável com a ortografia ligada o pedido segue para o aplicativo: ele não mostra o menu do navegador e devolve
+      // as sugestões do corretor para a palavra clicada (mensagem "sugestoes").
+      if (!(ortografia && e.target.closest?.('[data-chave]')?.isContentEditable)) e.preventDefault();
       if (caixaValor.open || e.target.closest('.popup, #busca')) return;
       const campo = e.target.closest('[data-chave]'),
         p = e.target.closest('.par'),
@@ -2362,6 +2467,7 @@ SOFTWARE.
           ultimaDigitacao.classe === classe &&
           agora - ultimaDigitacao.t < 1500 &&
           !(classe === 'i' && /^\s+$/.test(e.data || ''));
+      if (autocorrecao && tipo === 'insertText' && e.data && /^[\s.,;:!?)]$/.test(e.data)) autocorrigir(s);
       gravar(s, continua);
       ultimaDigitacao = { chave: s.dataset.chave, classe, t: agora };
     });
@@ -3328,6 +3434,354 @@ SOFTWARE.
       const pos = $('#menuDespacho').getBoundingClientRect();
       enviar('menuDespacho', { x: pos.left, y: pos.bottom });
     };
+    /* ================= Autocorreção ao digitar ================= */
+    // Vale ao digitar espaço ou pontuação depois da palavra. Backspace logo em seguida desfaz a troca (como no Word).
+    let autocorrecao = true,
+      ultimaCorrecao = null;
+    const TROCAS = Object.fromEntries(
+      (
+        'nao:não voce:você voces:vocês tambem:também ja:já sera:será serao:serão estao:estão sao:são entao:então ate:até apos:após ' +
+        'atraves:através alem:além area:área areas:áreas numero:número numeros:números paragrafo:parágrafo paragrafos:parágrafos ' +
+        'unico:único unica:única municipio:município municipios:municípios edificacao:edificação edificacoes:edificações ' +
+        'construcao:construção construcoes:construções aprovacao:aprovação correcao:correção correcoes:correções ' +
+        'exigencia:exigência exigencias:exigências tecnico:técnico tecnica:técnica tecnicos:técnicos tecnicas:técnicas ' +
+        'responsavel:responsável responsaveis:responsáveis codigo:código pagina:página paginas:páginas proximo:próximo proxima:próxima ' +
+        'minimo:mínimo minima:mínima maximo:máximo maxima:máxima possivel:possível necessario:necessário necessaria:necessária ' +
+        'necessarios:necessários necessarias:necessárias obrigatorio:obrigatório obrigatoria:obrigatória indice:índice indices:índices ' +
+        'alvara:alvará licenca:licença habitacao:habitação ventilacao:ventilação iluminacao:iluminação acessivel:acessível ' +
+        'sanitario:sanitário sanitaria:sanitária sanitarios:sanitários declaracao:declaração informacao:informação informacoes:informações ' +
+        'situacao:situação localizacao:localização implantacao:implantação observacao:observação observacoes:observações ' +
+        'legislacao:legislação solicitacao:solicitação apresentacao:apresentação regularizacao:regularização ocupacao:ocupação ' +
+        'permeavel:permeável prefeitura:Prefeitura secao:seção secoes:seções divisao:divisão dimensao:dimensão dimensoes:dimensões ' +
+        'elevacao:elevação elevacoes:elevações inclinacao:inclinação circulacao:circulação instalacao:instalação instalacoes:instalações ' +
+        'proprietario:proprietário proprietaria:proprietária matricula:matrícula cartorio:cartório analise:análise'
+      )
+        .split(' ')
+        .map((p) => p.split(':')),
+    );
+    delete TROCAS.analise; // "analise" também é verbo
+    delete TROCAS.prefeitura;
+    const ABREVIATURAS = new Set(
+      'art arts n nº inc al fl fls p pág págs av r dr dra sr sra eng arq ex obs cf tel ltda cia prof lt qd ap apto sl cx min máx aprox ref proc prot req'.split(
+        ' ',
+      ),
+    );
+    function comCaixa(original, novo) {
+      if (original.length > 1 && original === original.toUpperCase()) return novo.toUpperCase();
+      if (original[0] !== original[0].toLowerCase()) return novo[0].toUpperCase() + novo.slice(1);
+      return novo;
+    }
+    // Começo de parágrafo ou depois de ponto final, exclamação ou interrogação (abreviaturas como "art." não contam).
+    function inicioDeFrase(campo, no, inicio) {
+      if (campo.dataset.formatavel !== 'true') return false;
+      const bloco = no.parentElement.closest('p, div, li, td, th') || campo,
+        r = document.createRange();
+      r.setStart(campo.contains(bloco) && bloco !== campo ? bloco : campo, 0);
+      r.setEnd(no, inicio);
+      const t = r.toString();
+      if (!t.trim()) return true;
+      const m = /([\p{L}\dº]*)([.!?])\s+$/u.exec(t);
+      if (!m) return false;
+      return !(m[2] === '.' && (ABREVIATURAS.has(m[1].toLowerCase()) || /^\p{L}$/u.test(m[1])));
+    }
+    function autocorrigir(campo) {
+      const sel = getSelection(),
+        no = sel.focusNode,
+        o = sel.focusOffset;
+      if (!sel.isCollapsed || no?.nodeType !== 3 || o < 2 || !campo.contains(no)) return;
+      const antes = no.data.slice(0, o - 1);
+      let inicio, original, novo, m;
+      if (/\s--$/.test(antes)) {
+        inicio = antes.length - 2;
+        original = '--';
+        novo = '–';
+      } else if ((m = /[\p{L}\d]+$/u.exec(antes))) {
+        original = m[0];
+        inicio = m.index;
+        const minuscula = original.toLowerCase();
+        novo = original;
+        if (Object.hasOwn(TROCAS, minuscula)) novo = comCaixa(original, TROCAS[minuscula]);
+        else if (/^\d+[oa]$/.test(original)) novo = original.slice(0, -1) + (original.endsWith('o') ? 'º' : 'ª');
+        else if (/^(m|cm|mm|km)[23]$/.test(original)) novo = original.slice(0, -1) + (original.endsWith('2') ? '²' : '³');
+        if (/^\p{Ll}/u.test(novo) && inicioDeFrase(campo, no, inicio)) novo = novo[0].toUpperCase() + novo.slice(1);
+      }
+      if (!novo || novo === original) return;
+      no.replaceData(inicio, original.length, novo);
+      const fim = o + novo.length - original.length;
+      sel.collapse(no, fim);
+      ultimaCorrecao = { no, inicio, original, novo, fim };
+    }
+    fluxo.addEventListener('beforeinput', (e) => {
+      const u = ultimaCorrecao;
+      if (!u) return;
+      ultimaCorrecao = null;
+      if (e.inputType !== 'deleteContentBackward') return;
+      const sel = getSelection();
+      if (!sel.isCollapsed || sel.focusNode !== u.no || sel.focusOffset !== u.fim || u.no.data.substr(u.inicio, u.novo.length) !== u.novo)
+        return;
+      e.preventDefault();
+      u.no.replaceData(u.inicio, u.novo.length, u.original);
+      sel.collapse(u.no, u.fim + u.original.length - u.novo.length);
+      gravar(u.no.parentElement.closest('[data-chave]'));
+    });
+
+    /* ================= Sugestões do corretor no botão direito ================= */
+    const LETRA_DE_PALAVRA = /[\p{L}\p{M}'’-]/u;
+    function palavraNoCursor() {
+      const sel = getSelection(),
+        no = sel.focusNode;
+      if (!sel.rangeCount || !sel.isCollapsed || no?.nodeType !== 3 || !ativo?.contains(no)) return null;
+      const d = no.data;
+      let a = sel.focusOffset,
+        b = a;
+      while (a > 0 && LETRA_DE_PALAVRA.test(d[a - 1])) a--;
+      while (b < d.length && LETRA_DE_PALAVRA.test(d[b])) b++;
+      if (a === b) return null;
+      const r = document.createRange();
+      r.setStart(no, a);
+      r.setEnd(no, b);
+      return r;
+    }
+    // O aplicativo manda as sugestões do corretor do sistema para a palavra clicada; elas entram no alto do menu já aberto.
+    function mostrarSugestoes(itens) {
+      const pop = $('#popContexto'),
+        menu = $('#contexto');
+      if (pop.hidden || !Array.isArray(itens) || !itens.length || menu.querySelector('.sugestao')) return;
+      const alvo = palavraNoCursor();
+      if (!alvo) return;
+      const novos = itens.slice(0, 6).map((texto) => {
+        const b = node('button', 'sugestao');
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        b.append(Object.assign(node('span'), { textContent: texto }));
+        b.onclick = (e) => {
+          e.stopPropagation();
+          fecharPopups();
+          const c = alvo.startContainer.parentElement?.closest('[data-chave]');
+          if (!c?.isContentEditable || !alvo.startContainer.isConnected) return;
+          c.focus({ preventScroll: true });
+          const sel = getSelection();
+          sel.removeAllRanges();
+          sel.addRange(alvo);
+          document.execCommand('insertText', false, texto);
+        };
+        return b;
+      });
+      menu.prepend(...novos, node('hr'));
+      const r = pop.getBoundingClientRect();
+      if (r.bottom > innerHeight - 6) pop.style.top = Math.max(4, innerHeight - r.height - 6) + 'px';
+    }
+
+    /* ================= Número por extenso ================= */
+    const UNIDADES =
+        'zero um dois três quatro cinco seis sete oito nove dez onze doze treze quatorze quinze dezesseis dezessete dezoito dezenove'.split(' '),
+      DEZENAS = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'],
+      CENTENAS = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+    function ate999(n) {
+      if (n === 100) return 'cem';
+      const p = [];
+      if (n >= 100) {
+        p.push(CENTENAS[Math.floor(n / 100)]);
+        n %= 100;
+      }
+      if (n >= 20) {
+        p.push(DEZENAS[Math.floor(n / 10)]);
+        n %= 10;
+        if (n) p.push(UNIDADES[n]);
+      } else if (n || !p.length) p.push(UNIDADES[n]);
+      return p.join(' e ');
+    }
+    function porExtenso(n) {
+      if (n < 1000) return ate999(n);
+      const milhoes = Math.floor(n / 1e6),
+        mil = Math.floor((n % 1e6) / 1000),
+        resto = n % 1000,
+        partes = [];
+      if (milhoes) partes.push([milhoes * 1e6, ate999(milhoes) + (milhoes === 1 ? ' milhão' : ' milhões')]);
+      if (mil) partes.push([mil, mil === 1 ? 'mil' : ate999(mil) + ' mil']);
+      if (resto) partes.push([resto, ate999(resto)]);
+      // "e" antes da última parte quando ela é menor que cem ou uma centena exata: mil e duzentos, dois mil e cinco, mil duzentos e trinta.
+      return partes
+        .map(([valor, texto], i) => (i === 0 ? '' : i === partes.length - 1 && (valor < 100 || valor % 100 === 0) ? ' e ' : ' ') + texto)
+        .join('');
+    }
+
+    /* ================= Revisão do texto ================= */
+    const REGRAS = [
+      ['Espaço duplo', /(?<=\S)[ \u00a0]{2,}(?=[^\s,.;:!?])/g, 'espaco'],
+      ['Espaço antes da pontuação', /(?<=\S)[ \u00a0]+(?=[,.;:!?](?:\s|$))/g, 'antes'],
+      ['Palavra repetida', /(?<!\p{L})(\p{L}+)[ \u00a0]+\1(?!\p{L})/giu],
+      ['Pontuação repetida', /([,;:!?])\1+|(?<!\.)\.\.(?!\.)/g],
+      ['Falta espaço depois da pontuação', /[,;:!?](?=\p{L})/gu],
+    ];
+    function textoComNos(campo) {
+      const w = document.createTreeWalker(campo, NodeFilter.SHOW_TEXT),
+        nos = [];
+      let texto = '';
+      for (let n; (n = w.nextNode()); ) {
+        nos.push([n, texto.length]);
+        texto += n.data;
+      }
+      return { texto, nos };
+    }
+    function intervaloEm(nos, a, b) {
+      const i = nos.find(([n, de]) => de + n.length > a),
+        f = nos.find(([n, de]) => de + n.length >= b);
+      if (!i || !f) return null;
+      const r = document.createRange();
+      r.setStart(i[0], a - i[1]);
+      r.setEnd(f[0], b - f[1]);
+      return r;
+    }
+    function nomeDoTrecho(campo) {
+      const g = campo.closest('[data-grupo]')?.dataset.grupo || '',
+        n = grupos.get(g)?.nome || grupos.get(g)?.titulo;
+      return n || (g.startsWith('exigencia:') ? 'Exigência' : g === 'cabecalho' ? 'Cabeçalho' : 'Texto');
+    }
+    function achadosDoTexto() {
+      const lista = [];
+      for (const campo of listaDeCampos()) {
+        if (!campo.isContentEditable || campo.closest('.fora')) continue;
+        const { texto, nos } = textoComNos(campo);
+        if (!texto.trim()) continue;
+        for (const [rotulo, regra, tipo] of REGRAS)
+          for (const m of texto.matchAll(regra)) {
+            const de = Math.max(0, m.index - 18),
+              ate = Math.min(texto.length, m.index + m[0].length + 18);
+            lista.push({
+              campo,
+              rotulo,
+              tipo,
+              intervalo: intervaloEm(nos, m.index, m.index + m[0].length),
+              trecho: (de ? '…' : '') + texto.slice(de, ate).replace(/\s+/g, ' ') + (ate < texto.length ? '…' : ''),
+            });
+          }
+        const abre = (texto.match(/\(/g) || []).length,
+          fecha = (texto.match(/\)/g) || []).length;
+        if (abre !== fecha) lista.push({ campo, rotulo: 'Parênteses sem par', trecho: texto.trim().slice(0, 60) });
+      }
+      for (const campo of pendencias())
+        lista.push({ campo, rotulo: 'Campo a preencher', trecho: campo.dataset.placeholder || campo.textContent.trim().slice(0, 60) });
+      return lista;
+    }
+    function irAoAchado(a) {
+      $('#verificacao').close();
+      if (!a.campo.isConnected) return;
+      a.campo.scrollIntoView({ block: 'center' });
+      a.campo.focus({ preventScroll: true });
+      if (a.intervalo && a.intervalo.startContainer.isConnected) {
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(a.intervalo);
+      }
+    }
+    function mostrarVerificacao() {
+      const lista = achadosDoTexto(),
+        espacos = lista.filter((a) => a.tipo && a.intervalo);
+      $('#resumoVerificacao').textContent = lista.length
+        ? lista.length + (lista.length === 1 ? ' ponto para conferir.' : ' pontos para conferir.') + ' Clique para ir ao trecho.'
+        : 'Nada a apontar: sem espaços sobrando, palavras repetidas ou campos por preencher.';
+      $('#achadosTexto').replaceChildren(
+        ...lista.map((a) => {
+          const b = node('button');
+          b.type = 'button';
+          b.append(
+            Object.assign(node('b'), { textContent: a.rotulo + ' · ' + nomeDoTrecho(a.campo) }),
+            Object.assign(node('small'), { textContent: a.trecho }),
+          );
+          b.onclick = () => irAoAchado(a);
+          return b;
+        }),
+      );
+      const corrigir = $('#corrigirEspacos');
+      corrigir.hidden = !espacos.length;
+      corrigir.textContent = 'Corrigir os espaços (' + espacos.length + ')';
+      corrigir.onclick = () => {
+        // O diálogo modal deixa a folha inerte: fecha antes de trocar.
+        $('#verificacao').close();
+        let n = 0;
+        emLote = true;
+        try {
+          // De trás para a frente: uma troca não desloca os intervalos que ainda faltam.
+          for (const a of [...espacos].reverse()) if (a.intervalo.startContainer.isConnected && trocar(a.intervalo, a.tipo === 'espaco' ? ' ' : '')) n++;
+        } finally {
+          emLote = false;
+        }
+        concluirRenomeacao();
+        avisar(n === 1 ? '1 espaço corrigido.' : n + ' espaços corrigidos.');
+      };
+      if (!$('#verificacao').open) $('#verificacao').showModal();
+    }
+
+    /* ================= Atalhos do teclado ================= */
+    const ATALHOS = [
+      ['F1', 'Esta lista de atalhos'],
+      ['F7', 'Revisar o texto'],
+      ['F8', 'Próximo campo a preencher'],
+      ['Ctrl+Z / Ctrl+Y', 'Desfazer / Refazer'],
+      ['Ctrl+X / Ctrl+C / Ctrl+V', 'Recortar / Copiar / Colar'],
+      ['Ctrl+Shift+V', 'Colar somente o texto'],
+      ['Ctrl+N / Ctrl+I / Ctrl+S', 'Negrito / Itálico / Sublinhado'],
+      ['Ctrl+Q / Ctrl+E / Ctrl+G / Ctrl+J', 'Alinhar à esquerda / Centralizar / À direita / Justificar'],
+      ['Ctrl+Shift+L', 'Lista com marcadores'],
+      ['Ctrl+A ou Ctrl+T', 'Selecionar todo o trecho'],
+      ['Ctrl+F / Ctrl+H', 'Localizar / Substituir'],
+      ['Shift+Enter', 'Quebra de linha no mesmo parágrafo'],
+      ['Enter (na exigência)', 'Nova exigência depois da atual'],
+      ['Backspace (logo após uma autocorreção)', 'Desfaz a autocorreção'],
+      ['Ctrl+*', 'Mostrar marcas de parágrafo'],
+      ['Ctrl+F1', 'Recolher ou fixar a faixa'],
+      ['Ctrl + roda do mouse', 'Ampliar ou reduzir'],
+      ['Botão direito', 'Comandos do trecho e sugestões de ortografia'],
+    ];
+    function mostrarAtalhos() {
+      $('#listaAtalhos').replaceChildren(
+        ...ATALHOS.map(([tecla, acao]) => {
+          const tr = node('tr');
+          tr.insertCell().textContent = tecla;
+          tr.insertCell().textContent = acao;
+          return tr;
+        }),
+      );
+      if (!$('#atalhos').open) $('#atalhos').showModal();
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || (e.key !== 'F1' && e.key !== 'F7')) return;
+      e.preventDefault();
+      if (e.key === 'F1') mostrarAtalhos();
+      else mostrarVerificacao();
+    });
+
+    Object.assign(acoes, {
+      autocorrecao: () => {
+        autocorrecao = !autocorrecao;
+        ultimaCorrecao = null;
+        $('#btAuto').setAttribute('aria-pressed', String(autocorrecao));
+        avisar(autocorrecao ? 'Autocorreção ligada.' : 'Autocorreção desligada.');
+      },
+      verificar: mostrarVerificacao,
+      atalhos: mostrarAtalhos,
+      extenso: () => {
+        if (!retomar() || !ativo.isContentEditable) return avisar('Clique no texto antes de usar o número por extenso.');
+        const sel = getSelection();
+        let numero;
+        if (!sel.isCollapsed) {
+          numero = sel.toString().trim();
+          sel.collapseToEnd();
+        }
+        // O texto do campo até o cursor (o cursor pode estar num nó de texto ou entre elementos).
+        const ate = document.createRange();
+        ate.setStart(ativo, 0);
+        ate.setEnd(sel.focusNode, sel.focusOffset);
+        const antes = ate.toString();
+        numero ??= (/(\d[\d.]*)\s*$/.exec(antes) || [])[1];
+        const valor = numero && /^(\d{1,3}(\.\d{3})+|\d+)$/.test(numero) ? Number(numero.replaceAll('.', '')) : NaN;
+        if (!Number.isInteger(valor) || valor > 999999999)
+          return avisar('Selecione um número inteiro ou deixe o cursor logo depois dele.');
+        document.execCommand('insertText', false, (/\s$/.test(antes) ? '' : ' ') + '(' + porExtenso(valor) + ')');
+      },
+    });
+
     $('#aplicarDocumento').onclick = instruirDocumento;
     $('#instrucaoDocumento').onkeydown = (e) => {
       if (e.key === 'Enter') instruirDocumento();
@@ -3346,6 +3800,7 @@ SOFTWARE.
         moldura();
       }
       if (d.tipo === 'documento') desenhar(d);
+      if (d.tipo === 'sugestoes') mostrarSugestoes(d.itens);
       if (d.tipo === 'focar') escolher(d.chave, d.grupo);
       if (
         d.tipo === 'resposta' &&

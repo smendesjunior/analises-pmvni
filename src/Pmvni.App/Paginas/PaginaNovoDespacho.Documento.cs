@@ -66,7 +66,25 @@ public sealed partial class PaginaNovoDespacho
             var ambiente = await FabricaWebView2.CriarAmbienteAsync();
             await DocumentoEditavel.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
             var web = DocumentoEditavel.CoreWebView2;
-            web.Settings.AreDefaultContextMenusEnabled = false;
+            // 6.3.0: o menu do navegador continua sem aparecer (Handled), mas o pedido chega aqui para a folha receber as sugestões do
+            // corretor ortográfico da palavra clicada (itens "spellCheck") e mostrá-las no menu dela.
+            web.Settings.AreDefaultContextMenusEnabled = true;
+            web.ContextMenuRequested += (_, e) =>
+            {
+                e.Handled = true;
+                try
+                {
+                    var sugestoes = e.MenuItems
+                        .Where(i => i.Kind == CoreWebView2ContextMenuItemKind.Command && i.IsEnabled && string.Equals(i.Name, "spellCheck", StringComparison.OrdinalIgnoreCase))
+                        .Select(i => (i.Label ?? "").Replace("&", "").Trim())
+                        .Where(t => t.Length is > 0 and <= 40 && !t.Contains('…') && !t.Contains("...") && t.Split(' ').Length <= 3
+                            && !System.Text.RegularExpressions.Regex.IsMatch(t, "dicion|dictionary|ortogr|spell|idioma|language", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                        .Distinct().Take(6).ToList();
+                    if (sugestoes.Count > 0 && documentoPronto)
+                        web.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "sugestoes", itens = sugestoes }, JsonFolha));
+                }
+                catch (Exception erro) when (erro is System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException) { }
+            };
             web.Settings.AreHostObjectsAllowed = false;
             web.NavigationStarting += (_, e) => { if (e.Uri != "about:blank" && !e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase)) e.Cancel = true; };
             web.NewWindowRequested += (_, e) => e.Handled = true;
