@@ -35,6 +35,8 @@ public sealed partial class MainWindow
             MudarPeloGrupo(r => r.DefinirCampoCabecalhoVisivel(chave, visivel, campos));
         n.CampoRestaurado += chave => MudarPeloGrupo(r => r.RestaurarCampo(chave));
         n.ExigenciaMovida += (id, delta) => MudarPeloGrupo(r => r.Mover(id, delta));
+        n.ExigenciaExcluida += id => MudarPeloGrupo(r => r.ExcluirExigencia(id));
+        n.DescartarRascunhoPedido += () => NaOrigem(DescartarRascunhoNaVezAsync);
         n.DesfazerPedido += () => DesfazerDespacho(desfazer: true);
         n.ExigenciaSeguinte += origem =>
         {
@@ -89,6 +91,27 @@ public sealed partial class MainWindow
         ultimoPassoFoiDigitacao = false;
         r.Restaurar(estado);
         AtualizarPrevia();
+    }
+
+    /// <summary>"Descartar rascunho" (faixa da folha › Despacho, ou o menu do botão direito): depois de confirmar, tudo o que foi editado
+    /// sai, inclusive o rascunho guardado em disco, e o despacho é montado de novo só com o que vem do relatório ou do modelo.</summary>
+    async Task DescartarRascunhoNaVezAsync()
+    {
+        if (novo is not { SoPdf: false, Passo: PassoNovoDespacho.Conteudo, Preparando: false, Rascunho: not null } s || IaRespondendo) return;
+        if (!await ResolverJanelaDoDespachoAsync(s)) return;
+        if (!await Perguntas.Atual.ConfirmarAsync("Descartar o rascunho?",
+            "Tudo o que foi editado neste despacho será apagado, e ele volta ao que vem do relatório ou do modelo. Esta ação não pode ser desfeita.",
+            "Descartar", "Continuar editando", destrutiva: true))
+            return;
+        if (!ReferenceEquals(novo, s) || s.Passo != PassoNovoDespacho.Conteudo || s.Preparando || s.Gravando) return;
+        CancelarResumo();
+        s.EsquecerEdicoes();
+        if (s.Processo is { } processo) RascunhosGuardados.Apagar(RaizRascunhos, processo.Pasta, s.Tipo);
+        s.Montar();
+        PreencherConteudo(s);
+        MostrarPassoAtual(s);
+        AtualizarComandos();
+        if (s.PedeResumoIa) _ = ResumirComIaAsync(s);
     }
 
     void AtualizarDesfazerDoDespacho()

@@ -126,6 +126,36 @@ public sealed class ConteudoDespachoTestes
     }
 
     [Fact]
+    public void exigencia_excluida_sai_do_rascunho_volta_no_desfazer_e_nao_volta_ao_remontar()
+    {
+        var s = Sessao();
+        var id2 = Id(s, 2);
+        var r = Correcao(s);
+        var manual = r.AdicionarExigencia("Escrita à mão.");
+        r.DefinirRico("exigencia:" + id2 + ":texto", new TextoRico([new ParagrafoRico([new TrechoRico("Formatado.", Negrito: true)])]));
+        var antes = r.Salvar();
+
+        r.ExcluirExigencia(id2);
+        r.ExcluirExigencia(manual);
+        r.ExcluirExigencia("nao-existe");
+
+        Assert.DoesNotContain(r.Pendencias, p => p.ItemId == id2 || p.ItemId == manual);
+        Assert.Contains(id2, r.ItensSubstituidos);
+        Assert.DoesNotContain(manual, r.ItensSubstituidos);
+        Assert.True(r.TemAlteracoes);
+
+        // Remontado a partir do relatório, o item excluído não volta.
+        var novo = Correcao(s);
+        novo.CopiarResumoIa(r);
+        Assert.DoesNotContain(novo.Pendencias, p => p.ItemId == id2);
+
+        r.Restaurar(antes);
+        Assert.Contains(r.Pendencias, p => p.ItemId == id2);
+        Assert.Contains(r.Pendencias, p => p.ItemId == manual);
+        Assert.True(r.Salvar().Igual(antes));
+    }
+
+    [Fact]
     public void rascunho_guardado_volta_por_cima_do_relatorio_atual()
     {
         var raiz = Path.Combine(Path.GetTempPath(), "pmvni-rascunhos-" + Guid.NewGuid().ToString("N"));

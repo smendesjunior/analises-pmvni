@@ -55,11 +55,19 @@
     }
 
     /* ---------- Faixa de opções ---------- */
+    /* A faixa flutua sobre a mesa, como a barra de botões do aplicativo: cartão com cantos e sombra. */
     header {
       flex: none;
+      margin: 8px 10px 2px;
       background: var(--faixa);
-      border-bottom: 1px solid var(--borda);
-      box-shadow: 0 2px 5px #152c1d12;
+      border: 1px solid var(--borda);
+      border-radius: 8px;
+      box-shadow:
+        0 6px 18px #152c1d26,
+        0 1px 3px #0000001f;
+      overflow: hidden;
+      position: relative;
+      z-index: 5;
       user-select: none;
     }
     #abas {
@@ -69,6 +77,7 @@
       background: var(--abas);
       padding: 4px 8px 0;
       min-height: 34px;
+      border-radius: 7px 7px 0 0;
     }
     #abas > button {
       font: inherit;
@@ -352,6 +361,87 @@
     }
     .popup button:hover {
       background: var(--passa);
+    }
+    .menu hr {
+      border: 0;
+      border-top: 1px solid var(--borda);
+      margin: 4px 2px;
+    }
+    #contexto {
+      min-width: 236px;
+    }
+    #contexto button {
+      display: flex;
+      justify-content: space-between;
+      gap: 28px;
+      padding: 5px 10px;
+    }
+    #contexto button:disabled {
+      opacity: 0.42;
+      cursor: default;
+      background: transparent;
+    }
+    #contexto kbd {
+      font: inherit;
+      color: var(--suave);
+    }
+    #contexto .perigo {
+      color: #b3261e;
+    }
+    @media (prefers-color-scheme: dark) {
+      #contexto .perigo {
+        color: #ff9d94;
+      }
+    }
+
+    /* ---------- Movimento: abas, botões e menus ---------- */
+    @keyframes entraPainel {
+      from {
+        opacity: 0;
+        transform: translateX(10px);
+      }
+    }
+    @keyframes entraMenu {
+      from {
+        opacity: 0;
+        transform: translateY(-5px) scale(0.98);
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      header button,
+      header select,
+      header input,
+      header label,
+      .popup button,
+      footer button,
+      #busca button,
+      #navegacao button {
+        transition:
+          background-color 0.14s ease,
+          border-color 0.16s ease,
+          color 0.14s ease,
+          box-shadow 0.14s ease,
+          filter 0.14s ease,
+          transform 0.09s ease;
+      }
+      header button:not(:disabled):active,
+      .popup button:not(:disabled):active,
+      footer button:not(:disabled):active,
+      #busca button:not(:disabled):active {
+        transform: scale(0.94);
+      }
+      .painel.ativa {
+        animation: entraPainel 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .popup:not([hidden]),
+      #busca:not([hidden]),
+      dialog[open] {
+        animation: entraMenu 0.13s ease-out;
+        transform-origin: top left;
+      }
+      header {
+        transition: box-shadow 0.2s ease;
+      }
     }
     .cores {
       display: grid;
@@ -1062,6 +1152,7 @@ SOFTWARE.
         <div class="corpo">
           <button class="grande" data-action="pendencia" data-i="pendente" title="Ir para o próximo campo a preencher (F8)">Próximo<br />a preencher</button>
           <button class="grande" data-action="exigencia" data-i="exigencia" title="Nova exigência depois da atual">Nova<br />exigência</button>
+          <button class="grande" data-action="descartar" data-i="restaurar" title="Descartar o rascunho: apaga tudo o que foi editado e volta ao que vem do relatório ou do modelo">Descartar<br />rascunho</button>
         </div>
         <div class="legenda">Preenchimento</div>
       </div>
@@ -1209,6 +1300,7 @@ SOFTWARE.
     <div class="simbolos" id="simbolos"></div>
   </div>
   <div class="popup" id="popData" hidden><div class="menu" id="datas"></div></div>
+  <div class="popup" id="popContexto" hidden><div class="menu" id="contexto" role="menu" aria-label="Comandos do trecho"></div></div>
 
   <dialog id="preenchimento" aria-labelledby="rotuloValor">
     <form method="dialog">
@@ -1767,6 +1859,97 @@ SOFTWARE.
       }
       const alvo = campoMaisProximo(e.clientX, e.clientY, p);
       if (alvo) cursorEm(alvo, e.clientX, e.clientY);
+    });
+
+    /* ================= Botão direito: os comandos do trecho ================= */
+    function abrirContexto(x, y) {
+      const vivo = ativo?.isConnected ? ativo : null,
+        campo = vivo?.dataset.chave ? vivo : null,
+        g = vivo?.closest('[data-grupo]')?.dataset.grupo || '',
+        info = grupos.get(g),
+        fora = !!vivo?.closest('.par')?.classList.contains('fora'),
+        comSelecao = !getSelection().isCollapsed,
+        rico = campo?.dataset.formatavel === 'true',
+        itens = [];
+      const item = (rotulo, fazer, o = {}) => itens.push({ rotulo, fazer, ...o }),
+        sep = () => itens.length && itens.at(-1) && itens.push(null);
+      if (campo?.dataset.placeholder && !campo.textContent.trim() && campo.dataset.direto !== 'true') {
+        item('Preencher…', () => abrirPreenchimento(campo));
+        sep();
+      }
+      item('Recortar', acoes.recortar, { tecla: 'Ctrl+X', off: !campo || !comSelecao });
+      item('Copiar', acoes.copiar, { tecla: 'Ctrl+C', off: !comSelecao });
+      item('Colar', acoes.colar, { tecla: 'Ctrl+V', off: !campo });
+      if (rico) item('Colar somente o texto', acoes.colarTexto, { tecla: 'Ctrl+Shift+V' });
+      if (campo) item('Selecionar tudo', acoes.selTudo, { tecla: 'Ctrl+A' });
+      sep();
+      if (campo && celulaAtual()) {
+        for (const [rotulo, op] of [
+          ['Inserir linha abaixo', 'linhaAbaixo'],
+          ['Inserir coluna à direita', 'colDir'],
+          ['Excluir linha', 'delLinha'],
+          ['Excluir coluna', 'delCol'],
+          ['Excluir tabela', 'delTabela'],
+        ])
+          item(rotulo, () => tabelaOp(op));
+        sep();
+      }
+      if (g.startsWith('exigencia:')) {
+        item('Nova exigência abaixo', acoes.exigencia, { off: fora });
+        item('Mover para cima', acoes.up);
+        item('Mover para baixo', acoes.down);
+        item(fora ? 'Incluir a exigência no despacho' : 'Ocultar exigência', () => enviar('visibilidade', { incluir: fora }));
+        item('Excluir exigência', () => enviar('excluir'), { perigo: true });
+        sep();
+      } else if (info && (g !== 'cabecalho' || campo)) {
+        const que = g === 'cabecalho' ? 'campo' : g.startsWith('grupo:') ? 'grupo de exigências' : 'parágrafo',
+          dentro = g === 'cabecalho' ? !fora : !!info.visivel;
+        item(dentro ? 'Ocultar ' + que : 'Incluir o ' + que + ' no despacho', () => enviar('visibilidade', { incluir: !dentro }));
+        sep();
+      }
+      if (campo) item('Restaurar o texto original', acoes.restaurar);
+      item('Próximo campo a preencher', acoes.pendencia, { tecla: 'F8' });
+      sep();
+      item('Descartar rascunho…', acoes.descartar, { perigo: true });
+      item('Mais comandos…', () => enviar('menuDespacho', { x, y }));
+      const menu = $('#contexto'),
+        pop = $('#popContexto');
+      menu.replaceChildren(
+        ...itens.map((i) => {
+          if (!i) return node('hr');
+          const b = node('button', i.perigo ? 'perigo' : '');
+          b.type = 'button';
+          b.setAttribute('role', 'menuitem');
+          b.disabled = !!i.off;
+          b.append(Object.assign(node('span'), { textContent: i.rotulo }));
+          if (i.tecla) b.append(Object.assign(node('kbd'), { textContent: i.tecla }));
+          b.onclick = (e) => {
+            e.stopPropagation();
+            fecharPopups();
+            i.fazer();
+          };
+          return b;
+        }),
+      );
+      fecharPopups();
+      pop.hidden = false;
+      const r = pop.getBoundingClientRect();
+      pop.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 6)) + 'px';
+      pop.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 6)) + 'px';
+    }
+    area.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (caixaValor.open || e.target.closest('.popup, #busca')) return;
+      const campo = e.target.closest('[data-chave]'),
+        p = e.target.closest('.par'),
+        sel = getSelection();
+      // Clicar sobre a seleção a mantém (recortar, copiar); fora dela, o cursor vai para o ponto clicado.
+      if (sel.isCollapsed || !campo || campo !== ativo || !campo.contains(sel.anchorNode)) {
+        const alvo = campo || (p && campoMaisProximo(e.clientX, e.clientY, p));
+        if (alvo) cursorEm(alvo, e.clientX, e.clientY);
+        else if (p && grupos.has(p.dataset.grupo)) selecionar(p);
+      }
+      abrirContexto(e.clientX, e.clientY);
     });
 
     /* ================= Teclado: o cursor atravessa os campos como num texto só ================= */
@@ -2675,6 +2858,7 @@ SOFTWARE.
         if (!n.hidden) montarNavegacao();
       },
       recolher: () => $('#faixa').classList.toggle('recolhida'),
+      descartar: () => enviar('descartarRascunho'),
     };
     let ortografia = true;
     document.addEventListener('click', (e) => {

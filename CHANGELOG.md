@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.2.0
+
+- Botão direito na folha do despacho abre um menu com os comandos do trecho: recortar, copiar, colar, preencher o campo, nova exigência, mover, ocultar ou excluir a exigência, ocultar o campo do cabeçalho ou o parágrafo, restaurar o texto original e, nas tabelas, inserir e excluir linhas e colunas.
+- Excluir exigência tira a exigência do despacho. A que veio do relatório não volta quando o despacho é reaberto; o Desfazer a traz de volta.
+- Descartar rascunho (aba Despacho da folha e menu do botão direito) apaga, depois de confirmar, tudo o que foi editado e o rascunho guardado; o despacho volta ao que vem do relatório ou do modelo.
+- A faixa da folha e o painel Novo despacho passaram a flutuar sobre a janela, com cantos arredondados e sombra, como a barra de botões.
+- Abas, botões e menus da folha ganharam animações curtas; elas ficam desligadas quando o Windows está com as animações desativadas.
+
 ## 6.1.27
 
 - A folha do despacho passou a se comportar como um editor de texto. O texto corre de uma folha para a outra linha a linha e volta sozinho quando é apagado; a data e a assinatura continuam juntas.

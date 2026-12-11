@@ -287,6 +287,17 @@ public sealed class RascunhoDespacho
         _pendencias.RemoveAll(p => p.ItemId == itemId);
     }
 
+    /// <summary>"Excluir exigência" na folha: a exigência sai do rascunho com a formatação dela. A que veio do relatório ou do modelo fica
+    /// anotada como as trocadas pela IA, para não voltar quando o rascunho for remontado. Id desconhecido: nada muda.</summary>
+    public void ExcluirExigencia(string itemId)
+    {
+        ArgumentNullException.ThrowIfNull(itemId);
+        if (_pendencias.All(p => p.ItemId != itemId)) return;
+        if (!itemId.StartsWith("manual-", StringComparison.Ordinal)) substituidos.Add(itemId);
+        Remover(itemId);
+        foreach (var chave in ricos.Keys.Where(k => k.StartsWith("exigencia:" + itemId + ":", StringComparison.Ordinal)).ToList()) ricos.Remove(chave);
+    }
+
     /// <summary>Ao remontar o rascunho a partir do relatório (recuperação, troca de etapa ou de relatório): o que a IA já trocou em
     /// <paramref name="de"/> não volta — os itens substituídos saem deste rascunho e a marca do resumo passa junto.</summary>
     public void CopiarResumoIa(RascunhoDespacho de)

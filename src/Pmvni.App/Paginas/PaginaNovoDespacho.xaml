@@ -25,7 +25,8 @@
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="420" MinWidth="300"/>
       </Grid.ColumnDefinitions>
-      <Grid Grid.Column="1" Style="{StaticResource PmvniPainelLateral}" Margin="6" RowDefinitions="*,Auto"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+      <Grid Grid.Column="1" Style="{StaticResource PmvniPainelLateral}" Margin="10,10,14,14" RowDefinitions="*,Auto"
+            Canvas.ZIndex="1" local:Elevacao.Altura="32"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
         <!-- Cartões de origem e conteúdo com os estilos de painel de Estilos.xaml. -->
         <StackPanel Padding="16,14,16,20" Spacing="12">
           <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" Style="{StaticResource PmvniCabecalhoModulo}">

@@ -24,7 +24,8 @@ public sealed partial class PaginaNovoDespacho
     internal event Action? PrimeiraExigencia, NovaExigencia;
     /// <summary>A edição em curso continua a digitação anterior no mesmo campo: entra no mesmo passo do Desfazer.</summary>
     internal bool EdicaoContinua { get; private set; }
-    internal event Action<string>? ExigenciaSeguinte;
+    internal event Action<string>? ExigenciaSeguinte, ExigenciaExcluida;
+    internal event Action? DescartarRascunhoPedido;
     internal void EstadoInstrucao(bool ocupado, bool limpar = false) =>
         EnviarDocumento(new { tipo = "estadoInstrucao", ocupado, limpar });
     internal bool GrupoAguardandoIa => iaNaFolha is not null;
@@ -164,6 +165,8 @@ public sealed partial class PaginaNovoDespacho
                     else if (grupo != GruposDespacho.Cabecalho) GrupoVisibilidade?.Invoke(grupo, !g.Visivel);
                     break;
                 case "mover" when GruposDespacho.IdDaExigencia(grupo) is { } id: ExigenciaMovida?.Invoke(id, m["delta"]?.GetValue<int>() == -1 ? -1 : 1); break;
+                case "excluir" when GruposDespacho.IdDaExigencia(grupo) is { } excluida: ExigenciaExcluida?.Invoke(excluida); break;
+                case "descartarRascunho": DescartarRascunhoPedido?.Invoke(); break;
                 case "restaurar" when CampoValido(): CampoRestaurado?.Invoke(chave); break;
                 case "desfazer": DesfazerPedido?.Invoke(); break;
                 case "refazer": RefazerPedido?.Invoke(); break;
