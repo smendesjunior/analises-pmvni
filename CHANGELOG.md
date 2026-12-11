@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.6.0
+
+- As treze conferências do CAD ficam acima do desenho, cada uma com seu botão e sua dica de uso.
+- Novo desenho e Fechar desenho acompanham Abrir e Salvar cópia. A barra de desenho permite traçar linhas, polilinhas, polígonos, cotas e textos.
+- O ChatGPT Terra confere a seleção pela conta configurada no Editor e devolve um resultado curto.
+
 ## 6.5.0
 
 - Novo módulo CAD para abrir desenhos, selecionar entidades sobre uma grade preta, editar textos e cotas, mover linhas e polilinhas e salvar uma cópia DWG.

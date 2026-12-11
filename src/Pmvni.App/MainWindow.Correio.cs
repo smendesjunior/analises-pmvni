@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         }
         else if (ativo && mostrandoPreferencias) { destinoCorreioPendente = 0; mostrandoPreferencias = false; }
         PainelDoCorreio.Visibility = moduloAtual == Modulo.Correio && ativo ? Visibility.Visible : Visibility.Collapsed;
-        Faixa.Visibility = Visibility.Visible;
+        AtualizarVisibilidadeDaFaixa();
         limitesCorreio = null;
         if (!ativo)
         {

@@ -6,7 +6,6 @@ using NetTopologySuite.Geometries;
 using Pmvni.App.Cad;
 using Pmvni.Composicao.Web;
 using Pmvni.Imoveis;
-using Pmvni.Revisao;
 
 namespace Pmvni.App;
 
@@ -104,16 +103,41 @@ public sealed partial class MainWindow
             {
                 case "pronto":
                     cadPronto = true;
-                    EnviarCad(new { tipo = "faixaNativa", ativa = true });
                     paginaCadPronta.TrySetResult();
                     if (documentoCad != null) await MostrarDocumentoCadAsync(documentoCad, false, cadModificado);
+                    break;
+                case "novo":
+                    if (!await ResolverAlteracoesCadAsync()) { EnviarCad(new { tipo = "cancelado" }); break; }
+                    var vazio = DocumentoCad.Novo();
+                    await MostrarDocumentoCadAsync(vazio, false, false);
+                    documentoCad = vazio;
+                    nomeArquivoCad = "Desenho novo";
+                    cadModificado = false;
+                    break;
+                case "fechar":
+                    if (!await ResolverAlteracoesCadAsync()) { EnviarCad(new { tipo = "cancelado" }); break; }
+                    documentoCad = null;
+                    nomeArquivoCad = null;
+                    cadModificado = false;
+                    EnviarCad(new { tipo = "fechado" });
                     break;
                 case "abrir":
                 case "abrirRevisao":
                     var revisao = tipo == "abrirRevisao";
                     var caminho = await Perguntas.Atual.AbrirArquivoAsync(".dwg;.dxf");
                     if (caminho == null) { EnviarCad(new { tipo = "cancelado" }); break; }
+                    if (!revisao && !await ResolverAlteracoesCadAsync()) { EnviarCad(new { tipo = "cancelado" }); break; }
                     await AbrirDocumentoCadAsync(caminho, revisao);
+                    break;
+                case "criar" when documentoCad != null:
+                    var pontos = msg.GetProperty("pontos").Deserialize<double[][]>() ?? [];
+                    var ferramenta = msg.GetProperty("ferramenta").GetString()!;
+                    var camadaLayout = msg.GetProperty("layout").GetString()!;
+                    var conteudo = msg.TryGetProperty("texto", out var textoCad) ? textoCad.GetString() : null;
+                    double? altura = msg.TryGetProperty("altura", out var h) && h.ValueKind == JsonValueKind.Number ? h.GetDouble() : null;
+                    var criado = documentoCad.Criar(ferramenta, camadaLayout, pontos, conteudo, altura);
+                    cadModificado = true;
+                    await MostrarDocumentoCadAsync(documentoCad, false, true, criado);
                     break;
                 case "mover" when documentoCad != null:
                     documentoCad.Mover(msg.GetProperty("id").GetString()!, msg.GetProperty("dx").GetDouble(), msg.GetProperty("dy").GetDouble());
@@ -128,11 +152,7 @@ public sealed partial class MainWindow
                     await MostrarDocumentoCadAsync(documentoCad, false, true);
                     break;
                 case "salvarCopia" when documentoCad != null:
-                    var destino = await Perguntas.Atual.SalvarArquivoAsync(nomeArquivoCad + " - revisado", ".dwg");
-                    if (destino == null) { EnviarCad(new { tipo = "cancelado" }); break; }
-                    await Task.Run(() => documentoCad.SalvarCopia(destino));
-                    cadModificado = false;
-                    EnviarCad(new { tipo = "salvo", mensagem = "Cópia gravada em " + destino });
+                    if (!await SalvarCopiaCadAsync()) EnviarCad(new { tipo = "cancelado" });
                     break;
                 case "qgis":
                     if (fichaVisorAtual?.LoteSelecionado?.Geometria is not { } lote || baseDoVisor == null)
@@ -141,18 +161,14 @@ public sealed partial class MainWindow
                     var baseMapa = baseDoVisor;
                     EnviarCad(new { tipo = "qgis", dados = await Task.Run(() => ReferenciaCad(baseMapa, lote, idLote)) });
                     break;
-                case "interpretar" when documentoCad != null:
-                    var ids = msg.GetProperty("ids").EnumerateArray().Select(v => v.GetString()!).Take(31).ToArray();
-                    if (ids.Length is 0 or > 30) throw new InvalidOperationException("Selecione de 1 a 30 entidades para interpretar.");
-                    var resumo = JsonSerializer.Serialize(documentoCad.ResumoSelecao(ids), JsonVisor);
-                    EnviarCad(new { tipo = "interpretacao", texto = await AssistenteCad.ResponderAsync(resumo, true, vidaCad.Token) });
-                    break;
-                case "redigir":
-                    var achado = msg.GetProperty("texto").GetString() ?? "";
-                    EnviarCad(new { tipo = "redacao", texto = await AssistenteCad.ResponderAsync(achado, false, vidaCad.Token) });
-                    break;
-                case "relatorio":
-                    await InserirConferenciaCadAsync(msg);
+                case "terra" when documentoCad != null:
+                    var ids = msg.GetProperty("ids").EnumerateArray().Select(v => v.GetString()!).Distinct().Take(31).ToArray();
+                    if (ids.Length > 30) throw new InvalidOperationException("Selecione até 30 entidades para conferir com o Terra.");
+                    var achado = msg.TryGetProperty("verificacao", out var achadoCad) ? achadoCad.GetString() : null;
+                    if (ids.Length == 0 && string.IsNullOrWhiteSpace(achado)) throw new InvalidOperationException("Selecione uma entidade ou execute uma conferência.");
+                    var resumo = JsonSerializer.Serialize(new { selecao = documentoCad.ResumoSelecao(ids), verificacao = achado }, JsonVisor);
+                    var resposta = await AssistenteCad.ResponderAsync(await LerPecasAsync(), ajustes.RotaCodex, resumo, string.IsNullOrWhiteSpace(achado), vidaCad.Token);
+                    EnviarCad(new { tipo = "terra", texto = resposta });
                     break;
                 case "copiar":
                     AreaTransferencia.Copiar(msg.GetProperty("texto").GetString() ?? "");
@@ -168,32 +184,31 @@ public sealed partial class MainWindow
         finally { cadEmOperacao = false; operacaoCad.Release(); if (!fechada) HabilitarFaixaCad(); }
     }
 
-    async Task InserirConferenciaCadAsync(JsonElement msg)
+    async Task<bool> SalvarCopiaCadAsync()
     {
-        if (!Editavel || sessao == null)
-            throw new InvalidOperationException("Abra um relatório editável em Relatórios e volte ao CAD. A seleção será preservada.");
-        var origem = sessao;
-        var texto = msg.GetProperty("texto").GetString()?.Trim();
-        if (string.IsNullOrEmpty(texto) || texto.Length > 16000)
-            throw new InvalidOperationException("Informe uma observação de até 16.000 caracteres.");
-        var titulo = msg.TryGetProperty("titulo", out var t) ? t.GetString() : null;
-        if (string.IsNullOrWhiteSpace(titulo)) titulo = "Conferência do desenho CAD";
-        if (!await Perguntas.Atual.ConfirmarAsync("Incluir apontamento no relatório?",
-            $"Será criado um item em {Path.GetFileName(origem.Caminho)}.\n\n{titulo}\n{texto}", "Incluir item", "Cancelar", destrutiva: false))
+        if (documentoCad == null) return false;
+        var destino = await Perguntas.Atual.SalvarArquivoAsync(nomeArquivoCad + " - revisado", ".dwg");
+        if (destino == null) return false;
+        await Task.Run(() => documentoCad.SalvarCopia(destino));
+        cadModificado = false;
+        EnviarCad(new { tipo = "salvo", mensagem = "Cópia gravada em " + destino });
+        return true;
+    }
+
+    async Task<bool> ResolverAlteracoesCadAsync()
+    {
+        if (!cadModificado) return true;
+        var dialogo = new ContentDialog
         {
-            EnviarCad(new { tipo = "cancelado" });
-            return;
-        }
-        var ok = await NaFilaAsync(async () =>
-        {
-            if (!ReferenceEquals(origem, sessao) || !Editavel) return false;
-            using var rng = System.Security.Cryptography.RandomNumberGenerator.Create();
-            var id = IdItem.Novo(DateTimeOffset.UtcNow, rng);
-            return await AplicarAsync(new Lote(id, [new CriarItem(id), new DefinirCampo(id, "titulo", titulo),
-                new DefinirCampo(id, "verificacao", texto)], "Incluído apontamento da conferência CAD"));
-        });
-        if (!ok) throw new InvalidOperationException("O apontamento não pôde ser incluído no relatório. Confira os avisos de revisão.");
-        EnviarCad(new { tipo = "aviso", mensagem = "Apontamento incluído como novo item no relatório." });
+            Title = "Salvar as alterações no desenho?",
+            Content = nomeArquivoCad,
+            PrimaryButtonText = "Salvar cópia",
+            SecondaryButtonText = "Descartar",
+            CloseButtonText = "Cancelar",
+            DefaultButton = ContentDialogButton.Close
+        };
+        var escolha = await filaDialogos.MostrarAsync(dialogo);
+        return escolha == ContentDialogResult.Secondary || (escolha == ContentDialogResult.Primary && await SalvarCopiaCadAsync());
     }
 
     async Task AbrirDocumentoCadAsync(string caminho, bool revisao)
@@ -206,10 +221,10 @@ public sealed partial class MainWindow
         cadModificado = false;
     }
 
-    async Task MostrarDocumentoCadAsync(DocumentoCad doc, bool revisao, bool atualizacao)
+    async Task MostrarDocumentoCadAsync(DocumentoCad doc, bool revisao, bool atualizacao, string? selecionado = null)
     {
         var json = await Task.Run(() => JsonSerializer.Serialize(new {
-            tipo = revisao ? "revisao" : "documento", dados = doc.Modelo(), atualizacao
+            tipo = revisao ? "revisao" : "documento", dados = doc.Modelo(), atualizacao, selecionado
         }, JsonVisor));
         if (!fechada) webCad?.CoreWebView2?.PostWebMessageAsJson(json);
     }
@@ -217,8 +232,7 @@ public sealed partial class MainWindow
     async Task<bool> PodeFecharCadAsync()
     {
         await operacaoCad.WaitAsync();
-        try { return !cadModificado || await Perguntas.Atual.ConfirmarAsync("Fechar o desenho editado?",
-            "As alterações no desenho ainda não foram salvas em uma cópia DWG.", "Descartar e fechar", "Continuar editando"); }
+        try { return await ResolverAlteracoesCadAsync(); }
         finally { operacaoCad.Release(); }
     }
 

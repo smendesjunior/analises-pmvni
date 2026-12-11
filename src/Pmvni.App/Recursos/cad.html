@@ -15,13 +15,16 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .primary{background:var(--accent);color:var(--paper);border-color:var(--accent)}input,select,textarea{padding:5px;max-width:100%}
 .bar{display:flex;gap:5px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:var(--paper)}
 .bar button,.bar select{min-height:30px}.bar strong{margin-right:6px;max-width:36ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar select{max-width:21ch}
-#tools{background:var(--panel);max-height:110px;overflow:auto}.bar button[aria-pressed=true]{box-shadow:inset 0 -2px var(--accent)}
+#tools,#drawTools{background:var(--panel);gap:4px;flex:none}#tools button,#drawTools button{min-height:26px;padding:3px 8px}.bar button[aria-pressed=true]{box-shadow:inset 0 -2px var(--accent)}
+.bar .groupName{color:var(--muted);font-size:12px;margin-right:3px}
 #workspace{display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,28%,370px);min-height:0;flex:1}
 #surface{position:relative;min-width:0;min-height:0;background:var(--canvas);overflow:hidden}
 canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;background:#080a0c}
 #empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:20px;text-align:center;color:#e1e7eb}#empty h1{font-size:22px;margin:0}
 #nav{position:absolute;left:10px;bottom:10px;display:flex;gap:3px}#nav button{min-width:32px;background:var(--paper)}
+#gridStep{align-self:center;margin-left:5px;color:#d5dee6;background:#121a21;padding:3px 6px;border-radius:4px}
 #pickHint{position:absolute;left:10px;top:10px;background:var(--soft);padding:5px 10px;border-radius:5px;pointer-events:none}
+#draftBar{position:absolute;top:9px;left:10px;right:10px;display:flex;gap:5px;align-items:center;flex-wrap:wrap;width:fit-content;max-width:calc(100% - 20px);background:var(--paper);padding:5px 8px;border-radius:5px}#draftBar span{color:var(--text)}
 aside{background:var(--paper);overflow:auto;padding:12px;border-left:1px solid var(--line);scrollbar-gutter:stable}
 section+section,details+section{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
 h2{font-size:15px;margin:0 0 6px}p{margin:5px 0 8px}small,.hint{color:var(--muted)}
@@ -31,16 +34,18 @@ label.field{display:grid;gap:2px;margin:8px 0}.field input,.field select,.field 
 .item{border-top:1px solid var(--line);padding:9px 0;overflow-wrap:anywhere}.item p,.item strong{display:block}.status{font-size:11px;font-weight:650;color:var(--muted)}.alert{color:var(--mark)}.ok{color:var(--ok)}.review{color:var(--warn)}
 footer{border-top:1px solid var(--line);padding:4px 10px;color:var(--muted);min-height:26px;overflow-wrap:anywhere}
 dialog{background:var(--paper);color:var(--text);border:1px solid var(--line);border-radius:8px;width:min(430px,92%);box-shadow:0 8px 30px #0003}dialog::backdrop{background:#0005}
-#notes{white-space:pre-wrap;color:var(--warn);max-height:105px;overflow:auto}summary{cursor:pointer}#activity{color:var(--accent)}#redaction{width:100%;height:8em}
+#notes{white-space:pre-wrap;color:var(--warn);max-height:105px;overflow:auto}summary{cursor:pointer}#activity{color:var(--accent)}#interpretation{white-space:pre-wrap}
 @media(max-width:700px){#workspace{grid-template-columns:minmax(0,1fr) minmax(185px,38%)}aside{padding:8px}.bar{padding:4px 6px}.bar strong{max-width:18ch}}
-@media(max-height:450px){#tools{max-height:60px}.bar{padding-block:2px}}
+@media(max-height:450px){.bar{padding-block:2px}}
 </style>
 <script src="cad-checks.js" defer></script>
 </head>
 <body>
 <header class="bar" aria-label="Arquivo CAD">
+  <button id="new" title="Criar um desenho CAD vazio">Novo desenho</button>
   <button id="open" title="Abrir uma prancha DWG ou DXF para visualizar e conferir">Abrir desenho…</button>
   <button id="save" disabled title="Gravar o desenho em um novo arquivo">Salvar cópia…</button>
+  <button id="close" disabled title="Fechar a prancha atual">Fechar desenho</button>
   <strong id="filename" hidden></strong>
   <select id="source" aria-label="Desenho exibido" hidden></select>
   <select id="layout" aria-label="Layout exibido" hidden></select>
@@ -49,26 +54,27 @@ dialog{background:var(--paper);color:var(--text);border:1px solid var(--line);bo
   <button id="move" disabled title="Selecione uma linha ou polilinha editável e informe o deslocamento em X e Y nas unidades do desenho">Mover entidade…</button>
   <span id="activity" role="status"></span>
 </header>
-<nav class="bar" id="tools" aria-label="Conferências CAD"></nav>
+<nav class="bar" id="drawTools" aria-label="Desenhar"><span class="groupName">Desenhar</span></nav>
+<nav class="bar" id="tools" aria-label="Conferências CAD"><span class="groupName">Conferir</span></nav>
 <main id="workspace">
   <div id="surface">
     <canvas id="canvas" tabindex="0" aria-label="Desenho CAD. Clique para selecionar. Shift adiciona à seleção. Arraste para selecionar uma área."></canvas>
     <div id="empty"><h1>Abrir prancha CAD</h1><button class="primary" id="openEmpty">Escolher arquivo…</button></div>
     <div id="pickHint" hidden></div>
-    <div id="nav" hidden><button id="plus" aria-label="Aproximar" title="Aproximar">+</button><button id="minus" aria-label="Afastar" title="Afastar">−</button><button id="fit" title="Enquadrar o layout inteiro">Enquadrar</button></div>
+    <div id="draftBar" hidden><span id="draftHint"></span><button id="undoPoint" title="Retirar o último ponto marcado">Desfazer ponto</button><button id="finishDraft" title="Criar a polilinha com os pontos marcados (Enter)">Concluir</button><button id="cancelDraft" title="Cancelar o comando (Esc)">Cancelar</button></div>
+    <div id="nav" hidden><button id="plus" aria-label="Aproximar" title="Aproximar">+</button><button id="minus" aria-label="Afastar" title="Afastar">−</button><button id="fit" title="Enquadrar o layout inteiro">Enquadrar</button><small id="gridStep" title="Espaçamento entre as linhas finas da grade"></small></div>
   </div>
   <aside aria-label="Conferência e seleção">
-    <section id="selection"><h2>Seleção</h2><p id="selectionHint" class="hint">Abra um desenho para selecionar entidades.</p><ol id="entities"></ol><div class="actions"><button id="clear" hidden>Limpar seleção</button><button id="interpret" disabled title="Selecione até 30 entidades do desenho atual. A IA local sugere a relação entre seus textos, medidas e vistas.">Interpretar seleção com IA</button></div><p id="interpretation" hidden></p></section>
+    <section id="selection"><h2>Seleção</h2><p id="selectionHint" class="hint">Abra um desenho para selecionar entidades.</p><ol id="entities"></ol><div class="actions"><button id="clear" hidden>Limpar seleção</button><button id="interpret" disabled title="Pedir ao ChatGPT Terra uma interpretação breve das entidades selecionadas">ChatGPT Terra · seleção</button></div><p id="interpretation" role="status" hidden></p></section>
     <details id="warnings" hidden><summary>Avisos de leitura</summary><p id="notes"></p></details>
     <section id="toolPanel" hidden><h2 id="toolName"></h2><p id="toolTip" class="hint"></p><div id="dependencies"></div><form id="fields"><div id="inputs"></div><div class="actions"><button id="run" class="primary" type="submit">Conferir</button></div></form></section>
-    <section id="results" hidden><h2>Resultados</h2><div class="actions"><button id="copyAll">Copiar resultados</button></div><div id="findings"></div></section>
-    <section id="aiPanel" hidden><h2>Observação para o relatório</h2><textarea id="redaction" aria-label="Observação para o relatório"></textarea><div class="actions"><button id="copyAi">Copiar observação</button><button id="reportAi">Usar no relatório…</button></div></section>
+    <section id="results" hidden><h2>Resultados</h2><div id="findings"></div></section>
   </aside>
 </main>
 <footer id="message" role="status">Abra uma prancha DWG ou DXF para conferir.</footer>
+<dialog id="textDialog"><form id="textForm"><h2>Inserir texto</h2><label class="field">Texto<input id="newText" maxlength="2000" required></label><label class="field">Altura em unidades do desenho<input id="newHeight" type="number" step="any" required></label><div class="actions"><button class="primary">Inserir</button><button type="button" id="cancelText">Cancelar</button></div></form></dialog>
 <dialog id="editDialog"><form id="editForm"><h2>Editar texto</h2><label class="field">Texto da entidade<textarea id="editText" rows="4" maxlength="8000"></textarea></label><p class="hint" id="dimHint" hidden>Use &lt;&gt; para exibir o valor medido automaticamente.</p><div class="actions"><button class="primary">Aplicar alteração</button><button type="button" id="cancelEdit">Cancelar</button></div></form></dialog>
 <dialog id="moveDialog"><form id="moveForm"><h2>Mover entidade</h2><p id="moveUnit" class="hint"></p><label class="field">Deslocamento em X<input id="dx" type="number" step="any" required value="0"></label><label class="field">Deslocamento em Y<input id="dy" type="number" step="any" required value="0"></label><div class="actions"><button class="primary">Mover</button><button type="button" id="cancelMove">Cancelar</button></div></form></dialog>
-<dialog id="replaceDialog"><h2>Abrir outro desenho?</h2><p>Há alterações no desenho atual. Você pode salvar uma cópia antes de continuar.</p><div class="actions"><button id="keep">Voltar</button><button id="discard">Abrir outro desenho…</button></div></dialog>
 <script>
 "use strict";
 document.addEventListener("DOMContentLoaded", () => {
@@ -83,6 +89,15 @@ let source = "main", layout = "", dirty = false, pan = false, busy = false, pend
 let gis = null, tool = null, results = [], selected = new Set(), highlighted = new Set(), segments = [], picked = [], picking = false, aiContext = "";
 let drag = null, frame = 0, W = 0, H = 0, dpr = 1, view = {x:0,y:0,s:1};
 let resultCount=40, selectionContext="";
+let draft=null, hover=null, terraTarget=null;
+const drawings=[
+  ["linha","Linha","Clique no ponto inicial e no ponto final."],
+  ["polilinha","Polilinha aberta","Clique nos vértices da linha e pressione Enter ou Concluir."],
+  ["poligono","Polilinha fechada","Clique em pelo menos três vértices e pressione Enter ou Concluir para fechar."],
+  ["cotaAlinhada","Cota alinhada","Clique nos dois pontos medidos e depois na posição da linha da cota."],
+  ["cotaLinear","Cota linear","Clique nos dois pontos. Posicione a cota acima ou abaixo para a horizontal, ou ao lado para a vertical."],
+  ["texto","Texto","Clique no ponto de inserção e informe o texto e sua altura."]
+];
 const values = new Map();
 const palette={canvas:"#080a0c",ink:"#d5dee6",sel:"#40d8ff",mark:"#ff9c52",grid:"#1b2228",gridMajor:"#2d363f",gis:"#8be4a2"};
 const fmt = n => Number(n).toLocaleString("pt-BR",{maximumFractionDigits:5});
@@ -127,7 +142,10 @@ function wrap(data){
   return {data,byId,byLayout,boxes,layouts};
 }
 function fit(box){
-  if (!box){view={x:0,y:0,s:1};draw();return;}
+  if (!box){
+    const metres=doc()?.data.metrosPorUnidade||1;
+    view={x:0,y:0,s:Math.max(1e-8,(W||640)*metres/32)};draw();return;
+  }
   const sx=Math.max(box[2]-box[0],1e-8), sy=Math.max(box[3]-box[1],1e-8);
   view={x:(box[2]+box[0])/2,y:(box[3]+box[1])/2,s:Math.min(1e6,Math.max(1e-8,Math.min(Math.max(1,W-56)/sx,Math.max(1,H-56)/sy)))};
   draw();
@@ -183,6 +201,17 @@ function paintEntity(e,color,weight,force){
   }
   if(pts.length>1) stroke(pts,e.fechada);
   else if(pts.length===1 && e.tipo!=="texto") dot(pts[0],force?3:1.5);
+  if(e.tipo==="cota" && ["linear","alinhada"].includes(e.tipoCota) && pts.length===4){
+    const a=screen(pts[1]),b=screen(pts[2]),dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+    const head=Math.min(len*.24,Math.max(2,(e.alturaTexto||0)*view.s*.7));
+    if(head>=1){
+      for(const [p,sign] of [[a,1],[b,-1]]){
+        const x=sign*head*dx/len,y=sign*head*dy/len;
+        ctx.beginPath();ctx.moveTo(...p);ctx.lineTo(p[0]+x-y*.25,p[1]+y+x*.25);
+        ctx.lineTo(p[0]+x+y*.25,p[1]+y-x*.25);ctx.closePath();ctx.fill();
+      }
+    }
+  }
   if(e.tipo!=="texto" && e.tipo!=="cota") return;
   const anchor=e.posicaoTexto || (e.tipo==="texto"?pts[0]:pts[Math.floor(pts.length/2)]);
   if(!pt(anchor))return;
@@ -199,6 +228,9 @@ function drawGrid(){
   if(!W||!H)return;
   const exponent=Math.floor(Math.log10(24/view.s)),ten=10**exponent;
   const step=[1,2,5,10].map(v=>v*ten).find(v=>v*view.s>=18) || ten*10;
+  const met=doc()?.data.metrosPorUnidade;
+  const desc="Grade "+fmt(met>0&&layout==="Model"?step*met:step)+(met>0&&layout==="Model"?" m":" un.");
+  if($("gridStep").textContent!==desc)$("gridStep").textContent=desc;
   const [xMin,yMin]=world(0,H);
   const ix=Math.floor(xMin/step),iy=Math.floor(yMin/step);
   for(const major of [false,true]){
@@ -261,7 +293,8 @@ function paint(){
   paintGis();ctx.strokeStyle=palette.mark;ctx.fillStyle=palette.mark;ctx.lineWidth=2;ctx.setLineDash([6,4]);
   for(const s of segments){stroke(s);for(const p of s)dot(p,3);}
   stroke(picked);for(const p of picked)dot(p,3);ctx.setLineDash([]);
-  if(drag?.moved && !drag.pan){
+  if(draft)paintDraft();
+  if(drag?.moved && !drag.pan && !draft){
     ctx.strokeStyle=palette.sel;ctx.setLineDash([4,3]);ctx.strokeRect(drag.x,drag.y,drag.toX-drag.x,drag.toY-drag.y);ctx.setLineDash([]);
   }
 }
@@ -277,6 +310,83 @@ function setPicking(on){
   $("pickHint").textContent=on?(picked.length?"Clique no segundo ponto · Esc cancela":"Clique no primeiro ponto · Esc cancela"):"";
   canvas.style.cursor=on?"crosshair":pan?"grab":"crosshair";
 }
+function dimensionPreview(a,b,pos,aligned){
+  const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy);
+  if(!d)return [a,b];
+  if(aligned){
+    const nx=-dy/d,ny=dx/d,h=(pos[0]-a[0])*nx+(pos[1]-a[1])*ny;
+    return [a,[a[0]+h*nx,a[1]+h*ny],[b[0]+h*nx,b[1]+h*ny],b];
+  }
+  const xs=[Math.min(a[0],b[0]),Math.max(a[0],b[0])],ys=[Math.min(a[1],b[1]),Math.max(a[1],b[1])];
+  const ox=Math.max(xs[0]-pos[0],pos[0]-xs[1]),oy=Math.max(ys[0]-pos[1],pos[1]-ys[1]);
+  const horizontal=dy===0 || (dx!==0 && oy>=ox);
+  return horizontal?[a,[a[0],pos[1]],[b[0],pos[1]],b]:[a,[pos[0],a[1]],[pos[0],b[1]],b];
+}
+function paintDraft(){
+  const ps=draft.points, pos=hover||ps.at(-1);
+  ctx.strokeStyle=palette.sel;ctx.fillStyle=palette.sel;ctx.lineWidth=1.8;
+  if(ps.length&&pos){
+    if(draft.kind.startsWith("cota") && ps.length===2){
+      stroke(dimensionPreview(ps[0],ps[1],pos,draft.kind==="cotaAlinhada"));
+    }else{
+      stroke(ps);ctx.setLineDash([5,3]);stroke([ps.at(-1),pos]);
+      if(draft.kind==="poligono"&&ps.length>=2)stroke([pos,ps[0]]);
+    }
+  }
+  for(const p of ps)dot(p,3);
+  if(hover)dot(hover,2);
+  ctx.setLineDash([]);
+}
+function draftControls(){
+  $("draftBar").hidden=!draft;
+  for(const b of $("drawTools").querySelectorAll("button")){
+    b.disabled=!docs.main || busy || source!=="main";b.setAttribute("aria-pressed",String(b.dataset.draw===draft?.kind));
+  }
+  if(!draft)return;
+  const {kind,points}=draft, poly=kind==="polilinha"||kind==="poligono";
+  $("draftHint").textContent=kind==="texto"?"Clique para inserir o texto":!points.length?"Clique no primeiro ponto":poly?"Marque o próximo vértice":points.length===1?"Clique no segundo ponto":"Clique para posicionar a cota";
+  $("finishDraft").hidden=!poly;$("finishDraft").disabled=points.length<(kind==="poligono"?3:2);
+  $("undoPoint").hidden=!points.length;
+}
+function cancelDraft(){
+  draft=null;hover=null;draftControls();draw();
+}
+function startDraft(kind){
+  if(!docs.main||busy||source!=="main")return;
+  picked=[];setPicking(false);pan=false;$("pan").setAttribute("aria-pressed","false");
+  draft={kind,points:[]};hover=null;draftControls();draw();canvas.focus();
+}
+function finishDraft(extra={}){
+  if(!draft||busy)return;
+  const {kind,points}=draft,min=kind==="texto"?1:kind==="linha"||kind==="polilinha"?2:3;
+  if(points.length<min)return;
+  cancelDraft();action("criar","Criando entidade…",{ferramenta:kind,pontos:points,layout,...extra});
+}
+function addDraftPoint(x,y){
+  const p=pickAt(x,y,true)||world(x,y),{kind,points}=draft,last=points.at(-1);
+  if(last && last[0]===p[0]&&last[1]===p[1])return;
+  points.push(p.slice());hover=p;draftControls();draw();
+  if(kind==="texto"){
+    $("newText").value="";$("newHeight").value=Number((14/view.s).toPrecision(4));
+    $("newHeight").setCustomValidity("");$("textDialog").showModal();$("newText").focus();
+  }else if((kind==="linha"&&points.length===2)||(kind.startsWith("cota")&&points.length===3))finishDraft();
+}
+for(const [kind,name,tip] of drawings){
+  const b=button(name,tip,()=>startDraft(kind));b.dataset.draw=kind;b.disabled=true;
+  b.setAttribute("aria-pressed","false");$("drawTools").append(b);
+}
+$("finishDraft").onclick=()=>finishDraft();
+$("cancelDraft").onclick=cancelDraft;
+$("undoPoint").onclick=()=>{draft?.points.pop();draftControls();draw();};
+$("cancelText").onclick=()=>$("textDialog").close();
+$("textDialog").onclose=()=>{if(draft?.kind==="texto")cancelDraft();};
+$("newHeight").oninput=()=>$("newHeight").setCustomValidity("");
+$("textForm").onsubmit=e=>{
+  e.preventDefault();const altura=$("newHeight").valueAsNumber,texto=$("newText").value.trim();
+  if(!texto){$("newText").focus();return;}
+  if(!Number.isFinite(altura)||altura<=0){$("newHeight").setCustomValidity("Informe uma altura maior que zero.");$("newHeight").reportValidity();return;}
+  finishDraft({texto,altura});$("textDialog").close();
+};
 function distance(p,a,b){
   const dx=b[0]-a[0],dy=b[1]-a[1], len=dx*dx+dy*dy;
   const t=len?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/len)):0;
@@ -318,6 +428,7 @@ function captureDown(ev){
 }
 canvas.onpointerdown=captureDown;
 canvas.onpointermove=e=>{
+  if(draft && !drag){hover=world(e.offsetX,e.offsetY);draw();return;}
   if(!drag)return;
   drag.toX=e.offsetX;drag.toY=e.offsetY;
   const dx=drag.toX-drag.x,dy=drag.toY-drag.y;
@@ -332,6 +443,7 @@ canvas.onpointerup=e=>{
   if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
   setPicking(picking);
   if(d.pan){draw();return;}
+  if(draft){if(!d.moved)addDraftPoint(e.offsetX,e.offsetY);return;}
   if(picking && !d.moved){
     const p=pickAt(e.offsetX,e.offsetY,true)||world(e.offsetX,e.offsetY);
     picked.push(p.slice());setPicking(picked.length<2);
@@ -375,33 +487,37 @@ function updateSelection(){
   $("interpret").disabled=busy||pendingAi||source!=="main"||!es.length||es.length>30;
 }
 function contextKey(){return JSON.stringify([source,layout,tool?.id,[...selected]]);}
-function askAI(tipo,extra){
+function askTerra(r=null){
   if(pendingAi||busy)return;pendingAi=true;aiContext=contextKey();
-  setBusy(true,"Consultando a IA local…");showResults();send(tipo,extra);
+  terraTarget=r;setBusy(true,"Consultando o ChatGPT Terra…");
+  const ids=r?r.ids||[]:[...selected];
+  send("terra",{ids:ids.slice(0,30),layout,verificacao:r?findingText(r):""});
 }
 $("interpret").onclick=()=>{
   if($("interpret").disabled)return;
-  askAI("interpretar",{ids:[...selected],layout});
+  askTerra();
 };
 function setBusy(value,txt=""){
   busy=value; $("activity").textContent=txt;
   $("open").disabled=$("openEmpty").disabled=value;$("save").disabled=value||!docs.main;
-  $("run").disabled=value||!doc()||source!=="main";updateSelection();
+  $("new").disabled=value;$("close").disabled=value||!docs.main;
+  $("source").disabled=$("layout").disabled=value;
+  for(const b of $("tools").querySelectorAll("button"))b.disabled=value||!docs.main;
+  $("run").disabled=value||!doc()||source!=="main";updateSelection();draftControls();
 }
 function action(tipo,txt,extra){
   if(busy)return;setBusy(true,txt);send(tipo,extra);
 }
 function chooseFile(){
   if(busy)return;
-  if(dirty){if(!$("replaceDialog").open)$("replaceDialog").showModal();return;}
   action("abrir","Abrindo desenho…");
 }
 $("open").onclick=$("openEmpty").onclick=chooseFile;
-$("keep").onclick=()=>$("replaceDialog").close();
-$("discard").onclick=()=>{$("replaceDialog").close();action("abrir","Abrindo desenho…");};
+$("new").onclick=()=>action("novo","Criando desenho…");
+$("close").onclick=()=>action("fechar","Fechando desenho…");
 $("save").onclick=()=>{if(docs.main)action("salvarCopia","Salvando cópia…");};
 $("plus").onclick=()=>zoom(1.5);$("minus").onclick=()=>zoom(1/1.5);$("fit").onclick=fitLayout;
-$("pan").onclick=()=>{pan=!pan;$("pan").setAttribute("aria-pressed",String(pan));setPicking(false);};
+$("pan").onclick=()=>{cancelDraft();pan=!pan;$("pan").setAttribute("aria-pressed",String(pan));setPicking(false);};
 $("clear").onclick=()=>{selected.clear();highlighted.clear();segments=[];updateSelection();draw();};
 $("edit").onclick=()=>{
   const f=editable();if(!f)return;
@@ -427,7 +543,7 @@ $("moveForm").onsubmit=e=>{
   $("moveDialog").close();action("mover","Movendo entidade…",{id:ent.id,dx,dy});
 };
 function setLayout(name,reset=true){
-  layout=name;$("layout").value=name;highlighted.clear();segments=[];setPicking(false);picked=[];
+  layout=name;$("layout").value=name;highlighted.clear();segments=[];cancelDraft();setPicking(false);picked=[];
   if(reset){selected.clear();updateSelection();}
   fitLayout();showDeps();
 }
@@ -456,7 +572,7 @@ function showDeps(){
   }
   if(["cotas","larguras"].includes(tool.id)){
     if(picked.length===2)container.append(make("p","Distância entre os pontos · "+fmt(Math.hypot(picked[1][0]-picked[0][0],picked[1][1]-picked[0][1]))+" un. do desenho"));
-    container.append(button(picked.length===2?"Remarcar dois pontos":"Marcar dois pontos","Clique nos dois pontos no desenho. O cursor aproxima o clique de um vértice a até oito pixels.",()=>{picked=[];setPicking(true);draw();}));
+    container.append(button(picked.length===2?"Remarcar dois pontos":"Marcar dois pontos","Clique nos dois pontos no desenho. O cursor aproxima o clique de um vértice a até oito pixels.",()=>{cancelDraft();picked=[];setPicking(true);draw();}));
     if(picked.length)container.append(button("Limpar pontos","Descartar os pontos marcados",()=>{picked=[];setPicking(false);showDeps();draw();}));
   }
 }
@@ -465,9 +581,9 @@ function chooseTool(id){
   const next=checks?.tools.find(t=>t.id===id);if(!next)return;
   if(!docs.main){message("Abra uma prancha antes de iniciar a conferência.");return;}
   if(source!=="main")showSource("main");
-  tool=next;results=[];highlighted.clear();segments=[];picked=[];setPicking(false);showResults();
+  cancelDraft();tool=next;results=[];highlighted.clear();segments=[];picked=[];setPicking(false);showResults();
   $("toolPanel").hidden=false;$("toolName").textContent=tool.label;$("toolTip").textContent=tool.tip;
-  for(const b of $("tools").children)b.setAttribute("aria-pressed",String(b.dataset.id===id));
+  for(const b of $("tools").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.id===id));
   showDeps();const fields=$("inputs");fields.replaceChildren();
   for(const f of tool.fields||[]){
     const row=make("label",null,"field");row.append(make("span",f.label));
@@ -482,15 +598,13 @@ function chooseTool(id){
   }
   $("run").disabled=busy;draw();
   $("toolPanel").scrollIntoView({block:"nearest"});
-  const types=idsHere().map(e=>e.tipo);
-  if((id==="cotas" && types.includes("cota")) || (id==="cadeia" && types.length>=2 && types.every(t=>t==="cota")) ||
-     (id==="escala" && types.includes("viewport") && types.includes("texto")) || (id==="qualidade" && types.length))run();
+  if(id==="qualidade" || selected.size || (id==="revisoes" && docs.revision))run(true);
 }
 if(checks)for(const t of checks.tools){
-  const b=button(t.label,t.tip,()=>chooseTool(t.id));b.dataset.id=t.id;b.setAttribute("aria-pressed","false");$("tools").append(b);
+  const b=button(t.id==="cotas"?"Conferir cotas":t.label,t.tip,()=>chooseTool(t.id));b.dataset.id=t.id;b.disabled=true;b.setAttribute("aria-pressed","false");$("tools").append(b);
 }
 else message("Não foi possível carregar as ferramentas de conferência CAD.");
-function run(){
+function run(fromToolbar=false){
   if(!tool||!docs.main||source!=="main"||busy)return;
   const params={}; for(const f of tool.fields||[]){
     const value=$("fields").elements.namedItem(f.key).value;
@@ -498,15 +612,16 @@ function run(){
   }
   try{
     resultCount=40;results=checks.run(tool.id,{doc:docs.main.data,selected:idsHere(),params,revision:docs.revision?.data,gis,picked,layout})||[];
-    $("aiPanel").hidden=true;showResults();$("results").scrollIntoView({block:"start"});message(tool.label+" · "+results.length+" resultado(s).");
+    showResults();
+    const needsInput=results.every(r=>r.status==="review");
+    if(!fromToolbar || !needsInput)$("results").scrollIntoView({block:"start"});
+    else message(results[0]?.detail || tool.tip);
+    if(!needsInput)message(tool.label+" · "+results.length+" resultado(s).");
   }catch(error){results=[];showResults();message("Falha na conferência · "+error.message);}
 }
 $("fields").onsubmit=e=>{e.preventDefault();run();};
 function findingText(r){
-  const ids=r.ids||[],previous=r.revisionIds||[];
-  const where=[...new Set(ids.map(id=>docs.main?.byId.get(id)?.layout).filter(Boolean))];
-  const refs=[docs.main?.data.nome,...where,ids.length?"Entidades "+ids.join(", "):null,previous.length?docs.revision?.data.nome+" · "+previous.join(", "):null];
-  return [tool?.label,r.title,r.detail,refs.filter(Boolean).join(" · ")].filter(Boolean).join(" — ");
+  return [tool?.label,r.title,statuses[r.status],r.detail].filter(Boolean).join(" · ").slice(0,4000);
 }
 function locate(r){
   const old=!r.ids?.length&&r.revisionIds?.length;
@@ -528,36 +643,40 @@ const statuses={ok:"Conforme",alert:"Divergência",review:"Precisa de confirmaç
 function showResults(){
   const list=$("findings");list.replaceChildren();$("results").hidden=!results.length;
   for(const r of results.slice(0,resultCount)){
-    const el=make("article",null,"item");el.append(make("span",statuses[r.status]||"Conferência","status "+(statuses[r.status]?r.status:"")),make("strong",r.title),make("p",r.detail));
+    const el=make("article",null,"item");el.append(make("span",statuses[r.status]||"Conferência","status "+(statuses[r.status]?r.status:"")),make("strong",r.title));
+    if(Number.isFinite(r.actual)&&Number.isFinite(r.expected)){
+      const unit=r.unit?" "+r.unit:"";
+      el.append(make("p","Medido "+fmt(r.actual)+unit+" · Referência "+fmt(r.expected)+unit+(Number.isFinite(r.difference)?" · Diferença "+fmt(r.difference)+unit:"")));
+      const detail=make("details");detail.append(make("summary","Detalhes"),make("p",r.detail));el.append(detail);
+    }else el.append(make("p",r.detail));
     const actions=make("div",null,"actions");
     if(r.ids?.length||r.revisionIds?.length||r.segments?.length)actions.append(button("Localizar","Enquadrar e realçar as entidades deste resultado",()=>locate(r)));
-    actions.append(button("Copiar","Copiar o apontamento para o relatório",()=>{if(!busy)send("copiar",{texto:findingText(r)});}));
-    actions.append(button("Usar no relatório…","Conferir o apontamento e incluí-lo no relatório aberto",()=>action("relatorio","Preparando apontamento…",{titulo:r.title,texto:findingText(r)})));
-    const ai=button("Redigir com IA","Redigir a observação com o modelo local usando os dados deste apontamento",()=>{
-      askAI("redigir",{texto:findingText(r)});
-    });ai.disabled=pendingAi;actions.append(ai);el.append(actions);list.append(el);
+    const ai=button("ChatGPT Terra","Pedir uma explicação breve desta conferência",()=>askTerra(r));
+    ai.disabled=busy;actions.append(ai);el.append(actions);
+    if(r.terra)el.append(make("p",r.terra));
+    list.append(el);
   }
   if(results.length>resultCount)list.append(button("Mostrar mais ("+(results.length-resultCount)+")","Mostrar os próximos 40 resultados",()=>{resultCount+=40;showResults();}));
 }
-$("copyAll").onclick=()=>send("copiar",{texto:results.map(findingText).join("\n\n")});
-$("copyAi").onclick=()=>send("copiar",{texto:$("redaction").value});
-$("reportAi").onclick=()=>action("relatorio","Preparando observação…",{titulo:tool?.label,texto:$("redaction").value});
 function receive(m){
   if(!m||typeof m!=="object")return;
-  if(m.tipo==="redacao"||m.tipo==="interpretacao"){
+  if(m.tipo==="terra"){
     pendingAi=false;setBusy(false);showResults();
     if(aiContext!==contextKey()){message("A seleção mudou. Solicite a interpretação para a seleção atual.");return;}
+    if(terraTarget){terraTarget.terra=m.texto;showResults();}
+    else{$("interpretation").hidden=false;$("interpretation").textContent=m.texto;}
+    terraTarget=null;message("Resposta do ChatGPT Terra recebida.");return;
   }
   if(m.tipo==="documento"){
     const update=!!m.atualizacao && !!docs.main, previousLayout=layout, previousSelection=[...selected], previousView={...view};
     docs.main=wrap(m.dados);dirty=!!m.atualizacao;
     if(!update){docs.revision=null;gis=null;tool=null;values.clear();$("toolPanel").hidden=true;for(const b of $("tools").children)b.setAttribute("aria-pressed","false");}
-    results=[];showResults();$("aiPanel").hidden=true;
+    results=[];showResults();
     $("empty").hidden=true;$("nav").hidden=false;$("pan").disabled=false;$("interpretation").hidden=true;
     $("source").replaceChildren(new Option("Desenho atual","main"));
     if(docs.revision)$("source").add(new Option("Revisão de referência","revision"));$("source").hidden=!docs.revision;
     showSource("main",update?previousLayout:null);
-    if(update){selected=new Set(previousSelection.filter(id=>docs.main.byId.has(id)));view=previousView;updateSelection();draw();}
+    if(update){selected=new Set(m.selecionado?[m.selecionado]:previousSelection.filter(id=>docs.main.byId.has(id)));view=previousView;updateSelection();draw();}
     message(update?"Alteração aplicada. Use Salvar cópia para gravar.":docs.main.data.nome+" · "+docs.main.byId.size+" entidade(s).");
   }else if(m.tipo==="revisao"){
     docs.revision=wrap(m.dados);$("source").replaceChildren(new Option("Desenho atual","main"),new Option("Revisão de referência","revision"));$("source").hidden=false;
@@ -566,14 +685,16 @@ function receive(m){
     gis=m.dados;setBusy(false);showDeps();message("Referência do QGIS carregada.");
   }else if(m.tipo==="salvo"){
     dirty=false;setBusy(false);if(doc())$("filename").textContent=doc().data.nome;message(m.mensagem||"Cópia salva.");
-  }else if(m.tipo==="redacao"){
-    $("aiPanel").hidden=false;$("redaction").value=m.texto||"";$("aiPanel").scrollIntoView({block:"start"});message("Observação pronta para revisão.");
-  }else if(m.tipo==="interpretacao"){
-    $("interpretation").hidden=false;$("interpretation").textContent="Sugestão da IA, para confirmação — "+(m.texto||"");message("Interpretação da seleção pronta para confirmação.");
+  }else if(m.tipo==="fechado"){
+    docs.main=null;docs.revision=null;gis=null;source="main";tool=null;layout="";dirty=false;
+    cancelDraft();setPicking(false);picked=[];segments=[];selected.clear();highlighted.clear();results=[];values.clear();showResults();
+    pendingAi=false;terraTarget=null;$("interpretation").hidden=true;
+    $("source").replaceChildren();$("layout").replaceChildren();$("empty").hidden=false;
+    $("source").hidden=$("layout").hidden=$("filename").hidden=$("nav").hidden=$("toolPanel").hidden=$("warnings").hidden=true;
+    for(const b of $("tools").querySelectorAll("button"))b.setAttribute("aria-pressed","false");
+    pan=false;$("pan").disabled=true;$("pan").setAttribute("aria-pressed","false");setBusy(false);fit(null);message("Desenho fechado.");
   }else if(["erro","aviso","cancelado"].includes(m.tipo)){
     pendingAi=false;showResults();setBusy(false);message(m.mensagem||(m.tipo==="cancelado"?"Operação cancelada.":""));
-  }else if(m.tipo==="faixaNativa"){
-    $("tools").hidden=!!m.ativa;
   }else if(m.tipo==="comando"){
     if(m.id==="abrir")chooseFile();else if(m.id==="salvarCopia")$("save").click();else chooseTool(m.id);
   }
@@ -581,7 +702,8 @@ function receive(m){
 bridge?.addEventListener("message",e=>receive(e.data));
 document.addEventListener("keydown",e=>{
   if(e.target.matches("input,select,textarea")||document.querySelector("dialog[open]"))return;
-  if(e.key==="Escape"){picked=[];setPicking(false);highlighted.clear();segments=[];showDeps();draw();}
+  if(e.key==="Escape"){cancelDraft();picked=[];setPicking(false);highlighted.clear();segments=[];showDeps();draw();}
+  if(e.key==="Enter" && draft && ["polilinha","poligono"].includes(draft.kind) && !$("finishDraft").disabled){e.preventDefault();finishDraft();}
   if(e.key==="Home" && doc()){e.preventDefault();fitLayout();}
   if(e.ctrlKey && e.key.toLowerCase()==="o"){e.preventDefault();chooseFile();}
 });

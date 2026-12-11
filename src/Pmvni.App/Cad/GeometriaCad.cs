@@ -162,6 +162,7 @@ internal static class GeometriaCad
         f.precisao = d.IsAngular && estilo.AngularDecimalPlaces >= 0 ? estilo.AngularDecimalPlaces : estilo.DecimalPlaces;
         f.alturaTexto = Finito(estilo.TextHeight * (estilo.ScaleFactor > 0 ? estilo.ScaleFactor : 1));
         f.posicaoTexto = XY2(mundo(d.TextMiddlePoint));
+        f.rotacao = Finito(d.TextRotation);
         // A própria biblioteca intercala o texto escrito pelo autor com o marcador automático <>.
         f.medidaFormatada = d.GetMeasurementText(estilo);
         XYZ[] definicao;

@@ -121,7 +121,7 @@ public sealed partial class MainWindow
             if (PodeAdicionarExigencia && novo!.Rascunho!.Pendencias.All(p => !p.Incluida))
                 AdicionarExigenciaNaFolha(novo.Rascunho.GrupoPadrao);
         };
-        n.DocumentoEditavel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => AtualizarFaixaDespacho());
+        n.DocumentoEditavel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => AtualizarVisibilidadeDaFaixa());
         n.BotaoGerar.Click += async (_, _) => await GerarEConferirAsync();
         n.BotaoInterromper.Click += (_, _) => novo?.Interromper(); // fora da fila: o preparo que ele interrompe está na vez
         n.BotaoVoltar.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(() => { VoltarParaEdicao(); return Task.CompletedTask; }));
@@ -213,15 +213,9 @@ public sealed partial class MainWindow
     // 2026-12-06: os cartões da Biblioteca de modelos são montados em MainWindow.Ajustes.cs (MostrarBibliotecaDeModelos).
     void MostrarKitNosAjustes() => MostrarBibliotecaDeModelos();
 
-    void AtualizarFaixaDespacho()
-    {
-        Faixa.Visibility = moduloAtual == Modulo.Despachos && novo is not null && N.DocumentoEditavel.Visibility == Visibility.Visible
-            ? Visibility.Collapsed : Visibility.Visible;
-    }
-
     void AtualizarComandosNovoDespacho()
     {
-        AtualizarFaixaDespacho();
+        AtualizarVisibilidadeDaFaixa();
         var compondo = novo is not null;
         Faixa.Habilitar(ComandosApp.DespachosNovo, novo is not { Gravando: true });
         foreach (var (id, t) in new[] { (ComandosApp.DespachosNovoCorrecao, TipoDespacho.Correcao), (ComandosApp.DespachosNovoCorrecaoAutomatica, TipoDespacho.Correcao),

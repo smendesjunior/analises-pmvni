@@ -908,6 +908,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     bool janelaAtiva;
 
+    void AtualizarVisibilidadeDaFaixa()
+    {
+        var faixaPropria = moduloAtual == Modulo.Cad ||
+            (moduloAtual == Modulo.Despachos && novo != null && N.DocumentoEditavel.Visibility == Visibility.Visible);
+        Faixa.Visibility = faixaPropria ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     void MontarModulo(Modulo m)
     {
         var anterior = moduloAtual;

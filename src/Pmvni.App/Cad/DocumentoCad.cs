@@ -11,9 +11,9 @@ using CSMath.Extensions;
 namespace Pmvni.App.Cad;
 
 /// <summary>Documento editável em memória. O WebView recebe apenas uma projeção 2D e identificadores da sessão.</summary>
-internal sealed class DocumentoCad
+internal sealed partial class DocumentoCad
 {
-    readonly string origem;
+    readonly string? origem;
     readonly CadDocument documento;
     readonly HashSet<string> avisos = new(StringComparer.Ordinal);
     readonly Dictionary<string, Entity> editaveis = new();
@@ -22,9 +22,9 @@ internal sealed class DocumentoCad
     readonly HashSet<ulong> deslocadas = new();
     readonly object sincronismo = new();
 
-    DocumentoCad(string caminho, CadDocument doc, IEnumerable<string> leitura)
+    DocumentoCad(string? caminho, CadDocument doc, IEnumerable<string> leitura)
     {
-        origem = Path.GetFullPath(caminho);
+        origem = caminho == null ? null : Path.GetFullPath(caminho);
         documento = doc;
         avisos.UnionWith(leitura);
     }
@@ -131,7 +131,7 @@ internal sealed class DocumentoCad
                 }
             }
             var mensagens = avisos.Concat(semDesenho.Select(par => $"{par.Key}: {par.Value} entidade(s) sem representação neste visor.")).ToArray();
-            return new { nome = Path.GetFileName(origem), unidade = unidade.ToString(), metrosPorUnidade = metros, layouts, entidades, avisos = mensagens };
+            return new { nome = origem == null ? "Desenho novo.dwg" : Path.GetFileName(origem), unidade = unidade.ToString(), metrosPorUnidade = metros, layouts, entidades, avisos = mensagens };
         }
     }
 
@@ -271,6 +271,7 @@ internal sealed class DocumentoCad
                 foreach (var handle in deslocadas)
                     if (!MesmosPontos(documento.GetCadObject<Entity>(handle), copia.GetCadObject(handle) as Entity))
                         throw new InvalidDataException($"A geometria deslocada da entidade {handle:X} não foi preservada ao reabrir a cópia.");
+                ConferirCriadas(copia);
                 foreach (var bloco in documento.BlockRecords)
                 {
                     if (!copia.BlockRecords.TryGetValue(bloco.Name, out var reaberto) ||
