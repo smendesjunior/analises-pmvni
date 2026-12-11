@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.2.5
+
+- Novo despacho: os botões Gerar e conferir e Cancelar foram para o pé do painel lateral; a faixa do rodapé some na edição e a barra de zoom da folha fica no fim da janela.
+- A barra de rolagem da folha passou para a esquerda, longe do painel lateral.
+- A faixa de ferramentas ganhou folga lateral maior que a sombra, que não é mais cortada à direita.
+
 ## 6.2.4
 
 - Novo despacho: a página inteira passou a ser uma superfície só, da mesma cor do fundo da folha; a faixa, a folha e o painel lateral flutuam nela, sem emenda entre a folha e o painel. O componente da folha não deixa ver o Mica da janela, por isso o fundo é uma cor lisa.

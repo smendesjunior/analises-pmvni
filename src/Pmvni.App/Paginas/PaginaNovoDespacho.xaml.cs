@@ -18,7 +18,8 @@ public sealed partial class PaginaNovoDespacho : UserControl
     {
         InitializeComponent();
         Loaded += (_, _) => AtualizarDicasDaEdicao();
-        PainelEdicao.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => AtualizarFaltando());
+        PainelEdicao.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => { AcomodarRodape(); AtualizarFaltando(); });
+        AcomodarRodape();
     }
 
     /// <summary>As caixas "Conferi a página N", na ordem das páginas.</summary>
@@ -32,6 +33,18 @@ public sealed partial class PaginaNovoDespacho : UserControl
         TextoFaltando.Text = string.Join(Environment.NewLine, faltando.Select(f => "• " + f));
         TextoFaltandoRodape.Text = "Falta preencher: " + string.Join(" · ", faltando);
         AtualizarFaltando();
+    }
+
+    /// <summary>Os botões do rodapé (Gerar, Gravar, Voltar, Cancelar) ficam no pé do painel lateral enquanto ele está à vista; na
+    /// conferência, sem o painel, voltam para o rodapé da página. Assim a barra de zoom da folha fica no fim da janela.</summary>
+    void AcomodarRodape()
+    {
+        var noPainel = PainelEdicao.Visibility == Visibility.Visible;
+        var (destino, outro) = noPainel ? (VagaRodapePainel, VagaRodapePagina) : (VagaRodapePagina, VagaRodapePainel);
+        if (ReferenceEquals(destino.Child, Rodape)) return;
+        outro.Child = null;
+        destino.Child = Rodape;
+        Rodape.Padding = noPainel ? new Thickness(16, 8, 16, 12) : new Thickness(20, 8, 20, 12);
     }
 
     /// <summary>As pendências ficam no painel lateral; no rodapé, numa linha, só quando o painel não está à vista (conferência).</summary>

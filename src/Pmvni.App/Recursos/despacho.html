@@ -59,12 +59,13 @@
     /* A faixa flutua sobre a mesa, como a barra de botões do aplicativo: cartão com cantos e sombra. */
     header {
       flex: none;
-      margin: 8px 10px 2px;
+      /* A folga lateral é maior que o alcance da sombra: ela não é cortada na borda da página. */
+      margin: 10px 18px 6px;
       background: var(--faixa);
       border: 1px solid var(--borda);
       border-radius: 8px;
       box-shadow:
-        0 6px 18px #152c1d26,
+        0 4px 12px #152c1d24,
         0 1px 3px #0000001f;
       overflow: hidden;
       position: relative;
@@ -502,13 +503,16 @@
       display: flex;
       position: relative;
     }
+    /* direction: rtl só para a barra de rolagem ficar à esquerda, longe do painel lateral do app; o conteúdo volta a ltr na mesa. */
     main {
       flex: 1;
       overflow: auto;
       padding: 18px;
       position: relative;
+      direction: rtl;
     }
     #mesa {
+      direction: ltr;
       position: relative;
       margin: 0 auto;
     }
@@ -3017,6 +3021,8 @@ SOFTWARE.
       $('#zoomValor').textContent = Math.round(z * 100) + '%';
       paginar();
       area.scrollTop = meio * area.scrollHeight - area.clientHeight / 2;
+      // Com a barra à esquerda (direction: rtl), a rolagem horizontal vai de -máximo a 0: centraliza a folha mais larga que a área.
+      area.scrollLeft = -Math.max(0, area.scrollWidth - area.clientWidth) / 2;
     }
     $('#zoomBarra').oninput = (e) => definirZoom(e.target.value / 100);
     let giro = 0;

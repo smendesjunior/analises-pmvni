@@ -26,7 +26,7 @@
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="420" MinWidth="300"/>
       </Grid.ColumnDefinitions>
-      <Grid Grid.Column="1" Style="{StaticResource PmvniPainelLateral}" Margin="18,12,16,16" RowDefinitions="*,Auto"
+      <Grid Grid.Column="1" Style="{StaticResource PmvniPainelLateral}" Margin="18,12,16,16" RowDefinitions="*,Auto,Auto"
             Canvas.ZIndex="1"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
         <!-- Cartões de origem e conteúdo com os estilos de painel de Estilos.xaml. -->
         <StackPanel Padding="16,14,16,20" Spacing="12">
@@ -142,7 +142,9 @@
                         local:Dicas.Descricao="Monta o despacho com todos os itens pendentes do relatório (não atende, falta comprovar e informações divergentes) e vai direto para a conferência.">
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Relatorio}" FontSize="16" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/><TextBlock Grid.Column="1" Text="Criar automaticamente a partir do relatório" TextWrapping="Wrap" TextAlignment="Left"/></Grid>
                 </Button>
-        </Border></Grid>
+        </Border>
+        <!-- 6.2.5: nos passos de edição os botões do rodapé ficam aqui (PaginaNovoDespacho.AcomodarRodape). -->
+        <Border x:Name="VagaRodapePainel" Grid.Row="2"/></Grid>
 
       <!-- A prévia no modelo oficial (correções 2026-11-15): uma folha A4 por página, com cabeçalho, tarja e rodapé lidos do DOCX do kit; o
            texto variável se edita clicando nele na folha. Atualizada a cada mudança. -->
@@ -189,7 +191,8 @@
     </Grid>
 
     <!-- Rodapé: requisitos da etapa e ações na ordem de tabulação. -->
-    <Grid Grid.Row="2" Padding="20,8,20,12" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+    <Border x:Name="VagaRodapePagina" Grid.Row="2">
+    <Grid x:Name="Rodape" Padding="20,8,20,12" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
@@ -223,5 +226,6 @@
         </Border>
       </StackPanel>
     </Grid>
+    </Border>
   </Grid>
 </UserControl>
