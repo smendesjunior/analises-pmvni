@@ -2,10 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
-## 6.2.3
+## 6.2.4
 
 - Novo despacho: a página inteira passou a ser uma superfície só, da mesma cor do fundo da folha; a faixa, a folha e o painel lateral flutuam nela, sem emenda entre a folha e o painel. O componente da folha não deixa ver o Mica da janela, por isso o fundo é uma cor lisa.
 - O painel lateral do Novo despacho voltou à elevação padrão dos cartões e ganhou folga à esquerda: a sombra alta era cortada na divisa com a folha e aparecia como uma linha.
+- Novo despacho: a lista do que falta preencher saiu do rodapé e virou um cartão no painel lateral; o rodapé fica só com os botões.
 
 ## 6.2.1
 

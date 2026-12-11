@@ -18,6 +18,7 @@ public sealed partial class PaginaNovoDespacho : UserControl
     {
         InitializeComponent();
         Loaded += (_, _) => AtualizarDicasDaEdicao();
+        PainelEdicao.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => AtualizarFaltando());
     }
 
     /// <summary>As caixas "Conferi a página N", na ordem das páginas.</summary>
@@ -28,8 +29,18 @@ public sealed partial class PaginaNovoDespacho : UserControl
     internal void MostrarFaltando(IReadOnlyList<string> faltando)
     {
         LinhasFaltando = faltando;
-        PainelFaltando.Visibility = faltando.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         TextoFaltando.Text = string.Join(Environment.NewLine, faltando.Select(f => "• " + f));
+        TextoFaltandoRodape.Text = "Falta preencher: " + string.Join(" · ", faltando);
+        AtualizarFaltando();
+    }
+
+    /// <summary>As pendências ficam no painel lateral; no rodapé, numa linha, só quando o painel não está à vista (conferência).</summary>
+    void AtualizarFaltando()
+    {
+        var ha = LinhasFaltando.Count > 0;
+        var painel = PainelEdicao.Visibility == Visibility.Visible;
+        PainelFaltando.Visibility = ha ? Visibility.Visible : Visibility.Collapsed;
+        TextoFaltandoRodape.Visibility = ha && !painel ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Passo 1 e 2 à vista (o 2 só com o rascunho pronto) ou o passo 3.</summary>

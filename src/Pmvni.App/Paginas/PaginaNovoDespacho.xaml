@@ -123,6 +123,14 @@
             </StackPanel>
           </Border>
 
+          <!-- 6.2.4: o que falta preencher fica aqui, no painel, e não mais no rodapé (ocupava várias linhas debaixo da folha). -->
+          <Border x:Name="PainelFaltando" x:FieldModifier="internal" Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}" CornerRadius="8" Padding="12" Visibility="Collapsed">
+            <StackPanel Spacing="4">
+              <TextBlock TextAlignment="Left" Text="Falta preencher" Style="{StaticResource PmvniPainelCartaoTitulo}" AutomationProperties.HeadingLevel="Level3"/>
+              <TextBlock x:Name="TextoFaltando" x:FieldModifier="internal" Style="{StaticResource PmvniTextoErroStyle}" TextAlignment="Left" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+          </Border>
+
         </StackPanel>
       </ScrollViewer>
         <Border Grid.Row="1" Padding="16,8" Visibility="{Binding Visibility, ElementName=BotaoAutomatico}">                <!-- Correção automática (2026-11-16): só no tipo Correção; a janela mostra e liga o botão. -->
@@ -186,10 +194,9 @@
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
-      <StackPanel x:Name="PainelFaltando" x:FieldModifier="internal" Grid.Column="0" Spacing="2" VerticalAlignment="Center" Visibility="Collapsed">
-        <TextBlock TextAlignment="Left" Text="Falta preencher:" Style="{StaticResource PmvniTextoErroStyle}"/>
-        <TextBlock x:Name="TextoFaltando" x:FieldModifier="internal" Style="{StaticResource PmvniTextoErroStyle}" TextAlignment="Left" AutomationProperties.LiveSetting="Polite"/>
-      </StackPanel>
+      <!-- Só quando o painel lateral não está à vista (conferência): uma linha. -->
+      <TextBlock x:Name="TextoFaltandoRodape" x:FieldModifier="internal" Grid.Column="0" Style="{StaticResource PmvniTextoErroStyle}" TextAlignment="Left" VerticalAlignment="Center"
+                 TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
         <Border Background="Transparent" Visibility="{Binding Visibility, ElementName=BotaoGerar}">
           <Button x:Name="BotaoGerar" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False" IsEnabled="False"
