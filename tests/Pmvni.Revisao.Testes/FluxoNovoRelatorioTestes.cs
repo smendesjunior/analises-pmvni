@@ -49,8 +49,9 @@ public class FluxoNovoRelatorioTestes
         Assert.Equal("Claude (Claude Code · plugin analise-claude)", TextosAgentes.Titulo(Provedor.Claude));
         Assert.Equal("A análise com o Claude de 0001/2099 terminou.", FluxoNovoRelatorio.TextoKitTerminou(Provedor.Claude, P0001));
         Assert.Equal(FluxoNovoRelatorio.TextoKitTerminou(Provedor.Claude, P0001), FluxoNovoRelatorio.TextoClaudeTerminou(P0001));
-        // Só os dois provedores do editor existem: o Gemini saiu (nem membro do enum, nem botão, nem cartão).
-        Assert.Equal([Provedor.ChatGpt, Provedor.Claude], Enum.GetValues<Provedor>());
+        // Os provedores da análise: o Gemini direto saiu; o Antigravity (2026-12-11) entrou como terceiro plugin, fora de Ajustes › IA.
+        Assert.Equal([Provedor.ChatGpt, Provedor.Claude, Provedor.Antigravity], Enum.GetValues<Provedor>());
+        Assert.Equal([Provedor.ChatGpt, Provedor.Claude], Provedores.Ativos);
         Assert.Equal([ModoAcesso.Conta, ModoAcesso.Chave], Enum.GetValues<ModoAcesso>());
     }
 

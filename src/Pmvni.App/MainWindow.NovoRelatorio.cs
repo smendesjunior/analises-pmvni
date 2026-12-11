@@ -80,7 +80,7 @@ public sealed partial class MainWindow
 
     Button BotaoDoProvedor(Provedor p) => p switch
     {
-        Provedor.ChatGpt => NR.BotaoChatGpt, Provedor.Claude => NR.BotaoClaude, _ => throw new ArgumentOutOfRangeException(nameof(p)),
+        Provedor.ChatGpt => NR.BotaoChatGpt, Provedor.Claude => NR.BotaoClaude, Provedor.Antigravity => NR.BotaoAntigravity, _ => throw new ArgumentOutOfRangeException(nameof(p)),
     };
 
 
@@ -157,6 +157,7 @@ public sealed partial class MainWindow
         };
         n.BotaoChatGpt.Click += async (_, _) => await AnalisarAsync(Provedor.ChatGpt);
         n.BotaoClaude.Click += async (_, _) => await AnalisarAsync(Provedor.Claude);
+        n.BotaoAntigravity.Click += async (_, _) => await AnalisarAsync(Provedor.Antigravity);
         n.BotaoVoltarRelatorio.Click += (_, _) => FecharPaginaNovoRelatorio();
         n.BotaoExecucoes.Click += (_, _) => { if (sessaoNR.Execucoes.FirstOrDefault(e => !e.Abandonada) is { } e) MostrarExecucaoNR(e); };
         n.BotaoNovaAnalise.Click += (_, _) => MostrarFormularioNR();
@@ -710,10 +711,10 @@ public sealed partial class MainWindow
         NR.CaixaFiltro.IsEnabled = NR.CaixaProcesso.IsEnabled = NR.BotaoCriarProcesso.IsEnabled = !FormularioOcupado;
         NR.CaixaPedido.IsEnabled = !FormularioOcupado && !ProcessoEmExecucao;
         foreach (var linha in linhasDeAnexos.Values) linha.IsEnabled = !FormularioOcupado && !ProcessoEmExecucao;
-        foreach (var p in Provedores.Ativos)
+        foreach (var p in Provedores.DaAnalise)
         {
             var botao = BotaoDoProvedor(p);
-            var texto = p == Provedor.Claude ? NR.TextoMotivoClaude : NR.TextoMotivoChatGpt;
+            var texto = p switch { Provedor.Claude => NR.TextoMotivoClaude, Provedor.Antigravity => NR.TextoMotivoAntigravity, _ => NR.TextoMotivoChatGpt };
             var motivo = MotivoBotao(p) ?? (importandoAnexos ? "Aguarde a importação dos anexos." : FormularioOcupado ? "Uma análise está sendo iniciada." : null);
             var servico = Provedores.Nome(p);
             var dica = DicasComandos.Livre("Analisar com o " + servico, $"Manda o processo, os anexos e o pedido para o {servico} analisar e montar o relatório.", motivo: motivo);
@@ -722,17 +723,18 @@ public sealed partial class MainWindow
             texto.Visibility = motivo is null ? Visibility.Collapsed : Visibility.Visible;
             // 2026-11-16: a versão instalada do plugin que vai fazer a análise, sempre à vista (também gravada no execucao.json).
             var versao = pecasAgentes.VersaoDoPluginAtual(p);
-            var rotulo = (p == Provedor.Claude ? "Pelo Claude Code · " : "Pelo Codex · ")
+            var rotulo = (p switch { Provedor.Claude => "Pelo Claude Code · ", Provedor.Antigravity => "Pelo Antigravity · ", _ => "Pelo Codex · " })
                 + OrquestradorAnalise.NomeDoPlugin(p) + " " + (versao is not null ? "v" + versao : ReferenceEquals(pecasAgentes, PecasNaoLidas) ? "(verificando versão…)" : "(versão não encontrada)");
-            var vaga = p == Provedor.Claude ? NR.TextoPluginClaude : NR.TextoPluginChatGpt;
+            var vaga = p switch { Provedor.Claude => NR.TextoPluginClaude, Provedor.Antigravity => NR.TextoPluginAntigravity, _ => NR.TextoPluginChatGpt };
             if (vaga.Text != rotulo) vaga.Text = rotulo;
         }
-        // 2026-11-29: as duas opções (ChatGPT e Claude) aparecem sempre; a escolhida em Ajustes fica como primária.
+        // 2026-11-29: as opções (ChatGPT, Claude e, desde 2026-12-11, Antigravity) aparecem sempre; a escolhida em Ajustes fica como primária.
         NR.CartaoPluginChatGpt.Visibility = Visibility.Visible;
         NR.CartaoClaude.Visibility = Visibility.Visible;
+        NR.CartaoAntigravity.Visibility = Visibility.Visible;
         // 2026-11-29: os dois botões ficam disponíveis e iguais; Ajustes › Modelos da análise só escolhe os modelos de cada etapa.
         var primario = (Style)Application.Current.Resources["PmvniBotaoPrimarioStyle"];
-        foreach (var botao in new[] { NR.BotaoChatGpt, NR.BotaoClaude })
+        foreach (var botao in new[] { NR.BotaoChatGpt, NR.BotaoClaude, NR.BotaoAntigravity })
         {
             var estilo = primario;
             if (!ReferenceEquals(botao.Style, estilo)) botao.Style = estilo;

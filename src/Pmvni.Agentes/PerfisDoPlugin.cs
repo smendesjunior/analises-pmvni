@@ -18,7 +18,12 @@ internal sealed record PerfilDoPlugin(string Modelo, string Esforco)
 
 internal static class PerfisDoPlugin
 {
-    static string Arquivo(Provedor provedor) => provedor == Provedor.Claude ? "perfis-do-plugin-claude.local.json" : "perfis-do-plugin.local.json";
+    static string Arquivo(Provedor provedor) => provedor switch
+    {
+        Provedor.Claude => "perfis-do-plugin-claude.local.json",
+        Provedor.Antigravity => "perfis-do-plugin-antigravity.local.json",
+        _ => "perfis-do-plugin.local.json",
+    };
     internal const string Auditoria = "auditoria";
     // 2026-11-28: a cópia Claude da execução recebe nome próprio. O analise-claude do kit também fica instalado
     // para o usuário, e dois plugins com o mesmo nome deixavam ambíguos os subagent_type grupo-NN, auditor e grafico.
@@ -97,12 +102,16 @@ internal static class PerfisDoPlugin
     {
         var destino = Path.Combine(pasta, nomeDaCopia);
         bool claude = provedor == Provedor.Claude;
-        string SkillEm(string raiz) => claude ? Path.Combine(raiz, "skills", OrquestradorAnalise.NomeAnaliseClaude) : raiz;
-        var origem = claude ? Directory.GetParent(skill)!.Parent!.FullName : skill;
+        // 2026-12-11: o analise-antigravity também é copiado inteiro (plugin.json na raiz, a skill em skills\analise-antigravity); os perfis
+        // escolhidos vão para o grupos.json e o perfil-auditoria.json da cópia, que o scripts/delegar.mjs lê. Não há agentes a configurar.
+        bool agy = provedor == Provedor.Antigravity;
+        string SkillEm(string raiz) => claude ? Path.Combine(raiz, "skills", OrquestradorAnalise.NomeAnaliseClaude)
+            : agy ? Path.Combine(raiz, "skills", OrquestradorAnalise.NomeAnaliseAntigravity) : raiz;
+        var origem = claude || agy ? Directory.GetParent(skill)!.Parent!.FullName : skill;
         if (Directory.Exists(destino)) return SkillEm(destino);
         // Uma retomada sem a cópia (apagada, ou de antes das cópias): o ChatGPT usa o plugin instalado como antes; o Claude precisa da cópia
         // com nome próprio (os subagentes dela) e a recria a partir do plugin instalado, avisando no pedido. Nunca para a análise.
-        if (retomadaAntiga && !claude) return skill;
+        if (retomadaAntiga && !claude && !agy) return skill;
         if (retomadaAntiga) aoRecriar?.Invoke(CopiaRecriada);
         Directory.CreateDirectory(pasta);
         var tmp = Directory.CreateDirectory(Path.Combine(pasta, ".plugin-" + Guid.NewGuid().ToString("N")));

@@ -40,6 +40,7 @@ public sealed partial class MainWindow
 
     internal IReadOnlyList<ModeloIa> ModelosDoProvedor(Provedor p)
     {
+        if (p == Provedor.Antigravity) return CatalogoIa.ModelosAntigravity;
         if (p != Provedor.Claude) return CatalogoDeModelos.Lista(FonteIa.Codex).Modelos;
         var lista = CatalogoDeModelos.Lista(FonteIa.ClaudeCode).Modelos.Where(m => m.Id.StartsWith("claude-", StringComparison.Ordinal)).ToList();
         foreach (var m in CatalogoDeModelos.Lista(FonteIa.AnthropicApi).Modelos)

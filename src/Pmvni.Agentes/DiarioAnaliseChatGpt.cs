@@ -108,7 +108,8 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
     internal DiarioAnaliseChatGpt(string trabalho, string processo, Action<string> avisar, Provedor provedor = Provedor.ChatGpt)
     {
         this.avisar = avisar;
-        consumo = new(processo, DateTimeOffset.UtcNow) { UsaClaude = provedor == Provedor.Claude };
+        // 2026-12-11: o Antigravity mede como o Claude (tokens por sessão, sem a cota de 5 horas do Codex).
+        consumo = new(processo, DateTimeOffset.UtcNow) { UsaClaude = provedor != Provedor.ChatGpt };
         var pasta = Directory.CreateDirectory(Path.Combine(trabalho, Pasta)).FullName;
         var nome = consumo.Inicio.ToString("yyyyMMddTHHmmssfffffff") + "-" + Guid.NewGuid().ToString("N");
         arquivoConsumo = Path.Combine(pasta, nome + Sufixo);
@@ -250,20 +251,27 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
     internal static long ContextoDoEvento(JsonObject? evento)
     {
         // "message" é texto nos eventos de erro do Codex ({"type":"error","message":"…"}): indexar um JsonValue lança InvalidOperationException.
-        var uso = evento?["usage"] as JsonObject ?? (evento?["message"] as JsonObject)?["usage"] as JsonObject;
+        // 2026-12-11: no agy o uso vem em step_update.usage e result.usage, com o cache lido em cache_read_tokens.
+        var uso = evento?["usage"] as JsonObject ?? (evento?["message"] as JsonObject)?["usage"] as JsonObject
+            ?? (evento?["step_update"] as JsonObject)?["usage"] as JsonObject ?? (evento?["result"] as JsonObject)?["usage"] as JsonObject;
         if (uso is null) return 0;
         long Ler(string nome) => uso[nome] is JsonValue v && v.TryGetValue<long>(out var n) && n > 0 ? n : 0;
-        return Ler("input_tokens") + Ler("cache_read_input_tokens") + Ler("cache_creation_input_tokens");
+        return Ler("input_tokens") + Ler("cache_read_input_tokens") + Ler("cache_creation_input_tokens") + Ler("cache_read_tokens");
     }
 
     internal static string? SessaoDoEvento(JsonObject? evento) =>
         evento?["type"]?.ToString() == "thread.started" && evento["thread_id"] is JsonValue t && t.TryGetValue<string>(out var thread) ? thread
-        : evento?["session_id"] is JsonValue s && s.TryGetValue<string>(out var sessao) ? sessao : null;
+        : evento?["session_id"] is JsonValue s && s.TryGetValue<string>(out var sessao) ? sessao
+        : evento?["event"]?.ToString() == "init" && evento["conversation_id"] is JsonValue c && c.TryGetValue<string>(out var conversa) ? conversa : null;
 
     internal static bool RecusaCota(JsonObject? evento)
     {
         if (evento?["type"]?.ToString() == "assistant" && evento["error"]?.ToString() == "rate_limit") return true;
         if (evento?["type"]?.ToString() == "rate_limit_event" && (evento["rate_limit_info"] as JsonObject)?["status"]?.ToString() == "rejected") return true;
+        // 2026-12-11: o agy encerra o turno com result.status "ERROR" e o motivo em result.error.
+        if (evento?["event"]?.ToString() == "result" && evento["result"] is JsonObject fim && fim["status"]?.ToString() == "ERROR")
+            return fim["error"]?.ToString() is { } motivo && (motivo.Contains("quota", StringComparison.OrdinalIgnoreCase)
+                || motivo.Contains("RESOURCE_EXHAUSTED", StringComparison.OrdinalIgnoreCase) || motivo.Contains("exhausted", StringComparison.OrdinalIgnoreCase));
         if (evento?["type"]?.ToString() is not ("turn.failed" or "error")) return false;
         var erro = evento["error"] as JsonObject ?? evento;
         var codigo = erro["code"]?.ToString() ?? erro["type"]?.ToString();
@@ -281,7 +289,9 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
         JsonObject? obj;
         try { obj = JsonNode.Parse(linha) as JsonObject; }
         catch (JsonException) { obj = null; }
-        var tipo = obj?["type"]?.ToString() ?? "stdout";
+        var tipo = obj?["type"]?.ToString() ?? obj?["event"]?.ToString() ?? "stdout";
+        // 2026-12-11: o agy manda cada trecho de texto num step_update ACTIVE; o log fica só com os passos concluídos e o resultado.
+        if (obj?["step_update"] is JsonObject passo && passo["state"]?.ToString() == "ACTIVE" && passo["tool_name"] is null) return;
         if (RecusaCota(obj)) CotaConfirmada = true;
         if (SessaoDoEvento(obj) is { Length: > 0 } sessao) SessaoDaTentativa = sessao;
         if (ContextoDoEvento(obj) is var contexto && contexto > ContextoDaTentativa) ContextoDaTentativa = contexto;
@@ -302,7 +312,9 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
             return;
         }
         var item = obj?["item"] as JsonObject;
-        var descricao = EventosCodex.Linha(linha) ?? item?["command"]?.ToString() ?? item?["tool"]?.ToString() ?? item?["type"]?.ToString();
+        var passoAgy = obj?["step_update"] as JsonObject;
+        var descricao = EventosCodex.Linha(linha) ?? item?["command"]?.ToString() ?? item?["tool"]?.ToString() ?? item?["type"]?.ToString()
+            ?? ((passoAgy?["tool_info"] as JsonObject)?["parameters"] as JsonObject)?["CommandLine"]?.ToString() ?? passoAgy?["tool_name"]?.ToString() ?? passoAgy?["step_type"]?.ToString();
         Registrar(tipo, descricao is null ? tipo : $"{tipo} · {descricao[..Math.Min(240,descricao.Length)]}", linha);
     }
 

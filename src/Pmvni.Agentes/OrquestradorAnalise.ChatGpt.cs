@@ -11,16 +11,20 @@ public sealed partial class OrquestradorAnalise
 {
     internal const string NomeAnaliseChatGpt = "analise-chatgpt";
     internal const string NomeAnaliseClaude = "analise-claude";
+    /// <summary>2026-12-11: o plugin de análise do Antigravity (agy com login Google, modelos Gemini).</summary>
+    internal const string NomeAnaliseAntigravity = "analise-antigravity";
     internal static string NomeDoPlugin(Provedor p) => p switch
     {
         Provedor.ChatGpt => NomeAnaliseChatGpt,
         Provedor.Claude => NomeAnaliseClaude,
+        Provedor.Antigravity => NomeAnaliseAntigravity,
         _ => throw new ArgumentOutOfRangeException(nameof(p))
     };
 
     public static string? MotivoDoPlugin(Provedor p, Pecas pecas)
     {
         if (p == Provedor.ChatGpt) return MotivoAnaliseChatGpt(pecas);
+        if (p == Provedor.Antigravity) return MotivoAnaliseAntigravity(pecas);
         if (p != Provedor.Claude) return "Plugin indisponível.";
         if (pecas.Claude is null) return "Instale o Claude Code e entre com a conta Claude.";
         if (pecas.AnaliseClaude is null) return SemPluginAtual(NomeAnaliseClaude, VersaoMinimaAnaliseClaude);
@@ -34,6 +38,27 @@ public sealed partial class OrquestradorAnalise
     // vistas opcionais e references/perfil-grafica.json nos dois plugins).
     public const string VersaoMinimaAnaliseChatGpt = "1.1.8";
     public const string VersaoMinimaAnaliseClaude = "1.0.5";
+    public const string VersaoMinimaAnaliseAntigravity = "1.0.0";
+    /// <summary>2026-12-11: o coordenador da rota Antigravity, no tier do Sonnet do Claude: Gemini 4 Carbon, esforço médio (o agy recebe a
+    /// família e o esforço num id só). Os grupos, o gráfico e a auditoria seguem os perfis do plugin, pelo scripts/delegar.mjs.</summary>
+    internal const string ModeloCoordenadorAntigravity = "gemini-4-carbon";
+
+    public static string? MotivoAnaliseAntigravity(Pecas pecas)
+    {
+        if (pecas.Antigravity is null) return "Instale o Antigravity CLI (agy) e entre com a conta Google pelo navegador.";
+        if (pecas.AnaliseAntigravity is null) return SemPluginAtual(NomeAnaliseAntigravity, VersaoMinimaAnaliseAntigravity);
+        if (!Version.TryParse(pecas.VersaoAnaliseAntigravity, out var versao) || versao < new Version(VersaoMinimaAnaliseAntigravity))
+            return $"Atualize o plugin analise-antigravity para a versão {VersaoMinimaAnaliseAntigravity} ou posterior pelo instalador do kit.";
+        if (pecas.Node is null) return "Instale o Node.js para gerar o relatório.";
+        return null;
+    }
+
+    /// <summary>O id de modelo que o agy recebe: a família com o esforço como sufixo ("gemini-4-carbon" + "medium" → "gemini-4-carbon-medium").</summary>
+    internal static string ModeloAgy(string modelo, string esforco)
+    {
+        var nivel = esforco is "none" or "minimal" ? "low" : esforco is "max" or "ultra" ? "xhigh" : esforco;
+        return System.Text.RegularExpressions.Regex.IsMatch(modelo, "-(low|medium|high|xhigh)$") ? modelo : modelo + "-" + nivel;
+    }
     /// <summary>O modelo do coordenador da rota Claude (contrato C7); os grupos, o gráfico e a auditoria seguem os perfis do plugin.</summary>
     internal const string ModeloCoordenadorClaude = "claude-sonnet-5-5";
     /// <summary>2026-11-29: o coordenador tem modelo fixo nas duas rotas (antes o Codex herdava o config.toml do usuário).
@@ -102,6 +127,7 @@ public sealed partial class OrquestradorAnalise
             {
                 NomeAnaliseChatGpt => Provedor.ChatGpt,
                 NomeAnaliseClaude => Provedor.Claude,
+                NomeAnaliseAntigravity => Provedor.Antigravity,
                 _ => null
             };
         }
@@ -154,11 +180,13 @@ public sealed partial class OrquestradorAnalise
         var registro = pe.Registro;
         var escolha = pe.Retomar ? registro.AcessoDaExecucao().RotaCodex ?? pe.RotaCodex : pe.RotaCodex;
         var claude = pe.Provedor == Provedor.Claude;
-        var servico = claude ? "Claude Code" : "Codex";
-        var conexao = claude ? new RotaResolvida("claude", servico, null) : RotaCodex.Resolver(ModoAcesso.Conta, escolha, pe.Pecas.CodexHome);
+        var agy = pe.Provedor == Provedor.Antigravity;
+        var codex = pe.Provedor == Provedor.ChatGpt;
+        var servico = ServicoDo(pe.Provedor);
+        var conexao = codex ? RotaCodex.Resolver(ModoAcesso.Conta, escolha, pe.Pecas.CodexHome) : new RotaResolvida(Provedores.Sufixo(pe.Provedor), servico, null);
         if (conexao.Rota is not { } rota) throw new InvalidOperationException(conexao.Recusa);
         var plugin = pe.Pecas.SkillDoPlugin(pe.Provedor)!;
-        var executavel = (claude ? pe.Pecas.Claude : pe.Pecas.Codex)!;
+        var executavel = pe.Pecas.Executavel(pe.Provedor)!;
         var pacote = Path.Combine(pasta, NomePacoteChatGpt);
         var manifesto = Path.Combine(pasta, NomeEntradaChatGpt);
         void Informar(string etapa, string texto, PerfilRodadaChatGpt? rodada = null)
@@ -172,6 +200,7 @@ public sealed partial class OrquestradorAnalise
             if (AmbienteExtra is not null)
                 foreach (var (chave, valor) in AmbienteExtra) env[chave] = valor;
             if (claude) LimparAmbienteClaude(env);
+            else if (agy) LimparAmbienteAntigravity(env, executavel);
             else LimparAmbienteChatGpt(env, pe.Pecas.CodexHome);
             // C5: a sessão lê o kit dos Ajustes (não o que o resolver acharia sozinho).
             AmbienteFilho.AplicarKit(env, pe.PastaKitSessao ?? pe.PastaKit);
@@ -189,7 +218,7 @@ public sealed partial class OrquestradorAnalise
             {
                 avisoDaCopia = aviso;
                 diario.Registrar("recuperacao", "Cópia do plugin desta execução recriada", aviso);
-            }, claude ? null : ModelosInstalados.DaRota(pe.Pecas.Codex, pe.Pecas.CodexHome, rota));
+            }, codex ? ModelosInstalados.DaRota(pe.Pecas.Codex, pe.Pecas.CodexHome, rota) : null);
         }
         catch (Exception e) when (e is InvalidDataException or JsonException)
         { return Falha("Não foi possível preparar os perfis desta análise. " + e.Message); }
@@ -251,6 +280,7 @@ public sealed partial class OrquestradorAnalise
             // plugin (SKILL.md e references/relatorio-editavel.md). A delegação fica aqui porque cita a cópia desta execução.
             var delegacao = claude
                 ? $"Delegue com a ferramenta Agent: cada grupo pendente usa exatamente o subagent_type indicado em subagente do references/grupos.json desta cópia; a auditoria final usa {copiaClaude}:auditor e as vistas, {copiaClaude}:grafico. Registre o agentId real em sessao_agente."
+                : agy ? DelegacaoAntigravity(plugin)
                 : "Delegue com spawn_agent (fork_turns=none) e o modelo e o esforço de references/grupos.json e references/perfil-auditoria.json desta cópia, que prevalecem sobre os exemplos do kit. Registre em sessao_agente o identificador devolvido pelo spawn.";
             var prompt = $"""
                 Execute o plugin {NomeDoPlugin(pe.Provedor)} seguindo integralmente "{skillMd}".
@@ -275,8 +305,8 @@ public sealed partial class OrquestradorAnalise
                 + (pendencia is null ? "" : " Corrija: " + pendencia);
             // A entrega é validada mesmo se o coordenador terminar com uma pendência.
 
-            var args = ArgumentosDoCoordenador(claude, plugin, rota, pe.Pecas, resposta);
-            string[] ArgsDeRetomada(string sessao) => ArgumentosDoCoordenador(claude, plugin, rota, pe.Pecas, resposta, sessao);
+            var args = ArgumentosDoCoordenador(pe.Provedor, plugin, rota, pe.Pecas, resposta);
+            string[] ArgsDeRetomada(string sessao) => ArgumentosDoCoordenador(pe.Provedor, plugin, rota, pe.Pecas, resposta, sessao);
 
             // C1: a validação da entrega está em ValidarEntregaChatGpt (a reauditoria usa a mesma).
             void ValidarEntrega() => ValidarEntregaChatGpt(pe, pasta, plugin, claude, idExecucao, diario, ct);
@@ -315,21 +345,21 @@ public sealed partial class OrquestradorAnalise
             }
             if (!pronto)
             {
-                await AguardarContaAsync(claude, executavel, pe.Pecas, pasta, AmbienteCodex, rota, diario, ct, Informar, conexao).ConfigureAwait(false);
+                await AguardarContaAsync(pe.Provedor, executavel, pe.Pecas, pasta, AmbienteCodex, rota, diario, ct, Informar, conexao).ConfigureAwait(false);
                 var plano = File.ReadAllText(Path.Combine(plugin, "references", "grupos.json"));
                 var planoSalvo = Path.Combine(pasta, "grupos.json");
                 if (File.Exists(planoSalvo) && !PlanoCompativel(File.ReadAllText(planoSalvo), plano))
                     prompt += "\nO plano mudou. Reconfira as seções afetadas antes da auditoria.";
                 GravarJsonChatGpt(planoSalvo, plano);
                 Iniciou(pe, inicio, executavel, [executavel, .. args]);
-                registro.Atualizar(o => { o["pasta_de_trabalho"] = pasta; if (!claude) o["rota_codex_tecnica"] = rota; });
+                registro.Atualizar(o => { o["pasta_de_trabalho"] = pasta; if (codex) o["rota_codex_tecnica"] = rota; });
                 Informar("analisar_grupos", $"O plugin está executando a análise e a auditoria no {servico}.");
-                if (!claude) await diario.MedirAsync(executavel, pasta, AmbienteCodex, "inicial", ct, rota).ConfigureAwait(false);
+                if (codex) await diario.MedirAsync(executavel, pasta, AmbienteCodex, "inicial", ct, rota).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
                 using var acompanhamento = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 var leitorSessoes = Path.Combine(plugin, "scripts", "sessoes.mjs");
                 Task MedirSessoes(CancellationToken token) => diario.MedirSessoesAsync(pe.Pecas.Node!, leitorSessoes, pasta, AmbienteCodex, token);
-                var observar = diario.AcompanharAsync(executavel, pasta, AmbienteCodex, acompanhamento.Token, rota, MedirSessoes, medirCotaCodex: !claude);
+                var observar = diario.AcompanharAsync(executavel, pasta, AmbienteCodex, acompanhamento.Token, rota, MedirSessoes, medirCotaCodex: codex);
                 var arquivoSessao = Path.Combine(pasta, ArquivoSessaoCoordenador);
                 var sessaoCoordenador = pe.Retomar ? LerSessaoCoordenador(arquivoSessao) : null;
                 int codigo;
@@ -350,7 +380,7 @@ public sealed partial class OrquestradorAnalise
                         var argsAtuais = retomando ? ArgsDeRetomada(sessaoCoordenador!) : args;
                         diario.Registrar("pedido", retomando ? $"Retomada da sessão {sessaoCoordenador} do {servico}" : $"Instruções enviadas ao {servico}", pedidoAtual);
                         diario.IniciarTentativa();
-                        using (var sessao = ExecucaoProcesso.Iniciar(executavel, argsAtuais, pasta, pedidoAtual, AmbienteCodex,
+                        using (var sessao = ExecucaoProcesso.Iniciar(executavel, argsAtuais, pasta, EntradaDoCoordenador(pe.Provedor, pedidoAtual), AmbienteCodex,
                             linha => diario.Linha(linha, false), linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: int.MaxValue,
                             aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
                                 "A leitura de um canal não terminou ou houve uma falha ao registrar sua saída.")))
@@ -414,7 +444,7 @@ public sealed partial class OrquestradorAnalise
                     await observar.ConfigureAwait(false);
                     diario.Arquivos(pasta);
                     await MedirSessoes(CancellationToken.None).ConfigureAwait(false);
-                    if (!claude) await diario.MedirAsync(executavel, pasta, AmbienteCodex, "final", CancellationToken.None, rota).ConfigureAwait(false);
+                    if (codex) await diario.MedirAsync(executavel, pasta, AmbienteCodex, "final", CancellationToken.None, rota).ConfigureAwait(false);
                 }
                 ct.ThrowIfCancellationRequested();
 
@@ -430,15 +460,25 @@ public sealed partial class OrquestradorAnalise
 
     /// <summary>A conta da rota (Codex ou Claude Code) confirmada antes da sessão; fora do ar ou sem login, espera e confere de novo até o
     /// cancelamento (nunca encerra).</summary>
-    static async Task AguardarContaAsync(bool claude, string executavel, Pecas pecas, string pasta, Action<IDictionary<string, string?>> ambiente,
+    static async Task AguardarContaAsync(Provedor provedor, string executavel, Pecas pecas, string pasta, Action<IDictionary<string, string?>> ambiente,
         string rota, DiarioAnaliseChatGpt diario, CancellationToken ct, Action<string, string, PerfilRodadaChatGpt?> informar, RotaResolvida conexao)
     {
-        informar("preparar_fontes", claude ? "Conferindo a conta Claude Code." : "Conferindo a conta ChatGPT. " + RotaCodex.Descrever(conexao), null);
-        int tentativasConta = 0;
-        while (claude ? !await ContaClaudeConfirmadaAsync(executavel, pasta, ambiente, ct).ConfigureAwait(false)
-                      : !await ContaChatGptConfirmadaAsync(pecas, pasta, ct, ambiente, rota).ConfigureAwait(false))
+        informar("preparar_fontes", provedor switch
         {
-            diario.Registrar("recuperacao", claude ? "Aguardando a conta Claude" : "Aguardando a conta ChatGPT", claude ? SemContaClaude : SemContaChatGpt);
+            Provedor.Claude => "Conferindo a conta Claude Code.",
+            Provedor.Antigravity => "Conferindo a conta Google do Antigravity.",
+            _ => "Conferindo a conta ChatGPT. " + RotaCodex.Descrever(conexao),
+        }, null);
+        int tentativasConta = 0;
+        while (provedor switch
+        {
+            Provedor.Claude => !await ContaClaudeConfirmadaAsync(executavel, pasta, ambiente, ct).ConfigureAwait(false),
+            Provedor.Antigravity => !await ContaAntigravityConfirmadaAsync(executavel, pasta, ambiente, ct).ConfigureAwait(false),
+            _ => !await ContaChatGptConfirmadaAsync(pecas, pasta, ct, ambiente, rota).ConfigureAwait(false),
+        })
+        {
+            diario.Registrar("recuperacao", "Aguardando a conta " + provedor switch { Provedor.Claude => "Claude", Provedor.Antigravity => "Google do Antigravity", _ => "ChatGPT" },
+                provedor switch { Provedor.Claude => SemContaClaude, Provedor.Antigravity => SemContaAntigravity, _ => SemContaChatGpt });
             await Task.Delay(TimeSpan.FromSeconds(Math.Min(300, 2 << Math.Min(++tentativasConta, 8))), ct).ConfigureAwait(false);
         }
     }
@@ -455,9 +495,19 @@ public sealed partial class OrquestradorAnalise
         _ => "low",
     };
 
-    static string[] ArgumentosDoCoordenador(bool claude, string plugin, string rota, Pecas pecas, string resposta, string? sessao = null,
+    static string[] ArgumentosDoCoordenador(Provedor provedor, string plugin, string rota, Pecas pecas, string resposta, string? sessao = null,
         PerfilDoPlugin? auditorDireto = null)
     {
+        // 2026-12-11: o agy em modo de impressão, com o pedido pela entrada padrão em stream-json (EntradaDoCoordenador) e a saída em stream-json
+        // (o diário lê a sessão, o uso e as recusas de cota). Sem perguntas: as ferramentas são aprovadas sozinhas; o kit e o Editor limitam o
+        // que a sessão faz pelo próprio plugin. A retomada continua a mesma conversa (--conversation).
+        if (provedor == Provedor.Antigravity)
+        {
+            string[] agy = ["--model", ModeloAgy(auditorDireto?.Modelo ?? ModeloCoordenadorAntigravity, auditorDireto?.Esforco ?? EsforcoCoordenador),
+                "--output-format", "stream-json", "--input-format", "stream-json", "--dangerously-skip-permissions", "--disable-slash-commands"];
+            return sessao is null ? [.. agy, "-p="] : [.. agy, "--conversation", sessao, "-p="];
+        }
+        var claude = provedor == Provedor.Claude;
         // 2026-11-30: na rota Claude nada do Codex é consultado (antes cada montagem rodava "codex debug models" com o provedor "claude").
         string[] perfilCodex = claude ? [] : auditorDireto is { } a
             ? ["-c", $"model=\"{a.Modelo}\"", "-c", $"model_reasoning_effort=\"{a.Esforco}\"", "-c", $"model_auto_compact_token_limit={LimiteCompactacaoCoordenador}"]
@@ -637,6 +687,45 @@ public sealed partial class OrquestradorAnalise
     }
 
     internal const string SemContaChatGpt = "Entre no Codex com sua conta ChatGPT e tente novamente. Esta análise usa a cota da conta ChatGPT.";
+
+    internal const string SemContaAntigravity = "Entre no Antigravity (agy) com sua conta Google pelo navegador e tente novamente. Esta análise usa a cota da conta Google do Antigravity.";
+
+    /// <summary>O nome do serviço que roda a sessão, nas mensagens e no diário.</summary>
+    internal static string ServicoDo(Provedor p) => p switch { Provedor.Claude => "Claude Code", Provedor.Antigravity => "Antigravity", _ => "Codex" };
+
+    /// <summary>2026-12-11: a variável com que o Editor diz ao scripts/delegar.mjs do plugin qual agy abrir para os agentes.</summary>
+    internal const string VariavelAgy = "PMVNI_AGY";
+
+    static void LimparAmbienteAntigravity(IDictionary<string, string?> env, string? executavel)
+    {
+        AmbienteFilho.Aplicar(env, Provedor.Antigravity, ModoAcesso.Conta, null);
+        // Só a conta Google do login: nada de chave, projeto ou credencial de serviço herdados do Windows.
+        foreach (var chave in env.Keys.Where(k => k.StartsWith("GEMINI_", StringComparison.OrdinalIgnoreCase) || k.StartsWith("GOOGLE_", StringComparison.OrdinalIgnoreCase)
+            || k.StartsWith("VERTEX", StringComparison.OrdinalIgnoreCase) || k.StartsWith("CLOUDSDK_", StringComparison.OrdinalIgnoreCase)).ToArray())
+            env.Remove(chave);
+        if (executavel is not null) env[VariavelAgy] = executavel;
+        else env.Remove(VariavelAgy);
+    }
+
+    /// <summary>"Testar" de Ajustes e a espera da análise: a conta do agy confere como a análise confere, no mesmo ambiente limpo.</summary>
+    internal static Task<bool> ContaAntigravityConfirmadaAsync(Pecas pecas, string pasta, CancellationToken ct) =>
+        pecas.Antigravity is null ? Task.FromResult(false) : ContaAntigravityConfirmadaAsync(pecas.Antigravity, pasta, env => LimparAmbienteAntigravity(env, pecas.Antigravity), ct);
+
+    /// <summary>A conta do agy está ativa quando "agy usage" lê a cota da conta (sem login, o comando recusa).</summary>
+    static async Task<bool> ContaAntigravityConfirmadaAsync(string executavel, string pasta, Action<IDictionary<string, string?>> ambiente, CancellationToken ct)
+    {
+        var r = await ExecucaoProcesso.RodarAsync(executavel, ["usage"], pasta, ambiente, TimeSpan.FromSeconds(45), ct).ConfigureAwait(false);
+        return r.Codigo == 0 && r.Saida.Contains("Remaining", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>O que vai pela entrada padrão do coordenador: o texto do pedido (Codex e Claude Code) ou, no agy, uma mensagem stream-json.</summary>
+    internal static string EntradaDoCoordenador(Provedor provedor, string pedido) => provedor == Provedor.Antigravity
+        ? JsonSerializer.Serialize(new JsonObject { ["event"] = "user", ["message"] = new JsonObject { ["content"] = pedido } }) + "\n"
+        : pedido;
+
+    /// <summary>A delegação da rota Antigravity: cada agente numa sessão própria do agy pelo delegar.mjs desta cópia, no modelo do plano.</summary>
+    internal static string DelegacaoAntigravity(string plugin) =>
+        $"Delegue cada grupo, a auditoria final e as vistas com node \"{Path.Combine(plugin, "scripts", "delegar.mjs")}\" (grupo N[,N...] | auditor lote-N --pedido arquivo | grafico vistas), nesta pasta; ele abre cada agente numa sessão do Antigravity com o modelo e o esforço de references/grupos.json, references/perfil-auditoria.json e references/perfil-grafica.json desta cópia, que prevalecem sobre os exemplos do kit. Não use invoke_subagent, define_subagent nem swarm. Registre em sessao_agente a sessao que o delegar.mjs devolver.";
 
     internal static async Task<bool> ContaChatGptConfirmadaAsync(Pecas pecas, string pasta, CancellationToken ct,
         Action<IDictionary<string, string?>>? ambiente = null, string rota = "openai")

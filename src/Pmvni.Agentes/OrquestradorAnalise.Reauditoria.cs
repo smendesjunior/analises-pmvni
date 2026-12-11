@@ -40,6 +40,8 @@ public sealed partial class OrquestradorAnalise
         var claude = provedor == Provedor.Claude;
         var auditor = claude
             ? $"delegando ao auditor com a ferramenta Agent (subagent_type {copiaClaude ?? PerfisDoPlugin.NomeCopiaClaude}:auditor)"
+            : provedor == Provedor.Antigravity
+            ? "delegando ao auditor com node scripts/delegar.mjs auditor lote-N --pedido <arquivo com os IDs do lote> desta cópia, no modelo e no esforço de references/perfil-auditoria.json"
             : "delegando ao auditor com spawn_agent (fork_turns=none), com o modelo e o esforço de references/perfil-auditoria.json desta cópia";
         string Item(string id) => gruposDosItens.TryGetValue(id, out var g) ? $"{id} (grupo {g:00})" : id;
         // 2026-11-30: a regra do lote está no kit (auditoria-final.md, "Auditoria em lotes"); o pedido só diz o lote.
@@ -128,8 +130,12 @@ public sealed partial class OrquestradorAnalise
         return skill;
     }
 
-    static string SkillDaCopia(string copia, Provedor provedor) =>
-        provedor == Provedor.Claude ? Path.Combine(copia, "skills", NomeAnaliseClaude) : copia;
+    static string SkillDaCopia(string copia, Provedor provedor) => provedor switch
+    {
+        Provedor.Claude => Path.Combine(copia, "skills", NomeAnaliseClaude),
+        Provedor.Antigravity => Path.Combine(copia, "skills", NomeAnaliseAntigravity),
+        _ => copia,
+    };
 
     /// <summary>A cópia tem as mesmas regras de auditoria e de vistas e o mesmo gerador do plugin instalado (na cópia Claude, os nomes dos
     /// subagentes trocados pela cópia não contam como diferença).</summary>
@@ -154,10 +160,12 @@ public sealed partial class OrquestradorAnalise
         var r = pe.Reauditoria!;
         if (MotivoSemReauditoria(pasta) is { } motivo) return Falha(motivo);
         var claude = pe.Provedor == Provedor.Claude;
-        var servico = claude ? "Claude Code" : "Codex";
-        var conexao = claude ? new RotaResolvida("claude", servico, null) : RotaCodex.Resolver(ModoAcesso.Conta, pe.RotaCodex, pe.Pecas.CodexHome);
+        var agy = pe.Provedor == Provedor.Antigravity;
+        var codex = pe.Provedor == Provedor.ChatGpt;
+        var servico = ServicoDo(pe.Provedor);
+        var conexao = codex ? RotaCodex.Resolver(ModoAcesso.Conta, pe.RotaCodex, pe.Pecas.CodexHome) : new RotaResolvida(Provedores.Sufixo(pe.Provedor), servico, null);
         if (conexao.Rota is not { } rota) throw new InvalidOperationException(conexao.Recusa);
-        var executavel = (claude ? pe.Pecas.Claude : pe.Pecas.Codex)!;
+        var executavel = pe.Pecas.Executavel(pe.Provedor)!;
         void Informar(string etapa, string texto, PerfilRodadaChatGpt? rodada = null)
         {
             diario.Registrar("etapa", texto, etapa);
@@ -168,6 +176,7 @@ public sealed partial class OrquestradorAnalise
             if (AmbienteExtra is not null)
                 foreach (var (chave, valor) in AmbienteExtra) env[chave] = valor;
             if (claude) LimparAmbienteClaude(env);
+            else if (agy) LimparAmbienteAntigravity(env, executavel);
             else LimparAmbienteChatGpt(env, pe.Pecas.CodexHome);
             AmbienteFilho.AplicarKit(env, pe.PastaKitSessao ?? pe.PastaKit);
         }
@@ -191,8 +200,9 @@ public sealed partial class OrquestradorAnalise
 
         // 2026-11-30: itens pedidos = a sessão é o próprio auditor (sem coordenador nem subagente), no perfil escolhido.
         // 2026-12-02: com instrução do analista, o coordenador conduz (o pedido pode exigir refazer contas e tabelas, não só conferir).
-        var direto = r.Itens.Count > 0 && string.IsNullOrWhiteSpace(r.Instrucao);
-        var args = ArgumentosDoCoordenador(claude, plugin, rota, pe.Pecas, resposta,
+        // 2026-12-11: no Antigravity o perfil do auditor só se confirma pela sessão aberta pelo delegar.mjs; por isso ele sempre delega.
+        var direto = r.Itens.Count > 0 && string.IsNullOrWhiteSpace(r.Instrucao) && !agy;
+        var args = ArgumentosDoCoordenador(pe.Provedor, plugin, rota, pe.Pecas, resposta,
             auditorDireto: direto ? new PerfilDoPlugin(r.Perfil.Modelo, r.Perfil.Esforco) : null);
         var comInstrucao = !string.IsNullOrWhiteSpace(r.Instrucao);
         var alcance = (comInstrucao ? "Reauditoria com instrução " : "Reauditoria ") + (r.Itens.Count == 0 ? "do relatório inteiro" : r.Itens.Count == 1 ? "de 1 item" : $"de {r.Itens.Count} itens");
@@ -216,12 +226,12 @@ public sealed partial class OrquestradorAnalise
         });
         r.EntradaNoRegistro = marca;
 
-        await AguardarContaAsync(claude, executavel, pe.Pecas, pasta, Ambiente, rota, diario, ct, Informar, conexao).ConfigureAwait(false);
+        await AguardarContaAsync(pe.Provedor, executavel, pe.Pecas, pasta, Ambiente, rota, diario, ct, Informar, conexao).ConfigureAwait(false);
         Informar("auditar_relatorio", $"{alcance} no {servico} ({r.Perfil.Modelo}, {r.Perfil.Esforco}).");
         using var acompanhamento = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var leitorSessoes = Path.Combine(plugin, "scripts", "sessoes.mjs");
         Task MedirSessoes(CancellationToken token) => diario.MedirSessoesAsync(pe.Pecas.Node!, leitorSessoes, pasta, Ambiente, token);
-        var observar = diario.AcompanharAsync(executavel, pasta, Ambiente, acompanhamento.Token, rota, MedirSessoes, medirCotaCodex: !claude);
+        var observar = diario.AcompanharAsync(executavel, pasta, Ambiente, acompanhamento.Token, rota, MedirSessoes, medirCotaCodex: codex);
         string? pendencia = null;
         try
         {
@@ -241,7 +251,7 @@ public sealed partial class OrquestradorAnalise
                 diario.Registrar("pedido", $"{nomeEtapa}: pedido enviado ao {servico}", pedido);
                 diario.IniciarTentativa();
                 int codigo;
-                using (var sessao = ExecucaoProcesso.Iniciar(executavel, args, pasta, pedido, Ambiente,
+                using (var sessao = ExecucaoProcesso.Iniciar(executavel, args, pasta, EntradaDoCoordenador(pe.Provedor, pedido), Ambiente,
                     linha => { sessaoDaIa ??= SessaoDaLinha(linha); diario.Linha(linha, false); }, linha => diario.Linha(linha, true), TarefaCodex, limiteLinha: int.MaxValue,
                     aoInterromperLeitura: () => diario.Registrar("aviso", $"Registro parcial de saída do {servico}",
                         "A leitura de um canal não terminou ou houve uma falha ao registrar sua saída.")))
@@ -326,10 +336,10 @@ public sealed partial class OrquestradorAnalise
     }
 
     static readonly System.Text.RegularExpressions.Regex IdDaSessao =
-        new(@"""(?:thread_id|session_id)""\s*:\s*""(?<id>[0-9a-fA-F-]{20,})""", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        new(@"""(?:thread_id|session_id|conversation_id)""\s*:\s*""(?<id>[0-9a-fA-F-]{20,})""", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>O id da sessão na saída do Codex (<c>thread.started</c>) ou do Claude Code (<c>system/init</c>); null nas outras linhas.</summary>
     internal static string? SessaoDaLinha(string linha) =>
-        linha.Contains("thread_id", StringComparison.Ordinal) || linha.Contains("session_id", StringComparison.Ordinal)
+        linha.Contains("thread_id", StringComparison.Ordinal) || linha.Contains("session_id", StringComparison.Ordinal) || linha.Contains("conversation_id", StringComparison.Ordinal)
             ? IdDaSessao.Match(linha) is { Success: true } m ? m.Groups["id"].Value : null : null;
 }

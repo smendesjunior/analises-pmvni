@@ -236,7 +236,7 @@ public class AjustesKitTestes
 
         // Padrão: os dois agentes existem, na conta, sem programa escolhido e sem aviso aceito.
         var a = Ajustes.Carregar(pasta);
-        Assert.Equal(2, a.Agentes.Count);
+        Assert.Equal(3, a.Agentes.Count);
         foreach (var p in Enum.GetValues<Provedor>())
         {
             Assert.Equal(ModoAcesso.Conta, a.Agentes[p].Modo);
@@ -270,8 +270,8 @@ public class AjustesKitTestes
         Assert.Equal(@"C:\Python\python.exe", b.Agentes[Provedor.Claude].Executavel);
         Assert.False(b.Agentes[Provedor.Claude].AvisoAceito);
 
-        // Só os agentes do editor vão para o arquivo (a rota Gemini saiu) e nenhum leva perfil de chave.
-        Assert.Equal(["chatgpt", "claude"], j["agentes"]!.AsObject().Select(k => k.Key).Order());
+        // Só os agentes do editor vão para o arquivo (a rota Gemini saiu; o Antigravity guarda o aviso de primeiro uso) e nenhum leva perfil de chave.
+        Assert.Equal(["antigravity", "chatgpt", "claude"], j["agentes"]!.AsObject().Select(k => k.Key).Order());
         Assert.False(j["agentes"]!["chatgpt"]!.AsObject().ContainsKey("perfil_api"));
 
         // Aviso de uma versão anterior pede o aceite de novo.

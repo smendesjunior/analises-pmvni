@@ -219,6 +219,28 @@
                     </Button>
                   </StackPanel>
                 </Border>
+                <Border x:Name="CartaoAntigravity" x:FieldModifier="internal" Style="{StaticResource PmvniCartaoSecao}" Padding="16" CornerRadius="6">
+                  <StackPanel Spacing="8" Background="{ThemeResource SubtleFillColorTransparentBrush}">
+                    <Grid ColumnDefinitions="40,*" ColumnSpacing="12">
+                      <Border Width="40" Height="40" CornerRadius="6" Background="White"
+                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <Image Width="26" Height="26" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw"
+                            Source="ms-appx:///Recursos/Provedores/antigravity.svg"/>
+                      </Border>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" Text="Antigravity" Style="{StaticResource PmvniAjusteTitulo}"/>
+                        <TextBlock TextAlignment="Left" TextWrapping="Wrap" x:Name="TextoPluginAntigravity" x:FieldModifier="internal" Text="Verificando plugin…" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+                      </StackPanel>
+                    </Grid>
+                    <TextBlock TextAlignment="Left" x:Name="TextoMotivoAntigravity" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
+                    <Button x:Name="BotaoAntigravity" AutomationProperties.Name="Analisar com o Antigravity" x:FieldModifier="internal" local:Brilho.Ativo="False" HorizontalAlignment="Stretch" Padding="10,4">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="{x:Bind local:Glifos.Ia}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/>
+                        <TextBlock Text="Analisar com o Antigravity"/>
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </Border>
                 <InfoBar Title="Para iniciar a análise" Message="Selecione o processo no campo acima e confira os arquivos anexados." IsOpen="True" IsClosable="False" Severity="Informational"/>
                 <TextBlock Text="Disponibilidade conforme o plugin instalado." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
                 <ProgressRing x:Name="AnelPartida" x:FieldModifier="internal" IsActive="False" Width="24" Height="24" HorizontalAlignment="Left" local:Trabalhando.Automatico="False"/>

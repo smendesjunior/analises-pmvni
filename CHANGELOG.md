@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.4.0
+
+- Novo relatório ganhou o botão Analisar com o Antigravity: a análise roda pelo plugin analise-antigravity do kit, no Antigravity CLI (agy) com a conta Google, sem chave de API.
+- Os modelos seguem o nível do Sonnet: Gemini 4 Carbon nos grupos (no lugar do Sonnet) e Gemini 4 Hydrogen na auditoria final e nas vistas (no lugar do Opus), com o mesmo esforço de cada etapa. Cada agente roda numa sessão própria do Antigravity, e o modelo de cada um é confirmado pelo registro dessa sessão.
+- Ajustes › Modelos da análise: o seletor de plugin ganhou Antigravity, com as pré-definições Carbon, Hydrogen e Neon.
+
 ## 6.3.0
 
 - Folha do despacho: os ícones da faixa passaram a ter todos o mesmo traço.

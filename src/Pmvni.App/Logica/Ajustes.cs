@@ -73,6 +73,7 @@ public sealed class Ajustes
     {
         [Provedor.ChatGpt] = new(),
         [Provedor.Claude] = new(),
+        [Provedor.Antigravity] = new(),
     };
 
     /// <summary>A última versão vista de cada plugin do kit em Ajustes › Inteligência artificial (<c>"plugins_vistos"</c>; chave
@@ -634,7 +635,7 @@ public sealed class Ajustes
         a.ProfissionalRegistro = Texto(j, "profissional_registro");
         a.ProfissionalMatricula = Texto(j, "profissional_matricula");
         a.LegislacaoEscopo = Escolha("legislacao_escopo", OpcoesLegislacaoEscopo, a.LegislacaoEscopo);
-        a.PluginDaAnalise = Escolha("plugin_da_analise", ["chatgpt", "claude"], a.PluginDaAnalise);
+        a.PluginDaAnalise = Escolha("plugin_da_analise", ["chatgpt", "claude", "antigravity"], a.PluginDaAnalise);
         a.RotaCodex = Escolha("rota_codex", ["openai", "codex-lb", "herdar"], a.RotaCodex);
         a.PedidoPadrao = Texto(j, "pedido_padrao") ?? "";
         a.ConfirmarCancelar = Logico(j, "confirmar_cancelar", a.ConfirmarCancelar);

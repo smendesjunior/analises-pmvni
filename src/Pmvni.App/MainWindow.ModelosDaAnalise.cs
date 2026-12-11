@@ -6,7 +6,7 @@ using Pmvni.Composicao.Web;
 
 namespace Pmvni.App;
 
-/// <summary>Ajustes › Modelos da análise: os grupos do plugin escolhido (analise-chatgpt ou analise-claude), lidos do <c>grupos.json</c> dele, com o modelo
+/// <summary>Ajustes › Modelos da análise: os grupos do plugin escolhido (analise-chatgpt, analise-claude ou analise-antigravity), lidos do <c>grupos.json</c> dele, com o modelo
 /// e o esforço de cada grupo e da auditoria final (<see cref="PerfisDoPlugin"/>). A escolha fica nos dados do Editor (<see cref="PastaDados.Raiz"/>).</summary>
 public sealed partial class MainWindow
 {
@@ -135,7 +135,7 @@ public sealed partial class MainWindow
     Action<string>? aplicarPreDefinicao;
     bool montandoPreDefinicao;
 
-    Provedor ProvedorDaAnalise => ajustes.PluginDaAnalise == "claude" ? Provedor.Claude : Provedor.ChatGpt;
+    Provedor ProvedorDaAnalise => ajustes.PluginDaAnalise switch { "claude" => Provedor.Claude, "antigravity" => Provedor.Antigravity, _ => Provedor.ChatGpt };
 
     void MostrarGruposDoPlugin(PaginaAjustes pagina)
     {
@@ -156,7 +156,7 @@ public sealed partial class MainWindow
             // 2026-11-29: no Codex, os modelos são os do Codex instalado; perfil com modelo que ele não conhece aparece (e roda,
             // PerfisDoPlugin.AjustarAoCodexInstalado) como o mais novo da mesma família.
             var ids = catalogo.Select(m => m.Id).ToList();
-            PerfilDoPlugin Instalado(PerfilDoPlugin p) => provedor == Provedor.Claude || ids.Count == 0 || ids.Contains(p.Modelo) ? p
+            PerfilDoPlugin Instalado(PerfilDoPlugin p) => provedor != Provedor.ChatGpt || ids.Count == 0 || ids.Contains(p.Modelo) ? p
                 : ModelosInstalados.FamiliaDe(p.Modelo) is { } f && ModelosInstalados.MaisNovo(ids, f) is { } novo ? p with { Modelo = novo } : p;
             // O perfil de cada etapa agora e o padrão do plugin: a pré-definição se reconhece por eles e grava cada etapa contra o padrão.
             var atuais = new Dictionary<string, PerfilDoPlugin>();
@@ -212,8 +212,8 @@ public sealed partial class MainWindow
             MontarPreDefinicoes(pagina, provedor, catalogo, atuais);
             aplicarPreDefinicao = id =>
             {
-                var pre = PreDefinicoesModelos.Do(provedor == Provedor.Claude).FirstOrDefault(x => x.Id == id);
-                if (pre is null || PreDefinicoesModelos.Perfis(pre, catalogo, atuais.Keys, provedor == Provedor.Claude) is not { } perfis) return;
+                var pre = PreDefinicoesModelos.Do(provedor).FirstOrDefault(x => x.Id == id);
+                if (pre is null || PreDefinicoesModelos.Perfis(pre, catalogo, atuais.Keys, provedor) is not { } perfis) return;
                 try
                 {
                     foreach (var (chave, (modelo, esforco)) in perfis)
@@ -237,16 +237,15 @@ public sealed partial class MainWindow
     /// Família ausente da lista do provedor: o item fica desabilitado, com o motivo na dica.</summary>
     void MontarPreDefinicoes(PaginaAjustes pagina, Provedor provedor, IReadOnlyList<ModeloIa> catalogo, IReadOnlyDictionary<string, PerfilDoPlugin> atuais)
     {
-        var claude = provedor == Provedor.Claude;
         var caixa = pagina.CaixaPreDefinicao;
         montandoPreDefinicao = true;
         try
         {
             caixa.Items.Clear();
             var etapas = atuais.Keys.ToList();
-            foreach (var pre in PreDefinicoesModelos.Do(claude))
+            foreach (var pre in PreDefinicoesModelos.Do(provedor))
             {
-                var modelo = PreDefinicoesModelos.MaisNovo(catalogo.Select(m => m.Id), pre.Familia, claude);
+                var modelo = PreDefinicoesModelos.MaisNovo(catalogo.Select(m => m.Id), pre.Familia, provedor);
                 var item = new ComboBoxItem { Content = pre.Nome, Tag = pre.Id, IsEnabled = etapas.Count > 0 && modelo is not null };
                 var nomeModelo = modelo is null ? null : catalogo.First(m => m.Id == modelo).Nome;
                 Dicas.Aplicar(item, nomeModelo is null ? pre.Nome : $"{pre.Nome} ({nomeModelo})", pre.Descricao,
@@ -254,7 +253,7 @@ public sealed partial class MainWindow
                         : modelo is null ? "A lista de modelos deste computador não tem essa família." : null);
                 caixa.Items.Add(item);
             }
-            var atual = PreDefinicoesModelos.Identificar(atuais.ToDictionary(a => a.Key, a => (a.Value.Modelo, a.Value.Esforco)), catalogo, claude);
+            var atual = PreDefinicoesModelos.Identificar(atuais.ToDictionary(a => a.Key, a => (a.Value.Modelo, a.Value.Esforco)), catalogo, provedor);
             var personalizada = new ComboBoxItem { Content = "Personalizada", Tag = PreDefinicoesModelos.Personalizada, IsEnabled = false };
             Dicas.Aplicar(personalizada, "Personalizada", "Algum grupo foi escolhido à mão. As escolhas continuam guardadas até você aplicar uma pré-definição.");
             if (atual == PreDefinicoesModelos.Personalizada && etapas.Count > 0) caixa.Items.Add(personalizada);

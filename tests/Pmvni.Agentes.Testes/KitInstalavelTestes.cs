@@ -9,8 +9,8 @@ public class KitInstalavelTestes
     {
         var plugins = Path.Combine(Ambiente.RaizKit, "01 - PLUGINS", "plugins");
         // 2026-11-28: o kit publica os dois plugins da análise (analise-chatgpt e analise-claude); 2026-12-06: e os dois do comparativo de
-        // projetos (comparativo-chatgpt e comparativo-claude). Nenhum outro.
-        Assert.Equal(["analise-chatgpt", "analise-claude", "comparativo-chatgpt", "comparativo-claude"],
+        // projetos (comparativo-chatgpt e comparativo-claude); 2026-12-11: e o analise-antigravity. Nenhum outro.
+        Assert.Equal(["analise-antigravity", "analise-chatgpt", "analise-claude", "comparativo-chatgpt", "comparativo-claude"],
             Directory.GetDirectories(plugins).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         var plugin = Path.Combine(plugins, "analise-chatgpt");
         foreach (var manifesto in new[] { "plugin.json", Path.Combine(".codex-plugin", "plugin.json") })

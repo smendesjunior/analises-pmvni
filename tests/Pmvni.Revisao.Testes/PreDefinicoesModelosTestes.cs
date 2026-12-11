@@ -36,6 +36,20 @@ public class PreDefinicoesModelosTestes
     }
 
     [Fact]
+    public void AntigravityTemCarbonHydrogenENeonComNiveisDoAgy()
+    {
+        var gemini = CatalogoIa.ModelosAntigravity;
+        Assert.Equal(["carbon", "hydrogen", "neon"], PreDefinicoesModelos.Do(Pmvni.Agentes.Provedor.Antigravity).Select(p => p.Id));
+        Assert.Equal("gemini-4-carbon", PreDefinicoesModelos.MaisNovo(["gemini-3-carbon", "gemini-4-carbon", "gemini-4-neon"], "carbon", Pmvni.Agentes.Provedor.Antigravity));
+        Assert.Equal("gemini-4.5-carbon", PreDefinicoesModelos.MaisNovo(["gemini-4-carbon", "gemini-4.5-carbon"], "carbon", Pmvni.Agentes.Provedor.Antigravity));
+        var carbon = PreDefinicoesModelos.Perfis(PreDefinicoesModelos.Do(Pmvni.Agentes.Provedor.Antigravity)[0], gemini, Etapas, Pmvni.Agentes.Provedor.Antigravity)!;
+        Assert.Equal(("gemini-4-carbon", "low"), carbon["1"]);
+        Assert.Equal(("gemini-4-carbon", "medium"), carbon["7"]);
+        Assert.Equal(("gemini-4-carbon", "high"), carbon["auditoria"]);
+        Assert.Equal("carbon", PreDefinicoesModelos.Identificar(carbon, gemini, Pmvni.Agentes.Provedor.Antigravity));
+    }
+
+    [Fact]
     public void CadaPreDefinicaoUsaOModeloMaisNovoDaFamilia()
     {
         var sol = PreDefinicoesModelos.Perfis(PreDefinicoesModelos.Do(false)[1], Codex, Etapas, claude: false)!;

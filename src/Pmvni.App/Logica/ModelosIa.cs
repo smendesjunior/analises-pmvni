@@ -298,6 +298,15 @@ public static class CatalogoIa
 
     internal static readonly string[] NiveisPadrao = ["low", "medium", "high", "xhigh", "max"];
 
+    /// <summary>2026-12-11: os modelos que o plugin analise-antigravity usa, como o "agy models" do Antigravity 1.5 os lista
+    /// (o id do agy é o modelo com o nível no fim, como gemini-4-carbon-medium; o editor junta os dois na hora de rodar).</summary>
+    public static readonly IReadOnlyList<ModeloIa> ModelosAntigravity =
+    [
+        new("gemini-4-carbon", "Gemini 4 Carbon", ["low", "medium", "high"], "medium"),
+        new("gemini-4-hydrogen", "Gemini 4 Hydrogen", ["low", "medium", "high", "xhigh"], "medium"),
+        new("gemini-4-neon", "Gemini 4 Neon", ["low", "medium", "high", "xhigh"], "medium"),
+    ];
+
     /// <summary>A lista conhecida (2026-11), usada só quando nunca houve leitura e o programa ou a API não responde.</summary>
     public static ListaModelos Reserva(FonteIa f) => f switch
     {

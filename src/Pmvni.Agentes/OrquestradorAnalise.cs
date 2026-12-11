@@ -37,8 +37,8 @@ public sealed record ProgressoAnalise(string? Linha, SituacaoKit? Situacao);
 /// trazer outras situações (por exemplo <c>acompanhamento_interrompido</c> ou <c>cota_esgotada</c>); elas só são lidas.</summary>
 public sealed record FimAnalise(string Situacao, string? Documento, string? Pdf, string? Mensagem, int? Codigo);
 
-/// <summary>O intermediário (desenho §12.1): roda o plugin de análise do kit instalado neste computador (analise-chatgpt no Codex ou analise-claude no
-/// Claude Code), acompanha, guarda o registro e localiza o relatório que o plugin entrega. Não analisa nem interpreta o relatório.</summary>
+/// <summary>O intermediário (desenho §12.1): roda o plugin de análise do kit instalado neste computador (analise-chatgpt no Codex, analise-claude no
+/// Claude Code ou analise-antigravity no Antigravity CLI), acompanha, guarda o registro e localiza o relatório que o plugin entrega. Não analisa nem interpreta o relatório.</summary>
 public sealed partial class OrquestradorAnalise
 {
     /// <summary>O argumento com que o controlador do fluxo antigo chamava o editor para salvar a retomada local. O fluxo saiu; o editor só reconhece o
@@ -79,10 +79,10 @@ public sealed partial class OrquestradorAnalise
             travaPega?.Dispose();
             return Falha(RetomadaDoFluxoAntigo);
         }
-        if (pe.Provedor is not (Provedor.ChatGpt or Provedor.Claude))
+        if (pe.Provedor is not (Provedor.ChatGpt or Provedor.Claude or Provedor.Antigravity))
         {
             travaPega?.Dispose();
-            return Falha("Escolha o plugin ChatGPT ou Claude para iniciar uma análise.");
+            return Falha("Escolha o plugin ChatGPT, Claude ou Antigravity para iniciar uma análise.");
         }
         pe = pe with { Modo = ModoAcesso.Conta };
         // 2026-12-03: a entrada desta execução em reauditorias[] ainda não existe (um pedido reaproveitado não aponta a entrada de outra).
@@ -176,6 +176,7 @@ public sealed partial class OrquestradorAnalise
             o["plugin"] = NomeDoPlugin(pe.Provedor);
             o["versao_do_plugin"] = pe.Pecas.VersaoDoPluginAtual(pe.Provedor) ?? "não encontrada";
             if (pe.Provedor == Provedor.Claude) o["autenticacao"] = "conta_claude";    // nunca a chave
+            if (pe.Provedor == Provedor.Antigravity) o["autenticacao"] = "conta_google";    // login do agy pelo navegador
             o["situacao"] = "em_andamento";
         });
     }

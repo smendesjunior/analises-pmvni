@@ -675,6 +675,7 @@
                 <ComboBox x:Name="CaixaPluginDaAnalise" x:FieldModifier="internal" Header="Modelos do plugin" MinWidth="210">
                   <ComboBoxItem Content="ChatGPT" Tag="chatgpt"/>
                   <ComboBoxItem Content="Claude" Tag="claude"/>
+                  <ComboBoxItem Content="Antigravity" Tag="antigravity"/>
                 </ComboBox>
                 <ComboBox x:Name="CaixaPreDefinicao" x:FieldModifier="internal" Header="Pré-definição" MinWidth="210"
                           local:Dicas.Titulo="Pré-definição" local:Dicas.Descricao="Preenche de uma vez o modelo e a inteligência dos 15 grupos e da auditoria final, sempre com o modelo mais recente da família. Mudar um grupo à mão deixa a pré-definição como Personalizada."/>

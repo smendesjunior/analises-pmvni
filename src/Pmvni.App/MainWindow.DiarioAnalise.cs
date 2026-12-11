@@ -13,7 +13,7 @@ public sealed partial class MainWindow
         var registros = await Task.Run(() =>
         {
             // 2026-12-03: as execuções de todos os provedores (antes só <dados>nalise-chatgpt; as do Claude ficam em <dados>nalise-claude).
-            IEnumerable<string> pastas = trabalho is not null ? [trabalho] : Provedores.Ativos
+            IEnumerable<string> pastas = trabalho is not null ? [trabalho] : Provedores.DaAnalise
                 .Select(p => Path.Combine(PastaDados.Raiz, OrquestradorAnalise.NomeDoPlugin(p))).Where(Directory.Exists)
                 .SelectMany(raiz => Directory.GetDirectories(raiz)).SelectMany(p => Directory.GetDirectories(p));
             return pastas.SelectMany(p => DiarioAnaliseChatGpt.Listar(Path.Combine(p, DiarioAnaliseChatGpt.Pasta)))
