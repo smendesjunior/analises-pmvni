@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.4.1
+
+- O mapa 2D ganhou os botões Colorir zonas e Colorir bairros. Cada nome recebe uma cor e outro clique desliga o preenchimento.
+- O visor dá prioridade aos nomes da camada Bairros do QGIS e elimina os rótulos duplicados do cadastro.
+
 ## 6.4.0
 
 - Novo relatório ganhou o botão Analisar com o Antigravity: a análise roda pelo plugin analise-antigravity do kit, no Antigravity CLI (agy) com a conta Google, sem chave de API.

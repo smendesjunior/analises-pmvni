@@ -95,6 +95,8 @@ canvas.medindo{cursor:crosshair}
     <div id="norte"><svg viewBox="0 0 22 26" width="22" height="26"><path d="M11 1l7 20-7-5-7 5z" fill="currentColor"/></svg>N</div>
     <div id="ferramentas" class="flutua">
       <button id="modo3d" aria-pressed="false" title="Alternar vista 3D">3D</button>
+      <button id="colorirZonas" disabled aria-pressed="false" title="Colorir zonas" aria-label="Colorir zonas">Z</button>
+      <button id="colorirBairros" disabled aria-pressed="false" title="Colorir bairros" aria-label="Colorir bairros">B</button>
       <button id="mais" title="Aproximar" aria-label="Aproximar"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
       <button id="menos" title="Afastar" aria-label="Afastar"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
       <button id="tudo" title="Ver o município inteiro" aria-label="Ver o município inteiro"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
@@ -214,9 +216,14 @@ const ORDEM_PADRAO = ["zoneamento", "rural", "auc", "perimetro", "bairros", "lot
 let ordem = ORDEM_PADRAO.slice();
 // Feições menores que isto (em pixels de tela, largura + altura) não são desenhadas: de longe somem, e o mapa anda mais rápido.
 const MIN_PX = { lotes:.8, edificacoes:.8, quadras:.8, loteamentos:.5 };
-// O relatório pinta todas as zonas com o mesmo tom (FundoZona): elas se distinguem pelo limite tracejado e pelo nome em pílula.
-const PALETA_ZONAS = [COR.fundoZona];
-const corZona = nome => { let h = 0; for (const c of nome) h = (h * 31 + c.charCodeAt(0)) | 0; return PALETA_ZONAS[Math.abs(h) % PALETA_ZONAS.length]; };
+const chaveTerritorial = nome => (nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toUpperCase();
+const botoesTerritoriais = { zoneamento:"colorirZonas", bairros:"colorirBairros" };
+function prepararCores(c){
+  const nomes = [...new Set(c.f.map(f => chaveTerritorial(f.r)).filter(Boolean))].sort();
+  const cores = new Map(nomes.map((nome, i) => [nome, `hsl(${(i * 137.508) % 360} 65% 63%)`]));
+  for (const f of c.f) f.corTerritorial = cores.get(chaveTerritorial(f.r));
+  $(botoesTerritoriais[c.id]).disabled = !cores.size;
+}
 
 // ---------- estado ----------
 let dados = null, camadas = [], porId = {}, origem = [0,0];
@@ -307,11 +314,29 @@ function redimensionar(){
 // ---------- carga ----------
 function montar(d){
   dados = d; origem = d.origem;
-  // contorno aproximado de cada bairro (a mancha dos lotes cadastrados nele, vinda do app), para o destaque pelo clique no nome
-  for (const b of d.bairros || []) if (b.g && b.g.length){
-    const p = new Path2D();
-    for (const parte of b.g){ for (let i = 0; i < parte.length; i += 2) if (i === 0) p.moveTo(parte[i], parte[i+1]); else p.lineTo(parte[i], parte[i+1]); p.closePath(); }
-    b.p = p;
+  porId = {};
+  const oficiais = d.camadas.find(c => c.id === "bairros");
+  const nomesOficiais = new Set((oficiais?.f || []).filter(f => f.l).map(f => chaveTerritorial(f.r)));
+  const cadastro = (d.bairros || []).filter(b => !nomesOficiais.has(chaveTerritorial(b.nome)));
+  const aproximados = cadastro.filter(b => b.g?.length).map(b => ({r:b.nome, l:[b.x,b.y], g:b.g}));
+  const usarAproximados = !oficiais?.f.length && aproximados.length > 0;
+  if (usarAproximados){
+    if (oficiais) oficiais.f = aproximados;
+    else d.camadas.push({id:"bairros", nome:"Bairros (cadastro)", tipo:"poligono", visivel:true, f:aproximados});
+  }
+  d.rotulosCadastro = cadastro.filter(b => !usarAproximados || !b.g?.length);
+  for (const b of d.rotulosCadastro) if (b.g?.length){
+    b.p = new Path2D();
+    for (const parte of b.g){
+      b.p.moveTo(parte[0], parte[1]);
+      for (let i = 2; i < parte.length; i += 2) b.p.lineTo(parte[i], parte[i+1]);
+      b.p.closePath();
+    }
+  }
+  for (const id of Object.values(botoesTerritoriais)){
+    $(id).disabled = true;
+    $(id).classList.remove("ligado");
+    $(id).setAttribute("aria-pressed", "false");
   }
   for (const c of d.camadas){
     // Dados salvos por versões anteriores incluíam um segundo limite de 55 m.
@@ -337,6 +362,7 @@ function montar(d){
       if (c.id === "quadras" && ehAreaVerde(f.r)) f.verde = true;
     }
     c.est._padrao = { ...c.est };
+    if (botoesTerritoriais[c.id]) prepararCores(c);
     indexar(c);
     porId[c.id] = c;
   }
@@ -590,12 +616,21 @@ function quadro(){
     }
   };
   const visiveis = (k, minPx = 0) => noQuadro(k, v, minPx);
+  const colorirFeicoes = (c, opacidade) => {
+    ctx.globalAlpha = opacidade;
+    for (const f of visiveis(c)) if (f.corTerritorial){
+      ctx.fillStyle = f.corTerritorial;
+      ctx.fill(f.p, "evenodd");
+    }
+    ctx.globalAlpha = 1;
+  };
   const desenhos = {
     zoneamento(c){
       // De perto, o fundo da zona só dentro dos lotes e quadras. Fora deles (ruas e calçadas) fica a cor do papel, como a rua: o vão
       // entre os quarteirões casa com os lotes, sem a faixa cinza que parecia uma quadra deslocada (o eixo da rua não enche o vão).
       const mascara = vis.s >= .004 ? ["lotes", "quadras"].map(id => porId[id]).filter(Boolean) : [];
-      if (mascara.length && !satelite){
+      if (c.colorida) colorirFeicoes(c, satelite ? .36 : .55);
+      else if (mascara.length && !satelite){
         const camada = quadro.zonas || (quadro.zonas = document.createElement("canvas"));
         if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
         const c2 = camada.getContext("2d");
@@ -610,7 +645,10 @@ function quadro(){
       else encher(c, c.est.preenche, satelite ? .18 : 1);
       tracar(c, c.est.traco, c.est.largura, c.est.tracejado);
     },
-    bairros: c => tracar(c,c.est.traco,c.est.largura,c.est.tracejado),
+    bairros(c){
+      if (c.colorida) colorirFeicoes(c, .36);
+      tracar(c,c.est.traco,c.est.largura,c.est.tracejado);
+    },
     auc: c => generica(c), perimetro: c => generica(c), loteamentos: c => generica(c), limite: c => generica(c),
     // na BR-262, o véu só no domínio (a feição de menor distância); a faixa do DER inteira
     der: c => encher(c, c.est.preenche, c.est.opacPreenche),
@@ -847,9 +885,19 @@ function desenharRotulos(v){
   // Os bairros têm prioridade sobre os demais rótulos para orientar a leitura do mapa.
   // 2026-11-30: o nome do bairro com contorno é clicável (fica vermelho quando destacado)
   alvosNaTela = [];
-  for (const bairro of dados.bairros || []){
-    const caixa = texto(bairro.nome, telaX(bairro.x), telaY(bairro.y), 13, true, bairro === destaque ? COR.vermelho : COR.texto);
-    if (caixa && bairro.p) alvosNaTela.push({ f:bairro, caixa });
+  const bairros = porId.bairros;
+  if (!bairros || bairros.visivel){
+    const escritos = new Set();
+    function nomeBairro(nome, x, y, f){
+      const chave = chaveTerritorial(nome);
+      if (!chave || escritos.has(chave)) return;
+      const caixa = texto(nome, telaX(x), telaY(y), 13, true, f && f === destaque ? COR.vermelho : COR.texto);
+      if (!caixa) return;
+      escritos.add(chave);
+      if (f) alvosNaTela.push({ f, caixa });
+    }
+    if (bairros) for (const f of noQuadro(bairros, v)) if (f.l) nomeBairro(f.r, ...f.l, f);
+    for (const b of dados.rotulosCadastro) nomeBairro(b.nome, b.x, b.y, b.p ? b : null);
   }
   // Depois, nomes de ruas e de rios, números dos lotes e nomes das zonas.
   const ruas = porId.logradouros;
@@ -953,7 +1001,6 @@ function desenharRotulos(v){
   const q = ROTULO.quadra, z = ROTULO.zona;
   // as quadras de área verde ou APP com o nome em verde, como os parques do Apple Maps
   noPonto(porId.quadras, .06,(t, x, y) => texto(t, x, y, q.tam, true, ehAreaVerde(t) && ligadas.areasVerdes ? COR.verdeTxt : q.cor));
-  noPonto(porId.bairros,.006,(t,x,y) => texto(t,x,y,q.tam,true,"#674b87",COR.halo));
   noPonto(porId.loteamentos, .02,(t, x, y) => texto(t, x, y, q.tam, true, q.cor, COR.halo, larguraHalo(q.tam), 0, true));
   // as pílulas das zonas (a da zona destacada em vermelho) ficam guardadas para o clique
   const zon = porId.zoneamento;
@@ -1249,6 +1296,18 @@ function disporControles3d(){
   if(!raiz)return;
   raiz.style.setProperty("--ficha-direita",$("mapa").style.getPropertyValue("--ficha-direita"));
   raiz.classList.toggle("visor-estreito",$("mapa").classList.contains("visor-estreito"));
+}
+for (const [id, botaoId] of Object.entries(botoesTerritoriais)){
+  const botao = $(botaoId);
+  botao.onclick = () => {
+    const c = porId[id];
+    if (!c) return;
+    c.colorida = !c.colorida;
+    botao.classList.toggle("ligado", c.colorida);
+    botao.setAttribute("aria-pressed", String(c.colorida));
+    if (c.colorida && !c.visivel){ c.visivel = true; montarLista(); }
+    desenhar();
+  };
 }
 $("modo3d").onclick=()=>{
   if(!dados)return;
