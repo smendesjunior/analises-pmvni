@@ -245,8 +245,7 @@ public sealed partial class MainWindow
         var despachos = moduloAtual == Modulo.Despachos;
         PaginaDeDespachos.Visibility = despachos && novo is null ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeNovoDespacho.Visibility = despachos && novo is not null ? Visibility.Visible : Visibility.Collapsed;
-        // 6.2.2: a folha do despacho é transparente e deixa ver o fundo da janela; com a moldura das páginas à volta, sobrava um
-        // retângulo de cantos retos por cima da borda arredondada. No Novo despacho a moldura some: faixa, folha e painel flutuam.
+        // 6.2.2: no Novo despacho a página tem a sua própria superfície (da cor do fundo da folha), e a moldura das páginas some.
         MolduraBarras.Opacity = PaginaNovoDespachoVisivel ? 0 : 1;
         if (despachos) RegistrarPaginaVisitada();
     }

@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.2.2
+
+- Novo despacho: a página inteira passou a ser uma superfície só, da mesma cor do fundo da folha; a faixa, a folha e o painel lateral flutuam nela, sem emenda entre a folha e o painel. O componente da folha não deixa ver o Mica da janela, por isso o fundo é uma cor lisa.
+
 ## 6.2.1
 
 - Relatórios › Arquivo ganhou Descartar rascunho: depois de confirmar, fecha o relatório sem gravar as alterações feitas desde a última gravação e sem guardar a recuperação. Fica desabilitado quando não há nada por gravar.

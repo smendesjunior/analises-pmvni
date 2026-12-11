@@ -6,7 +6,8 @@
        origem (tipo, processo, relatório base, pasta da etapa). Esquerda: as folhas A4 da prévia, no modelo do kit, divididas em grupos
        (cabeçalho, exigências, parágrafos) como os relatórios (2026-12-06): clicar num grupo abre a janela flutuante dele. Passo 3: as páginas do PDF gerado na pasta de trabalho, cada uma com a sua caixa "Conferi". Nada é
        gravado na pasta do processo antes de "Gravar na pasta do processo". Quem liga os controles é a janela (MainWindow.NovoDespacho.cs). -->
-  <Grid>
+  <!-- 6.2.2: a página inteira é uma superfície só, da cor do fundo da folha (variável fundo de despacho.html); faixa, folha e painel flutuam nela. -->
+  <Grid Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="4">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
@@ -138,7 +139,7 @@
       <!-- A prévia no modelo oficial (correções 2026-11-15): uma folha A4 por página, com cabeçalho, tarja e rodapé lidos do DOCX do kit; o
            texto variável se edita clicando nele na folha. Atualizada a cada mudança. -->
       <Grid Grid.Column="0" x:Name="AreaPrevia" x:FieldModifier="internal">
-        <WebView2 x:Name="DocumentoEditavel" x:FieldModifier="internal" Visibility="Collapsed" DefaultBackgroundColor="Transparent" AutomationProperties.Name="Documento editável e faixa de formatação"/>
+        <WebView2 x:Name="DocumentoEditavel" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.Name="Documento editável e faixa de formatação"/>
 
       </Grid>
     </Grid>
