@@ -12,6 +12,8 @@ public static class ComandosApp
     public const string EmitirProcessoAprovado = "relatorios.emitirProcessoAprovado";
     public const string ArquivoExportarPdf = "arquivo.exportarPdf";
     public const string ArquivoFechar = "arquivo.fechar";
+    /// <summary>Fecha o relatório sem gravar as alterações feitas desde a última gravação (2026-12-11), depois de confirmar.</summary>
+    public const string ArquivoDescartar = "arquivo.descartar";
     /// <summary>Imprimir (2026-11-17): a janela de impressão do Edge (impressoras do Windows e "Salvar como PDF") com o documento à
     /// vista no módulo: o PDF do relatório, a lei, o arquivo do processo, o despacho ou a página do site (<see cref="ComandosImpressao"/>).</summary>
     public const string ArquivoImprimir = "arquivo.imprimir";

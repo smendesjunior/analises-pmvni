@@ -114,6 +114,7 @@ public static class Faixas
             new(ComandosApp.ArquivoSalvarComo, "Salvar como", Glifos.SalvarComo),
             new(ComandosApp.ArquivoExportarPdf, "Exportar PDF", Glifos.Exportar),
             Imprimir,
+            new(ComandosApp.ArquivoDescartar, "Descartar rascunho", Glifos.Desfazer, Descricao: "Descartar o rascunho (fechar sem gravar)"),
             new(ComandosApp.ArquivoFechar, "Fechar", Glifos.Fechar),
         ]),
         new("Revisão",

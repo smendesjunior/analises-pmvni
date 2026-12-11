@@ -962,6 +962,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         manipuladores[ComandosApp.EmitirProcessoAprovado] = EmitirProcessoAprovadoAsync;
         manipuladores[ComandosApp.ArquivoExportarPdf] = ExportarPeloSeletorAsync;
         manipuladores[ComandosApp.ArquivoFechar] = async () => await FecharSessaoAsync();
+        manipuladores[ComandosApp.ArquivoDescartar] = DescartarRascunhoDoRelatorioAsync;
         manipuladores[ComandosApp.ExibirMenos] = DiminuirAsync;
         manipuladores[ComandosApp.ExibirMais] = () => ZoomAsync(new { zoom = PassosZoom.FirstOrDefault(p => p > zoom + 0.001, PassosZoom[^1]) }, "manual");
         manipuladores[ComandosApp.ExibirLargura] = () => AjustarAsync("largura");
@@ -1090,6 +1091,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Faixa.Habilitar(ComandosApp.EmitirProcessoAprovado, pronto);
         R.AvisoDesatualizado.IsOpen = desatualizada;
         Faixa.Habilitar(ComandosApp.ArquivoFechar, pronto && sessao is not null);
+        Faixa.Habilitar(ComandosApp.ArquivoDescartar, pronto && sessao is { TemAlteracoesNaoGravadas: true });
+        Faixa.DefinirDica(ComandosApp.ArquivoDescartar, sessao is { TemAlteracoesNaoGravadas: false } ? "Não há alterações desde a última gravação." : "");
         Faixa.Habilitar(ComandosApp.ArquivoRecentes, pronto && haRecentes);
         AtualizarPesquisaHabilitada(folhas);
         Faixa.Habilitar(ComandosApp.ExibirMenos, folhas && zoom > PassosZoom[0] + 0.001);

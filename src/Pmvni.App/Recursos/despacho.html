@@ -44,10 +44,11 @@
         13px 'Segoe UI',
         sans-serif;
     }
+    /* Sem fundo próprio: a página deixa ver o Mica da janela, e as folhas flutuam sobre ele. */
     body {
       display: flex;
       flex-direction: column;
-      background: var(--fundo);
+      background: transparent;
       overflow: hidden;
     }
     [hidden] {
@@ -521,7 +522,10 @@
       left: 0;
       background: white;
       color: #101010;
-      box-shadow: 0 1px 5px #0003;
+      border-radius: 2px;
+      box-shadow:
+        0 1px 3px #0000002b,
+        0 10px 30px #1b2a2133;
       overflow: hidden;
     }
     #fluxo {

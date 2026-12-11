@@ -87,6 +87,21 @@ public sealed partial class MainWindow
         await s.DisposeAsync();
     }
 
+    /// <summary>"Descartar rascunho" (faixa › Arquivo): depois de confirmar, fecha o relatório sem gravar o que mudou desde a última
+    /// gravação e sem guardar a recuperação. O salvamento automático espera a resposta, para não gravar o que está sendo descartado.</summary>
+    async Task DescartarRascunhoDoRelatorioAsync()
+    {
+        if (sessao is not { TemAlteracoesNaoGravadas: true } s) return;
+        autosave.Stop();
+        var descartar = await Perguntas.Atual.ConfirmarAsync("Descartar o rascunho?",
+            "O relatório será fechado sem gravar as alterações feitas desde a última gravação. Esta ação não pode ser desfeita.",
+            "Descartar", "Continuar editando", destrutiva: true);
+        if (!ReferenceEquals(sessao, s)) return;
+        if (!descartar) { ReiniciarAutosave(); return; }
+        s.DescartarAlteracoes = true;
+        await DescartarSessaoAsync(s);
+    }
+
     /// <summary>Fecha o relatório aberto. Alterações não gravadas: grava sozinho; só pergunta se a gravação falhar (ou não puder ser
     /// feita: conflito, somente leitura): "Salvar como…", "Fechar sem salvar (a recuperação fica guardada)" ou "Cancelar". Devolve false
     /// se o relatório continua aberto.</summary>

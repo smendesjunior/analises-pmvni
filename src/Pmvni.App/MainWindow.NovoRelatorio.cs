@@ -1413,6 +1413,11 @@ public sealed partial class MainWindow
     {
         MostrarMensagem(origem.Severity, origem.Title, origem.Message);
         var aviso = AvisoDoModulo;
+        var transparente = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var acoes = new Button { Padding = new Thickness(0), BorderThickness = new Thickness(0), IsTabStop = false, Background = transparente };
+        foreach (var chave in new[] { "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed" })
+            acoes.Resources[chave] = transparente;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(acoes, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         var botao = new Button { Content = "Retomar análise" };
         IconeDeAcao.SetGlifo(botao, Glifos.Executar);
         Dicas.Aplicar(botao, "Retomar análise", $"Continuar a análise de {FluxoNovoRelatorio.Identificacao(processo)}.");
@@ -1422,7 +1427,24 @@ public sealed partial class MainWindow
             try { await TentarAsync(() => AbrirHistoricoAsync(processo, registro)); }
             finally { botao.IsEnabled = true; }
         };
-        aviso.ActionButton = botao;
+        // "Descartar" ao lado de "Retomar análise" (2026-12-11). O aviso só aceita um botão de ação: os dois vão dentro de um botão sem
+        // visual próprio, que não recebe foco nem reage ao mouse.
+        var descartar = new Button { Content = "Descartar" };
+        IconeDeAcao.SetGlifo(descartar, Glifos.Excluir);
+        Dicas.Aplicar(descartar, "Descartar", $"Tira a análise de {FluxoNovoRelatorio.Identificacao(processo)} da retomada. O que ela já produziu continua na pasta do processo.");
+        descartar.Click += async (_, _) =>
+        {
+            if (!await Perguntas.Atual.ConfirmarAsync("Descartar a análise parada?",
+                $"A análise de {FluxoNovoRelatorio.Identificacao(processo)} deixa de ser oferecida para retomada.", "Descartar", "Manter", destrutiva: true))
+                return;
+            await TentarAsync(() => { DescartarAnalisePendente(processo, registro); return Task.CompletedTask; });
+            if (ReferenceEquals(aviso.ActionButton, acoes)) { aviso.ActionButton = null; aviso.IsOpen = false; }
+        };
+        var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        linha.Children.Add(botao);
+        linha.Children.Add(descartar);
+        acoes.Content = linha;
+        aviso.ActionButton = acoes;
     }
 
     // ---------- barra de título ----------

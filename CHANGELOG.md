@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.2.1
+
+- Relatórios › Arquivo ganhou Descartar rascunho: depois de confirmar, fecha o relatório sem gravar as alterações feitas desde a última gravação e sem guardar a recuperação. Fica desabilitado quando não há nada por gravar.
+- O aviso de análise que ficou pela metade ganhou o botão Descartar, ao lado de Retomar análise.
+- A folha do despacho deixou de ter fundo próprio: a página mostra o fundo da janela, e a folha branca flutua com sombra.
+
 ## 6.2.0
 
 - Botão direito na folha do despacho abre um menu com os comandos do trecho: recortar, copiar, colar, preencher o campo, nova exigência, mover, ocultar ou excluir a exigência, ocultar o campo do cabeçalho ou o parágrafo, restaurar o texto original e, nas tabelas, inserir e excluir linhas e colunas.

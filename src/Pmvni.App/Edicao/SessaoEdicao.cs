@@ -111,6 +111,9 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     /// <summary>Há registros que o arquivo ainda não tem (estão só na memória e no diário).</summary>
     public bool TemAlteracoesNaoGravadas => Revisao.Pendentes.Count > 0;
 
+    /// <summary>"Descartar rascunho": ao fechar, o diário de recuperação sai junto (as alterações não gravadas não voltam a ser oferecidas).</summary>
+    public bool DescartarAlteracoes { get; set; }
+
     /// <summary>O diário de recuperação está recebendo os registros.</summary>
     public bool DiarioAtivo => diario.Ativo;
     public SessaoRevisao Revisao { get; }
@@ -543,7 +546,7 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         var t = trava;
         trava = null;
         try { t?.Dispose(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        diario.Fechar(guardar: TemAlteracoesNaoGravadas);
+        diario.Fechar(guardar: TemAlteracoesNaoGravadas && !DescartarAlteracoes);
         await Task.Run(Recompositor.Dispose);
     }
 }
