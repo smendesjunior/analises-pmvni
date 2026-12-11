@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.1.27
+
+- A folha do despacho passou a se comportar como um editor de texto. O texto corre de uma folha para a outra linha a linha e volta sozinho quando é apagado; a data e a assinatura continuam juntas.
+- As setas, Tab, Ctrl+Home e Ctrl+End levam o cursor de um campo ao outro, como num texto só. Clicar na margem ou ao lado de uma linha põe o cursor no campo mais próximo.
+- A faixa ganhou abas (Página Inicial, Inserir, Despacho, Revisão, Exibir e Tabela). Novos comandos: colar com formatação ou somente o texto, pincel de formatação, aumentar e diminuir a fonte, mais fontes e cores, maiúsculas e minúsculas, símbolos, data, tabelas com escolha de linhas e colunas e edição de linhas e colunas, localizar e substituir, contagem de palavras, zoom, painel de navegação, marcas de parágrafo e ir ao próximo campo a preencher (F8).
+- A barra de status mostra a página, as palavras, os campos a preencher e o zoom. O Desfazer volta a digitação por trechos, e não letra por letra.
+
 ## 6.1.26
 
 - Os cinco despachos distinguem os campos de preenchimento dos trechos de redação na folha. A descrição de materiais, o encaminhamento e o texto de uso geral aceitam parágrafos e listas. Os formulários identificam os campos pendentes como os demais despachos e mantêm a data junto da assinatura na folha.

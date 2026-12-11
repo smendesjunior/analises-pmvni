@@ -21,7 +21,9 @@ public sealed partial class PaginaNovoDespacho
     internal Func<string, string, string, CancellationToken, Task<string>>? PedirAIaNoEditor { get; set; }
     internal Func<string, Task>? InstruirDocumento { get; set; }
     internal event Action<Windows.Foundation.Point>? MenuDespachoPedido;
-    internal event Action? PrimeiraExigencia;
+    internal event Action? PrimeiraExigencia, NovaExigencia;
+    /// <summary>A edição em curso continua a digitação anterior no mesmo campo: entra no mesmo passo do Desfazer.</summary>
+    internal bool EdicaoContinua { get; private set; }
     internal event Action<string>? ExigenciaSeguinte;
     internal void EstadoInstrucao(bool ocupado, bool limpar = false) =>
         EnviarDocumento(new { tipo = "estadoInstrucao", ocupado, limpar });
@@ -67,6 +69,8 @@ public sealed partial class PaginaNovoDespacho
             web.Settings.AreHostObjectsAllowed = false;
             web.NavigationStarting += (_, e) => { if (e.Uri != "about:blank" && !e.Uri.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase)) e.Cancel = true; };
             web.NewWindowRequested += (_, e) => e.Handled = true;
+            // O botão Colar da faixa lê a área de transferência; a folha só carrega o HTML embutido no aplicativo.
+            web.PermissionRequested += (_, e) => { if (e.PermissionKind == CoreWebView2PermissionKind.ClipboardRead) e.State = CoreWebView2PermissionState.Allow; };
             web.WebMessageReceived += (_, e) => ReceberDocumento(e.WebMessageAsJson);
             using var arquivo = typeof(PaginaNovoDespacho).Assembly.GetManifestResourceStream("Pmvni.App.despacho.html")!;
             using var leitor = new StreamReader(arquivo);
@@ -136,8 +140,9 @@ public sealed partial class PaginaNovoDespacho
             {
                 case "editar" when CampoValido() && TextoRicoJson.Ler(m["rico"]) is { } rico:
                     recebendoDigitacao = true;
+                    EdicaoContinua = m["continua"] is JsonValue continua && continua.TryGetValue<bool>(out var juntar) && juntar;
                     try { GrupoEditado?.Invoke([new(chave, rico.TextoPlano, ConteudoDespacho.AceitaFormatacao(chave) ? rico : null)]); }
-                    finally { recebendoDigitacao = false; }
+                    finally { recebendoDigitacao = false; EdicaoContinua = false; }
                     break;
                 case "menuDespacho":
                     MenuDespachoPedido?.Invoke(new(m["x"]?.GetValue<double>() ?? 0, m["y"]?.GetValue<double>() ?? 0));
@@ -147,6 +152,9 @@ public sealed partial class PaginaNovoDespacho
                     break;
                 case "primeiraExigencia":
                     PrimeiraExigencia?.Invoke();
+                    break;
+                case "novaExigencia":
+                    NovaExigencia?.Invoke();
                     break;
                 case "instruirDocumento" when InstruirDocumento is { } instruir: await instruir(S("instrucao")); break;
                 case "atualizar": AtualizarDocumento(); break;

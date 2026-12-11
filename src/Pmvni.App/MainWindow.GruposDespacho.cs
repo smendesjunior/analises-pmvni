@@ -12,6 +12,8 @@ public sealed partial class MainWindow
     readonly Stack<RascunhoDespacho.Estado> refazerDespacho = new();
     /// <summary>O rascunho a que as pilhas se referem: outro rascunho (tipo, processo, relatório trocados) começa um histórico novo.</summary>
     RascunhoDespacho? rascunhoDoHistorico;
+    /// <summary>O último passo do Desfazer veio da digitação na folha: a digitação seguinte no mesmo campo junta-se a ele.</summary>
+    bool ultimoPassoFoiDigitacao;
 
     /// <summary>Uma correção na edição, fora do preparo: só aí cabe uma exigência nova.</summary>
     bool PodeAdicionarExigencia =>
@@ -26,7 +28,8 @@ public sealed partial class MainWindow
             foreach (var e in edicoes)
                 if (e.Rico is { } rico) ConteudoDespacho.AplicarEdicaoRica(r, e.Chave, rico);
                 else ConteudoDespacho.AplicarEdicao(r, e.Chave, e.Texto);
-        });
+        }, digitacao: true, juntar: n.EdicaoContinua);
+        n.NovaExigencia += () => { if (PodeAdicionarExigencia) AdicionarExigenciaNaFolha(); };
         n.GrupoVisibilidade += (grupo, visivel) => MudarPeloGrupo(r => r.DefinirGrupoVisivel(grupo, visivel));
         n.CampoCabecalhoVisibilidade += (chave, visivel, campos) =>
             MudarPeloGrupo(r => r.DefinirCampoCabecalhoVisivel(chave, visivel, campos));
@@ -55,21 +58,25 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Uma mudança vinda da janela do grupo: no rascunho em edição, com Desfazer, e a prévia redesenhada.</summary>
-    void MudarPeloGrupo(Action<RascunhoDespacho> mudar)
+    void MudarPeloGrupo(Action<RascunhoDespacho> mudar, bool digitacao = false, bool juntar = false)
     {
         if (novo is not { Passo: PassoNovoDespacho.Conteudo, Preparando: false, Rascunho: { } r }) return;
-        MudarRascunho(r, () => mudar(r));
+        MudarRascunho(r, () => mudar(r), digitacao, juntar);
         AtualizarPrevia();
     }
 
     /// <summary>Guarda o retrato de antes no Desfazer (só se a mudança mudou algo) e esvazia o Refazer.</summary>
-    void MudarRascunho(RascunhoDespacho r, Action mudar)
+    /// <param name="digitacao">A mudança veio da digitação na folha.</param>
+    /// <param name="juntar">Continua a digitação anterior no mesmo campo: o Desfazer volta ao retrato de antes da sequência toda,
+    /// como num editor de texto, e não letra por letra.</param>
+    void MudarRascunho(RascunhoDespacho r, Action mudar, bool digitacao = false, bool juntar = false)
     {
-        if (!ReferenceEquals(rascunhoDoHistorico, r)) { desfazerDespacho.Clear(); refazerDespacho.Clear(); rascunhoDoHistorico = r; }
+        if (!ReferenceEquals(rascunhoDoHistorico, r)) { desfazerDespacho.Clear(); refazerDespacho.Clear(); rascunhoDoHistorico = r; ultimoPassoFoiDigitacao = false; }
         var antes = r.Salvar();
         mudar();
         if (r.Salvar().Igual(antes)) return;
-        desfazerDespacho.Push(antes);
+        if (!(juntar && ultimoPassoFoiDigitacao && desfazerDespacho.Count > 0)) desfazerDespacho.Push(antes);
+        ultimoPassoFoiDigitacao = digitacao;
         refazerDespacho.Clear();
     }
 
@@ -79,6 +86,7 @@ public sealed partial class MainWindow
         var (de, para) = desfazer ? (desfazerDespacho, refazerDespacho) : (refazerDespacho, desfazerDespacho);
         if (!de.TryPop(out var estado)) return;
         para.Push(r.Salvar());
+        ultimoPassoFoiDigitacao = false;
         r.Restaurar(estado);
         AtualizarPrevia();
     }
