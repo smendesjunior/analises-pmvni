@@ -80,14 +80,4 @@ public sealed class GruposNaJanelaTestes
     [InlineData(1, "1 edição não aplicada")]
     [InlineData(3, "3 edições não aplicadas")]
     public void rodape_conta_as_pendentes(int n, string esperado) => Assert.Equal(esperado, GruposNaJanela.Rodape(n));
-
-    /// <summary>"a data colada no parágrafo anterior": o espaço antes da data é o maior entre o "depois" do último parágrafo e o "antes"
-    /// da data, como no Word.</summary>
-    [Theory]
-    [InlineData(16, 18, 18)]
-    [InlineData(24, 18, 24)]
-    [InlineData(double.NaN, 18, 18)]
-    [InlineData(-3, 12, 12)]
-    public void espaco_antes_da_data_e_o_maior(double depois, double antes, double esperado) =>
-        Assert.Equal(esperado, FechoDaPrevia.Espaco(depois, antes));
 }

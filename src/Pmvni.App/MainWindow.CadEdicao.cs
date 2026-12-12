@@ -88,7 +88,8 @@ public sealed partial class MainWindow
             await MostrarDocumentoCadAsync(doc, false, true);
             throw;
         }
-        cadModificado = true;
+        // Desfazer até o ponto gravado deixa o desenho igual ao arquivo: o aviso "Alterações não gravadas" some.
+        cadModificado = !doc.NoPontoGravado;
         await MostrarDocumentoCadAsync(doc, false, true);
         EnviarCad(new { tipo = "edicao", mensagem = resultado.Mensagem, selecionar = resultado.Ids });
     }

@@ -91,10 +91,11 @@ public class SemIaPorPadraoTestes
         Assert.Contains("!TrouxeEdicoes", sessao, StringComparison.Ordinal);
 
         // A IA continua sob comando também: a caixa de instrução e o "Ajustar com IA" da exigência.
-        var chamadas = fonte.Split("AplicarInstrucaoAsync(").Skip(1).ToList();
-        Assert.Equal(3, chamadas.Count);   // o clique, o Enter e a definição
-        Assert.Contains("n.BotaoAplicarInstrucao.Click += async (_, _) => await AplicarInstrucaoAsync(n.CaixaInstrucao.Text);", fonte, StringComparison.Ordinal);
-        Assert.Contains("\"Ajustar com IA\"", File.ReadAllText(FonteApp("Paginas", "PaginaNovoDespacho.Folhas.cs")), StringComparison.Ordinal);
+        // 2026-12-10 (d96fe10): a prévia em folhas virou o editor HTML; a instrução chega pela página (InstruirDocumento), e o
+        // "Ajustar com IA" da exigência mora no editor de texto do despacho.
+        Assert.Contains("n.InstruirDocumento = AplicarInstrucaoAsync;", fonte, StringComparison.Ordinal);
+        Assert.Contains("async Task AplicarInstrucaoAsync(string instrucao)", fonte, StringComparison.Ordinal);
+        Assert.Contains("\"Ajustar com IA\"", File.ReadAllText(FonteApp("Paginas", "EditorTextoDespacho.cs")), StringComparison.Ordinal);
         Assert.Contains("Instrução: junte os itens de cotas", IaDespacho.Prompt(r, "junte os itens de cotas"), StringComparison.Ordinal);
 
         // Os avisos: enquanto resume, sem resumo (com o motivo) e resumido.

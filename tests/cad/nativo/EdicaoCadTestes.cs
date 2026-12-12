@@ -15,6 +15,37 @@ public sealed class EdicaoCadTestes
     static bool Existe(DocumentoCad doc, string id) =>
         JsonSerializer.SerializeToElement(doc.Modelo()).GetProperty("entidades").EnumerateArray().Any(e => e.GetProperty("id").GetString() == id);
 
+    /// <summary>2026-12-11: desfazer até o ponto gravado apaga o aviso "Alterações não gravadas"; uma alteração nova depois de
+    /// desfazer não volta a ele.</summary>
+    [Fact]
+    public void DesfazerAteOPontoGravadoDeixaODesenhoSemAlteracoes()
+    {
+        var doc = DocumentoCad.Novo();
+        Assert.True(doc.NoPontoGravado);
+        var linha = doc.Criar("linha", "Model", [[0, 0], [4, 0]]);
+        Assert.False(doc.NoPontoGravado);
+        doc.MarcarGravado();
+        Assert.True(doc.NoPontoGravado);
+
+        doc.Transladar([linha], 1, 0);
+        doc.Transladar([linha], 0, 1);
+        Assert.False(doc.NoPontoGravado);
+        doc.Desfazer();
+        Assert.False(doc.NoPontoGravado);
+        doc.Desfazer();
+        Assert.True(doc.NoPontoGravado);
+        doc.Desfazer();   // antes do ponto gravado (a criação da linha): diferente do arquivo
+        Assert.False(doc.NoPontoGravado);
+        doc.Refazer();
+        Assert.True(doc.NoPontoGravado);
+
+        doc.Desfazer();
+        doc.Criar("linha", "Model", [[5, 5], [6, 6]]);   // outro caminho: o refazer some e o ponto gravado não volta
+        Assert.False(doc.NoPontoGravado);
+        doc.Desfazer();
+        Assert.False(doc.NoPontoGravado);
+    }
+
     [Theory]
     [InlineData(".dwg")]
     [InlineData(".dxf")]

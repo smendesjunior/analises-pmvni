@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.7.1
+
+- CAD: desfazer até o ponto em que o desenho foi aberto ou gravado apaga o aviso "Alterações não gravadas".
+- Despachos: saíram as medidas da prévia antiga em folhas, substituída pelo editor do despacho na 6.6; os testes passam a conferir o editor atual e os modelos de despacho regravados no kit em 09/12.
+
 ## 6.7.0
 
 - CAD: a faixa de opções do app passa a ser a única barra do módulo, em seis abas (Página Inicial, Desenhar, Editar, Exibir, Conferências e IA), com o nome do desenho no cabeçalho; a página do desenho segue as cores e o tema claro ou escuro do app.

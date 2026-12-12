@@ -340,7 +340,7 @@ public sealed partial class MainWindow
             }
             planoAplicadoCad = null;
             await Task.Run(() => PlanoCad.Desfazer(doc, feito.Passos));
-            cadModificado = true;
+            cadModificado = !doc.NoPontoGravado;
             await MostrarDocumentoCadAsync(doc, false, true);
             Responder(true, feito.Passos == 1 ? "Plano desfeito: 1 operação." : $"Plano desfeito: {feito.Passos} operações.");
         }

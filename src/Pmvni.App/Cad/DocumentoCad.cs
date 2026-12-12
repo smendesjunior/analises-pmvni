@@ -206,6 +206,9 @@ internal sealed partial class DocumentoCad
             if (!f.pontos.All(p => double.IsFinite(p[0]+dx) && double.IsFinite(p[1]+dy)))
                 throw new ArgumentOutOfRangeException(nameof(dx), "O deslocamento ultrapassa o intervalo das coordenadas.");
             var delta = new XYZ(dx, dy, 0);
+            // Fora do histórico: desfazer tudo já não leva ao desenho gravado (EdicaoCad.NoPontoGravado).
+            pontoGravadoPerdido = true;
+            ResumirHistorico();
             switch (entidade)
             {
                 case Line l:

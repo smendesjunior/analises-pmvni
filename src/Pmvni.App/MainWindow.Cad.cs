@@ -407,7 +407,7 @@ public sealed partial class MainWindow
         if (destino == null) return false;
         await Task.Run(() => doc.SalvarCopia(destino));
         // Só marca como gravado se o desenho aberto ainda é o que foi gravado.
-        if (ReferenceEquals(doc, documentoCad)) cadModificado = false;
+        if (ReferenceEquals(doc, documentoCad)) { cadModificado = false; doc.MarcarGravado(); }
         EnviarCad(new { tipo = "salvo", mensagem = "Cópia gravada em " + destino });
         return true;
     }

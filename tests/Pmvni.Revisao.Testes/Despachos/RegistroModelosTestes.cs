@@ -18,8 +18,10 @@ public sealed class RegistroModelosTestes
         // mudou nos dois: a margem de cima da seção passou de 1417 para 1691 twips (o corpo já começa abaixo da faixa do cabeçalho, como
         // nos modelos de retirada, devolução e uso geral) e o parágrafo vazio de abertura perdeu o espaço correspondente. O Editor lê o
         // mesmo caminho e confere o mesmo registro; as medidas novas estão em LayoutDespachoTestes e CabecalhoRodapeTestes.
-        Assert.Equal("59cf65437278e0d56b9c060ab989180795358e82b476da425e63fe52840beb24", r.Modelos[0].Sha256);
-        Assert.Equal("84fe629a1d78d5e8018e1f48fe24c18650d482149d7e6be4fba6ebd5e30a9baa", r.Modelos[1].Sha256);
+        // 2026-12-11: os dois modelos foram regravados no kit em 2026-12-09 (registro na revisão 18, "atualizado_em": "2026-12-10"),
+        // junto com o editor HTML do despacho; o registro confere (nada indisponível) e LayoutDespachoTestes e CabecalhoRodapeTestes passam.
+        Assert.Equal("8a4879288ca61ecc2f64a6d2b575186059b4ae61e19b59b194b9a18d2374ea86", r.Modelos[0].Sha256);
+        Assert.Equal("c8046708ab56f532d19534410edb6f1a8a9c613c5fc2c66c195abc3aba0f908a", r.Modelos[1].Sha256);
         // Auditoria 2026-11-28: a fonte é sempre o registro 02 - MODELOS DE DOCUMENTOS da pasta do kit.
         Assert.NotNull(r.Fonte);
         var revisaoRegistrada = (int)JsonNode.Parse(File.ReadAllText(r.Fonte!.Registro))!["templates_revision"]!;

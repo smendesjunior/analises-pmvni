@@ -33,16 +33,36 @@ internal sealed partial class DocumentoCad
 
     // ---------- Histórico ----------
 
-    volatile bool haDesfazer, haRefazer;
+    volatile bool haDesfazer, haRefazer, noPontoGravado = true;
+    /// <summary>O passo do topo do histórico quando o desenho foi aberto ou gravado (null = histórico vazio). O desenho está como foi
+    /// gravado quando o topo volta a ser este passo; <see cref="pontoGravadoPerdido"/> marca o histórico esvaziado por uma falha.</summary>
+    PassoCad? passoGravado;
+    bool pontoGravadoPerdido;
 
     /// <summary>Se há passo a desfazer e a refazer. Sem trava: a faixa pergunta isto na linha da interface, que não pode esperar
     /// uma gravação ou uma leitura do modelo em andamento.</summary>
     internal (bool Desfazer, bool Refazer) Historico() => (haDesfazer, haRefazer);
 
+    /// <summary>Se o desenho está igual ao que foi aberto ou gravado por último (2026-12-11: desfazer tudo apaga o aviso
+    /// "Alterações não gravadas"). Sem trava, como <see cref="Historico"/>.</summary>
+    internal bool NoPontoGravado => noPontoGravado;
+
+    /// <summary>O estado atual passa a ser o gravado (depois de "Salvar cópia").</summary>
+    internal void MarcarGravado()
+    {
+        lock (sincronismo)
+        {
+            passoGravado = passosDesfazer.Count > 0 ? passosDesfazer[^1] : null;
+            pontoGravadoPerdido = false;
+            ResumirHistorico();
+        }
+    }
+
     void ResumirHistorico()
     {
         haDesfazer = passosDesfazer.Count > 0;
         haRefazer = passosRefazer.Count > 0;
+        noPontoGravado = !pontoGravadoPerdido && ReferenceEquals(passosDesfazer.Count > 0 ? passosDesfazer[^1] : null, passoGravado);
     }
 
     internal ResultadoEdicaoCad Desfazer() => Percorrer(passosDesfazer, passosRefazer, true);
@@ -65,6 +85,7 @@ internal sealed partial class DocumentoCad
                 // Um passo pela metade não pode ser repetido nem invertido: o histórico recomeça do estado atual.
                 passosDesfazer.Clear();
                 passosRefazer.Clear();
+                pontoGravadoPerdido = true;
                 ResumirHistorico();
                 throw new InvalidOperationException("Não foi possível " + (desfazendo ? "desfazer" : "refazer") + " a alteração (" + passo.Nome
                     + "). O histórico foi esvaziado; confira o desenho antes de gravar.", ex);
