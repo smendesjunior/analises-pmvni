@@ -41,7 +41,11 @@ public static class NormaDoKit
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { File.WriteAllBytes(tmp, bytes); File.Move(tmp, path, true); }
+        try
+        {
+            File.WriteAllBytes(tmp, bytes);
+            AcervoLegislacao.ComRepeticao(() => File.Move(tmp, path, overwrite: true));
+        }
         finally { File.Delete(tmp); }
     }
 

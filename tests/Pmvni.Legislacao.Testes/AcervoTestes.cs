@@ -19,6 +19,31 @@ public sealed class AcervoTestes : IDisposable
     string Bak => Path.Combine(c.Dados, "catalogo.json.bak");
 
     [Fact]
+    public void IndiceDoKitToleraLeitorTemporarioDuranteSubstituicao()
+    {
+        var kit = Path.Combine(c.Dados, "kit");
+        var inventario = Path.Combine(kit, "00 - INDICE DO KIT", "indice_do_kit.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(inventario)!);
+        File.WriteAllText(inventario, """{"arquivos":[]}""");
+        var lei = c.Anexar(Cenario.Lei);
+        NormaDoKit.Sincronizar(kit, c.Acervo, lei);
+        var pdf = Directory.GetFiles(kit, "*.pdf", SearchOption.AllDirectories).Single();
+        var indice = Path.ChangeExtension(pdf, ".json");
+        File.WriteAllText(indice, "{}");
+        using var leitor = File.OpenRead(indice);
+        var liberar = new Thread(() =>
+        {
+            Thread.Sleep(200);
+            leitor.Dispose();
+        });
+        liberar.Start();
+        try { NormaDoKit.Sincronizar(kit, c.Acervo, lei); }
+        finally { liberar.Join(); }
+        Assert.Equal(lei.Sha256, JsonNode.Parse(File.ReadAllText(indice))!["sha256"]?.ToString());
+        Assert.Empty(Directory.GetFiles(kit, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    [Fact]
     public void IndiceDoKitAcompanhaInclusaoSubstituicaoERecuperacao()
     {
         var kit = Path.Combine(c.Dados, "kit");
