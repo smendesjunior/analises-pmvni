@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using System.Security.Cryptography;
 
 namespace Pmvni.App;
@@ -104,9 +106,15 @@ public sealed partial class MainWindow
             for(int i=0;i<200 && consultaPdf!=null;i++)await Task.Delay(50);
             if(consultaPdf!=null)throw new InvalidOperationException("A resposta não chegou à conversa.");
         }
+        await EnviarPedidoPdfAsync();
+        if(chamadas!=1 || !prompt.EndsWith("Pedido do analista: "+rascunho+"\n",StringComparison.Ordinal) ||
+            historicoPdf.Turnos.Last().Pergunta!=rascunho || PedidoPdf.Text!="")
+            throw new InvalidOperationException("A pergunta digitada não chegou ao modelo com o recorte. "+StatusPdf.Text);
+        PreencherPdf(rascunho);
         foreach(AcaoPdf acao in new AcaoPdf[] {
             new("Página Inicial","Está correto?","Está correto?"),
             new("Acessibilidade","Rampas","Calcular inclinação"),
+            new("Acessibilidade","Escadas","Conferir escada"),
             new("Edificação","Ambientes","Cozinha"),
             new("Urbanismo","Estacionamento","Contar vagas"),
             new("Medir","Índices","Taxa de ocupação"),
@@ -120,7 +128,8 @@ public sealed partial class MainWindow
             await manipuladores[id]();
             await EsperarResposta();
             var turno=historicoPdf.Turnos.Last();
-            if(chamadas!=antes+1 || !prompt.Contains(pergunta) || prompt.Contains(rascunho) ||
+            if(chamadas!=antes+1 || !prompt.EndsWith("Pedido do analista: "+pergunta+"\n",StringComparison.Ordinal) || prompt.Contains(rascunho) ||
+                (acao.Nome=="Conferir escada" && !prompt.Contains("número de espelhos × altura")) ||
                 turno.Pergunta!=pergunta || turno.Resposta!="Resposta de teste "+chamadas || turno.Regioes.Length!=1 ||
                 PedidoPdf.Text!=rascunho || VistaPdf.SelectedIndex!=0 || LateralPdf.Visibility!=Visibility.Visible ||
                 MensagensPdf.Children.Count!=historicoPdf.Turnos.Count)
@@ -175,5 +184,23 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("Falha no cancelamento da pergunta. "+StatusPdf.Text);
         if (!manipuladores.ContainsKey(ComandosApp.PdfAbrir))
             throw new InvalidOperationException("Comando de abertura de PDF indisponível.");
+
+        // Uma resposta antiga deve reabrir diagramada, sem reescrever a conversa.
+        var exemplo = ultimo with { Pergunta = "Confira a escada.", Resposta = "**Evidência:** planta A.\n\n- 18 degraus" };
+        historicoPdf.Turnos.Add(exemplo);
+        ExibirConversaPdf();
+        var cartao = MensagensPdf.Children.Last();
+        if (cartao is not Border { Child: StackPanel grupos } ||
+            grupos.Children.FirstOrDefault() is not Border { Child: StackPanel cabecalho } ||
+            cabecalho.Children.FirstOrDefault() is not TextBlock { TextAlignment: TextAlignment.Left, IsTextSelectionEnabled: true } perguntaExibida ||
+            perguntaExibida.Text != exemplo.Pergunta ||
+            grupos.Children.OfType<StackPanel>().SelectMany(g => g.Children).OfType<RichTextBlock>().FirstOrDefault()
+                is not { TextAlignment: TextAlignment.Left, IsTextSelectionEnabled: true } leitura ||
+            leitura.Blocks.Count != 2 || leitura.Blocks[0] is not Paragraph primeiro ||
+            primeiro.Inlines[0] is not Run { Text: "Evidência:" } rotulo || rotulo.FontWeight.Weight < 600 ||
+            !historicoPdf.Turnos.Last().Resposta.StartsWith("**", StringComparison.Ordinal))
+            throw new InvalidOperationException("A conversa PDF perdeu alinhamento, seleção, negrito ou o texto original.");
+        historicoPdf.Turnos.RemoveAt(historicoPdf.Turnos.Count - 1);
+        ExibirConversaPdf();
     }
 }

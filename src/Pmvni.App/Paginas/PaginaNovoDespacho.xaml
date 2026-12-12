@@ -30,7 +30,7 @@
             Canvas.ZIndex="1"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
         <!-- Cartões de origem e conteúdo com os estilos de painel de Estilos.xaml. -->
         <StackPanel Padding="16,14,16,20" Spacing="12">
-          <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" Style="{StaticResource PmvniCabecalhoModulo}">
+          <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" Style="{StaticResource PmvniCabecalhoModulo}">
             <local:IconeDeModulo Modulo="Despachos"/>
             <TextBlock Grid.Column="1" x:Name="TextoTitulo" x:FieldModifier="internal" Text="Novo despacho" Style="{StaticResource PmvniTituloPaginaStyle}" MaxLines="2" TextTrimming="CharacterEllipsis"
                        AutomationProperties.HeadingLevel="Level1"/>
@@ -42,6 +42,10 @@
               </Button>
             </Border>
             <TextBlock Grid.Row="1" Grid.Column="1" Text="Defina a origem e os documentos de referência." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
+            <local:AreaDeAvisos Grid.Row="2" Grid.ColumnSpan="3" RecuoAberto="0,8,0,0">
+              <InfoBar x:Name="AvisoRecuperado" x:FieldModifier="internal" Severity="Informational"
+                       Title="Rascunho recuperado" IsOpen="False" IsClosable="True"/>
+            </local:AreaDeAvisos>
           </Grid>
 
           <Border Style="{StaticResource PmvniPainelCartao}">

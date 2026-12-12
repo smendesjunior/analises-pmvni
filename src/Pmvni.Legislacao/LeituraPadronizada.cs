@@ -20,6 +20,20 @@ public sealed record BlocoLei(TipoBlocoLei Tipo, string Rotulo, string Texto, in
     /// artigo, por exemplo) fica no mesmo bloco. 0 = só a <see cref="Pagina"/>.</summary>
     public int UltimaPagina { get; init; }
 
+    // Só há uma entrada por página de continuação com texto. Os registros imutáveis preservam
+    // a igualdade por valor do artigo quando a leitura é remontada com as figuras do PDF.
+    internal sealed record Continuacao(int Inicio, int Pagina, Continuacao? Anterior);
+    internal Continuacao? UltimaContinuacao { get; init; }
+
+    /// <summary>Página de origem do caractere de <see cref="Texto"/> (índice a partir de zero).
+    /// Índices negativos identificam o rótulo que precede o corpo do dispositivo.</summary>
+    public int PaginaDoCaractere(int indice)
+    {
+        for (var parte = UltimaContinuacao; parte != null; parte = parte.Anterior)
+            if (indice >= parte.Inicio) return parte.Pagina;
+        return Pagina;
+    }
+
     /// <summary>O bloco ocupa <paramref name="pagina"/>?</summary>
     public bool Ocupa(int pagina) => pagina >= Pagina && pagina <= Math.Max(Pagina, UltimaPagina);
 }
@@ -69,6 +83,7 @@ public static partial class LeituraPadronizada
         var texto = new StringBuilder();
         var paginaDoBloco = 1;
         var ultimaDoBloco = 1;
+        BlocoLei.Continuacao? continuacao = null;
         var viuArtigo = false;
         var viuEpigrafe = false;
 
@@ -77,7 +92,10 @@ public static partial class LeituraPadronizada
             if (atual is { } t && (rotulo.Length > 0 || texto.Length > 0))
             {
                 var corpo = Espacos().Replace(texto.ToString(), " ").Trim();
-                var bloco = new BlocoLei(t, rotulo, corpo, paginaDoBloco) { UltimaPagina = Math.Max(paginaDoBloco, ultimaDoBloco) };
+                var bloco = new BlocoLei(t, rotulo, corpo, paginaDoBloco)
+                {
+                    UltimaPagina = Math.Max(paginaDoBloco, ultimaDoBloco), UltimaContinuacao = continuacao
+                };
                 if (t == TipoBlocoLei.Artigo)
                 {
                     var n = vezes[rotulo] = vezes.GetValueOrDefault(rotulo) + 1;
@@ -88,6 +106,7 @@ public static partial class LeituraPadronizada
             atual = null;
             rotulo = "";
             texto.Clear();
+            continuacao = null;
             foreach (var f in pendentes) blocos.Add(BlocoDaFigura(f));
             pendentes.Clear();
         }
@@ -162,6 +181,8 @@ public static partial class LeituraPadronizada
                 if (atual is null) { Abrir(TipoBlocoLei.Texto, "", linha, p + 1); continue; }
                 if (texto.Length > 0 && texto[^1] == '-' && char.IsLower(linha[0])) texto.Length--; // hifenização do PDF
                 else if (texto.Length > 0) texto.Append(' ');
+                // A posição é a da primeira letra depois de juntar a palavra ou inserir o espaço.
+                if (p + 1 != ultimaDoBloco) continuacao = new(texto.Length, p + 1, continuacao);
                 texto.Append(linha);
                 ultimaDoBloco = p + 1;
             }

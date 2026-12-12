@@ -840,8 +840,7 @@ public sealed partial class MainWindow
 
     void AvisarRecuperado(SessaoNovoDespacho s)
     {
-        if (ReferenceEquals(novo, s) && s.Recuperado is { } g)
-            MostrarMensagem(InfoBarSeverity.Informational, "Rascunho recuperado", RascunhosGuardados.Recuperado(g.GravadoEm));
+        if (ReferenceEquals(novo, s)) N.MostrarRecuperacao(s.Recuperado?.GravadoEm);
     }
 
     void AtualizarPrevia()

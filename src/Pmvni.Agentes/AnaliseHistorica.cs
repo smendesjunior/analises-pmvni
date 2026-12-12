@@ -11,6 +11,24 @@ public sealed record AnaliseHistorica(Processo Processo, string Registro, Proved
 {
     public bool Legada => Provedor is null;
 
+    bool ParadaSemRelatorio => Situacao is "interrompida" or "pausada" or "cancelada" or "cota_esgotada" or "falhou" or "sem_resultado"
+        && Pacote is null && Documento is null && Pdf is null && !Legada;
+
+    internal bool PodeDescartar() => ParadaSemRelatorio && OrquestradorAnalise.ProvedorDoRegistro(Registro) == Provedor
+        && !TravaExecucao.EmAndamento(Processo.Pasta);
+
+    /// <summary>Reconfere a escolha sob a mesma trava usada na retomada. Só muda a situação da análise, mantendo o registro e os arquivos.</summary>
+    internal bool TentarDescartar()
+    {
+        if (!ParadaSemRelatorio || Provedor is not { } provedor) return false;
+        using var trava = TravaExecucao.Tentar(Processo.Pasta, provedor);
+        if (trava is null || Ler(Processo, ControlesDoProcesso.RegistroAtual(Processo.Pasta, Registro)) != this ||
+            OrquestradorAnalise.ProvedorDoRegistro(Registro) != provedor) return false;
+        using var historico = RegistroExecucao.Abrir(Registro, Processo.Pasta);
+        historico.Atualizar(o => o["situacao"] = "descartada");
+        return true;
+    }
+
     public string NomeDoProvedor => Provedor is { } p ? Provedores.Nome(p) : Provedores.NomeGeminiAntigo;
 
     public string Identificacao => $"{Processo.Protocolo ?? Processo.NomePasta} · {NomeDoProvedor} · {Situacao.Replace('_', ' ')} · {Alterada.ToLocalTime():dd/MM/yyyy HH:mm}";

@@ -24,7 +24,7 @@ public sealed partial class MainWindow
     Anexo? leiAberta;
     int paginaLei, totalPaginasLei;
     double escalaLei;
-    bool selecaoNaLei;
+    bool selecaoNaLei, selecaoPdfDaLei;
     IReadOnlyList<MarcadorLei> marcadoresLei = [];
     bool escopoTodas = true;
     IReadOnlyList<Anexo> anexosDoModulo = [];
@@ -215,8 +215,8 @@ public sealed partial class MainWindow
                 AtualizarRodapeLegislacao();
                 break;
             case "selecaoMudou":
-                selecaoNaLei = m.Dados.TryGetProperty("temSelecao", out var s) && s.ValueKind == JsonValueKind.True;
-                AtualizarComandos();
+                selecaoPdfDaLei = m.Dados.TryGetProperty("temSelecao", out var s) && s.ValueKind == JsonValueKind.True;
+                if (!NaLeituraPadronizada) AtualizarSelecaoDaLei();
                 break;
             case "atalho":
                 if (m.Dados.TryGetProperty("tecla", out var k) && k.ValueKind == JsonValueKind.String && Atalhos.Comando(k.GetString()!, Modulo.Legislacao) is { } id)
@@ -330,7 +330,7 @@ public sealed partial class MainWindow
             totalPaginasLei = aberta.Paginas;
             paginaLei = pagina is { } p ? Math.Clamp(p, 1, Math.Max(1, aberta.Paginas)) : 1;
             escalaLei = aberta.Escala;
-            selecaoNaLei = false;
+            selecaoPdfDaLei = selecaoNaLei = false;
             marcadoresLei = aberta.Marcadores;
             P.Leitor.Opacity = 1;
             P.TextoNadaAberto.Visibility = Visibility.Collapsed;
@@ -377,7 +377,7 @@ public sealed partial class MainWindow
         var estavaAberta = leiAberta is not null;
         leiAberta = null;
         marcadoresLei = [];
-        selecaoNaLei = false;
+        selecaoPdfDaLei = selecaoNaLei = false;
         paginaLei = totalPaginasLei = 0;
         if (l is not null) await l.FecharAsync();
         if (fechada) return;
@@ -569,7 +569,7 @@ public sealed partial class MainWindow
     async Task CopiarSelecaoNaVezAsync()
     {
         if (leitorPdf is null || leiAberta is null) return;
-        var s = await leitorPdf.ObterSelecaoAsync();
+        var s = NaLeituraPadronizada ? SelecaoPadronizada() : await leitorPdf.ObterSelecaoAsync();
         var texto = Citacao.TextoParaCopiar(s.Texto);
         if (texto.Length > 0) AreaTransferencia.Copiar(texto);
     }
@@ -577,7 +577,7 @@ public sealed partial class MainWindow
     async Task CopiarCitacaoNaVezAsync()
     {
         if (leitorPdf is null || leiAberta is not { } lei) return;
-        var s = await leitorPdf.ObterSelecaoAsync();
+        var s = NaLeituraPadronizada ? SelecaoPadronizada() : await leitorPdf.ObterSelecaoAsync();
         if (s.PaginaInicial is not { } pi || s.PaginaFinal is not { } pf) return;
         if (Citacao.De(s.Texto, lei.Titulo, pi, pf) is { } citacao) AreaTransferencia.Copiar(citacao);
     }

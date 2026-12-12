@@ -101,7 +101,11 @@ public sealed partial class MainWindow
                 && acoesDoAviso.Any(b => b is { Content: "Retomar análise", IsEnabled: true, Visibility: Visibility.Visible })
                 && acoesDoAviso.Any(b => b is { Content: "Descartar", IsEnabled: true, Visibility: Visibility.Visible });
             d["retomar_no_aviso"] = acaoVisivel;
-            d["ok"] = acaoVisivel && botoesOk && cartoes.Distinct().Count() == 2 && troca && semPlano && parcial && completo && entregue;
+            var descarteNaFaixa = ReferenceEquals(Faixa.VagaExtra.Content, NR.AcoesRetomadaFormulario)
+                && NR.AcoesRetomadaFormulario.Children.OfType<Button>().SequenceEqual([NR.BotaoContinuar, NR.BotaoDescartar])
+                && NR.BotaoDescartar is { Content: "Descartar análise…", IsEnabled: true, Visibility: Visibility.Visible };
+            d["descarte_na_faixa"] = descarteNaFaixa;
+            d["ok"] = acaoVisivel && descarteNaFaixa && botoesOk && cartoes.Distinct().Count() == 2 && troca && semPlano && parcial && completo && entregue;
             if (!(bool)d["ok"]!) d["erro"] = "Confira as rotas de análise disponíveis em Novo relatório e Ajustes.";
         }
         catch (Exception e)

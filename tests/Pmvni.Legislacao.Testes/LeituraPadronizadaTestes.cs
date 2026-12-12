@@ -47,6 +47,34 @@ public sealed class LeituraPadronizadaTestes
         Assert.False(Assert.Single(blocos, b => b.Rotulo == "Art. 1º").Ocupa(2));
     }
 
+    [Fact]
+    public void Citacao_localiza_os_caracteres_do_artigo_que_atravessa_paginas()
+    {
+        string[] paginas = ["Art. 1º A   obra\nsegue", "nesta   folha\ne conti-", "nua aqui.", "4", "Texto final."];
+        var artigo = Assert.Single(LeituraPadronizada.Estruturar(paginas));
+        Assert.Equal("A obra segue nesta folha e continua aqui. Texto final.", artigo.Texto);
+        Assert.Equal(1, artigo.PaginaDoCaractere(0));
+        Assert.Equal(1, artigo.PaginaDoCaractere(11)); // último "e" de "segue"
+        Assert.Equal(2, artigo.PaginaDoCaractere(13)); // primeiro "n" de "nesta"
+        Assert.Equal(2, artigo.PaginaDoCaractere(31)); // "i" antes do hífen removido
+        Assert.Equal(3, artigo.PaginaDoCaractere(32)); // "n" de "nua"
+        Assert.Equal(5, artigo.PaginaDoCaractere(42)); // a página 4 só tem o número
+        Assert.Equal(5, artigo.PaginaDoCaractere(artigo.Texto.Length - 1));
+        // Recriar a leitura com figuras precisa localizar o mesmo bloco pela igualdade de valor.
+        var comFiguras = LeituraPadronizada.Estruturar(paginas, [Figura(2, 1)]);
+        Assert.Equal(artigo, comFiguras[0]);
+    }
+
+    [Fact]
+    public void Rotulo_em_uma_pagina_e_corpo_na_seguinte_nao_deslocam_o_proximo_artigo()
+    {
+        var blocos = LeituraPadronizada.Estruturar(["Art. 1º", "Texto do artigo.\nArt. 2º Fim."]);
+        Assert.Equal(1, blocos[0].Pagina);
+        Assert.Equal(1, blocos[0].PaginaDoCaractere(-1));
+        Assert.Equal(2, blocos[0].PaginaDoCaractere(0));
+        Assert.Equal(2, blocos[1].PaginaDoCaractere(0));
+    }
+
     // ---- Resumo automático (correções 2026-11-15) ----
 
     [Theory]

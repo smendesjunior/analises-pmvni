@@ -106,6 +106,7 @@ public sealed partial class MainWindow
         if (!ReferenceEquals(novo, s) || s.Passo != PassoNovoDespacho.Conteudo || s.Preparando || s.Gravando) return;
         CancelarResumo();
         s.EsquecerEdicoes();
+        N.MostrarRecuperacao(null);
         if (s.Processo is { } processo) RascunhosGuardados.Apagar(RaizRascunhos, processo.Pasta, s.Tipo);
         s.Montar();
         PreencherConteudo(s);

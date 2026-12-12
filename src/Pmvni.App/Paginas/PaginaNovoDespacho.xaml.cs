@@ -64,6 +64,7 @@ public sealed partial class PaginaNovoDespacho : UserControl
     /// <summary>Passo 1 e 2 à vista (o 2 só com o rascunho pronto) ou o passo 3.</summary>
     internal void MostrarPasso(PassoNovoDespacho passo, bool soPdf)
     {
+        if (passo != PassoNovoDespacho.Conteudo) AvisoRecuperado.IsOpen = false;
         var conferencia = passo == PassoNovoDespacho.Conferencia;
         PainelEdicao.Visibility = conferencia ? Visibility.Collapsed : Visibility.Visible;
         PainelConferencia.Visibility = conferencia ? Visibility.Visible : Visibility.Collapsed;
@@ -85,6 +86,12 @@ public sealed partial class PaginaNovoDespacho : UserControl
         AvisoMensagem.Title = titulo;
         AvisoMensagem.Message = mensagem;
         AvisoMensagem.IsOpen = true;
+    }
+
+    internal void MostrarRecuperacao(DateTimeOffset? gravadoEm)
+    {
+        if (gravadoEm is { } quando) AvisoRecuperado.Message = RascunhosGuardados.Recuperado(quando);
+        AvisoRecuperado.IsOpen = gravadoEm.HasValue;
     }
 
     static Button BotaoDoAviso(string rotulo, Action acao)

@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.9.3
+
+- No E-mail, o menu Adicionar conta abre no primeiro clique, inclusive quando a janela ainda está recebendo o foco. Na lista de pastas, cada endereço ocupa duas linhas, com o domínio abaixo do nome.
+- No PDF, a conversa separa pergunta, dados da consulta e resposta. Títulos, listas e destaques ficam alinhados à esquerda. O botão Copiar retira as marcas de formatação. As instruções à IA pedem uma resposta por verificação, com a página, a região, as contas e os dados que faltam.
+- Em Legislação, a leitura padronizada permite selecionar e copiar trechos de vários artigos de uma vez. A citação identifica as páginas do trecho selecionado e deixa os resumos de fora.
+- Em Novo despacho, o aviso de rascunho recuperado fica na lateral e mantém livre o espaço acima da folha.
+- Em Relatórios, Descartar análise permite escolher qual análise interrompida retirar da lista de retomada. O Editor pede confirmação e preserva os arquivos do processo.
+
 ## 6.9.2
 
 - O mapa 3D mostra as palmeiras dos dois lados da BR-262 na Esplanada e o pátio contínuo do Esmig.

@@ -3,6 +3,90 @@ namespace Pmvni.App;
 /// <summary>Estilo das páginas internas da sessão de e-mail incorporada. O tema vem do Editor.</summary>
 internal static class EstiloPaginasDoCorreio
 {
+    // O Thunderbird lê o nome da conta por nameLabel.textContent. Os dois trechos
+    // continuam concatenados, sem espaços ou quebras no valor usado por ele.
+    internal const string EnderecosDasContas = """
+            Services.obs.addObserver(doc => {
+              if (!["about:3pane", "chrome://messenger/content/about3Pane.xhtml"]
+                  .includes(doc.documentURI.split(/[?#]/)[0])) return;
+              doc.addEventListener("DOMContentLoaded", () => {
+                const arvore = doc.getElementById("folderTree");
+                if (!arvore) return;
+                const janela = doc.defaultView;
+                const contas = "li[data-server-type]";
+                function separar(conta) {
+                  if (!["imap", "pop3", "ews", "graph"].includes(conta?.dataset.serverType)) return;
+                  const nome = conta.nameLabel;
+                  if (!nome || nome.childElementCount) return;
+                  const partes = /^([^\s@<>]+)(@[^\s@<>]+)$/.exec(nome.textContent);
+                  if (!partes) return;
+                  function linha(texto) {
+                    const el = doc.createElementNS("http://www.w3.org/1999/xhtml", "span");
+                    el.className = "pm-linha-endereco";
+                    el.textContent = texto;
+                    return el;
+                  }
+                  nome.replaceChildren(linha(partes[1]), linha(partes[2]));
+                }
+                arvore.querySelectorAll(contas).forEach(separar);
+                // A árvore troca os ramos ao mudar de modo e regrava o texto ao renomear.
+                const observar = new janela.MutationObserver(mudancas => {
+                  for (const m of mudancas) {
+                    if (m.type === "attributes") separar(m.target);
+                    if (m.target.classList?.contains("name")) {
+                      separar(m.target.parentElement?.parentElement);
+                      continue;
+                    }
+                    for (const el of m.addedNodes) {
+                      if (el.nodeType !== 1) continue;
+                      if (el.matches(contas)) separar(el);
+                      el.querySelectorAll(contas).forEach(separar);
+                    }
+                  }
+                });
+                observar.observe(arvore, { childList: true, subtree: true, attributeFilter: ["data-server-type"] });
+                janela.addEventListener("unload", () => observar.disconnect(), { once: true });
+              }, { once: true });
+            }, "document-element-inserted");
+        """;
+
+    // A janela do e-mail pode receber o foco só depois do primeiro clique. Nessa transição
+    // o Gecko pode recusar openPopup sem erro e o Cartões Fluent já consumiu o clique.
+    internal const string MenuDeContas = """
+            Services.obs.addObserver(doc => {
+              if (!["about:accountsettings", "chrome://messenger/content/AccountManager.xhtml"]
+                  .includes(doc.documentURI.split(/[?#]/)[0])) return;
+              const janela = doc.defaultView;
+              // Observar antes da captura do complemento no documento, sem impedir a abertura normal.
+              janela.addEventListener("click", evento => {
+                if (evento.button !== 0 || evento.defaultPrevented) return;
+                const botao = evento.target.closest?.("#accountTreeCreateAccount");
+                if (!botao || botao.disabled) return;
+                const menu = doc.getElementById("accountAddPopup");
+                if (menu?.state !== "closed") return;
+
+                const espera = new janela.AbortController();
+                const cancelar = () => espera.abort();
+                const opcoes = { capture: true, signal: espera.signal };
+                for (const tipo of ["pointerdown", "keydown", "pagehide", "visibilitychange"])
+                  janela.addEventListener(tipo, cancelar, opcoes);
+                menu.addEventListener("popupshown", cancelar, opcoes);
+
+                // No máximo uma nova tentativa, só enquanto o usuário aguarda este menu.
+                const limite = Date.now() + 500;
+                function conferir() {
+                  if (espera.signal.aborted) return;
+                  if (menu.state !== "closed" || !botao.isConnected || botao.disabled || doc.hidden ||
+                      Date.now() > limite) return cancelar();
+                  if (!doc.hasFocus()) return janela.requestAnimationFrame(conferir);
+                  cancelar();
+                  menu.openPopup(botao, { position: "after_start", triggerEvent: evento });
+                }
+                janela.requestAnimationFrame(conferir);
+              }, true);
+            }, "document-element-inserted");
+        """;
+
     // O pacote pode recorrer ao inglês quando faltam mensagens no catálogo pt-BR.
     // Só altera legendas estáticas da página interna, inclusive nos painéis criados sob demanda.
     internal const string Legendas = """

@@ -22,22 +22,24 @@ public sealed partial class MainWindow
     async Task EscolherDescarteAsync()
     {
         await CarregarHistoricoAsync();
-        bool Pendente(AnaliseHistorica h) => h.Situacao is not ("concluida" or "descartada" or "para_revisao")
-            && OrquestradorAnalise.RegistroAnaliseChatGpt(h.Registro)
-            && !sessaoNR.Execucoes.Any(e => !e.Fim.IsCompleted && MesmoRegistro(e.Registro.Pasta, h.Registro));
-        var itens = historicoAnalises.Where(Pendente).ToList();
+        var historico = historicoAnalises;
+        var itens = await Task.Run(() => historico.Where(h => h.PodeDescartar()).ToList());
+        if (fechada) return;
+        itens.RemoveAll(h => sessaoNR.EmAndamento(h.Processo.Pasta));
         if (itens.Count == 0)
         {
-            MostrarMensagem(InfoBarSeverity.Informational, "Descartar pendência", "Nenhuma análise parada para descartar.");
+            MostrarMensagem(InfoBarSeverity.Informational, "Descartar análise", "Nenhuma análise interrompida disponível para descarte.");
             return;
         }
-        var escolha = await Perguntas.Atual.EscolherNaListaAsync("Descartar pendência", "Escolha a análise que deseja retirar da retomada.",
-            itens.Select(h => h.Identificacao).ToArray(), 0, "Descartar");
-        if (escolha is not int i || i < 0 || i >= itens.Count) return;
-        // Fora da thread da janela, como em AbrirHistoricoAsync: a pasta de processos pode estar na rede.
-        var (processo, registro) = (itens[i].Processo, itens[i].Registro);
-        var item = await Task.Run(() => AnaliseHistorica.Ler(processo, registro));
-        if (item is not null && Pendente(item)) DescartarAnalisePendente(item.Processo, item.Registro);
+        var alvo = itens[0];
+        if (itens.Count > 1)
+        {
+            var escolha = await Perguntas.Atual.EscolherNaListaAsync("Descartar análise interrompida",
+                "Escolha a análise que deseja retirar da lista de retomada.", itens.Select(h => h.Identificacao).ToArray(), -1, "Continuar");
+            if (escolha is not int i || i < 0 || i >= itens.Count) return;
+            alvo = itens[i];
+        }
+        await ConfirmarDescarteAsync(alvo);
     }
 
     async Task EscolherHistoricoPendenteAsync()

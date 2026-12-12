@@ -9,6 +9,7 @@ const codigo = fs.readFileSync(process.argv[2], "utf8");
 function simularEstilo(modo, incorporado) {
     const ambiente = { PMVNI_EDITOR_NAV: incorporado ? "1" : "", PMVNI_EDITOR_THEME: modo };
     const folhas = [];
+    const observadores = [];
     const registro = {
         USER_SHEET: 1,
         sheetRegistered: uri => folhas.includes(uri),
@@ -20,9 +21,15 @@ function simularEstilo(modo, incorporado) {
             "@mozilla.org/content/style-sheet-service;1": { getService: () => registro }
         },
         Ci: {}, Cu: { reportError: erro => { throw erro; } },
-        Services: { io: { newURI: uri => uri }, obs: { addObserver() {} } }
+        Services: { io: { newURI: uri => uri }, obs: { addObserver(ouvir, assunto) {
+            if (assunto === "document-element-inserted") observadores.push(ouvir);
+        } } }
     };
     vm.runInNewContext(codigo, contexto);
+    if (modo === "light") {
+        testarMenuDeContas(observadores, incorporado);
+        testarNomesDeContas(observadores, incorporado);
+    }
     vm.runInNewContext(codigo, contexto);
     assert.equal(folhas.length, incorporado ? 1 : 0);
     if (!incorporado) return;
@@ -52,6 +59,144 @@ function simularEstilo(modo, incorporado) {
     assert.match(css, /:focus-visible/);
     if (modo === "system") assert.doesNotMatch(css, /color-scheme:/);
     else assert.ok(css.includes("color-scheme: " + modo + " !important"));
+}
+
+function testarNomesDeContas(observadores, incorporado) {
+    let mudar;
+    const janela = Object.assign(new EventTarget(), {
+        MutationObserver: class {
+            constructor(fn) { mudar = fn; }
+            observe() {}
+            disconnect() { mudar = null; }
+        }
+    });
+    function conta(serverType, nome) {
+        const linha = { dataset: { serverType }, nodeType: 1, matches: () => !!serverType, querySelectorAll: () => [] };
+        linha.nameLabel = {
+            parentElement: { parentElement: linha }, classList: { contains: classe => classe === "name" },
+            children: [], get childElementCount() { return this.children.length; },
+            get textContent() { return this.children.length ? this.children.map(el => el.textContent).join("") : nome; },
+            set textContent(novo) { nome = novo; this.children = []; },
+            replaceChildren(...partes) { this.children = partes; }
+        };
+        return linha;
+    }
+    const longa = conta("imap", "equipe.tecnica@example.invalid");
+    const curta = conta("pop3", "a@b.co");
+    const local = conta("none", "local@example.invalid");
+    const nome = conta("imap", "Equipe técnica");
+    const pasta = conta(undefined, "pasta@example.invalid");
+    const arvore = { querySelectorAll: () => [longa, curta, local, nome] };
+    const doc = Object.assign(new EventTarget(), {
+        documentURI: "about:3pane", defaultView: janela,
+        createElementNS: () => ({}), getElementById: id => id === "folderTree" ? arvore : null
+    });
+    for (const observar of observadores) observar(doc);
+    doc.dispatchEvent(new Event("DOMContentLoaded"));
+    const partes = linha => linha.nameLabel.children.map(el => el.textContent);
+    assert.deepEqual(partes(longa), incorporado ? ["equipe.tecnica", "@example.invalid"] : []);
+    assert.equal(longa.nameLabel.textContent, "equipe.tecnica@example.invalid", "o nome real continua inteiro");
+    assert.deepEqual(partes(curta), incorporado ? ["a", "@b.co"] : []);
+    assert.deepEqual(partes(local), []);
+    assert.deepEqual(partes(nome), []);
+    if (!incorporado) return;
+    const nova = conta("ews", "teste@exemplo.com");
+    mudar([{ target: arvore, addedNodes: [nova] }]);
+    assert.deepEqual(partes(nova), ["teste", "@exemplo.com"]);
+    nome.nameLabel.textContent = "novo@exemplo.com";
+    mudar([nome, pasta].map(l => ({ target: l.nameLabel, addedNodes: [] })));
+    assert.deepEqual(partes(nome), ["novo", "@exemplo.com"]);
+    assert.deepEqual(partes(pasta), [], "uma pasta com @ não é uma conta");
+    janela.dispatchEvent(new Event("unload"));
+    assert.equal(mudar, null);
+}
+
+function testarMenuDeContas(observadores, incorporado) {
+    // Na captura no documento o Cartões Fluent tenta abrir o menu e consome o clique.
+    // Com a janela ainda inativa o Gecko recusa a abertura sem lançar exceção.
+    function pagina(documentURI = "about:accountsettings") {
+        const quadros = [];
+        const janela = Object.assign(new EventTarget(), { AbortController, requestAnimationFrame: fn => quadros.push(fn) });
+        const botao = { isConnected: true, disabled: false, closest: seletor => seletor === "#accountTreeCreateAccount" ? botao : null };
+        const menu = Object.assign(new EventTarget(), { state: "closed", tentativas: 0, openPopup(ancora, opcoes) {
+            assert.equal(ancora, botao);
+            assert.equal(opcoes.position, "after_start");
+            this.tentativas++;
+            if (!doc.hasFocus()) return;
+            this.state = "showing";
+            this.dispatchEvent(new Event("popupshowing"));
+        } });
+        const doc = Object.assign(new EventTarget(), {
+            documentURI, defaultView: janela, ativo: false, hasFocus: () => doc.ativo,
+            getElementById: id => id === "accountAddPopup" ? menu : null
+        });
+        for (const observar of observadores) observar(doc);
+        function clicar(button = 0, alvo = botao) {
+            const evento = Object.assign(new Event("click", { cancelable: true }), { button });
+            Object.defineProperty(evento, "target", { value: alvo });
+            janela.dispatchEvent(evento);
+            if (!evento.defaultPrevented && !button && alvo === botao && !botao.disabled && menu.state === "closed")
+                menu.openPopup(botao, { position: "after_start", triggerEvent: evento });
+        }
+        const quadro = () => quadros.splice(0).forEach(fn => fn());
+        return { janela, doc, botao, menu, clicar, quadro };
+    }
+    for (const uri of ["about:accountsettings", "chrome://messenger/content/AccountManager.xhtml#conta", "about:message"]) {
+        const p = pagina(uri);
+        p.clicar();
+        p.doc.ativo = true;
+        p.quadro();
+        assert.equal(p.menu.state, incorporado && uri !== "about:message" ? "showing" : "closed",
+            "um clique abre Adicionar conta quando a janela recebe o foco, só nos ajustes incorporados");
+    }
+    if (!incorporado) return;
+    const lenta = pagina();
+    lenta.clicar();
+    lenta.quadro();
+    assert.equal(lenta.menu.tentativas, 1, "aguardar o foco sem abrir em segundo plano");
+    lenta.doc.ativo = true;
+    lenta.quadro();
+    assert.equal(lenta.menu.state, "showing", "o foco pode chegar depois do primeiro quadro");
+    lenta.menu.state = "closed";
+    lenta.quadro();
+    assert.equal(lenta.menu.tentativas, 2, "não insistir se a nova tentativa também falhar");
+
+    const p = pagina();
+    p.doc.ativo = true;
+    p.clicar();
+    p.quadro();
+    assert.equal(p.menu.tentativas, 1, "abertura normal sem duplicação");
+    p.menu.state = "open";
+    p.menu.dispatchEvent(new Event("popupshown"));
+    p.clicar();
+    p.menu.state = "closed";
+    p.quadro();
+    assert.equal(p.menu.tentativas, 1, "não reabrir um menu que já estava aberto");
+    for (const cancelar of [
+        q => q.janela.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" })),
+        q => q.janela.dispatchEvent(new Event("pointerdown")),
+        q => q.janela.dispatchEvent(new Event("pagehide")),
+        q => q.menu.dispatchEvent(new Event("popupshown")),
+        q => q.doc.hidden = true,
+        q => q.botao.isConnected = false,
+        q => q.botao.disabled = true
+    ]) {
+        const q = pagina();
+        q.clicar();
+        cancelar(q);
+        q.doc.ativo = true;
+        q.quadro();
+        assert.equal(q.menu.state, "closed", "uma ação cancelada não abre o menu mais tarde");
+    }
+    const q = pagina();
+    q.clicar(2);
+    q.clicar(0, { closest: () => null });
+    q.botao.disabled = true;
+    q.clicar();
+    q.botao.disabled = false;
+    q.doc.ativo = true;
+    q.quadro();
+    assert.equal(q.menu.tentativas, 0, "ignorar clique direito, outro controle e botão desabilitado");
 }
 
 const flags = { SentMail: 1, Drafts: 2, Templates: 4, Archive: 8, Inbox: 16, Trash: 32 };

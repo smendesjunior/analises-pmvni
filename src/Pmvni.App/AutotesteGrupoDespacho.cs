@@ -13,6 +13,23 @@ internal static class AutotesteGrupoDespacho
         {
             janela.Activate();
             pagina.MostrarPasso(PassoNovoDespacho.Conteudo, false);
+            // Aguarda a janela obter o primeiro tamanho antes de medir o espaço da folha.
+            for (int i = 0; i < 60 && (!pagina.IsLoaded || pagina.ActualWidth == 0); i++) await Task.Delay(25);
+            pagina.UpdateLayout();
+            var inicio = pagina.AreaPrevia.TransformToVisual(pagina).TransformPoint(default).Y;
+            pagina.MostrarRecuperacao(DateTimeOffset.Now);
+            pagina.UpdateLayout();
+            var aviso = pagina.AvisoRecuperado;
+            if (!aviso.IsOpen || !aviso.IsClosable || !NaLateral(aviso) || pagina.AvisoMensagem.IsOpen ||
+                pagina.AreaPrevia.TransformToVisual(pagina).TransformPoint(default).Y != inicio)
+                throw new InvalidOperationException("O aviso do rascunho deve ficar na lateral da edição.");
+            pagina.MostrarRecuperacao(null);
+            if (aviso.IsOpen) throw new InvalidOperationException("O aviso continuou aberto sem rascunho.");
+            bool NaLateral(FrameworkElement filho)
+            {
+                while (filho.Parent is FrameworkElement pai && pai != pagina.PainelEdicao) filho = pai;
+                return filho.Parent == pagina.PainelEdicao && Microsoft.UI.Xaml.Controls.Grid.GetColumn(filho) == 1;
+            }
             await ConferirTextoRicoAsync(pagina);
         }
         finally

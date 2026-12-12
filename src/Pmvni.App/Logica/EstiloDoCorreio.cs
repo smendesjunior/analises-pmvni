@@ -10,7 +10,7 @@ internal static class EstiloDoCorreio
             const env = Cc["@mozilla.org/process/environment;1"].getService(Ci.nsIEnvironment);
             if (env.get("PMVNI_EDITOR_NAV") != "1") return;
             const inicial = env.get("PMVNI_EDITOR_THEME");
-        """ + EstiloPaginasDoCorreio.Legendas + """
+        """ + EstiloPaginasDoCorreio.EnderecosDasContas + EstiloPaginasDoCorreio.MenuDeContas + EstiloPaginasDoCorreio.Legendas + """
             const cssDoTema = tema => `
         """ + EstiloPaginasDoCorreio.Css + """
             @-moz-document url("about:3pane"), url("about:message"),
@@ -78,6 +78,18 @@ internal static class EstiloDoCorreio
                   white-space: normal !important;
                   line-height: 1.2 !important;
                   overflow-wrap: anywhere;
+                }
+                /* O contain:strict original fixa a altura mesmo quando a fonte cresce. */
+                #folderTree li[data-server-type] > .container:has(> .name > .pm-linha-endereco) {
+                  contain: content !important;
+                  padding-block: 3px !important;
+                }
+                #folderTree .name > .pm-linha-endereco {
+                  display: block;
+                  white-space: nowrap;
+                  overflow: hidden;
+                  text-overflow: ellipsis;
+                  pointer-events: none;
                 }
                 .pm-conv-head { gap: var(--pm-gap) !important; flex-wrap: wrap; }
                 .pm-conv-head .pm-conv-titles { flex-basis: min(12rem, 100%) !important; }

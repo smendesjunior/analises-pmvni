@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Pmvni.Legislacao;
 using System.Text.Json;
 
 namespace Pmvni.App;
@@ -25,7 +27,7 @@ public sealed partial class MainWindow
                     case "despacho": await AutotesteGrupoDespacho.ConferirAsync(); break;
                     case "correio": ConferirBuscaCorreio(); break;
                     case "cad": ConferirHistoricoCad(); break;
-                    case "pdfjs": Autoteste.ConferirPdfJs(); break;
+                    case "pdfjs": Autoteste.ConferirPdfJs(); ConferirSelecaoDaLei(); break;
                     case "pdf": await ConferirPaginaPdfAsync(); break;
                     default: throw new ArgumentException("Cenário desconhecido.");
                 }
@@ -39,6 +41,66 @@ public sealed partial class MainWindow
         {
             if (dados.GetValueOrDefault("ok") is not true)
                 throw new InvalidOperationException(JsonSerializer.Serialize(dados));
+        }
+    }
+
+    void ConferirSelecaoDaLei()
+    {
+        var lei = new Anexo("teste", "", "Lei fictícia", Esfera.Municipal, "lei.pdf", 0, 2, [], DateTimeOffset.Now, null);
+        var blocos = LeituraPadronizada.Estruturar(["Art. 1º Primeira regra.\n§ 1º Detalhe do parágrafo.", "Art. 2º Segunda regra."]);
+        try
+        {
+            P.Visibility = Visibility.Visible;
+            leituraPadronizadaLigada = true;
+            P.ModoLeitura.SelectedItem = P.ModoPadronizado;
+            AplicarModoLeitura();
+            Desenhar(lei, blocos, EstadoFiguras.Prontas);
+            P.UpdateLayout();
+            var texto = P.TextoPadronizado.Children.OfType<RichTextBlock>().SingleOrDefault();
+            if (texto is not { IsTextSelectionEnabled: true })
+                throw new InvalidOperationException("A seleção da lei não atravessa os artigos.");
+            texto.Focus(FocusState.Programmatic);
+            if (BuscarNaLeitura("Segunda", 0, 1) is not { Total: 1, Pagina: 2 } ||
+                texto.TextHighlighters.Single().Ranges.Single() is not { StartIndex: var inicio, Length: 7 } ||
+                inicio != "Art. 1º Primeira regra.§ 1º Detalhe do parágrafo.Art. 2º ".Length)
+                throw new InvalidOperationException("A busca realçou o trecho errado depois de um resumo.");
+            LimparRealce();
+            texto.SelectAll();
+            if (!texto.SelectedText.Contains("Primeira regra.") || !texto.SelectedText.Contains("Detalhe do parágrafo.") ||
+                !texto.SelectedText.Contains("Segunda regra."))
+                throw new InvalidOperationException($"Seleção incompleta na lei ({texto.ActualWidth} x {texto.ActualHeight}, {texto.Blocks.Count} blocos). {texto.SelectedText}");
+            var total = SelecaoPadronizada();
+            if (total.PaginaInicial != 1 || total.PaginaFinal != 2 ||
+                total.Texto != "Art. 1º Primeira regra.\r\n§ 1º Detalhe do parágrafo.\r\nArt. 2º Segunda regra.")
+                throw new InvalidOperationException("Cópia da lei com páginas, rótulos ou resumos indevidos. " + total);
+            var de = blocosDoLeitor.First().Paragrafo.Inlines.Last().ContentStart;
+            var ate = blocosDoLeitor.Last().Paragrafo.Inlines.Last().ContentStart;
+            texto.Select(de.GetPositionAtOffset(9, Microsoft.UI.Xaml.Documents.LogicalDirection.Forward),
+                ate.GetPositionAtOffset(7, Microsoft.UI.Xaml.Documents.LogicalDirection.Forward));
+            var parcial = SelecaoPadronizada();
+            if (parcial.Texto != "regra.\r\n§ 1º Detalhe do parágrafo.\r\nArt. 2º Segunda")
+                throw new InvalidOperationException("A seleção parcial da lei cortou o texto. " + parcial);
+            var intervalos = IntervalosDaLei().ToArray();
+            var figura = new FiguraPdf(1, 1, 0, 0, 1, 1, OrigemFigura.Falhou, "", [], 0);
+            Desenhar(lei, [blocos[0], new BlocoLei(TipoBlocoLei.Figura, "Figura", "", 1, figura), .. blocos.Skip(1)], EstadoFiguras.Prontas);
+            P.UpdateLayout();
+            RestaurarSelecaoDaLei(intervalos);
+            if (!selecaoNaLei || SelecaoPadronizada() != parcial)
+                throw new InvalidOperationException("A carga das figuras alterou a seleção.");
+            Desenhar(lei, LeituraPadronizada.Estruturar(["Art. 1º Início", "continuação do artigo."]), EstadoFiguras.Prontas);
+            P.UpdateLayout();
+            var trecho = blocosDoLeitor.Single();
+            documentoLei!.Select(trecho.Posicao(trecho.Texto.IndexOf("continuação", StringComparison.Ordinal)), trecho.Paragrafo.ContentEnd);
+            if (SelecaoPadronizada() is not { PaginaInicial: 2, PaginaFinal: 2, Texto: "continuação do artigo." } ||
+                BuscarNaLeitura("continuação", 0, 1) is not { Total: 1, Pagina: 2 })
+                throw new InvalidOperationException("A cópia ou a busca perdeu a página do trecho selecionado.");
+        }
+        finally
+        {
+            P.Visibility = Visibility.Collapsed;
+            EsconderLeituraPadronizada();
+            P.Leitor.Visibility = Visibility.Visible;
+            selecaoNaLei = false;
         }
     }
 
