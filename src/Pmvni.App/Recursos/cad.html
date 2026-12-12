@@ -5,73 +5,66 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CAD — Editor de Relatórios PMVNI</title>
 <style>
-:root{color-scheme:light dark;--paper:#fff;--panel:#f7f8fa;--text:#192737;--muted:#546577;--line:#d3dbe1;--accent:#176aa4;--soft:#e4f1fa;--ink:#34495a;--sel:#007bc0;--mark:#c54710;--ok:#287642;--canvas:#fcfcfa;--warn:#945900;--grid:#cad7df}
-@media(prefers-color-scheme:dark){:root{--paper:#252a30;--panel:#1e2328;--text:#ecf1f5;--muted:#b3c1ce;--line:#48535c;--accent:#81c9ff;--soft:#273f51;--ink:#d2dce4;--sel:#63c9ff;--mark:#ff9569;--ok:#8cdda6;--canvas:#182029;--warn:#fac67a;--grid:#415363}}
+/* Cores, fonte e cantos do app (não há visual próprio do CAD): os mesmos valores de Recursos/despacho.html (fundo, superfície, texto,
+   borda e o verde de realce), o botão tonal de Recursos/IconesModulos.xaml (PmvniTonal*) e as cores de estado do Fluent
+   (SystemFillColorCritical/Caution/Success). Raio 4 px nos controles e 8 px nos diálogos, como em Estilos.xaml. O tema claro ou
+   escuro vem do app por prefers-color-scheme (MainWindow.Cad.cs, AplicarTemaCad); o desenho lê estas variáveis (loadPalette). */
+:root{color-scheme:light dark;--paper:#ffffff;--panel:#f3f3f3;--text:#242622;--muted:#5d6a62;--line:#87998b55;--accent:#226840;--soft:#26844b25;--tonal:#d4eedd;--tonalText:#0f5132;--tonalLine:#8fcda6;--tonalOver:#97d3b2;--alert:#c42b1c;--ok:#0f7b0f;--warn:#9d5d00;--canvas:#ffffff;--ink:#242622;--sel:#226840;--grid:#e6ebe7;--grid2:#cfd8d2;--gis:#1689d6}
+@media(prefers-color-scheme:dark){:root{--paper:#2a2c2d;--panel:#202020;--text:#f1f2f1;--muted:#a9b8ae;--line:#6b7a7066;--accent:#4fae78;--soft:#4fae7833;--tonal:#1f4d33;--tonalText:#cfebd9;--tonalLine:#3f8a61;--tonalOver:#326d51;--alert:#ff99a4;--ok:#6ccb5f;--warn:#fce100;--canvas:#1c1d1d;--ink:#e4e8e5;--sel:#5cb983;--grid:#272a29;--grid2:#383d3a;--gis:#5ab8f2}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--panel);color:var(--text);font:13px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif}
-button,input,select,textarea{font:inherit;color:inherit}button,select,input,textarea{background:var(--paper);border:1px solid var(--line);border-radius:5px}
+button,input,select,textarea{font:inherit;color:inherit}button,select,input,textarea{background:var(--paper);border:1px solid var(--line);border-radius:4px}
 button{padding:5px 10px;cursor:pointer;line-height:1.45}button:disabled{opacity:.5;cursor:default}button:hover:enabled,button[aria-pressed=true]{border-color:var(--accent);background:var(--soft);color:var(--accent)}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.primary{background:var(--accent);color:var(--paper);border-color:var(--accent)}input,select,textarea{padding:5px;max-width:100%}
-.bar{display:flex;gap:5px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:var(--paper)}
-.bar button,.bar select{min-height:30px}.bar strong{margin-right:6px;max-width:36ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar select{max-width:21ch}
-#tools,#drawTools{background:var(--panel);gap:4px;flex:none}#tools button,#drawTools button{min-height:26px;padding:3px 8px}.bar button[aria-pressed=true]{box-shadow:inset 0 -2px var(--accent)}
-.bar .groupName{color:var(--muted);font-size:12px;margin-right:3px}
+.primary{background:var(--tonal);color:var(--tonalText);border-color:var(--tonalLine)}.primary:hover:enabled{background:var(--tonalOver);color:var(--tonalText);border-color:var(--tonalLine)}input,select,textarea{padding:5px;max-width:100%}
 #workspace{display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,28%,370px);min-height:0;flex:1}
 #surface{position:relative;min-width:0;min-height:0;background:var(--canvas);overflow:hidden}
-canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;background:#080a0c}
-#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:20px;text-align:center;color:#e1e7eb}#empty h1{font-size:22px;margin:0}
-#nav{position:absolute;left:10px;bottom:10px;display:flex;gap:3px}#nav button{min-width:32px;background:var(--paper)}
-#gridStep{align-self:center;margin-left:5px;color:#d5dee6;background:#121a21;padding:3px 6px;border-radius:4px}
-#pickHint{position:absolute;left:10px;top:10px;background:var(--soft);padding:5px 10px;border-radius:5px;pointer-events:none}
-#draftBar{position:absolute;top:9px;left:10px;right:10px;display:flex;gap:5px;align-items:center;flex-wrap:wrap;width:fit-content;max-width:calc(100% - 20px);background:var(--paper);padding:5px 8px;border-radius:5px}#draftBar span{color:var(--text)}
+canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;background:var(--canvas)}
+#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:20px;text-align:center;color:var(--muted)}#empty p{margin:0}#empty h1{font-size:20px;font-weight:600;margin:0;color:var(--text)}
+#nav{position:absolute;left:10px;bottom:10px;display:flex;gap:3px;pointer-events:none}
+#gridStep{align-self:center;color:var(--muted);background:var(--paper);border:1px solid var(--line);padding:3px 6px;border-radius:4px}
+#sourceBadge{position:absolute;right:10px;top:10px;background:var(--tonal);color:var(--tonalText);border:1px solid var(--tonalLine);font-weight:600;padding:4px 10px;border-radius:4px;pointer-events:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pickHint{position:absolute;left:10px;top:10px;background:var(--paper);border:1px solid var(--line);padding:5px 10px;border-radius:4px;pointer-events:none}
+#draftBar{position:absolute;top:9px;left:10px;right:10px;display:flex;gap:5px;align-items:center;flex-wrap:wrap;width:fit-content;max-width:calc(100% - 20px);background:var(--paper);border:1px solid var(--line);padding:5px 8px;border-radius:4px}#draftBar span{color:var(--text)}
 aside{background:var(--paper);overflow:auto;padding:12px;border-left:1px solid var(--line);scrollbar-gutter:stable}
 section+section,details+section{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
 h2{font-size:15px;margin:0 0 6px}p{margin:5px 0 8px}small,.hint{color:var(--muted)}
 .actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
 label.field{display:grid;gap:2px;margin:8px 0}.field input,.field select,.field textarea{width:100%}
 #selection ol{padding-left:22px;margin:4px 0;max-height:140px;overflow:auto}#selection li button{border:0;padding:2px 5px;margin-left:4px}
-.item{border-top:1px solid var(--line);padding:9px 0;overflow-wrap:anywhere}.item p,.item strong{display:block}.status{font-size:11px;font-weight:650;color:var(--muted)}.alert{color:var(--mark)}.ok{color:var(--ok)}.review{color:var(--warn)}
-footer{border-top:1px solid var(--line);padding:4px 10px;color:var(--muted);min-height:26px;overflow-wrap:anywhere}
+.item{border-top:1px solid var(--line);padding:9px 0;overflow-wrap:anywhere}.item p,.item strong{display:block}.status{font-size:11px;font-weight:650;color:var(--muted)}.alert{color:var(--alert)}.ok{color:var(--ok)}.review{color:var(--warn)}
+footer{border-top:1px solid var(--line);padding:4px 10px;color:var(--muted);min-height:26px;overflow-wrap:anywhere;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+footer button{padding:1px 8px}
 dialog{background:var(--paper);color:var(--text);border:1px solid var(--line);border-radius:8px;width:min(430px,92%);box-shadow:0 8px 30px #0003}dialog::backdrop{background:#0005}
 #notes{white-space:pre-wrap;color:var(--warn);max-height:105px;overflow:auto}summary{cursor:pointer}#activity{color:var(--accent)}#interpretation{white-space:pre-wrap}
-@media(max-width:700px){#workspace{grid-template-columns:minmax(0,1fr) minmax(185px,38%)}aside{padding:8px}.bar{padding:4px 6px}.bar strong{max-width:18ch}}
-@media(max-height:450px){.bar{padding-block:2px}}
+@media(max-width:700px){#workspace{grid-template-columns:minmax(0,1fr) minmax(185px,38%)}aside{padding:8px}}
 </style>
 <script src="cad-checks.js" defer></script>
+<script src="cad-exibir.js" defer></script>
+<script src="cad-edicao.js" defer></script>
+<script src="cad-ia-conferencia.js" defer></script>
+<script src="cad-ia-assistente.js" defer></script>
 </head>
 <body>
-<header class="bar" aria-label="Arquivo CAD">
-  <button id="new" title="Criar um desenho CAD vazio">Novo desenho</button>
-  <button id="open" title="Abrir uma prancha DWG ou DXF para visualizar e conferir">Abrir desenho…</button>
-  <button id="save" disabled title="Gravar o desenho em um novo arquivo">Salvar cópia…</button>
-  <button id="close" disabled title="Fechar a prancha atual">Fechar desenho</button>
-  <strong id="filename" hidden></strong>
-  <select id="source" aria-label="Desenho exibido" hidden></select>
-  <select id="layout" aria-label="Layout exibido" hidden></select>
-  <button id="pan" aria-pressed="false" disabled title="Ativar para arrastar o desenho. A roda aproxima ou afasta.">Mover vista</button>
-  <button id="edit" disabled title="Selecione um texto ou uma cota editável e clique para alterar o texto">Editar texto…</button>
-  <button id="move" disabled title="Selecione uma linha ou polilinha editável e informe o deslocamento em X e Y nas unidades do desenho">Mover entidade…</button>
-  <span id="activity" role="status"></span>
-</header>
-<nav class="bar" id="drawTools" aria-label="Desenhar"><span class="groupName">Desenhar</span></nav>
-<nav class="bar" id="tools" aria-label="Conferências CAD"><span class="groupName">Conferir</span></nav>
+<!-- Sem barra própria (2026-12-11): abrir, salvar, layout, desenho, conferências e IA ficam na faixa do app, que manda
+     {tipo:"comando", id, valor} e recebe {tipo:"estado", …} para habilitar e ligar os botões. -->
 <main id="workspace">
   <div id="surface">
     <canvas id="canvas" tabindex="0" aria-label="Desenho CAD. Clique para selecionar. Shift adiciona à seleção. Arraste para selecionar uma área."></canvas>
-    <div id="empty"><h1>Abrir prancha CAD</h1><button class="primary" id="openEmpty">Escolher arquivo…</button></div>
+    <div id="empty"><h1>Nenhum desenho aberto</h1><p>Use Página Inicial › Abrir… (Ctrl+O) ou o botão abaixo.</p><button id="openEmpty">Escolher arquivo…</button></div>
     <div id="pickHint" hidden></div>
+    <div id="sourceBadge" hidden></div>
     <div id="draftBar" hidden><span id="draftHint"></span><button id="undoPoint" title="Retirar o último ponto marcado">Desfazer ponto</button><button id="finishDraft" title="Criar a polilinha com os pontos marcados (Enter)">Concluir</button><button id="cancelDraft" title="Cancelar o comando (Esc)">Cancelar</button></div>
-    <div id="nav" hidden><button id="plus" aria-label="Aproximar" title="Aproximar">+</button><button id="minus" aria-label="Afastar" title="Afastar">−</button><button id="fit" title="Enquadrar o layout inteiro">Enquadrar</button><small id="gridStep" title="Espaçamento entre as linhas finas da grade"></small></div>
+    <div id="nav" hidden><small id="gridStep" title="Espaçamento entre as linhas finas da grade"></small></div>
   </div>
   <aside aria-label="Conferência e seleção">
-    <section id="selection"><h2>Seleção</h2><p id="selectionHint" class="hint">Abra um desenho para selecionar entidades.</p><ol id="entities"></ol><div class="actions"><button id="clear" hidden>Limpar seleção</button><button id="interpret" disabled title="Pedir ao ChatGPT Terra uma interpretação breve das entidades selecionadas">ChatGPT Terra · seleção</button></div><p id="interpretation" role="status" hidden></p></section>
+    <section id="selection"><h2>Seleção</h2><p id="selectionHint" class="hint">Abra um desenho para selecionar entidades.</p><ol id="entities"></ol><p id="interpretation" role="status" hidden></p><div class="actions"><button id="copyAi" hidden title="Copiar a resposta do ChatGPT Terra para a área de transferência">Copiar resposta</button></div></section>
     <details id="warnings" hidden><summary>Avisos de leitura</summary><p id="notes"></p></details>
     <section id="toolPanel" hidden><h2 id="toolName"></h2><p id="toolTip" class="hint"></p><div id="dependencies"></div><form id="fields"><div id="inputs"></div><div class="actions"><button id="run" class="primary" type="submit">Conferir</button></div></form></section>
     <section id="results" hidden><h2>Resultados</h2><div id="findings"></div></section>
   </aside>
 </main>
-<footer id="message" role="status">Abra uma prancha DWG ou DXF para conferir.</footer>
+<footer><span id="activity" role="status"></span><button id="cancelAi" hidden title="Interromper a consulta ao ChatGPT Terra">Cancelar consulta</button><span id="message" role="status">Abra uma prancha DWG ou DXF para conferir.</span></footer>
 <dialog id="textDialog"><form id="textForm"><h2>Inserir texto</h2><label class="field">Texto<input id="newText" maxlength="2000" required></label><label class="field">Altura em unidades do desenho<input id="newHeight" type="number" step="any" required></label><div class="actions"><button class="primary">Inserir</button><button type="button" id="cancelText">Cancelar</button></div></form></dialog>
 <dialog id="editDialog"><form id="editForm"><h2>Editar texto</h2><label class="field">Texto da entidade<textarea id="editText" rows="4" maxlength="8000"></textarea></label><p class="hint" id="dimHint" hidden>Use &lt;&gt; para exibir o valor medido automaticamente.</p><div class="actions"><button class="primary">Aplicar alteração</button><button type="button" id="cancelEdit">Cancelar</button></div></form></dialog>
 <dialog id="moveDialog"><form id="moveForm"><h2>Mover entidade</h2><p id="moveUnit" class="hint"></p><label class="field">Deslocamento em X<input id="dx" type="number" step="any" required value="0"></label><label class="field">Deslocamento em Y<input id="dy" type="number" step="any" required value="0"></label><div class="actions"><button class="primary">Mover</button><button type="button" id="cancelMove">Cancelar</button></div></form></dialog>
@@ -89,7 +82,8 @@ let source = "main", layout = "", dirty = false, pan = false, busy = false, pend
 let gis = null, tool = null, results = [], selected = new Set(), highlighted = new Set(), segments = [], picked = [], picking = false, aiContext = "";
 let drag = null, frame = 0, W = 0, H = 0, dpr = 1, view = {x:0,y:0,s:1};
 let resultCount=40, selectionContext="";
-let draft=null, hover=null, terraTarget=null;
+let draft=null, hover=null, terraTarget=null, busyText="", lastState="";
+const aiWaiting="Consultando o ChatGPT Terra…";
 const drawings=[
   ["linha","Linha","Clique no ponto inicial e no ponto final."],
   ["polilinha","Polilinha aberta","Clique nos vértices da linha e pressione Enter ou Concluir."],
@@ -99,13 +93,23 @@ const drawings=[
   ["texto","Texto","Clique no ponto de inserção e informe o texto e sua altura."]
 ];
 const values = new Map();
-const palette={canvas:"#080a0c",ink:"#d5dee6",sel:"#40d8ff",mark:"#ff9c52",grid:"#1b2228",gridMajor:"#2d363f",gis:"#8be4a2"};
+// As cores do desenho vêm das variáveis de tema da página (claro e escuro do app), relidas quando o tema muda.
+const palette={canvas:"#ffffff",ink:"#242622",sel:"#226840",mark:"#c42b1c",grid:"#e6ebe7",gridMajor:"#cfd8d2",gis:"#1689d6"};
+function loadPalette(){
+  const css=getComputedStyle(document.documentElement);
+  for(const [key,name] of [["canvas","--canvas"],["ink","--ink"],["sel","--sel"],["mark","--alert"],["grid","--grid"],["gridMajor","--grid2"],["gis","--gis"]]){
+    const value=css.getPropertyValue(name).trim();if(value)palette[key]=value;
+  }
+  draw();
+}
+loadPalette();matchMedia("(prefers-color-scheme: dark)").addEventListener("change",loadPalette);
 const fmt = n => Number(n).toLocaleString("pt-BR",{maximumFractionDigits:5});
 const pt = p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
 const world = (x,y) => [view.x+(x-W/2)/view.s, view.y-(y-H/2)/view.s];
 const screen = ([x,y]) => [W/2+(x-view.x)*view.s, H/2-(y-view.y)*view.s];
 const doc = () => docs[source];
-const contents = () => doc()?.byLayout.get(layout) || [];
+// As camadas desligadas em Exibir › Camadas (cad-exibir.js) ficam fora do que se desenha, seleciona e enquadra.
+const contents = () => { const es = doc()?.byLayout.get(layout) || []; return window.CadExibir?.filtrar(es) || es; };
 const idsHere = () => [...selected].map(id => doc()?.byId.get(id)).filter(Boolean);
 function make(tag, text, cls){
   const el = document.createElement(tag);
@@ -251,7 +255,7 @@ function paintViewport(e){
   if(width<4||height<4)return;
   const original=view;
   const model=doc().byLayout.get("Model") || [];
-  const frozen=new Set((e.camadasCongeladas||[]).map(name=>name.toUpperCase()));
+  const frozen=new Set([...(e.camadasCongeladas||[]),...(window.CadExibir?.ocultas()||[])].map(name=>name.toUpperCase()));
   const extent=Math.hypot(width,height)/(view.s*e.fatorViewport)/2, [cx,cy]=e.centroModelo;
   const box=[cx-extent,cy-extent,cx+extent,cy+extent];
   ctx.save();
@@ -297,6 +301,10 @@ function paint(){
   if(drag?.moved && !drag.pan && !draft){
     ctx.strokeStyle=palette.sel;ctx.setLineDash([4,3]);ctx.strokeRect(drag.x,drag.y,drag.toX-drag.x,drag.toY-drag.y);ctx.setLineDash([]);
   }
+  window.CadIaConferencia?.pintar(ctx); // as cores do lote, da construção e das divisas reconhecidos (cad-ia-conferencia.js)
+  window.CadExibir?.pintar(ctx); // a medição de distância ou de área por cima do desenho (cad-exibir.js)
+  window.CadEdicao?.pintar(ctx); // o marcador do encaixe e a prévia do que se move, copia ou gira (cad-edicao.js)
+  window.CadAssistente?.pintar(); // a prévia tracejada do plano do comando por frase e o ponto "aqui" (cad-ia-assistente.js)
 }
 function size(){
   const r=canvas.getBoundingClientRect(); const first=!W||!H;
@@ -338,10 +346,7 @@ function paintDraft(){
   ctx.setLineDash([]);
 }
 function draftControls(){
-  $("draftBar").hidden=!draft;
-  for(const b of $("drawTools").querySelectorAll("button")){
-    b.disabled=!docs.main || busy || source!=="main";b.setAttribute("aria-pressed",String(b.dataset.draw===draft?.kind));
-  }
+  $("draftBar").hidden=!draft;report();
   if(!draft)return;
   const {kind,points}=draft, poly=kind==="polilinha"||kind==="poligono";
   $("draftHint").textContent=kind==="texto"?"Clique para inserir o texto":!points.length?"Clique no primeiro ponto":poly?"Marque o próximo vértice":points.length===1?"Clique no segundo ponto":"Clique para posicionar a cota";
@@ -353,7 +358,7 @@ function cancelDraft(){
 }
 function startDraft(kind){
   if(!docs.main||busy||source!=="main")return;
-  picked=[];setPicking(false);pan=false;$("pan").setAttribute("aria-pressed","false");
+  picked=[];pan=false;setPicking(false);
   draft={kind,points:[]};hover=null;draftControls();draw();canvas.focus();
 }
 function finishDraft(extra={}){
@@ -363,17 +368,13 @@ function finishDraft(extra={}){
   cancelDraft();action("criar","Criando entidade…",{ferramenta:kind,pontos:points,layout,...extra});
 }
 function addDraftPoint(x,y){
-  const p=pickAt(x,y,true)||world(x,y),{kind,points}=draft,last=points.at(-1);
+  const p=snapAt(x,y,draftBase()),{kind,points}=draft,last=points.at(-1);
   if(last && last[0]===p[0]&&last[1]===p[1])return;
   points.push(p.slice());hover=p;draftControls();draw();
   if(kind==="texto"){
     $("newText").value="";$("newHeight").value=Number((14/view.s).toPrecision(4));
     $("newHeight").setCustomValidity("");$("textDialog").showModal();$("newText").focus();
   }else if((kind==="linha"&&points.length===2)||(kind.startsWith("cota")&&points.length===3))finishDraft();
-}
-for(const [kind,name,tip] of drawings){
-  const b=button(name,tip,()=>startDraft(kind));b.dataset.draw=kind;b.disabled=true;
-  b.setAttribute("aria-pressed","false");$("drawTools").append(b);
 }
 $("finishDraft").onclick=()=>finishDraft();
 $("cancelDraft").onclick=cancelDraft;
@@ -392,7 +393,14 @@ function distance(p,a,b){
   const t=len?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/len)):0;
   return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
 }
+// Editar › Encaixe e Ortogonal (cad-edicao.js): o ponto de um clique de desenho. O encaixe (extremidade, ponto médio, interseção e
+// centro) vence; sem ele, com o Ortogonal ligado, o ponto fica na horizontal ou na vertical de "base" (o ponto anterior).
+function snapAt(x,y,base){return window.cadEncaixe?.ponto(x,y,base)||pickAt(x,y,true)||world(x,y);}
+// O ponto anterior do desenho em andamento; a posição da linha de cota (terceiro clique) não se prende a ele.
+const draftBase=()=>draft&&!(draft.kind.startsWith("cota")&&draft.points.length===2)?draft.points.at(-1):undefined;
 function pickAt(x,y,snap){
+  // Com a edição carregada, o ponto de encaixe vem dela (e nenhum, com o Encaixe desligado); vale também para a medição.
+  if(snap&&window.cadEncaixe)return window.cadEncaixe.achar(x,y)?.ponto||null;
   const p=world(x,y),tol=8/view.s, q=[p[0]-tol,p[1]-tol,p[0]+tol,p[1]+tol];
   let best=null,interior=null,closest=tol;
   for(const e of contents()){
@@ -428,7 +436,7 @@ function captureDown(ev){
 }
 canvas.onpointerdown=captureDown;
 canvas.onpointermove=e=>{
-  if(draft && !drag){hover=world(e.offsetX,e.offsetY);draw();return;}
+  if(draft && !drag){hover=snapAt(e.offsetX,e.offsetY,draftBase());draw();return;}
   if(!drag)return;
   drag.toX=e.offsetX;drag.toY=e.offsetY;
   const dx=drag.toX-drag.x,dy=drag.toY-drag.y;
@@ -445,7 +453,7 @@ canvas.onpointerup=e=>{
   if(d.pan){draw();return;}
   if(draft){if(!d.moved)addDraftPoint(e.offsetX,e.offsetY);return;}
   if(picking && !d.moved){
-    const p=pickAt(e.offsetX,e.offsetY,true)||world(e.offsetX,e.offsetY);
+    const p=snapAt(e.offsetX,e.offsetY,picked.at(-1));
     picked.push(p.slice());setPicking(picked.length<2);
     if(!picking)message("Dois pontos marcados. Clique em Conferir.");
     showDeps();draw();return;
@@ -473,8 +481,7 @@ function editable(){
 }
 function updateSelection(){
   const es=idsHere(), list=$("entities");list.replaceChildren();
-  const next=contextKey();if(next!==selectionContext){$("interpretation").hidden=true;selectionContext=next;}
-  $("clear").hidden=!es.length;
+  const next=contextKey();if(next!==selectionContext){$("interpretation").hidden=$("copyAi").hidden=true;selectionContext=next;}
   $("selectionHint").textContent=es.length ? es.length+" entidade(s) selecionada(s) na ordem indicada." : doc()?"Clique numa entidade ou arraste uma área. Shift + clique adiciona ou remove.":"Abra um desenho para selecionar entidades.";
   for(const e of es.slice(0,30)){
     const item=make("li",(e.texto||e.tipo||"Entidade").slice(0,48)+" · "+e.camada+" #"+e.id);
@@ -482,27 +489,42 @@ function updateSelection(){
     remove.setAttribute("aria-label","Remover entidade "+e.id);item.append(remove);list.append(item);
   }
   if(es.length>30)list.append(make("li","Mais "+(es.length-30)+" entidades."));
-  $("edit").disabled=busy||!editable();
-  $("move").disabled=busy||source!=="main"||es.length!==1||!es[0].movel;
-  $("interpret").disabled=busy||pendingAi||source!=="main"||!es.length||es.length>30;
+  report();
+}
+function movable(){
+  const es=idsHere();return source==="main"&&es.length===1&&es[0].movel?es[0]:null;
+}
+// O estado que a faixa do app usa para habilitar, ligar e rotular os botões. Só é enviado quando muda.
+function report(force=false){
+  const estado={documento:!!docs.main,ocupado:busy,principal:source==="main",revisao:!!docs.revision,pan,desenho:draft?.kind||null,
+    layout,layouts:doc()?.layouts||[],selecao:idsHere().length,editavel:!!editable(),movel:!!movable(),
+    edicao:window.CadEdicao?.estado()||null}; // Editar (cad-edicao.js): Encaixe, Ortogonal e o que a seleção permite
+  const texto=JSON.stringify(estado);
+  if(!force&&texto===lastState)return;
+  lastState=texto;send("estado",estado);
 }
 function contextKey(){return JSON.stringify([source,layout,tool?.id,[...selected]]);}
+function refreshActivity(){
+  $("activity").textContent=busyText||(pendingAi?aiWaiting:"");$("cancelAi").hidden=!pendingAi;
+}
+// A consulta não bloqueia o desenho: só os botões de IA ficam indisponíveis até a resposta, e ela pode ser cancelada.
 function askTerra(r=null){
-  if(pendingAi||busy)return;pendingAi=true;aiContext=contextKey();
-  terraTarget=r;setBusy(true,"Consultando o ChatGPT Terra…");
+  if(busy||source!=="main"||!docs.main)return;
+  if(pendingAi){message("Aguarde a resposta do ChatGPT Terra ou cancele a consulta em andamento.");return;}
   const ids=r?r.ids||[]:[...selected];
+  if(!r&&!ids.length){message("Selecione de 1 a 30 entidades para consultar o ChatGPT Terra.");return;}
+  if(!r&&ids.length>30){message("Selecione até 30 entidades para consultar o ChatGPT Terra.");return;}
+  pendingAi=true;aiContext=contextKey();terraTarget=r;
+  if(r){r.terra=aiWaiting;r.terraOk=false;}
+  else{$("interpretation").hidden=false;$("interpretation").textContent=aiWaiting;$("copyAi").hidden=true;}
+  showResults();refreshActivity();
   send("terra",{ids:ids.slice(0,30),layout,verificacao:r?findingText(r):""});
 }
-$("interpret").onclick=()=>{
-  if($("interpret").disabled)return;
-  askTerra();
-};
+$("cancelAi").onclick=()=>{if(pendingAi)send("cancelarTerra");};
+$("copyAi").onclick=()=>{send("copiar",{texto:$("interpretation").textContent});message("Resposta copiada.");};
 function setBusy(value,txt=""){
-  busy=value; $("activity").textContent=txt;
-  $("open").disabled=$("openEmpty").disabled=value;$("save").disabled=value||!docs.main;
-  $("new").disabled=value;$("close").disabled=value||!docs.main;
-  $("source").disabled=$("layout").disabled=value;
-  for(const b of $("tools").querySelectorAll("button"))b.disabled=value||!docs.main;
+  busy=value;busyText=value?txt:"";refreshActivity();
+  $("openEmpty").disabled=value;
   $("run").disabled=value||!doc()||source!=="main";updateSelection();draftControls();
 }
 function action(tipo,txt,extra){
@@ -512,54 +534,75 @@ function chooseFile(){
   if(busy)return;
   action("abrir","Abrindo desenho…");
 }
-$("open").onclick=$("openEmpty").onclick=chooseFile;
-$("new").onclick=()=>action("novo","Criando desenho…");
-$("close").onclick=()=>action("fechar","Fechando desenho…");
-$("save").onclick=()=>{if(docs.main)action("salvarCopia","Salvando cópia…");};
-$("plus").onclick=()=>zoom(1.5);$("minus").onclick=()=>zoom(1/1.5);$("fit").onclick=fitLayout;
-$("pan").onclick=()=>{cancelDraft();pan=!pan;$("pan").setAttribute("aria-pressed",String(pan));setPicking(false);};
-$("clear").onclick=()=>{selected.clear();highlighted.clear();segments=[];updateSelection();draw();};
-$("edit").onclick=()=>{
-  const f=editable();if(!f)return;
+$("openEmpty").onclick=chooseFile;
+function togglePan(){
+  if(!doc())return;
+  cancelDraft();pan=!pan;setPicking(false);report();
+}
+function clearSelection(){selected.clear();highlighted.clear();segments=[];updateSelection();draw();}
+function openEdit(){
+  const f=editable();
+  if(busy||!f){if(!busy)message("Selecione um único texto ou cota editável.");return;}
   $("editText").value=f.textoOriginal??f.texto??"";$("dimHint").hidden=f.tipo!=="cota";$("editDialog").showModal();$("editText").focus();
-};
+}
 $("cancelEdit").onclick=()=>$("editDialog").close();
 $("editForm").onsubmit=e=>{
   e.preventDefault();const f=editable();if(!f)return;
   $("editDialog").close();action("editar","Aplicando alteração…",{id:f.id,texto:$("editText").value});
 };
-$("move").onclick=()=>{
-  if($("move").disabled)return;
+function openMove(){
+  if(busy||!movable()){if(!busy)message("Selecione uma única linha ou polilinha editável.");return;}
   $("dx").value=$("dy").value="0";$("dx").setCustomValidity("");
-  $("moveUnit").textContent="Informe os deslocamentos nas unidades do desenho ("+(doc().data.unidade||"unidade não informada")+").";
+  const unidades={Meters:"metros",Millimeters:"milímetros",Centimeters:"centímetros",Decimeters:"decímetros",Kilometers:"quilômetros",Inches:"polegadas",Feet:"pés",Unitless:"unidade não informada"};
+  const unidade=doc().data.unidade;
+  $("moveUnit").textContent="Informe os deslocamentos nas unidades do desenho ("+(unidades[unidade]||unidade||"unidade não informada")+").";
   $("moveDialog").showModal();$("dx").focus();$("dx").select();
-};
+}
 $("cancelMove").onclick=()=>$("moveDialog").close();
 $("dx").oninput=$("dy").oninput=()=>$("dx").setCustomValidity("");
 $("moveForm").onsubmit=e=>{
-  e.preventDefault();const ent=idsHere()[0],dx=$("dx").valueAsNumber,dy=$("dy").valueAsNumber;
-  if(!ent?.movel||!Number.isFinite(dx)||!Number.isFinite(dy))return;
+  e.preventDefault();const ent=movable(),dx=$("dx").valueAsNumber,dy=$("dy").valueAsNumber;
+  if(!ent||!Number.isFinite(dx)||!Number.isFinite(dy))return;
   if(dx===0 && dy===0){$("dx").setCustomValidity("Informe um deslocamento diferente de zero.");$("dx").reportValidity();return;}
   $("moveDialog").close();action("mover","Movendo entidade…",{id:ent.id,dx,dy});
 };
 function setLayout(name,reset=true){
-  layout=name;$("layout").value=name;highlighted.clear();segments=[];cancelDraft();setPicking(false);picked=[];
+  layout=name;highlighted.clear();segments=[];cancelDraft();setPicking(false);picked=[];
   if(reset){selected.clear();updateSelection();}
-  fitLayout();showDeps();
+  fitLayout();showDeps();report();
 }
 function showSource(name,preferLayout=null){
   if(!docs[name])return;
-  source=name;$("source").value=name;$("layout").replaceChildren();
-  for(const l of doc().layouts)$("layout").add(new Option(l,l));
+  source=name;
   const next=preferLayout&&doc().layouts.includes(preferLayout)?preferLayout:doc().layouts.find(l=>doc().byLayout.get(l)?.length)||doc().layouts[0]||"Model";
-  $("layout").hidden=!doc().layouts.length;
-  $("filename").hidden=false;$("filename").textContent=doc().data.nome+(source==="main"&&dirty?" *":"");
+  $("sourceBadge").hidden=name==="main";$("sourceBadge").textContent=name==="main"?"":"Revisão de referência · "+doc().data.nome;
   const warnings=doc().data.avisos||[];
   $("warnings").hidden=!warnings.length;$("notes").textContent=warnings.join("\n");
   setLayout(next);setBusy(false);
 }
-$("source").onchange=e=>showSource(e.target.value);
-$("layout").onchange=e=>setLayout(e.target.value,false);
+// Os comandos da faixa do app. Com um diálogo da página aberto, nada muda por trás dele.
+function command(id,valor){
+  if(document.querySelector("dialog[open]"))return;
+  if(window.CadEdicao?.comando(id,valor))return; // Editar: desfazer, refazer, excluir, mover, copiar, girar, Encaixe e Ortogonal (cad-edicao.js)
+  if(window.CadExibir?.comando(id,valor))return; // Exibir: camadas, medições, propriedades e exportação (cad-exibir.js)
+  if(window.CadIaConferencia?.comando(id))return; // IA: conferir prancha, reconhecer lote, ler carimbo e zona (cad-ia-conferencia.js)
+  if(id==="abrir")chooseFile();
+  else if(id==="novo")action("novo","Criando desenho…");
+  else if(id==="fechar"){if(docs.main)action("fechar","Fechando desenho…");}
+  else if(id==="salvarCopia"){if(docs.main)action("salvarCopia","Salvando cópia…");}
+  else if(id==="moverVista")togglePan();
+  else if(id==="enquadrar"){if(doc())fitLayout();}
+  else if(id==="aproximar"){if(doc())zoom(1.5);}
+  else if(id==="afastar"){if(doc())zoom(1/1.5);}
+  else if(id==="editarTexto")openEdit();
+  else if(id==="moverEntidade")openMove();
+  else if(id==="limparSelecao")clearSelection();
+  else if(id==="terra")askTerra();
+  else if(id==="verRevisao"){if(!busy&&docs.revision)showSource(source==="main"?"revision":"main");}
+  else if(id==="layout"){if(!busy&&doc()?.layouts.includes(valor)&&valor!==layout)setLayout(valor,false);}
+  else if(drawings.some(d=>d[0]===id)){if(draft?.kind===id)cancelDraft();else startDraft(id);}
+  else chooseTool(id);
+}
 function showDeps(){
   const container=$("dependencies");container.replaceChildren();if(!tool)return;
   if(tool.id==="revisoes"){
@@ -583,7 +626,6 @@ function chooseTool(id){
   if(source!=="main")showSource("main");
   cancelDraft();tool=next;results=[];highlighted.clear();segments=[];picked=[];setPicking(false);showResults();
   $("toolPanel").hidden=false;$("toolName").textContent=tool.label;$("toolTip").textContent=tool.tip;
-  for(const b of $("tools").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.id===id));
   showDeps();const fields=$("inputs");fields.replaceChildren();
   for(const f of tool.fields||[]){
     const row=make("label",null,"field");row.append(make("span",f.label));
@@ -600,10 +642,7 @@ function chooseTool(id){
   $("toolPanel").scrollIntoView({block:"nearest"});
   if(id==="qualidade" || selected.size || (id==="revisoes" && docs.revision))run(true);
 }
-if(checks)for(const t of checks.tools){
-  const b=button(t.id==="cotas"?"Conferir cotas":t.label,t.tip,()=>chooseTool(t.id));b.dataset.id=t.id;b.disabled=true;b.setAttribute("aria-pressed","false");$("tools").append(b);
-}
-else message("Não foi possível carregar as ferramentas de conferência CAD.");
+if(!checks)message("Não foi possível carregar as ferramentas de conferência CAD.");
 function run(fromToolbar=false){
   if(!tool||!docs.main||source!=="main"||busy)return;
   const params={}; for(const f of tool.fields||[]){
@@ -611,12 +650,14 @@ function run(fromToolbar=false){
     if(value!=="") params[f.key]=f.type==="number"?Number(value):value;
   }
   try{
-    resultCount=40;results=checks.run(tool.id,{doc:docs.main.data,selected:idsHere(),params,revision:docs.revision?.data,gis,picked,layout})||[];
+    // Sem seleção, Recuos e Índices usam o lote e a construção reconhecidos em IA › Reconhecer (cad-ia-conferencia.js).
+    const chosen=idsHere(), auto=(!chosen.length&&window.CadIaConferencia?.selecao?.(tool.id,params))||null;
+    resultCount=40;results=checks.run(tool.id,{doc:docs.main.data,selected:auto||chosen,params,revision:docs.revision?.data,gis,picked,layout})||[];
     showResults();
     const needsInput=results.every(r=>r.status==="review");
     if(!fromToolbar || !needsInput)$("results").scrollIntoView({block:"start"});
     else message(results[0]?.detail || tool.tip);
-    if(!needsInput)message(tool.label+" · "+results.length+" resultado(s).");
+    if(!needsInput)message(tool.label+" · "+results.length+" resultado(s)"+(auto?", com o lote e a construção reconhecidos.":"."));
   }catch(error){results=[];showResults();message("Falha na conferência · "+error.message);}
 }
 $("fields").onsubmit=e=>{e.preventDefault();run();};
@@ -651,53 +692,69 @@ function showResults(){
     }else el.append(make("p",r.detail));
     const actions=make("div",null,"actions");
     if(r.ids?.length||r.revisionIds?.length||r.segments?.length)actions.append(button("Localizar","Enquadrar e realçar as entidades deste resultado",()=>locate(r)));
-    const ai=button("ChatGPT Terra","Pedir uma explicação breve desta conferência",()=>askTerra(r));
-    ai.disabled=busy;actions.append(ai);el.append(actions);
-    if(r.terra)el.append(make("p",r.terra));
+    const ai=button("ChatGPT Terra","Enviar este resultado ao ChatGPT Terra e pedir uma explicação breve",()=>askTerra(r));
+    ai.disabled=busy||pendingAi;actions.append(ai);
+    if(r.terraOk)actions.append(button("Copiar resposta","Copiar a resposta do ChatGPT Terra para a área de transferência",()=>{send("copiar",{texto:r.terra});message("Resposta copiada.");}));
+    window.CadAssistente?.acoes(actions,r); // Ao relatório e Ao despacho: a IA redige e o analista revê antes (cad-ia-assistente.js)
+    el.append(actions);
+    if(r.terra)el.append(make("p",r.terra,r.terraOk||r.terra===aiWaiting?"":"review"));
     list.append(el);
   }
   if(results.length>resultCount)list.append(button("Mostrar mais ("+(results.length-resultCount)+")","Mostrar os próximos 40 resultados",()=>{resultCount+=40;showResults();}));
 }
-function receive(m){
-  if(!m||typeof m!=="object")return;
-  if(m.tipo==="terra"){
-    pendingAi=false;setBusy(false);showResults();
-    if(aiContext!==contextKey()){message("A seleção mudou. Solicite a interpretação para a seleção atual.");return;}
-    if(terraTarget){terraTarget.terra=m.texto;showResults();}
-    else{$("interpretation").hidden=false;$("interpretation").textContent=m.texto;}
-    terraTarget=null;message("Resposta do ChatGPT Terra recebida.");return;
+function handle(m){
+  if(m.tipo==="terra"||m.tipo==="terraFalha"){
+    const ok=m.tipo==="terra", target=terraTarget, same=aiContext===contextKey();
+    const text=ok?String(m.texto||""):(m.mensagem||"A consulta ao ChatGPT Terra falhou.");
+    pendingAi=false;terraTarget=null;refreshActivity();
+    if(target){
+      // A resposta fica no apontamento que a pediu, mesmo que a seleção tenha mudado enquanto a IA respondia.
+      if(m.cancelada)delete target.terra;else{target.terra=text;target.terraOk=ok;}
+    }else if(same){
+      $("interpretation").hidden=!!m.cancelada;$("interpretation").textContent=text;$("copyAi").hidden=!ok;
+    }else if(ok){
+      showResults();message("A seleção mudou enquanto o ChatGPT Terra respondia. Consulte de novo para a seleção atual.");return;
+    }
+    showResults();message(ok?"Resposta do ChatGPT Terra recebida.":text);return;
   }
   if(m.tipo==="documento"){
     const update=!!m.atualizacao && !!docs.main, previousLayout=layout, previousSelection=[...selected], previousView={...view};
     docs.main=wrap(m.dados);dirty=!!m.atualizacao;
-    if(!update){docs.revision=null;gis=null;tool=null;values.clear();$("toolPanel").hidden=true;for(const b of $("tools").children)b.setAttribute("aria-pressed","false");}
+    if(!update){
+      docs.revision=null;gis=null;tool=null;values.clear();$("toolPanel").hidden=true;
+      if(pendingAi){aiContext="";terraTarget=null;send("cancelarTerra");}
+    }
     results=[];showResults();
-    $("empty").hidden=true;$("nav").hidden=false;$("pan").disabled=false;$("interpretation").hidden=true;
-    $("source").replaceChildren(new Option("Desenho atual","main"));
-    if(docs.revision)$("source").add(new Option("Revisão de referência","revision"));$("source").hidden=!docs.revision;
+    $("empty").hidden=true;$("nav").hidden=false;$("interpretation").hidden=$("copyAi").hidden=true;
     showSource("main",update?previousLayout:null);
     if(update){selected=new Set(m.selecionado?[m.selecionado]:previousSelection.filter(id=>docs.main.byId.has(id)));view=previousView;updateSelection();draw();}
-    message(update?"Alteração aplicada. Use Salvar cópia para gravar.":docs.main.data.nome+" · "+docs.main.byId.size+" entidade(s).");
+    message(update?"Alteração aplicada. Use Salvar cópia… para gravar.":docs.main.data.nome+" · "+docs.main.byId.size+" entidade(s).");
   }else if(m.tipo==="revisao"){
-    docs.revision=wrap(m.dados);$("source").replaceChildren(new Option("Desenho atual","main"),new Option("Revisão de referência","revision"));$("source").hidden=false;
-    setBusy(false);showDeps();message("Revisão carregada. Clique em Conferir.");
+    docs.revision=wrap(m.dados);setBusy(false);showDeps();
+    // Com a conferência de revisões aberta, a comparação roda sozinha ao carregar a revisão.
+    if(tool?.id==="revisoes")run();else message("Revisão de referência carregada.");
   }else if(m.tipo==="qgis"){
     gis=m.dados;setBusy(false);showDeps();message("Referência do QGIS carregada.");
   }else if(m.tipo==="salvo"){
-    dirty=false;setBusy(false);if(doc())$("filename").textContent=doc().data.nome;message(m.mensagem||"Cópia salva.");
+    dirty=false;setBusy(false);message(m.mensagem||"Cópia salva.");
   }else if(m.tipo==="fechado"){
     docs.main=null;docs.revision=null;gis=null;source="main";tool=null;layout="";dirty=false;
     cancelDraft();setPicking(false);picked=[];segments=[];selected.clear();highlighted.clear();results=[];values.clear();showResults();
-    pendingAi=false;terraTarget=null;$("interpretation").hidden=true;
-    $("source").replaceChildren();$("layout").replaceChildren();$("empty").hidden=false;
-    $("source").hidden=$("layout").hidden=$("filename").hidden=$("nav").hidden=$("toolPanel").hidden=$("warnings").hidden=true;
-    for(const b of $("tools").querySelectorAll("button"))b.setAttribute("aria-pressed","false");
-    pan=false;$("pan").disabled=true;$("pan").setAttribute("aria-pressed","false");setBusy(false);fit(null);message("Desenho fechado.");
+    if(pendingAi){aiContext="";terraTarget=null;send("cancelarTerra");}
+    $("interpretation").hidden=$("copyAi").hidden=true;$("empty").hidden=false;
+    $("sourceBadge").hidden=$("nav").hidden=$("toolPanel").hidden=$("warnings").hidden=true;
+    pan=false;setBusy(false);fit(null);message("Desenho fechado.");
   }else if(["erro","aviso","cancelado"].includes(m.tipo)){
-    pendingAi=false;showResults();setBusy(false);message(m.mensagem||(m.tipo==="cancelado"?"Operação cancelada.":""));
+    showResults();setBusy(false);message(m.mensagem||(m.tipo==="cancelado"?"Operação cancelada.":""));
   }else if(m.tipo==="comando"){
-    if(m.id==="abrir")chooseFile();else if(m.id==="salvarCopia")$("save").click();else chooseTool(m.id);
+    command(m.id,m.valor);report(true);
   }
+}
+function receive(m){
+  if(!m||typeof m!=="object")return;
+  try{handle(m);}
+  catch(error){setBusy(false);message("Falha no CAD · "+error.message);}
+  report();
 }
 bridge?.addEventListener("message",e=>receive(e.data));
 document.addEventListener("keydown",e=>{
@@ -705,9 +762,35 @@ document.addEventListener("keydown",e=>{
   if(e.key==="Escape"){cancelDraft();picked=[];setPicking(false);highlighted.clear();segments=[];showDeps();draw();}
   if(e.key==="Enter" && draft && ["polilinha","poligono"].includes(draft.kind) && !$("finishDraft").disabled){e.preventDefault();finishDraft();}
   if(e.key==="Home" && doc()){e.preventDefault();fitLayout();}
-  if(e.ctrlKey && e.key.toLowerCase()==="o"){e.preventDefault();chooseFile();}
+  if(e.ctrlKey && !e.shiftKey && e.key.toLowerCase()==="o"){e.preventDefault();chooseFile();}
+  // Os atalhos do app não chegam à janela com o foco dentro da página: Ctrl+Shift+S (Salvar cópia…) vale aqui também.
+  if(e.ctrlKey && e.shiftKey && e.key.toLowerCase()==="s"){e.preventDefault();command("salvarCopia");}
 });
-send("pronto");
+send("pronto");report(true);
+// Exibir (cad-exibir.js): camadas, medições, propriedades e exportação leem o estado desta página por esta interface.
+try{
+  window.CadExibir?.iniciar({send,message,world,screen,doc,draw,pickAt,label,action,updateSelection,cancelDraft,setPicking,canvas,bridge,palette,
+    get layout(){return layout;},get source(){return source;},get view(){return view;},get W(){return W;},get H(){return H;},
+    get selected(){return selected;},get busy(){return busy;},get draft(){return draft;},get picking(){return picking;},
+    get pan(){return pan;},set pan(v){pan=!!v;setPicking(false);report();}});
+}catch(error){message("Falha ao iniciar as funções de exibição do CAD · "+error.message);}
+// Editar (cad-edicao.js): desfazer, refazer, excluir, mover, copiar, girar, encaixe e ortogonal usam o estado desta página por esta interface.
+try{
+  window.CadEdicao?.iniciar({send,message,world,screen,doc,contents,draw,pickAt,action,updateSelection,cancelDraft,setPicking,report,canvas,bridge,palette,
+    get layout(){return layout;},get source(){return source;},get view(){return view;},get selected(){return selected;},
+    get busy(){return busy;},get draft(){return draft;},get picking(){return picking;},get pan(){return pan;}});
+}catch(error){message("Falha ao iniciar as funções de edição do CAD · "+error.message);}
+// IA › conferência automática (cad-ia-conferencia.js): painel lateral, apontamentos clicáveis e as cores da classificação.
+try{
+  window.CadIaConferencia?.iniciar({$,make,button,send,message,draw,screen,locate,fmt,showSource,docs,checks,
+    get layout(){return layout;},get source(){return source;},get selected(){return selected;},get busy(){return busy;},get gis(){return gis;}});
+}catch(error){message("Falha ao iniciar a conferência automática do CAD · "+error.message);}
+// IA › assistente (cad-ia-assistente.js): perguntar ao desenho, comando por frase, resumo das revisões e envio ao relatório ou ao despacho.
+try{
+  window.CadAssistente?.ligar({$,button,send,message,draw,world,screen,fit,locate,idsHere,mergeBox,spanBox,canvas,ctx,palette,docs,
+    estado:()=>({source,layout,tool,results,busy,W,H,view}),
+    selecionar:ids=>{selected=new Set(ids.filter(id=>doc()?.byId.has(id)));highlighted.clear();segments=[];updateSelection();draw();}});
+}catch(error){message("Falha ao iniciar o assistente de IA do CAD · "+error.message);}
 });
 </script>
 </body>

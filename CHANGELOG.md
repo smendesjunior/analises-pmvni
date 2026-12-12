@@ -2,6 +2,18 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.7.0
+
+- CAD: a faixa de opções do app passa a ser a única barra do módulo, em seis abas (Página Inicial, Desenhar, Editar, Exibir, Conferências e IA), com o nome do desenho no cabeçalho; a página do desenho segue as cores e o tema claro ou escuro do app.
+- CAD › Editar: desfazer e refazer (Ctrl+Z/Ctrl+Y), excluir (Delete), copiar e girar a seleção, mover clicando ou arrastando, encaixe em extremidade, ponto médio, interseção e centro, e modo Ortogonal (F8).
+- CAD › Exibir: camadas (ligar e desligar), medir distância e área sem criar entidades, propriedades da seleção e exportação da vista ou do layout em PNG e PDF, com cópia da imagem para o relatório.
+- CAD › IA: Conferir prancha inteira, Reconhecer lote, divisas e construção, Ler carimbo e quadro de áreas e Conferir com a zona do imóvel. Os números saem do cálculo; a IA associa o que é ambíguo e redige, sempre a pedido e cancelável.
+- CAD › IA, assistente: Perguntar ao desenho (com medidas calculadas pelo app e as entidades citadas clicáveis), Comando por frase com prévia tracejada, Aplicar e Desfazer plano, Resumo das revisões por região e envio do apontamento revisado ao relatório (item com figura) ou ao despacho.
+- CAD: a consulta ao ChatGPT Terra não trava mais o desenho e pode ser cancelada; a cópia de um DXF continua DXF.
+- Novo módulo WhatsApp na barra lateral: o WhatsApp Web dentro do app, com login que permanece entre as sessões e extensões do Chrome (adicionar uma pasta, importar do Chrome ou do Edge, ligar, desligar e remover).
+- E-mail: a interface do Editor no Thunderbird é conferida e refeita a cada abertura, e o Editor só reaproveita o Thunderbird que ele mesmo abriu. Isso corrige os computadores em que o e-mail aparecia como o Thunderbird padrão, com a barra dele e a caixa de entrada vazia. Novo e-mail, Pesquisar e Atualizar ficam só na faixa.
+- Acompanhamento: "Detectar local e autor" e "Editar processo" gravam a inscrição imobiliária mesmo com outro título ao lado da tabela da planilha; o app reconhece a coluna existente ou cria a nova na primeira coluna livre, ampliando a tabela do Excel.
+
 ## 6.6.0
 
 - As treze conferências do CAD ficam acima do desenho, cada uma com seu botão e sua dica de uso.

@@ -84,6 +84,11 @@
             <TextBlock x:Name="TextoProcesso" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxLines="1"/>
             <TextBlock x:Name="TextoRequerente" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
           </StackPanel>
+          <!-- CAD (2026-12-11): o desenho aberto, no lugar em que Relatórios mostra o processo (a página não tem barra própria). -->
+          <StackPanel x:Name="BlocoCad" VerticalAlignment="Center" Spacing="0" MaxWidth="300" Visibility="Collapsed">
+            <TextBlock x:Name="TextoDesenhoCad" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+            <TextBlock x:Name="TextoDetalheCad" ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+          </StackPanel>
           <Border x:Name="SeloGravacao" Height="32" CornerRadius="16" Style="{StaticResource PmvniSeloSucesso}" Visibility="Collapsed" VerticalAlignment="Center"
                   AutomationProperties.Name="Estado de gravação">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
@@ -237,7 +242,28 @@
       <local:PaginaLegislacao x:Name="PaginaDeLegislacao" Visibility="Collapsed"/>
       <local:PaginaAjustes x:Name="PaginaDeAjustes" Visibility="Collapsed"/>
       <local:PaginaSites x:Name="PaginaDeSites" Visibility="Collapsed"/>
-      <Grid x:Name="PainelCad" Visibility="Collapsed"/>
+      <!-- 2026-12-11: o CAD ganhou o cabeçalho de módulo dos demais (ícone, título e resumo); o desenho (WebView2) entra em AreaCad. -->
+      <Grid x:Name="PainelCad" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
+        <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*">
+          <local:IconeDeModulo Modulo="Cad"/>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="CAD" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+            <TextBlock Text="Visualize, confira e anote desenhos DWG e DXF" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+        </Grid>
+        <Grid x:Name="AreaCad" Grid.Row="1"/>
+      </Grid>
+      <!-- 2026-12-11: WhatsApp Web. O navegador (perfil e extensões próprios) é criado na primeira visita, em AreaWhatsApp (MainWindow.WhatsApp.cs). -->
+      <Grid x:Name="PainelWhatsApp" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
+        <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*">
+          <local:IconeDeModulo Modulo="WhatsApp"/>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="WhatsApp" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+            <TextBlock Text="Conversas do WhatsApp Web, com extensões do Chrome" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+        </Grid>
+        <Grid x:Name="AreaWhatsApp" Grid.Row="1"/>
+      </Grid>
       <local:PaginaImoveis x:Name="PaginaDeImoveis" Visibility="Collapsed"/>
       <local:PaginaAcompanhamento x:Name="PaginaDeAcompanhamento" Visibility="Collapsed"/>
       <Grid x:Name="PainelDoCorreio" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
@@ -249,32 +275,11 @@
             <TextBlock x:Name="TituloPastaCorreio" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1" Text="E-mail" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
             <TextBlock x:Name="ResumoPastaCorreio" Text="Consulte mensagens, contatos e compromissos." Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button x:Name="BotaoBuscarCorreio" Visibility="Collapsed" AutomationProperties.Name="Pesquisar" Click="AoAbrirBuscaDoCorreio"
-                    ToolTipService.ToolTip="Pesquisar em todos os e-mails">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16"/>
-                <TextBlock x:Name="RotuloBuscarCorreio" Text="Pesquisar"/>
-              </StackPanel>
-            </Button>
-            <TextBox x:Name="TermoDeBuscaCorreio" Visibility="Collapsed" Width="240" MaxLength="1024"
-                     PlaceholderText="Pesquisar em todos os e-mails" AutomationProperties.Name="Pesquisar em todos os e-mails"
-                     KeyDown="AoTeclarBuscaDoCorreio" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
-            <Button x:Name="BotaoAtualizarCorreio" IsEnabled="False" Click="AoAtualizarCorreio"
-                    AutomationProperties.Name="Atualizar" ToolTipService.ToolTip="Atualizar mensagens">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="{x:Bind local:Glifos.Atualizar}" FontSize="16"/>
-                <TextBlock x:Name="RotuloAtualizarCorreio" Text="Atualizar"/>
-              </StackPanel>
-            </Button>
-            <Button x:Name="BotaoNovoCorreio" IsEnabled="False" Click="AoCriarCorreio"
-                    Style="{StaticResource PmvniBotaoPrimarioStyle}" AutomationProperties.Name="Novo e-mail" ToolTipService.ToolTip="Novo e-mail">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon Glyph="{x:Bind local:Glifos.Adicionar}" FontSize="16"/>
-                <TextBlock x:Name="RotuloNovoCorreio" Text="Novo e-mail"/>
-              </StackPanel>
-            </Button>
-          </StackPanel>
+          <!-- 2026-12-11 (usuário: uma barra só no e-mail): Novo e-mail, Atualizar e Pesquisar ficam só na faixa de opções (Faixas.cs);
+               aqui resta o campo que o Pesquisar da faixa abre. -->
+          <TextBox Grid.Column="2" x:Name="TermoDeBuscaCorreio" Visibility="Collapsed" Width="240" MaxLength="1024" VerticalAlignment="Center"
+                   PlaceholderText="Pesquisar em todos os e-mails" AutomationProperties.Name="Pesquisar em todos os e-mails"
+                   KeyDown="AoTeclarBuscaDoCorreio" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
         </Grid>
         <Grid Grid.Row="1" x:Name="AreaDeLeituraCorreio">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">

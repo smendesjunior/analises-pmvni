@@ -46,6 +46,10 @@
     <Content Include="Recursos\Modulos\imoveis-128.png;Recursos\Acoes48\*.png;Recursos\Provedores\*.svg;Recursos\cabecalho-pmvni*.svg;Recursos\app.ico" CopyToOutputDirectory="PreserveNewest"/>
     <EmbeddedResource Include="Cad\*-MIT.txt" LogicalName="Pmvni.App.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Recursos\cad.html;Recursos\cad-checks.js" LogicalName="Pmvni.App.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Recursos\cad-exibir.js" LogicalName="Pmvni.App.cad-exibir.js" />
+    <EmbeddedResource Include="Recursos\cad-edicao.js" LogicalName="Pmvni.App.cad-edicao.js" />
+    <EmbeddedResource Include="Recursos\cad-ia-conferencia.js" LogicalName="Pmvni.App.cad-ia-conferencia.js" />
+    <EmbeddedResource Include="Recursos\cad-ia-assistente.js" LogicalName="Pmvni.App.cad-ia-assistente.js" />
     <EmbeddedResource Include="Recursos\despacho.html" LogicalName="Pmvni.App.despacho.html" />
     <EmbeddedResource Include="Recursos\atualizar-kit.ps1" LogicalName="kit.atualizar-kit.ps1" />
     <EmbeddedResource Include="Recursos\Provedores\openai.svg" LogicalName="Pmvni.App.openai.svg" />

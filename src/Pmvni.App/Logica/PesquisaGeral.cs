@@ -279,6 +279,7 @@ public static class PesquisaGeral
         Modulo.Acompanhamento => "planilha tramitação",
         Modulo.Alvaras => "alvará alvaras licença obra projeto aprovado lista",
         Modulo.Cad => "dwg desenho projetos cotas escala conferência",
+        Modulo.WhatsApp => "zap mensagens conversa chat extensões chrome",
         Modulo.Imoveis => "qgis cadastro lotes",
         _ => "",
     };

@@ -193,6 +193,55 @@ public static class ComandosApp
     public const string CadQgis = "cad.qgis";
     public const string CadRevisoes = "cad.revisoes";
     public const string CadQualidade = "cad.qualidade";
+    // 2026-12-11: a faixa do app é a única barra do CAD; os comandos que ficavam na barra HTML da página vieram para cá.
+    public const string CadNovo = "cad.novo";
+    public const string CadFechar = "cad.fechar";
+    public const string CadEditarTexto = "cad.editarTexto";
+    public const string CadMoverEntidade = "cad.moverEntidade";
+    public const string CadLimparSelecao = "cad.limparSelecao";
+    public const string CadTerra = "cad.terra";
+    public const string CadLinha = "cad.linha";
+    public const string CadPolilinha = "cad.polilinha";
+    public const string CadPoligono = "cad.poligono";
+    public const string CadCotaAlinhada = "cad.cotaAlinhada";
+    public const string CadCotaLinear = "cad.cotaLinear";
+    public const string CadTexto = "cad.texto";
+    public const string CadLayout = "cad.layout";
+    public const string CadVerRevisao = "cad.verRevisao";
+    public const string CadMoverVista = "cad.moverVista";
+    public const string CadAproximar = "cad.aproximar";
+    public const string CadAfastar = "cad.afastar";
+    public const string CadEnquadrar = "cad.enquadrar";
+    // 2026-12-11: CAD › Editar (Recursos\cad-edicao.js, Cad\EdicaoCad.cs): histórico, excluir, copiar, girar, Encaixe e Ortogonal.
+    public const string CadEditarDesfazer = "cad.editar.desfazer";
+    public const string CadEditarRefazer = "cad.editar.refazer";
+    public const string CadEditarExcluir = "cad.editar.excluir";
+    public const string CadEditarCopiar = "cad.editar.copiar";
+    public const string CadEditarGirar = "cad.editar.girar";
+    public const string CadEditarEncaixe = "cad.editar.encaixe";
+    public const string CadEditarOrtogonal = "cad.editar.ortogonal";
+    // 2026-12-11: CAD › Exibir (Recursos\cad-exibir.js): camadas, medições, propriedades da seleção e exportação da vista. Nenhum altera o desenho.
+    public const string CadExibirCamadas = "cad.exibir.camadas";
+    public const string CadExibirMedirDistancia = "cad.exibir.medirDistancia";
+    public const string CadExibirMedirArea = "cad.exibir.medirArea";
+    public const string CadPropriedades = "cad.propriedades";
+    public const string CadExibirExportar = "cad.exibir.exportar";
+    public const string CadExibirExportarVistaPng = "cad.exibir.exportar.vistaPng";
+    public const string CadExibirExportarVistaPdf = "cad.exibir.exportar.vistaPdf";
+    public const string CadExibirExportarLayoutPng = "cad.exibir.exportar.layoutPng";
+    public const string CadExibirExportarLayoutPdf = "cad.exibir.exportar.layoutPdf";
+    public const string CadExibirCopiarVista = "cad.exibir.exportar.copiarVista";
+    // 2026-12-11: CAD › IA › conferência automática (Recursos\cad-ia-conferencia.js e MainWindow.CadIaConferencia.cs). Nada vai à IA sem o clique.
+    public const string CadIaConferirPrancha = "cad.ia.conferirPrancha";
+    public const string CadIaReconhecer = "cad.ia.reconhecer";
+    public const string CadIaCarimbo = "cad.ia.carimbo";
+    public const string CadIaZona = "cad.ia.zona";
+    // 2026-12-11: CAD › IA › assistente (Recursos\cad-ia-assistente.js e MainWindow.CadIaAssistente.cs). Nada vai à IA sem o clique.
+    public const string CadIaPerguntar = "cad.ia.perguntar";
+    public const string CadIaComando = "cad.ia.comando";
+    public const string CadIaResumoRevisoes = "cad.ia.resumoRevisoes";
+    public const string CadIaEnviarRelatorio = "cad.ia.enviarRelatorio";
+    public const string CadIaEnviarDespacho = "cad.ia.enviarDespacho";
     public const string ModuloImoveis = "modulo.imoveis";
     public const string ImoveisConfigurar = "imoveis.configurar";
     public const string ImoveisRecarregar = "imoveis.recarregar";
@@ -203,6 +252,10 @@ public static class ComandosApp
     public const string ModuloAcompanhamento = "modulo.acompanhamento";
     // 2026-12-02: Consulta de alvarás.
     public const string ModuloCorreio = "modulo.correio";
+    // 2026-12-11: Novo e-mail, Atualizar e Pesquisar saíram do cabeçalho da página e ficam só na faixa (uma barra só).
+    public const string CorreioNovo = "correio.compose";
+    public const string CorreioAtualizar = "correio.refresh";
+    public const string CorreioPesquisar = "correio.search";
     public const string CorreioResponder = "correio.reply";
     public const string CorreioEncaminhar = "correio.forward";
     public const string CorreioArquivar = "correio.archive";
@@ -229,6 +282,16 @@ public static class ComandosApp
     public const string SiteAtualizar = "site.atualizar";
     public const string SiteInicio = "site.inicio";
     public const string SiteNavegador = "site.navegador";
+    // 2026-12-11: WhatsApp Web (navegador próprio, com extensões do Chrome).
+    public const string ModuloWhatsApp = "modulo.whatsapp";
+    public const string WhatsAppVoltar = "whatsapp.voltar";
+    public const string WhatsAppAvancar = "whatsapp.avancar";
+    public const string WhatsAppAtualizar = "whatsapp.atualizar";
+    public const string WhatsAppInicio = "whatsapp.inicio";
+    public const string WhatsAppNavegador = "whatsapp.navegador";
+    public const string WhatsAppExtensaoAdicionar = "whatsapp.extensaoAdicionar";
+    public const string WhatsAppExtensaoImportar = "whatsapp.extensaoImportar";
+    public const string WhatsAppExtensoes = "whatsapp.extensoes";
 
     /// <summary>Comandos que mexem no relatório aberto ou na tela dele (Página Inicial, Revisão, desfazer, zoom, painel). Fora do módulo
     /// Relatórios não valem: um Delete ou Ctrl+Z com a lista de processos à vista não pode alterar um relatório que ficou escondido.

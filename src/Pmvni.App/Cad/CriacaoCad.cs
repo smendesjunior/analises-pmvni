@@ -70,6 +70,7 @@ internal sealed partial class DocumentoCad
             entidade.Layer = camada;
             espaco.Entities.Add(entidade);
             criadas.Add(entidade.Handle);
+            AnotarCriacao(entidade);
             return entidade.Handle.ToString("X");
         }
     }

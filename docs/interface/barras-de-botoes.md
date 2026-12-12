@@ -164,6 +164,49 @@ Sem botão primário.
 
 Só a aba Ajuda. Sem primário, sem secundário, sem Arquivo.
 
+### 2.9 CAD (2026-12-11)
+
+A faixa é a única barra do módulo: a página (`Recursos/cad.html`) não tem barra própria. A faixa manda `{tipo:"comando", id, valor}` à página e a página informa `{tipo:"estado", …}` a cada mudança; é esse estado que habilita, liga e rotula os botões (`MainWindow.Cad.cs`, `HabilitarFaixaCad`). O nome do desenho aberto aparece no cabeçalho da janela, onde Relatórios mostra o processo.
+
+| Posição | Botão | Classe | Condição |
+|---|---|---|---|
+| Página Inicial · Arquivo | Novo, Abrir… (Ctrl+O) | F | |
+| Página Inicial · Arquivo | Salvar cópia… (Ctrl+Shift+S), Fechar | C | Desenho aberto. |
+| Página Inicial · Layout | Layout ▾ (dinâmico; o rótulo mostra o layout à vista) | C | Desenho aberto. |
+| Página Inicial · Layout | Ver revisão ⇄ | C | Revisão de referência carregada. |
+| Página Inicial · Seleção | Limpar seleção | C | Há seleção. |
+| Página Inicial · IA | ChatGPT Terra | C | De 1 a 30 entidades selecionadas, no desenho atual, e nenhuma consulta em andamento. |
+| Desenhar · Formas | Linha ⇄, Polilinha ⇄, Polígono ⇄ | C | Desenho aberto e exibindo o desenho atual; ligado = ferramenta em uso. |
+| Desenhar · Cotas | Cota alinhada ⇄, Cota linear ⇄ | C | Idem. |
+| Desenhar · Texto | Texto ⇄ | C | Idem. |
+| Editar · Entidade | Editar texto… | C | Um texto ou cota editável selecionado, no desenho atual. |
+| Editar · Entidade | Mover entidade… | C | Uma linha ou polilinha editável selecionada, no desenho atual. |
+| Exibir · Vista | Mover vista ⇄, Aproximar, Afastar, Enquadrar | C | Desenho aberto. |
+| Conferências · Medidas | Cotas, Parciais, Escala, Unidades, Larguras, Níveis | C | Desenho aberto. |
+| Conferências · Terreno | Áreas, Recuos, Índices, Rampas, Lote do QGIS | C | Desenho aberto. |
+| Conferências · Prancha | Revisões, Qualidade | C | Desenho aberto. |
+| IA | ChatGPT Terra (o mesmo comando da Página Inicial) | C | Como na Página Inicial. |
+
+Sem primário: Novo e Abrir ficam no grupo Arquivo. O grupo (`ComandoFaixa.Grupo`) aparece como um separador entre grupos vizinhos e vai para o leitor de tela; a faixa não desenha o nome do grupo. Os rótulos das conferências são curtos para as treze caberem à vista (o que não couber vai para o menu "…" da própria barra); o nome completo, igual ao do painel da página, fica na dica.
+
+A página segue o visual do app: as cores, a fonte e os cantos estão no topo de `Recursos/cad.html` (os mesmos valores de `Recursos/despacho.html`, do botão tonal de `Recursos/IconesModulos.xaml` e das cores de estado do Fluent), com tema claro e escuro por `prefers-color-scheme` (`MainWindow.Cad.cs`, `AplicarTemaCad`); o desenho usa papel claro no tema claro e fundo escuro no tema escuro.
+
+Ficam na página só os controles do contexto: a barra temporária do desenho em andamento (Desfazer ponto, Concluir, Cancelar), o painel lateral (campos e Conferir da conferência escolhida, Localizar e ChatGPT Terra de cada resultado) e, no rodapé, Cancelar consulta enquanto a IA responde.
+
+### 2.10 E-mail (2026-12-11)
+
+A faixa é a única barra do módulo: o cabeçalho da página mostra só o título da pasta ou o assunto e, enquanto se pesquisa, o campo de busca. O Thunderbird embutido roda no modo do Editor (sem a barra, as abas e o trilho dele) e publica em `Perfil\pmvni-ui-status.json` os comandos da área à vista; o Editor monta com eles as abas contextuais (`MainWindow.CorreioFaixa.cs`, `Faixas.ParaCorreioContextual`) e devolve o clique por `pmvni-ui-action.json`.
+
+| Posição | Botão | Classe | Condição |
+|---|---|---|---|
+| Primário | Novo e-mail | C | O Thunderbird informa que dá para escrever (há conta). |
+| Secundário | Pesquisar | C | Lista de mensagens, conta, mensagem ou resultado de pesquisa à vista. Abre o campo de busca no cabeçalho (Enter pesquisa, Esc fecha). |
+| Página Inicial | Atualizar | C | O Thunderbird informa que dá para receber. |
+| Página Inicial, Arquivo, Exibir | Os comandos que o Thunderbird publica para a área à vista (Responder, Encaminhar, Arquivar, Excluir, Categorizar ▾, Filtro rápido ⇄…) | C | Habilitado e ligado conforme o estado publicado. |
+| Navegação | E-mail, Pessoas, Calendário, Tarefas, Conversa, Ajustes | F | |
+
+Com uma extensão de e-mail antiga (sem a lista de comandos), a Página Inicial fica com Atualizar, Responder, Encaminhar, Arquivar e Excluir.
+
 ## 3. Barras próprias de cada página
 
 ### 3.1 Relatórios (`PaginaRelatorios.xaml`)

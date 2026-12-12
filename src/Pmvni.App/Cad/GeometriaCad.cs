@@ -18,6 +18,11 @@ internal sealed class FeicaoCad
     public string[]? camadasCongeladas { get; set; }
     public bool editavel { get; set; }
     public bool movel { get; set; }
+    // Edição (EdicaoCad.cs, MarcarEdicao): girar e excluir; "movel" vale também para copiar.
+    public bool giravel { get; set; }
+    public bool excluivel { get; set; }
+    // Handle da inserção de bloco a que a peça ou o atributo pertence (um bloco é editado inteiro).
+    public string? bloco { get; set; }
     public string? texto { get; set; }
     public string? textoOriginal { get; set; }
     public double? alturaTexto { get; set; }

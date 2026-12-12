@@ -34,7 +34,7 @@ public static class Faixas
     public static IReadOnlyList<string> OrdemSituacoes { get; } = ["ATENDE", "NAO_ATENDE", "NAO_COMPROVADO", "DIVERGENCIA_INTERNA", "DECISAO_DO_ANALISTA"];
 
     /// <summary>Módulos que já funcionam, na ordem do trilho (Ajustes, se presente, embaixo).</summary>
-    public static IReadOnlyList<Modulo> Disponiveis { get; } = [Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes];
+    public static IReadOnlyList<Modulo> Disponiveis { get; } = [Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.WhatsApp, Modulo.Ajustes];
 
     /// <summary>Menu de recentes: <see cref="ComandoFaixa.Itens"/> vazio de propósito; a faixa pede os itens a quem a monta
     /// (<see cref="FaixaDeOpcoes.ItensDinamicos"/>) cada vez que o menu abre, porque eles vêm dos ajustes e dos arquivos que ainda existem.</summary>
@@ -242,6 +242,24 @@ public static class Faixas
     static readonly DefinicaoFaixa SiteGpi = Site(Modulo.Gpi);
     static readonly DefinicaoFaixa SiteAlfresco = Site(Modulo.Alfresco);
 
+    /// <summary>WhatsApp Web (2026-12-11): a navegação dos sites e as extensões do Chrome do navegador próprio do módulo.</summary>
+    static readonly DefinicaoFaixa WhatsApp = new(Modulo.WhatsApp,
+    [
+        new(NomePaginaInicial,
+        [
+            new(ComandosApp.WhatsAppVoltar, "Voltar", Glifos.Voltar),
+            new(ComandosApp.WhatsAppAvancar, "Avançar", Glifos.Avancar),
+            new(ComandosApp.WhatsAppAtualizar, "Atualizar", Glifos.Atualizar),
+            new(ComandosApp.WhatsAppInicio, "Página inicial", Glifos.Inicio),
+            new(ComandosApp.WhatsAppNavegador, "Abrir no navegador", Glifos.AbrirEmOutraJanela),
+            new(ComandosApp.WhatsAppExtensaoAdicionar, "Adicionar extensão…", Glifos.Adicionar, Descricao: "Adicionar uma extensão do Chrome descompactada"),
+            new(ComandosApp.WhatsAppExtensaoImportar, "Importar do Chrome/Edge…", Glifos.Importar, Descricao: "Importar uma extensão instalada no Chrome ou no Edge"),
+            new(ComandosApp.WhatsAppExtensoes, "Extensões", Glifos.Extensoes, Descricao: "Extensões do WhatsApp: ligar, desligar e remover"),
+        ]),
+        ArquivoDeModulo,
+        Ajuda,
+    ]);
+
     /// <summary>Imóveis (2026-11-16): com um relatório aberto, voltar, PDF e imprimir; sempre, a releitura e a pasta QGIS.</summary>
     static readonly DefinicaoFaixa Imoveis = new(Modulo.Imoveis,
     [
@@ -288,6 +306,118 @@ public static class Faixas
         Ajuda,
     ]);
 
+    /// <summary>O ChatGPT Terra do CAD: o mesmo comando (a mesma instância) na Página Inicial e na aba IA.</summary>
+    static readonly ComandoFaixa TerraDoCad = new(ComandosApp.CadTerra, "ChatGPT Terra", Glifos.Ia,
+        Descricao: "Interpretar a seleção com o ChatGPT Terra", Grupo: "IA");
+
+    /// <summary>CAD › IA › Conferir prancha inteira (2026-12-11): a mesma instância na Página Inicial (em destaque) e na aba IA.</summary>
+    static readonly ComandoFaixa ConferirPranchaDoCad = new(ComandosApp.CadIaConferirPrancha, "Conferir prancha", Glifos.Validar,
+        Descricao: "Conferir prancha inteira", Grupo: "Conferência automática");
+
+    /// <summary>CAD (2026-12-11): a faixa é a única barra do módulo (a página não tem barra própria), com os mesmos controles, ícones
+    /// (<see cref="Glifos"/>) e estilos das outras faixas; nada de visual próprio. Abas por tarefa e, dentro delas, grupos
+    /// (<see cref="ComandoFaixa.Grupo"/>: um separador entre grupos vizinhos; o nome do grupo vai para o leitor de tela). Sem primário:
+    /// Novo e Abrir ficam no grupo Arquivo da Página Inicial. As ferramentas de desenho, Mover vista e Ver revisão são
+    /// <see cref="TipoComando.Alternar"/> (ligado = em uso); Layout é um menu dinâmico (os layouts vêm do desenho aberto). Rótulos curtos
+    /// para as treze conferências caberem à vista; o nome completo, igual ao do painel da página, vai em <see cref="ComandoFaixa.Descricao"/>.
+    /// Habilitado, ligado e o rótulo do layout seguem o estado que a página informa (<c>MainWindow.Cad.cs</c>, <c>HabilitarFaixaCad</c>).
+    /// Comando novo: constante em <see cref="ComandosApp"/> ("cad." + o id que a página entende), linha aqui e dica em
+    /// <see cref="DicasComandos"/>; o manipulador é registrado sozinho (<c>RegistrarComandosCad</c>).</summary>
+    static readonly DefinicaoFaixa FaixaCad = new(Modulo.Cad,
+    [
+        new(NomePaginaInicial,
+        [
+            new(ComandosApp.CadNovo, "Novo", Glifos.Adicionar, Descricao: "Novo desenho", Grupo: "Arquivo"),
+            new(ComandosApp.CadAbrir, "Abrir…", Glifos.Abrir, Descricao: "Abrir desenho", Grupo: "Arquivo"),
+            new(ComandosApp.CadSalvar, "Salvar cópia…", Glifos.SalvarComo, Descricao: "Salvar cópia", Grupo: "Arquivo"),
+            new(ComandosApp.CadFechar, "Fechar", Glifos.Fechar, Descricao: "Fechar desenho", Grupo: "Arquivo"),
+            // Menu dinâmico: os layouts do desenho aberto (a janela os informa cada vez que o menu abre), como Recentes.
+            new(ComandosApp.CadLayout, "Layout", Glifos.Documento, TipoComando.Menu, [], Descricao: "Layout exibido", Grupo: "Layout"),
+            new(ComandosApp.CadVerRevisao, "Ver revisão", Glifos.Comparar, TipoComando.Alternar, Descricao: "Ver a revisão de referência", Grupo: "Layout"),
+            new(ComandosApp.CadLimparSelecao, "Limpar seleção", Glifos.Limpar, Grupo: "Seleção"),
+            new(ComandosApp.CadPropriedades, "Propriedades", Glifos.Propriedades, TipoComando.Alternar, Descricao: "Propriedades da seleção", Grupo: "Seleção"),
+            TerraDoCad,
+            ConferirPranchaDoCad,
+        ]),
+        new("Desenhar",
+        [
+            new(ComandosApp.CadLinha, "Linha", Glifos.Editar, TipoComando.Alternar, Grupo: "Formas"),
+            new(ComandosApp.CadPolilinha, "Polilinha", Glifos.Grafico, TipoComando.Alternar, Descricao: "Polilinha aberta", Grupo: "Formas"),
+            new(ComandosApp.CadPoligono, "Polígono", Glifos.Regiao, TipoComando.Alternar, Descricao: "Polilinha fechada (polígono)", Grupo: "Formas"),
+            new(ComandosApp.CadCotaAlinhada, "Cota alinhada", Glifos.Cotas, TipoComando.Alternar, Grupo: "Cotas"),
+            new(ComandosApp.CadCotaLinear, "Cota linear", Glifos.Ajustar, TipoComando.Alternar, Grupo: "Cotas"),
+            new(ComandosApp.CadTexto, "Texto", Glifos.Texto, TipoComando.Alternar, Grupo: "Texto"),
+        ]),
+        new("Editar",
+        [
+            // 2026-12-11: edição com histórico (MainWindow.CadEdicao.cs, Recursos\cad-edicao.js). Mover, Copiar e Girar alternam
+            // (ligado = comando em andamento, esperando cliques); Encaixe e Ortogonal são os modos de precisão dos cliques.
+            new(ComandosApp.CadEditarDesfazer, "Desfazer", Glifos.Desfazer, Descricao: "Desfazer a última alteração do desenho", Grupo: "Histórico"),
+            new(ComandosApp.CadEditarRefazer, "Refazer", Glifos.Refazer, Descricao: "Refazer a alteração desfeita", Grupo: "Histórico"),
+            new(ComandosApp.CadEditarTexto, "Editar texto…", Glifos.Editar, Descricao: "Editar texto", Grupo: "Entidade"),
+            new(ComandosApp.CadMoverEntidade, "Mover", Glifos.Mover, TipoComando.Alternar, Descricao: "Mover a seleção", Grupo: "Entidade"),
+            new(ComandosApp.CadEditarCopiar, "Copiar", Glifos.Copiar, TipoComando.Alternar, Descricao: "Copiar a seleção", Grupo: "Entidade"),
+            new(ComandosApp.CadEditarGirar, "Girar", Glifos.Girar, TipoComando.Alternar, Descricao: "Girar a seleção", Grupo: "Entidade"),
+            new(ComandosApp.CadEditarExcluir, "Excluir", Glifos.Excluir, Descricao: "Excluir a seleção", Grupo: "Entidade"),
+            new(ComandosApp.CadEditarEncaixe, "Encaixe", Glifos.Encaixe, TipoComando.Alternar, Descricao: "Encaixe em pontos do desenho", Grupo: "Precisão"),
+            new(ComandosApp.CadEditarOrtogonal, "Ortogonal", Glifos.Ortogonal, TipoComando.Alternar, Descricao: "Modo ortogonal", Grupo: "Precisão"),
+        ]),
+        new("Exibir",
+        [
+            new(ComandosApp.CadMoverVista, "Mover vista", Glifos.Selecionar, TipoComando.Alternar, Grupo: "Vista"),
+            new(ComandosApp.CadAproximar, "Aproximar", Glifos.Aumentar, Grupo: "Vista"),
+            new(ComandosApp.CadAfastar, "Afastar", Glifos.Diminuir, Grupo: "Vista"),
+            new(ComandosApp.CadEnquadrar, "Enquadrar", Glifos.PaginaInteira, Grupo: "Vista"),
+            // 2026-12-11: camadas, medições e exportação da vista (Recursos\cad-exibir.js); nenhum altera o desenho. Os três primeiros
+            // alternam: ligado = painel aberto ou medição em uso (MainWindow.CadExibir.cs, AplicarEstadoCadExibir).
+            new(ComandosApp.CadExibirCamadas, "Camadas", Glifos.CamadasMapa, TipoComando.Alternar, Descricao: "Camadas do desenho", Grupo: "Camadas"),
+            new(ComandosApp.CadExibirMedirDistancia, "Medir distância", Glifos.Projetos, TipoComando.Alternar, Grupo: "Medir"),
+            new(ComandosApp.CadExibirMedirArea, "Medir área", Glifos.Regiao, TipoComando.Alternar, Grupo: "Medir"),
+            new(ComandosApp.CadExibirExportar, "Exportar vista", Glifos.Exportar, TipoComando.Menu,
+            [
+                new(ComandosApp.CadExibirExportarVistaPng, "Vista atual em PNG…", ""),
+                new(ComandosApp.CadExibirExportarVistaPdf, "Vista atual em PDF…", ""),
+                new(ComandosApp.CadExibirExportarLayoutPng, "Layout inteiro em PNG…", ""),
+                new(ComandosApp.CadExibirExportarLayoutPdf, "Layout inteiro em PDF…", ""),
+                new(ComandosApp.CadExibirCopiarVista, "Copiar imagem da vista", ""),
+            ], Grupo: "Exportar"),
+        ]),
+        new("Conferências",
+        [
+            new(ComandosApp.CadCotas, "Cotas", Glifos.Cotas, Grupo: "Medidas"),
+            new(ComandosApp.CadCadeia, "Parciais", Glifos.Calculadora, Descricao: "Cotas parciais", Grupo: "Medidas"),
+            new(ComandosApp.CadEscala, "Escala", Glifos.Zoom, Descricao: "Escala por vista", Grupo: "Medidas"),
+            new(ComandosApp.CadUnidades, "Unidades", Glifos.Inspecionar, Grupo: "Medidas"),
+            new(ComandosApp.CadLarguras, "Larguras", Glifos.Ajustar, Descricao: "Larguras mínimas", Grupo: "Medidas"),
+            new(ComandosApp.CadNiveis, "Níveis", Glifos.Ordenar, Descricao: "Níveis entre vistas", Grupo: "Medidas"),
+            new(ComandosApp.CadAreas, "Áreas", Glifos.Regiao, Grupo: "Terreno"),
+            new(ComandosApp.CadRecuos, "Recuos", Glifos.Recortar, Descricao: "Divisas e recuos", Grupo: "Terreno"),
+            new(ComandosApp.CadIndices, "Índices", Glifos.Tabela, Descricao: "Índices urbanísticos", Grupo: "Terreno"),
+            new(ComandosApp.CadRampas, "Rampas", Glifos.Grafico, Descricao: "Rampas e escadas", Grupo: "Terreno"),
+            new(ComandosApp.CadQgis, "Lote do QGIS", Glifos.Mapa, Descricao: "Confrontar QGIS", Grupo: "Terreno"),
+            new(ComandosApp.CadRevisoes, "Revisões", Glifos.Comparar, Descricao: "Comparar revisões", Grupo: "Prancha"),
+            new(ComandosApp.CadQualidade, "Qualidade", Glifos.Conferir, Descricao: "Qualidade do desenho", Grupo: "Prancha"),
+        ]),
+        new("IA",
+        [
+            TerraDoCad,
+            // 2026-12-11: conferência automática (Recursos\cad-ia-conferencia.js, MainWindow.CadIaConferencia.cs). O cálculo é do app; a
+            // IA só associa o ambíguo, desempata e redige, e só quando o analista clica.
+            ConferirPranchaDoCad,
+            new(ComandosApp.CadIaReconhecer, "Reconhecer lote", Glifos.Etiqueta, Descricao: "Reconhecer lote, divisas e construção", Grupo: "Conferência automática"),
+            new(ComandosApp.CadIaCarimbo, "Ler carimbo", Glifos.Relatorio, Descricao: "Ler carimbo e quadro de áreas", Grupo: "Conferência automática"),
+            new(ComandosApp.CadIaZona, "Conferir zona", Glifos.Livro, Descricao: "Conferir com a zona do imóvel", Grupo: "Conferência automática"),
+            // 2026-12-11: assistente (Recursos\cad-ia-assistente.js, MainWindow.CadIaAssistente.cs). Os números são do app; a IA redige,
+            // responde e propõe um plano que só muda o desenho depois de Aplicar. O envio só sai depois de o analista rever o texto.
+            new(ComandosApp.CadIaPerguntar, "Perguntar", Glifos.Comentario, Descricao: "Perguntar ao desenho", Grupo: "Assistente"),
+            new(ComandosApp.CadIaComando, "Comando por frase", Glifos.Executar, Descricao: "Desenhar ou alterar por uma frase", Grupo: "Assistente"),
+            new(ComandosApp.CadIaResumoRevisoes, "Resumo das revisões", Glifos.Comparar, Descricao: "Resumo das alterações entre revisões", Grupo: "Assistente"),
+            new(ComandosApp.CadIaEnviarRelatorio, "Ao relatório", Glifos.Enviar, Descricao: "Enviar apontamento ao relatório", Grupo: "Enviar"),
+            new(ComandosApp.CadIaEnviarDespacho, "Ao despacho", Glifos.Despacho, Descricao: "Enviar apontamento ao despacho", Grupo: "Enviar"),
+        ]),
+        Ajuda,
+    ]);
+
     /// <summary>Os controles de Página Inicial dos Ajustes estão no corpo da página.</summary>
     static readonly DefinicaoFaixa Ajustes = new(Modulo.Ajustes,
     [
@@ -306,8 +436,12 @@ public static class Faixas
         Modulo.Essencial => SiteEssencial,
         Modulo.Gpi => SiteGpi,
         Modulo.Alfresco => SiteAlfresco,
+        Modulo.WhatsApp => WhatsApp,
+        // 2026-12-11 (usuário: uma barra só no e-mail): Novo e-mail e Pesquisar saíram do cabeçalho da página para as vagas do primário
+        // e do secundário (visíveis em todas as abas), e Atualizar abre a Página Inicial, também na faixa contextual.
         Modulo.Correio => new(Modulo.Correio, [
             new(NomePaginaInicial, [
+                AtualizarCorreio,
                 new(ComandosApp.CorreioResponder, "Responder", Glifos.Responder),
                 new(ComandosApp.CorreioEncaminhar, "Encaminhar", Glifos.Avancar),
                 new(ComandosApp.CorreioArquivar, "Arquivar", Glifos.Arquivar),
@@ -321,36 +455,16 @@ public static class Faixas
                 new(ComandosApp.CorreioConversa, "Conversa", Glifos.Comentario),
                 new(ComandosApp.CorreioAjustes, "Ajustes", Glifos.Engrenagem)
             ]), Ajuda
-        ]),
-        Modulo.Cad => new(Modulo.Cad, [
-            new(NomePaginaInicial, [
-                new(ComandosApp.CadAbrir, "Abrir DWG", Glifos.Abrir),
-                new(ComandosApp.CadSalvar, "Salvar cópia", Glifos.SalvarComo),
-                new(ComandosApp.CadCotas, "Cotas", Glifos.Cotas),
-                new(ComandosApp.CadCadeia, "Cotas parciais", Glifos.Calculadora),
-                new(ComandosApp.CadEscala, "Escala da vista", Glifos.PaginaInteira),
-                new(ComandosApp.CadUnidades, "Unidades", Glifos.Inspecionar)
-            ]),
-            new("Terreno e construção", [
-                new(ComandosApp.CadAreas, "Áreas", Glifos.Regiao),
-                new(ComandosApp.CadRecuos, "Divisas e recuos", Glifos.Cotas),
-                new(ComandosApp.CadIndices, "Índices", Glifos.Calculadora),
-                new(ComandosApp.CadRampas, "Rampas e escadas", Glifos.Grafico),
-                new(ComandosApp.CadLarguras, "Larguras", Glifos.Cotas)
-            ]),
-            new("Revisão da prancha", [
-                new(ComandosApp.CadNiveis, "Níveis e vistas", Glifos.CamadasMapa),
-                new(ComandosApp.CadQgis, "Lote do QGIS", Glifos.Mapa),
-                new(ComandosApp.CadRevisoes, "Revisões", Glifos.Comparar),
-                new(ComandosApp.CadQualidade, "Qualidade", Glifos.Conferir)
-            ]),
-            Ajuda
-        ]),
+        ], Primario: new(ComandosApp.CorreioNovo, "Novo e-mail", Glifos.Adicionar),
+           Secundario: new(ComandosApp.CorreioPesquisar, "Pesquisar", Glifos.Pesquisar, Descricao: "Pesquisar em todos os e-mails")),
+        Modulo.Cad => FaixaCad,
         Modulo.Imoveis => Imoveis,
         Modulo.Acompanhamento => Acompanhamento,
         Modulo.Alvaras => Alvaras,
         _ => throw new ArgumentOutOfRangeException(nameof(m), m, "Módulo ainda sem faixa de opções."),
     };
+
+    static readonly ComandoFaixa AtualizarCorreio = new(ComandosApp.CorreioAtualizar, "Atualizar", Glifos.Atualizar, Descricao: "Atualizar mensagens");
 
     internal static DefinicaoFaixa ParaCorreioContextual(IEnumerable<AbaFaixa> abasContextuais)
     {
@@ -363,6 +477,8 @@ public static class Faixas
             _ => 3,
         }).ToList();
         if (abas.FirstOrDefault()?.Nome != NomePaginaInicial) abas.Insert(0, new(NomePaginaInicial, []));
+        // Atualizar é do Editor (não vem da barra do Thunderbird): fica à frente dos comandos do contexto.
+        abas[0] = abas[0] with { Comandos = [AtualizarCorreio, .. abas[0].Comandos.Where(c => c.Id != AtualizarCorreio.Id)] };
         abas.AddRange(modelo.Abas.Skip(1));
         return modelo with { Abas = abas };
     }

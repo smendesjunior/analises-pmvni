@@ -29,6 +29,12 @@ internal sealed partial class DocumentoCad
         avisos.UnionWith(leitura);
     }
 
+    /// <summary>O nome do arquivo de origem, com a extensão; "Desenho novo" se o desenho nasceu no app.</summary>
+    internal string Nome => origem == null ? "Desenho novo" : Path.GetFileName(origem);
+
+    /// <summary>A extensão sugerida para a cópia: a do arquivo de origem (um DXF continua DXF); DWG no desenho novo.</summary>
+    internal string ExtensaoDaCopia => origem != null && Path.GetExtension(origem).Equals(".dxf", StringComparison.OrdinalIgnoreCase) ? ".dxf" : ".dwg";
+
     static CadDocument Ler(string caminho, NotificationEventHandler? notificar = null) =>
         Path.GetExtension(caminho).ToLowerInvariant() switch
         {
@@ -130,6 +136,7 @@ internal sealed partial class DocumentoCad
                     feicoes[id] = feicao;
                 }
             }
+            MarcarEdicao(entidades);
             var mensagens = avisos.Concat(semDesenho.Select(par => $"{par.Key}: {par.Value} entidade(s) sem representação neste visor.")).ToArray();
             return new { nome = origem == null ? "Desenho novo.dwg" : Path.GetFileName(origem), unidade = unidade.ToString(), metrosPorUnidade = metros, layouts, entidades, avisos = mensagens };
         }
@@ -157,6 +164,7 @@ internal sealed partial class DocumentoCad
         {
             if (texto is null || texto.Length > 32767) throw new ArgumentException("Texto inválido ou muito longo.");
             if (!editaveis.TryGetValue(id, out var e)) throw new InvalidOperationException("Selecione um texto ou uma cota editável.");
+            var textoAnterior = MemorizarTexto(e);
             switch (e)
             {
                 case Dimension d:
@@ -182,6 +190,7 @@ internal sealed partial class DocumentoCad
                 default: throw new InvalidOperationException("Entidade sem texto editável.");
             }
             alteracoes[e.Handle] = texto;
+            AnotarTexto(e, textoAnterior);
         }
     }
 
@@ -190,6 +199,8 @@ internal sealed partial class DocumentoCad
         lock (sincronismo)
         {
             if (!double.IsFinite(dx) || !double.IsFinite(dy)) throw new ArgumentException("Informe deslocamentos numéricos finitos.");
+            // O deslocamento passa pelo histórico da edição (EdicaoCad.cs); o que segue fica para o que ela não alcança.
+            if (MoverComHistorico(id, dx, dy)) return;
             if (!editaveis.TryGetValue(id, out var entidade) || !feicoes.TryGetValue(id, out var f) || !f.movel)
                 throw new InvalidOperationException("Selecione uma linha ou polilinha editável fora de um bloco.");
             if (!f.pontos.All(p => double.IsFinite(p[0]+dx) && double.IsFinite(p[1]+dy)))
@@ -272,6 +283,7 @@ internal sealed partial class DocumentoCad
                     if (!MesmosPontos(documento.GetCadObject<Entity>(handle), copia.GetCadObject(handle) as Entity))
                         throw new InvalidDataException($"A geometria deslocada da entidade {handle:X} não foi preservada ao reabrir a cópia.");
                 ConferirCriadas(copia);
+                ConferirEdicoes(copia);
                 foreach (var bloco in documento.BlockRecords)
                 {
                     if (!copia.BlockRecords.TryGetValue(bloco.Name, out var reaberto) ||

@@ -134,4 +134,74 @@ public class InstalacaoCorreioTestes
         }
         finally { Directory.Delete(pasta, true); }
     }
+
+    /// <summary>2026-12-11: a cada abertura o Editor confere se a personalização está valendo no perfil (não só se os arquivos existem)
+    /// e refaz o que faltar: o bloco do user.js que liga o userChrome.css e as folhas de estilo. A extensão só conta como ativa se estiver
+    /// registrada, ativa e na versão do pacote.</summary>
+    [Fact]
+    public async Task personalizacao_e_conferida_e_refeita_a_cada_abertura()
+    {
+        var dados = Directory.CreateTempSubdirectory("pmvni-correio-tema-").FullName;
+        try
+        {
+            var raiz = Path.Combine(dados, "PMVNI", "Correio");
+            var exe = InstalacaoCorreio.Executavel(raiz);
+            var tema = InstalacaoCorreio.PastaDoTema(raiz);
+            var perfil = Path.Combine(raiz, "Perfil");
+            Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+            File.WriteAllText(exe, "teste");
+            Directory.CreateDirectory(Path.Combine(tema, "chrome", "Icons"));
+            File.WriteAllText(Path.Combine(tema, "chrome", "userChrome.css"), "novo");
+            File.WriteAllText(Path.Combine(tema, "chrome", "Icons", "a.svg"), "<svg/>");
+            File.WriteAllText(Path.Combine(tema, "Preferencias.txt"), "widget.windows.mica = true\nlinha ignorada\npdfjs.defaultZoomValue = \"page-width\"\n");
+            File.WriteAllText(Path.Combine(tema, "cartoes-fluent-1.5.19.xpi"), "xpi");
+            Directory.CreateDirectory(Path.Combine(perfil, "chrome"));
+            Directory.CreateDirectory(Path.Combine(perfil, "extensions"));
+            File.WriteAllText(Path.Combine(perfil, "chrome", "userChrome.css"), "velho");
+            File.WriteAllText(Path.Combine(perfil, "user.js"), "user_pref(\"minha.preferencia\", 1);\r\n");
+            var registro = Path.Combine(perfil, "extensions.json");
+            static string Registro(string versao, bool ativa) =>
+                "{\"addons\":[{\"id\":\"outra@exemplo\",\"active\":true},{\"id\":\"cartoes-fluent@local.invalid\",\"version\":\"" + versao +
+                "\",\"active\":" + (ativa ? "true" : "false") + ",\"userDisabled\":false,\"appDisabled\":" + (ativa ? "false" : "true") + "}]}";
+
+            // Sem o arquivo da extensão no perfil, ou sem registro, ela não está ativa.
+            File.WriteAllText(registro, Registro("1.5.19", true));
+            Assert.False(InstalacaoCorreio.ExtensaoAtiva(perfil, tema));
+            File.WriteAllText(Path.Combine(perfil, "extensions", "cartoes-fluent@local.invalid.xpi"), "xpi");
+            Assert.True(InstalacaoCorreio.ExtensaoAtiva(perfil, tema));
+            File.WriteAllText(registro, Registro("1.5.18", true));
+            Assert.False(InstalacaoCorreio.ExtensaoAtiva(perfil, tema));
+            File.WriteAllText(registro, Registro("1.5.19", false));
+            Assert.False(InstalacaoCorreio.ExtensaoAtiva(perfil, tema));
+            File.WriteAllText(registro, Registro("1.5.19", true));
+
+            // Com a extensão ativa, só o user.js e as folhas de estilo são refeitos (sem Instalar.ps1 no pacote de teste, nada mais roda).
+            var feito = await InstalacaoCorreio.ConferirPersonalizacaoAsync(raiz, dados);
+            Assert.Equal(2, feito.Count);
+            var usuario = File.ReadAllText(Path.Combine(perfil, "user.js"));
+            Assert.StartsWith("user_pref(\"minha.preferencia\", 1);", usuario);
+            Assert.Contains("// PMVNI-TEMA INICIO\r\nuser_pref(\"toolkit.legacyUserProfileCustomizations.stylesheets\", true);\r\n", usuario);
+            Assert.Contains("user_pref(\"widget.windows.mica\", true);", usuario);
+            Assert.Contains("user_pref(\"pdfjs.defaultZoomValue\", \"page-width\");", usuario);
+            Assert.DoesNotContain("ignorada", usuario);
+            Assert.EndsWith("// PMVNI-TEMA FIM\r\n", usuario);
+            Assert.Equal("novo", File.ReadAllText(Path.Combine(perfil, "chrome", "userChrome.css")));
+            Assert.Equal("<svg/>", File.ReadAllText(Path.Combine(perfil, "chrome", "Icons", "a.svg")));
+
+            // Em dia: nada é regravado.
+            Assert.Empty(await InstalacaoCorreio.ConferirPersonalizacaoAsync(raiz, dados));
+            Assert.Equal(usuario, File.ReadAllText(Path.Combine(perfil, "user.js")));
+
+            // O bloco perdeu a linha que liga o userChrome.css: volta, sem duplicar o bloco.
+            File.WriteAllText(Path.Combine(perfil, "user.js"), usuario.Replace("user_pref(\"toolkit.legacyUserProfileCustomizations.stylesheets\", true);\r\n", ""));
+            Assert.Single(await InstalacaoCorreio.ConferirPersonalizacaoAsync(raiz, dados));
+            Assert.Equal(usuario, File.ReadAllText(Path.Combine(perfil, "user.js")));
+            Assert.Empty(Directory.GetFiles(raiz, "*.tmp", SearchOption.AllDirectories));
+
+            // A política da pasta do programa desliga a atualização própria do Thunderbird.
+            InstalacaoCorreio.ConfigurarServidorMunicipal(exe);
+            Assert.Contains("\"DisableAppUpdate\": true", File.ReadAllText(Path.Combine(Path.GetDirectoryName(exe)!, "distribution", "policies.json")));
+        }
+        finally { Directory.Delete(dados, true); }
+    }
 }

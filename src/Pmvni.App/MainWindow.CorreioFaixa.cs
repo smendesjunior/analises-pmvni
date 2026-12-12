@@ -38,9 +38,6 @@ public sealed partial class MainWindow
 
         string token = TextoEstado(contexto, "token");
         string tipo = TextoEstado(contexto, "kind");
-        // Comandos de mensagem permanecem no cabeçalho do correio; outras páginas só os exibem
-        // quando o próprio Thunderbird informa que estão disponíveis naquela área.
-        AjustarAcoesDoCabecalho(tipo);
         var lista = new List<AcaoDaJanela>();
         var vistos = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in barra.EnumerateArray())
@@ -87,13 +84,6 @@ public sealed partial class MainWindow
             if (acao.Botao.Tipo == TipoComando.Alternar && Faixa.Ligado(acao.Botao.Id) != acao.Marcada)
                 Faixa.Ligar(acao.Botao.Id, acao.Marcada);
         }
-    }
-
-    void AjustarAcoesDoCabecalho(string tipo)
-    {
-        bool correio = tipo is "mail-list" or "message" or "account";
-        BotaoNovoCorreio.Visibility = correio || acoesCorreioDisponiveis[0] ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
-        BotaoAtualizarCorreio.Visibility = correio || acoesCorreioDisponiveis[1] ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
     }
 
     void SincronizarFaixaContextual()

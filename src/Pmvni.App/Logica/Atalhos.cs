@@ -67,6 +67,10 @@ public static class Atalhos
     {
         ["Ctrl+O"] = ComandosApp.CadAbrir,
         ["Ctrl+Shift+S"] = ComandosApp.CadSalvar,
+        // CAD › Editar (2026-12-11): com o foco no desenho, a página trata as teclas (cad-edicao.js); aqui, com o foco na faixa.
+        ["Ctrl+Z"] = ComandosApp.CadEditarDesfazer,
+        ["Ctrl+Y"] = ComandosApp.CadEditarRefazer,
+        ["Delete"] = ComandosApp.CadEditarExcluir,
     };
 
     /// <summary>O mapa do módulo: o do leitor na Legislação; o de Imóveis lá; o <see cref="Mapa"/> nos outros.</summary>

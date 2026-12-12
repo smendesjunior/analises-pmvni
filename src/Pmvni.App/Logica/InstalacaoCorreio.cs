@@ -9,7 +9,28 @@ internal static class InstalacaoCorreio
 {
     internal static string Executavel(string raiz) => Path.Combine(raiz, "Editor-5.7.8-Correio-1", "Correio", "thunderbird.exe");
 
+    internal static string PastaDoTema(string raiz) => Path.Combine(raiz, "Editor-5.7.8-Correio-1", "Tema");
+
+    /// <summary>2026-12-11: uma preparação por vez neste processo. O E-mail e Ajustes › Kit chamam <see cref="PrepararAsync"/> cada um por
+    /// si; o instalador do tema abre um Thunderbird oculto (sem as variáveis do Editor e offline) com o perfil do módulo, e o E-mail,
+    /// aberto nesse meio-tempo, incorporava essa instância como se fosse a dele.</summary>
+    static readonly SemaphoreSlim preparo = new(1, 1);
+
+    /// <summary>Espera terminar uma preparação em andamento (de Ajustes › Kit, por exemplo) antes de procurar ou iniciar o Thunderbird.</summary>
+    internal static async Task AguardarPreparoAsync()
+    {
+        await preparo.WaitAsync();
+        preparo.Release();
+    }
+
     internal static async Task<string> PrepararAsync(string kit, string dadosLocais)
+    {
+        await preparo.WaitAsync();
+        try { return await PrepararSemEsperaAsync(kit, dadosLocais); }
+        finally { preparo.Release(); }
+    }
+
+    static async Task<string> PrepararSemEsperaAsync(string kit, string dadosLocais)
     {
         var complemento = Path.Combine(kit, "06 - COMPLEMENTOS", "Correio");
         if (!Directory.Exists(complemento))
@@ -35,30 +56,236 @@ internal static class InstalacaoCorreio
         if (Instalado() && PacoteAtual(marcador, esperado)) return ConfigurarServidorMunicipal(executavel);
         if (!File.Exists(script)) throw new FileNotFoundException("O instalador do complemento de e-mail está ausente no kit PMVNI.");
 
+        var (codigo, erro) = await ExecutarScriptAsync(script, complemento, dadosLocais, "-PrepararModulo", "-PerfilNovo", "-SemAtalhos");
+        if (codigo != 0)
+            throw new IOException(erro.Length == 0 ? "Falha ao preparar o e-mail. Confira o kit e tente novamente." : erro.Split('\n')[0].Trim());
+        if (!Instalado() || !PacoteAtual(marcador, esperado))
+            throw new IOException("A instalação do complemento ficou incompleta. Atualize o kit e tente novamente.");
+        return ConfigurarServidorMunicipal(executavel);
+    }
+
+    /// <summary>Roda um script do complemento no Windows PowerShell 5.1, sem janela, com o <c>LOCALAPPDATA</c> do módulo. Devolve o
+    /// código de saída e o que o script escreveu na saída de erro.</summary>
+    static async Task<(int Codigo, string Erro)> ExecutarScriptAsync(string script, string pasta, string dadosLocais, params string[] argumentos)
+    {
         var pastaPowerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0");
         var inicio = new ProcessStartInfo(Path.Combine(pastaPowerShell, "powershell.exe"))
         {
             UseShellExecute = false,
             CreateNoWindow = true,
-            WorkingDirectory = complemento,
+            WorkingDirectory = pasta,
             RedirectStandardError = true,
             StandardErrorEncoding = CodePagesEncodingProvider.Instance.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage)
         };
         // O hospedeiro pode herdar módulos do PowerShell 7, incompatíveis com o Windows PowerShell 5.1.
         inicio.Environment["PSModulePath"] = Path.Combine(pastaPowerShell, "Modules");
         inicio.Environment["LOCALAPPDATA"] = dadosLocais;
-        foreach (var argumento in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                     "-File", script, "-PrepararModulo", "-PerfilNovo", "-SemAtalhos" })
+        foreach (var argumento in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script })
             inicio.ArgumentList.Add(argumento);
+        foreach (var argumento in argumentos) inicio.ArgumentList.Add(argumento);
         using var processo = Process.Start(inicio) ?? throw new IOException("O Windows não conseguiu iniciar a preparação do e-mail.");
         var lerErro = processo.StandardError.ReadToEndAsync();
         await processo.WaitForExitAsync();
-        var erro = (await lerErro).Trim();
-        if (processo.ExitCode != 0)
-            throw new IOException(erro.Length == 0 ? "Falha ao preparar o e-mail. Confira o kit e tente novamente." : erro.Split('\n')[0].Trim());
-        if (!Instalado() || !PacoteAtual(marcador, esperado))
-            throw new IOException("A instalação do complemento ficou incompleta. Atualize o kit e tente novamente.");
-        return ConfigurarServidorMunicipal(executavel);
+        return (processo.ExitCode, (await lerErro).Trim());
+    }
+
+    // ---------- conferência da personalização a cada abertura (2026-12-11) ----------
+
+    const string IdDaExtensao = "cartoes-fluent@local.invalid";
+    const string InicioDoBloco = "// PMVNI-TEMA INICIO";
+    const string FimDoBloco = "// PMVNI-TEMA FIM";
+    const string PreferenciaDasFolhas = "toolkit.legacyUserProfileCustomizations.stylesheets";
+    static bool reparoTentado;
+
+    /// <summary>2026-12-11 (usuário: em alguns computadores o e-mail aparecia como o Thunderbird padrão, com a barra dele além da do
+    /// Editor). Até aqui o Editor só conferia se o programa, o <c>userChrome.css</c> e o arquivo da extensão existiam; nada conferia se
+    /// a personalização estava de fato valendo. Antes de cada arranque (com o Thunderbird do módulo fechado), confere e refaz, no perfil
+    /// do módulo, a partir da pasta <c>Tema</c> do pacote instalado:
+    /// <list type="bullet">
+    /// <item>o bloco de preferências do <c>user.js</c> (é ele que liga o <c>userChrome.css</c>);</item>
+    /// <item>as folhas de estilo e os ícones de <c>chrome</c>;</item>
+    /// <item>a extensão: registrada, ativa e na versão do pacote. Um arquivo .xpi solto no perfil não basta (o Thunderbird só carrega
+    /// a extensão registrada no <c>extensions.json</c>); se ela não estiver ativa, o instalador do tema do próprio pacote roda de novo.</item>
+    /// </list>
+    /// Não toca em contas, mensagens nem nas demais preferências. Devolve o que consertou (vazio = estava tudo certo).</summary>
+    internal static async Task<IReadOnlyList<string>> ConferirPersonalizacaoAsync(string raiz, string dadosLocais)
+    {
+        var feito = new List<string>();
+        var tema = PastaDoTema(raiz);
+        var perfil = Path.Combine(raiz, "Perfil");
+        var executavel = Executavel(raiz);
+        if (!Directory.Exists(tema) || !Directory.Exists(perfil) || !File.Exists(executavel)) return feito;
+        await preparo.WaitAsync();
+        try
+        {
+            // Com o perfil em uso nada se altera: o Thunderbird regrava esses arquivos ao sair.
+            if (PerfilEmUso(perfil)) return feito;
+            if (GarantirPreferencias(perfil, tema)) feito.Add("preferências do tema (user.js)");
+            int copiados = CopiarFolhasDoTema(perfil, tema);
+            if (copiados > 0) feito.Add($"{copiados} arquivo(s) de estilo");
+            var script = Path.Combine(tema, "Instalar.ps1");
+            if (!ExtensaoAtiva(perfil, tema) && !reparoTentado && File.Exists(script))
+            {
+                // Uma tentativa por execução do Editor: se o instalador falhar, o e-mail abre assim mesmo e o motivo fica no registro.
+                reparoTentado = true;
+                var (codigo, erro) = await ExecutarScriptAsync(script, tema, dadosLocais,
+                    "-ThunderbirdPath", executavel, "-ProfilePath", perfil, "-SkipShortcuts");
+                if (codigo != 0 || !ExtensaoAtiva(perfil, tema))
+                    throw new IOException("A extensão do e-mail não ficou ativa no perfil. " +
+                        (erro.Length == 0 ? "O instalador do tema terminou sem explicar o motivo." : erro.Split('\n')[0].Trim()));
+                feito.Add("extensão do e-mail reinstalada");
+            }
+            return feito;
+        }
+        finally { preparo.Release(); }
+    }
+
+    /// <summary>O diário da personalização, em <c>%LOCALAPPDATA%\PMVNI\Correio\personalizacao.log</c>: o que foi refeito e o que falhou,
+    /// para diagnosticar um computador em que o e-mail abriu sem a interface do Editor. Sem dados de contas nem de mensagens.</summary>
+    internal static void Anotar(string raiz, string texto)
+    {
+        try
+        {
+            var arquivo = Path.Combine(raiz, "personalizacao.log");
+            if (File.Exists(arquivo) && new FileInfo(arquivo).Length > 256 * 1024) File.Delete(arquivo);
+            File.AppendAllText(arquivo, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " " +
+                texto.ReplaceLineEndings(" ") + Environment.NewLine, new UTF8Encoding(false));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    static bool PerfilEmUso(string perfil)
+    {
+        var trava = Path.Combine(perfil, "parent.lock");
+        if (!File.Exists(trava)) return false;
+        try
+        {
+            using var aberta = new FileStream(trava, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return false;
+        }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return true; }
+    }
+
+    /// <summary>As linhas <c>user_pref(...)</c> do tema, como o instalador do pacote as escreve a partir de <c>Preferencias.txt</c>. A que
+    /// liga o <c>userChrome.css</c> entra sempre, mesmo que o arquivo do pacote falte ou não a traga.</summary>
+    static List<string> LinhasDoTema(string tema)
+    {
+        var linhas = new List<string>();
+        var arquivo = Path.Combine(tema, "Preferencias.txt");
+        if (File.Exists(arquivo))
+            foreach (var linha in File.ReadAllLines(arquivo))
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(linha, @"^([\w.-]+) = (true|false|\d+|""[a-z-]+"")$");
+                if (m.Success) linhas.Add($"user_pref(\"{m.Groups[1].Value}\", {m.Groups[2].Value});");
+            }
+        var folhas = $"user_pref(\"{PreferenciaDasFolhas}\", true);";
+        linhas.RemoveAll(l => l.StartsWith($"user_pref(\"{PreferenciaDasFolhas}\"", StringComparison.Ordinal));
+        linhas.Insert(0, folhas);
+        return linhas;
+    }
+
+    /// <summary>Refaz o bloco PMVNI-TEMA do <c>user.js</c> se faltar alguma linha dele; o que o usuário tiver fora do bloco fica como está.</summary>
+    static bool GarantirPreferencias(string perfil, string tema)
+    {
+        var arquivo = Path.Combine(perfil, "user.js");
+        var atual = File.Exists(arquivo) ? File.ReadAllText(arquivo) : "";
+        var linhas = LinhasDoTema(tema);
+        int inicio = atual.IndexOf(InicioDoBloco, StringComparison.Ordinal);
+        int fim = inicio < 0 ? -1 : atual.IndexOf(FimDoBloco, inicio, StringComparison.Ordinal);
+        var bloco = inicio >= 0 && fim > inicio ? atual[inicio..fim] : "";
+        if (linhas.All(l => bloco.Contains(l, StringComparison.Ordinal))) return false;
+        var fora = inicio >= 0 && fim > inicio ? atual[..inicio] + atual[(fim + FimDoBloco.Length)..] : atual;
+        var texto = new StringBuilder(fora.Trim());
+        if (texto.Length > 0) texto.Append("\r\n");
+        texto.Append(InicioDoBloco).Append("\r\n");
+        foreach (var linha in linhas) texto.Append(linha).Append("\r\n");
+        texto.Append(FimDoBloco).Append("\r\n");
+        GravarTexto(arquivo, texto.ToString());
+        return true;
+    }
+
+    /// <summary>Copia para <c>Perfil\chrome</c> os arquivos do tema que faltam ou diferem dos do pacote (os demais ficam como estão).</summary>
+    static int CopiarFolhasDoTema(string perfil, string tema)
+    {
+        var origem = Path.Combine(tema, "chrome");
+        if (!Directory.Exists(origem)) return 0;
+        int copiados = 0;
+        foreach (var arquivo in Directory.EnumerateFiles(origem, "*", SearchOption.AllDirectories))
+        {
+            var destino = Path.Combine(perfil, "chrome", Path.GetRelativePath(origem, arquivo));
+            if (File.Exists(destino) && new FileInfo(destino).Length == new FileInfo(arquivo).Length &&
+                File.ReadAllBytes(destino).AsSpan().SequenceEqual(File.ReadAllBytes(arquivo))) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
+            var temporario = destino + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.Copy(arquivo, temporario, overwrite: true);
+                File.Move(temporario, destino, overwrite: true);
+            }
+            finally { File.Delete(temporario); }
+            copiados++;
+        }
+        return copiados;
+    }
+
+    /// <summary>A extensão está registrada no perfil, ativa, sem bloqueio do usuário nem de compatibilidade, e na versão do pacote.</summary>
+    internal static bool ExtensaoAtiva(string perfil, string tema)
+    {
+        if (!File.Exists(Path.Combine(perfil, "extensions", IdDaExtensao + ".xpi"))) return false;
+        string? versaoDoPacote = null;
+        if (Directory.Exists(tema))
+            foreach (var xpi in Directory.EnumerateFiles(tema, "cartoes-fluent-*.xpi"))
+            {
+                var nome = Path.GetFileNameWithoutExtension(xpi);
+                versaoDoPacote = nome["cartoes-fluent-".Length..];
+            }
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(perfil, "extensions.json")));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object ||
+                !doc.RootElement.TryGetProperty("addons", out var extensoes) || extensoes.ValueKind != JsonValueKind.Array) return false;
+            foreach (var e in extensoes.EnumerateArray())
+            {
+                if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("id", out var id) ||
+                    id.ValueKind != JsonValueKind.String || id.GetString() != IdDaExtensao) continue;
+                static bool Marcado(JsonElement o, string nome) => o.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.True;
+                if (!Marcado(e, "active") || Marcado(e, "userDisabled") || Marcado(e, "appDisabled") || Marcado(e, "softDisabled")) return false;
+                return versaoDoPacote is null ||
+                    (e.TryGetProperty("version", out var versao) && versao.ValueKind == JsonValueKind.String && versao.GetString() == versaoDoPacote);
+            }
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return false; }
+    }
+
+    /// <summary>2026-12-11: o Thunderbird do pacote traz o atualizador ligado (canal release) e a extensão só aceita a versão do pacote
+    /// (<c>strict_max_version</c>): uma atualização feita por ele mesmo desativaria a extensão e deixaria o Thunderbird padrão dentro do
+    /// Editor. A política da pasta do programa desliga a atualização própria; o Thunderbird do módulo só muda pelo kit.</summary>
+    static void GravarPoliticas(string executavel)
+    {
+        const string politicas = """
+            {
+              "policies": {
+                "DisableAppUpdate": true
+              }
+            }
+            """;
+        var arquivo = Path.Combine(Path.GetDirectoryName(executavel)!, "distribution", "policies.json");
+        if (File.Exists(arquivo) && File.ReadAllText(arquivo) == politicas) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
+        GravarTexto(arquivo, politicas);
+    }
+
+    static void GravarTexto(string arquivo, string conteudo)
+    {
+        var temporario = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporario, conteudo, new UTF8Encoding(false));
+            File.Move(temporario, arquivo, overwrite: true);
+        }
+        finally { File.Delete(temporario); }
     }
 
     internal static string ConfigurarServidorMunicipal(string executavel)
@@ -94,6 +321,7 @@ internal static class InstalacaoCorreio
             finally { File.Delete(temporario); }
         }
         CorreioSoImap.Instalar(executavel);
+        GravarPoliticas(executavel);
         return executavel;
     }
 

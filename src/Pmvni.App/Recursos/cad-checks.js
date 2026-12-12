@@ -1160,6 +1160,8 @@
       return [review("Confirmação necessária", e.message, c.selected)];
     }
   }
-  globalThis.CadChecks = { tools, run };
+  // geo: as mesmas funções de geometria das conferências, só leitura, para a conferência automática (cad-ia-conferencia.js) medir
+  // igual a elas em vez de repetir o cálculo.
+  globalThis.CadChecks = { tools, run, geo: { isModel, rawRing, area, inside, edges, dist, project, compare } };
   if (typeof module !== "undefined" && module.exports) module.exports = globalThis.CadChecks;
 })();

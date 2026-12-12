@@ -527,4 +527,22 @@
       <Path Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M14.6,17.1 L16.4,18.9 L19.6,15.4"/>
     </Canvas></Viewbox>
   </DataTemplate>
+  <!-- 2026-12-11: WhatsApp Web: balão de conversa verde com as linhas da mensagem. -->
+  <DataTemplate x:Key="PmvniIconeWhatsApp">
+    <Viewbox Stretch="Uniform"><Canvas Width="24" Height="24">
+      <Path Fill="{ThemeResource PmvniGradVerde}" Data="M12,3 A9,9 0 0 1 12,21 Q9.6,21 7.6,19.9 L3,21 L4.2,16.6 Q3,14.5 3,12 A9,9 0 0 1 12,3 Z"/>
+      <Rectangle Canvas.Left="8.5" Canvas.Top="9.8" Width="7" Height="1.4" RadiusX=".7" RadiusY=".7" Fill="{ThemeResource PmvniIconeBranco}"/>
+      <Rectangle Canvas.Left="8.5" Canvas.Top="12.8" Width="4.5" Height="1.4" RadiusX=".7" RadiusY=".7" Fill="{ThemeResource PmvniIconeBranco}"/>
+    </Canvas></Viewbox>
+  </DataTemplate>
+
+  <!-- CAD (2026-12-11): esquadro com régua, o mesmo desenho do glifo de IconeDeModulo. -->
+  <DataTemplate x:Key="PmvniIconeCad">
+    <Viewbox Stretch="Uniform"><Canvas Width="24" Height="24">
+      <Path Fill="{ThemeResource PmvniGradAzul}" Data="M3,3 L21,21 L3,21 Z"/>
+      <Path Fill="{ThemeResource PmvniIconeBranco}" Data="M7,12 L12,17 L7,17 Z"/>
+      <Rectangle Canvas.Left="3" Canvas.Top="11" Width="2" Height="1" Fill="{ThemeResource PmvniIconeBranco}"/>
+      <Rectangle Canvas.Left="3" Canvas.Top="14" Width="2" Height="1" Fill="{ThemeResource PmvniIconeBranco}"/>
+    </Canvas></Viewbox>
+  </DataTemplate>
 </ResourceDictionary>

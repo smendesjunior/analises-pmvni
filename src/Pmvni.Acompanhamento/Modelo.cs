@@ -189,6 +189,14 @@ public static class Planilha
         return null;
     }
 
+    static readonly string[] InicioDeInscricao =
+        ["inscricao imob", "insc. imob", "insc imob", "inscricao munic", "insc. munic", "insc munic", "inscricao cadastral", "insc. cadastral"];
+
+    /// <summary>O mesmo título de coluna? Pelo papel, quando o título tem um papel conhecido ("Insc. Imobiliária" = "INSCRIÇÃO IMOBILIÁRIA");
+    /// senão, pelo texto sem acento, caixa, quebras de linha nem espaços a mais.</summary>
+    public static bool MesmoTitulo(string a, string b) =>
+        ChaveDe(a) is var k && k != ChaveColuna.Outra ? ChaveDe(b) == k : ChaveDe(b) == ChaveColuna.Outra && Normal(a) == Normal(b);
+
     /// <summary>O papel da coluna pelo título do cabeçalho.</summary>
     public static ChaveColuna ChaveDe(string titulo)
     {
@@ -209,6 +217,9 @@ public static class Planilha
             "observacao" or "observacoes" or "obs" or "obs." => ChaveColuna.Observacao,
             "inscricao" or "inscricao imobiliaria" or "inscricao municipal" or "insc. imobiliaria" or "insc imobiliaria" or "inscricao do imovel"
                 or "inscricao cadastral" => ChaveColuna.Inscricao,
+            // Variações do título da inscrição ("Insc. Imob.", "Inscrição imobiliária (BCI)", "Insc. municipal"): sem isso o app não
+            // reconhecia a coluna que já existe e tentava criar outra.
+            _ when InicioDeInscricao.Any(i => t.StartsWith(i, StringComparison.Ordinal)) => ChaveColuna.Inscricao,
             _ when t.StartsWith("dias", StringComparison.Ordinal) => ChaveColuna.DiasSemAtualizacao,
             _ => ChaveColuna.Outra,
         };

@@ -60,7 +60,11 @@ public class FaixasTestes
 
         var f = Faixas.ParaCorreioContextual(abas);
         Assert.Equal(new[] { "Página Inicial", "Arquivo", "Exibir", "Navegação", "Ajuda" }, f.Abas.Select(a => a.Nome));
-        Assert.Equal(comandosIniciais ? 1 : 0, f.Abas[0].Comandos.Count);
+        // 2026-12-11: Atualizar (do Editor) vem sempre à frente dos comandos do contexto; Novo e-mail e Pesquisar ficam nas vagas da faixa.
+        Assert.Equal(comandosIniciais ? 2 : 1, f.Abas[0].Comandos.Count);
+        Assert.Equal(ComandosApp.CorreioAtualizar, f.Abas[0].Comandos[0].Id);
+        Assert.Equal(ComandosApp.CorreioNovo, f.Primario?.Id);
+        Assert.Equal(ComandosApp.CorreioPesquisar, f.Secundario?.Id);
         Assert.Equal(0, Faixas.IndiceDaAba(f, "Aba removida"));
         Assert.Equal(2, Faixas.IndiceDaAba(f, "Exibir"));
         Assert.Contains(Faixas.Comandos(f), c => c.Id == "correio.ui.arquivo");
@@ -121,7 +125,7 @@ public class FaixasTestes
     public void ajustes_no_trilho_e_comandos_de_pesquisa_tema_recentes_e_comparar()
     {
         // Ajustes é módulo do trilho (embaixo) e tem faixa própria, com Página Inicial e Ajuda.
-        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
+        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.WhatsApp, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.True(Modulos.Embaixo(Modulo.Ajustes));
         Assert.Equal(new[] { ComandosApp.AjudaAtalhos, ComandosApp.AjudaSobre },
             Faixas.Para(Modulo.Ajustes).Abas.Single(a => a.Nome == "Ajuda").Comandos.Select(c => c.Id));
@@ -164,7 +168,7 @@ public class FaixasTestes
     public void trilho_na_ordem_do_desenho()
     {
         // E-mail e Relatórios abrem o trilho. Ajustes fica embaixo.
-        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
+        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.WhatsApp, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.Equal(new[] { Modulo.Ajustes }, Faixas.Disponiveis.Where(Modulos.Embaixo));
     }
 

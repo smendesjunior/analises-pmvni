@@ -86,6 +86,10 @@ public sealed partial class MainWindow
         {
             EstadoDoCorreio.Text = "Preparando o e-mail…";
             AbrirCorreio.Visibility = Visibility.Collapsed;
+            // 2026-12-11: Ajustes › Kit pode estar preparando o e-mail agora; o instalador do tema abre um Thunderbird oculto com este
+            // perfil, que não é a sessão do Editor. Espera terminar antes de procurar ou iniciar o Thunderbird.
+            await InstalacaoCorreio.AguardarPreparoAsync();
+            if (fechada || encerrandoCorreio) return;
             // Uma saída inesperada pode deixar a janela incorporada invisível e o perfil travado.
             // Reassociar essa sessão antes de preparar o pacote evita atualizar arquivos em uso.
             if (RecuperarCorreioOculto())
@@ -94,9 +98,24 @@ public sealed partial class MainWindow
                 return;
             }
             var perfil = Path.Combine(RaizCorreio, "Perfil");
+            // Um Thunderbird do módulo que o Editor não abriu (ou que ainda está saindo) segura o perfil e não está no modo do Editor.
+            await FecharCorreioAvulsoAsync(perfil);
+            if (fechada || encerrandoCorreio) return;
             var exe = await Task.Run(async () =>
             {
                 var preparado = await InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio);
+                // A personalização (preferências, folhas de estilo e extensão) é conferida e refeita a cada abertura. Uma falha aqui não
+                // impede o e-mail de abrir: fica no registro de erros.
+                try
+                {
+                    var consertos = await InstalacaoCorreio.ConferirPersonalizacaoAsync(RaizCorreio, DadosLocaisCorreio);
+                    if (consertos.Count > 0) InstalacaoCorreio.Anotar(RaizCorreio, "refeito: " + string.Join("; ", consertos));
+                }
+                catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or InvalidDataException or Win32Exception or System.Text.Json.JsonException)
+                {
+                    InstalacaoCorreio.Anotar(RaizCorreio, "falha: " + erro.Message);
+                    RegistroErros.Gravar("correio.personalizacao", erro);
+                }
                 // Abertura fria sempre na caixa de entrada, nunca numa aba de configurações restaurada da sessão anterior.
                 InstalacaoCorreio.NormalizarSessao(perfil);
                 return preparado;
@@ -115,6 +134,7 @@ public sealed partial class MainWindow
             ReiniciarEstadoDoCorreio();
             inicioSessaoCorreio = DateTime.UtcNow;
             processoCorreio = Process.Start(info) ?? throw new IOException("O Windows não conseguiu iniciar o e-mail.");
+            GravarSessaoDoCorreio(processoCorreio);
             inicioCorreio = DateTime.UtcNow;
             EstadoDoCorreio.Text = "Abrindo e-mail…";
             AbrirCorreio.Visibility = Visibility.Collapsed;
@@ -138,6 +158,92 @@ public sealed partial class MainWindow
         relogioCorreio.Start();
     }
 
+    // ---------- sessão do Editor (2026-12-11) ----------
+    // A interface do Editor dentro do Thunderbird (sem a barra, as abas e o trilho dele; comandos publicados para a faixa; abertura na
+    // caixa de entrada) só existe no processo que o Editor iniciou, porque depende das variáveis de ambiente passadas no arranque
+    // (PMVNI_EDITOR_NAV e as demais). Um Thunderbird do módulo aberto de outro jeito (o instalador do tema, um duplo clique no
+    // executável, um reinício feito por ele mesmo) aparece como o Thunderbird comum: com a barra dele além da faixa do Editor.
+    // Por isso o Editor anota o processo que iniciou e só reassocia esse.
+
+    static string CaminhoSessaoDoCorreio => Path.Combine(RaizCorreio, "sessao-do-editor.txt");
+
+    static void GravarSessaoDoCorreio(Process processo)
+    {
+        try
+        {
+            File.WriteAllText(CaminhoSessaoDoCorreio,
+                processo.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) + ";" +
+                processo.StartTime.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
+        {
+            // Sem a anotação, a próxima abertura fecha este processo e inicia outro, em vez de reassociá-lo.
+        }
+    }
+
+    /// <summary>O processo é o que o Editor iniciou por último (mesmo número e mesma hora de início; o número sozinho pode ser reutilizado).</summary>
+    static bool SessaoDoEditor(Process candidato)
+    {
+        try
+        {
+            var partes = File.ReadAllText(CaminhoSessaoDoCorreio).Trim().Split(';');
+            return partes.Length == 2 &&
+                int.TryParse(partes[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int pid) &&
+                long.TryParse(partes[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long inicio) &&
+                pid == candidato.Id &&
+                Math.Abs(candidato.StartTime.ToUniversalTime().Ticks - inicio) < TimeSpan.TicksPerSecond * 2;
+        }
+        catch (Exception erro) when (erro is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception) { return false; }
+    }
+
+    /// <summary>Antes de iniciar o Thunderbird: nenhum outro processo do módulo pode estar com o perfil. Pede o fechamento normal das
+    /// janelas dos que sobraram (o Thunderbird grava o perfil e o IMAP ao sair) e espera até 20 s; nada é encerrado à força.</summary>
+    async Task FecharCorreioAvulsoAsync(string perfil)
+    {
+        // O instalador do tema (Instalar correio.cmd, fora do Editor) mantém esta trava enquanto usa o perfil.
+        var travaDoInstalador = Path.Combine(perfil, ".pmvni-install.lock");
+        if (File.Exists(travaDoInstalador))
+        {
+            try { using var aberta = new FileStream(travaDoInstalador, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) { throw new IOException("O e-mail está sendo instalado neste computador. Aguarde terminar e abra o E-mail de novo."); }
+            catch (UnauthorizedAccessException) { }
+        }
+        var exe = InstalacaoCorreio.Executavel(RaizCorreio);
+        var avulsos = new List<Process>();
+        try
+        {
+            foreach (var candidato in Process.GetProcessesByName("thunderbird"))
+            {
+                try
+                {
+                    if (string.Equals(candidato.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase)) { avulsos.Add(candidato); continue; }
+                }
+                catch (Exception erro) when (erro is Win32Exception or InvalidOperationException or ArgumentException) { }
+                candidato.Dispose();
+            }
+            if (avulsos.Count == 0) return;
+            EstadoDoCorreio.Text = "Fechando o e-mail que ficou aberto fora do Editor…";
+            InstalacaoCorreio.Anotar(RaizCorreio, $"fechando {avulsos.Count} processo(s) do e-mail que o Editor não iniciou");
+            foreach (var avulso in avulsos)
+            {
+                try { foreach (var janela in CorreioWin.Janelas(avulso.Id)) CorreioWin.PostMessage(janela, 0x10, 0, 0); }
+                catch (InvalidOperationException) { }
+            }
+            var limite = DateTime.UtcNow.AddSeconds(20);
+            while (DateTime.UtcNow < limite && !fechada && avulsos.Any(Vivo)) await Task.Delay(250);
+            if (avulsos.Any(Vivo))
+                throw new IOException("O e-mail está aberto fora do Editor. Feche a janela do Thunderbird e abra o E-mail de novo.");
+            EstadoDoCorreio.Text = "Preparando o e-mail…";
+        }
+        finally { foreach (var avulso in avulsos) avulso.Dispose(); }
+
+        static bool Vivo(Process p)
+        {
+            try { return !p.HasExited; }
+            catch (Exception erro) when (erro is Win32Exception or InvalidOperationException) { return false; }
+        }
+    }
+
     bool RecuperarCorreioOculto()
     {
         var exe = InstalacaoCorreio.Executavel(RaizCorreio);
@@ -148,6 +254,8 @@ public sealed partial class MainWindow
                 try
                 {
                     if (!string.Equals(candidato.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase)) continue;
+                    // Só a sessão que o Editor iniciou está no modo do Editor (ver acima); as outras são fechadas em FecharCorreioAvulsoAsync.
+                    if (!SessaoDoEditor(candidato)) continue;
                     var h = CorreioWin.Principal(candidato.Id, ocultaDoEditor: true);
                     if (h == 0) h = CorreioWin.Principal(candidato.Id);
                     if (h == 0) continue;
@@ -458,6 +566,22 @@ public sealed partial class MainWindow
                 return false;
             }, 0);
             return encontrada;
+        }
+
+        /// <summary>As janelas de nível superior do Thunderbird no processo (principal, composição, diálogos), visíveis ou não.</summary>
+        internal static List<nint> Janelas(int pid)
+        {
+            var achadas = new List<nint>();
+            EnumWindows((h, _) =>
+            {
+                GetWindowThreadProcessId(h, out int dono);
+                if (dono != pid) return true;
+                var classe = new StringBuilder(80);
+                GetClassName(h, classe, classe.Capacity);
+                if (classe.ToString() is "MozillaWindowClass" or "MozillaDialogClass") achadas.Add(h);
+                return true;
+            }, 0);
+            return achadas;
         }
 
         internal static nint Principal(int pid, bool ocultaDoEditor = false)

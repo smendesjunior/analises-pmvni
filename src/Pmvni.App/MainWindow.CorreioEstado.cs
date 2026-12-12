@@ -30,6 +30,12 @@ public sealed partial class MainWindow
                 return Task.CompletedTask;
             };
         }
+        // 2026-12-11 (uma barra só): o Pesquisar da faixa abre o campo de busca do cabeçalho.
+        manipuladores[ComandosApp.CorreioPesquisar] = () =>
+        {
+            AbrirBuscaDoCorreio();
+            return Task.CompletedTask;
+        };
         LimparEstadoDoCorreio();
     }
 
@@ -40,19 +46,16 @@ public sealed partial class MainWindow
         if (acoesCorreioDisponiveis[indice]) SelecionarDestinoCorreio(6 + indice);
     }
 
-    void AoCriarCorreio(object sender, RoutedEventArgs e) => ExecutarAcaoDoCorreio(0);
-    void AoAtualizarCorreio(object sender, RoutedEventArgs e) => ExecutarAcaoDoCorreio(1);
-
     void AtualizarBuscaDoCorreio(bool disponivel)
     {
         buscaGlobalDisponivel = disponivel && contextoDoCorreio.Length > 0 &&
             categoriaDoCorreio is "mail-list" or "account" or "message" or "search";
         if (contextoDaBuscaAberta != null && (!buscaGlobalDisponivel || contextoDaBuscaAberta != contextoDoCorreio))
             FecharBuscaDoCorreio();
-        BotaoBuscarCorreio.Visibility = buscaGlobalDisponivel && contextoDaBuscaAberta == null ? Visibility.Visible : Visibility.Collapsed;
+        Faixa.Habilitar(ComandosApp.CorreioPesquisar, buscaGlobalDisponivel);
     }
 
-    void AoAbrirBuscaDoCorreio(object sender, RoutedEventArgs e)
+    void AbrirBuscaDoCorreio()
     {
         LerEstadoDoCorreio();
         if (!buscaGlobalDisponivel || moduloAtual != Modulo.Correio || !exibindoCorreio)
@@ -61,7 +64,6 @@ public sealed partial class MainWindow
             return;
         }
         contextoDaBuscaAberta = contextoDoCorreio;
-        BotaoBuscarCorreio.Visibility = Visibility.Collapsed;
         TermoDeBuscaCorreio.Visibility = Visibility.Visible;
         TermoDeBuscaCorreio.Focus(FocusState.Programmatic);
     }
@@ -71,7 +73,6 @@ public sealed partial class MainWindow
         contextoDaBuscaAberta = null;
         TermoDeBuscaCorreio.Text = "";
         TermoDeBuscaCorreio.Visibility = Visibility.Collapsed;
-        BotaoBuscarCorreio.Visibility = buscaGlobalDisponivel ? Visibility.Visible : Visibility.Collapsed;
     }
 
     async void AoTeclarBuscaDoCorreio(object sender, KeyRoutedEventArgs e)
@@ -80,7 +81,6 @@ public sealed partial class MainWindow
         {
             e.Handled = true;
             FecharBuscaDoCorreio();
-            BotaoBuscarCorreio.Focus(FocusState.Keyboard);
             return;
         }
         if (e.Key != VirtualKey.Enter) return;
@@ -94,12 +94,8 @@ public sealed partial class MainWindow
 
     void AoRedimensionarCabecalhoCorreio(object sender, SizeChangedEventArgs e)
     {
-        if (RotuloNovoCorreio is null || RotuloAtualizarCorreio is null || RotuloBuscarCorreio is null) return;
+        if (TermoDeBuscaCorreio is null) return;
         TermoDeBuscaCorreio.Width = Math.Clamp(e.NewSize.Width - 270, 80, 320);
-        var visibilidade = e.NewSize.Width < 560 ? Visibility.Collapsed : Visibility.Visible;
-        RotuloBuscarCorreio.Visibility = visibilidade;
-        RotuloAtualizarCorreio.Visibility = visibilidade;
-        RotuloNovoCorreio.Visibility = visibilidade;
     }
 
     void ReiniciarEstadoDoCorreio()
@@ -168,7 +164,6 @@ public sealed partial class MainWindow
         if (Faixa.Definicao?.Modulo == Modulo.Correio && moduloAtual == Modulo.Correio)
             Faixa.AtualizarAbasDoCorreio(Faixas.Para(Modulo.Correio));
         ultimaGravacaoEstadoCorreio = default;
-        AjustarAcoesDoCabecalho("account");
         AtualizarBuscaDoCorreio(false);
         AtualizarCabecalhoDoCorreio("E-mail", "Consulte mensagens, contatos e compromissos.");
         for (int i = 0; i < AcoesCorreio.Length; i++) HabilitarAcaoDoCorreio(i, false);
@@ -177,9 +172,8 @@ public sealed partial class MainWindow
     void HabilitarAcaoDoCorreio(int indice, bool habilitar)
     {
         acoesCorreioDisponiveis[indice] = habilitar;
-        if (indice == 0) BotaoNovoCorreio.IsEnabled = habilitar;
-        else if (indice == 1) BotaoAtualizarCorreio.IsEnabled = habilitar;
-        else Faixa.Habilitar("correio." + AcoesCorreio[indice], habilitar);
+        // Novo e-mail (primário) e Atualizar também são comandos da faixa desde 2026-12-11.
+        Faixa.Habilitar("correio." + AcoesCorreio[indice], habilitar);
     }
 
     void AtualizarCabecalhoDoCorreio(string titulo, string resumo)

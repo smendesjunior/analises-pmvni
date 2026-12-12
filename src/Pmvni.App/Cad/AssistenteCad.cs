@@ -11,7 +11,7 @@ internal static class AssistenteCad
         if (string.IsNullOrWhiteSpace(dados) || dados.Length > 32000)
             throw new InvalidOperationException("Escolha uma seleção menor ou um apontamento para conferir com Terra.");
         if (pecas.Codex is null)
-            throw new InvalidOperationException("Instale o Codex e entre com sua conta ChatGPT para conferir com Terra.");
+            throw new InvalidOperationException("O ChatGPT Terra não está disponível: instale o Codex e entre com sua conta ChatGPT em Ajustes › Inteligência artificial.");
 
         var rota = RotaCodex.Resolver(ModoAcesso.Conta, rotaEscolhida, pecas.CodexHome);
         if (rota.Recusa is { } motivo) throw new InvalidOperationException(motivo);

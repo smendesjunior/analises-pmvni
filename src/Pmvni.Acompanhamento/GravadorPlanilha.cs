@@ -35,8 +35,9 @@ public static class GravadorPlanilha
     const string MsgEmUso = "A planilha está aberta em outro programa (provavelmente o Excel). Feche-a e tente de novo.";
 
     /// <summary>Aplica as alterações na aba <paramref name="aba"/> (null = a primeira) e devolve a linha de cada uma (na ordem recebida).
-    /// <paramref name="novaColuna"/>: o título de uma coluna que ainda não existe (ex.: "INSCRIÇÃO IMOBILIÁRIA"); ela é criada logo à direita da
-    /// última coluna, dentro da tabela do Excel, antes das alterações (que já podem usar o índice dela, <see cref="IndiceDaNovaColuna"/>).</summary>
+    /// <paramref name="novaColuna"/>: o título de uma coluna que ainda não existe (ex.: "INSCRIÇÃO IMOBILIÁRIA"); se já há uma coluna
+    /// equivalente (mesmo ao lado da tabela do Excel, fora dela), ela é usada; senão é criada na primeira coluna livre à direita da última,
+    /// dentro da tabela, antes das alterações. Os valores postos em <see cref="IndiceDaNovaColuna"/> vão para onde a coluna ficou.</summary>
     public static IReadOnlyList<int> Gravar(string caminho, IReadOnlyList<Alteracao> alteracoes, string? pastaCopias = null, DateTime? hoje = null, string? aba = null,
         string? novaColuna = null)
     {
@@ -131,8 +132,13 @@ public static class GravadorPlanilha
             try { velho.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    /// <summary>Onde a coluna nova entra: logo à direita da última coluna lida.</summary>
+    /// <summary>O índice que representa a coluna que ainda não existe: o seguinte à última coluna lida. A posição final é escolhida na
+    /// gravação (<see cref="AdicionarColuna"/>), que leva para ela os valores postos neste índice.</summary>
     public static int IndiceDaNovaColuna(PlanilhaLida lida) => lida.Colunas.Count == 0 ? 0 : lida.Colunas.Max(c => c.Indice) + 1;
+
+    /// <summary>A coluna lida com esse título (pelo papel ou pelo texto sem acento, caixa e espaços a mais); null se não há.</summary>
+    static Coluna? ColunaDeTitulo(PlanilhaLida lida, string titulo) =>
+        Planilha.ChaveDe(titulo) is var k && k != ChaveColuna.Outra ? lida.Coluna(k) : lida.Colunas.FirstOrDefault(c => Planilha.MesmoTitulo(c.Titulo, titulo));
 
     internal static List<int> Aplicar(PacoteXlsx p, IReadOnlyList<Alteracao> alteracoes, DateTime hoje, string? aba = null, string? novaColuna = null)
     {
@@ -141,12 +147,25 @@ public static class GravadorPlanilha
             throw new ConflitoPlanilhaException($"A aba \"{aba}\" não está mais na planilha (ela mudou fora do app). Recarregue e tente de novo.");
         var parte = p.Abas.First(a => a.Nome == lida.Aba).Caminho;
         var doc = p.Ler(parte)!;
-        if (novaColuna is not null && (Planilha.ChaveDe(novaColuna) is var k && (k == ChaveColuna.Outra ? lida.Colunas.All(c => !string.Equals(c.Titulo, novaColuna.Trim(), StringComparison.OrdinalIgnoreCase)) : lida.Coluna(k) is null)))
+        if (novaColuna?.Trim() is { Length: > 0 } titulo)
         {
-            AdicionarColuna(p, parte, doc, lida, novaColuna.Trim());
-            p.Gravar(parte, doc);
-            lida = LeitorPlanilha.Ler(p, "", aba);
-            doc = p.Ler(parte)!;
+            // Quem pediu a coluna pôs o valor dela no índice seguinte à última coluna que lia (IndiceDaNovaColuna). A coluna pode acabar em
+            // outra posição (já existia ao lado da tabela, ou havia títulos e valores no caminho): o valor de um índice que não era coluna
+            // antes desta gravação vai para ela.
+            var indices = lida.Colunas.Select(c => c.Indice).ToHashSet();
+            if (ColunaDeTitulo(lida, titulo) is null)
+            {
+                AdicionarColuna(p, parte, doc, lida, titulo);
+                p.Gravar(parte, doc);
+                lida = LeitorPlanilha.Ler(p, "", aba);
+                doc = p.Ler(parte)!;
+            }
+            var alvo = ColunaDeTitulo(lida, titulo)
+                ?? throw new ConflitoPlanilhaException($"Não consegui criar a coluna \"{titulo}\" na planilha. Crie-a no Excel, à direita da última coluna, e tente de novo.");
+            alteracoes = alteracoes.Select(a => a.Valores.Keys.All(indices.Contains) ? a : a with
+            {
+                Valores = a.Valores.GroupBy(kv => indices.Contains(kv.Key) ? kv.Key : alvo.Indice).ToDictionary(g => g.Key, g => g.First().Value),
+            }).ToList();
         }
         var dados = doc.Root!.Element(S + "sheetData")!;
         var (_, _, fimTabela) = LeitorPlanilha.IntervaloDaTabela(p, parte, lida.LinhaCabecalho);
@@ -339,67 +358,162 @@ public static class GravadorPlanilha
             if ((string?)dv.Attribute("sqref") is { } sq) dv.SetAttributeValue("sqref", Ajustar(sq));
     }
 
-    /// <summary>Cria a coluna <paramref name="titulo"/> à direita da última: o título no cabeçalho (com o estilo do título vizinho), a tabela do
-    /// Excel, o filtro e a dimensão da aba passam a incluí-la e ela ganha uma largura. Se a célula do cabeçalho já tem outro texto, nada muda
-    /// e a gravação falha com <see cref="ConflitoPlanilhaException"/>.</summary>
+    /// <summary>Garante a coluna <paramref name="titulo"/> à direita da última. Com tabela do Excel, as colunas que têm título logo à direita
+    /// dela (digitadas no Excel sem a tabela crescer, e por isso fora da leitura) entram na tabela; se uma delas já é a coluna pedida, nada
+    /// é criado. Senão o título vai para a primeira coluna livre de verdade (sem título nem valores), com o estilo do título vizinho. A
+    /// tabela (intervalo, filtro e colunas, com nomes únicos), o filtro da aba, a formatação condicional da tabela inteira, a dimensão e a
+    /// largura acompanham. Só falha (<see cref="ConflitoPlanilhaException"/>, nada muda) quando criar a coluna cobriria valores sem título.</summary>
     static void AdicionarColuna(PacoteXlsx p, string parte, XDocument doc, PlanilhaLida lida, string titulo)
     {
-        var c = IndiceDaNovaColuna(lida);
         var cab = lida.LinhaCabecalho;
         var dados = doc.Root!.Element(S + "sheetData")!;
         var row = Linha(dados, cab, null);
-        if (Celula(row, cab, c) is { } ocupada && p.Valor(ocupada).Texto.Trim().Length > 0)
-            throw new ConflitoPlanilhaException($"A célula {Planilha.Letra(c)}{cab} do cabeçalho já tem outro texto; não dá para criar a coluna \"{titulo}\". Crie-a no Excel.");
-        Escrever(row, cab, c, new ValorNovo(Texto: titulo), Celula(row, cab, c - 1));
+        var ultima = IndiceDaNovaColuna(lida) - 1;
+        var (tabIni, tabFim, _) = LeitorPlanilha.IntervaloDaTabela(p, parte, cab);
+        var comTabela = tabIni >= 0;
+        global::Pmvni.Acompanhamento.Celula Titulo(int col) => Celula(row, cab, col) is { } x ? p.Valor(x) : global::Pmvni.Acompanhamento.Celula.Vazia;
+
+        var c = ultima + 1;
+        var jaExiste = false;
+        if (comTabela)
+        {
+            // Os títulos encostados na tabela: colunas que o usuário acrescentou e que a tabela não abraçou.
+            for (; !Titulo(c).EhVazia; c++)
+            {
+                var v = Titulo(c);
+                if (v.Formula is not null || v.Texto.Trim().Length == 0)
+                    throw new ConflitoPlanilhaException($"A célula {Planilha.Letra(c)}{cab}, ao lado da tabela, tem um número ou uma fórmula no lugar de um título; "
+                        + $"a coluna \"{titulo}\" não pode ser criada depois dela. No Excel, apague essa célula ou troque-a por um título e tente de novo.");
+                if (Planilha.MesmoTitulo(v.Texto, titulo)) { jaExiste = true; break; }
+            }
+            if (!jaExiste && TemValores(dados, cab, c))
+                throw new ConflitoPlanilhaException($"A coluna {Planilha.Letra(c)}, ao lado da tabela, tem valores mas não tem título na linha {cab}; "
+                    + $"a coluna \"{titulo}\" não pode ser criada por cima deles. No Excel, dê um título a essa coluna (ou apague esses valores) e tente de novo.");
+        }
+        else
+        {
+            // Sem tabela, a coluna não precisa encostar na última: pula as que têm valores soltos.
+            while (TemValores(dados, cab, c)) c++;
+        }
+        if (!jaExiste) Escrever(row, cab, c, new ValorNovo(Texto: titulo), Celula(row, cab, c - 1));
 
         var letraNova = Planilha.Letra(c);
+        string Ate(string refs) => refs.Split(':')[0] + ":" + letraNova + Planilha.Referencia(refs.Split(':')[1]).Linha.ToString(CultureInfo.InvariantCulture);
         foreach (var (tipo, caminho) in p.Relacoes(parte).Values)
         {
             if (!tipo.EndsWith("/table", StringComparison.Ordinal)) continue;
             var t = p.Ler(caminho);
             if (t?.Root is not { } raiz || (string?)raiz.Attribute("ref") is not { } r || !r.Contains(':')) continue;
             var (a, b) = (Planilha.Referencia(r.Split(':')[0]), Planilha.Referencia(r.Split(':')[1]));
-            if (a.Linha != cab || b.Coluna != c - 1) continue;
-            string Mais(string refs) => refs.Split(':')[0] + ":" + letraNova + Planilha.Referencia(refs.Split(':')[1]).Linha.ToString(CultureInfo.InvariantCulture);
-            raiz.SetAttributeValue("ref", Mais(r));
-            if (raiz.Element(S + "autoFilter") is { } af && (string?)af.Attribute("ref") is { } ar && ar.Contains(':')) af.SetAttributeValue("ref", Mais(ar));
+            if (a.Linha != cab) continue;
+            if (b.Coluna >= c) break;
+            raiz.SetAttributeValue("ref", Ate(r));
+            if (raiz.Element(S + "autoFilter") is { } af && (string?)af.Attribute("ref") is { } ar && ar.Contains(':')) af.SetAttributeValue("ref", Ate(ar));
             if (raiz.Element(S + "tableColumns") is { } tcs)
             {
-                var id = tcs.Elements(S + "tableColumn").Select(x => (int?)x.Attribute("id") ?? 0).DefaultIfEmpty(0).Max() + 1;
-                tcs.Add(new XElement(S + "tableColumn", new XAttribute("id", id), new XAttribute("name", titulo)));
+                var id = tcs.Elements(S + "tableColumn").Select(x => (int?)x.Attribute("id") ?? 0).DefaultIfEmpty(0).Max();
+                var nomes = tcs.Elements(S + "tableColumn").Select(x => (string?)x.Attribute("name") ?? "").ToHashSet(StringComparer.OrdinalIgnoreCase);
+                for (var col = b.Coluna + 1; col <= c; col++)
+                {
+                    // O nome da coluna da tabela é o texto da célula do título, e não pode repetir: o repetido ganha um número, na célula também.
+                    var texto = Titulo(col).Texto;
+                    if (texto.Trim().Length == 0 || !nomes.Add(NomeDeTabela(texto)))
+                    {
+                        var raizNome = texto.Trim().Length == 0 ? "Coluna " + Planilha.Letra(col) : texto.Trim();
+                        var k = 2;
+                        for (texto = raizNome; !nomes.Add(NomeDeTabela(texto)); k++) texto = raizNome + " " + k.ToString(CultureInfo.InvariantCulture);
+                        Escrever(row, cab, col, new ValorNovo(Texto: texto), Celula(row, cab, col - 1));
+                    }
+                    tcs.Add(new XElement(S + "tableColumn", new XAttribute("id", ++id), new XAttribute("name", NomeDeTabela(texto))));
+                }
                 tcs.SetAttributeValue("count", tcs.Elements(S + "tableColumn").Count());
             }
             p.Gravar(caminho, t);
+            break; // a tabela do cabeçalho é uma só (a mesma que a leitura usa)
         }
 
-        // Largura: a da coluna vizinha (ou 24), numa entrada própria de <cols>.
-        var cols = doc.Root!.Element(S + "cols");
-        var n = c + 1; // <col> conta a partir de 1
-        if (cols is null || !cols.Elements(S + "col").Any(x => (int?)x.Attribute("min") <= n && (int?)x.Attribute("max") >= n))
+        // O filtro da própria aba (planilha sem tabela) que ia até a última coluna passa a incluir a nova.
+        if (doc.Root!.Element(S + "autoFilter") is { } filtro && (string?)filtro.Attribute("ref") is { } fr && fr.Contains(':')
+            && Planilha.Referencia(fr.Split(':')[0]).Linha == cab && Planilha.Referencia(fr.Split(':')[1]).Coluna == ultima)
         {
-            var vizinha = cols?.Elements(S + "col").FirstOrDefault(x => (int?)x.Attribute("min") <= n - 1 && (int?)x.Attribute("max") >= n - 1);
-            var largura = (string?)vizinha?.Attribute("width") ?? "24";
-            var col = new XElement(S + "col", new XAttribute("min", n), new XAttribute("max", n), new XAttribute("width", largura), new XAttribute("customWidth", "1"));
-            if (cols is null)
-            {
-                cols = new XElement(S + "cols", col);
-                // A ordem do esquema: sheetPr, dimension, sheetViews, sheetFormatPr, cols, sheetData.
-                dados.AddBeforeSelf(cols);
-            }
-            else
-            {
-                var depois = cols.Elements(S + "col").FirstOrDefault(x => ((int?)x.Attribute("min") ?? 0) > n);
-                if (depois is null) cols.Add(col); else depois.AddBeforeSelf(col);
-            }
+            filtro.SetAttributeValue("ref", Ate(fr));
+            AtualizarNomeDoFiltro(p, parte, Planilha.Letra(ultima), letraNova);
         }
+        // A formatação condicional que cobria a tabela de ponta a ponta (linhas inteiras coloridas) alcança a coluna nova.
+        if (comTabela && tabFim > tabIni)
+            foreach (var cf in doc.Root!.Elements(S + "conditionalFormatting"))
+                if ((string?)cf.Attribute("sqref") is { } sq)
+                    cf.SetAttributeValue("sqref", string.Join(' ', sq.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(parteRef =>
+                        parteRef.Split(':') is [var ini, var fim] && Planilha.Referencia(ini).Coluna == tabIni && Planilha.Referencia(fim).Coluna == tabFim
+                        && Planilha.Referencia(fim).Linha > 0 ? Ate(parteRef) : parteRef)));
+
+        if (!jaExiste) GarantirLargura(doc, dados, c + 1); // <col> conta a partir de 1
         // "spans" das linhas é só uma dica de desempenho; a que não cobre a coluna nova sai (o Excel recalcula).
         foreach (var rr in dados.Elements(S + "row"))
-            if ((string?)rr.Attribute("spans") is { } sp && sp.Split(':') is [_, var fim] && int.TryParse(fim, out var f) && f < n) rr.Attribute("spans")!.Remove();
+            if ((string?)rr.Attribute("spans") is { } sp && sp.Split(':') is [_, var fimSpan] && int.TryParse(fimSpan, out var f) && f < c + 1) rr.Attribute("spans")!.Remove();
         if (doc.Root!.Element(S + "dimension") is { } dim && (string?)dim.Attribute("ref") is { } dr && dr.Contains(':'))
         {
             var (c2, l2) = Planilha.Referencia(dr.Split(':')[1]);
             if (c2 < c) dim.SetAttributeValue("ref", dr.Split(':')[0] + ":" + letraNova + l2.ToString(CultureInfo.InvariantCulture));
         }
+    }
+
+    /// <summary>O nome de uma coluna de tabela a partir do texto do título: a quebra de linha é escrita como o Excel a escreve.</summary>
+    static string NomeDeTabela(string texto) => texto.Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", "_x000a_");
+
+    /// <summary>Há algum valor (texto, número ou fórmula) na coluna, abaixo do cabeçalho?</summary>
+    static bool TemValores(XElement dados, int cab, int c) =>
+        dados.Elements(S + "row").Elements(S + "c").Any(x => (string?)x.Attribute("r") is { } r && Planilha.Referencia(r) is var (col, linha) && col == c && linha > cab
+            && (x.Element(S + "f") is not null || x.Element(S + "v") is { Value.Length: > 0 } || (x.Element(S + "is") is { } rico && PacoteXlsx.TextoRico(rico).Length > 0)));
+
+    /// <summary>A coluna nova (<paramref name="n"/>, contada a partir de 1) aparece com largura de leitura: sem entrada em &lt;cols&gt;, ganha
+    /// uma com a largura da vizinha (ou 24); dentro de uma faixa oculta ou estreita (menos de 12), a faixa é partida e só ela muda.</summary>
+    static void GarantirLargura(XDocument doc, XElement dados, int n)
+    {
+        static bool Cobre(XElement x, int k) => (int?)x.Attribute("min") <= k && (int?)x.Attribute("max") >= k;
+        static bool Legivel(XElement x) => (string?)x.Attribute("hidden") is not ("1" or "true")
+            && double.TryParse((string?)x.Attribute("width"), NumberStyles.Float, CultureInfo.InvariantCulture, out var w) && w >= 12;
+        var cols = doc.Root!.Element(S + "cols");
+        var atual = cols?.Elements(S + "col").FirstOrDefault(x => Cobre(x, n));
+        if (atual is not null && Legivel(atual)) return;
+        var vizinha = cols?.Elements(S + "col").FirstOrDefault(x => Cobre(x, n - 1));
+        var largura = vizinha is not null && Legivel(vizinha) ? (string)vizinha.Attribute("width")! : "24";
+        var col = new XElement(S + "col", new XAttribute("min", n), new XAttribute("max", n), new XAttribute("width", largura), new XAttribute("customWidth", "1"));
+        if (cols is null)
+        {
+            // A ordem do esquema: sheetPr, dimension, sheetViews, sheetFormatPr, cols, sheetData.
+            dados.AddBeforeSelf(new XElement(S + "cols", col));
+        }
+        else if (atual is null)
+        {
+            var depois = cols.Elements(S + "col").FirstOrDefault(x => ((int?)x.Attribute("min") ?? 0) > n);
+            if (depois is null) cols.Add(col); else depois.AddBeforeSelf(col);
+        }
+        else
+        {
+            if (atual.Attribute("style") is { } estilo) col.SetAttributeValue("style", estilo.Value);
+            var (min, max) = ((int)atual.Attribute("min")!, (int)atual.Attribute("max")!);
+            if (min < n) { var antes = new XElement(atual); antes.SetAttributeValue("max", n - 1); atual.AddBeforeSelf(antes); }
+            if (max > n) { var resto = new XElement(atual); resto.SetAttributeValue("min", n + 1); atual.AddAfterSelf(resto); }
+            atual.ReplaceWith(col);
+        }
+    }
+
+    /// <summary>O nome oculto que o Excel guarda para o filtro da aba (<c>_xlnm._FilterDatabase</c>) acompanha o intervalo do filtro.</summary>
+    static void AtualizarNomeDoFiltro(PacoteXlsx p, string parte, string letraAntiga, string letraNova)
+    {
+        var indice = p.Abas.ToList().FindIndex(a => a.Caminho == parte);
+        if (indice < 0 || p.Ler("xl/workbook.xml") is not { } wb) return;
+        var mudou = false;
+        foreach (var nome in wb.Root!.Element(S + "definedNames")?.Elements(S + "definedName") ?? [])
+        {
+            if ((string?)nome.Attribute("name") != "_xlnm._FilterDatabase" || (int?)nome.Attribute("localSheetId") != indice) continue;
+            var novo = Regex.Replace(nome.Value, @":\$" + letraAntiga + @"(\$\d+)$", ":$$" + letraNova + "$1");
+            if (novo == nome.Value) continue;
+            nome.Value = novo;
+            mudou = true;
+        }
+        if (mudou) p.Gravar("xl/workbook.xml", wb);
     }
 
     static void AtualizarDimensao(XDocument doc)

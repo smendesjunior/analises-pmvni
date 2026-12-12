@@ -1041,6 +1041,7 @@ public sealed partial class MainWindow
     {
         if (menu == ComandosApp.ProcessosAno) return ItensDoMenuAno();
         if (menu == ComandosApp.FigurasAbrirEditor) return ItensDoMenuFiguras();
+        if (menu == ComandosApp.CadLayout) return ItensDoMenuLayoutCad();
         if (menu != ComandosApp.ArquivoRecentes) return [];
         var lista = ajustes.RecentesExistentes();
         // O histórico filtrado uma vez (antes era refiltrado para cada recente).

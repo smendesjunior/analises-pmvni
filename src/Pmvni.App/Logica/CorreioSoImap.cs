@@ -7,7 +7,8 @@ namespace Pmvni.App;
 /// enviados da identidade aponta para lá ou quando a cópia no IMAP falha (o MessageSend cria "Pasta-Conta" em
 /// Pastas Locais). A cada abertura do e-mail o Editor instala na pasta do programa um <c>autoconfig</c> que, já com o Thunderbird
 /// aberto, aponta enviados, rascunhos, modelos e arquivo de cada identidade IMAP para pastas do próprio servidor e move para lá
-/// o que estiver nessas pastas em Pastas Locais; repete a cada 10 minutos. Registra o que fez em <c>Perfil\pmvni-imap.log</c>.</summary>
+/// o que estiver nessas pastas em Pastas Locais; repete a cada 10 minutos. Registra o que fez em <c>Perfil\pmvni-imap.log</c>.
+/// 2026-12-11: o mesmo <c>autoconfig</c> trava ligada a preferência que carrega o <c>userChrome.css</c> do tema.</summary>
 internal static class CorreioSoImap
 {
     internal const string NomeCfg = "pmvni.cfg";
@@ -44,6 +45,9 @@ internal static class CorreioSoImap
     internal const string Script = """
         // PMVNI: enviados, rascunhos, modelos e arquivo sempre no IMAP; nada em Pastas Locais.
         // Gerado pelo Editor PMVNI a cada abertura do e-mail. Não editar: será sobrescrito.
+        // 2026-12-11: o userChrome.css do tema só vale com esta preferência ligada. Travada aqui (pasta do programa), ela não
+        // depende do user.js nem do prefs.js do perfil.
+        try { lockPref("toolkit.legacyUserProfileCustomizations.stylesheets", true); } catch (e) {}
         try {
           (function () {
             const { MailServices } = ChromeUtils.importESModule("resource:///modules/MailServices.sys.mjs");

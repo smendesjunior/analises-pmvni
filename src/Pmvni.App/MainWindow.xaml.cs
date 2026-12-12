@@ -250,6 +250,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             try { leitorImoveis?.Close(); } catch { }
             vidaCad.Cancel();
             try { webCad?.Close(); } catch { }
+            FecharWhatsApp();
             try { webVisor?.Close(); } catch { }   // 2026-11-28: o Visualizador QGIS e as janelas soltas (boletim, evidência) também
             FecharJanelasSoltas();
             try { R.Navegador.Close(); } catch { }
@@ -910,8 +911,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
 
     void AtualizarVisibilidadeDaFaixa()
     {
-        var faixaPropria = moduloAtual == Modulo.Cad ||
-            (moduloAtual == Modulo.Despachos && novo != null && N.DocumentoEditavel.Visibility == Visibility.Visible);
+        // 2026-12-11: o CAD usa a faixa do app como os outros módulos (a página dele não tem mais barra própria).
+        var faixaPropria = moduloAtual == Modulo.Despachos && novo != null && N.DocumentoEditavel.Visibility == Visibility.Visible;
         Faixa.Visibility = faixaPropria ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -929,6 +930,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         PaginaDeAjustes.Visibility = m == Modulo.Ajustes ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeSites.Visibility = Modulos.EhSite(m) ? Visibility.Visible : Visibility.Collapsed;
         PainelCad.Visibility = m == Modulo.Cad ? Visibility.Visible : Visibility.Collapsed;
+        PainelWhatsApp.Visibility = m == Modulo.WhatsApp ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeImoveis.Visibility = m == Modulo.Imoveis ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAcompanhamento.Visibility = m == Modulo.Acompanhamento ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAlvaras.Visibility = m == Modulo.Alvaras ? Visibility.Visible : Visibility.Collapsed;
@@ -956,6 +958,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // Na fila (logo depois do comando que trocou de módulo, antes dos seguintes): a lista e o leitor ficam prontos na ordem dos comandos.
         if (m == Modulo.Legislacao) Soltar(() => NaFilaAsync(EntrarNaLegislacaoAsync));
         if (m == Modulo.Cad) Soltar(EntrarNoCadAsync);
+        if (m == Modulo.WhatsApp) Soltar(EntrarNoWhatsAppAsync);
         if (m == Modulo.Imoveis) Soltar(EntrarEmImoveisAsync);
         if (m == Modulo.Acompanhamento) Soltar(EntrarNoAcompanhamentoAsync);
         if (m == Modulo.Alvaras) Soltar(EntrarEmAlvarasAsync);
@@ -966,6 +969,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     void RegistrarManipuladores()
     {
         RegistrarComandosCad();
+        RegistrarComandosWhatsApp();
         // Sistemas da Prefeitura (navegador embutido).
         manipuladores[ComandosApp.SiteVoltar] = () => { PaginaDeSites.Voltar(); return Task.CompletedTask; };
         manipuladores[ComandosApp.SiteAvancar] = () => { PaginaDeSites.Avancar(); return Task.CompletedTask; };
@@ -1504,7 +1508,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     void AtualizarCabecalhoDoModulo()
     {
         var noRelatorio = moduloAtual == Modulo.Relatorios && TextoProcesso.Text.Length > 0;
-        BlocoProcesso.Visibility = DivisoriaProcesso.Visibility = noRelatorio ? Visibility.Visible : Visibility.Collapsed;
+        BlocoProcesso.Visibility = noRelatorio ? Visibility.Visible : Visibility.Collapsed;
+        // CAD: o desenho aberto fica no mesmo lugar do cabeçalho (MainWindow.Cad.cs).
+        DivisoriaProcesso.Visibility = noRelatorio | AtualizarCabecalhoCad() ? Visibility.Visible : Visibility.Collapsed;
         SeloGravacao.Visibility = sessao is not null && textoEstado.Length > 0 && moduloAtual == Modulo.Relatorios ? Visibility.Visible : Visibility.Collapsed;
     }
 

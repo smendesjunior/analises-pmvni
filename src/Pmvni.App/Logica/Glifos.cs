@@ -159,6 +159,15 @@ public static class Glifos
     public const string Parar = "\uE71A";
     /// <summary>Olho (View): ver um documento sem sair da lista.</summary>
     public const string Visualizar = "\uE890";
+    // CAD \u203A Editar (2026-12-11). O Arrastar (al\u00E7a, E76F) \u00E9 reordenar numa lista; mover no desenho s\u00E3o as quatro setas.
+    /// <summary>Quatro setas (Move): mover a sele\u00E7\u00E3o no desenho.</summary>
+    public const string Mover = "\uE7C2";
+    /// <summary>Seta em volta (Rotate): girar a sele\u00E7\u00E3o.</summary>
+    public const string Girar = "\uE7AD";
+    /// <summary>Alvo: Encaixe em pontos not\u00E1veis (extremidade, ponto m\u00E9dio, interse\u00E7\u00E3o, centro).</summary>
+    public const string Encaixe = "\uF272";
+    /// <summary>Esquadro: modo Ortogonal (o segundo ponto na horizontal ou na vertical do primeiro).</summary>
+    public const string Ortogonal = "\uEB3C";
 
     internal static string DoModulo(Modulo m) => m switch
     {
