@@ -537,6 +537,12 @@
   </DataTemplate>
 
   <!-- CAD (2026-12-11): esquadro com régua, o mesmo desenho do glifo de IconeDeModulo. -->
+  <DataTemplate x:Key="PmvniIconePdf">
+    <Viewbox Stretch="Uniform"><Canvas Width="24" Height="24">
+      <Path Fill="#C43C37" Data="M4,2 H14 L20,8 V22 H4 Z"/>
+      <Path Fill="{ThemeResource PmvniIconeBranco}" Data="M14,2 V8 H20 Z M7,11 H17 V13 H7 Z M7,16 H14 V18 H7 Z"/>
+    </Canvas></Viewbox>
+  </DataTemplate>
   <DataTemplate x:Key="PmvniIconeCad">
     <Viewbox Stretch="Uniform"><Canvas Width="24" Height="24">
       <Path Fill="{ThemeResource PmvniGradAzul}" Data="M3,3 L21,21 L3,21 Z"/>

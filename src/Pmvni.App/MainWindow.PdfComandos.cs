@@ -1,0 +1,248 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    byte[]? referenciaPdf;
+    string hashReferenciaPdf="";
+    string? aberturaReferenciaPdf;
+    readonly Dictionary<string,string> documentosPdf=new();
+    string? compararModeloPdf;
+    bool compactoPdf;
+    async Task<double[]?> ValoresPdfAsync(string titulo,params string[] campos)
+    {
+        var bloco=new StackPanel { Spacing=10 };
+        var caixas=campos.Select(c=>new TextBox { Header=c }).ToList();
+        foreach(var caixa in caixas)bloco.Children.Add(caixa);
+        var d=new ContentDialog { XamlRoot=Raiz.XamlRoot,Title=titulo,Content=bloco,PrimaryButtonText="Confirmar",CloseButtonText="Cancelar" };
+        var valores=new double[caixas.Count];
+        var aviso=TextoDaPrancha("");
+        bloco.Children.Add(aviso);
+        d.PrimaryButtonClick+=(_,e)=>
+        {
+            for(int i=0;i<valores.Length;i++)
+                if(!double.TryParse(caixas[i].Text.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out valores[i])||
+                   !double.IsFinite(valores[i])||((titulo=="Calibrar escala"||titulo.StartsWith("Gabarito"))&&valores[i]<=0))
+                {
+                    aviso.Text="Confira o valor de "+campos[i]+".";
+                    e.Cancel=true;break;
+                }
+        };
+        return await filaDialogos.MostrarAsync(d)==ContentDialogResult.Primary?valores:null;
+    }
+
+    async Task<bool> ReferenciaPdfAsync()
+    {
+        var chave=chavePdf;
+        var caminho=await Perguntas.Atual.AbrirArquivoAsync(".pdf");
+        if(caminho is null)return false;
+        var dados=await File.ReadAllBytesAsync(caminho);
+        var hash=await Task.Run(()=>Convert.ToHexString(SHA256.HashData(dados)));
+        if(chave!=chavePdf || !prontoPdf)return false;
+        if(hash==chave)throw new InvalidOperationException("Escolha um PDF diferente da prancha principal.");
+        // O leitor precisa dos bytes para abrir o arquivo. Só a confirmação do PDF.js libera a consulta.
+        hashReferenciaPdf=hash;
+        referenciaPdf=dados;
+        aberturaReferenciaPdf=Guid.NewGuid().ToString("N");
+        EnviarPdf.IsEnabled=false;
+        StatusPdf.Text="Abrindo referência…";
+        try
+        {
+            PostPdf(new {type="reference",key=chave,request=aberturaReferenciaPdf,url=HostPdf+"ref/"+hash,filename=Path.GetFileName(caminho)});
+        }
+        catch
+        {
+            LimparReferenciaPdf();
+            AtualizarModeloPdf();
+            throw;
+        }
+        return true;
+    }
+    void LimparReferenciaPdf()
+    {
+        aberturaReferenciaPdf=null;
+        hashReferenciaPdf="";
+        referenciaPdf=null;
+    }
+    void FerramentaPdf(string nome)=>PostPdf(new { type="tool",key=chavePdf,name=nome });
+    async Task ComandoPdfAsync(AcaoPdf acao)
+    {
+        if(moduloAtual!=Modulo.Pdf)return;
+        var (aba,grupo,nome)=acao;
+        try
+        {
+            if(grupo=="Arquivo")
+            {
+                if(nome=="Recentes"||nome=="Abrir do processo")await EscolherPdfAsync(nome=="Abrir do processo");
+                else if(nome=="Abrir referência"){if(prontoPdf)await ReferenciaPdfAsync();else StatusPdf.Text="Abra o PDF principal primeiro.";}
+                else await AbrirDocumentoPdfAsync();
+                return;
+            }
+            if(grupo=="Guia")
+            {
+                await MostrarDialogoAsync(nome,TextoDaPrancha(nome switch {
+                    "Medição e escala"=>"Selecione a vista e use Medir › Instrumentos › Calibrar escala por desenho. Trace uma cota e informe seu valor em metros. Confirme com uma segunda dimensão antes de medir. Enter conclui polígonos.",
+                    "Privacidade"=>"Somente Enviar inicia uma consulta. Confira modelo, alcance e fontes. Os recortes são enviados à conta do provedor selecionado. Respostas e perguntas ficam no histórico local. Exclua pela aba Histórico.",
+                    "Evidências"=>"Cada resposta guarda as regiões usadas. Clique em Ver A ou B para reencontrar a evidência. Para comparar dois arquivos, use Exibir › Arquivo › Abrir referência.",
+                    "Atalhos do módulo"=>"Ctrl+O abre o arquivo. Ctrl+Enter envia. Espaço permite mover a prancha. Ctrl+arraste adiciona uma região. Esc cancela o gesto. Ctrl+roda amplia.",
+                    _=>"Arraste um retângulo. Escolha uma pergunta na faixa ou digite o pedido. Edite o texto e use Ctrl+Enter. Sem seleção, a página aberta será enviada. Verifique as evidências antes de aceitar uma conclusão." }));
+                return;
+            }
+            if(grupo=="Modelo")
+            {
+                if(nome=="Cancelar"){CancelarConsultaPdf();return;}
+                if(nome=="Repetir"){if(historicoPdf.Turnos.LastOrDefault(t=>t.Conversa==historicoPdf.Conversa && t.Consulta) is {} t)PreencherPdf(t.Pergunta);else StatusPdf.Text="Não há consulta para repetir.";return;}
+                if(nome is "Arquivos consultados" or "Tempo e consumo disponível")
+                {
+                    MostrarLateralPdf();
+                    filtroDoHistoricoPdf="";
+                    if(VistaPdf.SelectedIndex==2)ExibirConversaPdf();
+                    else VistaPdf.SelectedIndex=2;
+                    StatusPdf.Text=nome=="Arquivos consultados"?"Os arquivos estão indicados em cada consulta.":"Tempo indicado em cada resposta. As contas podem não informar consumo.";return;
+                }
+                await MudarModuloAsync(Modulo.Ajustes);PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Modelos);return;
+            }
+            if(nome=="Mostrar lateral"){MostrarLateralPdf(LateralPdf.Visibility!=Visibility.Visible);return;}
+            if(nome=="Recolher faixa"){compactoPdf=!compactoPdf;AplicarLargura(Raiz.ActualWidth);return;}
+            if(nome=="Tela cheia"){AppWindow.SetPresenter(AppWindow.Presenter.Kind==AppWindowPresenterKind.FullScreen?AppWindowPresenterKind.Default:AppWindowPresenterKind.FullScreen);return;}
+            if(grupo=="Calculadora"||grupo=="Instrumentos"&&nome=="Inclinação")
+            {
+                if(nome=="Inclinação")nome="Rampa";
+                var valores=await ValoresPdfAsync(nome,CalculadoraPdf.Campos(nome));
+                if(valores==null)return;
+                var resposta=CalculadoraPdf.Calcular(nome,valores);
+                MostrarLateralPdf();
+                VistaPdf.SelectedIndex=0;
+                historicoPdf.Turnos.Add(new(nome,resposta,"Calculadora · valores informados",regioesPdf,DateTimeOffset.Now,historicoPdf.Conversa));
+                ExibirConversaPdf();SalvarPdf();return;
+            }
+            if(grupo=="Favoritos")
+            {
+                var texto=PedidoPdf.Text.Trim();
+                if(nome=="Compartilhar comandos"&&texto!=""){CopiarDaPrancha(texto);StatusPdf.Text="Pedido copiado.";return;}
+                if(nome=="Atalhos"){await MostrarAtalhosAsync();return;}
+                if(nome=="Ocultar categorias"){await PersonalizarPdfAsync();return;}
+                if(nome is "Fixar pergunta" or "Criar pergunta")
+                {
+                    if(texto==""){StatusPdf.Text="Digite o pedido e escolha Fixar pergunta.";PreencherPdf("");return;}
+                    if(!preferenciasPdf.Favoritos.Contains(texto))preferenciasPdf.Favoritos.Add(texto);
+                    SalvarPdf();
+                }
+                MostrarLateralPdf();VistaPdf.SelectedIndex=3;ExibirConversaPdf();return;
+            }
+            if(!prontoPdf){MostrarLateralPdf();StatusPdf.Text="Abra um PDF para usar esta opção.";return;}
+            if(grupo=="Gabaritos")
+            {
+                var v=await ValoresPdfAsync("Gabarito · "+nome,nome=="Giro"?["Diâmetro (m)"]:["Largura (m)","Comprimento (m)"]);
+                if(v!=null)PostPdf(new {type="tool",key=chavePdf,name="Gabarito",label=nome,width=v[0],height=v[^1]});
+                return;
+            }
+            if(grupo=="Instrumentos"&&nome=="Retângulo"){PostPdf(new {type="tool",key=chavePdf,name=nome,measure=true});return;}
+            if(grupo is "Instrumentos" or "Visualização" or "Seleção"||nome is "Ocorrência anterior" or "Próxima ocorrência"){FerramentaPdf(nome);return;}
+            MostrarLateralPdf();
+            if(grupo=="Apontamentos")
+            {
+                if(nome=="Marcar seleção")
+                {
+                    if(regioesPdf.Length==0){StatusPdf.Text="Selecione um trecho da prancha.";return;}
+                    historicoPdf.Turnos.Add(new("Apontamento",PedidoPdf.Text,"Manual",regioesPdf,DateTimeOffset.Now,historicoPdf.Conversa){Estado="Revisar"});
+                }
+                else if(nome=="Histórico por versão"){VistaPdf.SelectedIndex=2;return;}
+                else if(nome!="Filtrar")
+                {
+                    if(historicoPdf.Turnos.LastOrDefault(t=>t.Conversa==historicoPdf.Conversa) is not {} t){StatusPdf.Text="Faça uma consulta ou marque a seleção primeiro.";return;}
+                    t.Estado=nome=="Salvar resposta"?"Revisar":nome;
+                }
+                SalvarPdf();VistaPdf.SelectedIndex=1;ExibirConversaPdf();return;
+            }
+            if(grupo=="Modo")
+            {
+                if(nome=="Comparar IAs")
+                {
+                    await AtualizarAgyPranchasAsync(await LerPecasAsync());
+                    MostrarModelosPrancha();
+                    var lista=new ComboBox { Header="Segunda opinião nesta consulta, sem histórico",HorizontalAlignment=HorizontalAlignment.Stretch };
+                    foreach(var m in opcoesPrancha.Where(x=>x.Chave!=ajustes.ModeloPdf))
+                        lista.Items.Add(new ComboBoxItem {Content=m.Nome,Tag=m.Chave});
+                    var d=new ContentDialog {XamlRoot=Raiz.XamlRoot,Title="Comparar com "+NomeModeloPdf.Text,Content=lista,PrimaryButtonText="Comparar ao enviar",CloseButtonText="Cancelar"};
+                    if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary||lista.SelectedItem is not ComboBoxItem {Tag:string outro})return;
+                    compararModeloPdf=outro;
+                }
+                else compararModeloPdf=null;
+                modoPdf=nome;AtualizarModeloPdf();return;
+            }
+            if(grupo=="Contexto")
+            {
+                if(nome is "Processo completo" or "Projeto completo" && !await SelecionarAnexosPdfAsync(nome))return;
+                if(nome is not ("Processo completo" or "Projeto completo"))documentosPdf.Clear();
+                if(nome=="Somente seleção")fontesPdf.Clear();
+                alcancePdf=nome;AtualizarModeloPdf();return;
+            }
+            if(alcancePdf=="Somente seleção" && (grupo is "Fontes" or "Documentos" || nome is "Consultar legislação" or "Mostrar fundamento"))
+            {
+                StatusPdf.Text="O alcance Somente seleção bloqueia fontes adicionais. Altere em IA › Contexto para incluí-las.";
+                return;
+            }
+            if(grupo=="Fontes")
+            {
+                if(nome is "Legislação do kit" or "Normas disponíveis" or "QGIS")
+                {
+                    if(!fontesPdf.Remove(nome))fontesPdf.Add(nome);
+                    if(nome=="QGIS")StatusPdf.Text="Lote ativo em Imóveis · "+(fichaVisorAtual?.InscricaoFormatada??"nenhum");
+                }
+                else if(nome=="Outras pranchas"){await ReferenciaPdfAsync();return;}
+                else if(documentosPdf.ContainsKey(nome))documentosPdf.Remove(nome);
+                else if(await Perguntas.Atual.AbrirArquivoAsync(".pdf") is {} arquivo)documentosPdf[nome]=arquivo;
+                AtualizarModeloPdf();return;
+            }
+            if(grupo=="Varredura"&&nome=="Escolher verificações"){await EscolherVarreduraPdfAsync();return;}
+            if(grupo=="Revisões"&&nome is "Alinhar versões" or "Sobrepor"){FerramentaPdf("Sobreposição");return;}
+            if(grupo=="Revisões"&&referenciaPdf==null&&regioesPdf.Length<2&&!await ReferenciaPdfAsync())return;
+            if(grupo=="Localizar"&&nome is "Texto ou elemento livre" or "Janelas por código" or "Medida específica")
+            {
+                var entrada=new TextBox {Header="Texto ou cota na prancha",Text=PedidoPdf.Text.Trim()};
+                var d=new ContentDialog {XamlRoot=Raiz.XamlRoot,Title=nome,Content=entrada,PrimaryButtonText="Buscar",CloseButtonText="Cancelar"};
+                if(await filaDialogos.MostrarAsync(d)==ContentDialogResult.Primary&&entrada.Text.Trim()!="")
+                    PostPdf(new {type="search",key=chavePdf,text=entrada.Text.Trim()});
+                return;
+            }
+            if(nome is "Consultar legislação" or "Mostrar fundamento"){fontesPdf.Add("Legislação do kit");AtualizarModeloPdf();}
+            if(grupo=="Documentos"&&nome=="QGIS"){fontesPdf.Add("QGIS");AtualizarModeloPdf();}
+            if(grupo=="Documentos"&&nome!="QGIS"&&!documentosPdf.ContainsKey(nome))
+            {
+                StatusPdf.Text="Selecione o PDF de "+nome+" para anexar o texto ao pedido.";
+                if(await Perguntas.Atual.AbrirArquivoAsync(".pdf") is not {} arquivo)return;
+                documentosPdf[nome]=arquivo;
+                AtualizarModeloPdf();
+            }
+            if(grupo=="Pranchas"||nome=="Comparar seleções")StatusPdf.Text="Use Ctrl e arraste para adicionar B. Para outro arquivo, abra uma referência.";
+            PreencherPdf(PerguntasPdf.Criar(acao));
+        }
+        catch(Exception e){MostrarLateralPdf();StatusPdf.Text=e.Message;}
+    }
+    async Task EscolherVarreduraPdfAsync()
+    {
+        var itens=CatalogoPdf.Acoes.Values.Where(a=>a.Grupo=="Varredura").Skip(1).SkipLast(2).ToList();
+        var lista=new ListView { SelectionMode=ListViewSelectionMode.Multiple,MaxHeight=350,ItemsSource=itens.Select(a=>a.Nome).ToList() };
+        var d=new ContentDialog { XamlRoot=Raiz.XamlRoot,Title="Verificações da prancha",Content=lista,PrimaryButtonText="Preparar pedido",CloseButtonText="Cancelar" };
+        if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary||lista.SelectedItems.Count==0)return;
+        alcancePdf="Prancha atual";AtualizarModeloPdf();
+        PreencherPdf("Verifique a prancha por tema e indique a localização e a evidência de cada ocorrência.\n"+string.Join("\n",itens.Where(a=>lista.SelectedItems.Contains(a.Nome)).Select(PerguntasPdf.Criar)));
+    }
+    async Task PersonalizarPdfAsync()
+    {
+        var bloco=new StackPanel();
+        foreach(var aba in CatalogoPdf.Faixa.Abas.Skip(1).SkipLast(1))
+            bloco.Children.Add(new CheckBox {Content=aba.Nome,IsChecked=!preferenciasPdf.Ocultas.Contains(aba.Nome)});
+        var d=new ContentDialog {XamlRoot=Raiz.XamlRoot,Title="Categorias visíveis",Content=bloco,PrimaryButtonText="Aplicar",CloseButtonText="Cancelar"};
+        if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary)return;
+        preferenciasPdf.Ocultas=bloco.Children.OfType<CheckBox>().Where(c=>c.IsChecked!=true).Select(c=>(string)c.Content).ToList();
+        SalvarPdf();Faixa.Montar(FaixaPdfVisivel(),0);HabilitarFaixaPdf();
+    }
+    DefinicaoFaixa FaixaPdfVisivel()=>CatalogoPdf.Faixa with { Abas=CatalogoPdf.Faixa.Abas.Where(a=>!preferenciasPdf.Ocultas.Contains(a.Nome)).ToList() };
+}

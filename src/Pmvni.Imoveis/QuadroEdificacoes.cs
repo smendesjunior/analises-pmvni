@@ -37,6 +37,8 @@ public sealed record QuadroEdificacoes(IReadOnlyList<LinhaEdificacao> Linhas, st
         {
             var esta = chaveConsultada is not null && chave == chaveConsultada;
             var cad = inscricao is { Length: > 0 } ? b.Cadastro.PorInscricao(inscricao).FirstOrDefault() : null;
+            if (cad is null && !chave.StartsWith('￿') && chave != inscricao)
+                cad = b.Cadastro.PorInscricao(chave).FirstOrDefault();
             var cadastro = cad is null
                 ? inscricao is { Length: > 0 } ? "Inscrição sem registro vigente no cadastro" : "Bloco sem inscrição no desenho"
                 : string.Join(" • ", new[] { cad.Campo("ultilizacao_do_imovel"), cad.Campo("ocupacao"), cad.Endereco,
@@ -48,7 +50,17 @@ public sealed record QuadroEdificacoes(IReadOnlyList<LinhaEdificacao> Linhas, st
             linhas.Add(new(linhas.Count + 1, inscricao is { Length: > 0 } ? inscricao : "—", cadastro, area is > 0 ? M2(area.Value) : "—",
                 M2(projecao), esta, n, construida is > 0 ? M2(construida.Value) : "—"));
         }
-        var total = $"Total ({lista.Count} {(lista.Count == 1 ? "bloco" : "blocos")}; {grupos.Count} {(grupos.Count == 1 ? "inscrição" : "inscrições")}" +
+        // O lote pode conter blocos de outras inscrições sem desenho da unidade consultada.
+        // A linha cadastral entra nos totais, sem atribuir a ela a projeção de outro bloco.
+        if (chaveConsultada is not null && !linhas.Any(l => l.Consultada) && (areaUnidadeConsultada is > 0 || areaConstruidaConsultada is > 0))
+        {
+            if (areaUnidadeConsultada is > 0) { somaUnidades += areaUnidadeConsultada.Value; comArea++; }
+            if (areaConstruidaConsultada is > 0) somaConstruida += areaConstruidaConsultada.Value;
+            linhas.Add(new(linhas.Count + 1, consultada!, "Sem bloco com esta inscrição no lote",
+                areaUnidadeConsultada is > 0 ? M2(areaUnidadeConsultada.Value) : "—", "—", true, 0,
+                areaConstruidaConsultada is > 0 ? M2(areaConstruidaConsultada.Value) : "—"));
+        }
+        var total = $"Total ({lista.Count} {(lista.Count == 1 ? "bloco" : "blocos")}; {linhas.Count} {(linhas.Count == 1 ? "inscrição" : "inscrições")}" +
             (comArea > 0 ? $"; {comArea} {(comArea == 1 ? "unidade" : "unidades")} com área no cadastro" : "") + ")";
         return new(linhas, total, comArea > 0 ? M2(somaUnidades) : "—", M2(lista.Sum(x => x.Projecao)), somaConstruida > 0 ? M2(somaConstruida) : "—");
     }

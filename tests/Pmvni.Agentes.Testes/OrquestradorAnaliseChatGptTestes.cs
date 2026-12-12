@@ -9,6 +9,46 @@ namespace Pmvni.Agentes.Testes;
 
 public partial class OrquestradorTestes
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnaliseChatGpt_GeradorEncontraManifestoDaCopiaSemPerderPlanoDaRetomada(bool antiga)
+    {
+        using var c = new Cena("manifesto-codex", "ok", Provedor.ChatGpt);
+        var pacote = Path.Combine(c.Pasta, "kit", "analise-chatgpt");
+        var skill = Path.Combine(pacote, "skills", "analise-chatgpt");
+        var pasta = Path.Combine(c.Pasta, "execucao");
+        const string manifesto = """{"name":"analise-chatgpt","version":"1.1.22"}""";
+        const string plano = """[{"id":1,"modelo":"terra","esforco":"low"}]""";
+        const string anterior = """[{"id":1,"modelo":"sol","esforco":"medium"}]""";
+        static void Gravar(string arquivo, string valor)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(arquivo)!);
+            File.WriteAllText(arquivo, valor);
+        }
+        Gravar(Path.Combine(pacote, ".codex-plugin", "plugin.json"), manifesto);
+        Gravar(Path.Combine(pacote, "plugin.json"), manifesto);
+        Gravar(Path.Combine(skill, "SKILL.md"), "Teste");
+        Gravar(Path.Combine(skill, "scripts", "gerar-rpmvni.mjs"), "// gerador");
+        Gravar(Path.Combine(skill, "references", "grupos.json"), plano);
+        var raiz = Path.Combine(pasta, PerfisDoPlugin.PastaDaCopia);
+        if (antiga)
+        {
+            Gravar(Path.Combine(raiz, "SKILL.md"), "Cópia antiga");
+            Gravar(Path.Combine(raiz, "references", "grupos.json"), anterior);
+        }
+        var copia = PerfisDoPlugin.PrepararExecucao(skill, pasta, c.Pasta, antiga);
+        var raizDoGerador = Path.GetFullPath(Path.Combine(copia, "scripts", "..", "..", ".."));
+        Assert.NotEqual(pacote, raizDoGerador);
+        Assert.True(File.Exists(Path.Combine(copia, "scripts", "gerar-rpmvni.mjs")));
+        Assert.Equal(manifesto, File.ReadAllText(Path.Combine(raizDoGerador, ".codex-plugin", "plugin.json")));
+        Assert.Equal(manifesto, File.ReadAllText(Path.Combine(raizDoGerador, "plugin.json")));
+        Assert.Equal(antiga ? anterior : plano, File.ReadAllText(Path.Combine(copia, "references", "grupos.json")));
+        Assert.Equal(copia, PerfisDoPlugin.PrepararExecucao(skill, pasta, c.Pasta, true));
+        if (antiga) Assert.Equal("Cópia antiga", File.ReadAllText(Path.Combine(raiz, "SKILL.md")));
+        Assert.Throws<InvalidDataException>(() => PerfisDoPlugin.PrepararExecucao(skill, Path.Combine(pacote, "execucao"), c.Pasta, false));
+    }
+
     [Fact]
     public void AnaliseChatGpt_PerfisSeparadosPorGrupoAuditoriaEExecucao()
     {
@@ -824,7 +864,9 @@ public partial class OrquestradorTestes
         var pedido = c.Pedido(Provedor.ChatGpt);
         var semPlugin = await c.Orq().ExecutarAsync(pedido, c.Progresso, CancellationToken.None);
         Assert.Contains("plugin analise-chatgpt", semPlugin.Mensagem);
-        var pronto = pedido with { Pecas = c.Pecas with { AnaliseChatGpt = c.Pasta, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex } };
+        var skill = Directory.CreateDirectory(Path.Combine(c.Pasta, "kit", "skills", "analise-chatgpt")).FullName;
+        File.WriteAllText(Path.Combine(skill, "SKILL.md"), "Teste de conta indisponível");
+        var pronto = pedido with { Pecas = c.Pecas with { AnaliseChatGpt = skill, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex } };
         using var cancelar = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         var fim = await c.Orq().ExecutarAsync(pronto, c.Progresso, cancelar.Token);
         Assert.Equal("cancelada", fim.Situacao);

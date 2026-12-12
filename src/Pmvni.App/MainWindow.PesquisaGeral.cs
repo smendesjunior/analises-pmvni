@@ -26,7 +26,6 @@ public sealed partial class MainWindow
     static readonly TimeSpan EsperaPesquisaGeral = TimeSpan.FromMilliseconds(150);
     static readonly TimeSpan ValidadeDosArquivos = TimeSpan.FromMinutes(3);
     static readonly TimeSpan ValidadeDasLeis = TimeSpan.FromMinutes(1);
-    const int MaximoDeArquivos = 20000;
 
     DispatcherQueueTimer esperaGeral = null!;
     CancellationTokenSource? pesquisaGeralCts;
@@ -46,6 +45,7 @@ public sealed partial class MainWindow
     string? pastaLidaGeral;
     DateTime arquivosLidosEm;
     Task leituraGeral = Task.CompletedTask;
+    CancellationTokenSource? leituraDePastasGeral;
     IReadOnlyList<Anexo> leisLidasGeral = [];
     DateTime leisLidasEm;
     Task leituraDasLeisGeral = Task.CompletedTask;
@@ -74,11 +74,12 @@ public sealed partial class MainWindow
         // Clique fora da caixa e da lista fecha a lista (inclusive em área que não recebe foco).
         Raiz.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
-            if (!ListaGeralAberta || e.OriginalSource is not DependencyObject o) return;
+            if (e.OriginalSource is not DependencyObject o) return;
             if (DentroDe(o, molduraGeral) || DentroDe(o, CaixaPesquisa)) return;
             FecharPesquisaGeral();
         }), handledEventsToo: true);
         Activated += (_, e) => { if (e.WindowActivationState == WindowActivationState.Deactivated) FecharPesquisaGeral(); };
+        Closed += (_, _) => { esperaGeral.Stop(); pesquisaGeralCts?.Cancel(); leituraDePastasGeral?.Cancel(); };
         CaixaPesquisa.PlaceholderText = PesquisaGeral.Placeholder;
         AutomationProperties.SetName(CaixaPesquisa, PesquisaGeral.NomeAcessivel);
     }
@@ -129,9 +130,9 @@ public sealed partial class MainWindow
     void AgendarPesquisaGeral()
     {
         esperaGeral.Stop();
+        pesquisaGeralCts?.Cancel();
         if (CaixaPesquisa.Text.Trim().Length < PesquisaGeral.MinimoDoTermo)
         {
-            pesquisaGeralCts?.Cancel();
             FecharPesquisaGeral();
             return;
         }
@@ -157,7 +158,8 @@ public sealed partial class MainWindow
             case VirtualKey.Up: e.Handled = true; MoverSelecaoGeral(-1); break;
             case VirtualKey.PageDown: e.Handled = true; MoverSelecaoGeral(+5); break;
             case VirtualKey.PageUp: e.Handled = true; MoverSelecaoGeral(-5); break;
-            case VirtualKey.Enter when selecionadoGeral >= 0 && selecionadoGeral < linhasGeral.Count:
+            case VirtualKey.Enter when selecionadoGeral >= 0 && selecionadoGeral < linhasGeral.Count
+                && CaixaPesquisa.Text.Trim() == termoGeralMostrado:
                 // Só com um resultado escolhido; sem escolha, o Enter segue para o módulo (próxima ocorrência etc.).
                 e.Handled = true;
                 _ = EscolherResultadoGeralAsync(linhasGeral[selecionadoGeral].Item);
@@ -165,8 +167,6 @@ public sealed partial class MainWindow
             case VirtualKey.Escape:
                 // O primeiro Esc fecha a lista; o seguinte faz o de sempre (limpa a caixa).
                 e.Handled = true;
-                esperaGeral.Stop();
-                pesquisaGeralCts?.Cancel();
                 FecharPesquisaGeral();
                 break;
             case VirtualKey.Tab:
@@ -212,6 +212,10 @@ public sealed partial class MainWindow
 
     void FecharPesquisaGeral()
     {
+        // Também vale antes da primeira resposta. Perder o foco ou mudar de módulo durante
+        // a espera da digitação ou a leitura das pastas não deve reabrir a lista.
+        esperaGeral.Stop();
+        pesquisaGeralCts?.Cancel();
         if (!ListaGeralAberta) return;
         molduraGeral.Visibility = Visibility.Collapsed;
         selecionadoGeral = -1;
@@ -320,59 +324,38 @@ public sealed partial class MainWindow
             leituraDasLeisGeral = LerLeisDaPesquisaGeralAsync();
     }
 
+    void InvalidarPastasDaPesquisaGeral()
+    {
+        FecharPesquisaGeral();
+        leituraDePastasGeral?.Cancel();
+        leituraGeral = Task.CompletedTask;
+        pastaLidaGeral = null;
+        processosLidosGeral = arquivosGeral = [];
+        processosGeral = despachosGeral = (null, []);
+    }
+
     async Task LerPastasDaPesquisaGeralAsync(string pasta)
     {
+        using var origem = leituraDePastasGeral = new CancellationTokenSource();
+        var ct = origem.Token;
         try
         {
             var (processos, arquivos) = await Task.Run(() =>
             {
                 if (!Directory.Exists(pasta)) return ((IReadOnlyList<ItemPesquisaGeral>)[], (IReadOnlyList<ItemPesquisaGeral>)[]);
-                var lidos = Processos.Listar(pasta, CancellationToken.None).Itens;
-                return (PesquisaGeral.DeProcessos(lidos), PesquisaGeral.DeArquivos(ArquivosDosProcessos(lidos)));
-            });
-            if (fechada) return;
+                var lidos = Processos.Listar(pasta, ct).Itens;
+                return (PesquisaGeral.DeProcessos(lidos), PesquisaGeral.DeArquivos(PesquisaGeral.ArquivosDosProcessos(lidos, ct)));
+            }, ct);
+            if (ct.IsCancellationRequested || fechada) return;
             processosLidosGeral = processos;
             arquivosGeral = arquivos;
             // 2026-11-28 (APP-26): só uma leitura bem-sucedida marca a pasta como lida; uma falha volta a tentar na próxima pesquisa.
             pastaLidaGeral = pasta;
             arquivosLidosEm = DateTime.UtcNow;
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception e) { RegistroErros.Gravar("pesquisa.geral.pastas", e); }
-    }
-
-    /// <summary>Os relatórios (<c>.rpmvni</c>, <c>.pmvrel</c>) da pasta do processo e das pastas <c>DESPACHO NN</c>, os despachos (<c>.docx</c>,
-    /// <c>.doc</c>, <c>.pdf</c>) dessas pastas e (1.0.0) os documentos da raiz do processo e das subpastas dele (DOCUMENTOS, PROJETO…, um nível).
-    /// Só lê nomes (nada é baixado do OneDrive); links, arquivos ocultos ou temporários e pastas ilegíveis ficam de fora.</summary>
-    internal static List<(string Caminho, Processo? Processo)> ArquivosDosProcessos(IReadOnlyList<Processo> processos)
-    {
-        static bool Relatorio(string f) => Path.GetExtension(f).ToLowerInvariant() is ".rpmvni" or ".pmvrel";
-        static bool DaEtapa(string f) => Path.GetExtension(f).ToLowerInvariant() is ".rpmvni" or ".pmvrel" or ".docx" or ".doc" or ".pdf";
-        static bool Documento(string f) => !Path.GetFileName(f).StartsWith("~$", StringComparison.Ordinal)
-            && Path.GetExtension(f).ToLowerInvariant() is ".pdf" or ".docx" or ".doc" or ".odt" or ".xlsx" or ".xls" or ".ods" or ".dwg" or ".dxf"
-                or ".jpg" or ".jpeg" or ".png" or ".tif" or ".tiff" or ".txt" or ".rtf" or ".kml" or ".kmz";
-        static bool Link(FileSystemInfo i) { try { return i.LinkTarget is not null || i.Attributes.HasFlag(FileAttributes.Hidden); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; } }
-        var lista = new List<(string, Processo?)>();
-        foreach (var p in processos)
-        {
-            if (lista.Count >= MaximoDeArquivos) break;
-            try
-            {
-                foreach (var f in Directory.EnumerateFiles(p.Pasta))
-                    if ((Relatorio(f) || Documento(f)) && !Link(new FileInfo(f))) lista.Add((f, p));
-                foreach (var d in Directory.EnumerateDirectories(p.Pasta))
-                {
-                    if (Link(new DirectoryInfo(d))) continue;
-                    var etapa = Pmvni.Revisao.Etapas.PastaDeRelatorio(d) || Path.GetFileName(d).StartsWith("DESPACHO", StringComparison.OrdinalIgnoreCase);
-                    foreach (var f in Directory.EnumerateFiles(d))
-                    {
-                        if (lista.Count >= MaximoDeArquivos) break;
-                        if ((etapa ? DaEtapa(f) : Documento(f)) && !Link(new FileInfo(f))) lista.Add((f, p));
-                    }
-                }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { /* pasta ilegível: segue */ }
-        }
-        return lista;
+        finally { if (ReferenceEquals(leituraDePastasGeral, origem)) leituraDePastasGeral = null; }
     }
 
     async Task LerLeisDaPesquisaGeralAsync()
@@ -391,8 +374,8 @@ public sealed partial class MainWindow
     void MostrarResultadosGerais(string termo, IReadOnlyList<GrupoPesquisaGeral> grupos, bool pendente, bool selecionarPrimeiro)
     {
         if (fechada || CaixaPesquisa.Text.Trim() != termo) return;
-        var chaveAntes = selecionadoGeral >= 0 && selecionadoGeral < linhasGeral.Count ? linhasGeral[selecionadoGeral].Item.Chave : null;
         var mesmoTermo = termo == termoGeralMostrado && ListaGeralAberta;
+        var chaveAntes = mesmoTermo && selecionadoGeral >= 0 && selecionadoGeral < linhasGeral.Count ? linhasGeral[selecionadoGeral].Item.Chave : null;
         termoGeralMostrado = termo;
         listaGeral.Children.Clear();
         linhasGeral.Clear();
@@ -518,6 +501,7 @@ public sealed partial class MainWindow
         {
             if (!pressionandoLinhaGeral) return;
             pressionandoLinhaGeral = false;
+            if (CaixaPesquisa.Text.Trim() != termoGeralMostrado || indice >= linhasGeral.Count || !ReferenceEquals(linha, linhasGeral[indice].Linha)) return;
             e.Handled = true;
             _ = EscolherResultadoGeralAsync(item);
         };
@@ -529,8 +513,6 @@ public sealed partial class MainWindow
     /// <summary>Fecha a lista, limpa a caixa (o filtro do módulo volta ao normal, como apagar o termo) e vai ao resultado.</summary>
     internal async Task EscolherResultadoGeralAsync(ItemPesquisaGeral item)
     {
-        esperaGeral.Stop();
-        pesquisaGeralCts?.Cancel();
         FecharPesquisaGeral();
         if (CaixaPesquisa.Text.Length > 0) CaixaPesquisa.Text = "";
         await TentarAsync(() => IrAoResultadoGeralAsync(item));

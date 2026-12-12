@@ -104,6 +104,7 @@ public sealed class FormularioDespacho
         var corpo = doc.Root?.Element(W + "body");
         var paragrafos = corpo?.Elements(W + "p").ToList() ?? [];
         if (paragrafos.Count == 0) return modelo;
+        foreach (var p in corpo!.Descendants(W + "p")) UnirCamposFragmentados(p);
         var ns = $"<w:x xmlns:w=\"{W.NamespaceName}\">";
         var linha = paragrafos.FindIndex(p => PreenchimentoDocx.Texto(p).Trim() is { Length: >= 10 } t && t.All(c => c == '_'));
         if (linha < 0)
@@ -122,6 +123,33 @@ public sealed class FormularioDespacho
         // O bloco do profissional dos Ajustes (nome, profissão, registro e matrícula), como nos despachos de Correção e Aprovação.
         return PreenchimentoDocx.ComProfissional(PreenchimentoDocx.GravarDocx(modelo, declaracao + doc.Root!.ToString(SaveOptions.DisableFormatting)),
             Pmvni.Composicao.Profissional.Atual);
+    }
+
+    // O Word pode dividir uma única marca entre trechos de formatação. A prévia lê o
+    // parágrafo inteiro, mas o preenchimento substitui um w:t por vez. Reunir apenas
+    // a marca no seu primeiro trecho, preservando o texto e os estilos ao redor.
+    static void UnirCamposFragmentados(XElement paragrafo)
+    {
+        var nos = paragrafo.Elements(W + "r").Elements(W + "t").ToArray();
+        if (nos.Length < 2) return;
+        var texto = string.Concat(nos.Select(n => n.Value));
+        // Do fim para o início, para que cada posição anterior continue válida.
+        foreach (var marca in Campo.Matches(texto).Reverse())
+        {
+            var inicio = marca.Index;
+            var primeiro = 0;
+            while (inicio >= nos[primeiro].Value.Length) inicio -= nos[primeiro++].Value.Length;
+            var fim = inicio + marca.Length;
+            var ultimo = primeiro;
+            while (fim > nos[ultimo].Value.Length) fim -= nos[ultimo++].Value.Length;
+            if (primeiro == ultimo) continue;
+
+            nos[primeiro].Value = nos[primeiro].Value[..inicio] + marca.Value;
+            nos[ultimo].Value = nos[ultimo].Value[fim..];
+            nos[ultimo].SetAttributeValue(XNamespace.Xml + "space", "preserve");
+            for (var i = primeiro + 1; i <= ultimo; i++)
+                if (i < ultimo || nos[i].Value.Length == 0) nos[i].Remove();
+        }
     }
 
     public static bool UsaFormulario(TipoDespacho tipo) => tipo is TipoDespacho.Entrega or TipoDespacho.Devolucao or TipoDespacho.Generico;
@@ -257,6 +285,8 @@ public sealed class FormularioDespacho
                     {
                         var novo = new XElement(par);
                         novo.Element(W + "pPr")?.Element(W + "sectPr")?.Remove();
+                        novo.Attribute(W14 + "paraId")?.Remove();
+                        novo.Attribute(W14 + "textId")?.Remove();
                         novo.Descendants(W + "t").Single().Value = linha;
                         anteriorP.AddAfterSelf(novo);
                         anteriorP = novo;

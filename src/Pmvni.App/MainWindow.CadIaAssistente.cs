@@ -102,10 +102,11 @@ public sealed partial class MainWindow
         HabilitarFaixaCad();
         try
         {
+            var modeloDaConsulta = ModeloPrancha.Ler(ajustes.ModeloCad);
             var pecas = await LerPecasAsync();
             var ct = consulta.Token;
             Task<RespostaIaCad> Perguntar(string instrucoes, string contexto) =>
-                IaCad.PerguntarAsync(pecas, ajustes.RotaCodex, instrucoes, contexto, ct);
+                ConsultarCadEscolhidoAsync(modeloDaConsulta, pecas, instrucoes, contexto, ct);
             void Confere()
             {
                 // A página cancela ao trocar de desenho; isto cobre a troca feita pelo app (abrir pelo menu Recentes, por exemplo).
@@ -136,7 +137,7 @@ public sealed partial class MainWindow
                     var layout = TextoIaCad(msg, "layout") ?? "Model";
                     if (!doc.TemLayout(layout)) { Falhar("O layout do desenho não existe mais. Escolha outro layout."); return; }
                     var ids = IdsDaMensagemCad(msg, 200);
-                    var historico = HistoricoDaConversaCad(msg);
+                    var historico = HistoricoDaConversaCad(msg, modeloDaConsulta.Chave);
                     // O resumo vai enxugando até caber no limite do pedido (as listas cortadas a IA completa com medições).
                     object resumo = null!;
                     foreach (var limite in new[] { 40, 20, 10, 5 })
@@ -168,7 +169,7 @@ public sealed partial class MainWindow
                             {
                                 tipo = "assistente.resposta", pedido, texto = resposta,
                                 entidades = lido.Entidades.Concat(usadas).Distinct(StringComparer.Ordinal).Take(60).ToArray(),
-                                ia = r.Ia, medidas = rotulos, aviso,
+                                ia = r.Ia, modelo = modeloDaConsulta.Chave, medidas = rotulos, aviso,
                             });
                             return;
                         }
@@ -512,10 +513,10 @@ public sealed partial class MainWindow
     }
 
     /// <summary>As perguntas e respostas anteriores da conversa (até 3), cortadas.</summary>
-    static object[] HistoricoDaConversaCad(JsonElement msg)
+    static object[] HistoricoDaConversaCad(JsonElement msg, string modelo)
     {
         if (!msg.TryGetProperty("historico", out var lista) || lista.ValueKind != JsonValueKind.Array) return [];
-        return lista.EnumerateArray().Where(i => i.ValueKind == JsonValueKind.Object).TakeLast(3)
+        return lista.EnumerateArray().Where(i => i.ValueKind == JsonValueKind.Object && TextoIaCad(i, "modelo") == modelo).TakeLast(3)
             .Select(i => (object)new { pergunta = CortarIaCad(TextoIaCad(i, "pergunta"), 600), resposta = CortarIaCad(TextoIaCad(i, "resposta"), 600) })
             .ToArray();
     }

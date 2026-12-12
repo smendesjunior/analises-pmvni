@@ -398,6 +398,10 @@ public sealed partial class MainWindow
         [ComandosApp.InicioItemAnterior] = "Item anterior",
         [ComandosApp.InicioItemProximo] = "Próximo item",
         [ComandosApp.InicioExcluirRestaurar] = "Excluir ou restaurar o item",
+        [ComandosApp.ArquivoAbrir] = "Abrir relatório",
+        [ComandosApp.ArquivoImportar] = "Importar análise da IA",
+        [ComandosApp.ArquivoSalvar] = "Salvar relatório",
+        [ComandosApp.ArquivoSalvarComo] = "Salvar relatório como",
         [ComandosApp.ArquivoImprimir] = "Imprimir ou salvar como PDF",
         // Fora da faixa de Despachos desde a auditoria 2026-11-28; ficam no menu da lista e no roteiro.
         [ComandosApp.DespachosAbrirPdf] = "Abrir PDF",

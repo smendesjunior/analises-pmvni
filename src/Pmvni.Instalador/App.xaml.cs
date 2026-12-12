@@ -185,23 +185,27 @@ sealed class Assistente : Window
         if (m == null || !RegrasAtualizacao.Aceitavel(m, "00000000000000")) throw new InvalidDataException("Manifesto de atualização inválido.");
         if (await Task.Run(() => RegrasAtualizacao.PodeReaproveitar(editor,m))) return;
         var tmp = editor + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        // Com ResponseHeadersRead o prazo do HttpClient termina nos cabeçalhos. Estenda o mesmo prazo à transferência.
+        using var prazo = new CancellationTokenSource(http.Timeout);
         try {
-            using var resposta = await http.GetAsync(m.Url, HttpCompletionOption.ResponseHeadersRead);
+            using var resposta = await http.GetAsync(m.Url, HttpCompletionOption.ResponseHeadersRead, prazo.Token);
             resposta.EnsureSuccessStatusCode();
-            using var origem = await resposta.Content.ReadAsStreamAsync();
+            using var origem = await resposta.Content.ReadAsStreamAsync(prazo.Token);
             using (var saida = new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None,131072,true)) {
                 var buf = new byte[131072];
                 long total = 0;
                 int lidos;
-                while ((lidos = await origem.ReadAsync(buf)) > 0) {
+                while ((lidos = await origem.ReadAsync(buf, prazo.Token)) > 0) {
                     total += lidos;
                     if (total > m.Tamanho) throw new InvalidDataException("Download excedeu o tamanho publicado.");
-                    await saida.WriteAsync(buf.AsMemory(0,lidos));
+                    await saida.WriteAsync(buf.AsMemory(0,lidos), prazo.Token);
                     Andamento(55d*total/m.Tamanho,"Baixando o Editor");
                 }
             }
             await Task.Run(() => RegrasAtualizacao.Conferir(tmp,m));
             File.Move(tmp,editor,true);
+        } catch (OperationCanceledException ex) when (prazo.IsCancellationRequested) {
+            throw new TimeoutException("O download do Editor excedeu o tempo limite. Verifique a conexão e tente novamente.", ex);
         } finally { File.Delete(tmp); }
     }
     void Atalho(string pasta)

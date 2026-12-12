@@ -5,7 +5,7 @@ namespace Pmvni.App;
 /// Imóveis (consulta à base QGIS, 2026-11-16) e Acompanhamento de processos (2026-11-17) também vêm no fim do enum, sem atalho.
 /// Consulta de alvarás (2026-12-02) entra no fim, sem atalho.
 /// WhatsApp Web (2026-12-11) entra no fim, sem atalho: navegador próprio (perfil e extensões só dele), fora dos sistemas da Prefeitura.
-public enum Modulo { Relatorios, Despachos, Processos, Legislacao, Ajustes, Essencial, Gpi, Alfresco, Imoveis, Acompanhamento, Alvaras, Correio, Cad, WhatsApp }
+public enum Modulo { Relatorios, Despachos, Processos, Legislacao, Ajustes, Essencial, Gpi, Alfresco, Imoveis, Acompanhamento, Alvaras, Correio, Cad, WhatsApp, Pdf }
 
 /// <summary>Rótulo, ícone e atalho de cada módulo no trilho. Sem tipos WinUI: compilado também nos testes.</summary>
 public static class Modulos
@@ -22,6 +22,7 @@ public static class Modulos
         Modulo.Alfresco => "Alfresco",
         Modulo.Imoveis => "Imóveis",
         Modulo.Cad => "CAD",
+        Modulo.Pdf => "PDF",
         Modulo.Acompanhamento => "Acompanhamento",
         Modulo.Correio => "E-mail",
         Modulo.Alvaras => "Alvarás",
@@ -39,6 +40,7 @@ public static class Modulos
         Modulo.Ajustes => Glifos.Engrenagem,
         Modulo.Essencial or Modulo.Gpi or Modulo.Alfresco => Glifos.Globo,
         Modulo.Imoveis => Glifos.Mapa,
+        Modulo.Pdf => Glifos.Documento,
         Modulo.Cad => Glifos.Cotas,
         Modulo.Acompanhamento => Glifos.Grafico,
         Modulo.Correio => Glifos.Despacho,
@@ -65,6 +67,7 @@ public static class Modulos
         Modulo.Gpi => ComandosApp.ModuloGpi,
         Modulo.Alfresco => ComandosApp.ModuloAlfresco,
         Modulo.Imoveis => ComandosApp.ModuloImoveis,
+        Modulo.Pdf => ComandosApp.ModuloPdf,
         Modulo.Cad => ComandosApp.ModuloCad,
         Modulo.Acompanhamento => ComandosApp.ModuloAcompanhamento,
         Modulo.Correio => ComandosApp.ModuloCorreio,
@@ -102,6 +105,7 @@ public static class Modulos
         Modulo.Gpi => "Gestão pública integrada (GPI)",
         Modulo.Alfresco => "Documentos de Obras no Alfresco",
         Modulo.Imoveis => "Consulta de imóveis na base QGIS",
+        Modulo.Pdf => "Análise pontual de projetos em PDF",
         Modulo.Cad => "Desenhos DWG, medições e conferência de projetos",
         Modulo.Acompanhamento => "Acompanhamento de processos (planilha de tramitação)",
         Modulo.Correio => "Caixa de entrada, mensagens e calendário",

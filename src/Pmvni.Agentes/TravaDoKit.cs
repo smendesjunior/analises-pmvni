@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json.Nodes;
 
 namespace Pmvni.Agentes;
 
@@ -35,9 +34,10 @@ public sealed class TravaDoKit : IDisposable
                 Abertas[caminho] = (aberta.Arquivo, aberta.Contagem + 1);
                 return new TravaDoKit(caminho);
             }
+            FileStream? fs = null;
             try
             {
-                var fs = new FileStream(caminho, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+                fs = new FileStream(caminho, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
                 // O instalador lê "pid=<pid>" quando o arquivo não está em uso (a trava não é apagada como órfã enquanto o Editor vive).
                 var conteudo = new UTF8Encoding(false).GetBytes(
                     "pid=" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + "\r\n"
@@ -49,7 +49,11 @@ public sealed class TravaDoKit : IDisposable
                 Abertas[caminho] = (fs, 1);
                 return new TravaDoKit(caminho);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                try { fs?.Dispose(); } catch (IOException) { }
+                return null;
+            }
         }
     }
 
@@ -68,7 +72,12 @@ public sealed class TravaDoKit : IDisposable
             if (aberta.Contagem > 1) { Abertas[caminho] = (aberta.Arquivo, aberta.Contagem - 1); return; }
             Abertas.Remove(caminho);
             aberta.Arquivo.Dispose();
-            try { File.Delete(caminho); }
+            try
+            {
+                // Outro Editor pode estar com a mesma trava aberta. A exclusão ao fechar exige posse exclusiva
+                // e evita a corrida entre a conferência da última instância e a remoção do arquivo.
+                using var ultima = File.OpenHandle(caminho, FileMode.Open, FileAccess.ReadWrite, FileShare.None, FileOptions.DeleteOnClose);
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* o instalador apaga o órfão abrível */ }
         }
     }

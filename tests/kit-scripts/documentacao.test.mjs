@@ -1,24 +1,61 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join, dirname } from 'node:path';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { AC, AG, RAIZ_AC, RAIZ_AG, DIFERENCAS_PERMITIDAS, lerJson, lerTexto } from './kit.mjs';
+import { AC, AG, AA, KIT, RAIZ_AC, DIFERENCAS_PERMITIDAS, lerJson, lerTexto } from './kit.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 test('versoes', () => {
-  const pc = lerJson(join(RAIZ_AC, '.claude-plugin', 'plugin.json'));
-  const pg = lerJson(join(RAIZ_AG, '.codex-plugin', 'plugin.json'));
-  assert.equal(pc.version, '1.0.15');
-  assert.equal(pg.version, '1.1.18');
-  // O analise-chatgpt tem também o manifesto da raiz (agent-plugins); o instalador recusa versões divergentes.
-  assert.equal(lerJson(join(RAIZ_AG, 'plugin.json')).version, '1.1.18');
-  assert.ok(pc.description.includes('1.1.18'), 'descrição do analise-claude cita o equivalente');
+  const versoes = {
+    'analise-claude': '1.0.20', 'analise-chatgpt': '1.1.23', 'analise-antigravity': '1.0.2',
+    'comparativo-claude': '1.0.2', 'comparativo-chatgpt': '1.0.2',
+  };
+  for (const [nome, versao] of Object.entries(versoes)) {
+    const [tipo, provedor] = nome.split('-');
+    const raiz = join(KIT, nome);
+    const pasta = { claude: '.claude-plugin', chatgpt: '.codex-plugin', antigravity: '' }[provedor];
+    const m = lerJson(join(raiz, pasta, 'plugin.json'));
+    assert.equal(m.name, nome);
+    assert.equal(m.version, versao, nome);
+    assert.match(lerTexto(join(raiz, 'skills', nome, 'SKILL.md')), new RegExp('^name: ' + nome + '$', 'm'));
+    if (provedor === 'chatgpt') {
+      const aberto = lerJson(join(raiz, 'plugin.json'));
+      for (const campo of ['name', 'version', 'description', 'author']) assert.deepEqual(aberto[campo], m[campo]);
+      assert.deepEqual(aberto.extensions['com.openai'].interface, m.interface);
+    } else {
+      const equivalente = tipo + (provedor === 'claude' ? '-chatgpt' : '-claude');
+      assert.ok(m.description.includes(equivalente + ' ' + versoes[equivalente]), nome + ' cita o equivalente');
+    }
+  }
+});
+
+test('catálogos de instalação apontam aos dois plugins de cada provedor', () => {
+  for (const [provedor, arq, nome] of [['chatgpt', '.agents/plugins/marketplace.json', 'pmvni-kit'],
+    ['claude', '.claude-plugin/marketplace.json', 'pmvni-local']]) {
+    const mercado = lerJson(join(KIT, '..', arq));
+    assert.equal(mercado.name, nome);
+    assert.deepEqual(mercado.plugins.map(p => p.name).sort(), ['analise-' + provedor, 'comparativo-' + provedor]);
+    for (const p of mercado.plugins) assert.equal(p.source.path ?? p.source, './plugins/' + p.name);
+  }
+});
+
+test('mesmos 15 grupos e 28 seções em todas as rotas', () => {
+  const sequencia = n => Array.from({ length: n }, (_, i) => i + 1);
+  const plano = base => lerJson(join(base, 'references', 'grupos.json')).map(({ modelo, esforco, ...grupo }) => {
+    assert.ok(modelo && esforco);
+    return grupo;
+  });
+  const grupos = plano(AC);
+  assert.deepEqual(grupos.map(g => g.id), sequencia(15));
+  assert.deepEqual(grupos.flatMap(g => g.secoes).sort((a, b) => a - b), sequencia(28));
+  assert.deepEqual(plano(AG), grupos);
+  assert.deepEqual(plano(AA), grupos);
 });
 
 test('skill_ordem_nova', () => {
-  for (const base of [AC, AG]) {
+  for (const base of [AC, AG, AA]) {
     const s = lerTexto(join(base, 'SKILL.md'));
     assert.match(s, /\(b\) grupo 5/iu, `${base}: etapa (b)`);
     for (const t of ['transcricao-pranchas.json', 'prioridades.json', '--lacunas', 'OF-LACUNAS']) assert.ok(s.includes(t), `${base}: ${t}`);
@@ -42,18 +79,23 @@ test('contrato_c9', () => {
   assert.ok(c.includes('## C9.') && c.includes('1.0.13') && c.includes('1.1.16'));
 });
 
-test('espelhamento_total', () => {
-  const diferentes = [];
+function comparar(a, b, permitidas) {
   for (const sub of ['scripts', 'references']) {
-    const a = join(AC, sub), b = join(AG, sub);
-    const nomes = new Set([...readdirSync(a), ...readdirSync(b)]);
-    for (const n of nomes) {
-      const fa = join(a, n), fb = join(b, n);
-      let igual = false;
-      try { igual = statSync(fa).isFile() && statSync(fb).isFile() && readFileSync(fa).equals(readFileSync(fb)); } catch { igual = false; }
-      if (!igual) diferentes.push(n);
+    const arquivos = base => readdirSync(join(base, sub), { recursive: true, withFileTypes: true })
+      .filter(f => f.isFile()).map(f => join(f.parentPath, f.name).slice(join(base, sub).length + 1).replaceAll('\\', '/')).sort();
+    const nomes = arquivos(a);
+    const exclusivos = b !== AA ? [] : sub === 'scripts' ? ['delegar.mjs'] : ['agentes/grupo.md', 'agentes/auditor.md', 'agentes/grafico.md'];
+    assert.deepEqual(arquivos(b), [...nomes, ...exclusivos].sort(), b + '/' + sub);
+    for (const nome of nomes) {
+      if (!permitidas.has(nome)) assert.ok(readFileSync(join(a, sub, nome)).equals(readFileSync(join(b, sub, nome))),
+        'arquivo compartilhado diferente: ' + join(b, sub, nome));
     }
   }
-  const foraDaLista = diferentes.filter(n => !DIFERENCAS_PERMITIDAS.has(n));
-  assert.deepEqual(foraDaLista, [], `arquivos compartilhados diferentes entre os plugins: ${foraDaLista.join(', ')}`);
+}
+
+test('espelhamento_total', () => {
+  comparar(AC, AG, DIFERENCAS_PERMITIDAS);
+  comparar(AC, AA, DIFERENCAS_PERMITIDAS);
+  const comparativo = nome => join(KIT, nome, 'skills', nome);
+  comparar(comparativo('comparativo-claude'), comparativo('comparativo-chatgpt'), new Set(['perfil-comparativo.json']));
 });

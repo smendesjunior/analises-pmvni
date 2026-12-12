@@ -1,0 +1,407 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Web.WebView2.Core;
+using Pmvni.Composicao.Web;
+using Pmvni.Legislacao;
+using Windows.System;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    const string HostPdf = "https://pdf.pmvni.invalid/";
+    const string InicioPdf = HostPdf + "pdf.html";
+    WebView2? webPdf;
+    TaskCompletionSource inicioPdf = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    readonly JsonSerializerOptions jsonPdf = new(JsonSerializerDefaults.Web);
+    string chavePdf = "", caminhoPdf = "", alcancePdf = "Automático", modoPdf = "Técnico";
+    byte[]? bytesPdf;
+    bool abrindoPdf, prontoPdf;
+    double larguraPdf = 390;
+    CancellationTokenSource? consultaPdf;
+    TaskCompletionSource<JsonElement>? capturaPdf;
+    string requisicaoPdf = "";
+    JsonElement[] regioesPdf = [];
+    static string DadosPdf => Path.Combine(PastaDados.Raiz, "PDF");
+    static string PreferenciasPdf => Path.Combine(DadosPdf,"preferencias.json");
+    string SessaoPdf => Path.Combine(DadosPdf,chavePdf+".json");
+    sealed class PreferenciasDaPrancha
+    {
+        public List<string> Ocultas { get; set; } = [];
+        public double Largura { get; set; } = 390;
+        public List<string> Recentes { get; set; } = [];
+        public List<string> Favoritos { get; set; } = [];
+    }
+    sealed record TurnoPdf(string Pergunta, string Resposta, string Modelo, JsonElement[] Regioes, DateTimeOffset Data, int Conversa)
+    {
+        public List<FontePrancha> Fontes { get; init; } = [];
+        public string[] Arquivos { get; init; } = [];
+        public bool Comparacao { get; init; }
+        public string? ChaveModelo { get; init; }
+        public bool Consulta { get; init; }
+        public string Estado { get; set; } = "";
+    }
+    sealed class HistoricoPdf
+    {
+        public List<TurnoPdf> Turnos { get; set; } = [];
+        public int Conversa { get; set; }
+        public string Rascunho { get; set; } = "";
+    }
+    PreferenciasDaPrancha preferenciasPdf = new();
+    HistoricoPdf historicoPdf = new();
+
+    T LerDadosPdf<T>(string arquivo) where T:new()
+    {
+        try
+        {
+            if (!File.Exists(arquivo)) return new();
+            var valor = JsonSerializer.Deserialize<T>(File.ReadAllText(arquivo), jsonPdf);
+            if (valor is null ||
+                valor is PreferenciasDaPrancha p && (p.Ocultas is null || p.Recentes is null || p.Favoritos is null) ||
+                valor is HistoricoPdf h && (h.Turnos is null || h.Turnos.Any(t => t is null || t.Pergunta is null ||
+                    t.Resposta is null || t.Modelo is null || t.Regioes is null || t.Fontes is null || t.Arquivos is null)))
+                throw new JsonException("Dados incompletos da página PDF.");
+            return valor;
+        }
+        catch (JsonException e)
+        {
+            try { File.Copy(arquivo, arquivo + "." + Guid.NewGuid().ToString("N") + ".bak"); }
+            catch (Exception copia) { System.Diagnostics.Debug.WriteLine(copia.Message); }
+            StatusPdf.Text = "Não foi possível recuperar os dados. " + e.Message;
+        }
+        catch (Exception e) { StatusPdf.Text = "Não foi possível recuperar os dados. " + e.Message; }
+        return new();
+    }
+    void SalvarPdf()
+    {
+        if (Autoteste.Ativo) return;
+        try
+        {
+            Directory.CreateDirectory(DadosPdf);
+            void Gravar(string arquivo, object dados)
+            {
+                var temp = arquivo + "." + Guid.NewGuid().ToString("N");
+                try
+                {
+                    File.WriteAllText(temp,JsonSerializer.Serialize(dados,jsonPdf));
+                    File.Move(temp,arquivo,true);
+                }
+                finally { File.Delete(temp); }
+            }
+            preferenciasPdf.Largura = larguraPdf;
+            Gravar(PreferenciasPdf,preferenciasPdf);
+            if (chavePdf.Length>0 && prontoPdf)
+            {
+                historicoPdf.Rascunho = PedidoPdf.Text;
+                Gravar(SessaoPdf,historicoPdf);
+            }
+        }
+        catch (Exception e) { StatusPdf.Text = "Não foi possível salvar o histórico. " + e.Message; }
+    }
+    void CancelarConsultaPdf()
+    {
+        consultaPdf?.Cancel();
+        PostPdf(new { type="cancel",key=chavePdf,request=requisicaoPdf });
+    }
+    void FecharPdf()
+    {
+        consultaPdf?.Cancel();
+        if (webPdf is null) return;
+        SalvarPdf();
+        try { webPdf.Close(); } catch { }
+    }
+    void AtualizarModeloPdf()
+    {
+        if(compararModeloPdf==ajustes.ModeloPdf){compararModeloPdf=null;modoPdf="Técnico";}
+        NomeModeloPdf.Text = ModeloPrancha.Ler(ajustes.ModeloPdf).Nome;
+        ContextoPdf.Text = alcancePdf+" · "+modoPdf + string.Concat(fontesPdf.Concat(documentosPdf.Values.Select(Path.GetFileName)).Select(s=>" · "+s)) + (compararModeloPdf==null?"":" · "+compararModeloPdf);
+        ToolTipService.SetToolTip(ContextoPdf, ContextoPdf.Text);
+        EnviarPdf.IsEnabled = prontoPdf && consultaPdf is null && aberturaReferenciaPdf is null;
+        HabilitarFaixaPdf();
+    }
+    void HabilitarFaixaPdf()
+    {
+        if(moduloAtual!=Modulo.Pdf || Faixa.Definicao?.Modulo!=Modulo.Pdf)return;
+        var livre = consultaPdf == null;
+        var temHistorico = historicoPdf.Turnos.Any(t=>t.Conversa==historicoPdf.Conversa && t.Consulta);
+        foreach(var (id,a) in CatalogoPdf.Acoes)
+        {
+            bool habilitado=a.Nome switch
+            {
+                "Abrir referência" => prontoPdf,
+                "Repetir" => prontoPdf&&temHistorico&&livre,
+                "Cancelar" => !livre,
+                "Tempo e consumo disponível" or "Arquivos consultados" => temHistorico,
+                "Limpar seleção" or "Marcar seleção" => prontoPdf&&regioesPdf.Length>0,
+                "Mostrar lateral" or "Recolher faixa" or "Tela cheia" => true,
+                _ when a.Grupo is "Arquivo" or "Guia" or "Favoritos" or "Calculadora" or "Modelo" => true,
+                _ => prontoPdf&&livre
+            };
+            Faixa.Habilitar(id,habilitado);
+        }
+    }
+
+    void RegistrarPdf()
+    {
+        preferenciasPdf = LerDadosPdf<PreferenciasDaPrancha>(PreferenciasPdf);
+        larguraPdf = Math.Clamp(preferenciasPdf.Largura, 300, 820);
+        preferenciasPdf.Ocultas = preferenciasPdf.Ocultas.Intersect(CatalogoPdf.Faixa.Abas
+            .Skip(1).SkipLast(1).Select(a => a.Nome)).ToList();
+        manipuladores[ComandosApp.PdfAbrir] = () => AbrirDocumentoPdfAsync();
+        manipuladores[ComandosApp.ProcessosAnalisarPdf] = async () =>
+        {
+            var caminho = entradaEscolhida?.Caminho;
+            await MudarModuloAsync(Modulo.Pdf);
+            if (string.Equals(Path.GetExtension(caminho),".pdf",StringComparison.OrdinalIgnoreCase)) await AbrirDocumentoPdfAsync(caminho);
+            else await EscolherPdfAsync(true);
+        };
+        foreach (var (id,acao) in CatalogoPdf.Acoes)
+            manipuladores[id] = () => ComandoPdfAsync(acao);
+        AbrirPdf.Click += async (_,_) => await AbrirDocumentoPdfAsync();
+        RecentesPdf.Click += async (_,_) => await EscolherPdfAsync(false);
+        AlternarPdf.Click += (_,_) => MostrarLateralPdf(LateralPdf.Visibility != Visibility.Visible);
+        DivisorPdf.DragDelta += (_,e) => { larguraPdf = Math.Clamp(larguraPdf-e.HorizontalChange,300,820); AjustarPainelPdf(); };
+        CorpoPdf.SizeChanged += (_,_) => AjustarPainelPdf();
+        EnviarPdf.Click += async (_,_) => await EnviarPedidoPdfAsync();
+        CancelarPdf.Click += (_,_) => CancelarConsultaPdf();
+        PedidoPdf.KeyDown += async (_,e) =>
+        {
+            if (e.Key != VirtualKey.Enter || !Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
+                .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)) return;
+            e.Handled = true;
+            await EnviarPedidoPdfAsync();
+        };
+        VistaPdf.SelectionChanged += (_,_) => ExibirConversaPdf();
+        NovaPdf.Click += (_,_) =>
+        {
+            historicoPdf.Conversa = historicoPdf.Turnos.Select(t=>t.Conversa).Append(historicoPdf.Conversa).Max()+1;
+            PedidoPdf.Text = "";
+            documentosPdf.Clear();
+            fontesPdf.Clear();
+            compararModeloPdf=null;
+            modoPdf="Técnico";
+            alcancePdf="Automático";
+            FerramentaPdf("Limpar seleção");
+            AtualizarModeloPdf();
+            VistaPdf.SelectedIndex = 0;
+            ExibirConversaPdf();
+            HabilitarFaixaPdf();
+            SalvarPdf();
+        };
+        Raiz.ActualThemeChanged += (_,_) => TemaPdf();
+    }
+    void TemaPdf()
+    {
+        if (webPdf?.CoreWebView2 is { } core)
+            core.Profile.PreferredColorScheme = Raiz.ActualTheme == ElementTheme.Dark ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
+    }
+    void AjustarPainelPdf()
+    {
+        var w = CorpoPdf.ActualWidth;
+        if (w<=0) return;
+        bool compacto = w < 700;
+        Grid.SetColumn(LateralPdf,compacto ? 0 : 2);
+        LateralPdf.HorizontalAlignment = HorizontalAlignment.Right;
+        LateralPdf.Width = Math.Min(larguraPdf,compacto ? w : w-340);
+        DivisorPdf.Visibility = compacto ? Visibility.Collapsed : LateralPdf.Visibility;
+    }
+    void MostrarLateralPdf(bool sim=true)
+    {
+        LateralPdf.Visibility = sim ? Visibility.Visible : Visibility.Collapsed;
+        AjustarPainelPdf();
+    }
+    async Task EscolherPdfAsync(bool processo)
+    {
+        try
+        {
+            var pasta = processoEscolhido?.Pasta;
+            if (processo && pasta is null) { StatusPdf.Text="Selecione o processo na página Processos."; MostrarLateralPdf(); return; }
+            var arquivos = processo ? await Task.Run(() => Directory.EnumerateFiles(pasta!,"*.pdf",
+                new EnumerationOptions { RecurseSubdirectories=true, IgnoreInaccessible=true, AttributesToSkip=FileAttributes.ReparsePoint }).Take(300).ToList()) : preferenciasPdf.Recentes;
+            var menu = new MenuFlyout();
+            foreach (var arquivo in arquivos)
+            {
+                var item = new MenuFlyoutItem { Text = processo ? Path.GetRelativePath(pasta!,arquivo) : arquivo };
+                item.Click += async (_,_) => await AbrirDocumentoPdfAsync(arquivo);
+                menu.Items.Add(item);
+            }
+            if (arquivos.Count==0) menu.Items.Add(new MenuFlyoutItem { Text="Nenhum PDF disponível",IsEnabled=false });
+            menu.ShowAt(ArquivoPdf);
+        }
+        catch(Exception e){ MostrarLateralPdf(); StatusPdf.Text=e.Message; }
+    }
+    async Task AbrirDocumentoPdfAsync(string? caminho=null)
+    {
+        if (abrindoPdf) return;
+        abrindoPdf=true;
+        try
+        {
+            caminho ??= await Perguntas.Atual.AbrirArquivoAsync(".pdf");
+            if (string.IsNullOrEmpty(caminho)) return;
+            if (!string.Equals(Path.GetExtension(caminho),".pdf",StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Escolha um arquivo PDF.");
+            StatusPdf.Text="Abrindo a prancha…";
+            var dados = await File.ReadAllBytesAsync(caminho);
+            var hash = await Task.Run(()=>Convert.ToHexString(SHA256.HashData(dados)));
+            try { await PrepararPdfAsync(); }
+            catch
+            {
+                if(webPdf!=null){ AreaPdf.Children.Remove(webPdf);webPdf.Close();webPdf=null; }
+                VazioPdf.Visibility=Visibility.Visible;
+                inicioPdf=new(TaskCreationOptions.RunContinuationsAsynchronously);
+                throw;
+            }
+            consultaPdf?.Cancel();
+            SalvarPdf();
+            prontoPdf=false;
+            bytesPdf=dados;
+            chavePdf=hash;
+            caminhoPdf=caminho;
+            filtroDoHistoricoPdf=""; modoPdf="Técnico"; compararModeloPdf=null;
+            fontesPdf.Clear();
+            documentosPdf.Clear();
+            LimparReferenciaPdf();
+            alcancePdf="Automático";
+            historicoPdf=LerDadosPdf<HistoricoPdf>(SessaoPdf);
+            PedidoPdf.Text=historicoPdf.Rascunho;
+            ArquivoPdf.Text=Path.GetFileName(caminho);
+            VazioPdf.Visibility=Visibility.Collapsed;
+            webPdf!.Visibility=Visibility.Visible;
+            regioesPdf=[];
+            SelecoesPdf.Children.Clear();
+            VistaPdf.SelectedIndex=0;
+            ExibirConversaPdf();
+            AtualizarModeloPdf();
+            PostPdf(new { type="open",key=chavePdf,filename=Path.GetFileName(caminho) });
+        }
+        catch(Exception e){ MostrarLateralPdf(); StatusPdf.Text=e.Message; }
+        finally { abrindoPdf=false; }
+    }
+    void PostPdf(object msg) => webPdf?.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(msg,jsonPdf));
+
+    async Task PrepararPdfAsync()
+    {
+        if (webPdf is null)
+        {
+            var ambiente=R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            var web=new WebView2();
+            webPdf=web;
+            AreaPdf.Children.Add(web);
+            await web.EnsureCoreWebView2Async(ambiente,FabricaWebView2.OpcoesController(ambiente));
+            TemaPdf();
+            var core=web.CoreWebView2;
+            core.Settings.AreHostObjectsAllowed=false;
+            core.Settings.AreDefaultContextMenusEnabled=false;
+            core.Settings.IsStatusBarEnabled=false;
+            core.Settings.IsZoomControlEnabled=false;
+            core.AddWebResourceRequestedFilter(HostPdf+"*",CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += (sender,e) =>
+            {
+                var file=new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
+                Stream? stream=null;
+                if (file=="doc/"+chavePdf && bytesPdf!=null) stream=new MemoryStream(bytesPdf,false);
+                else if(file=="ref/"+hashReferenciaPdf && referenciaPdf!=null) stream=new MemoryStream(referenciaPdf,false);
+                else if (file is "pdf.html" or "pdf.js" or "pdf-inicio.js") stream=typeof(MainWindow).Assembly.GetManifestResourceStream("Pmvni.App."+file);
+                else if (file.StartsWith("pdfjs/") && RecursosLegislacao.ShaPdfJs.ContainsKey(file[6..]) && RecursosLegislacao.Ler(file) is { } data)
+                    stream=new MemoryStream(data,false);
+                var tipo=Path.GetExtension(file) switch { ".html"=>"text/html; charset=utf-8",".js" or ".mjs"=>"text/javascript; charset=utf-8",
+                    ".wasm"=>"application/wasm",_=>(file.StartsWith("doc/")||file.StartsWith("ref/"))?"application/pdf":"application/octet-stream" };
+                e.Response=stream is null ? sender.Environment.CreateWebResourceResponse(null,404,"Not found","") :
+                    sender.Environment.CreateWebResourceResponse(stream.AsRandomAccessStream(),200,"OK",
+                    $"Content-Type: {tipo}\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; font-src 'self' data: blob:; base-uri 'none'; form-action 'none'");
+            };
+            core.NavigationStarting+=(_,e)=>e.Cancel=e.Uri!=InicioPdf;
+            core.NewWindowRequested+=(_,e)=>e.Handled=true;
+            core.WebMessageReceived+=(remetente,args)=>{if(ReferenceEquals(webPdf,web)) ReceberPdf(remetente,args);};
+            core.NavigationCompleted+=(_,args)=>
+            {
+                if(ReferenceEquals(webPdf,web)&&!args.IsSuccess)
+                    inicioPdf.TrySetException(new InvalidOperationException("O leitor PDF não carregou. "+args.WebErrorStatus));
+            };
+            core.ProcessFailed+=(_,_)=>
+            {
+                if(fechada||!ReferenceEquals(webPdf,web))return;
+                SalvarPdf();
+                consultaPdf?.Cancel();
+                prontoPdf=false;
+                LimparReferenciaPdf();
+                webPdf=null;
+                inicioPdf.TrySetException(new InvalidOperationException("O leitor PDF foi interrompido."));
+                inicioPdf=new(TaskCreationOptions.RunContinuationsAsynchronously);
+                AreaPdf.Children.Remove(web);
+                web.Close();
+                VazioPdf.Visibility=Visibility.Visible;
+                StatusPdf.Text="O leitor PDF foi interrompido. Abra novamente a prancha.";
+                AtualizarModeloPdf();
+            };
+            core.Navigate(InicioPdf);
+        }
+        await inicioPdf.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    async void ReceberPdf(CoreWebView2 sender,CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (fechada || e.Source!=InicioPdf) return;
+        try
+        {
+            using var doc=JsonDocument.Parse(e.WebMessageAsJson);
+            var m=doc.RootElement;
+            var tipo=m.GetProperty("type").GetString();
+            if (tipo=="bootError"){inicioPdf.TrySetException(new InvalidOperationException(m.GetProperty("text").GetString()));return;}
+            if (tipo=="ready"){inicioPdf.TrySetResult();return;}
+            if (m.GetProperty("key").GetString()!=chavePdf) return;
+            switch(tipo)
+            {
+                case "choose": await AbrirDocumentoPdfAsync();break;
+                case "opened":
+                    prontoPdf=true;
+                    preferenciasPdf.Recentes.Remove(caminhoPdf);
+                    preferenciasPdf.Recentes.Insert(0,caminhoPdf);
+                    preferenciasPdf.Recentes=preferenciasPdf.Recentes.Take(12).ToList();
+                    StatusPdf.Text="Arraste para selecionar. Ctrl adiciona outra região.";
+                    AtualizarModeloPdf();SalvarPdf();break;
+                case "referenceResult":
+                    if(aberturaReferenciaPdf is null || m.GetProperty("request").GetString()!=aberturaReferenciaPdf)break;
+                    aberturaReferenciaPdf=null;
+                    if(m.TryGetProperty("error",out var falha))
+                    {
+                        LimparReferenciaPdf();
+                        MostrarLateralPdf();
+                        StatusPdf.Text=falha.GetString() ?? "Não foi possível abrir a referência.";
+                    }
+                    else StatusPdf.Text="Selecione no PDF de referência. Use Principal para voltar.";
+                    AtualizarModeloPdf();
+                    break;
+                case "items":
+                    var tinhaSelecao=regioesPdf.Length>0;
+                    regioesPdf=m.GetProperty("items").EnumerateArray().Select(i=>i.Clone()).ToArray();
+                    MostrarRegioesPdf();
+                    if(tinhaSelecao!=(regioesPdf.Length>0))HabilitarFaixaPdf();
+                    break;
+                case "matches":
+                    MostrarLateralPdf();
+                    MensagensPdf.Children.Clear();
+                    foreach(var a in m.GetProperty("items").EnumerateArray()) EvidenciaPdf(MensagensPdf,a.Clone(),a.GetProperty("measure").GetString()!);
+                    break;
+                case "capture":
+                    if (m.GetProperty("request").GetString()==requisicaoPdf) capturaPdf?.TrySetResult(m.Clone());
+                    break;
+                case "note":StatusPdf.Text=m.GetProperty("text").GetString();break;
+                case "error":
+                    MostrarLateralPdf();
+                    StatusPdf.Text=m.GetProperty("text").GetString();
+                    if (m.TryGetProperty("request",out var id) && id.GetString()==requisicaoPdf) capturaPdf?.TrySetException(new InvalidOperationException(StatusPdf.Text));
+                    if(!prontoPdf){webPdf!.Visibility=Visibility.Collapsed;VazioPdf.Visibility=Visibility.Visible;}
+                    break;
+                case "calibrate":
+                    var chave=chavePdf;
+                    var valor=await ValoresPdfAsync("Calibrar escala","Comprimento conhecido (m)");
+                    if(valor is not null && chave==chavePdf)
+                        PostPdf(new { type="calibrated",key=chavePdf,scale=new { page=m.GetProperty("page"),area=m.GetProperty("area"),k=valor[0]/m.GetProperty("length").GetDouble() } });
+                    break;
+            }
+        }
+        catch(Exception erro){StatusPdf.Text=erro.Message;}
+    }
+}

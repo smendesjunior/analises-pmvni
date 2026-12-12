@@ -211,11 +211,12 @@ public sealed partial class MobilidadePmu
 
     public ReferenciaLogradouro ReferenciaDoLogradouro(Geometry? lote, string nome)
     {
-        var todos = RegistrosDoLogradouro(nome);
-        if (todos.Count == 0) return new([], [], null);
+        var chave = ResolverChave(Chave(nome), chavesDasVias);
+        if (chave is null) return new([], [], null);
+        var todos = RegistrosDaChave(chave);
         var proximos = new List<Registro>();
         double? distancia = null;
-        if (lote is { IsEmpty: false } && ResolverNome(nome, vias.Keys.Concat(feicoes.Select(f => f.Via))) is {} chave)
+        if (lote is { IsEmpty: false })
         {
             var area = lote.EnvelopeInternal.Copy();
             area.ExpandBy(AlcanceReferencia);
@@ -234,10 +235,12 @@ public sealed partial class MobilidadePmu
         }
         // Rua com um único ID no tema e SEM geometria (ex.: calçada só na tabela): não há o que escolher. 2026-12-07 (usuário): com
         // geometria, o trecho único só entra se estiver a até 40 m do lote (já veio em "proximos"); longe, fica em "outros".
-        var comGeometria = feicoes.Select(f => f.Registro).ToHashSet();
+        // Algumas calçadas do mapa não têm ID. O ID da tabela não prova que seja
+        // a mesma calçada e não pode acrescentar outra medida nem contornar os 40 m.
+        var geometrias = geometriasPorVia[chave];
         foreach (var grupo in todos.Where(r => r.Tabela is "Via" or "Calçada" && r.Id.Length > 0).GroupBy(r => r.Tabela))
-            if (grupo.DistinctBy(r => r.Id).Count() == 1 && !proximos.Any(p => p.Tabela == grupo.Key && p.Id == grupo.First().Id)
-                && (lote is not { IsEmpty: false } || !grupo.Any(comGeometria.Contains)))
+            if (grupo.DistinctBy(r => r.Id).Take(2).Count() == 1 && !proximos.Any(p => p.Tabela == grupo.Key)
+                && (lote is not { IsEmpty: false } || !geometrias.Any(r => r.Tabela == grupo.Key)))
                 proximos.Add(grupo.First());
         proximos = proximos.DistinctBy(r => r.Id.Length > 0 ? (r.Tabela, r.Id) : (r.Tabela, r.GetHashCode().ToString())).ToList();
         var outros = todos.Where(r => r.Tabela is "Via" or "Calçada" && r.Id.Length > 0 && !proximos.Any(p => p.Tabela == r.Tabela && p.Id == r.Id))

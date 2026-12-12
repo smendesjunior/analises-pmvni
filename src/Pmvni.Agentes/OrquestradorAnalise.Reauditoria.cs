@@ -130,12 +130,8 @@ public sealed partial class OrquestradorAnalise
         return skill;
     }
 
-    static string SkillDaCopia(string copia, Provedor provedor) => provedor switch
-    {
-        Provedor.Claude => Path.Combine(copia, "skills", NomeAnaliseClaude),
-        Provedor.Antigravity => Path.Combine(copia, "skills", NomeAnaliseAntigravity),
-        _ => copia,
-    };
+    static string SkillDaCopia(string copia, Provedor provedor) =>
+        PerfisDoPlugin.SkillDoPacote(PerfisDoPlugin.PastaDoPacote(copia, provedor), provedor);
 
     /// <summary>A cópia tem as mesmas regras de auditoria e de vistas e o mesmo gerador do plugin instalado (na cópia Claude, os nomes dos
     /// subagentes trocados pela cópia não contam como diferença).</summary>

@@ -49,7 +49,7 @@ public sealed class Ajustes
     public static readonly IReadOnlyList<int> OpcoesRecentes = [5, 10, 20];
 
     // Opções da tela de Ajustes (auditoria da interface, §3.3). Cada lista tem o padrão primeiro: o comportamento de antes desta rodada.
-    public static readonly IReadOnlyList<string> OpcoesAbrirEm = ["ultimo", nameof(Modulo.Relatorios), nameof(Modulo.Despachos), nameof(Modulo.Processos), nameof(Modulo.Legislacao), nameof(Modulo.Imoveis), nameof(Modulo.Cad), nameof(Modulo.Acompanhamento), nameof(Modulo.Alvaras)];
+    public static readonly IReadOnlyList<string> OpcoesAbrirEm = ["ultimo", nameof(Modulo.Relatorios), nameof(Modulo.Despachos), nameof(Modulo.Processos), nameof(Modulo.Legislacao), nameof(Modulo.Imoveis), nameof(Modulo.Cad), nameof(Modulo.Pdf), nameof(Modulo.Acompanhamento), nameof(Modulo.Alvaras)];
     public static readonly IReadOnlyList<string> OpcoesFaixaRotulos = ["automatico", "sempre", "icones"];
     public static readonly IReadOnlyList<string> OpcoesZoomInicial = ["largura", "pagina", "100"];
     public static readonly IReadOnlyList<int> OpcoesRecuperacaoDias = [30, 7, 90];
@@ -204,6 +204,9 @@ public sealed class Ajustes
         set => pedidoPadrao = value is null ? "" : value.Length > MaxPedidoPadrao ? value[..MaxPedidoPadrao] : value;
     }
     public bool ConfirmarCancelar { get; set; } = true;
+    /// <summary>Provedor, modelo e esforço independentes das páginas CAD e PDF.</summary>
+    public string ModeloCad { get; set; } = ModeloPrancha.Padrao;
+    public string ModeloPdf { get; set; } = ModeloPrancha.Padrao;
     /// <summary>Ajustes › Inteligência artificial › Modelos de IA (2026-11-17): a IA da revisão e dos ajustes (<c>ia_revisao_fonte</c>):
     /// <see cref="EscolhaIa.Automatico"/> ("Escolha por mim") ou uma <see cref="FonteIa"/> (<see cref="FontesIa.Valor"/>).</summary>
     public string IaRevisaoFonte { get; set; } = EscolhaIa.Automatico;
@@ -274,6 +277,8 @@ public sealed class Ajustes
         RotaCodex = "openai";
         PedidoPadrao = "";
         ConfirmarCancelar = p.ConfirmarCancelar;
+        ModeloCad = p.ModeloCad;
+        ModeloPdf = p.ModeloPdf;
         IaRevisaoFonte = p.IaRevisaoFonte;
         foreach (var f in FontesIa.Todas) IaModelos[f] = p.IaModelos[f];
         ConfirmarFechar = p.ConfirmarFechar;
@@ -551,6 +556,8 @@ public sealed class Ajustes
             ["pedido_padrao"] = PedidoPadrao,
             ["confirmar_cancelar"] = ConfirmarCancelar,
             // Modelos de IA: só o nome do modelo e o nível de cada fonte. Nenhuma chave nem token vem para este arquivo.
+            ["modelo_cad"] = ModeloCad,
+            ["modelo_pdf"] = ModeloPdf,
             ["ia_revisao_fonte"] = IaRevisaoFonte,
             ["ia_modelos"] = new JsonObject(IaModelos.OrderBy(p => p.Key).Select(p => KeyValuePair.Create(FontesIa.Valor(p.Key),
                 (JsonNode?)new JsonObject { ["modelo"] = p.Value.Modelo, ["nivel"] = p.Value.Nivel }))),
@@ -642,6 +649,8 @@ public sealed class Ajustes
         // ia_ajuste_modelo/ia_ajuste_esforco (antes de 2026-11-17): só lidos, para migrar o Codex para ia_modelos; não são mais gravados.
         var antigoModelo = Escolha("ia_ajuste_modelo", ModeloIaAjuste.Modelos.Select(m => m.Valor).ToList(), ModeloIaAjuste.ModeloPadrao);
         var antigoEsforco = Escolha("ia_ajuste_esforco", ModeloIaAjuste.Esforcos.Select(e => e.Valor).ToList(), ModeloIaAjuste.EsforcoPadrao);
+        a.ModeloCad = ModeloPrancha.TentarLer(Texto(j, "modelo_cad"))?.Chave ?? ModeloPrancha.Padrao;
+        a.ModeloPdf = ModeloPrancha.TentarLer(Texto(j, "modelo_pdf"))?.Chave ?? ModeloPrancha.Padrao;
         a.IaRevisaoFonte = Escolha("ia_revisao_fonte", EscolhaIa.Opcoes, a.IaRevisaoFonte);
         LerModelosIa(j, a, antigoModelo, antigoEsforco);
         a.ConfirmarFechar = Logico(j, "confirmar_fechar", a.ConfirmarFechar);

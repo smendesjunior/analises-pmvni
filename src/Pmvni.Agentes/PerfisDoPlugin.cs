@@ -95,35 +95,51 @@ internal static class PerfisDoPlugin
 
     internal const string PastaDaCopia = "plugin-da-execucao";
 
+    // O gerador resolve plugin.json a partir de skills/<nome>/scripts. A cópia antiga do Codex continha
+    // só a skill na raiz. Numa retomada, publique o pacote dentro dela, preservando os arquivos antigos.
+    internal static string PastaDoPacote(string copia, Provedor provedor) =>
+        provedor == Provedor.ChatGpt && File.Exists(Path.Combine(copia, "SKILL.md")) ? Path.Combine(copia, "pacote") : copia;
+
+    internal static string SkillDoPacote(string pacote, Provedor provedor) =>
+        Path.Combine(pacote, "skills", OrquestradorAnalise.NomeDoPlugin(provedor));
+
     /// <param name="nomeDaCopia">2026-11-29: a pasta da cópia dentro da execução; a reauditoria com outro provedor usa uma cópia própria
     /// (<see cref="PastaDaCopiaDaReauditoria"/>) e não mexe na da análise.</param>
     internal static string PrepararExecucao(string skill, string pasta, string raizDados, bool retomadaAntiga, Provedor provedor = Provedor.ChatGpt,
         Action<string>? aoRecriar = null, IReadOnlyList<string>? instalados = null, string nomeDaCopia = PastaDaCopia)
     {
-        var destino = Path.Combine(pasta, nomeDaCopia);
+        var raiz = Path.Combine(pasta, nomeDaCopia);
+        var destino = PastaDoPacote(raiz, provedor);
+        var migrarCodex = destino != raiz;
         bool claude = provedor == Provedor.Claude;
         // 2026-12-11: o analise-antigravity também é copiado inteiro (plugin.json na raiz, a skill em skills\analise-antigravity); os perfis
         // escolhidos vão para o grupos.json e o perfil-auditoria.json da cópia, que o scripts/delegar.mjs lê. Não há agentes a configurar.
         bool agy = provedor == Provedor.Antigravity;
-        string SkillEm(string raiz) => claude ? Path.Combine(raiz, "skills", OrquestradorAnalise.NomeAnaliseClaude)
-            : agy ? Path.Combine(raiz, "skills", OrquestradorAnalise.NomeAnaliseAntigravity) : raiz;
-        var origem = claude || agy ? Directory.GetParent(skill)!.Parent!.FullName : skill;
+        string SkillEm(string pacote) => SkillDoPacote(pacote, provedor);
+        var pacoteOriginal = Directory.GetParent(skill)?.Parent?.FullName;
+        var pacoteCompleto = claude || agy || (pacoteOriginal is not null
+            && string.Equals(Path.TrimEndingDirectorySeparator(skill), SkillEm(pacoteOriginal), StringComparison.OrdinalIgnoreCase));
+        var origem = pacoteCompleto ? pacoteOriginal! : skill;
         if (Directory.Exists(destino)) return SkillEm(destino);
         // Uma retomada sem a cópia (apagada, ou de antes das cópias): o ChatGPT usa o plugin instalado como antes; o Claude precisa da cópia
         // com nome próprio (os subagentes dela) e a recria a partir do plugin instalado, avisando no pedido. Nunca para a análise.
-        if (retomadaAntiga && !claude && !agy) return skill;
-        if (retomadaAntiga) aoRecriar?.Invoke(CopiaRecriada);
+        if (retomadaAntiga && !claude && !agy && !migrarCodex) return skill;
+        if (retomadaAntiga && !migrarCodex) aoRecriar?.Invoke(CopiaRecriada);
+        var relativo = Path.GetRelativePath(origem, pasta);
+        if (!Path.IsPathRooted(relativo) && relativo != ".." && !relativo.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            throw new InvalidDataException("A pasta da execução não pode ficar dentro do plugin de origem.");
         Directory.CreateDirectory(pasta);
         var tmp = Directory.CreateDirectory(Path.Combine(pasta, ".plugin-" + Guid.NewGuid().ToString("N")));
         try
         {
+            var baseCopia = pacoteCompleto ? tmp.FullName : SkillEm(tmp.FullName);
             foreach (var arquivo in Directory.EnumerateFiles(origem, "*", SearchOption.AllDirectories))
             {
-                var copia = Path.Combine(tmp.FullName, Path.GetRelativePath(origem, arquivo));
+                var copia = Path.Combine(baseCopia, Path.GetRelativePath(origem, arquivo));
                 Directory.CreateDirectory(Path.GetDirectoryName(copia)!);
                 File.Copy(arquivo, copia);
             }
-            var escolhas = Ler(raizDados, provedor);
+            var escolhas = migrarCodex ? new Dictionary<string, PerfilDoPlugin>() : Ler(raizDados, provedor);
             if (claude || escolhas.Count > 0)
             {
                 var refs = Path.Combine(SkillEm(tmp.FullName), "references");
@@ -149,7 +165,16 @@ internal static class PerfisDoPlugin
                     File.WriteAllText(caminho, registro.ToJsonString(Opcoes));
                 }
             }
-            if (!claude && instalados is { Count: > 0 }) AjustarAoCodexInstalado(Path.Combine(SkillEm(tmp.FullName), "references"), instalados);
+            if (migrarCodex)
+            {
+                foreach (var nome in new[] { "grupos.json", "perfil-auditoria.json", "perfil-grafica.json" })
+                {
+                    var anterior = Path.Combine(raiz, "references", nome);
+                    if (File.Exists(anterior)) File.Copy(anterior, Path.Combine(SkillEm(tmp.FullName), "references", nome), true);
+                }
+            }
+            else if (provedor == Provedor.ChatGpt && instalados is { Count: > 0 })
+                AjustarAoCodexInstalado(Path.Combine(SkillEm(tmp.FullName), "references"), instalados);
             if (claude)
             {
                 var arquivo = Path.Combine(SkillEm(tmp.FullName), "references", "perfil-auditoria.json");

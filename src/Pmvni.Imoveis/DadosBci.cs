@@ -68,11 +68,6 @@ public static partial class DadosBci
                     return valor.Trim();
             return null;
         }
-        // Campos das abas numeradas ("9.26 - OCUPACAO") pelo nome.
-        string? Campo(params string[] nomes) => dados.Values.SelectMany(a => a)
-            .Where(p => nomes.Contains(p.Key.Split(" - ", 2).Last().Trim().ToUpper(Br)))
-            .Select(p => p.Value).FirstOrDefault(v => v is { Length: > 0 } and not "Sem preenchimento" and not "Opção marcada sem descrição");
-
         L("Contribuinte", Tid(Contribuinte()) ?? Rotulo("Nome", "Contribuinte", "Nome do Contribuinte", "Proprietário", "Nome/Razão Social", "Razão Social"));
         var logradouro = Tid(Logradouro(), soImovel: true) ?? Rotulo("Logradouro", "Endereço", "Endereço do Imóvel");
         var numero = Tid(Numero(), soImovel: true) ?? Rotulo("Número", "Nº", "Numero");
@@ -86,8 +81,8 @@ public static partial class DadosBci
         var lote = Tid(Lote(), soImovel: true);
         if (quadra is not null && lote is not null) L("Quadra e lote", $"Quadra {quadra} · Lote {lote}");
         L("Loteamento", Tid(Loteamento()) ?? Rotulo("Loteamento"));
-        L("Utilização", Campo("ULTILIZACAO DO IMOVEL", "UTILIZACAO DO IMOVEL"));
-        L("Ocupação", Campo("OCUPACAO"));
+        L("Utilização", RelatorioHtml.CampoBci(dados, "ULTILIZACAO DO IMOVEL", "UTILIZACAO DO IMOVEL"));
+        L("Ocupação", RelatorioHtml.CampoBci(dados, "OCUPACAO"));
         foreach (var medida in RelatorioHtml.MedidasBci(dados))
             if (!linhas.Any(l => l.Rotulo == medida.Rotulo)) linhas.Add(medida);
         return linhas;
@@ -126,18 +121,22 @@ public static partial class DadosBci
     /// null quando nenhuma das duas fontes tem o dado.</summary>
     public static CadastroConsolidado Consolidar(RegistroCadastro r, IReadOnlyDictionary<string, Dictionary<string, string>>? bci)
     {
+        // Uma ficha antiga pode não ter cabeçalho. Se o GPI informou a inscrição do imóvel,
+        // conferir antes de usar qualquer campo da ficha na capa, no mapa ou nas tabelas.
+        var inscricaoBci = bci is not null && bci.TryGetValue(AbaCadastro, out var cab)
+            ? cab.FirstOrDefault(p => p.Key.Equals("GPI - TrbContribuinteCadastro.inscricaoMunicipal", StringComparison.OrdinalIgnoreCase)
+                || p.Key.Equals("TrbContribuinteCadastro.inscricaoMunicipal", StringComparison.OrdinalIgnoreCase)).Value?.Trim()
+            : null;
+        if (!string.IsNullOrEmpty(inscricaoBci) && (Inscricoes.Normalizar(inscricaoBci) is not { } chave ||
+            chave != Inscricoes.Normalizar(r.InscricaoMunicipal)))
+            throw new BciIncompletoException("A inscrição da Ficha do Contribuinte não confere com a do imóvel consultado. Reabra o imóvel para reler a ficha.");
         var doBci = Linhas(bci).ToDictionary(l => l.Rotulo, l => l.Valor, StringComparer.Ordinal);
         string? Qgis(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : "(QGis) " + valor.Trim();
         string? Dado(string rotulo, string? qgis) => doBci.TryGetValue(rotulo, out var v) ? v : Qgis(qgis);
         var areaUnidadeQgis = AnaliseImovel.Numero(r.Campo("area_unidade_m2")) is { } au ? au.ToString("N2", Br) + " m²" : r.Campo("area_da_unidade");
-        var inscricaoBci = bci is not null && bci.TryGetValue(AbaCadastro, out var cab)
-            ? cab.Where(p => p.Key.EndsWith(".inscricaoMunicipal", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(p.Value))
-                .Select(p => p.Value.Trim()).FirstOrDefault()
-            : null;
         return new CadastroConsolidado
         {
-            Inscricao = inscricaoBci is not null && Inscricoes.Normalizar(inscricaoBci) == Inscricoes.Normalizar(r.InscricaoMunicipal)
-                ? "(BCI) " + r.InscricaoMunicipal : Qgis(r.InscricaoMunicipal) ?? "",
+            Inscricao = !string.IsNullOrEmpty(inscricaoBci) ? "(BCI) " + r.InscricaoMunicipal : Qgis(r.InscricaoMunicipal) ?? "",
             Contribuinte = Dado("Contribuinte", r.Contribuinte),
             Endereco = Dado("Endereço", r.Endereco),
             Bairro = Dado("Bairro", r.Bairro),

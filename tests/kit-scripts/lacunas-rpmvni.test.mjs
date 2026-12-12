@@ -5,6 +5,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { cli, gravar, modulo, pastaTeste, provedores } from './lacunas-apoio.mjs';
+import { KIT, lerJson } from './kit.mjs';
 
 const sha = b => createHash('sha256').update(b).digest('hex');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
@@ -53,6 +54,9 @@ for (const provedor of provedores) {
    assert.match(r.informes.join('\n'),/análise manual/);
    assert.equal(readFileSync(conf,'utf8'),'{corrompido');
    const partes=partesPacote(saida), projeto=JSON.parse(partes.get('projeto.json'));
+   const pastaManifesto = {chatgpt:'.codex-plugin',claude:'.claude-plugin',antigravity:''}[provedor];
+   const manifesto = lerJson(join(KIT,plugin,pastaManifesto,'plugin.json'));
+   assert.equal(JSON.parse(partes.get('manifesto.json')).app_versao,plugin+' '+manifesto.version);
    assert.equal(projeto.documento.iluminacao.atencao,'Sem medidas. Folha A.');
    for(const [ext,conteudo] of [['jpg',jpg],['gif',gif]]) assert.deepEqual(partes.get('assets/'+sha(conteudo)+'.'+ext),conteudo);
    assert.equal(projeto.documento.localizacao.origem_grafica,'mapa_nativo');
@@ -113,6 +117,7 @@ for (const provedor of provedores) {
    const rollout=join(env.CODEX_HOME,'sessions',String(stamp.getFullYear()),String(stamp.getMonth()+1).padStart(2,'0'),String(stamp.getDate()).padStart(2,'0'),'rollout-ficticio-'+sessao+'.jsonl');
    const registroClaude=join(env.CLAUDE_CONFIG_DIR,'projects','teste','sessao','subagents','agent-'+sessao+'.jsonl');
    if(provedor==='claude') gravar(registroClaude,JSON.stringify({type:'assistant',cwd:p,timestamp:data,effort:'low',message:{id:'1',model:'modelo-divergente'}})+'\n');
+   else if(provedor==='antigravity') gravar(join(p,'sessoes-agy',sessao+'.jsonl'),JSON.stringify({event:'init',conversation_id:sessao,init:{cwd:p,model:'modelo-divergente-low'}})+'\n');
    else gravar(rollout,[{type:'session_meta',payload:{id:sessao,cwd:p,parent_thread_id:'pai',timestamp:data}},{type:'turn_context',payload:{model:'modelo-divergente',effort:'low'}}].map(r=>JSON.stringify(r)).join('\n')+'\n');
    gravar(grupo,parcial);
    const r=gerar(['--registrar-grupo',grupo,matriz,sessao]);

@@ -39,7 +39,8 @@ public sealed record ResultadoRender(string Html, IReadOnlyList<string> Erros, I
 /// entrega ao Edge. A conferência é a mesma do kit e, havendo erros, nada é renderizado.</summary>
 public static class RelatorioRenderer
 {
-    private static readonly Regex Secao = new(@"<div class=""sec(?: [^""]*)?""><div><h2>(.*?)</h2>", RegexOptions.CultureInvariant | RegexOptions.Singleline);
+    // O título do BCI fica diretamente na seção. Os demais têm um div intermediário.
+    private static readonly Regex Secao = new(@"<div class=""sec(?: [^""]*)?"">(?:<div>)?<h2>(.*?)</h2>", RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
     private static readonly IReadOnlyDictionary<string, Func<object?, object?>> FiltrosDeAnalise =
         new Dictionary<string, Func<object?, object?>>(Filtros.Todos, StringComparer.Ordinal)
@@ -63,15 +64,19 @@ public static class RelatorioRenderer
     public static ResultadoRender PreviaParaRevisao(byte[] bytesDados, string caminhoDados, OpcoesRender op, ModeloCarregado m)
     {
         try { return Renderizar(bytesDados, caminhoDados, op with { Rascunho = true, ImagensSoNaPasta = true }, m, previaComAvisos: true); }
-        catch (MoldeErro)
+        catch (Exception e) when (e is MoldeErro or IOException or UnauthorizedAccessException)
         {
-            // A seção recebida pode não caber no molde. Exibe os campos como texto sem interpretar HTML ou carregar imagens.
-            using var recebido = System.Text.Json.JsonDocument.Parse(bytesDados);
+            // Uma seção inválida ou imagem indisponível não impede a leitura da entrega com avisos.
+            // A exportação continua sujeita à conferência completa, inclusive das imagens.
+            ReadOnlyMemory<byte> json = bytesDados;
+            if (json.Span.StartsWith(Encoding.UTF8.Preamble)) json = json[Encoding.UTF8.Preamble.Length..];
+            using var recebido = System.Text.Json.JsonDocument.Parse(json, new() { MaxDepth = 1000 });
             var campos = recebido.RootElement.EnumerateObject().Select(campo =>
                 "<div class='sec'><div><h2>" + System.Net.WebUtility.HtmlEncode(campo.Name) +
                 "</h2></div></div><pre style='white-space:pre-wrap;overflow-wrap:anywhere'>" +
                 System.Net.WebUtility.HtmlEncode(campo.Value.ToString()) + "</pre>");
             return new ResultadoRender("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><body><h1>Relatório para revisão</h1>" +
+                "<p>Prévia em texto. Confira a estrutura dos campos e as imagens antes de exportar.</p>" +
                 string.Concat(campos) + "</body></html>", [], []);
         }
     }

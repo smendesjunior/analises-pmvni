@@ -109,7 +109,7 @@ public sealed partial class MainWindow
                 _ when EhComandoDoAssistenteCad(c.Id) => EstadoComandoAssistenteCad(c.Id),
                 ComandosApp.CadEditarTexto => (e.Editavel, "Selecione um único texto ou cota fora de bloco e de camada travada."),
                 ComandosApp.CadMoverEntidade => (e.Movel, "Selecione uma única linha ou polilinha fora de bloco e de camada travada."),
-                ComandosApp.CadTerra => consultaTerra != null ? (false, "Há uma consulta ao ChatGPT Terra em andamento.")
+                ComandosApp.CadTerra => consultaTerra != null ? (false, "Há uma consulta ao assistente em andamento.")
                     : (e.Selecao is > 0 and <= 30, e.Selecao == 0 ? "Selecione de 1 a 30 entidades do desenho." : "Selecione até 30 entidades."),
                 _ => (true, ""),
             };
@@ -357,14 +357,14 @@ public sealed partial class MainWindow
         finally { cadEmOperacao = false; operacaoCad.Release(); AtualizarTelaCad(); }
     }
 
-    /// <summary>Interpreta a seleção (ou explica um apontamento) com o ChatGPT Terra, só a pedido do usuário. Fora da trava de operação:
+    /// <summary>Interpreta a seleção (ou explica um apontamento) com o assistente, só a pedido do usuário. Fora da trava de operação:
     /// o resumo é tirado do desenho na hora do pedido e a espera pela IA (até 4 minutos) não bloqueia a página nem a faixa. Uma consulta
     /// por vez; a página pode cancelá-la (<c>cancelarTerra</c>) e fechar a janela também a encerra (<see cref="vidaCad"/>).</summary>
     async Task ConsultarTerraAsync(JsonElement msg)
     {
         void Falhar(string mensagem, bool cancelada = false) => EnviarCad(new { tipo = "terraFalha", mensagem, cancelada });
-        if (consultaTerra != null) { Falhar("Há uma consulta ao ChatGPT Terra em andamento. Aguarde a resposta ou cancele a consulta."); return; }
-        if (documentoCad is not { } doc) { Falhar("Abra um desenho antes de consultar o ChatGPT Terra."); return; }
+        if (consultaTerra != null) { Falhar("Há uma consulta ao assistente em andamento. Aguarde a resposta ou cancele a consulta."); return; }
+        if (documentoCad is not { } doc) { Falhar("Abra um desenho antes de consultar o assistente."); return; }
         var consulta = CancellationTokenSource.CreateLinkedTokenSource(vidaCad.Token);
         consultaTerra = consulta;
         HabilitarFaixaCad();
@@ -373,16 +373,18 @@ public sealed partial class MainWindow
             var ids = msg.TryGetProperty("ids", out var lista) && lista.ValueKind == JsonValueKind.Array
                 ? lista.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!).Distinct().Take(31).ToArray()
                 : Array.Empty<string>();
-            if (ids.Length > 30) throw new InvalidOperationException("Selecione até 30 entidades para conferir com o Terra.");
+            if (ids.Length > 30) throw new InvalidOperationException("Selecione até 30 entidades para conferir com assistente.");
             var achado = msg.TryGetProperty("verificacao", out var achadoCad) ? achadoCad.GetString() : null;
             if (ids.Length == 0 && string.IsNullOrWhiteSpace(achado)) throw new InvalidOperationException("Selecione uma entidade ou execute uma conferência.");
             var resumo = JsonSerializer.Serialize(new { selecao = doc.ResumoSelecao(ids), verificacao = achado }, JsonTerra);
-            var resposta = await AssistenteCad.ResponderAsync(await LerPecasAsync(), ajustes.RotaCodex, resumo, string.IsNullOrWhiteSpace(achado), consulta.Token);
+            var resultado = await ConsultarCadEscolhidoAsync(ModeloPrancha.Ler(ajustes.ModeloCad), await LerPecasAsync(),
+                "Confira as relações e medidas da seleção ou explique o apontamento preservando situação e valores. Responda em até duas frases.", resumo, consulta.Token, false);
+            var resposta = resultado.Ia + " · " + resultado.Texto;
             EnviarCad(new { tipo = "terra", texto = resposta });
         }
         catch (OperationCanceledException)
         {
-            if (!fechada) Falhar("Consulta ao ChatGPT Terra cancelada.", cancelada: true);
+            if (!fechada) Falhar("Consulta ao assistente cancelada.", cancelada: true);
         }
         catch (Exception ex)
         {

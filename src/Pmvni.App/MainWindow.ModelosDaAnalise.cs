@@ -13,6 +13,10 @@ public sealed partial class MainWindow
     void IniciarModelosDaAnalise()
     {
         var p = PaginaDeAjustes;
+        p.ModeloPaginaPdf.SelectionChanged += EscolherModeloPrancha;
+        p.ModeloPaginaCad.SelectionChanged += EscolherModeloPrancha;
+        p.NivelPaginaPdf.SelectionChanged += EscolherModeloPrancha;
+        p.NivelPaginaCad.SelectionChanged += EscolherModeloPrancha;
         p.GruposDoPlugin.SizeChanged += (_, e) => DistribuirCartoes(p.GruposDoPlugin, e.NewSize.Width, 255, 3);
         // Um cartão só, com a largura de um cartão dos grupos (a grade tem três colunas; as outras ficam vazias).
         p.GradeComparativo.SizeChanged += (_, e) => DistribuirCartoesComo(p.GradeComparativo, e.NewSize.Width, 255, 3);
@@ -37,7 +41,8 @@ public sealed partial class MainWindow
         p.CategoriaMostrada += async tag =>
         {
             if (tag != CategoriasAjustes.Modelos) return;
-            await LerPecasAsync();
+            var instalacao = await LerPecasAsync();
+            _ = AtualizarAgyPranchasAsync(instalacao);
             MostrarModelosDaAnalise();
             // 2026-11-30: a lista guardada (ou a reserva) aparece na hora; a da conta é relida em seguida e a seção é remontada.
             if (await AtualizarListasAntigasAsync(FonteIa.Codex, FonteIa.ClaudeCode, FonteIa.AnthropicApi)) MostrarModelosDaAnalise();
@@ -66,6 +71,7 @@ public sealed partial class MainWindow
     void MostrarModelosDaAnalise()
     {
         if (fechada) return;
+        MostrarModelosPrancha();
         MostrarGruposDoPlugin(PaginaDeAjustes);
         MostrarComparativoDoPlugin(PaginaDeAjustes);
     }

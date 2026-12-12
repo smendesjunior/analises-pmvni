@@ -1,0 +1,57 @@
+using Microsoft.UI.Xaml.Controls;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    async Task<bool> SelecionarAnexosPdfAsync(string nome)
+    {
+        var sessao = historicoPdf;
+        var principal = caminhoPdf;
+        var pasta=nome=="Processo completo"?processoEscolhido?.Pasta:Path.GetDirectoryName(caminhoPdf);
+        if(string.IsNullOrEmpty(pasta)){StatusPdf.Text="Selecione o processo na página Processos.";return false;}
+        var caminhos=await Task.Run(()=>Directory.EnumerateFiles(pasta,"*.pdf",new EnumerationOptions {
+            IgnoreInaccessible=true,RecurseSubdirectories=true,AttributesToSkip=FileAttributes.ReparsePoint })
+            .Where(f=>!string.Equals(f,principal,StringComparison.OrdinalIgnoreCase)).Take(300).ToList());
+        if (sessao != historicoPdf || fechada) return false;
+        if(caminhos.Count==0){StatusPdf.Text="Nenhum PDF adicional nesta pasta. Para incluir as outras páginas, use PDF completo.";return false;}
+        var lista=new ListView {ItemsSource=caminhos.Select(f=>Path.GetRelativePath(pasta,f)).ToArray(),SelectionMode=ListViewSelectionMode.Multiple,MaxHeight=340};
+        var bloco=new StackPanel { Spacing=8 };
+        bloco.Children.Add(TextoDaPrancha("Selecione os PDFs cujo texto pode acompanhar a próxima pergunta. O limite conjunto é de 40 mil caracteres. Confira os nomes antes de enviar."));
+        bloco.Children.Add(lista);
+        var d=new ContentDialog {XamlRoot=Raiz.XamlRoot,Title=nome,Content=bloco,PrimaryButtonText="Incluir",CloseButtonText="Cancelar"};
+        if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary||sessao != historicoPdf || fechada || lista.SelectedItems.Count==0)return false;
+        documentosPdf.Clear();
+        foreach(string relativo in lista.SelectedItems)documentosPdf[relativo]=Path.Combine(pasta,relativo);
+        return true;
+    }
+
+    async Task<List<object>> ExtrairAnexosPdfAsync(string[] arquivos,CancellationToken ct)
+    {
+        List<object> dados=[];
+        if(arquivos.Length==0)return dados;
+        var extrator=await CriarExtratorLegislacaoAsync();
+        try
+        {
+            foreach(var caminho in arquivos)
+            {
+                ct.ThrowIfCancellationRequested();
+                var arquivo=Path.GetFileName(caminho);
+                StatusPdf.Text="Lendo "+arquivo+"…";
+                var resultado=await extrator.ExtrairAsync(caminho,null,ct);
+                int restante=40000/arquivos.Length;
+                var paginas=new List<object>();
+                int pag=0;
+                foreach(var texto in resultado.TextoPorPagina)
+                {
+                    if(restante<=0)break;
+                    paginas.Add(new {pagina=++pag, trecho=texto[..Math.Min(restante,texto.Length)]});
+                    restante-=texto.Length+10;
+                }
+                dados.Add(new {arquivo,paginas,total=resultado.Paginas,parcial=restante<=0,semTexto=resultado.PaginasSemTexto.Count});
+            }
+        }
+        finally { if(extrator is IAsyncDisposable d)await d.DisposeAsync(); }
+        return dados;
+    }
+}

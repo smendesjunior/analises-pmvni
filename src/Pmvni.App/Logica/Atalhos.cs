@@ -63,7 +63,17 @@ public static class Atalhos
             _ => p.Value,
         }, StringComparer.Ordinal);
 
-    static readonly Dictionary<string,string> MapaCad = new(Mapa.Where(p => p.Value.StartsWith("modulo.") || p.Key == "F6"))
+    // Na faixa de CAD e PDF, só a pesquisa geral e a navegação são compartilhadas.
+    // Ctrl+F dentro da página PDF continua sendo tratado pela própria página.
+    static IEnumerable<KeyValuePair<string, string>> Navegacao() => Mapa.Where(p =>
+        p.Value.StartsWith("modulo.", StringComparison.Ordinal) || p.Value == ComandosApp.PesquisaFocar);
+
+    static readonly Dictionary<string, string> MapaPdf = new(Navegacao(), StringComparer.Ordinal)
+    {
+        ["Ctrl+O"] = ComandosApp.PdfAbrir,
+    };
+
+    static readonly Dictionary<string, string> MapaCad = new(Navegacao(), StringComparer.Ordinal)
     {
         ["Ctrl+O"] = ComandosApp.CadAbrir,
         ["Ctrl+Shift+S"] = ComandosApp.CadSalvar,
@@ -73,33 +83,41 @@ public static class Atalhos
         ["Delete"] = ComandosApp.CadEditarExcluir,
     };
 
-    /// <summary>O mapa do módulo: o do leitor na Legislação; o de Imóveis lá; o <see cref="Mapa"/> nos outros.</summary>
-    public static IReadOnlyDictionary<string, string> MapaDe(Modulo m) => m switch
+    // A janela marca como tratada toda tecla que retorna um comando. Remover aqui os que seriam
+    // descartados mais tarde, para não tomar Delete, Ctrl+Z, F6 etc. dos controles de outros módulos.
+    static IReadOnlyDictionary<string, string> CriarMapa(Modulo m) => m switch
     {
+        Modulo.Relatorios => Mapa,
         Modulo.Legislacao => MapaLegislacao,
+        Modulo.Pdf => MapaPdf,
         Modulo.Cad => MapaCad,
-        Modulo.Imoveis => MapaImoveis,
-        _ => Mapa,
+        _ => (m == Modulo.Imoveis ? MapaImoveis : Mapa)
+            .Where(p => !ComandosApp.SoNoModuloRelatorios(p.Value)
+                && (p.Value != ComandosApp.ArquivoImprimir || ComandosImpressao.Modulos.Contains(m)))
+            .ToDictionary(StringComparer.Ordinal),
     };
+
+    static readonly Dictionary<Modulo, IReadOnlyDictionary<string, string>> Mapas =
+        Enum.GetValues<Modulo>().ToDictionary(m => m, CriarMapa);
+
+    /// <summary>Atalhos aceitos pela janela no módulo visível.</summary>
+    public static IReadOnlyDictionary<string, string> MapaDe(Modulo m) => Mapas[m];
 
     /// <summary>O comando da tecla no módulo <paramref name="m"/>, ou null.</summary>
     public static string? Comando(string tecla, Modulo m) => MapaDe(m).TryGetValue(tecla == "Ctrl+K" ? "Ctrl+F" : tecla, out var id) ? id : null;
 
-    static readonly Dictionary<string, string> PorComando = Mapa.ToDictionary(p => p.Value, p => p.Key, StringComparer.Ordinal);
+    static readonly Dictionary<Modulo, Dictionary<string, string>> PorComando =
+        Mapas.ToDictionary(m => m.Key, m => m.Value.ToDictionary(p => p.Value, p => p.Key, StringComparer.Ordinal));
 
     /// <summary>O comando da tecla canônica, ou null se ela não é atalho do app.</summary>
     public static string? Comando(string tecla) => Mapa.TryGetValue(tecla == "Ctrl+K" ? "Ctrl+F" : tecla, out var id) ? id : null;
 
     /// <summary>A tecla canônica do comando (para dicas e para a lista de atalhos), ou null se ele não tem atalho.</summary>
-    public static string? Tecla(string id) => PorComando.TryGetValue(id, out var t) ? t : null;
-
-    static readonly Dictionary<string, string> PorComandoLegislacao = MapaLegislacao.ToDictionary(p => p.Value, p => p.Key, StringComparer.Ordinal);
-    static readonly Dictionary<string, string> PorComandoCad = MapaCad.ToDictionary(p => p.Value, p => p.Key, StringComparer.Ordinal);
-    static readonly Dictionary<string, string> PorComandoImoveis = MapaImoveis.ToDictionary(p => p.Value, p => p.Key, StringComparer.Ordinal);
+    public static string? Tecla(string id) => Tecla(id, Modulo.Relatorios);
 
     /// <summary>A tecla do comando no módulo (para dicas e para a lista de atalhos), ou null.</summary>
     public static string? Tecla(string id, Modulo m) =>
-        (m switch { Modulo.Legislacao => PorComandoLegislacao, Modulo.Imoveis => PorComandoImoveis, Modulo.Cad => PorComandoCad, _ => PorComando }).TryGetValue(id, out var t) ? t : null;
+        PorComando[m].GetValueOrDefault(id);
 
     /// <summary>A tecla como o usuário lê: "Ctrl++", "Alt+↑", "Del".</summary>
     public static string Legivel(string tecla) => tecla

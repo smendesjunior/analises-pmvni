@@ -169,6 +169,26 @@ public class PesquisaGeralTestes
     }
 
     [Fact]
+    public void varredura_respeita_limite_na_raiz_e_ignora_temporarios_em_despachos()
+    {
+        using var pasta = Ambiente.PastaDeTeste("pesquisa-geral");
+        var processo = new Processo(pasta.Caminho, "um processo", 123, 2026, "TESTE");
+        foreach (var arquivo in new[] { "um.pdf", "dois.doc", "tres.dwg", "~$quatro.docx" })
+            File.WriteAllText(Path.Combine(pasta, arquivo), "");
+        var etapa = Directory.CreateDirectory(Path.Combine(pasta, "DESPACHO 01"));
+        File.WriteAllText(Path.Combine(etapa.FullName, "~$rascunho.docx"), "");
+        File.WriteAllText(Path.Combine(etapa.FullName, "original.docx"), "");
+        var arquivos = PesquisaGeral.ArquivosDosProcessos([processo]);
+        Assert.Equal(4, arquivos.Count);
+        Assert.Contains(arquivos, a => Path.GetFileName(a.Caminho) == "original.docx");
+        Assert.DoesNotContain(arquivos, a => Path.GetFileName(a.Caminho).StartsWith("~$"));
+        Assert.Single(PesquisaGeral.ArquivosDosProcessos([processo], limite: 1));
+        Assert.Empty(PesquisaGeral.ArquivosDosProcessos([processo], limite: 0));
+        Assert.Throws<OperationCanceledException>(() =>
+            PesquisaGeral.ArquivosDosProcessos([processo], new CancellationToken(canceled: true)));
+    }
+
+    [Fact]
     public void documentos_das_pastas_do_processo_entram_como_arquivos()
     {
         var p = new Processo(@"C:\P\2026\15004 - 2026 - FULANO", "15004 - 2026 - FULANO", 15004, 2026, "FULANO");

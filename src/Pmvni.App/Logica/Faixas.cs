@@ -34,7 +34,7 @@ public static class Faixas
     public static IReadOnlyList<string> OrdemSituacoes { get; } = ["ATENDE", "NAO_ATENDE", "NAO_COMPROVADO", "DIVERGENCIA_INTERNA", "DECISAO_DO_ANALISTA"];
 
     /// <summary>Módulos que já funcionam, na ordem do trilho (Ajustes, se presente, embaixo).</summary>
-    public static IReadOnlyList<Modulo> Disponiveis { get; } = [Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.WhatsApp, Modulo.Ajustes];
+    public static IReadOnlyList<Modulo> Disponiveis { get; } = [Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.WhatsApp, Modulo.Ajustes];
 
     /// <summary>Menu de recentes: <see cref="ComandoFaixa.Itens"/> vazio de propósito; a faixa pede os itens a quem a monta
     /// (<see cref="FaixaDeOpcoes.ItensDinamicos"/>) cada vez que o menu abre, porque eles vêm dos ajustes e dos arquivos que ainda existem.</summary>
@@ -170,6 +170,7 @@ public static class Faixas
             NovoDespacho,
             new(ComandosApp.ProcessosAbrirArquivo, "Abrir arquivo", Glifos.Abrir),
             Imprimir,
+            new(ComandosApp.ProcessosAnalisarPdf, "Analisar PDF", Glifos.Documento),
             new(ComandosApp.ProcessosAbrirPasta, "Abrir pasta", Glifos.Explorador, Descricao: "Abrir a pasta no Explorador"),
             new(ComandosApp.ProcessosAtualizar, "Atualizar", Glifos.Atualizar),
             // Menu dinâmico: os anos vêm da pasta de processos (a janela os informa cada vez que o menu abre), como Recentes.
@@ -306,9 +307,9 @@ public static class Faixas
         Ajuda,
     ]);
 
-    /// <summary>O ChatGPT Terra do CAD: o mesmo comando (a mesma instância) na Página Inicial e na aba IA.</summary>
-    static readonly ComandoFaixa TerraDoCad = new(ComandosApp.CadTerra, "ChatGPT Terra", Glifos.Ia,
-        Descricao: "Interpretar a seleção com o ChatGPT Terra", Grupo: "IA");
+    /// <summary>O Assistente IA do CAD: o mesmo comando (a mesma instância) na Página Inicial e na aba IA.</summary>
+    static readonly ComandoFaixa TerraDoCad = new(ComandosApp.CadTerra, "Assistente IA", Glifos.Ia,
+        Descricao: "Interpretar a seleção com o Assistente IA", Grupo: "IA");
 
     /// <summary>CAD › IA › Conferir prancha inteira (2026-12-11): a mesma instância na Página Inicial (em destaque) e na aba IA.</summary>
     static readonly ComandoFaixa ConferirPranchaDoCad = new(ComandosApp.CadIaConferirPrancha, "Conferir prancha", Glifos.Validar,
@@ -458,6 +459,7 @@ public static class Faixas
         ], Primario: new(ComandosApp.CorreioNovo, "Novo e-mail", Glifos.Adicionar),
            Secundario: new(ComandosApp.CorreioPesquisar, "Pesquisar", Glifos.Pesquisar, Descricao: "Pesquisar em todos os e-mails")),
         Modulo.Cad => FaixaCad,
+        Modulo.Pdf => CatalogoPdf.Faixa,
         Modulo.Imoveis => Imoveis,
         Modulo.Acompanhamento => Acompanhamento,
         Modulo.Alvaras => Alvaras,

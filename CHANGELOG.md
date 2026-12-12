@@ -2,6 +2,16 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.8.0
+
+- PDF ganhou uma página própria. Abra uma prancha ou um arquivo de Processos, selecione uma região e faça a pergunta pela faixa ou pelo campo de texto. A resposta fica na lateral com as evidências, sem gerar relatório nem alterar o arquivo.
+- A página inclui medições por escala, calculadoras, gabaritos, comparação entre duas pranchas, favoritos e histórico.
+- Ajustes › Modelos da análise permite escolher modelo e esforço separadamente para CAD e PDF em Codex, Claude e Antigravity. O CAD deixou de usar IA local.
+- A pesquisa descarta resultados de pastas antigas. Corrigimos atalhos, menus compactos e a navegação do relatório com dados cadastrais.
+- Corrigimos campos do Word divididos pela formatação, a consolidação de áreas no cadastro e duplicidades de calçadas no SQLink.
+- O relatório de imóveis respeita a rua atualizada no BCI e oculta documentos anexados ao nome. Acompanhamento preserva datas em planilhas com calendário de 1904.
+- A análise pelo Codex preserva o manifesto do plugin na cópia da execução.
+
 ## 6.7.1
 
 - CAD: desfazer até o ponto em que o desenho foi aberto ou gravado apaga o aviso "Alterações não gravadas".

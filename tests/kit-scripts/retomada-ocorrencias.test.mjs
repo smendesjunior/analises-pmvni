@@ -4,9 +4,9 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { AC, AG } from './kit.mjs';
+import { AC, AG, AA } from './kit.mjs';
 
-for (const base of [AC, AG]) {
+for (const base of [AC, AG, AA]) {
   test(base.split(/[\\/]/).at(-1) + ' retira a transcrição e os itens antigos depois da troca da prancha', async t => {
     const dir = mkdtempSync(join(tmpdir(), 'pmvni-retomada-c9-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));

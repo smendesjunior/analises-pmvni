@@ -87,7 +87,8 @@ public sealed class TravaExecucao : IDisposable
         {
             using var doc = LerTrava(caminho);
             var r = doc.RootElement;
-            if (r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("pid", out var p) || !p.TryGetInt32(out var pid)) return Recente(caminho);
+            if (r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("pid", out var p) || p.ValueKind != JsonValueKind.Number
+                || !p.TryGetInt32(out var pid) || pid <= 0) return Recente(caminho);
             if (r.TryGetProperty("maquina", out var maquina) && maquina.ValueKind == JsonValueKind.String
                 && !string.Equals(maquina.GetString(), Environment.MachineName, StringComparison.OrdinalIgnoreCase))
             {
@@ -135,7 +136,8 @@ public sealed class TravaExecucao : IDisposable
         {
             // Só apaga a própria trava (o selo): uma trava que outra execução pegou depois não é desta.
             using var doc = JsonDocument.Parse(File.ReadAllText(caminho));
-            if (doc.RootElement.TryGetProperty("selo", out var s) && s.GetString() == selo) File.Delete(caminho);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("selo", out var s)
+                && s.ValueKind == JsonValueKind.String && s.GetString() == selo) File.Delete(caminho);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { /* já sumiu ou ficou ilegível: o abandono cuida */ }
     }

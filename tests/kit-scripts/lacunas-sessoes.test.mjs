@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { appendFileSync, readFileSync } from 'node:fs';
-import { cli, pastaTeste, gravar } from './lacunas-apoio.mjs';
+import { appendFileSync, readFileSync, renameSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { cli, pastaTeste, gravar, script } from './lacunas-apoio.mjs';
 
 const linhas = (...registros) => registros.map(r => JSON.stringify(r)).join('\n') + '\n';
 test('Codex recupera perfil e lê tokens incrementais apenas da execução e da janela corretas', t => {
@@ -59,4 +61,65 @@ test('Claude valida o perfil e deduplica blocos de uma mensagem entre leituras i
   cli('analise-claude','sessoes',['perfil','outro123'],cwd,{env,erro:/não encontrado/});
   gravar(arquivo,linhas(linha('semperfil',null)));
   cli('analise-claude','sessoes',['perfil',agente],cwd,{env,erro:/não possui perfil/});
+});
+
+test('Antigravity contabiliza uma única vez a sessão que passou de parcial a definitiva', t => {
+  const cwd = pastaTeste(t), id = randomUUID(), destino = join(cwd,'diario.json');
+  const dir = join(cwd,'sessoes-agy'), parcial = join(dir,'.'+randomUUID()+'.parcial.jsonl'), final = join(dir,id+'.jsonl');
+  const desde = new Date(Date.now()-3600000).toISOString();
+  const chamar = (...args) => cli('analise-antigravity','sessoes',args,cwd);
+  const diario = () => chamar('diario',destino,desde).sessoes;
+  const inicio = {event:'init',conversation_id:id,init:{cwd,model:'gemini-4-carbon-medium'}};
+  const usage = {input_tokens:4,output_tokens:7,thinking_tokens:1,cache_read_tokens:3};
+  const passo = {event:'step_update',step_update:{state:'DONE',usage}};
+  gravar(parcial,linhas({event:'pmvni',agente:'grupo',alvo:'grupo-01'},inicio,passo));
+  const aoVivo = diario();
+  assert.equal(aoVivo.length,1);
+  assert.equal(aoVivo[0].tokens.input_tokens,4);
+  appendFileSync(parcial,JSON.stringify(passo));
+  assert.deepEqual(diario(),aoVivo);
+  appendFileSync(parcial,'\n'+linhas({event:'result',result:{status:'SUCCESS',usage}}));
+  renameSync(parcial,final);
+  const completo = diario();
+  assert.equal(completo.length,1);
+  assert.equal(completo[0].id,id);
+  assert.deepEqual(completo[0].tokens,{input_tokens:8,output_tokens:16,cache_read_input_tokens:6,cache_creation_input_tokens:0});
+  assert.deepEqual(diario(),completo);
+  assert.equal(chamar('perfil',id).modelo,'gemini-4-carbon');
+  assert.equal(chamar('perfil',id).esforco,'medium');
+  gravar(final,linhas({...inicio,conversation_id:randomUUID()}));
+  cli('analise-antigravity','sessoes',['perfil',id],cwd,{erro:/outra conversa/});
+  gravar(final,linhas({...inicio,init:{...inicio.init,cwd:join(cwd,'outra')}}));
+  cli('analise-antigravity','sessoes',['perfil',id],cwd,{erro:/não trabalhou na pasta/});
+});
+
+test('Antigravity interrompe a fila ao esgotar a cota e não delega duas vezes o mesmo grupo', t => {
+  const cwd = pastaTeste(t), falso = join(cwd,'simular-agy.mjs');
+  // A simulação é carregada antes do script. Nenhuma sessão externa é aberta.
+  gravar(falso, [
+    "import cp from 'node:child_process';",
+    "import {syncBuiltinESMExports} from 'node:module';",
+    "import {randomUUID} from 'node:crypto';",
+    "const executar = cp.spawn;",
+    "cp.spawn = (_,args,opcoes) => {",
+    "  const id = randomUUID();",
+    "  const init = {event:'init',conversation_id:id,init:{cwd:process.cwd(),model:args[1]}};",
+    "  const fim = {event:'result',result:{status:'ERROR',error:'quota exhausted'}};",
+    "  const saida = JSON.stringify(init)+'\\n'+JSON.stringify(fim);",
+    "  return executar(process.execPath,['-e','process.stdin.resume();console.log('+ JSON.stringify(saida) +')'],opcoes);",
+    "}; syncBuiltinESMExports();",
+  ].join('\n'));
+  const executar = grupos => spawnSync(process.execPath, ['--import',pathToFileURL(falso).href,
+    script('analise-antigravity','delegar'),'grupo',grupos,'--paralelo','1'],
+    {cwd, windowsHide:true, encoding:'utf8', timeout:10000, env:{...process.env, PMVNI_AGY:process.execPath}});
+  const r = executar('1,2,5');
+  assert.equal(r.status,2,r.stderr);
+  const linhas = r.stdout.trim().split('\n').map(l=>JSON.parse(l));
+  assert.equal(linhas.length,1);
+  assert.equal(linhas[0].situacao,'cota_esgotada');
+  assert.equal(linhas[0].alvo,'grupo-01');
+  const repetido = executar('1,01');
+  assert.equal(repetido.status,3,repetido.stderr);
+  assert.match(repetido.stderr,/repetido/);
+  assert.equal(repetido.stdout,'');
 });

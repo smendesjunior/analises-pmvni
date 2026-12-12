@@ -53,6 +53,8 @@ public sealed class Coluna
 public sealed record Celula(string Texto, double? Numero, string? Formula)
 {
     public static readonly Celula Vazia = new("", null, null);
+    // O número permanece como está no arquivo, inclusive para as regras de cor.
+    internal int DeslocamentoData { get; init; }
     public bool EhVazia => Texto.Length == 0 && Numero is null && Formula is null;
 }
 
@@ -184,7 +186,11 @@ public static class Planilha
 
     public static DateTime? ComoData(Celula c)
     {
-        if (c.Numero is { } n && n > 1 && n < 2958465) return DateTime.FromOADate(n);
+        if (c.Numero is { } n)
+        {
+            var serial = n + c.DeslocamentoData;
+            if (serial > 1 && serial < 2958465) return DateTime.FromOADate(serial);
+        }
         if (c.Texto.Length > 0 && DateTime.TryParseExact(c.Texto.Trim(), ["dd/MM/yyyy", "d/M/yyyy", "dd/MM/yy", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) return d;
         return null;
     }

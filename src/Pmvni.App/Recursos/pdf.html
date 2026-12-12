@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prancha PDF</title>
+<style>
+:root{color-scheme:light dark;font:13px "Segoe UI Variable","Segoe UI",sans-serif;--line:color-mix(in srgb,CanvasText 16%,transparent);--accent:light-dark(#006957,#78dcc5)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:Canvas;color:CanvasText}
+header,footer,nav,.row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:5px;padding:4px 7px;background:Canvas;min-height:28px}
+button:hover:not(:disabled),button[aria-pressed=true],button[aria-current=page]{background:color-mix(in srgb,var(--accent) 13%,Canvas);border-color:var(--accent)}
+button{cursor:pointer;min-width:28px}
+button:disabled{cursor:default;opacity:.5}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input{width:58px;min-width:0}
+#find{flex:1;min-width:80px}
+#fit,#total,#hits{font-variant-numeric:tabular-nums}
+nav{padding-block:0 6px}
+#ref{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%}
+main{display:flex;min-height:0;flex:1;position:relative}
+aside{width:min(118px,30%);overflow:auto;padding:4px}
+aside button{width:100%;height:136px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:end;margin-bottom:4px}
+aside canvas{max-width:100%;max-height:102px;display:block;box-shadow:0 1px 3px #0002}
+#scroll{overflow:auto;flex:1;min-width:0;background:#858b9128;overscroll-behavior:contain;overflow-anchor:none;scrollbar-gutter:stable}
+#page{position:relative;margin:12px auto;box-shadow:0 2px 10px #0002;background:white}
+#sheet,#marks{position:absolute;inset:0;width:100%;height:100%}
+#detail{position:absolute;pointer-events:none}
+#marks{touch-action:none;cursor:crosshair;user-select:none}
+#marks [data-move]{cursor:move;pointer-events:all}
+#marks text{font:600 14px "Segoe UI",sans-serif;paint-order:stroke;stroke:white;stroke-width:3px;stroke-linejoin:round}
+footer{justify-content:space-between;gap:4px}
+#tool{font-weight:600}
+#notice{position:absolute;inset:7px 7px auto auto;background:Canvas;color:CanvasText;border:1px solid var(--line);padding:6px 9px;border-radius:5px;max-width:90%;pointer-events:none}
+dialog{padding:8px;border:1px solid var(--line);border-radius:7px;background:Canvas;color:CanvasText}
+dialog::backdrop{background:#151a1f66}
+#compare{width:96vw;height:96vh;display:flex;flex-direction:column}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden;background:#8882;touch-action:none;cursor:move}
+#stage canvas{position:absolute;transform-origin:0 0;pointer-events:none}
+#opacity{width:87px}
+#compare label{display:flex;gap:4px;align-items:center}
+#close{margin-left:auto}
+#warning{max-width:360px}
+@media(forced-colors:active){
+ button[aria-pressed=true],button[aria-current=page]{outline:2px solid Highlight;outline-offset:-3px}
+ #marks{forced-color-adjust:none}
+}
+</style>
+<header>
+  <button id="thumb" title="Miniaturas" aria-label="Miniaturas" aria-pressed="false">☷</button>
+  <button id="prev" aria-label="Página anterior">‹</button>
+  <input id="num" type="number" min="1" value="1" aria-label="Página"><span id="total"></span>
+  <button id="next" aria-label="Página seguinte">›</button>
+  <button id="out" aria-label="Reduzir">−</button>
+  <button id="fit" title="Ajustar largura" aria-label="Ajustar largura">100%</button>
+  <button id="plus" aria-label="Ampliar">+</button>
+  <button id="rotate" title="Girar 90 graus" aria-label="Girar 90 graus">↻</button>
+  <input id="find" type="search" placeholder="Buscar texto" aria-label="Buscar texto">
+  <button id="search">Buscar</button>
+  <span id="hits" role="status"></span>
+  <button id="back" hidden aria-label="Ocorrência anterior">↑</button>
+  <button id="forward" hidden aria-label="Próxima ocorrência">↓</button>
+</header>
+<nav id="documents" hidden aria-label="Documento ativo">
+  <button id="primary">Principal</button><button id="ref">Referência</button>
+</nav>
+<main>
+  <aside id="thumbs" aria-label="Miniaturas das páginas" hidden></aside>
+  <div id="scroll" tabindex="0" aria-label="Prancha PDF">
+    <div id="page"><canvas id="sheet"></canvas><canvas id="detail" hidden></canvas><svg id="marks" xmlns="http://www.w3.org/2000/svg" aria-label="Seleções e medidas"></svg></div>
+  </div>
+  <div id="notice" role="status" hidden></div>
+</main>
+<footer>
+  <span id="tool">Retângulo</span>
+  <button id="snap" title="Encaixe em vértices vetoriais" aria-pressed="false">Encaixe</button>
+  <button id="add" aria-pressed="false">+ Seleção</button>
+  <button id="clear">Limpar</button>
+  <button id="overlay" hidden>Sobrepor A/B</button>
+  <span id="scale">Sem calibração</span>
+  <select id="unit" aria-label="Unidade de medida"><option>m</option><option>cm</option><option>mm</option></select>
+</footer>
+<dialog id="warning" aria-labelledby="warningText">
+  <p id="warningText"></p>
+  <form method="dialog" class="row"><button value="cancel" autofocus>Manter anterior</button><button value="replace">Usar nova escala</button></form>
+</dialog>
+<dialog id="compare" aria-label="Sobreposição das seleções A e B">
+  <div class="row">
+    <strong>Sobreposição A/B</strong>
+    <label>Opacidade B <input type="range" min="0" max="100" id="opacity" value="50"></label>
+    <label>Escala B (%) <input id="factor" type="number" min="1" max="10000" step="0.1" value="100"></label>
+    <label>Giro (°) <input id="angle" type="number" min="-360" max="360" step="0.1" value="0"></label>
+    <button id="align">Alinhar por pontos</button><button id="reset">Repor</button><button id="close">Fechar</button>
+  </div>
+  <div id="stage" tabindex="0" aria-label="Arraste B ou use as setas para mover"></div>
+  <div id="quality" role="status" class="row"></div>
+</dialog>
+<script type="module" src="pdf-inicio.js"></script>
+</html>

@@ -60,15 +60,9 @@ public static class LeitorPlanilha
                 var (coluna, linha) = Planilha.Referencia(referencia);
                 mestras[grupo] = (f.Value, coluna, linha);
             }
-        var anterior = 0;
         foreach (var row in dados.Elements(S + "row"))
         {
-            // O atributo r é opcional (2026-11-28, auditoria LIB-14: sem ele a linha virava 0). Sem r, vale a linha das referências das
-            // células ou, sem elas, a seguinte à anterior, como no Excel.
-            var r = (int?)row.Attribute("r")
-                ?? row.Elements(S + "c").Select(c => (string?)c.Attribute("r") is { } rc ? Planilha.Referencia(rc).Linha : 0).Where(x => x > 0).Select(x => (int?)x).FirstOrDefault()
-                ?? anterior + 1;
-            anterior = r;
+            var r = (int)row.Attribute("r")!;
             var linha = celulas[r] = [];
             foreach (var c in row.Elements(S + "c"))
             {
@@ -91,7 +85,7 @@ public static class LeitorPlanilha
         if (cab == 0) throw new InvalidDataException("Não achei o cabeçalho da planilha (a linha com a coluna \"Processo\"). Ela segue o modelo padrão?");
 
         // Tabela do Excel (se houver) define o intervalo das colunas; senão, os títulos do cabeçalho.
-        var (colIni, colFim, fimTabela) = IntervaloDaTabela(p, parte, cab);
+        var (colIni, colFim, _) = IntervaloDaTabela(p, parte, cab);
         if (colIni < 0)
         {
             var titulos = celulas[cab].Where(kv => kv.Value.Valor.Texto.Trim().Length > 0).Select(kv => kv.Key).ToList();
@@ -100,7 +94,7 @@ public static class LeitorPlanilha
 
         var listas = Listas(p, doc, celulas, parte);
         var regras = Regras(p, doc);
-        var ultima = Math.Max(fimTabela, celulas.Keys.DefaultIfEmpty(cab).Max());
+        var linhasDeDados = celulas.Keys.Where(r => r > cab).Order().ToArray();
 
         var colunas = new List<Coluna>();
         for (var c = colIni; c <= colFim; c++)
@@ -109,15 +103,25 @@ public static class LeitorPlanilha
             if (titulo.Length == 0) titulo = "Coluna " + Planilha.Letra(c);
             var chave = Planilha.ChaveDe(titulo);
             if (chave != ChaveColuna.Outra && colunas.Any(x => x.Chave == chave)) chave = ChaveColuna.Outra; // título repetido: só o primeiro tem o papel
-            var amostra = Enumerable.Range(cab + 1, Math.Max(0, ultima - cab)).Select(r => (r, celulas.TryGetValue(r, out var l) && l.TryGetValue(c, out var x) ? x : (Celula.Vazia, 0))).ToList();
-            var comValor = amostra.Where(a => !a.Item2.Item1.EhVazia).ToList();
+            // Uma célula formatada no fim da aba não deve criar até um milhão de amostras vazias por coluna.
+            int comValor = 0, formulas = 0, numeros = 0;
+            var temData = false;
+            foreach (var r in linhasDeDados)
+            {
+                if (!celulas[r].TryGetValue(c, out var amostra) || amostra.Valor.EhVazia) continue;
+                comValor++;
+                if (amostra.Valor.Formula is not null) formulas++;
+                if (amostra.Valor.Numero is null) continue;
+                numeros++;
+                temData = temData || p.EstiloDeData(amostra.Estilo);
+            }
             listas.TryGetValue(c, out var lista);
             TipoColuna tipo;
-            if (lista is { Data: true } || comValor.Any(a => a.Item2.Item1.Numero is not null && p.EstiloDeData(a.Item2.Item2)) || chave is ChaveColuna.DataInicial or ChaveColuna.Recebido or ChaveColuna.Atualizacao)
+            if (lista is { Data: true } || temData || chave is ChaveColuna.DataInicial or ChaveColuna.Recebido or ChaveColuna.Atualizacao)
                 tipo = TipoColuna.Data;
             else if (lista is { Opcoes.Count: > 0 }) tipo = TipoColuna.Lista;
-            else if (chave == ChaveColuna.DiasSemAtualizacao || (comValor.Count > 0 && comValor.Count(a => a.Item2.Item1.Formula is not null) * 2 >= comValor.Count)) tipo = TipoColuna.Calculada;
-            else if (chave == ChaveColuna.Numero || (comValor.Count > 0 && comValor.All(a => a.Item2.Item1.Numero is not null))) tipo = TipoColuna.Numero;
+            else if (chave == ChaveColuna.DiasSemAtualizacao || (comValor > 0 && formulas * 2 >= comValor)) tipo = TipoColuna.Calculada;
+            else if (chave == ChaveColuna.Numero || (comValor > 0 && numeros == comValor)) tipo = TipoColuna.Numero;
             else tipo = TipoColuna.Texto;
             colunas.Add(new Coluna
             {
@@ -129,7 +133,7 @@ public static class LeitorPlanilha
 
         // Linhas de processo: abaixo do cabeçalho, com algum valor digitado (fórmula sozinha não conta).
         var linhas = new List<LinhaProcesso>();
-        foreach (var r in celulas.Keys.Where(r => r > cab).OrderBy(r => r))
+        foreach (var r in linhasDeDados)
         {
             var vals = new Dictionary<int, Celula>();
             for (var c = colIni; c <= colFim; c++)
@@ -225,9 +229,12 @@ public static class LeitorPlanilha
         int c1 = Planilha.Indice(m.Groups["c1"].Value), l1 = int.Parse(m.Groups["l1"].Value, CultureInfo.InvariantCulture);
         int c2 = m.Groups["c2"].Success ? Planilha.Indice(m.Groups["c2"].Value) : c1, l2 = m.Groups["l2"].Success ? int.Parse(m.Groups["l2"].Value, CultureInfo.InvariantCulture) : l1;
         var r = new List<string>();
-        for (var l = l1; l <= l2; l++)
-            for (var c = c1; c <= c2; c++)
-                if (dados.TryGetValue(l, out var linha) && linha.TryGetValue(c, out var v) && v.Valor.Texto.Trim().Length > 0) r.Add(v.Valor.Texto.Trim());
+        foreach (var l in dados.Keys.Where(l => l >= l1 && l <= l2).Order())
+        {
+            var linha = dados[l];
+            foreach (var c in linha.Keys.Where(c => c >= c1 && c <= c2).Order())
+                if (linha[c].Valor.Texto.Trim() is { Length: > 0 } texto) r.Add(texto);
+        }
         return r;
     }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { mkdirSync, symlinkSync, copyFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { cli, modulo, provedores, pastaTeste, gravar } from './lacunas-apoio.mjs';
+import { cli, modulo, provedores, provedoresComparativo, pastaTeste, gravar } from './lacunas-apoio.mjs';
 
 for (const provedor of provedores) {
   const plugin = 'analise-' + provedor;
@@ -52,6 +52,9 @@ for (const provedor of provedores) {
     assert.ok(resposta.avisos.some(a=>a.raiz===raiz && /fora da origem/.test(a.motivo)));
   });
 
+}
+
+for (const provedor of provedoresComparativo) {
   test('comparativo-'+provedor+' recusa lista na raiz e localiza ferramentas em instalações WinGet', async t => {
     const pasta=pastaTeste(t), comparativo='comparativo-'+provedor;
     gravar(join(pasta,'comparacao.json'),[]);

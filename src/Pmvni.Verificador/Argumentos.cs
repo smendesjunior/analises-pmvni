@@ -48,12 +48,13 @@ internal sealed record Argumentos(string Nome, string? Dados, string? Saida, boo
         Argumentos Falha(string nome, string msg) => new(nome, null, null, false, false, DpiPadrao, false, msg);
         if (args.Length == 0) return Falha("", "Nenhum comando.");
         var nome = args[0];
+        if (args.Any(string.IsNullOrWhiteSpace)) return Falha(nome, "Há um argumento vazio.");
         if (nome == "autoteste-falhas")
             return args.Length == 1 ? new(nome, null, null, false, false, DpiPadrao, false, null) : Falha(nome, "autoteste-falhas não tem argumentos.");
         if (nome == "autoteste-pdf")
             return args.Length == 2 && !args[1].StartsWith("--", StringComparison.Ordinal)
                 ? new(nome, null, args[1], false, false, DpiPadrao, false, null) : Falha(nome, "autoteste-pdf pede só <saida.pdf>.");
-        if (nome == "despacho") return LerDespacho(args, Falha);
+        if (nome == "despacho") return ConferirCaminhos(LerDespacho(args, Falha));
         if (!Documento.Contains(nome)) return Falha(nome, "Comando desconhecido: " + nome);
 
         var pos = new List<string>();
@@ -80,7 +81,28 @@ internal sealed record Argumentos(string Nome, string? Dados, string? Saida, boo
             }
         }
         if (pos.Count != 2) return Falha(nome, nome + " pede <dados.json> e a saída.");
-        return new(nome, pos[0], pos[1], instrucoes, rascunho, dpi ?? DpiPadrao, viaPacote, null);
+        return ConferirCaminhos(new(nome, pos[0], pos[1], instrucoes, rascunho, dpi ?? DpiPadrao, viaPacote, null));
+    }
+
+    // A saída, o recibo e o pacote são gravados com substituição. Nenhum deles pode cobrir os dados de entrada.
+    static Argumentos ConferirCaminhos(Argumentos a)
+    {
+        if (a.Erro is not null) return a;
+        try
+        {
+            var entrada = Path.GetFullPath(a.Dados!);
+            var saida = Path.GetFullPath(a.Saida!);
+            var arquivos = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { entrada };
+            if (!arquivos.Add(saida)
+                || (a.ViaPacote && !arquivos.Add(Path.ChangeExtension(saida, ".rpmvni")))
+                || (a.Nome == "pdf" && !arquivos.Add(Pmvni.Composicao.Web.Exportador.CaminhoReciboDe(saida))))
+                return a with { Erro = "Os caminhos de entrada e dos arquivos gerados devem ser diferentes." };
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return a with { Erro = "Caminho inválido. " + e.Message };
+        }
+        return a;
     }
 
     static Argumentos LerDespacho(string[] args, Func<string, string, Argumentos> falha)
@@ -93,7 +115,7 @@ internal sealed record Argumentos(string Nome, string? Dados, string? Saida, boo
         for (var i = 1; i < args.Length; i++)
         {
             var a = args[i];
-            string? Valor() => i + 1 < args.Length ? args[++i] : null;
+            string? Valor() => i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[++i] : null;
             switch (a)
             {
                 case "--data":

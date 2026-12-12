@@ -13,6 +13,8 @@ public sealed partial class MobilidadePmu
     }
 
     readonly Dictionary<string, List<Registro>> vias = new();
+    ILookup<string, Registro> geometriasPorVia = Enumerable.Empty<Registro>().ToLookup(r => r.Id);
+    string[] chavesDasVias = [];
     public Dictionary<string, int> Totais { get; } = new();
     public const string Granularidade = "Vínculo pelo nome da via no cadastro. Cada ID representa um registro do SQLink; a posição do trecho na rua e o atendimento ao lote não estão confirmados.";
     public const string GranularidadeLote = "Vínculo pelo nome da via no cadastro. Mostram-se só o trecho de via e a calçada do SQLink mais próximos do lote; o atendimento ao lote não está confirmado.";
@@ -42,12 +44,14 @@ public sealed partial class MobilidadePmu
         Regex.Replace(chave, @"^(?:RUA|AVENIDA|ESTRADA|RODOVIA|TRAVESSA|PRACA|ALAMEDA|LARGO|VIELA|BECO)(?: |$)", "");
 
     // As chaves guardam o tipo original para detectar homônimos mesmo após retirar o prefixo.
-    internal static string? ResolverNome(string nome,IEnumerable<string> alternativas)
+    internal static string? ResolverNome(string nome, IEnumerable<string> alternativas) =>
+        ResolverChave(Chave(nome), alternativas.Select(Chave).Where(c => c.Length > 0).Distinct().ToArray());
+
+    static string? ResolverChave(string chave, string[] opcoes)
     {
-        var alvo=SemTipo(Chave(nome));
+        var alvo=SemTipo(chave);
         if(alvo.Length==0) return null;
-        var opcoes=alternativas.Select(Chave).Where(c=>c.Length>0).Distinct().ToArray();
-        if (alvo != Chave(nome) && opcoes.Contains(Chave(nome))) return Chave(nome);
+        if (alvo != chave && opcoes.Contains(chave)) return chave;
         var exatos=opcoes.Where(c=>SemTipo(c)==alvo).ToArray();
         if(exatos.Length>0) return exatos.Length==1 ? exatos[0] : null;
         var proximos=opcoes.Where(c=>GrafiaCompativel(alvo,SemTipo(c))).Take(2).ToArray();
@@ -134,6 +138,11 @@ public sealed partial class MobilidadePmu
             { avisos.Add($"Inventário indisponível para {nome}.geojson."); }
         }
         resultado.CarregarGeometrias(Path.Combine(pasta, "SQLink PMU"), avisos, ct);
+        // As bases ficam imutáveis após a carga. Indexar uma vez evita normalizar todas as
+        // feições de novo para cada logradouro do lote no visualizador e no relatório.
+        resultado.geometriasPorVia = resultado.feicoes.ToLookup(f => Chave(f.Via), f => f.Registro);
+        resultado.chavesDasVias = resultado.vias.Keys.Union(resultado.geometriasPorVia.Select(g => g.Key))
+            .Where(k => k.Length > 0).ToArray();
         return resultado;
     }
 
@@ -141,11 +150,12 @@ public sealed partial class MobilidadePmu
 
     public IReadOnlyList<Registro> Detalhes(string nome) => ResolverNome(nome,vias.Keys) is {} chave ? vias[chave] : [];
 
-    public IReadOnlyList<Registro> RegistrosDoLogradouro(string nome)
+    public IReadOnlyList<Registro> RegistrosDoLogradouro(string nome) =>
+        ResolverChave(Chave(nome), chavesDasVias) is { } chave ? RegistrosDaChave(chave) : [];
+
+    IReadOnlyList<Registro> RegistrosDaChave(string chave)
     {
-        var chave = ResolverNome(nome, vias.Keys.Concat(feicoes.Select(f => f.Via)));
-        if (chave is null) return [];
-        var registros = feicoes.Where(f => Chave(f.Via) == chave).Select(f => f.Registro).ToList();
+        var registros = geometriasPorVia[chave].ToList();
         foreach (var linha in vias.GetValueOrDefault(chave) ?? [])
         {
             var tema = linha.Tabela switch { "Infraestrutura viaria" => "Via", "Calcadas" => "Calçada", _ => "Ponto de ônibus" };

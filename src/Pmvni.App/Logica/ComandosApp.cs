@@ -3,7 +3,7 @@ using Pmvni.Revisao;
 namespace Pmvni.App;
 
 /// <summary>Ids dos comandos da faixa de opções (e dos atalhos). Cada tarefa seguinte acrescenta os seus.</summary>
-public static class ComandosApp
+public static partial class ComandosApp
 {
     public const string ArquivoImportar = "arquivo.importar";
     public const string ArquivoAbrir = "arquivo.abrir";
@@ -177,6 +177,8 @@ public static class ComandosApp
     public const string ModuloEssencial = "modulo.essencial";
     public const string ModuloGpi = "modulo.gpi";
     public const string ModuloAlfresco = "modulo.alfresco";
+    public const string ProcessosAnalisarPdf = "processos.analisarPdf";
+    public const string ModuloPdf = "modulo.pdf";
     public const string ModuloCad = "modulo.cad";
     public const string CadAbrir = "cad.abrir";
     public const string CadSalvar = "cad.salvarCopia";

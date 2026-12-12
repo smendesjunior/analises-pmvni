@@ -93,6 +93,45 @@ public class AtalhosTestes
     }
 
     [Fact]
+    public void atalhos_da_janela_e_dicas_correspondem_ao_modulo_visivel()
+    {
+        var conhecidos = IdsConhecidos();
+        var registradas = Atalhos.Mapa.Keys.Union(Atalhos.MapaLegislacao.Keys).ToHashSet();
+        foreach (var modulo in Faixas.Disponiveis)
+        {
+            var mapa = Atalhos.MapaDe(modulo);
+            Assert.Equal(ComandosApp.PesquisaFocar, Atalhos.Comando("Ctrl+K", modulo));
+            Assert.Equal(ComandosApp.PesquisaFocar, Atalhos.Comando("Ctrl+F", modulo));
+            foreach (var (tecla, id) in mapa)
+            {
+                Assert.Contains(tecla, registradas);
+                Assert.Contains(id, conhecidos);
+                Assert.Equal(tecla, Atalhos.Tecla(id, modulo));
+                Assert.True(modulo == Modulo.Relatorios || !ComandosApp.SoNoModuloRelatorios(id), $"{modulo} capturou {tecla} para {id}");
+            }
+            foreach (var id in conhecidos)
+                if (Atalhos.Tecla(id, modulo) is { } tecla)
+                    Assert.Equal(id, Atalhos.Comando(tecla, modulo));
+            if (!ComandosImpressao.Modulos.Contains(modulo) && modulo != Modulo.Imoveis)
+                Assert.Null(Atalhos.Comando("Ctrl+P", modulo));
+        }
+    }
+
+    [Fact]
+    public void pdf_e_cad_so_abrem_os_proprios_documentos()
+    {
+        foreach (var (modulo, abrir) in new[] { (Modulo.Pdf, ComandosApp.PdfAbrir), (Modulo.Cad, ComandosApp.CadAbrir) })
+        {
+            Assert.Equal(abrir, Atalhos.Comando("Ctrl+O", modulo));
+            Assert.Null(Atalhos.Tecla(ComandosApp.ArquivoAbrir, modulo));
+            Assert.Null(Atalhos.Tecla(ComandosApp.ArquivoSalvar, modulo));
+        }
+        Assert.Null(Atalhos.Comando("Delete", Modulo.Pdf));
+        Assert.Equal(ComandosApp.CadEditarExcluir, Atalhos.Comando("Delete", Modulo.Cad));
+        Assert.Equal(ComandosApp.CadSalvar, Atalhos.Comando("Ctrl+Shift+S", Modulo.Cad));
+    }
+
+    [Fact]
     public void ctrl_p_imprime_em_todo_modulo_com_documento()
     {
         // Imprimir (2026-11-17): Ctrl+P é o Imprimir do módulo; em Imóveis, o Imprimir do relatório do imóvel.

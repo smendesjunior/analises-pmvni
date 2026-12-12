@@ -79,6 +79,8 @@ public class FaixasTestes
             .Where(c => c.IsLiteral && c.FieldType == typeof(string))
             .Select(c => (string)c.GetRawConstantValue()!)
             .ToHashSet(StringComparer.Ordinal);
+        conhecidos.UnionWith(CatalogoPdf.Acoes.Keys);
+        conhecidos.UnionWith(CatalogoPdf.Faixa.Abas.SelectMany(a => a.Comandos).Where(c => c.Tipo == TipoComando.Menu).Select(c => c.Id));
         Assert.Contains("arquivo.importar", conhecidos);
         Assert.Contains("ajuda.sobre", conhecidos);
         foreach (var m in ComFaixa())
@@ -125,7 +127,7 @@ public class FaixasTestes
     public void ajustes_no_trilho_e_comandos_de_pesquisa_tema_recentes_e_comparar()
     {
         // Ajustes é módulo do trilho (embaixo) e tem faixa própria, com Página Inicial e Ajuda.
-        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.WhatsApp, Modulo.Ajustes }, Faixas.Disponiveis);
+        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.WhatsApp, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.True(Modulos.Embaixo(Modulo.Ajustes));
         Assert.Equal(new[] { ComandosApp.AjudaAtalhos, ComandosApp.AjudaSobre },
             Faixas.Para(Modulo.Ajustes).Abas.Single(a => a.Nome == "Ajuda").Comandos.Select(c => c.Id));
@@ -168,7 +170,7 @@ public class FaixasTestes
     public void trilho_na_ordem_do_desenho()
     {
         // E-mail e Relatórios abrem o trilho. Ajustes fica embaixo.
-        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.WhatsApp, Modulo.Ajustes }, Faixas.Disponiveis);
+        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.WhatsApp, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.Equal(new[] { Modulo.Ajustes }, Faixas.Disponiveis.Where(Modulos.Embaixo));
     }
 
@@ -189,7 +191,7 @@ public class FaixasTestes
         Assert.Equal(new[]
         {
             ComandosApp.ProcessosAbrirRelatorio, ComandosApp.ProcessosImportarAnalise, ComandosApp.DespachosNovo, ComandosApp.ProcessosAbrirArquivo,
-            ComandosApp.ArquivoImprimir, ComandosApp.ProcessosAbrirPasta, ComandosApp.ProcessosAtualizar, ComandosApp.ProcessosAno,
+            ComandosApp.ArquivoImprimir, ComandosApp.ProcessosAnalisarPdf, ComandosApp.ProcessosAbrirPasta, ComandosApp.ProcessosAtualizar, ComandosApp.ProcessosAno,
         }, inicioP.Comandos.Select(c => c.Id));
         Assert.Equal(TipoComando.Menu, inicioP.Comandos.Single(c => c.Id == ComandosApp.ProcessosAno).Tipo);
         // O menu do ano é dinâmico (os anos vêm da pasta): a definição o deixa vazio, como Recentes.

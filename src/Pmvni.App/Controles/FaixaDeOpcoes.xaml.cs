@@ -18,7 +18,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     readonly Dictionary<string, MenuFlyoutItem> itensMenu = new(StringComparer.Ordinal);
     readonly Dictionary<string, AppBarButton> visiveis = new(StringComparer.Ordinal);
     readonly Dictionary<string, AppBarToggleButton> alternaveis = new(StringComparer.Ordinal);
-    readonly Dictionary<string, MenuFlyout> menusDinamicos = new(StringComparer.Ordinal);
+    readonly Dictionary<string, ComandoFaixa> comandos = new(StringComparer.Ordinal);
     readonly HashSet<string> marcados = new(StringComparer.Ordinal);
     DefinicaoFaixa? definicao;
     Button? botaoEmissao;
@@ -55,7 +55,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
         var menu = new MenuFlyout();
         void Adicionar(IList<MenuFlyoutItemBase> destino, ComandoFaixa c)
         {
-            if (c.Tipo != TipoComando.Menu) { destino.Add(CriarItemMenu(c, c)); return; }
+            // O menu compacto é temporário. Não substitua as referências que Habilitar usa na faixa.
+            if (c.Tipo != TipoComando.Menu) { destino.Add(CriarItemMenu(c, c, registrarNaFaixa: false)); return; }
             var sub = new MenuFlyoutSubItem { Text = c.Rotulo, IsEnabled = Habilitado(c.Id) };
             if (c.Itens is { Count: > 0 } filhos)
                 foreach (var filho in filhos) Adicionar(sub.Items, filho);
@@ -146,7 +147,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         montando = true;
         try
         {
-            definicao = f;
+            DefinirFaixa(f);
             Abas.Items.Clear();
             foreach (var a in f.Abas)
             {
@@ -163,6 +164,15 @@ public sealed partial class FaixaDeOpcoes : UserControl
         finally { montando = false; }
     }
 
+    // As dicas de cada botão e item de menu consultam o catálogo. Indexe uma vez por definição
+    // e mantenha a primeira ocorrência quando um comando aparece em mais de uma aba.
+    void DefinirFaixa(DefinicaoFaixa f)
+    {
+        definicao = f;
+        comandos.Clear();
+        foreach (var comando in Faixas.Comandos(f)) comandos.TryAdd(comando.Id, comando);
+    }
+
     // Conserva a aba aberta, o overflow e o foco quando somente a seleção da mensagem muda.
     internal void AtualizarAbasDoCorreio(DefinicaoFaixa nova)
     {
@@ -176,7 +186,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             Montar(nova, Faixas.IndiceDaAba(nova, aba));
         else
         {
-            definicao = nova;
+            DefinirFaixa(nova);
             if (atual == null || anterior?.Comandos.SequenceEqual(atual.Comandos) == true) return;
             MontarBotoes();
         }
@@ -243,7 +253,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     /// <summary>O rótulo atual do comando (o da definição, se nunca foi trocado).</summary>
     public string Rotulo(string id) =>
-        rotulos.TryGetValue(id, out var r) ? r : definicao is null ? "" : Faixas.Comandos(definicao).FirstOrDefault(c => c.Id == id)?.Rotulo ?? "";
+        rotulos.TryGetValue(id, out var r) ? r : comandos.GetValueOrDefault(id)?.Rotulo ?? "";
 
     /// <summary>Marca (✓) ou desmarca um item de menu (ex.: o tema em uso); vale também quando o menu for montado de novo.</summary>
     public void MarcarItem(string id, bool sim)
@@ -327,7 +337,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     /// botão desabilitado, o motivo guardado por <see cref="DefinirDica"/>.</summary>
     internal TextoDica TextoDaDica(string id, string? nome = null)
     {
-        var c = definicao is null ? null : Faixas.Comandos(definicao).FirstOrDefault(x => x.Id == id);
+        var c = comandos.GetValueOrDefault(id);
         nome ??= rotulos.TryGetValue(id, out var r) ? r : c?.TextoCompleto ?? id;
         var motivo = Habilitado(id) ? null : Dica(id) is { Length: > 0 } detalhe ? detalhe : "Indisponível no contexto atual.";
         return DicasComandos.DoComando(id, nome, definicao?.Modulo ?? Modulo.Relatorios, motivo);
@@ -366,7 +376,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
         visiveis.Clear();
         alternaveis.Clear();
         itensMenu.Clear();
-        menusDinamicos.Clear();
         // Os itens do menu do primário (Novo despacho ▾) ficam valendo em qualquer aba: Habilitar e DefinirDica os acham por id.
         foreach (var (id, mi) in itensDoPrimario) itensMenu[id] = mi;
         if (definicao is null || AbaAtual is not { } nome) return;
@@ -512,7 +521,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     string? AtalhoLegivel(string id) =>
         Atalhos.Tecla(id, definicao?.Modulo ?? Modulo.Relatorios) is { } tecla ? Atalhos.Legivel(tecla) : null;
 
-    MenuFlyoutItem CriarItemMenu(ComandoFaixa pai, ComandoFaixa comando)
+    MenuFlyoutItem CriarItemMenu(ComandoFaixa pai, ComandoFaixa comando, bool registrarNaFaixa = true)
     {
         var escolha = pai.Id is ComandosApp.ExibirTema or ComandosApp.DespachosFiltro or ComandosApp.DespachosAgrupar
             or ComandosApp.DespachosOrdenar or ComandosApp.ProcessosOrdenar or ComandosApp.LegislacaoEscopo;
@@ -532,7 +541,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
             if (item is ToggleMenuFlyoutItem opcao) opcao.IsChecked = Marcado(comando.Id);
             ComandoInvocado?.Invoke(comando.Id);
         };
-        itensMenu[comando.Id] = item;
+        if (registrarNaFaixa) itensMenu[comando.Id] = item;
         return item;
     }
 
@@ -619,7 +628,6 @@ public sealed partial class FaixaDeOpcoes : UserControl
             var menu = new MenuFlyout();
             if (itens.Count == 0)
             {
-                menusDinamicos[c.Id] = menu;
                 menu.Opening += (_, _) => PreencherMenuDinamico(c.Id, menu);
                 PreencherMenuDinamico(c.Id, menu);
             }

@@ -98,6 +98,8 @@ public static class DicasComandos
         // Processos
         [ComandosApp.ProcessosAbrirRelatorio] = "Abre o relatório ou a análise da IA selecionada na lista da direita.",
         [ComandosApp.ProcessosImportarAnalise] = "Cria o relatório a partir da análise que a IA gravou na pasta do processo.",
+        [ComandosApp.ProcessosAnalisarPdf] = "Abre a prancha no módulo PDF para consulta pontual.",
+        [ComandosApp.PdfAbrir] = "Abre um PDF para analisar regiões, medir e consultar a IA.",
         [ComandosApp.ProcessosAbrirArquivo] = "Abre o arquivo selecionado no programa padrão do Windows.",
         [ComandosApp.ProcessosAbrirPasta] = "Abre a pasta do processo selecionado no Explorador de Arquivos.",
         [ComandosApp.ProcessosAtualizar] = "Lê de novo a pasta de processos e atualiza a lista.",
@@ -158,7 +160,7 @@ public static class DicasComandos
         [ComandosApp.CadEditarEncaixe] = "Prende os cliques a extremidades, pontos médios, interseções e centros (F3).",
         [ComandosApp.CadEditarOrtogonal] = "Mantém o segundo ponto na horizontal ou na vertical do primeiro (F8).",
         [ComandosApp.CadLimparSelecao] = "Tira todas as entidades da seleção.",
-        [ComandosApp.CadTerra] = "Envia as entidades selecionadas ao ChatGPT Terra e mostra uma interpretação breve.",
+        [ComandosApp.CadTerra] = "Envia as entidades selecionadas ao modelo da página CAD e mostra uma interpretação breve.",
         [ComandosApp.CadLinha] = "Desenha uma linha: clique no ponto inicial e no ponto final.",
         [ComandosApp.CadPolilinha] = "Desenha uma polilinha aberta: clique nos vértices e pressione Enter.",
         [ComandosApp.CadPoligono] = "Desenha uma polilinha fechada: clique em três vértices ou mais e pressione Enter.",
@@ -203,6 +205,7 @@ public static class DicasComandos
         [ComandosApp.CadQgis] = "Selecione o lote em Imóveis e o contorno correspondente no CAD para comparar.",
         [ComandosApp.CadRevisoes] = "Abra a revisão anterior para localizar alterações no desenho atual.",
         [ComandosApp.CadQualidade] = "Verifique a seleção ou o desenho em busca de duplicatas e contornos abertos.",
+        [ComandosApp.ModuloPdf] = "Abre pranchas PDF para medição e consulta à IA.",
         [ComandosApp.ModuloCad] = "Abre desenhos DWG e DXF e as ferramentas de conferência.",
         [ComandosApp.ModuloImoveis] = "Pesquisa imóveis no cadastro e na base QGIS e abre o relatório cadastral e territorial.",
         [ComandosApp.ImoveisConfigurar] = "Abre Ajustes › Pastas e fontes de dados para escolher a pasta dos arquivos QGIS.",
@@ -260,6 +263,12 @@ public static class DicasComandos
     public static string Descricao(string id)
     {
         if (descricoes.TryGetValue(id, out var d)) return d;
+        if (id.StartsWith("pdf.", StringComparison.Ordinal))
+        {
+            if (CatalogoPdf.Acoes.TryGetValue(id, out var acao)) return $"{acao.Grupo} · {acao.Nome}.";
+            var menu = CatalogoPdf.Faixa.Abas.SelectMany(a => a.Comandos).FirstOrDefault(c => c.Id == id);
+            if (menu != null) return $"Mostra as opções de {menu.Rotulo}.";
+        }
         if (ComandosApp.SituacaoDoComando(id) is { } codigo && Situacoes.Sit.TryGetValue(codigo, out var s))
             return $"Marca o item selecionado como \"{s.Texto}\".";
         return "";

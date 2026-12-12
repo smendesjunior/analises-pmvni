@@ -35,12 +35,13 @@ public static class DadosDoProcesso
 
     public static Descoberta DaCapa(ReadOnlySpan<byte> json, string fonte)
     {
-        JsonNode? raiz;
-        try { raiz = JsonNode.Parse(json.ToArray(), documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }); }
+        JsonObject? raiz;
+        try { raiz = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }) as JsonObject; }
         catch (JsonException) { return Descoberta.Nada; }
-        if (raiz?["capa"]?["quadros"] is not JsonArray quadros) return Descoberta.Nada;
+        if (raiz is null) return Descoberta.Nada;
+        var quadros = (raiz["capa"] as JsonObject)?["quadros"] as JsonArray;
         string? local = null, autor = null;
-        foreach (var q in quadros.OfType<JsonObject>())
+        foreach (var q in quadros?.OfType<JsonObject>() ?? [])
         {
             var titulo = Planilha.Normal(q["titulo"]?.GetValueKind() == JsonValueKind.String ? q["titulo"]!.GetValue<string>() : "");
             var destaque = q["destaque"]?.GetValueKind() == JsonValueKind.String ? q["destaque"]!.GetValue<string>().Trim() : null;
@@ -48,21 +49,22 @@ public static class DadosDoProcesso
             if (local is null && (titulo.StartsWith("localiza", StringComparison.Ordinal) || titulo.StartsWith("endereco", StringComparison.Ordinal))) local = destaque;
             else if (autor is null && (titulo.Contains("autor", StringComparison.Ordinal) || titulo.Contains("responsavel tecnico", StringComparison.Ordinal))) autor = destaque;
         }
-        var inscricao = InscricaoDoRelatorio(raiz);
+        var inscricao = InscricaoDoRelatorio(raiz, quadros);
         return new Descoberta(local, local is null ? null : fonte, autor, autor is null ? null : fonte, inscricao, inscricao is null ? null : fonte);
     }
 
     /// <summary>A inscrição na seção de localização do relatório (<c>localizacao.dados</c>, rótulo "Inscrição…"), num campo
     /// <c>inscricao_imobiliaria</c>/<c>inscricao</c> da raiz ou no apoio de um quadro da capa ("Inscrição 01.01.118.0077.001").</summary>
-    static string? InscricaoDoRelatorio(JsonNode raiz)
+    static string? InscricaoDoRelatorio(JsonObject raiz, JsonArray? quadros)
     {
         static string? Texto(JsonNode? n) => n is JsonValue v && v.GetValueKind() is JsonValueKind.String or JsonValueKind.Number ? v.ToString() : null;
-        if (raiz["localizacao"]?["dados"] is JsonArray dados)
+        if ((raiz["localizacao"] as JsonObject)?["dados"] is JsonArray dados)
             foreach (var d in dados.OfType<JsonObject>())
                 if (Planilha.Normal(Texto(d["rotulo"]) ?? "").StartsWith("inscri", StringComparison.Ordinal) && SoInscricao(Texto(d["valor"])) is { } i) return i;
+        var campos = raiz["campos"] as JsonObject;
         foreach (var k in new[] { "inscricao_imobiliaria", "inscricao_municipal", "inscricao" })
-            if (SoInscricao(Texto(raiz[k]) ?? Texto(raiz["campos"]?[k])) is { } i) return i;
-        if (raiz["capa"]?["quadros"] is JsonArray quadros)
+            if ((SoInscricao(Texto(raiz[k])) ?? SoInscricao(Texto(campos?[k]))) is { } i) return i;
+        if (quadros is not null)
             foreach (var q in quadros.OfType<JsonObject>())
                 foreach (var t in new[] { Texto(q["destaque"]), Texto(q["apoio"]) })
                     if (t is not null && InscricaoNoTexto(t) is { } i) return i;
@@ -110,7 +112,7 @@ public static class DadosDoProcesso
     {
         try
         {
-            if (JsonNode.Parse(json.ToArray()) is not JsonObject o) return null;
+            if (JsonNode.Parse(json) is not JsonObject o) return null;
             foreach (var k in new[] { "inscricao", "inscricao_municipal", "lote_candidato", "inscricao_imobiliaria" })
                 if (o[k] is JsonValue v && v.GetValueKind() == JsonValueKind.String && v.GetValue<string>() is { Length: >= 11 } s && s.All(char.IsAsciiDigit)) return s;
             if (o["candidate"] is JsonObject c)

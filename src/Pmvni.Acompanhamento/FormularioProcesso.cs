@@ -212,7 +212,8 @@ public static partial class FormularioProcesso
     {
         var s = (t ?? "").Trim();
         if (s.Length == 0) return ValorNovo.Vazio;
-        return double.TryParse(s.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? new ValorNovo(Numero: v) : new ValorNovo(Texto: s);
+        return double.TryParse(s.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v)
+            ? new ValorNovo(Numero: v) : new ValorNovo(Texto: s);
     }
 
     /// <summary>O valor de uma célula como o formulário o lê (para comparar com o que sai do campo).</summary>

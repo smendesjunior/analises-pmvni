@@ -379,7 +379,10 @@ public sealed partial class MainWindow
                 "Todas as opções voltam ao padrão, inclusive a pasta de processos, a pasta do kit, o LibreOffice e a assinatura digital escolhida. Continuam como estão: chaves de API, dados do profissional, pasta QGIS, planilha de acompanhamento, logins dos sites, leis anexadas, arquivos recentes e a tabela de Modelos da análise.",
                 "Restaurar", "Cancelar")) return false;
         var tinhaSoffice = ajustes.Soffice is not null;
+        var pastaAnterior = ajustes.PastaProcessosEfetiva;
         ajustes.RestaurarPadrao();
+        if (!string.Equals(pastaAnterior, ajustes.PastaProcessosEfetiva, StringComparison.OrdinalIgnoreCase))
+            InvalidarPastaProcessos();
         // A assinatura volta a "nenhuma": a senha lembrada do certificado sai do cofre junto.
         CofreSenhaCertificado.Remover(PastaDados.Raiz);
         certificadoConferido = null;

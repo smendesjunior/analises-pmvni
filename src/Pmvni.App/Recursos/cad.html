@@ -58,13 +58,13 @@ dialog{background:var(--paper);color:var(--text);border:1px solid var(--line);bo
     <div id="nav" hidden><small id="gridStep" title="Espaçamento entre as linhas finas da grade"></small></div>
   </div>
   <aside aria-label="Conferência e seleção">
-    <section id="selection"><h2>Seleção</h2><p id="selectionHint" class="hint">Abra um desenho para selecionar entidades.</p><ol id="entities"></ol><p id="interpretation" role="status" hidden></p><div class="actions"><button id="copyAi" hidden title="Copiar a resposta do ChatGPT Terra para a área de transferência">Copiar resposta</button></div></section>
+    <section id="selection"><h2>Seleção</h2><p id="selectionHint" class="hint">Abra um desenho para selecionar entidades.</p><ol id="entities"></ol><p id="interpretation" role="status" hidden></p><div class="actions"><button id="copyAi" hidden title="Copiar a resposta do Assistente IA para a área de transferência">Copiar resposta</button></div></section>
     <details id="warnings" hidden><summary>Avisos de leitura</summary><p id="notes"></p></details>
     <section id="toolPanel" hidden><h2 id="toolName"></h2><p id="toolTip" class="hint"></p><div id="dependencies"></div><form id="fields"><div id="inputs"></div><div class="actions"><button id="run" class="primary" type="submit">Conferir</button></div></form></section>
     <section id="results" hidden><h2>Resultados</h2><div id="findings"></div></section>
   </aside>
 </main>
-<footer><span id="activity" role="status"></span><button id="cancelAi" hidden title="Interromper a consulta ao ChatGPT Terra">Cancelar consulta</button><span id="message" role="status">Abra uma prancha DWG ou DXF para conferir.</span></footer>
+<footer><span id="activity" role="status"></span><button id="cancelAi" hidden title="Interromper a consulta ao Assistente IA">Cancelar consulta</button><span id="message" role="status">Abra uma prancha DWG ou DXF para conferir.</span></footer>
 <dialog id="textDialog"><form id="textForm"><h2>Inserir texto</h2><label class="field">Texto<input id="newText" maxlength="2000" required></label><label class="field">Altura em unidades do desenho<input id="newHeight" type="number" step="any" required></label><div class="actions"><button class="primary">Inserir</button><button type="button" id="cancelText">Cancelar</button></div></form></dialog>
 <dialog id="editDialog"><form id="editForm"><h2>Editar texto</h2><label class="field">Texto da entidade<textarea id="editText" rows="4" maxlength="8000"></textarea></label><p class="hint" id="dimHint" hidden>Use &lt;&gt; para exibir o valor medido automaticamente.</p><div class="actions"><button class="primary">Aplicar alteração</button><button type="button" id="cancelEdit">Cancelar</button></div></form></dialog>
 <dialog id="moveDialog"><form id="moveForm"><h2>Mover entidade</h2><p id="moveUnit" class="hint"></p><label class="field">Deslocamento em X<input id="dx" type="number" step="any" required value="0"></label><label class="field">Deslocamento em Y<input id="dy" type="number" step="any" required value="0"></label><div class="actions"><button class="primary">Mover</button><button type="button" id="cancelMove">Cancelar</button></div></form></dialog>
@@ -83,7 +83,7 @@ let gis = null, tool = null, results = [], selected = new Set(), highlighted = n
 let drag = null, frame = 0, W = 0, H = 0, dpr = 1, view = {x:0,y:0,s:1};
 let resultCount=40, selectionContext="";
 let draft=null, hover=null, terraTarget=null, busyText="", lastState="";
-const aiWaiting="Consultando o ChatGPT Terra…";
+const aiWaiting="Consultando o Assistente IA…";
 const drawings=[
   ["linha","Linha","Clique no ponto inicial e no ponto final."],
   ["polilinha","Polilinha aberta","Clique nos vértices da linha e pressione Enter ou Concluir."],
@@ -510,10 +510,10 @@ function refreshActivity(){
 // A consulta não bloqueia o desenho: só os botões de IA ficam indisponíveis até a resposta, e ela pode ser cancelada.
 function askTerra(r=null){
   if(busy||source!=="main"||!docs.main)return;
-  if(pendingAi){message("Aguarde a resposta do ChatGPT Terra ou cancele a consulta em andamento.");return;}
+  if(pendingAi){message("Aguarde a resposta do Assistente IA ou cancele a consulta em andamento.");return;}
   const ids=r?r.ids||[]:[...selected];
-  if(!r&&!ids.length){message("Selecione de 1 a 30 entidades para consultar o ChatGPT Terra.");return;}
-  if(!r&&ids.length>30){message("Selecione até 30 entidades para consultar o ChatGPT Terra.");return;}
+  if(!r&&!ids.length){message("Selecione de 1 a 30 entidades para consultar o Assistente IA.");return;}
+  if(!r&&ids.length>30){message("Selecione até 30 entidades para consultar o Assistente IA.");return;}
   pendingAi=true;aiContext=contextKey();terraTarget=r;
   if(r){r.terra=aiWaiting;r.terraOk=false;}
   else{$("interpretation").hidden=false;$("interpretation").textContent=aiWaiting;$("copyAi").hidden=true;}
@@ -692,9 +692,9 @@ function showResults(){
     }else el.append(make("p",r.detail));
     const actions=make("div",null,"actions");
     if(r.ids?.length||r.revisionIds?.length||r.segments?.length)actions.append(button("Localizar","Enquadrar e realçar as entidades deste resultado",()=>locate(r)));
-    const ai=button("ChatGPT Terra","Enviar este resultado ao ChatGPT Terra e pedir uma explicação breve",()=>askTerra(r));
+    const ai=button("Assistente IA","Enviar este resultado ao Assistente IA e pedir uma explicação breve",()=>askTerra(r));
     ai.disabled=busy||pendingAi;actions.append(ai);
-    if(r.terraOk)actions.append(button("Copiar resposta","Copiar a resposta do ChatGPT Terra para a área de transferência",()=>{send("copiar",{texto:r.terra});message("Resposta copiada.");}));
+    if(r.terraOk)actions.append(button("Copiar resposta","Copiar a resposta do Assistente IA para a área de transferência",()=>{send("copiar",{texto:r.terra});message("Resposta copiada.");}));
     window.CadAssistente?.acoes(actions,r); // Ao relatório e Ao despacho: a IA redige e o analista revê antes (cad-ia-assistente.js)
     el.append(actions);
     if(r.terra)el.append(make("p",r.terra,r.terraOk||r.terra===aiWaiting?"":"review"));
@@ -705,7 +705,7 @@ function showResults(){
 function handle(m){
   if(m.tipo==="terra"||m.tipo==="terraFalha"){
     const ok=m.tipo==="terra", target=terraTarget, same=aiContext===contextKey();
-    const text=ok?String(m.texto||""):(m.mensagem||"A consulta ao ChatGPT Terra falhou.");
+    const text=ok?String(m.texto||""):(m.mensagem||"A consulta ao Assistente IA falhou.");
     pendingAi=false;terraTarget=null;refreshActivity();
     if(target){
       // A resposta fica no apontamento que a pediu, mesmo que a seleção tenha mudado enquanto a IA respondia.
@@ -713,9 +713,9 @@ function handle(m){
     }else if(same){
       $("interpretation").hidden=!!m.cancelada;$("interpretation").textContent=text;$("copyAi").hidden=!ok;
     }else if(ok){
-      showResults();message("A seleção mudou enquanto o ChatGPT Terra respondia. Consulte de novo para a seleção atual.");return;
+      showResults();message("A seleção mudou enquanto o Assistente IA respondia. Consulte de novo para a seleção atual.");return;
     }
-    showResults();message(ok?"Resposta do ChatGPT Terra recebida.":text);return;
+    showResults();message(ok?"Resposta do Assistente IA recebida.":text);return;
   }
   if(m.tipo==="documento"){
     const update=!!m.atualizacao && !!docs.main, previousLayout=layout, previousSelection=[...selected], previousView={...view};

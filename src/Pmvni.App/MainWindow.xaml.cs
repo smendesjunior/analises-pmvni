@@ -248,6 +248,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             try { gpiOculto?.Close(); } catch { }
             try { FecharGedOculto(); } catch { }
             try { leitorImoveis?.Close(); } catch { }
+            FecharPdf();
             vidaCad.Cancel();
             try { webCad?.Close(); } catch { }
             FecharWhatsApp();
@@ -323,7 +324,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     void AplicarLargura(double largura)
     {
         if (double.IsNaN(largura) || largura <= 0) largura = Raiz.ActualWidth;
-        Faixa.Compacta = ajustes.FaixaRotulos switch { "sempre" => false, "icones" => true, _ => largura < 1000 };
+        Faixa.Compacta = moduloAtual == Modulo.Pdf && compactoPdf || (ajustes.FaixaRotulos switch { "sempre" => false, "icones" => true, _ => largura < 1000 });
         ArteCabecalho.Width = largura < 1100 ? 369 : 492;
         ArteCabecalho.Height = largura < 1100 ? 60 : 80;
         TextosAnalise.Visibility = Visibility.Visible;
@@ -481,7 +482,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         var janelas = await AutotesteJanelas.ConferirAsync();
                         // E o ciclo do brilho "trabalhando" (sem halo ocioso, em página oculta ou depois do fim).
                         var brilho = await AutotesteBrilho.ConferirAsync(ambiente);
-                        try { await AutotesteConsumo.ConferirAsync(); await AutotesteGrupoDespacho.ConferirAsync(); }
+                        try { await AutotesteConsumo.ConferirAsync(); await AutotesteGrupoDespacho.ConferirAsync(); await ConferirPaginaPdfAsync(); }
                         catch (Exception erro) { Autoteste.GravarErro(erro.ToString()); Application.Current.Exit(); return; }
                         Autoteste.GravarSucesso(ambiente.BrowserVersionString, janelas, brilho, AutotesteDosAgentes());
                     }
@@ -829,6 +830,11 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                         if (!abriu) Close();
                     }
                 }
+                else if (Path.GetExtension(arquivo).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                {
+                    await MudarModuloAsync(Modulo.Pdf);
+                    await AbrirDocumentoPdfAsync(arquivo);
+                }
                 else if (Path.GetExtension(arquivo).ToLowerInvariant() is ".dwg" or ".dxf")
                 {
                     await MudarModuloAsync(Modulo.Cad);
@@ -920,6 +926,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     {
         var anterior = moduloAtual;
         moduloAtual = m;
+        if (m == Modulo.Pdf || anterior == Modulo.Pdf) AplicarLargura(Raiz.ActualWidth);
         if (m != Modulo.Acompanhamento) PararVigiaPlanilha();
         PaginaDeSites.AtivarPeriodicos(janelaAtiva && Modulos.EhSite(m));
 
@@ -929,6 +936,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         PaginaDeLegislacao.Visibility = m == Modulo.Legislacao ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAjustes.Visibility = m == Modulo.Ajustes ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeSites.Visibility = Modulos.EhSite(m) ? Visibility.Visible : Visibility.Collapsed;
+        PainelPdf.Visibility = m == Modulo.Pdf ? Visibility.Visible : Visibility.Collapsed;
         PainelCad.Visibility = m == Modulo.Cad ? Visibility.Visible : Visibility.Collapsed;
         PainelWhatsApp.Visibility = m == Modulo.WhatsApp ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeImoveis.Visibility = m == Modulo.Imoveis ? Visibility.Visible : Visibility.Collapsed;
@@ -945,11 +953,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         AlternarCorreio(UsandoCorreio);
         if (Faixa.Definicao?.Modulo != m)
         {
-            var f = Faixas.Para(m);
+            var f = m == Modulo.Pdf ? FaixaPdfVisivel() : Faixas.Para(m);
             Faixa.Montar(f, f.AbaPadrao);
             if (m == Modulo.Correio) SincronizarFaixaContextual();
         }
         Soltar(() => AtualizarModelosAsync(forcar: false)); // o registro de modelos do kit, lido uma vez por pasta do kit (habilita o Novo despacho)
+        if (m == Modulo.Pdf) AtualizarModeloPdf();
         TrilhoModulos.Marcar(m);
         TrocarPesquisaDeModulo(anterior, m);
         EntrarNoModuloDePastas(m);
@@ -969,6 +978,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     void RegistrarManipuladores()
     {
         RegistrarComandosCad();
+        RegistrarPdf();
         RegistrarComandosWhatsApp();
         // Sistemas da Prefeitura (navegador embutido).
         manipuladores[ComandosApp.SiteVoltar] = () => { PaginaDeSites.Voltar(); return Task.CompletedTask; };

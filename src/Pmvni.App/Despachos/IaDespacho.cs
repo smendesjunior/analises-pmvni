@@ -175,7 +175,8 @@ internal static class IaDespacho
     /// <see cref="EscolhaIa.Argumentos"/>); <see cref="Ambiente"/>: ajusta as variáveis do processo filho (tira as chaves herdadas e, nas
     /// APIs, põe só a chave da fonte escolhida — <c>AmbienteFilho.Aplicar</c>).</summary>
     internal sealed record OpcoesIa(bool PreferirCodex = false, IReadOnlyList<string>? ArgumentosCodex = null, bool SemArquivos = false, TimeSpan? Limite = null,
-        IReadOnlyList<string>? ArgumentosClaude = null, Action<IDictionary<string, string?>>? Ambiente = null);
+        IReadOnlyList<string>? ArgumentosClaude = null, Action<IDictionary<string, string?>>? Ambiente = null, ComandoIa? ComandoPontual = null,
+        bool ClaudeStreamJson = false);
 
     /// <summary>A linha de comando de uma pergunta: o programa, os argumentos (sempre separados) e, no Codex, o arquivo da resposta final.</summary>
     internal sealed record ComandoIa(string Programa, IReadOnlyList<string> Argumentos, string? UltimaMensagem, bool Codex);
@@ -202,8 +203,10 @@ internal static class IaDespacho
         }
         if (!temClaude)
             throw new InvalidOperationException("Nenhum programa de IA encontrado. Instale e entre no Claude Code ou no Codex em Ajustes › Inteligência artificial.");
-        args.AddRange(["-p", "--output-format", "text", "--permission-mode", "dontAsk", "--strict-mcp-config", "--disable-slash-commands",
+        var stream = opcoes?.ClaudeStreamJson == true;
+        args.AddRange(["-p", "--output-format", stream ? "stream-json" : "text", "--permission-mode", "dontAsk", "--strict-mcp-config", "--disable-slash-commands",
             "--settings", """{"disableAllHooks":true}""", "--tools", comPasta && !semArquivos ? "Read,Grep,Glob" : ""]);
+        if (stream) args.AddRange(["--input-format", "stream-json", "--verbose"]);
         if (opcoes?.ArgumentosClaude is { } escolha) args.AddRange(escolha);
         if (comPasta && !semArquivos)
         {
@@ -252,7 +255,7 @@ internal static class IaDespacho
         var extras = semArquivos ? [] : (pastasExtras ?? []).Where(Directory.Exists).ToList();
         if (extras.Count > 0)
             prompt += "\n\nPastas que você pode ler (só leitura), além da pasta de trabalho:\n" + string.Join("\n", extras.Select(e => "- " + e));
-        var comando = Montar(claude, codex, dir, pasta is not null, extras, opcoes);
+        var comando = opcoes?.ComandoPontual ?? Montar(claude, codex, dir, pasta is not null, extras, opcoes);
         var ultima = comando.UltimaMensagem;
         if (ultima is not null) ApagarRespostasAntigas(Path.GetDirectoryName(ultima)!, DateTime.UtcNow);
         var tempo = opcoes?.Limite ?? Limite;
@@ -263,7 +266,7 @@ internal static class IaDespacho
             var (codigo, catalogo) = await Pmvni.Agentes.ExecucaoProcesso.RodarAsync(comando.Programa,
                 ["--disable", "plugins", "--disable", "apps", "mcp", "list", "--json"], dir,
                 env => opcoes?.Ambiente?.Invoke(env), TimeSpan.FromSeconds(20), ct);
-            if (codigo != 0) throw new InvalidOperationException("O Codex não conseguiu listar os servidores MCP para a revisão textual.");
+            if (codigo != 0) throw new InvalidOperationException("O Codex não conseguiu listar os servidores MCP para esta consulta.");
             var posicao = si.ArgumentList.Count - 1;
             foreach (var a in DesativarServidores(catalogo)) si.ArgumentList.Insert(posicao++, a);
         }
@@ -299,6 +302,8 @@ internal static class IaDespacho
                 if (motivo.Length > 600) motivo = "…" + motivo[^600..];
                 if (motivo.Length == 0) motivo = $"o programa terminou com o código {p.Processo.ExitCode} sem explicar o motivo ({Path.GetFileName(si.FileName)}). Confira se você entrou na conta em Ajustes › Inteligência artificial.";
                 // Login vencido (2026-11-17, visto no Claude Code: "Failed to authenticate: OAuth session expired"): diz o que fazer.
+                if (opcoes?.ComandoPontual is not null && LoginVencido(motivo))
+                    throw new InvalidOperationException("Entre novamente no Antigravity com a conta Google e repita a consulta.");
                 if (LoginVencido(motivo))
                     throw new InvalidOperationException($"O login do {(si.FileName.Contains("codex", StringComparison.OrdinalIgnoreCase) ? "Codex" : "Claude Code")} venceu. "
                         + "Entre de novo em Ajustes › Inteligência artificial (botão Entrar no cartão dele) ou escolha outra IA em Modelos de IA.");

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Pmvni.Imoveis;
 
@@ -16,7 +17,7 @@ static class Html
 /// grupos Identificação, Cadastro e entorno, Áreas e edificação e Zona e condicionantes, com as etiquetas. Depois vêm os quadros próprios
 /// da consulta (confrontantes, geometria, cadastro completo, fontes e ressalvas), nas tabelas do mesmo modelo. Só o que a base mostra: sem
 /// índices urbanísticos, sem documentos pessoais, com as ressalvas de método.</summary>
-public static class RelatorioHtml
+public static partial class RelatorioHtml
 {
     static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
     static string M2(double v) => v.ToString("N2", Br) + " m²";
@@ -42,7 +43,9 @@ public static class RelatorioHtml
         .folha { width: 210mm; margin: 16px auto; background: #fff; padding: 12mm 14mm 12mm; box-shadow: 0 2px 10px rgba(20,45,71,.15); }
         @media print { html { background: #fff; } .folha { margin: 0; width: auto; padding: 0; box-shadow: none; } }
         .cabp { display: block; width: 100%; height: auto; margin-bottom: 5mm; }
-        .tb td.n, .tb th.n { text-align: right; white-space: nowrap; }
+        .tb td.n, .tb th.n { text-align: right; }
+        .folha .tb td.n, .folha .tb th.n { padding-inline: 4px; overflow-wrap: anywhere; }
+        .folha .tb td.n .lchip.fonte { display: block; width: fit-content; margin: 0 0 2px auto; }
         .rotulo-ilustrado {display:inline-grid;grid-template-columns:1.05em minmax(0,1fr);align-items:baseline;column-gap:.45em;max-width:100%;vertical-align:baseline}
         .folha .rotulo-ilustrado > span {font:inherit;color:inherit;letter-spacing:inherit}
         .rotulo-ilustrado .glifo-item {align-self:start;margin:.15em 0 0;}
@@ -100,7 +103,7 @@ public static class RelatorioHtml
         var mapa = MapaLocalizacao.DaAnalise(b, a, new OpcoesMapa
         {
             Endereco = c.EnderecoCompleto,
-            Proprietario = DadosBci.Texto(c.Contribuinte).Trim(),
+            Proprietario = SemDocumentos(DadosBci.Texto(c.Contribuinte)).Trim(),
             Cotas = cotas,
         });
 
@@ -121,7 +124,7 @@ public static class RelatorioHtml
         // ── capa ──
         s.Append("<div class=\"cover\"><div class=\"ttl-row\"><div class=\"ttl\"><span class=\"vbar\"></span><h1>RELATÓRIO CADASTRAL<br>E TERRITORIAL</h1></div>");
         s.Append($"<div class=\"dates\"><div><span>CONSULTA</span><b>{geradoEm.ToString("dd/MM/yyyy", Br)}</b></div><div><span>BASE LIDA EM</span><b>{b.LidaEm.ToString("dd/MM/yyyy", Br)}</b></div></div></div>");
-        s.Append($"<div class=\"band\"><div class=\"proc\">INSCRIÇÃO {Html.E(r.InscricaoMunicipal)}</div><div class=\"name\">{Html.E(DadosBci.Texto(c.Contribuinte).ToUpper(Br))}</div></div>");
+        s.Append($"<div class=\"band\"><div class=\"proc\">INSCRIÇÃO {Html.E(r.InscricaoMunicipal)}</div><div class=\"name\">{Html.E(SemDocumentos(DadosBci.Texto(c.Contribuinte)).ToUpper(Br))}</div></div>");
         s.Append("<div class=\"info\">");
         Quadro(s, c.Endereco is null ? "y" : "g", "LOCALIZAÇÃO", c.Endereco ?? "Endereço não informado", DadosBci.Texto(c.Bairro));
         Quadro(s, c.Utilizacao is null ? "y" : "g", "CARACTERIZAÇÃO", c.Utilizacao ?? "Utilização não informada",
@@ -179,7 +182,9 @@ public static class RelatorioHtml
         if (r.Campo("status_cruzamento_pessoas") is "AMBIGUA")
             s.Append("<div class=\"note\"><span class=\"bang\">!</span><b>VÍNCULO AMBÍGUO</b><em></em><span>O vínculo com a tabela Pessoas é ambíguo (mais de uma pessoa candidata pelo par código e documento): nenhuma foi escolhida.</span></div>");
         Secao(s, "MOBILIDADE URBANA", $"Inscrição {r.InscricaoMunicipal} · {c.EnderecoCompleto} · SQLink PMU: só o trecho da via (e a calçada) em que o imóvel faz frente.");
-        var via = string.Join(" ", new[]{r.Campo("tipo_do_logradouro"),r.Campo("logradouro")}.Where(x=>!string.IsNullOrWhiteSpace(x)));
+        var via = DadosBci.DoBci(c.Endereco)
+            ? DadosBci.Texto(c.Endereco).Split(',', 2)[0].Trim()
+            : string.Join(" ", new[] { r.Campo("tipo_do_logradouro"), r.Campo("logradouro") }.Where(x => !string.IsNullOrWhiteSpace(x)));
         // 2026-12-07 (usuário): o caminho A (testada) devolve UM trecho de via e UMA calçada; os demais IDs da mesma via achados ao longo da
         // testada saem só listados. O caminho B (nome da via) só roda quando o A não achou nada, e nunca acrescenta um segundo trecho.
         var frente = b.Mobilidade.FrenteNaTestada(b, a, via, aceitarInscricaoAnterior: true);
@@ -470,14 +475,12 @@ public static class RelatorioHtml
 
     /// <summary>Um campo das abas numeradas do BCI pelo nome sem acento ("13.67 - AREA TOTAL DA EDIFICACAO" → "AREA TOTAL DA EDIFICACAO");
     /// null quando vazio no GPI.</summary>
-    static string? CampoBci(IReadOnlyDictionary<string, Dictionary<string, string>>? bci, params string[] nomes)
+    internal static string? CampoBci(IReadOnlyDictionary<string, Dictionary<string, string>>? bci, params string[] nomes)
     {
         if (bci is null) return null;
-        static string Chave(string t) => string.Concat(t.Normalize(NormalizationForm.FormD)
-            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)).ToUpperInvariant().Trim();
-        var alvos = nomes.Select(Chave).ToHashSet(StringComparer.Ordinal);
+        var alvos = nomes.Select(ChaveBci).ToHashSet(StringComparer.Ordinal);
         return bci.Where(a => a.Key != DadosBci.AbaCadastro).SelectMany(a => a.Value)
-            .Where(p => alvos.Contains(Chave(p.Key.Split(" - ", 2).Last())) && Preenchido(p.Value))
+            .Where(p => alvos.Contains(ChaveBci(p.Key.Split(" - ", 2).Last())) && Preenchido(p.Value))
             .Select(p => p.Value.Trim()).FirstOrDefault();
     }
 
@@ -527,7 +530,7 @@ public static class RelatorioHtml
         var semCamada = b[Camada.Edificacoes] is null;
         var construida = Medida(c.AreaConstruida);
         var areaUnidade = Medida(c.AreaUnidade);
-        if (a.Lote is null && doBci.Count == 0 && construida is null) return usados;
+        if (a.Lote is null && doBci.Count == 0 && construida is null && areaUnidade is null) return usados;
 
         s.Append("<section class=\"bci-bloco\">");
         Secao(s, "EDIFICAÇÕES EXISTENTES", "Uma linha por inscrição com edificação desenhada no lote (base QGIS; blocos da mesma inscrição somados) e a edificação registrada no BCI da inscrição consultada.");
@@ -547,9 +550,9 @@ public static class RelatorioHtml
             var chave = Inscricoes.Normalizar(r.InscricaoMunicipal);
             projecaoDaInscricao = a.Edificacoes.Where(e => chave is not null && Inscricoes.Normalizar(e.Inscricao) == chave).Sum(e => e.AreaNoLote);
         }
-        else if (construida is > 0)
+        else if (construida is > 0 || areaUnidade is > 0)
             s.Append($"<tr><td>1</td><td>{Html.E(r.InscricaoMunicipal)} <i class=\"lchip g\">ESTA</i></td><td>Imóvel consultado (dados na ficha acima)</td><td class=\"n\">0</td>" +
-                $"<td class=\"n\">{(areaUnidade is > 0 ? ValorComFonte(c.AreaUnidade!) : "—")}</td><td class=\"n\">{ValorComFonte(c.AreaConstruida!)}</td><td class=\"n\">—</td></tr>");
+                $"<td class=\"n\">{(areaUnidade is > 0 ? ValorComFonte(c.AreaUnidade!) : "—")}</td><td class=\"n\">{(construida is > 0 ? ValorComFonte(c.AreaConstruida!) : "—")}</td><td class=\"n\">—</td></tr>");
         else
             s.Append($"<tr><td colspan=\"7\">{(a.Lote is null ? "Sem lote desenhado: nenhuma edificação a cruzar." : semCamada ? "Camada de edificações indisponível na base consultada." : "Nenhuma edificação desenhada no lote na base.")}</td></tr>");
         s.Append("</tbody></table>");
@@ -597,7 +600,8 @@ public static class RelatorioHtml
                 var itens = doCadastro
                     ? DadosBci.Linhas(bci).Where(l => l.Rotulo is "Loteamento")
                         .Select(l => KeyValuePair.Create(l.Rotulo, l.Valor.StartsWith("(BCI) ", StringComparison.Ordinal) ? l.Valor[6..] : l.Valor)).ToArray()
-                    : campos.Where(p => Preenchido(p.Value) && !camposUsados.Contains(ChaveBci(p.Key.Split(" - ", 2).Last()))).ToArray();
+                    : campos.Where(p => Preenchido(p.Value) && !CampoDocumento().IsMatch(p.Key)
+                        && !camposUsados.Contains(ChaveBci(p.Key.Split(" - ", 2).Last()))).ToArray();
                 if (doCadastro)
                 {
                     // Os campos lidos pelo rótulo da tela ("GPI - Rótulo - Observação") já têm nome legível: entram com ele, sem repetir
@@ -606,7 +610,7 @@ public static class RelatorioHtml
                     var mostrados = itens.Select(i => i.Value.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
                     itens = [.. itens, .. campos.Where(p => p.Key.StartsWith(prefixo, StringComparison.Ordinal) && p.Key.Length > prefixo.Length
                             && Preenchido(p.Value) && DadosBci.CampoDoCadastro(p.Key)
-                            && !System.Text.RegularExpressions.Regex.IsMatch(p.Key, @"CPF|CNPJ|RG|Documento|Identidade", System.Text.RegularExpressions.RegexOptions.IgnoreCase)   // documentos pessoais não vão ao relatório
+                            && !CampoDocumento().IsMatch(p.Key)
                             && !System.Text.RegularExpressions.Regex.IsMatch(p.Key, @"^GPI - Rótulo - (Nome|Contribuinte|Nome do Contribuinte|Proprietário|Logradouro|Endereço|Número|Nº|Numero|Complemento|Bairro|Situação|Estado)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)   // já na ficha consolidada
                             && !itens.Any(i => i.Value.Contains(p.Value.Trim(), StringComparison.OrdinalIgnoreCase))
                             && mostrados.Add(p.Value.Trim()))
@@ -655,8 +659,11 @@ public static class RelatorioHtml
     static void ComplementoLinhaBci(StringBuilder s, string linha, string legenda, bool vinculos)
     {
         var partes = System.Text.RegularExpressions.Regex.Split(linha, @"\s{2,}");
-        void Par(string rotulo, string valor) =>
+        void Par(string rotulo, string valor)
+        {
+            if (CampoDocumento().IsMatch(rotulo)) return;
             s.Append($"<tr><td class=\"lfl\">{RotuloIlustrado(SemDocumentos(rotulo))}</td><td class=\"lfv\"><b>{Html.E(SemDocumentos(valor))}</b></td></tr>");
+        }
         if (vinculos)
         {
             if (partes.All(p => LegendaBci(p.TrimEnd(':').Trim()) is "Contribuinte" or "Vínculo")) return;
@@ -796,7 +803,7 @@ public static class RelatorioHtml
         // e a etiqueta diz se o desenho é mesmo o dela.
         Por(id, "Endereço", c.Endereco);
         Por(id, "Bairro", c.Bairro, apos: "Endereço");
-        Por(id, "Proprietário", c.Contribuinte, apos: "Bairro");
+        Por(id, "Proprietário", c.Contribuinte is null ? null : SemDocumentos(c.Contribuinte), apos: "Bairro");
         if (mapa is null)
             Por(id, "Inscrição", c.Inscricao, apos: "Proprietário", chip: "SEM LOTE NO MAPA", alerta: "r");
         else
@@ -853,9 +860,15 @@ public static class RelatorioHtml
         s.Append("</div>");
     }
 
-    /// <summary>CPF e CNPJ escritos com pontuação (em campos como "Vínculos") saem do relatório: minimização de dados pessoais.</summary>
-    public static string SemDocumentos(string? s) => s is null ? "" : System.Text.RegularExpressions.Regex.Replace(s,
-        @"\b\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}\b|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b", "[documento omitido]");
+    [GeneratedRegex(@"CPF|CNPJ|\bRG\b|Documento|Identidade", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CampoDocumento();
+
+    [GeneratedRegex(@"\b(?:\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2}|(?:CPF|CNPJ|RG)\s*[:\-]?\s*\d[\d.\-/]*\d)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DocumentoNoTexto();
+
+    /// <summary>Omitir documento pontuado ou identificado pelo rótulo. Uma sequência de 14 dígitos sem rótulo pode ser a inscrição municipal.</summary>
+    public static string SemDocumentos(string? s) => s is null ? "" : DocumentoNoTexto().Replace(s, "[documento omitido]");
 
     static string Juntar(params string?[] partes) => Juntar(partes, " • ");
     static string Juntar(string?[] partes, string sep) => string.Join(sep, partes.Where(p => !string.IsNullOrWhiteSpace(p)));

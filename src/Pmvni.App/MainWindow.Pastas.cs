@@ -223,9 +223,19 @@ public sealed partial class MainWindow
     {
         ajustes.PastaProcessos = string.IsNullOrWhiteSpace(pasta) ? null : pasta;
         SalvarAjustes();
+        InvalidarPastaProcessos();
+        AtualizarPaginaDePastas();
+        AtualizarComandos();
+    }
+
+    void InvalidarPastaProcessos()
+    {
         CancelarLeituras();
+        InvalidarPastasDaPesquisaGeral();
         processosLidos = despachosLidos = false;
         pastaLida = null;
+        anoProcessos = null;
+        despachosDoProcesso = false;
         linhasProcessos = [];
         todosDespachos = [];
         processoEscolhido = null;
@@ -250,8 +260,6 @@ public sealed partial class MainWindow
         PaginaDeProcessos.TextoSemProcesso.Visibility = Visibility.Visible;
         PaginaDeProcessos.TextoContagem.Text = PaginaDeDespachos.TextoContagem.Text = "";
         PaginaDeProcessos.TextoListaVazia.Visibility = PaginaDeDespachos.TextoListaVazia.Visibility = Visibility.Collapsed;
-        AtualizarPaginaDePastas();
-        AtualizarComandos();
     }
 
     /// <summary>Ajustes › Pasta de processos › Escolher pasta…: o seletor de pastas do Windows (o roteiro troca por uma resposta fixa).</summary>

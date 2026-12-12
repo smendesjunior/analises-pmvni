@@ -176,7 +176,7 @@ public sealed partial class MainWindow
         fimDaConsultaIaConferencia = fim.Task;
         try
         {
-            return await IaCad.PerguntarAsync(await LerPecasAsync(), ajustes.RotaCodex, instrucoes, contextoJson, consulta.Token);
+            return await ConsultarCadEscolhidoAsync(ModeloPrancha.Ler(ajustes.ModeloCad), await LerPecasAsync(), instrucoes, contextoJson, consulta.Token);
         }
         finally
         {

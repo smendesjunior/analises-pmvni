@@ -655,7 +655,7 @@
   }
   function aoResponder(c, m) {
     const texto = String(m.texto || "").trim();
-    conversa.push({ pergunta: c.pergunta, resposta: cortar(texto, 600) });
+    conversa.push({ modelo: m.modelo, pergunta: c.pergunta, resposta: cortar(texto, 600) });
     if (conversa.length > 12) conversa.shift();
     const item = c.item?.isConnected ? c.item : el.conversa.appendChild(novoElemento("article", { class: "item" }));
     item.append(novoElemento("span", { class: "status ok", text: "Resposta" }), novoElemento("p", { class: "ia-texto", text: texto }));

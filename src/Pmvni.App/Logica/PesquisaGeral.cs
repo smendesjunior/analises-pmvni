@@ -278,6 +278,7 @@ public static class PesquisaGeral
         Modulo.Legislacao => "leis normas",
         Modulo.Acompanhamento => "planilha tramitação",
         Modulo.Alvaras => "alvará alvaras licença obra projeto aprovado lista",
+        Modulo.Pdf => "projeto prancha recorte perguntas rampa PDF",
         Modulo.Cad => "dwg desenho projetos cotas escala conferência",
         Modulo.WhatsApp => "zap mensagens conversa chat extensões chrome",
         Modulo.Imoveis => "qgis cadastro lotes",
@@ -318,6 +319,62 @@ public static class PesquisaGeral
             return new ItemPesquisaGeral(TipoResultadoGeral.Processo, p.Requerente ?? p.NomePasta, numero is null ? "Pasta de processo" : "Processo " + numero,
                 Glifos.Pasta, "processo:" + p.Pasta.ToUpperInvariant(), [p.NomePasta, numero], p);
         }).ToList();
+
+    /// <summary>Lista apenas os nomes dos arquivos da raiz e de um nível de subpastas. O limite vale
+    /// para a varredura inteira, inclusive se todos os arquivos estiverem na pasta de um único processo.</summary>
+    internal static List<(string Caminho, Processo? Processo)> ArquivosDosProcessos(
+        IReadOnlyList<Processo> processos, CancellationToken ct = default, int limite = 20000)
+    {
+        static bool Ignorar(FileSystemInfo i)
+        {
+            try { return i.LinkTarget is not null || i.Attributes.HasFlag(FileAttributes.Hidden); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+        }
+        var lista = new List<(string, Processo?)>();
+        void LerPasta(Processo p, string pasta, bool raiz, bool etapa)
+        {
+            try
+            {
+                foreach (var f in new DirectoryInfo(pasta).EnumerateFiles())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (f.Name.StartsWith("~$", StringComparison.Ordinal)) continue;
+                    var incluir = f.Extension.ToLowerInvariant() switch
+                    {
+                        ".rpmvni" or ".pmvrel" => raiz || etapa,
+                        ".pdf" or ".docx" or ".doc" => true,
+                        ".odt" or ".xlsx" or ".xls" or ".ods" or ".dwg" or ".dxf" or ".jpg" or ".jpeg" or ".png"
+                            or ".tif" or ".tiff" or ".txt" or ".rtf" or ".kml" or ".kmz" => !etapa,
+                        _ => false,
+                    };
+                    if (!incluir || Ignorar(f)) continue;
+                    lista.Add((f.FullName, p));
+                    if (lista.Count >= limite) return;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        }
+        foreach (var p in processos)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (lista.Count >= limite) break;
+            LerPasta(p, p.Pasta, raiz: true, etapa: false);
+            if (lista.Count >= limite) break;
+            try
+            {
+                foreach (var d in new DirectoryInfo(p.Pasta).EnumerateDirectories())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (Ignorar(d)) continue;
+                    var etapa = Etapas.PastaDeRelatorio(d.FullName) || d.Name.StartsWith("DESPACHO", StringComparison.OrdinalIgnoreCase);
+                    LerPasta(p, d.FullName, raiz: false, etapa);
+                    if (lista.Count >= limite) break;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        }
+        return lista;
+    }
 
     /// <summary>Arquivos achados nas pastas dos processos: <c>.rpmvni</c>/<c>.pmvrel</c> são relatórios (abrem no editor); <c>.docx</c>,
     /// <c>.doc</c> e <c>.pdf</c> das pastas <c>DESPACHO NN</c> são despachos (abrem no programa deles); os demais (1.0.0: DOCUMENTOS,

@@ -665,8 +665,18 @@
 
           <!-- ===== Modelos da análise ===== -->
           <StackPanel x:Name="CategoriaModelos" Tag="modelos" Spacing="12" Visibility="Collapsed">
-            <!-- 2026-12-06: dois grupos. Relatório de análise técnica (os perfis do analise-chatgpt/analise-claude) e Comparativo de projetos
-                 (o plugin e o modelo do comparativo-chatgpt/comparativo-claude; MainWindow.ModelosDaAnalise.cs, MostrarComparativoDoPlugin). -->
+            <TextBlock Text="Análise de pranchas" Style="{StaticResource PmvniTituloSecao}"/>
+            <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Grid Padding="16,12" RowSpacing="10" ColumnSpacing="12">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <ComboBox x:Name="ModeloPaginaPdf" x:FieldModifier="internal" Header="Modelo da página PDF" HorizontalAlignment="Stretch"/>
+                <ComboBox x:Name="NivelPaginaPdf" x:FieldModifier="internal" Grid.Column="1" Header="Esforço" MinWidth="155" HorizontalAlignment="Stretch" AutomationProperties.Name="Esforço da página PDF"/>
+                <ComboBox x:Name="ModeloPaginaCad" x:FieldModifier="internal" Grid.Row="1" Header="Modelo da página CAD" HorizontalAlignment="Stretch"/>
+                <ComboBox x:Name="NivelPaginaCad" x:FieldModifier="internal" Grid.Column="1" Grid.Row="1" Header="Esforço" MinWidth="155" HorizontalAlignment="Stretch" AutomationProperties.Name="Esforço da página CAD"/>
+                <TextBlock x:Name="EstadoModelosPrancha" x:FieldModifier="internal" Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource PmvniAjusteAjuda}" TextWrapping="Wrap"/>
+              </Grid>
+            </Border>
             <TextBlock TextAlignment="Left" Text="Relatório de análise técnica" Style="{StaticResource PmvniTituloSecao}"/>
             <StackPanel x:Name="CartaoPerfisDoPlugin" x:FieldModifier="internal" Spacing="12">
               <!-- 2026-12-02: ao lado do plugin, as pré-definições (PreDefinicoesModelos): ChatGPT Terra, Sol, Astra; Claude Sonnet, Opus, Fable.

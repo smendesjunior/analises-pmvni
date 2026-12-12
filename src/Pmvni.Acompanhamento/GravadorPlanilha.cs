@@ -207,18 +207,18 @@ public static class GravadorPlanilha
             {
                 // As fórmulas ficam (a linha volta a ser "livre", só com fórmula): apagar a mestra de uma fórmula compartilhada estragaria a coluna.
                 foreach (var c in colunas)
-                    if (Celula(row, linha, c)?.Element(S + "f") is null) Escrever(row, linha, c, ValorNovo.Vazio, null);
+                    if (Celula(row, linha, c)?.Element(S + "f") is null) Escrever(p, row, linha, c, ValorNovo.Vazio, null);
                 ocupadas.Remove(linha);
             }
             else
             {
-                var atual = lida.Linhas.FirstOrDefault(x => x.Linha == linha);
                 foreach (var (c, v) in a.Valores)
                 {
-                    // Preenchimento automático: o que já está na célula na hora de gravar (digitado no Excel ou no app) nunca é trocado.
-                    if (a.SomenteSeVazias && atual?.Celula(c) is { } existe && (existe.Texto.Trim().Length > 0 || existe.Numero is not null)) continue;
-                    DesfazerMestra(dados, Celula(row, linha, c));
-                    Escrever(row, linha, c, v, Celula(Linha(dados, modelo, null), modelo, c));
+                    // O XML já contém as edições anteriores deste lote e eventuais fórmulas ainda sem valor calculado.
+                    var atual = Celula(row, linha, c);
+                    if (a.SomenteSeVazias && atual is not null && !p.Valor(atual).EhVazia) continue;
+                    DesfazerMestra(dados, atual);
+                    Escrever(p, row, linha, c, v, Celula(Linha(dados, modelo, null), modelo, c));
                 }
                 // Linha nova: as fórmulas da linha-modelo (ex.: dias sem atualização) vêm junto, com as referências na linha nova.
                 if (a.Linha is null)
@@ -270,7 +270,7 @@ public static class GravadorPlanilha
         return nova;
     }
 
-    static void Escrever(XElement row, int r, int c, ValorNovo v, XElement? modelo)
+    static void Escrever(PacoteXlsx p, XElement row, int r, int c, ValorNovo v, XElement? modelo)
     {
         var existente = Celula(row, r, c);
         if (v.EhVazio)
@@ -283,7 +283,7 @@ public static class GravadorPlanilha
         var cel = existente ?? Celula(row, r, c, modelo);
         cel.Elements().Remove();
         cel.Attribute("t")?.Remove();
-        if (v.Data is { } d) cel.Add(new XElement(S + "v", d.ToOADate().ToString("R", CultureInfo.InvariantCulture)));
+        if (v.Data is { } d) cel.Add(new XElement(S + "v", (d.ToOADate() - p.DeslocamentoData).ToString("R", CultureInfo.InvariantCulture)));
         else if (v.Numero is { } n) cel.Add(new XElement(S + "v", n.ToString("R", CultureInfo.InvariantCulture)));
         else
         {
@@ -395,7 +395,7 @@ public static class GravadorPlanilha
             // Sem tabela, a coluna não precisa encostar na última: pula as que têm valores soltos.
             while (TemValores(dados, cab, c)) c++;
         }
-        if (!jaExiste) Escrever(row, cab, c, new ValorNovo(Texto: titulo), Celula(row, cab, c - 1));
+        if (!jaExiste) Escrever(p, row, cab, c, new ValorNovo(Texto: titulo), Celula(row, cab, c - 1));
 
         var letraNova = Planilha.Letra(c);
         string Ate(string refs) => refs.Split(':')[0] + ":" + letraNova + Planilha.Referencia(refs.Split(':')[1]).Linha.ToString(CultureInfo.InvariantCulture);
@@ -422,7 +422,7 @@ public static class GravadorPlanilha
                         var raizNome = texto.Trim().Length == 0 ? "Coluna " + Planilha.Letra(col) : texto.Trim();
                         var k = 2;
                         for (texto = raizNome; !nomes.Add(NomeDeTabela(texto)); k++) texto = raizNome + " " + k.ToString(CultureInfo.InvariantCulture);
-                        Escrever(row, cab, col, new ValorNovo(Texto: texto), Celula(row, cab, col - 1));
+                        Escrever(p, row, cab, col, new ValorNovo(Texto: texto), Celula(row, cab, col - 1));
                     }
                     tcs.Add(new XElement(S + "tableColumn", new XAttribute("id", ++id), new XAttribute("name", NomeDeTabela(texto))));
                 }
