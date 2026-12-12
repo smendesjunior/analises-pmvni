@@ -19,11 +19,19 @@ public sealed partial class MainWindow
         AtualizarRecentes();
     }
 
+    static bool RetomadaSalva(AnaliseHistorica item, IEnumerable<ExecucaoClaudePendente> pendentes) =>
+        item.Situacao == "em_andamento" && pendentes.Any(x => MesmoRegistro(x.Registro, item.Registro)
+            && MesmoRegistro(x.Processo, item.Processo.Pasta));
+
+    static string IdentificacaoDescarte(AnaliseHistorica item) =>
+        item.Situacao == "em_andamento" ? (item with { Situacao = "interrompida" }).Identificacao : item.Identificacao;
+
     async Task EscolherDescarteAsync()
     {
         await CarregarHistoricoAsync();
         var historico = historicoAnalises;
-        var itens = await Task.Run(() => historico.Where(h => h.PodeDescartar()).ToList());
+        var pendentes = ajustes.ExecucoesChatGpt.ToArray();
+        var itens = await Task.Run(() => historico.Where(h => h.PodeDescartar(RetomadaSalva(h, pendentes))).ToList());
         if (fechada) return;
         itens.RemoveAll(h => sessaoNR.EmAndamento(h.Processo.Pasta));
         if (itens.Count == 0)
@@ -35,7 +43,7 @@ public sealed partial class MainWindow
         if (itens.Count > 1)
         {
             var escolha = await Perguntas.Atual.EscolherNaListaAsync("Descartar análise interrompida",
-                "Escolha a análise que deseja retirar da lista de retomada.", itens.Select(h => h.Identificacao).ToArray(), -1, "Continuar");
+                "Escolha a análise que deseja retirar da lista de retomada.", itens.Select(IdentificacaoDescarte).ToArray(), -1, "Continuar");
             if (escolha is not int i || i < 0 || i >= itens.Count) return;
             alvo = itens[i];
         }

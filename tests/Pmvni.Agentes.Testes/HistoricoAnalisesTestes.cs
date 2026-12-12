@@ -38,6 +38,24 @@ public sealed class HistoricoAnalisesTestes
     }
 
     [Fact]
+    public void Retomada_salva_antes_do_fechamento_exige_que_a_execucao_ja_tenha_parado()
+    {
+        using var pasta = Ambiente.PastaDeTeste("descarte-reabertura");
+        var processo = Ambiente.NovoProcesso(pasta);
+        var item = Registrar(processo, "em_andamento");
+        using (var ativa = TravaExecucao.Tentar(processo.Pasta, Provedor.ChatGpt))
+        {
+            Assert.NotNull(ativa);
+            Assert.False(item.PodeDescartar(retomadaSalva: true));
+            Assert.False(item.TentarDescartar(retomadaSalva: true));
+        }
+        Assert.False(item.PodeDescartar());
+        Assert.True(item.PodeDescartar(retomadaSalva: true));
+        Assert.True(item.TentarDescartar(retomadaSalva: true));
+        Assert.Equal("descartada", AnaliseHistorica.Ler(processo, item.Registro)!.Situacao);
+    }
+
+    [Fact]
     public void Uma_retomada_ou_entrega_durante_a_confirmacao_impede_o_descarte()
     {
         using var pasta = Ambiente.PastaDeTeste("descarte-obsoleto");

@@ -11,16 +11,19 @@ public sealed record AnaliseHistorica(Processo Processo, string Registro, Proved
 {
     public bool Legada => Provedor is null;
 
-    bool ParadaSemRelatorio => Situacao is "interrompida" or "pausada" or "cancelada" or "cota_esgotada" or "falhou" or "sem_resultado"
-        && Pacote is null && Documento is null && Pdf is null && !Legada;
+    // Uma saída inesperada pode deixar o estado inicial no registro. Só a retomada
+    // guardada nesta estação, sem execução viva, permite tratar esse caso como interrupção.
+    bool ParadaSemRelatorio(bool retomadaSalva) => Pacote is null && Documento is null && Pdf is null && !Legada
+        && (Situacao is "interrompida" or "pausada" or "cancelada" or "cota_esgotada" or "falhou" or "sem_resultado"
+            || (retomadaSalva && Situacao == "em_andamento"));
 
-    internal bool PodeDescartar() => ParadaSemRelatorio && OrquestradorAnalise.ProvedorDoRegistro(Registro) == Provedor
+    internal bool PodeDescartar(bool retomadaSalva = false) => ParadaSemRelatorio(retomadaSalva) && OrquestradorAnalise.ProvedorDoRegistro(Registro) == Provedor
         && !TravaExecucao.EmAndamento(Processo.Pasta);
 
     /// <summary>Reconfere a escolha sob a mesma trava usada na retomada. Só muda a situação da análise, mantendo o registro e os arquivos.</summary>
-    internal bool TentarDescartar()
+    internal bool TentarDescartar(bool retomadaSalva = false)
     {
-        if (!ParadaSemRelatorio || Provedor is not { } provedor) return false;
+        if (!ParadaSemRelatorio(retomadaSalva) || Provedor is not { } provedor) return false;
         using var trava = TravaExecucao.Tentar(Processo.Pasta, provedor);
         if (trava is null || Ler(Processo, ControlesDoProcesso.RegistroAtual(Processo.Pasta, Registro)) != this ||
             OrquestradorAnalise.ProvedorDoRegistro(Registro) != provedor) return false;

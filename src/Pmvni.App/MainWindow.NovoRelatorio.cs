@@ -866,18 +866,26 @@ public sealed partial class MainWindow
     async Task<bool> ConfirmarDescarteAsync(Processo processo, string registro) =>
         await ConfirmarDescarteAsync(await Task.Run(() => AnaliseHistorica.Ler(processo, registro)));
 
+    Task<bool> PodeDescartarAsync(AnaliseHistorica item)
+    {
+        if (fechada || sessaoNR.EmAndamento(item.Processo.Pasta)) return Task.FromResult(false);
+        var salva = RetomadaSalva(item, ajustes.ExecucoesChatGpt);
+        return Task.Run(() => item.PodeDescartar(salva));
+    }
+
     async Task<bool> ConfirmarDescarteAsync(AnaliseHistorica? item)
     {
         if (fechada) return false;
-        if (item is null || sessaoNR.EmAndamento(item.Processo.Pasta) || !await Task.Run(item.PodeDescartar))
+        if (item is null || !await PodeDescartarAsync(item))
         {
             MostrarMensagem(InfoBarSeverity.Informational, "Descarte indisponível", "Não foi possível confirmar uma análise interrompida sem relatório.");
             return false;
         }
         if (!await Perguntas.Atual.ConfirmarAsync("Descartar análise interrompida?",
-            $"{item.Identificacao}\n\nA análise sairá da lista de retomada. O histórico, os documentos e os relatórios do processo serão mantidos.",
+            $"{IdentificacaoDescarte(item)}\n\nA análise sairá da lista de retomada. O histórico, os documentos e os relatórios do processo serão mantidos.",
             "Descartar", "Manter", destrutiva: true)) return false;
-        if (fechada || sessaoNR.EmAndamento(item.Processo.Pasta) || !await Task.Run(item.TentarDescartar))
+        var salva = RetomadaSalva(item, ajustes.ExecucoesChatGpt);
+        if (fechada || sessaoNR.EmAndamento(item.Processo.Pasta) || !await Task.Run(() => item.TentarDescartar(salva)))
         {
             MostrarMensagem(InfoBarSeverity.Warning, "Análise preservada", "A situação mudou enquanto você confirmava. Confira a lista de retomada.");
             return false;
@@ -900,7 +908,7 @@ public sealed partial class MainWindow
             fimNaPilula = null;
             AtualizarTituloAnalise();
         }
-        MostrarMensagem(InfoBarSeverity.Success, "Análise descartada", $"{item.Identificacao} saiu da lista de retomada.");
+        MostrarMensagem(InfoBarSeverity.Success, "Análise descartada", $"{IdentificacaoDescarte(item)} saiu da lista de retomada.");
         return true;
     }
 
@@ -1613,10 +1621,13 @@ public sealed partial class MainWindow
         texto += instrucao is null ? " Será usado o pedido gravado nesta análise."
             : string.IsNullOrWhiteSpace(instrucao) ? " O pedido foi limpo no formulário."
             : "\nPedido atualizado: " + instrucao;
-        var indice = await Perguntas.Atual.EscolherNaListaAsync(FluxoNovoRelatorio.RetomarTitulo, texto, itens, 0, "Retomar", "Descartar análise");
-        if (indice == itens.Length)
+        var item = await Task.Run(() => AnaliseHistorica.Ler(processo, registro));
+        var podeDescartar = item is not null && await PodeDescartarAsync(item);
+        if (fechada) return (null, false);
+        var indice = await Perguntas.Atual.EscolherNaListaAsync(FluxoNovoRelatorio.RetomarTitulo, texto, itens, 0, "Retomar", podeDescartar ? "Descartar análise" : "");
+        if (podeDescartar && indice == itens.Length)
         {
-            return (null, await ConfirmarDescarteAsync(processo, registro));
+            return (null, await ConfirmarDescarteAsync(item));
         }
         return (indice is int i && i >= 0 && i < provedores.Length ? provedores[i] : null, false);
     }
