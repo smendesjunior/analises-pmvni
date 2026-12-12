@@ -46,9 +46,11 @@ vistas={
     "VNI":[9312,6032,3,-22,17,-32],
     "HotelEsmig":[8931,5019,12,18,6,30],
     "PostoEsmig":[8950,5050,5,31,5,18],
-    "FioravanteEntrada":[8941,5205,5,34,28,-35],
+    "FioravanteEntrada":[8971,5213,2.9,16,4,-13],
+    "GinasioCaliman":[8888,5185,5,50,38,42],
+    "EscolaCaliman":[8943,5188,4,87,97,-71],
     "Palmeiras":[9236,5435,7,49,49,93],
-    "Caliman":[8929,5218,6,-25,12,-31],
+    "GaleriaCaliman":[8929,5218,6,-25,12,-31],
     "Salesianos":[8939,5164,4,24,8,-21],
     "PerimCenter":[9109,5301,13,54,16,-28],
     "Esmig":[8948,5044,7,-42,40,64]
@@ -100,7 +102,7 @@ with sync_playwright() as pw:
     print("Seleção inicial",dados,flush=True)
     indice=pagina.evaluate("mensagens.at(-1).i")
     assert dados["indice"]==indice and dados["ids"]==[3295] and dados["dpr"]>1
-    assert set(dados["partes"])=={4} and dados["marcos"]==39
+    assert set(dados["partes"])=={4} and dados["marcos"]==41
     pagina.add_style_tag(content="#mapa>*:not(iframe){display:none!important}")
     cena.add_style_tag(content="#paineis,body>canvas:not([tabindex]),#info{display:none!important}")
     cena.evaluate("selecionar3d([],false)")

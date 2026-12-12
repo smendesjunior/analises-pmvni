@@ -14,7 +14,7 @@ const executar=new Function('data','THREE','rede','ocupado',
  'return Array.from({length:troncos.count},(_,i)=>[...troncos.instanceMatrix.array.slice(16*i+12,16*i+15)]);');
 test('BR-262 preserva as duas fileiras de palmeiras mesmo com a máscara antiga zerada',()=>{
  const vista=executar(dados,THREE,{naPista:()=>false},()=>false);
- for(const [x,z] of [[9250.8,5479.9],[9285.4,5486.6],[9171.4,5326.4],[9206.1,5343.2]])
+ for(const [x,z] of [[9250.8,5479.9],[9285.4,5486.6],[9171.4,5326.4],[9206.1,5343.2],[8937.7,5146.8]])
   assert.ok(vista.some(([u,y,v])=>Math.hypot(u-x,v-z)<.01&&y===725));
  const bloqueada=executar(dados,THREE,{naPista:(x,z)=>z>5460},x=>x>9200);
  assert.ok(bloqueada.every(([x,,z])=>z<=5460&&x<=9200));

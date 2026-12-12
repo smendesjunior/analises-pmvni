@@ -1,6 +1,6 @@
 # Inventário urbano de Venda Nova do Imigrante
 
-Levantamento de 2026-12-12. O roteiro contém **328 alvos** em 17 seções, incluindo 31 áreas territoriais e 26 vias ou classes de circulação. O cadastro reúne **577 registros**, dos quais 565 têm posição e 12 aguardam localização. Há 23 registros associados a 40 identificadores de modelo distintos. Uma instituição pode ocupar vários blocos e um bloco pode abrigar diversas instituições.
+Levantamento de 2026-12-12. O roteiro contém **328 alvos** em 17 seções, incluindo 31 áreas territoriais e 26 vias ou classes de circulação. O cadastro reúne **577 registros**, dos quais 565 têm posição e 12 aguardam localização. Há 24 registros associados a 42 identificadores de modelo distintos. Uma instituição pode ocupar vários blocos e um bloco pode abrigar diversas instituições.
 
 **108 alvos sem vínculo** exigem investigação. Outros 17 têm apenas correspondência com nomes de eixos e 8 remetem exclusivamente a registros sem posição. As classes com amostras continuam abertas. Nenhuma dessas contagens certifica a fidelidade arquitetônica ou a cobertura integral de um lugar.
 
@@ -25,21 +25,21 @@ Levantamento de 2026-12-12. O roteiro contém **328 alvos** em 17 seções, incl
 | Comércio | 25 | 8 | 0 | 0 | 7 | 9 | 1 |
 | Bancos e serviços | 20 | 6 | 0 | 0 | 1 | 13 | 0 |
 | Hospedagem e alimentação | 14 | 6 | 0 | 0 | 2 | 6 | 0 |
-| Esporte | 14 | 3 | 0 | 0 | 7 | 2 | 2 |
+| Esporte | 14 | 3 | 0 | 0 | 7 | 1 | 3 |
 | Transporte | 4 | 1 | 0 | 0 | 2 | 1 | 0 |
 | Infraestrutura | 15 | 11 | 0 | 0 | 4 | 0 | 0 |
 | Paisagem | 19 | 14 | 0 | 0 | 1 | 4 | 0 |
 | Vias e mobilidade | 26 | 8 | 17 | 0 | 0 | 1 | 0 |
 | Território | 31 | 7 | 0 | 0 | 0 | 24 | 0 |
-| **Total** | 328 | 108 | 17 | 8 | 39 | 142 | 14 |
+| **Total** | 328 | 108 | 17 | 8 | 39 | 141 | 15 |
 
 ## Situações registradas no cadastro
 
 | Situação | Registros |
 | --- | --- |
 | alças estimadas | 12 |
-| fachada pendente | 31 |
-| parcial | 25 |
+| fachada pendente | 30 |
+| parcial | 26 |
 | pendente | 12 |
 | referência | 494 |
 | trechos restituídos | 3 |
@@ -345,7 +345,7 @@ Os códigos apontam para a lista nominal ao final. As associações por amostra 
 | --- | --- | --- | --- |
 | Estádio Olímpio Perim | Com FID | cnefe-39933154 | parcial (1) |
 | CREVEN | Com posição | osm-11518891432 | referência (1) |
-| Ginásio do Fioravante Caliman | Com posição | ginasio-fioravante | fachada pendente (1) |
+| Ginásio do Fioravante Caliman | Com FID | ginasio-fioravante | parcial (1) |
 | Ginásio do IFES | Com FID | ginasio-ifes | parcial (1) |
 | Quadras municipais | Amostra | cnefe-201376279, cnefe-201303625, cnefe-39934110, cnefe-39934083 | Conferir a titularidade. referência (4) Rever abrangência. |
 | Campos de São João de Viçosa | Amostra | cnefe-201308269 | referência (1) Rever abrangência. |
@@ -501,7 +501,7 @@ Agrupamento pelo campo `bairroQgis` de cada registro. Mantêm-se os nomes da mal
 | OLÍMPIO PERIM | 2 | 2 | 0 | 0 |
 | PROVIDÊNCIA 1 | 11 | 11 | 0 | 0 |
 | RESIDENCIAL DO BOSQUE | 1 | 1 | 0 | 0 |
-| SANTA CRUZ | 24 | 24 | 4 | 14 |
+| SANTA CRUZ | 24 | 24 | 5 | 16 |
 | SANTO ANTÔNIO DA SERRA | 3 | 3 | 0 | 0 |
 | Sem atribuição pela malha | 132 | 120 | 0 | 0 |
 | SÃO DOMINGOS | 7 | 7 | 0 | 0 |
@@ -744,7 +744,7 @@ Os FIDs indicam a identidade original usada pelo visor. Os IDs do inventário pe
 | cnefe-39890700 | Centro de Treinamento Rural do Incaper | Viçosinha | referência | — | — |
 | inep-32073739 | COOPEDUCAR Centro Educacional e Cultura Saber | VILA BETÂNEA | referência | — | — |
 | inep-32030142 | EEEFM Domingos Perim | 30 DE DEZEMBRO | referência | — | O CNEFE registra Centro. IJSN registra 30 de Dezembro. |
-| inep-32030177 | EEEFM Fioravante Caliman | SANTA CRUZ | parcial | 3408, 3404 | Entrada e ala Salesianos conforme referências fornecidas. Proporções e gradil estimados. CNEFE identifica Salesianos no nº 675. Conferir blocos e acessos. |
+| inep-32030177 | EEEFM Fioravante Caliman | SANTA CRUZ | parcial | 3408, 3403, 3404, 3407 | Entrada e ala Salesianos conforme referências fornecidas. Proporções e gradil estimados. CNEFE identifica Salesianos no nº 675. Conferir blocos e acessos. |
 | inep-32030126 | EMEF Atílio Pizzol | SÃO JOÃO DE VIÇOSA | referência | — | Compartilhamento com a rede estadual anunciado para 2026. |
 | inep-32030134 | EMEF Caxixe | CAXIXE | referência | — | Compartilhamento com a rede estadual anunciado para 2026. IJSN registra Rua Principal. |
 | inep-32030150 | EMEF Liberal Zandonadi | VILA BETÂNEA | referência | — | Municipalizada em 2025. A coordenada CNEFE é estimada e foi descartada. |
@@ -794,7 +794,7 @@ Os FIDs indicam a identidade original usada pelo visor. Os IDs do inventário pe
 | cnefe-39938775 | Ginásio de Esportes Antônio Paste | SÃO JOÃO DE VIÇOSA | referência | — | — |
 | cnefe-39935747 | Ginásio de esportes de Pindobas | Pindobas | referência | — | — |
 | cnefe-94370456 | Ginásio de esportes de São Roque | São Roque | referência | — | — |
-| ginasio-fioravante | Ginásio do Fioravante Caliman | SANTA CRUZ | fachada pendente | — | Dimensões verticais e detalhes de fachada sujeitos a conferência. Sem reprodução de fachada até confirmação visual individual. |
+| ginasio-fioravante | Ginásio do Fioravante Caliman | SANTA CRUZ | parcial | 3407 | Dimensões verticais e detalhes de fachada sujeitos a conferência. |
 | ginasio-ifes | Ginásio do IFES | SÃO RAFAEL | parcial | 7632 | Dimensões verticais e detalhes de fachada sujeitos a conferência. |
 | osm-224768210 | Parque Selva Sassiri | — | referência | — | — |
 | osm-656859174 | Piscina Avanci | — | referência | — | — |

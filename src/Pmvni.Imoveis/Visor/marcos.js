@@ -471,6 +471,45 @@ function conjuntoPolenta({piso,faixa,prisma,telhado,r,altura,janelas},fid){
    });
   });
  }
+// O acesso fotografado fica na ala de 20 m que confronta o estacionamento.
+// Porta, rampa, varanda e guarda-corpo cabem sob a projeção da cobertura.
+function portariaCaliman({r,prisma,face,solo,piso,faixa}){
+ const [a,b,c,d]=r,p=local(c,b),L=dist(c,b);
+ const azul='#17457e',tinta='#183561',marfim='#f3eee0';
+ const base=Math.max(...[.2,L/2,L-.2].map(x=>solo(p(x,0))))+.22;
+ const rect=(x,X,z,Z)=>[p(x,z),p(X,z),p(X,Z),p(x,Z)];
+ const painel=(nome,cor,x,X,y,Y,z)=>face('detalhe · '+nome,cor,
+  [...p(x,z),base+y],[...p(x,z),base+Y],[...p(X,z),base+Y],[...p(X,z),base+y]);
+ const corpo=[a,p(L,-2.25),p(0,-2.25),d];
+ prisma('salas da portaria',corpo,null,base+3.87,marfim,null);
+ prisma('testeira azul',[a,p(L,-.055),p(0,-.055),d],base+3.82,base+4.63,azul,'#ffffff',true);
+ letreiro(painel,'FIORAVANTE CALIMAN',L*.24,3.91,L*.6,.62,'#fffdf0',-.004);
+ prisma('varanda',rect(.04,L-.04,-2.31,-1.13),null,base+.51,'#bcae92');
+ painel('barrado azul',tinta,.02,L-.02,.49,1.52,-2.21);
+ for(const x of [1.2,2.48,L-2.4]){
+  painel('porta', '#25333c',x,x+1.03,.52,2.78,-2.17);
+  painel('placa de porta',azul,x+.19,x+.81,2.84,2.99,-2.17);
+ }
+ for(const x of [.45,4.23,8,11.75,15.42,19.44])
+  prisma('pilares azuis',rect(x-.14,x+.14,-1.38,-1.06),base+.48,base+3.84,azul);
+ for(const x of [5,8.69,12.46,15.95]){
+  const w=x>15?1.32:2.23;
+  painel('janela', '#465156',x,x+w,1.58,2.83,-2.19);
+  for(let j=0;j<=14;j++)painel('grade', '#cacac0',x+w*j/14,x+w*j/14+.024,1.55,2.85,-2.16);
+  painel('peitoril',marfim,x-.04,x+w+.04,1.55,1.61,-2.14);
+ }
+ for(let i=0;i<3;i++)prisma('degrau',rect(.2,4.2,-1.14+i*.35,-.79+i*.35),null,base+.51-i*.17,'#c9bda8');
+ const h=x=>base+.51*(17.7-x)/13.4;
+ const v=(x,z,y=0)=>[...p(x,z),h(x)+y];
+ face('piso da rampa','#c7bca6',v(4.3,-1.15),v(17.7,-1.15),v(17.7,-.07),v(4.3,-.07));
+ face('lateral da rampa','#a89779',v(4.3,-.07),v(17.7,-.07),[...p(17.7,-.07),base-1],[...p(4.3,-.07),base-1]);
+ for(const y of [.75,1])face('corrimão',marfim,v(4.3,-.1,y),v(17.7,-.1,y),v(17.7,-.1,y+.047),v(4.3,-.1,y+.047));
+ for(let j=0;j<=7;j++){
+  const x=4.3+j*13.4/7;
+  prisma('suporte do corrimão',rect(x-.025,x+.025,-.13,-.07),h(x)-.01,h(x)+1.05,marfim);
+ }
+ for(let i=0;i<6;i++)faixa('vagas da escola',p(2+i*2.55,5),p(2+i*2.55,9.5),.1,'#ebcc65');
+}
 function frenteCaliman({r,prisma,face,altura,solo,piso,partes},fid){
  const azul='#234e7c',branco='#f2f1e9';
  prisma('bloco escolar',r,null,altura-.29,'#ebece5',null);
@@ -504,7 +543,14 @@ function frenteCaliman({r,prisma,face,altura,solo,piso,partes},fid){
  }
  if(fid===3408){
   const q=sala(r[5],r[4],7,1);
-  letreiro(q,'FIORAVANTE CALIMAN',4.8,3.56,17,.61,branco);
+  // Galeria interna de dois pavimentos voltada para a quadra.
+  for(let i=0;i<7;i++){
+   const x=i*dist(r[5],r[4])/7;
+   q('janela superior','#788d91',x+.6,x+3.15,5.02,6.52,-.042);
+   for(let j=0;j<5;j++)q('montantes',branco,x+.6+j*.63,x+.65+j*.63,5.02,6.52,-.014);
+   q('pilar azul','#165589',x+.08,x+.38,.02,3.49,-.01);
+  }
+  q('viga da galeria',branco,.03,dist(r[5],r[4])-.03,3.4,4.46,-.009);
   sala(r[9],r[8],3,1);
   const porta=plano(r[7],r[6]);
   porta('entrada principal','#263d51',.3,5.6,.05,3.22,-.035);
@@ -520,7 +566,7 @@ function frenteCaliman({r,prisma,face,altura,solo,piso,partes},fid){
  }
  // Testada do lote 01.03.010.0096.001 e retorno do portão. O acesso
  // interrompe a mureta e cada módulo segue o nível do solo nos dois pés.
- piso('pátio de entrada',[[8947.7,5191],[8958,5181.6],[8963.5,5171.7],[8972.9,5177.2],[8981,5184],[8975.8,5207.4],[8971.4,5212.4],[8956.6,5194.2]],'#b9b4a8');
+ piso('pátio de entrada',[[8947.7,5191],[8958,5181.6],[8963.5,5171.7],[8972.9,5177.2],[8981,5184],[8985.8,5212.2],[8977.9,5221.2],[8965.5,5205.4],[8956,5195.1]],'#b9b4a8');
  const previas=new Set(partes.keys());
  function grade(a,b,n,portao=false){
   const l=dist(a,b),p=local(a,b);
@@ -551,20 +597,81 @@ function frenteCaliman({r,prisma,face,altura,solo,piso,partes},fid){
  for(const [chave,parte] of partes)if(!previas.has(chave))parte.externa=true;
 }
 function escola(m,fid){
+ if(fid===3403)return portariaCaliman(m);
  const {r,prisma,piso,faixa,abobada,janelas,altura}=m;
  if(fid===3404||fid===3408)return frenteCaliman(m,fid);
  if(fid===3407){
-  const quadra=[[8859.28,5184.59],[8895.84,5155.06],[8917.95,5182.2],[8881.5,5211.91]];
-  prisma('ginásio',quadra,null,8.15,'#bdbeb6','#aaa9a3');
-  abobada('cobertura do ginásio',quadra,8.16,2.84,'#e8e7e2');
-  prisma('ala do ginásio',[[8881.5,5211.91],[8890.9,5204.3],[8907.4,5224.7],[8898.1,5232.3]],null,5,'#d6d2c4','#e7e6df');
-  const p=local([8897.9,5205.5],[8920.3,5187.6]);
-  piso('quadra descoberta',[p(-2,-1.8),p(30,-1.8),p(30,14.5),p(-2,14.5)],'#aaa99f');
-  for(const i of [0,14,28])faixa('linhas da quadra',p(i,0),p(i,13));
-  for(const j of [0,13])faixa('linhas da quadra',p(0,j),p(28,j));
-  for(const i of [5.4,14,22.6]){
-   const circ=t=>p(i+3.1*Math.cos(t),6.5+3.1*Math.sin(t));
-   for(let k=0;k<28;k++)faixa('círculos da quadra',circ(Math.PI*k/14),circ(Math.PI*(k+1)/14),.09);
+  // Eixo longitudinal da quadra conforme ortofoto. Na fotografia interna
+  // a galeria lateral fica sob água reta, separada da nave por uma fresta.
+  const {face}=m,localG=local([8859.28,5184.59],[8895.84,5155.06]);
+  const L=47,W=28,beiral=7.85,parede='#e3d6c2',aco='#59626b';
+  const pt=(x,z,h)=>[...localG(x,z),h];
+  const ret=(x,z,X,Z)=>[localG(x,z),localG(X,z),localG(X,Z),localG(x,Z)];
+  prisma('ginásio',ret(0,0,L,35),null,4.7,parede,null);
+  prisma('ala do ginásio',ret(0,35,12.25,61.6),null,5,'#d6d2c4','#ffffff');
+  prisma('passagem coberta',ret(12,35,24.15,37.5),null,4.7,parede,'#ffffff');
+  face('galeria lateral','#ffffff',pt(0,W,7.28),pt(0,35,6.73),pt(L,35,6.73),pt(L,W,7.28));
+  // Faixas de elementos vazados, com aberturas reais entre os montantes.
+  function painel(v,nome,cor,a,b,h,H){
+   face(nome,cor,v(a,h),v(a,H),v(b,H),v(b,h));
+  }
+  function vazados(v,a,b,h,H,modulos,cor){
+   const passo=(b-a)/modulos;
+   for(let i=0;i<=modulos;i++){
+    const x=a+i*passo,w=i%6===0?.105:.038;
+    painel(v,'cobogós',cor,Math.max(a,x-w),Math.min(b,x+w),h,H);
+   }
+   for(let i=1;i<5;i++){
+    const y=h+i*(H-h)/5;
+    painel(v,'fiadas vazadas',cor,a,b,y-.038,y+.038);
+   }
+  }
+  for(const z of [0,35]){
+   const v=(x,y)=>pt(x,z,y),alto=z===0?beiral:6.73;
+   vazados(v,0,L,4.7,5.91,126,'#ae715a');
+   painel(v,'cinta superior',parede,0,L,5.91,alto);
+  }
+  const arco=t=>beiral+4*(altura-beiral)*t*(1-t);
+  for(const x of [0,L]){
+   const v=(z,y)=>pt(x,z,y);
+   vazados(v,0,35,4.7,5.91,96,'#c6ac8c');
+   painel(v,'empena',parede,0,W,5.91,beiral);
+   face('empena lateral',parede,v(W,5.91),v(W,7.28),v(35,6.73),v(35,5.91));
+   vazados(v,6,22,beiral,beiral+1.1,54,'#ccb599');
+   for(let i=0;i<28;i++){
+    const h=i>=6&&i<22?beiral+1.1:beiral;
+    face('empena curva',parede,v(i,h),v(i,arco(i/W)),v(i+1,arco((i+1)/W)),v(i+1,h));
+   }
+  }
+  // Sete faixas visíveis na ortofoto. Perfis e desníveis estimados.
+  function telha(x,X,dy,nome,cor){
+   const v=(u,z)=>pt(u,z,arco(z/W)+dy);
+   for(let j=0;j<28;j++)face(nome,cor,v(x,j),v(x,j+1),v(X,j+1),v(X,j));
+  }
+  telha(0,L,0,'cobertura do ginásio','#ffffff');
+  for(let i=1;i<8;i++){
+   const x=L*i/8;
+   telha(x-.30,x+.30,.065,'detalhe · claraboias','#dee8ec');
+   for(const d of [-.34,.30])telha(x+d,x+d+.04,.083,'detalhe · nervuras',aco);
+   telha(x-.08,x+.08,-.24,'arcos metálicos',aco);
+   for(const z of [.16,W])prisma('pilares do arco',ret(x-.09,z-.09,x+.09,z+.09),0,beiral,aco);
+  }
+  const p=(x,z)=>localG(17+x,40+z);
+  piso('quadra descoberta',[p(-2,-2),p(34,-2),p(34,19),p(-2,19)],'#aaa99f');
+  const linha=(x,z,X,Z)=>faixa('linhas da quadra',p(x,z),p(X,Z),.085);
+  for(const i of [0,16,32])linha(i,0,i,17);
+  for(const j of [0,17])linha(0,j,32,j);
+  function curva(x,r,a,b){
+   const circ=t=>p(x+r*Math.cos(t),8.5+r*Math.sin(t));
+   for(let k=0;k<36;k++)faixa('círculos da quadra',circ(a+(b-a)*k/36),circ(a+(b-a)*(k+1)/36),.08);
+  }
+  curva(16,3.1,0,2*Math.PI);
+  for(const s of [-1,1]){
+   const x=16+s*16,X=x-s*5.8;
+   for(const j of [6.4,10.6])linha(x,j,X,j);
+   linha(X,6.4,X,10.6);
+   curva(X,2.1,0,2*Math.PI);
+   curva(x,7.5,s*Math.PI/2,Math.PI+s*Math.PI/2);
   }
  }else{
   prisma('bloco escolar',r,null,altura-.23,'#ddd9cb','#e6e5df');
@@ -915,7 +1022,7 @@ function janelasDoCampus({r,solo,altura},pecas){
 }
 // Lista positiva por referência fotográfica individual da base municipal.
 // Uma correspondência de contorno, sozinha, nunca libera uma fachada.
-const referencias=new Set([3404,3408,5564,2043,3295,3121,3122,3331,3332,3333,3334,3335,3336,3337,3338,
+const referencias=new Set([3403,3407,3404,3408,5564,2043,3295,3121,3122,3331,3332,3333,3334,3335,3336,3337,3338,
  7627,7628,7629,7630,7631,7632,7633,2116,2207,2208,2209,2210,2211,2212,2213,2214,
  7872,7873,3355,3356,3705,3706,3707,3719]);
 function preparar(data,linhas,terreno,THREE=raiz.THREE,gridAxis,somenteEstudo=false){

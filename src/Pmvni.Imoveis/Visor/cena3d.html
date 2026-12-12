@@ -292,6 +292,11 @@ function palmeirasEsplanada(data){
  ];
  for(const [x,z] of copas)
   if(!palmas.some(([a,b])=>Math.hypot(x-a,z-b)<4.5))palmas.push([x,z,15]);
+ // Jardim da escola Fioravante Caliman. Duas fileiras descontínuas
+ // identificadas na ortofoto, sem repetir árvores já cadastradas.
+ for(const [x,z] of [[8937.7,5146.8],[8941.4,5150.8],[8945.3,5156.9],
+  [8959.1,5169.2],[8963.9,5173.1],[8967.6,5180.4],[8973,5182.5],[8979.5,5183.2],[8986,5182.6]])
+  if(!palmas.some(([a,b])=>Math.hypot(x-a,z-b)<4.2))palmas.push([x,z,12]);
  return palmas;
 }
 function redeDaCena(data,atuais,trevos){
@@ -1535,7 +1540,7 @@ async function iniciar(){
    // Nos canteiros conferidos a folhagem alta pode avançar sobre o passeio.
    // O tronco continua subordinado à pista, travessias e circulação acima.
    const conferida=data.ox===268305.43&&data.oy===7755933.6&&
-    x>=9165&&x<=9385&&z>=5290&&z<=5683;
+    ((x>=9165&&x<=9385&&z>=5290&&z<=5683)||(x>=8937&&x<=8987&&z>=5146&&z<=5184));
    const width=conferida?Math.max(.80,Math.min(.95,4.2/(h*crownRadius))):
     Math.min(.95+.08*Math.sin(i),(available-.25)/(h*crownRadius));
    if(width<.80)return;
