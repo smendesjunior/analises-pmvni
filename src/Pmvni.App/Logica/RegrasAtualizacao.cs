@@ -10,7 +10,7 @@ public sealed record ManifestoAtualizacao(string? Versao, string Compilacao, str
     public ComponentesDaEntrega? Componentes { get; init; }
 }
 
-public sealed record ComponentesDaEntrega(string ChatGpt, string Claude, string CorreioSha256);
+public sealed record ComponentesDaEntrega(string ChatGpt, string Claude, string CorreioSha256, string? Antigravity = null);
 
 /// <summary>
 /// Regras da atualização automática do editor (no padrão do <c>UpdateRules</c> do WinStatusBar): onde procurar, o que aceitar, como conferir
@@ -60,7 +60,9 @@ public static class RegrasAtualizacao
                 if (Texto(c, "ChatGpt") is not { } g || !Version.TryParse(g, out _) ||
                     Texto(c, "Claude") is not { } a || !Version.TryParse(a, out _) ||
                     Texto(c, "CorreioSha256") is not { Length: 64 } h || !h.All(char.IsAsciiHexDigit)) return null;
-                componentes = new(g, a, h);
+                var antigravity = Texto(c, "Antigravity");
+                if (c.TryGetProperty("Antigravity", out _) && !Version.TryParse(antigravity, out _)) return null;
+                componentes = new(g, a, h, antigravity);
             }
             return new ManifestoAtualizacao(Texto(r, "Version"), build, sha, tamanho, Texto(r, "Url"), Texto(r, "Notes")) { Componentes = componentes };
         }

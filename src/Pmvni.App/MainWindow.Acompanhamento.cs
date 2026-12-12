@@ -34,7 +34,7 @@ public sealed partial class MainWindow
     readonly HashSet<string> filtroAprovacao = new(StringComparer.Ordinal);
     readonly HashSet<string> filtroProfissional = new(StringComparer.Ordinal);
     readonly Dictionary<string, List<(ChaveColuna Campo, string Fonte)>> detectados = new(StringComparer.OrdinalIgnoreCase);
-    readonly HashSet<string> planilhasJaDetectadas = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<(string Planilha, string Aba, string Raiz)> planilhasJaDetectadas = [];
     FileSystemWatcher? vigiaPlanilha;
     DateTime gravouPlanilhaEm;
     bool gravandoPlanilha;
@@ -220,7 +220,9 @@ public sealed partial class MainWindow
         if (mesma && vigiaPlanilha is null && carimboPlanilha is { } c && Carimbo(planilha!.Caminho) == c) VigiarPlanilha(planilha.Caminho);
         if (vigiaPlanilha is null || !mesma) await CarregarPlanilhaAsync();
         else MostrarPlanilha();
-        if (ajustes.AcompanhamentoDetectar && planilha is not null && planilhasJaDetectadas.Add(planilha.Caminho)) await DetectarLocalEAutorAsync(manual: false);
+        if (ajustes.AcompanhamentoDetectar && planilha is { AbaPedidaAusente: false } p &&
+            planilhasJaDetectadas.Add((p.Caminho, p.Aba, ajustes.PastaProcessosEfetiva)))
+            await DetectarLocalEAutorAsync(manual: false);
     }
 
     /// <summary>A data de gravação e o tamanho do arquivo (null se não deu para ler): dizem se a planilha mudou desde a última leitura.</summary>
@@ -1244,10 +1246,10 @@ public sealed partial class MainWindow
         Faixa.Habilitar(ComandosApp.AcompanhamentoNovo, lida);
         Faixa.Habilitar(ComandosApp.AcompanhamentoEditar, lida && linhaEscolhida is not null);
         Faixa.Habilitar(ComandosApp.AcompanhamentoExcluir, lida && linhaEscolhida is not null);
-        Faixa.Habilitar(ComandosApp.AcompanhamentoDetectar, lida && !string.IsNullOrWhiteSpace(ajustes.PastaProcessos));
+        Faixa.Habilitar(ComandosApp.AcompanhamentoDetectar, planilha is { AbaPedidaAusente: false });
         Faixa.DefinirDica(ComandosApp.AcompanhamentoDetectar, !lida ? "Escolha a planilha de acompanhamento primeiro."
-            : string.IsNullOrWhiteSpace(ajustes.PastaProcessos) ? "Indisponível: escolha a pasta de processos em Ajustes › Pastas e fontes de dados."
-            : "Preenche o Local e o Profissional vazios a partir dos relatórios, da consulta QGIS e das pranchas.");
+            : planilha!.AbaPedidaAusente ? "Escolha uma aba disponível para gravar os dados."
+            : "Preenche local, profissional e inscrição em branco com dados dos relatórios, da consulta QGIS, do BCI e das pranchas.");
         Faixa.Habilitar(ComandosApp.AcompanhamentoRecarregar, tem);
         Faixa.Habilitar(ComandosApp.AcompanhamentoAbrirExcel, tem);
         Faixa.Habilitar(ComandosApp.AcompanhamentoImportar, true);
@@ -1714,8 +1716,7 @@ public sealed partial class MainWindow
 
     async Task<IReadOnlyList<Processo>> PastasDeProcessoAsync()
     {
-        if (string.IsNullOrWhiteSpace(ajustes.PastaProcessos)) return [];
-        var raiz = ajustes.PastaProcessos;
+        var raiz = ajustes.PastaProcessosEfetiva;
         try { return (await Task.Run(() => Processos.Listar(raiz, CancellationToken.None))).Itens; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
@@ -1723,14 +1724,11 @@ public sealed partial class MainWindow
     async void AbrirPastaDoProcesso(LinhaAc? l)
     {
         if (l is null) return;
-        if (string.IsNullOrWhiteSpace(ajustes.PastaProcessos))
-        {
-            MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Sem pasta de processos", "Escolha a pasta de processos em Ajustes › Pastas e fontes de dados.");
-            return;
-        }
+        var raiz = ajustes.PastaProcessosEfetiva;
         var na = NumeroAno(l.Processo);
         var pasta = na is { } x ? (await PastasDeProcessoAsync()).FirstOrDefault(p => p.Numero == x.Numero && p.Ano == x.Ano) : null;
-        if (pasta is null) MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Pasta não encontrada", $"Não há pasta do processo {l.Processo} em {ajustes.PastaProcessos}.");
+        if (fechada || raiz != ajustes.PastaProcessosEfetiva) return;
+        if (pasta is null) MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Pasta não encontrada", $"Confira o processo {l.Processo} e o acesso à pasta {raiz}.");
         else AberturaExterna.AbrirPasta(pasta.Pasta);
     }
 
@@ -1741,16 +1739,15 @@ public sealed partial class MainWindow
     /// e sempre avisa.</summary>
     async Task DetectarLocalEAutorAsync(bool manual, string? so = null)
     {
-        if (planilha is not { } p) return;
+        if (planilha is not { AbaPedidaAusente: false } p) return;
+        var raiz = ajustes.PastaProcessosEfetiva;
+        // Uma consulta longa não pode gravar em outra planilha ou aba, nem ignorar a desativação nos Ajustes.
+        bool AindaVale() => !fechada && ReferenceEquals(planilha, p) && ajustes.PlanilhaAba == p.Aba &&
+            ajustes.PastaProcessosEfetiva == raiz && (manual || ajustes.AcompanhamentoDetectar);
         var colLocal = p.Coluna(ChaveColuna.Local);
         var colAutor = p.Coluna(ChaveColuna.Profissional);
         // Sem a coluna, a inscrição vai para a coluna nova (criada só se alguma for achada).
         var colInsc = p.Coluna(ChaveColuna.Inscricao) ?? FormularioProcesso.ColunaDeInscricaoNova(p)!;
-        if (string.IsNullOrWhiteSpace(ajustes.PastaProcessos))
-        {
-            if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Sem pasta de processos", "Para achar local, autor e inscrição, escolha a pasta de processos em Ajustes › Pastas e fontes de dados.");
-            return;
-        }
         bool Falta(LinhaAc l, Coluna? c) => c is not null && p.TextoDe(l, c).Trim().Length == 0;
         var alvos = p.Linhas.Where(l => so is null || string.Equals(l.ProcessoNormalizado, so, StringComparison.OrdinalIgnoreCase))
             .Where(l => Falta(l, colLocal) || Falta(l, colAutor) || Falta(l, colInsc)).ToList();
@@ -1763,6 +1760,12 @@ public sealed partial class MainWindow
         try
         {
             var pastas = await PastasDeProcessoAsync();
+            if (!AindaVale()) return;
+            if (pastas.Count == 0)
+            {
+                if (manual) MostrarAvisoAcompanhamento(InfoBarSeverity.Warning, "Nenhum processo encontrado", $"Confira a pasta {raiz} em Ajustes › Pastas e fontes de dados.");
+                return;
+            }
             Imoveis.BaseQgis? baseQgis = baseImoveis;
             if (manual)
             {
@@ -1780,6 +1783,7 @@ public sealed partial class MainWindow
                 }
                 return r;
             });
+            if (!AindaVale()) return;
             var alteracoes = new List<Alteracao>();
             var notas = new List<(string Processo, ChaveColuna Campo, string Fonte)>();
             var valoresDetectados = new Dictionary<(string, ChaveColuna), string>();

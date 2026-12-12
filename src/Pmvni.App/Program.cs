@@ -78,7 +78,7 @@ internal static class Program
         // Ajustes › Sistema › "Reiniciar agora" depois de uma atualização: abre o executável (já trocado) de novo.
         Atualizador.ReabrirSePedido();
         var codigo = Autoteste.CodigoSaida;
-        if (SessaoNovoDespacho.DesenhouPaginas) TerminateProcess(GetCurrentProcess(), (uint)codigo);
+        if (RenderizadorPdfNativo.Utilizado) TerminateProcess(GetCurrentProcess(), (uint)codigo);
         return codigo;
     }
 

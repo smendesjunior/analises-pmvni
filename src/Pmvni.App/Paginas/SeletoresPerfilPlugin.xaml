@@ -17,7 +17,7 @@
         <Grid ColumnSpacing="6">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBlock Text="Modelo"/>
-          <TextBlock Grid.Column="1" x:Name="ModeloAtual" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Grid.Column="1" x:Name="ModeloAtual" TextAlignment="Right" TextWrapping="Wrap"/>
           <Path Grid.Column="2" Width="10" Height="14" VerticalAlignment="Center" Stroke="{ThemeResource TextFillColorSecondaryBrush}" StrokeThickness="1.5" Data="M1,5 L5,1 L9,5 M1,9 L5,13 L9,9" AutomationProperties.AccessibilityView="Raw"/>
         </Grid>
       </Button>
@@ -26,7 +26,7 @@
         <Grid ColumnSpacing="6">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBlock Text="Inteligência"/>
-          <TextBlock Grid.Column="1" x:Name="NivelAtual" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Grid.Column="1" x:Name="NivelAtual" TextAlignment="Right" TextWrapping="Wrap"/>
           <Path Grid.Column="2" Width="10" Height="14" VerticalAlignment="Center" Stroke="{ThemeResource TextFillColorSecondaryBrush}" StrokeThickness="1.5" Data="M1,5 L5,1 L9,5 M1,9 L5,13 L9,9" AutomationProperties.AccessibilityView="Raw"/>
         </Grid>
       </Button>

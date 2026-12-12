@@ -1,0 +1,143 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { mkdtempSync, writeFileSync, renameSync, rmSync } from 'node:fs';
+import { catalogo, diferencas, planejar } from '../../tools/impacto.mjs';
+
+const base = 'build-20261212012029';
+const repo = resolve(import.meta.dirname, '../..');
+const c = catalogo(repo);
+const plano = (...arquivos) => planejar(c,{base,arquivos});
+const classes = p => p.dotnet.flatMap(t => t.classes);
+const projetos = p => p.dotnet.map(t => t.projeto.split('/').at(-1).split('.')[1]);
+
+test('Git inclui origem e destino de renomeação, índice, edição e arquivo novo com acento', t => {
+    const pasta = mkdtempSync(join(tmpdir(), 'pmvni-delta-'));
+    t.after(() => rmSync(pasta,{recursive:true, force:true}));
+    const git = (...args) => execFileSync('git',args,{cwd:pasta, windowsHide:true});
+    const gravar = (f,s) => writeFileSync(join(pasta,f),s);
+    git('init','-q');
+    gravar('antes.cs','texto');
+    gravar('Directory.Build.props','<Version>6.8.0</Version>');
+    git('add','.');
+    git('-c','user.name=Teste','-c','user.email=teste@example.invalid','-c','commit.gpgsign=false','commit','-qm','base');
+    git('tag',base);
+    renameSync(join(pasta,'antes.cs'),join(pasta,'depois.cs'));
+    git('add','.');
+    gravar('ação nova.cs','novo');
+    gravar('Directory.Build.props','<Version>6.8.1</Version>');
+    assert.deepEqual(diferencas(pasta), {base, soVersao:true, arquivos:['Directory.Build.props','antes.cs','ação nova.cs','depois.cs'].sort()});
+    gravar('Directory.Build.props','<LangVersion>latest</LangVersion>');
+    assert.equal(diferencas(pasta).soVersao,false);
+});
+
+test('só versão, documentação e notas não acionam cenários funcionais', () => {
+    const p = planejar(c,{base,arquivos:['Directory.Build.props','CHANGELOG.md','README.md'],soVersao:true});
+    assert.deepEqual([p.dotnet,p.node,p.python,p.cenarios],[[],[],[],['abertura']]);
+});
+
+test('WhatsApp e RX compartilham o mesmo ensaio e dispensam PDF, CAD, kit e mapa', () => {
+    const p = plano('src/Pmvni.App/Recursos/tema-whatsapp.css','src/Pmvni.App/Recursos/RXAssistente/content.js');
+    assert.deepEqual(p.node,['tests/visor/tema-whatsapp.test.cjs']);
+    assert.deepEqual(projetos(p), ['Revisao']);
+    assert.deepEqual(p.cenarios,['abertura','comandos']);
+    assert.deepEqual(p.python,[]);
+});
+
+test('CAD inclui o projeto nativo fora da solução e as pontes no navegador', () => {
+    const p = plano('src/Pmvni.App/Cad/DocumentoCad.cs');
+    assert.ok(projetos(p).includes('Cad'));
+    assert.ok(p.node.includes('tests/cad/conferencias.test.cjs'));
+    assert.ok(p.cenarios.includes('cad') && !p.cenarios.includes('pdf'));
+});
+
+test('PDF exercita a seleção e o recurso empacotado sem correio ou edição', () => {
+    const p = plano('src/Pmvni.App/Recursos/pdf.js');
+    assert.deepEqual(p.cenarios,['abertura','comandos','pdfjs','pdf']);
+    assert.deepEqual(p.python,['tests/pdf/fluxo_selecao.py']);
+    assert.ok(classes(p).includes('PerguntasPdfTestes'));
+    assert.equal(p.node.length,0);
+});
+
+test('despacho e relevo incluem os consumidores de HTML, sem reexecutar scripts', () => {
+    const p = plano('src/Pmvni.App/Recursos/despacho.html','src/Pmvni.Imoveis/Visor/cena3d.html','tests/visor/relevo-viario.test.cjs');
+    assert.ok(p.node.includes('tests/Pmvni.Imoveis.Testes/visor-geometria.cjs'));
+    assert.ok(p.node.includes('tests/visor/rolagem-despacho.test.cjs'));
+    assert.equal(p.node.filter(n => n.endsWith('relevo-viario.test.cjs')).length,1);
+    assert.ok(p.cenarios.includes('despacho'));
+    assert.ok(classes(p).includes('TextoRicoTestes'));
+});
+
+test('uma classe de teste alterada seleciona apenas a sua classe e outras declaradas no arquivo', () => {
+    const p = plano('tests/Pmvni.Revisao.Testes/AjustesTestes.cs');
+    assert.deepEqual(classes(p),['AjustesKitTestes','AjustesTestes']);
+    assert.deepEqual(projetos(p),['Revisao']);
+    assert.deepEqual(p.cenarios,['abertura']);
+});
+
+test('fonte compartilhada sem regra segue ProjectReference transitivo e Compile Include', () => {
+    const p = plano('src/Pmvni.Arquivos/ArquivoNovo.cs');
+    for (const nome of ['Acompanhamento','Agentes','Legislacao','Revisao','Web']) assert.ok(projetos(p).includes(nome));
+    assert.ok(!projetos(p).includes('Cad'));
+    assert.ok(projetos(plano('src/Pmvni.App/Logica/ListaLegislacao.cs')).includes('Web'));
+    assert.ok(projetos(plano('tests/Pmvni.Legislacao.Testes/Ficticios/PdfLegislacaoFicticio.cs')).includes('Web'));
+});
+
+test('paginador ativa checagem de tipos, recursos, edição e atalhos', () => {
+    const p = plano('web/paginador/src/edicao.ts');
+    assert.ok(p.typecheck && classes(p).includes('EdicaoTelaTestes') && classes(p).includes('AtalhosTestes'));
+    assert.ok(!p.cenarios.includes('pdf'));
+});
+
+test('sem referência, sob demanda ou com mudança global cobre os oito projetos e descarta o brilho', () => {
+    for (const p of [planejar(c,{base:null, arquivos:[]}),planejar(c,{base, arquivos:[], completa:true}),plano('Directory.Build.props')]) {
+        assert.equal(p.dotnet.length, c.testes.size);
+        assert.ok(c.testes.size >= 8);
+        assert.ok(!p.cenarios.includes('brilho'));
+    }
+});
+
+test('nomes de módulos em documentação não disparam execução nem testes do kit', () => {
+    const p = plano('docs/auditoria/ui-3.2-processos-despachos.md','docs/Pdf.md','rascunhos/WhatsApp.md');
+    assert.deepEqual([p.dotnet,p.node,p.python,p.cenarios],[[],[],[],['abertura']]);
+});
+
+test('pesquisa local aciona o projeto que a implementa sem confundir as telas', () => {
+    const imoveis = plano('src/Pmvni.Imoveis/DeteccaoPesquisa.cs');
+    assert.ok(classes(imoveis).includes('DeteccaoPesquisaTestes'));
+    const normas = plano('src/Pmvni.Legislacao/TextoPesquisa.cs');
+    assert.ok(classes(normas).includes('IndiceTestes'));
+    assert.ok(!classes(normas).includes('PesquisaGeralTestes'));
+});
+
+test('correção do índice da 6.8.0 não abre leitor de PDF nem dispara suítes completas', () => {
+    const p = plano('src/Pmvni.Legislacao/NormaDoKit.cs','tests/Pmvni.Legislacao.Testes/AcervoTestes.cs');
+    assert.deepEqual(projetos(p),['Legislacao','Revisao']);
+    assert.ok(classes(p).includes('AcervoTestes'));
+    assert.ok(p.dotnet.every(t => t.classes.length));
+    assert.deepEqual(p.cenarios,['abertura']);
+});
+
+test('JS gerado acompanha o grupo de fontes alterado', () => {
+    assert.deepEqual(plano('web/paginador/src/legislacao/leitor.ts').bundles,['legislacao']);
+    assert.deepEqual(plano('web/paginador/src/folhas.ts').bundles,['paginador']);
+    assert.deepEqual(plano('web/paginador/build.mjs').bundles,['paginador','legislacao']);
+    assert.deepEqual(plano('src/Pmvni.App/Recursos/pdf.js').bundles,[]);
+});
+
+test('cadastro do QGIS não é CAD e respeita os consumidores do cache', () => {
+    const p = plano('src/Pmvni.Imoveis/Cadastro.cs','src/Pmvni.Imoveis/CacheBaseQgis.cs');
+    assert.ok(classes(p).includes('CacheBaseQgisTestes'));
+    assert.ok(!projetos(p).includes('Cad') && !p.cenarios.includes('cad'));
+    assert.ok(classes(p).includes('TerrenoNoMapaTestes'));
+    assert.ok(!classes(p).includes('AuditoriaVisorTestes') && !classes(p).includes('BaseRealTestes'));
+});
+
+test('o vínculo da figura acompanha as referências, a imagem e a recomposição', () => {
+    const p = plano('src/Pmvni.Revisao/LegendaFigura.cs');
+    for (const classe of ['FiguraSvgTestes','FigurasTestes','ReferenciasCruzadasTestes','RecomposicaoTestes'])
+        assert.ok(classes(p).includes(classe));
+    assert.deepEqual(p.cenarios,['abertura','edicao']);
+});

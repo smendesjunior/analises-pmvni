@@ -50,15 +50,19 @@ public sealed partial class MainWindow
                     y -= 18;
                 }
                 File.WriteAllBytes(Path.Combine(dirProc, "PROJETO", "PRANCHA 01.pdf"), pdf.Build());
-                ajustes.PastaProcessos = raizProcessos;
             }
+            ajustes.PastaProcessos = raizProcessos;
             ajustes.PlanilhaAcompanhamento = copia;
+            ajustes.PlanilhaAba = lidaAntes.Aba;
             ajustes.AcompanhamentoDetectar = false;
             planilha = null;
             await MudarModuloAsync(Modulo.Acompanhamento);
             await EntrarNoAcompanhamentoAsync();
             await Task.Delay(1500);
             if (planilha is not { } p) { relato["erro"] = "planilha não lida"; return; }
+            // Testa o preenchimento no diálogo sem executar a detecção em lote ao reativar a janela.
+            planilhasJaDetectadas.Add((p.Caminho, p.Aba, raizProcessos));
+            ajustes.AcompanhamentoDetectar = true;
             // Um processo com Aprovação em branco, como o da queixa (senão o primeiro).
             var alvo = p.Linhas.FirstOrDefault(x => x.Aprovacao.Length == 0 && x.Status.Length > 0) ?? p.Linhas[0];
             var processo = alvo.ProcessoNormalizado;

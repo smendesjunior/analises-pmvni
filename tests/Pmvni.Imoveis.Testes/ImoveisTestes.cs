@@ -333,11 +333,13 @@ public class MapaLocalizacaoTestes : IDisposable
         Assert.All(obrigatorios, p => Assert.True(Folga(p) >= 0.08 - 1e-9));
         Assert.True(Folga(new NetTopologySuite.Geometries.Coordinate(300_115, 7_750_120)) >= 0.08); // o lote (centro) bem dentro do recorte
 
-        Assert.Equal(["LOTE 4 · QUADRA Q7", "FULANO DE TAL EXEMPLO", "Inscrição " + BaseFicticia.Lote4, "Zona ZCN2 · base 1.200,00 m² · declarada 1.500,00 m²", "APP ATINGE O LOTE"], m.Ficha);
+        Assert.Equal(["LOTE 4 · QUADRA Q7", "FULANO DE TAL EXEMPLO", "Inscrição " + BaseFicticia.Lote4, "Zona ZCN2 · base 1.200,00 m² · declarada 1.500,00 m²", "APP NA BASE: SOBREPOSIÇÃO A CONFERIR"], m.Ficha);
         Assert.Equal(["lote", "edif", "app", "rio", "dnit", "zona"], m.Legenda.Select(i => i.Tipo));
-        Assert.Equal(["Lote do projeto", "Edificação no lote", "Faixa de APP", "Curso d'água", "BR-262: referência estimada de 40 m do eixo (confirmar com o DNIT)", "Zonas do PDM"], m.Legenda.Select(i => i.Texto));
+        Assert.Equal(["Lote do projeto", "Edificação no lote", "Faixa hídrica estimada pelo eixo", "Curso d'água", "BR-262: referência estimada de 40 m do eixo (confirmar com o DNIT)", "Zonas do PDM"], m.Legenda.Select(i => i.Texto));
         Assert.Equal("Córrego Fictício", m.NomeRio);
-        Assert.True(m.AppAtingeLote);
+        // O eixo está entre 15 e 30 m. O código 1530 não resolve a orientação das margens.
+        Assert.False(m.AppAtingeLote);
+        Assert.True(m.AppAConferir);
         Assert.Equal(41.8, m.Br262!.DistanciaEixo);
         Assert.False(m.Br262.DentroDaReferencia);
         Assert.DoesNotContain(m.Ficha, linha => linha.Contains("BR-262"));
@@ -374,7 +376,7 @@ public class MapaLocalizacaoTestes : IDisposable
         Assert.DoesNotContain("sombra", svg);
         var notas = quadroLote.Descendants().Where(e => (string?)e.Attribute("fill") == "#A52323").Select(e => e.Value);
         Assert.Equal("Obs. " + string.Join(" ", m.ObservacoesMapa), string.Join(" ", notas));
-        Assert.Contains("A APP indicada na base atinge o lote.", m.ObservacoesMapa);
+        Assert.Contains("APP a conferir. Verificar largura e margem aplicável.", m.ObservacoesMapa);
         Assert.DoesNotContain(m.ObservacoesMapa, n => n.Contains("BR-262"));
         // os nomes dos vizinhos têm a prioridade mais baixa (depois das cotas, das ruas e dos números): sem lugar, ficam ocultos
         Assert.Empty(VerificadorSvg.Sobreposicoes(svg));
@@ -393,9 +395,9 @@ public class MapaLocalizacaoTestes : IDisposable
         Assert.Equal(["Identificação", "Áreas e edificação", "Zona e condicionantes", "Cadastro e entorno"], m.Dados.Select(x => x.Grupo).Distinct());
         Assert.Equal("4 / Q7 — Loteamento Exemplo", d["Lote / quadra"].Valor);
         Assert.Equal(("DIVERGE", "a", "+25,00% sobre a base"), (d["Diferença"].Chip, d["Diferença"].Alerta, d["Diferença"].Valor));
-        Assert.Equal(("ATINGE O LOTE", "r"), (d["APP / rio"].Chip, d["APP / rio"].Alerta));
-        Assert.StartsWith("Córrego Fictício · calha a ", d["APP / rio"].Valor);
-        Assert.EndsWith(" m · APP de 15 m / 30 m na base", d["APP / rio"].Valor);
+        Assert.Equal(("FAIXA A CONFERIR", "a"), (d["APP / rio"].Chip, d["APP / rio"].Alerta));
+        Assert.StartsWith("Córrego Fictício · eixo a ", d["APP / rio"].Valor);
+        Assert.EndsWith(" m · faixa na base 15 m / 30 m", d["APP / rio"].Valor);
         Assert.Equal("Eixo a 41,8 m · referência estimada de 40 m a partir do eixo", d["BR-262"].Valor);
         Assert.Equal("A CONFIRMAR", d["BR-262"].Chip);
         Assert.Equal("Sim — AUC Sede", d["AUC"].Valor);
@@ -615,7 +617,7 @@ public class MapaLocalizacaoTestes : IDisposable
             "<span><i class=\"lk dnit\"></i>BR-262: referência estimada de 40 m do eixo (confirmar com o DNIT)</span>", "<div class=\"lficha\"><table class=\"lft\">",
             "<tr class=\"lfh\"><th colspan=\"2\">Identificação</th></tr>", "<tr class=\"lfh\"><th colspan=\"2\">Cadastro e entorno</th></tr>",
             "<tr class=\"lfh\"><th colspan=\"2\">Áreas e edificação</th></tr>", "<tr class=\"lfh\"><th colspan=\"2\">Zona e condicionantes</th></tr>",
-            "<i class=\"lchip r\">ATINGE O LOTE</i>", "<i class=\"lchip g\">CONFERE</i>", "<td class=\"lfl\">Área calculada</td><td class=\"lfv\"><i class=\"lchip fonte\">QGIS</i><b>1.200,00 m²</b>",
+            "<i class=\"lchip a\">FAIXA A CONFERIR</i>", "<i class=\"lchip g\">CONFERE</i>", "<td class=\"lfl\">Área calculada</td><td class=\"lfv\"><i class=\"lchip fonte\">QGIS</i><b>1.200,00 m²</b>",
         })
             Assert.Contains(t, semGlifos);
         // A legenda fica numa linha logo abaixo do mapa (2026-11-17), antes da situação do lote.
@@ -691,7 +693,7 @@ public class BaseRealTestes
             var ins = l.Atributo("InscImob");
             falhas.AddRange(VerificadorSvg.Sobreposicoes(m.Svg).Select(x => $"{ins}: {x}"));
             if (m.Br262 is { DistanciaEixo: > 0 and <= MapaLocalizacao.DistanciaCotas, PontoEixo: not null } && !m.Svg.Contains(">Eixo → terreno ")) falhas.Add($"{ins}: sem a cota da BR-262");
-            if (m.CursosDagua.FirstOrDefault() is { Distancia: > 0 and <= MapaLocalizacao.DistanciaCotas, PontoCalha: not null } && !m.Svg.Contains(">Rio → terreno ")) falhas.Add($"{ins}: sem a cota do rio");
+            if (m.CursosDagua.FirstOrDefault() is { Distancia: > 0 and <= MapaLocalizacao.DistanciaCotas, PontoCalha: not null } curso && !m.Svg.Contains(curso.Canalizado ? ">Canal → terreno " : ">Rio → terreno ")) falhas.Add($"{ins}: sem a cota do rio");
         }
         Assert.Empty(falhas);
     }

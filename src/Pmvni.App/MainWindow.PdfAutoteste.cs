@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using System.Security.Cryptography;
-using System.Text.Json;
 
 namespace Pmvni.App;
 
@@ -11,7 +10,6 @@ public sealed partial class MainWindow
     async Task ConferirPaginaPdfAsync()
     {
         if (!Autoteste.Ativo) return;
-        await ConferirJanelasDeEdicaoAsync();
         foreach (var largura in new[] { 280, 320, 480, 699, 700, 1024, 1366, 1920, 3840 })
         foreach (var preferencia in new[] { 0, 300, 390, 820, 4096 })
         {
@@ -20,26 +18,6 @@ public sealed partial class MainWindow
                 !compacto && largura - painel - DivisorPdf.Width < 340)
                 throw new InvalidOperationException("Largura do painel PDF inválida em " + largura);
         }
-        // Exercita o cabeçalho nativo sem abrir uma caixa postal ou o Thunderbird.
-        foreach (var largura in new[] { 320, 480, 559, 560, 768, 1280, 1920 })
-        {
-            AjustarBuscaDoCorreio(largura);
-            var compacto = largura < 560;
-            if (double.IsNaN(PesquisaCorreio.Width) != compacto ||
-                (DadosPastaCorreio.Visibility == Visibility.Collapsed) != compacto ||
-                (!compacto && (PesquisaCorreio.Width < 240 || PesquisaCorreio.Width > 400)))
-                throw new InvalidOperationException("Busca de e-mail com largura inconsistente.");
-        }
-        FecharBuscaDoCorreio();
-        using var historico = JsonDocument.Parse("""
-            {"historico":[{"modelo":"a","pergunta":"x","resposta":"y"},{"modelo":"b"},{"pergunta":"sem modelo"}]}
-            """);
-        if (HistoricoDaConversaCad(historico.RootElement, "a").Length != 1 ||
-            HistoricoDaConversaCad(historico.RootElement, "c").Length != 0)
-            throw new InvalidOperationException("Histórico CAD misturou modelos.");
-        var faltantes = Faixas.Disponiveis.SelectMany(m => Faixas.Comandos(Faixas.Para(m)).Concat(Faixas.CartoesDaTelaInicial(m)))
-            .Where(c => c.Tipo != TipoComando.Menu && !manipuladores.ContainsKey(c.Id)).Select(c => c.Id).Distinct().ToList();
-        if (faltantes.Count > 0) throw new InvalidOperationException("Comandos sem ação: " + string.Join(", ", faltantes));
         PainelPdf.Visibility = Visibility.Visible;
         VazioPdf.Visibility = Visibility.Collapsed;
         Faixa.Montar(CatalogoPdf.Faixa, 0);
@@ -84,6 +62,117 @@ public sealed partial class MainWindow
         PreencherPdf("Teste de retorno à conversa");
         if (VistaPdf.SelectedIndex != 0 || !PedidoPdf.Text.Contains("Teste de retorno à conversa"))
             throw new InvalidOperationException("Retorno da busca à conversa não funcionou.");
+        // Um comando pronto deve executar a captura e preservar o que está em edição.
+        moduloAtual=Modulo.Pdf;
+        var chamadas=0;
+        string prompt="";
+        consultarModeloPdf=(_,modelo,pedido,imagens,_)=>
+        {
+            chamadas++;
+            prompt=pedido;
+            if(imagens.Count!=1 || !imagens[0].StartsWith("iVBOR",StringComparison.Ordinal))
+                throw new InvalidOperationException("Consulta sem o recorte PNG.");
+            return Task.FromResult(new Cad.RespostaIaCad("Resposta de teste "+chamadas,modelo.Nome));
+        };
+        alcancePdf="Somente seleção";
+        FerramentaPdf("Limpar seleção");
+        for (int i=0; i<60 && regioesPdf.Length!=0; i++) await Task.Delay(50);
+        if(regioesPdf.Length!=0) throw new InvalidOperationException("O leitor não limpou a seleção.");
+        var rascunho=PedidoPdf.Text;
+        var idAnterior=requisicaoPdf;
+        await ComandoPdfAsync(new("Página Inicial","Está correto?","Está correto?"));
+        for(int i=0;i<120 && consultaPdf!=null;i++) await Task.Delay(50);
+        if(PedidoPdf.Text!=rascunho || requisicaoPdf==idAnterior || !StatusPdf.Text.Contains("seleção"))
+            throw new InvalidOperationException("A pergunta pronta não executou a consulta ou alterou o rascunho.");
+        if(chamadas!=0)throw new InvalidOperationException("O escopo estrito aceitou uma consulta sem seleção.");
+        // Calcular antes de selecionar deve pedir dados na lateral e usar a próxima seleção.
+        await ComandoPdfAsync(new("Medir","Calculadora","Áreas"));
+        if(MensagensPdf.Children.LastOrDefault() is not Microsoft.UI.Xaml.Controls.StackPanel formulario ||
+            formulario.Children.OfType<Microsoft.UI.Xaml.Controls.TextBox>().Count()!=2)
+            throw new InvalidOperationException("A calculadora não ofereceu os campos ausentes na lateral.");
+        var medida=new {page=1,pts=regiao.pts,kind="Medir retângulo",closed=true,measure="2,5 m × 4 m",
+            sidesM=new[]{2.5,4.0},scale=new{k=.1}};
+        PostPdf(new { type="goto",key=chavePdf,item=medida });
+        for(int i=0; i<60 && regioesPdf.Length==0; i++)await Task.Delay(50);
+        if(regioesPdf.Length==0)throw new InvalidOperationException("A medição não foi restaurada.");
+        for(int i=0;i<200 && consultaPdf!=null;i++) await Task.Delay(50);
+        if(historicoPdf.Turnos.LastOrDefault() is not { ValoresCalculo:[2.5,4] } conta ||
+            !conta.Resposta.Contains("10,00 m²") || chamadas!=0 || PedidoPdf.Text!=rascunho)
+            throw new InvalidOperationException("A calculadora não usou as medidas locais. "+StatusPdf.Text);
+        async Task EsperarResposta()
+        {
+            for(int i=0;i<200 && consultaPdf!=null;i++)await Task.Delay(50);
+            if(consultaPdf!=null)throw new InvalidOperationException("A resposta não chegou à conversa.");
+        }
+        foreach(AcaoPdf acao in new AcaoPdf[] {
+            new("Página Inicial","Está correto?","Está correto?"),
+            new("Acessibilidade","Rampas","Calcular inclinação"),
+            new("Edificação","Ambientes","Cozinha"),
+            new("Urbanismo","Estacionamento","Contar vagas"),
+            new("Medir","Índices","Taxa de ocupação"),
+            new("IA","Varredura","Cálculos"),
+            new("IA","Modelo","Repetir") })
+        {
+            var antes=chamadas;
+            var pergunta=acao.Nome=="Repetir"?historicoPdf.Turnos.Last().Pergunta:PerguntasPdf.Criar(acao);
+            MostrarLateralPdf(false);
+            var id=CatalogoPdf.Acoes.Single(kv=>kv.Value==acao).Key;
+            await manipuladores[id]();
+            await EsperarResposta();
+            var turno=historicoPdf.Turnos.Last();
+            if(chamadas!=antes+1 || !prompt.Contains(pergunta) || prompt.Contains(rascunho) ||
+                turno.Pergunta!=pergunta || turno.Resposta!="Resposta de teste "+chamadas || turno.Regioes.Length!=1 ||
+                PedidoPdf.Text!=rascunho || VistaPdf.SelectedIndex!=0 || LateralPdf.Visibility!=Visibility.Visible ||
+                MensagensPdf.Children.Count!=historicoPdf.Turnos.Count)
+                throw new InvalidOperationException("Falha na execução pela faixa de "+acao.Nome+". "+StatusPdf.Text);
+        }
+        // Mesmo após mudar o catálogo, Repetir deve enviar exatamente o pedido registrado.
+        var repetir=new AcaoPdf("IA","Modelo","Repetir");
+        var ultimo=historicoPdf.Turnos.Last();
+        const string pedidoAnterior="Texto registrado na versão anterior do Editor";
+        historicoPdf.Turnos.Add(ultimo with { Pergunta=pedidoAnterior });
+        var chamadasAntes=chamadas;
+        await ComandoPdfAsync(repetir);
+        await EsperarResposta();
+        if(chamadas!=chamadasAntes+1 || !prompt.Contains("Pedido do analista: "+pedidoAnterior+"\n") ||
+            historicoPdf.Turnos.Last().Pergunta!=pedidoAnterior || historicoPdf.Turnos.Last().Comando!=ultimo.Comando ||
+            PedidoPdf.Text!=rascunho)
+            throw new InvalidOperationException("Repetir perdeu o comando, trocou a pergunta ou alterou o rascunho.");
+
+        // A primeira consulta consome o anexo. Ao repetir, o alcance estrito impede a escolha,
+        // e o cancelamento do seletor no modo automático impede tanto a captura quanto o envio.
+        var memorial=new AcaoPdf("Comparar","Documentos","Memorial");
+        historicoPdf.Turnos.Add(ultimo with { Pergunta=PerguntasPdf.Criar(memorial), Comando=memorial });
+        var perguntas=Perguntas.Atual;
+        var seletor=new PerguntasDaFaixaDeTeste();
+        var capturaAntes=requisicaoPdf;
+        chamadasAntes=chamadas;
+        try
+        {
+            Perguntas.Atual=seletor;
+            await ComandoPdfAsync(repetir);
+            if(!StatusPdf.Text.Contains("Somente seleção") || seletor.Ultimo!=null || requisicaoPdf!=capturaAntes)
+                throw new InvalidOperationException("Repetir ignorou a restrição de fontes da seleção.");
+            await ComandoPdfAsync(new("IA","Contexto","Automático"));
+            await ComandoPdfAsync(repetir);
+            if(seletor.Ultimo!=".pdf" || requisicaoPdf!=capturaAntes || chamadas!=chamadasAntes ||
+                consultaPdf!=null || documentosPdf.Count!=0 || PedidoPdf.Text!=rascunho)
+                throw new InvalidOperationException("Repetir não exigiu o memorial ou prosseguiu após cancelar o anexo.");
+        }
+        finally
+        {
+            Perguntas.Atual=perguntas;
+            historicoPdf.Turnos.RemoveAt(historicoPdf.Turnos.Count-1);
+            await ComandoPdfAsync(new("IA","Contexto","Somente seleção"));
+        }
+        var total=historicoPdf.Turnos.Count;
+        consultarModeloPdf=async (_,_,_,_,ct)=>{await Task.Delay(Timeout.Infinite,ct);throw new InvalidOperationException();};
+        await ComandoPdfAsync(new("IA","Modelo","Repetir"));
+        if(consultaPdf==null)throw new InvalidOperationException("Repetir não iniciou a captura.");
+        await ComandoPdfAsync(new("IA","Modelo","Cancelar"));
+        await EsperarResposta();
+        if(!StatusPdf.Text.Contains("cancelada") || historicoPdf.Turnos.Count!=total || !EnviarPdf.IsEnabled)
+            throw new InvalidOperationException("Falha no cancelamento da pergunta. "+StatusPdf.Text);
         if (!manipuladores.ContainsKey(ComandosApp.PdfAbrir))
             throw new InvalidOperationException("Comando de abertura de PDF indisponível.");
     }

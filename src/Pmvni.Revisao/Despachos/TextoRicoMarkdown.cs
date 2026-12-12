@@ -5,8 +5,8 @@ namespace Pmvni.Revisao;
 
 /// <summary>O <see cref="TextoRico"/> num Markdown simples, para a IA ler e devolver o texto já formatado ("Ajustar com IA" do editor,
 /// 2026-12-02): <c>**negrito**</c>, <c>*itálico*</c>, <c>&lt;u&gt;sublinhado&lt;/u&gt;</c>, <c>~~tachado~~</c>, <c>==marca-texto==</c>,
-/// listas (<c>- item</c>, <c>1. item</c>) e tabelas (<c>| a | b |</c>). Tamanho e alinhamento não passam pelo Markdown: o alinhamento de
-/// cada parágrafo volta do original quando a IA mantém a quantidade de parágrafos (<see cref="Ler(string, TextoRico?)"/>).</summary>
+/// listas (<c>- item</c>, <c>1. item</c>) e tabelas (<c>| a | b |</c>). Os atributos que o Markdown não representa são recuperados do
+/// texto original quando os parágrafos e as células correspondem (<see cref="Ler(string, TextoRico?)"/>).</summary>
 public static partial class TextoRicoMarkdown
 {
     public static string Escrever(TextoRico texto)
@@ -20,6 +20,7 @@ public static partial class TextoRicoMarkdown
             if (i > 0) sb.Append('\n');
             if (p.Tabela is { } tabela)
             {
+                if (i > 0 && texto.Paragrafos[i - 1].Tabela is not null) sb.Append('\n');
                 for (var l = 0; l < tabela.Count; l++)
                 {
                     if (l > 0) sb.Append('\n');
@@ -68,12 +69,15 @@ public static partial class TextoRicoMarkdown
     [GeneratedRegex(@"(?<!\\)\|", RegexOptions.CultureInvariant)]
     private static partial Regex Barra();
 
-    /// <summary>O texto em Markdown como <see cref="TextoRico"/>. Com <paramref name="original"/> e a mesma quantidade de parágrafos, cada
-    /// parágrafo fica com o alinhamento do original (a IA não vê alinhamento). Linha vazia não vira parágrafo.</summary>
+    /// <summary>O texto em Markdown como <see cref="TextoRico"/>. Se os parágrafos correspondem, recupera do original o
+    /// alinhamento, as linhas em branco e a formatação que a IA não vê.</summary>
     public static TextoRico Ler(string markdown, TextoRico? original = null)
     {
         ArgumentNullException.ThrowIfNull(markdown);
-        var linhas = markdown.ReplaceLineEndings("\n").Split('\n');
+        markdown = markdown.ReplaceLineEndings("\n");
+        // Uma devolução idêntica não deve converter texto literal em marcação, lista ou tabela.
+        if (original is not null && markdown.Trim() == Escrever(original).Trim()) return original;
+        var linhas = markdown.Split('\n');
         var paragrafos = new List<ParagrafoRico>();
         for (var i = 0; i < linhas.Length; i++)
         {
@@ -101,10 +105,76 @@ public static partial class TextoRicoMarkdown
             else if (Numero().Match(linha) is { Success: true } n) { lista = ListaRica.Numerada; linha = linha[n.Length..]; }
             paragrafos.Add(new ParagrafoRico(Trechos(linha.Trim()), Lista: lista));
         }
-        if (original is not null && original.Paragrafos.Count == paragrafos.Count)
-            for (var i = 0; i < paragrafos.Count; i++)
-                if (paragrafos[i].Tabela is null) paragrafos[i] = paragrafos[i] with { Alinhamento = original.Paragrafos[i].Alinhamento };
-        return new TextoRico(paragrafos);
+        if (original is null || original.Paragrafos.Count(p => !p.Vazio) != paragrafos.Count)
+            return new TextoRico(paragrafos);
+
+        var proximo = 0;
+        return new TextoRico(original.Paragrafos.Select(p => p.Vazio ? p : Restaurar(p, paragrafos[proximo++])));
+    }
+
+    static ParagrafoRico Restaurar(ParagrafoRico antes, ParagrafoRico depois)
+    {
+        if (antes.Tabela is null && depois.Tabela is null)
+            return depois with { Alinhamento = antes.Alinhamento, Trechos = RestaurarTrechos(antes.Trechos, depois.Trechos) };
+        if (antes.Tabela is not { } a || depois.Tabela is not { } b || a.Count != b.Count) return depois;
+        return ParagrafoRico.DeTabela(b.Select((linha, i) => linha.Count != a[i].Count ? linha :
+            linha.Select((celula, j) => RestaurarTrechos(a[i][j], celula))));
+    }
+
+    // Conserva fonte, cor, tamanho, posição e cor do realce nas partes iguais das duas pontas. A parte
+    // reescrita só herda o formato se substituiu um único trecho. As marcas da IA prevalecem no restante.
+    static IReadOnlyList<TrechoRico> RestaurarTrechos(IReadOnlyList<TrechoRico> antes, IReadOnlyList<TrechoRico> depois)
+    {
+        if (antes.Count == 0 || depois.Count == 0) return depois;
+        var antigo = string.Concat(antes.Select(t => t.Texto));
+        if (string.IsNullOrWhiteSpace(antigo)) return depois;
+        // A IA e a leitura do Markdown aparam as pontas. Numa seleção isso colaria palavras vizinhas.
+        var trechos = depois.ToList();
+        var esquerda = antigo.Length - antigo.TrimStart().Length;
+        var direita = antigo.TrimEnd().Length;
+        if (esquerda > 0) trechos.Insert(0, new(antigo[..esquerda]));
+        if (direita < antigo.Length) trechos.Add(new(antigo[direita..]));
+        var novo = string.Concat(trechos.Select(t => t.Texto));
+        var inicio = antigo.AsSpan().CommonPrefixLength(novo.AsSpan());
+        if (inicio > 0 && char.IsHighSurrogate(antigo[inicio - 1])) inicio--;
+        var fimA = antigo.Length;
+        var fimN = novo.Length;
+        while (fimA > inicio && fimN > inicio && antigo[fimA - 1] == novo[fimN - 1]) { fimA--; fimN--; }
+        if (fimA < antigo.Length && char.IsLowSurrogate(antigo[fimA])) { fimA++; fimN++; }
+
+        // Posições no texto novo de cada mudança de estilo do original.
+        var faixas = new Queue<(int Fim, TrechoRico? Estilo)>();
+        var pos = 0;
+        foreach (var t in antes)
+        {
+            var fim = pos + t.Texto.Length;
+            if (pos < inicio) faixas.Enqueue((Math.Min(fim, inicio), t));
+            if (fimN > inicio && pos <= inicio && inicio < fim) faixas.Enqueue((fimN, fimA <= fim ? t : null));
+            if (fim > fimA) faixas.Enqueue((fim + fimN - fimA, t));
+            pos = fim;
+        }
+        if (inicio == antigo.Length && novo.Length > inicio) faixas.Enqueue((novo.Length, antes[^1]));
+
+        var resultado = new List<TrechoRico>();
+        pos = 0;
+        foreach (var t in trechos)
+        {
+            var de = pos;
+            while (pos < de + t.Texto.Length)
+            {
+                var (fim, estilo) = faixas.Peek();
+                var ate = Math.Min(de + t.Texto.Length, fim);
+                var trecho = t with { Texto = t.Texto[(pos - de)..(ate - de)] };
+                resultado.Add(estilo is null ? trecho : trecho with
+                {
+                    Fonte = estilo.Fonte, Cor = estilo.Cor, TamanhoPt = estilo.TamanhoPt, Posicao = estilo.Posicao,
+                    Marca = t.Marca != CorMarcaTexto.Nenhuma && estilo.Marca != CorMarcaTexto.Nenhuma ? estilo.Marca : t.Marca
+                });
+                if (ate == fim) faixas.Dequeue();
+                pos = ate;
+            }
+        }
+        return resultado;
     }
 
     /// <summary>Os trechos de uma linha: cada marca liga ou desliga a formatação dela; marca sem par fica como texto.</summary>

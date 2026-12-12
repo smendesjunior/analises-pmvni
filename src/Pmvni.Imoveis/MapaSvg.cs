@@ -83,10 +83,10 @@ public static class MapaSvg
 
     static string N(double v) => Math.Round(v, 1).ToString("0.#", Inv);
 
-    internal static (string Svg, List<string> Ruas, List<ItemLegenda> Legenda) Desenhar(BaseQgis b, Envelope ext, Fe alvo, string modo,
+    internal static (string Svg, List<string> Ruas, List<ItemLegenda> Legenda, int NotasNoMapa) Desenhar(BaseQgis b, Envelope ext, Fe alvo, string modo,
         string tLote, string cabecalhoLote, IReadOnlyList<(string Rotulo, string Valor)> dadosLote, IReadOnlyList<string> observacoes,
         IReadOnlyList<(Fe Lote, string Nome)> rotulosVizinhos, CursoDagua? rio, string nomeRio, FaixaBr262? dnit,
-        bool cotasLote = true, bool cotasDnit = true, bool cotasRua = true)
+        IReadOnlyList<Feicao> edifLote, bool cotas)
     {
         const int W = MapaLocalizacao.Largura, H = MapaLocalizacao.Altura;
         double lw = W * S, lh = H * S;
@@ -107,6 +107,7 @@ public static class MapaSvg
         }
         string Caminho(Geometry g, bool soCascas = false)
         {
+            if (g.IsEmpty) return "";
             var sb = new StringBuilder();
             void Anel(Coordinate[] cs, bool fecha)
             {
@@ -125,14 +126,14 @@ public static class MapaSvg
                 }
             return sb.ToString();
         }
-        void Traco(Geometry g, string cor, double largura, bool redondo = false, double folga = 0)
+        void Traco(string d, string cor, double largura, bool redondo = false, bool tracejado = false)
         {
-            var d = Caminho(Cortar(g, folga));
-            if (d.Length > 0) s.Append($"<path d=\"{d}\" fill=\"none\" stroke=\"{cor}\" stroke-width=\"{N(largura)}\" stroke-linejoin=\"round\"{(redondo ? " stroke-linecap=\"round\"" : "")}/>");
+            if (d.Length > 0) s.Append($"<path d=\"{d}\" fill=\"none\" stroke=\"{cor}\" stroke-width=\"{N(largura)}\" stroke-linejoin=\"round\"{(redondo ? " stroke-linecap=\"round\"" : "")}{(tracejado ? $" stroke-dasharray=\"{N(8 * S)} {N(5 * S)}\"" : "")}/>");
         }
 
         // zonas (tons suaves sobre o terreno)
-        var zonas = MapaLocalizacao.Em(b, Camada.Zoneamento, ext).Where(z => z.Tipo == 'A').ToList();
+        var moldura = Shapefile.Fabrica.ToGeometry(ext);
+        var zonas = MapaLocalizacao.Em(b, Camada.Zoneamento, ext).Where(z => z.Tipo == 'A' && z.G.Intersects(moldura)).ToList();
         foreach (var grupo in zonas.GroupBy(z => z.Campo("ZONA")))
         {
             var partes = grupo.Select(z => Cortar(z.G, 0)).Where(g => !g.IsEmpty).ToList();
@@ -148,46 +149,77 @@ public static class MapaSvg
             s.Append($"<path d=\"{Caminho(Cortar(e.G, 0))}\"/>");
         s.Append("</g>");
 
-        var ruas = MapaLocalizacao.Em(b, Camada.Logradouros, ext).Where(r => r.Tipo == 'L').ToList();
-        var br = ruas.Where(r => MapaLocalizacao.EhBr262(r.Campo("NomeLogra"))).ToList();
+        // A faixa pode estar visível mesmo quando o eixo da BR-262 já saiu do enquadramento.
+        var buscaRuas = ext.Copy();
+        if (dnit is { Dominio: > 0 }) buscaRuas.ExpandBy(dnit.Dominio);
+        var vias = MapaLocalizacao.Em(b, Camada.Logradouros, buscaRuas).Where(r => r.Tipo == 'L').ToList();
+        var ruas = vias.Where(r => r.G.Intersects(moldura)).ToList();
+        var br = vias.Where(r => MapaLocalizacao.EhBr262(r.Campo("NomeLogra")) &&
+            dnit is not null && r.G.IsWithinDistance(moldura, dnit.Dominio)).ToList();
         var limitesDnit = new StringBuilder();
+        var faixaVisivel = false;
         if (br.Count > 0 && dnit is not null)
         {
-            var moldura = Shapefile.Fabrica.ToGeometry(ext);
             try
             {
                 var eixo = Shapefile.Fabrica.BuildGeometry(br.Select(r => Cortar(r.G, dnit.Dominio + 5)).ToList()).Union();
                 var faixa = eixo.Buffer(dnit.Dominio, 8);
-                s.Append($"<path d=\"{Caminho(faixa.Intersection(moldura))}\" fill=\"{Dnit}\" fill-opacity=\".09\" fill-rule=\"evenodd\"/>");
+                var areaDaFaixa = Caminho(faixa.Intersection(moldura));
+                faixaVisivel = areaDaFaixa.Length > 0;
+                if (faixaVisivel) s.Append($"<path d=\"{areaDaFaixa}\" fill=\"{Dnit}\" fill-opacity=\".09\" fill-rule=\"evenodd\"/>");
                 var limite = Caminho(faixa.Boundary.Intersection(moldura));
                 if (limite.Length > 0)
                     limitesDnit.Append($"<path d=\"{limite}\" fill=\"none\" stroke=\"{DnitBorda}\" stroke-opacity=\".824\" stroke-width=\"3\" stroke-dasharray=\"10 6\" stroke-linejoin=\"round\"/>");
             }
             catch (TopologyException) { }
         }
-        // ruas: borda e miolo; as rodovias por cima, em amarelo
-        foreach (var (rod, larg, cor) in new[] { (false, 13 * S, RuaBorda), (false, 10 * S, Rua), (true, 17 * S, RodoviaBorda), (true, 13 * S, Rodovia) })
-            foreach (var r in ruas)
-                if (MapaLocalizacao.EhRodovia(r.Campo("NomeLogra")) == rod) Traco(r.G, cor, larg);
-
-        // faixa de APP (véu azul) e cursos d'água
-        var extHidro = ext.Copy();
-        extHidro.ExpandBy(60);
-        var hidro = MapaLocalizacao.Em(b, Camada.HidroApp, extHidro).Where(h => h.Tipo == 'L').ToList();
-        if (hidro.Count > 0)
+        // A faixa estadual é uma geometria própria. Não inferir um corredor onde a camada não existe.
+        var derVisivel = false;
+        foreach (var der in MapaLocalizacao.Em(b, Camada.FaixaDominioDer, ext).Where(f => f.Tipo == 'A'))
         {
-            s.Append("<g opacity=\".28\">");
-            foreach (var h in hidro)
+            var recorte = Cortar(der.G, 0);
+            if (recorte.IsEmpty || recorte.Area == 0) continue;
+            derVisivel = true;
+            s.Append($"<path d=\"{Caminho(recorte)}\" fill=\"{Dnit}\" fill-opacity=\".09\" fill-rule=\"evenodd\"/>");
+            var limite = Caminho(Cortar(der.G.Boundary, 0));
+            if (limite.Length > 0)
+                limitesDnit.Append($"<path d=\"{limite}\" fill=\"none\" stroke=\"{DnitBorda}\" stroke-width=\"3\" stroke-dasharray=\"4 5\"/>");
+        }
+        // Borda e miolo usam o mesmo recorte, sem repetir interseções em cada passada.
+        var caminhosVias = ruas.Select(r => (Rodovia: MapaLocalizacao.EhRodovia(r.Campo("NomeLogra")),
+            Caminho: Caminho(Cortar(r.G, 0)))).ToList();
+        foreach (var (rod, larg, cor) in new[] { (false, 13 * S, RuaBorda), (false, 10 * S, Rua), (true, 17 * S, RodoviaBorda), (true, 13 * S, Rodovia) })
+            foreach (var via in caminhosVias)
+                if (via.Rodovia == rod) Traco(via.Caminho, cor, larg);
+
+        // O recorte ampliado localiza possíveis APPs. A legenda só descreve o que está visível,
+        // inclusive quando a faixa entra na imagem e o próprio rio fica de fora.
+        var extHidro = ext.Copy();
+        extHidro.ExpandBy(CondicionantesTerritoriais.MaiorFaixa);
+        var hidro = new List<Fe>();
+        var cursos = new List<(string Caminho, bool Canalizado)>();
+        var appVisivel = false;
+        foreach (var h in MapaLocalizacao.Em(b, Camada.HidroApp, extHidro).Where(h => h.Tipo == 'L'))
+        {
+            var distancia = h.G.Distance(moldura);
+            var larguraApp = MapaLocalizacao.FaixaApp(h.Campo("APP")).DefaultIfEmpty(0).Max();
+            if (distancia < larguraApp)
             {
-                var larg = MapaLocalizacao.FaixaApp(h.Campo("APP"));
-                if (larg.Count > 0) Traco(h.G, Agua, (int)(2 * larg.Max() * sx), redondo: true, folga: larg.Max());
+                if (!appVisivel) s.Append("<g opacity=\".28\">");
+                Traco(Caminho(Cortar(h.G, larguraApp)), Agua, 2 * larguraApp * sx, redondo: true);
+                appVisivel = true;
             }
-            s.Append("</g>");
-            foreach (var h in hidro)
+            if (distancia == 0)
             {
-                Traco(h.G, "#FFFFFF", 7 * S);
-                Traco(h.G, AguaLinha, 4 * S);
+                hidro.Add(h);
+                cursos.Add((Caminho(Cortar(h.G, 0)), h.Campo("TIPO").StartsWith("Canaliz", StringComparison.OrdinalIgnoreCase)));
             }
+        }
+        if (appVisivel) s.Append("</g>");
+        foreach (var (caminho, canalizado) in cursos)
+        {
+            Traco(caminho, "#FFFFFF", 7 * S);
+            Traco(caminho, AguaLinha, 4 * S, tracejado: canalizado);
         }
         // lotes e quadras
         s.Append($"<g fill=\"none\" stroke=\"{LoteLinha}\" stroke-width=\"2\">");
@@ -248,9 +280,8 @@ public static class MapaSvg
         s.Append($"<path d=\"{Caminho(alvo.G, soCascas: true)}\" fill=\"{Vermelho}\" fill-opacity=\".10\"/>");
         s.Append($"<path d=\"{contorno}\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"{9 * S / 2 + 4}\" stroke-linejoin=\"round\"/>");
         s.Append($"<path d=\"{contorno}\" fill=\"none\" stroke=\"{Vermelho}\" stroke-width=\"{(modo == "VERIFIED_LOT" ? 4 * S : 3 * S)}\" stroke-linejoin=\"round\"/>");
-        var edifLote = MapaLocalizacao.EdificacoesDoLote(b, alvo);
         foreach (var e in edifLote)
-            s.Append($"<path d=\"{Caminho(e.G)}\" fill=\"{EdifLote}\" stroke=\"#FFFFFF\" stroke-width=\"{2 * S}\" stroke-linejoin=\"round\"/>");
+            s.Append($"<path d=\"{Caminho(e.Geometria!)}\" fill=\"{EdifLote}\" stroke=\"#FFFFFF\" stroke-width=\"{2 * S}\" stroke-linejoin=\"round\"/>");
         s.Append(limitesDnit);
 
         var ptsLote = alvo.Partes.SelectMany(a => a).Select(T).ToList();
@@ -269,12 +300,13 @@ public static class MapaSvg
 
         // nomes das ruas e do curso d'água. Ordem: ruas junto do lote (testada), curso d'água, demais ruas pela distância ao lote
         var trechos = new List<(double Comp, double Desvio, string Nome, Coordinate A, Coordinate B, Coordinate M)>();
+        var distancias = ruas.ToDictionary(r => r.Indice, r => CondicionantesTerritoriais.Distancia(r.G, alvo.G));
         var distRua = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var r in ruas)
         {
             var nome = r.Campo("NomeLogra", "NOME", "LOGRADOURO");
             if (nome.Length == 0) continue;
-            distRua[nome] = Math.Min(distRua.GetValueOrDefault(nome, 1e9), MapaLocalizacao.DistanciaLinhaLote(r.Partes, alvo.Partes).Dist);
+            distRua[nome] = Math.Min(distRua.GetValueOrDefault(nome, 1e9), distancias[r.Indice].Dist);
             foreach (var linha in r.Partes)
                 for (var i = 0; i + 1 < linha.Length; i++)
                 {
@@ -302,7 +334,7 @@ public static class MapaSvg
                         if (Visivel(m)) seg.Add((a.Distance(c), Math.Abs(t - .5), a, c, m));
                     }
             hidroRio = new TrechosRio(seg.OrderBy(t => -t.Comp).ThenBy(t => t.Desvio).Take(40).Select(t => (t.A, t.B, t.M)).ToList(),
-                nomeRio.Length > 0 ? nomeRio : "Curso d'água (sem nome na base)");
+                rio.Canalizado ? "Trecho canalizado" : nomeRio.Length > 0 ? nomeRio : "Curso d'água (sem nome na base)");
         }
 
         // As ruas e o rio, num quadro (q). Com saida null é só um ensaio: mostra onde os nomes querem ficar, para a escala os evitar.
@@ -366,17 +398,23 @@ public static class MapaSvg
             {
                 var (tw, th, _, _) = Medida(texto, tamCota, true, true);
                 int[] lados = lado == 0 ? [1, -1] : soDeUmLado ? [lado] : [lado, -lado];
-                var posicoes = new List<P>();
                 var afastamento = Math.Abs(nx) * tw / 2 + Math.Abs(ny) * th / 2 + 3 * S;
-                foreach (var extra in new[] { 0, 6, 14, 26, 42, 64, 88 })
-                    foreach (var t in new[] { .5, .35, .65, .2, .8, .1, .9 })
-                        foreach (var ld in lados)
-                        {
-                            var d = (afastamento + extra * S) * ld;
-                            posicoes.Add(new P(a.X + (c.X - a.X) * t + nx * d, a.Y + (c.Y - a.Y) * t + ny * d));
-                        }
-                foreach (var centro in posicoes)
+                // Testar uma posição de cada vez: em geral a primeira já serve.
+                IEnumerable<P> Posicoes()
                 {
+                    double[] aoLongo = [.5, .35, .65, .2, .8, .1, .9];
+                    foreach (var extra in new[] { 0, 6, 14, 26, 42, 64, 88 })
+                        foreach (var fracao in aoLongo)
+                            foreach (var ld in lados)
+                            {
+                                var d = (afastamento + extra * S) * ld;
+                                yield return new P(a.X + (c.X - a.X) * fracao + nx * d, a.Y + (c.Y - a.Y) * fracao + ny * d);
+                            }
+                }
+                foreach (var centro in Posicoes())
+                {
+                    var caixa = Rotulagem.CaixaGirada(centro, tw, th, 0);
+                    if (!q.Cabe(caixa)) continue;
                     var t = Math.Clamp(((centro.X-a.X)*ux + (centro.Y-a.Y)*uy) / compPx, 0, 1);
                     var pe = new P(a.X + (c.X-a.X)*t, a.Y + (c.Y-a.Y)*t);
                     var dx = centro.X-pe.X;
@@ -391,24 +429,17 @@ public static class MapaSvg
                             Dist(inicio.X-fim.X,inicio.Y-fim.Y), S, Cotas.AnguloLegivel(inicio,fim));
                         if (!q.Cabe(chamada)) continue;
                     }
-                    var marca = saida?.Length ?? 0;
-                    if (saida is not null)
-                    {
-                        saida.Append($"<g><title>{Html.E(dica)}</title><path d=\"M{N(a.X)},{N(a.Y)}L{N(c.X)},{N(c.Y)}");
-                        foreach (var p in new[] { a, c }) saida.Append($"M{N(p.X - nx * tk)},{N(p.Y - ny * tk)}L{N(p.X + nx * tk)},{N(p.Y + ny * tk)}");
-                        saida.Append($"\" stroke=\"{cor}\" stroke-width=\"{S}\" fill=\"none\"/>");
-                    }
-                    if (Etiqueta(q, saida, centro, texto, tamCota, true, corTxt, "#FFFFFF", 0, borda: borda, alfaFundo: .96))
-                    {
-                        if (chamada is not null)
-                        {
-                            q.Ocupar(chamada);
-                            saida?.Append($"<path d=\"M{N(pe.X)},{N(pe.Y)}L{N(fim.X)},{N(fim.Y)}\" stroke=\"{cor}\" stroke-width=\"1.5\" fill=\"none\"/>");
-                        }
-                        saida?.Append("</g>");
-                        return true;
-                    }
-                    saida?.Remove(marca, saida.Length - marca);
+                    q.Ocupar(caixa);
+                    if (chamada is not null) q.Ocupar(chamada);
+                    if (saida is null) return true;
+                    saida.Append($"<g><title>{Html.E(dica)}</title><path d=\"M{N(a.X)},{N(a.Y)}L{N(c.X)},{N(c.Y)}");
+                    foreach (var p in new[] { a, c }) saida.Append($"M{N(p.X - nx * tk)},{N(p.Y - ny * tk)}L{N(p.X + nx * tk)},{N(p.Y + ny * tk)}");
+                    saida.Append($"\" stroke=\"{cor}\" stroke-width=\"{S}\" fill=\"none\"/>");
+                    Etiqueta(null, saida, centro, texto, tamCota, true, corTxt, "#FFFFFF", 0, borda: borda, alfaFundo: .96);
+                    if (chamada is not null)
+                        saida.Append($"<path d=\"M{N(pe.X)},{N(pe.Y)}L{N(fim.X)},{N(fim.Y)}\" stroke=\"{cor}\" stroke-width=\"1.5\" fill=\"none\"/>");
+                    saida.Append("</g>");
+                    return true;
                 }
                 return false;
             }
@@ -418,7 +449,7 @@ public static class MapaSvg
         // menores que 0,5 m ou quase alinhados), linha 6 px fora do lote, valor do lado de fora.
         var poligonoLote = alvo.G;
         var ladosLote = new List<(P A, P C, string Texto)>();
-        if (cotasLote && Math.Max(cl.Largura, cl.Altura) >= 50 * S)
+        if (cotas && Math.Max(cl.Largura, cl.Altura) >= 50 * S)
             for (var i = 0; i < poligonoLote.NumGeometries; i++)
                 if (poligonoLote.GetGeometryN(i) is Polygon pg)
                     foreach (var lado in Cotas.Lados(pg.ExteriorRing.Coordinates))
@@ -448,7 +479,7 @@ public static class MapaSvg
         // as duas cotas paralelas, afastadas 10 px uma da outra: o domínio de um lado, o terreno do outro (calculadas antes, para as linhas
         // entrarem no quadro como obstáculos)
         (P A, P C, string Texto, string Dica, int Lado)[] cotasDnitLinhas = [];
-        if (cotasDnit && br.Count > 0 && dnit is { PontoEixo: { } pe, PontoLote: { } pl0 } && T(pe) is var pa0 && pa0.X >= 0 && pa0.X <= lw && pa0.Y >= 0 && pa0.Y <= lh
+        if (cotas && br.Count > 0 && dnit is { PontoEixo: { } pe, PontoLote: { } pl0 } && T(pe) is var pa0 && pa0.X >= 0 && pa0.X <= lw && pa0.Y >= 0 && pa0.Y <= lh
             && pe.Distance(pl0) is var dEixo && dEixo > 0)
         {
             var pt = T(pl0);
@@ -475,22 +506,22 @@ public static class MapaSvg
         // Cota do lote até a calha do curso d'água (quando ele não toca o lote e a calha está na imagem), na mesma linguagem das outras,
         // com a faixa de APP gravada na base (como o faixa_app do kit). A linha só aparece com o valor.
         (P A, P C, string Texto)? cotaRio = null;
-        if (rio is { PontoLote: { } plr, PontoCalha: { } pcalha, Distancia: > 0 } && T(pcalha) is var pbr && pbr.X >= 0 && pbr.X <= lw && pbr.Y >= 0 && pbr.Y <= lh)
-            cotaRio = (T(plr), pbr, $"Rio → terreno {MapaLocalizacao.Num(rio.Distancia, 1)} m" + (rio.App.Count > 0 ? $" · APP {string.Join("/", rio.App)} m" : ""));
+        if (cotas && rio is { PontoLote: { } plr, PontoCalha: { } pcalha, Distancia: > 0 } && T(pcalha) is var pbr && pbr.X >= 0 && pbr.X <= lw && pbr.Y >= 0 && pbr.Y <= lh)
+            cotaRio = (T(plr), pbr, $"{(rio.Canalizado ? "Canal" : "Rio")} → terreno {MapaLocalizacao.Num(rio.Distancia, 1)} m" + (rio.App.Count > 0 ? $" · faixa {string.Join("/", rio.App)} m" : ""));
         void CotaDoRio(QuadroRotulos q, StringBuilder? saida)
         {
             if (cotaRio is not { } cr) return;
             Cota(q, saida, cr.A, cr.C, "#1E3A8A", "#1E3A8A", "#BFDBFE", cr.Texto,
-                "Do lote ao eixo (calha) do curso d'água, medida na base; APP: largura gravada na base (Hidro_app), a conferir.", 0);
+                "Distância até o eixo na base Hidro_app. Conferir a largura e a margem aplicável.", 0);
         }
 
         // Largura da rua em frente ao lote (o Logradouro.shp não tem largura): medida na base, do alinhamento do lote, perpendicular ao
         // eixo, até o primeiro lote ou quadra do outro lado; sem nada do outro lado, só do eixo ao alinhamento. Só com a medida na imagem.
         LarguraRua? largura = null;
-        if (cotasRua)
+        if (cotas)
         {
             var frente = ruas.Where(r => !MapaLocalizacao.EhRodovia(r.Campo("NomeLogra")))
-                .Select(r => (R: r, D: MapaLocalizacao.DistanciaLinhaLote(r.Partes, alvo.Partes))).Where(x => x.D.Par is not null && x.D.Dist <= 25)
+                .Select(r => (R: r, D: distancias[r.Indice])).Where(x => x.D.Par is not null && x.D.Dist <= 25)
                 .OrderBy(x => x.D.Dist).FirstOrDefault();
             if (frente.D.Par is { } par)
             {
@@ -522,7 +553,7 @@ public static class MapaSvg
         foreach (var (a, c, _, _, _) in cotasDnitLinhas) Linha(a, c);
         if (largura is { } lr0) Linha(T(lr0.Inicio), T(lr0.Fim));
         var topo = new StringBuilder();
-        var cartucho = QuadroDoLote(topo, cabecalhoLote, dadosLote, observacoes);
+        var (cartucho, notasNoMapa) = QuadroDoLote(topo, cabecalhoLote, dadosLote, observacoes, cl, rosa, linhasFixas);
         if (tLote.Length > 0)
         {
             posLote = PosicaoEtiquetaLote(ptsLote, centroLote, we, he, lw, lh, [rosa.Contorno(), cartucho.Contorno(), .. linhasFixas]);
@@ -551,10 +582,12 @@ public static class MapaSvg
         var numerosPerto = MapaLocalizacao.Em(b, Camada.NumerosLote, perto)
             .Where(n => n.Campo("LOTE").Length > 0 && !MapaLocalizacao.Dentro(n.Partes[0][0], alvo.Partes)).ToList();
         foreach (var n in numerosPerto) nomesEnsaio.Add(Rotulagem.CaixaGirada(T(n.Partes[0][0]), Letras.Largura(n.Campo("LOTE"), 16 * S, false) + 2 * S, 20 * S, 0));
-        foreach (var (l, nome) in rotulosVizinhos)
+        var vizinhos = rotulosVizinhos.Where(v => v.Lote.Bb.Intersects(ext))
+            .Select(v => (v.Lote, v.Nome, Centro: T(CentroInterno(v.Lote.G)))).ToList();
+        foreach (var (_, nome, centro) in vizinhos)
         {
             var (tw, th, _, _) = Medida(nome, 15 * S, false, false);
-            nomesEnsaio.Add(Rotulagem.CaixaGirada(T(CentroInterno(l.G)), tw, th, 0));
+            nomesEnsaio.Add(Rotulagem.CaixaGirada(centro, tw, th, 0));
         }
 
         // escala gráfica (no canto livre mais próximo), reservada antes do posicionamento final dos nomes
@@ -590,18 +623,17 @@ public static class MapaSvg
 
         // proprietários dos lotes confrontantes (nome curto, com halo branco): abaixo do número do lote, no centro do maior círculo que cabe
         // no lote e em volta dele, sempre dentro do lote; não cabendo, as iniciais do primeiro nome; senão, fica de fora
-        foreach (var (l, nome) in rotulosVizinhos)
+        foreach (var (l, nome, miolo) in vizinhos)
         {
             var num = MapaLocalizacao.Em(b, Camada.NumerosLote, l.Bb).FirstOrDefault(n => MapaLocalizacao.Dentro(n.Partes[0][0], l.Partes));
             var centros = new List<P>();
             if (num is not null) { var pn = T(num.Partes[0][0]); centros.Add(new P(pn.X, pn.Y + 17 * S)); centros.Add(new P(pn.X, pn.Y - 17 * S)); }
-            var miolo = CentroInterno(l.G);
             var tamNome = 15 * S;
             var feito = false;
             foreach (var texto in new[] { nome, MapaLocalizacao.Abreviado(nome) }.Distinct())
             {
                 var (tw, th, _, _) = Medida(texto, tamNome, false, false);
-                var cands = centros.Concat(Rotulagem.AoRedor(T(miolo), tw, th, 2 * S).Select(c => c.Centro))
+                var cands = centros.Concat(Rotulagem.AoRedor(miolo, tw, th, 2 * S).Select(c => c.Centro))
                     .Where(c => MapaLocalizacao.Dentro(Mundo(c), l.Partes));
                 foreach (var c in cands)
                     if (Etiqueta(quadro, s, c, texto, tamNome, false, Texto, null, 0)) { feito = true; break; }
@@ -650,11 +682,12 @@ public static class MapaSvg
         var rotuloLote = modo == "CANDIDATE_POINT" ? "Lote na base municipal" : "Lote do projeto";
         var legenda = new List<ItemLegenda> { new("lote", rotuloLote) };
         if (edifLote.Count > 0) legenda.Add(new("edif", "Edificação no lote"));
-        if (hidro.Any(h => MapaLocalizacao.FaixaApp(h.Campo("APP")).Count > 0)) legenda.Add(new("app", "Faixa de APP"));
-        if (hidro.Count > 0) legenda.Add(new("rio", "Curso d'água"));
-        if (br.Count > 0 && dnit is not null) legenda.Add(new("dnit", $"BR-262: referência estimada de {MapaLocalizacao.Num(dnit.Dominio, 0)} m do eixo (confirmar com o DNIT)"));
+        if (appVisivel) legenda.Add(new("app", "Faixa hídrica estimada pelo eixo"));
+        if (hidro.Count > 0) legenda.Add(new("rio", cursos.Any(c => c.Canalizado) ? "Curso d'água · canalização tracejada" : "Curso d'água"));
+        if (derVisivel) legenda.Add(new("dnit", "Faixa de domínio do DER (base)"));
+        if (faixaVisivel && dnit is not null) legenda.Add(new("dnit", $"BR-262: referência estimada de {MapaLocalizacao.Num(dnit.Dominio, 0)} m do eixo (confirmar com o DNIT)"));
         if (zonas.Count > 0) legenda.Add(new("zona", "Zonas do PDM"));
-        return (s.ToString(), nomesRuas, legenda);
+        return (s.ToString(), nomesRuas, legenda, notasNoMapa);
     }
 
     sealed record TrechosRio(List<(Coordinate A, Coordinate B, Coordinate M)> Candidatos, string Texto);
@@ -698,9 +731,10 @@ public static class MapaSvg
     static double Sobre(double x, double y, double larg, double alt, Ret r) =>
         Math.Max(0, Math.Min(x + larg, r.X1) - Math.Max(x, r.X0)) * Math.Max(0, Math.Min(y + alt, r.Y1) - Math.Max(y, r.Y0));
 
-    static Ret QuadroDoLote(StringBuilder svg, string titulo, IReadOnlyList<(string Rotulo, string Valor)> dados, IReadOnlyList<string> observacoes)
+    static (Ret Caixa, int NotasNoMapa) QuadroDoLote(StringBuilder svg, string titulo,
+        IReadOnlyList<(string Rotulo, string Valor)> dados, IReadOnlyList<string> observacoes, Ret lote, Ret rosa, IReadOnlyList<P[]> linhasFixas)
     {
-        const double corpo = 13 * S, margem = 11 * S, entrelinhas = 17 * S;
+        const double corpo = 13 * S, corpoTitulo = 14 * S, margem = 11 * S, entrelinhas = 17 * S;
         // Todas as linhas do quadro podem estar desmarcadas na janela do mapa (CamposDoQuadro.Nenhum): fica só o título.
         double coluna = dados.Select(c => Letras.Largura(c.Rotulo, corpo, false)).DefaultIfEmpty(0).Max() + 11 * S;
         double areaValor = Math.Clamp(dados.Select(c => Letras.Largura(c.Valor, corpo, true)).DefaultIfEmpty(0).Max(), 125 * S, 195 * S);
@@ -711,15 +745,74 @@ public static class MapaSvg
             for (var i = 0; i < partes.Count; i++) linhas.Add((i == 0 ? nome : "", partes[i]));
         }
         double w = margem * 2 + coluna + areaValor;
-        var notas = observacoes.SelectMany((nota, i) => QuebrarValor(i == 0 ? "Obs. " + nota : nota, w - 2 * margem, corpo, abreviar: false)).ToList();
-        double h = 36 * S + (linhas.Count + notas.Count) * entrelinhas + 7 * S;
+        // Uma feição pode reunir vários números de lote ou uma descrição longa de quadra.
+        // A área reservada aos outros rótulos precisa conter também a tinta do título.
+        var tituloEmLinhas = QuebrarValor(titulo, w - 2 * margem, corpoTitulo);
+        var linhasExtras = Math.Max(0, tituloEmLinhas.Count - 1);
+        // Mantém a legibilidade e a escala. Uma nota entra inteira ou segue inteira para a ficha.
+        const int maxLinhas = 18;
+        var notas = new List<string>();
+        var exibidas = 0;
+        foreach (var nota in observacoes)
+        {
+            var livres = maxLinhas - linhasExtras - linhas.Count - notas.Count;
+            var partes = QuebrarValor((exibidas == 0 ? "Obs. " : "") + nota, w - 2 * margem, corpo,
+                abreviar: false, maxLinhas: livres + 1);
+            if (partes.Count > livres || partes.Count == livres && exibidas + 1 < observacoes.Count)
+            {
+                notas.Add("Ver notas na ficha.");
+                break;
+            }
+            notas.AddRange(partes);
+            exibidas++;
+        }
+        double h = 36 * S + (linhasExtras + linhas.Count + notas.Count) * entrelinhas + 7 * S;
         const double recuo = 12 * S;
-        var caixa = new Ret(recuo, recuo, recuo + w, recuo + h);
+        // O enquadramento pode deslocar o terreno para mostrar o rio ou a rodovia. O quadro
+        // prefere o canto superior esquerdo e muda se cobrir o terreno ou alguma medida.
+        var direita = MapaLocalizacao.Largura * S - recuo - w;
+        var baixo = MapaLocalizacao.Altura * S - recuo - h;
+        Ret Canto(double x0, double y0) => new(x0, y0, x0 + w, y0 + h);
+        var cantos = new[] { Canto(recuo, recuo), Canto(recuo, baixo), Canto(direita, baixo), Canto(direita, rosa.Y1) };
+        var reserva = lote.Expandida(8 * S);
+        IEnumerable<Ret> Posicoes()
+        {
+            foreach (var canto in cantos) yield return canto;
+            // Quando todos os cantos estão ocupados, deslizar o quadro pelas bordas
+            // preserva a linha de cota inteira sem mudar o enquadramento do terreno.
+            for (double y0 = recuo + 8 * S; y0 < baixo; y0 += 8 * S)
+            {
+                yield return Canto(recuo, y0);
+                yield return Canto(direita, y0);
+            }
+            for (double x0 = recuo + 8 * S; x0 < direita; x0 += 8 * S)
+            {
+                yield return Canto(x0, recuo);
+                yield return Canto(x0, baixo);
+            }
+        }
+        Ret Escolher()
+        {
+            foreach (var c in Posicoes())
+            {
+                if (c.Intersecta(reserva) || c.Intersecta(rosa)) continue;
+                var contorno = c.Contorno();
+                if (!linhasFixas.Any(l => Rotulagem.Sobrepoe(contorno, l))) return c;
+            }
+            return cantos.OrderBy(c => c.AreaComum(reserva))
+                .ThenBy(c => linhasFixas.Count(l => Rotulagem.Sobrepoe(c.Contorno(), l))).First();
+        }
+        var caixa = Escolher();
         var x = caixa.X0 + margem;
         var y = caixa.Y0 + 19 * S;
         svg.Append($"<g id=\"dados-do-lote\"><title>{Html.E(titulo)} — {Html.E(string.Join(" · ", dados.Select(c => c.Rotulo + " " + c.Valor)))}</title>");
         svg.Append($"<rect x=\"{N(caixa.X0)}\" y=\"{N(caixa.Y0)}\" width=\"{N(w)}\" height=\"{N(h)}\" rx=\"{9 * S}\" ry=\"{9 * S}\" fill=\"#FFFFFF\" stroke=\"#AAB7AF\" stroke-width=\"{S}\"/>");
-        svg.Append($"<g><text x=\"{N(x)}\" y=\"{N(y)}\" font-size=\"{14 * S}\" font-weight=\"700\" fill=\"#344C40\">{Html.E(titulo)}</text>");
+        svg.Append("<g>");
+        for (var i = 0; i < tituloEmLinhas.Count; i++)
+        {
+            if (i > 0) y += entrelinhas;
+            svg.Append($"<text x=\"{N(x)}\" y=\"{N(y)}\" font-size=\"{corpoTitulo}\" font-weight=\"700\" fill=\"#344C40\">{Html.E(tituloEmLinhas[i])}</text>");
+        }
         y += 8 * S;
         svg.Append($"<path d=\"M{N(x)},{N(y)}h{N(w-2*margem)}\" stroke=\"#DFE5E0\" stroke-width=\"{S}\"/>");
         y += entrelinhas;
@@ -735,18 +828,18 @@ public static class MapaSvg
             y += entrelinhas;
         }
         svg.Append("</g></g>");
-        return caixa;
+        return (caixa, exibidas);
     }
 
-    static List<string> QuebrarValor(string valor, double limite, double corpo, bool abreviar = true)
+    static List<string> QuebrarValor(string valor, double limite, double corpo, bool abreviar = true, int maxLinhas = 3)
     {
         var linhas = new List<string>();
         var restante = valor.Trim();
-        while (restante.Length > 0)
+        while (restante.Length > 0 && linhas.Count < maxLinhas)
         {
             if (Letras.Largura(restante, corpo, true) <= limite) { linhas.Add(restante); break; }
             // A ficha completa e o título acessível preservam valores longos.
-            var ultima = abreviar && linhas.Count == 2;
+            var ultima = abreviar && linhas.Count == maxLinhas - 1;
             var disponivel = ultima ? limite - Letras.Largura("…", corpo, true) : limite;
             var n = 1;
             while (n < restante.Length && Letras.Largura(restante[..(n + 1)], corpo, true) <= disponivel) n++;
@@ -762,9 +855,9 @@ public static class MapaSvg
     /// <summary>A escala gráfica num painel compacto, no canto que menos cobre o lote (a legenda fica no relatório, não na imagem).</summary>
     static Ret PainelEscala(StringBuilder s, Envelope ext, double sx, double lw, double lh, Ret[] evitar, List<Ret> suaves)
     {
-        int[] passos = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
-        var passo = passos.MinBy(v => Math.Abs(2 * v - ext.Width * 0.09));
-        var total = passo * 2;
+        // A barra de 20 m ocuparia metade da imagem no zoom máximo de um lote pequeno.
+        int[] distancias = [5, 10, 20, 40, 50, 100, 200, 400, 500, 1000, 2000];
+        var total = distancias.MinBy(v => Math.Abs(v - ext.Width * 0.1));
         var px = total * sx;
         var tEsc = $"{total} m";
         double pad = 10 * S, lhh = 21 * S, m = 10 * S;

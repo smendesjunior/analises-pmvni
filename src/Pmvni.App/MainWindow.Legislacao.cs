@@ -338,7 +338,7 @@ public sealed partial class MainWindow
             MontarMarcadores();
             await MostrarLeituraPadronizadaAsync(anexo);
             if ((pagina is not null && termo is null) && leituraPadronizadaLigada) P.ModoLeitura.SelectedItem = P.ModoPdf;
-            // Ajustes › Módulos › Legislação › "Pesquisar em": o alvo da pesquisa ao abrir uma lei (padrão "Nesta lei", como sempre foi).
+            // Ajustes › Legislação › Pesquisar em define o escopo inicial do leitor.
             escopoTodas = ajustes.LegislacaoEscopo == "todas";
             AtualizarDicaDaPesquisaLegislacao();
             if (termo is not null)
@@ -582,12 +582,12 @@ public sealed partial class MainWindow
         if (Citacao.De(s.Texto, lei.Titulo, pi, pf) is { } citacao) AreaTransferencia.Copiar(citacao);
     }
 
-    /// <summary>Gerenciar anexos (e "Abrir Ajustes" da lista vazia): Ajustes › Módulos › Legislação.</summary>
+    /// <summary>Gerenciar anexos abre Ajustes › Legislação na seção Leis anexadas.</summary>
     async Task GerenciarAnexosAsync()
     {
         await MudarModuloAsync(Modulo.Ajustes);
-        // "Gerenciar anexos" abre Ajustes › Módulos › Legislação (auditoria §3.2).
-        PaginaDeAjustes.MostrarSecao(CategoriasAjustes.Modulos, PaginaDeAjustes.SecaoLegislacao);
+        if (moduloAtual == Modulo.Ajustes)
+            PaginaDeAjustes.MostrarSecao(CategoriasAjustes.Legislacao, PaginaDeAjustes.SecaoLegislacao);
     }
 
     void AtualizarComandosLegislacao()

@@ -45,7 +45,18 @@ public sealed partial class MobilidadePmu
             {
                 var pesquisa = tabela.Length == 0;
                 var campos = chaves.Split(' ',StringSplitOptions.RemoveEmptyEntries);
-                var rotulos = campos.ToArray();
+                // O GeoJSON pode estar disponível sem o CSV de apoio. Evite mostrar as chaves internas na ficha.
+                var rotulos = campos.Select(c => c switch
+                {
+                    "hierarquia" => "Hierarquia", "dist" => "Comprimento", "larg_via" => "Largura da via",
+                    "tipo_pav" => "Tipo de pavimentação", "cond_pav" => "Condições da pavimentação",
+                    "boca_lobo" => "Existência de boca de lobo", "ilum_publica" => "Existência de iluminação pública",
+                    "esg_sanitario" => "Esgotamento sanitário", "agua_pot" => "Água potável", "gas" => "Encanamento de gás",
+                    "pav_calcad" => "Pavimentação da calçada", "sin_tatil" => "Sinalização tátil", "rampa" => "Rampa",
+                    "servicos" => "Serviços", "tipo_sinal" => "Tipo de Sinalização", "tipo_placa" => "Tipo de Placa",
+                    "placa" => "Placa", "sinaliz" => "Sinalização", "abrigo" => "Abrigo", "condicao" => "Condição",
+                    "linhas" => "Linhas", _ => c
+                }).ToArray();
                 var dominios = campos.Select(_=>new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase)).ToArray();
                 var csv = Path.Combine(pasta,tabela+".csv");
                 if (!pesquisa && File.Exists(csv))

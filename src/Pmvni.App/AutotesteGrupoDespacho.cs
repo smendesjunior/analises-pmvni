@@ -66,7 +66,14 @@ internal static class AutotesteGrupoDespacho
         if (!rico.Paragrafos.SelectMany(p => p.Trechos).Any(t => t.Cor == "174C9B")) throw new InvalidOperationException("A cor da seleção não foi gravada.");
         // Aciona os dois escopos pelos controles da folha, usando somente respostas locais.
         var documento = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        pagina.InstruirDocumento = instrucao => { documento.TrySetResult(instrucao); return Task.CompletedTask; };
+        var cancelou = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        pagina.InstruirDocumento = instrucao =>
+        {
+            pagina.EstadoInstrucao(true);
+            documento.TrySetResult(instrucao);
+            return Task.CompletedTask;
+        };
+        pagina.CancelarInstrucao += () => { pagina.EstadoInstrucao(false); cancelou.TrySetResult(); };
         await web.ExecuteScriptAsync("""
             (() => {
                 const escopo = document.querySelector('#escopo');
@@ -78,6 +85,12 @@ internal static class AutotesteGrupoDespacho
             """);
         if (await documento.Task.WaitAsync(TimeSpan.FromSeconds(5)) != "Conferir documento fictício")
             throw new InvalidOperationException("O pedido do despacho inteiro perdeu a instrução.");
+        await EsperarNaFolhaAsync("document.querySelector('#instrucaoDocumento').disabled && !document.querySelector('#aplicarDocumento').disabled",
+            "O despacho inteiro não permitiu cancelar a instrução pela faixa.");
+        await web.ExecuteScriptAsync("document.querySelector('#aplicarDocumento').click()");
+        await cancelou.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await EsperarNaFolhaAsync("!document.querySelector('#instrucaoDocumento').disabled",
+            "O comando do despacho inteiro não foi reativado após cancelar.");
         await web.ExecuteScriptAsync("""
             (() => {
                 const el = document.querySelector('[data-chave]');
@@ -95,28 +108,77 @@ internal static class AutotesteGrupoDespacho
             throw new InvalidOperationException("A IA não aplicou o texto formatado na folha fictícia. Pedido recebido: " + pediuIa + ". Texto: " + rico + " / "
                 + await web.ExecuteScriptAsync("[document.querySelector('[data-chave]').innerHTML,!!pendenteIA, typeof pedirIa,document.querySelector('#instrucao').value,ativo?.dataset.chave]"));
 
-        var iniciou = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var resposta = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        pagina.PedirAIaNoEditor = (_, _, _, ct) => { iniciou.TrySetResult(ct); return resposta.Task; };
-        await web.ExecuteScriptAsync("""
-            (() => {
-                document.querySelector('#instrucao').value = 'Cancelar esta solicitação';
-                document.querySelector('#pedir').click();
-            })()
-            """);
-        var token = await iniciou.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await web.ExecuteScriptAsync("document.querySelector('#pedir').click()");
-        for (var i = 0; i < 60 && !token.IsCancellationRequested; i++) await Task.Delay(25);
-        resposta.SetResult("Resposta tardia.");
-        for (var i = 0; i < 60; i++)
+        async Task EsperarNaFolhaAsync(string condicao, string erro)
         {
-            if (await web.ExecuteScriptAsync("!pendenteIA && document.querySelector('#pedir').textContent === 'Aplicar'") == "true")
+            for (var i = 0; i < 100; i++)
             {
-                if (token.IsCancellationRequested && rico.TextoPlano == "Texto revisado.") return;
-                throw new InvalidOperationException("O despacho recebeu uma resposta cancelada ou deixou de cancelar a consulta.");
+                if (await web.ExecuteScriptAsync(condicao) == "true") return;
+                await Task.Delay(25);
             }
-            await Task.Delay(25);
+            throw new InvalidOperationException(erro);
         }
-        throw new InvalidOperationException("O comando de IA do despacho não foi reativado após o cancelamento.");
+
+        async Task<(CancellationToken Token, TaskCompletionSource<string> Resposta)> IniciarConsultaAsync()
+        {
+            var iniciou = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var resposta = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            pagina.PedirAIaNoEditor = (_, _, _, ct) => { iniciou.TrySetResult(ct); return resposta.Task; };
+            await web.ExecuteScriptAsync("""
+                (() => {
+                    document.querySelector('#instrucao').value = 'Revisar o trecho fictício';
+                    document.querySelector('#pedir').click();
+                })()
+                """);
+            return (await iniciou.Task.WaitAsync(TimeSpan.FromSeconds(5)), resposta);
+        }
+
+        const string livre = "!pendenteIA && document.querySelector('#pedir').textContent === 'Aplicar'";
+        var primeira = await IniciarConsultaAsync();
+        await web.ExecuteScriptAsync("document.querySelector('#pedir').click()");
+        await EsperarNaFolhaAsync(livre, "O botão de IA continuou bloqueado aguardando a resposta já cancelada.");
+        if (!primeira.Token.IsCancellationRequested || pagina.GrupoAguardandoIa)
+            throw new InvalidOperationException("A folha não cancelou o ajuste do trecho.");
+
+        // O primeiro provedor ainda não terminou. Sua resposta não deve interferir no próximo pedido.
+        var segunda = await IniciarConsultaAsync();
+        primeira.Resposta.SetResult("Resposta tardia.");
+        await Task.Yield();
+        if (!pagina.GrupoAguardandoIa || await web.ExecuteScriptAsync("!!pendenteIA") != "true" || rico.TextoPlano != "Texto revisado.")
+            throw new InvalidOperationException("O fim do pedido cancelado interferiu na consulta seguinte.");
+        await web.ExecuteScriptAsync("ativo.textContent = 'Edição preservada.'; gravar(ativo);");
+        segunda.Resposta.SetResult("Não substituir a digitação.");
+        await EsperarNaFolhaAsync(livre, "A segunda consulta não terminou.");
+        if (rico.TextoPlano != "Edição preservada." || await web.ExecuteScriptAsync("ativo.textContent === 'Edição preservada.'") != "true")
+            throw new InvalidOperationException("A resposta apagou a edição feita durante o pedido.");
+
+        var vazia = await IniciarConsultaAsync();
+        vazia.Resposta.SetResult("| --- |");
+        await EsperarNaFolhaAsync(livre, "A resposta vazia travou a IA.");
+        if (rico.TextoPlano != "Edição preservada." || !pagina.AvisoMensagem.IsOpen)
+            throw new InvalidOperationException("Uma resposta sem texto substituiu o trecho ou não informou o problema.");
+
+        var anterior = await IniciarConsultaAsync();
+        pagina.OcultarDocumento();
+        if (!anterior.Token.IsCancellationRequested || pagina.GrupoAguardandoIa)
+            throw new InvalidOperationException("A troca de documento manteve uma consulta ativa.");
+        anterior.Resposta.SetResult("Texto do documento anterior.");
+
+        // A chave do grupo é o título. Depois da primeira confirmação o segundo ajuste precisa usar a chave nova.
+        void MostrarTitulo(string titulo)
+        {
+            var chaveTitulo = "grupo:" + titulo;
+            pagina.MostrarPrevia([new ParagrafoPrevia(titulo, EstiloPrevia.Grupo, null, chaveTitulo, titulo)
+                { Grupo = GruposDespacho.Titulo(titulo) }], layout);
+        }
+        pagina.DescreverNaFolha = null;
+        pagina.GrupoEditado += edicoes => MostrarTitulo(edicoes.Single().Texto);
+        MostrarTitulo("Antes");
+        await EsperarNaFolhaAsync("!!buscar('grupo:Antes')", "O título fictício não foi exibido.");
+        await web.ExecuteScriptAsync("escolher('grupo:Antes'); ativo.textContent = 'Depois'; gravar(ativo);");
+        await pagina.ConcluirDigitacaoAsync();
+        await EsperarNaFolhaAsync("ativo?.dataset.chave === 'grupo:Depois'", "A troca do título perdeu a seleção do grupo.");
+        await web.ExecuteScriptAsync("ativo.textContent = 'Final'; gravar(ativo); ativo.blur();");
+        await EsperarNaFolhaAsync("!!buscar('grupo:Final')", "Ao perder o foco, o título não foi atualizado.");
+        if (rico.TextoPlano != "Final") throw new InvalidOperationException("O título salvo na folha diverge do rascunho.");
     }
 }

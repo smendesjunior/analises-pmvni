@@ -8,26 +8,18 @@
      app (camadas.json, servido da memória) e a ficha do lote vem do app por postMessage. Só a imagem de satélite, opcional, usa a internet. -->
 <style>
 :root{
-  --fundo:#f3f3f3;--painel:#fafafa;--cartao:#fff;--texto:#1b1b1b;--texto2:#5f5f5f;--texto3:#8a8a8a;--borda:#e0e0e0;--borda2:#c8c8c8;
-  --acento:#185fa5;--acento-fundo:#dce9f7;--ok:#3b6d11;--alerta:#9a5b00;--erro:#a32d2d;--mapa:#fbfaf6;--rua:#ffffff;--rua-borda:#c9c6bc;
+  --fundo:#f3f3f3;--cartao:#fff;--texto:#1b1b1b;--texto2:#5f5f5f;--borda:#e0e0e0;--borda2:#c8c8c8;
+  --acento:#185fa5;--acento-fundo:#dce9f7;--mapa:#fbfaf6;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){
-  :root{--fundo:#202020;--painel:#272727;--cartao:#2c2c2c;--texto:#f2f2f2;--texto2:#c5c5c5;--texto3:#9a9a9a;--borda:#3a3a3a;--borda2:#4a4a4a;
-  --acento:#85b7eb;--acento-fundo:#1f3a57;--ok:#97c459;--alerta:#f0b45a;--erro:#f09595;--mapa:#1c1c1a;--rua:#3a3936;--rua-borda:#55534d;color-scheme:dark}
+  :root{--fundo:#202020;--cartao:#2c2c2c;--texto:#f2f2f2;--texto2:#c5c5c5;--borda:#3a3a3a;--borda2:#4a4a4a;
+  --acento:#85b7eb;--acento-fundo:#1f3a57;--mapa:#1c1c1a;color-scheme:dark}
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--fundo);color:var(--texto);font:13px "Segoe UI Variable Text","Segoe UI",sans-serif}
 #app{display:grid;grid-template-columns:minmax(0,1fr);height:100%}
-aside{overflow:auto;padding:14px 14px 12px}
-#camadas{background:var(--painel);border-right:1px solid var(--borda)}
-#ficha{background:var(--cartao);border-left:1px solid var(--borda);display:flex;flex-direction:column}
-h2{font-size:13px;font-weight:600;margin:0 0 10px}
-.camada{display:flex;align-items:center;gap:8px;padding:4px 2px;cursor:pointer;user-select:none;border-radius:4px}
-.camada:hover{background:var(--borda)}
-.camada input{margin:0;accent-color:var(--acento);width:15px;height:15px}
-.amostra{width:14px;height:14px;border-radius:3px;border:1px solid var(--borda2);flex:none}
-.nota{font-size:11.5px;color:var(--texto3);margin:12px 2px 0;line-height:1.45}
+:focus-visible{outline:2px solid var(--acento);outline-offset:-2px}
 #mapa{position:relative;overflow:hidden;background:var(--mapa)}
 #cena3d{position:absolute;inset:0;width:100%;height:100%;border:0}
 #mapa.em3d #ferramentas button:not(#modo3d),#mapa.em3d :is(#norte,#rodape,#medida,#atribuicao){display:none!important}
@@ -35,41 +27,28 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:gra
 canvas.arrastando{cursor:grabbing}
 canvas.medindo{cursor:crosshair}
 .flutua{position:absolute;background:var(--cartao);border:1px solid var(--borda2);border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
-#busca{z-index:1;top:10px;left:10px;width:min(340px,calc(100% - 80px));padding:0}
+#busca{z-index:1;top:10px;padding:0}
 #busca input{width:100%;height:36px;border:0;background:transparent;color:var(--texto);font:inherit;padding:0 10px 0 32px;outline:none;border-radius:6px}
 #busca input:focus{box-shadow:0 0 0 2px var(--acento)}
 #busca svg{position:absolute;left:10px;top:12px;width:14px;height:14px;fill:none;stroke:var(--texto2);stroke-width:2}
-#sugestoes{border-top:1px solid var(--borda);max-height:280px;overflow:auto;display:none}
+#sugestoes{border-top:1px solid var(--borda);max-height:min(280px,calc(100vh - 60px));overflow:auto;display:none;overflow-wrap:anywhere}
 #sugestoes button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--texto);font:inherit;padding:6px 10px;cursor:pointer}
 #sugestoes button:hover,#sugestoes button.ativa{background:var(--acento-fundo)}
-#ferramentas{top:10px;right:10px;display:flex;flex-direction:column;overflow:hidden}
-#ferramentas button{width:34px;height:34px;border:0;border-bottom:1px solid var(--borda);background:transparent;color:var(--texto);cursor:pointer;display:grid;place-items:center;padding:0}
+#ferramentas{top:10px;bottom:auto;display:flex;flex-direction:column;max-height:calc(100% - 56px);overflow:auto;scrollbar-width:thin}
+#ferramentas button{width:36px;height:36px;flex:none;border:0;border-bottom:1px solid var(--borda);background:transparent;color:var(--texto);font:600 13px "Segoe UI",sans-serif;cursor:pointer;display:grid;place-items:center;padding:0}
+#ferramentas button[hidden]{display:none}
+#ferramentas button:disabled{opacity:.5;cursor:default}
 #ferramentas button:last-child{border-bottom:0}
-#ferramentas button:hover{background:var(--borda)}
+#ferramentas button:enabled:hover{background:var(--borda)}
 #ferramentas button.ligado{background:var(--acento-fundo);color:var(--acento)}
 #ferramentas svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #rodape{left:10px;bottom:10px;padding:4px 10px;display:flex;align-items:center;gap:12px;font-size:11.5px;color:var(--texto2);max-width:calc(100% - 20px);white-space:nowrap;overflow:hidden}
 #escala{display:flex;align-items:center;gap:6px}
 #barra{height:6px;border:1.5px solid var(--texto);border-top:0}
 #atribuicao{right:10px;bottom:10px;padding:2px 8px;font-size:10.5px;color:var(--texto2);display:none}
-#norte{position:absolute;left:14px;top:58px;width:22px;text-align:center;font-size:11px;font-weight:600;color:#2C2C30;pointer-events:none}
+#norte{position:absolute;left:14px;top:58px;width:22px;text-align:center;font-size:11px;font-weight:600;color:#2C2C30;pointer-events:none;filter:drop-shadow(0 0 2px white)}
 #medida{position:absolute;padding:3px 8px;font-size:12px;font-weight:600;pointer-events:none;display:none;background:var(--cartao);border:1px solid var(--acento);border-radius:4px;color:var(--acento)}
 #aviso{position:absolute;inset:0;display:grid;place-items:center;color:var(--texto2);font-size:14px;text-align:center;padding:24px;background:var(--mapa)}
-.ficha-vazia{color:var(--texto2);line-height:1.5;margin-top:4px}
-.rotulo-pequeno{font-size:12px;color:var(--texto2)}
-.insc{font-size:18px;font-weight:600;margin:2px 0 12px;word-break:break-all}
-.linha{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--borda);font-size:12.5px}
-.linha span:first-child{color:var(--texto2);flex:none;max-width:45%}
-.linha span:last-child{text-align:right;word-break:break-word}
-.ok{color:var(--ok);font-weight:600}.alerta{color:var(--alerta);font-weight:600}.erro{color:var(--erro);font-weight:600}
-.acoes{display:flex;flex-direction:column;gap:8px;margin-top:16px}
-.botao{display:flex;align-items:center;justify-content:center;gap:8px;min-height:32px;border-radius:5px;border:1px solid var(--borda2);background:var(--cartao);color:var(--texto);font:inherit;cursor:pointer;padding:5px 12px}
-.botao:hover{background:var(--borda)}
-.botao.principal{background:var(--acento);border-color:var(--acento);color:#fff}
-@media (prefers-color-scheme:dark){.botao.principal{color:#0b1a2a}}
-.botao.principal:hover{filter:brightness(1.08)}
-.botao svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.carregando{opacity:.6}
 #mapa{--recuo-busca:10px;--ficha-direita:0px}
 #mapa.com-camadas-nativas{--recuo-busca:222px}  /* Camadas (até 100 px) e Satélite (96 px), botões nativos de 38 px como a busca */
 #busca{left:var(--recuo-busca);width:min(340px,calc(100% - var(--recuo-busca) - var(--ficha-direita) - 60px))}
@@ -77,35 +56,50 @@ canvas.medindo{cursor:crosshair}
 #rodape{max-width:calc(100% - var(--ficha-direita) - 20px)}
 #mapa.visor-estreito{--recuo-busca:10px}
 #mapa.visor-estreito #busca{width:min(340px,calc(100% - var(--ficha-direita) - 20px))}
-#mapa.visor-estreito #ferramentas{top:54px}
+#mapa.visor-estreito #ferramentas{top:54px;max-height:calc(100% - 100px)}
+#mapa.muito-estreito.com-camadas-nativas #ferramentas{top:98px;max-height:calc(100% - 144px)}
 #mapa.visor-estreito.em3d #ferramentas{left:10px;right:auto}
 #mapa.visor-estreito #norte{top:98px}
+#mapa.visor-estreito #rodape span.sistema,#mapa.muito-estreito #cursor{display:none}
+#mapa.sobre-foto #atribuicao{max-width:calc(100% - var(--ficha-direita) - 20px);bottom:40px;pointer-events:none}
+#mapa.sobre-foto #ferramentas{max-height:calc(100% - 80px)}
+#mapa.sobre-foto.visor-estreito #ferramentas{max-height:calc(100% - 124px)}
+#mapa.sobre-foto.muito-estreito #ferramentas{max-height:calc(100% - 168px)}
+@media(max-height:425px){
+  #ferramentas button{height:28px}
+}
+@media(max-height:355px){
+  #mapa:not(.em3d) #ferramentas{display:grid;grid-template-columns:repeat(2,32px)}
+  #mapa:not(.em3d) #ferramentas button{width:32px;border:1px solid var(--borda)}
+  #mapa:not(.em3d):not(.visor-estreito) #busca{width:min(340px,calc(100% - var(--recuo-busca) - var(--ficha-direita) - 88px))}
+  #mapa.visor-estreito.com-camadas-nativas #ferramentas{top:98px;max-height:calc(100% - 144px)}
+}
 </style>
 </head>
 <body>
 <div id="app">
   <main id="mapa">
-    <canvas id="tela" aria-label="Mapa"></canvas>
+    <canvas id="tela" tabindex="0" aria-label="Mapa 2D. Use as setas para mover, mais e menos para o zoom e Home para ver o município."></canvas>
     
     <div id="busca" class="flutua">
       <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg>
-      <input id="campoBusca" placeholder="CPF, nome, inscrição ou endereço" aria-label="Pesquisar no cadastro de imóveis" maxlength="512" autocomplete="off" spellcheck="false">
-      <div id="sugestoes" role="listbox"></div>
+      <input id="campoBusca" role="combobox" aria-controls="sugestoes" aria-expanded="false" aria-autocomplete="list" placeholder="CPF, nome, inscrição ou endereço" aria-label="Pesquisar no cadastro de imóveis" maxlength="512" autocomplete="off" spellcheck="false">
+      <div id="sugestoes" role="listbox" aria-label="Resultados da busca"></div>
     </div>
     <div id="norte"><svg viewBox="0 0 22 26" width="22" height="26"><path d="M11 1l7 20-7-5-7 5z" fill="currentColor"/></svg>N</div>
-    <div id="ferramentas" class="flutua">
-      <button id="modo3d" aria-pressed="false" title="Alternar vista 3D">3D</button>
+    <div id="ferramentas" class="flutua" role="group" aria-label="Controles do mapa">
+      <button id="modo3d" aria-pressed="false" title="Ver em 3D">3D</button>
       <button id="colorirZonas" disabled aria-pressed="false" title="Colorir zonas" aria-label="Colorir zonas">Z</button>
       <button id="colorirBairros" disabled aria-pressed="false" title="Colorir bairros" aria-label="Colorir bairros">B</button>
       <button id="mais" title="Aproximar" aria-label="Aproximar"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
       <button id="menos" title="Afastar" aria-label="Afastar"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
       <button id="tudo" title="Ver o município inteiro" aria-label="Ver o município inteiro"><svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
-      <button id="aoLote" title="Ir ao lote selecionado" aria-label="Ir ao lote selecionado"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="1.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2"/></svg></button>
+      <button id="aoLote" disabled title="Centralizar a seleção" aria-label="Centralizar a seleção"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="1.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2"/></svg></button>
       <button id="terreno" style="display:none" aria-pressed="false" title="Relatório de terreno por polígono" aria-label="Relatório de terreno por polígono"><svg viewBox="0 0 16 16"><path d="M2 12 4 3 13 5 14 13z"/></svg></button>
-      <button id="medir" title="Medir distância (clique nos pontos; duplo clique ou Esc termina)" aria-label="Medir distância"><svg viewBox="0 0 16 16"><path d="M2 11l9-9 3 3-9 9z"/><path d="M5 8l1.5 1.5M7 6l1.5 1.5M9 4l1.5 1.5"/></svg></button>
+      <button id="medir" aria-pressed="false" title="Medir distância. Clique nos pontos, use duplo clique para concluir ou Esc para limpar." aria-label="Medir distância"><svg viewBox="0 0 16 16"><path d="M2 11l9-9 3 3-9 9z"/><path d="M5 8l1.5 1.5M7 6l1.5 1.5M9 4l1.5 1.5"/></svg></button>
     </div>
     <div id="medida"></div>
-    <div id="rodape" class="flutua"><span id="escala"><span id="barra"></span><span id="textoEscala"></span></span><span>SIRGAS 2000 / UTM 24S</span><span id="cursor"></span></div>
+    <div id="rodape" class="flutua"><span id="escala"><span id="barra"></span><span id="textoEscala"></span></span><span class="sistema">SIRGAS 2000 / UTM 24S</span><span id="cursor" title="SIRGAS 2000 / UTM 24S"></span></div>
     <div id="atribuicao" class="flutua">Imagem: Google</div>
     <div id="aviso">Carregando as camadas da base QGIS…</div>
   </main>
@@ -197,13 +191,13 @@ const ROTULO = {
   zona:{ tam:14*R, cor:"#FFFFFF", fundo:COR.rotuloZona },
   quadra:{ tam:13*R, cor:COR.texto2 },
 };
-const ROTULOS_LISTA = { app:"Faixa de APP", areasVerdes:"Áreas verdes e APP (quadras)", rural:"Área rural (fora do perímetro urbano)", rotulos:"Rótulos", limites:"Rótulos dos limites tracejados" };
+const ROTULOS_LISTA = { app:"Faixas hídricas estimadas pelo eixo (maior largura informada)", areasVerdes:"Áreas verdes e APP indicadas em quadras e lotes", rural:"Área externa ao perímetro urbano (ilustrativa)", rotulos:"Rótulos", limites:"Rótulos dos limites tracejados" };
 // 2026-11-30: o que cada linha tracejada é, escrito ao longo dela (pedido do usuário). A dnit usa o rótulo da própria faixa.
 const NOME_LIMITE = { zoneamento:"limite de zona", auc:"limite da AUC", perimetro:"perímetro urbano", loteamentos:"limite do loteamento",
-  quadras:"limite da quadra", der:"faixa de domínio do DER", limite:"limite municipal" };
+  quadras:"limite da quadra", bairros:"limite do bairro", der:"faixa de domínio do DER", limite:"limite municipal" };
 // Quadra ou lote documentado como área verde, APP ou qualquer preservação: o nome (QUADRA, ou o número do lote), sem acentos. Os números
 // dos lotes podem vir sem a letra acentuada ("�REA VERDE") e sem espaço ("ÁREAVERDEPÚBLICA"): por isso "REA ?VERDE" e "PRESERVA".
-const ehAreaVerde = r => /(^|\W)APP(\W|$)|PRESERVA|REA ?VERDE/.test((r || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase());
+const ehAreaVerde = r => /\bAPP\b|PRESERVA|(?:A|�)REA\s*VERDE/.test(chaveTerritorial(r));
 // 2026-11-28: a ordem do desenho (de baixo para cima), que o usuário pode mudar no painel de camadas; a padrão é a do MapaSvg. Números
 // dos lotes e rótulos ficam sempre por cima (são texto). 2026-11-30: as áreas verdes (quadras de APP e área verde documentadas) por baixo
 // das ruas e das edificações, como os parques no Apple Maps; a faixa de APP dos córregos continua azul e no mesmo lugar.
@@ -231,6 +225,8 @@ let dados = null, camadas = [], porId = {}, origem = [0,0];
 const ESCALA_INSC_LOTE = .12, ESCALA_INSC_EDIF = .5;
 let vis = { cx:0, cy:0, s:0.01 };           // centro em decímetros (relativo à origem); s = pixels de tela por decímetro
 let W = 0, H = 0, dpr = 1, pedido = 0, enquadrado = false;
+let larguraFicha = 0, selecaoMudou3d = false, enquadrarComFicha = false;
+const larguraLivre = () => Math.max(1, W - larguraFicha);
 let selecaoDoApp = null;
 let trechoSelecionado = null;
 let edificioSelecionado = null;
@@ -274,12 +270,12 @@ const telaY = wy => H/2 - (wy - vis.cy)*vis.s;
 const mundo = (px, py) => [vis.cx + (px - W/2)/vis.s, vis.cy - (py - H/2)/vis.s];
 function aplicarTransformacao(){ ctx.setTransform(dpr*vis.s, 0, 0, -dpr*vis.s, dpr*(W/2 - vis.cx*vis.s), dpr*(H/2 + vis.cy*vis.s)); }
 function caixaVista(){ const [x0,y1] = mundo(0,0), [x1,y0] = mundo(W,H); return [x0,y0,x1,y1]; }
-const limitarEscala = s => Math.min(20, Math.max(1e-5, s));   // 20 px/dm = 2 cm por pixel
+const limitarEscala = s => Math.min(20, Math.max(1e-5, s));   // 20 px/dm = 5 mm por pixel
 function enquadrar(b, margem = 40){
   if (!b || !(b[2] > b[0]) && !(b[3] > b[1])) return;
   const lw = Math.max(b[2]-b[0], 20), lh = Math.max(b[3]-b[1], 20);
-  vis.cx = (b[0]+b[2])/2; vis.cy = (b[1]+b[3])/2;
-  vis.s = limitarEscala(Math.min((W - 2*margem)/lw, (H - 2*margem)/lh));
+  vis.s = limitarEscala(Math.min(Math.max(1,larguraLivre() - 2*margem)/lw, Math.max(1,H - 2*margem)/lh));
+  vis.cx = (b[0]+b[2])/2 + larguraFicha/(2*vis.s); vis.cy = (b[1]+b[3])/2;
   desenhar();
 }
 function zoomEm(px, py, fator, movendo = false){
@@ -291,7 +287,8 @@ function zoomEm(px, py, fator, movendo = false){
 function redimensionar(){
   const r = tela.getBoundingClientRect();
   W = r.width; H = r.height; dpr = window.devicePixelRatio || 1;
-  tela.width = Math.round(W*dpr); tela.height = Math.round(H*dpr);
+  if (tela.width !== Math.round(W*dpr)) tela.width = Math.round(W*dpr);
+  if (tela.height !== Math.round(H*dpr)) tela.height = Math.round(H*dpr);
   // A vista inicial (o município inteiro) só com a tela já medida: antes disso a escala sairia de uma largura zero.
   if (dados && W > 50 && H > 50){
     if (!enquadrado){ enquadrado = true; enquadrar(dados.extensao.length === 4 ? dados.extensao : null); }
@@ -300,11 +297,12 @@ function redimensionar(){
       selecaoDoApp = null;
       const loteamento = m.tipo === "mostrarLoteamento";
       const camada = loteamento ? porId.loteamentos : porId.lotes;
-      const indices = (m.indices || []).filter(i => Number.isInteger(i) && camada?.f[i]);
+      const indices = (m.indices || []).filter(i => Number.isInteger(i) && camada?.f[i]?.b);
       if (indices.length){
+        if ($("terreno").classList.contains("ligado")) modoRelatorio(false, true);
         if (loteamento) mostrarLoteamento(indices[0]);
         else selecionar(indices, true);
-      }
+      } else escolherLote(-1);
       enviar({tipo:"selecaoExibida", pedido:m.pedido, encontrada:indices.length > 0});
     }
   }
@@ -312,17 +310,27 @@ function redimensionar(){
 }
 
 // ---------- carga ----------
+// A posição dos registros vazios precisa ser preservada para a ficha nativa e a cena 3D.
+// Não desenhar anéis achatados pelo arredondamento nem mandar sua extensão infinita à câmera.
+function parteValida(parte, tipo){
+  if (!parte || parte.length % 2 || parte.length < (tipo === "poligono" ? 8 : tipo === "linha" ? 4 : 2)) return false;
+  if (tipo !== "poligono") return true;
+  let area = 0;
+  for (let j = 2; j < parte.length; j += 2) area += parte[j-2]*parte[j+1] - parte[j]*parte[j-1];
+  return area !== 0 && parte[0] === parte.at(-2) && parte[1] === parte.at(-1);
+}
 function montar(d){
   dados = d; origem = d.origem;
   porId = {};
   const oficiais = d.camadas.find(c => c.id === "bairros");
-  const nomesOficiais = new Set((oficiais?.f || []).filter(f => f.l).map(f => chaveTerritorial(f.r)));
+  const nomesOficiais = new Set((oficiais?.f || []).filter(f => f.l && parteValida(f.g[0], "poligono")).map(f => chaveTerritorial(f.r)));
   const cadastro = (d.bairros || []).filter(b => !nomesOficiais.has(chaveTerritorial(b.nome)));
   const aproximados = cadastro.filter(b => b.g?.length).map(b => ({r:b.nome, l:[b.x,b.y], g:b.g}));
-  const usarAproximados = !oficiais?.f.length && aproximados.length > 0;
+  const usarAproximados = !oficiais?.f.some(f => parteValida(f.g[0], "poligono")) && aproximados.length > 0;
   if (usarAproximados){
-    if (oficiais) oficiais.f = aproximados;
-    else d.camadas.push({id:"bairros", nome:"Bairros (cadastro)", tipo:"poligono", visivel:true, f:aproximados});
+    const nome = "Bairros aproximados pelo cadastro";
+    if (oficiais) Object.assign(oficiais,{nome, f:aproximados});
+    else d.camadas.push({id:"bairros", nome, tipo:"poligono", visivel:true, f:aproximados});
   }
   d.rotulosCadastro = cadastro.filter(b => !usarAproximados || !b.g?.length);
   for (const b of d.rotulosCadastro) if (b.g?.length){
@@ -346,10 +354,13 @@ function montar(d){
       for (const f of c.f) f.r = "BR-262: referência estimada de 40 m do eixo (confirmar com o DNIT)";
     }
     c.est = ESTILO[c.id] || { traco:"#888", largura:1 };
-    for (const f of c.f){
+    for (const [indice, f] of c.f.entries()){
+      f.indice = indice;
+      if (!parteValida(f.g[0], c.tipo)) continue;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       const p = new Path2D();
       for (const parte of f.g){
+        if (!parteValida(parte, c.tipo)) continue;
         for (let i = 0; i < parte.length; i += 2){
           const x = parte[i], y = parte[i+1];
           if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
@@ -361,16 +372,21 @@ function montar(d){
       if (c.id === "lotes" && f.r) f.d = f.r.replace(/\D/g, "");
       if (c.id === "quadras" && ehAreaVerde(f.r)) f.verde = true;
     }
-    c.est._padrao = { ...c.est };
+    c.est._padrao ??= { ...c.est };
     if (botoesTerritoriais[c.id]) prepararCores(c);
     indexar(c);
+    if (c.id === "hidro"){
+      const faltam = c.f.filter(f => f.b && !(f.w>0)).length;
+      if (c.f.some(f=>f.b && f.canalizado)) c.nome += " · canalização em tracejado";
+      if (faltam) c.nome += " · sem largura de faixa em " + faltam + (faltam === 1 ? " trecho" : " trechos");
+    }
     porId[c.id] = c;
   }
   camadas = d.camadas;
   // O vínculo é o da ficha, calculado na geometria original antes do arredondamento para o canvas.
   for (const e of porId.edificacoes?.f || []){
     const lote = porId.lotes?.f[e.loteConfirmado];
-    if (lote) (lote.edificacoesConfirmadas ??= []).push(e);
+    if (lote?.b && e.b) (lote.edificacoesConfirmadas ??= []).push(e);
   }
   marcarLotesVerdes();
   montarLista();
@@ -384,11 +400,10 @@ function montar(d){
 function marcarLotesVerdes(){
   const num = porId.numeros, lotes = porId.lotes;
   if (!num || !lotes) return;
-  const c2 = document.createElement("canvas").getContext("2d");
   for (const n of num.f){
-    if (!ehAreaVerde(n.r) || !n.g[0] || n.g[0].length < 2) continue;
-    const x = n.g[0][0], y = n.g[0][1];
-    for (const f of noQuadro(lotes, [x, y, x, y])) if (c2.isPointInPath(f.p, x, y, "evenodd")){ f.verde = true; break; }
+    if (!n.b || !ehAreaVerde(n.r)) continue;
+    const lote = lotes.f[n.loteConfirmado];
+    if (lote?.b) lote.verde = true;
   }
 }
 // A lista das camadas (com a cor de cada uma) vai para o painel nativo do app, que devolve as mudanças em mensagens "camada".
@@ -406,38 +421,43 @@ function montarLista(){
   });
   // 2026-11-28: de cima para baixo, como no QGIS: rótulos e números (sempre por cima) e depois as camadas na ordem do desenho invertida.
   const lista = [];
-  const temApp = porId.hidro && porId.hidro.f.some(f => f.w);
-  const deCamada = c => item(c.id, c.nome, c.est, c.tipo === "ponto" ? "texto" : c.tipo === "linha" ? "linha" : "poligono", c.visivel);
+  const deCamada = c => item(c.id, c.nome, c.est, c.tipo === "ponto" ? (c.id in coresPmu ? "linha" : "texto") : c.tipo, c.visivel);
   lista.push(item("rotulos", ROTULOS_LISTA.rotulos, {}, "texto", ligadas.rotulos));
   lista.push(item("limites", ROTULOS_LISTA.limites, {}, "texto", ligadas.limites));
   const temVerdes = ["quadras", "lotes"].some(id => porId[id] && porId[id].f.some(f => f.verde));
   if (porId.numeros) lista.push(deCamada(porId.numeros));
+  if (porId.numeracao) lista.push(deCamada(porId.numeracao));
   for (const id of ordem.slice().reverse()){
-    if (id === "rural"){ if (porId.limite) lista.push(item("rural", ROTULOS_LISTA.rural, { ...ESTILO.rural, traco:COR.verdeBorda }, "poligono", ligadas.rural)); continue; }
+    if (id === "rural"){ if (porId.limite?.grade && porId.perimetro?.grade) lista.push(item("rural", ROTULOS_LISTA.rural, { ...ESTILO.rural, traco:COR.verdeBorda }, "poligono", ligadas.rural)); continue; }
     if (id === "areasVerdes"){ if (temVerdes) lista.push(item("areasVerdes", ROTULOS_LISTA.areasVerdes, { ...ESTILO.areasVerdes, traco:COR.verdeBorda }, "poligono", ligadas.areasVerdes)); continue; }
-    if (id === "app"){ if (temApp) lista.push(item("app", ROTULOS_LISTA.app, { ...ESTILO.app, traco:ESTILO.app.amostra }, "poligono", ligadas.app)); continue; }
+    if (id === "app"){ if (porId.hidro?.maxW) lista.push(item("app", ROTULOS_LISTA.app, { ...ESTILO.app, traco:ESTILO.app.amostra }, "poligono", ligadas.app)); continue; }
     if (porId[id]) lista.push(deCamada(porId[id]));
   }
-  for (const c of camadas) if (!ORDEM_PADRAO.includes(c.id) && c.id !== "numeros") lista.push(deCamada(c));
+  for (const c of camadas) if (!ORDEM_PADRAO.includes(c.id) && c.id !== "numeros" && c.id !== "numeracao") lista.push(deCamada(c));
   enviar({ tipo:"camadas", lista });
 }
 // ---------- índice espacial (2026-11-28): só as feições da tela são percorridas ----------
 function indexar(c){
   const fs = c.f; if (!fs.length) return;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, maxW = 0;
-  for (const f of fs){ if (f.b[0] < x0) x0 = f.b[0]; if (f.b[1] < y0) y0 = f.b[1]; if (f.b[2] > x1) x1 = f.b[2]; if (f.b[3] > y1) y1 = f.b[3]; if (f.w > maxW) maxW = f.w; }
+  for (const f of fs){
+    if (!f.b) continue;
+    if (f.b[0] < x0) x0 = f.b[0]; if (f.b[1] < y0) y0 = f.b[1]; if (f.b[2] > x1) x1 = f.b[2]; if (f.b[3] > y1) y1 = f.b[3];
+    if (f.w > maxW) maxW = f.w;
+  }
+  if (!Number.isFinite(x0)) return;
   const n = Math.max(1, Math.min(128, Math.ceil(Math.sqrt(fs.length/6))));
   const cw = (x1 - x0)/n || 1, ch = (y1 - y0)/n || 1;
   const cel = Array.from({ length:n*n }, () => []);
   const ix = x => Math.min(n - 1, Math.max(0, Math.floor((x - x0)/cw))), iy = y => Math.min(n - 1, Math.max(0, Math.floor((y - y0)/ch)));
-  fs.forEach((f, i) => { for (let gy = iy(f.b[1]); gy <= iy(f.b[3]); gy++) for (let gx = ix(f.b[0]); gx <= ix(f.b[2]); gx++) cel[gy*n + gx].push(i); });
-  c.grade = { x0, y0, cw, ch, n, cel, ix, iy };
+  fs.forEach((f, i) => { if (f.b) for (let gy = iy(f.b[1]); gy <= iy(f.b[3]); gy++) for (let gx = ix(f.b[0]); gx <= ix(f.b[2]); gx++) cel[gy*n + gx].push(i); });
+  c.grade = { limites:[x0,y0,x1,y1], n, cel, ix, iy };
   c.maxW = maxW;
 }
 let marcaConsulta = 0;
 // As feições de c que tocam a caixa v (em decímetros), na ordem original; minPx > 0 tira as menores que minPx pixels de tela.
 function noQuadro(c, v, minPx = 0){
-  const g = c.grade; if (!g) return [];
+  const g = c.grade; if (!g || !intersecta(g.limites,v)) return [];
   const m = ++marcaConsulta, saida = [];
   for (let gy = g.iy(v[1]); gy <= g.iy(v[3]); gy++) for (let gx = g.ix(v[0]); gx <= g.ix(v[2]); gx++)
     for (const i of g.cel[gy*g.n + gx]){
@@ -483,9 +503,25 @@ function mudarOrdem(ids){
 }
 // Liga ou desliga uma camada (pedido do painel nativo).
 function mudarCamada(id, visivel){
-  if (id === "satelite"){ satelite = visivel; $("atribuicao").style.display = satelite ? "block" : "none"; }
+  if (id === "satelite"){
+    if (visivel && !satelite){
+      erroSatelite = false;
+      for (const [k,t] of ladrilhos) if (!t.ok) ladrilhos.delete(k);
+      fonteSatelite = "google"; mostrarAtribuicao();
+    }
+    satelite = visivel; $("atribuicao").style.display = satelite ? "block" : "none";
+    $("mapa").classList.toggle("sobre-foto", satelite);
+  }
   else if (id in ligadas) ligadas[id] = visivel;
-  else if (porId[id]) porId[id].visivel = visivel;
+  else if (porId[id]){
+    const c = porId[id]; c.visivel = visivel;
+    if (!visivel && botoesTerritoriais[id]){
+      destaque = null;
+      c.colorida = false;
+      const botao = $(botoesTerritoriais[id]);
+      botao.classList.remove("ligado"); botao.setAttribute("aria-pressed","false");
+    }
+  }
   desenhar();
 }
 
@@ -494,29 +530,28 @@ function mudarCamada(id, visivel){
 // entrega (bloqueio, sem rede para ele) cai para o Esri, até o nível 18 que o Esri cobre na região.
 const urlGoogle = (z, x, y) => `https://mt1.google.com/vt/lyrs=s&x=${x}&y=${y}&z=${z}`;
 const urlEsri = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
-let fonteSatelite = "google";
+let fonteSatelite = "google", erroSatelite = false;
 function mostrarAtribuicao(){
   const a = document.getElementById("atribuicao");
   if (a) a.textContent = fonteSatelite === "google" ? "Imagem: Google" : "Imagem: Esri, Maxar, Earthstar Geographics";
 }
 const ladrilhos = new Map();
 function ladrilho(z, x, y){
-  const k = z + "/" + x + "/" + y;
+  const fonte = fonteSatelite, k = fonte + "/" + z + "/" + x + "/" + y;
   let t = ladrilhos.get(k);
   if (!t){
-    t = { img:new Image(), ok:false, erro:false, reserva:false };
-    t.img.onload = () => { t.ok = true; desenhar(); };
+    t = { img:new Image(), ok:false };
+    t.img.onload = () => { t.ok = true; if (satelite && fonte === fonteSatelite) desenhar(); };
     t.img.onerror = () => {
-      if (!t.reserva && z <= 18){
-        t.reserva = true;
-        if (fonteSatelite !== "esri"){ fonteSatelite = "esri"; mostrarAtribuicao(); }
-        t.img.src = urlEsri(z, x, y);
-        return;
+      if (!satelite || fonte !== fonteSatelite || ladrilhos.get(k) !== t) return;
+      if (fonte === "google"){
+        // Refazer o enquadramento na resolução da reserva, inclusive se z era 19 ou 20.
+        fonteSatelite = "esri"; mostrarAtribuicao(); desenhar();
+      } else if (!erroSatelite){
+        erroSatelite = true; enviar({ tipo:"sateliteErro" });
       }
-      if (!t.erro) enviar({ tipo:"sateliteErro" });
-      t.erro = true;
     };
-    t.img.src = fonteSatelite === "esri" && z <= 18 ? (t.reserva = true, urlEsri(z, x, y)) : urlGoogle(z, x, y);
+    t.img.src = fonte === "esri" ? urlEsri(z, x, y) : urlGoogle(z, x, y);
     ladrilhos.set(k, t);
     if (ladrilhos.size > 600) ladrilhos.delete(ladrilhos.keys().next().value);
   }
@@ -533,11 +568,17 @@ function desenharSatelite(){
   let z = Math.floor(Math.log2(156543.034*Math.cos(latC*Math.PI/180)/mpp));
   // O Google vai até o 20 (como no QGIS); na reserva Esri, acima de 18 ele responde "Map data not yet available" na região: amplia o 18.
   z = Math.max(3, Math.min(fonteSatelite === "google" ? 20 : 18, z));
-  const n = 2**z;
   const cantos = [[0,0],[W,0],[0,H],[W,H]].map(([px,py]) => { const [wx,wy] = mundo(px,py); const [u,v] = mundoParaUtm(wx,wy); return paraGraus(u,v); });
-  const xs = cantos.map(c => lonX(c[1], n)), ys = cantos.map(c => latY(c[0], n));
-  const x0 = Math.floor(Math.min(...xs)), x1 = Math.floor(Math.max(...xs)), y0 = Math.floor(Math.min(...ys)), y1 = Math.floor(Math.max(...ys));
-  if ((x1-x0+1)*(y1-y0+1) > 120) return;
+  // Uma tela 4K pode superar o limite. Reduzir a resolução em vez de deixar o fundo vazio.
+  let x0,x1,y0,y1,n;
+  for (;z>=3;z--){
+    n = 2**z;
+    const xs = cantos.map(c => lonX(c[1], n)), ys = cantos.map(c => latY(c[0], n));
+    x0 = Math.floor(Math.min(...xs)); x1 = Math.floor(Math.max(...xs));
+    y0 = Math.floor(Math.min(...ys)); y1 = Math.floor(Math.max(...ys));
+    if (x0>=0 && x1<n && y0>=0 && y1<n && (x1-x0+1)*(y1-y0+1) <= 120) break;
+  }
+  if (z<3) return;
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++){
     const t = ladrilho(z, tx, ty);
     if (!t.ok) continue;
@@ -561,9 +602,12 @@ function guardarInstante(){
   const c2 = instante.getContext("2d"); c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, instante.width, instante.height); c2.drawImage(tela, 0, 0);
   visInstante = { cx:vis.cx, cy:vis.cy, s:vis.s, W, H, dpr };
 }
-function desenharMovendo(){
-  clearTimeout(esperaQuieto);
-  esperaQuieto = setTimeout(desenhar, 140);
+function desenharMovendo(soGuias = false){
+  if (!soGuias){
+    alvosNaTela = [];  // os rótulos da imagem deslocada já não estão nas posições anteriores
+    clearTimeout(esperaQuieto);
+    esperaQuieto = setTimeout(desenhar, 140);
+  }
   if (!visInstante || visInstante.W !== W || visInstante.H !== H || visInstante.dpr !== dpr){ desenhar(); return; }
   if (!pedidoRapido) pedidoRapido = requestAnimationFrame(() => {
     pedidoRapido = 0;
@@ -571,11 +615,26 @@ function desenharMovendo(){
     const k = vis.s/o.s;
     const tx = dpr*((o.cx - vis.cx)*vis.s + W/2 - k*W/2), ty = dpr*(H/2 - (o.cy - vis.cy)*vis.s - k*H/2);
     ctx.setTransform(1,0,0,1,0,0);
-    ctx.fillStyle = satelite ? "#1b1b1b" : COR.fundo; ctx.fillRect(0, 0, tela.width, tela.height);
+    if (k !== 1 || tx || ty){ ctx.fillStyle = COR.fundo; ctx.fillRect(0, 0, tela.width, tela.height); }
     ctx.setTransform(k, 0, 0, k, tx, ty); ctx.drawImage(instante, 0, 0);
     ctx.setTransform(1,0,0,1,0,0);
+    desenharGuias();
     atualizarEscala();
   });
+}
+// Cada operação termina com drawImage na tela. O mesmo bitmap atende zonas, vias, rural e APP.
+function telaAuxiliar(nome){
+  const camada = quadro[nome] ??= document.createElement("canvas");
+  if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
+  const c = camada.getContext("2d");
+  c.setTransform(1,0,0,1,0,0); c.clearRect(0, 0, camada.width, camada.height);
+  c.setTransform(ctx.getTransform()); c.globalCompositeOperation = "source-over";
+  return c;
+}
+function copiarCamada(destino, origem, operacao = "source-over", opacidade = 1){
+  destino.save(); destino.setTransform(1,0,0,1,0,0);
+  destino.globalCompositeOperation = operacao; destino.globalAlpha = opacidade;
+  destino.drawImage(origem.canvas, 0, 0); destino.restore();
 }
 function quadro(){
   if (!tela.width || !tela.height) return;
@@ -583,8 +642,9 @@ function quadro(){
   ctx.clearRect(0, 0, tela.width, tela.height);
   if (!dados) return;
   // o papel do relatório (Fundo), também no tema escuro; com o satélite, a foto
-  if (!satelite){ ctx.fillStyle = COR.fundo; ctx.fillRect(0, 0, tela.width, tela.height); }
+  ctx.fillStyle = COR.fundo; ctx.fillRect(0, 0, tela.width, tela.height);
   const v = caixaVista();
+  $("aoLote").disabled = !(selecao.length || loteamentoSelecionado || edificioSelecionado || trechoSelecionado);
   const px = 1/vis.s;   // um pixel de tela em decímetros
   if (satelite) desenharSatelite();
   aplicarTransformacao();
@@ -592,15 +652,33 @@ function quadro(){
   // ruas e rios: larguras do terreno (metros → pixels de tela), para o traço caber entre as quadras em qualquer zoom
   const metros = m => m*10*vis.s;
   const ativa = id => { const c = porId[id]; return c && c.visivel && !(c.est.minEscala && vis.s < c.est.minEscala) ? c : null; };
+  // O traço, o preenchimento, os recortes e os rótulos usam a mesma consulta espacial no quadro.
+  const consultas = new Map();
+  const visiveis = (c, minPx = 0) => {
+    const chave = minPx ? c.id + "/" + minPx : c.id;
+    if (!consultas.has(chave)) consultas.set(chave, noQuadro(c, v, minPx));
+    return consultas.get(chave);
+  };
+  let mascara;
+  const mascaraDeLotes = () => {
+    if (mascara) return mascara;
+    mascara = telaAuxiliar("mascara");
+    mascara.fillStyle = "#000";
+    for (const id of ["quadras","lotes"]){
+      const c = porId[id];
+      if (c) for (const f of visiveis(c, MIN_PX[id])) mascara.fill(f.p, "evenodd");
+    }
+    return mascara;
+  };
   const encher = (c, cor, opac = 1, filtro = null) => {
     ctx.fillStyle = cor; ctx.globalAlpha = opac;
-    for (const f of noQuadro(c, v, MIN_PX[c.id] || 0)) if (!filtro || filtro(f)) ctx.fill(f.p, "evenodd");
+    for (const f of visiveis(c, MIN_PX[c.id])) if (!filtro || filtro(f)) ctx.fill(f.p, "evenodd");
     ctx.globalAlpha = 1;
   };
   const tracar = (c, cor, largura, tracejado = null, opac = 1, filtro = null) => {
     ctx.strokeStyle = cor; ctx.lineWidth = largura*px; ctx.globalAlpha = opac;
     ctx.setLineDash(tracejado ? tracejado.map(x => x*px) : []); ctx.lineCap = tracejado ? "butt" : "round";
-    for (const f of noQuadro(c, v, MIN_PX[c.id] || 0)) if (!filtro || filtro(f)) ctx.stroke(f.p);
+    for (const f of visiveis(c, MIN_PX[c.id])) if (!filtro || filtro(f)) ctx.stroke(f.p);
     ctx.globalAlpha = 1; ctx.setLineDash([]);
   };
   const generica = c => {   // camadas sem desenho próprio no relatório: preenchimento e traço do ESTILO
@@ -620,7 +698,6 @@ function quadro(){
       if (c && c.est.traco) tracar(c, c.est.traco, c.est.largura || 1, c.est.tracejado, c.est.opacTraco ?? 1);
     }
   };
-  const visiveis = (k, minPx = 0) => noQuadro(k, v, minPx);
   const colorirFeicoes = (c, opacidade) => {
     ctx.globalAlpha = opacidade;
     for (const f of visiveis(c)) if (f.corTerritorial){
@@ -633,19 +710,14 @@ function quadro(){
     zoneamento(c){
       // De perto, o fundo da zona só dentro dos lotes e quadras. Fora deles (ruas e calçadas) fica a cor do papel, como a rua: o vão
       // entre os quarteirões casa com os lotes, sem a faixa cinza que parecia uma quadra deslocada (o eixo da rua não enche o vão).
-      const mascara = vis.s >= .004 ? ["lotes", "quadras"].map(id => porId[id]).filter(Boolean) : [];
       if (c.colorida) colorirFeicoes(c, satelite ? .36 : .55);
-      else if (mascara.length && !satelite){
-        const camada = quadro.zonas || (quadro.zonas = document.createElement("canvas"));
-        if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
-        const c2 = camada.getContext("2d");
-        c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
-        c2.setTransform(ctx.getTransform()); c2.fillStyle = "#000";
-        for (const k of mascara) for (const f of visiveis(k, MIN_PX[k.id])) c2.fill(f.p, "nonzero");
-        c2.globalCompositeOperation = "source-in"; c2.fillStyle = c.est.preenche;
-        c2.setTransform(1,0,0,1,0,0); c2.fillRect(0, 0, camada.width, camada.height);
-        c2.globalCompositeOperation = "source-over";
-        ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(camada, 0, 0); ctx.restore();
+      else if (vis.s >= .004 && (porId.lotes?.grade || porId.quadras?.grade) && !satelite){
+        const c2 = telaAuxiliar("apoio");
+        // Recortar as zonas reais. Pintar a máscara inteira incluía lotes fora do zoneamento.
+        c2.fillStyle = c.est.preenche;
+        for (const f of visiveis(c)) c2.fill(f.p, "evenodd");
+        copiarCamada(c2, mascaraDeLotes(), "destination-in");
+        copiarCamada(ctx, c2);
       }
       else encher(c, c.est.preenche, satelite ? .18 : 1);
       tracar(c, c.est.traco, c.est.largura, c.est.tracejado);
@@ -655,21 +727,20 @@ function quadro(){
       tracar(c,c.est.traco,c.est.largura,c.est.tracejado);
     },
     auc: c => generica(c), perimetro: c => generica(c), loteamentos: c => generica(c), limite: c => generica(c),
-    // na BR-262, o véu só no domínio (a feição de menor distância); a faixa do DER inteira
+    // A referência da BR-262 é estimada pelo eixo. A camada DER já vem em polígonos.
     der: c => encher(c, c.est.preenche, c.est.opacPreenche),
-    dnit: c => { const w = Math.min(...c.f.map(y => y.w)); encher(c, c.est.preenche, c.est.opacPreenche, x => x.w === w); },
+    dnit: c => encher(c, c.est.preenche, c.est.opacPreenche),
     logradouros(c){
       // O eixo do Logradouro.shp é aproximado (medido na base em 2026-11-28: mediana de 1 m fora do meio da rua, 4 m no p90, e em 14% dos
       // pontos passa por dentro de um lote). Por isso a rua é desenhada larga numa camada à parte e dela se apaga tudo o que é quadra ou
       // lote: a rua fica exatamente no vão entre as quadras, sem cobrir lote nem edificação.
       const e = c.est, rod = f => !!f.t, rua = f => !f.t;
       const miolo = Math.max(e.minimo, metros(e.larguraM)), mioloRod = Math.max(e.minimo, metros(e.larguraRodoviaM));
-      const camada = quadro.ruas || (quadro.ruas = document.createElement("canvas"));
-      if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
-      const c2 = camada.getContext("2d");
-      c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
-      c2.setTransform(ctx.getTransform()); c2.lineCap = "round"; c2.lineJoin = "round";
-      const ruasNaTela = visiveis(c);
+      const folga = (mioloRod + e.bordaRodoviaExtra)*px/2;
+      const ruasNaTela = noQuadro(c,[v[0]-folga,v[1]-folga,v[2]+folga,v[3]+folga]);
+      if (!ruasNaTela.length) return;
+      const c2 = telaAuxiliar("apoio");
+      c2.lineCap = "round"; c2.lineJoin = "round";
       const faixa = (cor, largura, filtro) => {
         c2.strokeStyle = cor; c2.lineWidth = largura*px;
         for (const f of ruasNaTela) if (filtro(f)) c2.stroke(f.p);
@@ -682,13 +753,8 @@ function quadro(){
         faixa(e.rodoviaBorda, mioloRod + e.bordaRodoviaExtra, rod);
         faixa(e.rodovia, mioloRod, rod);
       }
-      c2.globalCompositeOperation = "destination-out"; c2.fillStyle = "#000";
-      for (const id of ["quadras", "lotes"]){
-        const k = porId[id];
-        if (k) for (const f of visiveis(k, MIN_PX[id])) c2.fill(f.p, "nonzero");
-      }
-      c2.globalCompositeOperation = "source-over";
-      ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(camada, 0, 0); ctx.restore();
+      copiarCamada(c2, mascaraDeLotes(), "destination-out");
+      copiarCamada(ctx, c2);
     },
     edificacoes(c){   // por padrão depois das ruas: nenhuma faixa de rua passa por cima de uma edificação
       if (!satelite) encher(c, c.est.preenche);                   // sobre a foto, as edificações só com o contorno
@@ -698,20 +764,17 @@ function quadro(){
       // 2026-11-30: o município (limite municipal) menos o perímetro urbano e tudo o que a base desenha nele (lotes, quadras,
       // loteamentos, edificações), numa camada à parte; depois os limites das zonas voltam por cima
       const lim = porId.limite;
-      if (!lim || !ligadas.rural || satelite) return;
-      const camada = quadro.rural || (quadro.rural = document.createElement("canvas"));
-      if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
-      const c2 = camada.getContext("2d");
-      c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
-      c2.setTransform(ctx.getTransform()); c2.fillStyle = ESTILO.rural.preenche;
+      if (!lim?.grade || !porId.perimetro?.grade || !ligadas.rural || satelite) return;
+      const c2 = telaAuxiliar("apoio");
+      c2.fillStyle = ESTILO.rural.preenche;
       for (const f of visiveis(lim)) c2.fill(f.p, "evenodd");
+      copiarCamada(c2, mascaraDeLotes(), "destination-out");
       c2.globalCompositeOperation = "destination-out"; c2.fillStyle = "#000";
-      for (const id of ["perimetro", "loteamentos", "quadras", "lotes", "edificacoes"]){
+      for (const id of ["perimetro", "loteamentos", "edificacoes"]){
         const k = porId[id];
-        if (k) for (const f of visiveis(k, id === "perimetro" ? 0 : MIN_PX[id] || 0)) c2.fill(f.p, "nonzero");
+        if (k) for (const f of visiveis(k, MIN_PX[id])) c2.fill(f.p, "evenodd");
       }
-      c2.globalCompositeOperation = "source-over";
-      ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(camada, 0, 0); ctx.restore();
+      copiarCamada(ctx, c2);
       retracarAntes("rural");
     },
     areasVerdes(){
@@ -725,20 +788,20 @@ function quadro(){
       // faixa de APP: o eixo com a largura do atributo APP (dos dois lados), em metros, num só véu (o <g opacity=".28"> do SVG: as
       // faixas que se cruzam não escurecem)
       const hidro = porId.hidro;
-      if (!hidro || !ligadas.app) return;
-      const camada = quadro.app || (quadro.app = document.createElement("canvas"));
-      if (camada.width !== tela.width || camada.height !== tela.height){ camada.width = tela.width; camada.height = tela.height; }
-      const c2 = camada.getContext("2d");
-      c2.setTransform(1,0,0,1,0,0); c2.clearRect(0, 0, camada.width, camada.height);
-      c2.setTransform(ctx.getTransform()); c2.lineCap = "round"; c2.lineJoin = "round"; c2.strokeStyle = ESTILO.app.preenche;
-      const folga = (hidro.maxW || 0)*10;
-      for (const f of noQuadro(hidro, [v[0]-folga, v[1]-folga, v[2]+folga, v[3]+folga])) if (f.w){ c2.lineWidth = f.w*20; c2.stroke(f.p); }
-      ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = ESTILO.app.opacPreenche; ctx.drawImage(camada, 0, 0); ctx.restore();
+      if (!hidro?.maxW || !ligadas.app) return;
+      const folga = hidro.maxW*10;
+      const faixas = noQuadro(hidro, [v[0]-folga, v[1]-folga, v[2]+folga, v[3]+folga]);
+      if (!faixas.length) return;
+      const c2 = telaAuxiliar("apoio");
+      c2.lineCap = "round"; c2.lineJoin = "round"; c2.strokeStyle = ESTILO.app.preenche;
+      for (const f of faixas) if (f.w > 0){ c2.lineWidth = f.w*20; c2.stroke(f.p); }
+      copiarCamada(ctx, c2, "source-over", ESTILO.app.opacPreenche);
     },
     hidro(c){
       const e = c.est, linha = Math.max(1, Math.min(e.largura, metros(e.maxM)));
       tracar(c, e.contorno, linha + 2*Math.min((e.larguraContorno - e.largura)/2, metros(e.contornoMaxM)));
-      tracar(c, e.traco, linha);
+      tracar(c, e.traco, linha, null, 1, f => !f.canalizado);
+      tracar(c, e.traco, linha, [7,4], 1, f => f.canalizado);
     },
     agerh: c => tracar(c, c.est.traco, c.est.largura, null, c.est.opacTraco),
     // as quadras e, por cima delas (e das ruas e zonas), as divisas dos lotes, nítidas
@@ -750,8 +813,8 @@ function quadro(){
     const c = ativa(id);
     if (c && desenhos[id]) desenhos[id](c);
     else if (c && id in coresPmu){
-      if (c.tipo === "linha") tracar(c,c.est.traco,c.est.largura);
-      else for (const f of noQuadro(c,v)) marcarPontoPmu(ctx,f,px,c.est.traco);
+      tracar(c,c.est.traco,c.est.largura, null, 1, f => f.g[0].length > 2);
+      for (const f of visiveis(c)) if (f.g[0].length === 2) marcarPontoPmu(ctx,f,px,c.est.traco);
     }
   }
   // seleção: o lote do projeto do relatório (véu vermelho .10, contorno branco, linha vermelha) com as suas edificações em EdifLote
@@ -799,6 +862,17 @@ function quadro(){
     ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 5*px; ctx.stroke(destaque.p);
     ctx.strokeStyle = COR.vermelho; ctx.lineWidth = 2.75*px; ctx.stroke(destaque.p);
   }
+  if (ligadas.rotulos) desenharRotulos(visiveis); else alvosNaTela = [];
+  atualizarEscala();
+  guardarInstante();
+  desenharGuias();
+}
+// Medições e vértices mudam com o ponteiro. Mantê-los fora do mapa guardado
+// evita redesenhar as camadas e reposicionar os rótulos a cada movimento.
+function desenharGuias(){
+  if (!retangulo && !regiao.length && !pontosMedida.length) return;
+  const px = 1/vis.s;
+  aplicarTransformacao();
   ctx.lineCap = "round";
   desenharRegiao(px);
   // medição
@@ -808,22 +882,56 @@ function quadro(){
     ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = "#d85a30";
     for (const p of pontosMedida){ ctx.beginPath(); ctx.arc(p[0], p[1], 4*px, 0, 2*Math.PI); ctx.fill(); }
+    if (!medindo) posicionarMedida(telaX(pontosMedida.at(-1)[0]),telaY(pontosMedida.at(-1)[1]));
   }
-  if (ligadas.rotulos) desenharRotulos(v); else alvosNaTela = [];
-  atualizarEscala();
-  guardarInstante();
 }
 
 // ---------- rótulos (em pixels de tela, sem sobreposição) ----------
-function desenharRotulos(v){
+// Interseção do segmento com o retângulo. Mesmo se o ponto médio cair fora da
+// vista, o trecho que atravessa a tela ainda pode comportar o nome.
+function recortarSegmento(ax,ay,bx,by,x0,y0,x1,y1){
+  if (Math.max(ax,bx)<x0 || Math.min(ax,bx)>x1 || Math.max(ay,by)<y0 || Math.min(ay,by)>y1) return null;
+  const dx=bx-ax, dy=by-ay;
+  let ini=0, fim=1;
+  if (dx){ini=Math.max(ini, ((dx>0?x0:x1)-ax)/dx); fim=Math.min(fim, ((dx>0?x1:x0)-ax)/dx);}
+  if (dy){ini=Math.max(ini, ((dy>0?y0:y1)-ay)/dy); fim=Math.min(fim, ((dy>0?y1:y0)-ay)/dy);}
+  return ini<=fim ? [ax+dx*ini,ay+dy*ini,ax+dx*fim,ay+dy*fim] : null;
+}
+function maiorTrecho(f, margem){
+  const direita = larguraLivre()-margem;
+  let s=null, comp=0;
+  for (const parte of f.g) for (let i=0; i+3<parte.length; i+=2){
+    const p=recortarSegmento(telaX(parte[i]),telaY(parte[i+1]),telaX(parte[i+2]),telaY(parte[i+3]),margem,margem,direita,H-margem);
+    if (!p) continue;
+    const l=Math.hypot(p[2]-p[0],p[3]-p[1]);
+    if (l>comp){ s=p; comp=l; }
+  }
+  return {s,comp};
+}
+function desenharRotulos(visiveis){
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineJoin = "round";
   // Como o MapaSvg (Etiqueta): cada rótulo só entra se não cobrir outro já posto, por prioridade; letra Segoe UI, halo branco .92.
-  const ocupado = [];
+  const largura = larguraLivre(), colunas = Math.ceil(largura/80) + 1, celulas = new Map();
+  // Reservar espaço para a busca, os botões do host, a barra e a ficha nativa.
+  const obstaculos = ["busca","norte","ferramentas","rodape","atribuicao"].map(id => $(id).getBoundingClientRect()).filter(r => r.width);
+  if ($("mapa").classList.contains("com-camadas-nativas")){
+    const top = $("mapa").classList.contains("visor-estreito") ? 54 : 10;
+    obstaculos.push({left:10,top,right:214,bottom:top+38});
+  }
   const livre = (x0, y0, x1, y1) => {
-    if (x0 < 0 || y0 < 0 || x1 > W || y1 > H) return false;   // o rótulo inteiro na tela, como no relatório (nada cortado na borda)
-    for (const o of ocupado) if (x0 < o[2] && x1 > o[0] && y0 < o[3] && y1 > o[1]) return false;
-    ocupado.push([x0,y0,x1,y1]); return true;
+    if (x0 < 0 || y0 < 0 || x1 > largura || y1 > H) return false;
+    for (const o of obstaculos) if (x0 < o.right && x1 > o.left && y0 < o.bottom && y1 > o.top) return false;
+    const a=Math.floor(x0/80), b=Math.floor(x1/80), c=Math.floor(y0/80), d=Math.floor(y1/80);
+    for (let j=c; j<=d; j++) for (let i=a; i<=b; i++)
+      for (const o of celulas.get(j*colunas+i) || []) if (x0 < o[2] && x1 > o[0] && y0 < o[3] && y1 > o[1]) return false;
+    const caixa=[x0,y0,x1,y1];
+    for (let j=c; j<=d; j++) for (let i=a; i<=b; i++){
+      const k=j*colunas+i;
+      if (!celulas.has(k)) celulas.set(k,[]);
+      celulas.get(k).push(caixa);
+    }
+    return true;
   };
   const fonte = (tam, negrito, italico) => `${italico ? "italic " : ""}${negrito ? 700 : 400} ${tam}px "Segoe UI", Arial, sans-serif`;
   // halo: o stroke do <text> do SVG, 2 × máx(3, altura/5) na grade dobrada ≈ 0,36 do corpo (no mínimo 3 px da imagem)
@@ -854,15 +962,10 @@ function desenharRotulos(v){
   // o relatório); na falta de lugar, letra menor e, nas ruas, o nome abreviado
   const aoLongo = (c, est, abreviar) => {
     const cands = [];
-    for (const f of noQuadro(c, v)){
+    for (const f of visiveis(c)){
       if (!f.r) continue;
-      let melhor = null, comp = 0;
-      for (const parte of f.g) for (let i = 0; i + 3 < parte.length; i += 2){
-        const ax = telaX(parte[i]), ay = telaY(parte[i+1]), bx = telaX(parte[i+2]), by = telaY(parte[i+3]);
-        const l = Math.hypot(bx-ax, by-ay);
-        if (l > comp && (ax+bx)/2 > 0 && (ax+bx)/2 < W && (ay+by)/2 > 0 && (ay+by)/2 < H){ comp = l; melhor = [ax, ay, bx, by]; }
-      }
-      if (melhor) cands.push({ f, comp, s:melhor });
+      const {s,comp}=maiorTrecho(f, 4);
+      if (s) cands.push({ f, comp, s });
     }
     cands.sort((a, b) => b.comp - a.comp);
     const vistos = new Set();
@@ -897,7 +1000,7 @@ function desenharRotulos(v){
       escritos.add(chave);
       if (f) alvosNaTela.push({ f, caixa });
     }
-    if (bairros) for (const f of noQuadro(bairros, v)) if (f.l) nomeBairro(f.r, ...f.l, f);
+    if (bairros) for (const f of visiveis(bairros)) if (f.l) nomeBairro(f.r, ...f.l, f);
     for (const b of dados.rotulosCadastro) nomeBairro(b.nome, b.x, b.y, b.p ? b : null);
   }
   // Depois, nomes de ruas e de rios, números dos lotes e nomes das zonas.
@@ -908,7 +1011,7 @@ function desenharRotulos(v){
   // números dos lotes (de perto): Texto2, normal, halo da cor do fundo
   const predial = porId.numeracao;
   if (predial?.visivel && vis.s >= predial.est.minEscala)
-    for (const f of noQuadro(predial,v)) if (f.r && f.g[0]?.length)
+    for (const f of visiveis(predial)) if (f.r && f.g[0]?.length)
       texto(f.r,telaX(f.g[0][0]),telaY(f.g[0][1]),ROTULO.numero.tam,true,predial.est.amostra,COR.halo);
   // 2026-12-02 (pedido do usuário): prefixo em todas as inscrições, "Lote …" em cinza e "Edif. …" em marrom. Ordem: o número do lote
   // com a inscrição embaixo; a inscrição das edificações, só dentro do próprio prédio; a do lote que ainda não saiu, no próprio lote;
@@ -917,12 +1020,13 @@ function desenharRotulos(v){
   const edifInsc = porId.edificacoes?.visivel && vis.s >= Math.max(ESCALA_INSC_EDIF, porId.edificacoes.est.minEscala || 0);
   const num = porId.numeros, n = ROTULO.numero;
   if (num && num.visivel && vis.s >= ESTILO.numeros.minEscala)
-    for (const f of noQuadro(num, v)){
+    for (const f of visiveis(num)){
       if (!f.r) continue;
       const x = telaX(f.g[0][0]), y = telaY(f.g[0][1]);
       const cor = ehAreaVerde(f.r) && ligadas.areasVerdes ? COR.verdeTxt : n.cor;
       const halo = satelite ? COR.halo : n.halo;
-      const inscricao = f.inscricao ? `Lote ${f.inscricao}` : null;
+      const lote = porId.lotes?.f[f.loteConfirmado];
+      const inscricao = f.inscricao && lote?.b && !inscPostas.has(lote) ? `Lote ${f.inscricao}` : null;
       if (inscricao && porId.lotes?.visivel && vis.s >= ESCALA_INSC_LOTE){
         // sem lugar para a inscrição no tamanho normal, tenta letra menor (até 8,5 px) e folga justa antes de deixar o número para depois
         let posto = false;
@@ -933,12 +1037,13 @@ function desenharRotulos(v){
           const folga = menor >= 10 ? 4 : 2;
           const metade = Math.max(ctx.measureText(f.r).width, larguraInscricao) / 2 + folga;
           const segunda = y + (n.tam + menor) / 2 + (menor >= 10 ? 3 : 1);
+          if (!pontoInterno(lote, x, segunda)) continue;
           if (!livre(x-metade, y-n.tam*.6-folga+1, x+metade, segunda+menor*.6+folga-1)) continue;
           ctx.save(); ctx.textAlign="center"; ctx.textBaseline="middle";
           ctx.strokeStyle=halo; ctx.fillStyle=cor; ctx.lineWidth=n.larguraHalo;
           ctx.strokeText(f.r,x,y); ctx.fillText(f.r,x,y);
           ctx.font=fonte(menor,false); ctx.strokeText(inscricao,x,segunda); ctx.fillText(inscricao,x,segunda);
-          ctx.restore(); posto = true; inscPostas.add(f.inscricao); break;
+          ctx.restore(); posto = true; inscPostas.add(lote); break;
         }
         if (posto) continue;
       }
@@ -947,17 +1052,30 @@ function desenharRotulos(v){
   // A inscrição da edificação (f.i, ponto f.li dentro da forma, f.ai a direção do lado maior, f.ti e f.tc os lados em metros): só se couber
   // dentro do prédio, deitada ou ao longo do lado maior, em letra 10, 9 ou 8; senão não aparece (a ficha mostra ao clicar).
   // 2026-12-02: quando o meio do prédio já está ocupado (em geral pelo número e pela inscrição do lote), tenta logo acima e logo abaixo,
-  // desde que o rótulo inteiro (os quatro cantos) continue dentro do prédio.
+  // inclusive nas tentativas centrais. Verificar só a envolvente ou os quatro cantos
+  // permitiria cobrir uma reentrância, um pátio ou o intervalo entre blocos.
   const edf = porId.edificacoes;
-  const cabeNoPredio = (f, cx, cy, lw, ht, ang) => {
-    const c = Math.cos(ang), s = Math.sin(ang);
+  function pontoInterno(f,x,y){
     ctx.save(); aplicarTransformacao();
-    const ok = [[-1,-1],[1,-1],[1,1],[-1,1]].every(([a, b]) =>
-      ctx.isPointInPath(f.p, (cx + c*a*lw/2 - s*b*ht/2)*dpr, (cy + s*a*lw/2 + c*b*ht/2)*dpr, "evenodd"));
+    const ok = ctx.isPointInPath(f.p, x*dpr, y*dpr, "evenodd");
     ctx.restore(); return ok;
+  }
+  const cabeNoPredio = (f, cx, cy, lw, ht, ang) => {
+    if (!pontoInterno(f,cx,cy)) return false;
+    const c = Math.cos(ang), s = Math.sin(ang);
+    for (const parte of f.g){
+      let ax,ay;
+      for (let i=0; i<parte.length; i+=2){
+        const x=telaX(parte[i])-cx, y=telaY(parte[i+1])-cy;
+        const bx=c*x+s*y, by=c*y-s*x;
+        if (i && recortarSegmento(ax,ay,bx,by,-lw/2,-ht/2,lw/2,ht/2)) return false;
+        ax=bx; ay=by;
+      }
+    }
+    return true;
   };
   if (edifInsc)
-    for (const f of noQuadro(edf, v, MIN_PX.edificacoes)){
+    for (const f of visiveis(edf, MIN_PX.edificacoes)){
       if (!f.i || !f.li) continue;
       const t = `Edif. ${f.i}`, x = telaX(f.li[0]), y = telaY(f.li[1]);
       const largX = (f.b[2] - f.b[0])*vis.s, altY = (f.b[3] - f.b[1])*vis.s;
@@ -966,38 +1084,41 @@ function desenharRotulos(v){
       for (const tam of [10, 9, 8]){
         ctx.font = fonte(tam, false);
         const lw = ctx.measureText(t).width + 4, ht = tam*1.2;
-        if (lw <= largX && ht <= altY && texto(t, x, y, tam, false, COR.inscEdif, COR.halo, 2.5)) { posto = true; break; }
-        if (ang && lw <= maior && ht <= menor && texto(t, x, y, tam, false, COR.inscEdif, COR.halo, 2.5, ang)) { posto = true; break; }
+        if (lw <= largX && ht <= altY && cabeNoPredio(f, x, y, lw, ht, 0) && texto(t, x, y, tam, false, COR.inscEdif, COR.halo, 2.5)) { posto = true; break; }
+        if (ang && lw <= maior && ht <= menor && cabeNoPredio(f, x, y, lw, ht, ang) && texto(t, x, y, tam, false, COR.inscEdif, COR.halo, 2.5, ang)) { posto = true; break; }
       }
       if (posto || !f.p) continue;
       fora: for (const tam of [10, 9, 8]){
         ctx.font = fonte(tam, false);
         const lw = ctx.measureText(t).width + 4, ht = tam*1.2;
-        for (const a of ang ? [0, ang] : [0])
+        for (const a of ang ? [0, ang] : [0]){
+          if (lw > (a ? maior : largX) || ht > (a ? menor : altY)) continue;
           for (const d of [-1.3*ht, 1.3*ht, -2.6*ht, 2.6*ht]){
             const cx = x - Math.sin(a)*d, cy = y + Math.cos(a)*d;
             if (cabeNoPredio(f, cx, cy, lw, ht, a) && texto(t, cx, cy, tam, false, COR.inscEdif, COR.halo, 2.5, a)) break fora;
           }
+        }
       }
     }
   // A inscrição do lote que não saiu junto ao número: no próprio lote, deitada em letra 10 e 9; depois girada ao longo do lado maior;
   // por fim logo acima ou abaixo do ponto, ou em letra 8.
   const lt = porId.lotes;
   if (lt?.visivel && vis.s >= ESCALA_INSC_LOTE)
-    for (const f of noQuadro(lt, v, MIN_PX.lotes)){
-      if (!f.i || !f.li || inscPostas.has(f.i)) continue;
+    for (const f of visiveis(lt, MIN_PX.lotes)){
+      if (!f.i || !f.li || inscPostas.has(f)) continue;
       const t = `Lote ${f.i}`, x = telaX(f.li[0]), y = telaY(f.li[1]), ang = f.ai ? -f.ai*Math.PI/180 : 0, cor = n.cor, halo = COR.halo;
+      if (!pontoInterno(f,x,y)) continue;
       let ok = false;
       for (const tam of [10, 9]) if (!ok && texto(t, x, y, tam, false, cor, halo, 3)) ok = true;
       if (!ok && ang) for (const tam of [10, 9]) if (!ok && texto(t, x, y, tam, false, cor, halo, 3, ang)) ok = true;
-      for (const dy of [12, -12]) if (!ok && texto(t, x, y + dy, 9, false, cor, halo, 3)) ok = true;
+      for (const dy of [12, -12]) if (!ok && pontoInterno(f,x,y+dy) && texto(t, x, y + dy, 9, false, cor, halo, 3)) ok = true;
       if (!ok) texto(t, x, y, 8, false, cor, halo, 2.5);
     }
   for (const [t,x,y,cor,halo] of soNumero) texto(t,x,y,n.tam,false,cor,halo,n.larguraHalo);
   // nomes de polígonos no ponto do rótulo (quadras e loteamentos não têm rótulo no relatório: Texto2 negrito com halo, discretos)
   const noPonto = (c, min, desenho) => {
     if (!c || !c.visivel || vis.s < min) return;
-    for (const f of noQuadro(c, v)) if (f.r && f.l) desenho(f.r, telaX(f.l[0]), telaY(f.l[1]));
+    for (const f of visiveis(c)) if (f.r && f.l) desenho(f.r, telaX(f.l[0]), telaY(f.l[1]));
   };
   const q = ROTULO.quadra, z = ROTULO.zona;
   // as quadras de área verde ou APP com o nome em verde, como os parques do Apple Maps
@@ -1006,7 +1127,7 @@ function desenharRotulos(v){
   // as pílulas das zonas (a da zona destacada em vermelho) ficam guardadas para o clique
   const zon = porId.zoneamento;
   if (zon && zon.visivel && vis.s >= .0015)
-    for (const f of noQuadro(zon, v)) if (f.r && f.l){
+    for (const f of visiveis(zon)) if (f.r && f.l){
       const caixa = pilula(f.r, telaX(f.l[0]), telaY(f.l[1]), z.tam, z.cor, f === destaque ? COR.vermelho : z.fundo);
       if (caixa) alvosNaTela.push({ f, caixa });
     }
@@ -1014,8 +1135,8 @@ function desenharRotulos(v){
   // por feição, no maior trecho reto visível que comporte o texto; prioridade menor que os demais rótulos, sem sobreposição.
   if (ligadas.limites){
     const tam = 10.5;
-    const limites = [["limite", .00001], ["perimetro", .0005], ["auc", .001], ["zoneamento", .002], ["dnit", .004], ["der", .004],
-      ["loteamentos", .008], ["quadras", .06]];
+    const limites = [["hidro", .006], ["limite", .00001], ["perimetro", .0005], ["auc", .001], ["zoneamento", .002], ["dnit", .004], ["der", .004],
+      ["bairros", .006], ["loteamentos", .008], ["quadras", .06]];
     for (const [id, min] of limites){
       const c = porId[id];
       if (!c || !c.visivel || vis.s < min || (c.est.minEscala && vis.s < c.est.minEscala)) continue;
@@ -1024,19 +1145,12 @@ function desenharRotulos(v){
       const nomeFixo = NOME_LIMITE[id];
       const larguraFixa = nomeFixo ? ctx.measureText(nomeFixo).width : 0;
       const cands = [];
-      for (const f of noQuadro(c, v, MIN_PX[id] || 0)){
-        const t = nomeFixo || f.r;
+      for (const f of visiveis(c, MIN_PX[id])){
+        const t = id === "hidro" ? (f.canalizado ? "trecho canalizado" : !f.w ? "faixa a conferir" : null) : nomeFixo || f.r;
         if (!t) continue;
         const lt = nomeFixo ? larguraFixa : ctx.measureText(t).width;
-        let melhor = null, comp = 0;
-        for (const parte of f.g) for (let i = 0; i + 3 < parte.length; i += 2){
-          const ax = telaX(parte[i]), ay = telaY(parte[i+1]), bx = telaX(parte[i+2]), by = telaY(parte[i+3]);
-          const mx = (ax+bx)/2, my = (ay+by)/2;
-          if (mx < 20 || mx > W - 20 || my < 20 || my > H - 20) continue;
-          const l = Math.hypot(bx-ax, by-ay);
-          if (l > comp){ comp = l; melhor = [ax, ay, bx, by]; }
-        }
-        if (melhor && comp > lt*1.3 + 12) cands.push({ t, comp, s:melhor });
+        const {s,comp}=maiorTrecho(f, 8);
+        if (s && comp > lt+10) cands.push({ t, comp, s });
       }
       cands.sort((a, b) => b.comp - a.comp);
       for (const { t, s } of cands.slice(0, 60)){
@@ -1053,7 +1167,7 @@ function atualizarEscala(){
   const alvo = mpp*110, pot = 10**Math.floor(Math.log10(alvo)), passos = [1, 2, 5, 10];
   let m = pot; for (const p of passos) if (p*pot <= alvo) m = p*pot;
   $("barra").style.width = Math.round(m/mpp) + "px";
-  $("textoEscala").textContent = m >= 1000 ? `${br.format(m/1000)} km` : `${br.format(m)} m`;
+  $("textoEscala").textContent = m >= 1000 ? `${br.format(m/1000)} km` : m < 1 ? `${br.format(m*100)} cm` : `${br.format(m)} m`;
 }
 
 // ---------- seletor do terreno (2026-11-29) ----------
@@ -1083,15 +1197,23 @@ function mostrarArea(pts, px, py){
   const m = $("medida");
   if (pts.length < 3){ m.style.display = "none"; return; }
   m.textContent = `${br2.format(areaM2(pts))} m²`;
-  m.style.display = "block"; m.style.left = (px + 14) + "px"; m.style.top = (py + 14) + "px";
+  posicionarMedida(px, py);
+}
+function posicionarMedida(px,py){
+  const m = $("medida"); m.style.display = "block";
+  m.style.left = Math.max(4,Math.min(px+14,larguraLivre()-m.offsetWidth-6))+"px";
+  m.style.top = Math.max(4,Math.min(py+14,H-m.offsetHeight-6))+"px";
 }
 function enviarRegiao(){
   if (regiao.length < 3) return;
   enviar({ tipo:$("terreno").classList.contains("ligado") ? "relatorioTerreno" : "regiao", pontos:regiao.map(p => mundoParaUtm(p[0], p[1]).map(v => Math.round(v*100)/100)) });
 }
-function fecharPoligono(){
-  // o duplo clique já pôs dois vértices no mesmo lugar: o repetido sai
-  while (regiao.length >= 2){ const a = regiao[regiao.length-1], b = regiao[regiao.length-2]; if (Math.hypot((a[0]-b[0])*vis.s, (a[1]-b[1])*vis.s) < 5) regiao.pop(); else break; }
+function fecharPoligono(duploClique = false){
+  // Só o duplo clique pode repetir o último vértice. Enter preserva vértices próximos.
+  if (duploClique && regiao.length >= 2){
+    const a = regiao.at(-1), b = regiao.at(-2);
+    if (Math.hypot((a[0]-b[0])*vis.s, (a[1]-b[1])*vis.s) < 5) regiao.pop();
+  }
   if (regiao.length < 3){ enviar({ tipo:"regiaoIncompleta" }); return; }
   regiaoFechada = true; $("medida").style.display = "none"; desenhar(); enviarRegiao();
 }
@@ -1100,44 +1222,52 @@ function limparRegiao(avisar){
   if (avisar) enviar({ tipo:"regiaoLimpa" });
 }
 function mudarModo(m){
+  terminarMedida(true); limparRegiao(false);
   modoSel = m === "lote" || m === "poligono" || m === "retangulo" ? m : null;
-  tela.classList.toggle("medindo", modoSel === "poligono" || modoSel === "retangulo");
-  if (modoSel !== "lote") { selecao = []; }
-  if (modoSel === "lote") limparRegiao(false); else desenhar();
+  const desenhando = modoSel === "poligono" || modoSel === "retangulo";
+  tela.classList.toggle("medindo", desenhando);
+  $("medir").disabled = desenhando && $("modo3d").hidden;
+  if (desenhando) selecao = [];
 }
 // Uma região já indicada (pontos UTM), para o seletor abrir nela.
 function mostrarRegiao(pontos){
-  regiao = (pontos || []).filter(p => Array.isArray(p) && p.length === 2).map(p => utmParaMundo(+p[0], +p[1]));
+  if (!pontos?.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) return;
+  regiao = pontos.map(p => utmParaMundo(p[0], p[1]));
   regiaoFechada = regiao.length >= 3; retangulo = null;
   if (!regiao.length) return;
   let b = [Infinity, Infinity, -Infinity, -Infinity];
   for (const p of regiao) b = [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])];
   const m = Math.max(b[2]-b[0], b[3]-b[1]) * 2.5 + 400, cx = (b[0]+b[2])/2, cy = (b[1]+b[3])/2;
   enquadrar([cx - m/2, cy - m/2, cx + m/2, cy + m/2], 20);
+  if (regiaoFechada) enviarRegiao(); // o host valida novamente o terreno reaberto
 }
 
 // ---------- interação ----------
 let arrasto = null, moveu = false;
 tela.addEventListener("pointerdown", e => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || !e.isPrimary) return;
   tela.setPointerCapture(e.pointerId);
-  if (modoSel === "retangulo"){ regiao = []; regiaoFechada = false; retangulo = { ini:mundo(e.offsetX, e.offsetY), fim:null }; return; }
+  if (modoSel === "retangulo"){
+    limparRegiao(true);
+    retangulo = { ini:mundo(e.offsetX, e.offsetY), fim:null }; return;
+  }
   arrasto = { x:e.offsetX, y:e.offsetY, cx:vis.cx, cy:vis.cy }; moveu = false;
 });
 tela.addEventListener("pointermove", e => {
-  const [wx, wy] = mundo(e.offsetX, e.offsetY);
-  cursorMundo = [wx, wy];
-  const [u, n] = mundoParaUtm(wx, wy);
-  $("cursor").textContent = `E ${br.format(u)}  N ${br.format(n)}`;
-  if (retangulo){ retangulo.fim = [wx, wy]; mostrarArea(cantosDoRetangulo(), e.offsetX, e.offsetY); desenhar(); return; }
-  if (modoSel === "poligono" && regiao.length && !regiaoFechada && !arrasto){ mostrarArea([...regiao, cursorMundo], e.offsetX, e.offsetY); desenhar(); }
+  if (!e.isPrimary) return;
   if (arrasto){
     const dx = e.offsetX - arrasto.x, dy = e.offsetY - arrasto.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) moveu = true;
     if (moveu){ tela.classList.add("arrastando"); vis.cx = arrasto.cx - dx/vis.s; vis.cy = arrasto.cy + dy/vis.s; desenharMovendo(); }
   }
-  if (medindo && pontosMedida.length){ mostrarMedida(e.offsetX, e.offsetY); desenhar(); }
-  if (!arrasto) tela.style.cursor = !medindo && alvoEm(e.offsetX, e.offsetY) ? "pointer" : "";
+  const [wx, wy] = mundo(e.offsetX, e.offsetY);
+  cursorMundo = [wx, wy];
+  const [u, n] = mundoParaUtm(wx, wy);
+  $("cursor").textContent = `E ${br.format(u)}  N ${br.format(n)}`;
+  if (retangulo){ retangulo.fim = [wx, wy]; mostrarArea(cantosDoRetangulo(), e.offsetX, e.offsetY); desenharMovendo(true); return; }
+  if (modoSel === "poligono" && regiao.length && !regiaoFechada && !arrasto){ mostrarArea([...regiao, cursorMundo], e.offsetX, e.offsetY); desenharMovendo(true); }
+  if (medindo && pontosMedida.length && !arrasto){ mostrarMedida(e.offsetX, e.offsetY); desenharMovendo(true); }
+  if (!arrasto) tela.style.cursor = !medindo && !modoSel && alvoEm(e.offsetX, e.offsetY) ? "pointer" : "";
 });
 function alvoEm(px, py){
   for (let i = alvosNaTela.length - 1; i >= 0; i--){
@@ -1146,9 +1276,19 @@ function alvoEm(px, py){
   }
   return null;
 }
+function cancelarArrasto(e){
+  if (!e.isPrimary || (!arrasto && !retangulo)) return;
+  arrasto=null; moveu=false;
+  tela.classList.remove("arrastando");
+  if (retangulo) limparRegiao(true); else desenhar();
+}
+tela.addEventListener("pointercancel", cancelarArrasto);
+tela.addEventListener("lostpointercapture", cancelarArrasto);
 tela.addEventListener("pointerup", e => {
+  if (!e.isPrimary) return;
   tela.classList.remove("arrastando");
   if (retangulo){
+    retangulo.fim = mundo(e.offsetX,e.offsetY);
     const pts = cantosDoRetangulo();
     const [a, b] = [pts[0], pts[2]];
     retangulo = null;
@@ -1162,7 +1302,7 @@ tela.addEventListener("pointerup", e => {
   if (medindo){ pontosMedida.push(mundo(e.offsetX, e.offsetY)); mostrarMedida(e.offsetX, e.offsetY); desenhar(); return; }
   // clique no nome de uma zona ou de um bairro: destaca o contorno dele (de novo no mesmo nome, ou Esc, tira o destaque)
   const alvo = alvoEm(e.offsetX, e.offsetY);
-  if (alvo && modoSel !== "poligono"){ destaque = alvo.f === destaque ? null : alvo.f; desenhar(); return; }
+  if (alvo && !modoSel){ destaque = alvo.f === destaque ? null : alvo.f; desenhar(); return; }
   if (modoSel === "poligono"){
     if (regiaoFechada){ regiao = []; regiaoFechada = false; enviar({ tipo:"regiaoLimpa" }); }
     if (regiao.length >= 200) return;
@@ -1172,46 +1312,60 @@ tela.addEventListener("pointerup", e => {
 });
 tela.addEventListener("dblclick", e => {
   if (medindo){ terminarMedida(); e.preventDefault(); }
-  else if (modoSel === "poligono"){ if (!regiaoFechada) fecharPoligono(); e.preventDefault(); }
+  else if (modoSel === "poligono"){ if (!regiaoFechada) fecharPoligono(true); e.preventDefault(); }
   else if (modoSel !== "retangulo") zoomEm(e.offsetX, e.offsetY, 2);
 });
 tela.addEventListener("wheel", e => { e.preventDefault(); zoomEm(e.offsetX, e.offsetY, Math.exp(-e.deltaY*0.0015), true); }, { passive:false });
 window.addEventListener("resize", redimensionar);
 escuro.addEventListener("change", desenhar);
 document.addEventListener("keydown", e => {
-  if (e.target === $("campoBusca")) return;
+  if (e.target === $("campoBusca") || e.ctrlKey || e.metaKey || e.altKey || $("cena3d")) return;
+  if (e.key === "Enter" && e.target.closest?.("button")) return;
+  if (e.key === "Escape" && $("terreno").classList.contains("ligado")){
+    modoRelatorio(false,true); e.preventDefault(); return;
+  }
   if (modoSel === "poligono" || modoSel === "retangulo"){
     if (e.key === "Enter" && modoSel === "poligono" && !regiaoFechada){ fecharPoligono(); e.preventDefault(); return; }
-    if (e.key === "Backspace" && modoSel === "poligono" && !regiaoFechada && regiao.length){ regiao.pop(); desenhar(); e.preventDefault(); return; }
+    if (e.key === "Backspace" && modoSel === "poligono" && !regiaoFechada && regiao.length){ regiao.pop(); $("medida").style.display = "none"; desenhar(); e.preventDefault(); return; }
     if (e.key === "Escape" && (regiao.length || retangulo)){ limparRegiao(true); e.preventDefault(); return; }
   }
   if (e.key === "Escape"){ if (medindo || pontosMedida.length) terminarMedida(true); else if (destaque){ destaque = null; desenhar(); } }
-  else if (e.key === "+" || e.key === "="){ zoomEm(W/2, H/2, 1.6); }
-  else if (e.key === "-"){ zoomEm(W/2, H/2, 1/1.6); }
+  else if (e.key === "+" || e.key === "="){ $("mais").click(); e.preventDefault(); }
+  else if (e.key === "-"){ $("menos").click(); e.preventDefault(); }
+  else if (e.target === tela && e.key === "Home"){ $("tudo").click(); e.preventDefault(); }
+  else if (e.target === tela && !arrasto && !retangulo){
+    const d = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
+    if (d){ vis.cx+=d[0]*64/vis.s; vis.cy+=d[1]*64/vis.s; desenharMovendo(); e.preventDefault(); }
+  }
 });
 
 function escolherNoPonto(px, py){
   const lotes = porId.lotes;
   const [wx, wy] = mundo(px, py);
   aplicarTransformacao();
-  let achado = -1;
-  for (const f of lotes?.visivel ? noQuadro(lotes, [wx, wy, wx, wy], MIN_PX.lotes).reverse() : [])
-    if (ctx.isPointInPath(f.p, px*dpr, py*dpr, "evenodd")){ achado = lotes.f.indexOf(f); break; }
+  const contem = f => ctx.isPointInPath(f.p, px*dpr, py*dpr, "evenodd");
+  const lotesAqui = lotes?.visivel ? noQuadro(lotes,[wx,wy,wx,wy],MIN_PX.lotes).reverse().filter(contem) : [];
+  // Na divisa e em sobreposições, permitir percorrer os lotes sem perder o índice original.
+  const posicao = selecao.length === 1 ? lotesAqui.findIndex(f => f.indice === selecao[0]) : -1;
+  const achado = (lotesAqui[posicao+1] || lotesAqui[0])?.indice ?? -1;
+  if (modoSel === "lote"){ escolherLote(achado); return; }
   const ed = porId.edificacoes;
   if (!modoSel && ed?.visivel && vis.s >= ed.est.minEscala){
-    const edificios = noQuadro(ed,[wx,wy,wx,wy],MIN_PX.edificacoes).filter(f => ctx.isPointInPath(f.p,px*dpr,py*dpr,"evenodd"));
+    const edificios = noQuadro(ed,[wx,wy,wx,wy],MIN_PX.edificacoes).reverse().filter(contem);
+    if (posicao >= 0 && lotesAqui[posicao+1]){ escolherLote(achado); return; }
     const proximo = edificios[edificios.indexOf(edificioSelecionado)+1];
     if (proximo){ escolherEdificacao(proximo); return; }
-    if (edificios.length && achado >= 0){ escolherLote(achado); return; }
+    if (edificios.length){ if (achado >= 0) escolherLote(achado); else escolherEdificacao(edificios[0]); return; }
   }
   const candidatos = [...ordem].reverse().filter(id => id in coresPmu);
   const pmu = alvoLinear(candidatos,wx,wy,Math.min(100,(achado >= 0 ? 3 : 8)/vis.s));
   if (pmu){ selecionarTrecho(pmu); return; }
-  escolherLote(achado);
   const ruas = porId.logradouros;
-  if (achado >= 0 || !ruas?.visivel) return;
-  const eixo = alvoLinear(["logradouros"],wx,wy,Math.min(100,8/vis.s));
-  if (eixo) selecionarTrecho(eixo);
+  if (achado < 0 && ruas?.visivel){
+    const eixo = alvoLinear(["logradouros"],wx,wy,Math.min(100,8/vis.s));
+    if (eixo){ selecionarTrecho(eixo); return; }
+  }
+  escolherLote(achado);
 }
 function alvoLinear(ids,wx,wy,raio){
   let melhor = raio, alvo = null;
@@ -1268,7 +1422,8 @@ function escolherLote(indice){
 }
 function escolherEdificacao(f){
   loteamentoSelecionado = null; selecao = []; trechoSelecionado = null; edificioSelecionado = f;
-  const indice = porId.edificacoes.f.indexOf(f);
+  const indice = f.indice;
+  if ($("cena3d")) selecaoMudou3d = true;
   $("cena3d")?.contentWindow?.selecionar3d?.([], false, indice);
   desenhar();
   enviar({tipo:"edificacao",i:indice});
@@ -1280,6 +1435,22 @@ function pontosDaCena(parte,ox,oy){
   return pontos;
 }
 window.visorTerreno = {
+  camadas3d(){
+    return { lotes:!!porId.lotes?.visivel, edificacoes:!!porId.edificacoes?.visivel,
+      logradouros:!!porId.logradouros?.visivel, bairros:porId.bairros?.visivel !== false, rotulos:ligadas.rotulos };
+  },
+  bairros(ox,oy){
+    const vistos = new Set(), saida = [];
+    function incluir(nome,ponto){
+      const chave = chaveTerritorial(nome);
+      if (!chave || vistos.has(chave) || !ponto?.every(Number.isFinite)) return;
+      vistos.add(chave);
+      saida.push([nome,...pontosDaCena(ponto,ox,oy)[0]]);
+    }
+    for (const f of porId.bairros?.f || []) if (f.b) incluir(f.r,f.l);
+    for (const b of dados.rotulosCadastro) incluir(b.nome,[b.x,b.y]);
+    return saida;
+  },
   levantamentos(ox,oy){
     const linhas=[];
     for(const id of ['pmuCalcadas','pmuVias'])for(const f of porId[id]?.f||[]){
@@ -1311,21 +1482,21 @@ window.visorTerreno = {
     });
     return blocos;
   },
-  edificacaoSelecionada(){return edificioSelecionado ? porId.edificacoes.f.indexOf(edificioSelecionado) : null;},
+  edificacaoSelecionada(){return edificioSelecionado?.indice ?? null;},
   contornoEdificacao(i,ox,oy){
     return porId.edificacoes?.f[i]?.g?.map(r=>r.map((v,j)=>j%2?oy-origem[1]-v/10:origem[0]+v/10-ox));
   },
   escolherEdificacaoUtm(x,y,fid){
-    if (modoSel || !porId.edificacoes?.visivel) return false;
+    if (modoSel || !porId.edificacoes) return false;
     const peloModelo = porId.edificacoes.f[fid];
-    if (peloModelo?.g?.length){ escolherEdificacao(peloModelo);return true; }
+    if (peloModelo?.b){ escolherEdificacao(peloModelo);return true; }
     const [wx,wy]=utmParaMundo(x,y);
     aplicarTransformacao();
-    const alvo=noQuadro(porId.edificacoes,[wx,wy,wx,wy]).find(f => ctx.isPointInPath(f.p,telaX(wx)*dpr,telaY(wy)*dpr,"evenodd"));
+    const alvo=noQuadro(porId.edificacoes,[wx,wy,wx,wy]).findLast(f => ctx.isPointInPath(f.p,telaX(wx)*dpr,telaY(wy)*dpr,"evenodd"));
     if (!alvo) return false;
     escolherEdificacao(alvo);return true;
   },
-  lotes(ox, oy){return (porId.lotes?.f || []).map(f=>({r:f.r,g:f.g.map(r=>r.map((v,i)=>i%2?oy-origem[1]-v/10:origem[0]+v/10-ox))}));},
+  lotes(ox, oy){return (porId.lotes?.f || []).map(f=>({r:f.r,g:f.b ? f.g.map(r=>r.map((v,i)=>i%2?oy-origem[1]-v/10:origem[0]+v/10-ox)) : []}));},
   selecao(){return selecao.slice();},
   escolher: escolherLote
 };
@@ -1348,26 +1519,32 @@ for (const [id, botaoId] of Object.entries(botoesTerritoriais)){
   };
 }
 $("modo3d").onclick=()=>{
-  if(!dados)return;
+  if(!dados || $("modo3d").hidden)return;
   let frame=$("cena3d");const abrir=!frame;
   if(abrir){
+    if ($("terreno").classList.contains("ligado")) modoRelatorio(false, true);
+    terminarMedida(true);
+    selecaoMudou3d = false;
     frame=document.createElement("iframe");frame.id="cena3d";frame.title="Terreno, lotes e edificações em 3D";
     frame.addEventListener("load",disporControles3d);
     frame.src="cena3d.html";$("tela").after(frame);
   }else{
     frame.contentWindow.liberarCena?.();frame.remove();
+    if (selecaoMudou3d) irAoLote();
   }
   $("modo3d").textContent=abrir?"2D":"3D";
+  $("modo3d").title=abrir?"Voltar ao mapa 2D":"Ver em 3D";
   $("modo3d").setAttribute("aria-pressed",String(abrir));
   $("mapa").classList.toggle("em3d", abrir);
-  enviar({ tipo:"modo3d", ativo:abrir, temSelecao:selecao.length > 0 || !!edificioSelecionado });
+  enviar({ tipo:"modo3d", ativo:abrir, temSelecao:selecao.length > 0 || !!edificioSelecionado || (!abrir && !!(trechoSelecionado || loteamentoSelecionado)) });
 };
 function mostrarLoteamento(indice){
   const f = porId.loteamentos?.f[indice];
-  if (!f) return;
+  if (!f?.b) return;
   if ($("cena3d")) $("modo3d").click();
   selecao = []; edificioSelecionado = null; trechoSelecionado = null;
   loteamentoSelecionado = f;
+  enquadrarComFicha = true;
   irAoLote();
   enviar({tipo:"loteamento", nome:f.r});
 }
@@ -1375,7 +1552,9 @@ function selecionar(indices, enquadrarSelecao){
   loteamentoSelecionado=null;
   edificioSelecionado=null;
   trechoSelecionado=null;
-  selecao = indices.filter(i => porId.lotes && porId.lotes.f[i]);
+  selecao = indices.filter(i => Number.isInteger(i) && porId.lotes?.f[i]?.b);
+  enquadrarComFicha = enquadrarSelecao && !!selecao.length;
+  if ($("cena3d")) selecaoMudou3d = true;
   if (enquadrarSelecao && selecao.length) irAoLote();
   $("cena3d")?.contentWindow?.selecionar3d?.(selecao, enquadrarSelecao);
   desenhar();
@@ -1383,8 +1562,8 @@ function selecionar(indices, enquadrarSelecao){
 }
 function irAoLote(){
   if (loteamentoSelecionado){ enquadrar(loteamentoSelecionado.b); return; }
-  if (!selecao.length) return;
-  let b = [Infinity, Infinity, -Infinity, -Infinity];
+  if (!selecao.length && !edificioSelecionado && !trechoSelecionado) return;
+  let b = edificioSelecionado?.b || trechoSelecionado?.b || [Infinity, Infinity, -Infinity, -Infinity];
   for (const i of selecao){ const f = porId.lotes.f[i]; b = [Math.min(b[0], f.b[0]), Math.min(b[1], f.b[1]), Math.max(b[2], f.b[2]), Math.max(b[3], f.b[3])]; }
   const m = Math.max(b[2]-b[0], b[3]-b[1]) * 2.5 + 400;   // o lote com a vizinhança (pelo menos 40 m em volta)
   const cx = (b[0]+b[2])/2, cy = (b[1]+b[3])/2;
@@ -1397,33 +1576,37 @@ function mostrarMedida(px, py){
   let d = 0; for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]);
   const m = $("medida");
   m.textContent = `${br2.format(d/10)} m`;
-  m.style.display = "block"; m.style.left = (px + 14) + "px"; m.style.top = (py + 14) + "px";
+  posicionarMedida(px, py);
 }
 function terminarMedida(limpar){
   medindo = false; $("medir").classList.remove("ligado"); tela.classList.remove("medindo");
+  $("medir").setAttribute("aria-pressed","false");
   if (limpar || pontosMedida.length < 2){ pontosMedida = []; $("medida").style.display = "none"; }
+  else mostrarMedida(telaX(pontosMedida.at(-1)[0]), telaY(pontosMedida.at(-1)[1]));
   desenhar();
 }
-function modoRelatorio(ativo){
-  limparRegiao(false);
+function modoRelatorio(ativo, cancelar = false){
+  if (cancelar) enviar({tipo:"regiaoLimpa"});
+  if (ativo && (selecao.length || edificioSelecionado || loteamentoSelecionado || trechoSelecionado)) escolherLote(-1);
   mudarModo(ativo ? "poligono" : null);
   $("terreno").classList.toggle("ligado", ativo);
   $("terreno").setAttribute("aria-pressed", String(ativo));
 }
 $("terreno").onclick = () => {
   const iniciar = !$("terreno").classList.contains("ligado");
-  terminarMedida(true);
-  modoRelatorio(iniciar);
-  if (iniciar) enviar({tipo:"instrucoesTerreno"});
+  modoRelatorio(iniciar,!iniciar);
+  if (iniciar){ tela.focus(); enviar({tipo:"instrucoesTerreno"}); }
 };
 $("medir").addEventListener("click", () => {
-  if ($("terreno").classList.contains("ligado")) modoRelatorio(false);
+  if ($("terreno").classList.contains("ligado")) modoRelatorio(false,true);
   if (medindo){ terminarMedida(true); return; }
   medindo = true; pontosMedida = []; $("medida").style.display = "none";
+  $("medir").setAttribute("aria-pressed","true");
   $("medir").classList.add("ligado"); tela.classList.add("medindo");
+  desenhar();
 });
-$("mais").addEventListener("click", () => zoomEm(W/2, H/2, 1.6));
-$("menos").addEventListener("click", () => zoomEm(W/2, H/2, 1/1.6));
+$("mais").addEventListener("click", () => zoomEm(larguraLivre()/2, H/2, 1.6));
+$("menos").addEventListener("click", () => zoomEm(larguraLivre()/2, H/2, 1/1.6));
 $("tudo").addEventListener("click", () => enquadrar(dados && dados.extensao.length === 4 ? dados.extensao : null));
 $("aoLote").addEventListener("click", irAoLote);
 
@@ -1451,9 +1634,15 @@ campo.addEventListener("input", () => {
   if (buscando) esperaBusca = setTimeout(() => enviar({ tipo:"buscarLotes", busca, valor }), 220);
   ativa = 0; mostrarSugestoes();
 });
+function ocultarSugestoes(){
+  sug.style.display = "none";
+  campo.setAttribute("aria-expanded","false");
+  campo.removeAttribute("aria-activedescendant");
+}
 function mostrarSugestoes(){
   sug.innerHTML = "";
-  if (!campo.value.trim()){ sug.style.display = "none"; return; }
+  ocultarSugestoes();
+  if (!campo.value.trim()) return;
   if (!achados.length){
     const p = document.createElement("div"); p.style.cssText = "padding:8px 10px;color:var(--texto2)";
     p.textContent = buscando ? "Buscando no cadastro…" : web ? "Nenhum lote encontrado para essa busca."
@@ -1462,16 +1651,27 @@ function mostrarSugestoes(){
   }
   achados.forEach(({ rotulo }, n) => {
     const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "option");
-    b.textContent = rotulo; if (n === ativa) b.className = "ativa";
+    b.textContent = rotulo; b.id="sugestao-"+n; b.tabIndex=-1;
+    b.setAttribute("aria-selected",String(n === ativa));
+    if (n === ativa){ b.className = "ativa"; campo.setAttribute("aria-activedescendant",b.id); }
     b.addEventListener("mousedown", e => e.preventDefault());
     b.addEventListener("click", () => escolherAchado(n));
     sug.append(b);
   });
   sug.style.display = "block";
+  campo.setAttribute("aria-expanded","true");
+  if (achados.length) sug.children[ativa].scrollIntoView({block:"nearest"});
 }
 function escolherAchado(n){
   const i = achados[n]?.indice; if (i === undefined) return;
-  sug.style.display = "none"; campo.blur();
+  ocultarSugestoes(); campo.blur();
+  if (modoSel === "poligono" || modoSel === "retangulo"){
+    // Pesquisar durante uma demarcação é apenas navegar. Não trocar o terreno desenhado.
+    const lote = porId.lotes?.f[i];
+    if (lote?.b) enquadrar(lote.b,60);
+    tela.focus();
+    return;
+  }
   selecionar([i], true);
 }
 campo.addEventListener("keydown", e => {
@@ -1481,7 +1681,7 @@ campo.addEventListener("keydown", e => {
   else if (e.key === "Escape"){ campo.value = ""; campo.dispatchEvent(new Event("input")); }
 });
 campo.addEventListener("blur", () => setTimeout(() => {
-  if (!$("busca").contains(document.activeElement)) sug.style.display = "none";
+  if (!$("busca").contains(document.activeElement)) ocultarSugestoes();
 }, 150));
 campo.addEventListener("focus", () => { enviar({tipo:"focarBusca"}); if (campo.value.trim()) mostrarSugestoes(); });
 
@@ -1513,20 +1713,37 @@ if (web) web.addEventListener("message", e => {
     $("terreno").style.display = "grid";
     $("mapa").classList.toggle("com-camadas-nativas",!!m.camadas);
     $("mapa").classList.toggle("visor-estreito",!!m.estreita);
-    $("mapa").style.setProperty("--ficha-direita",(m.direita||0)+"px");
+    const direita = Math.max(0,m.direita||0);
+    // Um segundo clique no mesmo ponto deve continuar no terreno original.
+    // Só deslocar a vista se a pesquisa pediu enquadramento ou a ficha cobrir o clique.
+    const coberto = direita>larguraFicha && cursorMundo && telaX(cursorMundo[0]) >= W-direita;
+    larguraFicha = direita;
+    if (direita && (enquadrarComFicha || coberto) && !$("cena3d")) irAoLote();
+    enquadrarComFicha = false;
+    $("mapa").classList.toggle("muito-estreito",larguraLivre()<272);
+    $("mapa").style.setProperty("--ficha-direita",larguraFicha+"px");
     disporControles3d();
+    desenhar();
   }
   // 2026-11-29: o seletor do terreno
-  else if (m.tipo === "seletor") mudarModo(String(m.modo));
+  else if (m.tipo === "seletor"){
+    $("modo3d").hidden = true; // o host do seletor só serve o mapa em 2D
+    mudarModo(String(m.modo));
+  }
   else if (m.tipo === "regiao") mostrarRegiao(Array.isArray(m.pontos) ? m.pontos : []);
   else if (m.tipo === "demarcarTerreno") $("terreno").click();
   else if (m.tipo === "fimRelatorioTerreno") modoRelatorio(false);
+  else if (m.tipo === "revisarRegiao" && modoSel === "poligono" && regiaoFechada){
+    regiaoFechada = false;
+    tela.focus(); desenhar();
+  }
   else if (m.tipo === "limparRegiao") limparRegiao(false);
 });
 // O estado para o app (botão Google Maps da aba, sem lote selecionado): o centro da vista, em graus.
 window.estadoVisor = () => {
   if (!dados) return null;
-  const [u, v] = mundoParaUtm(vis.cx, vis.cy); const [lat, lon] = paraGraus(u, v);
+  const [u, v] = $("cena3d")?.contentWindow?.centroUtm3d?.() ?? mundoParaUtm(...mundo(larguraLivre()/2, H/2));
+  const [lat, lon] = paraGraus(u, v);
   return { lat, lon };
 };
 

@@ -30,7 +30,7 @@
   function dadosDoApontamento(r, conferencia) {
     const detalhe = String(r?.detail ?? "");
     const o = {
-      conferencia: conferencia || "Conferência do desenho",
+      conferencia: r?.conferencia || conferencia || "Conferência do desenho",
       titulo: cortar(r?.title || "Apontamento", 160),
       situacao: ["ok", "alert", "review"].includes(r?.status) ? r.status : "review",
       detalhe: cortar(detalhe, 1200),
@@ -62,9 +62,11 @@
         (finito(ap.tolerancia) ? `; tolerância: ${v(ap.tolerancia)}` : "") +
         ".";
       if (ap.situacao === "ok") exigencia = `Sem exigência: o valor medido atende ao ${rotulo}.`;
-      else if (ap.modo === "min")
-        exigencia = `Adequar o projeto ao ${rotulo} de ${v(ap.referencia)}, referente a ${assunto}: o valor medido no desenho é de ${v(ap.medido)}.`;
-      else if (ap.modo === "max")
+      else if (ap.situacao === "review") {
+        verificacao += " Aplicabilidade da referência a confirmar.";
+        exigencia = `Esclarecer ou comprovar a aplicabilidade do valor de referência de ${v(ap.referencia)} a ${assunto}. A medida no desenho é de ${v(ap.medido)}.`;
+      }
+      else if (ap.modo === "min" || ap.modo === "max")
         exigencia = `Adequar o projeto ao ${rotulo} de ${v(ap.referencia)}, referente a ${assunto}: o valor medido no desenho é de ${v(ap.medido)}.`;
       else
         exigencia = `Compatibilizar o valor declarado (${v(ap.referencia)}) com o medido no desenho (${v(ap.medido)}), referente a ${assunto}, corrigindo a representação gráfica ou a informação declarada.`;
@@ -354,6 +356,7 @@
   let seq = 0,
     consulta = null, // {pedido, tipo}: uma consulta à IA por vez
     conversa = [], // [{pergunta, resposta}] para o histórico curto da função 6
+    escopoDaConversa = null,
     atual = null, // o último apontamento com que o analista mexeu (os comandos da faixa agem nele)
     envio = null, // o diálogo de envio aberto: {destino, apontamento, imagem, editado, sugestao, enviando}
     plano = null, // {operacoes, formas, layout, aplicando}
@@ -412,6 +415,7 @@
     el.conversa = novoElemento("div");
     el.perguntar = novoElemento("button", { class: "primary", type: "submit", text: "Perguntar", title: "Enviar a pergunta e um resumo do desenho à IA" });
     el.limpar = api.button("Limpar conversa", "Apagar as perguntas e respostas deste painel", () => {
+      if (consulta?.tipo === "perguntar") invalidarConsulta();
       conversa = [];
       el.conversa.replaceChildren();
     });
@@ -571,15 +575,33 @@
     painel.scrollIntoView({ block: "start" });
     if (focar) (aba === "perguntar" ? el.pergunta : aba === "comando" ? el.frase : el.gerar).focus();
   }
+  function escopoAtual() {
+    const { source, layout } = st();
+    const selecionadas = api.idsHere();
+    const ids = selecionadas.filter(e => (e.layout || "Model") === layout).map(e => e.id);
+    return { ids, layout, misto: ids.length !== selecionadas.length, chave: JSON.stringify([source, layout, selecionadas.map(e => e.id).sort()]) };
+  }
   function atualizarEscopo() {
     if (!api || !painel || painel.hidden) return;
-    const n = api.docs.main ? api.idsHere().length : 0,
-      s = st();
+    const { ids, layout, misto, chave } = escopoAtual();
+    if (escopoDaConversa !== chave) {
+      conversa = [];
+      el.conversa.replaceChildren();
+      escopoDaConversa = chave;
+      if (consulta?.escopo && consulta.escopo !== chave) {
+        if (consulta.pergunta && !el.pergunta.value) el.pergunta.value = consulta.pergunta;
+        invalidarConsulta();
+        api.message("A seleção ou o layout mudou. Faça a consulta com a seleção atual.");
+      }
+      if (plano && !plano.aplicando && plano.escopo !== chave) descartarPlano("A seleção ou o layout mudou. Monte o plano de novo.");
+    }
     el.escopo.textContent = !api.docs.main
       ? "Abra um desenho para perguntar."
-      : n
-        ? `Escopo: as ${n} entidade(s) selecionada(s). Limpe a seleção para perguntar sobre o layout inteiro.`
-        : `Escopo: o layout ${s.layout || "Model"} inteiro. Selecione entidades para restringir.`;
+      : misto ? "A seleção contém entidades de outro layout. Selecione apenas as da folha atual."
+      : ids.length
+        ? `Escopo: ${ids.length} entidade(s) selecionada(s) em ${layout}. Limpe a seleção para perguntar sobre o layout inteiro.`
+        : `Escopo: o layout ${layout || "Model"} inteiro. Selecione entidades para restringir.`;
+    return { ids, layout, misto, chave };
   }
   function definirEstado(texto) {
     const ocupado = !!consulta;
@@ -604,6 +626,13 @@
   }
   function cancelarConsulta() {
     if (consulta) api.send("assistente.cancelar", { pedido: consulta.pedido });
+  }
+  // A resposta pode cruzar com o cancelamento na ponte do WebView. Retire o pedido local imediatamente.
+  function invalidarConsulta() {
+    if (!consulta) return;
+    cancelarConsulta();
+    consulta = null;
+    definirEstado("");
   }
   const entidade = (id) => api.docs.main?.byId.get(id);
   function mostrarEntidades(ids, segmentos) {
@@ -643,14 +672,16 @@
     const pergunta = el.pergunta.value.trim();
     if (!principal() || ocupadoComIa()) return;
     if (pergunta.length < 3) return (api.message("Escreva a pergunta."), el.pergunta.focus());
-    const ids = api.idsHere().map((e) => e.id);
+    const { ids, layout, misto, chave } = atualizarEscopo();
+    if (misto) return api.message(el.escopo.textContent);
     if (ids.length > 200) return api.message("Selecione até 200 entidades, ou limpe a seleção para perguntar sobre o layout inteiro.");
     const pedido = iniciarConsulta("perguntar", "Consultando a IA…");
     const item = novoElemento("article", { class: "item" }, novoElemento("span", { class: "status", text: "Pergunta" }), novoElemento("p", { text: pergunta }));
     el.conversa.prepend(item);
     consulta.item = item;
     consulta.pergunta = pergunta;
-    api.send("assistente.perguntar", { pedido, pergunta, ids, layout: st().layout, historico: conversa.slice(-3) });
+    consulta.escopo = chave;
+    api.send("assistente.perguntar", { pedido, pergunta, ids, layout, historico: conversa.slice(-3) });
     el.pergunta.value = "";
   }
   function aoResponder(c, m) {
@@ -707,7 +738,7 @@
   /** Abre a caixa de revisão. <c>fonte</c>: {apontamento, r} (a IA redige) ou {texto} (resumo das revisões: o texto já está pronto). */
   async function enviar(destino, fonte) {
     if (!principal() || ocupadoComIa() || dialogo.open) return;
-    const s = st(),
+    const documento = api.docs.main,
       desenho = api.docs.main.data.nome || "";
     const r = fonte.r;
     let imagem = null;
@@ -720,6 +751,7 @@
       await quadros(1);
       imagem = capturar();
     }
+    if (documento !== api.docs.main || dialogo.open || ocupadoComIa()) return;
     const relatorio = destino === "relatorio";
     envio = { destino, imagem, editado: false, sugestao: null, enviando: false, situacao: fonte.apontamento?.situacao || "review", layout: st().layout, desenho };
     el.envioTitulo.textContent = relatorio ? "Enviar ao relatório" : "Enviar ao despacho";
@@ -736,9 +768,9 @@
     if (imagem) el.figura.src = imagem;
     else el.figura.removeAttribute("src");
     if (fonte.apontamento) {
-      preencherEnvio(textoModelo(fonte.apontamento, desenho, s.layout));
+      preencherEnvio(textoModelo(fonte.apontamento, desenho, envio.layout));
       const pedido = iniciarConsulta("redigir", "Redigindo com a IA… O texto-modelo abaixo já pode ser usado.");
-      api.send("assistente.redigir", { pedido, destino, apontamento: fonte.apontamento, ids: (r?.ids || []).slice(0, 30), layout: s.layout });
+      api.send("assistente.redigir", { pedido, destino, apontamento: fonte.apontamento, ids: (r?.ids || []).slice(0, 30), layout: envio.layout });
     } else {
       preencherEnvio(fonte.texto);
       el.envioEstadoTexto.textContent = fonte.ia ? "Texto redigido por " + fonte.ia + ". Reveja antes de enviar." : "Texto montado pelo app, sem IA. Reveja antes de enviar.";
@@ -935,13 +967,15 @@
     if (!principal() || ocupadoComIa()) return;
     if (plano?.aplicando) return api.message("Aguarde a aplicação do plano terminar.");
     if (frase.length < 3) return (api.message("Diga o que fazer."), el.frase.focus());
-    const ids = api.idsHere().map((e) => e.id);
+    const { ids, misto, chave } = atualizarEscopo();
+    if (misto) return api.message(el.escopo.textContent);
     if (ids.length > 60) return api.message("Selecione até 60 entidades para o comando por frase.");
     const s = st(),
       a = api.world(0, s.H),
       b = api.world(s.W, 0);
     descartarPlano();
     const pedido = iniciarConsulta("planejar", "Montando o plano com a IA…");
+    consulta.escopo = chave;
     api.send("assistente.planejar", {
       pedido,
       frase,
@@ -972,7 +1006,7 @@
     }
     const lista = novoElemento("ol");
     for (const op of operacoes) lista.append(novoElemento("li", { text: String(op.descricao || op.op) }));
-    plano = { operacoes, formas: formasDoPlano(operacoes, api.docs.main.byId), layout: st().layout, aplicando: false };
+    plano = { operacoes, formas: formasDoPlano(operacoes, api.docs.main.byId), layout: st().layout, escopo: escopoAtual().chave, aplicando: false };
     const aplicar = api.button("Aplicar", "Aplicar o plano ao desenho (pode ser desfeito)", aplicarPlano);
     aplicar.className = "primary";
     plano.botao = aplicar;
@@ -1001,7 +1035,7 @@
   function aplicarPlano() {
     if (!plano || plano.aplicando) return;
     if (st().busy) return api.message("Aguarde a operação em andamento terminar.");
-    if (st().layout !== plano.layout || st().source !== "main") return descartarPlano("O layout mudou: monte o plano de novo.");
+    if (escopoAtual().chave !== plano.escopo) return descartarPlano("A seleção ou o layout mudou. Monte o plano de novo.");
     plano.aplicando = true;
     plano.botao.disabled = true;
     api.send("assistente.aplicarPlano", { pedido: ++seq, operacoes: plano.operacoes, layout: plano.layout });
@@ -1127,39 +1161,42 @@
     api.message(texto);
   }
   function aoTrocarDesenho(m) {
-    if (m.tipo === "documento" && m.atualizacao) {
-      // O desenho foi alterado: um plano montado antes já não corresponde a ele.
-      if (plano && !plano.aplicando) descartarPlano();
-      return;
-    }
-    if (consulta) cancelarConsulta();
+    const editado = m.tipo === "documento" && m.atualizacao;
+    if (editado && consulta?.pergunta && !el.pergunta.value) el.pergunta.value = consulta.pergunta;
+    invalidarConsulta();
     conversa = [];
+    escopoDaConversa = null;
     atual = null;
     aqui = null;
     marcando = false;
     resumo = null;
-    plano = null;
+    if (!editado || !plano?.aplicando) plano = null;
     if (!painel) return;
+    if (!editado) el.pergunta.value = el.frase.value = "";
     el.conversa.replaceChildren();
     el.plano.replaceChildren();
     el.resumo.replaceChildren();
     atualizarMarcacao();
     if (dialogo.open) dialogo.close();
     if (m.tipo === "fechado") painel.hidden = true;
+    atualizarEscopo();
   }
   function receber(m) {
     if (!api || !m || typeof m !== "object" || typeof m.tipo !== "string") return;
     if (m.tipo === "comando") {
       if (typeof m.id === "string" && m.id.startsWith("ia.")) comando(m.id.slice(3));
+      atualizarEscopo();
       return;
     }
     if (m.tipo === "documento" || m.tipo === "fechado") return aoTrocarDesenho(m);
     if (m.tipo === "revisao") {
+      if (consulta?.tipo === "resumir") invalidarConsulta();
       resumo = null;
       el.resumo.replaceChildren();
       return;
     }
     if (!m.tipo.startsWith("assistente.")) return;
+    if (consulta?.escopo) atualizarEscopo();
     const c = consulta;
     if (m.tipo === "assistente.enviado") return aoEnviado(m);
     if (m.tipo === "assistente.planoAplicado") return aoAplicarPlano(m);

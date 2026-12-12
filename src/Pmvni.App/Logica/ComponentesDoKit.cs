@@ -415,7 +415,8 @@ public static class ComponentesDoKit
     // O analise-claude e o comparativo-claude só têm o manifesto do Claude Code (.claude-plugin); os plugins do Codex têm o .codex-plugin.
     internal static string? VersaoDoPlugin(string kit, string plugin) =>
         Texto(LerJson(Path.Combine(kit, "01 - PLUGINS", "plugins", plugin, ".codex-plugin", "plugin.json")), "version")
-        ?? Texto(LerJson(Path.Combine(kit, "01 - PLUGINS", "plugins", plugin, ".claude-plugin", "plugin.json")), "version");
+        ?? Texto(LerJson(Path.Combine(kit, "01 - PLUGINS", "plugins", plugin, ".claude-plugin", "plugin.json")), "version")
+        ?? (plugin == "analise-antigravity" ? Texto(LerJson(Path.Combine(kit, "01 - PLUGINS", "plugins", plugin, "plugin.json")), "version") : null);
 
     static string? LerTexto(string arquivo)
     {

@@ -36,13 +36,16 @@ public sealed record QuadroEdificacoes(IReadOnlyList<LinhaEdificacao> Linhas, st
         foreach (var (inscricao, chave, projecao, n) in grupos)
         {
             var esta = chaveConsultada is not null && chave == chaveConsultada;
-            var cad = inscricao is { Length: > 0 } ? b.Cadastro.PorInscricao(inscricao).FirstOrDefault() : null;
-            if (cad is null && !chave.StartsWith('￿') && chave != inscricao)
-                cad = b.Cadastro.PorInscricao(chave).FirstOrDefault();
-            var cadastro = cad is null
-                ? inscricao is { Length: > 0 } ? "Inscrição sem registro vigente no cadastro" : "Bloco sem inscrição no desenho"
-                : string.Join(" • ", new[] { cad.Campo("ultilizacao_do_imovel"), cad.Campo("ocupacao"), cad.Endereco,
-                    cad.Situacao is { Length: > 0 } st && st != "Ativo" ? st : null }.Where(p => !string.IsNullOrWhiteSpace(p)));
+            var cad = chave.StartsWith('￿') ? null : b.Cadastro.RegistroUnico(chave);
+            var cadastro = cad switch
+            {
+                null when string.IsNullOrWhiteSpace(inscricao) => "Bloco sem inscrição no desenho",
+                null when chave.StartsWith('￿') => "Inscrição do desenho fora do padrão. Conferir o cadastro.",
+                null when b.Cadastro.PorInscricao(chave).Count == 0 => "Inscrição sem registro vigente no cadastro",
+                null => "Sem registro ativo único. Conferir a situação cadastral e as duplicidades.",
+                _ => string.Join(" • ", new[] { cad.Campo("ultilizacao_do_imovel"), cad.Campo("ocupacao"), cad.Endereco }
+                    .Where(p => !string.IsNullOrWhiteSpace(p))),
+            };
             var area = esta && areaUnidadeConsultada is > 0 ? areaUnidadeConsultada : AnaliseImovel.Numero(cad?.Campo("area_unidade_m2") ?? cad?.Campo("area_da_unidade"));
             if (area is > 0) { somaUnidades += area.Value; comArea++; }
             var construida = esta ? areaConstruidaConsultada : null;

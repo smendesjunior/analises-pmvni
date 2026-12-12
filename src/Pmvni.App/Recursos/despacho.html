@@ -317,9 +317,7 @@
       max-width: 150px;
       font-size: 11px;
       color: var(--suave);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
     }
     .acao {
       background: var(--realce) !important;
@@ -342,6 +340,11 @@
     /* ---------- Menus suspensos ---------- */
     .popup {
       position: fixed;
+      box-sizing: border-box;
+      max-height: calc(100vh - 14px);
+      max-width: calc(100vw - 14px);
+      overflow: auto;
+      overscroll-behavior: contain;
       z-index: 30;
       background: var(--faixa);
       color: var(--texto);
@@ -515,9 +518,14 @@
       padding: 18px;
       position: relative;
     }
+    #escala {
+      margin: 0 auto;
+      overflow: clip;
+      overflow-clip-margin: 16px;
+    }
     #mesa {
       position: relative;
-      margin: 0 auto;
+      transform-origin: top left;
     }
     #folhas {
       position: absolute;
@@ -554,8 +562,9 @@
     .par {
       white-space: pre-wrap;
       overflow-wrap: anywhere;
-      min-height: 1em;
+      min-height: 1lh;
     }
+    .par.manter,
     .par[data-estilo='Grupo'],
     .par[data-estilo='Titulo'],
     .par[data-estilo='Rotulo'] {
@@ -582,11 +591,14 @@
     [data-direto='true'] {
       display: inline;
     }
-    [data-direto='true']:has(ol, ul, table) {
-      display: block;
+    /* O DOCX aplica o espaçamento do modelo a cada parágrafo rico, inclusive nas listas. */
+    [data-direto='true'] > :is(div, p, ol, ul, table):not(:first-child),
+    [data-direto='true'] > :is(ol, ul) > li + li {
+      margin-top: var(--entre-paragrafos);
     }
     /* O primeiro parágrafo continua na linha do número ou do rótulo que vem antes do campo. */
-    [data-direto='true'] > :is(div, p):first-child:not([style*='text-align']) {
+    [data-direto='true'] > :is(div, p):first-child:not([style*='text-align']),
+    .par > span + [data-direto='true'] > :is(div, p):first-child {
       display: inline;
     }
     [data-direto='true']:empty:focus::before {
@@ -611,19 +623,32 @@
       position: absolute;
     }
     #fluxo td {
-      border: 1px solid #767676;
-      min-width: 30px;
-      padding: 2px 5px;
+      border: 0.5pt solid #000;
+      padding: 0 min(4pt, 1%);
       vertical-align: top;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      text-align: left;
+      line-height: 1.2153;
+    }
+    #fluxo tr {
+      break-inside: avoid;
     }
     #fluxo table {
       border-collapse: collapse;
+      table-layout: fixed;
       width: 100%;
     }
     #fluxo ol,
     #fluxo ul {
       margin: 0;
-      padding-left: 2em;
+      padding-left: 18pt;
+    }
+    #fluxo ol:has(> li:nth-child(10)) {
+      padding-left: 27pt;
+    }
+    #fluxo ol:has(> li:nth-child(100)) {
+      padding-left: 36pt;
     }
     .marcador {
       color: #b33828;
@@ -663,7 +688,7 @@
 
     /* ---------- Navegação e busca ---------- */
     #navegacao {
-      width: 230px;
+      width: min(230px, 48vw);
       flex: none;
       overflow: auto;
       background: var(--faixa);
@@ -685,9 +710,8 @@
       border-radius: 4px;
       padding: 4px 6px 4px 18px;
       cursor: pointer;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
     #navegacao button.n1 {
       padding-left: 6px;
@@ -701,7 +725,10 @@
       top: 8px;
       right: 26px;
       z-index: 20;
-      width: 356px;
+      width: min(356px, calc(100% - 34px));
+      max-height: calc(100% - 16px);
+      overflow: auto;
+      grid-template-columns: minmax(0, 1fr);
       background: var(--faixa);
       border: 1px solid var(--borda);
       border-radius: 8px;
@@ -721,6 +748,7 @@
       text-align: center;
     }
     #busca .opcoes {
+      flex-wrap: wrap;
       font-size: 12px;
       gap: 12px;
     }
@@ -813,6 +841,8 @@
     }
     dialog form {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      overflow-wrap: anywhere;
       gap: 12px;
     }
     dialog label,
@@ -853,6 +883,7 @@
     }
     #achadosTexto {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 2px;
     }
     #achadosTexto button {
@@ -877,9 +908,8 @@
     }
     #achadosTexto small {
       opacity: 0.75;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
     #listaAtalhos td:first-child {
       white-space: nowrap;
@@ -895,6 +925,7 @@
     }
     .acoes {
       display: flex;
+      flex-wrap: wrap;
       justify-content: flex-end;
       gap: 6px;
     }
@@ -1342,9 +1373,11 @@ SOFTWARE.
   <div id="centro">
     <nav id="navegacao" aria-label="Navegação" hidden></nav>
     <main aria-label="Folhas do despacho">
-      <div id="mesa">
-        <div id="folhas"></div>
-        <div id="fluxo"></div>
+      <div id="escala">
+        <div id="mesa">
+          <div id="folhas"></div>
+          <div id="fluxo"></div>
+        </div>
       </div>
     </main>
     <aside id="busca" aria-label="Localizar e substituir" hidden>
@@ -1458,6 +1491,7 @@ SOFTWARE.
       $$ = (s) => [...document.querySelectorAll(s)],
       area = $('main'),
       mesa = $('#mesa'),
+      escala = $('#escala'),
       folhas = $('#folhas'),
       fluxo = $('#fluxo'),
       pt = (n) => n + 'pt',
@@ -1505,6 +1539,7 @@ SOFTWARE.
 
     /* ================= Conversa com o aplicativo ================= */
     function enviar(tipo, extra = {}) {
+      if (tipo === 'desfazer' && renomear) chrome.webview.postMessage(retirarRenomeacao());
       chrome.webview.postMessage({
         tipo,
         versao: dados?.versao || 0,
@@ -1640,7 +1675,10 @@ SOFTWARE.
       n = Math.max(1, n || 1);
       while (folhas.childElementCount < n) novaFolha(folhas.childElementCount);
       while (folhas.childElementCount > n) folhas.lastElementChild.remove();
-      mesa.style.height = pt(n * m.alturaPt + (n - 1) * VAO);
+      const altura = n * m.alturaPt + (n - 1) * VAO;
+      mesa.style.height = pt(altura);
+      escala.style.width = pt(m.larguraPt * zoom);
+      escala.style.height = pt(altura * zoom);
       totalPaginas = n;
       estado();
     }
@@ -1686,11 +1724,12 @@ SOFTWARE.
       for (const p of ps) {
         if (p.tabela) {
           let tab = node('table');
+          const colunas = p.tabela.reduce((max, linha) => Math.max(max, linha.length), 0);
           for (const linha of p.tabela) {
             let tr = tab.insertRow();
-            for (const c of linha) {
+            for (let i = 0; i < colunas; i++) {
               const td = tr.insertCell();
-              runs(td, c);
+              runs(td, linha[i]);
               if (!td.childNodes.length) td.append(node('br'));
             }
           }
@@ -1723,6 +1762,8 @@ SOFTWARE.
         el = node('div', 'par' + (p.oculto ? ' fora' : ''));
       el.dataset.grupo = p.grupo || '';
       el.dataset.estilo = p.estilo || '';
+      el.classList.toggle('manter', !!f.mantemComProximo);
+      el.style.setProperty('--entre-paragrafos', pt(Math.max(f.antesPt, f.depoisPt)));
       faixa(el, {
         margin: pt(f.antesPt) + ' 0 ' + pt(f.depoisPt) + ' ' + pt(f.recuoEsquerdoPt),
         lineHeight: String(Math.max(1, 1.2153 * f.entrelinha)),
@@ -1756,7 +1797,8 @@ SOFTWARE.
           'aria-label',
           grupos.get(p.grupo)?.campos.find((c) => c.chave === t.chave)?.rotulo || t.rotulo || t.chave,
         );
-        const v = t.valor ?? t.texto;
+        // A exigência é pontuada junto com o fundamento pelo mesmo compositor do DOCX.
+        const v = !t.faltando && textoDeExigencia(s) ? t.texto : (t.valor ?? t.texto);
         if (t.rico) rico(s, t.rico);
         else s.textContent = v;
         if (v && t.texto !== v && !t.faltando) {
@@ -1775,7 +1817,7 @@ SOFTWARE.
       dados = d;
       grupos = new Map(d.grupos.map((g) => [g.id, g]));
       const y = area.scrollTop,
-        key = ativo?.dataset.chave;
+        key = d.chaveRenomeada && ativo?.dataset.chave === d.chaveAnterior ? d.chaveRenomeada : ativo?.dataset.chave;
       const manterFoco = ativo && document.activeElement === ativo;
       const sel = getSelection();
       let offset = null;
@@ -1801,7 +1843,7 @@ SOFTWARE.
         (p) => (p.grupo || '').startsWith('exigencia:') || p.trechos.some((t) => !t.chave && t.faltando),
       );
       if (key) {
-        let s = buscar(key);
+        let s = buscar(key) || (key === d.chaveRenomeada && buscar(d.chaveAnterior));
         if (s) {
           selecionar(s);
           if (manterFoco) {
@@ -1882,8 +1924,8 @@ SOFTWARE.
         $('#situacao').textContent = '';
         $('#mover').hidden = true;
       }
-      $('#instrucao').disabled = !s;
-      $('#pedir').disabled = !s && !pendenteIA;
+      $('#instrucao').disabled = !campo || !!pendenteIA;
+      $('#pedir').disabled = pendenteIA ? !!pendenteIA.cancelado : !campo;
       estado();
     }
     function selecionar(s) {
@@ -1895,8 +1937,6 @@ SOFTWARE.
       for (const c of campos) $('#campos').add(new Option(c.rotulo, c.chave));
       $('#campos').hidden = !campos.length;
       $('#campos').value = s.dataset.chave || '';
-      $('#instrucao').disabled = !s.dataset.chave;
-      $('#pedir').disabled = !s.dataset.chave && !pendenteIA;
       $('[data-action=restaurar]').disabled = !s.dataset.chave;
       $('#vis').hidden = !g;
       $('#aparece').checked = g?.id === 'cabecalho' ? !s.closest('.par').classList.contains('fora') : !!g?.visivel;
@@ -2422,7 +2462,7 @@ SOFTWARE.
           ps.push({
             tabela: [...n.rows].map((row) =>
               [...row.cells].map((c) =>
-                ler(c).reduce((ts, p) => (p.trechos?.length ? [...ts, ...(ts.length ? [{ texto: ' ' }] : []), ...p.trechos] : ts), []),
+                ler(c).flatMap((p, i) => [...(i ? [{ texto: '\n' }] : []), ...(p.trechos || [])]),
               ),
             ),
           });
@@ -2437,8 +2477,8 @@ SOFTWARE.
         const a = Object.keys(alinha).find((k) => alinha[k] === n.style.textAlign) || align;
         const l = tag === 'ul' ? 'Marcadores' : tag === 'ol' ? 'Numerada' : list;
         const bloco = BLOCOS.includes(tag);
-        const contemLista = bloco && ['ol', 'ul'].includes(n.firstChild?.localName);
-        if (bloco && !contemLista) {
+        const contemBloco = bloco && ['ol', 'ul', 'table'].includes(n.firstChild?.localName);
+        if (bloco && !contemBloco) {
           if (atual && atual === aberto && !atual.trechos.length) {
             atual.alinhamento = a || 'Padrao';
             atual.lista = l || 'Nenhuma';
@@ -2475,7 +2515,15 @@ SOFTWARE.
         n.style.fontSize = pt(campo.dataset.tamanhoDigitado || 12);
       }
     }
+    // execCommand também dispara input, inclusive entre as etapas do pincel. Enviar só o resultado final.
+    let formatando = false;
+    function executarFormato(cmd, valor) {
+      formatando = true;
+      try { return document.execCommand(cmd, false, valor); }
+      finally { formatando = false; }
+    }
     fluxo.addEventListener('input', (e) => {
+      if (formatando) return;
       const s = e.target.closest('[data-chave]');
       if (!s || e.isComposing) return;
       fixarTamanho(s);
@@ -2554,7 +2602,7 @@ SOFTWARE.
       r.deleteContents();
       const tmp = node('div'),
         frag = document.createDocumentFragment();
-      if (ps.length === 1 && !ps[0].tabela && (ps[0].lista || 'Nenhuma') === 'Nenhuma') runs(tmp, ps[0].trechos);
+      if (ps.length === 1 && !ps[0].tabela && !alinha[ps[0].alinhamento] && (ps[0].lista || 'Nenhuma') === 'Nenhuma') runs(tmp, ps[0].trechos);
       else rico(tmp, ps);
       const ultimo = tmp.lastChild;
       frag.append(...tmp.childNodes);
@@ -2647,7 +2695,7 @@ SOFTWARE.
         );
       }
       if (cmd === 'removeFormat') limparFormato();
-      else document.execCommand(cmd, false, arg);
+      else executarFormato(cmd, arg);
       gravar(ativo);
       refletir();
     }
@@ -2691,7 +2739,7 @@ SOFTWARE.
     // O "limpar formatação" do Chromium solta a seleção quando não há o que limpar: ela é reposta.
     function limparFormato() {
       const antes = medirSelecao(ativo);
-      document.execCommand('removeFormat');
+      executarFormato('removeFormat');
       if (antes && antes[1] > antes[0]) reporSelecao(ativo, antes);
     }
     function tamanhoAtual() {
@@ -2704,7 +2752,7 @@ SOFTWARE.
       v = Number(String(v).replace(',', '.'));
       if (!(v >= 1 && v <= 400) || !retomar()) return;
       ativo.dataset.tamanhoDigitado = v; // antes do comando: o evento de entrada já converte o tamanho
-      document.execCommand('fontSize', false, '7');
+      executarFormato('fontSize', '7');
       fixarTamanho(ativo);
       gravar(ativo);
       refletir();
@@ -2792,7 +2840,7 @@ SOFTWARE.
       const f = pincel;
       largarPincel();
       if (!ativo || ativo.dataset.formatavel !== 'true' || getSelection().isCollapsed) return;
-      const x = (c, a) => document.execCommand(c, false, a);
+      const x = executarFormato;
       limparFormato();
       for (const [chave, c] of [['negrito', 'bold'], ['italico', 'italic'], ['sublinhado', 'underline'], ['tachado', 'strikeThrough']])
         if (!!f[chave] !== document.queryCommandState(c)) x(c);
@@ -2817,7 +2865,7 @@ SOFTWARE.
       if (!retomar() || ativo.dataset.formatavel !== 'true' || ativo.dataset.curto === 'true') return;
       if (celulaAtual()) return avisar('Não é possível inserir uma tabela dentro de outra.');
       const tr = '<tr>' + '<td><br></td>'.repeat(colunas) + '</tr>';
-      document.execCommand('insertHTML', false, '<table data-nova="1">' + tr.repeat(linhas) + '</table>');
+      executarFormato('insertHTML', '<table data-nova="1">' + tr.repeat(linhas) + '</table>');
       const tab = ativo.querySelector('table[data-nova]');
       if (tab) {
         tab.removeAttribute('data-nova');
@@ -2913,9 +2961,11 @@ SOFTWARE.
       if (aberto) return;
       p.hidden = false;
       const a = ancora.getBoundingClientRect(),
-        r = p.getBoundingClientRect();
-      p.style.left = Math.max(4, Math.min(a.left, innerWidth - r.width - 6)) + 'px';
-      p.style.top = Math.min(a.bottom + 2, innerHeight - r.height - 6) + 'px';
+        topo = a.bottom + 2;
+      p.scrollTop = 0;
+      // A animação de entrada altera getBoundingClientRect por alguns quadros.
+      p.style.left = Math.max(6, Math.min(a.left, innerWidth - p.offsetWidth - 6)) + 'px';
+      p.style.top = Math.max(6, Math.min(topo, innerHeight - p.offsetHeight - 6)) + 'px';
     }
     // Os botões não tiram o foco nem a seleção da folha.
     document.addEventListener('mousedown', (e) => {
@@ -3144,7 +3194,8 @@ SOFTWARE.
       z = Math.min(2.5, Math.max(0.4, Math.round(z * 20) / 20));
       const meio = (area.scrollTop + area.clientHeight / 2) / Math.max(1, area.scrollHeight);
       zoom = z;
-      mesa.style.zoom = z;
+      // Escalar a folha pronta evita que o arredondamento das fontes mude as quebras do texto.
+      mesa.style.transform = 'scale(' + z + ')';
       $('#zoomBarra').value = Math.round(z * 100);
       $('#zoomValor').textContent = Math.round(z * 100) + '%';
       paginar();
@@ -3181,7 +3232,7 @@ SOFTWARE.
       };
     }
     function textoDoDespacho() {
-      return [...fluxo.querySelectorAll('.par:not(.fora)')].map((p) => p.textContent).join('\n');
+      return [...fluxo.querySelectorAll('.par:not(.fora)')].map((p) => p.innerText).join('\n');
     }
     let palavras = 0,
       contarFim;
@@ -3265,8 +3316,8 @@ SOFTWARE.
           chefe = est === 'Titulo' || est === 'Grupo';
         if (!chefe && !p.querySelector('[data-chave], .marcador')) continue;
         const b = node('button', chefe ? 'n1' : '');
-        b.textContent = texto.slice(0, 90);
-        b.title = texto.slice(0, 300);
+        b.textContent = texto;
+        b.title = texto;
         b.onclick = () => {
           p.scrollIntoView({ block: 'start' });
           area.scrollTop -= 30;
@@ -3414,35 +3465,58 @@ SOFTWARE.
     });
 
     /* ================= Assistente IA ================= */
+    // cloneContents não traz os ancestrais comuns, por exemplo o negrito e o alinhamento de uma palavra.
+    function lerSelecao(campo, r) {
+      let parte = r.cloneContents();
+      const comum = r.commonAncestorContainer;
+      for (let n = comum.nodeType === 1 ? comum : comum.parentElement; n && n !== campo; n = n.parentElement) {
+        if (n.matches('td,th')) break;
+        const pai = n.cloneNode(false);
+        pai.append(parte);
+        parte = pai;
+      }
+      const el = node('div');
+      el.append(parte);
+      return ler(el);
+    }
     function pedirIa() {
       if (pendenteIA) {
+        if (pendenteIA.cancelado) return;
+        pendenteIA.cancelado = true;
+        $('#pedir').disabled = true;
+        $('#pedir').textContent = 'Cancelando…';
         enviar('cancelarIa');
         return;
       }
-      if (!ativo || !$('#instrucao').value.trim()) return;
+      if (!ativo?.isConnected || !ativo.dataset.chave || documentoOcupado) return;
+      if (!$('#instrucao').value.trim()) return $('#instrucao').focus();
       const sel = getSelection(),
         atual = sel.rangeCount ? sel.getRangeAt(0) : null;
       const salvo = atual && ativo.contains(atual.commonAncestorContainer) ? atual : intervalo;
       const r =
         salvo && !salvo.collapsed && ativo.contains(salvo.commonAncestorContainer) ? salvo.cloneRange() : null;
-      let el = ativo;
-      if (r) {
-        el = node('span');
-        el.append(r.cloneContents());
-      }
+      const trecho = r ? lerSelecao(ativo, r) : ler(ativo);
       pendenteIA = { s: ativo, r, antes: ativo.innerHTML, pedido: String(++seq) };
+      $('#escopo').disabled = $('#instrucao').disabled = true;
       $('#pedir').textContent = 'Cancelar IA';
       enviar('ia', {
         instrucao: $('#instrucao').value,
         pedido: pendenteIA.pedido,
-        rico: ler(el),
+        rico: trecho,
         contexto: r ? ler(ativo) : null,
       });
     }
     $('#instrucao').onkeydown = (e) => {
-      if (e.key === 'Enter') pedirIa();
+      if (e.key === 'Enter' && !e.repeat && !e.isComposing && !pendenteIA) pedirIa();
     };
+    let documentoOcupado = false;
     function instruirDocumento() {
+      if (pendenteIA) return;
+      if (documentoOcupado) {
+        $('#aplicarDocumento').disabled = true;
+        $('#aplicarDocumento').textContent = 'Cancelando…';
+        return enviar('cancelarInstrucao');
+      }
       const instrucao = $('#instrucaoDocumento').value.trim();
       if (instrucao) enviar('instruirDocumento', { instrucao });
       else $('#instrucaoDocumento').focus();
@@ -3796,7 +3870,8 @@ SOFTWARE.
         ate.setStart(ativo, 0);
         ate.setEnd(sel.focusNode, sel.focusOffset);
         const antes = ate.toString();
-        numero ??= (/(\d[\d.]*)\s*$/.exec(antes) || [])[1];
+        // Inclui vírgula e sinal na validação para nunca converter apenas a fração ou o módulo.
+        numero ??= (/([+\-−]?[\d.,]+)\s*$/.exec(antes) || [])[1];
         const valor = numero && /^(\d{1,3}(\.\d{3})+|\d+)$/.test(numero) ? Number(numero.replaceAll('.', '')) : NaN;
         if (!Number.isInteger(valor) || valor > 999999999)
           return avisar('Selecione um número inteiro ou deixe o cursor logo depois dele.');
@@ -3806,15 +3881,18 @@ SOFTWARE.
 
     $('#aplicarDocumento').onclick = instruirDocumento;
     $('#instrucaoDocumento').onkeydown = (e) => {
-      if (e.key === 'Enter') instruirDocumento();
+      if (e.key === 'Enter' && !e.repeat && !e.isComposing && !documentoOcupado) instruirDocumento();
     };
 
     /* ================= Mensagens do aplicativo ================= */
     estadoDoCampo(null);
     chrome.webview.addEventListener('message', ({ data: d }) => {
       if (d.tipo === 'estadoInstrucao') {
-        $('#aplicarDocumento').disabled = $('#instrucaoDocumento').disabled = d.ocupado;
-        $('#aplicarDocumento').textContent = d.ocupado ? 'Aplicando…' : 'Aplicar';
+        documentoOcupado = !!d.ocupado;
+        $('#escopo').disabled = documentoOcupado || !!pendenteIA;
+        $('#instrucaoDocumento').disabled = documentoOcupado;
+        $('#aplicarDocumento').disabled = false;
+        $('#aplicarDocumento').textContent = documentoOcupado ? 'Cancelar IA' : 'Aplicar';
         if (d.limpar) $('#instrucaoDocumento').value = '';
       }
       if (d.tipo === 'modelo') {
@@ -3827,28 +3905,43 @@ SOFTWARE.
       if (
         d.tipo === 'resposta' &&
         pendenteIA &&
+        !pendenteIA.cancelado &&
         pendenteIA.pedido === d.pedido &&
+        Array.isArray(d.rico) && d.rico.length &&
+        d.rico.some(p => p.tabela || p.trechos?.some(t => t.texto?.trim())) &&
         pendenteIA.s.isConnected &&
         pendenteIA.antes === pendenteIA.s.innerHTML
       ) {
         const { s, r } = pendenteIA,
           tmp = node('span');
-        rico(tmp, d.rico);
+        // Uma troca dentro do parágrafo não cria outro parágrafo ou uma lista aninhada.
+        if (r && d.rico.length === 1 && !d.rico[0].tabela && !r.cloneContents().querySelector('div,p,li,table'))
+          runs(tmp, d.rico[0].trechos);
+        else rico(tmp, d.rico);
+        const ultimo = tmp.lastChild;
         if (r) {
           r.deleteContents();
           const fragment = document.createDocumentFragment();
           fragment.append(...tmp.childNodes);
           r.insertNode(fragment);
-        } else {
-          s.replaceChildren(...tmp.childNodes);
+        } else s.replaceChildren(...tmp.childNodes);
+        if (ativo === s && (document.activeElement === s || $('#ia').contains(document.activeElement) || document.activeElement === document.body)) {
+          s.focus({ preventScroll: true });
+          const cursor = document.createRange();
+          cursor.setStartAfter(ultimo);
+          cursor.collapse(true);
+          getSelection().removeAllRanges();
+          getSelection().addRange(cursor);
+          refletir();
         }
-        s.focus();
-        getSelection().collapse(s, s.childNodes.length);
         gravar(s);
+        if (s.dataset.chave.startsWith('grupo:')) concluirRenomeacao();
       }
-      if (d.tipo === 'fimIa') {
+      if (d.tipo === 'fimIa' && (!d.pedido || d.pedido === pendenteIA?.pedido)) {
         pendenteIA = null;
+        $('#escopo').disabled = documentoOcupado;
         $('#pedir').textContent = 'Aplicar';
+        estadoDoCampo(ativo);
       }
     });
     enviar('pronto');

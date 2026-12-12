@@ -1,4 +1,5 @@
-﻿using Pmvni.App;
+﻿using System.Xml.Linq;
+using Pmvni.App;
 using Pmvni.Legislacao;
 using Xunit;
 
@@ -83,6 +84,49 @@ public class PesquisaGeralTestes
     }
 
     [Fact]
+    public void grupos_e_campos_da_pagina_real_preservam_destinos_distintos_na_busca()
+    {
+        var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "PaginaAjustes.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var categorias = pagina.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "Paginas");
+        var lista = new List<OpcaoAjusteTela>();
+        foreach (var painel in categorias.Elements())
+        {
+            var opcoes = new OpcoesCategoriaAjustes(CategoriasAjustes.De((string?)painel.Attribute("Tag")), lista);
+            foreach (var e in painel.Descendants())
+            {
+                if (e.Ancestors().Any(p => p.Name.LocalName == "Expander")) continue;
+                var estilo = (string?)e.Attribute("Style");
+                if (e.Attribute("Text") is { } texto)
+                {
+                    if (estilo == $"{{StaticResource {OpcoesCategoriaAjustes.EstiloGrupo}}}") opcoes.Grupo(texto.Value, e);
+                    if (estilo == $"{{StaticResource {OpcoesCategoriaAjustes.EstiloTitulo}}}") opcoes.Linha(texto.Value, e);
+                }
+                var rotulo = e.Attribute(e.Name.LocalName == "CheckBox" ? "Content" : "Header");
+                if (rotulo is not null) opcoes.Campo(rotulo.Value, (string?)e.Attribute("AutomationProperties.Name"), e);
+            }
+        }
+        var itens = PesquisaGeral.Ajustes(lista);
+        Assert.Equal("Ajustes › Geral › Aparência", Achados("tema", itens).First().Onde);
+        Assert.Equal("Ajustes › Legislação", Achados("leis anexadas", itens).First().Onde);
+        Assert.Equal("Ajustes › Legislação › Pesquisa no leitor", Achados("pesquisar em", itens).First().Onde);
+        Assert.Single(Achados("arquivos recentes", itens), i => i.Titulo == "Arquivos recentes");
+        foreach (var termo in new[] { "pasta prioritaria", "pasta alternativa" })
+        {
+            var pastas = Achados(termo, itens);
+            Assert.Contains(pastas, i => i.Onde.EndsWith("Base QGIS", StringComparison.Ordinal));
+            Assert.Contains(pastas, i => i.Onde.Contains("Alfresco", StringComparison.Ordinal));
+        }
+
+        XElement Alvo(string termo) => Assert.IsType<XElement>(Assert.IsType<OpcaoAjusteTela>(Achados(termo, itens).First().Dado).Alvo);
+        Assert.Equal("NivelPaginaCad", (string?)Alvo("esforco cad").Attribute(x + "Name"));
+        Assert.Equal("NivelPaginaPdf", (string?)Alvo("esforco pdf").Attribute(x + "Name"));
+        Assert.Equal("CaixaProfissionalMatricula", (string?)Alvo("matricula").Attribute(x + "Name"));
+        Assert.Equal("ExibirNoCarimbo", (string?)Alvo("assinatura carimbo").Attribute(x + "Name"));
+        Assert.Equal("Expander", Alvo("perfil do libreoffice").Name.LocalName);
+    }
+
+    [Fact]
     public void funcoes_trazem_os_comandos_das_faixas_e_os_modulos()
     {
         var funcoes = PesquisaGeral.Funcoes();
@@ -131,9 +175,11 @@ public class PesquisaGeralTestes
     public void modulo_acha_pelo_nome_e_por_sinonimo()
     {
         var itens = PesquisaGeral.Funcoes();
-        var leg = Achados("legislacao", itens)[0];
+        var resultados = Achados("legislacao", Catalogo());
+        var leg = resultados[0];
         Assert.Equal(TipoResultadoGeral.Modulo, leg.Tipo);
         Assert.Equal(Modulo.Legislacao, leg.Modulo);
+        Assert.Contains(resultados, i => i.Dado is OpcaoAjusteTela { Categoria: CategoriasAjustes.Legislacao });
         Assert.Contains(Achados("configurações", itens), i => i.Tipo == TipoResultadoGeral.Modulo && i.Modulo == Modulo.Ajustes);
     }
 

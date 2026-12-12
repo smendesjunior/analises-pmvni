@@ -427,10 +427,23 @@ public sealed class RascunhoDespacho
             string.Join(",", Intervencoes.Order()), string.Join(",", Ocultos),
             string.Join("|", Pendencias.Select(p => $"{p.ItemId}\u0002{p.Grupo}\u0002{p.Texto}\u0002{p.Fundamento}\u0002{p.Incluida}")),
             string.Join("|", Corpo.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + c.Value)),
-            string.Join("|", Ricos.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + c.Value)));
+            string.Join("|", Ricos.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + TextoRicoJson.Escrever(c.Value).ToJsonString())));
 
         /// <summary>As duas fotos têm o mesmo conteúdo (um Desfazer entre elas não mudaria nada).</summary>
-        public bool Igual(Estado outro) => outro is not null && Assinatura == outro.Assinatura;
+        public bool Igual(Estado outro)
+        {
+            // ToString perde a cor do marca-texto e os estilos em tabelas. Comparar os valores também evita
+            // confundir um separador digitado no campo com a divisão entre dois campos.
+            static (string, string, string, string, bool) Dados(PendenciaDespacho p) =>
+                (p.ItemId, p.Grupo, p.Texto, p.Fundamento, p.Incluida);
+            return outro is not null && Protocolo == outro.Protocolo && Requerente == outro.Requerente && Assunto == outro.Assunto
+                && Area == outro.Area && IntervencaoManual == outro.IntervencaoManual && Destinatario == outro.Destinatario
+                && Data == outro.Data && Cabecalho == outro.Cabecalho && ResumoIa == outro.ResumoIa
+                && Substituidos.SetEquals(outro.Substituidos) && Intervencoes.SetEquals(outro.Intervencoes) && Ocultos.SetEquals(outro.Ocultos)
+                && Pendencias.Select(Dados).SequenceEqual(outro.Pendencias.Select(Dados))
+                && Corpo.Count == outro.Corpo.Count && Corpo.All(c => outro.Corpo.TryGetValue(c.Key, out var texto) && texto == c.Value)
+                && Ricos.Count == outro.Ricos.Count && Ricos.All(c => c.Value.MesmoConteudo(outro.Ricos.GetValueOrDefault(c.Key)));
+        }
 
         // ---------- rascunho guardado em disco (2026-12-07: cada revisão do despacho é gravada sozinha) ----------
 
@@ -663,10 +676,8 @@ public sealed class RascunhoDespacho
             var marcadas = _pendencias.Where(p => p.Incluida).ToList();
             foreach (var titulo in marcadas.Select(p => p.Grupo).Distinct(StringComparer.Ordinal))
                 grupos.Add(new GrupoFinal(titulo,
-                    marcadas.Where(p => p.Grupo == titulo).Select(p => ConteudoDespacho.Exigencia(p.Texto, p.Fundamento) with
-                    {
-                        Rico = Rico("exigencia:" + p.ItemId + ":texto", p.Texto)?.Aparado(semPontoFinal: p.Fundamento.Trim().TrimEnd('.').Length > 0),
-                    }).ToList()));
+                    marcadas.Where(p => p.Grupo == titulo).Select(p => ConteudoDespacho.Exigencia(p.Texto, p.Fundamento,
+                        Rico("exigencia:" + p.ItemId + ":texto", p.Texto))).ToList()));
 
         }
         var corpoRico = new List<TextoRico?>();
@@ -796,7 +807,7 @@ public static class ConteudoDespacho
     /// final — texto sem pontuação final ganha o ponto depois do fundamento (<c>("Corrigir a área", " (LC 70/1990).")</c>) ou, sem
     /// fundamento, no próprio <see cref="ExigenciaFinal.Fundamento"/> (<c>("Corrigir a área", ".")</c>), para o texto formatado do editor
     /// continuar igual ao texto puro. Texto que termina em outra pontuação (";", ":", "?", "!") fica como está.</summary>
-    public static ExigenciaFinal Exigencia(string providencia, string baseLegal)
+    public static ExigenciaFinal Exigencia(string providencia, string baseLegal, TextoRico? rico = null)
     {
         ArgumentNullException.ThrowIfNull(providencia);
         ArgumentNullException.ThrowIfNull(baseLegal);
@@ -808,8 +819,9 @@ public static class ConteudoDespacho
         var outraPontuacao = !pontoFinal && texto[^1] is ';' or ':' or '?' or '!' or '…';
         if (pontoFinal) texto = texto[..^1].TrimEnd();
         var fecho = outraPontuacao ? "" : ".";
-        if (fundamento.Length == 0) return new ExigenciaFinal(texto + (pontoFinal ? "." : ""), pontoFinal ? "" : fecho);
-        return new ExigenciaFinal(texto, " (" + fundamento + ")" + fecho);
+        var formatado = rico?.Aparado(semPontoFinal: fundamento.Length > 0, apararAntesDoPonto: true);
+        if (fundamento.Length == 0) return new ExigenciaFinal(texto + (pontoFinal ? "." : ""), pontoFinal ? "" : fecho) { Rico = formatado };
+        return new ExigenciaFinal(texto, " (" + fundamento + ")" + fecho) { Rico = formatado };
     }
 
     internal static string Resolver(string texto, string intervencao, string area) =>
@@ -1200,9 +1212,8 @@ public static class ConteudoDespacho
                         { Grupo = idGrupo, Oculto = !p.Incluida });
                     continue;
                 }
-                var e = Exigencia(p.Texto, p.Fundamento);
-                var rico = r.Rico(chave + ":texto", p.Texto)?.Aparado(semPontoFinal: e.Texto != p.Texto.Trim());
-                var trechos = new List<TrechoPrevia> { new(numero, true), new(e.Texto, false, chave + ":texto", null, p.Texto) { Rico = rico } };
+                var e = Exigencia(p.Texto, p.Fundamento, r.Rico(chave + ":texto", p.Texto));
+                var trechos = new List<TrechoPrevia> { new(numero, true), new(e.Texto, false, chave + ":texto", null, p.Texto) { Rico = e.Rico } };
                 if (e.Fundamento.Length > 0) trechos.Add(new TrechoPrevia(e.Fundamento, false, chave + ":fundamento", null, p.Fundamento));
                 lista.Add(new ParagrafoPrevia(numero + e.Texto + e.Fundamento, EstiloPrevia.Corpo, null, chave, p.Texto, trechos, iVaga)
                     { Grupo = idGrupo, Oculto = !p.Incluida });

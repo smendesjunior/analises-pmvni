@@ -189,9 +189,12 @@ public sealed partial class MainWindow
     async Task<(bool Seguir, string? Documentos)> PastaDoProcessoDoImovelAsync(RegistroCadastro reg)
     {
         void Aviso(string m) => MostrarAvisoBci(InfoBarSeverity.Warning, m, emCurso: false, irParaProcessos: true);
-        if (string.IsNullOrWhiteSpace(ajustes.PastaProcessos) || !Directory.Exists(ajustes.PastaProcessos))
+        var raiz = ajustes.PastaProcessosEfetiva;
+        var existe = await Task.Run(() => Directory.Exists(raiz));
+        if (fechada || raiz != ajustes.PastaProcessosEfetiva) return (false, null);
+        if (!existe)
         {
-            Aviso("Escolha a pasta dos processos em Ajustes antes de gerar o boletim: ele é salvo na pasta DOCUMENTOS do processo do imóvel.");
+            Aviso($"Confira o acesso à pasta de processos {raiz} em Ajustes antes de gerar o boletim.");
             return (false, null);
         }
         var processos = await PastasDeProcessoAsync();
@@ -207,6 +210,7 @@ public sealed partial class MainWindow
             notas = pistas.Select(p => VinculoBci.Pontuar(insc, reg.Contribuinte, socios, p)).ToList();
         }
 
+        if (fechada || raiz != ajustes.PastaProcessosEfetiva) return (false, null);
         // Sempre confirma onde salvar (2026-11-17, pedido do usuário): o processo achado (marcado), os outros prováveis, outra pasta ou um processo novo.
         var candidatos = notas.Where(n => n.Nota > 0).OrderByDescending(n => n.Nota).ThenBy(n => n.Processo.NomePasta, StringComparer.CurrentCultureIgnoreCase).Take(6).ToList();
         var itens = candidatos.Select(n => n.Processo.NomePasta + "  (" + n.Motivo + ")").ToList();
@@ -493,23 +497,20 @@ public sealed partial class MainWindow
             Action<Dictionary<string, Dictionary<string, string>>>? parcial = null)
         {
             Marcar("abrir a ficha");
+            var cadastro = new Dictionary<string, string>();
             var lista = await EsperarAsync(async t => {
                 var x = await Op(new { op = "dadosFicha", insc = inscricao }, t);
+                // O primeiro retorno traz o cabeçalho antes de o GPI ocultar a aba de cadastro.
+                // Aceite os dois retornos somente para a inscrição conferida nesta consulta.
+                if (x.TryGetProperty("cabecalho", out var cab) && cab.ValueKind == JsonValueKind.Object &&
+                    ChaveBci.Estrita(S(cab, "TrbContribuinteCadastro.inscricaoMunicipal")) == inscricao)
+                    foreach (var p in cab.EnumerateObject())
+                        if (p.Value.ValueKind == JsonValueKind.String && DadosBci.CampoDoCadastro(p.Name))
+                            cadastro.TryAdd("GPI - " + p.Name, p.Value.GetString()!);
                 return x.TryGetProperty("abas", out _) ? x : null;
             }, TimeSpan.FromSeconds(10), ct) ?? throw new TimeoutException("Ficha do Contribuinte indisponível");
-            if (lista.TryGetProperty("cabecalho", out var cab) && cab.ValueKind == JsonValueKind.Object)
-                dados[DadosBci.AbaCadastro] = cab.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String && DadosBci.CampoDoCadastro(p.Name))
-                    .ToDictionary(p => "GPI - " + p.Name, p => p.Value.GetString()!);
-            if (lista.TryGetProperty("amostra", out var amostra) && amostra.ValueKind == JsonValueKind.Array)
-                try
-                {
-                    // 2026-12-07: a ficha veio sem o nome do contribuinte; guarda o cabeçalho visto para ajustar a leitura do GPI.
-                    Directory.CreateDirectory(RegistroErros.Pasta);
-                    File.AppendAllText(Path.Combine(RegistroErros.Pasta, "gpi-sem-nome.log"),
-                        $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {inscricao}{Environment.NewLine}  "
-                        + string.Join(Environment.NewLine + "  ", amostra.EnumerateArray().Select(x => x.GetString())) + Environment.NewLine);
-                }
-                catch (IOException) { }
+            if (cadastro.Count == 0) throw new InvalidDataException("A inscrição não foi confirmada no cabeçalho do GPI.");
+            dados[DadosBci.AbaCadastro] = cadastro;
             Marcar("cabecalho");
             parcial?.Invoke(dados);
             foreach (var item in lista.GetProperty("abas").EnumerateArray())
@@ -519,7 +520,7 @@ public sealed partial class MainWindow
                     var x = await Op(new { op = "dadosFicha", insc = inscricao, aba }, t);
                     return x.TryGetProperty("campos", out _) ? x : null;
                 }, TimeSpan.FromSeconds(6), ct);
-                dados[aba] = painel?.GetProperty("campos").Deserialize<Dictionary<string, string>>() ?? new() { ["Consulta"] = "Aba sem campos legíveis" };
+                dados[aba] = painel?.GetProperty("campos").Deserialize<Dictionary<string, string>>() ?? new() { ["Consulta"] = DadosBci.AbaSemCampos };
                 Marcar("aba " + aba.Split('-', 2)[0].Trim());
                 parcial?.Invoke(dados);
             }

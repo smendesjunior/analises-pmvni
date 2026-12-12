@@ -67,9 +67,9 @@ public sealed partial class MainWindow
             foreach (var destino in destinos)
             {
                 var nomeDestino = catalogo[destino].Atual.StartsWith("Grupo · ", StringComparison.Ordinal) ? catalogo[destino].Atual["Grupo · ".Length..] : catalogo[destino].Atual;
-                var botao = new Button { Content = RotuloCurto(nomeDestino), HorizontalAlignment = HorizontalAlignment.Left };
+                var botao = new Button { Content = new TextBlock { Text = nomeDestino, TextWrapping = TextWrapping.Wrap }, HorizontalContentAlignment = HorizontalAlignment.Left };
                 IconeDeAcao.SetGlifo(botao, Glifos.AbrirEmOutraJanela);
-                Dicas.Aplicar(botao, "Abrir " + RotuloCurto(nomeDestino), "Mostra nesta janela os textos deste bloco.");
+                Dicas.Aplicar(botao, "Abrir " + nomeDestino, "Mostra nesta janela os textos deste bloco.");
                 botao.Click += async (_, _) => { if (await ResolverPendenciasAsync()) { textoModeloSelecionado = destino; AtualizarPropriedades(); } };
                 R.PropCampos.Children.Insert(posicao++, botao);
             }
@@ -106,6 +106,29 @@ public sealed partial class MainWindow
             c => inicial is not null && TextoDaFigura(figura, c) != TextoDaFigura(inicial, c),
             "Restaura o texto recebido para esta figura.",
             restaurarCampo: c => AplicarAsync(EdicaoDeFigura(figura.Id, c, TextoDaFigura(inicial, c))));
+        // A caixa altera a observação manual. A prévia abaixo mostra também a parte que acompanha o item.
+        foreach (var marca in figura.Marcacoes)
+        {
+            var chave = $"marcacao/{marca.Id}/";
+            if (inicial?.Buscar(marca.Id) is null)
+                foreach (var campo in new[] { "elemento", "texto" })
+                    if (camposNoPainel.TryGetValue(chave + campo, out var linha)) linha.Linha.Restaurar.IsEnabled = false;
+            if (!marca.Numerada || !camposNoPainel.TryGetValue(chave + "texto", out var entrada) ||
+                entrada.Linha.Parent is not StackPanel corpo) continue;
+            var previa = corpo.Children.OfType<TextBlock>().FirstOrDefault(t => Equals(t.Tag, chave));
+            if (marca.Itens.Length == 0 || !CamadaFiguras.VinculoDoEditor(projeto, marca))
+            {
+                if (previa is not null) corpo.Children.Remove(previa);
+                continue;
+            }
+            var legenda = CamadaFiguras.Legenda(projeto, marca);
+            if (previa is null)
+            {
+                previa = new TextBlock { Tag = chave, Style = (Style)Application.Current.Resources["PmvniAjusteAjuda"], IsTextSelectionEnabled = true };
+                corpo.Children.Add(previa);
+            }
+            previa.Text = $"{legenda.Elemento} · {legenda.Itens}\n{legenda.Texto}".TrimEnd();
+        }
         // A prancha em menu editável (docs/esbocos-janela/5-figura.png): os PDFs do processo e as pranchas das outras figuras.
         if (camposNoPainel.TryGetValue("prancha", out var prancha)) prancha.Linha.UsarMenu(OpcoesDePrancha(projeto));
         MontarHistoricoDoPainel(projeto, figura.Id);
@@ -235,7 +258,9 @@ public sealed partial class MainWindow
     /// na caixa como edição pendente, para o usuário validar no ✓). null = cancelado, recusado ou resposta inválida (o aviso já apareceu).</summary>
     async Task<string?> PedirTextoDaIaAsync(string grupo, string campo, string pedido, string antes)
     {
-        if (!Editavel || sessao is not { } s) return null;
+        if (!Editavel || sessao is not { } s || !JanelaGrupoAberta || grupoNaJanela != grupo ||
+            !camposNoPainel.ContainsKey(campo)) return null;
+        var versao = versaoJanelaGrupo;
         if (ajustandoComIa)
         {
             MostrarMensagem(InfoBarSeverity.Informational, "Consulta em andamento", "Aguardar a resposta da IA ou cancelar a consulta antes de iniciar outra.");
@@ -245,9 +270,8 @@ public sealed partial class MainWindow
         try
         {
             var resposta = await PerguntarNaRevisaoAsync(PromptDoCampo(s.Revisao.Projeto, grupo, campo, pedido, antes));
-            if (!ReferenceEquals(sessao, s) || cancelamentoIa?.IsCancellationRequested == true) return null;
-            if (RespostaJson.Objeto(resposta, o => o.Count == 1 && o["texto"] is System.Text.Json.Nodes.JsonValue v &&
-                v.TryGetValue<string>(out var t) && t.Length <= 12000)?["texto"]?.GetValue<string>() is not { } novo)
+            if (!ReferenceEquals(sessao, s) || !JanelaGrupoAberta || versaoJanelaGrupo != versao || !Editavel) return null;
+            if (IaAjusteItem.LerCampo(resposta) is not { } novo)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Editar com a IA", "A resposta não contém um texto válido para o campo selecionado.");
                 return null;

@@ -146,15 +146,19 @@ internal sealed partial class DocumentoCad
     {
         lock (sincronismo)
         {
+            var metros = Metros(documento.Header.InsUnits);
             var selecionadas = ids.Distinct(StringComparer.Ordinal).Where(feicoes.ContainsKey).Take(30).Select(id =>
             {
                 var f = feicoes[id];
                 var pontos = f.pontosCota ?? f.pontos;
-                return new { f.id, f.tipo, f.layout, f.camada, texto = f.texto?[..Math.Min(512, f.texto.Length)],
+                double? comprimento = GeometriaDaIaCad.TemComprimento(f) ? GeometriaDaIaCad.Comprimento(f) : null;
+                double? m = f.layout == "Model" ? metros : null;
+                return new { f.id, f.tipo, f.layout, f.camada, texto = f.texto?[..Math.Min(512, f.texto.Length)], f.medidaFormatada,
                     f.medida, f.tipoCota, f.fatorCota, f.precisao, f.area, f.escalaViewport, f.fechada,
+                    comprimento, comprimentoM = comprimento * m, areaM2 = f.area * m * m,
                     inicio = pontos.FirstOrDefault(), fim = pontos.LastOrDefault() };
             }).ToArray();
-            return new { unidade = documento.Header.InsUnits.ToString(), metrosPorUnidade = Metros(documento.Header.InsUnits), entidades = selecionadas };
+            return new { unidadeDoModelo = documento.Header.InsUnits.ToString(), metrosPorUnidadeDoModelo = metros, entidades = selecionadas };
         }
     }
 

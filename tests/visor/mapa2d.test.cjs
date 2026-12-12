@@ -1,0 +1,173 @@
+// node --test tests/visor/mapa2d.test.cjs
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
+const {pathToFileURL}=require('node:url');
+const {spawnSync}=require('node:child_process');
+const pagina=fs.readFileSync(path.resolve(__dirname,'../../src/Pmvni.Imoveis/Visor/visor.html'),'utf8');
+const script=pagina.match(/<script>([\s\S]*?)<\/script>/)[1];
+function trecho(de,ate){
+  const a=script.indexOf(de), b=script.indexOf(ate,a+1);
+  assert.ok(a>=0 && b>a,de);
+  return script.slice(a,b);
+}
+
+test('as linhas que atravessam a janela têm rótulo mesmo com o ponto médio fora da vista',()=>{
+  const maior=new Function('telaX','telaY','larguraLivre','H',
+    trecho('function recortarSegmento(', 'function desenharRotulos(')+'return maiorTrecho;')(x=>x,y=>y,()=>500,400);
+  const linha=maior({g:[[-2000,40,185,40],[30,500,100,450],[515,400,580,0]]},5);
+  assert.deepEqual(linha.s,[5,40,185,40]);
+  assert.equal(linha.comp,180);
+  assert.deepEqual(maior({g:[[25,900,25,-500]]},10).s,[25,390,25,10]);
+  assert.equal(maior({g:[[5,1,5,1],[1000,60,2000,80]]},0).s,null);
+});
+
+test('o índice mantém as posições originais sem criar uma extensão fictícia para formas vazias',()=>{
+  const {indexar,noQuadro,parteValida}=new Function(
+    trecho('function parteValida(','function montar(')+trecho('function indexar(', '// Cor escolhida')+
+    trecho('const intersecta =','function desenhar(')+'return {indexar,noQuadro,parteValida};')();
+  assert.equal(parteValida([1,1,1,2,1,3,1,1],'poligono'),false);
+  assert.equal(parteValida([1,1,2,2,1,3,1,1],'poligono'),true);
+  assert.equal(parteValida([1,1],'linha'),false);
+  const vazio={f:[{},{}]}; indexar(vazio);
+  assert.deepEqual(noQuadro(vazio,[1,1,2,2]),[]);
+  const c={f:Array.from({length:100},(_,i)=>i%2 ? {b:[i,i,100,100],i,w:i*5} : {})};
+  indexar(c);
+  assert.deepEqual(noQuadro(c,[4,4,5,5]).map(f=>f.i),[1,3,5]);
+  assert.equal(noQuadro(c,[-100,-100,120,120]).length,50);
+  assert.equal(c.maxW,495);
+});
+
+test('satélite reduz resolução em 4K, troca o provedor em zoom alto e avisa uma vez',()=>{
+  const imagens=[], avisos=[];
+  class Imagem {constructor(){imagens.push(this);}}
+  const criar=new Function('Image','enviar','W','H',
+    'let vis={cx:0,cy:0,s:1}, dpr=1, satelite=true, origem=[270000,7750000];'+
+    'const document={getElementById(){return null;}}; const desenhar=()=>{};'+
+    trecho('const A = 6378137','function aplicarTransformacao(')+
+    trecho('const urlGoogle =','// ---------- desenho ----------')+'return desenharSatelite;');
+  criar(Imagem,m=>avisos.push(m),7680,4320)();
+  assert.ok(imagens.length>0 && imagens.length<=120);
+  imagens.length=0;
+  const desenhar=criar(Imagem,m=>avisos.push(m),800,600);
+  desenhar();
+  const originais=imagens.splice(0);
+  assert.ok(originais.length>0);
+  assert.ok(originais.every(i=>i.src.endsWith('z=20')));
+  originais.forEach(i=>i.onerror());
+  desenhar();
+  assert.ok(imagens.length>0 && imagens.every(i=>i.src.includes('MapServer/tile/18/')));
+  imagens.forEach(i=>i.onerror());
+  assert.deepEqual(avisos,[{tipo:'sateliteErro'}]);
+});
+
+// Exercita a página embutida com Canvas e Path2D nativos e mensagens simuladas do
+// WebView2. Não inicia o Editor, não abre perfil pessoal e não acessa a base real.
+const edge=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA]
+  .filter(Boolean).map(p=>path.join(p,'Microsoft/Edge/Application/msedge.exe')).find(p=>fs.existsSync(p));
+function executarCenarios(){
+  const mensagens=[];
+  window.chrome??={};
+  window.chrome.webview={
+    addEventListener(tipo,fn){if(tipo==='message') window.receber=data=>fn({data});},
+    postMessage(m){mensagens.push(m); if(m.tipo==='pronto') setTimeout(conferir,0);}
+  };
+  const caixa=(x,y,l,h)=>[x,y,x+l,y,x+l,y+h,x,y+h,x,y];
+  const camada=(id,tipo,...f)=>({id,tipo,f,nome:id,visivel:true});
+  const dados={origem:[270000,7750000],extensao:[0,0,800,600],bairros:[],camadas:[
+    camada('limite','poligono',{g:[caixa(0,0,800,600)]}),
+    camada('zoneamento','poligono',{g:[caixa(0,0,270,600)]}),
+    camada('bairros','poligono',{r:'Centro',l:[40,150],g:[caixa(0,0,100,200)]}),
+    camada('lotes','poligono',{g:[],r:'1234'},{g:[caixa(50,50,700,500)],r:'12345'},
+      {g:[caixa(350,240,110,120)],r:'12346'}),
+    camada('edificacoes','poligono',{g:[caixa(310,250,210,100),caixa(385,253,15,94)],i:'001',li:[380,300]}),
+    camada('numeros','ponto',{r:'APP',g:[[370,310]],loteConfirmado:null},{r:'Área verde',g:[[370,320]],loteConfirmado:2}),
+    camada('hidro','linha',{g:[[0,30,800,30]],w:10,canalizado:true},{g:[[10,540,10,590]]}),
+    camada('dnit','poligono',{w:40,g:[caixa(0,0,10,10)]},{w:55,g:[caixa(0,0,15,15)]}),
+    camada('pmuVias','linha',{g:[[0,300,800,300]],r:'Rua A',refPmu:0,trechoQgis:2})
+  ]};
+  window.fetch=async()=>({ok:true,json:async()=>dados});
+  const finalizar=resultado=>{document.title='TESTE_2D '+resultado;};
+  window.onerror=m=>finalizar(m);
+  function conferir(){
+    try{
+      const {quadro,escolherNoPonto,porId,vis,telaX,telaY,atualizarEscala,larguraLivre}=window.apiTeste;
+      const verificar=(ok,mensagem)=>{if(!ok)throw Error(mensagem);};
+      const $=id=>document.getElementById(id);
+      const post=(tipo,params={})=>receber({tipo,...params});
+      const ultimo=()=>mensagens.at(-1);
+      const clicar=(x,y)=>escolherNoPonto(telaX(x),telaY(y));
+      const itens=mensagens.find(m=>m.tipo==='camadas').lista;
+      verificar(!itens.find(c=>c.id==='rural'),'não inferir rural sem perímetro urbano');
+      verificar(itens.find(c=>c.id==='hidro').nome.includes('canalização'),'legenda de canalização');
+      verificar(itens.find(c=>c.id==='app').nome.includes('estimadas'),'qualificar a faixa');
+      verificar(!porId.lotes.f[1].verde && porId.lotes.f[2].verde,'área verde só no vínculo confirmado');
+      verificar(porId.dnit.f.length===1 && porId.dnit.f[0].w===40,'ignorar faixa antiga de 55 m');
+      verificar(visorTerreno.bairros(270000,7750000)[0].join(',')==='Centro,4,-15','coordenadas 3D do bairro');
+      verificar(visorTerreno.lotes(270000,7750000)[0].g.length===0,'3D preserva o índice vazio');
+      post('mostrar',{indices:[0],pedido:7});
+      verificar(ultimo().tipo==='selecaoExibida' && !ultimo().encontrada,'não confirmar geometria ausente');
+      post('mostrar',{indices:[1],pedido:8});
+      post('paineis',{direita:240,camadas:true,estreita:false});
+      verificar(Math.abs(telaX(400)-larguraLivre()/2)<.1,'seleção centralizada fora da ficha');
+      post('paineis',{direita:0,camadas:true,estreita:false});
+      $('tudo').click();
+      post('fecharFicha');
+      const ctx=$('tela').getContext('2d');
+      const textos=[], original=ctx.fillText.bind(ctx);
+      ctx.fillText=(t,...args)=>{textos.push(t);original(t,...args);};
+      quadro();
+      verificar(!textos.includes('Edif. 001'),'inscrição não pode atravessar o pátio');
+      const cor=(x,y)=>[...ctx.getImageData(telaX(x)*devicePixelRatio,telaY(y)*devicePixelRatio,1,1).data].slice(0,3).join(',');
+      verificar(cor(130,420)==='239,242,238','lote na zona');
+      verificar(cor(590,420)==='250,250,248','não colorir lote fora da zona');
+      post('camada',{id:'edificacoes',visivel:false});
+      verificar(!visorTerreno.camadas3d().edificacoes,'herdar visibilidade em 3D');
+      clicar(200,300);
+      verificar(ultimo().tipo==='viaPmu' && ultimo().mapa.startsWith('data:image/png') && ultimo().trechoQgis===2,'relatório do trecho ativo');
+      $('terreno').click();
+      verificar($('terreno').getAttribute('aria-pressed')==='true','entrar na demarcação');
+      const tecla=key=>$('tela').dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
+      tecla('Escape');
+      verificar(ultimo().tipo==='regiaoLimpa','cancelar relatório');
+      post('seletor',{modo:'lote'});
+      verificar($('modo3d').hidden,'seletor sem rota 3D');
+      clicar(400,300);
+      verificar(ultimo().tipo==='lote' && ultimo().i===2,'PMU não intercepta escolha do lote');
+      clicar(400,300);
+      verificar(ultimo().i===1,'percorrer lotes sobrepostos');
+      post('seletor',{modo:'poligono'});
+      post('regiao',{pontos:[[270001,7750002],[270023,7750002],[270005,7750015]]});
+      verificar(ultimo().tipo==='regiao' && ultimo().pontos[2][1]===7750015,'revalidar polígono reaberto em UTM');
+      post('revisarRegiao'); tecla('Backspace'); tecla('Enter');
+      verificar(ultimo().tipo==='regiaoIncompleta','revisão preserva os vértices');
+      vis.s=20; atualizarEscala();
+      verificar($('textoEscala').textContent==='50 cm','escala submétrica');
+      finalizar('OK');
+    }catch(e){finalizar(e.stack);}
+  }
+}
+
+test('integração 2D com a WebView simulada no Edge', {skip:!edge && 'Edge não instalado'},()=>{
+  const pasta=fs.mkdtempSync(path.join(os.tmpdir(),'pmvni-mapa2d-'));
+  try{
+    const arquivo=path.join(pasta,'mapa.html');
+    const html=pagina.replace('<script>', '<script>('+executarCenarios.toString()+')();</script><script>')
+      .replace('fetch("camadas.json")','window.apiTeste={quadro,escolherNoPonto,get porId(){return porId;},vis,telaX,telaY,atualizarEscala,larguraLivre};fetch("camadas.json")');
+    fs.writeFileSync(arquivo,html);
+    // Evita aguardar os descritores de pipe herdados por auxiliares do Edge.
+    const saida=path.join(pasta,'resultado.html'), fd=fs.openSync(saida,'w');
+    try {
+      const resultado=spawnSync(edge,['--headless','--disable-background-networking','--no-first-run',
+        '--disable-component-update','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND',
+        '--no-default-browser-check','--user-data-dir='+path.join(pasta,'perfil'),'--window-size=980,770',
+        '--virtual-time-budget=1000','--dump-dom',pathToFileURL(arquivo).href],
+        {stdio:['ignore',fd,'ignore'],timeout:60000,windowsHide:true});
+      assert.ifError(resultado.error);
+      assert.equal(resultado.status,0);
+    } finally { fs.closeSync(fd); }
+    assert.equal(fs.readFileSync(saida,'utf8').match(/<title>([\s\S]*?)<\/title>/)?.[1],'TESTE_2D OK');
+  }finally{
+    fs.rmSync(pasta,{force:true,recursive:true,maxRetries:5,retryDelay:250});
+  }
+});

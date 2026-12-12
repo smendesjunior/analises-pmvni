@@ -10,6 +10,7 @@ public sealed record ArquivoFonte(string Caminho, string Relativo, long Tamanho,
 public sealed record Inventario(string Pasta, IReadOnlyDictionary<Camada, ArquivoFonte?> Camadas, ArquivoFonte? BaseCadastral,
     IReadOnlyList<ArquivoFonte> Arquivos, IReadOnlyList<string> Avisos)
 {
+    internal bool LeituraParcial { get; init; }
     public bool Utilizavel => BaseCadastral is not null || Camadas.Values.Any(c => c is not null)
         || Arquivos.Any(a => Path.GetFileName(a.Caminho).Equals("Mapa PDM.qgz", StringComparison.OrdinalIgnoreCase));
     public IEnumerable<Camada> Faltando => Camadas.Where(p => p.Value is null).Select(p => p.Key);
@@ -65,7 +66,7 @@ public static class FontesQgis
         || File.Exists(Path.Combine(pasta, "Mapa PDM.qgz")) || Verificar(pasta).Utilizavel;
 
     static readonly HashSet<string> Extensoes = new(StringComparer.OrdinalIgnoreCase)
-        { ".shp", ".shx", ".dbf", ".prj", ".cpg", ".sqlite", ".gpkg", ".tif", ".tiff", ".qgz", ".qgs" };
+        { ".shp", ".shx", ".dbf", ".prj", ".cpg", ".sqlite", ".sqlite-wal", ".sqlite-journal", ".gpkg", ".geojson", ".tif", ".tiff", ".qgz", ".qgs" };
 
     public static Inventario Verificar(string pasta, CancellationToken ct = default)
     {
@@ -73,6 +74,8 @@ public static class FontesQgis
         var raiz = Path.GetFullPath(pasta);
         if (!Directory.Exists(raiz)) throw new DirectoryNotFoundException($"A pasta {raiz} não está acessível (rede desconectada, unidade removida ou pasta apagada).");
         var arquivos = new List<ArquivoFonte>();
+        var parcial = false;
+        var sqlink = Path.Combine(raiz, "SQLink PMU");
         var avisos = new List<string>();
         var pendentes = new Stack<(string Pasta, int Nivel)>();
         pendentes.Push((raiz, 0));
@@ -91,11 +94,16 @@ public static class FontesQgis
                         continue;
                     }
                     if (e is DirectoryInfo && nivel < 6) pendentes.Push((e.FullName, nivel + 1));
-                    else if (e is FileInfo f && Extensoes.Contains(f.Extension))
+                    else if (e is FileInfo f && (Extensoes.Contains(f.Extension) ||
+                        (atual.Equals(sqlink, StringComparison.OrdinalIgnoreCase) && f.Extension.Equals(".csv", StringComparison.OrdinalIgnoreCase))))
                         arquivos.Add(new ArquivoFonte(f.FullName, Relativo(raiz, f.FullName), f.Length, f.LastWriteTimeUtc));
                 }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { avisos.Add($"Leitura parcial de {Relativo(raiz, atual)}: {e.Message}"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                parcial = true;
+                avisos.Add($"Leitura parcial de {Relativo(raiz, atual)}: {e.Message}");
+            }
         }
 
         var porCaminho = arquivos.ToDictionary(a => a.Caminho, StringComparer.OrdinalIgnoreCase);
@@ -116,7 +124,7 @@ public static class FontesQgis
             ?? arquivos.FirstOrDefault(a => Path.GetExtension(a.Caminho).Equals(".sqlite", StringComparison.OrdinalIgnoreCase));
         if (baseCad is null) avisos.Insert(0, "Base cadastral (.sqlite) não encontrada: a pesquisa precisa dela. Confira se escolheu a pasta \"2 - QGIS\".");
         if (arquivos.Count == 0) avisos.Insert(0, "Nenhum arquivo QGIS reconhecido nesta pasta.");
-        return new Inventario(raiz, camadas, baseCad, arquivos, avisos);
+        return new Inventario(raiz, camadas, baseCad, arquivos, avisos) { LeituraParcial = parcial };
     }
 
     static bool Casa(string nome, string padrao)

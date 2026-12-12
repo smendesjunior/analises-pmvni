@@ -31,12 +31,49 @@ $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $netTemp
 "TEMP=$env:TEMP" | Set-Content $log -Encoding utf8
 $json = Join-Path $saida 'autoteste.json'
 if (Test-Path -LiteralPath $json) { Remove-Item -LiteralPath $json -Force }
+$cenarios = Join-Path $saida 'autoteste-cenarios.txt'
+$env:PMVNI_CENARIOS = if (Test-Path -LiteralPath $cenarios) { [IO.File]::ReadAllText($cenarios).Trim() } else { 'abertura' }
+$janelas = Join-Path $saida 'autoteste-janelas.txt'
+$env:PMVNI_SEM_ATUALIZACAO = '1'
+$codigo = -1
+function Iniciar-Cenario([string]$opcao, [string]$destino) {
+  $processo = Start-Process -WindowStyle Hidden -FilePath $exe -ArgumentList $opcao, ('"' + $destino + '"') -PassThru
+  try {
+    if (!$processo.WaitForExit(240000)) {
+      # Somente o processo de teste que acabamos de criar, nunca uma sessão de trabalho.
+      if (!$processo.HasExited) { $processo.Kill(); [void]$processo.WaitForExit(10000) }
+      throw "O executável não terminou o cenário $opcao em 4 min."
+    }
+    if ($processo.ExitCode -ne 0) { throw "Código $($processo.ExitCode) em $opcao." }
+  } finally { $processo.Dispose() }
+}
 $sw = [Diagnostics.Stopwatch]::StartNew()
 # Sem o FIM no log, o build-release esperaria os 5 min inteiros: uma falha ao abrir o .exe vai para o log e segue até o FIM.
 try {
-  $p = Start-Process -FilePath $exe -ArgumentList '--autoteste', ('"' + $json + '"') -PassThru -Wait
-  "abertura a frio: $([math]::Round($sw.Elapsed.TotalSeconds,2)) s, código $($p.ExitCode)" | Registrar
-} catch { "falha ao abrir ${exe}: $($_.Exception.Message)" | Registrar }
+  Iniciar-Cenario '--autoteste' $json
+  "abertura a frio: $([math]::Round($sw.Elapsed.TotalSeconds,2)) s" | Registrar
+  if (Test-Path -LiteralPath $janelas) {
+    foreach ($nome in ([IO.File]::ReadAllText($janelas).Trim() -split ',')) {
+      if (!$nome) { continue }
+      if ($nome -ne 'janela-relatorio') { throw "Janela desconhecida: $nome" }
+      $pasta = Join-Path $saida ($nome + '-' + [Guid]::NewGuid().ToString('N'))
+      [IO.Directory]::CreateDirectory($pasta) | Out-Null
+      $env:PMVNI_DADOS_DIR = Join-Path $pasta 'perfil'
+      $env:PMVNI_CAPTURA_APENAS = $nome
+      $env:PMVNI_CAPTURA_DADOS = Join-Path $raiz 'tests\corpus\longo.json'
+      Copy-Item -LiteralPath (Join-Path $raiz 'tests\corpus\comparativo\arquitetura.pdf') -Destination (Join-Path $pasta 'prancha-ficticia.pdf')
+      "Início $nome em $pasta" | Registrar
+      Iniciar-Cenario '--captura' $pasta
+      $falha = Join-Path $pasta 'falha.txt'
+      if (Test-Path -LiteralPath $falha) { throw [IO.File]::ReadAllText($falha) }
+      foreach ($prova in 'controles.ok','janela-ia.ok','janela-relatorio.ok') {
+        if (!(Test-Path -LiteralPath (Join-Path $pasta $prova) -PathType Leaf)) { throw "Ausente: $prova" }
+      }
+      "OK $nome encerrada" | Registrar
+    }
+  }
+  $codigo = 0
+} catch { "Falha no executável: $($_.Exception.Message)" | Registrar }
 "--- conteúdo de $netTemp ---" | Registrar
 if (Test-Path $netTemp) {
   Get-ChildItem -LiteralPath $netTemp -Directory | ForEach-Object {
@@ -50,4 +87,5 @@ if ((Split-Path -Leaf $netTemp) -like 'pmvni-at-*' -and (Test-Path -LiteralPath 
   Remove-Item -LiteralPath $netTemp -Recurse -Force -ErrorAction SilentlyContinue
   if (Test-Path -LiteralPath $netTemp) { "extração não apagada: $netTemp" | Registrar }
 }
-"FIM" | Registrar
+"FIM codigo=$codigo" | Registrar
+exit $codigo

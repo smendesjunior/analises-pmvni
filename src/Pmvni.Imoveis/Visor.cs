@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using NetTopologySuite.Geometries;
 
@@ -103,6 +102,7 @@ public static class DadosVisor
                 w.WriteStartArray("f");
                 for (var i = 0; i < cam.Feicoes.Count; i++)
                 {
+                    ct.ThrowIfCancellationRequested();
                     var f = cam.Feicoes[i];
                     w.WriteStartObject();
                     Geometria(w, f.Geometria, ox, oy);
@@ -136,19 +136,15 @@ public static class DadosVisor
                         if (MapaLocalizacao.EhBr262(logra)) w.WriteBoolean("br262", true);
                     }
                     else if (d.CampoRotulo is { } campo && f.Atributo(campo) is { Length: > 0 } rotulo) w.WriteString("r", rotulo.Trim());
-                    if (d.Camada == Camada.NumerosLote && f.Geometria is Point ponto && b[Camada.Lotes] is { } lotesRotulo)
+                    if (d.Camada == Camada.NumerosLote && f.Geometria is Point ponto)
                     {
-                        var candidatos = lotesRotulo.Perto(ponto.EnvelopeInternal).Where(l => l.Geometria?.Covers(ponto) == true).Take(2).ToList();
-                        if (candidatos.Count == 0)
+                        if (b.LoteDoNumero(ponto) is { } unico)
                         {
-                            // 2026-12-02: o ponto do número caído na divisa ou um pouco fora do lote (até 2 m) fica com o lote mais perto
-                            var arredor = ponto.EnvelopeInternal.Copy();
-                            arredor.ExpandBy(2);
-                            candidatos = lotesRotulo.Perto(arredor).Where(l => l.Geometria is { IsEmpty: false })
-                                .Select(l => (l, d: l.Geometria!.Distance(ponto))).Where(x => x.d <= 2).OrderBy(x => x.d).Take(1).Select(x => x.l).ToList();
+                            w.WriteNumber("loteConfirmado", b.PosicaoDoLote(unico));
+                            if (Inscricoes.Normalizar(unico.Atributo("InscImob")) is { } inscricao)
+                                w.WriteString("inscricao", Inscricoes.Formatar(inscricao));
                         }
-                        if (candidatos.Count == 1 && Inscricoes.Normalizar(candidatos[0].Atributo("InscImob")) is { } inscricao)
-                            w.WriteString("inscricao", Inscricoes.Formatar(inscricao));
+                        else w.WriteNull("loteConfirmado");
                     }
                     if (d.Camada is Camada.Lotes or Camada.Edificacoes && rotulosInscricao.TryGetValue(f, out var ri))
                     {
@@ -163,8 +159,12 @@ public static class DadosVisor
                         var p = PontoDoRotulo(gp);
                         w.WriteStartArray("l"); w.WriteNumberValue(Math.Round((p.X - ox) * 10)); w.WriteNumberValue(Math.Round((p.Y - oy) * 10)); w.WriteEndArray();
                     }
-                    if (d.Camada == Camada.HidroApp && MapaLocalizacao.FaixaApp(f.Atributo("APP")) is { Count: > 0 } app && app.Max() is > 0 and <= 200)
-                        w.WriteNumber("w", app.Max());
+                    if (d.Camada == Camada.HidroApp)
+                    {
+                        if (MapaLocalizacao.FaixaApp(f.Atributo("APP")) is { Count: > 0 } app) w.WriteNumber("w", app[^1]);
+                        if (f.Atributo("TIPO")?.StartsWith("Canaliz", StringComparison.OrdinalIgnoreCase) == true)
+                            w.WriteBoolean("canalizado", true);
+                    }
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
@@ -233,21 +233,14 @@ public static class DadosVisor
             foreach (var f in lotes.Feicoes)
                 if (Rotulo(f) is { } r) saida[f] = r;
         if (b[Camada.Edificacoes] is not { } edificacoes) return saida;
-        // a maior edificação de cada inscrição em cada lote (o lote é o que contém o ponto do rótulo da edificação; fora de lote, null)
-        var escolhidas = new Dictionary<(Feicao? Lote, string Insc), Feicao>();
+        // Só agrupar pelo lote que contém a projeção inteira. Um centro na divisa ou fora da malha
+        // não pode suprimir o rótulo de outro prédio com a mesma inscrição.
+        var escolhidas = new Dictionary<(Feicao Suporte, string Insc), Feicao>();
         foreach (var e in edificacoes.Feicoes)
         {
             ct.ThrowIfCancellationRequested();
             if (Texto(e) is null || e.Geometria is not { IsEmpty: false } ge) continue;
-            Feicao? lote = null;
-            if (b[Camada.Lotes] is { } cl)
-            {
-                var centro = Shapefile.Fabrica.CreatePoint(PontoDoRotulo(ge));
-                lote = cl.Perto(centro.EnvelopeInternal).FirstOrDefault(l => l.Geometria?.Covers(centro) == true);
-            }
-            // 2026-12-02 (pedido do usuário): a edificação com a mesma inscrição do lote também mostra a sua ("Edif. …"); antes ficava
-            // sem rótulo, e o prédio parecia não ter inscrição.
-            var chave = (lote, Chave(e));
+            var chave = (b.LoteDaEdificacao(e) ?? e, Chave(e));
             if (!escolhidas.TryGetValue(chave, out var atual) || ge.Area > atual.Geometria!.Area) escolhidas[chave] = e;
         }
         foreach (var e in escolhidas.Values)
@@ -280,10 +273,14 @@ public static class DadosVisor
 
     static void EscreverBairros(Utf8JsonWriter w, BaseQgis b, double ox, double oy, CancellationToken ct)
     {
+        // O visor já desenha o polígono da camada de bairros. Não dissolver milhares de lotes
+        // para reconstruir limites que seriam descartados logo após a transferência.
+        var temBairros = b[Camada.Bairros] is { Feicoes.Count: > 0 };
         var nomesPorLote = new Dictionary<Feicao, HashSet<string>>(ReferenceEqualityComparer.Instance);
         foreach (var r in b.Cadastro.Registros)
         {
             ct.ThrowIfCancellationRequested();
+            if (TextosConsulta.Baixada(r)) continue;
             var nome = r.Bairro.Trim();
             if (nome.Length == 0) continue;
             var (vinculo, lotes) = b.Vincular(r.InscricaoMunicipal);
@@ -309,7 +306,7 @@ public static class DadosVisor
             w.WriteString("nome", bairro.Key);
             w.WriteNumber("x", Math.Round((ponto.X - ox) * 10));
             w.WriteNumber("y", Math.Round((ponto.Y - oy) * 10));
-            if (ContornoDoBairro(geometrias) is { } contorno) Geometria(w, contorno, ox, oy);
+            if (!temBairros && ContornoDoBairro(geometrias) is { } contorno) Geometria(w, contorno, ox, oy);
             w.WriteEndObject();
         }
         w.WriteEndArray();
@@ -478,25 +475,16 @@ public sealed record FichaLote(int Indice, string Inscricao, string InscricaoFor
     double X, double Y, double Lat, double Lon)
 {
     public Feicao? LoteSelecionado { get; init; }
+    public bool Edificacao { get; init; }
+    public bool PodeGerarRelatorio => LoteSelecionado is not null && !ConflitoCadastral;
+    public bool ConflitoCadastral { get; init; }
 }
 
 public static class FichaVisor
 {
     static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
-    static readonly ConditionalWeakTable<BaseQgis, Dictionary<Feicao, int>> Posicoes = new();
-
-    /// <summary>As posições, na camada de lotes, dos lotes ligados ao registro (a mesma ligação da coluna "Vínculo com o mapa").</summary>
-    public static IReadOnlyList<int> IndicesDosLotes(BaseQgis b, RegistroCadastro r)
-    {
-        if (b[Camada.Lotes] is not { } lotes) return [];
-        var mapa = Posicoes.GetValue(b, _ =>
-        {
-            var d = new Dictionary<Feicao, int>(ReferenceEqualityComparer.Instance);
-            for (var i = 0; i < lotes.Feicoes.Count; i++) d[lotes.Feicoes[i]] = i;
-            return d;
-        });
-        return b.Vincular(r).Lotes.Select(f => mapa.TryGetValue(f, out var i) ? i : -1).Where(i => i >= 0).ToList();
-    }
+    public static IReadOnlyList<int> IndicesDosLotes(BaseQgis b, RegistroCadastro r) =>
+        b.Vincular(r).Lotes.Select(b.PosicaoDoLote).ToArray();
 
     public static FichaLote? MontarEdificacao(BaseQgis b, int indice)
     {
@@ -504,7 +492,10 @@ public static class FichaVisor
         var edificio = camada.Feicoes[indice];
         if (edificio.Geometria is not { IsEmpty: false } geo) return null;
         var inscricao = Inscricoes.Normalizar(edificio.Atributo("InscImob")) ?? "";
-        var cadastro = inscricao.Length > 0 ? b.Cadastro.PorInscricao(inscricao).OrderBy(TextosConsulta.Baixada).FirstOrDefault() : null;
+        var cadastro = inscricao.Length > 0 ? b.Cadastro.RegistroUnico(inscricao) : null;
+        var lote = b.LoteDaEdificacao(edificio);
+        var conflito = cadastro is not null && lote is not null && b.Vincular(cadastro).Lotes is { Count: > 0 } candidatos
+            && !candidatos.Contains(lote);
         var linhas = new List<LinhaFicha> { new("Seleção", "Edificação"), new("Área de projeção", M2(geo.Area)) };
         if (cadastro is null) linhas.Add(new("Cadastro", "Sem correspondência para a inscrição da edificação.", "alerta"));
         else
@@ -513,10 +504,18 @@ public static class FichaVisor
             linhas.Add(new("Endereço", cadastro.Endereco));
             linhas.Add(new("Situação", cadastro.Situacao));
         }
+        if (lote is null) linhas.Add(new("Vínculo com o mapa", "Projeção sem lote único. Selecione um lote para gerar o relatório.", "alerta"));
+        else if (conflito) linhas.Add(new("Vínculo com o mapa", "O cadastro aponta outro lote. Confira as inscrições e selecione o terreno no mapa.", "erro"));
+        else
+        {
+            if (Inscricoes.Terreno(lote.Atributo("InscImob") ?? "") is { } chave && Inscricoes.Terreno(inscricao) is { } outra && chave != outra)
+                linhas.Add(new("Vínculo com o mapa", "Inscrições de terrenos diferentes. Conferir o vínculo espacial.", "alerta"));
+            AdicionarCondicionantes(b, lote.Geometria!, linhas);
+        }
         var ponto = geo.InteriorPoint;
         var (lat, lon) = Utm.ParaGraus(ponto.X, ponto.Y);
         return new FichaLote(indice, inscricao, Inscricoes.Formatar(inscricao), cadastro is not null, linhas, ponto.X, ponto.Y, lat, lon)
-            { LoteSelecionado = b.LoteDaEdificacao(edificio) };
+            { LoteSelecionado = lote, Edificacao = true, ConflitoCadastral = conflito };
     }
 
     /// <summary>Monta a ficha do lote na posição <paramref name="indice"/> da camada de lotes; null se a posição não existe.</summary>
@@ -527,7 +526,7 @@ public static class FichaVisor
         if (f.Geometria is not { IsEmpty: false } geo) return null;
         var noDesenho = f.Atributo("InscImob")?.Trim() ?? "";
         var normal = Inscricoes.Normalizar(noDesenho);
-        var registro = normal is null ? null : b.Cadastro.PorInscricao(normal).OrderBy(TextosConsulta.Baixada).FirstOrDefault();
+        var registro = normal is null ? null : b.Cadastro.RegistroUnico(normal);
         var linhas = new List<LinhaFicha>();
         void L(string rotulo, string? valor, string? tom = null) { if (!string.IsNullOrWhiteSpace(valor)) linhas.Add(new(rotulo, valor.Trim(), tom)); }
 
@@ -538,6 +537,8 @@ public static class FichaVisor
             L("Bairro", registro.Bairro);
             L("Situação", registro.Situacao, TextosConsulta.Baixada(registro) ? "alerta" : null);
         }
+        else if (normal is not null && b.Cadastro.PorInscricao(normal).Count > 0)
+            L("Cadastro", "Sem registro ativo único para esta inscrição. Confira as duplicidades e a situação cadastral.", "alerta");
         else L("Cadastro", noDesenho.Length == 0 ? "Lote sem inscrição no desenho" : "Inscrição do desenho sem registro vigente no cadastro", "alerta");
 
         // A análise do relatório (zona, frente, APP…) a partir do registro; sem registro, de um registro só com a inscrição do desenho.
@@ -561,29 +562,7 @@ public static class FichaVisor
             var edif = a?.Edificacoes.Sum(e => e.AreaNoLote) ?? 0;
             L("Edificações (projeção)", edif > 0 ? M2(edif) : "Nenhuma no desenho");
         }
-        if (a is { Zonas.Count: > 0 })
-            L("Zona", string.Join(", ", a.Zonas.Select(z => a.Zonas.Count == 1 ? z.Zona : $"{z.Zona} ({z.Percentual.ToString("N0", Br)}%)")),
-                a.Zonas.Count > 1 ? "alerta" : null);
-        else if (b[Camada.Zoneamento] is not null) L("Zona", "Fora das zonas do mapa", "alerta");
-        if (b[Camada.HidroApp] is { } hid)
-        {
-            // A mesma regra do mapa do relatório: a largura do atributo APP ("1530" = 15 e 30 m, uma por margem) contra a distância do eixo.
-            var env = lote.EnvelopeInternal.Copy();
-            env.ExpandBy(100);
-            var perto = hid.Perto(env).Where(h => h.Geometria is LineString or MultiLineString)
-                .Select(h => (Dist: h.Geometria!.Distance(lote), Larg: MapaLocalizacao.FaixaApp(h.Atributo("APP")))).Where(h => h.Dist <= 100).ToList();
-            var atinge = perto.Where(h => h.Larg.Count > 0 && h.Dist < h.Larg.Max()).ToList();
-            if (atinge.Count > 0) L("APP", $"Atinge o lote (eixo a {atinge.Min(h => h.Dist).ToString("N1", Br)} m; faixa de {string.Join(" / ", atinge[0].Larg)} m)", "erro");
-            else if (perto.Any(h => h.Larg.Count == 0)) L("APP", "Faixa a conferir (largura não informada na base)", "alerta");
-            else L("APP", perto.Count == 0 ? "Fora (nenhum curso d'água a 100 m)" : "Fora", "ok");
-        }
-        if (b[Camada.FaixaDominioDer] is not null)
-        {
-            var der = MapaLocalizacao.SituacaoFaixaDer(b, lote);
-            L("Faixa DER", der is null ? "Fora" : der.TrimEnd('.'), der is null ? "ok" : "erro");
-        }
-        L("Perímetro urbano", a?.PerimetroUrbano);
-        if (a is { Auc.Length: > 0 }) L("AUC", a.Auc);
+        AdicionarCondicionantes(b, lote, linhas, a);
 
         var ponto = lote.InteriorPoint.Coordinate;
         var (lat, lon) = Utm.ParaGraus(ponto.X, ponto.Y);
@@ -603,6 +582,37 @@ public static class FichaVisor
                 }
             }
         return new FichaLote(indice, insc, Inscricoes.Formatar(insc), registro is not null, linhas, ponto.X, ponto.Y, lat, lon) { LoteSelecionado = f };
+    }
+
+    static void AdicionarCondicionantes(BaseQgis b, Geometry lote, List<LinhaFicha> linhas, AnaliseImovel? analise = null)
+    {
+        const string indisponivel = CondicionantesTerritoriais.Indisponivel;
+        var zona = analise?.Zoneamento ?? ZoneamentoLote.Consultar(b, lote);
+        var partes = zona.Zona.Length == 0 && zona.Partes.Count > 0
+            ? " · " + string.Join(", ", zona.Partes.Select(p => $"{p.Zona} {p.Percentual.ToString("N2", Br)}%")) : "";
+        linhas.Add(new("Zona", zona.Descricao + partes, zona.Zona.Length == 0 ? "alerta" : null));
+        var cursos = CondicionantesTerritoriais.Cursos(b, lote);
+        var agua = CondicionantesTerritoriais.Hidrografia(b, cursos);
+        linhas.Add(new("APP", string.Join(" · ", new[] { agua.Chip, agua.Valor, agua.Nota }.Where(v => v is not null)),
+            agua.Alerta == "r" ? "erro" : agua.Alerta == "a" || agua.Valor == indisponivel ? "alerta" : null));
+        if (CondicionantesTerritoriais.AreaVerde(b, lote) is { } verde)
+            linhas.Add(new("Área verde / APP", verde + " · conferir a identificação na base", "alerta"));
+        if (CondicionantesTerritoriais.Rodovia(b, lote, MapaLocalizacao.FaixaDominioBr262) is { } br)
+            linhas.Add(new("BR-262", $"Eixo a {br.DistanciaEixo.ToString("N1", Br)} m · referência estimada de {br.Dominio:0} m. Confirmar o trecho com o DNIT.", "alerta"));
+        else if (CondicionantesTerritoriais.FaltaEixoBr262(b) is { } falta) linhas.Add(new("BR-262", falta, "alerta"));
+        if (b[Camada.FaixaDominioDer] is { Feicoes.Count: > 0 })
+        {
+            var der = MapaLocalizacao.SituacaoFaixaDer(b, lote);
+            linhas.Add(new("Faixa DER", der?.TrimEnd('.') ?? "Sem sobreposição na base", der is null ? null : "erro"));
+        }
+        else linhas.Add(new("Faixa DER", indisponivel, "alerta"));
+        var perimetro = analise is null ? CondicionantesTerritoriais.Cobertura(b, lote, Camada.PerimetroUrbano, "NOME") : analise.PerimetroUrbano;
+        var auc = analise is null ? CondicionantesTerritoriais.Cobertura(b, lote, Camada.Auc, "Perímetro", "Perimetro") : analise.Auc;
+        void Cobertura(string nome, string? resultado, string fora) =>
+            linhas.Add(new(nome, resultado is null ? indisponivel : resultado.Length == 0 ? fora : resultado,
+                resultado is null || resultado.StartsWith("Cobertura") || resultado.StartsWith("Geometria") ? "alerta" : null));
+        Cobertura("Perímetro urbano", perimetro, "Fora do perímetro urbano da base");
+        Cobertura("AUC", auc, "Fora das AUCs da base");
     }
 
     static string M2(double v) => $"{v.ToString("N2", Br)} m²";

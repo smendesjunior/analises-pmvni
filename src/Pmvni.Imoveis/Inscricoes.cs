@@ -13,6 +13,7 @@ public static class Inscricoes
     public static string? Normalizar(string? inscricao)
     {
         if (string.IsNullOrWhiteSpace(inscricao)) return null;
+        if (inscricao.Length == Digitos && !inscricao.AsSpan().ContainsAnyExceptInRange('0', '9')) return inscricao;
         var d = new string(inscricao.Where(char.IsAsciiDigit).ToArray());
         return d.Length switch
         {

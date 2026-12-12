@@ -1,0 +1,325 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Pmvni.Revisao;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    // --captura janela-relatorio. O arquivo inicial é importado para a pasta do teste.
+    async Task ConferirControlesDoRelatorioAsync(string pasta, string item)
+    {
+        var s = sessao!;
+        var projeto = s.Revisao.Projeto;
+        var log = Path.Combine(pasta, "controles.txt");
+        void Conferir(bool passou, string acao)
+        {
+            if (!passou) throw new InvalidOperationException(acao + " — " + InfoMensagemAtual.Message);
+            File.AppendAllText(log, acao + Environment.NewLine);
+        }
+        async Task Esperar(Func<bool> pronto, string acao)
+        {
+            var inicio = Environment.TickCount64;
+            do
+            {
+                await Task.Delay(30);
+                if (!Aplicando && pronto()) { Conferir(true, acao); return; }
+            } while (Environment.TickCount64 - inicio < 12000);
+            Conferir(false, acao);
+        }
+        void Clicar(Button botao)
+        {
+            Raiz.UpdateLayout();
+            if (!botao.IsEnabled || botao.Visibility != Visibility.Visible)
+                throw new InvalidOperationException("Botão indisponível: " + Rotulo(botao));
+            new ButtonAutomationPeer(botao).Invoke();
+        }
+        async Task Responder(string nome)
+        {
+            var dialogo = await EsperarDialogoAsync() ?? throw new InvalidOperationException("Faltou a pergunta ao fechar.");
+            Clicar(NosDe(dialogo).OfType<Button>().Single(b => b.Name == nome));
+            await Esperar(() => !dialogo.IsLoaded, "Resposta ao fechamento " + nome);
+        }
+        LinhaDeCampo Linha(string chave = "titulo") => camposNoPainel[chave].Linha;
+
+        foreach (var comando in Faixas.Comandos(Faixas.Para(Modulo.Relatorios)))
+            Conferir(comando.Tipo == TipoComando.Menu || manipuladores.ContainsKey(comando.Id),
+                "Vínculo da faixa ou menu: " + comando.Id);
+        R.JanelaGrupoConcluir.Focus(FocusState.Programmatic);
+        foreach (var (largura, altura) in new[] { (350, 354), (500, 480), (720, 660) })
+        {
+            var titulo = R.PropTitulo.Text;
+            R.PropTitulo.Text = titulo + " — Verificação de acessibilidade e circulação nas áreas de uso comum, inclusive acessos externos e passagem de pedestres";
+            R.AreaCentral.MaxWidth = largura;
+            R.AreaCentral.MaxHeight = altura;
+            Raiz.UpdateLayout();
+            await Task.Delay(180);
+            R.PropRolagem.ChangeView(null, 0, null, true);
+            Raiz.UpdateLayout();
+            Conferir(!R.PropTitulo.IsTextTrimmed && R.PropTitulo.ActualHeight > 32 && Linha().Caixa.ActualWidth > largura * 0.60,
+                $"Título longo e largura da caixa em {largura}");
+            R.PropTitulo.Text = titulo;
+            Raiz.UpdateLayout();
+            R.PropRolagem.ChangeView(null, 0, null, true);
+            // O foco inicial do campo também agenda rolagem quando o painel termina de abrir.
+            await Task.Delay(240);
+            R.BotaoFecharPropriedades.Focus(FocusState.Programmatic);
+            R.PropRolagem.ChangeView(null, 0, null, true);
+            await Esperar(() => R.PropRolagem.VerticalOffset < 1, "Início do conteúdo acessível em " + largura);
+            await CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, $"item-{largura}.png"));
+            Conferir(R.PropRolagem.ViewportHeight >= 90 && R.PropRolagem.ScrollableWidth < 1 &&
+                Canvas.GetLeft(R.JanelaGrupo) >= 0 && Canvas.GetTop(R.JanelaGrupo) >= 0 &&
+                Canvas.GetTop(R.JanelaGrupo) + R.JanelaGrupo.ActualHeight <= R.AreaCentral.ActualHeight + 1 &&
+                Canvas.GetLeft(R.JanelaGrupo) + R.JanelaGrupo.ActualWidth <= R.AreaCentral.ActualWidth + 1,
+                $"Janela e rolagem em {largura} × {altura}");
+        }
+        R.AreaCentral.MaxWidth = R.AreaCentral.MaxHeight = double.PositiveInfinity;
+        Raiz.UpdateLayout();
+        await Task.Delay(300);
+        foreach (var chave in Campos.Editaveis)
+        {
+            var campo = Linha(chave);
+            var texto = campo.Caixa.Text;
+            campo.Caixa.Text = "Texto provisório";
+            Conferir(pendentes.Texto(chave) == "Texto provisório", "Digitação imediata em " + chave);
+            campo.Caixa.Text = texto;
+            Conferir(!pendentes.Pendente(chave), "Reversão em " + chave);
+            Clicar(campo.Validar);
+            await Task.Delay(50);
+            Conferir(!pendentes.Pendente(chave) && campo.Caixa.Text == texto, "Validar sem alteração em " + chave);
+        }
+        var original = Linha().Caixa.Text;
+        Linha().Caixa.Text = "Título provisório";
+        Clicar(R.BotaoFecharPropriedades);
+        await Responder("CloseButton");
+        Conferir(JanelaGrupoAberta && pendentes.Texto("titulo") == "Título provisório", "Voltar preserva a edição");
+        Clicar(R.JanelaGrupoConcluir);
+        await Responder("SecondaryButton");
+        await Esperar(() => !JanelaGrupoAberta && pendentes.Quantidade == 0, "Descartar e fechar");
+        await ExecutarComandoAsync(ComandosApp.ExibirPropriedades);
+        Conferir(JanelaGrupoAberta && Linha().Caixa.Text == original, "Reabrir pelo comando da faixa");
+        Linha().Caixa.Text = "Título da conferência";
+        Clicar(Linha().Validar);
+        await Esperar(() => !pendentes.Pendente("titulo") && Linha().Restaurar.Visibility == Visibility.Visible, "Validar título");
+        Clicar(R.JanelaGrupoDesfazer);
+        await Esperar(() => Linha().Caixa.Text == original, "Desfazer na janela");
+        Clicar(R.JanelaGrupoRefazer);
+        await Esperar(() => Linha().Caixa.Text == "Título da conferência", "Refazer na janela");
+        Clicar(R.JanelaGrupoHistorico);
+        await Esperar(() => R.JanelaGrupoHistorico.Flyout.IsOpen && R.PropHistorico.Children.Count > 0, "Histórico do grupo");
+        R.JanelaGrupoHistorico.Flyout.Hide();
+        await Task.Delay(200);
+        Clicar(Linha().Restaurar);
+        await Esperar(() => Linha().Caixa.Text == original, "Restaurar campo");
+        Linha().Caixa.Text = "Título em lote";
+        Clicar(R.JanelaGrupoConcluir);
+        await Responder("PrimaryButton");
+        await Esperar(() => !JanelaGrupoAberta && pendentes.Quantidade == 0, "Validar tudo e fechar");
+        AbrirJanelaGrupo();
+        Conferir(Linha().Caixa.Text == "Título em lote", "Título salvo após Validar tudo");
+        Clicar(R.PropRestaurarOriginal);
+        await Esperar(() => Linha().Caixa.Text == original, "Restaurar original do grupo");
+
+        if (R.PropSituacao.Visibility == Visibility.Visible)
+        {
+            Clicar(R.PropSituacao);
+            await Esperar(() => UltimoMenuEtiqueta?.Items.Count == Faixas.OrdemSituacoes.Count, "Menu de situações");
+            UltimoMenuEtiqueta!.Hide();
+        }
+        var visivel = Linha("referencia").Visivel!;
+        foreach (var incluir in new[] { false, true })
+        {
+            new CheckBoxAutomationPeer(visivel).Toggle();
+            await Esperar(() => TextosRevisados.CampoVisivel(projeto, item, "referencia") == incluir, "Exibir referência: " + incluir);
+        }
+        await ExecutarComandoAsync(ComandosApp.InicioOriginal);
+        Conferir(mostrarOriginal, "Exibir original");
+        await ExecutarComandoAsync(ComandosApp.InicioOriginal);
+        Conferir(!mostrarOriginal, "Ocultar original");
+        foreach (var ativo in new[] { true, false })
+        {
+            await ExecutarComandoAsync(ComandosApp.RevisaoSomenteAlterados);
+            Conferir(somenteAlterados == ativo, "Somente alterados: " + ativo);
+        }
+        R.CaixaFiltroSecoes.Text = "zzzzSemCorrespondenciazzzz";
+        await Esperar(() => !itensNavegacao.Any(i => !i.Secao), "Pesquisar seções");
+        R.CaixaFiltroSecoes.Text = "";
+        await Esperar(() => itensNavegacao.Any(i => i.Ref == item), "Limpar pesquisa");
+
+        Clicar(R.BotaoPagina);
+        await Esperar(() => modoZoom == "pagina", "Página inteira");
+        Clicar(R.BotaoLargura);
+        await Esperar(() => modoZoom == "largura", "Ajustar largura");
+        R.ControleZoom.Value = 110;
+        await Esperar(() => Math.Abs(zoom - 1.1) < 0.01, "Controle de zoom");
+        Clicar(R.BotaoMais);
+        await Esperar(() => zoom > 1.1, "Aumentar");
+        var ampliado = zoom;
+        Clicar(R.BotaoMenos);
+        await Esperar(() => zoom < ampliado, "Diminuir");
+        if (totalFolhas > 1)
+        {
+            R.CaixaFolha.Value = 2;
+            await Esperar(() => folhaAtual == 2, "Ir à folha 2");
+        }
+
+        foreach (var id in TabelasRevisao.Ids(projeto).GroupBy(x => x.Split('/')[0]).Select(g => g.First()).ToList())
+        {
+            await SelecionarAsync(id);
+            AbrirJanelaGrupo();
+            await Task.Delay(200);
+            Raiz.UpdateLayout();
+            Conferir(grupoNaJanela == id && JanelaGrupoAberta && R.PropRolagem.ViewportHeight > 0, "Abrir " + id);
+            await CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, id.Replace('/', '-') + ".png"));
+            foreach (var (chave, campo) in camposNoPainel)
+            {
+                var antes = campo.Caixa.Text;
+                campo.Caixa.Text = "Provisório";
+                Conferir(pendentes.Pendente(chave), "Editar " + id + " " + chave);
+                campo.Caixa.Text = antes;
+            }
+            foreach (var (chave, caixa) in caixasDosQuadros)
+            {
+                var antes = caixa.Text;
+                caixa.Text = "Quadro fictício";
+                Conferir(pendentes.Pendente(chave), "Quadro " + chave);
+                caixa.Text = antes;
+            }
+            foreach (var (chave, menu) in menusDaCapa)
+            {
+                var antes = menu.SelectedIndex;
+                if (antes < 0 || menu.Items.Count < 2) continue;
+                menu.SelectedIndex = (antes + 1) % menu.Items.Count;
+                Conferir(pendentes.Pendente(chave), "Menu " + chave);
+                menu.SelectedIndex = antes;
+            }
+            if (dataDaCapa?.Date is { } data)
+            {
+                dataDaCapa.Date = data.AddDays(1);
+                Conferir(pendentes.Pendente("data"), "Calendário da capa");
+                dataDaCapa.Date = data;
+            }
+            void Numero(TextBox caixa, Button validar, string chave)
+            {
+                caixa.Text = "abc";
+                Conferir(!validar.IsEnabled && pendentes.EhIlegivel(chave), "Recusar número inválido: " + chave);
+            }
+            foreach (var (campo, conta) in contasNoPainel)
+            {
+                Numero(conta.CaixaA.Caixa, conta.Validar, campo);
+                conta.Descartar();
+                if (conta.CaixaB is { } b)
+                {
+                    if (conta.MenuDoOperador?.Content is "÷")
+                    {
+                        b.Caixa.Text = "0";
+                        Conferir(!conta.Validar.IsEnabled && pendentes.EhIlegivel(campo), "Recusar divisor zero: " + campo);
+                        conta.Descartar();
+                    }
+                    Numero(b.Caixa, conta.Validar, campo);
+                    conta.Descartar();
+                }
+                pendentes.Validado(campo);
+                Conferir(conta.Validar.IsEnabled, "Reativar validação: " + campo);
+            }
+            foreach (var vao in vaosNaJanela.Values)
+            {
+                foreach (var medida in new[] { vao.Largura, vao.Altura }.OfType<LinhaDeConta.CaixaDeValor>())
+                {
+                    Numero(medida.Caixa, vao.Validar, vao.CampoMedidas);
+                    vao.Descartar();
+                }
+                if (vao.Largura is { } l && vao.Altura is { } a)
+                {
+                    l.Caixa.Text = a.Caixa.Text = "1000000000000000000";
+                    Conferir(!vao.Validar.IsEnabled, "Impedir estouro da área da esquadria");
+                    vao.Descartar();
+                }
+                vao.Codigo.Text = "JJ";
+                vao.Descricao.Text = "Esquadria fictícia";
+                Conferir(pendentes.Pendente(vao.CampoCodigo) && pendentes.Pendente(vao.CampoTipo), "Código e descrição de " + vao.Caminho);
+                vao.Descartar();
+            }
+            if (iguaisNaJanela is { } iguais)
+            {
+                if (iguais.Quantidade is { } quantidade)
+                {
+                    Numero(quantidade.Caixa, iguais.Validar, iguais.Campo);
+                    iguais.Descartar();
+                }
+                Numero(iguais.Piso.Caixa, iguais.Validar, iguais.Campo);
+                iguais.Descartar();
+            }
+            await Task.Delay(100);
+            Conferir(pendentes.Quantidade == 0, "Sair sem alterações em " + id + " " + string.Join(",", pendentes.Todas().Select(t => t.Campo)));
+        }
+        void ConferirCaixas(string grupo)
+        {
+            foreach (var (chave, campo) in camposNoPainel)
+            {
+                if (campo.Linha.Menu is not null) continue;
+                var antes = campo.Caixa.Text;
+                campo.Caixa.Text = "Texto provisório";
+                Conferir(pendentes.Pendente(chave), "Digitação em " + grupo + " " + chave);
+                campo.Caixa.Text = antes;
+            }
+            Conferir(pendentes.Quantidade == 0, "Reverter " + grupo);
+        }
+        await ConferirFaixaRelatorioAsync(pasta, item);
+        if (TextosDoRelatorio is { } textos)
+        {
+            // Um representante por bloco abre todas as caixas, inclusive conclusão e referências.
+            var blocos = textos.Where(t => !t.Key.StartsWith("grupo-", StringComparison.Ordinal)
+                    && !GruposEspeciais.NaCapa(textos, t.Key) && !GruposEspeciais.NaLocalizacao(textos, t.Key))
+                .GroupBy(t => GruposEspeciais.GrupoParaAbrir(textos, t.Value.Grupo ?? t.Key)).ToList();
+            foreach (var bloco in blocos)
+            {
+                SelecionarTextoDoModelo(bloco.First().Key, focar: false);
+                Conferir(JanelaGrupoAberta && textoModeloSelecionado == bloco.Key, "Abrir " + bloco.Key);
+                ConferirCaixas(bloco.Key);
+            }
+        }
+        async Task CapturarJanela(Window janela, string nome)
+        {
+            var raiz = (FrameworkElement)janela.Content;
+            await Task.Delay(250);
+            raiz.UpdateLayout();
+            await CapturaXaml.CapturarXamlAsync(raiz, Path.Combine(pasta, nome + ".png"));
+            raiz.MaxWidth = 560;
+            raiz.UpdateLayout();
+            await Task.Delay(200);
+            await CapturaXaml.CapturarXamlAsync(raiz, Path.Combine(pasta, nome + "-estreita.png"));
+        }
+        if (FigurasDoMenu(projeto).FirstOrDefault().Id is { } figura)
+        {
+            SelecionadoNaPagina(figura, null);
+            await Esperar(() => JanelaGrupoAberta && figuraSelecionada == figura, "Selecionar figura");
+            ConferirCaixas("figura");
+            await ExecutarComandoAsync(ComandosApp.FigurasEditar);
+            await Esperar(() => janelaFigura?.Content is FrameworkElement { IsLoaded: true }, "Abrir editor de figuras");
+            try
+            {
+                janelaFigura!.ConferirFerramentasParaCaptura();
+                await CapturarJanela(janelaFigura, "figura");
+            }
+            finally { janelaFigura?.Close(); }
+        }
+        await ExecutarComandoAsync(ComandosApp.FigurasInserirRegiao);
+        await Esperar(() => janelaPrancha?.Content is FrameworkElement { IsLoaded: true }, "Abrir recorte de prancha");
+        try
+        {
+            if (File.Exists(Path.Combine(pasta, "prancha-ficticia.pdf")))
+            {
+                await Esperar(() => janelaPrancha!.PranchaParaCaptura, "Carregar PDF da prancha fictícia");
+                await janelaPrancha!.ConferirPaginasParaCapturaAsync();
+            }
+            janelaPrancha!.ConferirFerramentasParaCaptura();
+            await CapturarJanela(janelaPrancha, "prancha");
+        }
+        finally { janelaPrancha?.Close(); }
+        await SelecionarAsync(item);
+        AbrirJanelaGrupo("titulo");
+        await File.WriteAllTextAsync(Path.Combine(pasta, "controles.ok"), "Controles conferidos");
+    }
+}

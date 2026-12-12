@@ -96,6 +96,52 @@ public sealed record MedidasFigura(int LarguraImagem, int AlturaImagem, int Font
 /// <summary>Calcula onde cada marcação fica na figura composta (puro e determinístico; usado pelo SVG do relatório e pelo editor).</summary>
 public static class GeometriaFigura
 {
+    // A média de 0,6 em do modelo corta rótulos em caixa alta. Estima os avanços de Arial
+    // negrito sem depender das fontes instaladas, mantendo a largura anterior como piso.
+    static double LarguraEm(string texto)
+    {
+        double largura = 0;
+        foreach (var c in texto)
+            largura += c switch
+            {
+                'W' or '@' => 1,
+                'M' or 'm' or 'w' => .9,
+                'I' or 'i' or 'l' or ' ' or '.' or ',' => .3,
+                _ when char.IsUpper(c) => .78,
+                _ => .61,
+            };
+        return Math.Max(largura, Math.Max(1, texto.Length * .6)) + .6;
+    }
+
+    /// <summary>Conserva a fonte do modelo quando a caixa cabe. Em recortes estreitos reduz só o texto livre.</summary>
+    public static double FonteTexto(MedidasFigura m, string texto) => FonteTexto(m, LarguraEm(texto));
+
+    static double FonteTexto(MedidasFigura m, double larguraEm)
+    {
+        var borda = Math.Max(1, m.Traco / 2.0);
+        var limite = Math.Min((m.LarguraImagem - 2 * borda) / larguraEm, (m.AlturaImagem - 2 * borda) / 1.6);
+        return Math.Clamp(limite, .01, m.Fonte);
+    }
+
+    /// <summary>Medidas do fundo branco, comuns ao editor, ao teste do clique e ao SVG.</summary>
+    public static (double Largura, double Altura) TamanhoCaixaTexto(MedidasFigura m, string texto)
+    {
+        var largura = LarguraEm(texto);
+        var fonte = FonteTexto(m, largura);
+        return (largura * fonte, 1.6 * fonte);
+    }
+
+    /// <summary>O centro visível evita que a borda corte o texto ou que ele esconda os números nas margens.</summary>
+    public static Ponto CentroTexto(MedidasFigura m, string texto, Ponto centro)
+    {
+        var (w, h) = TamanhoCaixaTexto(m, texto);
+        var borda = Math.Max(1, m.Traco / 2.0);
+        var dx = Math.Min(w / 2 + borda, m.LarguraImagem / 2.0);
+        var dy = Math.Min(h / 2 + borda, m.AlturaImagem / 2.0);
+        return new Ponto(Math.Clamp(centro.X, m.Margem + dx, m.Margem + m.LarguraImagem - dx),
+            Math.Clamp(centro.Y, dy, m.AlturaImagem - dy));
+    }
+
     public static IReadOnlyList<FormaMarca> Calcular(MedidasFigura m, IEnumerable<MarcaDesenho> marcas)
     {
         ArgumentNullException.ThrowIfNull(m);
@@ -110,7 +156,7 @@ public static class GeometriaFigura
         if (x.Tipo == TiposMarcacao.Texto)
         {
             var pos = x.Posicao is { Length: 2 } p ? m.ParaPixel(p[0], p[1]) : m.ParaPixel(.5, .5);
-            return new FormaMarca(x, null, null, null, null, 0, pos);
+            return new FormaMarca(x, null, null, null, null, 0, CentroTexto(m, x.Texto ?? "", pos));
         }
 
         (double, double, double, double)? caixa = null;

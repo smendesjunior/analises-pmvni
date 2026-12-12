@@ -11,7 +11,8 @@ public abstract record ComandoFigura(string Figura) : Comando(Figura);
 /// <summary>Inclui uma marcação editável: <c>regiao</c> (caixa + seta + número), <c>seta</c> (seta + número) ou <c>texto</c> (texto livre).
 /// Coordenadas normalizadas 0–1 da imagem; <paramref name="Lado"/>/<paramref name="Altura"/> = onde fica o número (na margem).</summary>
 public sealed record IncluirMarcacao(string Figura, string Marcacao, string Tipo, double[]? Alvo = null, double[]? Caixa = null,
-    string? Lado = null, double? Altura = null, double[]? Posicao = null, string? Texto = null, string? Elemento = null) : ComandoFigura(Figura);
+    string? Lado = null, double? Altura = null, double[]? Posicao = null, string? Texto = null, string? Elemento = null,
+    string? ItemVinculado = null) : ComandoFigura(Figura);
 
 /// <summary>Move uma marcação: a ponta da seta (<paramref name="Alvo"/>), a caixa inteira (<paramref name="Caixa"/>), o número
 /// (<paramref name="Lado"/>/<paramref name="Altura"/>) ou o texto livre (<paramref name="Posicao"/>). O que vem null fica como está.</summary>
@@ -27,7 +28,7 @@ public sealed record ExcluirMarcacao(string Figura, string Marcacao) : ComandoFi
 /// <summary>Edita a legenda (elemento em negrito e o texto da solução) ou, no texto livre, o texto escrito na imagem. Null = não muda.</summary>
 public sealed record DefinirLegenda(string Figura, string Marcacao, string? Elemento, string? Texto) : ComandoFigura(Figura);
 
-/// <summary>Liga a marcação aos itens (a legenda diz "(item 12)" e acompanha a renumeração dos itens).</summary>
+/// <summary>Liga a marcação aos itens. A legenda acompanha a providência e a numeração atuais, sem substituir o texto do analista.</summary>
 public sealed record VincularItens(string Figura, string Marcacao, IReadOnlyList<string> Itens) : ComandoFigura(Figura);
 
 /// <summary>Edita um texto da figura: <c>prancha</c>, <c>titulo</c>, <c>texto</c> ou <c>fonte</c>.</summary>
@@ -61,7 +62,9 @@ internal static class MotorFiguras
 
     public static Efeito? Calcular(Projeto p, ComandoFigura c)
     {
-        var camada = (p.Figuras ?? CamadaFiguras.Inicial(p)).Select(f => f.Clonar()).ToList();
+        var original = p.Figuras ?? CamadaFiguras.Inicial(p);
+        // A lista muda nas inclusões, mas só uma figura por comando precisa ser clonada.
+        var camada = original.Select(f => f.Id == c.Figura ? f.Clonar() : f).ToList();
         string? campo = null;
         if (c is IncluirFigura inc)
         {
@@ -105,7 +108,14 @@ internal static class MotorFiguras
                     campo = d.Campo;
                     break;
                 case IncluirMarcacao d:
-                    fig.Marcacoes.Add(NovaMarcacao(fig, d));
+                    var novaMarca = NovaMarcacao(fig, d);
+                    if (d.ItemVinculado is { } alvo)
+                    {
+                        if (!novaMarca.Numerada || p.Item(alvo) is not { Incluido: true })
+                            throw new ComandoRecusadoException("Escolha um item incluído e marque uma região ou uma seta.");
+                        novaMarca.Itens = CamadaFiguras.TextoDosItens(p, [alvo]);
+                    }
+                    fig.Marcacoes.Add(novaMarca);
                     campo = d.Marcacao;
                     break;
                 default:
@@ -117,7 +127,7 @@ internal static class MotorFiguras
         var antes = p.Figuras is null ? null : CamadaFiguras.Escrever(p.Figuras);
         var depois = CamadaFiguras.Escrever(camada);
         // Sem mudança: nada a registrar (comparado com a camada atual, ou com a inicial se ainda não há camada).
-        var referencia = antes ?? CamadaFiguras.Escrever(CamadaFiguras.Inicial(p));
+        var referencia = antes ?? CamadaFiguras.Escrever(original);
         if (JsonNode.DeepEquals(referencia, depois)) return null;
         return new Efeito(c.GetType().Name, c.Figura, campo, antes, depois);
     }
@@ -216,8 +226,10 @@ internal static class MotorFiguras
             case VincularItens d:
                 if (!m.Numerada) throw new ComandoRecusadoException("O texto livre não tem legenda para ligar a itens.");
                 foreach (var it in d.Itens)
-                    if (p.Item(it) is null) throw new ComandoRecusadoException("O item não existe no relatório.");
+                    if (p.Item(it) is not { } item || !item.Incluido && !CamadaFiguras.ItensCitados(m.Itens).Contains(it))
+                        throw new ComandoRecusadoException("O item não está incluído no relatório.");
                 m.Itens = CamadaFiguras.TextoDosItens(p, d.Itens);
+                m.VinculoRevisado = m.NotaOriginal is not null;
                 break;
         }
         return id;
@@ -239,7 +251,7 @@ internal static class MotorFiguras
         if (v.Length != 4) throw new ComandoRecusadoException("Região inválida.");
         double x0 = Limitar(Math.Min(v[0], v[2])), x1 = Limitar(Math.Max(v[0], v[2]));
         double y0 = Limitar(Math.Min(v[1], v[3])), y1 = Limitar(Math.Max(v[1], v[3]));
-        if (x1 - x0 < .005 || y1 - y0 < .005) throw new ComandoRecusadoException("A região é pequena demais: arraste um retângulo maior.");
+        if (x1 - x0 < .005 - 1e-12 || y1 - y0 < .005 - 1e-12) throw new ComandoRecusadoException("A região é pequena demais: arraste um retângulo maior.");
         return new[] { x0, y0, x1, y1 };
     }
 

@@ -45,6 +45,8 @@ public sealed partial class MainWindow
             await ConferirCampoFicticioAsync(painel);
             painel.Children.Clear();
             await ConferirDespachoFicticioAsync(painel);
+            painel.Children.Clear();
+            await ConferirControlesTextoRicoAsync(painel);
         }
         finally { janela.Close(); }
     }
@@ -61,8 +63,8 @@ public sealed partial class MainWindow
         await prancha.ValidarAsync();
         if (aplicada != "ARQ 02/03") throw new InvalidOperationException("A validação da prancha ignorou a escolha.");
 
-        var area = RecortePdf.DeTela(300, 150, 100, 50, 400, 200, 960, 480, JanelaPrancha.DpiRecorte);
-        if (area != new RecortePdf(240, 120, 480, 240, 1000, 500)) throw new InvalidOperationException("Escala ou sentido do recorte incorreto.");
+        var area = RecortePdf.ParaRelatorio(300, 150, 100, 50, 400, 200, 960, 480, QualidadeRecorte.Impressao);
+        if (area != new RecortePdf(240, 120, 480, 240, 2200, 1100) { Dpi = 440 }) throw new InvalidOperationException("Escala ou sentido do recorte incorreto.");
         var figura = new FiguraRevisao { Id = "fig_ficticia", Marcacoes = [
             new() { Id = "regiao", Tipo = TiposMarcacao.Regiao, Caixa = [.1, .2, .4, .6], Alvo = [.25, .4] },
             new() { Id = "seta", Tipo = TiposMarcacao.Seta, Alvo = [.65, .45] },

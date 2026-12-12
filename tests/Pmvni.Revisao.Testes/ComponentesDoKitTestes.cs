@@ -32,6 +32,14 @@ public sealed class ComponentesDoKitTestes : IDisposable
         File.WriteAllText(Path.Combine(d, "plugin.json"), "{\"name\":\"" + plugin + "\",\"version\":\"" + versao + "\"}");
     }
 
+    [Fact]
+    public void Antigravity_le_o_manifesto_na_raiz_do_plugin()
+    {
+        var pasta = Directory.CreateDirectory(Path.Combine(KitLocal, "01 - PLUGINS", "plugins", "analise-antigravity"));
+        File.WriteAllText(Path.Combine(pasta.FullName, "plugin.json"), """{"version":"1.0.3"}""");
+        Assert.Equal("1.0.3", ComponentesDoKit.VersaoDoPlugin(KitLocal, "analise-antigravity"));
+    }
+
     void PmvniKitJson(string fonte) =>
         File.WriteAllText(Path.Combine(CodexHome, "pmvni-kit.json"),
             System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["kit_root"] = KitLocal, ["fonte"] = fonte }));

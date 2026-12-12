@@ -28,7 +28,7 @@ internal sealed record LeituraDoCarimbo(IReadOnlyList<DadoDoCarimbo> Campos, IRe
 /// o enxugamento do contexto que a página monta, a leitura do carimbo e do quadro de áreas por regras e a validação das respostas da IA
 /// antes do uso. Regra de todas: a geometria e os números vêm do cálculo (cad-checks.js); a IA só classifica, associa e redige, e o que
 /// ela devolve só vale se apontar para ids, linhas e valores que estavam no pedido.</summary>
-internal static class ConferenciaAutomaticaCad
+internal static partial class ConferenciaAutomaticaCad
 {
     // ───────────── contexto ─────────────
 
@@ -220,42 +220,9 @@ internal static class ConferenciaAutomaticaCad
         c => new Regex(@"^(?:" + c.Padrao + @")(?![A-Z0-9])\s*[:=\-–.]*\s*", RegexOptions.CultureInvariant), StringComparer.Ordinal);
 
     static readonly Regex Registro = new(@"\s*[-–,/]?\s*\b(?:CAU|CREA|RRT|ART|REGISTRO|CPF|CNPJ)\b.*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    static readonly Regex NumeroNaLinha = new(@"(?<![\d.,])(?<n>\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)(?![\d])\s*(?<u>M²|M2|M\^2|%)?", RegexOptions.CultureInvariant);
     static readonly Regex PalavrasDoCarimbo = new(
         @"PROPRIET|REQUERENTE|AUTOR|RESP|PROJETISTA|ARQUITET|ENGENHEIR|ENDERE|LOCAL|LOGRADOURO|LOTE|QUADRA|BAIRRO|AREA|ESCALA|INSCRI|TAXA|COEF|PAVIMENTO|PAV\.|TERREO|CREA|CAU|OBRA|PERMEAV|M2|M²",
         RegexOptions.CultureInvariant);
-
-    /// <summary>O texto para comparar com os rótulos: maiúsculas e sem acentos, com o MESMO comprimento do original (cada letra acentuada
-    /// vira a letra-base), para os índices de um valerem no outro.</summary>
-    internal static string Normal(string s)
-    {
-        var sb = new StringBuilder(s.Length);
-        foreach (var c in s)
-        {
-            // Metade de um par substituto (emoji, símbolo raro) não se normaliza sozinha: passa como está.
-            if (char.IsSurrogate(c)) { sb.Append(c); continue; }
-            var decomposto = c.ToString().Normalize(NormalizationForm.FormD);
-            var letra = decomposto.FirstOrDefault(x => CharUnicodeInfo.GetUnicodeCategory(x) != UnicodeCategory.NonSpacingMark);
-            sb.Append(letra == default ? c : char.ToUpperInvariant(letra));
-        }
-        return sb.ToString();
-    }
-
-    /// <summary>O texto com os acentos compostos (um caractere por letra acentuada). Texto com caractere inválido fica como veio.</summary>
-    static string Composto(string s)
-    {
-        try { return s.Normalize(NormalizationForm.FormC); }
-        catch (ArgumentException) { return s; }
-    }
-
-    /// <summary>"1.234,56" → 1234.56; "360,00" → 360; "12.5" → 12.5. null se não for número.</summary>
-    internal static double? LerNumero(string? s)
-    {
-        if (string.IsNullOrWhiteSpace(s)) return null;
-        s = s.Trim();
-        s = Regex.IsMatch(s, @"^\d{1,3}(\.\d{3})+(,\d+)?$") ? s.Replace(".", "", StringComparison.Ordinal).Replace(',', '.') : s.Replace(',', '.');
-        return double.TryParse(s, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) && v >= 0 ? v : null;
-    }
 
     /// <summary>Junta os textos do desenho em linhas: mesma altura (dentro de 60% da altura do texto) e vizinhos na horizontal; um vão
     /// largo separa colunas (o carimbo não se mistura com o desenho ao lado). Os layouts de papel vêm antes do Model.</summary>
@@ -440,50 +407,6 @@ internal static class ConferenciaAutomaticaCad
         };
     }
 
-    sealed record TipoDeArea(string Chave, bool Indice, Func<string, string> Rotulo);
-
-    /// <summary>O que a linha declara, pelo rótulo (texto já em <see cref="Normal"/>): uma área (terreno, construída, projeção,
-    /// permeável, computável, pavimento…) ou um índice (TO, CA, TP). null = não é linha de quadro de áreas.</summary>
-    static TipoDeArea? RotuloDeArea(string normal)
-    {
-        static string DaPrancha(string original)
-        {
-            // O rótulo como está na prancha: o texto antes do número, sem pontuação no fim.
-            var m = Regex.Match(original, @"[:=]|\d");
-            var r = (m.Success && m.Index > 2 ? original[..m.Index] : original).Trim(' ', ':', '=', '-', '–', '.', '(');
-            return r.Length > 60 ? r[..60] : r;
-        }
-        if (Regex.IsMatch(normal, @"^(?:TAXA\s+DE\s+OCUPACAO|T\.?\s?O\.?(?![A-Z0-9]))")) return new("to", true, _ => "Taxa de ocupação");
-        if (Regex.IsMatch(normal, @"^(?:TAXA\s+DE\s+PERMEABILIDADE|T\.?\s?P\.?(?![A-Z0-9]))")) return new("tp", true, _ => "Taxa de permeabilidade");
-        if (Regex.IsMatch(normal, @"^(?:COEFICIENTE\s+DE\s+APROVEITAMENTO|C\.?\s?A\.?(?![A-Z0-9]))")) return new("ca", true, _ => "Coeficiente de aproveitamento");
-        if (!Regex.IsMatch(normal, @"^AREA(?![A-Z0-9])")) return null;
-        if (Regex.IsMatch(normal, @"\b(?:TERRENO|LOTE)\b")) return new("terreno", false, _ => "Área do terreno");
-        if (normal.Contains("PERMEAVEL", StringComparison.Ordinal)) return new("permeavel", false, _ => "Área permeável");
-        if (normal.Contains("PROJECAO", StringComparison.Ordinal)) return new("projecao", false, _ => "Área de projeção");
-        if (normal.Contains("COMPUTAVEL", StringComparison.Ordinal)) return new("computavel", false, _ => "Área computável");
-        if (Regex.IsMatch(normal, @"PAVIMENTO|\bPAV\b|TERREO|SUPERIOR|SUBSOLO|COBERTURA|MEZANINO|PILOTIS|\bTIPO\b")) return new("pavimento", false, DaPrancha);
-        if (Regex.IsMatch(normal, @"CONSTRUIDA|CONSTRUCAO|CONSTRUIR|EDIFICADA|\bTOTAL\b")) return new("construida", false, DaPrancha);
-        return new("outra", false, DaPrancha);
-    }
-
-    /// <summary>O número que a linha declara: o que traz a unidade (m², %), senão o último número da linha (o primeiro costuma ser o
-    /// ordinal do pavimento).</summary>
-    static double? NumeroDaArea(string normal, bool indice)
-    {
-        // "2º PAVIMENTO", "2O PAV." e "BLOCO 3A" não declaram área: número sem unidade colado a uma letra ou a um ordinal não vale.
-        bool Ordinal(Match m)
-        {
-            if (m.Groups["u"].Length > 0 || m.Groups["n"].Length > 2 || !m.Groups["n"].Value.All(char.IsAsciiDigit)) return false;
-            var fim = m.Groups["n"].Index + m.Groups["n"].Length;
-            return fim < normal.Length && (char.IsLetter(normal[fim]) || normal[fim] is 'º' or '°' or 'ª');
-        }
-        var achados = NumeroNaLinha.Matches(normal).Where(m => LerNumero(m.Groups["n"].Value) is not null && !Ordinal(m)).ToList();
-        if (achados.Count == 0) return null;
-        var comUnidade = achados.LastOrDefault(m => indice ? m.Groups["u"].Value == "%" : m.Groups["u"].Value is "M²" or "M2" or "M^2");
-        var escolhido = comUnidade ?? (indice ? achados[^1] : achados.LastOrDefault(m => m.Groups["u"].Value != "%"));
-        return escolhido is null ? null : LerNumero(escolhido.Groups["n"].Value);
-    }
-
     internal const string InstrucoesCarimbo =
         "Você auxilia um analista de projetos de obras de uma prefeitura a ler o carimbo e o quadro de áreas de uma prancha CAD. " +
         "Os dados trazem linhas de texto da prancha (numero, texto), os campos que as regras do aplicativo não acharam (faltam) e o que já foi achado. " +
@@ -555,8 +478,13 @@ internal static class ConferenciaAutomaticaCad
         {
             if (Texto(item["chave"])?.Trim().ToLowerInvariant() is not { } chave || !ChavesDeArea.Contains(chave)) continue;
             if (Numero(item["valor"]) is not { } valor || valor <= 0 || Linha(item["linha"]) is not { } linha) continue;
-            var numeros = NumeroNaLinha.Matches(Normal(linha.Texto)).Select(m => LerNumero(m.Groups["n"].Value)).OfType<double>();
-            if (!numeros.Any(n => Math.Abs(n - valor) <= 0.005)) continue;
+            var normal = Normal(linha.Texto);
+            var tipo = RotuloDeArea(normal) ?? RotuloDeArea("AREA " + normal);
+            if (tipo is { Indice: true } || tipo is { Chave: not "outra" } && tipo.Chave != chave) continue;
+            if (chave != "outra" && Regex.IsMatch(normal, @"IMPERMEA|NAO[\s_.-]*(?:PERMEA|COMPUTA)")) continue;
+            if (NumeroDaArea(normal, false) is not { } n || Math.Abs(n - valor) > 0.005) continue;
+            // Use o número efetivo da prancha, inclusive quando a IA arredondou a resposta.
+            valor = n;
             if (areas.Any(a => Math.Abs(a.Valor - valor) <= 0.005 && a.Ids.Intersect(linha.Ids, StringComparer.Ordinal).Any())) continue;
             var rotulo = Limpo(Texto(item["rotulo"]) ?? "");
             if (rotulo.Length == 0 || rotulo.Length > 60) rotulo = chave switch

@@ -28,7 +28,7 @@ public sealed partial class LinhaDeConta : UserControl
         public TextBox Caixa { get; }
         public Grid Raiz { get; }
         readonly TextBlock unidade;
-        string? trocado;
+        bool trocando;
         public event Action? Digitado;
 
         public CaixaDeValor(string nome, double largura)
@@ -40,11 +40,9 @@ public sealed partial class LinhaDeConta : UserControl
             Raiz = new Grid { Width = largura, VerticalAlignment = VerticalAlignment.Center };
             Raiz.Children.Add(Caixa);
             Raiz.Children.Add(unidade);
-            Caixa.TextChanged += (_, _) =>
+            Caixa.TextChanging += (_, _) =>
             {
-                if (trocado is not null && Caixa.Text == trocado) { trocado = null; return; }
-                trocado = null;
-                Digitado?.Invoke();
+                if (!trocando && !Caixa.IsReadOnly) Digitado?.Invoke();
             };
         }
 
@@ -64,8 +62,9 @@ public sealed partial class LinhaDeConta : UserControl
         public void Trocar(string texto)
         {
             if (Caixa.Text == texto) return;
-            trocado = texto;
-            Caixa.Text = texto;
+            trocando = true;
+            try { Caixa.Text = texto; }
+            finally { trocando = false; }
         }
 
         public (decimal Valor, int Casas)? Ler() => RecalculoLinha.LerNumero(Caixa.Text.Trim());
@@ -140,12 +139,10 @@ public sealed partial class LinhaDeConta : UserControl
             AutomationProperties.SetName(Visivel, "Mostrar " + rotulo + " no relatório");
             Dicas.Aplicar(Visivel, "Aparece no relatório", "Desmarcado, este valor sai do relatório; dá para desfazer.");
             Visivel.Click += async (_, _) => { if (AoMudarVisibilidade is { } f) await f(Campo, Visivel.IsChecked == true); };
-            Grid.SetRow(Visivel, 1);
             grade.Children.Add(Visivel);
         }
 
         var meio = new StackPanel { Spacing = 6 };
-        Grid.SetColumn(meio, 1);
         var cabecalho = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, CentrarNaLinha = true, MinHeight = 20 };
         cabecalho.Children.Add(new TextBlock { Text = rotulo, Style = Estilo("PmvniJanelaRotulo") });
         marcaPendente = new Border { Style = Estilo("PmvniJanelaMarcaPendente"), Visibility = Visibility.Collapsed,
@@ -158,8 +155,7 @@ public sealed partial class LinhaDeConta : UserControl
         Restaurar.Visibility = Visibility.Collapsed;
         Restaurar.Click += async (_, _) => { if (AoRestaurar is { } f) await f(Campo); };
         cabecalho.Children.Add(Restaurar);
-        GradeDoCampo.PosicionarCabecalho(grade, cabecalho, 1);
-        Grid.SetRow(meio, 1);
+        GradeDoCampo.Montar(grade, cabecalho, 1, meio);
 
         // 5.2.1: números, menus e chips quebram para a linha de baixo quando a janela é estreita (nada é cortado); o texto do chip quebra.
         var valores = new PainelQuebra { Espaco = 8, EspacoLinhas = 8, CentrarNaLinha = true };
@@ -236,7 +232,7 @@ public sealed partial class LinhaDeConta : UserControl
             caixa.Caixa.KeyDown += async (_, e) =>
             {
                 if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; await ValidarAgoraAsync(); }
-                else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; Preencher(gravado); AoDigitar?.Invoke(Campo, gravado); }
+                else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; Descartar(); }
             };
         }
 
@@ -244,7 +240,7 @@ public sealed partial class LinhaDeConta : UserControl
         {
             Motivo = new TextBox { PlaceholderText = "Motivo da decisão (obrigatório)", TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, IsReadOnly = !editavel };
             AutomationProperties.SetName(Motivo, "Motivo do veredito mudado à mão");
-            Motivo.TextChanged += (_, _) =>
+            Motivo.TextChanging += (_, _) =>
             {
                 if (motivoTrocado is not null && Motivo.Text == motivoTrocado) { motivoTrocado = null; return; }
                 motivoTrocado = null;
@@ -268,7 +264,6 @@ public sealed partial class LinhaDeConta : UserControl
         AutomationProperties.SetName(Validar, "Validar " + rotulo);
         Dicas.Aplicar(Validar, "Validar", "Aplica o valor ao relatório (também com Enter); a conta se refaz sozinha.");
         Validar.Click += async (_, _) => await ValidarAgoraAsync();
-        Grid.SetRow(Validar, 1);
         Grid.SetColumn(Validar, 2);
         grade.Children.Add(Validar);
         Content = new Border { Style = Estilo("PmvniJanelaLinha"), Child = grade };
@@ -366,6 +361,15 @@ public sealed partial class LinhaDeConta : UserControl
         && (ReferenceEquals(f, CaixaA.Caixa) || ReferenceEquals(f, CaixaB?.Caixa));
 
     /// <summary>O texto do campo que as caixas e os menus dizem agora; null se um número não se lê.</summary>
+    ContaEditavel? CalculoAtual()
+    {
+        if (conta is null || CaixaA.Ler() is not var (a, _) || CaixaB!.Ler() is not var (b, _) ||
+            operador == OperadorConta.Divisao && b == 0) return null;
+        var calculo = conta with { A = a, B = b, Operador = operador, VezesCem = operador == OperadorConta.Divisao && conta.VezesCem };
+        try { _ = calculo.Resultado; return calculo; }
+        catch (OverflowException) { return null; }
+    }
+
     public string? TextoAtual()
     {
         if (Modo == Tipo.Resultado) return gravado;
@@ -373,8 +377,7 @@ public sealed partial class LinhaDeConta : UserControl
         switch (Modo)
         {
             case Tipo.Calculo:
-                if (conta is null || CaixaB!.Ler() is not var (b, _)) return null;
-                return (conta with { A = a, B = b, Operador = operador, VezesCem = operador == OperadorConta.Divisao && conta.VezesCem }).Texto(gravado);
+                return CalculoAtual()?.Texto(gravado);
             case Tipo.Projeto:
                 return VereditoDaLinha.TrocarValor(gravado, a, casasA);
             default:
@@ -405,9 +408,10 @@ public sealed partial class LinhaDeConta : UserControl
     void MostrarResultado()
     {
         if (conta is null) return;
-        var nova = CaixaA.Ler() is var (a, _) && CaixaB!.Ler() is var (b, _) ? conta with { A = a, B = b, Operador = operador, VezesCem = operador == OperadorConta.Divisao && conta.VezesCem } : null;
+        var nova = CalculoAtual();
         var pct = conta.VezesCem || ContaIndice.Ler(gravado)?.Resultado.Unidade == "%";
-        textoChip.Text = nova is null ? "Número inválido" : RecalculoLinha.Formatar(nova.Resultado, nova.Casas, pct ? "%" : unidadeDoResultado);
+        textoChip.Text = nova is not null ? RecalculoLinha.Formatar(nova.Resultado, nova.Casas, pct ? "%" : unidadeDoResultado)
+            : operador == OperadorConta.Divisao && CaixaB?.Ler()?.Valor == 0 ? "Divisor zero" : "Número inválido";
     }
 
     /// <summary>As caixas e os menus a partir de um texto do campo (o gravado, ou o pendente de uma janela remontada).</summary>
@@ -449,7 +453,7 @@ public sealed partial class LinhaDeConta : UserControl
         gravado = textoGravado;
         if (Modo == Tipo.Calculo) conta = ContaEditavel.De(textoGravado);
         if (Modo == Tipo.Limite && LimiteEditavel.De(textoGravado) is { } l) unidadeDoValor = l.Unidade;
-        if (!TemFoco && !pendente) Preencher(textoGravado);
+        if (!pendente && (!TemFoco || TextoAtual() != textoGravado)) Preencher(textoGravado);
         else if (pendente && textoPendente is not null && !TemFoco && TextoAtual() != textoPendente) Preencher(textoPendente);
         if (Modo == Tipo.Calculo) MostrarResultado();
         marcaAlterado.Visibility = Restaurar.Visibility = alterado ? Visibility.Visible : Visibility.Collapsed;
@@ -505,6 +509,7 @@ public sealed partial class LinhaDeConta : UserControl
     {
         Preencher(gravado);
         DefinirPendente(false);
+        AoDigitar?.Invoke(Campo, gravado);
     }
 
     /// <summary>O mesmo que clicar no ✓ (o roteiro usa).</summary>

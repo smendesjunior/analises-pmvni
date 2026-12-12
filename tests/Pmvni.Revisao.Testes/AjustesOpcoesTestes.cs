@@ -11,6 +11,69 @@ namespace Pmvni.Revisao.Testes;
 public class AjustesOpcoesTestes
 {
     [Fact]
+    public void cada_modulo_de_trabalho_pode_ser_escolhido_como_inicial()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-inicio");
+        Assert.Equal("ultimo", Ajustes.OpcoesAbrirEm[0]);
+        Assert.DoesNotContain(nameof(Modulo.Ajustes), Ajustes.OpcoesAbrirEm);
+        foreach (var modulo in Faixas.Disponiveis.Where(m => m != Modulo.Ajustes))
+        {
+            var inicio = modulo.ToString();
+            Assert.Contains(inicio, Ajustes.OpcoesAbrirEm);
+            new Ajustes { AbrirEm = inicio }.Salvar(pasta);
+            Assert.Equal(modulo, Ajustes.Carregar(pasta).ModuloAoAbrir());
+        }
+    }
+
+    [Fact]
+    public void restaurar_preserva_todos_os_recentes_mesmo_quando_excedem_dez()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-restaurar-recentes");
+        var a = new Ajustes { RecentesMax = 20 };
+        for (int i = 0; i < 15; i++) a.AdicionarRecente($"relatorio-{i}.rpmvni");
+        var anteriores = a.Recentes.ToArray();
+        a.Salvar(pasta, restaurar: true);
+        var b = Ajustes.Carregar(pasta);
+        Assert.Equal(anteriores, b.Recentes);
+        Assert.Equal(20, b.RecentesMax);
+    }
+
+    [Fact]
+    public void falha_de_leitura_nao_autoriza_substituir_o_perfil_por_padroes()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-protegidos");
+        new Ajustes { Tema = "escuro" }.Salvar(pasta);
+        var provisoria = new Ajustes { SomenteLeitura = true };
+        Assert.Throws<IOException>(() => provisoria.Salvar(pasta));
+        Assert.Throws<IOException>(() => provisoria.Salvar(pasta, restaurar: true));
+        Assert.Equal("escuro", Ajustes.Carregar(pasta).Tema);
+    }
+
+    [Fact]
+    public void restauracao_so_muda_as_preferencias_apos_gravar()
+    {
+        using var pasta = Ambiente.PastaDeTeste("ajustes-restaurar");
+        var a = new Ajustes { Tema = "escuro", PluginDaAnalise = "claude", ProfissionalNome = "Teste", PastaKit = @"C:\kit" };
+        a.DefinirAssinatura("arquivo", @"C:\teste.pfx");
+        a.Salvar(pasta);
+        var arquivo = Path.Combine(pasta, Ajustes.NomeArquivo);
+        using (File.Open(arquivo, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.True(Record.Exception(() => a.Salvar(pasta, restaurar: true)) is IOException or UnauthorizedAccessException);
+        Assert.Equal("escuro", a.Tema);
+        Assert.True(a.AssinaturaConfigurada);
+        Assert.Equal("claude", Ajustes.Carregar(pasta).PluginDaAnalise);
+        a.Salvar(pasta, restaurar: true);
+        foreach (var b in new[] { a, Ajustes.Carregar(pasta) })
+        {
+            Assert.Equal("sistema", b.Tema);
+            Assert.False(b.AssinaturaConfigurada);
+            Assert.Null(b.PastaKit);
+            Assert.Equal("chatgpt", b.PluginDaAnalise);
+            Assert.Equal("Teste", b.ProfissionalNome);
+        }
+    }
+
+    [Fact]
     public void padroes_iguais_ao_comportamento_de_antes()
     {
         var a = new Ajustes();

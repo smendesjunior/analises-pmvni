@@ -99,7 +99,7 @@ internal static class TextoPdfAlvara
                 using var pagina = imagens.GetPage((uint)n - 1);
                 using var fluxo = new InMemoryRandomAccessStream();
                 double escala = Math.Min(2.5, OcrEngine.MaxImageDimension / Math.Max(pagina.Size.Width, pagina.Size.Height));
-                await pagina.RenderToStreamAsync(fluxo, new PdfPageRenderOptions { DestinationWidth = (uint)Math.Max(1, pagina.Size.Width * escala) });
+                await pagina.RenderizarNoEditorAsync(fluxo, new PdfPageRenderOptions { DestinationWidth = (uint)Math.Max(1, pagina.Size.Width * escala) });
                 fluxo.Seek(0);
                 var decoder = await BitmapDecoder.CreateAsync(fluxo);
                 using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore);

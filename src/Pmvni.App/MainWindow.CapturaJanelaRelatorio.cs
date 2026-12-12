@@ -100,6 +100,8 @@ public sealed partial class MainWindow
         const string campo = "titulo";
         await SelecionarAsync(item);
         AbrirJanelaGrupo(campo);
+        await ConferirControlesDoRelatorioAsync(pasta, item);
+        await ConferirIaDoRelatorioAsync(pasta);
         LinhaDeCampo Linha() => camposNoPainel[campo].Linha;
         var original = Linha().Caixa.Text;
         var vizinho = camposNoPainel.First(par => par.Key != campo);
@@ -157,9 +159,9 @@ public sealed partial class MainWindow
             linha.Mostrar("Texto fictício", true, true, true);
             R.PropCampos.UpdateLayout();
             double Topo(FrameworkElement controle) => controle.TransformToVisual(linha).TransformPoint(default).Y;
-            if (linha.Caixa.ActualWidth <= 0 || new FrameworkElement[] { linha.Validar, linha.Ia, linha.Visivel! }
-                .Any(controle => Math.Abs(Topo(controle) - Topo(linha.Caixa)) > 1))
-                throw new InvalidOperationException("As ações não acompanharam a caixa após a quebra do cabeçalho.");
+            if (linha.Caixa.ActualWidth < linha.ActualWidth - 30 || new FrameworkElement[] { linha.Validar, linha.Ia, linha.Visivel! }
+                .Any(controle => Topo(controle) + controle.ActualHeight > Topo(linha.Caixa) + 1))
+                throw new InvalidOperationException("O cabeçalho ocupa o espaço da caixa ou as ações se sobrepõem ao texto.");
             var enviado = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             linha.AoPedirIa += (_, instrucao) => { enviado.TrySetResult(instrucao); return Task.CompletedTask; };
             new ButtonAutomationPeer(linha.Ia).Invoke();

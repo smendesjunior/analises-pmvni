@@ -47,6 +47,8 @@ public sealed record OpcoesMapa
     /// <summary>As cotas do lote do projeto (2026-11-17): lados do lote, domínio do DNIT e eixo → terreno (BR-262 perto) e largura da rua
     /// em frente. Desligadas, o mapa fica como antes.</summary>
     public bool Cotas { get; init; } = true;
+    /// <summary>Na janela da análise, retirar as cotas não desfaz o zoom escolhido para o lote.</summary>
+    public bool ManterEnquadramento { get; init; }
     /// <summary>As linhas do quadro do terreno (janela do mapa, 28/11/2026). Null = como antes: todas, e o proprietário só com
     /// <see cref="ComDonos"/>. Escolhido, o proprietário vem do cadastro mesmo sem <see cref="ComDonos"/> (só no quadro, não na ficha).</summary>
     public CamposDoQuadro? Quadro { get; init; }
@@ -64,7 +66,12 @@ public sealed record OpcoesMapa
     public double AproximacaoEfetiva => double.IsFinite(Aproximacao) && Aproximacao > 0 ? Math.Clamp(Aproximacao, AproximacaoMinima, AproximacaoMaxima) : 1;
 }
 
-public sealed record CursoDagua(string Tipo, double Distancia, IReadOnlyList<int> App, bool AtingeLote, int Feicao, Coordinate? PontoLote, Coordinate? PontoCalha);
+public sealed record CursoDagua(string Tipo, double Distancia, IReadOnlyList<int> App, bool AtingeLote, int Feicao, Coordinate? PontoLote, Coordinate? PontoCalha)
+{
+    public bool ConferirFaixa { get; init; }
+    public bool Canalizado => Tipo.StartsWith("Canaliz", StringComparison.OrdinalIgnoreCase);
+    internal Coordinate? PontoReferencia { get; init; }
+}
 /// <summary>A BR-262 em relação ao lote. <see cref="PontoEixo"/> e <see cref="PontoLote"/>: o par de pontos mais próximos (eixo e borda do
 /// lote), para as cotas do mapa; nulos quando o eixo cruza o lote.</summary>
 public sealed record FaixaBr262(double DistanciaEixo, double Dominio, Coordinate? PontoEixo, bool DentroDaReferencia, Coordinate? PontoLote = null);
@@ -91,6 +98,7 @@ public sealed class MapaGerado
     public double AreaGeometria { get; init; }
     public IReadOnlyList<CursoDagua> CursosDagua { get; init; } = [];
     public bool AppAtingeLote { get; init; }
+    public bool AppAConferir => CursosDagua.Any(r => r.ConferirFaixa);
     public string Auc { get; init; } = "";
     public string PerimetroUrbano { get; init; } = "";
     public FaixaBr262? Br262 { get; init; }
@@ -244,49 +252,7 @@ public static class MapaLocalizacao
 
     static double DistPontoSegmento(Coordinate p, Coordinate a, Coordinate b) => p.Distance(Pe(p, a, b));
 
-    static bool Cruzam(Coordinate a, Coordinate b, Coordinate c, Coordinate d)
-    {
-        static double O(Coordinate p, Coordinate q, Coordinate r) => (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
-        return O(a, b, c) * O(a, b, d) < 0 && O(c, d, a) * O(c, d, b) < 0;
-    }
-
-    /// <summary>A menor distância (m) entre as linhas e o lote (0 se tocam ou atravessam) e o par de pontos mais próximos
-    /// (o do lote e o da linha), para a cota no mapa.</summary>
-    internal static (double Dist, (Coordinate Lote, Coordinate Linha)? Par) DistanciaLinhaLote(List<Coordinate[]> linhas, List<Coordinate[]> lote)
-    {
-        var bordas = Bordas(lote).ToList();
-        var melhor = double.PositiveInfinity;
-        (Coordinate, Coordinate)? par = null;
-        foreach (var linha in linhas)
-            for (var i = 0; i + 1 < linha.Length; i++)
-            {
-                var (a, b) = (linha[i], linha[i + 1]);
-                if (Dentro(a, lote) || Dentro(b, lote)) return (0, null);
-                foreach (var (c, d) in bordas)
-                {
-                    if (Cruzam(a, b, c, d)) return (0, null);
-                    Testar(a, c, d, true); Testar(b, c, d, true); Testar(c, a, b, false); Testar(d, a, b, false);
-                }
-            }
-        return (melhor, par);
-
-        void Testar(Coordinate q, Coordinate u, Coordinate v, bool qNaLinha)
-        {
-            var f = Pe(q, u, v);
-            var dist = q.Distance(f);
-            if (dist < melhor) { melhor = dist; par = qNaLinha ? (f, q) : (q, f); }
-        }
-    }
-
-    /// <summary>Largura(s) de APP gravada(s) na base: "30" → [30]; "1530" → [15, 30] (uma por margem).</summary>
-    internal static List<int> FaixaApp(string? valor)
-    {
-        var v = new string((valor ?? "").Where(char.IsAsciiDigit).ToArray());
-        if (v.Length == 0) return [];
-        if (v.Length <= 2) return [int.Parse(v, CultureInfo.InvariantCulture)];
-        var meio = v.Length / 2;
-        return new SortedSet<int> { int.Parse(v[..meio], CultureInfo.InvariantCulture), int.Parse(v[meio..], CultureInfo.InvariantCulture) }.ToList();
-    }
+    internal static List<int> FaixaApp(string? valor) => CondicionantesTerritoriais.Larguras(valor);
 
     static double? Numero(string? v) => AnaliseImovel.Numero(string.IsNullOrWhiteSpace(v) ? null : v);
 
@@ -354,10 +320,10 @@ public static class MapaLocalizacao
     public static bool EhRodovia(string nome)
     {
         var n = nome.ToUpperInvariant();
-        return n.StartsWith("BR ") || n.StartsWith("BR-") || n.StartsWith("ROD") || n.StartsWith("ES ") || n.StartsWith("ES-");
+        return EhBr262(nome) || n.StartsWith("BR ") || n.StartsWith("BR-") || n.StartsWith("ROD") || n.StartsWith("ES ") || n.StartsWith("ES-");
     }
 
-    public static bool EhBr262(string nome) => nome.Contains("262") && nome.Contains("BR", StringComparison.OrdinalIgnoreCase);
+    public static bool EhBr262(string nome) => Regex.IsMatch(nome, @"\bBR[\s.‐‑–-]*262\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>O cadastro marca o dono desconhecido com um texto ("PROPRIETARIO NAO IDENTIFICADO"), que não é nome de pessoa.</summary>
     public static bool SemNome(string nome)
@@ -425,44 +391,6 @@ public static class MapaLocalizacao
         return melhor.Nome;
     }
 
-    /// <summary>APP e cursos d'água próximos, AUC e perímetro urbano do lote (base municipal; não é laudo).</summary>
-    static (List<CursoDagua> Cursos, bool AppAtinge, string Auc, string Perimetro) Condicionantes(BaseQgis b, Fe alvo, double raio = 250.0)
-    {
-        var cen = Centro(alvo.Partes);
-        var rios = new List<CursoDagua>();
-        foreach (var h in Em(b, Camada.HidroApp, Expandido(alvo.Bb, raio)).Where(h => h.Tipo == 'L'))
-        {
-            var (dist, par) = DistanciaLinhaLote(h.Partes, alvo.Partes);
-            var larg = FaixaApp(h.Campo("APP"));
-            var tipo = h.Campo("TIPO");
-            rios.Add(new CursoDagua(tipo.Length > 0 ? tipo : "Curso d'água", Math.Round(dist, 1), larg, larg.Count > 0 && dist < larg.Max(), h.Indice, par?.Lote, par?.Linha));
-        }
-        rios = rios.OrderBy(r => r.Distancia).ToList();
-        var ponto = new Envelope(cen);
-        var auc = Em(b, Camada.Auc, ponto).Where(a => a.Tipo == 'A' && Dentro(cen, a.Partes)).Select(a => a.Campo("Perímetro", "Perimetro")).FirstOrDefault() ?? "";
-        var per = Em(b, Camada.PerimetroUrbano, ponto).Where(a => a.Tipo == 'A' && Dentro(cen, a.Partes)).Select(a => a.Campo("NOME")).FirstOrDefault() ?? "";
-        return (rios.Take(3).ToList(), rios.Any(r => r.AtingeLote), auc, per);
-    }
-
-    /// <summary>Distância do lote ao eixo da BR-262 e comparação com a referência indicativa medida a partir do eixo.</summary>
-    static FaixaBr262? FaixaDaBr262(BaseQgis b, Fe alvo, double dominio, double raio = 250.0)
-    {
-        var eixos = Em(b, Camada.Logradouros, Expandido(alvo.Bb, raio)).Where(r => r.Tipo == 'L' && EhBr262(r.Campo("NomeLogra"))).ToList();
-        if (eixos.Count == 0) return null;
-        var (dist, par) = eixos.Select(r => DistanciaLinhaLote(r.Partes, alvo.Partes)).MinBy(t => t.Dist);
-        return new FaixaBr262(Math.Round(dist, 1), dominio, par?.Linha, dist < dominio, par?.Lote);
-    }
-
-    /// <summary>Edificações da base que tocam o lote do projeto (ao menos 1 m² dentro dele). 2026-12-07 (usuário): a mesma seleção da
-    /// análise (<see cref="AnaliseImovel.ProjecoesNoLote"/>), não mais pelo centro do bloco — o mapa desenha exatamente os blocos que o
-    /// quadro das edificações soma.</summary>
-    internal static List<Fe> EdificacoesDoLote(BaseQgis b, Fe alvo)
-    {
-        var feicoes = new List<Feicao>();
-        AnaliseImovel.ProjecoesNoLote(b, alvo.G, feicoes);
-        return feicoes.Select(De).Where(e => e.Tipo == 'A').ToList();
-    }
-
     /// <summary>Lotes que fazem divisa com o lote do projeto (bordas a menos de <paramref name="tol"/> metros).</summary>
     static List<Fe> Vizinhos(BaseQgis b, Fe alvo, IReadOnlySet<int> proprios, double tol = 0.6)
     {
@@ -496,43 +424,27 @@ public static class MapaLocalizacao
 
     // ───────────────────────── fluxo ─────────────────────────
 
-    /// <summary>Como o kit: o lote da base pela inscrição imobiliária (só os dígitos contam; havendo mais de um polígono, o maior).</summary>
+    /// <summary>O lote da base pela inscrição imobiliária. Uma chave repetida exige seleção explícita.</summary>
     public static MapaGerado PorInscricao(BaseQgis b, string inscricao, OpcoesMapa? opcoes = null)
     {
         // a chave normalizada (Inscricoes): "0201041118001" no desenho é a 02010410118001 do cadastro
         string Chave(string? s) => Inscricoes.Normalizar(s) ?? new string((s ?? "").Where(char.IsAsciiDigit).ToArray());
         var dig = Chave(inscricao);
-        var achados = (b[Camada.Lotes]?.Feicoes ?? []).Where(f => f.Geometria is Polygon or MultiPolygon
+        // O índice da base também pode sugerir outras unidades do mesmo terreno. Para desenhar
+        // por inscrição só entram as idênticas. Mantenha a busca por dígitos para chaves antigas.
+        var candidatos = dig.Length == Inscricoes.Digitos ? b.Vincular(dig).Lotes : b[Camada.Lotes]?.Feicoes ?? [];
+        var achados = candidatos.Where(f => f.Geometria is Polygon or MultiPolygon
             && dig.Length > 0 && Chave(f.Atributo("InscImob")) == dig).ToList();
         if (achados.Count == 0) throw new ArgumentException($"Inscrição {inscricao} não encontrada em Lotes.shp.");
-        var alvo = achados.MaxBy(f => Area(De(f).Partes))!;
+        if (achados.Count > 1) throw new ArgumentException("Inscrição com mais de um polígono. Selecione o lote no mapa.");
+        var alvo = achados[0];
         return Gerar(b, alvo.Geometria!, [alvo], opcoes);
     }
 
     internal static (string Zona, string Motivo) CruzarZoneamento(Geometry lote, IEnumerable<Fe> zonas)
     {
-        try
-        {
-            var partes = new Dictionary<string, Geometry>();
-            bool? loteValido = null; // 2026-11-28: a validade do lote é conferida uma vez, não a cada zona
-            foreach (var z in zonas.Where(z => z.Tipo == 'A'))
-            {
-                if (!z.G.IsValid || !(loteValido ??= lote.IsValid)) return ("", "Geometria inválida na base cartográfica");
-                var inter = lote.Intersection(z.G);
-                if (inter.Area <= 0) continue;
-                var nome = z.Campo("ZONA");
-                partes[nome] = partes.TryGetValue(nome, out var anterior) ? anterior.Union(inter) : inter;
-            }
-            if (partes.Count > 1)
-            {
-                var siglas = partes.Keys.Order(StringComparer.Ordinal).Select(z => z.Length > 0 ? z : "sem sigla na base");
-                return ("", "Mais de uma zona (" + string.Join(", ", siglas) + ")");
-            }
-            if (partes.Count == 1 && partes.First() is var par && par.Key.Length > 0 && par.Value.Covers(lote))
-                return (par.Key, "Cobertura integral");
-            return ("", "Cobertura cartográfica parcial ou sem zona identificada");
-        }
-        catch (TopologyException) { return ("", "Geometria inválida na base cartográfica"); }
+        var resultado = ZoneamentoLote.Cruzar(lote, zonas.Select(z => z.At with { Geometria = z.G }));
+        return (resultado.Zona, resultado.Motivo);
     }
 
     /// <summary>O mapa e a ficha do lote já ligado ao cadastro pelo módulo Imóveis (traço fino enquanto o vínculo não for seguro).</summary>
@@ -556,11 +468,16 @@ public static class MapaLocalizacao
         // com as cotas, o recorte mínimo cai de 200 para 120 m: o lote fica maior e as cotas dos lados cabem em letra normal
         // A aproximação (janela do mapa) divide o recorte mínimo; o lote inteiro, com a folga do kit, sempre cabe.
         var zoom = o.AproximacaoEfetiva;
-        var larg = new[] { (o.Cotas ? 120.0 : 200.0) / zoom, lado * 4.0 / zoom, bb.Width / 0.34, bb.Height / 0.40 * W / H }.Max(); // lote inteiro, com folga
+        var minimo = o.Cotas || o.ManterEnquadramento ? 120.0 : 200.0;
+        var larg = Math.Max(Math.Max(minimo, lado * 4.0) / zoom, Math.Max(bb.Width / 0.34, bb.Height / 0.40 * W / H));
 
-        var (cursos, appAtinge, auc, perimetro) = Condicionantes(b, alvo);
+        var cursos = CondicionantesTerritoriais.Cursos(b, lote);
+        var appAtinge = cursos.Any(curso => curso.AtingeLote && !curso.Canalizado);
+        var auc = CondicionantesTerritoriais.Cobertura(b, lote, Camada.Auc, "Perímetro", "Perimetro");
+        var perimetro = CondicionantesTerritoriais.Cobertura(b, lote, Camada.PerimetroUrbano, "NOME");
+        var areaVerde = CondicionantesTerritoriais.AreaVerde(b, lote);
         var rio0 = cursos.Count > 0 ? cursos[0] : null;
-        var br = FaixaDaBr262(b, alvo, o.FaixaDominio);
+        var br = CondicionantesTerritoriais.Rodovia(b, lote, o.FaixaDominio);
         var ver = new List<Coordinate>();
         // os pontos obrigatórios (2026-11-17): o eixo da BR-262 e a calha do curso d'água a até 100 m do lote, para as cotas aparecerem
         if (zoom <= 1 && br is { DistanciaEixo: <= DistanciaCotas, PontoEixo: { } pe }) ver.Add(pe);
@@ -595,13 +512,13 @@ public static class MapaLocalizacao
         var ins = alvo.Campo("InscImob");
         var somaAreas = feicoes.Sum(f => Numero(f.Atributo("AREA")) ?? 0);
         double? areaBase = somaAreas > 0 ? somaAreas : null;
-        var areaGeo = Area(alvo.Partes);
-        var cen = Centro(alvo.Partes);
-        var numeros = Em(b, Camada.NumerosLote, alvo.Bb);
-        var loteN = numeros.Where(n => Dentro(n.Partes[0][0], alvo.Partes)).Select(n => n.Campo("LOTE")).FirstOrDefault() ?? "";
+        var areaGeo = lote.Area;
+        var cen = lote.InteriorPoint.Coordinate;
+        var loteN = string.Join(", ", b.NumerosNoLote(lote, feicoes));
         var pontoCen = new Envelope(cen);
         var quadra = Em(b, Camada.Quadras, pontoCen).Where(q => q.Tipo == 'A' && Dentro(cen, q.Partes)).Select(q => q.Campo("QUADRA")).FirstOrDefault() ?? "";
-        var (zona, motivoZona) = CruzarZoneamento(lote, Em(b, Camada.Zoneamento, alvo.Bb));
+        var zoneamento = ZoneamentoLote.Consultar(b, lote);
+        var (zona, motivoZona) = (zoneamento.Zona, zoneamento.Motivo);
         var envLot = alvo.Bb.Copy();
         envLot.ExpandToInclude(cen);
         var loteamento = Em(b, Camada.Loteamentos, envLot)
@@ -609,18 +526,19 @@ public static class MapaLocalizacao
 
         // 2026-12-07 (usuário): uma só conta da projeção em todo o relatório — a do recorte pelo lote (AnaliseImovel.ProjecoesNoLote), não
         // mais a área gravada no atributo dos blocos cujo centro cai no lote.
-        var edif = AnaliseImovel.ProjecoesNoLote(b, lote);
+        var blocos = new List<Feicao>();
+        var edif = AnaliseImovel.ProjecoesNoLote(b, lote, blocos);
         var areaEdif = edif.Count > 0 ? Math.Round(edif.Sum(e => e.AreaNoLote), 2) : 0;
         var viz = o.ComDonos || o.NomesDosVizinhos ? Vizinhos(b, alvo, proprios) : [];
         var donoNoQuadro = o.Quadro?.HasFlag(CamposDoQuadro.Proprietario) == true;
         var donos = o.ComDonos || o.Candidato || o.NomesDosVizinhos || donoNoQuadro ? Proprietarios(b, viz.Select(v => v.Campo("InscImob")).Prepend(ins)) : [];
         var proprietario = o.ComDonos ? o.Proprietario ?? donos.GetValueOrDefault(ins, "") : "";
-        var cad = ins.Length > 0 ? b.Cadastro.PorInscricao(ins).FirstOrDefault() : null;
+        var cad = ins.Length > 0 ? b.Cadastro.RegistroUnico(ins) : null;
         var confrontantes = new List<VizinhoMapa>();
         foreach (var v in o.ComDonos ? viz : []) // os confrontantes (ficha) só com os nomes do cadastro ligados; os nomes no desenho não bastam
         {
             var vi = v.Campo("InscImob");
-            var vn = Em(b, Camada.NumerosLote, v.Bb).Where(n => Dentro(n.Partes[0][0], v.Partes)).Select(n => n.Campo("LOTE")).FirstOrDefault() ?? "";
+            var vn = string.Join(", ", b.NumerosNoLote(v.G, [v.At]));
             confrontantes.Add(new VizinhoMapa(vi, vn, donos.GetValueOrDefault(vi, "")));
         }
         var rotulos = viz.Where(v => donos.ContainsKey(v.Campo("InscImob"))).Select(v => (v, Curto(donos[v.Campo("InscImob")]))).ToList();
@@ -635,25 +553,16 @@ public static class MapaLocalizacao
         }
         var ficha = new List<string> { titulo, $"Inscrição {ins}" };
         if (!o.Candidato && proprietario.Length > 0) ficha.Insert(1, Encurtar(proprietario, 44));
-        var areas = string.Join(" · ", new[] { areaBase is > 0 ? $"base {Num(areaBase.Value)} m²" : $"calculada {Num(Area(alvo.Partes))} m²", o.AreaDeclarada is > 0 ? $"declarada {Num(o.AreaDeclarada.Value)} m²" : "" }.Where(x => x.Length > 0));
+        var areas = string.Join(" · ", new[] { areaBase is > 0 ? $"base {Num(areaBase.Value)} m²" : $"calculada {Num(areaGeo)} m²", o.AreaDeclarada is > 0 ? $"declarada {Num(o.AreaDeclarada.Value)} m²" : "" }.Where(x => x.Length > 0));
         ficha.Add(string.Join(" · ", new[] { zona.Length > 0 ? $"Zona {zona}" : "", areas }.Where(x => x.Length > 0)));
-        if (appAtinge) ficha.Add(o.Candidato ? "APP NA BASE: SOBREPOSIÇÃO A CONFERIR" : "APP ATINGE O LOTE");
+        if (appAtinge || cursos.Any(curso => curso.ConferirFaixa && !curso.Canalizado)) ficha.Add("APP NA BASE: SOBREPOSIÇÃO A CONFERIR");
+        if (cursos.Any(curso => curso.Canalizado && (curso.AtingeLote || curso.ConferirFaixa))) ficha.Add("CANALIZAÇÃO: CONFERIR FAIXA");
         if (br is { DentroDaReferencia: true }) ficha.Add("BR-262: CONFERIR DOMÍNIO NO DNIT");
 
         var nomeRio = o.NomeRio;
         var nomeInformado = nomeRio.Length > 0;
-        if (!nomeInformado && rio0 is not null)
-        {
-            // calha separada do lote: o ponto da calha; rio cruzando o lote: os vértices DELE junto do lote (nunca o centro do lote)
-            if (rio0.PontoCalha is not null) nomeRio = NomeCurso(b, rio0.PontoCalha);
-            else
-            {
-                var jan = Expandido(alvo.Bb, 20);
-                var h = b[Camada.HidroApp]?.Feicoes.FirstOrDefault(f => f.Indice == rio0.Feicao && f.Geometria is not null);
-                var pts = h is null ? [] : De(h).Partes.SelectMany(l => l).Where(q => jan.Contains(q)).ToList();
-                nomeRio = pts.Select(q => NomeCurso(b, q)).Where(n => n.Length > 0).GroupBy(n => n).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault() ?? "";
-            }
-        }
+        if (!nomeInformado && rio0 is { Canalizado: false })
+            nomeRio = NomeCurso(b, rio0.PontoReferencia);
 
         // O quadro usa dados cadastrais atuais só quando o vínculo resolve para a própria feição desenhada.
         RegistroCadastro? cadastroAtual = null;
@@ -669,29 +578,33 @@ public static class MapaLocalizacao
         var quadroLote = LinhasDoQuadro(o.Quadro, o.ComDonos, ins, donoDoQuadro, endereco, areaBase, areaGeo, o.AreaDeclarada, zona, motivoZona);
         var observacoes = new List<string>();
         if (cadastroAtual is not null) observacoes.Add("Dados do cadastro atual; geometria da inscrição anterior.");
-        if (appAtinge) observacoes.Add("A APP indicada na base atinge o lote.");
+        if (appAtinge) observacoes.Add("A faixa de APP estimada pelo eixo alcança o lote. Conferir a margem.");
+        else if (cursos.Any(curso => curso.ConferirFaixa && !curso.Canalizado)) observacoes.Add("APP a conferir. Verificar largura e margem aplicável.");
+        if (cursos.Any(curso => curso.Canalizado && (curso.AtingeLote || curso.ConferirFaixa)))
+            observacoes.Add("Canalização na base. Conferir a faixa não edificante.");
+        if (areaVerde is not null) observacoes.Add("Conferir indicação de área verde ou preservação na base.");
         if (br is { DentroDaReferencia: true })
             observacoes.Add($"BR-262: lote a menos de {Num(br.Dominio, 0)} m do eixo cadastrado. Confirmar a faixa de domínio do trecho com o DNIT.");
         var faixaDer = SituacaoFaixaDer(b, lote);
         if (faixaDer is not null) observacoes.Add(faixaDer);
         if (motivoZona.StartsWith("Mais de uma zona (", StringComparison.Ordinal))
             observacoes.Add("O lote abrange mais de uma zona.");
-        // 2026-11-29: as incidências escritas pela análise (obs_mapa da IA), sem repetir o assunto que a base já mostra (APP, BR-262, DER, zona).
+        if (o.Candidato && (observacoes.Count > 0 || o.ObservacoesExtras.Any(t => !string.IsNullOrWhiteSpace(t))))
+            observacoes.Add("Identificação do lote a confirmar.");
+
+        // A mesma camada pode sustentar várias constatações. Só uma repetição do texto completo,
+        // inclusive a fonte, pode ser descartada. A ordem preserva os avisos da base no quadro.
+        static string ChaveNota(string texto) => Regex.Replace(texto.Trim().TrimEnd('.').TrimEnd(), @"\s+", " ");
+        var jaIncluidas = observacoes.Select(ChaveNota).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var extra in o.ObservacoesExtras)
         {
-            var t = (extra ?? "").Trim();
-            if (t.Length == 0) continue;
-            if (!t.EndsWith('.')) t += ".";
-            bool Mesmo(string chave) => t.Contains(chave, StringComparison.OrdinalIgnoreCase)
-                && observacoes.Any(x => x.Contains(chave, StringComparison.OrdinalIgnoreCase));
-            if (observacoes.Any(x => string.Equals(x, t, StringComparison.OrdinalIgnoreCase))
-                || Mesmo("APP") || Mesmo("BR-262") || Mesmo("DER") || Mesmo("mais de uma zona")) continue;
-            observacoes.Add(t);
+            var texto = ChaveNota(extra ?? "");
+            if (texto.Length > 0 && jaIncluidas.Add(texto)) observacoes.Add(texto + ".");
         }
-        if (o.Candidato && observacoes.Count > 0) observacoes.Add("Identificação do lote a confirmar.");
         var idLote = loteN.Length > 0 ? "LOTE " + loteN : identificacaoCadastral ?? "LOTE SEM Nº";
         var cabecalho = quadra.Length > 0 ? $"{idLote} · QUADRA {quadra}" : idLote;
-        var (svg, ruas, legenda) = MapaSvg.Desenhar(b, ext, alvo, modo, idLote, cabecalho, quadroLote, observacoes, rotulos, rio0, nomeRio, br, o.Cotas, o.Cotas, o.Cotas);
+        var (svg, ruas, legenda, notasNoMapa) = MapaSvg.Desenhar(b, ext, alvo, modo, idLote, cabecalho, quadroLote,
+            observacoes, rotulos, rio0, nomeRio, br, blocos, o.Cotas);
 
         double? dif = null;
         if (o.AreaDeclarada is > 0 && (areaBase is > 0 || areaGeo > 0))
@@ -716,23 +629,15 @@ public static class MapaLocalizacao
             edif.Count > 0 ? $"{Num(areaEdif)} m²" + (edif.Count > 1 ? $" em {edif.Count} blocos" : "") : "Nenhuma cadastrada no lote");
         Dado(GrupoZona, "Zona (2025)", zona.Length > 0 ? zona : motivoZona);
         if (faixaDer is not null) Dado(GrupoZona, "Faixa do DER", faixaDer, "ATINGE O LOTE", "r", b[Camada.FaixaDominioDer]!.Fonte.Relativo);
-        if (cursos.Count > 0)
-        {
-            var r0 = cursos[0];
-            var largApp = r0.App.Count > 0 ? string.Join(" / ", r0.App.Select(x => $"{x} m")) : "não informada";
-            var nome = nomeRio.Length > 0 ? nomeRio : Capitalizar(r0.Tipo);
-            var larguraPendente = cursos.Any(curso => curso.App.Count == 0);
-            Dado(GrupoZona, "APP / rio", $"{nome} · calha a {Num(r0.Distancia, 1)} m · APP de {largApp} na base",
-                appAtinge ? "ATINGE O LOTE" : larguraPendente ? "FAIXA A CONFERIR" : "NÃO ATINGE", appAtinge ? "r" : larguraPendente ? "a" : "g",
-                nomeInformado || nomeRio.Length == 0 ? null : "Nome pela AGERH/GEOBASES-ES — conferir.");
-        }
-        else if (b[Camada.HidroApp] is null) Dado(GrupoZona, "APP / rio", indisponivel);
-        else Dado(GrupoZona, "APP / rio", "Nenhum curso d'água na base num raio de 250 m", "NÃO ATINGE", "g");
+        else if (b[Camada.FaixaDominioDer] is not { Feicoes.Count: > 0 }) Dado(GrupoZona, "Faixa do DER", indisponivel);
+        if (areaVerde is not null) Dado(GrupoZona, "Área verde / APP", areaVerde, "A CONFERIR", "a", "Indicação da quadra ou do número de lote.");
+        dados.Add(CondicionantesTerritoriais.Hidrografia(b, cursos, nomeRio, !nomeInformado && nomeRio.Length > 0));
         if (br is not null)
             Dado(GrupoZona, "BR-262", $"Eixo a {Num(br.DistanciaEixo, 1)} m · referência estimada de {Num(br.Dominio, 0)} m a partir do eixo",
                 "A CONFIRMAR", "a", "Eixo da base municipal de logradouros. Confirmar a faixa de domínio do trecho com o DNIT.");
-        Dado(GrupoZona, "AUC", b[Camada.Auc] is null ? indisponivel : auc.Length > 0 ? $"Sim — AUC {auc}" : "Não (fora das AUCs da base)");
-        Dado(GrupoZona, "Perímetro", b[Camada.PerimetroUrbano] is null ? indisponivel : perimetro.Length > 0 ? perimetro : "Fora do perímetro urbano de 2022");
+        else if (CondicionantesTerritoriais.FaltaEixoBr262(b) is { } falta) Dado(GrupoZona, "BR-262", falta);
+        Dado(GrupoZona, "AUC", auc is null ? indisponivel : auc.Length == 0 ? "Fora das AUCs da base" : auc.StartsWith("Cobertura") || auc.StartsWith("Geometria") ? auc : $"Sim — AUC {auc}");
+        Dado(GrupoZona, "Perímetro", perimetro is null ? indisponivel : perimetro.Length > 0 ? perimetro : "Fora do perímetro urbano da base");
         if (cad is not null)
         {
             var matricula = cad.Campo("matricula")?.Trim() ?? "";
@@ -746,12 +651,16 @@ public static class MapaLocalizacao
                 $"Lote {(v.Lote.Length > 0 ? v.Lote : "s/ nº")}: {(v.Proprietario.Length > 0 ? v.Proprietario : "sem nome no cadastro")}")));
         if (ruas.Count > 0) Dado(GrupoCadastro, "Ruas", string.Join(" · ", ruas.Take(4).Select(NomeRua)));
 
+        // Uma nota que não coube no desenho continua inteira na ficha, com sua fonte.
+        for (var i = notasNoMapa; i < observacoes.Count; i++)
+            Dado(GrupoZona, $"Observação do mapa {i + 1}", observacoes[i]);
+
         Camada[] usadas = [Camada.Lotes, Camada.Logradouros, Camada.Zoneamento, Camada.Quadras, Camada.NumerosLote, Camada.Edificacoes, Camada.HidroApp, Camada.Auc, Camada.PerimetroUrbano, Camada.CursosAgerh, Camada.Loteamentos, Camada.FaixaDominioDer];
         return new MapaGerado
         {
             Svg = svg, Modo = modo, Extensao = ext, Legenda = legenda, Dados = dados, Ruas = ruas, Ficha = ficha, ObservacoesMapa = observacoes,
             Inscricao = ins, Lote = loteN, Quadra = quadra, Zona = zona, Loteamento = loteamento, AreaBase = areaBase, AreaGeometria = Math.Round(areaGeo, 2),
-            CursosDagua = cursos, AppAtingeLote = appAtinge, Auc = auc, PerimetroUrbano = perimetro, Br262 = br, Edificacoes = edif.Count, AreaEdificada = areaEdif,
+            CursosDagua = cursos, AppAtingeLote = appAtinge, Auc = auc ?? "", PerimetroUrbano = perimetro ?? "", Br262 = br, Edificacoes = edif.Count, AreaEdificada = areaEdif,
             QuadroEdificacoes = QuadroEdificacoes.Montar(b, edif.Select(e => (e.Inscricao, e.AreaNoLote)), ins),
             Proprietario = proprietario, NomeRio = nomeRio, Confrontantes = confrontantes, DiferencaAreaPct = dif,
             Camadas = usadas.Where(k => b[k] is not null).Select(k => Path.GetFileNameWithoutExtension(b[k]!.Fonte.Caminho)).ToList(),

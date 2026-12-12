@@ -8,7 +8,8 @@ public sealed partial class SeletoresPerfilPlugin : UserControl
 {
     public SeletoresPerfilPlugin() => InitializeComponent();
 
-    internal void Configurar(string etapa, PerfilDoPlugin atual, PerfilDoPlugin padrao,
+    /// <summary>Devolve a atualização visual usada depois de gravar uma pré-definição em lote.</summary>
+    internal Action<PerfilDoPlugin> Configurar(string etapa, PerfilDoPlugin atual, PerfilDoPlugin padrao,
         IReadOnlyList<ModeloIa> catalogo, Func<PerfilDoPlugin, bool> salvar)
     {
         var modelos = catalogo.ToList();
@@ -19,42 +20,60 @@ public sealed partial class SeletoresPerfilPlugin : UserControl
                 modelos.Add(new(perfil.Modelo, CatalogoIa.NomeDe(perfil.Modelo),
                     CatalogoIa.NiveisPadrao.Contains(perfil.Esforco) ? CatalogoIa.NiveisPadrao : [.. CatalogoIa.NiveisPadrao, perfil.Esforco], perfil.Esforco));
 
-        void Exibir(PerfilDoPlugin ativo)
+        var ativo = atual;
+        void Exibir(PerfilDoPlugin perfil)
         {
+            ativo = perfil;
             var modelo = modelos.First(m => m.Id == ativo.Modelo);
-            ModeloAtual.Text = Nome(modelo);
+            ModeloAtual.Text = modelo.Nome;
             NivelAtual.Text = CatalogoIa.NomeNivel(ativo.Esforco);
             AutomationProperties.SetName(EscolherModelo, $"{etapa}, modelo {ModeloAtual.Text}");
             AutomationProperties.SetName(EscolherNivel, $"{etapa}, inteligência {NivelAtual.Text}");
-            EscolherModelo.Flyout = Menu(modelos.Select(m => (m.Id, Nome(m))), modelo.Id, id =>
-            {
-                var escolhido = modelos.First(m => m.Id == id);
-                var niveis = Niveis(escolhido);
-                var nivel = niveis.Contains(ativo.Esforco) ? ativo.Esforco
-                    : escolhido.NivelPadrao is { } n && niveis.Contains(n) ? n : niveis.First();
-                Aplicar(new(id, nivel));
-            });
-            EscolherNivel.Flyout = Menu(Niveis(modelo).Select(n => (n, CatalogoIa.NomeNivel(n))), ativo.Esforco,
-                nivel => Aplicar(ativo with { Esforco = nivel }));
         }
 
-        IReadOnlyList<string> Niveis(ModeloIa m) => m.Niveis.Count > 0 ? m.Niveis : CatalogoIa.NiveisPadrao;
-        void Aplicar(PerfilDoPlugin novo) { if (salvar(novo)) Exibir(novo); }
+        void Aplicar(PerfilDoPlugin novo)
+        {
+            if (novo == ativo || !salvar(novo)) return;
+            Exibir(novo);
+        }
+
+        // O WinUI ainda usa o menu durante o Click e o fechamento. Mantenha os dois flyouts
+        // ligados aos mesmos botões e só monte os itens na abertura, com o perfil vigente.
+        EscolherModelo.Flyout = Menu(() => modelos.Select(m => (m.Id, m.Nome)), () => ativo.Modelo, id =>
+        {
+            var escolhido = modelos.First(m => m.Id == id);
+            var niveis = Niveis(escolhido);
+            var nivel = niveis.Contains(ativo.Esforco) ? ativo.Esforco
+                : escolhido.NivelPadrao is { } n && niveis.Contains(n) ? n : niveis[0];
+            Aplicar(new(id, nivel));
+        });
+        EscolherNivel.Flyout = Menu(() => Niveis(modelos.First(m => m.Id == ativo.Modelo)).Select(n => (n, CatalogoIa.NomeNivel(n))),
+            () => ativo.Esforco, nivel => Aplicar(ativo with { Esforco = nivel }));
         Exibir(atual);
+        return Exibir;
     }
 
-    /// <summary>2026-11-30: o nome como o app de origem mostra ("GPT-6.2 Sol", "Opus 5.5"; <see cref="CatalogoIa.ComoNoApp"/>).</summary>
-    static string Nome(ModeloIa modelo) => modelo.Nome;
+    static IReadOnlyList<string> Niveis(ModeloIa m) => m.Niveis.Count > 0 ? m.Niveis : CatalogoIa.NiveisPadrao;
 
-    static MenuFlyout Menu(IEnumerable<(string Id, string Nome)> opcoes, string ativo, Action<string> escolher)
+    internal MenuFlyout? MenuAberto => EscolherModelo.Flyout is MenuFlyout { IsOpen: true } modelo ? modelo
+        : EscolherNivel.Flyout is MenuFlyout { IsOpen: true } nivel ? nivel : null;
+
+    static MenuFlyout Menu(Func<IEnumerable<(string Id, string Nome)>> opcoes, Func<string> ativo, Action<string> escolher)
     {
         var menu = new MenuFlyout();
-        foreach (var (id, nome) in opcoes)
+        // Cada seletor tem seu grupo. Marcar o nível não desmarca o modelo.
+        var grupo = Guid.NewGuid().ToString("N");
+        menu.Opening += (_, _) =>
         {
-            var item = new RadioMenuFlyoutItem { Text = nome, IsChecked = id == ativo };
-            item.Click += (_, _) => escolher(id);
-            menu.Items.Add(item);
-        }
+            menu.Items.Clear();
+            var selecionado = ativo();
+            foreach (var (id, nome) in opcoes())
+            {
+                var item = new RadioMenuFlyoutItem { GroupName = grupo, Text = nome, IsChecked = id == selecionado };
+                item.Click += (_, _) => escolher(id);
+                menu.Items.Add(item);
+            }
+        };
         return menu;
     }
 }

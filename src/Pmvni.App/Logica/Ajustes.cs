@@ -49,7 +49,8 @@ public sealed class Ajustes
     public static readonly IReadOnlyList<int> OpcoesRecentes = [5, 10, 20];
 
     // Opções da tela de Ajustes (auditoria da interface, §3.3). Cada lista tem o padrão primeiro: o comportamento de antes desta rodada.
-    public static readonly IReadOnlyList<string> OpcoesAbrirEm = ["ultimo", nameof(Modulo.Relatorios), nameof(Modulo.Despachos), nameof(Modulo.Processos), nameof(Modulo.Legislacao), nameof(Modulo.Imoveis), nameof(Modulo.Cad), nameof(Modulo.Pdf), nameof(Modulo.Acompanhamento), nameof(Modulo.Alvaras)];
+    public static readonly IReadOnlyList<string> OpcoesAbrirEm =
+        ["ultimo", .. Faixas.Disponiveis.Where(m => !Modulos.Embaixo(m)).Select(m => m.ToString())];
     public static readonly IReadOnlyList<string> OpcoesFaixaRotulos = ["automatico", "sempre", "icones"];
     public static readonly IReadOnlyList<string> OpcoesZoomInicial = ["largura", "pagina", "100"];
     public static readonly IReadOnlyList<int> OpcoesRecuperacaoDias = [30, 7, 90];
@@ -239,8 +240,8 @@ public sealed class Ajustes
         MarcasRevisao = p.MarcasRevisao;
         PastaProcessos = null;
         PastaKit = null;
-        recentesMax = MaxRecentes;
-        if (Recentes.Count > MaxRecentes) Recentes.RemoveRange(MaxRecentes, Recentes.Count - MaxRecentes);
+        // A restauração preserva a lista. Só reduza o limite quando todos os arquivos ainda couberem.
+        if (Recentes.Count <= p.RecentesMax) RecentesMax = p.RecentesMax;
         AbrirEm = p.AbrirEm;
         LembrarJanela = p.LembrarJanela;
         Janela = null;
@@ -273,9 +274,9 @@ public sealed class Ajustes
         MostrarCertificadoCarimbo = p.MostrarCertificadoCarimbo;
         DefinirAssinatura("nenhuma", null);
         LegislacaoEscopo = p.LegislacaoEscopo;
-        PluginDaAnalise = "chatgpt";
-        RotaCodex = "openai";
-        PedidoPadrao = "";
+        PluginDaAnalise = p.PluginDaAnalise;
+        RotaCodex = p.RotaCodex;
+        PedidoPadrao = p.PedidoPadrao;
         ConfirmarCancelar = p.ConfirmarCancelar;
         ModeloCad = p.ModeloCad;
         ModeloPdf = p.ModeloPdf;
@@ -361,7 +362,7 @@ public sealed class Ajustes
             var config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PMVNI", "instalacao.json");
             try
             {
-                if (File.Exists(config) && JsonNode.Parse(File.ReadAllText(config))?["kit_root"]?.GetValue<string>() is { Length: > 0 } kit)
+                if (File.Exists(config) && Texto(LerObjeto(config), "kit_root") is { } kit && !string.IsNullOrWhiteSpace(kit))
                     return kit;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
@@ -375,7 +376,29 @@ public sealed class Ajustes
         : string.IsNullOrWhiteSpace(PastaKit) ? PastaKitPadrao : PastaKit;
 
     /// <summary>Chaves que o app deixou de usar de propósito: saem do arquivo na próxima gravação (as desconhecidas, não).</summary>
-    static readonly HashSet<string> Aposentadas = new(StringComparer.Ordinal) { "pasta_legislacao", "execucoes_claude" };   // execucoes_claude: fluxo antigo de análise
+    static readonly HashSet<string> Aposentadas = new(StringComparer.Ordinal)
+    {
+        "pasta_legislacao", "execucoes_claude", "processos_pastas", "ia_ajuste_modelo", "ia_ajuste_esforco",
+    };
+    static readonly JsonSerializerOptions OpcoesGravacao = new() { WriteIndented = true };
+
+    // Sem esta verificação, chaves duplicadas só falham quando o JsonObject materializa o dicionário.
+    static JsonObject LerObjeto(string arquivo) =>
+        JsonNode.Parse(File.ReadAllText(arquivo), documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false })
+            as JsonObject ?? throw new JsonException("não é um objeto");
+
+    // Antivírus, indexador ou OneDrive podem segurar o arquivo por um instante, inclusive durante a leitura.
+    static void RepetirSeOcupado(Action executar)
+    {
+        for (var tentativa = 1; ; tentativa++)
+        {
+            try { executar(); return; }
+            catch (Exception e) when (tentativa < 5 && e is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(50 * tentativa);
+            }
+        }
+    }
 
     /// <summary>Uma cor #rrggbb (em minúsculas), ou null se não for uma.</summary>
     public static string? CorDoVisor(string? cor) =>
@@ -385,14 +408,18 @@ public sealed class Ajustes
     {
         var arquivo = Path.Combine(raizDados, NomeArquivo);
         if (!File.Exists(arquivo)) return new Ajustes();
-        JsonObject j;
-        try { j = JsonNode.Parse(File.ReadAllText(arquivo)) as JsonObject ?? throw new JsonException("não é um objeto"); }
-        catch (JsonException)
+        Ajustes? resultado = null;
+        try { RepetirSeOcupado(() => resultado = LerAjustes(LerObjeto(arquivo))); }
+        // Um escape Unicode incompleto só é detectado quando o texto é lido.
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             File.Move(arquivo, ArquivoGerado.Caminho(NomesArquivo.Livre(raizDados, "ajustes.corrompido.json")));
-            return new Ajustes();
         }
+        return resultado ?? new Ajustes();
+    }
 
+    static Ajustes LerAjustes(JsonObject j)
+    {
         var a = new Ajustes();
         if (Texto(j, "modulo") is { } m && Enum.TryParse<Modulo>(m, out var modulo) && Enum.IsDefined(modulo)) a.Modulo = modulo;
         if (j["aba_por_modulo"] is JsonObject abas)
@@ -477,15 +504,13 @@ public sealed class Ajustes
     /// guardada não muda: um arquivo numa unidade que está fora do ar pode voltar.</summary>
     public IReadOnlyList<string> RecentesExistentes() => Recentes.Where(r => File.Exists(r)).ToList();
 
-    /// <summary>Grava num temporário ao lado e troca: o arquivo nunca fica pela metade.</summary>
-    public void Salvar(string raizDados)
+    JsonObject DadosParaGravacao()
     {
-        Directory.CreateDirectory(raizDados);
         var abas = new JsonObject();
         foreach (var (m, aba) in AbaPorModulo.OrderBy(p => p.Key)) abas[m.ToString()] = aba;
         var larguras = new JsonObject();
         foreach (var (chave, largura) in LargurasPaineis.OrderBy(p => p.Key, StringComparer.Ordinal)) larguras[chave] = Math.Round(largura);
-        var j = new JsonObject
+        return new JsonObject
         {
             ["modulo"] = Modulo.ToString(),
             ["aba_por_modulo"] = abas,
@@ -564,38 +589,54 @@ public sealed class Ajustes
             ["confirmar_fechar"] = ConfirmarFechar,
             ["atualizar_automaticamente"] = AtualizarAutomaticamente,
         };
-        var arquivo = Path.Combine(raizDados, NomeArquivo);
-        // Persistência entre versões (2026-11-17, pedido do usuário: "as atualizações estão fazendo perder alguns dados"): chaves que esta
-        // versão não conhece (gravadas por outra mais nova ou mais velha) continuam no arquivo; e, na primeira gravação de cada versão, o
-        // arquivo anterior fica como ajustes.anterior.json.
-        try
+    }
+
+    // Após falha de leitura, os padrões provisórios não podem substituir o perfil do usuário.
+    internal bool SomenteLeitura { get; init; }
+
+    /// <summary>Grava num temporário ao lado e troca. Só efetiva a restauração em memória depois de salvar.</summary>
+    public void Salvar(string raizDados, bool restaurar = false)
+    {
+        if (SomenteLeitura) throw new IOException("Não foi possível carregar os ajustes. Reabra o editor para tentar de novo.");
+        Directory.CreateDirectory(raizDados);
+        var j = DadosParaGravacao();
+        if (restaurar)
         {
-            if (File.Exists(arquivo) && JsonNode.Parse(File.ReadAllText(arquivo)) is JsonObject antigo)
+            var copia = LerAjustes(j);
+            copia.RestaurarPadrao();
+            j = copia.DadosParaGravacao();
+        }
+        var arquivo = Path.Combine(raizDados, NomeArquivo);
+        var versao = typeof(Ajustes).Assembly.GetName().Version?.ToString() ?? "";
+        j["versao_gravada"] = versao;
+        // Uma leitura bloqueada não pode apagar opções de outra versão nem impedir a cópia do perfil anterior.
+        RepetirSeOcupado(() =>
+        {
+            if (!File.Exists(arquivo)) return;
+            try
             {
-                foreach (var (chave, valor) in antigo.ToList())
-                    if (!j.ContainsKey(chave) && chave != "versao_gravada" && !Aposentadas.Contains(chave)) j[chave] = valor?.DeepClone();
-                var versao = typeof(Ajustes).Assembly.GetName().Version?.ToString() ?? "";
+                var antigo = LerObjeto(arquivo);
                 if (Texto(antigo, "versao_gravada") != versao)
                     File.Copy(arquivo, ArquivoGerado.Caminho(Path.Combine(raizDados, "ajustes.anterior.json")), overwrite: true);
+                foreach (var (chave, valor) in antigo)
+                    if (!j.ContainsKey(chave) && !Aposentadas.Contains(chave)) j[chave] = valor?.DeepClone();
             }
-        }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
-        j["versao_gravada"] = typeof(Ajustes).Assembly.GetName().Version?.ToString();
-        var tmp = arquivo + ".tmp";
-        File.WriteAllText(ArquivoGerado.Caminho(tmp), j.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-        // Antivírus, indexador ou OneDrive podem segurar o destino por um instante: repete algumas vezes (total < 1 s).
-        for (var tentativa = 1; ; tentativa++)
-        {
-            try { File.Move(tmp, ArquivoGerado.Caminho(arquivo), overwrite: true); return; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is JsonException or InvalidOperationException)
             {
-                if (tentativa >= 5)
-                {
-                    try { File.Delete(tmp); } catch (Exception) { }
-                    throw;
-                }
-                Thread.Sleep(50 * tentativa);
+                File.Copy(arquivo, NomesArquivo.Livre(raizDados, "ajustes.corrompido.json"));
             }
+        });
+        var tmp = ArquivoGerado.Caminho($"{arquivo}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(tmp, j.ToJsonString(OpcoesGravacao));
+            RepetirSeOcupado(() => File.Move(tmp, ArquivoGerado.Caminho(arquivo), overwrite: true));
+            if (restaurar) RestaurarPadrao();
+        }
+        catch
+        {
+            try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
         }
     }
 
@@ -646,20 +687,17 @@ public sealed class Ajustes
         a.RotaCodex = Escolha("rota_codex", ["openai", "codex-lb", "herdar"], a.RotaCodex);
         a.PedidoPadrao = Texto(j, "pedido_padrao") ?? "";
         a.ConfirmarCancelar = Logico(j, "confirmar_cancelar", a.ConfirmarCancelar);
-        // ia_ajuste_modelo/ia_ajuste_esforco (antes de 2026-11-17): só lidos, para migrar o Codex para ia_modelos; não são mais gravados.
-        var antigoModelo = Escolha("ia_ajuste_modelo", ModeloIaAjuste.Modelos.Select(m => m.Valor).ToList(), ModeloIaAjuste.ModeloPadrao);
-        var antigoEsforco = Escolha("ia_ajuste_esforco", ModeloIaAjuste.Esforcos.Select(e => e.Valor).ToList(), ModeloIaAjuste.EsforcoPadrao);
         a.ModeloCad = ModeloPrancha.TentarLer(Texto(j, "modelo_cad"))?.Chave ?? ModeloPrancha.Padrao;
         a.ModeloPdf = ModeloPrancha.TentarLer(Texto(j, "modelo_pdf"))?.Chave ?? ModeloPrancha.Padrao;
         a.IaRevisaoFonte = Escolha("ia_revisao_fonte", EscolhaIa.Opcoes, a.IaRevisaoFonte);
-        LerModelosIa(j, a, antigoModelo, antigoEsforco);
+        LerModelosIa(j, a);
         a.ConfirmarFechar = Logico(j, "confirmar_fechar", a.ConfirmarFechar);
         a.AtualizarAutomaticamente = Logico(j, "atualizar_automaticamente", a.AtualizarAutomaticamente);
     }
 
     /// <summary><c>ia_modelos</c>: {"codex":{"modelo","nivel"},…}. Modelo ou nível inválido fica vazio (o padrão do app); sem a chave
     /// (arquivo de antes da 0.5), o Codex vem da escolha antiga (<see cref="EscolhaIa.Migrar"/>) e o resto fica no padrão.</summary>
-    static void LerModelosIa(JsonObject j, Ajustes a, string antigoModelo, string antigoEsforco)
+    static void LerModelosIa(JsonObject j, Ajustes a)
     {
         var codexGuardado = false;
         if (j["ia_modelos"] is JsonObject modelos)
@@ -672,7 +710,13 @@ public sealed class Ajustes
                     codexGuardado |= f == FonteIa.Codex;
                 }
         if (!codexGuardado && (j.ContainsKey("ia_ajuste_modelo") || j.ContainsKey("ia_ajuste_esforco")))
-            a.IaModelos[FonteIa.Codex] = EscolhaIa.Migrar(antigoModelo, antigoEsforco);
+        {
+            var modelo = Texto(j, "ia_ajuste_modelo");
+            var esforco = Texto(j, "ia_ajuste_esforco");
+            a.IaModelos[FonteIa.Codex] = EscolhaIa.Migrar(
+                ModeloIaAjuste.ModeloValido(modelo) ? modelo : ModeloIaAjuste.ModeloPadrao,
+                ModeloIaAjuste.EsforcoValido(esforco) ? esforco : ModeloIaAjuste.EsforcoPadrao);
+        }
     }
 
     static int? Inteiro(JsonObject j, string nome) => j[nome] is JsonValue v && v.TryGetValue<int>(out var i) ? i : null;

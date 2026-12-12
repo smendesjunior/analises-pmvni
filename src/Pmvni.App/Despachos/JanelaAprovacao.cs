@@ -636,7 +636,7 @@ internal sealed class JanelaAprovacao : Window
             using var p = pdf.GetPage((uint)nova);
             using var buffer = new InMemoryRandomAccessStream();
             var largura = (uint)Math.Clamp(p.Size.Width * 1.5, 1, 3200);
-            await p.RenderToStreamAsync(buffer, new PdfPageRenderOptions { DestinationWidth = largura });
+            await p.RenderizarNoEditorAsync(buffer, new PdfPageRenderOptions { DestinationWidth = largura });
             buffer.Seek(0);
             var imagem = new BitmapImage(); await imagem.SetSourceAsync(buffer);
             var tamanho = dimensoes[nova];
@@ -762,10 +762,10 @@ internal sealed class JanelaAprovacao : Window
             var pdf = await PdfDocument.LoadFromStreamAsync(fluxo);
             using var pagina = pdf.GetPage(0);
             using (var arquivo = File.Create(Path.Combine(pasta, "aprovacao-5-pdf.png")))
-                await pagina.RenderToStreamAsync(arquivo.AsRandomAccessStream(), new PdfPageRenderOptions { DestinationWidth = 1600 });
+                await pagina.RenderizarNoEditorAsync(arquivo.AsRandomAccessStream(), new PdfPageRenderOptions { DestinationWidth = 1600 });
             // O carimbo ampliado, para conferir a data, a petição e o visto do analista no campo "Analista Técnico".
             using (var arquivo = File.Create(Path.Combine(pasta, "aprovacao-6-carimbo.png")))
-                await pagina.RenderToStreamAsync(arquivo.AsRandomAccessStream(), new PdfPageRenderOptions
+                await pagina.RenderizarNoEditorAsync(arquivo.AsRandomAccessStream(), new PdfPageRenderOptions
                 {
                     SourceRect = new Rect((float)(marca.X * DipPorPonto - 8), (float)(marca.Y * DipPorPonto - 8),
                         (float)(marca.LarguraCarimbo * DipPorPonto + 16), (float)(CarimboAprovado.AlturaPara(marca.LarguraCarimbo) * DipPorPonto + 16)),
@@ -836,7 +836,7 @@ internal sealed class JanelaAprovacao : Window
             var pdfSelo = await PdfDocument.LoadFromStreamAsync(modelo);
             using var pag = pdfSelo.GetPage(0);
             using var imagem = new InMemoryRandomAccessStream();
-            await pag.RenderToStreamAsync(imagem, new PdfPageRenderOptions { DestinationWidth = 700 });
+            await pag.RenderizarNoEditorAsync(imagem, new PdfPageRenderOptions { DestinationWidth = 700 });
             imagem.Seek(0); var bmp = new BitmapImage(); await bmp.SetSourceAsync(imagem); janela.selo.Source = bmp;
             await janela.ExibirAsync(0);
             if (aoCarregar is not null) await aoCarregar(janela);

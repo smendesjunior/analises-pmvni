@@ -54,7 +54,7 @@
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Documento}" Content="Substituir arquivo…" Click="AoSubstituir" AutomationProperties.Name="Substituir o arquivo desta lei"
                       local:Dicas.Titulo="Substituir arquivo…" local:Dicas.Descricao="Troca o PDF desta lei por outro arquivo escolhido no computador."/>
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Excluir}" Content="Excluir" Click="AoExcluir" AutomationProperties.Name="Excluir esta lei"
-                      local:Dicas.Titulo="Excluir" local:Dicas.Descricao="Tira esta lei da biblioteca do app; o PDF original não é apagado."/>
+                      local:Dicas.Titulo="Excluir" local:Dicas.Descricao="Remove a lei da biblioteca do editor. Preserva o PDF original e os arquivos já publicados no kit."/>
           </StackPanel>
         </local:LinhaComAcoes>
       </Grid>
@@ -358,8 +358,8 @@
 <Border Style="{StaticResource PmvniAjusteGrupo}"><Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Painéis ao abrir" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Seções e Propriedades como ficaram da última vez; desligado, os dois abrem à vista." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
-                <ToggleSwitch x:Name="AlternarPaineis" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" OnContent="Lembrar" OffContent="Desativado" VerticalAlignment="Center" AutomationProperties.Name="Lembrar os painéis ao abrir"/>
+                <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Painel de seções ao abrir" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Lembrar se o painel lateral ficou aberto ou fechado. Com a opção desligada, ele abre à vista." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
+                <ToggleSwitch x:Name="AlternarPaineis" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" OnContent="Lembrar" OffContent="Desativado" VerticalAlignment="Center" AutomationProperties.Name="Lembrar o estado do painel de seções"/>
               </Grid>
             </Border>
 </local:PainelCartoesAjustes>
@@ -389,7 +389,7 @@
             <TextBlock TextAlignment="Left" Text="Arquivos recentes" Style="{StaticResource PmvniTituloSecao}"/>
             <Border Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
               <local:LinhaComAcoes Margin="16,12">
-                <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Arquivos recentes" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Quantos aparecem em Arquivo › Recentes." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
+                <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Arquivos recentes" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Quantidade de arquivos em Arquivo › Recentes. O histórico de análises aparece à parte." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                   <ComboBox x:Name="CaixaRecentes" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteEscolha}" AutomationProperties.Name="Quantidade de arquivos recentes"/>
                   <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="BotaoLimparRecentes" x:FieldModifier="internal" Content="Limpar lista" HorizontalAlignment="Right" AutomationProperties.Name="Limpar a lista de recentes"
@@ -443,6 +443,17 @@
                   </Grid>
                 </StackPanel>
               </Border>
+              <Border Style="{StaticResource PmvniAjusteGrupo}">
+                <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="Ordem decrescente dos arquivos" Style="{StaticResource PmvniAjusteTitulo}"/>
+                    <TextBlock Text="Inverte a ordem em cada grupo. Por data, mostra primeiro os arquivos mais recentes." Style="{StaticResource PmvniAjusteAjuda}"/>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="AlternarArquivosDecrescente" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center" AutomationProperties.Name="Ordem decrescente dos arquivos do processo"/>
+                </Grid>
+              </Border>
             </local:PainelCartoesAjustes>
             <TextBlock TextAlignment="Left" Text="Despachos e PDF" Style="{StaticResource PmvniTituloSecao}"/>
             <local:PainelCartoesAjustes>
@@ -469,7 +480,7 @@
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" x:Name="BotaoEscolherSoffice" x:FieldModifier="internal" Content="Escolher…" AutomationProperties.Name="Escolher o programa do LibreOffice"
                               local:Dicas.Titulo="Escolher…" local:Dicas.Descricao="Escolhe no computador o programa do LibreOffice (soffice.exe)."/>
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Conferir}" x:Name="BotaoTestarSoffice" x:FieldModifier="internal" Content="Testar" AutomationProperties.Name="Testar o LibreOffice"
-                              local:Dicas.Titulo="Testar" local:Dicas.Descricao="Confere se o LibreOffice abre e converte para PDF neste computador."/>
+                              local:Dicas.Titulo="Testar" local:Dicas.Descricao="Confere a instalação e a versão dos conversores de PDF sem abrir programas."/>
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Pesquisar}" x:Name="BotaoSofficeAutomatico" x:FieldModifier="internal" Content="Procurar automaticamente" AutomationProperties.Name="Achar o LibreOffice sozinho"
                               local:Dicas.Titulo="Procurar automaticamente" local:Dicas.Descricao="Volta a procurar o LibreOffice instalado (desfaz uma escolha manual)."/>
                   </StackPanel>
@@ -506,18 +517,22 @@
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Preencher local e autor sozinho" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Quando a coluna Local ou Profissional está vazia, o editor procura no relatório analisado, na consulta QGIS e nas pranchas do processo e grava o que achar. Nunca troca o que já foi digitado." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
-                    <ToggleSwitch x:Name="AlternarDetectarAcompanhamento" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center" AutomationProperties.Name="Preencher local e autor sozinho"/>
+                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Preenchimento automático" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Busca local, profissional e inscrição imobiliária nos relatórios, na base QGIS e nas pranchas do processo. Preenche apenas campos vazios. A busca manual continua disponível." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
+                    <ToggleSwitch x:Name="AlternarDetectarAcompanhamento" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center" AutomationProperties.Name="Preencher local, profissional e inscrição automaticamente"/>
                   </Grid>
                 </StackPanel>
               </Border>
             </local:PainelCartoesAjustes>
-            <TextBlock TextAlignment="Left" Text="Legislação" Style="{StaticResource PmvniTituloSecao}"/>
+          </StackPanel>
+
+          <!-- ===== Legislação ===== -->
+          <StackPanel x:Name="CategoriaLegislacao" Tag="legislacao" Spacing="12" Visibility="Collapsed">
+            <TextBlock TextAlignment="Left" Text="Pesquisa no leitor" Style="{StaticResource PmvniTituloSecao}"/>
             <Border Style="{StaticResource PmvniAjusteGrupo}"><StackPanel>
               <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Pesquisar em" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="O alvo da pesquisa ao abrir uma lei no leitor." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
+                <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Pesquisar em" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Ao abrir uma lei, pesquise só nela ou em todas as leis da biblioteca." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
                 <ComboBox x:Name="CaixaEscopo" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteEscolha}" VerticalAlignment="Center" AutomationProperties.Name="Pesquisar em"/>
               </Grid>
             </StackPanel></Border>
@@ -528,7 +543,7 @@
                 <StackPanel Spacing="4" VerticalAlignment="Center">
                   <TextBlock TextAlignment="Left" Text="Leis anexadas" Style="{StaticResource PmvniTituloSecao}"/>
                   <TextBlock TextAlignment="Left" Style="{StaticResource PmvniAjusteAjuda}"
-                            Text="Anexe os PDFs das leis que você consulta. O editor guarda uma cópia de cada um na pasta de dados dele e nunca altera o arquivo original. Nada é enviado para fora do computador."/>
+                            Text="O editor guarda uma cópia de cada PDF e preserva o original. Ao anexar ou substituir uma lei, o editor também pode copiar o PDF e o índice de pesquisa para a pasta do kit PMVNI, que pode ser compartilhada."/>
                   <TextBlock TextAlignment="Left" x:Name="TextoTotalLegislacao" x:FieldModifier="internal" TextWrapping="Wrap"/>
                   <TextBlock TextAlignment="Left" x:Name="TextoSomenteLeituraLegislacao" x:FieldModifier="internal" TextWrapping="Wrap" Visibility="Collapsed"
                             Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
@@ -536,7 +551,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                   <Button x:Name="BotaoAnexarLegislacao" x:FieldModifier="internal"
                             AutomationProperties.Name="Anexar PDFs das leis"
-                            local:Dicas.Titulo="Anexar PDFs…" local:Dicas.Descricao="Acrescenta leis em PDF à biblioteca; o editor guarda uma cópia e não muda o original.">
+                            local:Dicas.Titulo="Anexar PDFs…" local:Dicas.Descricao="Guarda uma cópia de cada lei na biblioteca e preserva o PDF original.">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <FontIcon Glyph="{x:Bind local:Glifos.Anexar}" FontSize="16"/>
                       <TextBlock TextAlignment="Left" Text="Anexar PDFs…"/>
@@ -884,7 +899,10 @@
                   <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <StackPanel Spacing="3" VerticalAlignment="Center"><TextBlock TextAlignment="Left" Text="Restaurar os ajustes" Style="{StaticResource PmvniAjusteTitulo}"/><TextBlock TextAlignment="Left" Text="Volta as opções ao padrão, inclusive a pasta de processos, a pasta do kit, o LibreOffice e o certificado digital escolhido. Continuam como estão: chaves de API, dados do profissional, pasta QGIS, planilha de acompanhamento, logins dos sites, leis anexadas, arquivos recentes e a tabela de Modelos da análise." Style="{StaticResource PmvniAjusteAjuda}"/></StackPanel>
+                    <StackPanel Spacing="3" VerticalAlignment="Center">
+                      <TextBlock TextAlignment="Left" Text="Restaurar os ajustes" Style="{StaticResource PmvniAjusteTitulo}"/>
+                      <TextBlock x:Name="DescricaoRestaurar" x:FieldModifier="internal" TextWrapping="Wrap" Text="Restaura as preferências do editor, incluindo as pastas de processos e do kit, o conversor, os modelos de CAD e PDF e a escolha do plugin. Remove a seleção do certificado e a senha lembrada. Preserva os dados do profissional, logins, chaves de API, pastas do QGIS e Alfresco escolhidas manualmente, planilha, leis, arquivos recentes e perfis dos grupos de análise e do comparativo." Style="{StaticResource PmvniAjusteAjuda}"/>
+                    </StackPanel>
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" x:Name="BotaoRestaurarAjustes" x:FieldModifier="internal" Grid.Column="1" Content="Restaurar…" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                             AutomationProperties.Name="Restaurar os ajustes"
                             local:Dicas.Titulo="Restaurar…" local:Dicas.Descricao="Volta todas as opções ao padrão; pergunta antes de fazer."/>
@@ -1033,10 +1051,11 @@
 
     <!-- Barra inferior (como o WinStatusBar): tudo grava na hora. -->
     <Border Grid.Row="1" Padding="24,8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <FontIcon Glyph="{x:Bind local:Glifos.Marca}" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
-        <TextBlock TextAlignment="Left" x:Name="TextoSalvo" x:FieldModifier="internal" Text="Alterações salvas automaticamente" Style="{StaticResource PmvniAjusteAjuda}" VerticalAlignment="Center"/>
-      </StackPanel>
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+        <FontIcon x:Name="IconeSalvo" Glyph="{x:Bind local:Glifos.Marca}" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+        <FontIcon x:Name="IconeFalha" Glyph="{x:Bind local:Glifos.Avisos}" FontSize="14" VerticalAlignment="Center" Visibility="Collapsed" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+        <TextBlock Grid.Column="1" TextAlignment="Left" x:Name="TextoSalvo" x:FieldModifier="internal" Text="Alterações salvas automaticamente" Style="{StaticResource PmvniAjusteAjuda}" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      </Grid>
     </Border>
   </Grid>
 </UserControl>

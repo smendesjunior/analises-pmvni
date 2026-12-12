@@ -76,8 +76,12 @@ public sealed partial class MainWindow
             PrepararDadosVisor(b);
             var camadas = dadosVisor!;
             var inscricaoDoRelatorio = MapaDaJanela.Inscricao(MapaDoRelatorio.Dados(p));
-            var anterior = TerrenoNoMapa.Ler(MapaDoRelatorio.Indicacao(p));
-            var feicaoInicial = TerrenoNoMapa.FeicaoInicial(p);
+            var gravada = MapaDoRelatorio.Indicacao(p);
+            var anterior = TerrenoNoMapa.Ler(gravada);
+            // A consulta usa o registro SHP. A página usa a posição na lista sem geometrias nulas.
+            var feicaoInicial = gravada is not null
+                ? TerrenoNoMapa.PosicaoGravada(b, gravada)
+                : TerrenoNoMapa.FeicaoInicial(p) is { } original ? b.PosicaoDaFeicaoLote(original) : null;
 
             EscolhaDoSeletor? escolha = null;
             var pedido = 0;
@@ -224,6 +228,7 @@ public sealed partial class MainWindow
                     {
                         var meu = ++pedido;
                         if (indice < 0 || Modo() != "lote") { MostrarEscolha(null, "Clique dentro de um lote do mapa."); return; }
+                        MostrarEscolha(null);
                         tituloEscolha.Text = "Consultando o lote…";
                         progresso.IsActive = true;
                         EscolhaDoSeletor? e;
@@ -241,11 +246,13 @@ public sealed partial class MainWindow
                     {
                         var meu = ++pedido;
                         if (TerrenoNoMapa.VerticesDaPagina(pontos) is not { } vertices) { MostrarEscolha(null, "A região não pôde ser lida. Desenhe de novo."); return; }
+                        MostrarEscolha(null);
                         progresso.IsActive = true;
                         tituloEscolha.Text = "Conferindo a região…";
                         var (e, motivo) = await Task.Run(() => EscolhaDaRegiao(b, vertices, inscricaoDoRelatorio));
                         if (meu != pedido) return;
                         MostrarEscolha(e, motivo);
+                        if (e is null) Enviar(new { tipo = "revisarRegiao" });
                         break;
                     }
                     case "regiaoLimpa":
@@ -253,6 +260,7 @@ public sealed partial class MainWindow
                         MostrarEscolha(null, "Desenhe a região do terreno no mapa.");
                         break;
                     case "regiaoIncompleta":
+                        pedido++;
                         MostrarEscolha(null, "Marque pelo menos três pontos para fechar a região.");
                         break;
                     case "erro":
@@ -375,7 +383,7 @@ public sealed partial class MainWindow
         if (IndicacaoNoMapa.Lote(b, indice) is null || FichaVisor.Montar(b, indice) is not { } f) return null;
         var linhas = f.Linhas.Where(l => l.Rotulo is "Área do terreno" or "Zona" or "Quadra e lote" or "Lote" or "Endereço" or "Loteamento")
             .Select(l => l.Rotulo + ": " + l.Valor).ToList();
-        linhas.Add("Feição " + indice.ToString(Formatos.Cultura) + " da camada de lotes");
+        linhas.Add("Feição " + f.LoteSelecionado!.Indice.ToString(Formatos.Cultura) + " da camada de lotes");
         string? aviso = null;
         if (!string.IsNullOrWhiteSpace(inscricaoDoRelatorio) && MapaDaJanela.RecusaDeInscricao(inscricaoDoRelatorio, f.Inscricao) is not null)
             aviso = "A inscrição deste lote (" + (f.InscricaoFormatada.Length > 0 ? f.InscricaoFormatada : "sem inscrição") + ") não é a do relatório ("
@@ -406,7 +414,12 @@ public sealed partial class MainWindow
     static JsonObject IndicacaoGravada(BaseQgis b, IndicacaoTerreno i, string? inscricaoDoRelatorio)
     {
         if (i.Modo == ModoIndicacao.Lote && IndicacaoNoMapa.Lote(b, i.Feicao!.Value) is { } lote)
-            return TerrenoNoMapa.Gravar(i, lote.Atributo("InscImob")?.Trim(), IndicacaoNoMapa.Area(b, i) ?? 0, [], DateTimeOffset.Now);
+        {
+            var gravada = TerrenoNoMapa.Gravar(i, lote.Atributo("InscImob")?.Trim(), IndicacaoNoMapa.Area(b, i) ?? 0, [], DateTimeOffset.Now);
+            gravada["feicao_shp"] = lote.Indice;
+            gravada["geometria_sha256"] = TerrenoNoMapa.Assinatura(lote);
+            return gravada;
+        }
         var p = IndicacaoNoMapa.Poligono(i.Vertices, out _)!;
         return TerrenoNoMapa.Gravar(i, inscricaoDoRelatorio, p.Area, IndicacaoNoMapa.LotesNaRegiao(b, p).Select(f => f.Indice).ToList(), DateTimeOffset.Now);
     }

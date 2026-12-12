@@ -13,6 +13,7 @@ public static class CategoriasAjustes
     public const string Pastas = "pastas";
     public const string Relatorios = "relatorios";
     public const string Modulos = "modulos";
+    public const string Legislacao = "legislacao";
     public const string Correio = "correio";
     public const string Ia = "ia";
     public const string Modelos = "modelos";
@@ -25,7 +26,8 @@ public static class CategoriasAjustes
         new(Profissional, "Profissional e assinatura", "Quem assina os despachos e os relatórios e o certificado digital usado no PDF.", Glifos.Conta),
         new(Pastas, "Pastas e fontes de dados", "Onde ficam os processos, a base QGIS, a planilha do Acompanhamento e os logins dos sites da Prefeitura.", Glifos.Pasta),
         new(Relatorios, "Relatórios e revisão", "Zoom, marcas de revisão, painéis, salvamento automático, recuperação e arquivos recentes.", Glifos.Relatorio),
-        new(Modulos, "Módulos", "Como Processos, Despachos, Acompanhamento e Legislação trabalham: listas, PDF dos despachos e leis anexadas.", Glifos.Extensoes),
+        new(Modulos, "Módulos", "Organize as listas de processos e despachos, configure a geração de PDFs e escolha como preencher o Acompanhamento.", Glifos.Extensoes),
+        new(Legislacao, "Legislação", "Escolha onde pesquisar ao abrir uma lei e gerencie os PDFs anexados à biblioteca.", Glifos.Livro),
         new(Correio, "E-mail", "Preferências do Thunderbird desta estação.", Glifos.Despacho),
         new(Ia, "Inteligência artificial", "As contas das IAs, o que o Novo relatório pergunta antes de seguir e a IA da revisão.", Glifos.Ia),
         new(Modelos, "Modelos da análise", "Escolha o plugin da análise e ajuste o modelo e a inteligência de cada grupo e da auditoria.", Glifos.Propriedades),

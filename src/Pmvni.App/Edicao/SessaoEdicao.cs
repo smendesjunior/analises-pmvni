@@ -409,10 +409,11 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         var ext = Pmvni.Composicao.CaminhoImagem.ExtensaoPelaAssinatura(png) ?? throw new InvalidOperationException("A imagem do recorte não é PNG.");
         var chave = "assets/" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png)).ToLowerInvariant() + "." + ext;
         if (Conteudo.Assets.ContainsKey(chave) || assetsNovos.ContainsKey(chave)) return chave;
-        assetsNovos[chave] = png;
         var destino = Path.Combine(Recompositor.PastaTrabalho, chave.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
         File.WriteAllBytes(ArquivoGerado.Caminho(destino), png);
+        // Só reutilizar a chave depois de a imagem estar disponível para a prévia. Se a gravação falhar, a próxima tentativa repete a escrita.
+        assetsNovos[chave] = png;
         try
         {
             Directory.CreateDirectory(PastaImagensRecuperacao);

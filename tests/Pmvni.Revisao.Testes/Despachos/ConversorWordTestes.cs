@@ -1,15 +1,15 @@
-﻿using Xunit;
+using Xunit;
 using Xunit.Abstractions;
 
 namespace Pmvni.Revisao.Testes.DespachosTestes;
 
-/// <summary>SÃ³ roda com <c>PMVNI_TESTES_WORD=1</c> e com o Word instalado: converte um modelo de despacho do kit com o Word real.</summary>
+/// <summary>Só roda com <c>PMVNI_TESTES_WORD=1</c> e com o Word instalado: converte um modelo de despacho do kit com o Word real.</summary>
 public sealed class FatoComWordAttribute : FactAttribute
 {
     public FatoComWordAttribute()
     {
         if (Environment.GetEnvironmentVariable("PMVNI_TESTES_WORD") != "1") Skip = "Defina PMVNI_TESTES_WORD=1 para converter com o Word real.";
-        else if (!ConversorWord.Instalado) Skip = "Word nÃ£o encontrado neste computador.";
+        else if (!ConversorWord.Instalado) Skip = "Word não encontrado neste computador.";
     }
 }
 
@@ -18,11 +18,15 @@ public sealed class ConversorWordTestes(ITestOutputHelper saida)
     [FatoComWord]
     public void Word_converte_o_modelo_do_kit_em_PDF_com_Verdana()
     {
-        var docx = Environment.GetEnvironmentVariable("PMVNI_TESTES_WORD_DOCX")!;
+        var origem = Environment.GetEnvironmentVariable("PMVNI_TESTES_WORD_DOCX");
+        if (string.IsNullOrWhiteSpace(origem))
+            origem = RegistroModelos.Ler(Ambiente.ExigirKit()).Modelos.Single(m => m.Tipo == TipoDespacho.Correcao).Caminho;
         var pasta = Path.Combine(Path.GetTempPath(), "pmvni-word-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(pasta);
         try
         {
+            var docx = Path.Combine(pasta, "modelo.docx");
+            File.Copy(origem, docx);
             var r = new ConversorWord().Converter(docx, pasta, CancellationToken.None);
             saida.WriteLine(r.Motivo + " " + r.Detalhe);
             Assert.NotNull(r.Pdf);

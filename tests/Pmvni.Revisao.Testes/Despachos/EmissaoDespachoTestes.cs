@@ -123,7 +123,7 @@ public sealed class EmissaoDespachoTestes
         Assert.Empty(p.Erros);
         Assert.Null(p.Pdf);
         Assert.Equal("CONVERSAO_FALHOU", p.SemPdfMotivo);
-        Assert.Equal("Não foi possível gerar o PDF (arquivo preso). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Kit PMVNI.",
+        Assert.Equal("Não foi possível gerar o PDF (arquivo preso). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Módulos › Despachos e PDF.",
             p.MensagemSemPdf);
     }
 
@@ -244,10 +244,10 @@ public sealed class EmissaoDespachoTestes
         var t = c.Preparar(new ConversorFalso(_ => new ResultadoConversao(null, "TEMPO_ESGOTADO", null)));
 
         Assert.Equal("CONVERSAO_FALHOU", p.SemPdfMotivo);
-        Assert.Equal("Não foi possível gerar o PDF (código 1). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Kit PMVNI.",
+        Assert.Equal("Não foi possível gerar o PDF (código 1). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Módulos › Despachos e PDF.",
             p.MensagemSemPdf);
         Assert.Equal("TEMPO_ESGOTADO", t.SemPdfMotivo);
-        Assert.Equal("Não foi possível gerar o PDF (tempo esgotado). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Kit PMVNI.",
+        Assert.Equal("Não foi possível gerar o PDF (tempo esgotado). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Módulos › Despachos e PDF.",
             t.MensagemSemPdf);
     }
 

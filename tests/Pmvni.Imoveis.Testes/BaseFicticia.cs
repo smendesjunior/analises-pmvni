@@ -6,7 +6,7 @@ namespace Pmvni.Imoveis.Testes;
 
 /// <summary>Uma base QGIS inventada (nomes, inscrições e coordenadas fictícios), com as mesmas camadas e campos da base municipal:
 /// uma quadra de quatro lotes, uma rua, a BR-262, um curso d'água com faixa de APP, duas zonas, AUC, perímetro urbano e o cadastro.
-/// O lote 4 (30 × 40 m) é o do teste: a APP e a faixa não edificável da rodovia o atingem.</summary>
+/// O lote 4 (30 × 40 m) é o do teste: o eixo está entre as duas larguras da faixa hídrica e a BR fica próxima.</summary>
 static class BaseFicticia
 {
     public const string Lote4 = "01020030004001", Lote3 = "01020030003001", Lote5 = "01020030005001", Lote12 = "01020030012001";
@@ -120,7 +120,7 @@ static class BaseFicticia
             (Ret(95, 105, 110, 125), [Baixada, "300.00"]));
     }
 
-    static void Gravar(string shp, int tipo, string[] campos, params ((double X, double Y)[] Pts, string[] Valores)[] feicoes)
+    internal static void Gravar(string shp, int tipo, string[] campos, params ((double X, double Y)[] Pts, string[] Valores)[] feicoes)
     {
         using (var f = new MemoryStream())
         {

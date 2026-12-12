@@ -19,20 +19,17 @@ namespace Pmvni.App;
 
 /// <summary>"Inserir região da prancha" (Etapa 4, especificação §9): abre um PDF do projeto (por padrão os da pasta do processo; ou
 /// "Escolher arquivo…") numa janela própria, mostra a página escolhida (Windows.Data.Pdf, local), amplia, e o usuário delimita o recorte
-/// arrastando o mouse. O recorte é renderizado em PNG sem perdas a 200 dpi, guardado em <c>assets/&lt;sha256&gt;.png</c> do relatório e
+/// arrastando o mouse. O recorte é renderizado em PNG sem perdas, guardado em <c>assets/&lt;sha256&gt;.png</c> do relatório e
 /// entra como figura nova na seção IMAGENS DO PROJETO; o editor de marcações abre em seguida, já com a ferramenta da indicação escolhida no painel (região, seta ou texto). O PDF original nunca é alterado: só é lido.</summary>
 internal sealed class JanelaPrancha : Window
 {
-    /// <summary>Resolução do recorte inserido (especificação §9: 200 dpi).</summary>
-    public const double DpiRecorte = 200;
-
-    /// <summary>Lado maior da página mostrada na tela, em pixels (a ampliação além disso é do ScrollViewer; o recorte sai sempre a 200 dpi).</summary>
+    /// <summary>Lado maior da página mostrada na tela. O PNG é gerado diretamente do PDF em outra escala.</summary>
     const double LadoMaximoTela = 5000;
 
     // 2026-11-29: a página abria devagar porque era renderizada de uma vez a até 5000 px (prancha A1/A0 = 17 Mpx ou mais, multiplicado
     // pela escala do Windows) e codificada em PNG, depois de ler o PDF inteiro para o sha256. Agora a primeira imagem sai no tamanho da
     // tela (entre estes limites) e a de 5000 px vem depois, em segundo plano. Só a imagem da tela muda: as coordenadas do recorte
-    // continuam em pixels da página de LadoMaximoTela, e o recorte final é renderizado à parte, a 200 dpi.
+    // continuam em pixels da página de LadoMaximoTela, e o recorte final é renderizado à parte.
     const double LadoRapidoMinimo = 1200, LadoRapidoMaximo = 3000;
 
     readonly IHostFiguras host;
@@ -53,8 +50,10 @@ internal sealed class JanelaPrancha : Window
     readonly Image pagina = new() { Stretch = Stretch.Fill };
     readonly Canvas camada = new() { Background = new SolidColorBrush(Colors.Transparent) };
     readonly Rectangle selecao = new() { Stroke = new SolidColorBrush(Color.FromArgb(255, 0, 0x67, 0xC0)), StrokeThickness = 2, StrokeDashArray = { 5, 3 }, Fill = new SolidColorBrush(Color.FromArgb(40, 0, 0x67, 0xC0)), Visibility = Visibility.Collapsed };
-    readonly TextBox caixaPrancha = new() { Header = "Prancha", PlaceholderText = "Ex.: ARQ 01/04" };
+    readonly TextBox caixaPrancha = new() { Header = "Prancha", PlaceholderText = "Ex.: ARQ 01/04", TextWrapping = TextWrapping.Wrap };
     readonly TextBox caixaTitulo = new() { Header = "Título da figura", Text = "Recorte da prancha", TextWrapping = TextWrapping.Wrap };
+    readonly ComboBox qualidade = new() { Header = "Qualidade da imagem", HorizontalAlignment = HorizontalAlignment.Stretch };
+    readonly CheckBox vincular = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly Button inserir = new() { Content = "Inserir no relatório", IsEnabled = false };
     readonly Button cancelar = new() { Content = "Cancelar" };
     readonly TextBlock estado = new() { TextAlignment = TextAlignment.Left, HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)Application.Current.Resources["PmvniAjusteAjuda"] };
@@ -64,10 +63,11 @@ internal sealed class JanelaPrancha : Window
     readonly TextBlock orientacao = new() { Text = "Arraste sobre a página para selecionar a região da figura.", Style = (Style)Application.Current.Resources["PmvniAjusteAjuda"] };
     readonly AppBarButton limpar = new() { Icon = new FontIcon { Glyph = Glifos.Limpar, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Limpar recorte" };
     readonly AppBarButton selecionarTudo = new() { Icon = new FontIcon { Glyph = Glifos.SelecionarTudo, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Selecionar página" };
+    readonly AppBarButton verRecorte = new() { Icon = new FontIcon { Glyph = Glifos.Zoom, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Enquadrar recorte" };
     readonly TextBlock textoZoom = new() { Text = "100%", Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] };
     readonly CommandBar ferramentas = new() { HorizontalAlignment = HorizontalAlignment.Left, DefaultLabelPosition = CommandBarDefaultLabelPosition.Right, IsDynamicOverflowEnabled = true };
     // 2026-11-29: o tipo de indicação (região, seta, texto) se escolhe aqui de novo; o editor da figura abre com essa ferramenta ativa.
-    readonly RadioButtons tipoMarcacao = new() { Header = "Indicação na figura" };
+    readonly ComboBox tipoMarcacao = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     static readonly (string Texto, FerramentaFigura Ferramenta)[] TiposIndicacao =
     [
         ("Região (caixa, seta e número)", FerramentaFigura.Regiao),
@@ -79,7 +79,8 @@ internal sealed class JanelaPrancha : Window
     PdfDocument? documento;
     IRandomAccessStream? fonteDocumento;
     string? caminhoPdf;
-    Task<string>? tarefaSha; // sha256 do PDF, calculado em segundo plano enquanto a página aparece (2026-11-29)
+    HashPrancha? hash;
+    readonly CancellationTokenSource fechar = new();
     CancellationTokenSource? cancelarRefino;
     Task? refinamento; // renderização da página em LadoMaximoTela, depois da imagem rápida
     string? pedidoPendente; // PDF escolhido na lista enquanto outro ainda abria
@@ -92,16 +93,34 @@ internal sealed class JanelaPrancha : Window
     string ultimaSugestao = "";
     bool SessaoValida => !fechada && host.Sessao == sessao && !sessao.SomenteLeitura;
 
-    public JanelaPrancha(IHostFiguras host, SessaoEdicao sessao, string? depoisDe)
+    public JanelaPrancha(IHostFiguras host, SessaoEdicao sessao, string? depoisDe, ItemRevisao? item = null)
     {
         this.host = host;
         this.sessao = sessao;
         this.depoisDe = depoisDe;
+        if (item is not null && sessao.Revisao.Projeto.NumeroAtual(item.Id) is { } n)
+        {
+            var titulo = CamadaFiguras.CampoVinculado(sessao.Revisao.Projeto, item, "titulo");
+            vincular.Tag = item.Id;
+            vincular.Visibility = Visibility.Visible;
+            vincular.Content = new TextBlock { TextAlignment = TextAlignment.Left, Text = $"Vincular a primeira indicação ao item {n:00}" +
+                (titulo.Length == 0 ? "" : " — " + titulo), TextWrapping = TextWrapping.Wrap };
+            vincular.Checked += AtualizarVinculo;
+            vincular.Unchecked += AtualizarVinculo;
+            void AtualizarVinculo(object sender, RoutedEventArgs args)
+            {
+                if (vincular.IsChecked == true && tipoMarcacao.SelectedIndex > 1) tipoMarcacao.SelectedIndex = 0;
+                if (titulo.Length == 0) return;
+                if (vincular.IsChecked == true && caixaTitulo.Text == "Recorte da prancha") caixaTitulo.Text = titulo;
+                else if (vincular.IsChecked != true && caixaTitulo.Text == titulo) caixaTitulo.Text = "Recorte da prancha";
+            }
+        }
         MainWindow.AplicarIconeDaJanela(this);
         Title = "Inserir região da prancha — Editor de Relatórios PMVNI";
         Montar();
         Content = raiz;
         raiz.RequestedTheme = host.TemaAtual;
+        sessao.TravaMudou += AoMudarTrava;
 
         raiz.Loaded += async (_, _) =>
         {
@@ -113,16 +132,93 @@ internal sealed class JanelaPrancha : Window
         Closed += (_, _) =>
         {
             fechada = true;
-            cancelarRefino?.Cancel();
-            var fonte = fonteDocumento;
-            var pendente = refinamento;
-            documento = null;
-            fonteDocumento = null;
-            // Não fecha o arquivo debaixo de uma renderização em curso: espera ela terminar (cancelada).
-            if (pendente is null) fonte?.Dispose();
-            else pendente.ContinueWith(_ => fonte?.Dispose(), TaskScheduler.Default);
+            sessao.TravaMudou -= AoMudarTrava;
+            fechar.Cancel();
+            CancelarHash();
+            // A abertura, a prévia rápida e a exportação também usam a fonte, além do refino.
+            // Se houver operação em curso, seu finally libera o arquivo depois de descartar a página.
+            if (!ocupado) FinalizarOperacao();
         };
         AtualizarControles();
+    }
+
+    internal bool PranchaParaCaptura => paginaPronta && !ocupado && SessaoValida;
+
+    internal async Task ConferirPaginasParaCapturaAsync()
+    {
+        if (!PranchaParaCaptura || documento is null || documento.PageCount < 2) return;
+        async Task Acionar(AppBarButton botao, Func<bool> mudou)
+        {
+            if (!botao.IsEnabled) throw new InvalidOperationException("Comando indisponível: " + botao.Label);
+            new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(botao).Invoke();
+            var inicio = Environment.TickCount64;
+            do
+            {
+                await Task.Delay(40);
+                if (PranchaParaCaptura && mudou()) return;
+            } while (!fechada && Environment.TickCount64 - inicio < 10000);
+            throw new InvalidOperationException(botao.Label + " — " + estado.Text);
+        }
+        await Acionar(proxima, () => indicePagina == 1 && anterior.IsEnabled);
+        await Acionar(anterior, () => indicePagina == 0 && !anterior.IsEnabled);
+        await Acionar(selecionarTudo, () => recorte is not null && inserir.IsEnabled);
+        await Acionar(limpar, () => recorte is null && !inserir.IsEnabled);
+    }
+
+    internal void ConferirFerramentasParaCaptura()
+    {
+        var original = tipoMarcacao.SelectedIndex;
+        var mensagem = estado.Text;
+        var testarRecorte = paginaPronta && !ocupado && SessaoValida && recorte is null && inicio is null;
+        try
+        {
+            for (var i = 0; i < TiposIndicacao.Length; i++)
+            {
+                tipoMarcacao.SelectedIndex = i;
+                if (tipoMarcacao.SelectedIndex != i || tipoMarcacao.SelectedItem as string != TiposIndicacao[i].Texto)
+                    throw new InvalidOperationException("Opção da prancha indisponível: " + TiposIndicacao[i].Texto);
+            }
+            if (caixaPrancha.TextWrapping != TextWrapping.Wrap || caixaTitulo.TextWrapping != TextWrapping.Wrap)
+                throw new InvalidOperationException("Há uma caixa da prancha sem quebra de linha.");
+            if (testarRecorte)
+            {
+                SelecionarRegiao(.2, .2, .4, .4);
+                if (!inserir.IsEnabled || !limpar.IsEnabled || previa.Child is null)
+                    throw new InvalidOperationException("A seleção da prancha não habilitou a prévia do recorte.");
+            }
+        }
+        finally
+        {
+            if (testarRecorte) LimparRecorte();
+            tipoMarcacao.SelectedIndex = original;
+            estado.Text = mensagem;
+        }
+    }
+
+    void CancelarHash()
+    {
+        if (hash is not null) _ = hash.DisposeAsync();
+        hash = null;
+    }
+
+    void AoMudarTrava() => DispatcherQueue.TryEnqueue(AtualizarControles);
+
+    void FinalizarOperacao()
+    {
+        ocupado = false;
+        if (!fechada) { AtualizarControles(); return; }
+        fechar.Dispose();
+        _ = LiberarDocumentoAsync();
+    }
+
+    async Task LiberarDocumentoAsync()
+    {
+        CancelarHash();
+        await PararRefinamentoAsync();
+        documento = null;
+        fonteDocumento?.Dispose();
+        fonteDocumento = null;
+        caminhoPdf = null;
     }
 
     void Montar()
@@ -136,9 +232,12 @@ internal sealed class JanelaPrancha : Window
         raiz.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var colunaDetalhes = new ColumnDefinition();
         raiz.ColumnDefinitions.Add(colunaDetalhes);
-        raiz.SizeChanged += (_, e) => colunaDetalhes.Width = new GridLength(Math.Clamp(e.NewSize.Width * .26, 210, 400));
+        var linhaDetalhes = new RowDefinition { Height = new GridLength(0) };
+        raiz.RowDefinitions.Insert(3, linhaDetalhes);
         var topo = new StackPanel { Spacing = 4 };
         var arquivoLinha = new Grid { ColumnSpacing = 8, Margin = new Thickness(16, 2, 16, 8) };
+        arquivoLinha.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        arquivoLinha.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         arquivoLinha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         arquivoLinha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         arquivoLinha.Children.Add(arquivos);
@@ -150,8 +249,8 @@ internal sealed class JanelaPrancha : Window
         ferramentas.PrimaryCommands.Add(anterior);
         ferramentas.PrimaryCommands.Add(proxima);
         ferramentas.PrimaryCommands.Add(new AppBarSeparator());
-        var menos = new AppBarButton { Icon = new FontIcon { Glyph = Glifos.Diminuir, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Diminuir o zoom" };
-        var mais = new AppBarButton { Icon = new FontIcon { Glyph = Glifos.Aumentar, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Aumentar o zoom" };
+        var menos = new AppBarButton { Icon = new FontIcon { Glyph = Glifos.Diminuir, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Diminuir o zoom", LabelPosition = CommandBarLabelPosition.Collapsed };
+        var mais = new AppBarButton { Icon = new FontIcon { Glyph = Glifos.Aumentar, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Aumentar o zoom", LabelPosition = CommandBarLabelPosition.Collapsed };
         var ajustar = new AppBarButton { Icon = new FontIcon { Glyph = Glifos.PaginaInteira, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Página inteira" };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(menos, "Diminuir");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mais, "Aumentar");
@@ -159,6 +258,7 @@ internal sealed class JanelaPrancha : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(proxima, "Próxima página");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(arquivos, "PDF das pranchas");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ajustar, ajustar.Label);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(verRecorte, verRecorte.Label);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(selecionarTudo, selecionarTudo.Label);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(limpar, limpar.Label);
         Dicas.Aplicar(escolher, "Escolher arquivo…", "Escolhe no computador outro PDF de prancha para recortar.");
@@ -170,18 +270,17 @@ internal sealed class JanelaPrancha : Window
         menos.Click += (_, _) => rolagem.ChangeView(null, null, Math.Max(rolagem.MinZoomFactor, rolagem.ZoomFactor / 1.25f));
         mais.Click += (_, _) => rolagem.ChangeView(null, null, Math.Min(rolagem.MaxZoomFactor, rolagem.ZoomFactor * 1.25f));
         ajustar.Click += (_, _) => AjustarZoom();
+        verRecorte.Click += (_, _) => { if (recorte is { } r) Enquadrar(r); };
         ferramentas.PrimaryCommands.Add(menos);
         ferramentas.PrimaryCommands.Add(new AppBarElementContainer { Content = textoZoom, VerticalContentAlignment = VerticalAlignment.Center });
         ferramentas.PrimaryCommands.Add(mais);
         ferramentas.PrimaryCommands.Add(ajustar);
+        ferramentas.PrimaryCommands.Add(verRecorte);
         ferramentas.PrimaryCommands.Add(new AppBarSeparator());
-        ferramentas.SecondaryCommands.Add(selecionarTudo);
-        ferramentas.SecondaryCommands.Add(limpar);
-        var leitura = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(12, 0, 8, 0) };
-        leitura.Children.Add(textoPagina);
-
-        ferramentas.Content = leitura;
-        topo.Children.Add(ferramentas);
+        ferramentas.PrimaryCommands.Add(selecionarTudo);
+        ferramentas.PrimaryCommands.Add(limpar);
+        ferramentas.PrimaryCommands.Insert(0, new AppBarElementContainer { Content = textoPagina, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) });
+        topo.Children.Add(PainelPrancha.Faixa(ferramentas));
         progresso.Margin = new Thickness(16, 6, 16, 6);
         topo.Children.Add(progresso);
         Grid.SetColumnSpan(topo, 2);
@@ -203,46 +302,59 @@ internal sealed class JanelaPrancha : Window
         vazio.VerticalAlignment = VerticalAlignment.Center;
         vazio.MaxWidth = 520;
         vazio.Margin = new Thickness(12);
-        vazio.Padding = new Thickness(24);
+        vazio.Padding = new Thickness(16);
         var mensagem = new StackPanel { Spacing = 16 };
         mensagem.Children.Add(new FontIcon { Glyph = Glifos.Documento, FontSize = 16 });
-        mensagem.Children.Add(new TextBlock { Text = "Nenhum PDF carregado", TextAlignment = TextAlignment.Center,
+        mensagem.Children.Add(new TextBlock { Text = "Nenhum PDF carregado", TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None,
             Style = (Style)Application.Current.Resources["PmvniTituloPaginaStyle"] });
         mensagem.Children.Add(new TextBlock { Text = "Selecione o PDF das pranchas ou escolha um arquivo do computador para visualizar as páginas.",
             Style = (Style)Application.Current.Resources["PmvniAjusteAjuda"], TextAlignment = TextAlignment.Center });
         mensagem.Children.Add(abrirNoCentro);
         abrirNoCentro.Click += async (_, _) => await EscolherArquivoAsync();
-        vazio.Children.Add(mensagem);
+        vazio.Children.Add(new ScrollViewer
+        {
+            Content = mensagem, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        });
         area.Children.Add(vazio);
         var desenho = PainelPrancha.Quadro(new TextBlock { Text = "Pré-visualização da prancha", Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] }, area, Glifos.Recortar);
         desenho.Margin = new Thickness(12, 12, 6, 12);
         Grid.SetRow(desenho, 2);
         raiz.Children.Add(desenho);
 
-        var lateral = new StackPanel { Spacing = 14, Padding = new Thickness(16) };
-        lateral.Children.Add(new TextBlock { Text = "Identificação", Style = (Style)Application.Current.Resources["PmvniPainelRotulo"] });
+        var lateral = new StackPanel { Spacing = 10, Padding = new Thickness(16, 6, 16, 12) };
         lateral.Children.Add(caixaPrancha);
         lateral.Children.Add(caixaTitulo);
+        lateral.Children.Add(vincular);
+        qualidade.Items.Add("Impressão automática");
+        qualidade.Items.Add("Detalhes finos");
+        qualidade.Items.Add("Compacta");
+        qualidade.SelectedIndex = 0;
+        qualidade.SelectionChanged += (_, _) => { if (recorte is not null && inicio is null) ConferirRecorte(); };
+        Dicas.Aplicar(qualidade, "Qualidade da imagem", "Impressão automática ajusta a resolução à área. Detalhes finos preserva cotas pequenas. Compacta reduz o tamanho do arquivo.");
+        lateral.Children.Add(qualidade);
+        tipoMarcacao.Header = "Ao abrir a figura";
+        foreach (var (texto, _) in TiposIndicacao) tipoMarcacao.Items.Add(texto);
+        tipoMarcacao.SelectedIndex = 0;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tipoMarcacao, "Indicação na figura");
+        lateral.Children.Add(tipoMarcacao);
         lateral.Children.Add(new TextBlock { Text = "Prévia do recorte", Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
         lateral.Children.Add(orientacao);
         lateral.Children.Add(previa);
-        foreach (var (texto, _) in TiposIndicacao) tipoMarcacao.Items.Add(texto);
-        tipoMarcacao.SelectedIndex = 0; // depois dos itens: antes deles o índice não vale
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tipoMarcacao, "Indicação na figura");
-        lateral.Children.Add(tipoMarcacao);
-        lateral.Children.Add(new TextBlock
-        {
-            Text = "Ao inserir, o editor da figura abre com essa ferramenta pronta: arraste (região) ou clique (seta, texto) sobre o recorte. Lá dá para trocar de ferramenta e incluir outras marcações.",
-            TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["PmvniAjusteAjuda"],
-        });
         // 2026-11-29: sem rolagem horizontal, o conteúdo segue a largura da coluna (nada passa da borda direita).
-        var painel = new ScrollViewer { Content = lateral, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var painel = new ScrollViewer
+        {
+            Content = lateral, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            HorizontalScrollMode = ScrollMode.Disabled, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
         var dados = PainelPrancha.Quadro(new TextBlock { Text = "Nova figura", Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] }, painel, Glifos.Recortar);
         dados.Margin = new Thickness(6, 12, 12, 12);
         Grid.SetRow(dados, 2);
         Grid.SetColumn(dados, 1);
         raiz.Children.Add(dados);
         var rodape = new Grid { ColumnSpacing = 16, Padding = new Thickness(12) };
+        rodape.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        rodape.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         rodape.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         rodape.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         estado.TextWrapping = TextWrapping.Wrap; // 2026-11-29: o texto longo quebra a linha em vez de empurrar os botões para fora
@@ -255,14 +367,33 @@ internal sealed class JanelaPrancha : Window
         acoes.Children.Add(cancelar);
         Grid.SetColumn(acoes, 1);
         rodape.Children.Add(acoes);
-        Grid.SetRow(rodape, 3);
+        Grid.SetRow(rodape, 4);
         Grid.SetColumnSpan(rodape, 2);
         raiz.Children.Add(rodape);
+        raiz.SizeChanged += (_, e) =>
+        {
+            var estreita = e.NewSize.Width < 680;
+            colunaDetalhes.Width = new GridLength(estreita ? 0 : Math.Clamp(e.NewSize.Width * .28, 275, 420));
+            linhaDetalhes.Height = estreita ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            Grid.SetRow(dados, estreita ? 3 : 2);
+            Grid.SetColumn(dados, estreita ? 0 : 1);
+            dados.Margin = estreita ? new Thickness(12, 0, 12, 4) : new Thickness(6, 12, 12, 12);
+            desenho.Margin = estreita ? new Thickness(12, 4, 12, 8) : new Thickness(12, 12, 6, 12);
+            // Em larguras pequenas a mensagem e o caminho não disputam espaço com as ações.
+            var empilhar = e.NewSize.Width < 560;
+            Grid.SetColumn(escolher, empilhar ? 0 : 1);
+            Grid.SetRow(escolher, empilhar ? 1 : 0);
+            Grid.SetColumn(acoes, empilhar ? 0 : 1);
+            Grid.SetRow(acoes, empilhar ? 1 : 0);
+            acoes.HorizontalAlignment = HorizontalAlignment.Right;
+            arquivoLinha.RowSpacing = rodape.RowSpacing = empilhar ? 6 : 0;
+        };
         estado.Text = "Escolha a página, amplie se precisar e arraste o mouse sobre a região a recortar.";
 
         arquivos.SelectionChanged += async (_, _) =>
         {
             if (arquivos.SelectedItem is not ComboBoxItem { Tag: string c }) return;
+            ToolTipService.SetToolTip(arquivos, c);
             // 2026-11-29: a escolha feita enquanto outro PDF abria era descartada em silêncio; agora abre logo depois.
             if (ocupado) { pedidoPendente = c; return; }
             await AbrirPdfAsync(c);
@@ -279,6 +410,15 @@ internal sealed class JanelaPrancha : Window
         {
             SelecionarRegiao(0, 0, 1, 1);
         };
+        // Conserva o ajuste à janela ao empilhar o painel, sem substituir o zoom manual.
+        rolagem.SizeChanged += (_, _) =>
+        {
+            if (Math.Abs(rolagem.ZoomFactor - zoomAjustado) < .001f)
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    if (!fechada && Math.Abs(rolagem.ZoomFactor - zoomAjustado) < .001f) AjustarZoom();
+                });
+        };
         rolagem.ViewChanged += (_, _) =>
         {
             textoZoom.Text = rolagem.ZoomFactor.ToString("P0", CultureInfo.CurrentCulture);
@@ -288,7 +428,7 @@ internal sealed class JanelaPrancha : Window
         inserir.Click += async (_, _) => await InserirAsync();
         camada.PointerPressed += (_, e) =>
         {
-            if (!paginaPronta || ocupado || !SessaoValida || !e.GetCurrentPoint(camada).Properties.IsLeftButtonPressed) return;
+            if (!paginaPronta || ocupado || escolhendo || inicio is not null || !SessaoValida || !e.GetCurrentPoint(camada).Properties.IsLeftButtonPressed) return;
             e.Handled = true;
             LimparRecorte();
             inicio = e.GetCurrentPoint(camada).Position;
@@ -315,8 +455,8 @@ internal sealed class JanelaPrancha : Window
 
     static string Medida(double dip) => (dip / 96 * 25.4).ToString("0", CultureInfo.InvariantCulture) + " mm";
 
-    RecortePdf MedidasRecorte(Windows.Foundation.Rect r) => RecortePdf.DeTela(r.X, r.Y, r.Right, r.Bottom,
-        camada.Width, camada.Height, tamanhoPagina.Width, tamanhoPagina.Height, DpiRecorte);
+    RecortePdf MedidasRecorte(Windows.Foundation.Rect r) => RecortePdf.ParaRelatorio(r.X, r.Y, r.Right, r.Bottom,
+        camada.Width, camada.Height, tamanhoPagina.Width, tamanhoPagina.Height, (QualidadeRecorte)qualidade.SelectedIndex);
 
     void AtualizarControles()
     {
@@ -328,7 +468,8 @@ internal sealed class JanelaPrancha : Window
         selecionarTudo.IsEnabled = livre && paginaPronta;
         anterior.IsEnabled = livre && documento is not null && indicePagina > 0;
         proxima.IsEnabled = livre && documento is not null && indicePagina + 1 < documento.PageCount;
-        inserir.IsEnabled = livre && paginaPronta && inicio is null && recorte is { Width: > 8, Height: > 8 } && previa.Child is not null;
+        verRecorte.IsEnabled = livre && paginaPronta && inicio is null && recorte is { Width: > 8, Height: > 8 };
+        inserir.IsEnabled = verRecorte.IsEnabled && previa.Child is not null;
         limpar.IsEnabled = livre && recorte is not null;
         var bloqueio = !SessaoValida ? "Abra um relatório editável para inserir o recorte."
             : !livre ? "Aguarde a operação atual."
@@ -341,9 +482,11 @@ internal sealed class JanelaPrancha : Window
             motivo: selecionarTudo.IsEnabled ? null : bloqueio);
         Dicas.Aplicar(limpar, limpar.Label, "Limpa a região selecionada na página.",
             motivo: limpar.IsEnabled ? null : bloqueio ?? "Nenhuma região selecionada.");
+        Dicas.Aplicar(verRecorte, verRecorte.Label, "Centraliza e amplia a região marcada para conferir os detalhes.",
+            motivo: verRecorte.IsEnabled ? null : bloqueio ?? "Selecione uma região para enquadrar.");
         Dicas.Aplicar(inserir, "Inserir no relatório", "Insere a região marcada como figura nova no relatório.",
             motivo: inserir.IsEnabled ? null : bloqueio ?? "Selecione uma região para inserir.");
-        caixaPrancha.IsEnabled = caixaTitulo.IsEnabled = tipoMarcacao.IsEnabled = livre;
+        caixaPrancha.IsEnabled = caixaTitulo.IsEnabled = tipoMarcacao.IsEnabled = qualidade.IsEnabled = vincular.IsEnabled = livre;
         progresso.Visibility = ocupado ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -359,11 +502,14 @@ internal sealed class JanelaPrancha : Window
 
     void LimparRecorte()
     {
+        var capturando = inicio is not null;
         inicio = null;
+        if (capturando) camada.ReleasePointerCaptures();
         recorte = null;
         selecao.Visibility = previa.Visibility = Visibility.Collapsed;
         previa.Child = null;
         orientacao.Text = "Arraste sobre a página para selecionar a região da figura.";
+        if (paginaPronta && !ocupado) estado.Text = orientacao.Text;
         AtualizarControles();
     }
 
@@ -394,8 +540,8 @@ internal sealed class JanelaPrancha : Window
             previa.Child = conteudo;
             previa.Visibility = Visibility.Visible;
             orientacao.Text = Medida(medida.Largura) + " × " + Medida(medida.Altura) + " · "
-                + medida.PixelsLargura + " × " + medida.PixelsAltura + " pixels · 200 dpi";
-            estado.Text = "Confira o recorte e o título; depois insira no relatório.";
+                + medida.PixelsLargura + " × " + medida.PixelsAltura + " px · " + medida.Dpi.ToString("0", CultureInfo.InvariantCulture) + " dpi";
+            estado.Text = "Confira o recorte e o título antes de inserir no relatório.";
         }
         catch (ArgumentException e)
         {
@@ -463,13 +609,14 @@ internal sealed class JanelaPrancha : Window
         AtualizarControles();
         try
         {
-            var caminhos = await Task.Run(() => RecortePrancha.PdfsDoProcesso(sessao.Caminho));
+            var relatorio = sessao.Caminho;
+            var caminhos = await Task.Run(() => PranchasDaFigura.Arquivos(relatorio), fechar.Token);
             if (!SessaoValida) return;
-            foreach (var c in caminhos)
-                arquivos.Items.Add(new ComboBoxItem { Content = System.IO.Path.GetRelativePath(RecortePrancha.PastaDoProcesso(sessao.Caminho), c), Tag = c });
+            foreach (var (caminho, rotulo) in caminhos)
+                arquivos.Items.Add(new ComboBoxItem { Content = rotulo, Tag = caminho });
         }
         catch (Exception e) { Avisar("Não foi possível procurar os PDFs", e); }
-        finally { ocupado = false; AtualizarControles(); }
+        finally { FinalizarOperacao(); }
         if (!SessaoValida) return;
         if (arquivos.Items.Count > 0) arquivos.SelectedIndex = 0;
         else estado.Text = "Nenhum PDF encontrado. Use «Escolher arquivo…» para abrir a prancha.";
@@ -481,25 +628,19 @@ internal sealed class JanelaPrancha : Window
         ocupado = true;
         pedidoPendente = null;
         aviso.IsOpen = false;
-        await PararRefinamentoAsync();
-        documento = null;
-        fonteDocumento?.Dispose();
-        fonteDocumento = null;
-        caminhoPdf = null;
-        tarefaSha = null;
         LimparPagina();
         estado.Text = "Abrindo o PDF…";
-        AtualizarControles();
         try
         {
-            var leitura = await Task.Run(() => File.OpenRead(caminho));
+            await LiberarDocumentoAsync();
+            if (!SessaoValida) return;
+            var leitura = await Task.Run(() => File.OpenRead(caminho), fechar.Token);
             IRandomAccessStream? pendente = null;
             try
             {
-                // 2026-11-29: o sha256 não segura mais a abertura (lia o PDF inteiro, às vezes baixando do OneDrive, antes de mostrar
-                // qualquer coisa). Ele é calculado em paralelo, num fluxo próprio, e só é esperado ao inserir o recorte.
+                if (!SessaoValida) return;
                 pendente = leitura.AsRandomAccessStream();
-                var pdf = await PdfDocument.LoadFromStreamAsync(pendente);
+                var pdf = await PdfDocument.LoadFromStreamAsync(pendente).AsTask(fechar.Token);
                 if (!SessaoValida) return;
                 documento = pdf;
                 fonteDocumento = pendente;
@@ -509,24 +650,24 @@ internal sealed class JanelaPrancha : Window
                 if (fonteDocumento is null) { pendente?.Dispose(); leitura.Dispose(); }
             }
             caminhoPdf = caminho;
-            tarefaSha = CalcularSha256Async(caminho);
+            hash = new HashPrancha(caminho);
+            _ = hash.ObterAsync(); // Em paralelo com a primeira imagem, em um fluxo próprio.
             indicePagina = 0;
+            var sugestao = RecortePrancha.SugerirPrancha(caminho);
             if (string.IsNullOrWhiteSpace(caixaPrancha.Text) || caixaPrancha.Text == ultimaSugestao)
-                caixaPrancha.Text = RecortePrancha.SugerirPrancha(caminho);
-            ultimaSugestao = RecortePrancha.SugerirPrancha(caminho);
-            ocupado = false;
-            await MostrarPaginaAsync();
+                caixaPrancha.Text = sugestao;
+            ultimaSugestao = sugestao;
         }
         catch (Exception e)
         {
-            documento = null;
-            caminhoPdf = null;
-            tarefaSha = null;
+            await LiberarDocumentoAsync();
+            if (!SessaoValida) return;
             LimparPagina();
             estado.Text = "Escolha outro PDF ou tente abrir o arquivo novamente.";
             Avisar("Não foi possível abrir o PDF", e);
         }
-        finally { ocupado = false; AtualizarControles(); }
+        finally { FinalizarOperacao(); }
+        if (documento is not null) await MostrarPaginaAsync();
         await AtenderPedidoPendenteAsync();
     }
 
@@ -537,24 +678,17 @@ internal sealed class JanelaPrancha : Window
         if (!string.Equals(c, caminhoPdf, StringComparison.OrdinalIgnoreCase)) await AbrirPdfAsync(c);
     }
 
-    /// <summary>sha256 do arquivo, lido em segundo plano num fluxo próprio (o PdfDocument continua com o dele). Mesmo valor de antes.</summary>
-    static Task<string> CalcularSha256Async(string caminho) => Task.Run(async () =>
-    {
-        await using var f = new FileStream(caminho, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        return Convert.ToHexStringLower(await SHA256.HashDataAsync(f));
-    });
-
     async Task MostrarPaginaAsync()
     {
         if (documento is null || ocupado || !SessaoValida) return;
         ocupado = true;
         aviso.IsOpen = false;
-        await PararRefinamentoAsync();
         LimparPagina();
         estado.Text = "Carregando a página…";
-        AtualizarControles();
         try
         {
+            await PararRefinamentoAsync();
+            if (!SessaoValida) return;
             using var p = documento.GetPage(indicePagina);
             var tamanho = p.Size; // DIPs (1/96 pol.), já com a rotação da página
             var escalaTela = Math.Min(2.0, LadoMaximoTela / Math.Max(tamanho.Width, tamanho.Height));
@@ -563,7 +697,7 @@ internal sealed class JanelaPrancha : Window
             // Primeiro a imagem no tamanho da tela. A superfície (e o recorte) já usa as medidas finais; a imagem só é esticada nela.
             var lado = Math.Max(largura, altura);
             var fator = Math.Min(lado, LadoRapido()) / lado;
-            var bmp = await RenderizarAsync(p, Math.Max(1, Math.Round(largura * fator)), Math.Max(1, Math.Round(altura * fator)), CancellationToken.None);
+            var bmp = await RenderizarAsync(p, Math.Max(1, Math.Round(largura * fator)), Math.Max(1, Math.Round(altura * fator)), fechar.Token);
             if (!SessaoValida) return;
             tamanhoPagina = tamanho;
             pagina.Source = bmp;
@@ -581,11 +715,12 @@ internal sealed class JanelaPrancha : Window
         }
         catch (Exception e)
         {
+            if (!SessaoValida) return;
             LimparPagina();
             estado.Text = "A página não foi carregada. Escolha outro PDF ou tente novamente.";
             Avisar("Não foi possível mostrar a página", e);
         }
-        finally { ocupado = false; AtualizarControles(); }
+        finally { FinalizarOperacao(); }
     }
 
     /// <summary>Lado maior da primeira imagem: a área visível em pixels físicos, com folga para um pouco de zoom.</summary>
@@ -600,7 +735,7 @@ internal sealed class JanelaPrancha : Window
     static async Task<BitmapImage> RenderizarAsync(PdfPage p, double largura, double altura, CancellationToken cancelar)
     {
         using var fluxo = new InMemoryRandomAccessStream();
-        await p.RenderToStreamAsync(fluxo, new PdfPageRenderOptions { BitmapEncoderId = BitmapEncoder.BmpEncoderId, DestinationWidth = (uint)largura, DestinationHeight = (uint)altura }).AsTask(cancelar);
+        await p.RenderizarNoEditorAsync(fluxo, new PdfPageRenderOptions { BitmapEncoderId = BitmapEncoder.BmpEncoderId, DestinationWidth = (uint)largura, DestinationHeight = (uint)altura }).AsTask(cancelar);
         cancelar.ThrowIfCancellationRequested();
         fluxo.Seek(0);
         var bmp = new BitmapImage();
@@ -642,38 +777,55 @@ internal sealed class JanelaPrancha : Window
         cts?.Dispose();
     }
 
+    float zoomAjustado;
+
     void AjustarZoom()
     {
-        if (!paginaPronta || fechada || !double.IsFinite(superficie.Width) || superficie.Width <= 0 || rolagem.ViewportWidth <= 0 || rolagem.ViewportHeight <= 0) return;
-        var z = (float)Math.Min(rolagem.ViewportWidth / superficie.Width, rolagem.ViewportHeight / superficie.Height) * .96f;
-        rolagem.ChangeView(0, 0, Math.Clamp(z, rolagem.MinZoomFactor, rolagem.MaxZoomFactor), disableAnimation: true);
+        if (paginaPronta && !fechada) Enquadrar(new Windows.Foundation.Rect(0, 0, superficie.Width, superficie.Height));
+    }
+
+    void Enquadrar(Windows.Foundation.Rect area)
+    {
+        if (!paginaPronta || fechada || rolagem.ViewportWidth <= 0 || rolagem.ViewportHeight <= 0 || area.Width <= 0 || area.Height <= 0) return;
+        var vista = VistaPrancha.Enquadrar(superficie.Width, superficie.Height, rolagem.ViewportWidth, rolagem.ViewportHeight,
+            rolagem.MinZoomFactor, rolagem.MaxZoomFactor, area.X, area.Y, area.Width, area.Height);
+        zoomAjustado = area.Width == superficie.Width && area.Height == superficie.Height ? vista.Zoom : 0;
+        rolagem.ChangeView(vista.Horizontal, vista.Vertical, vista.Zoom, disableAnimation: true);
     }
 
     async Task InserirAsync()
     {
-        if (!paginaPronta || documento is null || recorte is not { Width: > 8, Height: > 8 } r || caminhoPdf is null || ocupado || inicio is not null) return;
+        if (!paginaPronta || documento is null || hash is null || recorte is not { Width: > 8, Height: > 8 } r || caminhoPdf is null || ocupado || inicio is not null) return;
         if (!SessaoValida) { Close(); return; }
         ocupado = true;
         estado.Text = "Preparando a figura para o relatório…";
         AtualizarControles();
         var ferramentaInicial = TiposIndicacao[Math.Clamp(tipoMarcacao.SelectedIndex, 0, TiposIndicacao.Length - 1)].Ferramenta;
+        var itemInicial = vincular.IsChecked == true ? vincular.Tag as string : null;
         try
         {
             // A imagem da tela não precisa mais ficar nítida: para o refino, que não disputa o documento com o recorte.
             await PararRefinamentoAsync();
-            var shaPdf = await (tarefaSha ?? CalcularSha256Async(caminhoPdf));
+            if (!SessaoValida) return;
+            var shaPdf = await hash.ObterAsync();
             if (!SessaoValida) return;
             using var p = documento.GetPage(indicePagina);
-            // Pixels da tela → DIPs da página (orientação mostrada, com a rotação) → pixels a 200 dpi.
+            // Pixels da tela → DIPs da página na orientação mostrada → pixels de impressão.
             var medidas = MedidasRecorte(r);
             var fonte = new Windows.Foundation.Rect(medidas.X, medidas.Y, medidas.Largura, medidas.Altura);
             var largura = medidas.PixelsLargura;
             var altura = medidas.PixelsAltura;
             using var fluxo = new InMemoryRandomAccessStream();
-            // O recurso do relatório é PNG, inclusive quando o renderizador do Windows usa outro formato por padrão.
-            await p.RenderToStreamAsync(fluxo, new PdfPageRenderOptions { BitmapEncoderId = Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, SourceRect = fonte, DestinationWidth = largura, DestinationHeight = altura });
-            var png = await CodificarRecorteAsync(fluxo, largura, altura);
+            // Intermediário sem compressão. O PNG, com a densidade real do recorte, é codificado uma única vez.
+            await p.RenderizarNoEditorAsync(fluxo, new PdfPageRenderOptions { BitmapEncoderId = BitmapEncoder.BmpEncoderId,
+                SourceRect = fonte, DestinationWidth = largura, DestinationHeight = altura, IsIgnoringHighContrast = true }).AsTask(fechar.Token);
             if (!SessaoValida) return;
+            var png = await CodificarRecorteAsync(fluxo, largura, altura, medidas.Dpi);
+            if (!SessaoValida) return;
+            if (png.LongLength > new LimitesPacote().PorEntrada)
+                throw new InvalidOperationException("A imagem excede o limite do relatório. Escolha a qualidade Compacta ou recorte uma área menor.");
+            if (itemInicial is not null && sessao.Revisao.Projeto.Item(itemInicial) is not { Incluido: true })
+                throw new InvalidOperationException("O item selecionado saiu do relatório. Desmarque o vínculo ou restaure o item.");
             var chave = sessao.AdicionarImagem(png);
             var origem = new JsonObject
             {
@@ -683,7 +835,7 @@ internal sealed class JanelaPrancha : Window
                 ["rotacao"] = (int)p.Rotation * 90,
                 // Retângulo em pontos PDF (1/72 pol.) na orientação mostrada (com a rotação), origem no canto superior esquerdo.
                 ["retangulo_pt"] = new JsonArray(Pt(fonte.X), Pt(fonte.Y), Pt(fonte.X + fonte.Width), Pt(fonte.Y + fonte.Height)),
-                ["dpi"] = DpiRecorte,
+                ["dpi"] = medidas.Dpi,
                 ["largura_px"] = largura,
                 ["altura_px"] = altura,
             };
@@ -691,6 +843,7 @@ internal sealed class JanelaPrancha : Window
             var id = "fig_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(5)).ToLowerInvariant();
             var fonteTexto = prancha + ", página " + (indicePagina + 1).ToString(CultureInfo.InvariantCulture) + ".";
             var erros = await host.AplicarFiguraAsync(new IncluirFigura(id, chave, prancha, caixaTitulo.Text, fonteTexto, origem, depoisDe));
+            if (!SessaoValida) return;
             if (erros.Count > 0)
             {
                 aviso.Title = "O recorte não foi inserido";
@@ -698,8 +851,7 @@ internal sealed class JanelaPrancha : Window
                 aviso.IsOpen = true;
                 return;
             }
-            if (!SessaoValida) return;
-            host.AbrirEditorFigura(id, ferramentaInicial);
+            host.AbrirEditorFigura(id, ferramentaInicial, itemInicial);
             Close();
         }
         catch (Exception e)
@@ -708,8 +860,7 @@ internal sealed class JanelaPrancha : Window
         }
         finally
         {
-            ocupado = false;
-            AtualizarControles();
+            FinalizarOperacao();
             // Se a inserção não fechou a janela, retoma o refino da imagem que foi interrompido para recortar.
             if (!fechada && paginaPronta && !paginaNitida && refinamento is null && documento is not null)
                 IniciarRefinamento(documento, indicePagina, camada.Width, camada.Height);
@@ -717,17 +868,18 @@ internal sealed class JanelaPrancha : Window
     }
 
     // O renderizador de PDF pode multiplicar DestinationWidth/Height pela escala de exibição do Windows.
-    // O recurso do relatório precisa das dimensões físicas calculadas a 200 dpi em qualquer monitor.
-    static async Task<byte[]> CodificarRecorteAsync(InMemoryRandomAccessStream render, uint largura, uint altura)
+    // O recurso do relatório precisa das mesmas dimensões físicas em qualquer monitor.
+    static async Task<byte[]> CodificarRecorteAsync(InMemoryRandomAccessStream render, uint largura, uint altura, double dpi)
     {
         render.Seek(0);
         var decoder = await BitmapDecoder.CreateAsync(render);
-        var pixels = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight,
-            new BitmapTransform { ScaledWidth = largura, ScaledHeight = altura, InterpolationMode = BitmapInterpolationMode.Fant },
+        var transformar = decoder.PixelWidth == largura && decoder.PixelHeight == altura ? new BitmapTransform()
+            : new BitmapTransform { ScaledWidth = largura, ScaledHeight = altura, InterpolationMode = BitmapInterpolationMode.Fant };
+        var pixels = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, transformar,
             ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
         using var saida = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, saida);
-        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, largura, altura, DpiRecorte, DpiRecorte, pixels.DetachPixelData());
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, largura, altura, dpi, dpi, pixels.DetachPixelData());
         await encoder.FlushAsync();
         using var leitor = new DataReader(saida.GetInputStreamAt(0));
         var bytes = new byte[checked((int)saida.Size)];

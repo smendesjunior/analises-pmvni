@@ -63,6 +63,30 @@ public sealed class TextoRico
 
     public IReadOnlyList<ParagrafoRico> Paragrafos { get; }
 
+    /// <summary>Compara os valores de cada trecho e célula, inclusive estilos que não aparecem no Markdown.</summary>
+    public bool MesmoConteudo(TextoRico? outro)
+    {
+        if (ReferenceEquals(this, outro)) return true;
+        if (outro is null || Paragrafos.Count != outro.Paragrafos.Count) return false;
+        for (var i = 0; i < Paragrafos.Count; i++)
+        {
+            var a = Paragrafos[i];
+            var b = outro.Paragrafos[i];
+            if (a.Alinhamento != b.Alinhamento || a.Lista != b.Lista || !a.Trechos.SequenceEqual(b.Trechos)) return false;
+            if (a.Tabela is null && b.Tabela is null) continue;
+            if (a.Tabela is null || b.Tabela is null || a.Tabela.Count != b.Tabela.Count) return false;
+            for (var l = 0; l < a.Tabela.Count; l++)
+            {
+                var x = a.Tabela[l];
+                var y = b.Tabela[l];
+                if (x.Count != y.Count) return false;
+                for (var c = 0; c < x.Count; c++)
+                    if (!x[c].SequenceEqual(y[c])) return false;
+            }
+        }
+        return true;
+    }
+
     /// <summary>O texto sem formatação, um parágrafo por linha (<c>\n</c>), sem os marcadores das listas.</summary>
     public string TextoPlano => string.Join("\n", Paragrafos.Select(p => p.Texto));
 
@@ -76,29 +100,46 @@ public sealed class TextoRico
     public static TextoRico DeTexto(string texto) =>
         new((texto ?? "").ReplaceLineEndings("\n").Split('\n').Select(l => new ParagrafoRico(l.Length == 0 ? [] : [new TrechoRico(l)])));
 
-    /// <summary>Sem o ponto final do último trecho com texto (a exigência leva o ponto depois do fundamento; ver <see cref="ConteudoDespacho.Exigencia"/>)
-    /// e sem espaços nas pontas.</summary>
-    public TextoRico Aparado(bool semPontoFinal)
+    /// <summary>Apara as pontas e, se pedido, tira um ponto final. Na exigência, também se aparam os espaços
+    /// antes do ponto que fica no texto, como em <see cref="ConteudoDespacho.Exigencia"/>.</summary>
+    public TextoRico Aparado(bool semPontoFinal, bool apararAntesDoPonto = false)
     {
-        var ps = Paragrafos.Select(p => p.Trechos.ToList()).ToList();
-        // começo: espaços do primeiro parágrafo com texto (uma tabela conta como conteúdo e não é aparada)
-        var i0 = Paragrafos.ToList().FindIndex(p => !p.Vazio);
-        if (i0 < 0) return this;
-        var i1 = Paragrafos.ToList().FindLastIndex(p => !p.Vazio);
-        var lista = new List<ParagrafoRico>();
-        for (var i = i0; i <= i1; i++)
+        // A pontuação e os espaços podem estar em trechos de estilos diferentes. Só a primeira
+        // e a última linha de texto precisam ser aparadas. As tabelas são blocos independentes.
+        var lista = Paragrafos.ToList();
+        bool EmBranco(ParagrafoRico p) => p.Tabela is null && p.Trechos.All(t => string.IsNullOrWhiteSpace(t.Texto));
+        while (lista.Count > 0 && EmBranco(lista[^1])) lista.RemoveAt(lista.Count - 1);
+        var inicio = lista.FindIndex(p => !EmBranco(p));
+        if (inicio < 0) return DeTexto("");
+        if (inicio > 0) lista.RemoveRange(0, inicio);
+        if (lista[0].Tabela is null)
         {
-            if (Paragrafos[i].Tabela is not null) { lista.Add(Paragrafos[i]); continue; }
-            var t = ps[i].Where(x => x.Texto.Length > 0).ToList();
-            if (i == i0 && t.Count > 0) t[0] = t[0] with { Texto = t[0].Texto.TrimStart() };
-            if (i == i1 && t.Count > 0)
-            {
-                var ultimo = t[^1].Texto.TrimEnd();
-                if (semPontoFinal && ultimo.EndsWith('.')) ultimo = ultimo[..^1].TrimEnd();
-                t[^1] = t[^1] with { Texto = ultimo };
-            }
-            lista.Add(Paragrafos[i] with { Trechos = t.Where(x => x.Texto.Length > 0).ToList() });
+            var t = lista[0].Trechos.SkipWhile(x => string.IsNullOrWhiteSpace(x.Texto)).ToList();
+            t[0] = t[0] with { Texto = t[0].Texto.TrimStart() };
+            lista[0] = lista[0] with { Trechos = t };
         }
+        TrechoRico? ponto = null;
+        while (lista.Count > 0 && lista[^1].Tabela is null)
+        {
+            var trechos = lista[^1].Trechos.ToList();
+            while (trechos.Count > 0)
+            {
+                var fim = trechos[^1].Texto.TrimEnd();
+                // Exigencia também elimina espaços antes do ponto quando não há fundamento.
+                if ((semPontoFinal || apararAntesDoPonto) && ponto is null && fim.EndsWith('.'))
+                {
+                    ponto = trechos[^1] with { Texto = "." };
+                    fim = fim[..^1].TrimEnd();
+                }
+                if (fim.Length == 0) { trechos.RemoveAt(trechos.Count - 1); continue; }
+                trechos[^1] = trechos[^1] with { Texto = fim };
+                if (!semPontoFinal && ponto is not null) trechos.Add(ponto);
+                lista[^1] = lista[^1] with { Trechos = trechos };
+                return new TextoRico(lista);
+            }
+            lista.RemoveAt(lista.Count - 1);
+        }
+        if (!semPontoFinal && ponto is not null) lista.Add(new ParagrafoRico([ponto]));
         return new TextoRico(lista);
     }
 

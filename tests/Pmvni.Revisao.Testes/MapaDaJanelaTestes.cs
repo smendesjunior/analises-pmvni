@@ -78,6 +78,51 @@ public class MapaDaJanelaTestes
     }
 
     [Fact]
+    public void ajustes_compostos_conservam_o_quadro_marcado_e_aceitam_comandos_em_portugues()
+    {
+        var atual = MapaDaJanela.Opcoes(null) with { Quadro = CamposDoQuadro.Inscricao | CamposDoQuadro.Endereco };
+        var ajuste = MapaDaJanela.ResolverPedido("Aproxime 25%, sem cotas e com os nomes dos confrontantes.", atual);
+        Assert.Equal(1.25, ajuste?.Novas?.Aproximacao);
+        Assert.False(ajuste!.Novas!.Cotas);
+        Assert.True(ajuste.Novas.NomesDosVizinhos);
+        Assert.Equal(atual.Quadro, ajuste.Novas.Quadro);
+        var novo = MapaDaJanela.ResolverPedido("Zoom de 1,75x; retirar os nomes dos vizinhos e ocultar o endereço do quadro", ajuste.Novas);
+        Assert.Equal(1.75, novo?.Novas?.Aproximacao);
+        Assert.False(novo!.Novas!.Cotas);
+        Assert.False(novo.Novas.NomesDosVizinhos);
+        Assert.Equal(CamposDoQuadro.Inscricao, novo.Novas.Quadro);
+        Assert.Null(MapaDaJanela.ResolverPedido("Tire as cotas e altere a cor da quadra", atual));
+        Assert.Null(MapaDaJanela.ResolverPedido("Aproxime 40% e retire as cotas", atual with { Aproximacao = 3 })?.Novas);
+    }
+
+    [Fact]
+    public void a_ia_nao_pode_ignorar_uma_parte_objetiva_do_pedido_ou_inverter_um_ajuste()
+    {
+        var atual = MapaDaJanela.Opcoes(null);
+        const string pedido = "Aproxime o lote e remova as cotas";
+        var parcial = MapaDaJanela.InterpretarResposta("""{"aproximacao":1.5}""", atual, pedido);
+        Assert.Null(parcial!.Novas);
+        Assert.Contains("cotas", parcial.Motivo);
+        Assert.Null(MapaDaJanela.InterpretarResposta("""{"aproximacao":0.6,"cotas":false}""", atual, pedido)!.Novas);
+        Assert.NotNull(MapaDaJanela.InterpretarResposta("""{"aproximacao":1.3,"cotas":false}""", atual, pedido)!.Novas);
+        Assert.Null(MapaDaJanela.InterpretarResposta("""{"quadro":["Inscricao"]}""", atual, "Retire o endereço do quadro")!.Novas);
+        Assert.Null(MapaDaJanela.InterpretarResposta("""{"cotas":false} {"aproximacao":1.5}""", atual));
+    }
+
+    [Fact]
+    public void observacoes_da_analise_permanecem_ao_refazer_e_nao_duplicam_as_da_ficha()
+    {
+        var p = Sessao().Projeto;
+        var loc = p.Documento["localizacao"]!.AsObject();
+        loc["obs_mapa"] = JsonNode.Parse("""{"linhas":[{"texto":"Conferir faixa","fonte":"Prancha 02"}]}""");
+        var atual = MapaDaJanela.Opcoes(null);
+        Assert.Equal(["Conferir faixa (Prancha 02)."], MapaDaJanela.ParaGerar(p, atual).ObservacoesExtras);
+        loc["dados"]!.AsArray().Add(new JsonObject { ["rotulo"] = "Observação do mapa 1", ["valor"] = "Nota anterior" });
+        var valor = MapaDaJanela.Valor(p, Gerado(), Imagem, atual);
+        Assert.DoesNotContain(valor["dados"]!.AsArray(), l => l?["valor"]?.ToString() == "Nota anterior");
+    }
+
+    [Fact]
     public void comandos_do_mapa_sao_relativos_e_precisam_atender_o_pedido_inteiro()
     {
         var atual = MapaDaJanela.Opcoes(null) with { Aproximacao = 1.6 };
@@ -98,6 +143,26 @@ public class MapaDaJanelaTestes
         Assert.Null(MapaDaJanela.InterpretarResposta("""{"cotas":true,"cotas":false}""", atual));
         Assert.Equal(CamposDoQuadro.AreaNaBase | CamposDoQuadro.Inscricao,
             MapaDaJanela.InterpretarResposta("""{"quadro":["Área na base","inscrição"]}""", atual)!.Novas!.Quadro);
+    }
+
+    [Fact]
+    public void atualizar_consulta_apenas_ao_pdf_ignora_indice_antigo_e_exige_inscricao_unica()
+    {
+        var p = Sessao().Projeto;
+        p.Documento["_conferencia_chatgpt"] = JsonNode.Parse("""
+            {"consulta_qgis":{"modalidade":"RELATORIO_PDF","feicao":4,"feicao_cartografica":{"inscricao":"01.05.028.0144.001"}}}
+            """);
+        var consulta = p.Documento["_conferencia_chatgpt"]!["consulta_qgis"]!;
+        p.Documento["localizacao"]!["dados"] = JsonNode.Parse("""
+            [{"rotulo":"Inscricao do imovel","valor":"01.05.028.0146.001"},{"rotulo":"Matrícula","valor":"01050280144001"}]
+            """);
+        Assert.Null(MapaDaJanela.Feicao(p.Documento));
+        Assert.Equal("01050280146001", Inscricoes.Normalizar(MapaDaJanela.Inscricao(p)));
+        consulta["inscricao_imobiliaria"] = "01050280146001";
+        Assert.NotNull(MapaDaJanela.Inscricao(p));
+        consulta["inscricao_imobiliaria"] = "01050280144001";
+        Assert.Null(MapaDaJanela.Inscricao(p));
+        Assert.NotNull(MapaDaJanela.SemQgis(p, @"C:\base"));
     }
 
     [Fact]

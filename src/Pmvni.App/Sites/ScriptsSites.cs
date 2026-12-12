@@ -81,6 +81,10 @@ static class ScriptsSites
             return selA && selB ? { g, selA, selB, campo: [...g.querySelectorAll('input.form-control')].find(vis), botao: g.querySelector('.fa-search').closest('button, a, span') } : null;
           };
           const fichaInsc = () => todos('input[tid="TrbContribuinteCadastro.inscricaoMunicipal"]');
+          // Uma ficha aberta nas abas numeradas mantém o campo da inscrição na aba de cadastro oculta.
+          const fichaAberta = () => fichaInsc().length > 0 ||
+            (document.querySelectorAll('input[tid="TrbContribuinteCadastro.inscricaoMunicipal"]').length === 1 &&
+              todos('a, [role=tab]').some(e => /^\d+\s*-\s*\S/.test(txt(e))));
           const botaoBci = () => todos('button[title="Imprimir Ficha"]').filter(b => /Boletim Cadastral/i.test(txt(b)));
           const carregando = () => todos('.dx-loadpanel-content, .dx-loadindicator, .gwt-PopupPanelGlass, .loading, .blockUI').length > 0;
           const lerAno = () => {
@@ -102,9 +106,8 @@ static class ScriptsSites
 
           switch (a.op) {
             case 'estado': {
-              const f = fichaInsc();
               return { ok: true, senha: todos('input[type=password]').length > 0, logado: !!document.querySelector('input.tt-input'),
-                       manutencao: !!filtros(), ficha: f.length > 0, carregando: carregando() };
+                       manutencao: !!filtros(), ficha: fichaAberta(), carregando: carregando() };
             }
             case 'abrirTela': {
               // Conferido no GPI em 17/11/2026: as telas abertas são abas ("Página Principal", "Contribuintes Manutenção ×"). Se a aba da
@@ -133,7 +136,7 @@ static class ScriptsSites
             }
             case 'fecharFicha': {
               const fechar = todos('button, a').filter(b => /Fechar/.test(txt(b)));
-              if (fichaInsc().length && fechar.length) { clicar(fechar[0]); return { ok: true }; }
+              if (fichaAberta() && fechar.length === 1) { clicar(fechar[0]); return { ok: true }; }
               return { ok: false };
             }
             case 'pesquisar': {
@@ -195,18 +198,16 @@ static class ScriptsSites
               if (inscricoes.length !== 1 || chave(inscricoes[0].value) !== a.insc || carregando()) return {};
               const links = todos('a, [role=tab]');
               const abas = links.filter(e => /^\d+\s*-\s*\S/.test(txt(e)));
-              if (!abas.length) {
-                const ficha = links.find(e => txt(e) === 'Ficha do Contribuinte');
-                if (ficha) clicar(ficha);
-                return {};
-              }
+              // O clique na ficha pode ocultar o cadastro. Devolva os rótulos enquanto ainda estão visíveis.
+              const ficha = links.find(e => txt(e) === 'Ficha do Contribuinte');
+              if (!abas.length && (!ficha || a.aba)) return {};
               if (!a.aba) {
                 // 2026-12-02: os campos do cadastro fora das abas numeradas (contribuinte, endereço, bairro, distrito/setor/quadra/lote,
                 // loteamento, estado do cadastro) têm o atributo tid do GPI ("TrbContribuinteCadastro.…"): vão juntos, tid → valor.
-                const cabecalho = {};
+                const cabecalho = { 'TrbContribuinteCadastro.inscricaoMunicipal': inscricoes[0].value };
                 // Limita a coleta ao trecho que contém a inscrição e as abas desta ficha.
                 let raiz = inscricoes[0].parentElement;
-                while (raiz.parentElement && !abas.some(aba => raiz.contains(aba))) raiz = raiz.parentElement;
+                while (raiz.parentElement && !raiz.contains(abas[0] ?? ficha)) raiz = raiz.parentElement;
                 const navegacao = el => el.closest('nav, [role="navigation"], [role="menu"], [role="menubar"], [tid^="acesso_navegacao_" i]');
                 const controle = el => el.matches('input, select, textarea');
                 const valorDe = el => {
@@ -230,39 +231,32 @@ static class ScriptsSites
                 // Os campos pelo rótulo da tela ("Nome", "Logradouro", "Bairro", "Situação"...): o primeiro campo depois do rótulo, dentro do
                 // mesmo bloco. Os rótulos numerados das abas ("9.1 - ...") ficam de fora (as abas são lidas uma a uma).
                 for (const rot of todos('label, span, div, td, th, b, strong', raiz)) {
-                  if (rot.children.length || navegacao(rot)) continue;
+                  if ((rot.children.length && rot.tagName !== 'LABEL') || navegacao(rot)) continue;
                   const r = txt(rot).replace(/\s*[:*]+\s*$/, '');
                   if (!/^[A-Za-zÀ-ú][A-Za-zÀ-ú /.ºª()-]{1,40}$/.test(r) || ('Rótulo - ' + r) in cabecalho) continue;
-                  let bloco = rot.parentElement, campo = null;
-                  for (let i = 0; i < 3 && bloco && raiz.contains(bloco) && !campo; i++, bloco = bloco.parentElement)
-                    campo = [...bloco.querySelectorAll('input, select, textarea')].filter(vis)
-                      .find(c => !navegacao(c) && (rot.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING));
-                  let v = campo ? valorDe(campo) : '';
-                  // 2026-12-07: sem campo editável (ficha em consulta), o valor é o texto do próximo elemento visível do mesmo bloco.
-                  if (!v) {
-                    let irmao = rot.nextElementSibling || rot.parentElement?.nextElementSibling;
-                    while (irmao && !vis(irmao)) irmao = irmao.nextElementSibling;
-                    const t = irmao && !navegacao(irmao) ? txt(irmao) : '';
-                    if (t && t.length <= 160 && t.replace(/\s*[:*]+\s*$/, '') !== r) v = t;
+                  // Restrinja a leitura do cadastro aos rótulos consumidos pela ficha. Um texto vizinho de
+                  // somente leitura tem precedência sobre o input de outro campo na mesma linha.
+                  if (!/^(nome|contribuinte|nome do contribuinte|proprietário|nome\/razão social|razão social|logradouro|endereço( do imóvel)?|número|nº|numero|complemento|bairro|situação( do cadastro)?|estado( do cadastro)?|loteamento|observação)$/i.test(r)) continue;
+                  let v = rot.control && raiz.contains(rot.control) && vis(rot.control) ? valorDe(rot.control) : '';
+                  let bloco = rot;
+                  for (let i = 0; i < 3 && bloco && bloco !== raiz && !v; i++, bloco = bloco.parentElement) {
+                    let vizinho = bloco.nextElementSibling;
+                    while (vizinho && !vis(vizinho)) vizinho = vizinho.nextElementSibling;
+                    if (!vizinho || navegacao(vizinho)) continue;
+                    if (vizinho.matches('label, a, [role=tab]') || vizinho.querySelector('label')) break;
+                    const tid = vizinho.getAttribute('tid') ?? vizinho.querySelector('[tid]')?.getAttribute('tid');
+                    if (tid && /(?:inscricaoMunicipal|cpf|cnpj|documento)$/i.test(tid)) break;
+                    v = valorDe(vizinho);
+                    if (v.replace(/\s*[:*]+\s*$/, '') === r) v = '';
+                    if (controle(vizinho) || vizinho.querySelector('input, select, textarea')) break;
                   }
                   if (v) cabecalho['Rótulo - ' + r] = v;
                 }
-                // 2026-12-07 (usuário): o nome do contribuinte do BCI prevalece sempre. Se o trecho da ficha não o trouxe, procura na página
-                // inteira um [tid] de nome/contribuinte; e devolve uma amostra do cabeçalho para o diário (para ajustar a leitura).
-                const nomeTid = /(^|\.)(nome|nomeContribuinte|nomeProprietario|razaoSocial|nomeRazaoSocial|contribuinte|proprietario)$/i;
-                const temNome = Object.keys(cabecalho).some(k => nomeTid.test(k) || /^Rótulo - (Nome|Contribuinte|Proprietário|Razão Social|Nome\/Razão Social)$/i.test(k));
-                let amostra = null;
-                if (!temNome) {
-                  for (const el of document.querySelectorAll('[tid]')) {
-                    const t = el.getAttribute('tid');
-                    if (!t || !nomeTid.test(t) || t in cabecalho || navegacao(el)) continue;
-                    const v = valorDe(el);
-                    if (v) { cabecalho[t] = v; break; }
-                  }
-                  amostra = todos('[tid], label, input', raiz).slice(0, 120)
-                    .map(e => `${e.tagName.toLowerCase()}${e.getAttribute('tid') ? '[' + e.getAttribute('tid') + ']' : ''}=${(controle(e) ? String(e.value ?? '') : txt(e)).slice(0, 60)}`);
+                if (!abas.length) {
+                  clicar(ficha);
+                  return { cabecalho };
                 }
-                return { abas: [...new Set(abas.map(txt))], cabecalho, amostra };
+                return { abas: [...new Set(abas.map(txt))], cabecalho };
               }
               const alvo = abas.find(e => txt(e) === a.aba);
               if (!alvo) return {};

@@ -214,6 +214,146 @@ public class FigurasTestes
     }
 
     [Fact]
+    public void criar_indicacao_ja_vinculada_e_um_passo_de_historico()
+    {
+        var s = Sessao(Importar("longo"));
+        var p = s.Projeto;
+        var fig = PrimeiraFigura(s);
+        var item = p.Incluidos[2];
+        var antes = DadosEfetivos.Gerar(p).Json;
+        var criar = new IncluirMarcacao(fig, "nova", TiposMarcacao.Regiao, Caixa: [.1, .2, .3, .4], ItemVinculado: item.Id);
+        s.Aplicar(criar);
+        var esperada = DadosEfetivos.TextoEfetivo(p, item, "providencia")!;
+        Assert.Equal(esperada, FigurasEfetivas(p)[0]!["notas"]![2]!["texto"]!.ToString());
+        Assert.Contains(esperada, ComparacaoFiguras.Texto(p));
+        s.Desfazer();
+        Assert.Equal(antes, DadosEfetivos.Gerar(p).Json);
+        s.Refazer();
+        Assert.Equal("item 03", FigurasEfetivas(p)[0]!["notas"]![2]!["itens"]!.ToString());
+        s.Desfazer();
+        s.Aplicar(new Excluir(item.Id));
+        Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(criar));
+        Assert.Null(p.Figuras);
+    }
+
+    [Fact]
+    public void marcacao_com_vetor_incompleto_nao_impede_abrir_e_precisao_da_gravacao_nao_cria_movimento()
+    {
+        var s = Sessao(Importar("longo"));
+        var p = s.Projeto;
+        p.Documento["figuras"]![0]!["marcacoes"] = JsonNode.Parse("""
+            [{"tipo":"seta","numero":1,"alvo":[null,0.3]},{"tipo":"seta","numero":2,"alvo":[0.1234567,0.2]}]
+            """);
+        var f = CamadaFiguras.Inicial(p)[0];
+        Assert.Null(f.Marcacoes[0].Alvo);
+        s.Aplicar(new DefinirTextoFigura(f.Id, "titulo", "Vista revisada"));
+        Assert.DoesNotContain("movida", ComparacaoFiguras.Texto(p));
+    }
+
+    [Fact]
+    public void vinculo_imprime_providencia_revisada_e_titulo_sem_congelar_os_textos()
+    {
+        var s = Sessao(Importar("longo"));
+        var p = s.Projeto;
+        var fig = PrimeiraFigura(s);
+        var item = p.Incluidos[4].Id;
+        s.Aplicar(new DefinirCampo(item, "titulo", "Rampa de acesso"));
+        s.Aplicar(new DefinirCampo(item, "providencia", "Cotar a rampa conforme o item 03."));
+        s.Aplicar(new IncluirMarcacao(fig, "rampa", TiposMarcacao.Seta, Alvo: [.2, .3]));
+        s.Aplicar(new VincularItens(fig, "rampa", [item]));
+        JsonNode Nota(Projeto projeto) => FigurasEfetivas(projeto)[0]!["notas"]![2]!;
+        Assert.Equal("Rampa de acesso", Nota(p)["elemento"]!.ToString());
+        Assert.Equal("Cotar a rampa conforme o item 03.", Nota(p)["texto"]!.ToString());
+        s.Aplicar(new Excluir(p.Incluidos[0].Id));
+        Assert.Equal("Cotar a rampa conforme o item 02.", Nota(p)["texto"]!.ToString());
+        s.Aplicar(new DefinirCampo(item, "providencia", "Indicar a inclinação."));
+        Assert.Equal("Indicar a inclinação.", Nota(p)["texto"]!.ToString());
+        Assert.Equal("Indicar a inclinação.", Nota(ProjetoJson.Ler(ProjetoJson.Escrever(p)))["texto"]!.ToString());
+        s.Desfazer();
+        Assert.Equal("Cotar a rampa conforme o item 02.", Nota(p)["texto"]!.ToString());
+        s.Refazer();
+        s.Aplicar(new VincularItens(fig, "rampa", []));
+        Assert.Equal("Ponto indicado", Nota(p)["elemento"]!.ToString());
+        Assert.Equal("", Nota(p)["texto"]?.ToString() ?? "");
+        Assert.Equal("Marcação manual", Nota(p)["itens"]!.ToString());
+    }
+
+    [Fact]
+    public void varias_providencias_complementam_o_texto_manual_sem_duplicar_ou_revelar_campos_ocultos()
+    {
+        var s = Sessao(Importar("longo"));
+        var p = s.Projeto;
+        var fig = PrimeiraFigura(s);
+        var a = p.Incluidos[4].Id;
+        var b = p.Incluidos[6].Id;
+        s.Aplicar(new DefinirCampo(a, "providencia", "Cotar a largura."));
+        s.Aplicar(new DefinirCampo(b, "providencia", "Retificar o corte."));
+        s.Aplicar(new IncluirMarcacao(fig, "porta", TiposMarcacao.Regiao, Caixa: [.1, .2, .3, .4], Elemento: "Porta", Texto: "Detalhe A."));
+        s.Aplicar(new VincularItens(fig, "porta", [b, a, a]));
+        JsonNode Nota() => FigurasEfetivas(p)[0]!["notas"]![2]!;
+        Assert.Equal("Porta", Nota()["elemento"]!.ToString());
+        Assert.Equal("Detalhe A. Item 05 — Cotar a largura. Item 07 — Retificar o corte.", Nota()["texto"]!.ToString());
+        s.Aplicar(new DefinirVisibilidadeDoCampo(a, "providencia", false));
+        Assert.DoesNotContain("largura", Nota()["texto"]!.ToString());
+        s.Aplicar(new Excluir(b));
+        Assert.Equal("Detalhe A.", Nota()["texto"]!.ToString());
+        Assert.Equal("item 05, item 07 excluído", Nota()["itens"]!.ToString());
+        Assert.Contains(ReferenciasCruzadas.Quebradas(p), erro => erro.Contains("Figura 1 (indicação 3)"));
+        s.Aplicar(new DefinirVisibilidadeDoCampo(fig, "marcacao/porta", false));
+        Assert.DoesNotContain(ReferenciasCruzadas.Quebradas(p), erro => erro.Contains("Figura 1 (indicação 3)"));
+        s.Desfazer(); s.Desfazer(); s.Desfazer();
+        s.Aplicar(new VincularItens(fig, "porta", [a]));
+        s.Aplicar(new DefinirLegenda(fig, "porta", null, "Cotar a largura."));
+        Assert.Equal("Cotar a largura.", Nota()["texto"]!.ToString());
+        s.Aplicar(new VincularItens(fig, "porta", []));
+        Assert.Equal("Cotar a largura.", Nota()["texto"]!.ToString());
+    }
+
+    [Fact]
+    public void desvincular_nota_recebida_preserva_a_explicacao_e_nao_invalida_o_relatorio()
+    {
+        var c = Importar("longo");
+        var s = Sessao(c);
+        var p = s.Projeto;
+        var fig = CamadaFiguras.Inicial(p)[0];
+        var m = fig.Marcacoes[0];
+        var item = p.Incluidos[4].Id;
+        s.Aplicar(new DefinirCampo(item, "providencia", "Detalhar o acesso."));
+        s.Aplicar(new VincularItens(fig.Id, m.Id, [item]));
+        var relida = ProjetoJson.Ler(ProjetoJson.Escrever(p));
+        var texto = FigurasEfetivas(relida)[0]!["notas"]![0]!["texto"]!.ToString();
+        Assert.Contains(m.Texto, texto);
+        Assert.Contains("Detalhar o acesso.", texto);
+        s.Aplicar(new VincularItens(fig.Id, m.Id, []));
+        var nota = FigurasEfetivas(p)[0]!["notas"]![0]!;
+        Assert.Equal("Marcação manual", nota["itens"]!.ToString());
+        Assert.Equal(m.Texto, nota["texto"]!.ToString());
+        using var pasta = Ambiente.PastaDeTeste("desvinculada");
+        c.ExtrairAssets(pasta);
+        var r = RelatorioRenderer.Renderizar(DadosEfetivos.Gerar(p).Json, Path.Combine(pasta, "dados.json"), new(false, false), Modelo);
+        Assert.True(r.Ok, string.Join(", ", r.Erros));
+        Assert.DoesNotContain("()", r.Html.Split("<div class=\"fig\">")[1]);
+    }
+
+    [Fact]
+    public void legenda_automatica_nao_republica_texto_livre_oculto()
+    {
+        var s = Sessao(Importar("longo"));
+        s.Aplicar(new IncluirFigura("nova", ExistenteImagem(s), "ARQ", "Vista", "Prancha"));
+        s.Aplicar(new IncluirMarcacao("nova", "a", TiposMarcacao.Texto, Posicao: [.4, .2], Texto: "Interno"));
+        s.Aplicar(new IncluirMarcacao("nova", "b", TiposMarcacao.Texto, Posicao: [.4, .7], Texto: "Visível"));
+        s.Aplicar(new DefinirVisibilidadeDoCampo("nova", "marcacao/a", false));
+        Assert.Equal("Visível.", FigurasEfetivas(s.Projeto).Last()!["texto"]!.ToString());
+    }
+
+    [Fact]
+    public void caixa_minima_e_valida_mesmo_quando_a_subtracao_perde_precisao()
+    {
+        Assert.Equal(new double[] { .025, .025, .03, .03 }, MotorFiguras.Caixa([.025, .025, .03, .03]));
+        Assert.Throws<ComandoRecusadoException>(() => MotorFiguras.Caixa([.14501, .145, .15, .15]));
+    }
+
+    [Fact]
     public void marcacao_gravada_nao_sai_nem_se_move_mas_a_legenda_edita()
     {
         var s = Sessao(Importar("longo"));

@@ -33,6 +33,19 @@ public sealed partial class MainWindow
             document.querySelector('#instrucao').value = 'Ajuste o texto fictício.'; pedirIa();
             """);
         for (var i = 0; i < 100 && r.Pendencias.Single().Texto != "Conferir a medida fictícia."; i++) await Task.Delay(50);
+        var estadoRevisado = r.Salvar();
+        DesfazerDespacho(desfazer: true);
+        if (r.Pendencias.Single().Texto != "Texto manual fictício.")
+            throw new InvalidOperationException("Desfazer o ajuste da IA não recuperou o texto manual.");
+        DesfazerDespacho(desfazer: false);
+        if (!r.Salvar().Igual(estadoRevisado))
+            throw new InvalidOperationException("Refazer o ajuste da IA perdeu conteúdo ou formatação.");
+
+        if (s.Relatorios.Count != 0) throw new InvalidOperationException("A pasta fictícia deve estar sem relatórios.");
+        await AutomaticoNoPainelNaVezAsync();
+        var guardado = RascunhosGuardados.Ler(RaizRascunhos, pastaProcesso, s.Tipo);
+        if (!ReferenceEquals(s.Rascunho, r) || !r.Salvar().Igual(estadoRevisado) || guardado?.Estado.Igual(estadoRevisado) != true)
+            throw new InvalidOperationException("A tentativa sem relatório perdeu o texto revisado ou o rascunho guardado.");
         await GerarEConferirAsync();
         if (r.Pendencias.Single().Texto != "Conferir a medida fictícia." || s.Preparacao is not { Erros.Count: 0, Pdf: { } pdf } prep)
             throw new InvalidOperationException("A edição não chegou ao preparo. " + s.Preparacao?.MensagemSemPdf);

@@ -6,6 +6,20 @@ namespace Pmvni.App;
 
 internal static class PainelPrancha
 {
+    internal static Border Faixa(CommandBar barra, FrameworkElement? conteudo = null)
+    {
+        barra.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        barra.OverflowButtonVisibility = CommandBarOverflowButtonVisibility.Auto;
+        barra.Resources["AppBarThemeCompactHeight"] = 36d;
+        barra.Resources["AppBarButtonInnerBorderMargin"] = new Thickness(0);
+        return new Border
+        {
+            Style = (Style)Application.Current.Resources["PmvniAjusteGrupo"],
+            Margin = new Thickness(12, 4, 12, 0), Padding = new Thickness(6, 3, 6, 3),
+            CornerRadius = new CornerRadius(8), Child = conteudo ?? barra,
+        };
+    }
+
     internal static Grid Cartao()
         => new() { Style = (Style)Application.Current.Resources["PmvniPainelLateral"] };
 

@@ -100,7 +100,8 @@ public static class ValidacaoDespacho
             }
             else
             {
-                var textos = Xml(saida[PreenchimentoDocx.Documento]).Root!.Element(W + "body")!.Elements(W + "p").Select(PreenchimentoDocx.Texto).ToList();
+                var textos = Xml(saida[PreenchimentoDocx.Documento]).Root!.Element(W + "body")!.Elements()
+                    .Where(e => e.Name == W + "p" || e.Name == W + "tbl").Select(TextoRicoDocx.TextoBloco).ToList();
 
                 foreach (var resto in new[] { PreenchimentoDocx.MarcaData, "XX", "[ ]", "{{", TextosFixos.LacunaIntervencao, TextosFixos.LacunaArea })
                     if (textos.Any(t => t.Contains(resto, StringComparison.Ordinal)))
@@ -141,11 +142,11 @@ public static class ValidacaoDespacho
                 // Texto formatado: os parágrafos dele em seguida, a partir do primeiro (o último devolvido).
                 int AcharSequencia(IReadOnlyList<string> esperados)
                 {
-                    var i = Achar(esperados[0]);
-                    if (i < 0) return -1;
-                    for (var k = 1; k < esperados.Count; k++)
-                        if (i + k >= textos.Count || textos[i + k] != esperados[k]) return -1;
-                    return i + esperados.Count - 1;
+                    if (esperados.Count == 0) return -1;
+                    for (var i = cursor; i <= textos.Count - esperados.Count; i++)
+                        if (textos[i] == esperados[0] && textos.Skip(i).Take(esperados.Count).SequenceEqual(esperados))
+                            return i + esperados.Count - 1;
+                    return -1;
                 }
                 foreach (var g in d.Grupos)
                 {

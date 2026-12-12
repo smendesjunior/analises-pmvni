@@ -28,20 +28,37 @@ internal static class PerfisDoPlugin
     // 2026-11-28: a cópia Claude da execução recebe nome próprio. O analise-claude do kit também fica instalado
     // para o usuário, e dois plugins com o mesmo nome deixavam ambíguos os subagent_type grupo-NN, auditor e grafico.
     internal const string NomeCopiaClaude = "analise-claude-exec";
-    static readonly JsonSerializerOptions Opcoes = new() { WriteIndented = true };
+    static readonly JsonSerializerOptions Opcoes = new() { WriteIndented = true, AllowDuplicateProperties = false };
+
+    static void Validar(string etapa, PerfilDoPlugin? perfil)
+    {
+        if (string.IsNullOrWhiteSpace(etapa) || perfil is null || string.IsNullOrWhiteSpace(perfil.Modelo) || string.IsNullOrWhiteSpace(perfil.Esforco))
+            throw new InvalidDataException("Cada etapa precisa de um modelo e de um nível de inteligência.");
+    }
 
     internal static Dictionary<string, PerfilDoPlugin> Ler(string raiz, Provedor provedor = Provedor.ChatGpt)
     {
         try
         {
-            return JsonSerializer.Deserialize<Dictionary<string, PerfilDoPlugin>>(File.ReadAllBytes(Path.Combine(raiz, Arquivo(provedor))))
+            var escolhas = JsonSerializer.Deserialize<Dictionary<string, PerfilDoPlugin>>(File.ReadAllBytes(Path.Combine(raiz, Arquivo(provedor))), Opcoes)
                 ?? throw new InvalidDataException("Escolhas de modelos inválidas.");
+            foreach (var (etapa, perfil) in escolhas) Validar(etapa, perfil);
+            return escolhas;
         }
         catch (FileNotFoundException) { return []; }
         catch (DirectoryNotFoundException) { return []; }
+        catch (JsonException e) { throw new InvalidDataException("O arquivo de escolhas de modelos é inválido.", e); }
     }
 
-    internal static void Escolher(string raiz, string etapa, PerfilDoPlugin perfil, PerfilDoPlugin padrao, Provedor provedor = Provedor.ChatGpt)
+    internal static void Escolher(string raiz, string etapa, PerfilDoPlugin perfil, PerfilDoPlugin padrao, Provedor provedor = Provedor.ChatGpt) =>
+        Salvar(raiz, [(etapa, perfil, padrao)], provedor);
+
+    /// <summary>Aplica uma pré-definição inteira em uma única troca de arquivo, mantendo as etapas fora do lote.</summary>
+    internal static void EscolherTodos(string raiz, IReadOnlyDictionary<string, PerfilDoPlugin> perfis,
+        IReadOnlyDictionary<string, PerfilDoPlugin> padroes, Provedor provedor) =>
+        Salvar(raiz, perfis.Select(p => (p.Key, p.Value, padroes.GetValueOrDefault(p.Key))), provedor);
+
+    static void Salvar(string raiz, IEnumerable<(string Etapa, PerfilDoPlugin Perfil, PerfilDoPlugin? Padrao)> alteracoes, Provedor provedor)
     {
         Directory.CreateDirectory(raiz);
         using var trava = new Mutex(false, @"Local\PMVNI.EscolhaDeModelos");
@@ -50,8 +67,20 @@ internal static class PerfisDoPlugin
         try
         {
             var escolhas = Ler(raiz, provedor);
-            if (perfil == padrao) escolhas.Remove(etapa);
-            else escolhas[etapa] = perfil;
+            var mudou = false;
+            foreach (var (etapa, perfil, padrao) in alteracoes)
+            {
+                Validar(etapa, perfil);
+                if (padrao is null) throw new InvalidDataException("Falta o perfil padrão da etapa " + etapa + ".");
+                Validar(etapa, padrao);
+                if (perfil == padrao) mudou |= escolhas.Remove(etapa);
+                else if (escolhas.GetValueOrDefault(etapa) != perfil)
+                {
+                    escolhas[etapa] = perfil;
+                    mudou = true;
+                }
+            }
+            if (!mudou) return;
             var arquivo = Path.Combine(raiz, Arquivo(provedor));
             var tmp = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try

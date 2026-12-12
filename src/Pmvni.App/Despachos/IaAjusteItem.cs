@@ -95,13 +95,19 @@ internal static partial class IaAjusteItem
     /// <summary>Os campos devolvidos (e "situacao", se veio com um código válido); só aceita um objeto com ao menos uma das chaves do item.</summary>
     internal static Dictionary<string, string>? Ler(string saida)
     {
-        if (RespostaJson.Objeto(saida, o => Chaves.Any(o.ContainsKey)) is not { } o) return null;
+        if (RespostaJson.Objeto(saida, o => Chaves.Any(k => o[k] is JsonValue v &&
+            v.TryGetValue<string>(out var texto) && !string.IsNullOrWhiteSpace(texto))) is not { } o) return null;
         var r = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var k in Chaves)
-            if (o[k] is JsonValue jv && jv.TryGetValue<string>(out var s)) r[k] = s;
+            if (o[k] is JsonValue jv && jv.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s)) r[k] = s;
         if (o["situacao"] is JsonValue sv && sv.TryGetValue<string>(out var sit) && Situacoes.Contains(sit.Trim())) r["situacao"] = sit.Trim();
         return r;
     }
+
+    /// <summary>Uma melhoria de campo só pode substituir o texto se houver conteúdo legível.</summary>
+    internal static string? LerCampo(string saida) =>
+        RespostaJson.Objeto(saida, o => o.Count == 1 && o["texto"] is JsonValue v &&
+            v.TryGetValue<string>(out var t) && t.Length <= 12000 && !string.IsNullOrWhiteSpace(t))?["texto"]?.GetValue<string>();
 
     // "O item foi registrado como ATENDE com base na justificativa do revisor…", "Mantida a situação ATENDE…": a história da revisão.
     [GeneratedRegex(@"\brevisor(a|es)?\b|\bjustificativa\b|\bfoi\s+registrad[oa]\b|\bmantid[oa]\s+a\s+situa|\bsitua[çc][ãa]o\s+(anterior|original|foi|passou|mudou)|\ban[áa]lise\s+anterior\b",

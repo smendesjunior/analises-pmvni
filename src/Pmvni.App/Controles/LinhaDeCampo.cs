@@ -30,8 +30,8 @@ public sealed partial class LinhaDeCampo : UserControl
     readonly StackPanel blocoOriginal;
     readonly StackPanel meio;
     string gravado = "";
-    // TextChanged chega depois (assíncrono no WinUI): guarda o texto posto pela janela e ignora o evento que ele gera.
-    string? trocado;
+    // TextChanging registra a edição antes de outro comando poder fechar ou remontar o grupo.
+    bool trocando, validando;
 
     /// <summary>O texto mudou na caixa por digitação (não pela janela): campo e texto.</summary>
     public event Action<string, string>? AoDigitar;
@@ -51,8 +51,7 @@ public sealed partial class LinhaDeCampo : UserControl
         Campo = campo;
 
         var grade = new Grid { ColumnSpacing = 12 };
-        // A coluna da marca "aparece" e a da IA (que encolhe quando o botão some) mudam só com semColunaDaMarca.
-        var c0 = podeOcultar || !semColunaDaMarca ? 1 : 0;
+        var c0 = podeOcultar ? 1 : 0;
         if (c0 == 1) grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
@@ -64,12 +63,10 @@ public sealed partial class LinhaDeCampo : UserControl
             AutomationProperties.SetName(Visivel, "Mostrar " + rotulo + " no relatório");
             Dicas.Aplicar(Visivel, "Aparece no relatório", "Desmarcado, este texto sai do relatório; a alteração pode ser desfeita.");
             Visivel.Click += async (_, _) => { if (AoMudarVisibilidade is { } f) await f(Campo, Visivel.IsChecked == true); };
-            Grid.SetRow(Visivel, 1);
             grade.Children.Add(Visivel);
         }
 
         meio = new StackPanel { Spacing = 6 };
-        Grid.SetColumn(meio, c0);
         // 5.2.1: o rótulo e as etiquetas quebram para a linha de baixo numa janela estreita (antes eram cortados).
         var cabecalho = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, CentrarNaLinha = true, MinHeight = 20 };
         cabecalho.Children.Add(new TextBlock { Text = rotulo, Style = Estilo("PmvniJanelaRotulo") });
@@ -83,15 +80,12 @@ public sealed partial class LinhaDeCampo : UserControl
         Restaurar.Visibility = Visibility.Collapsed;
         Restaurar.Click += async (_, _) => { if (AoRestaurar is { } f) await f(Campo); };
         cabecalho.Children.Add(Restaurar);
-        GradeDoCampo.PosicionarCabecalho(grade, cabecalho, c0);
-        Grid.SetRow(meio, 1);
+        GradeDoCampo.Montar(grade, cabecalho, c0, meio);
 
         Caixa = CartoesDePainel.Caixa("", rotulo, editavel);
-        Caixa.TextChanged += (_, _) =>
+        Caixa.TextChanging += (_, _) =>
         {
-            if (trocado is not null && Caixa.Text == trocado) { trocado = null; return; }
-            trocado = null;
-            AoDigitar?.Invoke(Campo, Caixa.Text);
+            if (!trocando && Menu is null && !Caixa.IsReadOnly) AoDigitar?.Invoke(Campo, Caixa.Text);
         };
         Caixa.KeyDown += async (_, e) =>
         {
@@ -100,7 +94,7 @@ public sealed partial class LinhaDeCampo : UserControl
         };
         meio.Children.Add(Caixa);
 
-        caixaPedido = new TextBox { PlaceholderText = "Instrução opcional para a revisão", TextWrapping = TextWrapping.Wrap, IsSpellCheckEnabled = false };
+        caixaPedido = new TextBox { PlaceholderText = "Instrução opcional", TextWrapping = TextWrapping.Wrap, IsSpellCheckEnabled = false };
         AutomationProperties.SetName(caixaPedido, "Pedido à IA para " + rotulo);
         caixaPedido.KeyDown += async (_, e) =>
         {
@@ -131,7 +125,7 @@ public sealed partial class LinhaDeCampo : UserControl
         pedidoIa.Children.Add(gradePedido);
         meio.Children.Add(pedidoIa);
 
-        meio.Children.Add(Orientacao(orientacao));
+        if (!string.IsNullOrWhiteSpace(orientacao)) meio.Children.Add(Orientacao(orientacao));
 
         textoOriginal = CartoesDePainel.Valor("");
         textoOriginal.Opacity = 0.75;
@@ -143,12 +137,10 @@ public sealed partial class LinhaDeCampo : UserControl
 
         Validar = BotaoIcone(Glifos.Validar, "Validar " + rotulo, "Validar", "Aplica o texto da caixa ao relatório (também com Enter). A alteração pode ser desfeita.");
         Validar.Click += async (_, _) => await ValidarAgoraAsync();
-        Grid.SetRow(Validar, 1);
         Grid.SetColumn(Validar, c0 + 1);
         grade.Children.Add(Validar);
         Ia = BotaoIcone(Glifos.Ia, "Editar " + rotulo + " com a IA", "Editar com a IA", "Abre um pedido abaixo da caixa; a IA reescreve o texto e você valida.");
         Ia.Click += (_, _) => AlternarPedidoIa();
-        Grid.SetRow(Ia, 1);
         Grid.SetColumn(Ia, c0 + 2);
         grade.Children.Add(Ia);
 
@@ -204,7 +196,7 @@ public sealed partial class LinhaDeCampo : UserControl
             {
                 if (Descendente<TextBox>(menu) is not { } interna || interna.Tag is "ligada") return;
                 interna.Tag = "ligada";
-                interna.TextChanged += (_, _) => { if (!sincronizandoMenu && interna.FocusState != FocusState.Unfocused) DigitadoNoMenu(interna.Text); };
+                interna.TextChanging += (_, _) => { if (!sincronizandoMenu && interna.FocusState != FocusState.Unfocused) DigitadoNoMenu(interna.Text); };
             };
             menu.AddHandler(KeyDownEvent, new KeyEventHandler(async (_, e) =>
             {
@@ -217,9 +209,15 @@ public sealed partial class LinhaDeCampo : UserControl
         if (!Menu.Items.OfType<string>().SequenceEqual(opcoes))
         {
             var texto = Caixa.Text;
-            Menu.Items.Clear();
-            foreach (var o in opcoes) Menu.Items.Add(o);
-            Menu.Text = texto;
+            sincronizandoMenu = true;
+            try
+            {
+                Menu.Items.Clear();
+                foreach (var o in opcoes) Menu.Items.Add(o);
+                Menu.SelectedItem = opcoes.FirstOrDefault(o => o == texto);
+                Menu.Text = texto;
+            }
+            finally { sincronizandoMenu = false; }
         }
     }
 
@@ -273,11 +271,12 @@ public sealed partial class LinhaDeCampo : UserControl
     {
         MostrarNoMenu(texto);
         if (Caixa.Text == texto) return;
-        // No modo menu a caixa está escondida e não avisa a troca: não há evento a ignorar.
-        if (Menu is not null) { Caixa.Text = texto; return; }
-        trocado = texto;
-        Caixa.Text = texto;
+        trocando = true;
+        try { Caixa.Text = texto; }
+        finally { trocando = false; }
     }
+
+    public void Focar() => ((Control?)Menu ?? Caixa).Focus(FocusState.Programmatic);
 
     public void DefinirPendente(bool pendente)
     {
@@ -309,14 +308,16 @@ public sealed partial class LinhaDeCampo : UserControl
     async Task PedirAsync()
     {
         var pedido = caixaPedido.Text.Trim();
-        if (enviandoPedido || AoPedirIa is not { } f) return;
+        if (enviandoPedido || Caixa.IsReadOnly || !Ia.IsEnabled || AoPedirIa is not { } f) return;
         if (pedido.Length == 0) pedido = "Revisar o texto com linguagem simples e usar o infinitivo nas ações.";
         enviandoPedido = true;
+        caixaPedido.IsReadOnly = true;
         melhorar.IsEnabled = false;
         try { await f(Campo, pedido); }
         finally
         {
             enviandoPedido = false;
+            caixaPedido.IsReadOnly = false;
             melhorar.IsEnabled = true;
         }
     }
@@ -326,23 +327,28 @@ public sealed partial class LinhaDeCampo : UserControl
 
     async Task ValidarAgoraAsync()
     {
-        if (Caixa.IsReadOnly || AoValidar is not { } f) return;
+        if (validando || Caixa.IsReadOnly || !Validar.IsEnabled || AoValidar is not { } f) return;
         // No menu editável, o texto digitado e ainda não enviado também vale.
-        if (Menu is { Text: { } doMenu } && doMenu != Caixa.Text) Caixa.Text = doMenu;
-        await f(Campo, Caixa.Text);
+        if (Menu is { Text: { } doMenu } && doMenu != Caixa.Text) DigitadoNoMenu(doMenu);
+        validando = true;
+        try { await f(Campo, Caixa.Text); }
+        finally { validando = false; }
     }
 }
 
-/// <summary>O cabeçalho pode quebrar sobre a largura do cartão. Na segunda linha, as ações acompanham o início da edição.</summary>
+/// <summary>O cabeçalho reúne visibilidade, rótulo e ações. O editor, a orientação e a IA usam a largura completa do cartão.</summary>
 internal static class GradeDoCampo
 {
-    public static void PosicionarCabecalho(Grid grade, FrameworkElement cabecalho, int colunaDoCampo)
+    public static void Montar(Grid grade, FrameworkElement cabecalho, int colunaDoCampo, FrameworkElement corpo)
     {
         grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grade.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grade.ColumnSpacing = 8;
         grade.RowSpacing = 6;
+        cabecalho.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(cabecalho, colunaDoCampo);
-        Grid.SetColumnSpan(cabecalho, grade.ColumnDefinitions.Count - colunaDoCampo);
+        Grid.SetRow(corpo, 1);
+        Grid.SetColumnSpan(corpo, grade.ColumnDefinitions.Count);
         grade.Children.Add(cabecalho);
     }
 }

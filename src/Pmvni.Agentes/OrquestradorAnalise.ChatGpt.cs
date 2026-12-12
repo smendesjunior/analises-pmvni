@@ -1033,7 +1033,7 @@ public sealed partial class OrquestradorAnalise
 
         var resultado = consulta?["resultado"]?.ToString();
 
-        if (consulta is null || consulta["modalidade"]?.ToString() == "RELATORIO_PDF")
+        if (consulta is null)
         {
             return SemMapa("o lote não foi identificado na base municipal durante a análise", "A entrega não registra a consulta à base municipal.", true);
         }
@@ -1043,13 +1043,25 @@ public sealed partial class OrquestradorAnalise
                 "Consulta à base municipal registrada na análise.", true);
         }
 
-        var indice = consulta["feicao"] is JsonValue valor && valor.TryGetValue<int>(out var n) && n >= 0 ? n : (int?)null;
+        // Uma consulta antiga só ao PDF não comprova a feição nem a confirmação territorial.
+        // Use a inscrição como chave de busca direta, sem copiar o recorte do anexo.
+        var soPdf = MapaParaAnalise.ApenasPdf(consulta, loc);
+        var indice = !soPdf && consulta["feicao"] is JsonValue valor && valor.TryGetValue<int>(out var n) && n >= 0 ? n : (int?)null;
         var registroLocal = Path.Combine(pasta, "consulta-qgis.json");
         JsonNode? evidencia = null;
         try { evidencia = File.Exists(registroLocal) ? JsonNode.Parse(LerJsonChatGpt(registroLocal)) : null; }
         catch (JsonException) { }
-        var inscricaoConsultada = evidencia?["feicao_cartografica"]?["inscricao"]?.ToString() ?? consulta["feicao_cartografica"]?["inscricao"]?.ToString()
-            ?? consulta["inscricao"]?.ToString();
+        var inscricaoConsultada = soPdf ? MapaParaAnalise.InscricaoDoDocumento(consulta, loc["dados"] as JsonArray)
+            : evidencia?["feicao_cartografica"]?["inscricao"]?.ToString() ?? consulta["feicao_cartografica"]?["inscricao"]?.ToString()
+                ?? consulta["inscricao"]?.ToString();
+        if (soPdf)
+        {
+            loc["situacao"] = "A_CONFIRMAR";
+            if (inscricaoConsultada is null)
+                return SemMapa("o lote não foi identificado na base municipal durante a análise", "O PDF não registra uma inscrição inequívoca para consulta.", true);
+            Lacuna("a análise consultou somente o PDF do imóvel; conferir o vínculo do lote com a base municipal");
+            resultado = "CANDIDATO";
+        }
         if (consulta["situacao"]?.ToString() != "CONSULTADA" || resultado is not ("CANDIDATO" or "CONFIRMADO") || indice is null && string.IsNullOrWhiteSpace(inscricaoConsultada))
             return SemMapa("a feição do lote na base municipal não foi identificada", "Consulta à base municipal registrada na análise.", true);
         if (loc["situacao"]?.ToString() != (resultado == "CONFIRMADO" ? "CONFIRMADO" : "A_CONFIRMAR"))
@@ -1144,15 +1156,17 @@ public sealed partial class OrquestradorAnalise
     {
         loc["imagem"] = chave;
         loc["origem_grafica"] = "mapa_nativo";
+        loc.Remove("grafica_brilliant");
         loc.Remove("legenda_na_imagem");
         loc.Remove("sem_mapa");
         // 2026-11-29: o mapa nativo traz as observações calculadas da base no quadro do lote; o quadro posicionado da IA não vale para ele.
+        MapaDoRelatorio.GuardarObservacoes(loc);
         loc.Remove("obs_mapa");
         loc["legenda"] = JsonSerializer.SerializeToNode(mapa.Legenda, JsonChatGpt);
         var dados = JsonSerializer.SerializeToNode(mapa.Dados, JsonChatGpt)!.AsArray();
         // Preserva dados das peças, inclusive quando há uma divergência com a ficha da base.
         foreach (var linha in (loc["dados"] as JsonArray ?? []).OfType<JsonObject>())
-            if (!dados.Any(d => d?["rotulo"]?.ToString() == linha["rotulo"]?.ToString() && d?["valor"]?.ToString() == linha["valor"]?.ToString()))
+            if (!MapaDoRelatorio.NotaGerada(linha) && !dados.Any(d => d?["rotulo"]?.ToString() == linha["rotulo"]?.ToString() && d?["valor"]?.ToString() == linha["valor"]?.ToString()))
                 dados.Add(linha.DeepClone());
         loc["dados"] = dados;
         // 2026-12-07 (usuário): as edificações existentes do lote (blocos da base com a inscrição e o cadastro de cada um, e os totais);
@@ -1184,12 +1198,13 @@ public sealed partial class OrquestradorAnalise
     internal static GerarMapaNativo MapaNativoAoAbrir(string? pastaQgis, GeracaoDoMapa? geracao) =>
         (JsonObject documento, JsonObject loc, out string motivo) =>
         {
-            var consulta = documento["_conferencia_chatgpt"]?["consulta_qgis"];
-            var indice = consulta?["feicao"] is JsonValue valor && valor.TryGetValue<int>(out var n) && n >= 0 ? n : (int?)null;
-            var inscricao = consulta?["feicao_cartografica"]?["inscricao"]?.ToString() ?? consulta?["inscricao"]?.ToString();
-            if (string.IsNullOrWhiteSpace(inscricao))
-                inscricao = (loc["dados"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(d => d["rotulo"]?.ToString() == "Inscrição")?["valor"]?.ToString();
+            var consulta = documento["_conferencia_chatgpt"]?["consulta_qgis"] as JsonObject;
+            var soPdf = MapaParaAnalise.ApenasPdf(consulta, loc);
+            var indice = !soPdf && consulta?["feicao"] is JsonValue valor && valor.TryGetValue<int>(out var n) && n >= 0 ? n : (int?)null;
+            var inscricao = soPdf ? null : consulta?["feicao_cartografica"]?["inscricao"]?.ToString() ?? consulta?["inscricao"]?.ToString();
+            inscricao ??= MapaParaAnalise.InscricaoDoDocumento(consulta, loc["dados"] as JsonArray);
             if (string.IsNullOrWhiteSpace(inscricao) || !inscricao.Any(char.IsAsciiDigit)) inscricao = null;
+            if (soPdf) loc["situacao"] = "A_CONFIRMAR";
             if (TentarMapaNativo(pastaQgis, indice, inscricao, loc["situacao"]?.ToString() == "CONFIRMADO", geracao ?? GeracaoDoMapa.Com(ObservacoesDaAnalise(loc)),
                     CancellationToken.None, out motivo) is not { } gerado)
                 return null;
@@ -1216,12 +1231,7 @@ public sealed partial class OrquestradorAnalise
 
     /// <summary>As incidências no lote que a análise escreveu em <c>localizacao.obs_mapa.linhas</c> ("texto (fonte)"), para o quadro do mapa
     /// nativo (2026-11-29): a IA escreve as linhas, o Editor as desenha em vermelho no quadro do lote.</summary>
-    internal static IReadOnlyList<string> ObservacoesDaAnalise(JsonObject loc) =>
-        (loc["obs_mapa"]?["linhas"] as JsonArray ?? []).OfType<JsonObject>()
-            .Select(l => (Texto: l["texto"]?.ToString()?.Trim().TrimEnd('.', ';', ' ') ?? "", Fonte: l["fonte"]?.ToString()?.Trim().TrimEnd('.', ';', ' ') ?? ""))
-            .Where(l => l.Texto.Length > 0)
-            .Select(l => l.Fonte.Length > 0 ? $"{l.Texto} ({l.Fonte})." : l.Texto + ".")
-            .Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToList();
+    internal static IReadOnlyList<string> ObservacoesDaAnalise(JsonObject loc) => MapaDoRelatorio.ObservacoesDaAnalise(loc);
 
     internal static IReadOnlyList<string> ConferirLeituraDoRelatorio(ConteudoPacote pacote, string pasta)
     {

@@ -44,6 +44,38 @@ public static class TerrenoNoMapa
     public static int? FeicaoInicial(Projeto p) =>
         MapaDoRelatorio.Indicacao(p) is { } ind && Ler(ind) is { Modo: ModoIndicacao.Lote, Feicao: { } f } ? f : MapaDaJanela.Feicao(p.Documento);
 
+    internal static string Assinatura(Feicao lote) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(lote.Geometria!.AsBinary()));
+
+    /// <summary>A posição salva nas versões antigas só serve se o lote ainda corresponder à inscrição registrada.
+    /// Nas novas, conferir também o registro SHP e a geometria, inclusive para lotes sem inscrição.</summary>
+    public static int? PosicaoGravada(BaseQgis b, JsonObject gravada)
+    {
+        if (Ler(gravada) is not { Modo: ModoIndicacao.Lote, Feicao: { } posicao }) return null;
+        if (gravada["feicao_shp"] is JsonValue id)
+        {
+            if (!id.TryGetValue<int>(out var indice) || b.PosicaoDaFeicaoLote(indice) is not { } atual) return null;
+            posicao = atual;
+        }
+        if (IndicacaoNoMapa.Lote(b, posicao) is not { } lote) return null;
+        var inscricao = gravada["inscricao"]?.ToString()?.Trim() ?? "";
+        var desenho = lote.Atributo("InscImob")?.Trim() ?? "";
+        if ((Inscricoes.Normalizar(inscricao) ?? inscricao) != (Inscricoes.Normalizar(desenho) ?? desenho)) return null;
+        if (gravada["geometria_sha256"] is { } hash)
+            return string.Equals(hash.ToString(), Assinatura(lote), StringComparison.OrdinalIgnoreCase) ? posicao : null;
+        return inscricao.Length > 0 && b.Vincular(inscricao) is (VinculoMapa.Confirmado, [var unico]) && ReferenceEquals(lote, unico)
+            ? posicao : null;
+    }
+
+    public static MapaGerado GerarIndicacao(BaseQgis b, JsonObject gravada, OpcoesMapa opcoes, string? inscricao)
+    {
+        var terreno = Ler(gravada) ?? throw new InvalidDataException("Indicação inválida. Marque o terreno novamente no mapa.");
+        if (terreno.Modo == ModoIndicacao.Lote)
+            terreno = IndicacaoTerreno.DoLote(PosicaoGravada(b, gravada)
+                ?? throw new InvalidDataException("O lote marcado não corresponde à base atual. Confira e marque o terreno novamente."));
+        return IndicacaoNoMapa.Gerar(b, terreno, opcoes, inscricao);
+    }
+
     // ---------- a indicação gravada ----------
 
     /// <summary>A indicação como fica gravada (<c>indicacao</c> do mapa e <c>localizacao.terreno_indicado</c>): a origem manual, o modo, a
@@ -113,7 +145,7 @@ public static class TerrenoNoMapa
         var area = ind["area_m2"] is JsonValue a && a.TryGetValue<double>(out var m2) ? m2.ToString("N2", Br) + " m²" : null;
         if (ind["modo"]?.ToString() == "REGIAO") return "região" + (area is null ? " desenhada" : " de " + area);
         var insc = ind["inscricao"]?.ToString();
-        return string.IsNullOrWhiteSpace(insc) ? "lote da feição " + ind["feicao"] : "lote " + Inscricoes.Formatar(insc);
+        return string.IsNullOrWhiteSpace(insc) ? "lote da feição " + (ind["feicao_shp"] ?? ind["feicao"]) : "lote " + Inscricoes.Formatar(insc);
     }
 
     /// <summary>O rótulo da versão criada pelo seletor.</summary>
@@ -127,7 +159,7 @@ public static class TerrenoNoMapa
         var regiao = ind["modo"]?.ToString() == "REGIAO";
         var valor = regiao
             ? "Região desenhada pelo analista no mapa da base municipal" + (ind["area_m2"] is JsonValue a && a.TryGetValue<double>(out var m2) ? $" ({m2.ToString("N2", Br)} m²)" : "")
-            : "Lote da base municipal indicado pelo analista no mapa (feição " + ind["feicao"] + ")";
+            : "Lote da base municipal indicado pelo analista no mapa (feição " + (ind["feicao_shp"] ?? ind["feicao"]) + ")";
         r.Add(new JsonObject
         {
             ["grupo"] = MapaLocalizacao.GrupoId, ["rotulo"] = RotuloDaFicha, ["valor"] = valor + ".",

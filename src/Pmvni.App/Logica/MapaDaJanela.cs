@@ -123,7 +123,10 @@ public static class MapaDaJanela
     /// <summary>A feição da camada Lotes que a análise conferiu (<c>_conferencia_chatgpt.consulta_qgis.feicao</c>); null se o relatório
     /// não a registra.</summary>
     public static int? Feicao(JsonObject documento) =>
-        documento["_conferencia_chatgpt"]?["consulta_qgis"]?["feicao"] is JsonValue v && v.TryGetValue<int>(out var i) && i >= 0 ? i : null;
+        // Uma imagem de PDF pode acompanhar uma consulta QGIS anterior. Para a prévia manual, só
+        // descarte a feição se a própria consulta registrar que o PDF foi a única fonte.
+        documento["_conferencia_chatgpt"]?["consulta_qgis"] is JsonObject consulta && consulta["modalidade"]?.ToString() != "RELATORIO_PDF" &&
+        consulta["feicao"] is JsonValue v && v.TryGetValue<int>(out var i) && i >= 0 ? i : null;
 
     static string? ValorDaFicha(JsonArray dados, string rotulo) =>
         dados.OfType<JsonObject>().FirstOrDefault(d => d["rotulo"]?.ToString() == rotulo)?["valor"] is JsonValue v && v.TryGetValue<string>(out var s)
@@ -139,7 +142,9 @@ public static class MapaDaJanela
 
     public static string? Inscricao(Projeto p)
     {
-        var consulta = p.Documento["_conferencia_chatgpt"]?["consulta_qgis"];
+        var consulta = p.Documento["_conferencia_chatgpt"]?["consulta_qgis"] as JsonObject;
+        if (MapaParaAnalise.ApenasPdf(consulta, p.Documento["localizacao"]))
+            return MapaParaAnalise.InscricaoDoDocumento(consulta, MapaDoRelatorio.Dados(p));
         return InscricaoValida(consulta?["feicao_cartografica"]?["inscricao"]) ?? InscricaoValida(consulta?["inscricao"])
             ?? Inscricao(MapaDoRelatorio.Dados(p));
     }
@@ -208,7 +213,11 @@ public static class MapaDaJanela
             }
         }
         var inscricaoCadastro = p.Documento["localizacao"]?["dados"] is JsonArray ficha ? Inscricao(ficha) : null;
-        return escolhas with { AreaDeclarada = area, AreaFonte = fonte, InscricaoCadastro = inscricaoCadastro ?? Inscricao(MapaDoRelatorio.Dados(p)) };
+        return escolhas with
+        {
+            AreaDeclarada = area, AreaFonte = fonte, InscricaoCadastro = inscricaoCadastro ?? Inscricao(MapaDoRelatorio.Dados(p)),
+            ObservacoesExtras = p.Documento["localizacao"] is JsonObject loc ? MapaDoRelatorio.ObservacoesDaAnalise(loc) : []
+        };
     }
 
     /// <summary>O mapa gerado como valor de <see cref="TrocarMapa"/>: a imagem (já guardada na sessão como <paramref name="imagem"/>), a
@@ -282,14 +291,29 @@ public static class MapaDaJanela
         "Trate o pedido inteiro. Em ajustes relativos, parta das escolhas atuais. Em quadro, envie a lista final completa preservando os campos não mencionados. Se alguma parte não puder ser atendida (por exemplo, mudar geometria, cores ou camadas), devolva somente {\"nao_atendido\":\"explique qual parte e por quê\"}. Se as opções já estiverem como solicitado, repita os valores solicitados.\n" +
         JsonSerializer.Serialize(new { pedido, atual = Gravar(atual) });
 
-    public static AjusteDoMapaIa? ResolverPedido(string pedido, OpcoesMapa atual)
+    static IEnumerable<string> PartesDoPedido(string pedido)
     {
         var texto = Regex.Replace(Normalizar(pedido).TrimEnd('.', '!'), @"\s+", " ");
         // A sugestão completa inclui uma conjunção que descreve o entorno, não uma segunda ação.
         texto = texto.Replace("afaste para ver a rua e o rio", "afaste", StringComparison.Ordinal);
+        // Não separar a vírgula decimal de 1,75x.
+        return Regex.Split(texto, @"\s+e\s+|\s*;\s*|\s*,(?!\d)\s*(?:e )?");
+    }
+
+    public static AjusteDoMapaIa? ResolverPedido(string pedido, OpcoesMapa atual)
+    {
         var opcoes = atual;
-        foreach (var parte in Regex.Split(texto, @"\s+e\s+|\s*;\s*"))
+        foreach (var parte in PartesDoPedido(pedido))
         {
+            var absoluto = Regex.Match(parte, @"^(?:zoom|aproximacao)(?: de| em| para|:)? (\d+(?:[.,]\d+)?)\s*(x|%)?$");
+            if (absoluto.Success && double.TryParse(absoluto.Groups[1].Value.Replace(',', '.'), NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var escala))
+            {
+                if (absoluto.Groups[2].Value == "%") escala /= 100;
+                if (escala < OpcoesMapa.AproximacaoMinima || escala > OpcoesMapa.AproximacaoMaxima) return Limite();
+                opcoes = opcoes with { Aproximacao = escala };
+                continue;
+            }
             var zoom = Regex.Match(parte, @"^(aproxime|aproximar|afaste|afastar)(?: (?:mais|um pouco|o lote|o mapa))?(?: (?:em )?(\d+(?:[.,]\d+)?)\s*(%|x))?$");
             if (zoom.Success)
             {
@@ -301,19 +325,23 @@ public static class MapaDaJanela
                             CultureInfo.InvariantCulture, out var n) || !double.IsFinite(n) || n <= 0) return null;
                     if (zoom.Groups[3].Value == "%") fator = 1 + (aproximar ? n : -n) / 100;
                     else fator = aproximar ? n : 1 / n;
-                    if (fator <= 0) return null;
+                    if (fator <= 0 || (aproximar ? fator < 1 : fator > 1)) return null;
                 }
-                opcoes = opcoes with { Aproximacao = Math.Clamp(opcoes.AproximacaoEfetiva * fator,
-                    OpcoesMapa.AproximacaoMinima, OpcoesMapa.AproximacaoMaxima) };
+                var alvoZoom = opcoes.AproximacaoEfetiva * fator;
+                if (zoom.Groups[2].Success && (alvoZoom < OpcoesMapa.AproximacaoMinima || alvoZoom > OpcoesMapa.AproximacaoMaxima))
+                    return Limite();
+                var novoZoom = Math.Clamp(alvoZoom, OpcoesMapa.AproximacaoMinima, OpcoesMapa.AproximacaoMaxima);
+                if (novoZoom == opcoes.AproximacaoEfetiva && fator != 1) return Limite();
+                opcoes = opcoes with { Aproximacao = novoZoom };
                 continue;
             }
-            var mostrar = Regex.Match(parte, @"^(mostre|exiba|inclua|ative|tire|remova|oculte|desative) (?:o |a |os |as )?(.+)$");
+            var mostrar = Regex.Match(parte, @"^(mostre|mostrar|exiba|exibir|inclua|incluir|ative|ativar|com|tire|tirar|retire|retirar|remova|remover|oculte|ocultar|desative|desativar|sem) (?:o |a |os |as )?(.+)$");
             if (!mostrar.Success) return null;
-            var ligar = mostrar.Groups[1].Value is "mostre" or "exiba" or "inclua" or "ative";
+            var ligar = mostrar.Groups[1].Value is "mostre" or "mostrar" or "exiba" or "exibir" or "inclua" or "incluir" or "ative" or "ativar" or "com";
             var alvo = mostrar.Groups[2].Value;
             if (alvo == "cotas") opcoes = opcoes with { Cotas = ligar };
-            else if (alvo == "nomes dos vizinhos") opcoes = opcoes with { NomesDosVizinhos = ligar };
-            else if (CampoDoQuadro(alvo) is { } campo)
+            else if (alvo is "nomes dos vizinhos" or "nomes dos confrontantes") opcoes = opcoes with { NomesDosVizinhos = ligar };
+            else if (CampoDoQuadro(Regex.Replace(alvo, @" (?:no|do) quadro(?: do terreno)?$", "")) is { } campo)
             {
                 var quadro = opcoes.Quadro ?? QuadroPadrao;
                 opcoes = opcoes with { Quadro = ligar ? quadro | campo : quadro & ~campo };
@@ -321,6 +349,8 @@ public static class MapaDaJanela
             else return null;
         }
         return Resultado(atual, opcoes);
+
+        static AjusteDoMapaIa Limite() => new(null, "O ajuste excede o limite de aproximação do mapa (0,5 a 3). Nenhuma alteração foi aplicada.");
     }
 
     static AjusteDoMapaIa Resultado(OpcoesMapa atual, OpcoesMapa novas) =>
@@ -328,14 +358,49 @@ public static class MapaDaJanela
             ? new(null, "A versão selecionada já usa as opções solicitadas ou atingiu o limite de aproximação.")
             : new(novas, null);
 
-    public static AjusteDoMapaIa? InterpretarResposta(string saida, OpcoesMapa atual)
+    public static AjusteDoMapaIa? InterpretarResposta(string saida, OpcoesMapa atual, string? pedido = null)
     {
-        var r = RespostaJson.Objeto(saida ?? "", o => o.All(k => k.Key == "nao_atendido" || ChavesDaResposta.Contains(k.Key)));
-        if (r is null) return null;
+        var objetos = 0;
+        var r = RespostaJson.Objeto(saida ?? "", o => ++objetos == 1 && o.All(k => k.Key == "nao_atendido" || ChavesDaResposta.Contains(k.Key)));
+        if (r is null || objetos != 1) return null;
         if (r.Count == 1 && r["nao_atendido"] is JsonValue motivo && motivo.TryGetValue<string>(out var texto) && !string.IsNullOrWhiteSpace(texto))
             return new(null, texto.Trim());
         if (r.Count == 0) return new(null, "A IA não identificou um ajuste aplicável às opções do mapa.");
-        return LerOpcoes(r, atual) is { } novas ? Resultado(atual, novas) : null;
+        if (LerOpcoes(r, atual) is not { } novas) return null;
+        if (!string.IsNullOrWhiteSpace(pedido) && ParteNaoAtendida(pedido, atual, novas) is { } parte)
+            return new(null, $"A resposta da IA não respeitou o pedido «{parte}». Nenhuma alteração foi aplicada.");
+        return Resultado(atual, novas);
+    }
+
+    // Um JSON válido ainda pode trazer apenas metade de um pedido composto. Compare as instruções
+    // inequívocas, acumulando as mudanças pedidas no quadro antes de conferir a lista final.
+    static string? ParteNaoAtendida(string pedido, OpcoesMapa atual, OpcoesMapa novas)
+    {
+        string? quadro = null, zoom = null;
+        var esperado = atual;
+        foreach (var parte in PartesDoPedido(pedido))
+        {
+            var regra = ResolverPedido(parte, esperado);
+            if (regra is null) continue;
+            esperado = regra.Novas ?? esperado;
+            if (parte.EndsWith("cotas", StringComparison.Ordinal))
+            {
+                if (esperado.Cotas != novas.Cotas) return parte;
+            }
+            else if (parte.EndsWith("vizinhos", StringComparison.Ordinal) || parte.EndsWith("confrontantes", StringComparison.Ordinal))
+            {
+                if (esperado.NomesDosVizinhos != novas.NomesDosVizinhos) return parte;
+            }
+            else if (parte.StartsWith("aproxim", StringComparison.Ordinal) || parte.StartsWith("afast", StringComparison.Ordinal) ||
+                     parte.StartsWith("zoom", StringComparison.Ordinal)) zoom = parte;
+            else quadro = parte;
+        }
+        if (quadro is not null && esperado.Quadro != novas.Quadro) return quadro;
+        if (zoom is null) return null;
+        var atende = zoom.Any(char.IsAsciiDigit)
+            ? Math.Abs(esperado.AproximacaoEfetiva - novas.AproximacaoEfetiva) < 1e-6
+            : Math.Sign(esperado.AproximacaoEfetiva - atual.AproximacaoEfetiva) == Math.Sign(novas.AproximacaoEfetiva - atual.AproximacaoEfetiva);
+        return atende ? null : zoom;
     }
 
     static readonly HashSet<string> ChavesDaResposta = new(StringComparer.Ordinal) { "aproximacao", "nomes_vizinhos", "cotas", "quadro" };

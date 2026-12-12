@@ -1,6 +1,6 @@
 namespace Pmvni.App;
 
-/// <summary>Pedidos editáveis da faixa. As regras de evidência e o escopo são aplicados no envio.</summary>
+/// <summary>Perguntas executadas diretamente pela faixa. As regras de evidência e o escopo são aplicados no envio.</summary>
 internal static class PerguntasPdf
 {
     internal static string Criar(AcaoPdf acao) => acao.Aba switch

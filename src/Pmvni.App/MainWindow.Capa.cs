@@ -98,27 +98,14 @@ public sealed partial class MainWindow
 
     static Style EstiloDaCapa(string chave) => (Style)Application.Current.Resources[chave];
 
-    /// <summary>O resumo do cabeçalho de um quadro: na largura normal, ao lado do título, numa linha com reticências; na janela estreita,
-    /// embaixo do ponto e do título, quebrando linha.</summary>
-    static void AjustarResumoDoQuadro(TextBlock resumo, bool estreita)
+    static Grid TituloDeSecao(string glifo, string texto, bool primeiro = false)
     {
-        Grid.SetRow(resumo, estreita ? 1 : 0);
-        Grid.SetColumn(resumo, estreita ? 0 : 2);
-        Grid.SetColumnSpan(resumo, estreita ? 3 : 1);
-        resumo.TextWrapping = estreita ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        resumo.TextTrimming = TextTrimming.CharacterEllipsis;
-        resumo.MaxLines = estreita ? 0 : 1;   // estreita: sem limite de linhas (nada é cortado)
-        if (resumo.Parent is not Grid g) return;
-        g.RowSpacing = estreita ? 2 : 0;
-        // Estreita, o título também quebra (a coluna dele passa a ocupar o resto da linha).
-        g.ColumnDefinitions[1].Width = estreita ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
-    }
-
-    static StackPanel TituloDeSecao(string glifo, string texto, bool primeiro = false)
-    {
-        var s = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, primeiro ? 0 : 8, 0, 0) };
+        var s = new Grid { ColumnSpacing = 8, Margin = new Thickness(0, primeiro ? 0 : 8, 0, 0) };
+        s.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        s.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         s.Children.Add(new FontIcon { Glyph = glifo, Style = EstiloDaCapa("PmvniIconeAcaoSecundario") });
-        var t = new TextBlock { Text = texto, Style = EstiloDaCapa("PmvniJanelaRotulo") };
+        var t = RotuloDaCapa(texto);
+        Grid.SetColumn(t, 1);
         AutomationProperties.SetHeadingLevel(t, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
         s.Children.Add(t);
         return s;
@@ -129,22 +116,17 @@ public sealed partial class MainWindow
     /// <summary>A linha da janela com o ✓ à direita (a marca da esquerda fica vazia: estes campos não saem da capa).</summary>
     Border LinhaComValidar(FrameworkElement cabecalho, StackPanel meio, string linha, string nome, bool editavel)
     {
-        var grade = new Grid { ColumnSpacing = 12 };
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+        var grade = new Grid();
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
-        GradeDoCampo.PosicionarCabecalho(grade, cabecalho, 1);
-        Grid.SetRow(meio, 1);
-        Grid.SetColumn(meio, 1);
+        GradeDoCampo.Montar(grade, cabecalho, 0, meio);
         grade.Children.Add(meio);
         var validar = new Button { Style = EstiloDaCapa("PmvniJanelaBotaoIcone"), VerticalAlignment = VerticalAlignment.Top,
             Content = new FontIcon { Glyph = Glifos.Validar, Style = EstiloDaCapa("PmvniIconeAcao") }, IsEnabled = editavel };
         AutomationProperties.SetName(validar, "Validar " + nome);
         Dicas.Aplicar(validar, "Validar", "Aplica a escolha ao relatório (também com Enter). Pode ser desfeita.");
         validar.Click += async (_, _) => await ValidarLinhaDaCapaAsync(linha);
-        Grid.SetRow(validar, 1);
-        Grid.SetColumn(validar, 2);
+        Grid.SetColumn(validar, 1);
         grade.Children.Add(validar);
         validarDaCapa[linha] = validar;
         return new Border { Style = EstiloDaCapa("PmvniJanelaLinha"), Child = grade };
@@ -217,20 +199,20 @@ public sealed partial class MainWindow
         var ponto = new Ellipse { Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center };
         var titulo = new TextBlock { Style = EstiloDaCapa("PmvniJanelaRotulo"), VerticalAlignment = VerticalAlignment.Center };
         var resumo = new TextBlock { Style = EstiloDaCapa("PmvniSecondaryTextStyle"), VerticalAlignment = VerticalAlignment.Center };
-        // O ponto, o título e o resumo numa linha; o resumo longo termina em reticências. Na janela estreita (revisão 5.2.1, M7/N5) o
-        // resumo desce para a linha de baixo e quebra, em vez de ser cortado.
-        var cabecalho = new Grid { ColumnSpacing = 10 };
-        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // Título e resumo usam a largura do quadro, inclusive quando há texto longo nos dois.
+        var cabecalho = new Grid { ColumnSpacing = 8, RowSpacing = 3 };
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         cabecalho.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         cabecalho.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        titulo.TextWrapping = TextWrapping.Wrap;
         Grid.SetColumn(titulo, 1);
+        Grid.SetColumn(resumo, 1);
+        Grid.SetRow(resumo, 1);
+        resumo.TextWrapping = TextWrapping.Wrap;
+        resumo.TextTrimming = TextTrimming.None;
         cabecalho.Children.Add(ponto);
         cabecalho.Children.Add(titulo);
         cabecalho.Children.Add(resumo);
-        AjustarResumoDoQuadro(resumo, janelaGrupoEstreita);
         cabecalhosDosQuadros[n] = (ponto, titulo, resumo);
 
         var meio = new StackPanel { Spacing = 6 };
@@ -252,7 +234,7 @@ public sealed partial class MainWindow
         if (caminhos.Contains(prefixo + "/titulo"))
             caixaDoTitulo = CaixaDoQuadro(prefixo + "/titulo", "Título do quadro " + (n + 1).ToString(Formatos.Cultura), editavel);
         // 5.2.1: estreita, a caixa do título desce para baixo do menu da cor.
-        if (menuDaCor is not null && caixaDoTitulo is not null) meio.Children.Add(Empilhamento.Linha(menuDaCor, caixaDoTitulo, 260));
+        if (menuDaCor is not null && caixaDoTitulo is not null) meio.Children.Add(Empilhamento.Linha(menuDaCor, caixaDoTitulo, 380));
         else if ((menuDaCor ?? caixaDoTitulo) is { } sozinho) meio.Children.Add(sozinho);
         meio.Children.Add(LinhaDeCampo.Orientacao(OrientacaoDosCampos.DaCapa("quadro")));
         foreach (var (parte, nome) in new[] { ("destaque", "Destaque"), ("apoio", "Apoio") })
@@ -280,7 +262,10 @@ public sealed partial class MainWindow
     {
         var caixa = CartoesDePainel.Caixa("", nome, editavel);
         // Digitar só marca a edição como não validada; Enter aplica o quadro inteiro; Esc volta ao texto gravado.
-        caixa.TextChanged += (_, _) => RegistrarNaCapa(campo, caixa.Text);
+        caixa.TextChanging += (_, _) =>
+        {
+            if (caixasDosQuadros.GetValueOrDefault(campo) == caixa) RegistrarNaCapa(campo, caixa.Text);
+        };
         caixa.KeyDown += async (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; await ValidarLinhaDaCapaAsync(LinhaDoCampoDaCapa(campo)!); }
@@ -385,7 +370,9 @@ public sealed partial class MainWindow
             await TentarAsync(async () => aplicou = await NaFilaAsync(() => AplicarAsync(new Lote(Capa, campos.Select(x => (Comando)new DefinirCampo(Capa, x.Campo, x.Texto!)).ToList(), descricao))));
         }
         // 6.1.0: a pendência só sai se a edição entrou (não aplicada sem aviso, a janela avisa e o texto fica na caixa).
-        foreach (var (campo, _) in campos) ConcluirValidacao(campo, aplicou);
+        if (grupoNaJanela != Capa) return;
+        foreach (var (campo, texto) in campos)
+            if (pendentes.Texto(campo) == texto) ConcluirValidacao(campo, aplicou);
         if (sessao?.Revisao.Projeto is { } p) AtualizarEscolhasDaCapa(p, Editavel);
         AtualizarRodapeDaJanela();
     }

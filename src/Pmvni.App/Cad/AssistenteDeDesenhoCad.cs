@@ -58,6 +58,8 @@ internal static class AssistenteDeDesenhoCad
 
     internal static string InstrucoesDaPergunta(int medicoesRestantes) =>
         "Você responde a perguntas de um analista de projetos sobre um desenho CAD, usando só o resumo calculado pelo aplicativo em `desenho` e os resultados em `medicoes`. " +
+        "Respeite o layout e o escopo de `desenho`. Se for somente a seleção, não extrapole para todo o desenho. Cite apenas IDs desse escopo. " +
+        "Não trate um recorte de lista como uma contagem total. Não use os números da pergunta ou do histórico como medição. " +
         "Todo número da resposta tem de estar nesses dados: não some, não converta e não estime por conta própria. " +
         "Se faltar uma medida, peça-a ao aplicativo em vez de responder, com {\"ferramenta\": \"nome\", \"args\": {…}}. Ferramentas: " +
         "area {ids: [id, …]} (área de contornos fechados e a soma); comprimento {ids: [id, …]} (comprimento ou perímetro e a soma); " +
@@ -68,7 +70,8 @@ internal static class AssistenteDeDesenhoCad
             ? $"Você ainda pode pedir {medicoesRestantes} medição(ões), uma por vez. "
             : "Você não pode mais pedir medições: responda agora com o que há e diga o que não foi possível determinar. ") +
         "Quando puder responder: {\"resposta\": \"1 a 4 frases, com os valores e as unidades\", \"entidades\": [ids das entidades usadas na resposta]}. " +
-        "Comprimentos e áreas estão nas unidades do desenho (`unidade`, `metrosPorUnidade`); os campos terminados em M e M2 já estão em metros e metros quadrados. " +
+        "No Model, comprimentos e áreas estão nas unidades do desenho (`unidade`, `metrosPorUnidade`); os campos terminados em M e M2 já estão em metros e metros quadrados. " +
+        "Na folha, as coordenadas estão no espaço do papel. Não deduza dimensões reais pela unidade do Model ou pela escala de uma janela. " +
         "Se os dados não permitem responder, diga isso e o que o analista pode selecionar ou conferir. `historico` traz as perguntas anteriores desta conversa.";
 
     /// <summary>O passo devolvido pela IA: a resposta final ou o pedido de uma medição; null se a resposta não é nenhum dos dois.</summary>

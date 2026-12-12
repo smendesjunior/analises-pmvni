@@ -4,6 +4,15 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 6.8.1
 
+- Ao vincular uma figura, a legenda numerada e o PDF passam a mostrar a providência de correção. Você pode localizar e vincular vários itens, manter um complemento manual e escolher entre três níveis de definição do recorte.
+- Nos despachos, a revisão conserva a formatação, os espaços e as quebras de linha. A prévia acomoda tabelas longas. As janelas de edição se adaptam à largura e protegem o texto digitado enquanto uma resposta de IA está a caminho.
+- Em PDF e DWG, as calculadoras aproveitam as medidas selecionadas e pedem os dados em falta. Os comandos do PDF preservam o rascunho. Ao repetir uma comparação, o Editor confere a seleção e solicita novamente os anexos necessários.
+- Os relatórios de imóveis e os modelos de despacho receberam ajustes de paginação, margens, tabelas e fontes. Os mapas revisados são preservados. Se não for possível identificar o lote com segurança, o Editor sinaliza a pendência.
+- O visor do QGIS ganhou filtros de camadas, melhorias de rótulos e avisos de conflitos cadastrais. A base é reaproveitada em memória e pode ser recarregada manualmente. As faixas estimadas no mapa exigem conferência técnica.
+- Em Ajustes, a troca de modelo, esforço e pré-definição preserva os controles durante a escolha. O Editor avisa quando não consegue salvar as preferências. Há uma categoria para Legislação.
+- Os plugins de análise permitem consultar provas em lote e retomar trabalhos sem repetir etapas já concluídas. As decisões de análise continuam com a IA.
+- Corrigido o encerramento do Editor após visualizar uma prancha PDF.
+
 - A faixa de opções tem ícones centralizados no modo compacto e espaçamento regular entre ações. A pesquisa se adapta à largura disponível, inclusive com um relatório ou desenho aberto.
 - Os pares de botões aproveitam a largura do painel em Novo despacho, Acompanhamento e Comparar projetos. Em janelas estreitas, o rodapé do relatório usa duas linhas e o editor do despacho permite rolar até as últimas abas.
 - A barra de rolagem das folhas do despacho fica à direita, com espessura reduzida nos dois temas. O zoom mantém a folha centralizada mesmo quando o painel lateral está aberto.

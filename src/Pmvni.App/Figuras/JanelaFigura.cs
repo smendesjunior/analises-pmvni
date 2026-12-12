@@ -23,7 +23,7 @@ internal enum FerramentaFigura { Selecionar, Regiao, Seta, Texto, Remover }
 /// marcações com a legenda e o vínculo aos itens. Cada gesto concluído vira um comando da janela principal (histórico, desfazer/refazer,
 /// recomposição das folhas); durante o arrasto só a tela do editor muda. A geometria é a mesma do SVG do relatório
 /// (<see cref="GeometriaFigura"/>), então o que se vê aqui é o que sai no A4 e no PDF.</summary>
-internal sealed class JanelaFigura : Window
+internal sealed partial class JanelaFigura : Window
 {
     static readonly Color Vermelho = Color.FromArgb(255, 0xC0, 0, 0);
 
@@ -32,7 +32,7 @@ internal sealed class JanelaFigura : Window
     readonly string figuraId;
 
     // ---------- controles ----------
-    readonly TextBlock tituloPrancha = new() { Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock tituloPrancha = new() { Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], TextWrapping = TextWrapping.Wrap };
     readonly TextBlock modoAtual = new() { Text = "Selecionar", Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] };
     readonly Grid raiz = new();
     readonly ScrollViewer rolagem = new() { ZoomMode = ZoomMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MinZoomFactor = .1f, MaxZoomFactor = 8 };
@@ -42,22 +42,27 @@ internal sealed class JanelaFigura : Window
     readonly Dictionary<FerramentaFigura, AppBarToggleButton> botoes = new();
     readonly InfoBar avisoGravadas = new() { Severity = InfoBarSeverity.Informational, IsClosable = false, Title = "Marcações gravadas na imagem" };
     readonly InfoBar avisoErro = new() { Severity = InfoBarSeverity.Warning, IsClosable = true, Title = "A alteração não foi aplicada" };
-    readonly TextBox caixaPrancha = new() { Header = "Prancha" };
-    readonly TextBox caixaTitulo = new() { Header = "Título da figura" };
-    readonly TextBox caixaFonte = new() { Header = "Fonte" };
-    readonly ListView listaMarcacoes = new() { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 220 };
+    readonly TextBox caixaPrancha = new() { Header = "Prancha", TextWrapping = TextWrapping.Wrap };
+    readonly TextBox caixaTitulo = new() { Header = "Título da figura", TextWrapping = TextWrapping.Wrap };
+    readonly TextBox caixaFonte = new() { Header = "Fonte", TextWrapping = TextWrapping.Wrap };
+    readonly TextBox caixaLegenda = new() { Header = "Legenda geral", TextWrapping = TextWrapping.Wrap, PlaceholderText = "Descreva a figura sem indicações" };
+    readonly ListView listaMarcacoes = new() { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 150 };
+    readonly TextBlock resumoMarcacoes = new() { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] };
     readonly StackPanel painelMarcacao = new() { Spacing = 8 };
-    readonly TextBlock tituloMarcacao = new() { Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] };
-    readonly TextBox caixaElemento = new() { Header = "O que é (negrito na legenda)" };
-    readonly TextBox caixaTexto = new() { Header = "Solução ou o que foi conferido", AcceptsReturn = false, TextWrapping = TextWrapping.Wrap };
-    readonly ListView listaItens = new() { SelectionMode = ListViewSelectionMode.Multiple, MaxHeight = 220, Header = "Itens ligados a esta marcação" };
+    readonly TextBlock tituloMarcacao = new() { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] };
+    readonly TextBox caixaElemento = new() { Header = RotuloCampo("Título da indicação"), TextWrapping = TextWrapping.Wrap };
+    readonly TextBox caixaTexto = new() { Header = RotuloCampo(""), TextWrapping = TextWrapping.Wrap };
     readonly Button botaoRemover = new() { Content = "Remover marcação" };
     // Um botão desabilitado não mostra dica: o motivo de não poder remover fica escrito embaixo dele.
     readonly TextBlock motivoRemover = new() { TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["PmvniAjusteAjuda"], Visibility = Visibility.Collapsed };
     readonly TextBlock estado = new() { HorizontalAlignment = HorizontalAlignment.Left, TextAlignment = TextAlignment.Left, Style = (Style)Application.Current.Resources["PmvniAjusteAjuda"] };
     readonly AppBarButton botaoDesfazer = new() { Icon = new FontIcon { Glyph = Glifos.Desfazer, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Desfazer" };
     readonly AppBarButton botaoRefazer = new() { Icon = new FontIcon { Glyph = Glifos.Refazer, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Refazer" };
-    readonly AppBarButton botaoInserir = new() { Icon = new FontIcon { Glyph = Glifos.Recortar, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Inserir região da prancha…" };
+    readonly AppBarButton botaoInserir = new() { Icon = new FontIcon { Glyph = Glifos.Recortar, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Novo recorte" };
+    readonly AppBarButton botaoVincular = new() { Icon = new FontIcon { Glyph = Glifos.Anexar, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Vincular item" };
+    readonly AppBarButton enquadrar = new() { Icon = new FontIcon { Glyph = Glifos.Regiao, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Enquadrar indicação" };
+    readonly AppBarToggleButton original = new() { Icon = new FontIcon { Glyph = Glifos.Original, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }, Label = "Imagem original" };
+    readonly CheckBox proximoVinculo = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(14, 0, 14, 4) };
     readonly TextBlock textoZoom = new() { Text = "100%", VerticalAlignment = VerticalAlignment.Center, MinWidth = 52, TextAlignment = TextAlignment.Center };
 
     // ---------- estado ----------
@@ -74,27 +79,89 @@ internal sealed class JanelaFigura : Window
     Rectangle? retanguloNovo;
 
     /// <param name="ferramentaInicial">Ferramenta ativa ao abrir (2026-11-29: a escolhida em "Indicação na figura" na janela do recorte).</param>
-    public JanelaFigura(IHostFiguras host, SessaoEdicao sessao, string figuraId, FerramentaFigura ferramentaInicial = FerramentaFigura.Selecionar)
+    public JanelaFigura(IHostFiguras host, SessaoEdicao sessao, string figuraId, FerramentaFigura ferramentaInicial = FerramentaFigura.Selecionar,
+        string? itemInicial = null)
     {
         this.host = host;
         this.sessao = sessao;
         this.figuraId = figuraId;
+        proximoVinculo.Tag = itemInicial;
+        proximoVinculo.IsChecked = itemInicial is not null;
         MainWindow.AplicarIconeDaJanela(this);
         Title = "Editar figura — Editor de Relatórios PMVNI";
         Montar();
         Content = raiz;
         raiz.RequestedTheme = host.TemaAtual;
         sessao.Revisao.Registrado += AoRegistrar;
-        Closed += (_, _) => { fechada = true; sessao.Revisao.Registrado -= AoRegistrar; };
+        sessao.TravaMudou += AoMudarTrava;
+        AppWindow.Closing += (janela, e) =>
+        {
+            if (fechada || host.Sessao != sessao || sessao.SomenteLeitura) return;
+            if (FocoEmTexto()) rolagem.Focus(FocusState.Programmatic);
+            if (edicoesPendentes == 0) return;
+            e.Cancel = true;
+            _ = ConcluirAsync();
+        };
+        Closed += (_, _) =>
+        {
+            fechada = true;
+            sessao.Revisao.Registrado -= AoRegistrar;
+            sessao.TravaMudou -= AoMudarTrava;
+            if (desenhoPendente) CompositionTarget.Rendering -= DesenharNoQuadro;
+        };
         raiz.Loaded += (_, _) => PainelPrancha.Dimensionar(this);
         Atualizar();
         if (ferramentaInicial != FerramentaFigura.Selecionar) Escolher(ferramentaInicial);
+    }
+
+    static TextBlock RotuloCampo(string texto) => new()
+    {
+        Text = texto, TextAlignment = TextAlignment.Left, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None,
+    };
+
+    internal void ConferirFerramentasParaCaptura()
+    {
+        var original = ferramenta;
+        var mensagem = estado.Text;
+        var aberto = avisoErro.IsOpen;
+        var titulo = avisoErro.Title;
+        var erro = avisoErro.Message;
+        try
+        {
+            foreach (var f in new[] { FerramentaFigura.Selecionar, FerramentaFigura.Regiao, FerramentaFigura.Seta, FerramentaFigura.Texto })
+            {
+                Escolher(f);
+                if (botoes[f].IsChecked != true || botoes.Values.Count(b => b.IsChecked == true) != 1 || modoAtual.Text != botoes[f].Label)
+                    throw new InvalidOperationException("Ferramenta da figura sem identificação correta: " + f);
+            }
+            if (new[] { caixaPrancha, caixaTitulo, caixaFonte, caixaElemento, caixaTexto }.Any(c => c.TextWrapping != TextWrapping.Wrap))
+                throw new InvalidOperationException("Há uma caixa da figura sem quebra de linha.");
+        }
+        finally
+        {
+            Escolher(original);
+            estado.Text = mensagem;
+            avisoErro.Title = titulo;
+            avisoErro.Message = erro;
+            avisoErro.IsOpen = aberto;
+        }
     }
 
     public string Figura => figuraId;
     internal bool PertenceASessao(SessaoEdicao atual) => sessao == atual;
 
     void AoRegistrar(RegistroHistorico _) => DispatcherQueue.TryEnqueue(() => { if (!aplicando) Atualizar(); });
+
+    void AoMudarTrava() => DispatcherQueue.TryEnqueue(Atualizar);
+
+    async Task ConcluirAsync()
+    {
+        // A perda de foco pode ter enfileirado a legenda depois de um vínculo ainda em recomposição.
+        var aguardou = edicoesPendentes > 0;
+        await filaEdicoes.WaitAsync();
+        filaEdicoes.Release();
+        if (!fechada && (!aguardou || !avisoErro.IsOpen)) Close();
+    }
 
     // ---------- montagem ----------
 
@@ -107,12 +174,13 @@ internal sealed class JanelaFigura : Window
         raiz.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var colunaDetalhes = new ColumnDefinition();
         raiz.ColumnDefinitions.Add(colunaDetalhes);
-        raiz.SizeChanged += (_, e) => colunaDetalhes.Width = new GridLength(Math.Clamp(e.NewSize.Width * .25, 220, 400));
+        var linhaDetalhes = new RowDefinition { Height = new GridLength(0) };
+        raiz.RowDefinitions.Insert(2, linhaDetalhes);
 
         // Barra de ferramentas
-        // Uma barra só, em grupos: origem (nova figura do PDF) | ferramentas de marcação | histórico | zoom | Concluir.
+        // Faixa com as ferramentas de uso frequente e uma aba para inspecionar a imagem.
         // "Remover" deixou de ser ferramenta: a marcação selecionada sai pelo botão do painel ou pela tecla Del (eram três caminhos).
-        var cabecalho = new Grid { Padding = new Thickness(12, 6, 4, 6) };
+        var cabecalho = new Grid();
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var barra = new CommandBar { DefaultLabelPosition = CommandBarDefaultLabelPosition.Right, IsDynamicOverflowEnabled = true, HorizontalAlignment = HorizontalAlignment.Left };
@@ -120,9 +188,14 @@ internal sealed class JanelaFigura : Window
         barra.PrimaryCommands.Add(botaoInserir);
         barra.PrimaryCommands.Add(new AppBarSeparator());
         Botao(barra, FerramentaFigura.Selecionar, Glifos.Selecionar, "Selecionar", "Selecionar, mover e redimensionar marcações (arraste as alças)");
-        Botao(barra, FerramentaFigura.Regiao, Glifos.Regiao, "Marcar região", "Arraste um retângulo sobre o elemento: caixa vermelha, seta e número");
+        Botao(barra, FerramentaFigura.Regiao, Glifos.Regiao, "Região", "Arraste um retângulo sobre o elemento: caixa vermelha, seta e número");
         Botao(barra, FerramentaFigura.Seta, Glifos.Avancar, "Seta", "Clique no ponto que a seta deve indicar: seta e número");
         Botao(barra, FerramentaFigura.Texto, Glifos.Texto, "Texto", "Clique onde o texto deve ficar e escreva no painel ao lado");
+        barra.PrimaryCommands.Add(new AppBarSeparator());
+        botaoVincular.Click += (_, _) => BuscarItem();
+        AutomationNome(botaoVincular, botaoVincular.Label);
+        Dicas.Aplicar(botaoVincular, botaoVincular.Label, "Localiza itens por número, título ou providência para a indicação selecionada.", "Ctrl+F");
+        barra.PrimaryCommands.Add(botaoVincular);
         barra.PrimaryCommands.Add(new AppBarSeparator());
         botaoDesfazer.Click += async (_, _) => await HistoricoAsync(false);
         botaoRefazer.Click += async (_, _) => await HistoricoAsync(true);
@@ -147,14 +220,20 @@ internal sealed class JanelaFigura : Window
         var concluir = new Button { Content = "Concluir", Style = (Style)Application.Current.Resources["PmvniBotaoPrimarioStyle"], Margin = new Thickness(8, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         IconeDeAcao.SetGlifo(concluir, Glifos.Concluido);
         Dicas.Aplicar(concluir, "Concluir", "Fecha o editor. Cada alteração já foi aplicada ao relatório; desfaça com Ctrl+Z na janela principal.");
-        concluir.Click += (_, _) => Close();
+        concluir.Click += async (_, _) =>
+        {
+            concluir.Focus(FocusState.Programmatic);
+            await ConcluirAsync();
+        };
         Grid.SetColumn(concluir, 1);
         cabecalho.Children.Add(barra);
         cabecalho.Children.Add(concluir);
-        Grid.SetColumnSpan(cabecalho, 2);
-        raiz.Children.Add(cabecalho);
+        var faixa = MontarFaixa(barra, cabecalho);
+        Grid.SetColumnSpan(faixa, 2);
+        raiz.Children.Add(faixa);
+        estado.TextWrapping = TextWrapping.Wrap;
         estado.Margin = new Thickness(12, 8, 12, 8);
-        Grid.SetRow(estado, 2);
+        Grid.SetRow(estado, 3);
         Grid.SetColumnSpan(estado, 2);
         raiz.Children.Add(estado);
 
@@ -169,14 +248,27 @@ internal sealed class JanelaFigura : Window
         var faixaPrancha = new Grid { ColumnSpacing = 12 };
         faixaPrancha.ColumnDefinitions.Add(new ColumnDefinition());
         faixaPrancha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        faixaPrancha.Children.Add(tituloPrancha);
+        faixaPrancha.Children.Add(new ScrollViewer
+        {
+            Content = tituloPrancha, MaxHeight = 92, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        });
         Grid.SetColumn(modoAtual, 1);
         faixaPrancha.Children.Add(modoAtual);
-        var desenho = PainelPrancha.Quadro(faixaPrancha, rolagem, Glifos.Recortar);
+        var desenho = PainelPrancha.Quadro(faixaPrancha, MontarPrevia(), Glifos.Recortar);
         desenho.Margin = new Thickness(12, 12, 6, 12);
         Grid.SetRow(desenho, 1);
         raiz.Children.Add(desenho);
         // As alças têm tamanho fixo na tela: redesenha ao terminar uma mudança de zoom.
+        // Conserva o ajuste à janela ao empilhar o painel, sem substituir o zoom manual.
+        rolagem.SizeChanged += (_, _) =>
+        {
+            if (Math.Abs(rolagem.ZoomFactor - zoomAjustado) < .001f)
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    if (!fechada && Math.Abs(rolagem.ZoomFactor - zoomAjustado) < .001f) AjustarZoom();
+                });
+        };
         rolagem.ViewChanged += (_, e) =>
         {
             textoZoom.Text = rolagem.ZoomFactor.ToString("P0", CultureInfo.CurrentCulture);
@@ -190,21 +282,20 @@ internal sealed class JanelaFigura : Window
         camada.PointerCaptureLost += (_, e) => { if (gesto.Ativo && !e.GetCurrentPoint(camada).Properties.IsLeftButtonPressed) CancelarArrasto(); };
 
         // Painel lateral
-        var painel = new StackPanel { Spacing = 12, Padding = new Thickness(16) };
-        painel.Children.Add(avisoGravadas);
-        painel.Children.Add(new TextBlock { Text = "Dados da figura", HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"] });
-        painel.Children.Add(caixaPrancha);
-        painel.Children.Add(caixaTitulo);
-        painel.Children.Add(caixaFonte);
+        var painel = new StackPanel { Spacing = 10, Padding = new Thickness(14) };
+        var dados = new StackPanel { Spacing = 8 };
+        dados.Children.Add(caixaPrancha);
+        dados.Children.Add(caixaTitulo);
+        dados.Children.Add(caixaLegenda);
+        dados.Children.Add(caixaFonte);
+        painel.Children.Add(new Expander { Header = RotuloCampo("Dados e legenda da figura"), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = dados });
         LigarTextoFigura(caixaPrancha, "prancha");
         LigarTextoFigura(caixaTitulo, "titulo");
+        LigarTextoFigura(caixaLegenda, "texto");
         LigarTextoFigura(caixaFonte, "fonte");
-        painel.Children.Add(new TextBlock { Text = "Marcações", Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"], Margin = new Thickness(0, 6, 0, 0) });
-        painel.Children.Add(new TextBlock
-        {
-            Text = "Os números se refazem sozinhos ao incluir, remover ou mover (margem esquerda de cima para baixo, depois a direita).",
-            Style = (Style)Application.Current.Resources["PmvniAjusteAjuda"],
-        });
+        painel.Children.Add(resumoMarcacoes);
+        painel.Children.Add(avisoGravadas);
         listaMarcacoes.SelectionChanged += (_, _) =>
         {
             if (preenchendo) return;
@@ -215,23 +306,22 @@ internal sealed class JanelaFigura : Window
         AutomationNome(listaMarcacoes, "Marcações da figura");
         painel.Children.Add(listaMarcacoes);
         painelMarcacao.Children.Add(tituloMarcacao);
+        AutomationNome(caixaElemento, ((TextBlock)caixaElemento.Header).Text);
         painelMarcacao.Children.Add(caixaElemento);
         painelMarcacao.Children.Add(caixaTexto);
-        painelMarcacao.Children.Add(listaItens);
+        painelMarcacao.Children.Add(MontarVinculos());
         painelMarcacao.Children.Add(botaoRemover);
         painelMarcacao.Children.Add(motivoRemover);
         LigarLegenda(caixaElemento, elemento: true);
         LigarLegenda(caixaTexto, elemento: false);
-        listaItens.SelectionChanged += async (_, _) =>
-        {
-            if (preenchendo || selecionada is null) return;
-            var ids = listaItens.SelectedItems.OfType<FrameworkElement>().Select(e => (string)e.Tag).ToList();
-            await AplicarAsync(new VincularItens(figuraId, selecionada, ids));
-        };
         IconeDeAcao.SetGlifo(botaoRemover, Glifos.Excluir);
         botaoRemover.Click += async (_, _) => { if (selecionada is { } s) await AplicarAsync(new ExcluirMarcacao(figuraId, s)); };
         painel.Children.Add(painelMarcacao);
-        var lateral = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var lateral = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            HorizontalScrollMode = ScrollMode.Disabled, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
         // A recusa fica fixa no alto da coluna, fora da rolagem: dentro dela, ficava escondida quando o painel estava rolado até o
         // "Remover marcação" e a alteração parecia simplesmente não acontecer.
         var coluna = new Grid { Style = (Style)Application.Current.Resources["PmvniPainelLateral"], Margin = new Thickness(6, 12, 12, 12) };
@@ -240,20 +330,29 @@ internal sealed class JanelaFigura : Window
         avisoErro.Margin = new Thickness(14, 10, 14, 0);
         coluna.Children.Add(avisoErro);
         Grid.SetRow(lateral, 1);
-        var detalhes = new Expander { Header = "Dados e marcações", IsExpanded = true,
-            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = painel };
-        lateral.Content = detalhes;
+        lateral.Content = painel;
         coluna.Children.Add(lateral);
         Grid.SetRow(coluna, 1);
         Grid.SetColumn(coluna, 1);
         raiz.Children.Add(coluna);
 
+        // Em meia tela a coluna fica abaixo da figura, com rolagem própria para as legendas.
+        raiz.SizeChanged += (_, e) =>
+        {
+            var estreita = e.NewSize.Width < 680;
+            colunaDetalhes.Width = new GridLength(estreita ? 0 : Math.Clamp(e.NewSize.Width * .29, 292, 440));
+            linhaDetalhes.Height = estreita ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            Grid.SetRow(coluna, estreita ? 2 : 1);
+            Grid.SetColumn(coluna, estreita ? 0 : 1);
+            coluna.Margin = estreita ? new Thickness(12, 0, 12, 8) : new Thickness(6, 12, 12, 12);
+            desenho.Margin = estreita ? new Thickness(12, 4, 12, 8) : new Thickness(12, 12, 6, 12);
+        };
+
         // Teclado: Delete remove; Esc volta a Selecionar; Ctrl+Z / Ctrl+Y.
         raiz.KeyDown += async (_, e) =>
         {
             if (FocoEmTexto()) return;
-            if (e.Key == VirtualKey.Delete && selecionada is { } s && figura?.Buscar(s) is { } m && !sessao.SomenteLeitura)
+            if (e.Key == VirtualKey.Delete && original.IsChecked != true && selecionada is { } s && figura?.Buscar(s) is { } m && !sessao.SomenteLeitura)
             {
                 e.Handled = true;
                 if (m.Gravada) estado.Text = TextoGravadaNaoSai;
@@ -268,18 +367,98 @@ internal sealed class JanelaFigura : Window
         raiz.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden; // sem a dica automática "Ctrl+Z" solta sobre a janela
         raiz.KeyboardAccelerators.Add(desfazer);
         raiz.KeyboardAccelerators.Add(refazer);
+        var buscar = new KeyboardAccelerator { Key = VirtualKey.F, Modifiers = VirtualKeyModifiers.Control };
+        buscar.Invoked += (_, a) => { if (botaoVincular.IsEnabled) { a.Handled = true; BuscarItem(); } };
+        raiz.KeyboardAccelerators.Add(buscar);
         Escolher(FerramentaFigura.Selecionar);
     }
 
-    static StackPanel Rotulo(string glifo, string texto)
+    static void AutomationNome(FrameworkElement e, string nome) => Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(e, nome);
+
+    StackPanel MontarFaixa(CommandBar barra, Grid cabecalho)
     {
-        var s = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        s.Children.Add(new FontIcon { Glyph = glifo, FontSize = 16 });
-        s.Children.Add(new TextBlock { Text = texto });
-        return s;
+        var abas = new SelectorBar { Margin = new Thickness(10, 0, 0, 0), MinHeight = 36 };
+        var marcar = new SelectorBarItem { Text = "Marcações" };
+        var exibir = new SelectorBarItem { Text = "Exibir" };
+        abas.Items.Add(marcar);
+        abas.Items.Add(exibir);
+        abas.SelectedItem = marcar;
+        AutomationNome(abas, "Ferramentas da figura");
+        var vista = new CommandBar { DefaultLabelPosition = CommandBarDefaultLabelPosition.Right,
+            HorizontalAlignment = HorizontalAlignment.Left, IsDynamicOverflowEnabled = true,
+            Background = new SolidColorBrush(Colors.Transparent), Visibility = Visibility.Collapsed };
+        AppBarButton Acao(string nome, string glifo, string dica, Action acao)
+        {
+            var b = new AppBarButton { Label = nome, Icon = new FontIcon { Glyph = glifo,
+                Style = (Style)Application.Current.Resources["PmvniIconeAcao"] } };
+            AutomationNome(b, nome);
+            Dicas.Aplicar(b, nome, dica);
+            b.Click += (_, _) => acao();
+            return b;
+        }
+        vista.PrimaryCommands.Add(Acao("Figura inteira", Glifos.PaginaInteira, "Ajusta a figura à janela.", AjustarZoom));
+        vista.PrimaryCommands.Add(Acao("100%", Glifos.Zoom, "Volta o zoom para 100%.", () => rolagem.ChangeView(null, null, 1f)));
+        vista.PrimaryCommands.Add(enquadrar);
+        Dicas.Aplicar(enquadrar, enquadrar.Label, "Amplia a região, a ponta da seta ou o texto selecionado.");
+        enquadrar.Click += (_, _) => EnquadrarIndicacao();
+        vista.PrimaryCommands.Add(new AppBarSeparator());
+        Pilulas.Estilizar(original);
+        Dicas.Aplicar(original, original.Label, "Oculta temporariamente as marcações editáveis para conferir o desenho original.");
+        original.Click += (_, _) =>
+        {
+            CancelarArrasto();
+            camada.Visibility = original.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+            modoAtual.Text = original.IsChecked == true ? original.Label : botoes[ferramenta].Label;
+        };
+        vista.PrimaryCommands.Add(original);
+        cabecalho.Children.Add(vista);
+        abas.SelectionChanged += (_, _) =>
+        {
+            var mostrar = abas.SelectedItem == exibir;
+            barra.Visibility = mostrar ? Visibility.Collapsed : Visibility.Visible;
+            vista.Visibility = mostrar ? Visibility.Visible : Visibility.Collapsed;
+            if (!mostrar)
+            {
+                original.IsChecked = false;
+                camada.Visibility = Visibility.Visible;
+                modoAtual.Text = botoes[ferramenta].Label;
+            }
+        };
+        var faixa = new StackPanel();
+        faixa.Children.Add(abas);
+        faixa.Children.Add(PainelPrancha.Faixa(barra, cabecalho));
+        return faixa;
     }
 
-    static void AutomationNome(FrameworkElement e, string nome) => Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(e, nome);
+    void EnquadrarIndicacao()
+    {
+        if (medidas is not { } m || selecionada is null || rolagem.ViewportWidth <= 0 || rolagem.ViewportHeight <= 0 ||
+            MarcasAtuais().FirstOrDefault(x => x.Id == selecionada) is not { } marca) return;
+        var forma = GeometriaFigura.Forma(m, marca);
+        var centro = forma.Texto ?? forma.PontaSeta ?? m.ParaPixel(.5, .5);
+        var (w, h) = forma.Texto.HasValue ? GeometriaFigura.TamanhoCaixaTexto(m, marca.Texto ?? "") : (m.Fonte * 5d, m.Fonte * 5d);
+        if (forma.Caixa is { } caixa)
+        {
+            centro = new Ponto((caixa.X0 + caixa.X1) / 2, (caixa.Y0 + caixa.Y1) / 2);
+            w = caixa.X1 - caixa.X0;
+            h = caixa.Y1 - caixa.Y0;
+        }
+        var x0 = centro.X - w / 2;
+        var y0 = centro.Y - h / 2;
+        var x1 = centro.X + w / 2;
+        var y1 = centro.Y + h / 2;
+        if (forma.Numero is { } numero)
+        {
+            // A indicação inclui o número na margem, mesmo quando o alvo fica longe dele.
+            x0 = Math.Min(x0, numero.X - m.Raio);
+            y0 = Math.Min(y0, numero.Y - m.Raio);
+            x1 = Math.Max(x1, numero.X + m.Raio);
+            y1 = Math.Max(y1, numero.Y + m.Raio);
+        }
+        var v = VistaPrancha.Enquadrar(m.LarguraTotal, m.AlturaTotal, rolagem.ViewportWidth, rolagem.ViewportHeight,
+            rolagem.MinZoomFactor, rolagem.MaxZoomFactor, x0 - m.Fonte, y0 - m.Fonte, x1 - x0 + 2 * m.Fonte, y1 - y0 + 2 * m.Fonte);
+        rolagem.ChangeView(v.Horizontal, v.Vertical, v.Zoom, disableAnimation: true);
+    }
 
     void Botao(CommandBar barra, FerramentaFigura f, string glifo, string texto, string dica)
     {
@@ -349,7 +528,7 @@ internal sealed class JanelaFigura : Window
         async Task Gravar()
         {
             if (preenchendo || caixa.Tag is not string id || figura?.Buscar(id) is not { } m) return;
-            var atual = elemento ? m.Elemento : m.Texto;
+            var atual = elemento ? CamadaFiguras.Legenda(sessao.Revisao.Projeto, m).Elemento : m.Texto;
             if (atual == caixa.Text) return;
             await AplicarAsync(elemento ? new DefinirLegenda(figuraId, m.Id, caixa.Text, null) : new DefinirLegenda(figuraId, m.Id, null, caixa.Text));
         }
@@ -371,7 +550,8 @@ internal sealed class JanelaFigura : Window
         var somenteLeitura = sessao.SomenteLeitura || !disponivel;
         foreach (var b in botoes.Values) b.IsEnabled = !somenteLeitura;
         botaoInserir.IsEnabled = !sessao.SomenteLeitura;
-        caixaPrancha.IsReadOnly = caixaTitulo.IsReadOnly = caixaFonte.IsReadOnly = caixaElemento.IsReadOnly = caixaTexto.IsReadOnly = somenteLeitura;
+        caixaPrancha.IsReadOnly = caixaTitulo.IsReadOnly = caixaFonte.IsReadOnly = caixaLegenda.IsReadOnly =
+            caixaElemento.IsReadOnly = caixaTexto.IsReadOnly = somenteLeitura;
         botaoDesfazer.IsEnabled = !sessao.SomenteLeitura && sessao.Revisao.PodeDesfazer;
         botaoRefazer.IsEnabled = !sessao.SomenteLeitura && sessao.Revisao.PodeRefazer;
         var bloqueio = sessao.SomenteLeitura ? sessao.MotivoSomenteLeitura ?? "O relatório está aberto somente para leitura." : null;
@@ -393,6 +573,9 @@ internal sealed class JanelaFigura : Window
             try { listaMarcacoes.Items.Clear(); }
             finally { preenchendo = false; }
             painelMarcacao.Visibility = Visibility.Collapsed;
+            previaNota.Visibility = proximoVinculo.Visibility = Visibility.Collapsed;
+            botaoVincular.IsEnabled = false;
+            enquadrar.IsEnabled = false;
             avisoGravadas.IsOpen = false;
             return;
         }
@@ -415,14 +598,26 @@ internal sealed class JanelaFigura : Window
         if (selecionada is not null && figura.Buscar(selecionada) is null) selecionada = null;
         var gravadas = figura.Marcacoes.Count(m => m.Gravada);
         avisoGravadas.IsOpen = gravadas > 0;
-        avisoGravadas.Message = gravadas == 1
-            ? "O número 1 veio desenhado na imagem pelo kit: não sai nem se move; só a legenda dele é editável. As marcações novas (Marcar região, Seta, Texto) ficam numa camada por cima e podem ser movidas, redimensionadas e removidas."
-            : "Os números 1 a " + gravadas.ToString(CultureInfo.InvariantCulture) + " vieram desenhados na imagem pelo kit: não saem nem se movem; só as legendas deles são editáveis. As marcações novas (Marcar região, Seta, Texto) ficam numa camada por cima e podem ser movidas, redimensionadas e removidas.";
+        avisoGravadas.Title = gravadas == 1 ? "Indicação 1 fixa" : $"Indicações 1 a {gravadas} fixas";
+        avisoGravadas.Message = "Selecione na lista para editar a legenda e os vínculos.";
+        var item = proximoVinculo.Tag as string;
+        if (item is not null && p.NumeroAtual(item) is { } n)
+        {
+            proximoVinculo.Content = $"Vincular a próxima região ou seta ao item {n:00}";
+            proximoVinculo.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            if (item is not null) estado.Text = "O item escolhido saiu do relatório. A próxima indicação ficará sem vínculo.";
+            proximoVinculo.Tag = null;
+            proximoVinculo.Visibility = Visibility.Collapsed;
+        }
         preenchendo = true;
         try
         {
             AtualizarTexto(caixaPrancha, figura.TextoBase("prancha"));
             AtualizarTexto(caixaTitulo, figura.TextoBase("titulo"));
+            AtualizarTexto(caixaLegenda, figura.TextoBase("texto"));
             AtualizarTexto(caixaFonte, figura.TextoBase("fonte"));
             PreencherLista();
         }
@@ -439,6 +634,7 @@ internal sealed class JanelaFigura : Window
 
     bool FocoEmTexto()
     {
+        if (raiz.XamlRoot is null) return false;
         for (var alvo = FocusManager.GetFocusedElement(raiz.XamlRoot) as DependencyObject; alvo is not null; alvo = VisualTreeHelper.GetParent(alvo))
             if (alvo is TextBox) return true;
         return false;
@@ -457,7 +653,8 @@ internal sealed class JanelaFigura : Window
 
     void CarregarImagem(string chave)
     {
-        var caminho = System.IO.Path.Combine(sessao.Recompositor.PastaTrabalho, chave.Replace('/', System.IO.Path.DirectorySeparatorChar));
+        var caminho = Pmvni.Composicao.CaminhoImagem.Resolver(sessao.Recompositor.PastaTrabalho, chave, soNaPasta: true)
+            ?? throw new InvalidOperationException("O arquivo da imagem não pertence ao relatório.");
         var bytes = File.ReadAllBytes(caminho);
         var tam = TamanhoImagem.Ler(bytes) ?? throw new InvalidOperationException("Não foi possível ler o tamanho da imagem da figura.");
         medidas = MedidasFigura.De(tam.Largura, tam.Altura);
@@ -476,22 +673,30 @@ internal sealed class JanelaFigura : Window
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, AjustarZoom);
     }
 
+    float zoomAjustado;
+
     void AjustarZoom()
     {
-        if (medidas is null || rolagem.ViewportWidth <= 0) return;
+        if (fechada || medidas is null || rolagem.ViewportWidth <= 0 || rolagem.ViewportHeight <= 0) return;
         var z = (float)Math.Min(rolagem.ViewportWidth / medidas.LarguraTotal, rolagem.ViewportHeight / medidas.AlturaTotal) * .96f;
-        rolagem.ChangeView(0, 0, Math.Clamp(z, rolagem.MinZoomFactor, rolagem.MaxZoomFactor), disableAnimation: true);
+        zoomAjustado = Math.Clamp(z, rolagem.MinZoomFactor, rolagem.MaxZoomFactor);
+        rolagem.ChangeView(0, 0, zoomAjustado, disableAnimation: true);
     }
 
     void PreencherLista()
     {
         listaMarcacoes.Items.Clear();
         if (figura is null) return;
-        var numeros = CamadaFiguras.Numeradas(figura).ToDictionary(x => x.Marcacao.Id, x => x.Numero, StringComparer.Ordinal);
-        var ordem = CamadaFiguras.Numeradas(figura).Select(x => x.Marcacao).Concat(figura.Marcacoes.Where(m => !m.Numerada));
+        var numeradas = CamadaFiguras.Numeradas(figura);
+        var numeros = numeradas.ToDictionary(x => x.Marcacao.Id, x => x.Numero, StringComparer.Ordinal);
+        resumoMarcacoes.Text = figura.Marcacoes.Count == 0 ? "Use Região, Seta ou Texto para começar" :
+            $"Indicações · {numeradas.Count} de {CamadaFiguras.MaximoNumeradas}";
+        var ordem = numeradas.Select(x => x.Marcacao).Concat(figura.Marcacoes.Where(m => !m.Numerada));
         foreach (var m in ordem)
         {
-            var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Tag = m.Id };
+            var linha = new Grid { ColumnSpacing = 8, Tag = m.Id, Padding = new Thickness(0, 4, 0, 4) };
+            linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            linha.ColumnDefinitions.Add(new ColumnDefinition());
             var marca = new Border
             {
                 Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Background = new SolidColorBrush(m.Numerada ? Vermelho : Colors.Transparent),
@@ -504,9 +709,15 @@ internal sealed class JanelaFigura : Window
                 },
             };
             linha.Children.Add(marca);
-            var texto = m.Numerada ? m.Elemento : "Texto: " + m.Texto;
-            var itens = m.Numerada && m.Itens.Length > 0 ? "  (" + CamadaFiguras.ItensImpressos(sessao.Revisao.Projeto, m) + ")" : "";
-            linha.Children.Add(new TextBlock { Text = texto + itens + (m.Gravada ? "  · gravada na imagem" : ""), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 240, VerticalAlignment = VerticalAlignment.Center });
+            var legenda = CamadaFiguras.Legenda(sessao.Revisao.Projeto, m);
+            var texto = m.Numerada ? legenda.Elemento : "Texto: " + m.Texto;
+            var itens = m.Numerada && m.Itens.Length > 0 ? legenda.Itens + " · " : "";
+            var rotulo = RotuloCampo(itens + texto);
+            rotulo.VerticalAlignment = VerticalAlignment.Center;
+            rotulo.TextAlignment = TextAlignment.Left;
+            Grid.SetColumn(rotulo, 1);
+            linha.Children.Add(rotulo);
+            ToolTipService.SetToolTip(linha, new TextBlock { Text = itens + texto + (m.Numerada ? "\n" + legenda.Texto : ""), TextWrapping = TextWrapping.Wrap, MaxWidth = 380 });
             AutomationNome(linha, (m.Numerada && numeros.TryGetValue(m.Id, out var nn) ? "Marcação " + nn.ToString(CultureInfo.InvariantCulture) + ": " : "") + texto);
             listaMarcacoes.Items.Add(linha);
             if (m.Id == selecionada) listaMarcacoes.SelectedItem = linha;
@@ -517,6 +728,9 @@ internal sealed class JanelaFigura : Window
     {
         var m = selecionada is null ? null : figura?.Buscar(selecionada);
         painelMarcacao.Visibility = m is null ? Visibility.Collapsed : Visibility.Visible;
+        botaoVincular.IsEnabled = m is { Numerada: true } && !sessao.SomenteLeitura;
+        enquadrar.IsEnabled = m is { Gravada: false } && medidas is not null;
+        previaNota.Visibility = painelVinculos.Visibility = m is { Numerada: true } ? Visibility.Visible : Visibility.Collapsed;
         if (m is null || figura is null) return;
         preenchendo = true;
         try
@@ -524,32 +738,21 @@ internal sealed class JanelaFigura : Window
             var numero = CamadaFiguras.Numero(figura, m.Id);
             tituloMarcacao.Text = m.Numerada ? "Marcação " + numero?.ToString(CultureInfo.InvariantCulture) + (m.Gravada ? " (gravada na imagem)" : "") : "Texto livre na imagem";
             caixaElemento.Visibility = m.Numerada ? Visibility.Visible : Visibility.Collapsed;
-            listaItens.Visibility = m.Numerada ? Visibility.Visible : Visibility.Collapsed;
-            caixaTexto.Header = m.Numerada ? "Solução ou o que foi conferido" : "Texto escrito na imagem";
+            var cabecalho = !m.Numerada ? "Texto escrito na imagem" : m.Itens.Length == 0 ? "Solução ou conferência" : "Observação da indicação";
+            ((TextBlock)caixaTexto.Header).Text = cabecalho;
+            AutomationNome(caixaTexto, cabecalho);
+            caixaTexto.PlaceholderText = m.Numerada && m.Itens.Length > 0 ? "Complemento opcional" : "";
+            var trocou = caixaTexto.Tag as string != m.Id;
             caixaElemento.Tag = caixaTexto.Tag = m.Id;
-            AtualizarTexto(caixaElemento, m.Elemento);
-            AtualizarTexto(caixaTexto, m.Texto);
+            var titulo = CamadaFiguras.Legenda(sessao.Revisao.Projeto, m).Elemento;
+            if (trocou) { caixaElemento.Text = titulo; caixaTexto.Text = m.Texto; }
+            else { AtualizarTexto(caixaElemento, titulo); AtualizarTexto(caixaTexto, m.Texto); }
             botaoRemover.IsEnabled = !m.Gravada && !sessao.SomenteLeitura;
             Dicas.Aplicar(botaoRemover, "Remover marcação", "Tira esta marcação da figura.", "Del",
                 m.Gravada ? "O número está desenhado na imagem recebida e não sai dela." : null);
             motivoRemover.Text = m.Gravada ? TextoGravadaNaoSai : "";
             motivoRemover.Visibility = m.Gravada ? Visibility.Visible : Visibility.Collapsed;
-            listaItens.Items.Clear();
-            if (m.Numerada)
-            {
-                var p = sessao.Revisao.Projeto;
-                var citados = CamadaFiguras.ItensCitados(m.Itens).ToHashSet(StringComparer.Ordinal);
-                var n = 0;
-                foreach (var it in p.Incluidos)
-                {
-                    n++;
-                    var titulo = DadosEfetivos.TextoEfetivo(p, it, "titulo") ?? "";
-                    var linha = new TextBlock { Text = "ITEM " + n.ToString("D2", CultureInfo.InvariantCulture) + " — " + titulo, Tag = it.Id, TextTrimming = TextTrimming.CharacterEllipsis };
-                    listaItens.Items.Add(linha);
-                    if (citados.Contains(it.Id)) listaItens.SelectedItems.Add(linha);
-                }
-                listaItens.IsEnabled = !sessao.SomenteLeitura;
-            }
+            if (m.Numerada) PreencherVinculos(m, numero, trocou);
         }
         finally { preenchendo = false; }
     }
@@ -637,20 +840,24 @@ internal sealed class JanelaFigura : Window
         foreach (var f in formas)
         {
             if (f.Texto is not { } t) continue;
-            var (w, h) = InteracaoFigura.TamanhoTexto(m, f.Marca.Texto ?? "");
+            var (w, h) = GeometriaFigura.TamanhoCaixaTexto(m, f.Marca.Texto ?? "");
             // Fundo branco opaco com contorno, igual ao SVG do relatório (SvgFigura).
             var caixa = new Border
             {
-                Width = w + m.Fonte * .6, Height = h + m.Fonte * .3, Background = branco, BorderBrush = vermelho,
+                Width = w, Height = h, Background = branco, BorderBrush = vermelho,
                 BorderThickness = new Thickness(Math.Max(1, m.Traco / 2.0)), CornerRadius = new CornerRadius(m.Fonte * .2),
             };
-            var grade = new Grid();
-            caixa.Child = grade;
-            grade.Children.Add(new TextBlock
+            // A largura do desenho é estimada por caractere. Ajuste só o texto que excede
+            // o contorno (por exemplo, maiúsculas largas), mantendo a posição e a área de seleção.
+            caixa.Child = new Viewbox
             {
-                Text = f.Marca.Texto ?? "", Foreground = vermelho, FontWeight = Microsoft.UI.Text.FontWeights.Bold, FontSize = m.Fonte,
-                FontFamily = new FontFamily("Arial"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            });
+                Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
+                Child = new TextBlock
+                {
+                    Text = f.Marca.Texto ?? "", Foreground = vermelho, FontWeight = Microsoft.UI.Text.FontWeights.Bold, FontSize = GeometriaFigura.FonteTexto(m, f.Marca.Texto ?? ""),
+                    FontFamily = new FontFamily("Arial"), TextTrimming = TextTrimming.None,
+                },
+            };
             Canvas.SetLeft(caixa, t.X - caixa.Width / 2);
             Canvas.SetTop(caixa, t.Y - caixa.Height / 2);
             camada.Children.Add(caixa);
@@ -690,7 +897,7 @@ internal sealed class JanelaFigura : Window
             }
             if (sel.Texto is { } t)
             {
-                var (w, h) = InteracaoFigura.TamanhoTexto(m, sel.Marca.Texto ?? "");
+                var (w, h) = GeometriaFigura.TamanhoCaixaTexto(m, sel.Marca.Texto ?? "");
                 var contorno = new Rectangle { Width = w + 8, Height = h + 4, Stroke = azul, StrokeThickness = 1.5 / Escala, StrokeDashArray = { 4, 3 } };
                 Canvas.SetLeft(contorno, t.X - w / 2 - 4);
                 Canvas.SetTop(contorno, t.Y - h / 2 - 2);
@@ -715,7 +922,7 @@ internal sealed class JanelaFigura : Window
 
     async void AoPressionar(object sender, PointerRoutedEventArgs e)
     {
-        if (medidas is not { } m || figura is not { Incluida: true } || sessao.SomenteLeitura) return;
+        if (medidas is not { } m || figura is not { Incluida: true }) return;
         if (!e.GetCurrentPoint(camada).Properties.IsLeftButtonPressed) return;
         if (aplicando)
         {
@@ -732,6 +939,13 @@ internal sealed class JanelaFigura : Window
         var (nx, ny) = m.ParaNormalizado(p);
         var dentro = InteracaoFigura.DentroDaImagem(m, p);
         var tolerancia = 12 / Escala;
+        if (sessao.SomenteLeitura)
+        {
+            selecionada = InteracaoFigura.Acertar(m, CamadaFiguras.Desenho(figura), p, selecionada, tolerancia)?.Marcacao;
+            SincronizarLista();
+            Desenhar();
+            return;
+        }
         // 2026-11-29: com Marcar região, Seta ou Texto ativos (o editor abre assim pela "Indicação na figura" do recorte), apertar sobre a
         // marcação selecionada (a que acabou de ser posta) move ou redimensiona como no Selecionar, em vez de pôr outra marcação por cima.
         var ferramentaDoGesto = ferramenta;
@@ -896,6 +1110,9 @@ internal sealed class JanelaFigura : Window
     /// <summary>Manda o comando para a janela principal (fila, histórico, recomposição). Recusa: aviso aqui, nada muda.</summary>
     async Task<bool> AplicarAsync(Comando c)
     {
+        var primeira = c is IncluirMarcacao { Tipo: TiposMarcacao.Regiao or TiposMarcacao.Seta } && proximoVinculo.Tag is string;
+        if (primeira && proximoVinculo.IsChecked == true)
+            c = ((IncluirMarcacao)c) with { ItemVinculado = (string)proximoVinculo.Tag };
         edicoesPendentes++;
         await filaEdicoes.WaitAsync();
         aplicando = true;
@@ -903,6 +1120,8 @@ internal sealed class JanelaFigura : Window
         {
             if (fechada || host.Sessao != sessao || sessao.SomenteLeitura) return false;
             var erros = await host.AplicarFiguraAsync(c);
+            if (fechada || host.Sessao != sessao) return false;
+            if (primeira && erros.Count == 0) proximoVinculo.Tag = null;
             if (erros.Count > 0) Avisar("A alteração não foi aplicada", string.Join(Environment.NewLine, erros));
             else avisoErro.IsOpen = false;
             return erros.Count == 0;

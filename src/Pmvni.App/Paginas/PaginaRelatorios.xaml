@@ -205,7 +205,6 @@
             </Grid.Shadow>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
-              <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
               <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
@@ -219,11 +218,8 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
-              <StackPanel>
-                <TextBlock x:Name="PropId" x:FieldModifier="internal" Text="" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                <TextBlock TextAlignment="Left" x:Name="PropTitulo" x:FieldModifier="internal" Text="" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
-                <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.MaisOpcoes}" x:Name="PropTextosOcultos" x:FieldModifier="internal" Content="Conteúdo oculto" Margin="0,6,0,0" Visibility="Collapsed"/>
-              </StackPanel>
+              <TextBlock x:Name="PropId" x:FieldModifier="internal" Text="" Style="{StaticResource PmvniSecondaryTextStyle}"
+                         VerticalAlignment="Center" TextWrapping="Wrap"/>
               <Button x:Name="JanelaGrupoDesfazer" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniJanelaBotaoIcone}" AutomationProperties.Name="Desfazer"
                       local:Dicas.Descricao="Desfaz a última alteração do relatório.">
                 <FontIcon Glyph="{x:Bind local:Glifos.Desfazer}" Style="{StaticResource PmvniIconeAcao}"/>
@@ -249,46 +245,48 @@
               </Button>
             </Grid>
 
-            <!-- Faixa de estado: a situação (no formato da etiqueta do relatório) e o grupo inteiro no relatório. -->
-            <!-- 5.2.1: numa janela estreita (EstreitarJanelaGrupo), a chave "No relatório" desce para baixo da situação e as peças da
-                 situação quebram linha, em vez de serem cortadas. -->
-            <Grid x:Name="JanelaGrupoFaixa" x:FieldModifier="internal" Grid.Row="1" Padding="20,0,20,14" ColumnSpacing="12">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-              </Grid.ColumnDefinitions>
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-              </Grid.RowDefinitions>
-              <StackPanel x:Name="JanelaGrupoFaixaSituacao" x:FieldModifier="internal" Spacing="6">
-                <TextBlock Text="Situação" Style="{StaticResource PmvniPainelRotulo}"/>
-                <local:PainelQuebra Espaco="12" EspacoLinhas="6" CentrarNaLinha="True">
-                  <local:EtiquetaSituacao x:Name="PropSituacao" x:FieldModifier="internal" AutomationProperties.Name="Situação do grupo"/>
-                  <TextBlock x:Name="PropSituacaoOriginal" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                  <!-- Num índice: o que a conta diz do limite, ao lado da situação (docs/esbocos-janela/2-indice.png). -->
-                  <Grid x:Name="PropPeloCalculo" x:FieldModifier="internal" ColumnSpacing="6" VerticalAlignment="Center" Visibility="Collapsed">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="Auto"/>
-                      <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <FontIcon Glyph="{x:Bind local:Glifos.Calculadora}" Style="{StaticResource PmvniIconeAcaoSucesso}"/>
-                    <TextBlock Grid.Column="1" x:Name="PropPeloCalculoTexto" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                  </Grid>
-                </local:PainelQuebra>
-              </StackPanel>
-              <ToggleSwitch x:Name="PropNoPdf" x:FieldModifier="internal" Grid.Column="1" Header="No relatório" OnContent="Aparece" OffContent="Fora"
-                            VerticalAlignment="Bottom" MinWidth="0" AutomationProperties.Name="O grupo inteiro aparece no relatório"
-                            local:Dicas.Descricao="Desligado, o grupo inteiro sai do relatório (pode voltar a qualquer momento)."/>
-              <InfoBar x:Name="PropAvisoConferir" x:FieldModifier="internal" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,0"
-                       Severity="Warning" IsClosable="False" Title="Conferir este item" AutomationProperties.AutomationId="AvisoObsAConferir"/>
-            </Grid>
-
             <!-- Corpo: as caixas do grupo (LinhaDeCampo), as esquadrias de um ambiente e, recolhido, o ajuste do grupo inteiro com a IA. -->
-            <ScrollViewer x:Name="PropRolagem" x:FieldModifier="internal" Grid.Row="2" Background="{ThemeResource LayerFillColorDefaultBrush}"
+            <ScrollViewer x:Name="PropRolagem" x:FieldModifier="internal" Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}"
                           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
               <StackPanel x:Name="PropConteudo" x:FieldModifier="internal" Padding="20,14,20,16" Spacing="8">
+                <TextBlock x:Name="PropTitulo" x:FieldModifier="internal" Text="" Style="{StaticResource SubtitleTextBlockStyle}"
+                           TextWrapping="Wrap" TextTrimming="None" AutomationProperties.HeadingLevel="Level2"/>
+                <!-- Faixa de estado: a situação (no formato da etiqueta do relatório) e o grupo inteiro no relatório. -->
+                <!-- 5.2.1: numa janela estreita (EstreitarJanelaGrupo), a chave "No relatório" desce para baixo da situação e as peças da
+                     situação quebram linha, em vez de serem cortadas. -->
+                <Grid x:Name="JanelaGrupoFaixa" x:FieldModifier="internal" Padding="0,0,0,4" ColumnSpacing="12">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+                  <StackPanel x:Name="JanelaGrupoFaixaSituacao" x:FieldModifier="internal" Spacing="6">
+                    <TextBlock Text="Situação" Style="{StaticResource PmvniPainelRotulo}"/>
+                    <local:PainelQuebra Espaco="12" EspacoLinhas="6" CentrarNaLinha="True">
+                      <local:EtiquetaSituacao x:Name="PropSituacao" x:FieldModifier="internal" AutomationProperties.Name="Situação do grupo"/>
+                      <TextBlock x:Name="PropSituacaoOriginal" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                      <!-- Num índice: o que a conta diz do limite, ao lado da situação (docs/esbocos-janela/2-indice.png). -->
+                      <Grid x:Name="PropPeloCalculo" x:FieldModifier="internal" ColumnSpacing="6" VerticalAlignment="Center" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto"/>
+                          <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="{x:Bind local:Glifos.Calculadora}" Style="{StaticResource PmvniIconeAcaoSucesso}"/>
+                        <TextBlock Grid.Column="1" x:Name="PropPeloCalculoTexto" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                      </Grid>
+                    </local:PainelQuebra>
+                  </StackPanel>
+                  <ToggleSwitch x:Name="PropNoPdf" x:FieldModifier="internal" Grid.Column="1" Header="No relatório" OnContent="Aparece" OffContent="Fora"
+                                VerticalAlignment="Bottom" MinWidth="0" AutomationProperties.Name="O grupo inteiro aparece no relatório"
+                                local:Dicas.Descricao="Desligado, o grupo inteiro sai do relatório (pode voltar a qualquer momento)."/>
+                  <InfoBar x:Name="PropAvisoConferir" x:FieldModifier="internal" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,0"
+                           Severity="Warning" IsClosable="False" Title="Conferir este item" AutomationProperties.AutomationId="AvisoObsAConferir"/>
+                </Grid>
+                <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.MaisOpcoes}" x:Name="PropTextosOcultos" x:FieldModifier="internal" Content="Conteúdo oculto" Visibility="Collapsed"/>
                 <TextBlock x:Name="PropVazio" x:FieldModifier="internal" Visibility="Collapsed" TextWrapping="Wrap"
                            Text="Clique num grupo da folha para editá-lo." Style="{StaticResource PmvniSecondaryTextStyle}"/>
 
@@ -334,20 +332,20 @@
                 <StackPanel x:Name="PropCampos" x:FieldModifier="internal" Spacing="8"/>
 
                 <!-- O grupo inteiro com a IA (opcional): a justificativa não é exigida; quando escrita, é a instrução da IA. -->
-                <Expander x:Name="JanelaGrupoIaDoGrupo" x:FieldModifier="internal" Header="Rever o grupo inteiro com a IA" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <Expander x:Name="JanelaGrupoIaDoGrupo" x:FieldModifier="internal" Header="Rever o grupo com IA" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                   <StackPanel Spacing="8">
                     <TextBox x:Name="PropJustificativa" x:FieldModifier="internal" TextWrapping="Wrap" AcceptsReturn="False" MinHeight="56"
-                             PlaceholderText="O que rever no grupo inteiro (opcional; Enter aplica)" AutomationProperties.Name="Instrução para a IA rever o grupo"/>
+                             PlaceholderText="Instrução opcional" AutomationProperties.Name="Instrução para a IA rever o grupo"/>
                     <TextBlock x:Name="PropJustificativaAviso" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
                     <TextBlock x:Name="PropAjustarAviso" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" AutomationProperties.LiveSetting="Polite"
                                Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="Collapsed"/>
                     <Button HorizontalAlignment="Left" x:Name="PropAjustarTexto" x:FieldModifier="internal" Visibility="Collapsed"
                             AutomationProperties.Name="{x:Bind PropAjustarRotulo.Text, Mode=OneWay}"
                             local:Dicas.Descricao="A IA reajusta o grupo inteiro (verificação, providência, base legal, referência e, se a instrução pedir, a situação). Um Desfazer volta tudo.">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <FontIcon x:Name="PropAjustarIcone" x:FieldModifier="internal" Style="{StaticResource PmvniIconeAcao}"/>
-                        <TextBlock x:Name="PropAjustarRotulo" x:FieldModifier="internal" Text="Ajustar o item com a IA"/>
-                      </StackPanel>
+                        <TextBlock Grid.Column="1" x:Name="PropAjustarRotulo" x:FieldModifier="internal" Text="Ajustar o item com a IA" TextWrapping="Wrap"/>
+                      </Grid>
                     </Button>
                   </StackPanel>
                 </Expander>
@@ -361,7 +359,7 @@
 
             <!-- Rodapé: estado das edições e da IA, Restaurar original e Concluir. -->
             <!-- 5.2.1: numa janela estreita (EstreitarJanelaGrupo), os botões descem para baixo do estado e quebram linha se preciso. -->
-            <Grid x:Name="JanelaGrupoRodape" x:FieldModifier="internal" Grid.Row="3" Padding="20,12,20,12" ColumnSpacing="8">
+            <Grid x:Name="JanelaGrupoRodape" x:FieldModifier="internal" Grid.Row="2" Padding="20,12,20,12" ColumnSpacing="8">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>

@@ -182,7 +182,7 @@ aside textarea::placeholder, aside input::placeholder { color:var(--muted); opac
     <section id="selection"><h2>Seleção</h2><p id="selectionHint" class="hint">Abra um desenho para selecionar entidades.</p><ol id="entities"></ol><p id="interpretation" role="status" hidden></p><div class="actions"><button id="copyAi" hidden title="Copiar a resposta do Assistente IA para a área de transferência">Copiar resposta</button></div></section>
     <details id="warnings" hidden><summary>Avisos de leitura</summary><p id="notes"></p></details>
     <section id="toolPanel" hidden><h2 id="toolName"></h2><p id="toolTip" class="hint"></p><div id="dependencies"></div><form id="fields"><div id="inputs"></div><div class="actions"><button id="run" class="primary" type="submit">Conferir</button></div></form></section>
-    <section id="results" hidden><h2>Resultados</h2><div id="findings"></div></section>
+    <section id="results" hidden><h2>Resultados</h2><button id="adjust" type="button">Ajustar dados da conferência</button><div id="findings" aria-live="polite"></div></section>
   </aside>
 </main>
 <footer><span id="activity" role="status"></span><button id="cancelAi" hidden title="Interromper a consulta ao Assistente IA">Cancelar consulta</button><span id="message" role="status">Abra uma prancha DWG ou DXF para conferir.</span></footer>
@@ -203,6 +203,7 @@ let source = "main", layout = "", dirty = false, pan = false, busy = false, pend
 let gis = null, tool = null, results = [], selected = new Set(), highlighted = new Set(), segments = [], picked = [], picking = false, aiContext = "";
 let drag = null, frame = 0, W = 0, H = 0, dpr = 1, view = {x:0,y:0,s:1};
 let resultCount=40, selectionContext="";
+let activeCheck=false;
 let draft=null, hover=null, terraTarget=null, busyText="", lastState="";
 const aiWaiting="Consultando o Assistente IA…";
 const drawings=[
@@ -576,8 +577,7 @@ canvas.onpointerup=e=>{
   if(picking && !d.moved){
     const p=snapAt(e.offsetX,e.offsetY,picked.at(-1));
     picked.push(p.slice());setPicking(picked.length<2);
-    if(!picking)message("Dois pontos marcados. Clique em Conferir.");
-    showDeps();draw();return;
+    showDeps();if(!picking)run();draw();return;
   }
   if(picking)return;
   if(!d.add)selected.clear();
@@ -602,8 +602,19 @@ function editable(){
 }
 function updateSelection(){
   const es=idsHere(), list=$("entities");list.replaceChildren();
-  const next=contextKey();if(next!==selectionContext){$("interpretation").hidden=$("copyAi").hidden=true;selectionContext=next;}
-  $("selectionHint").textContent=es.length ? es.length+" entidade(s) selecionada(s) na ordem indicada." : doc()?"Clique numa entidade ou arraste uma área. Shift + clique adiciona ou remove.":"Abra um desenho para selecionar entidades.";
+  const next=contextKey(), changed=next!==selectionContext;
+  if(changed){
+    $("interpretation").hidden=$("copyAi").hidden=true;
+    if(tool && selectionContext && JSON.parse(selectionContext)[3].length){
+      // A referência digitada para outra seleção não vale para o novo elemento.
+      for(const key of [...values.keys()])if(!/^\w+\.(metro|tol\w*|referencial|leste|norte|modo|indice)$/.test(key)){
+        values.delete(key);
+        if(key.startsWith(tool.id+"."))$("fields").elements.namedItem(key.split(".")[1]).value="";
+      }
+    }
+    selectionContext=next;
+  }
+  $("selectionHint").textContent=es.length ? es.length+" entidade(s) selecionada(s)." : doc()?"Clique numa entidade ou arraste uma área. Shift + clique adiciona ou remove.":"Abra um desenho para selecionar entidades.";
   for(const e of es.slice(0,30)){
     const item=make("li",(e.texto||e.tipo||"Entidade").slice(0,48)+" · "+e.camada+" #"+e.id);
     const remove=button("×","Remover da seleção",()=>{selected.delete(e.id);updateSelection();draw();});
@@ -611,6 +622,11 @@ function updateSelection(){
   }
   if(es.length>30)list.append(make("li","Mais "+(es.length-30)+" entidades."));
   report();
+  if(changed && tool && source==="main"){
+    if(picked.length){picked=[];setPicking(false);showDeps();}
+    if(activeCheck && !busy)run();
+    else {results=[];showResults();}
+  }
 }
 function movable(){
   const es=idsHere();return source==="main"&&es.length===1&&es[0].movel?es[0]:null;
@@ -639,7 +655,11 @@ function askTerra(r=null){
   if(r){r.terra=aiWaiting;r.terraOk=false;}
   else{$("interpretation").hidden=false;$("interpretation").textContent=aiWaiting;$("copyAi").hidden=true;}
   showResults();refreshActivity();
-  send("terra",{ids:ids.slice(0,30),layout,verificacao:r?findingText(r):""});
+  if(!r)$("interpretation").scrollIntoView({block:"nearest"});
+  const context=r?[r]:results.filter(item=>item.ids?.some(id=>selected.has(id)));
+  const summary=context.slice(0,10).map(findingText).join("\n").slice(0,3800);
+  const partial=ids.length>30||context.length>10?"\nAmostra parcial. Considere apenas os itens enviados.":"";
+  send("terra",{ids:ids.slice(0,30),layout,verificacao:summary+partial});
 }
 $("cancelAi").onclick=()=>{if(pendingAi)send("cancelarTerra");};
 $("copyAi").onclick=()=>{send("copiar",{texto:$("interpretation").textContent});message("Resposta copiada.");};
@@ -703,7 +723,8 @@ function showSource(name,preferLayout=null){
 }
 // Os comandos da faixa do app. Com um diálogo da página aberto, nada muda por trás dele.
 function command(id,valor){
-  if(document.querySelector("dialog[open]"))return;
+  if(typeof id!=="string"||document.querySelector("dialog[open]"))return;
+  if(id==="terra"||id.startsWith("ia.")||id.startsWith("exibir.")||id==="propriedades"||drawings.some(d=>d[0]===id))activeCheck=false;
   if(window.CadEdicao?.comando(id,valor))return; // Editar: desfazer, refazer, excluir, mover, copiar, girar, Encaixe e Ortogonal (cad-edicao.js)
   if(window.CadExibir?.comando(id,valor))return; // Exibir: camadas, medições, propriedades e exportação (cad-exibir.js)
   if(window.CadIaConferencia?.comando(id))return; // IA: conferir prancha, reconhecer lote, ler carimbo e zona (cad-ia-conferencia.js)
@@ -720,7 +741,7 @@ function command(id,valor){
   else if(id==="limparSelecao")clearSelection();
   else if(id==="terra")askTerra();
   else if(id==="verRevisao"){if(!busy&&docs.revision)showSource(source==="main"?"revision":"main");}
-  else if(id==="layout"){if(!busy&&doc()?.layouts.includes(valor)&&valor!==layout)setLayout(valor,false);}
+  else if(id==="layout"){if(!busy&&doc()?.layouts.includes(valor)&&valor!==layout)setLayout(valor);}
   else if(drawings.some(d=>d[0]===id)){if(draft?.kind===id)cancelDraft();else startDraft(id);}
   else chooseTool(id);
 }
@@ -736,8 +757,8 @@ function showDeps(){
   }
   if(["cotas","larguras"].includes(tool.id)){
     if(picked.length===2)container.append(make("p","Distância entre os pontos · "+fmt(Math.hypot(picked[1][0]-picked[0][0],picked[1][1]-picked[0][1]))+" un. do desenho"));
-    container.append(button(picked.length===2?"Remarcar dois pontos":"Marcar dois pontos","Clique nos dois pontos no desenho. O cursor aproxima o clique de um vértice a até oito pixels.",()=>{cancelDraft();picked=[];setPicking(true);draw();}));
-    if(picked.length)container.append(button("Limpar pontos","Descartar os pontos marcados",()=>{picked=[];setPicking(false);showDeps();draw();}));
+    container.append(button(picked.length===2?"Remarcar dois pontos":"Marcar dois pontos","Clique nos dois pontos no desenho. O cursor aproxima o clique de um vértice a até oito pixels.",()=>{cancelDraft();picked=[];results=[];showResults();showDeps();setPicking(true);draw();}));
+    if(picked.length)container.append(button("Limpar pontos","Descartar os pontos marcados",()=>{picked=[];setPicking(false);showDeps();run(false);draw();}));
   }
 }
 function chooseTool(id){
@@ -746,6 +767,7 @@ function chooseTool(id){
   if(!docs.main){message("Abra uma prancha antes de iniciar a conferência.");return;}
   if(source!=="main")showSource("main");
   cancelDraft();tool=next;results=[];highlighted.clear();segments=[];picked=[];setPicking(false);showResults();
+  selectionContext=contextKey();$("interpretation").hidden=$("copyAi").hidden=true;
   $("toolPanel").hidden=false;$("toolName").textContent=tool.label;$("toolTip").textContent=tool.tip;
   showDeps();const fields=$("inputs");fields.replaceChildren();
   for(const f of tool.fields||[]){
@@ -756,34 +778,50 @@ function chooseTool(id){
     if(f.hint){input.title=f.hint;input.setAttribute("aria-description",f.hint);}
     const saved=values.get(id+"."+f.key)??f.default;
     if(saved!=null)input.value=String(saved);
-    input.oninput=()=>{values.set(id+"."+f.key,input.value);draw();};row.append(input);
+    input.oninput=()=>{
+      values.set(id+"."+f.key,input.value);
+      if(f.key==="indice"||f.key==="modo"){
+        for(const key of f.key==="indice"?["declarado","limite"]:["percurso","inclinacao","espelhos","altura"]){
+          $("fields").elements.namedItem(key).value="";values.delete(id+"."+key);
+        }
+      }
+      results=[];showResults();draw();
+    };
+    input.onchange=()=>run(f.type==="select");row.append(input);
     if(f.hint)row.append(make("small",f.hint));fields.append(row);
   }
   $("run").disabled=busy;draw();
-  $("toolPanel").scrollIntoView({block:"nearest"});
-  if(id==="qualidade" || selected.size || (id==="revisoes" && docs.revision))run(true);
+  run();
 }
+$("adjust").onclick=()=>$("toolPanel").scrollIntoView({block:"start"});
 if(!checks)message("Não foi possível carregar as ferramentas de conferência CAD.");
-function run(fromToolbar=false){
+function run(reveal=true){
   if(!tool||!docs.main||source!=="main"||busy)return;
+  activeCheck=true;
   const params={}; for(const f of tool.fields||[]){
-    const value=$("fields").elements.namedItem(f.key).value;
+    const field=$("fields").elements.namedItem(f.key), value=field.value;
+    if(!field.validity.valid){results=[];showResults();field.reportValidity();return;}
     if(value!=="") params[f.key]=f.type==="number"?Number(value):value;
   }
   try{
     // Sem seleção, Recuos e Índices usam o lote e a construção reconhecidos em IA › Reconhecer (cad-ia-conferencia.js).
-    const chosen=idsHere(), auto=(!chosen.length&&window.CadIaConferencia?.selecao?.(tool.id,params))||null;
-    resultCount=40;results=checks.run(tool.id,{doc:docs.main.data,selected:auto||chosen,params,revision:docs.revision?.data,gis,picked,layout})||[];
+    const chosen=idsHere(), ai=window.CadIaConferencia;
+    const terrain=["recuos","indices"].includes(tool.id);
+    const auto=terrain&&!chosen.length&&layout==="Model"?ai?.selecao?.(tool.id,params):null;
+    const lotId=terrain?(auto?.[0]?.id??ai?.classes?.()?.lote?.find(id=>selected.has(id))):null;
+    resultCount=40;results=checks.run(tool.id,{doc:docs.main.data,selected:auto||chosen,params,revision:docs.revision?.data,
+      gis,picked,layout,lotId,classified:!!auto,visible:tool.id==="areas"?contents():null})||[];
+    if(auto)for(const r of results)r.note=["Seleção automática do desenho.",r.note].filter(Boolean).join(" ");
     showResults();
-    const needsInput=results.every(r=>r.status==="review");
-    if(!fromToolbar || !needsInput)$("results").scrollIntoView({block:"start"});
-    else message(results[0]?.detail || tool.tip);
-    if(!needsInput)message(tool.label+" · "+results.length+" resultado(s)"+(auto?", com o lote e a construção reconhecidos.":"."));
+    const needsInput=results.every(r=>r.status==="review"&&!Number.isFinite(r.actual));
+    if(reveal)$("results").scrollIntoView({block:"start"});
+    if(needsInput)message(results[0]?.detail || tool.tip);
+    if(!needsInput)message(tool.label+" · "+results.length+" resultado(s)"+(auto?", com os contornos reconhecidos.":"."));
   }catch(error){results=[];showResults();message("Falha na conferência · "+error.message);}
 }
 $("fields").onsubmit=e=>{e.preventDefault();run();};
 function findingText(r){
-  return [tool?.label,r.title,statuses[r.status],r.detail].filter(Boolean).join(" · ").slice(0,4000);
+  return [tool?.label,r.title,statusLabel(r),r.note,r.detail].filter(Boolean).join(" · ").slice(0,4000);
 }
 function locate(r){
   const old=!r.ids?.length&&r.revisionIds?.length;
@@ -802,15 +840,19 @@ function locate(r){
   }else message("Este resultado não tem uma posição disponível no desenho.");
 }
 const statuses={ok:"Conforme",alert:"Divergência",review:"Precisa de confirmação"};
+const statusLabel = r => r.status==="review"&&Number.isFinite(r.actual)&&!Number.isFinite(r.expected)
+  ?"Calculado · sem comparação":statuses[r.status]||"Conferência";
 function showResults(){
   const list=$("findings");list.replaceChildren();$("results").hidden=!results.length;
+  $("adjust").hidden=!(tool?.fields.length||$("dependencies").childElementCount);
   for(const r of results.slice(0,resultCount)){
-    const el=make("article",null,"item");el.append(make("span",statuses[r.status]||"Conferência","status "+(statuses[r.status]?r.status:"")),make("strong",r.title));
+    const el=make("article",null,"item");el.append(make("span",statusLabel(r),"status "+(statuses[r.status]?r.status:"")),make("strong",r.title));
     if(Number.isFinite(r.actual)&&Number.isFinite(r.expected)){
       const unit=r.unit?" "+r.unit:"";
       el.append(make("p","Medido "+fmt(r.actual)+unit+" · Referência "+fmt(r.expected)+unit+(Number.isFinite(r.difference)?" · Diferença "+fmt(r.difference)+unit:"")));
       const detail=make("details");detail.append(make("summary","Detalhes"),make("p",r.detail));el.append(detail);
     }else el.append(make("p",r.detail));
+    if(r.note)el.append(make("small",r.note));
     const actions=make("div",null,"actions");
     if(r.ids?.length||r.revisionIds?.length||r.segments?.length)actions.append(button("Localizar","Enquadrar e realçar as entidades deste resultado",()=>locate(r)));
     const ai=button("Assistente IA","Enviar este resultado ao Assistente IA e pedir uma explicação breve",()=>askTerra(r));
@@ -836,14 +878,15 @@ function handle(m){
     }else if(ok){
       showResults();message("A seleção mudou enquanto o Assistente IA respondia. Consulte de novo para a seleção atual.");return;
     }
-    showResults();message(ok?"Resposta do Assistente IA recebida.":text);return;
+    showResults();if(!target&&same&&!m.cancelada)$("interpretation").scrollIntoView({block:"nearest"});
+    message(ok?"Resposta do Assistente IA recebida.":text);return;
   }
   if(m.tipo==="documento"){
     const update=!!m.atualizacao && !!docs.main, previousLayout=layout, previousSelection=[...selected], previousView={...view};
     docs.main=wrap(m.dados);dirty=!!m.atualizacao;
+    if(pendingAi){aiContext="";terraTarget=null;send("cancelarTerra");}
     if(!update){
       docs.revision=null;gis=null;tool=null;values.clear();$("toolPanel").hidden=true;
-      if(pendingAi){aiContext="";terraTarget=null;send("cancelarTerra");}
     }
     results=[];showResults();
     $("empty").hidden=true;$("nav").hidden=false;$("interpretation").hidden=$("copyAi").hidden=true;
@@ -855,7 +898,8 @@ function handle(m){
     // Com a conferência de revisões aberta, a comparação roda sozinha ao carregar a revisão.
     if(tool?.id==="revisoes")run();else message("Revisão de referência carregada.");
   }else if(m.tipo==="qgis"){
-    gis=m.dados;setBusy(false);showDeps();message("Referência do QGIS carregada.");
+    gis=m.dados;setBusy(false);showDeps();draw();
+    if(tool?.id==="qgis")run();else message("Referência do QGIS carregada.");
   }else if(m.tipo==="salvo"){
     dirty=false;setBusy(false);message(m.mensagem||"Cópia salva.");
   }else if(m.tipo==="fechado"){
@@ -880,7 +924,7 @@ function receive(m){
 bridge?.addEventListener("message",e=>receive(e.data));
 document.addEventListener("keydown",e=>{
   if(e.target.matches("input,select,textarea")||document.querySelector("dialog[open]"))return;
-  if(e.key==="Escape"){cancelDraft();picked=[];setPicking(false);highlighted.clear();segments=[];showDeps();draw();}
+  if(e.key==="Escape"){const hadPoints=picked.length||picking;cancelDraft();picked=[];setPicking(false);highlighted.clear();segments=[];showDeps();if(hadPoints)run(false);draw();}
   if(e.key==="Enter" && draft && ["polilinha","poligono"].includes(draft.kind) && !$("finishDraft").disabled){e.preventDefault();finishDraft();}
   if(e.key==="Home" && doc()){e.preventDefault();fitLayout();}
   if(e.ctrlKey && !e.shiftKey && e.key.toLowerCase()==="o"){e.preventDefault();chooseFile();}

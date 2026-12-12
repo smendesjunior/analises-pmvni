@@ -24,18 +24,47 @@ public sealed class Cadastro
         Arquivo = arquivo;
         Origem = origem;
         Registros = registros;
-        registrosPorTerreno = new(() => registros.Where(r => Inscricoes.Terreno(r.InscricaoMunicipal) is not null)
-            .ToLookup(r => Inscricoes.Terreno(r.InscricaoMunicipal)!, StringComparer.Ordinal));
+        porAnterior = new(() => registros
+            .Select(r => (Registro: r, Anterior: Inscricoes.Normalizar(r.Campo("inscricao_municipal_anterior"))))
+            .Where(p => p.Anterior is not null && Inscricoes.Normalizar(p.Registro.InscricaoMunicipal) != p.Anterior)
+            .GroupBy(p => p.Anterior!, p => p.Registro, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal));
+        registrosPorTerreno = new(() => registros
+            .Select(r => (Registro: r, Terreno: Inscricoes.Terreno(r.InscricaoMunicipal)))
+            .Where(p => p.Terreno is not null)
+            .ToLookup(p => p.Terreno!, p => p.Registro, StringComparer.Ordinal));
         Campos = campos;
         Fontes = fontes;
-        porInscricao = registros.Where(r => r.InscricaoMunicipal.Length > 0).GroupBy(r => r.InscricaoMunicipal, StringComparer.Ordinal)
+        porInscricao = registros.Where(r => r.InscricaoMunicipal.Length > 0)
+            .GroupBy(r => Inscricoes.Normalizar(r.InscricaoMunicipal) ?? r.InscricaoMunicipal, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
     }
 
     public IReadOnlyList<RegistroCadastro> PorInscricao(string inscricao) =>
-        porInscricao.TryGetValue(inscricao, out var l) ? l : [];
+        porInscricao.TryGetValue(Inscricoes.Normalizar(inscricao) ?? inscricao, out var l) ? l : [];
+
+    static bool Ativo(RegistroCadastro registro) =>
+        !registro.Campos.ContainsKey("situacao") || registro.Situacao.Trim().Equals("Ativo", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Para a ficha de uma feição, sem escolher o primeiro entre homônimos cadastrais.
+    /// A vista de vigência também contém inscrições baixadas, inativas e paralisadas.</summary>
+    public RegistroCadastro? RegistroUnico(string inscricao)
+    {
+        if (Inscricoes.Normalizar(inscricao) is not { } chave) return null;
+        RegistroCadastro? unico = null;
+        foreach (var registro in PorInscricao(chave))
+        {
+            if (!Ativo(registro)) continue;
+            if (unico is not null) return null;
+            unico = registro;
+        }
+        return unico;
+    }
 
     readonly Lazy<ILookup<string, RegistroCadastro>> registrosPorTerreno;
+
+    internal IEnumerable<RegistroCadastro> DoMesmoTerreno(string inscricao) =>
+        Inscricoes.Terreno(inscricao) is { } chave ? registrosPorTerreno.Value[chave] : [];
 
     /// <summary>Endereço comum aos registros da inscrição documental. Um terreno com endereços distintos requer conferência.</summary>
     public string? EnderecoDaInscricao(string inscricao)
@@ -54,48 +83,23 @@ public sealed class Cadastro
         return enderecos is [{ Length: > 0 } endereco] ? endereco : null;
     }
 
-    Dictionary<string, List<string>>? nomesPorTerreno;
-
     /// <summary>Os contribuintes (sem repetir, na ordem da inscrição) dos registros vigentes do mesmo terreno: os 11 primeiros dígitos
     /// da inscrição, como o mapa do kit consulta. Dado pessoal: só para o relatório interno.</summary>
     public IReadOnlyList<string> NomesDoTerreno(string inscricao)
     {
-        if (inscricao.Length < 11) return [];
-        var indice = nomesPorTerreno;
-        if (indice is null)
-        {
-            indice = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-            foreach (var r in Registros.Where(r => r.InscricaoMunicipal.Length >= 11).OrderBy(r => r.InscricaoMunicipal, StringComparer.Ordinal))
-            {
-                var nome = r.Contribuinte.Trim();
-                if (nome.Length == 0) continue;
-                var chave = r.InscricaoMunicipal[..11];
-                if (!indice.TryGetValue(chave, out var l)) indice[chave] = l = [];
-                if (!l.Contains(nome)) l.Add(nome);
-            }
-            nomesPorTerreno = indice;
-        }
-        return indice.TryGetValue(inscricao[..11], out var nomes) ? nomes : [];
+        var chave = inscricao.Length == 11 && inscricao.All(char.IsAsciiDigit) ? inscricao : Inscricoes.Terreno(inscricao);
+        if (chave is null) return [];
+        return registrosPorTerreno.Value[chave].Where(Ativo)
+            .OrderBy(r => Inscricoes.Normalizar(r.InscricaoMunicipal), StringComparer.Ordinal)
+            .Select(r => r.Contribuinte.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).ToList();
     }
 
-    Dictionary<string, List<RegistroCadastro>>? porAnterior;
+    readonly Lazy<Dictionary<string, List<RegistroCadastro>>> porAnterior;
 
     /// <summary>Os registros vigentes que têm esta inscrição como inscrição anterior: os que substituíram uma inscrição baixada.</summary>
     public IReadOnlyList<RegistroCadastro> Sucessoras(string inscricao)
     {
-        var indice = porAnterior;
-        if (indice is null)
-        {
-            indice = new Dictionary<string, List<RegistroCadastro>>(StringComparer.Ordinal);
-            foreach (var r in Registros)
-                if (Inscricoes.Normalizar(r.Campo("inscricao_municipal_anterior")) is { } a && Inscricoes.Normalizar(r.InscricaoMunicipal) != a)
-                {
-                    if (!indice.TryGetValue(a, out var l)) indice[a] = l = [];
-                    l.Add(r);
-                }
-            porAnterior = indice;
-        }
-        return Inscricoes.Normalizar(inscricao) is { } k && indice.TryGetValue(k, out var s) ? s : [];
+        return Inscricoes.Normalizar(inscricao) is { } k && porAnterior.Value.TryGetValue(k, out var s) ? s : [];
     }
 
     /// <summary>Colunas que nunca viram parâmetro de pesquisa nem aparecem no relatório (documentos pessoais e chaves internas).</summary>

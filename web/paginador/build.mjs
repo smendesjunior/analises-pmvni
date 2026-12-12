@@ -10,9 +10,21 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
+const conferir = process.argv.includes('--conferir');
+async function empacotar(opcoes) {
+  if (!conferir) return build(opcoes);
+  const grupo = opcoes.format === 'iife' ? 'paginador' : 'legislacao';
+  if (!process.argv.includes(grupo)) return;
+  const resultado = await build({ ...opcoes, write: false, logLevel: 'silent' });
+  const normalizar = s => s.replaceAll('\r\n', '\n');
+  if (normalizar(resultado.outputFiles[0].text) !== normalizar(await readFile(opcoes.outfile, 'utf8')))
+    throw new Error('Recurso diferente das fontes: ' + opcoes.outfile);
+  console.log('Conferido em memória: ' + path.basename(opcoes.outfile));
+}
+
 const saida = path.resolve(aqui, '../../src/Pmvni.Composicao.Web/web/paginador.js');
 
-await build({
+await empacotar({
   entryPoints: [path.join(aqui, 'src/index.ts')],
   outfile: saida,
   bundle: true,
@@ -28,7 +40,7 @@ await build({
 // ---- Legislacao: extrator ----
 const raizLegislacao = path.resolve(aqui, '../../src/Pmvni.Legislacao/web');
 
-await build({
+await empacotar({
   entryPoints: [path.join(aqui, 'src/legislacao/extrator.ts')],
   outfile: path.join(raizLegislacao, 'extrator.js'),
   bundle: true,
@@ -41,7 +53,7 @@ await build({
 
 // ---- Legislacao: leitor (Tarefa 18) ----
 // ESM, sem empacotar o pdf.js nem o pdf_viewer: o codigo usa globalThis.pdfjsLib e globalThis.pdfjsViewer.
-await build({
+await empacotar({
   entryPoints: [path.join(aqui, 'src/legislacao/leitor.ts')],
   outfile: path.join(raizLegislacao, 'leitor.js'),
   bundle: true,
@@ -104,4 +116,4 @@ async function vendorizarPdfJs() {
   await stat(path.join(destino, 'VERSAO.json'));
 }
 
-await vendorizarPdfJs();
+if (!conferir) await vendorizarPdfJs();

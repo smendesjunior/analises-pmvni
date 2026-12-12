@@ -38,11 +38,11 @@
     tarefa: 0,
     pedido: 0,
     itens: new Map(), // id → {id, classe, origem: regra | ia | palpite | manual, motivo}
+    reconhecido: false,
     divisas: [], // [{a, b, papel, origem}] do lote reconhecido
     loteDasDivisas: null,
     carimbo: null, // a última leitura do carimbo (dados do app)
     zona: null, // {dados, parametros, abertura}
-    extras: [], // apontamentos mostrados abaixo do painel da função 2
   };
 
   // ---------- utilidades ----------
@@ -79,6 +79,7 @@
   }
   /** A área que o texto declara, em m², quando ele traz um único número com m². */
   function areaDeclaradaNoTexto(texto) {
+    if (/(?:^|[^A-Z0-9])[-−]\d/i.test(limpo(texto))) return null;
     const achados = [...limpo(texto).matchAll(/(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)\s*(?:m²|m2|m\^2)(?![a-z0-9])/gi)];
     if (achados.length !== 1) return null;
     const n = numeroPt(achados[0][1]);
@@ -330,20 +331,23 @@
     cancelarPendentes();
     st.modo = null;
     st.itens.clear();
+    st.reconhecido = false;
     st.divisas = [];
     st.loteDasDivisas = null;
     st.carimbo = st.zona = null;
-    st.extras = [];
+    el.corpo?.replaceChildren();
     if (el.painel) el.painel.hidden = true;
   }
-  /** O desenho aberto foi alterado (criar, mover, editar): a classificação fica só com as entidades que ainda existem. */
+  /** Medições, classificações e respostas em trânsito pertencem à geometria anterior. */
   function aoAlterarDesenho() {
-    const porId = api.docs.main?.byId;
-    if (!porId) return reiniciar();
-    for (const id of [...st.itens.keys()]) if (!porId.get(id)?.fechada) st.itens.delete(id);
-    if (st.loteDasDivisas && lote()?.id !== st.loteDasDivisas) definirDivisas();
-    else if (st.loteDasDivisas) definirDivisas(true);
-    if (st.modo === "reconhecer") mostrarReconhecimento();
+    const modo = st.modo;
+    reiniciar();
+    if (modo && api.docs.main) {
+      el.painel.hidden = false;
+      el.ia.hidden = el.resumo.hidden = true;
+      fimDoAndamento();
+      avisar("O desenho foi alterado. Execute a conferência novamente para usar a geometria atual.");
+    }
   }
   const falhaDaIa = (r) =>
     r.cancelada
@@ -353,7 +357,8 @@
   // ---------- apontamentos ----------
 
   function rodar(id, selecionados, params = {}, layout = "Model") {
-    return conferencias().run(id, { doc: api.docs.main.data, selected: selecionados, params, gis: api.gis, picked: [], layout }) || [];
+    const lotId = (id === "recuos" || id === "indices") && selecionados[0]?.fechada ? selecionados[0].id : undefined;
+    return conferencias().run(id, { doc: api.docs.main.data, selected: selecionados, params, gis: api.gis, picked: [], layout, lotId, classified: true }) || [];
   }
   const ordenar = (lista) =>
     lista
@@ -399,7 +404,8 @@
   }
   function cartao(r) {
     const item = api.make("article", null, "item");
-    item.append(api.make("span", ROTULOS[r.status] || "Conferência", "status " + (ROTULOS[r.status] ? r.status : "")), api.make("strong", r.title));
+    const situacao = finito(r.actual) && !finito(r.expected) && r.status !== "alert" ? "Medido" : ROTULOS[r.status] || "Conferência";
+    item.append(api.make("span", situacao, "status " + (ROTULOS[r.status] ? r.status : "")), api.make("strong", r.title));
     if (finito(r.actual) && finito(r.expected)) {
       const un = r.unit ? " " + r.unit : "";
       item.append(
@@ -441,7 +447,9 @@
     lista.append(mais);
     preencher();
     caixa.append(lista);
-    if (conformes.length) {
+    if (conformes.length <= 6) {
+      for (const r of conformes) caixa.append(cartao(r));
+    } else {
       const recolhidos = api.make("details");
       recolhidos.append(api.make("summary", "Conformes (" + conformes.reduce((s, r) => s + (r.quantidade || 1), 0) + ")"));
       // Os cartões só são criados quando o analista abre a lista (podem ser centenas de cotas).
@@ -495,23 +503,24 @@
       duvidosos (vários contêm, ou nenhum contém e há contornos por perto). Texto longe de qualquer contorno (quadro de áreas) fica de fora. */
   function areasDaPrancha(doc, cs) {
     const G = geo(),
-      m = metros(doc),
       claras = [],
       duvidas = [];
     const textos = (doc.entidades || []).filter((e) => e.tipo === "texto" && G.isModel(e) && pontoDoTexto(e) && areaDeclaradaNoTexto(e.texto) !== null);
     for (const t of textos.slice(0, 120)) {
       const p = pontoDoTexto(t),
         valor = areaDeclaradaNoTexto(t.texto);
+      // Associe pela função do texto e da camada, nunca pela igualdade do número que está sendo conferido.
       const contendo = cs.filter((c) => dentro(p, c)).sort((a, b) => a.area - b.area);
-      if (contendo.length === 1) {
-        claras.push({ texto: t, valor, contorno: contendo[0] });
-        continue;
-      }
-      // O texto de um cômodo fica dentro dele e do lote: se só um dos contornos que o contêm mede o que ele declara (dentro da
-      // tolerância de Áreas, 0,02 m²), a associação é por cálculo e não vai à IA.
-      const iguais = m ? contendo.filter((c) => Math.abs(c.area * m * m - valor) <= 0.02) : [];
-      if (iguais.length === 1) {
-        claras.push({ texto: t, valor, contorno: iguais[0] });
+      const papel = (valor) => {
+        const normal = semAcento(valor);
+        if (excluidoDosIndices(normal)) return "outra";
+        const classes = REGRAS_DE_CAMADA.filter(([, re]) => re.test(normal)).map(([chave]) => chave);
+        return classes.length === 1 ? classes[0] : null;
+      };
+      const rotulo = papel(t.texto);
+      const compativeis = rotulo ? contendo.filter(c => papel(c.e.camada) === rotulo) : contendo;
+      if (compativeis.length === 1 || (contendo.length === 1 && !papel(contendo[0].e.camada))) {
+        claras.push({ texto: t, valor, contorno: compativeis[0] || contendo[0] });
         continue;
       }
       let candidatos = contendo.slice(0, 4).map((c) => ({ c, contem: true, distancia: 0 }));
@@ -735,10 +744,12 @@
     ["construcao", /PROJECAO|EDIFICACAO|CONSTRU|RESIDENCIA|\bCASA\b/, 2, false],
     ["pavimento", /PAVIMENTO|TERREO/, 1, false],
   ];
+  // Os nomes de camadas costumam usar hífens e sublinhados em vez de espaços.
+  const excluidoDosIndices = (s) => /IMPERMEA|NAO[\s_.-]*(?:PERMEA|COMPUTA)/.test(s);
   /** Classifica os contornos fechados do Model por regras: nome da camada, textos dentro do contorno e forma (quem contém quem).
       Devolve {itens:[{c, pontos, textos, contem, dentroDoLote, classe, duvida, palpite, motivo}], lote}. classe = decisão das regras;
       duvida = empate (a IA desempata; sem ela vale o palpite, marcado "a confirmar"). */
-  function reconhecerPorRegras(doc) {
+  function reconhecerPorRegras(doc, selecionados = new Set()) {
     const G = geo(),
       m = metros(doc) || 1;
     const cs = contornos(doc, 250).filter((c) => c.area * m * m >= 0.05);
@@ -756,6 +767,10 @@
     }));
     for (const it of itens) {
       const camada = semAcento(it.c.e.camada);
+      if (excluidoDosIndices(camada)) {
+        it.excluido = true;
+        continue;
+      }
       for (const [classe, padrao, pontos] of REGRAS_DE_CAMADA)
         if (padrao.test(camada)) {
           it.pontos[classe] += pontos;
@@ -771,6 +786,11 @@
       if (!contendo.length) continue;
       const menor = contendo.at(-1);
       if (menor.textos.length < 4) menor.textos.push(cortar(t.texto, 50));
+      if (excluidoDosIndices(normal)) {
+        // Uma anotação da área impermeável no lote não invalida o próprio lote.
+        if (!menor.pontos.lote) menor.excluido = true;
+        continue;
+      }
       for (const [classe, , pontos, todos] of regras)
         for (const it of todos ? contendo : [menor]) {
           it.pontos[classe] += pontos;
@@ -785,7 +805,9 @@
         }
     // A moldura da folha desenhada no Model contém quase tudo: não é lote, salvo se a camada ou um texto disser.
     for (const it of itens) if (itens.length >= 12 && it.contem >= 0.7 * (itens.length - 1) && it.pontos.lote === 0) it.pontos.lote -= 3;
-    const quemContem = itens.filter((it) => it.contem > 0 && it.pontos.lote >= 0);
+    for (const it of itens) it.rotuloDeLote = it.pontos.lote > 0;
+    const quemContem = itens.filter((it) => !it.excluido && it.contem > 0 && it.pontos.lote >= 0 &&
+      (it.pontos.lote > 0 || !(it.pontos.construcao || it.pontos.permeavel || it.pontos.pavimento)));
     for (const it of quemContem) {
       it.pontos.lote += 2;
       it.motivos.push("contém " + it.contem + " contorno(s)");
@@ -794,11 +816,13 @@
     if (maisCheio) maisCheio.pontos.lote += 1;
 
     // Um lote só: o de mais pontos; empate com o segundo colocado vira dúvida.
-    const candidatos = itens.filter((it) => it.pontos.lote >= 2).sort((a, b) => b.pontos.lote - a.pontos.lote || b.c.area - a.c.area);
+    const candidatos = itens.filter((it) => !it.excluido && it.pontos.lote >= 2).sort((a, b) => b.pontos.lote - a.pontos.lote || b.c.area - a.c.area);
     let doLote = null;
     if (candidatos.length) {
-      doLote = candidatos[0];
-      const disputa = candidatos[1] && candidatos[0].pontos.lote - candidatos[1].pontos.lote < 2;
+      const indicados = candidatos.filter(it => it.rotuloDeLote && selecionados.has(it.c.id));
+      doLote = indicados.length === 1 ? indicados[0] : candidatos[0];
+      const disputa = indicados.length !== 1 && (!doLote.rotuloDeLote ||
+        (candidatos[1] && candidatos[0].pontos.lote - candidatos[1].pontos.lote < 2));
       if (disputa) for (const it of candidatos.slice(0, 3)) Object.assign(it, { duvida: true, palpite: it === doLote ? "lote" : null });
       else doLote.classe = "lote";
     }
@@ -812,12 +836,13 @@
       // A projeção da edificação costuma ser o maior contorno solto dentro do lote (não contido em outro contorno do lote).
       const soltos = itens.filter((it) => it.dentroDoLote && !itens.some((o) => o !== doLote && o !== it && o.dentroDoLote && contem(o.c, it.c)));
       for (const it of soltos)
-        if (it.c.area >= 0.08 * doLote.c.area && it.c.area <= 0.9 * doLote.c.area) {
+        if (!it.excluido && !it.pontos.permeavel && !it.pontos.pavimento && it.c.area >= 0.08 * doLote.c.area && it.c.area <= 0.9 * doLote.c.area) {
           it.pontos.construcao += 2;
           it.motivos.push("contorno grande dentro do lote");
         }
     }
     for (const it of itens) {
+      if (it.excluido) continue;
       if (it === doLote || (it.duvida && it.palpite === null && candidatos.includes(it))) {
         if (it !== doLote) it.palpite = melhorClasse(it, true);
         continue;
@@ -838,6 +863,7 @@
   /** Guarda a classificação das regras (e da IA, se respondeu) como a classificação em uso. */
   function aplicarReconhecimento(resultado, daIa = null, ia = "") {
     st.itens.clear();
+    st.reconhecido = true;
     const respostas = new Map((daIa || []).map((x) => [x.id, x]));
     let temLote = false;
     const por = (it, classe, origem, motivo) => {
@@ -863,6 +889,8 @@
   };
   const daClasse = (classe) => {
     const porId = api.docs.main?.byId;
+    // Não some só uma parte da classe se ainda houver contornos dessa classe a confirmar.
+    if ([...st.itens.values()].some(x => x.classe === classe && x.origem === "palpite")) return [];
     return [...st.itens.values()]
       .filter((x) => x.classe === classe)
       .map((x) => porId?.get(x.id))
@@ -870,24 +898,28 @@
   };
   /** O que as conferências Recuos e Índices usam no lugar da seleção: {lote:[id], construcao:[…], permeavel:[…], pavimento:[…]}. */
   function classes() {
-    if (!api?.docs.main || !lote()) return null;
+    if (!api?.docs.main || !lote() || st.itens.get(lote().id)?.origem === "palpite") return null;
     const saida = { lote: [], construcao: [], permeavel: [], pavimento: [] };
-    for (const x of st.itens.values()) if (saida[x.classe] && api.docs.main.byId.has(x.id)) saida[x.classe].push(x.id);
+    for (const classe of Object.keys(saida)) saida[classe] = daClasse(classe).map(e => e.id);
     return saida;
   }
   /** A "seleção" que Conferências › Recuos e Índices usam quando nada está selecionado no desenho: o lote reconhecido primeiro e,
       depois, a construção (Recuos) ou as áreas da classe do índice escolhido (Índices). null = sem classificação que sirva. */
   function selecao(ferramenta, params = {}) {
-    const terreno = api?.docs.main ? lote() : null;
-    if (!terreno) return null;
+    if (!["indices", "recuos"].includes(ferramenta) || !api?.docs.main || api.source !== "main" || api.layout !== "Model" || !garantirReconhecimento()) return null;
+    const terreno = lote();
     if (ferramenta === "recuos") {
-      const [construcao] = daClasse("construcao");
-      return construcao ? [terreno, construcao] : [terreno];
+      return [terreno, ...daClasse("construcao")];
     }
     if (ferramenta === "indices") {
-      const classe = { ocupacao: "construcao", permeavel: "permeavel", coeficiente: "pavimento" }[params?.indice || "ocupacao"];
-      const partes = classe ? daClasse(classe) : [];
-      return partes.length ? [terreno, ...partes] : null;
+      for (const [indice, classe] of [["ocupacao", "construcao"], ["permeavel", "permeavel"], ["coeficiente", "pavimento"]]) {
+        if (params.indice && params.indice !== "auto" && params.indice !== indice) continue;
+        const partes = daClasse(classe);
+        if (partes.length) {
+          params.indice = indice;
+          return [terreno, ...partes];
+        }
+      }
     }
     return null;
   }
@@ -998,12 +1030,11 @@
       "Classificação por camada, forma e textos próximos; a IA só desempata. Corrija com um clique: Recuos e Índices usam esta classificação quando nada está selecionado.",
     );
     if (!tarefa) return;
-    const doc = api.docs.main.data;
-    st.extras = [];
+    const doc = api.docs.main.data, selecionados = new Set(api.selected);
     let resultado;
     try {
       await passo(tarefa, "Classificando os contornos…", 30);
-      resultado = reconhecerPorRegras(doc);
+      resultado = reconhecerPorRegras(doc, selecionados);
     } catch (erro) {
       if (erro instanceof Cancelada) return;
       throw erro;
@@ -1023,7 +1054,7 @@
       aplicarReconhecimento(resultado, r.dados?.classes || [], r.ia);
       respondidoPor(r.ia);
       avisar("");
-    } else avisar(falhaDaIa(r) + " Os contornos em dúvida ficaram com o palpite das regras, marcados “a confirmar”.");
+    } else avisar(falhaDaIa(r) + " Confirme os contornos em dúvida para incluí-los nos cálculos.");
     mostrarReconhecimento();
     api.message("Reconhecimento concluído. Confira as cores no desenho.");
   }
@@ -1032,6 +1063,16 @@
     const c = api.make("span", null, "iaConfChip");
     c.style.background = "var(" + CLASSES[classe].cor + ")";
     return c;
+  }
+  function editarReconhecimento() {
+    // O desempate da IA não pode desfazer uma correção do analista.
+    if (pendentes.size) {
+      st.tarefa++;
+      cancelarPendentes();
+      fimDoAndamento();
+    }
+    if (lote()?.id !== st.loteDasDivisas) definirDivisas();
+    mostrarReconhecimento();
   }
   /** Um clique: as entidades selecionadas no desenho passam para a classe (ou saem da classificação). */
   function marcarSelecao(classe) {
@@ -1052,8 +1093,7 @@
       if (classe) st.itens.set(e.id, { id: e.id, classe, origem: "manual", motivo: "marcado pelo analista" });
       else st.itens.delete(e.id);
     }
-    if (lote()?.id !== st.loteDasDivisas) definirDivisas();
-    mostrarReconhecimento();
+    editarReconhecimento();
   }
   function mostrarReconhecimento() {
     const doc = api.docs.main.data,
@@ -1061,6 +1101,10 @@
       porId = api.docs.main.byId,
       G = geo();
     el.corpo.replaceChildren();
+    if (lote() && st.itens.get(lote().id)?.origem !== "palpite") {
+      const medidas = [...indicesReconhecidos(null), ...recuosReconhecidos(null)];
+      listar(el.corpo, medidas, "Recuos e índices medidos");
+    }
     const legenda = api.make("div", null, "iaConfLegenda");
     for (const [classe, { nome }] of Object.entries(CLASSES)) {
       const item = api.make("span");
@@ -1094,8 +1138,7 @@
         if (escolha.value === "lote") for (const o of [...st.itens.values()]) if (o.classe === "lote" && o.id !== x.id) st.itens.delete(o.id);
         if (escolha.value) st.itens.set(x.id, { ...x, classe: escolha.value, origem: "manual", motivo: "corrigido pelo analista" });
         else st.itens.delete(x.id);
-        if (lote()?.id !== st.loteDasDivisas) definirDivisas();
-        mostrarReconhecimento();
+        editarReconhecimento();
       };
       let area = null;
       try {
@@ -1109,6 +1152,7 @@
       if (etiqueta) texto.append(api.make("span", etiqueta, "iaConfTag"));
       const caixa = api.make("span");
       caixa.append(chip(x.classe), escolha);
+      if (x.origem === "palpite") caixa.append(api.button("Confirmar", "Usar esta classe nos cálculos", escolha.onchange));
       linha.append(caixa, texto, api.button("Localizar", "Enquadrar e realçar este contorno", () => api.locate({ ids: [x.id] })));
       el.corpo.append(linha);
     }
@@ -1126,8 +1170,7 @@
         escolha.value = l.papel;
         escolha.onchange = () => {
           Object.assign(l, { papel: escolha.value, origem: "manual" });
-          api.draw();
-          mostrarReconhecimento();
+          editarReconhecimento();
         };
         const comprimento = G.dist(l.a, l.b);
         linha.append(
@@ -1141,15 +1184,8 @@
     }
 
     const acoes = api.make("div", null, "actions");
-    const medir = api.button("Medir recuos e índices", "Calcular os recuos por divisa e os índices com o lote e a construção reconhecidos", () => {
-      st.extras = [...recuosReconhecidos(null), ...indicesReconhecidos(null)];
-      mostrarReconhecimento();
-    });
-    medir.className = "primary";
-    medir.disabled = !lote();
-    acoes.append(medir, api.button("Conferir com a zona…", "Comparar os afastamentos e os índices com os parâmetros da zona do imóvel", conferirZona));
+    acoes.append(api.button("Conferir com a zona…", "Comparar os afastamentos e os índices com os parâmetros da zona do imóvel", conferirZona));
     el.corpo.append(acoes);
-    if (st.extras.length) listar(el.corpo, st.extras, "Recuos e índices medidos");
     api.draw();
   }
 
@@ -1309,13 +1345,9 @@
 
   /** Sem classificação em uso, tenta a das regras (sem IA e sem abrir o painel dela) para medir o que o quadro declara. */
   function garantirReconhecimento() {
-    if (lote()) return true;
-    try {
-      aplicarReconhecimento(reconhecerPorRegras(api.docs.main.data));
-    } catch {
-      /* geometria extensa demais: fica sem medição */
-    }
-    return !!lote();
+    if (!st.reconhecido) aplicarReconhecimento(reconhecerPorRegras(api.docs.main.data));
+    const terreno = lote();
+    return !!terreno && st.itens.get(terreno.id)?.origem !== "palpite";
   }
   /** A linha "declarado × medido" de uma área ou índice do quadro: o medido vem das conferências Áreas e Índices sobre os contornos reconhecidos. */
   function medirDeclarado(a) {
@@ -1380,7 +1412,7 @@
     const linhas = [];
     if (!areas.length) el.corpo.append(api.make("p", "Nenhuma área declarada foi encontrada nos textos do desenho.", "hint"));
     else {
-      const medivel = !parcial && garantirReconhecimento();
+      const medivel = garantirReconhecimento();
       const tabela = api.make("table"),
         cabeca = api.make("tr");
       for (const [nome, numerica] of [["Item", false], ["Declarado", true], ["Medido", true], ["Diferença", true], ["Situação", false], ["", false]])
@@ -1525,7 +1557,7 @@
     const tarefa = abrirPainel(
       "zona",
       "Conferir com a zona do imóvel",
-      "Parâmetros urbanísticos da zona × afastamentos e índices medidos no desenho. Confira os valores na caixa antes de comparar.",
+      "Medições do desenho e prévia com parâmetros já conhecidos. Confira os valores antes de confirmar e guardar.",
     );
     if (!tarefa) return;
     andamento("Buscando a zona do imóvel…", null);
@@ -1548,6 +1580,17 @@
       zonas = dados.zonas || [];
     el.corpo.replaceChildren();
     for (const aviso of dados.avisos || []) el.corpo.append(api.make("p", aviso, "review"));
+    // A consulta não grava parâmetros. Valores extraídos pela IA ficam fora da comparação até a confirmação.
+    const previa = api.make("div");
+    if (!z.achados && garantirReconhecimento()) {
+      const p = z.parametros;
+      if (["confirmado", "anexo-vi"].includes(p?.origem)) {
+        listar(previa, compararComZona({ ...p, abertura: z.abertura }), "Prévia com os parâmetros de " + p.zona);
+      } else {
+        listar(previa, [...indicesReconhecidos(null), ...recuosReconhecidos(null)], "Medições do desenho");
+      }
+      el.corpo.append(previa);
+    }
     el.corpo.append(
       api.make(
         "p",
@@ -1589,9 +1632,16 @@
     }
     if (!z.parametros) return;
 
-    // A caixa de confirmação: nada é comparado antes de o analista conferir os valores.
+    // Alterar os valores invalida a prévia. A gravação segue exclusiva do botão de confirmação.
     const p = z.parametros,
       caixa = api.make("form");
+    caixa.oninput = () => {
+      previa.hidden = true;
+      if (z.achados) {
+        z.achados = null;
+        while (caixa.nextSibling) caixa.nextSibling.remove();
+      }
+    };
     caixa.append(api.make("h3", "Parâmetros da zona " + p.zona + (p.nome ? " · " + p.nome : "")));
     caixa.append(api.make("p", (ORIGENS[p.origem] || "") + (p.confirmadoEm ? " em " + p.confirmadoEm : "") + (p.fonte ? ". Fonte: " + p.fonte : "") + ".", p.origem === "ia" || p.origem === "nenhuma" ? "review" : "hint"));
     const entradas = new Map();

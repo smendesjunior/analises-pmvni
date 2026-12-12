@@ -30,20 +30,26 @@ public static class ComparacaoFiguras
                 if (ini is not null && antes != depois) detalhes.Add(Nome(campo) + ": «" + antes + "» → «" + depois + "»");
             }
             var numeros = CamadaFiguras.Numeradas(f).ToDictionary(x => x.Marcacao.Id, x => x.Numero, StringComparer.Ordinal);
-            string Rot(Marcacao m) => m.Numerada
-                ? "Marcação " + (numeros.TryGetValue(m.Id, out var n) ? n.ToString(CultureInfo.InvariantCulture) : "?") + (m.Elemento.Length > 0 ? " (" + m.Elemento + ")" : "")
+            string Rot(Marcacao m, LegendaFigura l) => m.Numerada
+                ? "Marcação " + (numeros.TryGetValue(m.Id, out var n) ? n.ToString(CultureInfo.InvariantCulture) : "?") + (l.Elemento.Length > 0 ? " (" + l.Elemento + ")" : "")
                 : "Texto «" + m.Texto + "»";
             foreach (var m in f.Marcacoes)
             {
                 var velha = ini?.Buscar(m.Id);
-                if (velha is null) { detalhes.Add(Rot(m) + " incluída."); continue; }
+                var legenda = CamadaFiguras.Legenda(p, m);
+                var rot = Rot(m, legenda);
+                if (velha is null)
+                {
+                    detalhes.Add(rot + " incluída." + (m.Numerada && m.Itens.Length > 0 ? $" {legenda.Texto} ({legenda.Itens})" : ""));
+                    continue;
+                }
                 if (!Igual(velha.Alvo, m.Alvo) || !Igual(velha.Caixa, m.Caixa) || !Igual(velha.Posicao, m.Posicao) || velha.Lado != m.Lado
-                    || Math.Abs(velha.Altura - m.Altura) > 1e-9)
-                    detalhes.Add(Rot(m) + " movida ou redimensionada.");
-                if (velha.Elemento != m.Elemento || velha.Texto != m.Texto)
-                    detalhes.Add(Rot(m) + ": legenda «" + Legenda(velha) + "» → «" + Legenda(m) + "»");
+                    || Math.Round(velha.Altura, 5) != Math.Round(m.Altura, 5))
+                    detalhes.Add(rot + " movida ou redimensionada.");
+                if (velha.Elemento != legenda.Elemento || velha.Texto != legenda.Texto)
+                    detalhes.Add(rot + ": legenda «" + Legenda(velha.Elemento, velha.Texto) + "» → «" + Legenda(legenda.Elemento, legenda.Texto) + "»");
                 if (velha.Itens != m.Itens)
-                    detalhes.Add(Rot(m) + ": itens «" + DadosEfetivos.Imprimir(p, velha.Itens) + "» → «" + DadosEfetivos.Imprimir(p, m.Itens) + "»");
+                    detalhes.Add(rot + ": itens «" + DadosEfetivos.Imprimir(p, velha.Itens) + "» → «" + legenda.Itens + "»");
             }
             if (ini is not null)
                 foreach (var velha in ini.Marcacoes.Where(v => f.Buscar(v.Id) is null))
@@ -62,10 +68,10 @@ public static class ComparacaoFiguras
         return l.Count == 0 ? "" : "Figuras alteradas:\n" + string.Join("\n", l);
     }
 
-    static string Legenda(Marcacao m) => m.Numerada ? (m.Elemento + (m.Texto.Length > 0 ? ". " + m.Texto : "")) : m.Texto;
+    static string Legenda(string elemento, string texto) => elemento.Length == 0 ? texto : elemento + (texto.Length > 0 ? ". " + texto : "");
 
     static bool Igual(double[]? a, double[]? b) =>
-        a is null ? b is null : b is not null && a.Length == b.Length && a.Zip(b).All(x => Math.Abs(x.First - x.Second) < 1e-9);
+        a is null ? b is null : b is not null && a.Length == b.Length && a.Zip(b).All(x => Math.Round(x.First, 5) == Math.Round(x.Second, 5));
 
     static string Nome(string campo) => campo switch
     {

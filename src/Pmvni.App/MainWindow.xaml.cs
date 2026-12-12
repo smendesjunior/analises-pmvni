@@ -83,6 +83,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         BarraTitulo.LayoutUpdated += (_, _) => AtualizarRegioesDaBarraDeTitulo();
         Perguntas.Atual = filaDialogos = new PerguntasDaJanela(this, () => Raiz.XamlRoot);
         ajustes = CarregarAjustes();
+        if (ajustes.SomenteLeitura) PaginaDeAjustes.InformarGravacao("Não foi possível carregar os ajustes. Reabra o editor para tentar de novo.");
         // 2026-12-02: a largura dos painéis laterais ajustada pela alça fica nos Ajustes (NaN = voltou à de fábrica).
         AlcaDeLargura.LarguraGuardada = chave => ajustes.LargurasPaineis.TryGetValue(chave, out var l) ? l : null;
         AlcaDeLargura.LarguraMudou = (chave, largura) =>
@@ -488,13 +489,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 {
                     if (e.IsSuccess)
                     {
-                        // 1.0.0: confere também as janelas dos sites (o visualizador de documentos do Essencial), com página fictícia.
-                        var janelas = await AutotesteJanelas.ConferirAsync();
-                        // E o ciclo do brilho "trabalhando" (sem halo ocioso, em página oculta ou depois do fim).
-                        var brilho = await AutotesteBrilho.ConferirAsync(ambiente);
-                        try { await AutotesteConsumo.ConferirAsync(); await AutotesteGrupoDespacho.ConferirAsync(); await ConferirPaginaPdfAsync(); }
-                        catch (Exception erro) { Autoteste.GravarErro(erro.ToString()); Application.Current.Exit(); return; }
-                        Autoteste.GravarSucesso(ambiente.BrowserVersionString, janelas, brilho, AutotesteDosAgentes());
+                        try { await ExecutarAutotestesAsync(ambiente.BrowserVersionString); }
+                        catch (Exception erro) { Autoteste.GravarErro(erro.ToString()); }
                     }
                     else Autoteste.GravarErro("NavigationCompleted: " + e.WebErrorStatus);
                     Application.Current.Exit();
@@ -897,13 +893,28 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     static Ajustes CarregarAjustes()
     {
         try { return Ajustes.Carregar(PastaDados.Itinerante); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new Ajustes(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            RegistroErros.Gravar("ajustes.carregar", e);
+            return new Ajustes { SomenteLeitura = true };
+        }
     }
 
-    void SalvarAjustes()
+    bool SalvarAjustes(bool restaurar = false)
     {
-        try { ajustes.Salvar(PastaDados.Itinerante); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { System.Diagnostics.Debug.WriteLine("[ajustes] " + e.Message); }
+        if (ajustes.SomenteLeitura) return false;
+        try
+        {
+            ajustes.Salvar(PastaDados.Itinerante, restaurar);
+            if (!fechada) PaginaDeAjustes.InformarGravacao(null);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            RegistroErros.Gravar("ajustes.salvar", e);
+            if (!fechada) PaginaDeAjustes.InformarGravacao("Ajustes não salvos. Verifique o acesso à pasta de dados e tente de novo.");
+            return false;
+        }
     }
 
     // ---------- módulos e faixa ----------
@@ -959,7 +970,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Sobre) PaginaDeAjustes.TextoVersoes.Text = RelatorioDiagnostico();
             AtualizarPaginaDePastas();
             if (IaVisivel) AtualizarAgentes();
-            if (PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Modulos) Soltar(EntrarNaLegislacaoDosAjustesAsync);
+            if (PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Legislacao) Soltar(EntrarNaLegislacaoDosAjustesAsync);
         }
         AlternarCorreio(UsandoCorreio);
         if (Faixa.Definicao?.Modulo != m)

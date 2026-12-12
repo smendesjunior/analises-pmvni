@@ -21,6 +21,16 @@ internal sealed record AlvoDoPlanoCad(string Id, string Tipo, string Layout, boo
 
 internal sealed partial class DocumentoCad
 {
+    // Chamado dentro de sincronismo. Uma seleção parcialmente inválida não pode virar outra medição.
+    HashSet<string>? SelecaoDaIa(string layout, IReadOnlyCollection<string> ids)
+    {
+        if (ids.Count == 0) return null;
+        var selecao = new HashSet<string>(ids, StringComparer.Ordinal);
+        if (selecao.Any(id => !feicoes.TryGetValue(id, out var f) || f.layout != layout))
+            throw new InvalidOperationException("A seleção mudou ou contém entidades de outro layout. Selecione de novo.");
+        return selecao;
+    }
+
     /// <summary>O resumo estruturado do layout (ou só das entidades em <paramref name="ids"/>) para a IA: contagens, contornos fechados
     /// com área e perímetro, textos agrupados, cotas, blocos e janelas. As listas são cortadas em <paramref name="limite"/> (os textos,
     /// no dobro); o que ficou de fora a IA pede pelas medições de <see cref="MedirParaIa"/>.</summary>
@@ -31,10 +41,8 @@ internal sealed partial class DocumentoCad
             var metros = Metros(documento.Header.InsUnits);
             // Só converte para metros quando a unidade do Model não é o metro (senão o valor seria repetido).
             double? m = layout == "Model" && metros is > 0d and not 1d ? metros : null;
-            var selecao = ids.Count == 0 ? null : new HashSet<string>(ids, StringComparer.Ordinal);
+            var selecao = SelecaoDaIa(layout, ids);
             var escopo = feicoes.Values.Where(f => f.layout == layout && (selecao is null || selecao.Contains(f.id))).ToList();
-            if (selecao is not null && escopo.Count == 0)
-                throw new InvalidOperationException("As entidades selecionadas não estão mais neste layout. Selecione de novo.");
 
             var tipos = escopo.GroupBy(f => f.tipo).OrderByDescending(g => g.Count()).ToDictionary(g => g.Key, g => g.Count());
             var camadas = escopo.GroupBy(f => f.camada, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).Take(limite)
@@ -69,6 +77,7 @@ internal sealed partial class DocumentoCad
             if (fechados.Count > contornos.Length) cortes.Add($"contornosFechados mostra os {contornos.Length} maiores de {fechados.Count}");
             if (comTexto.Count > textos.Sum(t => t.quantidade)) cortes.Add($"textos mostra os mais repetidos ({textos.Sum(t => t.quantidade)} de {comTexto.Count})");
             if (todasCotas.Count > cotas.Length) cortes.Add($"cotas mostra {cotas.Length} de {todasCotas.Count}");
+            if (selecao is { Count: > 60 }) cortes.Add($"selecionadas detalha 60 de {selecao.Count} entidades");
             return new
             {
                 desenho = Nome,
@@ -101,10 +110,10 @@ internal sealed partial class DocumentoCad
             var metros = Metros(documento.Header.InsUnits);
             double? m = layout == "Model" && metros is > 0d and not 1d ? metros : null;
             var un = layout == "Model" && metros is 1d ? "m" : "un.";
-            var selecao = ids.Count == 0 ? null : new HashSet<string>(ids, StringComparer.Ordinal);
+            var selecao = SelecaoDaIa(layout, ids);
             IEnumerable<FeicaoCad> Escopo() => feicoes.Values.Where(f => f.layout == layout && (selecao is null || selecao.Contains(f.id)));
-            FeicaoCad Uma(string id) => feicoes.TryGetValue(id, out var f) && f.layout == layout ? f
-                : throw new ArgumentException($"A entidade {id} não existe neste layout.");
+            FeicaoCad Uma(string id) => (selecao is null || selecao.Contains(id)) && feicoes.TryGetValue(id, out var f) && f.layout == layout ? f
+                : throw new ArgumentException($"A entidade {id} não pertence ao escopo da consulta.");
             string[] Ids(int maximo)
             {
                 var lista = (args?["ids"] as JsonArray)?.Select(GeometriaDaIaCad.Texto).Where(s => s is not null).Select(s => s!).Distinct(StringComparer.Ordinal).ToArray() ?? [];
@@ -118,19 +127,21 @@ internal sealed partial class DocumentoCad
             {
                 case "area":
                 {
-                    var itens = Ids(50).Select(Uma).Select(f => f.area is { } a && Math.Abs(a) > 0
-                        ? new { f.id, area = GeometriaDaIaCad.Arred(Math.Abs(a)) }
+                    var areas = Ids(50).Select(Uma).Select(f => f.area is { } a && Math.Abs(a) > 0
+                        ? new { f.id, area = Math.Abs(a) }
                         : throw new ArgumentException($"A entidade {f.id} ({f.tipo}) não é um contorno fechado com área calculada.")).ToArray();
-                    var soma = itens.Sum(i => i.area);
+                    var soma = areas.Sum(i => i.area);
+                    var itens = areas.Select(i => new { i.id, area = GeometriaDaIaCad.Arred(i.area) }).ToArray();
                     return new MedidaCad(new { itens, soma = GeometriaDaIaCad.Arred(soma), somaM2 = M(soma, 2) },
                         $"área de {itens.Length} contorno(s) = {GeometriaDaIaCad.Fmt(soma)} {(un == "m" ? "m²" : "un.²")}", itens.Select(i => i.id).ToArray());
                 }
                 case "comprimento":
                 {
-                    var itens = Ids(50).Select(Uma).Select(f => GeometriaDaIaCad.TemComprimento(f)
-                        ? new { f.id, comprimento = GeometriaDaIaCad.Arred(GeometriaDaIaCad.Comprimento(f)), f.fechada }
+                    var comprimentos = Ids(50).Select(Uma).Select(f => GeometriaDaIaCad.TemComprimento(f)
+                        ? new { f.id, comprimento = GeometriaDaIaCad.Comprimento(f), f.fechada }
                         : throw new ArgumentException($"A entidade {f.id} ({f.tipo}) não tem comprimento.")).ToArray();
-                    var soma = itens.Sum(i => i.comprimento);
+                    var soma = comprimentos.Sum(i => i.comprimento);
+                    var itens = comprimentos.Select(i => new { i.id, comprimento = GeometriaDaIaCad.Arred(i.comprimento), i.fechada }).ToArray();
                     return new MedidaCad(new { itens, soma = GeometriaDaIaCad.Arred(soma), somaM = M(soma, 1) },
                         $"comprimento de {itens.Length} entidade(s) = {GeometriaDaIaCad.Fmt(soma)} {un}", itens.Select(i => i.id).ToArray());
                 }
@@ -261,7 +272,7 @@ internal sealed partial class DocumentoCad
         lock (sincronismo)
         {
             var espaco = EspacoDaIa(layout) ?? throw new InvalidOperationException("O layout selecionado não existe.");
-            var selecionadas = ids.Distinct(StringComparer.Ordinal).Where(id => feicoes.TryGetValue(id, out var f) && f.layout == layout).Take(60).Select(id =>
+            var selecionadas = (SelecaoDaIa(layout, ids) ?? []).Take(60).Select(id =>
             {
                 var f = feicoes[id];
                 return new

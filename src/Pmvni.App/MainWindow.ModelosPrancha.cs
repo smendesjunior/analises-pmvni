@@ -23,7 +23,8 @@ public sealed partial class MainWindow
             {
                 modelosAgy = ids;
                 agyLido = true;
-                MostrarModelosPrancha();
+                if (PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Modelos && !AguardarSeletoresDeModelo())
+                    MostrarModelosPrancha();
             }
         }
         catch (Exception e) { System.Diagnostics.Debug.WriteLine(e.Message); }

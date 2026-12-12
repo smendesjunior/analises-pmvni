@@ -20,12 +20,18 @@ public static partial class Shapefile
     static Shapefile() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     public static IReadOnlyList<Feicao> Ler(string caminhoShp, CancellationToken ct = default)
+        => Ler(caminhoShp, EhGeografico(caminhoShp), exigirCorrespondencia: false, ct);
+
+    internal static IReadOnlyList<Feicao> Ler(string caminhoShp, bool geografico, bool exigirCorrespondencia, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var dbf = Path.ChangeExtension(caminhoShp, ".dbf");
         HashSet<int> excluidos = [];
-        var atributos = File.Exists(dbf) ? LerDbf(dbf, Codificacao(caminhoShp), out excluidos) : [];
-        var geografico = EhGeografico(caminhoShp);
-        var geometrias = LerShp(caminhoShp, geografico, ct);
+        var temDbf = File.Exists(dbf);
+        var atributos = temDbf ? LerDbf(dbf, Codificacao(caminhoShp), out excluidos, ct) : [];
+        var geometrias = LerShp(caminhoShp, geografico, exigirCorrespondencia, ct);
+        if (exigirCorrespondencia && temDbf && geometrias.Count != atributos.Count)
+            throw new InvalidDataException($"SHP e DBF com números diferentes de registros ({geometrias.Count} e {atributos.Count})");
         var n = Math.Max(geometrias.Count, atributos.Count);
         var r = new List<Feicao>(n);
         // Registro excluído no .dbf (marca '*', 2026-11-28): fica no seu índice, com geometria nula e sem atributos.
@@ -35,12 +41,24 @@ public static partial class Shapefile
         return r;
     }
 
-    /// <summary>O .prj diz que as coordenadas são graus (GEOGCS no topo, sem PROJCS).</summary>
+    /// <summary>Reconhece os SRC que o leitor sabe representar em UTM 24S. O GEOGCS dentro de PROJCS
+    /// descreve o datum da projeção, não a unidade dos pontos. Sem PRJ, o inventário já avisa da ausência.</summary>
     public static bool EhGeografico(string caminhoShp)
     {
         var prj = Path.ChangeExtension(caminhoShp, ".prj");
         if (!File.Exists(prj)) return false;
-        return File.ReadAllText(prj).TrimStart().StartsWith("GEOGCS", StringComparison.OrdinalIgnoreCase);
+        var wkt = File.ReadAllText(prj).TrimStart().ToUpperInvariant();
+        var nome = wkt.Split('"', 3);
+        if (nome.Length == 3)
+        {
+            var chave = string.Concat(nome[1].Where(char.IsAsciiLetterOrDigit));
+            var sirgasOuWgs = chave.Contains("SIRGAS2000") || chave.Contains("WGS84") || chave.Contains("WGS1984");
+            if (sirgasOuWgs && nome[0].TrimEnd() is "GEOGCS[" or "GEOGCRS[") return true;
+            if (sirgasOuWgs && nome[0].TrimEnd() is "PROJCS[" or "PROJCRS[" &&
+                (chave.EndsWith("UTMZONE24S", StringComparison.Ordinal) || chave.EndsWith("UTM24S", StringComparison.Ordinal)))
+                return false;
+        }
+        throw new InvalidDataException("referência espacial não reconhecida no .prj. Use SIRGAS 2000 ou WGS 84 em graus ou UTM 24S");
     }
 
     /// <summary>A codificação declarada no .cpg (null sem .cpg ou com nome desconhecido).</summary>
@@ -66,29 +84,36 @@ public static partial class Shapefile
     /// Uma sequência UTF-8 cortada no fim do campo (largura fixa) não conta contra.</summary>
     internal static Encoding DetectarCodificacao(IEnumerable<byte[]> valores, Encoding? declarada)
     {
-        int validos = 0, invalidos = 0;
-        foreach (var v in valores)
-        {
-            if (!v.Any(x => x >= 0x80)) continue;
-            if (Utf8Valido(v)) validos++; else invalidos++;
-        }
-        if (validos > 0 && invalidos == 0) return new UTF8Encoding(false);
-        if (declarada is UTF8Encoding && invalidos > 0) return Encoding.GetEncoding(1252);
-        return declarada ?? Encoding.GetEncoding(1252);
+        var detector = new DetectorUtf8();
+        foreach (var v in valores) detector.Examinar(v);
+        return detector.Codificacao(declarada);
     }
 
-    static bool Utf8Valido(byte[] v)
+    // Examina o campo no próprio DBF. Não materializa uma cópia de cada valor só para detectar acentos.
+    struct DetectorUtf8
     {
-        var n = v.Length;
-        // tira uma sequência incompleta no fim (o campo de largura fixa pode cortar o caractere ao meio)
-        for (var k = 1; k <= 3 && n - k >= 0; k++)
+        bool temUtf8, invalido;
+
+        public void Examinar(ReadOnlySpan<byte> v)
         {
-            var b = v[n - k];
-            if (b < 0x80) break;
-            if (b >= 0xC0) { var precisa = b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : 2; if (precisa > k) n -= k; break; }
+            if (invalido) return;
+            // Um byte isolado no fim pode ser o começo de um UTF-8 truncado ou um acento em Windows-1252.
+            // Sozinho não comprova UTF-8. Contam as sequências completas em qualquer outro campo.
+            while (!v.IsEmpty)
+            {
+                var i = v.IndexOfAnyInRange((byte)0x80, byte.MaxValue);
+                if (i < 0) break;
+                var status = Rune.DecodeFromUtf8(v[i..], out _, out var lidos);
+                if (status == System.Buffers.OperationStatus.NeedMoreData) break;
+                if (status != System.Buffers.OperationStatus.Done) { invalido = true; break; }
+                temUtf8 = true;
+                v = v[(i + lidos)..];
+            }
         }
-        try { Utf8Estrito.GetString(v, 0, n); return true; }
-        catch (DecoderFallbackException) { return false; }
+
+        public readonly Encoding Codificacao(Encoding? declarada) =>
+            temUtf8 && !invalido ? new UTF8Encoding(false) :
+            declarada is null || (invalido && declarada is UTF8Encoding) ? Encoding.GetEncoding(1252) : declarada;
     }
 
     /// <summary>Conserta texto UTF-8 que já veio lido como Windows-1252/Latin-1 ("JOÃƒO" → "JOÃO", "ALTOÃ‰" → "ALTOÉ"): só quando há
@@ -137,7 +162,7 @@ public static partial class Shapefile
 
     /// <summary>Os atributos de cada registro, na ordem do arquivo; <paramref name="excluidos"/> são os registros com a marca de excluído
     /// ('*' no primeiro byte), que ficam no lugar com os atributos vazios (2026-11-28).</summary>
-    internal static List<Dictionary<string, string?>> LerDbf(string caminho, Encoding? declarada, out HashSet<int> excluidos)
+    internal static List<Dictionary<string, string?>> LerDbf(string caminho, Encoding? declarada, out HashSet<int> excluidos, CancellationToken ct = default)
     {
         var b = File.ReadAllBytes(caminho);
         excluidos = [];
@@ -147,39 +172,44 @@ public static partial class Shapefile
         var tamCab = (int)BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(8));
         var tamReg = (int)BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(10));
         if (n < 0 || tamCab < 32 || tamReg < 1) throw new InvalidDataException("cabeçalho do .dbf inválido");
-        n = (int)Math.Min(n, Math.Max(0, (b.Length - (long)tamCab) / tamReg));
+        if (tamCab + (long)n * tamReg > b.Length) throw new InvalidDataException("registros do .dbf incompletos");
         var campos = new List<(string Nome, char Tipo, int Tamanho)>();
-        // 2026-12-05: cabeçalho declarado maior que o arquivo (cortado) não lê além do fim (IndexOutOfRange solto na carga da base).
-        for (var p = 32; p + 32 <= Math.Min(tamCab, b.Length) && b[p] != 0x0D; p += 32)
+        var nomes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var p = 32; p + 32 <= tamCab && b[p] != 0x0D; p += 32)
         {
-            var nome = Encoding.Latin1.GetString(b, p, 11).Split('\0')[0].Trim(); // Latin-1: a base tem campo com acento ("Perímetro", na AUC)
+            var bytes = b.AsSpan(p, 11).TrimEnd((byte)0);
+            var codigo = System.Text.Unicode.Utf8.IsValid(bytes) ? Encoding.UTF8 : Encoding.Latin1;
+            var nome = codigo.GetString(bytes).Split('\0')[0].Trim(); // Perímetro, na AUC, também ocorre em Latin-1.
+            if (nome == "" || !nomes.Add(nome)) throw new InvalidDataException("campo sem nome ou repetido no .dbf");
             campos.Add((nome, (char)b[p + 11], b[p + 16]));
         }
-        var valoresTexto = new List<byte[]>();
+        if (1 + campos.Sum(c => c.Tamanho) > tamReg) throw new InvalidDataException("campos maiores que o registro do .dbf");
+        var detector = new DetectorUtf8();
         for (var i = 0; i < n; i++)
         {
+            ct.ThrowIfCancellationRequested();
             var o = tamCab + i * tamReg;
-            if (o + tamReg > b.Length) break;
             if (b[o] == (byte)'*') continue; // excluído: não conta para a codificação
             var p = o + 1;
             foreach (var (_, tipo, tam) in campos)
             {
-                if (tipo is 'C' or 'M') valoresTexto.Add(b.AsSpan(p, tam).TrimEnd((byte)' ').TrimEnd((byte)0).ToArray());
+                if (tipo is 'C' or 'M') detector.Examinar(b.AsSpan(p, tam).TrimEnd((byte)' ').TrimEnd((byte)0));
                 p += tam;
             }
         }
-        var cod = DetectarCodificacao(valoresTexto, declarada);
+        var cod = detector.Codificacao(declarada);
         var r = new List<Dictionary<string, string?>>(n);
         for (var i = 0; i < n; i++)
         {
+            ct.ThrowIfCancellationRequested();
             var o = tamCab + i * tamReg;
-            if (o + tamReg > b.Length) break;
-            var d = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            var d = new Dictionary<string, string?>(campos.Count, StringComparer.OrdinalIgnoreCase);
             if (b[o] == (byte)'*') { excluidos.Add(i); r.Add(d); continue; } // o primeiro byte marca registro excluído
             var p = o + 1;
             foreach (var (nome, tipo, tam) in campos)
             {
-                var s = Reparar(cod.GetString(b, p, tam).Trim().TrimEnd('\0').Trim().TrimEnd('\uFFFD'));
+                var valor = b.AsSpan(p, tam).Trim((byte)' ').TrimEnd((byte)0);
+                var s = Reparar(cod.GetString(valor).Trim().TrimEnd('\uFFFD'));
                 p += tam;
                 if (tipo is 'N' or 'F' && s.Length > 0 && s.All(c => c is '*' or ' ')) s = "";
                 d[nome] = s.Length == 0 ? null : s;
@@ -191,7 +221,7 @@ public static partial class Shapefile
 
     // ---------- .shp ----------
 
-    static List<Geometry?> LerShp(string caminho, bool geografico, CancellationToken ct)
+    static List<Geometry?> LerShp(string caminho, bool geografico, bool exigirCorrespondencia, CancellationToken ct)
     {
         var b = File.ReadAllBytes(caminho);
         var r = new List<Geometry?>();
@@ -199,21 +229,41 @@ public static partial class Shapefile
         while (p + 8 <= b.Length)
         {
             ct.ThrowIfCancellationRequested();
+            if (exigirCorrespondencia && BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(p)) != r.Count + 1)
+                throw new InvalidDataException("numeração dos registros do SHP fora de sequência. Verifique a correspondência com o DBF");
             var tam = (long)BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(p + 4)) * 2;
+            if (exigirCorrespondencia && (tam < 4 || p + 8 + tam > b.Length))
+                throw new InvalidDataException("registro incompleto no .shp");
             // 2026-11-28: tamanho negativo (arquivo danificado) voltava o cursor e prendia a leitura num laço sem fim: a leitura para ali.
             if (tam < 0) break;
             var conteudo = b.AsSpan(p + 8, (int)Math.Min(tam, b.Length - p - 8));
             if (p + 8 + tam > b.Length) p = b.Length;
             else p += 8 + (int)tam;
-            try { r.Add(Forma(conteudo, geografico)); }
-            catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException) { r.Add(null); }
+            try
+            {
+                var forma = Forma(conteudo, geografico);
+                if (exigirCorrespondencia && forma is null && I(conteudo, 0) != 0)
+                    throw new InvalidDataException($"tipo de geometria não suportado no registro {r.Count + 1} do .shp");
+                r.Add(forma);
+            }
+            catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException)
+            {
+                if (exigirCorrespondencia) throw new InvalidDataException($"geometria ilegível no registro {r.Count + 1} do .shp", e);
+                r.Add(null);
+            }
         }
+        if (exigirCorrespondencia && p != b.Length) throw new InvalidDataException("tamanho incompleto do .shp");
         return r;
     }
 
     static double D(ReadOnlySpan<byte> s, int o) => BinaryPrimitives.ReadDoubleLittleEndian(s[o..]);
     static int I(ReadOnlySpan<byte> s, int o) => BinaryPrimitives.ReadInt32LittleEndian(s[o..]);
-    static Coordinate C(double x, double y, bool geo) => geo ? Utm.DeGraus(y, x) : new Coordinate(x, y);
+    static Coordinate C(double x, double y, bool geo)
+    {
+        if (!double.IsFinite(x) || !double.IsFinite(y) || (geo && (Math.Abs(x) > 180 || Math.Abs(y) > 90)))
+            throw new ArgumentException("coordenada inválida no registro do .shp");
+        return geo ? Utm.DeGraus(y, x) : new Coordinate(x, y);
+    }
 
     static Geometry? Forma(ReadOnlySpan<byte> s, bool geo)
     {
@@ -235,13 +285,18 @@ public static partial class Shapefile
                 var partes = Contagem(I(s, 36), 44, 4, s.Length);
                 var n = Contagem(I(s, 40), 44 + partes * 4L, 16, s.Length);
                 var inicios = new int[partes];
-                for (var i = 0; i < partes; i++) inicios[i] = I(s, 44 + i * 4);
+                for (var i = 0; i < partes; i++)
+                {
+                    inicios[i] = I(s, 44 + i * 4);
+                    if (inicios[i] >= n || (i == 0 ? inicios[i] != 0 : inicios[i] <= inicios[i - 1]))
+                        throw new ArgumentException("índice de parte inválido no registro do .shp");
+                }
                 var bp = 44 + partes * 4;
                 var aneis = new List<Coordinate[]>(partes);
                 for (var k = 0; k < partes; k++)
                 {
                     var fim = k + 1 < partes ? inicios[k + 1] : n;
-                    var c = new Coordinate[Math.Max(0, fim - inicios[k])];
+                    var c = new Coordinate[fim - inicios[k]];
                     for (var i = inicios[k]; i < fim; i++) c[i - inicios[k]] = C(D(s, bp + i * 16), D(s, bp + 8 + i * 16), geo);
                     aneis.Add(c);
                 }
@@ -282,7 +337,11 @@ public static partial class Shapefile
         if (cascas.Count == 0) { cascas.AddRange(furos.Select(f => (f, new List<LinearRing>()))); furos.Clear(); }
         foreach (var f in furos)
         {
-            var dono = cascas.FirstOrDefault(c => Fabrica.CreatePolygon(c.Anel).Contains(Fabrica.CreatePoint(f.Coordinate)));
+            // Uma ilha dentro de um furo também pode ter um furo. O dono é a menor casca que o contém.
+            var ponto = Fabrica.CreatePoint(f.Coordinate);
+            var dono = cascas.Where(c => c.Anel.EnvelopeInternal.Contains(f.EnvelopeInternal))
+                .OrderBy(c => c.Anel.EnvelopeInternal.Area)
+                .FirstOrDefault(c => Fabrica.CreatePolygon(c.Anel).Covers(ponto));
             if (dono.Anel is not null) dono.Furos.Add(f);
             else cascas.Add((f, []));
         }

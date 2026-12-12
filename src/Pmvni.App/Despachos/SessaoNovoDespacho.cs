@@ -73,9 +73,6 @@ internal sealed class SessaoNovoDespacho
     /// <summary>Gravando na pasta do processo agora: trocar de módulo, abrir outro despacho ou fechar esperam (nunca "Nada foi gravado").</summary>
     public bool Gravando { get; private set; }
 
-    /// <summary>Este processo já desenhou páginas de PDF pelo <c>Windows.Data.Pdf</c> (o <c>Program</c> então termina o processo direto no fim:
-    /// o driver de vídeo da Intel trava a descarga das DLLs depois disso).</summary>
-    public static bool DesenhouPaginas { get; private set; }
     public bool Descartada { get; private set; }
 
     /// <summary>O modelo, a estrutura dele e os textos fixos do tipo, lidos no lugar e da mesma fonte do registro (<see cref="ModelosDisponiveis.Fonte"/>;
@@ -409,7 +406,6 @@ internal sealed class SessaoNovoDespacho
     public async Task<IReadOnlyList<ImageSource>> PaginasAsync(uint larguraPx)
     {
         if (Preparacao is not { Pdf: { } pdf } || pastaTrabalho is null) return [];
-        DesenhouPaginas = true;
         var caminho = Path.Combine(pastaTrabalho, "conferencia.pdf");
         await File.WriteAllBytesAsync(ArquivoGerado.Caminho(caminho), pdf);
         using var entrada = new MemoryStream(pdf, writable: false).AsRandomAccessStream();
@@ -419,7 +415,7 @@ internal sealed class SessaoNovoDespacho
         {
             using var pagina = documento.GetPage(i);
             using var fluxo = new InMemoryRandomAccessStream();
-            await pagina.RenderToStreamAsync(fluxo, new PdfPageRenderOptions { DestinationWidth = larguraPx });
+            await pagina.RenderizarNoEditorAsync(fluxo, new PdfPageRenderOptions { DestinationWidth = larguraPx });
             fluxo.Seek(0);
             var imagem = new BitmapImage();
             await imagem.SetSourceAsync(fluxo);

@@ -39,6 +39,10 @@ public class RegrasAtualizacaoTestes : IDisposable
             Components = new { ChatGpt = "1.1.14", Claude = "1.0.11", CorreioSha256 = hash } });
         Assert.Equal(new ComponentesDaEntrega("1.1.14", "1.0.11", hash), RegrasAtualizacao.Ler(conjunto)?.Componentes);
         Assert.Null(RegrasAtualizacao.Ler(conjunto.Replace("1.0.11", "")));
+        var tres = System.Text.Json.JsonSerializer.Serialize(new { Build = Atual, Sha256 = hash, Size = 123,
+            Components = new { ChatGpt = "1.1.24", Claude = "1.0.21", Antigravity = "1.0.3", CorreioSha256 = hash } });
+        Assert.Equal("1.0.3", RegrasAtualizacao.Ler(tres)?.Componentes?.Antigravity);
+        Assert.Null(RegrasAtualizacao.Ler(tres.Replace("1.0.3", "invalida")));
     }
 
     [Fact]

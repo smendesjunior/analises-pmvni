@@ -15,8 +15,7 @@ public static class GruposNaJanela
         TextoEditado.Normalizar(texto ?? "") != TextoEditado.Normalizar(gravado ?? "");
 
     /// <summary>O texto do editor completo mudou em relação ao que ele abriu (o texto ou qualquer formatação).</summary>
-    public static bool RicoMudou(TextoRico novo, TextoRico carregado) =>
-        novo.TextoPlano != carregado.TextoPlano || novo.ToString() != carregado.ToString();
+    public static bool RicoMudou(TextoRico novo, TextoRico carregado) => !novo.MesmoConteudo(carregado);
 
     /// <summary>O editor completo tem edição pendente: só depois de carregado (auditoria 2026-12-07: a caixa do RichEditBox só recebe o
     /// texto depois de aparecer na tela; lida antes disso ela está vazia, e o vazio parecia uma edição que, aplicada no "Concluir" ou

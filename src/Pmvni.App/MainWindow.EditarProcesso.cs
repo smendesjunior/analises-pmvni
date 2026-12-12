@@ -191,7 +191,11 @@ public sealed partial class MainWindow
                 {
                     if (tb.Text.Trim().Length > 0 && DadosDoProcesso.SoInscricao(tb.Text) is { } d) tb.Text = DadosDoProcesso.InscricaoParaPlanilha(d);
                 };
-                tb.TextChanged += (_, _) => { if (DadosDoProcesso.SoInscricao(tb.Text) is { Length: 14 } d) _ = EnderecoPelaInscricaoAsync(d); };
+                tb.TextChanged += (_, _) =>
+                {
+                    if (ajustes.AcompanhamentoDetectar && DadosDoProcesso.SoInscricao(tb.Text) is { Length: 14 } d)
+                        _ = EnderecoPelaInscricaoAsync(d);
+                };
             }
             return painelTexto;
         }
@@ -205,6 +209,8 @@ public sealed partial class MainWindow
             if (atual.Length > 0 && !string.Equals(atual, localAutomatico, StringComparison.Ordinal)) return;
             var b = await BaseDoCadastroAsync();
             if (fechado || b is null || await Task.Run(() => DetectorProcesso.EnderecoDoCadastro(b, inscricao)) is not { } endereco) return;
+            if (fechado || !ajustes.AcompanhamentoDetectar || !automaticos.TryGetValue(ChaveColuna.Inscricao, out var campo) ||
+                DadosDoProcesso.SoInscricao(campo.Caixa.Text) != inscricao) return;
             atual = local.Caixa.Text.Trim();
             if (atual.Length > 0 && !string.Equals(atual, localAutomatico, StringComparison.Ordinal)) return;
             localAutomatico = DadosDoProcesso.ParaPlanilha(endereco);
@@ -215,7 +221,7 @@ public sealed partial class MainWindow
         // Ao abrir: o que falta (local, profissional, inscrição) é procurado na pasta do processo e entra sozinho, com a origem embaixo.
         async Task DetectarNoDialogoAsync()
         {
-            if (l is null || string.IsNullOrWhiteSpace(ajustes.PastaProcessos)) return;
+            if (l is null || !ajustes.AcompanhamentoDetectar) return;
             if (!automaticos.Values.Any(a => a.Caixa.Text.Trim().Length == 0)) return;
             if (NumeroAno(l.Processo) is not { } na) return;
             var pasta = (await PastasDeProcessoAsync()).FirstOrDefault(x => x.Numero == na.Numero && x.Ano == na.Ano);
@@ -224,7 +230,7 @@ public sealed partial class MainWindow
             Descoberta d;
             try { d = await Task.Run(() => DetectorProcesso.Descobrir(pasta, b)); }
             catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("acompanhamento.detectar-dialogo", e); return; }
-            if (fechado) return;
+            if (fechado || !ajustes.AcompanhamentoDetectar) return;
             void Por(ChaveColuna k, string? valor, string? fonte)
             {
                 if (string.IsNullOrWhiteSpace(valor) || !automaticos.TryGetValue(k, out var a) || a.Caixa.Text.Trim().Length > 0) return;
@@ -551,8 +557,7 @@ public sealed partial class MainWindow
     /// <summary>A base QGIS para achar o endereço pela inscrição: a já carregada ou, se a pasta estiver configurada, lida agora.</summary>
     async Task<Imoveis.BaseQgis?> BaseDoCadastroAsync()
     {
-        if (baseImoveis is not null) return baseImoveis;
-        try { return await ajustes.ResolverPastaQgisAsync() is { } pasta ? await CarregarBaseAsync(pasta) : null; }
+        try { return await PastaQgisEmUsoAsync() is { } pasta ? await CarregarBaseAsync(pasta) : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 

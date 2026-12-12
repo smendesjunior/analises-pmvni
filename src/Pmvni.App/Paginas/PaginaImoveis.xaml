@@ -197,11 +197,18 @@
           </StackPanel>
         </ToggleButton>
         <!-- Camadas: a lista vem da página quando as camadas carregam (cada uma com a cor que o mapa usa). -->
-        <Grid x:Name="PainelCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="264" HorizontalAlignment="Left" Margin="10,54,10,38" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="*,Auto" Padding="0,12,0,12">
-          <ScrollViewer Padding="16,0,12,0">
+        <Grid x:Name="PainelCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="264" HorizontalAlignment="Left" Margin="10,54,10,38" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
+          <Grid Margin="16,0,16,8">
+            <TextBox x:Name="FiltroCamadasVisor" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}"
+                     PlaceholderText="Filtrar camadas" AutomationProperties.Name="Filtrar camadas" MaxLength="80"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+          </Grid>
+          <TextBlock x:Name="SemCamadasVisor" x:FieldModifier="internal" Grid.Row="1" Margin="16,8" Visibility="Collapsed"
+                     Text="Nenhuma camada encontrada." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          <ScrollViewer x:Name="RolagemCamadasVisor" x:FieldModifier="internal" Grid.Row="1" Padding="16,0,12,0">
             <StackPanel x:Name="ListaCamadasVisor" x:FieldModifier="internal" Spacing="0" AutomationProperties.Name="Camadas do mapa"/>
           </ScrollViewer>
-          <TextBlock x:Name="NotaCamadasVisor" x:FieldModifier="internal" Grid.Row="1" Margin="16,8,16,0" Style="{StaticResource PmvniLegendaCurtaStyle}" TextWrapping="Wrap"
+          <TextBlock x:Name="NotaCamadasVisor" x:FieldModifier="internal" Grid.Row="2" Margin="16,8,16,0" Style="{StaticResource PmvniLegendaCurtaStyle}" TextWrapping="Wrap"
                      Text="A imagem de satélite precisa de internet. Base: pasta QGIS (somente leitura)."/>
         </Grid>
 

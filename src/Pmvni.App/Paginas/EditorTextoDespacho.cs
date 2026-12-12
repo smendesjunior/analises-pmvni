@@ -32,7 +32,10 @@ internal sealed class EditorTextoDespacho
     readonly ToggleButton negrito, italico, sublinhado, tachado;
     readonly ToggleButton[] alinhamentos;
     readonly ComboBox tamanho;
-    readonly Button desfazer, refazer;
+    readonly Button desfazer, refazer, confirmar;
+    readonly ScrollViewer rolagem;
+    readonly double larguraInicial;
+    bool somenteLeitura;
     readonly Rectangle corAtual;
     readonly FontIcon iconeLista;
     CorMarcaTexto marca = CorMarcaTexto.Amarelo;
@@ -53,7 +56,7 @@ internal sealed class EditorTextoDespacho
     ProgressRing? anelIa;
     TextBlock? estadoIa, erroIa;
     CancellationTokenSource? esperaIa;
-    readonly Stack<TextoRico> antesDaIa = new();
+    readonly Stack<(TextoRico Antes, TextoRico Depois)> antesDaIa = new();
 
     /// <summary>✓ (ou Ctrl+Enter): o texto vai para o despacho.</summary>
     public event Action? Confirmar;
@@ -80,6 +83,7 @@ internal sealed class EditorTextoDespacho
         (double Largura, double Altura) maximo, Func<string, string, CancellationToken, Task<string>>? pedirIa = null, bool embutido = false, StackPanel? ferramentas = null)
     {
         this.embutido = embutido;
+        larguraInicial = largura;
         tamanhoBase = tamanhoPt;
         this.fonte = fonte;
         this.maximo = maximo;
@@ -88,14 +92,19 @@ internal sealed class EditorTextoDespacho
         Painel = embutido ? new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Stretch }
             : new StackPanel { Spacing = 8, Width = Math.Clamp(larguraSalva ?? largura, LarguraMinima, Math.Max(LarguraMinima, maximo.Largura)) };
 
-        desfazer = BotaoIcone(Glifos.Desfazer, "Desfazer", "Desfaz a última mudança no texto.", "Ctrl+Z", () => caixa!.Document.Undo());
-        refazer = BotaoIcone(Glifos.Refazer, "Refazer", "Refaz a mudança desfeita.", "Ctrl+Y", () => caixa!.Document.Redo());
+        desfazer = BotaoIcone(Glifos.Desfazer, "Desfazer", "Desfaz a última mudança no texto.", "Ctrl+Z", () => Historico(false));
+        refazer = BotaoIcone(Glifos.Refazer, "Refazer", "Refaz a mudança desfeita.", "Ctrl+Y", () => Historico(true));
 
         tamanho = new ComboBox { IsEditable = true, Width = 76, VerticalAlignment = VerticalAlignment.Center };
         foreach (var t in Tamanhos) tamanho.Items.Add(t.ToString(CultureInfo.GetCultureInfo("pt-BR")));
         AutomationProperties.SetName(tamanho, "Tamanho da letra");
         Dicas.Aplicar(tamanho, "Tamanho da letra", "Tamanho do texto selecionado, em pontos.");
-        tamanho.TextSubmitted += (_, e) => { if (Numero(e.Text) is { } v) DefinirTamanho(v); else e.Handled = true; };
+        tamanho.TextSubmitted += (_, e) =>
+        {
+            e.Handled = true;
+            if (Numero(e.Text) is { } v) DefinirTamanho(v);
+            else Sincronizar();
+        };
         tamanho.SelectionChanged += (_, _) =>
         {
             if (!sincronizando && tamanho.SelectedItem is string s && Numero(s) is { } v) DefinirTamanho(v);
@@ -163,7 +172,7 @@ internal sealed class EditorTextoDespacho
                  })
             barra.Children.Add(e);
         // A barra rola na horizontal quando o cartão é estreito (janela pequena); nada fica cortado.
-        var rolagem = new ScrollViewer
+        rolagem = new ScrollViewer
         {
             Content = barra, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled, Padding = new Thickness(0, 0, 0, 4),
@@ -204,14 +213,14 @@ internal sealed class EditorTextoDespacho
             Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"], TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
         };
         AutomationProperties.SetLiveSetting(aviso, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        var confirmar = new Button { Content = Rotulado(Glifos.Marca, "Inserir"), Style = (Style)Application.Current.Resources["PmvniBotaoPrimarioStyle"] };
+        confirmar = new Button { Content = Rotulado(Glifos.Marca, "Inserir"), Style = (Style)Application.Current.Resources["PmvniBotaoPrimarioStyle"] };
         AutomationProperties.SetName(confirmar, "Inserir no despacho");
         Dicas.Aplicar(confirmar, "Inserir no despacho", "Confere e põe o texto formatado no despacho.", "Ctrl+Enter");
         confirmar.Click += (_, _) => Confirmar?.Invoke();
         var descartar = new Button { Content = Rotulado(Glifos.Fechar, "Descartar") };
         AutomationProperties.SetName(descartar, "Descartar a edição");
         Dicas.Aplicar(descartar, "Descartar", "Fecha o editor sem mudar o despacho.", "Esc");
-        descartar.Click += (_, _) => Descartar?.Invoke();
+        descartar.Click += (_, _) => { CancelarIa(); Descartar?.Invoke(); };
         var rodape = new Grid { ColumnSpacing = 8 };
         rodape.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         rodape.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -222,6 +231,7 @@ internal sealed class EditorTextoDespacho
         rodape.Children.Add(confirmar);
         rodape.Children.Add(descartar);
         if (!embutido) Painel.Children.Add(rodape);
+        Painel.Unloaded += (_, _) => CancelarIa();
     }
 
     readonly bool embutido;
@@ -260,20 +270,19 @@ internal sealed class EditorTextoDespacho
 
     // ---------- IA com instrução livre ----------
 
-    /// <summary>A faixa do "Ajustar com IA" (2026-12-02): o usuário escreve o que quer mudar; a IA (Luna 6, esforço alto) devolve o texto
+    /// <summary>A faixa do "Ajustar com IA" (2026-12-02): o usuário escreve o que quer mudar. A IA devolve o texto
     /// formatado, que entra na caixa para conferir. "Desfazer a IA" volta o texto de antes.</summary>
     FrameworkElement FaixaDaIa()
     {
         instrucao = new TextBox
         {
             PlaceholderText = "Peça uma mudança à IA. Ex.: deixe mais formal e ponha os prazos em negrito.", BorderThickness = new Thickness(0),
-            Background = Transparente, TextWrapping = TextWrapping.Wrap, AcceptsReturn = false, VerticalAlignment = VerticalAlignment.Center,
+            Background = Transparente, TextWrapping = TextWrapping.Wrap, AcceptsReturn = false, MaxHeight = 100, VerticalAlignment = VerticalAlignment.Center,
         };
         AutomationProperties.SetName(instrucao, "Instrução para a IA ajustar o texto");
-        instrucao.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; _ = PedirIaAsync(); } };
+        instrucao.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; if (!AguardandoIa) _ = PedirIaAsync(); } };
         enviarIa = new Button { Content = NovoIcone(Glifos.Avancar), Style = (Style)Application.Current.Resources["PmvniBotaoEnviarComumStyle"] };
-        AutomationProperties.SetName(enviarIa, "Ajustar com IA");
-        Dicas.Aplicar(enviarIa, "Ajustar com IA", "Manda a instrução e o texto ao Luna 6 (esforço alto). A resposta entra na caixa para você conferir antes de inserir.", "Enter");
+        AtualizarBotaoIa(false);
         enviarIa.Click += (_, _) => _ = PedirIaAsync();
         anelIa = new ProgressRing { IsActive = false, Width = 18, Height = 18, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(anelIa, "Ajustando o texto com IA");
@@ -308,33 +317,59 @@ internal sealed class EditorTextoDespacho
         Dicas.Aplicar(desfazerIa, "Desfazer a IA", "Volta o texto de antes do último ajuste com IA.");
         desfazerIa.Click += (_, _) =>
         {
-            if (antesDaIa.TryPop(out var anterior)) Carregar(anterior);
+            if (caixa.IsReadOnly || !antesDaIa.TryPeek(out var ajuste)) return;
+            if (GruposNaJanela.RicoMudou(Ler(), ajuste.Depois))
+            {
+                estadoIa.Text = "Desfaça primeiro as edições posteriores ao ajuste da IA.";
+                estadoIa.Visibility = Visibility.Visible;
+                return;
+            }
+            antesDaIa.Pop();
+            Carregar(ajuste.Antes);
+            erroIa.Visibility = Visibility.Collapsed;
             desfazerIa.Visibility = antesDaIa.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             estadoIa.Visibility = Visibility.Collapsed;
         };
-        var situacao = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { desfazerIa, estadoIa } };
+        desfazerIa.HorizontalAlignment = HorizontalAlignment.Left;
+        var situacao = new StackPanel { Spacing = 4, Children = { desfazerIa, estadoIa } };
         return new StackPanel { Spacing = 6, Children = { pilula, situacao, erroIa } };
     }
 
-    /// <summary>Esperando a IA: anel, "Ajustando…" e o botão vira cancelar; a caixa fica só para leitura.</summary>
+    void AtualizarBotaoIa(bool cancelar)
+    {
+        var nome = cancelar ? "Cancelar o ajuste com IA" : "Ajustar com IA";
+        ((FontIcon)enviarIa!.Content).Glyph = cancelar ? Glifos.Fechar : Glifos.Avancar;
+        AutomationProperties.SetName(enviarIa, nome);
+        if (cancelar) Dicas.Aplicar(enviarIa, nome, "Interrompe a consulta e mantém o texto anterior.");
+        else Dicas.Aplicar(enviarIa, nome, "Envia a instrução e o texto à IA configurada. Confira a resposta antes de inserir.", "Enter");
+    }
+
+    void BloquearEdicao(bool bloqueada)
+    {
+        caixa.IsReadOnly = bloqueada;
+        rolagem.IsEnabled = confirmar.IsEnabled = !bloqueada;
+        if (instrucao is not null) instrucao.IsReadOnly = bloqueada;
+        if (desfazerIa is not null) desfazerIa.IsEnabled = !bloqueada;
+        if (enviarIa is not null) enviarIa.IsEnabled = !somenteLeitura;
+    }
+
+    /// <summary>O botão vira Cancelar e todas as edições ficam bloqueadas até a resposta.</summary>
     void EsperandoIa(bool sim)
     {
         anelIa!.IsActive = sim;
         anelIa.Visibility = sim ? Visibility.Visible : Visibility.Collapsed;
-        ((FontIcon)enviarIa!.Content).Glyph = sim ? Glifos.Fechar : Glifos.Avancar;
-        AutomationProperties.SetName(enviarIa, sim ? "Cancelar o ajuste com IA" : "Ajustar com IA");
-        caixa.IsReadOnly = sim;
-        instrucao!.IsReadOnly = sim;
+        AtualizarBotaoIa(sim);
+        BloquearEdicao(sim || somenteLeitura);
         if (sim)
         {
-            estadoIa!.Text = "A IA (Luna 6, esforço alto) está ajustando o texto…";
+            estadoIa!.Text = "A IA está ajustando o texto…";
             estadoIa.Visibility = Visibility.Visible;
         }
     }
 
     async Task PedirIaAsync()
     {
-        if (pedirIa is null) return;
+        if (pedirIa is null || somenteLeitura) return;
         if (esperaIa is { } atual) { atual.Cancel(); return; }
         var pedido = instrucao!.Text.Trim();
         erroIa!.Visibility = Visibility.Collapsed;
@@ -365,7 +400,8 @@ internal sealed class EditorTextoDespacho
         {
             var resposta = IaAjusteTexto.LerMarkdown(await pedirIa(pedido, markdown, cts.Token));
             cts.Token.ThrowIfCancellationRequested();
-            if (resposta is null)
+            var novoTexto = resposta is null ? null : TextoRicoMarkdown.Ler(resposta, parcial ? TextoRico.DeTexto(selecionado) : antes);
+            if (novoTexto is null || string.IsNullOrWhiteSpace(novoTexto.TextoPlano))
             {
                 erroIa.Text = "A IA não devolveu texto; nada mudou.";
                 erroIa.Visibility = Visibility.Visible;
@@ -379,8 +415,7 @@ internal sealed class EditorTextoDespacho
                 estadoIa!.Visibility = Visibility.Collapsed;
                 return;
             }
-            EsperandoIa(false);
-            var novoTexto = TextoRicoMarkdown.Ler(resposta, parcial ? null : antes);
+            caixa.IsReadOnly = false;
             if (parcial)
             {
                 // O RichEdit converte o Markdown recebido em RTF usando a mesma rotina de carga do campo.
@@ -397,13 +432,14 @@ internal sealed class EditorTextoDespacho
                 documento.GetRange(inicio, fim).SetText(TextSetOptions.FormatRtf, substituto);
             }
             else Carregar(novoTexto);
-            if (!GruposNaJanela.RicoMudou(Ler(), antes))
+            var depois = Ler();
+            if (!GruposNaJanela.RicoMudou(depois, antes))
             {
                 estadoIa!.Text = "A IA manteve o texto. Especifique a alteração desejada.";
                 estadoIa.Visibility = Visibility.Visible;
                 return;
             }
-            antesDaIa.Push(antes);
+            antesDaIa.Push((antes, depois));
             instrucao.Text = "";
             desfazerIa!.Visibility = Visibility.Visible;
             estadoIa!.Text = embutido ? "A IA ajustou o texto. Confira e clique em Concluir." : "A IA ajustou o texto. Confira e clique em Inserir.";
@@ -666,7 +702,9 @@ internal sealed class EditorTextoDespacho
     string RtfDaTabela(IReadOnlyList<IReadOnlyList<IReadOnlyList<TrechoRico>>> linhas)
     {
         var colunas = Math.Max(1, linhas.Count == 0 ? 1 : linhas.Max(l => l.Count));
-        var largura = (int)Math.Max(600, (Painel.Width - 48) * 15 / colunas);
+        // No editor embutido Width é Auto (NaN), inclusive quando o painel já está visível.
+        var disponivel = Painel.ActualWidth > 0 ? Painel.ActualWidth : embutido ? larguraInicial : Painel.Width;
+        var largura = (int)Math.Max(600, (disponivel - 48) * 15 / colunas);
         var meio = ((int)Math.Round(tamanhoBase * 2)).ToString(CultureInfo.InvariantCulture);
         var sb = new System.Text.StringBuilder();
         sb.Append(@"{\rtf1\ansi\deff0{\fonttbl{\f0 ").Append(Escapar(fonte)).Append(@";}}{\colortbl ;");
@@ -759,7 +797,16 @@ internal sealed class EditorTextoDespacho
     /// <summary>O texto puro da caixa (para a IA), um parágrafo por linha.</summary>
     public string TextoPuro => Ler().TextoPlano;
 
-    public bool SomenteLeitura { get => caixa.IsReadOnly; set => caixa.IsReadOnly = value; }
+    public bool SomenteLeitura
+    {
+        get => caixa.IsReadOnly;
+        set
+        {
+            somenteLeitura = value;
+            if (value) CancelarIa();
+            BloquearEdicao(value || AguardandoIa);
+        }
+    }
 
     // ---------- ações ----------
 
@@ -779,7 +826,7 @@ internal sealed class EditorTextoDespacho
 
     void DefinirTamanho(double pt)
     {
-        pt = Math.Clamp(pt, 6, 72);
+        pt = Math.Round(Math.Clamp(pt, 6, 72) * 2) / 2;
         Formatar(f => f.Size = (float)pt);
     }
 
@@ -835,20 +882,31 @@ internal sealed class EditorTextoDespacho
     async void ColarSoTexto(object sender, TextControlPasteEventArgs e)
     {
         e.Handled = true;
+        if (caixa.IsReadOnly) return;
         try
         {
             var conteudo = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
             if (!conteudo.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text)) return;
+            var selecao = caixa.Document.Selection;
+            var limites = (selecao.StartPosition, selecao.EndPosition);
             var texto = await conteudo.GetTextAsync();
+            if (caixa.IsReadOnly || !caixa.IsLoaded || limites != (selecao.StartPosition, selecao.EndPosition)) return;
             caixa.Document.Selection.SetText(TextSetOptions.None, texto.ReplaceLineEndings("\r"));
             caixa.Document.Selection.Collapse(false);
         }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { /* área de transferência ocupada */ }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException) { /* área de transferência ocupada */ }
     }
 
     /// <summary>Os atalhos do Word, tratados aqui (os nativos da caixa estão desligados): a barra acompanha cada mudança.</summary>
     void Atalhos(object sender, KeyRoutedEventArgs e)
     {
+        if (e.Key == VirtualKey.Escape && (AguardandoIa || !embutido))
+        {
+            e.Handled = true;
+            if (AguardandoIa) CancelarIa();
+            else Descartar?.Invoke();
+            return;
+        }
         var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         if (!ctrl) return;
         var shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
@@ -862,15 +920,15 @@ internal sealed class EditorTextoDespacho
             (VirtualKey.R, false) => () => Alinhar(ParagraphAlignment.Right),
             (VirtualKey.J, false) => () => Alinhar(ParagraphAlignment.Justify),
             (VirtualKey.L, true) => () => Listar(caixa.Document.Selection.ParagraphFormat.ListType == MarkerType.Bullet ? MarkerType.None : MarkerType.Bullet),
-            (VirtualKey.Z, false) => () => caixa.Document.Undo(),
-            (VirtualKey.Y, false) => () => caixa.Document.Redo(),
+            (VirtualKey.Z, false) => () => Historico(false),
+            (VirtualKey.Y, false) or (VirtualKey.Z, true) => () => Historico(true),
             (VirtualKey.Space, false) => LimparFormatacao,
-            (VirtualKey.Enter, false) => () => Confirmar?.Invoke(),
+            (VirtualKey.Enter, false) when !embutido => () => Confirmar?.Invoke(),
             _ => null,
         };
         if (acao is null) return;
         e.Handled = true;
-        acao();
+        if (!caixa.IsReadOnly) acao();
     }
 
     /// <summary>A barra mostra o formato do ponto do cursor (ou da seleção).</summary>
@@ -892,6 +950,18 @@ internal sealed class EditorTextoDespacho
             iconeLista.Glyph = Glifos.Lista;
         }
         finally { sincronizando = false; }
+    }
+
+    void Historico(bool refaz)
+    {
+        if (caixa.IsReadOnly) return;
+        if (refaz && caixa.Document.CanRedo()) caixa.Document.Redo();
+        else if (!refaz && caixa.Document.CanUndo()) caixa.Document.Undo();
+        else return;
+        caixa.Focus(FocusState.Programmatic);
+        Sincronizar();
+        AtualizarDesfazer();
+        Mudou?.Invoke();
     }
 
     void AtualizarDesfazer()
@@ -1031,5 +1101,5 @@ internal sealed class EditorTextoDespacho
     public AlinhamentoRico AlinhamentoBase { get; init; } = AlinhamentoRico.Esquerda;
 
     static double? Numero(string? s) =>
-        double.TryParse((s ?? "").Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 ? v : null;
+        double.TryParse((s ?? "").Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) && v > 0 ? v : null;
 }

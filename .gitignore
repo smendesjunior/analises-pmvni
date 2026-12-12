@@ -13,6 +13,7 @@ Aplicativo/*.exe
 Aplicativo/*.old
 Aplicativo/*.tmp
 Aplicativo/build-validada.json
+Aplicativo/ultima-publicacao.json
 
 desktop.ini
 tools/instalar-resultado.txt

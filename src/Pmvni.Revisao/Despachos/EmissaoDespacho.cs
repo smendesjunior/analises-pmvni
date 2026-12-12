@@ -155,7 +155,7 @@ public static class EmissaoDespacho
     }
 
     static string Falhou(string detalhe) =>
-        "Não foi possível gerar o PDF (" + detalhe + "). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Kit PMVNI.";
+        "Não foi possível gerar o PDF (" + detalhe + "). Sem PDF, o despacho não é gravado: gere de novo (feche o Word se ele estiver preso) ou confira o conversor em Ajustes › Módulos › Despachos e PDF.";
 
     static void ExigirPaginas(int paginas, IReadOnlyList<int>? conferidas)
     {

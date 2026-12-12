@@ -74,8 +74,8 @@ public sealed partial class MainWindow
         sb.Append($"  Windows: {TextoSistema}").Append(n);
         sb.Append($"  Runtime: {TextoRuntime}").Append(n);
         sb.Append(n).Append("— Pastas e fontes de dados").Append(n);
-        sb.Append($"  Processos: {ajustes.PastaProcessos ?? "(não escolhida)"}").Append(n);
-        sb.Append($"  Kit PMVNI: {ajustes.PastaKit ?? "(padrão)"}").Append(n);
+        sb.Append($"  Processos: {ajustes.PastaProcessosEfetiva}").Append(n);
+        sb.Append($"  Kit PMVNI: {ajustes.PastaKitEfetiva}").Append(n);
         var qgis = ajustes.PastasQgis;
         var alfresco = ajustes.PastasAlfresco;
         sb.Append($"  Base QGIS · rede: {qgis.Rede} · alternativa: {qgis.Alternativa}").Append(n);

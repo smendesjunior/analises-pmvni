@@ -18,7 +18,7 @@ public static class FluxoReauditoria
         + "O resultado entra nos itens e nas tabelas como alteração com histórico; o que você editou fica como está.";
     public const string RotuloInstrucao = "O que a IA deve fazer";
     public const string ExemploInstrucao = "Ex.: Corrija os cálculos usando a zona ZR2 como base, porque a zona indicada no projeto está errada.";
-    public const string ExplicacaoInstrucao = "A IA lê o seu pedido, refaz o que ele exigir nos itens e nas tabelas (índices urbanísticos, iluminação e ventilação "
+    public const string ExplicacaoInstrucao = "A IA lê o seu pedido, refaz o que ele exigir nos itens e nas tabelas (índices urbanísticos, iluminação e ventilação"
         + ") e depois audita o relatório inteiro. O que mudar por causa do pedido fica anotado no \"conferir\" do item.";
     public const string NotaInstrucao = "A escolha vale só para esta execução (os Ajustes não mudam). Ao terminar, o resultado entra neste relatório como "
         + "alteração com histórico (um Desfazer volta tudo); o que você já editou fica como está. A zona do cabeçalho da tabela dos índices não muda por aqui.";
@@ -66,6 +66,8 @@ public static class FluxoReauditoria
     public static IReadOnlyList<ModeloIa> Modelos(Provedor provedor, IReadOnlyList<ModeloIa> catalogo)
     {
         ArgumentNullException.ThrowIfNull(catalogo);
+        if (provedor == Provedor.Antigravity)
+            return catalogo.Where(m => m.Id.StartsWith("gemini-", StringComparison.Ordinal)).ToList();
         if (provedor == Provedor.Claude)
             return catalogo.Where(m => m.Id.StartsWith("claude-", StringComparison.Ordinal)).ToList();
         var ids = catalogo.Select(m => m.Id).ToList();

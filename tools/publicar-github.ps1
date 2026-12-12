@@ -92,14 +92,18 @@ try {
         ForEach-Object { Join-Path $_ 'pmvni-kit.json' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if (-not $registroKit) { throw 'Registro do kit (pmvni-kit.json) não encontrado na pasta do Codex.' }
     $configKit = Get-Content -Raw -Encoding UTF8 -LiteralPath $registroKit | ConvertFrom-Json
+    $env:PMVNI_KIT_RAIZ = $configKit.kit_root
+    & node (Join-Path $PSScriptRoot 'impacto.mjs') $raiz --conferir-kit $comprovante
+    if ($LASTEXITCODE -ne 0) { throw 'Os componentes do kit já não correspondem à build validada.' }
     $plugins = Join-Path $configKit.kit_root '01 - PLUGINS\plugins'
     $correio = Join-Path $configKit.kit_root '06 - COMPLEMENTOS\Correio'
     $componentes = [ordered]@{
         ChatGpt = (Get-Content -Raw -LiteralPath (Join-Path $plugins 'analise-chatgpt\.codex-plugin\plugin.json') | ConvertFrom-Json).version
         Claude = (Get-Content -Raw -LiteralPath (Join-Path $plugins 'analise-claude\.claude-plugin\plugin.json') | ConvertFrom-Json).version
+        Antigravity = (Get-Content -Raw -LiteralPath (Join-Path $plugins 'analise-antigravity\plugin.json') | ConvertFrom-Json).version
         CorreioSha256 = (Get-FileHash -LiteralPath (Join-Path $correio 'Aplicativo.zip')).Hash
     }
-    if (!$componentes.ChatGpt -or !$componentes.Claude -or $componentes.CorreioSha256 -ne ([IO.File]::ReadAllText((Join-Path $correio 'Aplicativo.sha256'))).Trim()) { throw 'Componentes do kit incompletos.' }
+    if (!$componentes.ChatGpt -or !$componentes.Claude -or !$componentes.Antigravity -or $componentes.CorreioSha256 -ne ([IO.File]::ReadAllText((Join-Path $correio 'Aplicativo.sha256'))).Trim()) { throw 'Componentes do kit incompletos.' }
     $manifesto = [ordered]@{
         Version = $versao
         Build = $Compilacao
@@ -133,6 +137,10 @@ try {
         Start-Sleep -Seconds 10
     }
     if ($visto -ne $Compilacao) { Write-Warning "A Release foi publicada, mas o link fixo ainda mostra a compilação '$visto'. Confira depois: $linkFixo" }
+    # Uma candidata local nunca substitui a referência do kit da última publicação.
+    if ($visto -eq $Compilacao) {
+        Copy-Item -LiteralPath $comprovante -Destination (Join-Path $raiz 'Aplicativo\ultima-publicacao.json') -Force
+    }
     Write-Host "Publicado no GitHub: $tag — https://github.com/$repo/releases/tag/$tag"
 } finally {
     Pop-Location

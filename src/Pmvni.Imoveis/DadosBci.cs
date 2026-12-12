@@ -68,7 +68,7 @@ public static partial class DadosBci
                     return valor.Trim();
             return null;
         }
-        L("Contribuinte", Tid(Contribuinte()) ?? Rotulo("Nome", "Contribuinte", "Nome do Contribuinte", "Proprietário", "Nome/Razão Social", "Razão Social"));
+        L("Contribuinte", Tid(Contribuinte(), soImovel: true) ?? Rotulo("Nome", "Contribuinte", "Nome do Contribuinte", "Proprietário", "Nome/Razão Social", "Razão Social") ?? Tid(Contribuinte()));
         var logradouro = Tid(Logradouro(), soImovel: true) ?? Rotulo("Logradouro", "Endereço", "Endereço do Imóvel");
         var numero = Tid(Numero(), soImovel: true) ?? Rotulo("Número", "Nº", "Numero");
         var complemento = Tid(Complemento(), soImovel: true) ?? Rotulo("Complemento");
@@ -110,10 +110,74 @@ public static partial class DadosBci
         if (dados is null || dados.Count == 0) return "A Ficha do Contribuinte do GPI não foi lida.";
         var abas = dados.Where(a => a.Key != AbaCadastro).ToList();
         if (abas.Count == 0) return "A Ficha do Contribuinte veio só com o cabeçalho, sem as abas numeradas do BCI.";
-        var semCampos = abas.Where(a => a.Value.Count == 0 || a.Value.All(c => c.Value == AbaSemCampos)).Select(a => a.Key.Trim()).ToList();
+        var semCampos = abas.Where(a => a.Value is null || a.Value.Count == 0 ||
+            a.Value.Any(c => c.Value == AbaSemCampos) || a.Value.Values.All(string.IsNullOrWhiteSpace)).Select(a => a.Key.Trim()).ToList();
         if (semCampos.Count > 0)
             return $"O GPI não respondeu {(semCampos.Count == 1 ? "a aba" : "as abas")} {string.Join(", ", semCampos)} da Ficha do Contribuinte.";
         return null;
+    }
+
+    static string? InscricaoDaFicha(IReadOnlyDictionary<string, Dictionary<string, string>>? dados) =>
+        dados is not null && dados.TryGetValue(AbaCadastro, out var cab) && cab is not null
+            ? cab.FirstOrDefault(p => p.Key.Equals("GPI - TrbContribuinteCadastro.inscricaoMunicipal", StringComparison.OrdinalIgnoreCase)
+                || p.Key.Equals("TrbContribuinteCadastro.inscricaoMunicipal", StringComparison.OrdinalIgnoreCase)).Value?.Trim()
+            : null;
+
+    static string? ChaveDoGpi(string? valor) =>
+        valor is not null && valor.All(c => char.IsAsciiDigit(c) || c is '.' or '-' || char.IsWhiteSpace(c))
+            ? string.Concat(valor.Where(char.IsAsciiDigit)) : null;
+
+    /// <summary>A inscrição anterior e os números escritos no memorial não identificam o boletim.</summary>
+    public static bool BoletimConfere(string primeiraPagina, string inscricao)
+    {
+        var campo = InscricaoNoBoletim().Match(primeiraPagina);
+        return campo.Success && ChaveDoGpi(campo.Groups[1].Value) is { Length: Inscricoes.Digitos } chave && chave == ChaveDoGpi(inscricao);
+    }
+
+    /// <summary>A leitura pode ter parado após uma ou mais abas. Uma falha do GPI nunca é sucesso parcial nem entra no cache.
+    /// Na consulta remota, confira os 14 algarismos sem as correções territoriais permitidas nos desenhos antigos.</summary>
+    public static string? FalhaDaLeitura(IReadOnlyDictionary<string, Dictionary<string, string>>? dados, string inscricao, string? aviso)
+    {
+        if (!string.IsNullOrWhiteSpace(aviso)) return aviso;
+        if (MotivoIncompleto(dados) is { } motivo) return motivo;
+        return ChaveDoGpi(InscricaoDaFicha(dados)) is { Length: Inscricoes.Digitos } chave && chave == ChaveDoGpi(inscricao)
+            ? null : "A inscrição do imóvel não foi confirmada no cabeçalho da Ficha do Contribuinte.";
+    }
+
+    /// <summary>O boletim complementa apenas esta emissão. A mesma ficha pode estar em uso pelo visor ou sendo gravada no cache.</summary>
+    public static Dictionary<string, Dictionary<string, string>> CopiarParaRelatorio(
+        IReadOnlyDictionary<string, Dictionary<string, string>> ficha) =>
+        ficha.ToDictionary(a => a.Key, a => new Dictionary<string, string>(a.Value, a.Value.Comparer));
+
+    /// <summary>Complete apenas as lacunas da cópia desta emissão com o boletim já conferido.
+    /// O endereço de correspondência do proprietário não é o endereço do imóvel.</summary>
+    public static void CompletarComBoletim(Dictionary<string, Dictionary<string, string>> dados, IReadOnlyDictionary<string, string> secoes)
+    {
+        if (!dados.TryGetValue(AbaCadastro, out var cadastro)) return;
+        var presentes = Linhas(dados).Select(l => l.Rotulo).ToHashSet();
+        foreach (var (titulo, texto) in secoes)
+        {
+            var proprietario = Regex.IsMatch(titulo, @"^INFORMA[CÇ][OÕ]ES SOBRE O PROPRIET[AÁ]RIO$", RegexOptions.IgnoreCase);
+            if (!proprietario && !Regex.IsMatch(titulo, @"^INFORMA[CÇ][OÕ]ES DA INSCRI[CÇ][AÃ]O$", RegexOptions.IgnoreCase)) continue;
+
+            void Completar(string rotulo, string campo, string padrao)
+            {
+                if (presentes.Contains(rotulo)) return;
+                var valor = Regex.Match(texto, padrao, RegexOptions.IgnoreCase | RegexOptions.Multiline).Groups[1].Value.Trim();
+                if (valor.Length is > 0 and <= 160 && valor != "-" && !valor.Contains(':'))
+                    cadastro.TryAdd("GPI - Rótulo - " + campo, valor);
+            }
+            if (proprietario)
+            {
+                Completar("Contribuinte", "Nome", @"^Contribuinte[ ]*:[ ]*(.+?)(?=[ ]+(?:CPF|CNPJ)\b|$)");
+                continue;
+            }
+            Completar("Endereço", "Logradouro", @"^Endere[cç]o[ ]*:[ ]*(.+?)(?=[ ]+Inscri[cç][aã]o Anterior[ ]*:|$)");
+            Completar("Número", "Número", @"^N[uú]mero[ ]*:[ ]*(.+?)(?=[ ]+Complemento[ ]*:|$)");
+            Completar("Complemento", "Complemento", @"^N[uú]mero[ ]*:.*?\bComplemento[ ]*:[ ]*(.+)$");
+            Completar("Bairro", "Bairro", @"^Bairro[ ]*:[ ]*(.+?)(?=[ ]+Cidade[ ]*:|$)");
+            Completar("Situação", "Situação", @"\bEstado Do Cadastro[ ]*:[ ]*(.+?)(?=[ ]+(?:Data|Tipo) Do Cadastro[ ]*:|$)");
+        }
     }
 
     /// <summary>2026-12-07 (usuário): o cadastro do imóvel consolidado para o relatório — o BCI (mais novo) prevalece em cada dado e o QGIS
@@ -123,10 +187,7 @@ public static partial class DadosBci
     {
         // Uma ficha antiga pode não ter cabeçalho. Se o GPI informou a inscrição do imóvel,
         // conferir antes de usar qualquer campo da ficha na capa, no mapa ou nas tabelas.
-        var inscricaoBci = bci is not null && bci.TryGetValue(AbaCadastro, out var cab)
-            ? cab.FirstOrDefault(p => p.Key.Equals("GPI - TrbContribuinteCadastro.inscricaoMunicipal", StringComparison.OrdinalIgnoreCase)
-                || p.Key.Equals("TrbContribuinteCadastro.inscricaoMunicipal", StringComparison.OrdinalIgnoreCase)).Value?.Trim()
-            : null;
+        var inscricaoBci = InscricaoDaFicha(bci);
         if (!string.IsNullOrEmpty(inscricaoBci) && (Inscricoes.Normalizar(inscricaoBci) is not { } chave ||
             chave != Inscricoes.Normalizar(r.InscricaoMunicipal)))
             throw new BciIncompletoException("A inscrição da Ficha do Contribuinte não confere com a do imóvel consultado. Reabra o imóvel para reler a ficha.");
@@ -158,11 +219,14 @@ public static partial class DadosBci
 
     public static bool DoBci(string? valor) => valor is not null && valor.StartsWith("(BCI) ", StringComparison.Ordinal);
 
+    // No texto do PDF do GPI o título pode vir colado a "Inscrição", sem espaço ou quebra entre as duas palavras.
+    [GeneratedRegex(@"Inscri[cç][aã]o(?:\s+(?:Municipal|Imobili[aá]ria))?\s*:\s*([0-9]{2}[. -]?[0-9]{2}[. -]?[0-9]{3}[. -]?[0-9]{4}[. -]?[0-9]{3})(?![0-9])", RegexOptions.IgnoreCase)]
+    private static partial Regex InscricaoNoBoletim();
     [GeneratedRegex(@"^(cod|codigo|id|tipo|cd)[A-Z_]|^(cod|codigo|id)$|Codigo|Cod$|^seq", RegexOptions.IgnoreCase)] private static partial Regex Codigo();
     [GeneratedRegex(@"^(nome|nomeContribuinte|nomeProprietario|razaoSocial|nomeRazaoSocial|contribuinte|proprietario)$", RegexOptions.IgnoreCase)] private static partial Regex Contribuinte();
     [GeneratedRegex(@"^(logradouro|nomeLogradouro|endereco|descricaoLogradouro)$", RegexOptions.IgnoreCase)] private static partial Regex Logradouro();
     [GeneratedRegex(@"^(numero|numeroImovel|numeroLogradouro|num|nro)$", RegexOptions.IgnoreCase)] private static partial Regex Numero();
-    [GeneratedRegex(@"^complemento$", RegexOptions.IgnoreCase)] private static partial Regex Complemento();
+    [GeneratedRegex(@"^complemento(?:Logradouro)?$", RegexOptions.IgnoreCase)] private static partial Regex Complemento();
     [GeneratedRegex(@"^(bairro|nomeBairro|descricaoBairro)$", RegexOptions.IgnoreCase)] private static partial Regex Bairro();
     [GeneratedRegex(@"^(estado|estadoCadastro|estadoDoCadastro|situacao|situacaoCadastro|status)$", RegexOptions.IgnoreCase)] private static partial Regex Situacao();
     [GeneratedRegex(@"^quadra$", RegexOptions.IgnoreCase)] private static partial Regex Quadra();

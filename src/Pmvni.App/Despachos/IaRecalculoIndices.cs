@@ -57,11 +57,36 @@ internal static class IaRecalculoIndices
 
     static readonly JsonSerializerOptions Relaxado = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    // O único "nada mudou" válido é {}. Um valor ilegível ou uma linha sem dados não pode
+    // encerrar uma pendência como conferida. Inspecionar as linhas dentro de Objeto também
+    // faz chaves repetidas no JSON aninhado serem tratadas como resposta inválida.
+    static JsonObject? Objeto(string saida, IReadOnlyCollection<string> ids) => RespostaJson.Objeto(saida,
+        o => o.All(par => ids.Contains(par.Key) && par.Value is JsonObject linha && LinhaValida(par.Key, linha)));
+
+    static bool LinhaValida(string id, JsonObject linha)
+    {
+        if (linha.All(c => c.Key == "justificativa")) return false;
+        foreach (var (campo, valor) in linha)
+        {
+            if (campo == "novos_vaos")
+            {
+                if (!id.StartsWith(Pmvni.Revisao.TabelasRevisao.Ambientes + "/", StringComparison.Ordinal) ||
+                    valor is not JsonArray lista || !lista.OfType<JsonObject>().Any(vao =>
+                        vao["medidas"] is JsonValue m && m.TryGetValue<string>(out var medidas) && !string.IsNullOrWhiteSpace(medidas)))
+                    return false;
+                continue;
+            }
+            if (valor is not JsonValue v || !v.TryGetValue<string>(out var texto) || string.IsNullOrWhiteSpace(texto)) return false;
+            if (campo == "situacao" && Pmvni.Revisao.TabelasRevisao.SituacaoDeLinha(texto) is null) return false;
+        }
+        return true;
+    }
+
     /// <summary>As linhas devolvidas. Só vale um objeto cujas chaves sejam ids de <paramref name="ids"/> (um objeto vazio também vale:
     /// "nada mudou"); qualquer outra coisa é resposta inválida (null), nunca "nada mudou" por engano.</summary>
     internal static Dictionary<string, Dictionary<string, string>>? Ler(string saida, IReadOnlyCollection<string> ids)
     {
-        if (RespostaJson.Objeto(saida, o => o.All(par => ids.Contains(par.Key) && par.Value is JsonObject)) is not { } o) return null;
+        if (Objeto(saida, ids) is not { } o) return null;
         var r = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         foreach (var (id, v) in o)
         {
@@ -78,7 +103,7 @@ internal static class IaRecalculoIndices
     internal static Dictionary<string, List<(string Codigo, string Tipo, string Medidas)>> LerNovosVaos(string saida, IReadOnlyCollection<string> ids)
     {
         var r = new Dictionary<string, List<(string, string, string)>>(StringComparer.Ordinal);
-        if (RespostaJson.Objeto(saida, o => o.All(par => ids.Contains(par.Key) && par.Value is JsonObject)) is not { } o) return r;
+        if (Objeto(saida, ids) is not { } o) return r;
         static string T(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s.Trim() : "";
         foreach (var (id, v) in o)
         {

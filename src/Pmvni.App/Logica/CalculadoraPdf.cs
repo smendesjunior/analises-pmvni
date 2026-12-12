@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Pmvni.App;
 
 /// <summary>Contas locais da prancha. Nenhum limite normativo é presumido.</summary>
-internal static class CalculadoraPdf
+internal static partial class CalculadoraPdf
 {
     static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -24,6 +24,14 @@ internal static class CalculadoraPdf
         _ => throw new ArgumentException("Selecione uma operação da calculadora.")
     };
 
+    static string? ErroDeSinal(string nome, int indice, decimal valor)
+    {
+        if (nome == "Desnível") return null;
+        if (indice == 1 || nome is "Escada" or "Áreas" or "Escala")
+            return valor <= 0 ? "deve ser maior que zero." : null;
+        return valor < 0 ? "não pode ser negativo." : null;
+    }
+
     internal static string Calcular(string nome, double[] valores)
     {
         var campos = Campos(nome);
@@ -37,17 +45,13 @@ internal static class CalculadoraPdf
                 throw new ArgumentException($"Informe um número válido para {campos[i]}.");
             decimal valor = (decimal)valores[i];
             if (valor == 0 && valores[i] != 0) throw new OverflowException();
-            if (nome == "Desnível") return valor;
-            if (i == 1 || nome is "Escada" or "Áreas" or "Escala")
-            {
-                if (valor <= 0) throw new ArgumentException($"{campos[i]} deve ser maior que zero.");
-            }
-            else if (valor < 0)
-                throw new ArgumentException($"{campos[i]} não pode ser negativo.");
+            if (ErroDeSinal(nome, i, valor) is { } erro)
+                throw new ArgumentException($"{campos[i]} {erro}");
             return valor;
         }
 
-        static string N(decimal valor) => valor.ToString("#,##0.00##", PtBr);
+        static string N(decimal valor) => valor.ToString(
+            valor != 0 && Math.Abs(valor) < .0001m ? "0.00##########################" : "#,##0.00##", PtBr);
 
         try
         {
@@ -57,7 +61,8 @@ internal static class CalculadoraPdf
             string Percentual(string rotulo) => $"{rotulo} = {N(a)} ÷ {N(b)} × 100 = {N(a / b * 100)}%";
             return nome switch
             {
-                "Rampa" => Percentual("Inclinação"),
+                "Rampa" => $"Ângulo = arctan({N(a)} ÷ {N(b)}) = {N((decimal)(Math.Atan2((double)a, (double)b) * 180 / Math.PI))}°. " +
+                    Percentual("Inclinação"),
                 "Escada" => $"Piso + 2 × espelho = {N(a)} + 2 × {N(b)} = {N(a + 2 * b)} cm",
                 "Ocupação" => Percentual("Taxa de ocupação"),
                 "Aproveitamento" => $"Coeficiente de aproveitamento = {N(a)} ÷ {N(b)} = {N(a / b)}",

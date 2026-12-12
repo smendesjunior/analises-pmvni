@@ -108,7 +108,8 @@ public sealed partial class MainWindow
         R.PropSituacao.Click += (_, _) => MostrarMenuDaSituacaoDaJanela();
         // 6.1.0: a instrução digitada entra nas pendências da janela (como as caixas): a remontagem não a troca pelo gravado, Validar tudo
         // e Descartar a incluem e, se o LostFocus/Enter não conseguir aplicar, nada se perde.
-        R.PropJustificativa.TextChanged += (_, _) =>
+        // Registrar a digitação antes de LostFocus, do clique em Ajustar e de qualquer resposta pendente.
+        R.PropJustificativa.TextChanging += (_, _) =>
         {
             if (atualizandoPropriedades || itemNasPropriedades is not { } id || grupoNaJanela != id || sessao?.Revisao.Projeto is not { } p) return;
             pendentes.Digitado(CampoJustificativa, R.PropJustificativa.Text, JustificativaGravada(p, id));
@@ -1057,7 +1058,8 @@ public sealed partial class MainWindow
         textoModeloSelecionado = null;
         mostrarOriginal = false;
         navegacaoCompleta = [];
-        pendentes.EsquecerGuardadas();   // as pendências guardadas eram do relatório que fechou
+        pendentes.Limpar(); // Impede que a troca do grupo guarde novamente uma edição do relatório anterior.
+        pendentes.EsquecerGuardadas();
         AtualizarPaineis();
     }
 
@@ -1221,7 +1223,9 @@ public sealed partial class MainWindow
     /// pendência fica e a caixa não é trocada pelo gravado (6.1.0).</summary>
     async Task AplicarJustificativaAsync()
     {
-        if (atualizandoPropriedades || itemNasPropriedades is not { } id || sessao?.Revisao.Projeto is not { } p) return;
+        if (atualizandoPropriedades || itemNasPropriedades is not { } id || grupoNaJanela != id ||
+            sessao is not { Revisao.Projeto: { } p } origem) return;
+        var versao = versaoJanelaGrupo;
         var texto = R.PropJustificativa.Text;
         if (TabelasRevisao.EhLinha(id) ? !TabelasRevisao.Existe(p, id) : p.Item(id) is null) return;
         if (TextoEditado.Normalizar(texto) == TextoEditado.Normalizar(JustificativaGravada(p, id))) { pendentes.Validado(CampoJustificativa); AtualizarRodapeDaJanela(); return; }
@@ -1231,8 +1235,17 @@ public sealed partial class MainWindow
             return;
         }
         var aplicou = false;
-        await TentarAsync(async () => aplicou = await AplicarAsync(new DefinirJustificativa(id, texto)));
-        ConcluirValidacao(CampoJustificativa, aplicou);
+        // LostFocus e o clique em Ajustar podem chegar juntos. O segundo só verifica o que
+        // o primeiro gravou. Uma instrução mais nova continua pendente, inclusive em outro grupo.
+        bool MesmaInstrucao() => ReferenceEquals(sessao, origem) && versao == versaoJanelaGrupo &&
+            grupoNaJanela == id && R.PropJustificativa.Text == texto;
+        await TentarAsync(() => NaFilaAsync(async () =>
+        {
+            if (!MesmaInstrucao()) return;
+            aplicou = TextoEditado.Normalizar(JustificativaGravada(p, id)) == TextoEditado.Normalizar(texto) ||
+                await AplicarAsync(new DefinirJustificativa(id, texto));
+        }));
+        if (MesmaInstrucao()) ConcluirValidacao(CampoJustificativa, aplicou);
     }
 
     // ---------- IA na revisão (ajustar o item, rever a tabela) ----------
@@ -1245,15 +1258,30 @@ public sealed partial class MainWindow
     /// <summary>Uma pergunta da revisão à IA. Só vale entre <see cref="IniciarEsperaIa"/> e <see cref="TerminarEsperaIa"/> (o Cancelar a interrompe).</summary>
     async Task<string> PerguntarNaRevisaoAsync(string prompt)
     {
-        var ct = cancelamentoIa?.Token ?? CancellationToken.None;
+        var ct = cancelamentoIa?.Token ?? throw new InvalidOperationException("Consulta fora da janela de edição.");
+        ct.ThrowIfCancellationRequested();
+        if (Argumentos.Atual.Captura is not null)
+        {
+            if (respostaIaDeTeste is { } simular)
+            {
+                var resposta = await simular(prompt, ct);
+                ct.ThrowIfCancellationRequested();
+                return resposta;
+            }
+            if (Environment.GetEnvironmentVariable("PMVNI_CAPTURA_MAPA_PROVEDOR") != "1" || !mapaNaJanela)
+                throw new InvalidOperationException("Falta a resposta local de IA para o roteiro de captura.");
+        }
         var pecas = await LerPecasAsync();
+        ct.ThrowIfCancellationRequested();
         // A IA, o modelo e o nível de Ajustes › Inteligência artificial › Modelos de IA (2026-11-17; padrão: o Codex com Terra 6.1, baixo),
         // sem abrir arquivo nenhum: o pedido leva tudo.
         var ia = PrepararIa(pecas, ModeloIaAjuste.Limite);
         descricaoIa = ia.Descricao;
         AtualizarEsperaIa();
         ct.ThrowIfCancellationRequested();
-        return await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, prompt, ct, null, null, ia.Opcoes);
+        var saida = await IaDespacho.PerguntarAsync(ia.Claude, ia.Codex, prompt, ct, null, null, ia.Opcoes);
+        ct.ThrowIfCancellationRequested(); // inclusive ao voltar à interface depois da resposta do provedor
+        return saida;
     }
 
     /// <summary>Começa a espera: o botão da IA desabilita, aparecem o anel, o tempo ("Consultando a IA (Terra 6.1, esforço baixo)… 0:07")
@@ -1287,6 +1315,7 @@ public sealed partial class MainWindow
         tempoIa.Stop();
         cancelamentoIa?.Dispose();
         cancelamentoIa = null;
+        if (fechada) return;
         AtualizarEsperaIa();
         AtualizarPropriedades();
     }
@@ -1315,8 +1344,17 @@ public sealed partial class MainWindow
         AtualizarEsperaIa();
     }
 
+    /// <summary>A janela do grupo é dona só dos ajustes rápidos e da prévia do mapa.
+    /// A análise e a reauditoria continuam independentes no monitor.</summary>
+    void CancelarIaDaJanela()
+    {
+        if (ajustandoComIa) CancelarIa();
+        geracaoDoMapa?.Cancel();
+    }
+
     void MostrarErroDaIa(Exception e)
     {
+        if (fechada) return;
         if (e is OperationCanceledException)
         {
             MostrarMensagem(InfoBarSeverity.Informational, "Consulta à IA cancelada", "Nada mudou no item.");
@@ -1333,26 +1371,60 @@ public sealed partial class MainWindow
     /// O que entra é UMA alteração (um Desfazer): os campos e, se o revisor não fixou a situação e a IA a mudou, a situação.</summary>
     internal async Task AjustarTextoComIaAsync()
     {
-        if (ajustandoComIa || itemNasPropriedades is not { } id) return;
+        if (ajustandoComIa || !Editavel || sessao is not { } origem || !JanelaGrupoAberta ||
+            itemNasPropriedades is not { } id || id != grupoNaJanela || !R.PropJustificativa.IsEnabled) return;
+        var versao = versaoJanelaGrupo;
+        var instrucao = TextoEditado.Normalizar(R.PropJustificativa.Text);
         // Auditoria 2026-11-28: a espera liga já na entrada, antes do primeiro await (gravar a justificativa); antes ela ligava depois, e um
         // clique duplo abria duas consultas, com o cancelamento da primeira sobrescrito (o Cancelar deixava de valer para ela).
         IniciarEsperaIa();
         try
         {
+            await AplicarJustificativaAsync();
+            if (cancelamentoIa?.IsCancellationRequested != false || !ReferenceEquals(sessao, origem) ||
+                versao != versaoJanelaGrupo || !JanelaGrupoAberta || grupoNaJanela != id || !Editavel) return;
+            if (TextoEditado.Normalizar(JustificativaGravada(origem.Revisao.Projeto, id)) != instrucao ||
+                TextoEditado.Normalizar(R.PropJustificativa.Text) != instrucao)
+            {
+                MostrarMensagem(InfoBarSeverity.Warning, "Instrução pendente", "Confira a instrução e tente novamente.");
+                return;
+            }
             if (TabelasRevisao.EhLinha(id)) await RecalcularTabelaNaVezAsync(id);
             else await AjustarItemNaVezAsync(id);
         }
+        catch (Exception e) { MostrarErroDaIa(e); }
         finally { TerminarEsperaIa(); }
+    }
+
+    // Inclui os valores ainda sem ✓, que não aparecem no histórico. Uma edição posterior
+    // invalida a resposta inteira, pois as contas e a situação dependem dos demais campos.
+    Func<bool> ConferenciaDoGrupo(SessaoEdicao origem)
+    {
+        var versao = versaoJanelaGrupo;
+        var registros = origem.Revisao.HistoricoCompleto.Count;
+        var digitadas = pendentes.Todas();
+        var ilegiveis = pendentes.Ilegiveis();
+        return () => !fechada && JanelaGrupoAberta && versao == versaoJanelaGrupo && ReferenceEquals(sessao, origem) &&
+            registros == origem.Revisao.HistoricoCompleto.Count && digitadas.SequenceEqual(pendentes.Todas()) &&
+            ilegiveis.SequenceEqual(pendentes.Ilegiveis()) && cancelamentoIa?.IsCancellationRequested == false;
+    }
+
+    bool ConferirRespostaDoGrupo(Func<bool> atual)
+    {
+        if (atual()) return true;
+        if (!fechada && cancelamentoIa?.IsCancellationRequested == false)
+            MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "O relatório ou a instrução mudou durante a consulta. Confira os valores e repita o pedido.");
+        return false;
     }
 
     // A fila pode concluir primeiro uma edição do A4 ou abrir outro relatório. Só aplique o lote
     // se a sessão e a revisão ainda forem aquelas em que a resposta foi comparada aos campos atuais.
-    Task<bool> AplicarResultadoDaRevisaoAsync(SessaoEdicao origem, Lote lote)
+    Task<bool> AplicarResultadoDaRevisaoAsync(SessaoEdicao origem, Lote lote, Func<bool> aindaValido)
     {
         var registros = origem.Revisao.HistoricoCompleto.Count;
         void Conferir(SessaoEdicao atual)
         {
-            if (cancelamentoIa?.IsCancellationRequested == true || !ReferenceEquals(atual, origem) ||
+            if (!aindaValido() || !ReferenceEquals(atual, origem) ||
                 atual.Revisao.HistoricoCompleto.Count != registros)
                 throw new ComandoRecusadoException("O ajuste foi cancelado ou o relatório mudou antes da aplicação. Sua edição foi preservada.");
         }
@@ -1367,8 +1439,8 @@ public sealed partial class MainWindow
     /// <summary>O corpo de <see cref="AjustarTextoComIaAsync"/> para um item; só roda com a espera já ligada.</summary>
     async Task AjustarItemNaVezAsync(string id)
     {
-        await AplicarJustificativaAsync();
         if (sessao is not { Revisao.Projeto: { } p } s || p.Item(id) is not { Incluido: true } it || !Editavel) return;
+        var atual = ConferenciaDoGrupo(s);
         var justificativa = it.Situacao.Justificativa ?? "";
         var original = it.Situacao.Original is JsonValue v && v.TryGetValue<string>(out var so) ? so : null;
         var situacao = SituacaoEfetiva(it) ?? "NAO_COMPROVADO";
@@ -1386,17 +1458,13 @@ public sealed partial class MainWindow
         try
         {
             var novos = IaAjusteItem.Ler(await PerguntarNaRevisaoAsync(prompt));
+            if (!ConferirRespostaDoGrupo(atual)) return;
             if (novos is { Count: > 0 } && IaAjusteItem.Problemas(novos, limites) is { Count: > 0 } recusados)
             {
                 // Grande demais ou contando a história da revisão: uma segunda chance, dizendo o que foi recusado.
                 etapaIa = "Pedindo um texto mais curto";
                 novos = IaAjusteItem.Ler(await PerguntarNaRevisaoAsync(IaAjusteItem.PromptCorrecao(prompt, novos, recusados)));
-            }
-            if (!ReferenceEquals(sessao, s) || p.Item(id) is not { Incluido: true } agora) return;
-            if ((agora.Situacao.Justificativa ?? "") != justificativa || (SituacaoEfetiva(agora) ?? "NAO_COMPROVADO") != situacao)
-            {
-                MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "A situação ou a instrução do item mudou. Peça o ajuste novamente.");
-                return;
+                if (!ConferirRespostaDoGrupo(atual)) return;
             }
             if (novos is not { Count: > 0 })
             {
@@ -1412,31 +1480,31 @@ public sealed partial class MainWindow
             var comandos = new List<Comando>();
             var ignorados = 0;
             var sugerida = novos.TryGetValue("situacao", out var sit) && sit != situacao ? sit : null;
-            if (sugerida is not null && !fixa && SituacaoEfetiva(agora) == situacao) comandos.Add(new DefinirSituacao(id, sugerida));
+            if (sugerida is not null && !fixa && SituacaoEfetiva(it) == situacao) comandos.Add(new DefinirSituacao(id, sugerida));
             foreach (var campo in Campos.Editaveis)
             {
                 if (!novos.TryGetValue(campo, out var texto) || texto.Trim().Length == 0) continue;
                 if (TextoEditado.Normalizar(texto) == TextoEditado.Normalizar(campos[campo])) continue;
-                if ((DadosEfetivos.TextoEfetivo(p, agora, campo) ?? "") != campos[campo]) { ignorados++; continue; } // editado durante a espera
+                if (pendentes.Pendente(campo)) { ignorados++; continue; }
                 comandos.Add(new DefinirCampo(id, campo, texto));
             }
             if (comandos.Count == 0)
             {
                 if (!s.Revisao.RegistrarConferenciaSemAlteracoes(id, ignorados))
                 {
-                    MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "Os campos foram editados durante a consulta. Confira o texto atual e repita o ajuste.");
+                    MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "Há campos com alterações pendentes. Confira o texto atual e repita o ajuste.");
                     return;
                 }
                 MostrarMensagem(InfoBarSeverity.Success, "Ajustar com a IA", "A IA manteve o texto: nada mudou.");
                 return;
             }
-            if (!await AplicarResultadoDaRevisaoAsync(s, new Lote(id, comandos, "Ajustado pela IA"))) return;
+            if (!await AplicarResultadoDaRevisaoAsync(s, new Lote(id, comandos, "Ajustado pela IA"), atual)) return;
             var textos = comandos.Count(c => c is DefinirCampo);
             MostrarMensagem(InfoBarSeverity.Success, "Ajustar com a IA",
                 $"A IA reajustou o item ({textos} {(textos == 1 ? "campo" : "campos")}"
                 + (comandos.Any(c => c is DefinirSituacao) ? $"; situação: {TextoSituacao(sugerida)}" : "") + "). Confira; um Desfazer volta tudo."
                 + (sugerida is not null && fixa ? $" A IA sugeriu {TextoSituacao(sugerida)}, mas a situação que você escolheu foi mantida." : "")
-                + (ignorados > 0 ? $" {ignorados} {(ignorados == 1 ? "campo editado" : "campos editados")} por você durante a espera {(ignorados == 1 ? "ficou" : "ficaram")} como estava." : ""));
+                + (ignorados > 0 ? $" Sugestões ignoradas em campos pendentes de validação: {ignorados}." : ""));
         }
         catch (Exception e) { MostrarErroDaIa(e); }
     }
@@ -1447,8 +1515,8 @@ public sealed partial class MainWindow
     /// Só roda com a espera já ligada (<see cref="IniciarEsperaIa"/>).</summary>
     async Task RecalcularTabelaNaVezAsync(string linhaEditada)
     {
-        await AplicarJustificativaAsync();
         if (sessao is not { Revisao.Projeto: { } p } s || !Editavel || !TabelasRevisao.TentarLer(linhaEditada, out var bloco, out _)) return;
+        var atual = ConferenciaDoGrupo(s);
         var linhas = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         var blocosJuntos = new[] { bloco };
         foreach (var id in TabelasRevisao.Ids(p).Where(i => TabelasRevisao.TentarLer(i, out var b, out _) && blocosJuntos.Contains(b)))
@@ -1465,12 +1533,7 @@ public sealed partial class MainWindow
         try
         {
             var saida = await PerguntarNaRevisaoAsync(prompt);
-            if (!ReferenceEquals(sessao, s)) return;
-            if (justificativa != TabelasRevisao.Justificativa(p, linhaEditada))
-            {
-                MostrarMensagem(InfoBarSeverity.Warning, "Resposta da IA descartada", "A instrução da linha mudou. Peça o recálculo novamente.");
-                return;
-            }
+            if (!ConferirRespostaDoGrupo(atual)) return;
             if (IaRecalculoIndices.Ler(saida, linhas.Keys) is not { } novas)
             {
                 MostrarMensagem(InfoBarSeverity.Warning, "Rever com a IA", "A resposta da IA não veio no formato esperado; nada mudou.");
@@ -1489,6 +1552,7 @@ public sealed partial class MainWindow
                 var antes = linhas[id];
                 var daLinha = new List<Comando>();
                 var textos = 0;
+                var recalculou = false;
                 // Esquadrias pedidas na instrução ("adicionar a porta de 80x210"): entram com a área calculada pelo editor.
                 if (ambientes && vaos is not null)
                     foreach (var (codigo, tipo, medidas) in vaos)
@@ -1501,7 +1565,6 @@ public sealed partial class MainWindow
                                 .Concat(daLinha.OfType<AcrescentarVao>().Select(v => v.Codigo)).ToHashSet(StringComparer.OrdinalIgnoreCase);
                             var cod = codigo.Length > 0 && !usados.Contains(codigo) ? codigo : ProximoCodigoLivre(usados, categoria);
                             daLinha.Add(Esquadrias.Nova(id, cod, tipo.Length > 0 ? tipo : categoria == CategoriaEsquadria.Janela ? "Janela" : "Porta", medidas));
-                            acrescentadas++;
                         }
                         catch (ComandoRecusadoException) { ignoradas++; }
                     }
@@ -1510,17 +1573,18 @@ public sealed partial class MainWindow
                 {
                     if (caminho == "situacao") { situacaoDaIa = texto; continue; }
                     if (caminho == "justificativa") { motivo = texto; continue; }
-                    if (!antes.ContainsKey(caminho) || texto.Trim().Length == 0) continue;
+                    if (!antes.ContainsKey(caminho)) { ignoradas++; continue; }
                     // No ambiente, a área de cada vão e o vão total são conta do editor, não da IA.
-                    if (ambientes && (caminho.StartsWith("resultado/", StringComparison.Ordinal) || caminho.EndsWith("/area", StringComparison.Ordinal))) continue;
-                    if (id == linhaEditada && editados.Contains(caminho)) continue; // o valor do usuário fica
                     if (TextoEditado.Normalizar(texto) == TextoEditado.Normalizar(antes[caminho])) continue;
-                    // Editado pelo usuário enquanto a IA respondia: a edição dele fica.
-                    if ((TabelasRevisao.TextoEfetivo(p, id, caminho) ?? "") != antes[caminho]) { ignoradas++; continue; }
+                    if (ambientes && (caminho.StartsWith("resultado/", StringComparison.Ordinal) || caminho.EndsWith("/area", StringComparison.Ordinal)) ||
+                        id == linhaEditada && (editados.Contains(caminho) || pendentes.Pendente(caminho)))
+                    {
+                        ignoradas++;
+                        continue;
+                    }
                     daLinha.Add(new DefinirCampo(id, caminho, texto));
                     textos++;
                 }
-                var editorDecide = false;
                 if (ambientes && daLinha.Count > 0)
                 {
                     // A conta do ambiente (áreas, vão total, mínimo, situação) é refeita pelo editor depois das mudanças da IA.
@@ -1528,12 +1592,14 @@ public sealed partial class MainWindow
                     {
                         var n = daLinha.Count;
                         daLinha = Esquadrias.Recalcular(trabalho, id, daLinha, "").Comandos.ToList();
-                        editorDecide = Esquadrias.Calcular(trabalho, id)?.Minimo is not null;
-                        if (daLinha.Count > n) contas++;
+                        recalculou = daLinha.Count > n;
                     }
                     catch (ComandoRecusadoException) { ignoradas++; continue; }
                 }
-                if (!editorDecide && TabelasRevisao.SituacaoLivreParaIa(trabalho, id) && situacaoDaIa is not null && antes["situacao"].Length > 0 && TabelasRevisao.SituacaoDeLinha(situacaoDaIa) is { } codigoSituacao
+                // Nunca aceitar um veredito avulso da IA para iluminação e ventilação.
+                // Até quando a resposta só traz "situacao", vale a conta local das esquadrias.
+                if (ambientes && situacaoDaIa is not null && situacaoDaIa != antes["situacao"]) ignoradas++;
+                if (!ambientes && TabelasRevisao.SituacaoLivreParaIa(trabalho, id) && situacaoDaIa is not null && antes["situacao"].Length > 0 && TabelasRevisao.SituacaoDeLinha(situacaoDaIa) is { } codigoSituacao
                     && situacaoDaIa != antes["situacao"])
                 {
                     daLinha.Add(new DefinirSituacao(id, codigoSituacao));
@@ -1546,6 +1612,8 @@ public sealed partial class MainWindow
                 {
                     trabalho = s.Revisao.Testar(new Lote(linhaEditada, [.. comandos, .. daLinha], "Revisto pela IA"));
                     comandos.AddRange(daLinha);
+                    acrescentadas += daLinha.OfType<AcrescentarVao>().Count();
+                    if (recalculou) contas++;
                     mudou += textos;
                 }
                 catch (ComandoRecusadoException) { ignoradas++; }
@@ -1560,14 +1628,14 @@ public sealed partial class MainWindow
                 MostrarMensagem(InfoBarSeverity.Success, "Rever com a IA", "A IA conferiu a tabela a partir de " + TabelasRevisao.Rotulo(linhaEditada) + ": nada mudou.");
                 return;
             }
-            if (!await AplicarResultadoDaRevisaoAsync(s, new Lote(linhaEditada, comandos, "Revisto pela IA"))) return;
+            if (!await AplicarResultadoDaRevisaoAsync(s, new Lote(linhaEditada, comandos, "Revisto pela IA"), atual)) return;
             var partes = new List<string>();
             if (acrescentadas > 0) partes.Add($"{acrescentadas} {(acrescentadas == 1 ? "esquadria acrescentada" : "esquadrias acrescentadas")}");
             if (mudou > 0) partes.Add($"{mudou} {(mudou == 1 ? "texto atualizado" : "textos atualizados")}");
             if (contas > 0) partes.Add("a conta do ambiente refeita pelo editor (área, vão total, mínimo e situação)");
             MostrarMensagem(InfoBarSeverity.Success, "Rever com a IA",
                 $"Revisão a partir de {TabelasRevisao.Rotulo(linhaEditada)}: {string.Join("; ", partes)}. Confira; um Desfazer volta tudo."
-                + (ignoradas > 0 ? $" {ignoradas} {(ignoradas == 1 ? "mudança não foi aplicada" : "mudanças não foram aplicadas")} (texto editado por você durante a espera ou recusado pela conferência)." : ""));
+                + (ignoradas > 0 ? $" {ignoradas} {(ignoradas == 1 ? "mudança não foi aplicada" : "mudanças não foram aplicadas")} (valor preservado ou recusado pela conferência)." : ""));
         }
         catch (Exception e) { MostrarErroDaIa(e); }
     }

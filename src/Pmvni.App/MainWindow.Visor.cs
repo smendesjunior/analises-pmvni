@@ -43,6 +43,14 @@ public sealed partial class MainWindow
         return $"Dados do BCI (GPI) de {dia}, {local:HH\\:mm}";
     }
     (string Nome, string Mapa, string Origem, IReadOnlyList<MobilidadePmu.Registro> Registros, TrechoLogradouro? Trecho)? viaDoRelatorio;
+    int? relatorioTerrenoPendente;
+
+    void CancelarRelatorioTerreno()
+    {
+        if (relatorioTerrenoPendente == pedidoRelatorioImoveis) pedidoRelatorioImoveis++;
+        relatorioTerrenoPendente = null;
+    }
+
     int pedidoFichaVisor;             // descarta fichas atrasadas quando o usuário clica em outro lote
 
     bool VisorAtivo => ReferenceEquals(I.AbasImoveis.SelectedItem, I.AbaVisor);
@@ -60,6 +68,23 @@ public sealed partial class MainWindow
         };
         I.SuperficieMapaVisor.SizeChanged += (_, _) => DisporPaineisDoVisor();
         I.AlternarCamadasVisor.Click += (_, _) => DisporPaineisDoVisor();
+        I.FiltroCamadasVisor.TextChanged += (_, _) =>
+        {
+            FiltrarCamadasVisor();
+            I.RolagemCamadasVisor.ChangeView(null, 0, null, true);
+        };
+        I.PainelCamadasVisor.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Escape) return;
+            if (I.FiltroCamadasVisor.Text.Length > 0) I.FiltroCamadasVisor.Text = "";
+            else
+            {
+                I.AlternarCamadasVisor.IsChecked = false;
+                DisporPaineisDoVisor();
+                webVisor?.Focus(FocusState.Programmatic);
+            }
+            e.Handled = true;
+        };
         I.AlternarSateliteVisor.Click += (_, _) =>
         {
             var ligar = I.AlternarSateliteVisor.IsChecked == true;
@@ -77,6 +102,7 @@ public sealed partial class MainWindow
             var pedido = ++pedidoRelatorioImoveis;
             try
             {
+                if (!await ConferirBaseDoRelatorioAsync(baseRua, pedido) || !VisorAtivo || viaDoRelatorio != via) return;
                 var html = RelatorioHtml.GerarVia(via.Nome, via.Mapa, via.Registros,
                     Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png"), via.Origem, via.Trecho);
                 relatorioDoVisor = true;
@@ -96,7 +122,8 @@ public sealed partial class MainWindow
         I.BotaoRelatorioFicha.Click += async (_, _) =>
         {
             if (fichaVisorAtual is not { } f || baseDoVisor is not { } b) return;
-            var reg = f.NoCadastro ? b.Cadastro.PorInscricao(f.Inscricao).OrderBy(TextosConsulta.Baixada).FirstOrDefault() : null;
+            if (!f.PodeGerarRelatorio) return;
+            var reg = f.NoCadastro ? b.Cadastro.RegistroUnico(f.Inscricao) : null;
             if (reg is null && f.LoteSelecionado is null) return;
             relatorioDoVisor = true;
             await AbrirRelatorioDoImovelAsync(reg, f);
@@ -169,7 +196,15 @@ public sealed partial class MainWindow
             }
             else cor = new Grid { Width = 32, Height = 32, VerticalAlignment = VerticalAlignment.Center, Children = { amostra } };
 
-            var linha = new Grid { ColumnSpacing = 4, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+            var chave = DeteccaoPesquisa.Chave(nome + " " + id + (id switch
+            {
+                "app" or "hidro" => " APP canalização curso água",
+                "dnit" => " BR262 BR 262 rodovia",
+                "zoneamento" => " PDM zona",
+                "auc" => " AUC",
+                _ => ""
+            }));
+            var linha = new Grid { Tag = chave, ColumnSpacing = 4, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent) };
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             linha.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -202,7 +237,32 @@ public sealed partial class MainWindow
                 Logico(c, "visivel"), Logico(c, "reordenavel"), Logico(c, "cor"), Texto(c, "amostra"));
         I.ListaCamadasVisor.Children.Add(new MenuFlyoutSeparator { Margin = new Thickness(0, 6, 0, 6) });
         Item("satelite", "Imagem de satélite", "#5f5e5a", "#444441", "poligono", false);
-        I.NotaCamadasVisor.Text = "A imagem de satélite precisa de internet. Base: pasta QGIS (somente leitura).";
+        FiltrarCamadasVisor();
+        var faltam = new[] { Camada.Zoneamento, Camada.HidroApp, Camada.FaixaDominioDer, Camada.Logradouros }
+            .Where(c => baseDoVisor?[c] is not { Feicoes.Count: > 0 }).Select(FontesQgis.Rotulo).ToList();
+        I.NotaCamadasVisor.Text = "Base QGIS em modo de leitura. Satélite requer internet." +
+            (faltam.Count == 0 ? "" : "\nSem dados de " + string.Join(", ", faltam) + ".");
+    }
+
+    // O filtro incide apenas sobre a lista. A visibilidade no mapa e a ordem salva são independentes.
+    void FiltrarCamadasVisor()
+    {
+        var termo = DeteccaoPesquisa.Chave(I.FiltroCamadasVisor.Text);
+        var encontrou = false;
+        foreach (var item in I.ListaCamadasVisor.Children)
+        {
+            if (item is Grid { Tag: string chave } linha)
+            {
+                var exibir = chave.Contains(termo, StringComparison.Ordinal);
+                linha.Visibility = exibir ? Visibility.Visible : Visibility.Collapsed;
+                encontrou |= exibir;
+                // Reordenar com linhas ocultas mudaria a posição das camadas fora do filtro.
+                if (linha.Children.FirstOrDefault() is Border alca)
+                    alca.Visibility = termo.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            else item.Visibility = termo.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        I.SemCamadasVisor.Visibility = encontrou ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>A cor CSS da página (#rgb, #rrggbb, #rrggbbaa ou rgb[a](r,g,b[,a])) como pincel; o resto fica transparente.</summary>
@@ -357,7 +417,7 @@ public sealed partial class MainWindow
     {
         viaDoRelatorio = null;
         I.RelatorioVia.Visibility = Visibility.Collapsed;
-        I.RotuloFichaVisor.Text = "Lote selecionado";
+        I.RotuloFichaVisor.Text = f?.Edificacao == true ? "Edificação selecionada" : "Lote selecionado";
         I.BotaoGoogleFicha.Visibility = I.BotaoCopiarFicha.Visibility = Visibility.Visible;
         StatusDaFicha(null);
         fichaVisorAtual = f;
@@ -369,7 +429,7 @@ public sealed partial class MainWindow
         I.TextoFichaVazia.Text = mensagem ?? "Clique num lote do mapa ou procure a inscrição para ver os dados do cadastro e da base.";
         if (f is null) return;
         I.TituloFichaVisor.Text = f.InscricaoFormatada.Length > 0 ? f.InscricaoFormatada : "Sem inscrição no desenho";
-        I.BotaoRelatorioFicha.Visibility = f.NoCadastro || f.LoteSelecionado is not null ? Visibility.Visible : Visibility.Collapsed;
+        I.BotaoRelatorioFicha.Visibility = f.PodeGerarRelatorio ? Visibility.Visible : Visibility.Collapsed;
         foreach (var l in f.Linhas) AdicionarLinhaFicha(l);
     }
 
@@ -472,6 +532,7 @@ public sealed partial class MainWindow
     {
         if (relatorioAberto is not null) return; // com o relatório à vista, o seletor fica escondido
         var visor = VisorAtivo;
+        if (!visor) CancelarRelatorioTerreno();
         Faixa.Habilitar(ComandosApp.ImoveisDemarcar, PodeDemarcarTerreno);
         var google = GoogleMapsAtivo;
         I.VistaPesquisa.Visibility = visor || google ? Visibility.Collapsed : Visibility.Visible;
@@ -659,14 +720,30 @@ public sealed partial class MainWindow
             case "instrucoesTerreno":
                 MostrarMensagem(InfoBarSeverity.Informational, "Demarcar terreno", "Clique nos vértices. Enter ou duplo clique fecha o polígono e gera o relatório. Para cancelar, clique novamente na ferramenta.");
                 break;
+            case "regiaoLimpa":
+                CancelarRelatorioTerreno();
+                break;
             case "regiaoIncompleta":
+                CancelarRelatorioTerreno();
                 MostrarMensagem(InfoBarSeverity.Warning, "Demarcar terreno", "Marque pelo menos três vértices.");
                 break;
-            case "relatorioTerreno" when VisorAtivo && baseDoVisor is { } baseTerreno && m.TryGetProperty("pontos", out var pontos):
-                if (TerrenoNoMapa.VerticesDaPagina(pontos) is not { } vertices) break;
+            case "relatorioTerreno" when PodeDemarcarTerreno && baseDoVisor is { } baseTerreno && m.TryGetProperty("pontos", out var pontos):
+                CancelarRelatorioTerreno();
+                if (TerrenoNoMapa.VerticesDaPagina(pontos) is not { } vertices)
+                {
+                    CoreVisor?.PostWebMessageAsJson("""{"tipo":"revisarRegiao"}""");
+                    MostrarMensagem(InfoBarSeverity.Warning, "Demarcar terreno", "Confira os vértices e tente novamente.");
+                    break;
+                }
                 var pedidoTerreno = ++pedidoRelatorioImoveis;
+                relatorioTerrenoPendente = pedidoTerreno;
                 try
                 {
+                    if (!await ConferirBaseDoRelatorioAsync(baseTerreno, pedidoTerreno) || !VisorAtivo)
+                    {
+                        if (pedidoTerreno == pedidoRelatorioImoveis) CoreVisor?.PostWebMessageAsJson("""{"tipo":"revisarRegiao"}""");
+                        break;
+                    }
                     var html = await Task.Run(() => RelatorioHtml.GerarTerreno(baseTerreno, IndicacaoTerreno.DaRegiao(vertices),
                         Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png")));
                     if (fechada || pedidoTerreno != pedidoRelatorioImoveis || !VisorAtivo || !ReferenceEquals(baseTerreno, baseDoVisor)) break;
@@ -683,7 +760,15 @@ public sealed partial class MainWindow
                     I.BotaoCotas.Visibility = Visibility.Collapsed;
                     AtualizarComandosDeImoveis();
                 }
-                catch (Exception erro) { MostrarMensagem(InfoBarSeverity.Warning, "Relatório do terreno", erro.Message); }
+                catch (Exception erro)
+                {
+                    if (!fechada && pedidoTerreno == pedidoRelatorioImoveis && VisorAtivo && ReferenceEquals(baseTerreno, baseDoVisor))
+                    {
+                        CoreVisor?.PostWebMessageAsJson("""{"tipo":"revisarRegiao"}""");
+                        MostrarMensagem(InfoBarSeverity.Warning, "Relatório do terreno", erro.Message);
+                    }
+                }
+                finally { if (relatorioTerrenoPendente == pedidoTerreno) relatorioTerrenoPendente = null; }
                 break;
             case "buscarLotes" when baseDoVisor is { } cadastro &&
                 m.TryGetProperty("valor", out var valor) && valor.ValueKind == JsonValueKind.String &&
@@ -706,6 +791,7 @@ public sealed partial class MainWindow
             }
             case "modo3d":
                 visorEm3d = m.GetProperty("ativo").GetBoolean();
+                if (visorEm3d) CancelarRelatorioTerreno();
                 AtualizarVisibilidadeDaFicha(m.GetProperty("temSelecao").GetBoolean());
                 break;
             case "selecaoExibida" when m.TryGetProperty("pedido", out var idSelecao) && idSelecao.TryGetInt64(out var pedidoSelecao):
@@ -743,6 +829,7 @@ public sealed partial class MainWindow
                 }
                 break;
             case "loteamento" when m.TryGetProperty("nome", out var nomeLoteamento):
+                CancelarRelatorioTerreno();
                 pedidoFichaVisor++;
                 MostrarFichaNativa(null);
                 I.RotuloFichaVisor.Text = "Perímetro do loteamento";
@@ -753,6 +840,7 @@ public sealed partial class MainWindow
                 AtualizarVisibilidadeDaFicha(true);
                 break;
             case "viaPmu" when baseDoVisor is { } baseRua && m.TryGetProperty("nome", out var nomeVia):
+                CancelarRelatorioTerreno();
                 pedidoFichaVisor++;
                 var trecho = m.TryGetProperty("trechoQgis", out var refTrecho) && refTrecho.TryGetInt32(out var indiceTrecho)
                     ? baseRua.Mobilidade.TrechoDoEixo(indiceTrecho) : null;
@@ -770,14 +858,14 @@ public sealed partial class MainWindow
                 }
                 AtualizarVisibilidadeDaFicha(true);
                 MostrarFichaVia(ruaPmu, origem, registros, trecho);
-                if (m.TryGetProperty("mapa", out var mapaRua) && mapaRua.GetString() is { } png && png.StartsWith("data:image/png;base64,", StringComparison.Ordinal))
-                {
-                    viaDoRelatorio = (ruaPmu, png, origem, registros, trecho);
-                    I.RelatorioVia.Visibility = Visibility.Visible;
-                }
+                var imagemRua = m.TryGetProperty("mapa", out var mapaRua) && mapaRua.GetString() is { } png &&
+                    png.StartsWith("data:image/png;base64,", StringComparison.Ordinal) ? png : "";
+                viaDoRelatorio = (ruaPmu, imagemRua, origem, registros, trecho);
+                I.RelatorioVia.Visibility = Visibility.Visible;
                 break;
             case "lote" or "edificacao" when m.TryGetProperty("i", out var i) && i.TryGetInt32(out var indice) && baseDoVisor is { } b:
                 var edificacao = m.GetProperty("tipo").GetString() == "edificacao";
+                CancelarRelatorioTerreno();
                 var pedido = ++pedidoFichaVisor;
                 I.RolagemFichaVisor.ChangeView(null, 0, null, true);
                 AtualizarVisibilidadeDaFicha(indice >= 0);
@@ -988,6 +1076,8 @@ public sealed partial class MainWindow
     /// <summary>Tira a página do mapa (o WebView2 sai e é fechado); a próxima abertura da aba cria outra. As camadas geradas ficam.</summary>
     void DescartarWebDoVisor()
     {
+        CancelarRelatorioTerreno();
+        consultaFichaVisor?.Cancel();
         buscaCadastroVisor?.Cancel();
         selecaoEnviadaVisor = null;
         pedidoFichaVisor++;
@@ -997,6 +1087,8 @@ public sealed partial class MainWindow
         AtualizarVisibilidadeDaFicha(false);
         baseDoVisor = null;
         I.ListaCamadasVisor.Children.Clear();
+        I.FiltroCamadasVisor.Text = "";
+        caixaSatelite = null;
         MostrarFichaNativa(null);
         if (webVisor is { } web)
         {
@@ -1039,7 +1131,8 @@ public sealed partial class MainWindow
         I.AlternarCamadasVisor.Margin = new Thickness(10, estreita ? 54 : 10, 0, 0);
         I.AlternarCamadasVisor.Width = Math.Min(100, Math.Max(72, faixaLivre - 66));
         // 2026-12-02: Satélite logo à direita de Camadas, na mesma altura (a busca do mapa começa depois dos dois: recuo 214 px na página)
-        I.AlternarSateliteVisor.Visibility = I.AlternarCamadasVisor.Visibility;
+        // Com pouco espaço, "Imagem de satélite" continua disponível dentro de Camadas.
+        I.AlternarSateliteVisor.Visibility = camadas && faixaLivre >= 226 ? Visibility.Visible : Visibility.Collapsed;
         I.AlternarSateliteVisor.Margin = new Thickness(10 + I.AlternarCamadasVisor.Width + 8, estreita ? 54 : 10, 0, 0);
         I.PainelCamadasVisor.Width = Math.Max(0, Math.Min(264, faixaLivre - (estreita ? 59 : 20)));
         I.PainelCamadasVisor.Margin = new Thickness(10, estreita ? 98 : 54, 10, 38);

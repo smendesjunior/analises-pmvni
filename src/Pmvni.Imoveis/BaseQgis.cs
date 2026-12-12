@@ -43,6 +43,7 @@ public sealed class BaseQgis
     readonly Dictionary<long, List<RegistroCadastro>> candidatosPorNumero = [];
     readonly ConcurrentDictionary<Feicao, Feicao?> lotesDasEdificacoes = new(ReferenceEqualityComparer.Instance);
     public IReadOnlyList<string> Avisos { get; }
+    internal bool LeituraIncompleta { get; private set; }
 
     BaseQgis(Inventario inventario, Cadastro cadastro, List<string> avisos)
     {
@@ -54,18 +55,55 @@ public sealed class BaseQgis
 
     public CamadaCarregada? this[Camada c] => camadas.GetValueOrDefault(c);
 
+    /// <summary>Índice do registro no SHP/DBF para a posição no visor, que omite registros sem geometria válida.</summary>
+    public int? PosicaoDaFeicaoLote(int indice) => posicoesDosLotes.TryGetValue(indice, out var posicao) ? posicao : null;
+
+    internal int PosicaoDoLote(Feicao lote) => posicoesDosLotes[lote.Indice];
+
+    internal bool TemEixoBr262 { get; private set; }
+
+    // Antes da quantização do visor, rejeitar números sobre uma divisa ou em polígonos sobrepostos.
+    internal Feicao? LoteDoNumero(Point ponto)
+    {
+        if (this[Camada.Lotes] is not { } lotes) return null;
+        Feicao? unico = null;
+        foreach (var f in lotes.Perto(ponto.EnvelopeInternal))
+        {
+            if (!f.Geometria!.Covers(ponto)) continue;
+            if (unico is not null) return null;
+            unico = f;
+        }
+        return unico;
+    }
+
+    internal List<string> NumerosNoLote(Geometry area, IReadOnlyList<Feicao> lotes)
+    {
+        if (this[Camada.NumerosLote] is not { } numeros) return [];
+        var manual = lotes is [{ Indice: < 0 }];
+        return numeros.Perto(area.EnvelopeInternal)
+            .Where(n => n.Geometria is Point ponto && area.Covers(ponto)
+                && (manual || LoteDoNumero(ponto) is { } unico && lotes.Contains(unico)))
+            .Select(n => n.Atributo("LOTE")?.Trim() ?? "").Where(v => v.Length > 0)
+            .Distinct().Order(StringComparer.Ordinal).ToList();
+    }
+
     /// <summary>Os 11 primeiros dígitos da inscrição (distrito, setor, quadra e lote), sem a unidade: identificam o terreno.</summary>
     public static string? Terreno(string inscricao) => inscricao.Length == 14 && inscricao.All(char.IsAsciiDigit) ? inscricao[..11] : null;
 
     public static BaseQgis Carregar(string pasta, IProgress<string>? progresso = null, CancellationToken ct = default)
     {
         progresso?.Report("Conferindo os arquivos da pasta…");
-        var inv = FontesQgis.Verificar(pasta, ct);
+        return Ler(FontesQgis.Verificar(pasta, ct), progresso, ct);
+    }
+
+    internal static BaseQgis Ler(Inventario inv, IProgress<string>? progresso, CancellationToken ct)
+    {
         if (!inv.Utilizavel) throw new FileNotFoundException(inv.Avisos.FirstOrDefault() ?? "Base QGIS não encontrada.");
         progresso?.Report("Lendo as fontes da base…");
         var cad = inv.BaseCadastral is { } fonteCadastro ? Cadastro.Carregar(fonteCadastro.Caminho, ct) : Cadastro.SemFonte();
         var avisos = new List<string>(inv.Avisos);
         var b = new BaseQgis(inv, cad, avisos) { Mobilidade = MobilidadePmu.Carregar(inv.Pasta, avisos, ct) };
+        b.LeituraIncompleta = inv.LeituraParcial || avisos.Count > inv.Avisos.Count;
         b.IndexarNumerosDoCadastro(ct);
         foreach (var (camada, fonte) in inv.Camadas)
         {
@@ -87,28 +125,45 @@ public sealed class BaseQgis
                         continue;
                     }
                 }
-                var feicoes = Shapefile.Ler(fonte.Caminho, ct);
-                var invalidas = 0;
+                var geografica = Shapefile.EhGeografico(fonte.Caminho);
+                var feicoes = Shapefile.Ler(fonte.Caminho, geografica, exigirCorrespondencia: true, ct);
+                var dimensao = camada switch
+                {
+                    Camada.HidroApp or Camada.CursosAgerh or Camada.Logradouros => Dimension.Curve,
+                    Camada.NumerosLote or Camada.Numeracao => Dimension.Point,
+                    _ => Dimension.Surface,
+                };
+                var corrigidas = 0;
+                var descartadas = 0;
                 var validas = new List<Feicao>(feicoes.Count);
                 foreach (var f in feicoes)
                 {
+                    ct.ThrowIfCancellationRequested();
                     if (f.Geometria is not { IsEmpty: false } g) continue;
-                    if (g is Polygon or MultiPolygon && !g.IsValid)
+                    if (g.Dimension != dimensao) throw new InvalidDataException("tipo de geometria incompatível com a camada");
+                    if (!g.IsValid)
                     {
-                        invalidas++;
-                        // Se nem o buffer 0 conserta, a feição fica como está em vez de derrubar a carga da base inteira.
+                        if (dimensao != Dimension.Surface) { descartadas++; continue; }
                         Geometry corrigida;
                         try { corrigida = g.Buffer(0); }
-                        catch (TopologyException) { corrigida = g; }
+                        catch (TopologyException) { descartadas++; continue; }
+                        if (corrigida.IsEmpty || !corrigida.IsValid) { descartadas++; continue; }
+                        corrigidas++;
                         validas.Add(f with { Geometria = corrigida });
                     }
                     else validas.Add(f);
                 }
-                if (invalidas > 0) avisos.Add($"{FontesQgis.Rotulo(camada)}: {invalidas} geometria(s) inválida(s) corrigida(s) só na memória (buffer 0) para os cálculos.");
-                b.camadas[camada] = new CamadaCarregada(camada, fonte, validas, Shapefile.EhGeografico(fonte.Caminho));
+                var rotulo = FontesQgis.Rotulo(camada);
+                var semForma = feicoes.Count - validas.Count - descartadas;
+                if (semForma > 0) avisos.Add($"{rotulo} tem {semForma} registro(s) sem geometria ou excluído(s).");
+                if (corrigidas > 0) avisos.Add($"{rotulo} teve {corrigidas} geometria(s) inválida(s) corrigida(s) só na memória (buffer 0) para os cálculos.");
+                if (descartadas > 0) avisos.Add($"{rotulo} teve {descartadas} geometria(s) inválida(s) descartada(s). A cobertura é incompleta.");
+                if (validas.Count == 0) { avisos.Add($"{rotulo} sem geometrias utilizáveis. Cruzamento indisponível."); continue; }
+                b.camadas[camada] = new CamadaCarregada(camada, fonte, validas, geografica);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
             {
+                b.LeituraIncompleta = true;
                 avisos.Add($"{FontesQgis.Rotulo(camada)} não abriu ({e.Message}).");
             }
         }
@@ -120,14 +175,19 @@ public sealed class BaseQgis
                 b.posicoesDosLotes.Add(f.Indice, posicao);
                 if (f.Atributo("InscImob") is not { Length: > 0 } i) continue;
                 // A chave normalizada (2026-11-17): pontos, sufixos e lote com 3 ou 5 dígitos no desenho não impedem a ligação.
-                Acrescentar(b.lotesPorInscricao, Inscricoes.Normalizar(i) ?? i, f);
-                if (Inscricoes.Terreno(i) is { } t) Acrescentar(b.lotesPorTerreno, t, f);
+                if (Inscricoes.Normalizar(i) is not { } chave) continue;
+                Acrescentar(b.lotesPorInscricao, chave, f);
+                Acrescentar(b.lotesPorTerreno, chave[..11], f);
             }
         if (b[Camada.Edificacoes] is { } edificacoes)
             foreach (var f in edificacoes.Feicoes)
                 if (Inscricoes.Normalizar(f.Atributo("InscImob")) is { } insc)
                     Acrescentar(b.edificacoesPorInscricao, insc, f);
-        if (b[Camada.Logradouros] is { } ruas) b.Mobilidade.AssociarEixos(ruas.Feicoes, ct);
+        if (b[Camada.Logradouros] is { } ruas)
+        {
+            b.TemEixoBr262 = ruas.Feicoes.Any(f => MapaLocalizacao.EhBr262(f.Atributo("NomeLogra") ?? ""));
+            b.Mobilidade.AssociarEixos(ruas.Feicoes, ct);
+        }
         return b;
     }
 
@@ -142,14 +202,11 @@ public sealed class BaseQgis
     /// do condomínio).</summary>
     public (VinculoMapa Vinculo, IReadOnlyList<Feicao> Lotes) Vincular(string inscricao)
     {
-        if (this[Camada.Lotes] is null) return (VinculoMapa.SemLote, []);
-        if (lotesPorInscricao.TryGetValue(Inscricoes.Normalizar(inscricao) ?? inscricao, out var exatos))
+        if (this[Camada.Lotes] is null || Inscricoes.Normalizar(inscricao) is not { } chave) return (VinculoMapa.SemLote, []);
+        if (lotesPorInscricao.TryGetValue(chave, out var exatos))
             return exatos.Count == 1 ? (VinculoMapa.Confirmado, exatos) : (VinculoMapa.Ambiguo, exatos);
-        if (Inscricoes.Terreno(inscricao) is { } t && lotesPorTerreno.TryGetValue(t, out var mesmos))
-        {
-            var distintos = mesmos.Select(f => Inscricoes.Normalizar(f.Atributo("InscImob"))).Distinct(StringComparer.Ordinal).Count();
-            return distintos == 1 && mesmos.Count == 1 ? (VinculoMapa.MesmoTerreno, mesmos) : (VinculoMapa.Ambiguo, mesmos);
-        }
+        if (lotesPorTerreno.TryGetValue(chave[..11], out var mesmos))
+            return mesmos.Count == 1 ? (VinculoMapa.MesmoTerreno, mesmos) : (VinculoMapa.Ambiguo, mesmos);
         return (VinculoMapa.SemLote, []);
     }
 
@@ -183,7 +240,7 @@ public sealed class BaseQgis
         lotesDasEdificacoes.GetOrAdd(edificacao, static (e, b) => b.LocalizarLoteDaEdificacao(e), this);
 
     internal int? PosicaoDoLoteDaEdificacao(Feicao edificacao) =>
-        LoteDaEdificacao(edificacao) is { } lote ? posicoesDosLotes[lote.Indice] : null;
+        LoteDaEdificacao(edificacao) is { } lote ? PosicaoDoLote(lote) : null;
 
     Feicao? LocalizarLoteDaEdificacao(Feicao edificacao)
     {
@@ -207,6 +264,8 @@ public sealed class BaseQgis
         foreach (var registro in Cadastro.Registros)
         {
             ct.ThrowIfCancellationRequested();
+            if (Inscricoes.Normalizar(registro.InscricaoMunicipal) is { } chave && chave != registro.InscricaoMunicipal)
+                Indexar(chave);
             Indexar(registro.Endereco);
             Indexar(registro.Campo("n_documento"));
             foreach (var campo in Cadastro.Campos) Indexar(registro.Campo(campo.Id));
@@ -248,7 +307,8 @@ public sealed class BaseQgis
             ct.ThrowIfCancellationRequested();
             var encontrouDocumento = documento && Digitos(registro.Campo("n_documento")) == numero;
             var encontrouInscricao = numero.Length >= 3 &&
-                Digitos(registro.InscricaoMunicipal).Contains(numero, StringComparison.Ordinal);
+                (Digitos(registro.InscricaoMunicipal).Contains(numero, StringComparison.Ordinal) ||
+                 (numero.Length == Inscricoes.Digitos && Inscricoes.Normalizar(registro.InscricaoMunicipal) == numero));
             if (!encontrouDocumento && !encontrouInscricao &&
                 !Pesquisa.Corresponde(registro.Endereco, Condicao.Contem, valor) &&
                 !Cadastro.Campos.Any(c => Pesquisa.Corresponde(registro.Campo(c.Id), Condicao.Contem, valor)))
@@ -259,7 +319,7 @@ public sealed class BaseQgis
                 if (lote.Geometria is not { IsEmpty: false, Dimension: NetTopologySuite.Geometries.Dimension.Surface }) continue;
                 var inscricao = Inscricoes.Formatar(lote.Atributo("InscImob") ?? registro.InscricaoMunicipal);
                 var endereco = registro.Endereco;
-                lotes.TryAdd(posicoesDosLotes[lote.Indice], string.IsNullOrWhiteSpace(endereco) ? inscricao : $"{inscricao} · {endereco}");
+                lotes.TryAdd(PosicaoDoLote(lote), string.IsNullOrWhiteSpace(endereco) ? inscricao : $"{inscricao} · {endereco}");
                 if (lotes.Count == 12) return lotes.Select(l => (l.Key, l.Value)).ToArray();
             }
         }
@@ -301,6 +361,7 @@ public sealed class AnaliseImovel
     public Geometry? Lote { get; init; }
     public double? AreaArmazenada { get; init; }
     public IReadOnlyList<ParteZona> Zonas { get; init; } = [];
+    internal ZoneamentoLote? Zoneamento { get; init; }
     public IReadOnlyList<Confrontante> Confrontantes { get; init; } = [];
     public IReadOnlyList<Frente> Frentes { get; init; } = [];
     public IReadOnlyList<Edificacao> Edificacoes { get; init; } = [];
@@ -322,9 +383,7 @@ public sealed class AnaliseImovel
         var insc = r.InscricaoMunicipal;
         var (vinculo, lotes) = selecao;
         var naoConsultadas = Enum.GetValues<Camada>().Where(c => b[c] is null).Select(FontesQgis.Rotulo).ToList();
-        var unidades = BaseQgis.Terreno(insc) is { } t
-            ? b.Cadastro.Registros.Where(x => x.LinhaFonte != r.LinhaFonte && x.InscricaoMunicipal.StartsWith(t, StringComparison.Ordinal)).ToList()
-            : [];
+        var unidades = b.Cadastro.DoMesmoTerreno(insc).Where(x => x.LinhaFonte != r.LinhaFonte).ToList();
         if (lotes.Count == 0)
             return new AnaliseImovel { Registro = r, Vinculo = vinculo, NaoConsultadas = naoConsultadas, UnidadesDoTerreno = unidades };
 
@@ -335,27 +394,7 @@ public sealed class AnaliseImovel
         double? areaArm = lotes.Sum(f => Numero(f.Atributo("AREA")) ?? 0) is var s && s > 0 ? s : null;
         ct.ThrowIfCancellationRequested();
 
-        // Zonas: a parte do lote em cada zona (nunca "a primeira zona").
-        var zonas = new List<ParteZona>();
-        if (b[Camada.Zoneamento] is { } zon)
-        {
-            var porZona = new Dictionary<string, double>(StringComparer.Ordinal);
-            foreach (var z in zon.Perto(lote.EnvelopeInternal))
-                if (z.Geometria!.Intersects(lote))
-                {
-                    double a;
-                    // Geometria inválida na base: a zona fica de fora, como no resto do módulo, sem derrubar a análise.
-                    try { a = z.Geometria.Intersection(lote).Area; }
-                    catch (NetTopologySuite.Geometries.TopologyException) { continue; }
-                    if (a < 0.01) continue;
-                    var nome = z.Atributo("ZONA") ?? "(sem nome)";
-                    porZona[nome] = porZona.GetValueOrDefault(nome) + a;
-                }
-            var total = lote.Area;
-            // Sobras de encaixe do desenho (menos de 5 m² e de 0,5% do lote) não contam como parte em outra zona.
-            zonas = porZona.Where(p => p.Value >= 5 || (total > 0 && p.Value / total >= 0.005))
-                .OrderByDescending(p => p.Value).Select(p => new ParteZona(p.Key, p.Value, total > 0 ? p.Value / total * 100 : 0)).ToList();
-        }
+        var zoneamento = ZoneamentoLote.Consultar(b, lote);
 
         // Confrontantes: lotes a menos de 0,5 m, com o comprimento da divisa comum e a direção a partir do centro do lote.
         var confrontantes = new List<Confrontante>();
@@ -380,7 +419,7 @@ public sealed class AnaliseImovel
             foreach (var v in vizinhos)
             {
                 var i = v.F.Atributo("InscImob");
-                var cad = i is null ? null : b.Cadastro.PorInscricao(i).FirstOrDefault();
+                var cad = i is null ? null : b.Cadastro.RegistroUnico(i);
                 confrontantes.Add(new Confrontante(n++, i, Direcao(Azimute(centro, v.Meio)), v.Divisa, cad?.Endereco, cad?.Situacao, v.F.Geometria!));
             }
         }
@@ -408,16 +447,15 @@ public sealed class AnaliseImovel
         var ponto = lote.InteriorPoint;
         string? Contem(Camada c, string campo) => b[c]?.Perto(ponto.EnvelopeInternal).FirstOrDefault(f => f.Geometria!.Covers(ponto))?.Atributo(campo);
         var quadra = b[Camada.Quadras]?.Perto(ponto.EnvelopeInternal).FirstOrDefault(f => f.Geometria!.Covers(ponto));
-        var numeros = b[Camada.NumerosLote]?.Perto(lote.EnvelopeInternal).Where(f => lote.Covers(f.Geometria!)).Select(f => f.Atributo("LOTE")).Where(x => x is not null).Distinct().ToList();
-        var perUrb = b[Camada.PerimetroUrbano] is { } pu
-            ? (pu.Perto(ponto.EnvelopeInternal).FirstOrDefault(f => f.Geometria!.Covers(ponto)) is { } p ? p.Atributo("NOME") ?? "Dentro do perímetro urbano" : "Fora do perímetro urbano")
-            : null;
+        var numeros = b.NumerosNoLote(lote, lotes);
+        var perUrb = CondicionantesTerritoriais.Cobertura(b, lote, Camada.PerimetroUrbano, "NOME");
+        var auc = CondicionantesTerritoriais.Cobertura(b, lote, Camada.Auc, "Perímetro", "Perimetro");
 
         return new AnaliseImovel
         {
-            Registro = r, Vinculo = vinculo, Lotes = lotes, Lote = lote, AreaArmazenada = areaArm, Zonas = zonas,
+            Registro = r, Vinculo = vinculo, Lotes = lotes, Lote = lote, AreaArmazenada = areaArm, Zonas = zoneamento.Partes, Zoneamento = zoneamento,
             Confrontantes = confrontantes, Frentes = frentes, Edificacoes = edificacoes,
-            PerimetroUrbano = perUrb, Auc = Contem(Camada.Auc, "Perímetro") ?? (b[Camada.Auc] is null ? null : ""),
+            PerimetroUrbano = perUrb == "" ? "Fora do perímetro urbano da base" : perUrb, Auc = auc,
             Loteamento = Contem(Camada.Loteamentos, "nome"), Quadra = quadra?.Atributo("QUADRA"), ZonaDaQuadra = quadra?.Atributo("ZONA"),
             NumeroLoteDesenho = numeros is { Count: > 0 } ? string.Join(", ", numeros) : null,
             UnidadesDoTerreno = unidades, NaoConsultadas = naoConsultadas,

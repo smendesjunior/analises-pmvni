@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -17,37 +18,48 @@ public sealed partial class PaginaAjustes
     IReadOnlyList<OpcaoAjusteTela> LerOpcoes()
     {
         var recursos = Application.Current.Resources;
-        var estiloTitulo = recursos.TryGetValue("PmvniAjusteTitulo", out var t) ? t as Style : null;
-        var estiloGrupo = recursos.TryGetValue("PmvniAjusteGrupoTitulo", out var g) ? g as Style : null;
+        var estiloTitulo = recursos.TryGetValue(OpcoesCategoriaAjustes.EstiloTitulo, out var t) ? t as Style : null;
+        var estiloGrupo = recursos.TryGetValue(OpcoesCategoriaAjustes.EstiloGrupo, out var g) ? g as Style : null;
         var estiloLinha = Resources.TryGetValue("Linha", out var l) ? l as Style : null;
         var lista = new List<OpcaoAjusteTela>();
         foreach (var c in CategoriasAjustes.Menu)
         {
             if (!categorias.TryGetValue(c.Tag, out var pagina)) continue;
-            var grupo = "";
+            var opcoes = new OpcoesCategoriaAjustes(c, lista);
             Visitar(pagina);
 
             void Visitar(DependencyObject? o)
             {
                 switch (o)
                 {
-                    case null or ItemsRepeater:
+                    // O catálogo sobrevive às atualizações desses painéis. Os controles recriados perderiam o foco.
+                    case Panel painel when painel == PainelModelosIa || painel == GruposDoPlugin || painel == GradeComparativo
+                        || painel == LinhasModelos || painel == ListaComponentesKit:
                         return;
-                    case TextBlock tb when estiloGrupo is not null && ReferenceEquals(tb.Style, estiloGrupo):
-                        grupo = tb.Text;
-                        if (grupo.Length > 0) lista.Add(new OpcaoAjusteTela(c.Tag, "", grupo, "", tb, EhGrupo: true));
+                    case TextBlock { IsTextSelectionEnabled: false } tb when estiloGrupo is not null && ReferenceEquals(tb.Style, estiloGrupo):
+                        opcoes.Grupo(tb.Text, tb);
                         return;
-                    case TextBlock tb when estiloTitulo is not null && ReferenceEquals(tb.Style, estiloTitulo):
-                        if (tb.Text.Length > 0) lista.Add(new OpcaoAjusteTela(c.Tag, grupo, tb.Text, AjudaAoLado(tb), LinhaDe(tb, estiloLinha)));
+                    case TextBlock tb when tb != TituloResumoKit && estiloTitulo is not null && ReferenceEquals(tb.Style, estiloTitulo):
+                        opcoes.Linha(tb.Text, LinhaDe(tb, estiloLinha), AjudaAoLado(tb));
+                        return;
+                    case Control campo:
+                        // Só os rótulos fixos. Não ler o valor digitado, o item selecionado nem o conteúdo recolhido.
+                        var rotulo = campo switch
+                        {
+                            ComboBox caixa => caixa.Header,
+                            TextBox texto => texto.Header,
+                            CheckBox marca => marca.Content,
+                            Expander expansor => expansor.Header,
+                            _ => null,
+                        };
+                        if (rotulo is string { Length: > 0 } nome)
+                            opcoes.Campo(nome, AutomationProperties.GetName(campo), campo);
                         return;
                     case Panel p:
                         foreach (var filho in p.Children) Visitar(filho);
                         return;
                     case Border b:
                         Visitar(b.Child);
-                        return;
-                    case ContentControl { Content: DependencyObject d }:
-                        Visitar(d);
                         return;
                 }
             }
@@ -60,15 +72,18 @@ public sealed partial class PaginaAjustes
     {
         if (titulo.Parent is not Panel p) return "";
         var i = p.Children.IndexOf(titulo);
-        return i >= 0 && i + 1 < p.Children.Count && p.Children[i + 1] is TextBlock ajuda ? ajuda.Text : "";
+        // Os textos nomeados podem mudar depois da pesquisa (por exemplo, o caminho da pasta).
+        return i >= 0 && i + 1 < p.Children.Count && p.Children[i + 1] is TextBlock ajuda && string.IsNullOrEmpty(ajuda.Name)
+            ? ajuda.Text : "";
     }
 
-    /// <summary>A linha (Grid de estilo "Linha") que contém o título; sem ela, o painel do título.</summary>
+    /// <summary>Procura a linha inteira, incluindo os controles ao lado do texto.</summary>
     static FrameworkElement LinhaDe(TextBlock titulo, Style? estiloLinha)
     {
         FrameworkElement atual = titulo;
         for (var i = 0; i < 4 && atual.Parent is FrameworkElement pai; i++)
         {
+            if (pai is LinhaComAcoes) return pai;
             if (pai is Grid grade && (estiloLinha is null || ReferenceEquals(grade.Style, estiloLinha))) return grade;
             atual = pai;
         }
@@ -80,9 +95,11 @@ public sealed partial class PaginaAjustes
     {
         MostrarCategoria(opcao.Categoria);
         if (opcao.Alvo is not FrameworkElement alvo) return;
+        if (alvo is Expander expansor) expansor.IsExpanded = true;
         // A categoria acabou de ficar visível: rola e foca depois da medida dela.
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
+            if (CategoriaAtual != opcao.Categoria || Visibility != Visibility.Visible || alvo.XamlRoot is null) return;
             alvo.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.25, AnimationDesired = true });
             if (!opcao.EhGrupo && PrimeiroControle(alvo) is { } controle) controle.Focus(FocusState.Keyboard);
         });
@@ -96,8 +113,8 @@ public sealed partial class PaginaAjustes
         while (fila.Count > 0)
         {
             var o = fila.Dequeue();
-            if (o is Control { IsTabStop: true, IsEnabled: true, Visibility: Visibility.Visible } c && !ReferenceEquals(o, raiz)) return c;
-            if (o is UIElement { Visibility: Visibility.Collapsed } && !ReferenceEquals(o, raiz)) continue;
+            if (o is UIElement { Visibility: Visibility.Collapsed } or Control { IsEnabled: false }) continue;
+            if (o is Control { IsTabStop: true } c) return c;
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) fila.Enqueue(VisualTreeHelper.GetChild(o, i));
         }
         return null;

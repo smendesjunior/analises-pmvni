@@ -12,8 +12,7 @@ static class Html
 
 /// <summary>O relatório cadastral e territorial de um imóvel em HTML A4, com o aspecto do relatório técnico de análise do kit: usa o CSS
 /// oficial do modelo (o da revisão ativa de <see cref="Pmvni.Composicao.ModeloOficial"/>, sem alteração) e as mesmas peças — capa com a faixa de identificação e os quatro quadros, o bloco
-/// LOCALIZAÇÃO NA BASE MUNICIPAL (o mapa do kit, aqui 4:3 na largura toda, com a legenda numa linha abaixo; situação, observações e
-/// fonte embaixo) e a ficha em duas colunas com os
+/// LOCALIZAÇÃO NA BASE MUNICIPAL (o mapa do kit, com legenda, situação, observações e fonte) e a ficha em tabelas com os
 /// grupos Identificação, Cadastro e entorno, Áreas e edificação e Zona e condicionantes, com as etiquetas. Depois vêm os quadros próprios
 /// da consulta (confrontantes, geometria, cadastro completo, fontes e ressalvas), nas tabelas do mesmo modelo. Só o que a base mostra: sem
 /// índices urbanísticos, sem documentos pessoais, com as ressalvas de método.</summary>
@@ -35,48 +34,44 @@ public static partial class RelatorioHtml
     /// <summary>O CSS oficial do relatório do kit, byte a byte o da revisão ativa de <c>Pmvni.Composicao\ModeloOficial</c>.</summary>
     public static string CssOficial => cssOficial.Value;
 
-    /// <summary>Só a moldura que o modelo deixa para o gerador de PDF do kit: a folha na tela, a margem da página (o cabeçalho aqui vai
-    /// no corpo, não na margem) e o alinhamento dos números nas tabelas da consulta.</summary>
+    /// <summary>Complementos do CSS oficial para as consultas de imóveis. A impressão sempre usa a largura do A4,
+    /// independentemente do tamanho da janela de visualização.</summary>
     static readonly string CssDaFolha = $$"""
         @page { size: A4; margin: 12mm 14mm 14mm; }
-        html { background: #E9EDF2; }
-        .folha { width: 210mm; margin: 16px auto; background: #fff; padding: 12mm 14mm 12mm; box-shadow: 0 2px 10px rgba(20,45,71,.15); }
-        @media print { html { background: #fff; } .folha { margin: 0; width: auto; padding: 0; box-shadow: none; } }
-        .cabp { display: block; width: 100%; height: auto; margin-bottom: 5mm; }
-        .tb td.n, .tb th.n { text-align: right; }
-        .folha .tb td.n, .folha .tb th.n { padding-inline: 4px; overflow-wrap: anywhere; }
+        html, body { background: #E9EDF2; }
+        .folha { width: 210mm; max-width: 100%; margin: 16px auto; background: #fff; padding: 12mm 14mm; box-shadow: 0 2px 10px rgba(20,45,71,.15); overflow-wrap: anywhere; }
+        .cabp { display: block; width: 100%; height: auto; margin-bottom: 4mm; }
+        .cabp, .sec, .bci-legenda, .folha table thead { break-after: avoid; }
+        .ttl-row, .band, .ic, .confirm, .note, .rodape { break-inside: avoid; }
+        .band .name { min-width: 0; padding: 5px 10px; }
+        .band .proc { flex: none; }
+        .ic > .lchip { vertical-align: 1px; margin-right: 5px; }
+        .ic > .lchip + b { display: inline; }
+        .ic > span { display: block; }
+        .folha table :is(td,th), .rotulo-ilustrado { overflow-wrap: anywhere; }
+        .folha .tb td.n, .folha .tb th.n { text-align: right; padding-inline: 4px; }
         .folha .tb td.n .lchip.fonte { display: block; width: fit-content; margin: 0 0 2px auto; }
+        .folha .edificacoes :is(th,td) { padding-inline: 4px; }
+        .folha .edificacoes td.n { font-size: 8.8pt; }
+        .folha .edificacoes thead th { letter-spacing: normal; vertical-align: middle; }
+        .edificacoes tbody tr:last-child:has(td[colspan="3"]) { break-before: avoid; }
         .rotulo-ilustrado {display:inline-grid;grid-template-columns:1.05em minmax(0,1fr);align-items:baseline;column-gap:.45em;max-width:100%;vertical-align:baseline}
         .folha .rotulo-ilustrado > span {font:inherit;color:inherit;letter-spacing:inherit}
         .rotulo-ilustrado .glifo-item {align-self:start;margin:.15em 0 0;}
         .glifo-item {width:1.05em;height:1.05em;display:inline-block;vertical-align:-.16em;margin-right:.45em;fill:none;stroke:var(--cor-glifo);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;print-color-adjust:exact;}
         .lft th .glifo-item,.tb th .glifo-item {stroke:currentColor}
-        .pmu {margin:6px 0 12px;table-layout:auto;font-size:8pt}
-        .pmu thead {display:table-header-group}.pmu tr{break-inside:avoid}
-        .pmu .pmu-campos th {background:#e8eff5;color:#25435b;font-size:7pt;padding:5px;letter-spacing:0}
-        .pmu td {padding:4px 5px;line-height:1.3;overflow-wrap:anywhere}
-        .pmu tbody td:first-child {font-weight:bold;color:#354c60;white-space:nowrap}
         .bci-bloco { color:#142d47; }
         .bci-legenda { display:flex; align-items:center; gap:12px; margin:2px 0 8px; font-size:8pt; }
+        .bci-bloco:not(:has(td .bci-sinal)) > .bci-legenda { display: none; }
         .bci-legenda span { display:inline-flex; align-items:center; gap:4px; }
         .bci-sinal { display:inline-flex; justify-content:center; align-items:center; width:16px; height:16px; border-radius:50%; font: bold 12px/1 "Segoe UI Symbol",sans-serif; print-color-adjust:exact; }
         .bci-sim { color:#14633b; background:#dff2e6; } .bci-nao { color:#a82b30; background:#fbe4e4; }
-        .bci-bloco .lft th { font-size:8pt; padding:4px 8px; }
-        .bci-bloco .lfl { text-transform:none; font-size:8pt; color:#28425a; }
-        .bci-bloco .lfv,.bci-notas td { font-size:8pt; }
-        .bci-pares, .bci-notas { margin: 6px 0 9px; width: 100%; }
-        .bci-pares td, .bci-notas td { overflow-wrap: anywhere; padding: 4px 8px; }
-        .bci-pares td:nth-child(3) { border-left: 1px solid var(--line); }
-        .bci-notas td { white-space: pre-wrap; line-height: 1.45; }
-        .bci-pares thead, .bci-notas thead { display: table-header-group; }
-        .bci-pares tr, .bci-notas tr { break-inside: avoid; }
-        .rf b { overflow-wrap: anywhere; }
-        .locblk { break-inside: auto; } .locblk > .sec { break-after: avoid; }
+        .bci-memorial > p { font-size: var(--texto-dado); line-height: 1.45; margin: 0 0 5px; orphans: 2; widows: 2; }
+        .locblk { break-inside: auto; }
         .lmapa { break-inside: avoid; margin-top: 2px; }
-        @media print { .lmapa .lmap { width: fit-content; max-width: 100%; margin: 0 auto; } .lmapa .lmap img { width: auto; max-width: 100%; max-height: 128mm; } }
         .lmapa .lmap { border-radius: 8px; }
-        .lmapa .lleg { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 9px; margin: 4px 0 0; font-size: 6.1pt; line-height: 1.2; }
-        .lmapa .lleg span { gap: 4px; white-space: nowrap; }
+        .lmapa .lleg { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 9px; margin: 4px 0 0; line-height: 1.2; }
+        .lmapa .lleg span { gap: 4px; max-width: 100%; }
         .lmapa .lk { width: 12px; height: 8px; border-radius: 2px; }
         .lmapa .lk.zona { background: {{MapaSvg.FundoZona}}; border: 1px dashed {{MapaSvg.LimiteZona}}; }
         .lmapa .lk.dnit { background: rgba(242,150,40,.09); border: 1px dashed {{MapaSvg.BordaFaixa}}; }
@@ -85,20 +80,75 @@ public static partial class RelatorioHtml
         .lmapa .lk.rio { height: 3px; }
         .locblk > .lside { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 12px; margin-top: 6px; break-inside: avoid; }
         .locblk > .lside .src { grid-column: 1 / -1; margin-top: 2px; padding-top: 0; }
-        .rodape { margin-top: 12px; border-top: .6pt solid var(--line); padding-top: 5px; display: flex; justify-content: space-between; color: #637083; font-size: 6.2pt; }
+        .rodape { margin-top: 12px; border-top: .6pt solid var(--line); padding-top: 5px; display: flex; justify-content: space-between; gap: 6px; color: #637083; break-before: avoid; }
+        @media screen and (max-width: 210mm) {
+          .folha { margin: 0 auto; padding: 16px; }
+          .tabela { overflow-x: auto; }
+          .tabela > table { min-width: 580px; }
+          .tabela > .edificacoes { min-width: 680px; }
+          .ttl h1 { font-size: clamp(15pt,4vw,25pt); }
+          .band .proc { font-size: 11pt; }
+          .sec { flex-wrap: wrap; gap: 4px; }
+          .folha .sec h2 { font-size: 14pt; }
+        }
+        @media screen and (max-width: 560px) {
+          .ttl-row, .band, .rodape { flex-direction: column; align-items: stretch; gap: 6px; }
+          .dates { flex-direction: row; border: 0; padding-left: 0; }
+          .dates b { font-size: 10pt; }
+          .band .proc { clip-path: none; padding-inline: 10px; text-align: center; }
+          .info, .locblk > .lside { grid-template-columns: minmax(0,1fr); }
+          .confirm, .note { display: grid; grid-template-columns: auto 1fr; gap: 6px; }
+          .confirm em, .note em { display: none; }
+          .confirm span:last-child, .note span:last-child { grid-column: 1 / -1; }
+          .rf { grid-template-columns: minmax(0,1fr); gap: 2px; }
+          .folha .lft td { padding-inline: 5px; }
+        }
+        @media print {
+          html, body { background: #fff; }
+          .folha { margin: 0; width: auto; padding: 0; box-shadow: none; }
+          .lmapa .lmap { width: fit-content; max-width: 100%; margin: 0 auto; }
+          .lmapa .lmap img { width: auto; max-width: 100%; max-height: 118mm; }
+          .folha .lficha .lft td { padding-block: 3px; }
+          .refs { break-after: avoid; }
+          .refs .rf { padding-block: 3px; }
+          .folha .refs .rf > * { font-size: 8.75pt; line-height: 1.32; }
+          .demarcacao h1 { margin: 0; }
+          .demarcacao .sec { margin: 8px 0 4px; }
+          .demarcacao .rf { grid-template-columns: 30% minmax(0,1fr); padding-block: 3px; }
+          .folha .demarcacao .rf > * { font-size: 8.75pt; }
+          .demarcacao .lmapa .lmap img { max-height: 106mm; }
+          .demarcacao .lficha .lft { margin-block: 4px; }
+          .demarcacao .lficha + .rf { break-before: avoid; }
+        }
         """;
 
-    public static string Gerar(BaseQgis b, AnaliseImovel a, byte[]? brasao, DateTimeOffset geradoEm, bool cotas = true, IReadOnlyDictionary<string, Dictionary<string, string>>? bci = null, string? avisoBci = null, IReadOnlyDictionary<string, string>? complemento = null)
+    static StringBuilder Iniciar(string titulo, byte[]? brasao) =>
+        new StringBuilder("<!DOCTYPE html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>")
+            .Append(Html.E(titulo)).Append("</title><style>").Append(CssOficial).Append('\n').Append(CssDaFolha)
+            .Append("</style></head><body><div class=\"folha\">").Append(Cabecalho(brasao));
+
+    static void InserirMapa(StringBuilder s, string descricao, string imagem, IReadOnlyList<ItemLegenda>? legenda = null, string? alvo = null)
+    {
+        s.Append("<div class=\"lmapa\"><div class=\"lmap\"><img alt=\"").Append(Html.E(descricao))
+            .Append("\" src=\"").Append(Html.E(imagem)).Append("\"></div>");
+        if (legenda is { Count: > 0 })
+        {
+            s.Append("<div class=\"lleg\">");
+            foreach (var item in legenda)
+                s.Append($"<span><i class=\"lk {Html.E(item.Tipo)}\"></i>{Html.E(item.Tipo == "lote" && alvo is not null ? alvo : item.Texto)}</span>");
+            s.Append("</div>");
+        }
+        s.Append("</div>");
+    }
+
+    public static string Gerar(BaseQgis b, AnaliseImovel a, byte[]? brasao, DateTimeOffset geradoEm, bool cotas = true, IReadOnlyDictionary<string, Dictionary<string, string>>? bci = null, string? avisoBci = null, IReadOnlyDictionary<string, string>? complemento = null, DateTime? leituraBciUtc = null)
     {
         var r = a.Registro;
         // 2026-12-07 (usuário): o BCI prevalece sobre o QGIS em todo o relatório (capa, mapa, ficha, quadros); o QGIS só preenche o que o
         // BCI não tem. E a projeção das edificações é uma conta só (recorte pelo lote), usada na capa, na ficha, no mapa e no quadro.
         var c = DadosBci.Consolidar(r, bci);
         var projecao = a.Edificacoes.Sum(e => e.AreaNoLote);
-        var s = new StringBuilder();
-        s.Append("<!DOCTYPE html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Relatório cadastral e territorial ")
-         .Append(Html.E(r.InscricaoMunicipal)).Append("</title><style>").Append(CssOficial).Append('\n').Append(CssDaFolha).Append("</style></head><body><div class=\"folha\">");
-        s.Append(Cabecalho(brasao));
+        var s = Iniciar("Relatório cadastral e territorial " + r.InscricaoMunicipal, brasao);
 
         var mapa = MapaLocalizacao.DaAnalise(b, a, new OpcoesMapa
         {
@@ -118,8 +168,9 @@ public static partial class RelatorioHtml
             _ when TextosConsulta.Baixada(r) => "Inscrição baixada no cadastro (cancelada, unificada ou desmembrada): não tem lote no desenho atual da base.",
             _ => "Nenhum lote desenhado na base com esta inscrição.",
         };
-        var zonaTexto = a.Zonas.Count == 0 ? (a.Lote is null ? "Sem lote no mapa" : "Sem zona na camada")
-            : string.Join(" + ", a.Zonas.Select(z => a.Zonas.Count > 1 ? $"{z.Zona} ({Pc(z.Percentual)})" : z.Zona));
+        var zonaTexto = a.Lote is null ? "Sem lote no mapa"
+            : a.Zoneamento is { Zona.Length: > 0 } unica ? "Zona " + unica.Zona
+            : a.Zoneamento?.Motivo ?? "Zona a conferir";
 
         // ── capa ──
         s.Append("<div class=\"cover\"><div class=\"ttl-row\"><div class=\"ttl\"><span class=\"vbar\"></span><h1>RELATÓRIO CADASTRAL<br>E TERRITORIAL</h1></div>");
@@ -131,7 +182,7 @@ public static partial class RelatorioHtml
             Juntar(DadosBci.Texto(c.Ocupacao), projecao > 0 ? "edificação na base: " + M2(projecao) : null));
         Quadro(s, c.Situacao is null ? "y" : "g", "CADASTRO IMOBILIÁRIO", c.Situacao ?? "Situação não informada",
             Juntar(r.Campo("inscricao_reduzida") is { } red ? "inscrição reduzida " + red : null, r.Campo("matricula") is { } mat ? "matrícula " + mat : null));
-        Quadro(s, a.Conclusivo ? "g" : "y", "SITUAÇÃO TERRITORIAL", a.Lote is null || a.Zonas.Count == 0 ? zonaTexto : "Zona " + zonaTexto, a.PerimetroUrbano);
+        Quadro(s, a.Conclusivo && a.Zoneamento is { Zona.Length: > 0 } ? "g" : "y", "SITUAÇÃO TERRITORIAL", zonaTexto, a.PerimetroUrbano);
         s.Append("</div>");
         s.Append($"<div class=\"confirm\"><span class=\"bang\">!</span><b>PONTOS A CONFIRMAR</b><em></em><span>{Html.E(a.Conclusivo
             ? "Identidade do lote nos documentos • Área e matrícula • Data da base"
@@ -142,16 +193,18 @@ public static partial class RelatorioHtml
         s.Append($"<span class=\"pill {(a.Conclusivo ? "g" : a.Lote is null ? "r" : "a")}\"><i></i>{Html.E(TextosConsulta.Rotulo(a.Vinculo).ToUpper(Br))}</span></div>");
         if (mapa is not null)
         {
-            // o mapa 4:3 na largura toda (2026-11-17), a legenda numa linha logo abaixo dele e, embaixo, a situação, as observações e a fonte
-            s.Append($"<div class=\"lmapa\"><div class=\"lmap\"><img alt=\"Mapa de localização do lote na base municipal\" src=\"{mapa.SvgUri()}\"></div><div class=\"lleg\">");
-            foreach (var i in mapa.Legenda) s.Append($"<span><i class=\"lk {i.Tipo}\"></i>{Html.E(i.Texto)}</span>");
-            s.Append("</div></div><div class=\"lside\"><div>");
+            InserirMapa(s, "Mapa de localização do lote na base municipal", mapa.SvgUri(), mapa.Legenda);
+            s.Append("<div class=\"lside\"><div>");
             s.Append($"<div class=\"lbl\">SITUAÇÃO DO LOTE NA BASE</div><p>{Html.E(vinculoTexto)}{(a.Conclusivo ? "" : " Zona, APP e confrontantes ficam só como informação.")}</p></div>");
             s.Append("<div><div class=\"lbl\">OBSERVAÇÕES DA CONSULTA</div>");
             s.Append("<p>Distâncias medidas até o eixo do curso d'água e da rodovia, não até a margem. A edificação é a projeção desenhada na base, não a área construída.</p></div>");
             s.Append($"<div class=\"src\">FONTE: Base municipal: {Html.E(string.Join(", ", mapa.Camadas))}; cadastro imobiliário vigente; {Html.E(MapaLocalizacao.Crs)}.</div></div>");
         }
-        else s.Append("<div class=\"note\"><span class=\"bang\">!</span><b>SEM MAPA</b><em></em><span>Sem lote desenhado para esta inscrição: o mapa e os cruzamentos geográficos não podem ser feitos. Confirme a inscrição ou a localização com os documentos do processo.</span></div>");
+        else
+        {
+            var motivo = b[Camada.Lotes] is null ? "A camada de lotes do QGIS está indisponível." : vinculoTexto;
+            s.Append($"<div class=\"note\"><span class=\"bang\">!</span><b>SEM MAPA</b><em></em><span>{Html.E(motivo)} Confirme a inscrição e a localização antes de realizar os cruzamentos geográficos.</span></div>");
+        }
         Ficha(s, DadosDaFicha(a, mapa, c));
         if (avisoBci is not null) Fonte(s, "Consulta ao BCI", avisoBci);
         s.Append("</div>");
@@ -170,6 +223,7 @@ public static partial class RelatorioHtml
             "ocupacao" or "ultilizacao_do_imovel" or "situacao_do_terreno" or "estado_de_conservacao" or "area_unidade_m2" or "area_da_unidade" => "Características do imóvel",
             _ => "Identificação cadastral" };
         var campos = r.Campos.Where(p => !string.IsNullOrWhiteSpace(p.Value) && !Cadastro.Ocultas.Contains(p.Key) && !JaNaFicha.Contains(p.Key)).ToLookup(p => Grupo(p.Key));
+        if (campos.Count == 0) Fonte(s, "Cadastro", "Sem outros campos preenchidos para exibir.");
         foreach (var grupo in new[] { "Identificação cadastral", "Endereço", "Contribuinte e vínculos", "Características do imóvel", "Tributação" })
         {
             if (!campos.Contains(grupo)) continue;
@@ -215,7 +269,9 @@ public static partial class RelatorioHtml
                     Fonte(s, "Outros trechos da via", $"{referencia.Outros.Count} registro(s) da mesma via no SQLink, sem quadro. " +
                         MobilidadePmu.ListarIds(referencia.Outros) + ".");
             }
-            else Fonte(s, "SQLink PMU", "Sem trecho georreferenciado confirmado para esta frente e sem correspondência inequívoca pelo nome da via.");
+            else Fonte(s, "SQLink PMU", b.Mobilidade.TemDadosViarios
+                ? "Sem trecho georreferenciado confirmado para esta frente e sem correspondência inequívoca pelo nome da via."
+                : "Dados de vias e calçadas indisponíveis na base consultada.");
         }
         MemorialBci(s, complemento);
 
@@ -223,7 +279,7 @@ public static partial class RelatorioHtml
         if (a.Lote is not null)
         {
             Secao(s, "CONFRONTANTES, FRENTE E DIVISAS", "Lotes a menos de 0,5 m do lote consultado, com a divisa comum; a direção é vista do centro do lote. Logradouros a até 40 m (eixo).");
-            s.Append("<table class=\"tb\"><colgroup><col style=\"width:8%\"><col style=\"width:14%\"><col><col style=\"width:14%\"></colgroup><thead><tr><th>Nº</th><th>LADO</th><th>CONFRONTANTE (INSCRIÇÃO • ENDEREÇO NO CADASTRO)</th><th class=\"n\">DIVISA</th></tr></thead><tbody>");
+            s.Append("<div class=\"tabela\"><table class=\"tb\"><colgroup><col style=\"width:8%\"><col style=\"width:14%\"><col><col style=\"width:14%\"></colgroup><thead><tr><th>Nº</th><th>LADO</th><th>CONFRONTANTE (INSCRIÇÃO • ENDEREÇO NO CADASTRO)</th><th class=\"n\">DIVISA</th></tr></thead><tbody>");
             var z = false;
             string Tr() => (z = !z) ? "<tr>" : "<tr class=\"z\">";
             foreach (var f in a.Frentes)
@@ -231,7 +287,7 @@ public static partial class RelatorioHtml
             foreach (var cf in a.Confrontantes)
                 s.Append($"{Tr()}<td>{cf.Numero}</td><td>{Html.E(cf.Direcao)}</td><td>{Html.E(Juntar(cf.Inscricao ?? "sem inscrição no desenho", cf.Endereco, cf.Situacao is { Length: > 0 } st && st != "Ativo" ? st : null))}</td><td class=\"n\">{M(cf.Divisa)}</td></tr>");
             if (a.Frentes.Count == 0 && a.Confrontantes.Count == 0) s.Append("<tr><td colspan=\"4\">Nenhum lote nem logradouro encostado ao lote na base.</td></tr>");
-            s.Append("</tbody></table>");
+            s.Append("</tbody></table></div>");
         }
 
         // ── geometria ──
@@ -241,23 +297,23 @@ public static partial class RelatorioHtml
             Secao(s, "GEOMETRIA DO LOTE", $"Coordenadas SIRGAS 2000 / UTM 24S. Área calculada {M2(geo.Area)}; perímetro {M(geo.Length)}; {(coords?.Length.ToString(Br) ?? geo.NumPoints.ToString(Br))} vértices.");
             if (coords is { Length: <= 40 })
             {
-                s.Append("<table class=\"tb\"><thead><tr><th>VÉRTICE</th><th class=\"n\">E (m)</th><th class=\"n\">N (m)</th><th class=\"n\">LADO ATÉ O SEGUINTE</th></tr></thead><tbody>");
+                s.Append("<div class=\"tabela\"><table class=\"tb\"><thead><tr><th>VÉRTICE</th><th class=\"n\">E (m)</th><th class=\"n\">N (m)</th><th class=\"n\">LADO ATÉ O SEGUINTE</th></tr></thead><tbody>");
                 for (var i = 0; i < coords.Length; i++)
                 {
                     var prox = coords[(i + 1) % coords.Length];
                     s.Append($"<tr{(i % 2 == 1 ? " class=\"z\"" : "")}><td>V{i + 1}</td><td class=\"n\">{coords[i].X.ToString("N2", Br)}</td><td class=\"n\">{coords[i].Y.ToString("N2", Br)}</td><td class=\"n\">{M(coords[i].Distance(prox))}</td></tr>");
                 }
-                s.Append("</tbody></table>");
+                s.Append("</tbody></table></div>");
             }
         }
 
         if (a.UnidadesDoTerreno.Count > 0)
         {
             Secao(s, "OUTRAS UNIDADES DO MESMO TERRENO", "Registros vigentes com os mesmos distrito, setor, quadra e lote.");
-            s.Append("<table class=\"tb\"><colgroup><col style=\"width:22%\"><col><col style=\"width:18%\"></colgroup><thead><tr><th>INSCRIÇÃO</th><th>ENDEREÇO</th><th>SITUAÇÃO</th></tr></thead><tbody>");
+            s.Append("<div class=\"tabela\"><table class=\"tb\"><colgroup><col style=\"width:22%\"><col><col style=\"width:18%\"></colgroup><thead><tr><th>INSCRIÇÃO</th><th>ENDEREÇO</th><th>SITUAÇÃO</th></tr></thead><tbody>");
             var n = 0;
             foreach (var u in a.UnidadesDoTerreno.OrderBy(u => u.InscricaoMunicipal, StringComparer.Ordinal)) s.Append($"<tr{(n++ % 2 == 1 ? " class=\"z\"" : "")}><td>{Html.E(u.InscricaoMunicipal)}</td><td>{Html.E(u.Endereco)}</td><td>{Html.E(u.Situacao)}</td></tr>");
-            s.Append("</tbody></table>");
+            s.Append("</tbody></table></div>");
         }
 
         // ── fontes e ressalvas ──
@@ -267,31 +323,40 @@ public static partial class RelatorioHtml
         var cadastro = new StringBuilder($"{Path.GetFileName(b.Cadastro.Arquivo)} ({b.Cadastro.Origem}, só registros vigentes), linha de origem {r.LinhaFonte}.");
         foreach (var f in b.Cadastro.Fontes) cadastro.Append($" Fonte {f.Arquivo}{(f.ImportadoEmUtc is { } im ? ", importada em " + im : "")}.");
         Fonte(s, "Cadastro", cadastro.ToString());
+        if (bci is { Count: > 0 })
+            Fonte(s, "GPI", leituraBciUtc is { } data
+                ? $"Ficha do Contribuinte lida em {data.ToLocalTime().ToString("dd/MM/yyyy HH:mm", Br)}. Os dados do BCI prevalecem sobre o cadastro do QGIS."
+                : "Ficha do Contribuinte. Os dados do BCI prevalecem sobre o cadastro do QGIS.");
+        if (b.Mobilidade.TemDadosViarios)
+            Fonte(s, "SQLink PMU", "Levantamento de mobilidade da base QGIS. Na falta de vínculo pela testada, os dados por logradouro são apenas referenciais.");
         foreach (var cam0 in Enum.GetValues<Camada>())
             if (b[cam0] is { } cam) Fonte(s, FontesQgis.Rotulo(cam0), $"{cam.Fonte.Relativo} ({cam.Feicoes.Count.ToString("N0", Br)} feições, arquivo de {cam.Fonte.ModificadoUtc.ToLocalTime().ToString("dd/MM/yyyy", Br)}).");
-        if (a.NaoConsultadas.Count > 0) Fonte(s, "Não consultadas", $"Ausentes na pasta: {string.Join(", ", a.NaoConsultadas)}.");
-        Fonte(s, "Ligação com o desenho", "Inscrição municipal (texto, com os zeros) igual ao campo InscImob dos lotes; sem ela, o lote do mesmo terreno (11 primeiros dígitos).");
-        Fonte(s, "Cursos d'água", "Geometria municipal (Hidro_app, eixo); nome pela camada AGERH/GEOBASES só quando um trecho está a até 60 m.");
-        Fonte(s, "Mapa", "Mesmo desenho do mapa de localização do relatório técnico de análise (kit PMVNI): zonas, lotes, edificações, ruas, APP indicada na base e referência estimada de 40 m a partir do eixo cadastrado da BR-262. Confirmar a faixa de domínio do trecho com o DNIT.");
+        if (a.NaoConsultadas.Count > 0) Fonte(s, "Não consultadas", $"Camadas indisponíveis: {string.Join(", ", a.NaoConsultadas)}.");
+        if (mapa is not null) Fonte(s, "Ligação com o desenho", TextosConsulta.Rotulo(a.Vinculo) + ".");
+        if (mapa is not null && b[Camada.HidroApp] is not null)
+            Fonte(s, "Cursos d'água", "Geometria municipal (Hidro_app, eixo)." +
+                (b[Camada.CursosAgerh] is not null ? " Nome pela camada AGERH/GEOBASES quando um trecho está a até 60 m." : ""));
+        if (mapa is not null)
+            Fonte(s, "Mapa", "Mesmo desenho do mapa de localização do relatório técnico de análise (kit PMVNI): zonas, lotes, edificações, ruas, APP indicada na base e referência estimada de 40 m a partir do eixo cadastrado da BR-262. Confirmar a faixa de domínio do trecho com o DNIT.");
         s.Append("</div>");
         Secao(s, "RESSALVAS", "Alcance desta consulta.");
         s.Append("<div class=\"concl\">Relatório de consulta à base municipal: não substitui matrícula, BCI, levantamento topográfico nem análise de projeto. " +
-            "A ausência de uma feição na camada não prova a ausência da restrição no terreno. Zona e APP só têm valor de conclusão com o lote identificado com segurança; " +
-            "índices urbanísticos dependem da norma vigente e não são calculados aqui.</div></div>");
+            "A ausência de uma feição na camada não prova a ausência da restrição no terreno. " +
+            CondicionantesTerritoriais.Ressalva + " Os índices urbanísticos dependem da norma vigente.</div></div>");
         s.Append($"<div class=\"rodape\"><span>INSCRIÇÃO {Html.E(r.InscricaoMunicipal)}  •  {geradoEm.ToString("dd/MM/yyyy HH:mm", Br)}</span><span>EDITOR DE RELATÓRIOS PMVNI  •  CONSULTA DE IMÓVEIS</span></div>");
         s.Append("</div></body></html>");
         return s.ToString();
     }
 
-    /// <summary>O cabeçalho do relatório do kit (brasão, órgão e as três faixas), aqui no corpo da primeira página.</summary>
     public static string GerarVia(string nome, string mapa, IReadOnlyList<MobilidadePmu.Registro> registros, byte[]? brasao, string origemSelecao = "Eixo cadastral QGIS", TrechoLogradouro? trecho = null)
     {
-        var s = new StringBuilder("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><style>");
-        s.Append(CssOficial).Append(CssDaFolha).Append("</style><body><div class='folha'>").Append(Cabecalho(brasao));
+        var s = Iniciar("Relatório do logradouro", brasao);
         s.Append("<div class='cover'><div class='ttl'><h1>RELATÓRIO DO LOGRADOURO</h1></div><div class='band'><div class='name'>")
             .Append(Html.E(nome)).Append("</div></div></div>");
-        Secao(s, "LOCALIZAÇÃO NA BASE MUNICIPAL", origemSelecao + " · Destaque em vermelho no mapa.");
-        s.Append($"<img style='width:100%' alt='Feição selecionada no mapa' src='{Html.E(mapa)}'>");
+        var temMapa = !string.IsNullOrWhiteSpace(mapa);
+        Secao(s, "LOCALIZAÇÃO NA BASE MUNICIPAL", temMapa ? origemSelecao + " · Destaque em vermelho no mapa." : origemSelecao);
+        if (temMapa) InserirMapa(s, "Feição selecionada no mapa", mapa);
+        else Fonte(s, "Mapa", "Imagem do trecho indisponível.");
         if (trecho is not null)
         {
             Secao(s, "EIXO CADASTRAL QGIS", "Camada de logradouros da base municipal.");
@@ -311,14 +376,21 @@ public static partial class RelatorioHtml
     public static string GerarLoteSemCadastro(BaseQgis b, FichaLote ficha, byte[] brasao, bool cotas)
     {
         var lote = ficha.LoteSelecionado ?? throw new InvalidOperationException("Selecione um lote do mapa.");
+        if (!ficha.PodeGerarRelatorio) throw new InvalidOperationException("Confira a correspondência entre o cadastro e o terreno.");
         var mapa = MapaLocalizacao.Gerar(b, lote.Geometria!, [lote], new OpcoesMapa { ComDonos = false, Cotas = cotas });
-        var s = new StringBuilder("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><style>");
-        s.Append(CssOficial).Append(CssDaFolha).Append("</style><body><div class='folha'>").Append(Cabecalho(brasao));
+        var s = Iniciar("Relatório territorial do lote", brasao);
         s.Append("<h1>Relatório territorial do lote</h1>");
         Secao(s, "LOTE SELECIONADO NO MAPA", "Sem registro cadastral associado à seleção. Os dados territoriais são da base QGIS.");
-        if (ficha.InscricaoFormatada.Length > 0) Fonte(s, "Inscrição no desenho", ficha.InscricaoFormatada);
-        s.Append($"<img style='width:100%' alt='Localização do lote selecionado' src='{mapa.SvgUri()}'>");
-        Ficha(s, ficha.Linhas.Select(l => new DadoLocalizacao(MapaLocalizacao.GrupoId, l.Rotulo, l.Valor)).ToList());
+        if (mapa.Inscricao.Length > 0) Fonte(s, "Inscrição no desenho", Inscricoes.Formatar(mapa.Inscricao));
+        if (ficha.Edificacao && ficha.InscricaoFormatada.Length > 0) Fonte(s, "Inscrição da edificação", ficha.InscricaoFormatada);
+        InserirMapa(s, "Localização do lote selecionado", mapa.SvgUri(), mapa.Legenda, "Lote selecionado");
+        var origem = ficha.Edificacao ? FichaVisor.Montar(b, b.PosicaoDoLote(lote))! : ficha;
+        var dados = origem.Linhas.Where(l => l.Rotulo is "Quadra e lote" or "Quadra" or "Lote" or "Área do terreno" or "Loteamento" or "Testada" or "Edificações (projeção)" or "Cadastro" || l.Rotulo.StartsWith("SQLink"))
+            .Select(l => new DadoLocalizacao(MapaLocalizacao.GrupoId, l.Rotulo, l.Valor)).ToList();
+        dados.AddRange(mapa.Dados.Where(d => d.Grupo == MapaLocalizacao.GrupoZona));
+        Ficha(s, dados);
+        Fonte(s, "Alcance", CondicionantesTerritoriais.Ressalva);
+        Fonte(s, "Camadas consultadas", string.Join(", ", mapa.Camadas));
         return s.Append("</div></body></html>").ToString();
     }
 
@@ -327,25 +399,23 @@ public static partial class RelatorioHtml
         var mapa = IndicacaoNoMapa.Gerar(b, terreno, new OpcoesMapa { ComDonos = false, Quadro = CamposDoQuadro.Zoneamento }, null);
         var poligono = IndicacaoNoMapa.Poligono(terreno.Vertices, out var motivo)
             ?? throw new InvalidDataException(motivo);
-        var s = new StringBuilder("<!doctype html><html lang='pt-BR'><meta charset='utf-8'><style>");
-        s.Append(CssOficial).Append(CssDaFolha).Append("</style><body><div class='folha'>").Append(Cabecalho(brasao));
-        s.Append("<h1>Relatório de terreno demarcado</h1>");
+        var s = Iniciar("Relatório de terreno demarcado", brasao);
+        s.Append("<section class=\"demarcacao\"><h1>Relatório de terreno demarcado</h1>");
         Secao(s, "DEMARCAÇÃO NO MAPA", "Medidas calculadas a partir dos limites traçados no Visualizador QGIS.");
         Fonte(s, "Área desenhada", M2(poligono.Area));
         Fonte(s, "Perímetro desenhado", M(poligono.Length));
         var ponto = poligono.InteriorPoint;
         Fonte(s, "Ponto interior da demarcação", $"E {ponto.X.ToString("N2", Br)} m · N {ponto.Y.ToString("N2", Br)} m · {MapaLocalizacao.Crs}.");
-        s.Append($"<img style='width:100%' alt='Localização do terreno demarcado' src='{mapa.SvgUri()}'>");
+        InserirMapa(s, "Localização do terreno demarcado", mapa.SvgUri(), mapa.Legenda, "Terreno demarcado");
         var dados = new List<DadoLocalizacao>();
         void Incluir(string rotulo, string valor)
         {
             if (!string.IsNullOrWhiteSpace(valor)) dados.Add(new(MapaLocalizacao.GrupoZona, rotulo, valor));
         }
-        Incluir("Zoneamento", mapa.Zona);
+        if (mapa.Camadas.Count > 0)
+            dados.AddRange(mapa.Dados.Where(d => d.Grupo == MapaLocalizacao.GrupoZona));
         Incluir("Quadra", mapa.Quadra);
         Incluir("Loteamento", mapa.Loteamento);
-        Incluir("Perímetro urbano", mapa.PerimetroUrbano);
-        Incluir("Área urbana consolidada", mapa.Auc);
         if (mapa.Edificacoes > 0) Incluir("Edificações no mapa", mapa.Edificacoes.ToString(Br));
         Incluir("Vias no entorno", string.Join(" · ", mapa.Ruas.Select(MapaLocalizacao.NomeRua).Distinct()));
         if (dados.Count > 0)
@@ -353,10 +423,12 @@ public static partial class RelatorioHtml
             Secao(s, "REFERÊNCIAS TERRITORIAIS", "Cruzamentos da demarcação com as camadas disponíveis.");
             Ficha(s, dados);
         }
-        if (mapa.Camadas.Count > 0) Fonte(s, "Camadas consultadas", string.Join(", ", mapa.Camadas));
-        return s.Append("</div></body></html>").ToString();
+        Fonte(s, "Camadas consultadas", mapa.Camadas.Count > 0 ? string.Join(", ", mapa.Camadas) : "Nenhuma camada disponível. Somente a demarcação foi medida.");
+        Fonte(s, "Alcance", CondicionantesTerritoriais.Ressalva);
+        return s.Append("</section></div></body></html>").ToString();
     }
 
+    /// <summary>Brasão, órgão e as três faixas no corpo da primeira página.</summary>
     static string Cabecalho(byte[]? brasao)
     {
         const int wd = 688, hd = 64;
@@ -535,7 +607,7 @@ public static partial class RelatorioHtml
         s.Append("<section class=\"bci-bloco\">");
         Secao(s, "EDIFICAÇÕES EXISTENTES", "Uma linha por inscrição com edificação desenhada no lote (base QGIS; blocos da mesma inscrição somados) e a edificação registrada no BCI da inscrição consultada.");
         var quadro = QuadroEdificacoes.Montar(b, a.Edificacoes.Select(e => (e.Inscricao, e.AreaNoLote)), r.InscricaoMunicipal, areaUnidade, construida);
-        s.Append("<table class=\"tb\"><colgroup><col style=\"width:5%\"><col style=\"width:19%\"><col><col style=\"width:8%\"><col style=\"width:13%\"><col style=\"width:13%\"><col style=\"width:13%\"></colgroup><thead><tr><th>Nº</th><th>INSCRIÇÃO</th><th>CADASTRO DA INSCRIÇÃO</th><th class=\"n\">BLOCOS</th><th class=\"n\">ÁREA DA UNIDADE</th><th class=\"n\">ÁREA CONSTRUÍDA</th><th class=\"n\">PROJEÇÃO NO LOTE</th></tr></thead><tbody>");
+        s.Append("<div class=\"tabela\"><table class=\"tb edificacoes\"><colgroup><col style=\"width:4%\"><col style=\"width:19%\"><col><col style=\"width:9%\"><col span=\"3\" style=\"width:15%\"></colgroup><thead><tr><th>Nº</th><th>INSCRIÇÃO</th><th>CADASTRO DA INSCRIÇÃO</th><th class=\"n\">BLOCOS</th><th class=\"n\">ÁREA DA UNIDADE</th><th class=\"n\">ÁREA CONSTRUÍDA</th><th class=\"n\">PROJEÇÃO NO LOTE</th></tr></thead><tbody>");
         var projecaoDaInscricao = 0.0;
         if (quadro is not null)
         {
@@ -555,7 +627,7 @@ public static partial class RelatorioHtml
                 $"<td class=\"n\">{(areaUnidade is > 0 ? ValorComFonte(c.AreaUnidade!) : "—")}</td><td class=\"n\">{(construida is > 0 ? ValorComFonte(c.AreaConstruida!) : "—")}</td><td class=\"n\">—</td></tr>");
         else
             s.Append($"<tr><td colspan=\"7\">{(a.Lote is null ? "Sem lote desenhado: nenhuma edificação a cruzar." : semCamada ? "Camada de edificações indisponível na base consultada." : "Nenhuma edificação desenhada no lote na base.")}</td></tr>");
-        s.Append("</tbody></table>");
+        s.Append("</tbody></table></div>");
         if (doBci.Count > 0)
         {
             s.Append($"<table class=\"lft bci-pares\"><colgroup><col style=\"width:32%\"><col></colgroup><thead><tr><th colspan=\"2\"><i class=\"lchip fonte\">BCI</i> {RotuloIlustrado("Edificação no BCI · inscrição " + r.InscricaoMunicipal)}</th></tr></thead><tbody>");
@@ -589,7 +661,9 @@ public static partial class RelatorioHtml
         if (bci is not { Count: > 0 } && secoes.Length == 0) return;
         s.Append("<section class=\"bci-bloco\">");
         Secao(s, "CADASTRO IMOBILIÁRIO - BCI", "Ficha do Contribuinte e boletim cadastral do imóvel: o que a ficha e o quadro das edificações acima ainda não mostram.");
+        var inicioLegenda = s.Length;
         s.Append("<div class=\"bci-legenda\"><span><i class=\"bci-sinal bci-sim\">✓</i> Sim</span><span><i class=\"bci-sinal bci-nao\">✕</i> Não</span></div>");
+        var inicioTabelas = s.Length;
         if (bci is not null)
             foreach (var (aba, campos) in bci)
             {
@@ -643,15 +717,24 @@ public static partial class RelatorioHtml
             }
         foreach (var (titulo, texto) in secoes)
         {
+            var inicioTabela = s.Length;
             var legenda = LegendaBci(titulo);
             var vinculos = legenda is "Vínculo" or "Vínculos";
             s.Append($"<table class=\"lft bci-pares\"><colgroup><col style=\"width:32%\"><col></colgroup><thead><tr><th colspan=\"2\"><i class=\"lchip fonte\">BCI</i> {RotuloIlustrado(legenda)}</th></tr>");
             if (vinculos)
                 s.Append($"<tr><th>{RotuloIlustrado("Contribuinte")}</th><th>{RotuloIlustrado("Vínculo")}</th></tr>");
             s.Append("</thead><tbody>");
+            var inicioLinhas = s.Length;
             foreach (var linha in texto.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 ComplementoLinhaBci(s, linha, legenda, vinculos);
-            s.Append("</tbody></table>");
+            // Cabeçalhos isolados e linhas que só contêm documentos pessoais não geram quadros vazios.
+            if (s.Length == inicioLinhas) s.Length = inicioTabela;
+            else s.Append("</tbody></table>");
+        }
+        if (s.Length == inicioTabelas)
+        {
+            s.Length = inicioLegenda;
+            Fonte(s, "BCI", "Sem outros campos preenchidos para exibir.");
         }
         s.Append("</section>");
     }
@@ -823,8 +906,8 @@ public static partial class RelatorioHtml
                 ? new(ar, "Edificações", $"(QGis) {a.Edificacoes.Count} {(a.Edificacoes.Count == 1 ? "bloco desenhado" : "blocos desenhados")} no lote", Nota: "Áreas e projeção no quadro Edificações existentes.")
                 : d[ie] with { Rotulo = "Edificações" };
 
-        if (mapa is not null && a.Zonas.Count > 1 && Onde(zc, "Zona (2025)") is var iz && iz >= 0)
-            d[iz] = d[iz] with { Valor = "(QGis) " + string.Join(" · ", a.Zonas.Select(z => $"{z.Zona} {Pc(z.Percentual)}")), Nota = "Lote em mais de uma zona da base." };
+        if (mapa is not null && a.Zoneamento is { Zona.Length: 0, Partes.Count: > 0 } z && Onde(zc, "Zona (2025)") is var iz && iz >= 0)
+            d[iz] = d[iz] with { Valor = "(QGis) " + string.Join(" · ", a.Zonas.Select(p => $"{p.Zona} {Pc(p.Percentual)}")), Nota = z.Motivo };
 
         // Cadastro: utilização, ocupação e situação consolidados (o kit lia a situação do lote desenhado, que pode ser de outra unidade).
         d.RemoveAll(x => x.Grupo == ce && x.Rotulo == "Situação");
@@ -843,7 +926,7 @@ public static partial class RelatorioHtml
         return d;
     }
 
-    /// <summary>A ficha em duas tabelas (Identificação + Cadastro e entorno | Áreas e edificação + Zona e condicionantes), como o molde.</summary>
+    /// <summary>Cada grupo da ficha tem cabeçalho repetido quando a tabela continua na página seguinte.</summary>
     static void Ficha(StringBuilder s, List<DadoLocalizacao> dados)
     {
         s.Append("<div class=\"lficha\">");
@@ -851,8 +934,8 @@ public static partial class RelatorioHtml
         {
             var linhas = dados.Where(x => x.Grupo == titulo).ToList();
             if (linhas.Count == 0) continue;
-            s.Append("<table class=\"lft\"><colgroup><col style=\"width:32%\"><col></colgroup><tbody>");
-            s.Append($"<tr class=\"lfh\"><th colspan=\"2\">{RotuloIlustrado(titulo)}</th></tr>");
+            s.Append("<table class=\"lft\"><colgroup><col style=\"width:32%\"><col></colgroup><thead>");
+            s.Append($"<tr class=\"lfh\"><th colspan=\"2\">{RotuloIlustrado(titulo)}</th></tr></thead><tbody>");
             foreach (var x in linhas)
                 s.Append($"<tr><td class=\"lfl\">{RotuloIlustrado(x.Rotulo)}</td><td class=\"lfv\">{(x.Chip is null ? "" : $"<i class=\"lchip {x.Alerta}\">{Html.E(x.Chip)}</i>")}{ValorComFonte(x.Valor)}{(x.Nota is null ? "" : $"<small>{Html.E(x.Nota)}</small>")}</td></tr>");
             s.Append("</tbody></table>");

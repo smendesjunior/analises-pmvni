@@ -20,6 +20,7 @@ public sealed partial class PaginaNovoDespacho
     internal event Action? DesfazerPedido, RefazerPedido;
     internal Func<string, string, string, CancellationToken, Task<string>>? PedirAIaNoEditor { get; set; }
     internal Func<string, Task>? InstruirDocumento { get; set; }
+    internal event Action? CancelarInstrucao, EstadoIaNaFolhaAlterado;
     internal event Action<Windows.Foundation.Point>? MenuDespachoPedido;
     internal event Action? PrimeiraExigencia, NovaExigencia;
     /// <summary>A edição em curso continua a digitação anterior no mesmo campo: entra no mesmo passo do Desfazer.</summary>
@@ -41,8 +42,13 @@ public sealed partial class PaginaNovoDespacho
     internal async Task ConcluirDigitacaoAsync()
     {
         if (!documentoPronto || DocumentoEditavel.Visibility != Visibility.Visible) return;
-        var json = await DocumentoEditavel.ExecuteScriptAsync("JSON.stringify(retirarRenomeacao())");
-        if (JsonSerializer.Deserialize<string>(json) is { } mensagem) ReceberDocumento(mensagem);
+        var versao = versaoFolha;
+        var mensagem = await DocumentoEditavel.ExecuteScriptAsync("retirarRenomeacao()");
+        if (versao != versaoFolha || mensagem == "null") return;
+        ReceberDocumento(mensagem);
+        // A chave do título contém o nome. Se a operação seguinte não prosseguir (por exemplo
+        // se o usuário cancelar a geração), a digitação precisa continuar pela chave nova.
+        AtualizarDocumento();
     }
 
     internal IReadOnlyList<ParagrafoPrevia> ParagrafosNaFolha => previa;
@@ -51,6 +57,7 @@ public sealed partial class PaginaNovoDespacho
     int versaoFolha;
     LayoutDespacho? molduraEnviada;
     CancellationTokenSource? iaNaFolha;
+    string? pedidoNaFolha, chaveAnterior, chaveRenomeada;
     static readonly JsonSerializerOptions JsonFolha = new(JsonSerializerDefaults.Web);
 
     async void ExibirDocumento()
@@ -103,10 +110,11 @@ public sealed partial class PaginaNovoDespacho
         }
     }
 
-    void OcultarDocumento()
+    internal void OcultarDocumento()
     {
         versaoFolha++;
-        iaNaFolha?.Cancel();
+        CancelarIaNaFolha();
+        chaveAnterior = chaveRenomeada = null;
         DocumentoEditavel.Visibility = Visibility.Collapsed;
         previa = [];
         layout = null;
@@ -132,14 +140,38 @@ public sealed partial class PaginaNovoDespacho
         var grupos = previa.Select(p => p.Grupo).OfType<string>().Distinct().Select(id => DescreverNaFolha?.Invoke(id))
             .OfType<GrupoDespacho>().Select(g => new { g.Id, g.Tipo, g.Visivel, g.Situacao,
                 campos = g.Campos.Select(c => new { c.Chave, c.Rotulo, c.Valor }) });
-        var paragrafos = previa.Select(p => new { p.Grupo, p.Oculto, estilo = p.Estilo.ToString(), formato = l.Formato(p.Modelo),
+        // TrocarData ajusta somente a data dos modelos de correção e aprovação.
+        FormatoParagrafo FormatoNaFolha(ParagrafoPrevia p) =>
+            p is { Estilo: EstiloPrevia.Data, Chave: "cabecalho:data" }
+                ? l.Formato(p.Modelo) with { AntesPt = PreenchimentoDocx.EspacoAntesDaDataPt }
+                : l.Formato(p.Modelo);
+        var paragrafos = previa.Select(p => new { p.Grupo, p.Oculto, estilo = p.Estilo.ToString(), formato = FormatoNaFolha(p),
             trechos = p.TrechosOuTexto.Select(t => new { t.Chave, t.Texto, t.Valor, t.Negrito, t.Faltando,
                 curto = t.Chave is { } c && (ConteudoDespacho.EmUmaLinha(c) || c is "cabecalho:data" or ConteudoDespacho.ChaveIntervencao),
                 direto = t.Chave is { } campo && ConteudoDespacho.RedacaoNaFolha(campo),
                 rotulo = t.Chave is { } chave ? GruposDespacho.NomeDoCampo(chave) : null,
                 formatavel = t.Chave is { } k && ConteudoDespacho.AceitaFormatacao(k),
                 rico = t.Rico is null ? null : TextoRicoJson.Escrever(t.Rico) }) });
-        EnviarDocumento(new { tipo = "documento", versao = ++versaoFolha, grupos, paragrafos });
+        // Uma reconstrução troca os nós e os intervalos de seleção. Uma resposta antiga
+        // nunca pode atingir a nova folha nem impedir o início de outra consulta.
+        CancelarIaNaFolha();
+        EnviarDocumento(new { tipo = "documento", versao = ++versaoFolha, grupos, paragrafos, chaveAnterior, chaveRenomeada });
+        chaveAnterior = chaveRenomeada = null;
+    }
+
+    void EncerrarIaNaFolha()
+    {
+        iaNaFolha = null;
+        EnviarDocumento(new { tipo = "fimIa", pedido = pedidoNaFolha });
+        pedidoNaFolha = null;
+        EstadoIaNaFolhaAlterado?.Invoke();
+    }
+
+    void CancelarIaNaFolha()
+    {
+        if (iaNaFolha is not { } cts) return;
+        EncerrarIaNaFolha();
+        cts.Cancel();
     }
 
     async void ReceberDocumento(string json)
@@ -150,7 +182,11 @@ public sealed partial class PaginaNovoDespacho
             string S(string nome) => m[nome]?.GetValue<string>() ?? "";
             var tipo = S("tipo");
             if (tipo == "pronto") { documentoPronto = true; AtualizarDocumento(); return; }
-            if (m["versao"]?.GetValue<int>() != versaoFolha || DocumentoEditavel.Visibility != Visibility.Visible) return;
+            if (m["versao"]?.GetValue<int>() != versaoFolha || DocumentoEditavel.Visibility != Visibility.Visible)
+            {
+                if (tipo == "ia") EnviarDocumento(new { tipo = "fimIa", pedido = S("pedido") });
+                return;
+            }
             var grupo = S("grupo");
             var chave = S("chave");
             bool CampoValido() => previa.SelectMany(p => p.TrechosOuTexto).Any(t => t.Chave == chave)
@@ -162,6 +198,11 @@ public sealed partial class PaginaNovoDespacho
                     EdicaoContinua = m["continua"] is JsonValue continua && continua.TryGetValue<bool>(out var juntar) && juntar;
                     try { GrupoEditado?.Invoke([new(chave, rico.TextoPlano, ConteudoDespacho.AceitaFormatacao(chave) ? rico : null)]); }
                     finally { recebendoDigitacao = false; EdicaoContinua = false; }
+                    if (chave.StartsWith("grupo:", StringComparison.Ordinal))
+                    {
+                        chaveAnterior = chave;
+                        chaveRenomeada = "grupo:" + TextoEditado.Normalizar(rico.TextoPlano);
+                    }
                     break;
                 case "menuDespacho":
                     MenuDespachoPedido?.Invoke(new(m["x"]?.GetValue<double>() ?? 0, m["y"]?.GetValue<double>() ?? 0));
@@ -176,6 +217,7 @@ public sealed partial class PaginaNovoDespacho
                     NovaExigencia?.Invoke();
                     break;
                 case "instruirDocumento" when InstruirDocumento is { } instruir: await instruir(S("instrucao")); break;
+                case "cancelarInstrucao": CancelarInstrucao?.Invoke(); break;
                 case "atualizar": AtualizarDocumento(); break;
                 case "visibilidade" when DescreverNaFolha?.Invoke(grupo) is { } g:
                     if (grupo == GruposDespacho.Cabecalho && g.Campos.Any(c => c.Chave == chave))
@@ -188,25 +230,43 @@ public sealed partial class PaginaNovoDespacho
                 case "restaurar" when CampoValido(): CampoRestaurado?.Invoke(chave); break;
                 case "desfazer": DesfazerPedido?.Invoke(); break;
                 case "refazer": RefazerPedido?.Invoke(); break;
-                case "cancelarIa": iaNaFolha?.Cancel(); break;
-                case "ia" when CampoValido() && PedirAIaNoEditor is { } pedir && TextoRicoJson.Ler(m["rico"]) is { } original:
-                    if (iaNaFolha is not null) break;
+                case "cancelarIa": CancelarIaNaFolha(); break;
+                case "ia":
+                    var pedido = S("pedido");
+                    if (iaNaFolha is not null || !CampoValido() || PedirAIaNoEditor is not { } pedir || TextoRicoJson.Ler(m["rico"]) is not { } original)
+                    {
+                        EnviarDocumento(new { tipo = "fimIa", pedido });
+                        break;
+                    }
                     using (var cts = new CancellationTokenSource())
                     {
                         var versao = versaoFolha;
                         iaNaFolha = cts;
+                        pedidoNaFolha = pedido;
                         try
                         {
+                            EstadoIaNaFolhaAlterado?.Invoke();
                             var instrucao = S("instrucao");
                             if (TextoRicoJson.Ler(m["contexto"]) is { } contexto)
                                 instrucao += "\nAplicar somente à seleção. Devolver apenas o texto substituto. Campo completo para contexto: " + TextoRicoMarkdown.Escrever(contexto);
                             var resposta = IaAjusteTexto.LerMarkdown(await pedir(chave, instrucao, TextoRicoMarkdown.Escrever(original), cts.Token));
-                            if (resposta is null) throw new InvalidOperationException("A IA não devolveu texto para a seleção.");
-                            if (versao == versaoFolha && !cts.IsCancellationRequested)
-                                EnviarDocumento(new { tipo = "resposta", chave, pedido = S("pedido"), rico = TextoRicoJson.Escrever(TextoRicoMarkdown.Ler(resposta, original)) });
+                            if (versao != versaoFolha || cts.IsCancellationRequested) return;
+                            var revisado = resposta is null ? null : TextoRicoMarkdown.Ler(resposta, original);
+                            if (revisado is null || !revisado.Paragrafos.SelectMany(p => p.TodosOsTrechos).Any(t => !string.IsNullOrWhiteSpace(t.Texto)))
+                            {
+                                MostrarAviso(InfoBarSeverity.Warning, "A IA não alterou o trecho", "A resposta não contém texto. A edição foi mantida.");
+                                return;
+                            }
+                            if (ConteudoDespacho.EmUmaLinha(chave) && (revisado.Paragrafos.Count > 1 ||
+                                revisado.Paragrafos[0] is { Tabela: not null } or { Lista: not ListaRica.Nenhuma }))
+                                revisado = revisado.EmUmaLinha();
+                            if (!ConteudoDespacho.AceitaFormatacao(chave))
+                                revisado = TextoRico.DeTexto(revisado.TextoPlano.ReplaceLineEndings(" "));
+                            EnviarDocumento(new { tipo = "resposta", chave, pedido, rico = TextoRicoJson.Escrever(revisado) });
                         }
                         catch (OperationCanceledException) { }
-                        finally { iaNaFolha = null; EnviarDocumento(new { tipo = "fimIa" }); }
+                        catch (Exception) when (cts.IsCancellationRequested) { }
+                        finally { if (ReferenceEquals(iaNaFolha, cts)) EncerrarIaNaFolha(); }
                     }
                     break;
             }

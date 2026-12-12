@@ -155,8 +155,8 @@ public sealed partial class MainWindow
         // A entrada na categoria e o botão "Atualizar lista" já atualizam o catálogo; sem relógio em segundo plano.
         p.CategoriaMostrada += async tag =>
         {
-            // A IA da revisão fica em Inteligência artificial; o botão "Atualizar lista", em Modelos da análise: as duas leem o catálogo.
-            if (tag is not (CategoriasAjustes.Modelos or CategoriasAjustes.Ia)) return;
+            // Modelos da análise já consulta o catálogo quando a sua categoria é aberta.
+            if (tag != CategoriasAjustes.Ia) return;
             try { await tarefaDosAgentes; } catch (Exception e) { System.Diagnostics.Debug.WriteLine("[modelos] " + e.Message); }
             MostrarModelosIa();
             if (PaginaAjustesVisivel && p.CategoriaAtual == tag) await AtualizarModelosIaAsync();
@@ -242,8 +242,6 @@ public sealed partial class MainWindow
             p.TextoModelosIa.Text = partes.Count == 0 ? "Todas as IAs deste computador estão na lista." : "Fora da lista — " + string.Join("; ", partes) + ".";
         }
         finally { montandoModelosIa = false; }
-        // Tarefa 19: as caixas de "Modelos da análise" usam as mesmas listas (relidas ao abrir a página e em "Atualizar lista").
-        MostrarModelosDaAnalise();
     }
 
     /// <summary>A linha de uma fonte: o nome, de onde veio a lista, e as caixas do modelo e do nível.</summary>

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -59,8 +58,7 @@ public sealed partial class MainWindow
         d.PrimaryButtonClick+=(_,e)=>
         {
             for(int i=0;i<valores.Length;i++)
-                if(!double.TryParse(caixas[i].Text.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out valores[i])||
-                   !double.IsFinite(valores[i])||((titulo=="Calibrar escala"||titulo.StartsWith("Gabarito"))&&valores[i]<=0))
+                if(!CalculadoraPdf.TentarNumero(caixas[i].Text,out valores[i])||((titulo=="Calibrar escala"||titulo.StartsWith("Gabarito"))&&valores[i]<=0))
                 {
                     aviso.Text="Confira o valor de "+campos[i]+".";
                     e.Cancel=true;break;
@@ -82,7 +80,7 @@ public sealed partial class MainWindow
         hashReferenciaPdf=hash;
         referenciaPdf=dados;
         aberturaReferenciaPdf=Guid.NewGuid().ToString("N");
-        EnviarPdf.IsEnabled=false;
+        AtualizarModeloPdf();
         StatusPdf.Text="Abrindo referência…";
         try
         {
@@ -120,16 +118,23 @@ public sealed partial class MainWindow
             {
                 await MostrarDialogoAsync(nome,TextoDaPrancha(nome switch {
                     "Medição e escala"=>"Selecione a vista e use Medir › Instrumentos › Calibrar escala por desenho. Trace uma cota e informe seu valor em metros. Confirme com uma segunda dimensão antes de medir. Enter conclui polígonos.",
-                    "Privacidade"=>"Somente Enviar inicia uma consulta. Confira modelo, alcance e fontes. Os recortes são enviados à conta do provedor selecionado. Respostas e perguntas ficam no histórico local. Exclua pela aba Histórico.",
+                    "Privacidade"=>"Perguntas prontas, favoritos, Repetir e Enviar consultam o modelo escolhido imediatamente. Confira alcance e fontes antes do clique. A calculadora processa os dados localmente. As consultas de IA enviam os recortes à conta do provedor selecionado. Respostas e perguntas ficam no histórico local. Exclua pela aba Histórico.",
                     "Evidências"=>"Cada resposta guarda as regiões usadas. Clique em Ver A ou B para reencontrar a evidência. Para comparar dois arquivos, use Exibir › Arquivo › Abrir referência.",
                     "Atalhos do módulo"=>"Ctrl+O abre o arquivo. Ctrl+Enter envia. F11 alterna a tela cheia. Espaço permite mover a prancha. Ctrl+arraste adiciona uma região. Esc cancela o gesto. Ctrl+roda amplia.",
-                    _=>"Arraste um retângulo. Escolha uma pergunta na faixa ou digite o pedido. Edite o texto e use Ctrl+Enter. Sem seleção, a página aberta será enviada. Verifique as evidências antes de aceitar uma conclusão." }));
+                    _=>"Arraste um retângulo. Uma pergunta da faixa já mostra a resposta na lateral e mantém o rascunho. Para um pedido próprio, digite e pressione Ctrl+Enter. No alcance Automático, sem seleção, será enviada a página aberta. Verifique as evidências antes de aceitar uma conclusão." }));
                 return;
             }
             if(grupo=="Modelo")
             {
                 if(nome=="Cancelar"){CancelarConsultaPdf();return;}
-                if(nome=="Repetir"){if(historicoPdf.Turnos.LastOrDefault(t=>t.Conversa==historicoPdf.Conversa && t.Consulta) is {} t)PreencherPdf(t.Pergunta);else StatusPdf.Text="Não há consulta para repetir.";return;}
+                if(nome=="Repetir")
+                {
+                    var anterior=historicoPdf.Turnos.LastOrDefault(t=>t.Conversa==historicoPdf.Conversa && t.Consulta);
+                    if(anterior is null)StatusPdf.Text="Não há consulta para repetir.";
+                    else if(anterior.Comando is {} comando)await PerguntarPelaFaixaPdfAsync(comando,anterior.Pergunta);
+                    else IniciarPerguntaPdf(anterior.Pergunta);
+                    return;
+                }
                 if(nome is "Arquivos consultados" or "Tempo e consumo disponível")
                 {
                     MostrarLateralPdf();
@@ -145,14 +150,8 @@ public sealed partial class MainWindow
             if(nome=="Tela cheia"){AlternarTelaCheiaPdf();return;}
             if(grupo=="Calculadora"||grupo=="Instrumentos"&&nome=="Inclinação")
             {
-                if(nome=="Inclinação")nome="Rampa";
-                var valores=await ValoresPdfAsync(nome,CalculadoraPdf.Campos(nome));
-                if(valores==null)return;
-                var resposta=CalculadoraPdf.Calcular(nome,valores);
-                MostrarLateralPdf();
-                VistaPdf.SelectedIndex=0;
-                historicoPdf.Turnos.Add(new(nome,resposta,"Calculadora · valores informados",regioesPdf,DateTimeOffset.Now,historicoPdf.Conversa));
-                ExibirConversaPdf();SalvarPdf();return;
+                await CalcularNaSelecaoPdfAsync(nome=="Inclinação"?"Rampa":nome);
+                return;
             }
             if(grupo=="Favoritos")
             {
@@ -216,13 +215,9 @@ public sealed partial class MainWindow
                 if(nome=="Somente seleção")fontesPdf.Clear();
                 alcancePdf=nome;AtualizarModeloPdf();return;
             }
-            if(alcancePdf=="Somente seleção" && (grupo is "Fontes" or "Documentos" || nome is "Consultar legislação" or "Mostrar fundamento"))
-            {
-                StatusPdf.Text="O alcance Somente seleção bloqueia fontes adicionais. Altere em IA › Contexto para incluí-las.";
-                return;
-            }
             if(grupo=="Fontes")
             {
+                if(FontesBloqueadasPdf())return;
                 if(nome is "Legislação do kit" or "Normas disponíveis" or "QGIS")
                 {
                     if(!fontesPdf.Remove(nome))fontesPdf.Add(nome);
@@ -235,7 +230,6 @@ public sealed partial class MainWindow
             }
             if(grupo=="Varredura"&&nome=="Escolher verificações"){await EscolherVarreduraPdfAsync();return;}
             if(grupo=="Revisões"&&nome is "Alinhar versões" or "Sobrepor"){FerramentaPdf("Sobreposição");return;}
-            if(grupo=="Revisões"&&referenciaPdf==null&&regioesPdf.Length<2&&!await ReferenciaPdfAsync())return;
             if(grupo=="Localizar"&&nome is "Texto ou elemento livre" or "Janelas por código" or "Medida específica")
             {
                 var entrada=new TextBox {Header="Texto ou cota na prancha",Text=PedidoPdf.Text.Trim()};
@@ -244,28 +238,52 @@ public sealed partial class MainWindow
                     PostPdf(new {type="search",key=chavePdf,text=entrada.Text.Trim()});
                 return;
             }
-            if(nome is "Consultar legislação" or "Mostrar fundamento"){fontesPdf.Add("Legislação do kit");AtualizarModeloPdf();}
-            if(grupo=="Documentos"&&nome=="QGIS"){fontesPdf.Add("QGIS");AtualizarModeloPdf();}
-            if(grupo=="Documentos"&&nome!="QGIS"&&!documentosPdf.ContainsKey(nome))
-            {
-                StatusPdf.Text="Selecione o PDF de "+nome+" para anexar o texto ao pedido.";
-                if(await Perguntas.Atual.AbrirArquivoAsync(".pdf") is not {} arquivo)return;
-                documentosPdf[nome]=arquivo;
-                AtualizarModeloPdf();
-            }
-            if(grupo=="Pranchas"||nome=="Comparar seleções")StatusPdf.Text="Use Ctrl e arraste para adicionar B. Para outro arquivo, abra uma referência.";
-            PreencherPdf(PerguntasPdf.Criar(acao));
+            await PerguntarPelaFaixaPdfAsync(acao,PerguntasPdf.Criar(acao));
         }
         catch(Exception e){MostrarLateralPdf();StatusPdf.Text=e.Message;}
     }
+
+    bool FontesBloqueadasPdf()
+    {
+        if(alcancePdf!="Somente seleção")return false;
+        StatusPdf.Text="O alcance Somente seleção bloqueia fontes adicionais. Altere em IA › Contexto para incluí-las.";
+        return true;
+    }
+
+    // Repetir preserva o texto do histórico, mas usa o alcance atual e exige novamente os anexos de uso único.
+    async Task PerguntarPelaFaixaPdfAsync(AcaoPdf acao,string pergunta)
+    {
+        if(!PodeConsultarPdf())return;
+        var (_,grupo,nome)=acao;
+        if((grupo=="Revisões" || nome is "Seleções A e B" or "Comparar seleções") && regioesPdf.Length<2)
+        {
+            StatusPdf.Text="Marque a região A e use Ctrl + arraste para adicionar B. Para outro arquivo, abra uma referência.";
+            return;
+        }
+        if((grupo=="Documentos" || nome is "Consultar legislação" or "Mostrar fundamento") && FontesBloqueadasPdf())return;
+        if(nome is "Consultar legislação" or "Mostrar fundamento"){fontesPdf.Add("Legislação do kit");AtualizarModeloPdf();}
+        if(grupo=="Documentos"&&nome=="QGIS"){fontesPdf.Add("QGIS");AtualizarModeloPdf();}
+        if(grupo=="Documentos"&&nome!="QGIS"&&!documentosPdf.ContainsKey(nome))
+        {
+            var sessao=historicoPdf;
+            var conversa=sessao.Conversa;
+            StatusPdf.Text="Selecione o PDF de "+nome+" para anexar o texto ao pedido.";
+            if(await Perguntas.Atual.AbrirArquivoAsync(".pdf") is not {} arquivo)return;
+            if(fechada || moduloAtual!=Modulo.Pdf || sessao!=historicoPdf || conversa!=sessao.Conversa ||
+                !PodeConsultarPdf() || FontesBloqueadasPdf())return;
+            documentosPdf[nome]=arquivo;
+            AtualizarModeloPdf();
+        }
+        IniciarPerguntaPdf(pergunta,acao);
+    }
+
     async Task EscolherVarreduraPdfAsync()
     {
         var itens=CatalogoPdf.Acoes.Values.Where(a=>a.Grupo=="Varredura").Skip(1).SkipLast(2).ToList();
         var lista=new ListView { SelectionMode=ListViewSelectionMode.Multiple,MaxHeight=350,ItemsSource=itens.Select(a=>a.Nome).ToList() };
-        var d=new ContentDialog { XamlRoot=Raiz.XamlRoot,Title="Verificações da prancha",Content=lista,PrimaryButtonText="Preparar pedido",CloseButtonText="Cancelar" };
+        var d=new ContentDialog { XamlRoot=Raiz.XamlRoot,Title="Verificações da prancha",Content=lista,PrimaryButtonText="Verificar agora",CloseButtonText="Cancelar" };
         if(await filaDialogos.MostrarAsync(d)!=ContentDialogResult.Primary||lista.SelectedItems.Count==0)return;
-        alcancePdf="Prancha atual";AtualizarModeloPdf();
-        PreencherPdf("Verifique a prancha por tema e indique a localização e a evidência de cada ocorrência.\n"+string.Join("\n",itens.Where(a=>lista.SelectedItems.Contains(a.Nome)).Select(PerguntasPdf.Criar)));
+        IniciarPerguntaPdf("Verifique por tema dentro do alcance escolhido e indique a localização e a evidência de cada ocorrência.\n"+string.Join("\n",itens.Where(a=>lista.SelectedItems.Contains(a.Nome)).Select(PerguntasPdf.Criar)));
     }
     async Task PersonalizarPdfAsync()
     {

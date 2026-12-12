@@ -16,6 +16,31 @@ public sealed record TrocarMapa(string Item, JsonObject? Mapa) : Comando(Item);
 public static class MapaDoRelatorio
 {
     public const string Linha = "localizacao/01";
+    // Guarda apenas as notas documentais. As incidências espaciais são recalculadas a cada desenho.
+    const string NotasDoMapa = "_observacoes_mapa_analise";
+
+    public static IReadOnlyList<string> ObservacoesDaAnalise(JsonObject loc)
+    {
+        var linhas = (loc["obs_mapa"] as JsonObject)?["linhas"] as JsonArray;
+        if (linhas is null) return (loc[NotasDoMapa] as JsonArray ?? []).OfType<JsonValue>()
+            .Select(v => v.ToString()).Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+        return linhas.OfType<JsonObject>()
+            .Select(l => (Texto: l["texto"]?.ToString()?.Trim().TrimEnd('.', ';', ' ') ?? "", Fonte: l["fonte"]?.ToString()?.Trim().TrimEnd('.', ';', ' ') ?? ""))
+            .Where(l => l.Texto.Length > 0)
+            .Select(l => l.Fonte.Length > 0 ? $"{l.Texto} ({l.Fonte})." : l.Texto + ".")
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    public static void GuardarObservacoes(JsonObject loc)
+    {
+        if (loc["obs_mapa"] is not JsonObject) return;
+        var notas = ObservacoesDaAnalise(loc);
+        if (notas.Count > 0) loc[NotasDoMapa] = new JsonArray(notas.Select(t => (JsonNode)t).ToArray());
+    }
+
+    public static bool NotaGerada(JsonObject linha) =>
+        Regex.IsMatch(Rotulo(linha), @"^Observação do mapa [0-9]+$", RegexOptions.CultureInvariant);
+
     const string PrefixoDado = "dados/";
     static readonly Regex NomeAsset = new(@"^assets/[0-9a-f]{64}\.png$", RegexOptions.CultureInvariant);
 
@@ -116,7 +141,7 @@ public static class MapaDoRelatorio
         var r = (JsonArray)novos.DeepClone();
         var rotulos = novos.Select(Rotulo).ToHashSet(StringComparer.Ordinal);
         foreach (var linha in (anteriores ?? []).OfType<JsonObject>())
-            if (!rotulos.Contains(Rotulo(linha))) r.Add(linha.DeepClone());
+            if (!NotaGerada(linha) && !rotulos.Contains(Rotulo(linha))) r.Add(linha.DeepClone());
         return r;
     }
 
@@ -166,6 +191,7 @@ public static class MapaDoRelatorio
     internal static void Aplicar(Projeto p, JsonObject documento)
     {
         if (documento["localizacao"] is not JsonObject loc) return;
+        loc.Remove(NotasDoMapa);
         if (!TextosRevisados.CampoVisivel(p, Linha, ""))
         {
             documento.Remove("localizacao");
@@ -180,12 +206,12 @@ public static class MapaDoRelatorio
             loc.Remove("obs_mapa");
             loc.Remove("legenda_na_imagem");
             loc["origem_grafica"] = "mapa_nativo";
+            loc.Remove("sem_mapa");
             // 2026-11-29: o terreno indicado pelo analista vai junto (para a próxima análise); um mapa refeito sem indicação a tira. Com o
             // mapa feito a partir da indicação, o registro de "não há mapa para este lote" deixa de valer.
             if (m["indicacao"] is JsonObject ind)
             {
                 loc[ChaveIndicacao] = ind.DeepClone();
-                loc.Remove("sem_mapa");
             }
             else loc.Remove(ChaveIndicacao);
         }

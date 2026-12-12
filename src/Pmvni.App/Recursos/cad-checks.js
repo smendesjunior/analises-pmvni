@@ -28,7 +28,7 @@
     [
       "cadeia",
       "Cotas parciais",
-      "Selecione a cota total primeiro e depois as parciais da mesma cadeia. Os extremos e a continuidade também são conferidos.",
+      "Selecione a cota total e as parciais em qualquer ordem. O app confere os extremos e a continuidade.",
       [unit, tolerance],
     ],
     [
@@ -52,15 +52,16 @@
     [
       "recuos",
       "Divisas e recuos",
-      "Selecione a divisa ou o contorno do lote primeiro e a edificação depois. Para conferir a testada, escolha apenas a linha desse lado.",
+      "Selecione a divisa ou o lote e os contornos das edificações. Para conferir a testada, escolha apenas a linha desse lado.",
       [unit, number("minimo", "Recuo mínimo (m)", "Opcional. Informe a regra aplicável."), tolerance],
     ],
     [
       "indices",
       "Índices urbanísticos",
-      "Selecione o terreno primeiro e depois as áreas de projeção, permeáveis ou computáveis, conforme o índice. Selecione áreas computáveis de cada pavimento separadamente.",
+      "Selecione o terreno e as áreas do índice em qualquer ordem. Para somar pavimentos sobrepostos, use o coeficiente.",
       [
         choice("indice", "Índice", [
+          ["", "Identificar pela seleção"],
           ["ocupacao", "Taxa de ocupação (%)"],
           ["permeavel", "Taxa de permeabilidade (%)"],
           ["coeficiente", "Coeficiente de aproveitamento"],
@@ -74,16 +75,17 @@
     [
       "rampas",
       "Rampas e escadas",
-      "Selecione o percurso horizontal em planta ou informe sua extensão. Em escadas, informe espelhos e altura. Compare com o desnível entre pisos.",
+      "Selecione o percurso horizontal e os textos de desnível ou dos dois níveis. Para escada, selecione a quantidade e a altura dos espelhos. Os campos preenchidos prevalecem.",
       [
         choice("modo", "Elemento", [
+          ["", "Identificar pela seleção"],
           ["rampa", "Rampa"],
           ["escada", "Escada"],
         ]),
         unit,
-        number("desnivel", "Desnível entre pisos (m)", "Obrigatório."),
+        number("desnivel", "Desnível entre pisos (m)", "Opcional se selecionado."),
         number("percurso", "Projeção horizontal da rampa (m)", "Use a distância em planta, sem a hipotenusa."),
-        number("inclinacao", "Inclinação declarada (%)", "Obrigatória para comparar a rampa."),
+        number("inclinacao", "Inclinação declarada (%)", "Opcional para comparação."),
         number("espelhos", "Número de espelhos", "Para escada."),
         number("altura", "Altura do espelho (m)", "Para escada."),
         number("tolRampa", "Tolerância de inclinação (p.p.)", "Para rampa.", 0.1),
@@ -93,13 +95,13 @@
     [
       "larguras",
       "Larguras mínimas",
-      "Selecione as cotas ou linhas que medem a passagem livre. Para medir manualmente, marque dois pontos. Informe o mínimo aplicável.",
-      [unit, number("minimo", "Largura mínima exigida (m)", "Obrigatória."), tolerance],
+      "Selecione as cotas ou linhas da passagem livre ou marque dois pontos. O mínimo é opcional para comparar.",
+      [unit, number("minimo", "Largura mínima exigida (m)", "Informe o limite aplicável."), tolerance],
     ],
     [
       "niveis",
       "Níveis entre vistas",
-      "Selecione na ordem: nível inferior, nível superior e cota de piso a piso da outra vista. Textos de nível sem unidade usam metros. Também pode informar os três valores.",
+      "Selecione os dois níveis em qualquer ordem e a cota de piso a piso para comparar. Níveis sem unidade usam metros.",
       [
         unit,
         number("inferior", "Nível inferior (m)", "Opcional se selecionado."),
@@ -147,12 +149,22 @@
     const n = Number(x.trim().replace(",", "."));
     return finite(n) ? n : null;
   }
-  function measureText(s) {
-    // Aceita uma única medida, inclusive "Área: 15,20 m²". Rejeita cotas ambíguas como 3 x 4.
-    const m = String(s ?? "")
-      .trim()
-      .match(/^(?:[^\d+.,\-]*?[:=]\s*)?([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+))\s*(mm²?|cm²?|m²?|m2|cm2|mm2|%)?$/i);
-    return m ? { value: numeric(m[1]), unit: (m[2] || "").toLowerCase().replace("2", "²") } : null;
+  function measureText(s, contextual = false) {
+    // Um único número por anotação. “3 x 4”, códigos e intervalos não são medidas.
+    const m = String(s ?? "").trim().replace(/\s+/g," ").replace(/[−–]/g, "-").replace(/±\s*(?=0(?:[.,]0+)?\s*(?:m|$))/i, "")
+      .match(/^(?:([^\d+\-:=]+?)(?:\s*[:=]\s*|\s+))?([+-]?(?:\d{1,3}(?:\.\d{3})+,\d+|\d+(?:[.,]\d+)?|[.,]\d+))\s*(mm²?|cm²?|m²?|m2|cm2|mm2|%)?$/i);
+    if (!m || (!contextual && m[1] && !/[:=]/.test(m[0]))) return null;
+    const value = numeric(m[2].includes(",") ? m[2].replaceAll(".", "") : m[2]);
+    return value === null ? null : { value, role: normalize(m[1]), unit: (m[3] || "").toLowerCase().replace("2", "²") };
+  }
+  const normalize = (s) => String(s || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+    .replaceAll(".", "").replace(/[_-]/g, " ").replace(/\s+/g, " ").trim();
+  const only = (list) => list.length === 1 ? list[0] : null;
+  function annotations(es) {
+    return es.filter(e => e.tipo === "texto").map(e => {
+      const value = measureText(e.texto, true);
+      return value && { ...value, e };
+    }).filter(Boolean);
   }
   const ids = (es) => es.filter(Boolean).map((e) => e.id);
   const finding = (status, title, detail, es = [], extra = {}) => ({
@@ -195,16 +207,17 @@
     const factor = !m.unit ? implicit : kind === "area" ? areaUnit(m.unit) : linearUnit(m.unit);
     return positive(factor) ? m.value * factor : null;
   }
-  function declaredValue(c, key, kind) {
-    const manual = numeric(c.params[key]);
-    if (manual !== null) return manual;
-    const ts = c.selected.filter((e) => e.tipo === "texto");
-    return ts.length === 1 ? readValue(ts[0].texto, kind) : null;
+  function result(title, actual, unit, detail, es, extra = {}) {
+    return finding("review", title, detail, es, { actual, unit, ...extra });
   }
+  // Folga apenas para o erro de representação de um valor na fronteira da tolerância.
+  const margin = (a, b, eps) => eps + 4 * Number.EPSILON * Math.max(Math.abs(a), Math.abs(b));
   function compare(title, actual, expected, tolerance, unit, es, mode = "equal", extra = {}) {
+    if (!finite(actual) || !finite(expected)) throw new Error("Medida fora da faixa numérica. Confira as unidades.");
     const diff = actual - expected;
+    const max = margin(actual, expected, tolerance);
     const ok =
-      mode === "min" ? diff >= -tolerance : mode === "max" ? diff <= tolerance : Math.abs(diff) <= tolerance;
+      mode === "min" ? diff >= -max : mode === "max" ? diff <= max : Math.abs(diff) <= max;
     const suffix = unit ? " " + unit : "";
     const label = mode === "min" ? "Mínimo" : mode === "max" ? "Máximo" : "Referência";
     return finding(
@@ -220,11 +233,14 @@
     if (!positive(factor)) throw new Error("Confirme quantos metros correspondem a uma unidade do desenho.");
     return factor;
   }
-  function cadPlane(c, es = c.selected) {
+  function requireModel(c, es) {
     if ((!es.length && c.layout && !isModel({ layout: c.layout })) || es.some((e) => !isModel(e)))
       throw new Error(
         "Selecione geometria no espaço Model. Medidas em papel exigem o vínculo com a janela correspondente.",
       );
+  }
+  function cadPlane(c, es = c.selected) {
+    requireModel(c, es);
     return getScale(c);
   }
   function rawRing(e) {
@@ -341,20 +357,17 @@
       dims = selected.filter((e) => e.tipo === "cota"),
       items = [];
     const eps = tol(c, "tol", 0.005);
-    if (c.picked?.length === 2 && c.picked.every(point)) {
+    const line = !dims.length && only(selected.filter(e => e.tipo === "linha" && length(e) !== null));
+    const endpoints = c.picked?.length === 2 && c.picked.every(point) ? c.picked : line?.pontos;
+    if (endpoints) {
       const scale = cadPlane(c);
-      const ts = selected.filter((e) => e.tipo === "texto");
-      const n = ts.length === 1 ? readValue(ts[0].texto, "length", scale) : null;
-      if (n === null)
-        items.push(
-          review("Texto da medida", "Selecione um texto numérico com unidade ou na unidade do desenho.", ts),
-        );
-      else
-        items.push(
-          compare("Medida entre pontos marcados", dist(...c.picked) * scale, n, eps, "m", ts, "equal", {
-            segments: [c.picked],
-          }),
-        );
+      const ref = only(selected.filter(e => e.tipo === "texto" && readValue(e.texto, "length", scale) !== null));
+      const actual = dist(...endpoints) * scale;
+      const title = endpoints === c.picked ? "Medida entre pontos marcados" : "Comprimento da linha";
+      const used = [endpoints === c.picked ? null : line, ref].filter(Boolean);
+      const extra = { segments: [endpoints] };
+      items.push(ref ? compare(title, actual, readValue(ref.texto, "length", scale), eps, "m", used, "equal", extra)
+        : result(title, actual, "m", fmt(actual) + " m. Selecione um único texto numérico para comparar.", used, extra));
     }
     for (const e of dims) {
       if (e.texto && /^\s+$/.test(e.texto)) {
@@ -426,7 +439,7 @@
       const rounded = roundedMeasurement(e, scale);
       const r = compare("Cota com valor escrito", measured * scale, expected, eps, "m", [e]);
       if (rounded !== null) {
-        r.status = Math.abs(rounded - expected) <= eps ? "ok" : "alert";
+        r.status = Math.abs(rounded - expected) <= margin(rounded, expected, eps) ? "ok" : "alert";
         r.detail += " Medida com o arredondamento do estilo: " + fmt(rounded) + " m.";
       }
       items.push(r);
@@ -436,7 +449,7 @@
       : [review("Selecione uma cota", "Para uma medida explodida, selecione o texto e marque os dois pontos.")];
   };
   methods.cadeia = (c) => {
-    const es = c.selected;
+    const es = c.selected.filter(e => e.tipo === "cota").sort((a, b) => length(b) - length(a));
     if (
       es.length < 3 ||
       es.some(
@@ -444,19 +457,22 @@
           !["linear", "alinhada"].includes(e.tipoCota) ||
           e.tipo !== "cota" ||
           length(e) === null ||
-          e.pontosCota?.length !== 2,
+          e.pontosCota?.length !== 2 || !e.pontosCota.every(point) || e.unidadeCotaLocal || !positive(length(e)),
       )
     )
       return [
         review(
           "Cota total e parciais",
-          "Selecione pelo menos três cotas lineares com pontos de definição, começando pela total.",
+          "Selecione a total e pelo menos duas parciais lineares com pontos de definição.",
           es,
         ),
       ];
-    const scale = cadPlane(c),
+    // Cotas lineares têm linhas auxiliares, com extremos que podem não ser colineares.
+    // GeometriaCad fornece nos dois pontos internos o eixo projetado da medida.
+    const axis = e => e.tipoCota === "linear" && e.pontos?.length === 4 ? e.pontos.slice(1,3) : e.pontosCota;
+    const scale = cadPlane(c, es),
       eps = tol(c, "tol", 0.005),
-      [a, b] = es[0].pontosCota,
+      [a, b] = axis(es[0]),
       d = dist(a, b);
     if (!d) return [review("Extremos coincidentes", "A cota total não define uma direção.", es)];
     const ux = (b[0] - a[0]) / d,
@@ -467,7 +483,13 @@
       .map((e) => e.pontosCota.map(abscissa).sort((a, b) => a - b))
       .sort((a, b) => a[0] - b[0]);
     if (
-      es.some((e) => e.pontosCota.some((p) => (Math.abs(cross(a, b, p)) / d) * scale > eps)) ||
+      es.some(e => {
+        const [p,q] = axis(e);
+        if (Math.abs(cross(a,b,q)-cross(a,b,p))/d * scale > eps) return true;
+        if (e.tipoCota === "linear" && es[0].tipoCota === "linear")
+          return Math.abs(Math.abs(abscissa(e.pontosCota[1])-abscissa(e.pontosCota[0])) - length(e)) * scale > eps;
+        return Math.abs(cross(a,b,p))/d * scale > eps;
+      }) ||
       Math.abs(intervals[0][0]) * scale > eps ||
       Math.abs(intervals.at(-1)[1] - d) * scale > eps ||
       intervals.some((r, i) => i && Math.abs(r[0] - intervals[i - 1][1]) * scale > eps)
@@ -511,7 +533,7 @@
       [...String(e.texto).matchAll(/\b1\s*:\s*(\d+(?:[.,]\d+)?)/g)].map((m) => numeric(m[1])),
     );
     const n = numeric(c.params.declarado) ?? (scales.length === 1 ? scales[0] : null);
-    if (vs.length !== 1 || !positive(n))
+    if (vs.length !== 1)
       return [
         review(
           "Identifique a vista e a escala declarada",
@@ -529,6 +551,9 @@
           vs,
         ),
       ];
+    if (!positive(n))
+      return [result("Escala efetiva", vs[0].escalaViewport, "",
+        "A janela é impressa em 1:" + fmt(vs[0].escalaViewport) + ". Selecione um único título com escala para comparar.", vs)];
     return [
       compare(
         "Denominador da escala impressa",
@@ -542,8 +567,9 @@
   };
   methods.unidades = (c) => {
     const es = c.selected.filter((e) => length(e) !== null);
-    const v = declaredValue(c, "declarado", "length");
-    if (es.length !== 1 || !positive(v))
+    const ref = only(annotations(c.selected).filter(t => linearUnit(t.unit)));
+    const v = numeric(c.params.declarado) ?? (ref && ref.value * linearUnit(ref.unit));
+    if (es.length !== 1)
       return [
         review(
           "Referência independente necessária",
@@ -552,6 +578,9 @@
         ),
       ];
     const m = length(es[0]) * cadPlane(c);
+    if (!positive(v))
+      return [result("Comprimento na unidade do desenho", m, "m",
+        fmt(length(es[0])) + " unidades = " + fmt(m) + " m. Selecione uma única referência independente com unidade ou informe a medida em metros.", es)];
     const r = compare("Unidade do desenho × referência", m, v, tol(c, "tol", 0.005), "m", c.selected);
     if (r.status === "alert" && m > 0) {
       const ratio = m / v,
@@ -562,10 +591,10 @@
     return [r];
   };
   methods.areas = (c) => {
-    const es = c.selected.filter((e) => e.tipo !== "texto"),
+    const es = c.selected.filter(e => e.fechada && e.tipo !== "viewport"),
       m = cadPlane(c, es),
-      n = declaredValue(c, "declarado", "area");
-    if (!es.length || es.some((e) => area(e) === null))
+      areas = es.map(area);
+    if (!es.length || areas.includes(null))
       return [
         review(
           "Escolha os contornos da área",
@@ -573,36 +602,96 @@
           c.selected,
         ),
       ];
+    const total = areas.reduce((s, a) => s + a, 0) * m * m;
+    const clash = overlappingPair(es);
+    if (clash)
+      return [review("Contornos sobrepostos", "A soma bruta de " + fmt(total) +
+        " m² inclui áreas sobrepostas. Confira se representam pavimentos diferentes e meça cada um separadamente.", clash)];
+    let n = numeric(c.params.declarado), source = null, automatic = false;
+    if (n === null) {
+      const texts = c.selected.filter(e => e.tipo === "texto" && isModel(e));
+      const candidates = annotations(texts).filter(t => areaUnit(t.unit) ||
+        (!t.unit && (/^(a|area)( |$)/.test(t.role) || (!t.role && texts.length === 1))));
+      source = only(candidates);
+      // Nunca escolher a referência por coincidência numérica com a medida.
+      if (!texts.length && es.length === 1) {
+        const ring = rawRing(es[0]);
+        const model = (c.visible || c.doc.entidades || []).filter(isModel);
+        const refs = annotations(model).filter(t => areaUnit(t.unit) && point(t.e.pontos?.[0]));
+        checkBudget(refs.length * ring.length);
+        source = only(refs.filter(t => inside(t.e.pontos[0], ring)));
+        if (source) {
+          const p = source.e.pontos[0];
+          const category = s => /\b(lote|terreno)\b/.test(s) ? "lote" : indexKind(s);
+          const owner = category(normalize(es[0].camada)), tag = category(source.role);
+          if ((owner && tag && owner !== tag) ||
+              model.some(e => e.fechada && e.id !== es[0].id && inside(p, rawRing(e)) &&
+                (!tag || tag !== owner || category(normalize(e.camada)) === tag)))
+            source = null;
+        }
+        automatic = !!source;
+      }
+      if (source) n = source.value * (areaUnit(source.unit) || 1);
+    }
+    const sum = es.length + (es.length === 1 ? " contorno" : " contornos") + " · " + fmt(total) + " m².";
     if (n === null || n < 0)
-      return [
-        review(
-          "Área calculada; falta a referência",
-          `Soma geométrica: ${fmt(es.reduce((s, e) => s + area(e), 0) * m * m)} m². Selecione um texto ou informe a área declarada.`,
-          es,
-        ),
-      ];
-    return [
-      compare(
-        "Soma das áreas selecionadas",
-        es.reduce((s, e) => s + area(e), 0) * m * m,
-        n,
-        tol(c, "tolArea", 0.02),
-        "m²",
-        c.selected,
-      ),
-    ];
+      return [result("Área calculada", total, "m²", sum + " Selecione um único texto com a área total ou informe o valor para comparar.", es)];
+    const r = compare("Soma das áreas selecionadas", total, n, tol(c, "tolArea", 0.02), "m²", source ? [...es, source.e] : es);
+    if (automatic) r.note = "Referência do texto #" + source.e.id + " dentro do contorno.";
+    return [r];
   };
+  function contained(boundary, path) {
+    const lines = edges(boundary, true);
+    checkBudget(lines.length * path.length);
+    // Além dos vértices, testar os trechos entre interseções evita saltar o vão de um lote em U.
+    const within = p => inside(p, boundary) || lines.some(([u,v]) => dist(p, project(p,u,v)) <= 1e-8);
+    for (const [a,b] of edges(path,true)) {
+      if (!within(a)) return false;
+      const cuts = [a,b];
+      for (const [u,v] of lines) {
+        const hit = intersection(a,b,u,v);
+        if (hit) cuts.push(hit);
+      }
+      cuts.sort((u,v) => dist(a,u) - dist(a,v));
+      for (let i=1; i<cuts.length; i++) {
+        const p = cuts[i-1], q = cuts[i];
+        if (!within([(p[0]+q[0])/2,(p[1]+q[1])/2])) return false;
+      }
+    }
+    return true;
+  }
+  function lotFrom(c, closed) {
+    if (c.lotId != null) return closed.find(e => e.id === c.lotId);
+    const named = closed.filter(e => /\b(lote|terreno|divisas?|limite do lote)\b/.test(normalize(e.camada)));
+    if (named.length) return only(named);
+    const candidates = closed.map(e => ({ e, a: area(e) })).sort((a,b) => b.a - a.a);
+    const first = candidates[0];
+    if (!first?.a || candidates[1]?.a === first.a) return null;
+    const ring = rawRing(first.e);
+    return candidates.slice(1).every(x => x.a && contained(ring, rawRing(x.e))) ? first.e : null;
+  }
+  const ambiguousLot = es => review("Identifique o lote",
+    "Não há um único lote envolvendo os contornos. Identifique o terreno em IA › Reconhecer ou restrinja a seleção.", es);
   methods.recuos = (c) => {
-    const [lot, ed] = c.selected,
-      m = cadPlane(c);
-    if (c.selected.length < 1 || c.selected.length > 2 || points(lot).length < 2)
+    const closed = c.selected.filter(e => e.fechada && e.tipo !== "viewport");
+    const lines = c.selected.filter(e => !e.fechada && ["linha","polilinha"].includes(e.tipo));
+    if (lines.length > 1 && closed.length < 2) return [ambiguousLot(lines)];
+    const lot = (!c.lotId && closed.length <= 1 && only(lines)) || lotFrom(c,closed);
+    if (!lot && closed.length === 2 && closed.every(e => positive(area(e))) && interiorsOverlap(...closed.map(rawRing))) {
+      const r = clearance(closed[0], closed[1], edges(rawRing(closed[0]),true), cadPlane(c,closed), {}).at(-1);
+      return [ambiguousLot(closed), review("Contornos sobrepostos",
+        "A distância entre os contornos não permite concluir qual deles representa a edificação.", closed), r];
+    }
+    if (!lot && closed.length > 1) return [ambiguousLot(closed)];
+    if (!lot || points(lot).length < 2 || (lot.fechada && !positive(area(lot))))
       return [
         review(
           "Identifique a divisa",
-          "Selecione primeiro uma linha de testada ou o polígono do lote. Para recuo, selecione a edificação em seguida.",
+          "Selecione uma linha de testada ou um contorno válido do lote. Para recuo, inclua a edificação.",
           c.selected,
         ),
       ];
+    const m = cadPlane(c, [lot,...closed]);
     const a = edges(rawRing(lot), !!lot.fechada),
       per = a.reduce((s, p) => s + dist(...p), 0) * m;
     const measured = finding(
@@ -612,10 +701,11 @@
       [lot],
       { actual: per, unit: "m" },
     );
-    if (!ed) return [measured];
+    return [measured, ...closed.filter(e => e !== lot).flatMap(e => clearance(lot, e, a, m, c.params))];
+  };
+  function clearance(lot, ed, a, m, params) {
     if (!ed.fechada || area(ed) === null)
       return [
-        measured,
         review("Contorno da edificação", "Selecione a edificação como um contorno fechado válido.", [ed]),
       ];
     const b = edges(rawRing(ed), true);
@@ -632,9 +722,9 @@
         }
       }
     const distance = min * m,
-      limit = numeric(c.params.minimo),
-      eps = tol(c, "tol", 0.005);
-    const list = [measured];
+      limit = numeric(params.minimo),
+      eps = tol({params}, "tol", 0.005);
+    const list = [];
     if (
       lot.fechada &&
       rawRing(ed).some((p) => !inside(p, rawRing(lot)) && a.every(([x, y]) => dist(p, project(p, x, y)) * m > eps))
@@ -662,7 +752,7 @@
         : compare("Recuo à divisa selecionada", distance, limit, eps, "m", [lot, ed], "min", { segments: [best] }),
     );
     return list;
-  };
+  }
   function interiorsOverlap(a, b) {
     const ea = edges(a, true),
       eb = edges(b, true);
@@ -680,29 +770,56 @@
         a.every((p) => eb.some(([u, v]) => dist(p, project(p, u, v)) < 1e-9)))
     );
   }
+  function overlappingPair(es) {
+    if (es.length < 2) return null;
+    const rings = es.map(rawRing);
+    // Limite acumulado, inclusive para grandes seleções de contornos simples.
+    let work = 0;
+    for (let i = 0; i < es.length; i++)
+      for (let j = i + 1; j < es.length; j++) {
+        work += rings[i].length * rings[j].length;
+        checkBudget(work);
+        if (interiorsOverlap(rings[i], rings[j])) return [es[i], es[j]];
+      }
+    return null;
+  }
+  function indexKind(label) {
+    if (/\b(nao (computavel|permeavel)|impermeavel)\b/.test(label)) return "excluir";
+    if (/\b(to|taxa de ocupacao|ocupacao|projecao|edificacao|construcao)\b/.test(label)) return "ocupacao";
+    if (/\b(tp|permeabilidade|permeavel|jardim|grama)\b/.test(label)) return "permeavel";
+    if (/\b(ca|aproveitamento|computavel|pavimento|pav|terreo)\b/.test(label)) return "coeficiente";
+    return null;
+  }
   methods.indices = (c) => {
-    const [lot, ...parts] = c.selected,
-      mode = c.params.indice || "ocupacao";
-    cadPlane(c);
+    const closed = c.selected.filter(e => e.fechada && e.tipo !== "viewport"),
+      lot = lotFrom(c,closed);
+    if (!lot && closed.length > 1) return [ambiguousLot(closed)];
+    const candidates = closed.filter(e => e !== lot),
+      refs = annotations(c.selected).filter(t => (!t.unit || t.unit === "%") &&
+        /^(to|tp|ca|ocupacao|aproveitamento|permeabilidade|taxa de (ocupacao|permeabilidade)|coeficiente de aproveitamento|)$/.test(t.role)),
+      kind = e => c.classified ? c.params.indice : indexKind(normalize(e.camada)),
+      unique = kinds => only([...new Set(kinds.filter(k => k && k !== "excluir"))]),
+      requested = c.params.indice || unique(refs.map(t => indexKind(t.role)));
+    const modes = candidates.map(kind), mode = requested || unique(modes);
+    if (!mode && modes.some(Boolean))
+      return [review("Escolha o índice", "Há áreas de categorias diferentes. Escolha o índice ou restrinja a seleção.", candidates)];
+    const parts = candidates.filter(e => !kind(e) || kind(e) === mode);
+    // A unidade se cancela no quociente de áreas do mesmo modelo.
+    requireModel(c,closed);
     const a = area(lot),
       areas = parts.map(area);
     if (!positive(a) || !areas.length || areas.some((n) => !positive(n)))
       return [
         review(
           "Selecione terreno e áreas classificadas",
-          "O primeiro contorno é o terreno. Os seguintes são as áreas que você confirmou para este índice.",
+          "Selecione o lote e pelo menos um contorno simples e fechado da categoria a calcular.",
           c.selected,
         ),
       ];
     if (mode !== "coeficiente") {
-      const boundary = rawRing(lot),
-        perimeter = edges(boundary, true);
+      const boundary = rawRing(lot);
       for (const e of parts)
-        if (
-          rawRing(e).some(
-            (p) => !inside(p, boundary) && !perimeter.some(([u, v]) => dist(p, project(p, u, v)) <= 1e-8),
-          )
-        )
+        if (!contained(boundary,rawRing(e)))
           return [
             review(
               "Área fora do terreno",
@@ -710,18 +827,14 @@
               [lot, e],
             ),
           ];
-      for (let i = 0; i < parts.length; i++)
-        for (let j = i + 1; j < parts.length; j++)
-          if (interiorsOverlap(rawRing(parts[i]), rawRing(parts[j])))
-            return [
-              review(
-                "Áreas sobrepostas",
-                "Selecione áreas disjuntas para evitar dupla contagem da projeção horizontal.",
-                [parts[i], parts[j]],
-              ),
-            ];
+      const clash = overlappingPair(parts);
+      if (clash)
+        return [review("Áreas sobrepostas", "Selecione áreas disjuntas para evitar dupla contagem da projeção horizontal.",clash)];
     }
     const v = (areas.reduce((s, n) => s + n, 0) / a) * (mode === "coeficiente" ? 1 : 100);
+    if (!mode)
+      return [result("Relação entre as áreas", v, "%",
+        fmt(v) + "% do terreno #" + lot.id + ". Escolha o índice para comparar os valores.", [lot,...parts])];
     const label = {
       ocupacao: "Taxa de ocupação",
       permeavel: "Taxa de permeabilidade",
@@ -729,10 +842,15 @@
     }[mode];
     const unit = mode === "coeficiente" ? "" : "%",
       eps = tol(c, "tolIndice", 0.01),
-      n = numeric(c.params.declarado),
+      ref = only(refs.filter(t => (indexKind(t.role) === mode || (!t.role && t.unit === "%")) &&
+        !(mode === "coeficiente" && t.unit))),
+      n = numeric(c.params.declarado) ?? ref?.value ?? null,
       limit = numeric(c.params.limite),
       list = [];
-    if (n !== null) list.push(compare(label + " × quadro declarado", v, n, eps, unit, c.selected));
+    const used = [lot,...parts];
+    if ((n !== null && n < 0) || (limit !== null && limit < 0))
+      return [review("Índice negativo", "Confira o índice declarado e o limite informado.", used)];
+    if (n !== null) list.push(compare(label + " × quadro declarado", v, n, eps, unit, ref ? [...used,ref.e] : used));
     if (limit !== null)
       list.push(
         compare(
@@ -741,7 +859,7 @@
           limit,
           eps,
           unit,
-          c.selected,
+          used,
           mode === "permeavel" ? "min" : "max",
         ),
       );
@@ -751,20 +869,38 @@
           "review",
           label,
           `Índice calculado: ${fmt(v)} ${unit}. Informe o valor declarado ou limite para comparar.`,
-          c.selected,
+          used,
           { actual: v, unit },
         ),
       );
+    for (const r of list) r.note = "Terreno #" + lot.id + " · " + parts.length + " área(s) considerada(s)" +
+      (parts.length < candidates.length ? " · " + (candidates.length - parts.length) + " de outra categoria excluída(s)." : ".");
     return list;
   };
+  const linear = t => t && (t.unit ? linearUnit(t.unit) : 1) ? t.value * (linearUnit(t.unit) || 1) : null;
+  const byLabel = (ts, pattern) => linear(only(ts.filter(t => pattern.test(t.role))));
+  function levels(ts, params = {}) {
+    const marked = ts.filter(t => /^(nv|nivel|cota de nivel|piso acabado|nivel (inferior|superior|inicial|final))$/.test(t.role)
+      || (!t.role && /^\s*[+\-−±]/.test(t.e.texto)));
+    const other = ts.filter(t => !t.role && !marked.includes(t) && finite(linear(t)));
+    const values = (marked.length >= 2 ? marked : [...marked,...other]).map(linear).filter(finite).sort((a,b) => a-b);
+    let a = numeric(params.inferior), b = numeric(params.superior);
+    if (values.length === 2) { a ??= values[0]; b ??= values[1]; }
+    if (values.length === 1 && (a !== null || b !== null)) { a ??= values[0]; b ??= values[0]; }
+    return { rise: a !== null && b !== null && b > a ? b-a : null, height: marked.length === 2 ? linear(only(other)) : null };
+  }
+  function singleDistance(c) {
+    const e = only(c.selected.filter(e => e.tipo === "linha" || ["linear","alinhada"].includes(e.tipoCota)));
+    return e && length(e) !== null ? length(e) * cadPlane(c,[e]) : null;
+  }
   methods.rampas = (c) => {
-    const p = c.params,
-      rise = numeric(p.desnivel);
-    if (!positive(rise))
-      return [review("Desnível entre pisos", "Informe o valor absoluto do desnível em metros.", c.selected)];
-    if (p.modo === "escada") {
-      const steps = numeric(p.espelhos),
-        h = numeric(p.altura);
+    const p = c.params, ts = annotations(c.selected),
+      rise = numeric(p.desnivel) ?? byLabel(ts,/^(desnivel|dh|Δh|diferenca de nivel)$/i) ?? levels(ts).rise;
+    const steps = numeric(p.espelhos) ?? only(c.selected.filter(e => e.tipo === "texto")
+        .map(e => normalize(e.texto).match(/^(?:n(?:umero)? de )?espelhos?\s*[:=]?\s*(\d+)$|^(\d+)\s*espelhos?$/))
+        .filter(Boolean).map(m => Number(m[1] || m[2])));
+    const h = numeric(p.altura) ?? byLabel(ts,/^(altura do espelho|espelho|e)$/);
+    if (p.modo === "escada" || (!p.modo && (steps !== null || h !== null))) {
       if (!Number.isInteger(steps) || steps < 1 || !positive(h))
         return [
           review(
@@ -773,6 +909,10 @@
             c.selected,
           ),
         ];
+      if (rise === null)
+        return [result("Altura da escada", steps*h, "m",
+          steps + " espelhos × " + fmt(h) + " m = " + fmt(steps*h) + " m. Informe o desnível para comparar.", c.selected)];
+      if (!positive(rise)) return [review("Desnível inválido", "Informe uma altura positiva entre os pisos.",c.selected)];
       return [
         compare(
           `Escada · ${steps} espelhos × ${fmt(h)} m`,
@@ -784,13 +924,11 @@
         ),
       ];
     }
-    let run = numeric(p.percurso);
-    const grade = numeric(p.inclinacao);
-    if (run === null && c.selected.length === 1) {
-      const e = c.selected[0],
-        l = length(e);
-      if (l !== null) run = l * cadPlane(c);
-    }
+    if (!positive(rise))
+      return [review("Desnível entre pisos", "Selecione os dois níveis, um texto de desnível ou informe o valor absoluto em metros.", c.selected)];
+    const run = numeric(p.percurso) ?? byLabel(ts,/^(projecao horizontal|percurso horizontal|comprimento horizontal)$/) ?? singleDistance(c);
+    const grade = numeric(p.inclinacao) ?? only(ts.filter(t => t.unit === "%" &&
+      /^(|rampa|(?:rampa )?(?:i|inclinacao|declividade))$/.test(t.role)))?.value ?? null;
     if (!positive(run))
       return [
         review(
@@ -816,23 +954,21 @@
     const m = cadPlane(c),
       min = numeric(c.params.minimo),
       eps = tol(c, "tol", 0.005);
-    if (!positive(min))
-      return [review("Informe a largura mínima", "Use o limite aplicável à passagem medida.", c.selected)];
+    if (min !== null && !positive(min))
+      return [review("Largura mínima inválida", "Informe um limite maior que zero.", c.selected)];
+    function width(title, n, es, extra) {
+      return min !== null ? compare(title,n,min,eps,"m",es,"min",extra)
+        : result(title,n,"m",fmt(n) + " m. Informe a largura mínima para comparar.",es,extra);
+    }
     if (c.picked?.length === 2 && c.picked.every(point))
       return [
-        compare("Largura livre entre os pontos", dist(...c.picked) * m, min, eps, "m", c.selected, "min", {
+        width("Largura livre entre os pontos", dist(...c.picked) * m, c.selected, {
           segments: [c.picked],
         }),
       ];
-    return c.selected.length
-      ? c.selected.map((e) => {
-          const n = length(e);
-          return n === null
-            ? review("Seleção sem medida linear", "Selecione uma linha, cota ou marque os extremos da passagem.", [
-                e,
-              ])
-            : compare("Largura livre selecionada", n * m, min, eps, "m", [e], "min");
-        })
+    const distances = c.selected.filter(e => length(e) !== null);
+    return distances.length
+      ? distances.map(e => width("Largura livre selecionada",length(e)*m,[e]))
       : [
           review(
             "Selecione a largura livre",
@@ -841,26 +977,20 @@
         ];
   };
   methods.niveis = (c) => {
-    function value(key, i) {
-      const v = numeric(c.params[key]);
-      if (v !== null) return v;
-      const e = c.selected[i];
-      if (e?.tipo === "texto") return readValue(e.texto, "length");
-      const l = length(e);
-      return l !== null ? l * cadPlane(c, [e]) : null;
-    }
-    const lower = value("inferior", 0),
-      upper = value("superior", 1),
-      height = value("altDeclarada", 2);
-    if (lower === null || upper === null || !positive(height) || upper <= lower)
+    const ts = annotations(c.selected);
+    const {rise,height: indicated} = levels(ts,c.params);
+    const height = numeric(c.params.altDeclarada) ?? byLabel(ts,/^(piso a piso|altura entre pisos|altura piso a piso)$/) ?? singleDistance(c) ?? indicated;
+    if (rise === null)
       return [
         review(
-          "Identifique as três referências",
-          "Confirme os níveis inferior e superior em ordem crescente e a distância de piso a piso na outra vista.",
+          "Identifique os dois níveis",
+          "Selecione dois níveis distintos ou informe o inferior e o superior. Para comparar, selecione também uma cota de piso a piso.",
           c.selected,
         ),
       ];
-    return [compare("Níveis × altura entre pisos", upper - lower, height, tol(c, "tol", 0.005), "m", c.selected)];
+    if (!positive(height))
+      return [result("Desnível entre pisos",rise,"m",fmt(rise) + " m. Selecione uma única cota de piso a piso ou informe a altura para comparar.",c.selected)];
+    return [compare("Níveis × altura entre pisos", rise, height, tol(c, "tol", 0.005), "m", c.selected)];
   };
   function checkBudget(pairs) {
     if (pairs > 6000000)
@@ -870,7 +1000,7 @@
   }
   methods.qgis = (c) => {
     const g = c.gis,
-      lot = c.selected[0];
+      lot = only(c.selected.filter(e => e.fechada && e.tipo !== "viewport"));
     if (!g?.points?.length || !g.points.every(point))
       return [
         review(
@@ -879,7 +1009,7 @@
           c.selected,
         ),
       ];
-    if (c.selected.length !== 1 || !positive(area(lot)))
+    if (!positive(area(lot)))
       return [
         review(
           "Contorno CAD do lote",
@@ -1155,7 +1285,15 @@
     if (!c.doc) return [review("Abra um desenho", "A conferência precisa de uma prancha carregada.")];
     try {
       if (!Object.hasOwn(methods, id)) throw new Error("Ferramenta de conferência desconhecida.");
-      return methods[id](c);
+      for (const field of tools.find(t => t.id === id).fields) {
+        const value = c.params[field.key];
+        if (field.type === "number" && value != null && String(value).trim() && numeric(value) === null)
+          throw new Error("Informe um número válido em " + field.label + ".");
+      }
+      const findings = methods[id](c);
+      if (findings.some(r => r.actual != null && !finite(r.actual)))
+        throw new Error("Medida fora da faixa numérica. Confira as unidades.");
+      return findings;
     } catch (e) {
       return [review("Confirmação necessária", e.message, c.selected)];
     }

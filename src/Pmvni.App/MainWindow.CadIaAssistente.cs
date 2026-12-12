@@ -96,6 +96,7 @@ public sealed partial class MainWindow
             EnviarCad(new { tipo = "assistente.falha", pedido, mensagem, cancelada, semIa });
         if (consultaIaAssistente != null) { Falhar("Há uma consulta à IA em andamento. Aguarde a resposta ou cancele a consulta."); return; }
         if (documentoCad is not { } doc) { Falhar("Abra um desenho antes."); return; }
+        var marca = doc.MarcaDoHistorico();
         var consulta = CancellationTokenSource.CreateLinkedTokenSource(vidaCad.Token);
         consultaIaAssistente = consulta;
         pedidoIaAssistente = pedido;
@@ -105,12 +106,18 @@ public sealed partial class MainWindow
             var modeloDaConsulta = ModeloPrancha.Ler(ajustes.ModeloCad);
             var pecas = await LerPecasAsync();
             var ct = consulta.Token;
-            Task<RespostaIaCad> Perguntar(string instrucoes, string contexto) =>
-                ConsultarCadEscolhidoAsync(modeloDaConsulta, pecas, instrucoes, contexto, ct);
+            async Task<RespostaIaCad> Perguntar(string instrucoes, string contexto)
+            {
+                Confere();
+                var resposta = await ConsultarCadEscolhidoAsync(modeloDaConsulta, pecas, instrucoes, contexto, ct);
+                Confere();
+                return resposta;
+            }
             void Confere()
             {
-                // A página cancela ao trocar de desenho; isto cobre a troca feita pelo app (abrir pelo menu Recentes, por exemplo).
-                if (!ReferenceEquals(doc, documentoCad)) throw new InvalidOperationException("O desenho mudou enquanto a IA respondia. Peça de novo.");
+                ct.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(doc, documentoCad) || !ReferenceEquals(marca, doc.MarcaDoHistorico()))
+                    throw new InvalidOperationException("O desenho mudou enquanto a IA respondia. Peça de novo.");
             }
 
             switch (tipo)
@@ -154,7 +161,6 @@ public sealed partial class MainWindow
                         var restantes = AssistenteDeDesenhoCad.MaxMedicoes - medicoes.Count;
                         var contexto = IaCad.Serializar(new { pergunta, historico, desenho = resumo, medicoes });
                         var r = await Perguntar(AssistenteDeDesenhoCad.InstrucoesDaPergunta(restantes), contexto);
-                        Confere();
                         if (AssistenteDeDesenhoCad.LerPasso(r.Texto) is not { } lido)
                         {
                             Falhar(r.Ia + " respondeu fora do formato pedido e a resposta foi descartada. Reformule a pergunta.");
@@ -162,13 +168,15 @@ public sealed partial class MainWindow
                         }
                         if (lido.Resposta is { } resposta)
                         {
-                            var estranhos = AssistenteDeDesenhoCad.NumerosEstranhos(resposta, contexto);
+                            var estranhos = AssistenteDeDesenhoCad.NumerosEstranhos(resposta, IaCad.Serializar(new { desenho = resumo, medicoes }));
                             var aviso = estranhos.Count == 0 ? null
                                 : "A resposta cita valores que não estão nos dados calculados pelo app (" + string.Join("; ", estranhos) + "): confira antes de usar.";
                             EnviarCad(new
                             {
                                 tipo = "assistente.resposta", pedido, texto = resposta,
-                                entidades = lido.Entidades.Concat(usadas).Distinct(StringComparer.Ordinal).Take(60).ToArray(),
+                                entidades = lido.Entidades.Concat(usadas).Distinct(StringComparer.Ordinal)
+                                    .Where(id => (ids.Count == 0 || ids.Contains(id)) && doc.AlvoDoPlano(id)?.Layout == layout)
+                                    .Take(60).ToArray(),
                                 ia = r.Ia, modelo = modeloDaConsulta.Chave, medidas = rotulos, aviso,
                             });
                             return;
@@ -224,7 +232,6 @@ public sealed partial class MainWindow
                     var contexto = IaCad.Serializar(new { frase, desenho, vista = VistaDaMensagemCad(msg), aqui = PontoDaMensagemCad(msg, "ponto") });
                     planoPendenteCad = null;
                     var r = await Perguntar(AssistenteDeDesenhoCad.InstrucoesDoPlano, contexto);
-                    Confere();
                     if (AssistenteDeDesenhoCad.LerPlano(r.Texto) is not { } plano)
                     {
                         Falhar(r.Ia + " respondeu fora do formato pedido e o plano foi descartado. Reescreva a frase.");
@@ -232,6 +239,7 @@ public sealed partial class MainWindow
                     }
                     var selecao = new HashSet<string>(ids, StringComparer.Ordinal);
                     var (validas, avisos) = await Task.Run(() => PlanoCad.Validar(plano.Operacoes, layout, doc.AlvoDoPlano, selecao));
+                    Confere();
                     if (validas.Count > 0) planoPendenteCad = (doc, layout, validas, selecao);
                     EnviarCad(new
                     {

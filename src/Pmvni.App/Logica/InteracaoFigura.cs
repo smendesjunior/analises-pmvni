@@ -13,49 +13,61 @@ public sealed record AcertoFigura(string Marcacao, AlcaFigura Alca);
 /// o arrasto gera. Tudo em pixels da figura composta (imagem + margens) e em coordenadas normalizadas da imagem.</summary>
 public static class InteracaoFigura
 {
+    const double Minimo = .005; // Tamanho mínimo de região aceito pelo motor, em cada eixo.
+
     /// <summary>O que está em <paramref name="p"/>: primeiro as alças da marcação selecionada (cantos da caixa, ponta da seta), depois, da
-    /// marcação de cima para a de baixo, o número, o texto, a caixa e a haste. <paramref name="tolerancia"/> em pixels da figura.</summary>
+    /// camada de cima para a de baixo, o texto, o número, a haste e a caixa. <paramref name="tolerancia"/> em pixels da figura.</summary>
     public static AcertoFigura? Acertar(MedidasFigura m, IReadOnlyList<MarcaDesenho> marcas, Ponto p, string? selecionada, double tolerancia)
     {
         ArgumentNullException.ThrowIfNull(m);
         ArgumentNullException.ThrowIfNull(marcas);
         var formas = GeometriaFigura.Calcular(m, marcas);
+        // Em zoom reduzido a tolerância das alças pode alcançar até o centro do número na margem.
+        if (p.X < m.Margem || p.X > m.Margem + m.LarguraImagem)
+            for (var i = formas.Count - 1; i >= 0; i--)
+                if (formas[i].Numero is { } n && Distancia(p, n) <= m.Raio + 2)
+                    return new(formas[i].Marca.Id ?? "", AlcaFigura.Numero);
         if (selecionada is not null && formas.FirstOrDefault(f => f.Marca.Id == selecionada) is { } sel)
         {
             if (sel.Caixa is { } c)
             {
-                var cantos = new (double X, double Y, AlcaFigura A)[]
+                // Com pouco zoom as quatro áreas de clique podem se sobrepor. Escolhe a mais próxima
+                // e reserva o miolo para arrastar a região, mesmo quando ela é menor que a tolerância.
+                var esquerda = p.X <= (c.X0 + c.X1) / 2;
+                var superior = p.Y <= (c.Y0 + c.Y1) / 2;
+                var dx = esquerda ? p.X - c.X0 : c.X1 - p.X;
+                var dy = superior ? p.Y - c.Y0 : c.Y1 - p.Y;
+                var noCentro = dx > (c.X1 - c.X0) / 3 && dy > (c.Y1 - c.Y0) / 3;
+                if (!noCentro && Math.Abs(dx) <= tolerancia && Math.Abs(dy) <= tolerancia)
                 {
-                    (c.X0, c.Y0, AlcaFigura.CantoSuperiorEsquerdo), (c.X1, c.Y0, AlcaFigura.CantoSuperiorDireito),
-                    (c.X1, c.Y1, AlcaFigura.CantoInferiorDireito), (c.X0, c.Y1, AlcaFigura.CantoInferiorEsquerdo),
-                };
-                foreach (var k in cantos)
-                    if (Math.Abs(p.X - k.X) <= tolerancia && Math.Abs(p.Y - k.Y) <= tolerancia) return new(selecionada, k.A);
+                    if (superior) return new(selecionada, esquerda ? AlcaFigura.CantoSuperiorEsquerdo : AlcaFigura.CantoSuperiorDireito);
+                    return new(selecionada, esquerda ? AlcaFigura.CantoInferiorEsquerdo : AlcaFigura.CantoInferiorDireito);
+                }
             }
             if (sel.Marca.Tipo == TiposMarcacao.Seta && sel.PontaSeta is { } ponta && Distancia(p, ponta) <= tolerancia * 1.5)
                 return new(selecionada, AlcaFigura.Ponta);
         }
+        // A ordem das camadas é a de JanelaFigura.Desenhar e SvgFigura.Compor, independentemente
+        // da ordem de inclusão. Dentro de cada camada, a última marcação é a que está por cima.
+        AcertoFigura? numero = null, seta = null, caixa = null;
         for (var i = formas.Count - 1; i >= 0; i--)
         {
             var f = formas[i];
             var id = f.Marca.Id ?? "";
-            if (f.Numero is { } n && Distancia(p, n) <= m.Raio + 2 + tolerancia / 2) return new(id, AlcaFigura.Numero);
             if (f.Texto is { } t)
             {
-                var (w, h) = TamanhoTexto(m, f.Marca.Texto ?? "");
+                var (w, h) = GeometriaFigura.TamanhoCaixaTexto(m, f.Marca.Texto ?? "");
                 if (Math.Abs(p.X - t.X) <= w / 2 + tolerancia / 2 && Math.Abs(p.Y - t.Y) <= h / 2 + tolerancia / 2) return new(id, AlcaFigura.Texto);
             }
-            if (f.Caixa is { } c && p.X >= c.X0 - tolerancia / 2 && p.X <= c.X1 + tolerancia / 2 && p.Y >= c.Y0 - tolerancia / 2 && p.Y <= c.Y1 + tolerancia / 2)
-                return new(id, AlcaFigura.Caixa);
-            if (f.InicioSeta is { } a && f.PontaSeta is { } b && DistanciaAoSegmento(p, a, b) <= tolerancia / 2 + m.Traco)
-                return new(id, f.Marca.Tipo == TiposMarcacao.Seta ? AlcaFigura.Haste : AlcaFigura.Caixa);
+            if (numero is null && f.Numero is { } n && Distancia(p, n) <= m.Raio + 2 + tolerancia / 2)
+                numero = new(id, AlcaFigura.Numero);
+            if (seta is null && f.InicioSeta is { } a && f.PontaSeta is { } b && DistanciaAoSegmento(p, a, b) <= tolerancia / 2 + m.Traco)
+                seta = new(id, f.Marca.Tipo == TiposMarcacao.Seta ? AlcaFigura.Haste : AlcaFigura.Caixa);
+            if (caixa is null && f.Caixa is { } c && p.X >= c.X0 - tolerancia / 2 && p.X <= c.X1 + tolerancia / 2 && p.Y >= c.Y0 - tolerancia / 2 && p.Y <= c.Y1 + tolerancia / 2)
+                caixa = new(id, AlcaFigura.Caixa);
         }
-        return null;
+        return numero ?? seta ?? caixa;
     }
-
-    /// <summary>Tamanho aproximado de um texto livre (largura média de 0,6 da fonte por caractere, negrito).</summary>
-    public static (double Largura, double Altura) TamanhoTexto(MedidasFigura m, string texto) =>
-        (Math.Max(m.Fonte, texto.Length * m.Fonte * .6), m.Fonte * 1.3);
 
     /// <summary>A marcação como fica com a alça arrastada de <paramref name="inicio"/> até <paramref name="atual"/> (normalizado e limitado à
     /// imagem; a caixa nunca inverte nem some).</summary>
@@ -63,39 +75,52 @@ public static class InteracaoFigura
     {
         ArgumentNullException.ThrowIfNull(m);
         ArgumentNullException.ThrowIfNull(x);
-        var (nx, ny) = m.ParaNormalizado(atual);
+        // O clique pode ter sido na borda da alça. Preserva essa distância durante todo o gesto.
+        if (inicio == atual) return x;
         var dx = (atual.X - inicio.X) / m.LarguraImagem;
         var dy = (atual.Y - inicio.Y) / m.AlturaImagem;
         switch (alca)
         {
             case AlcaFigura.Numero:
-                return x with { Lado = atual.X < m.Margem + m.LarguraImagem / 2.0 ? "esquerda" : "direita", Altura = Math.Clamp(ny, 0, 1) };
-            case AlcaFigura.Ponta:
-            case AlcaFigura.Haste when x.Alvo is not null:
-                if (alca == AlcaFigura.Haste)
-                    return x with { Alvo = [Math.Clamp(x.Alvo![0] + dx, 0, 1), Math.Clamp(x.Alvo[1] + dy, 0, 1)] };
-                return x with { Alvo = [Math.Clamp(nx, 0, 1), Math.Clamp(ny, 0, 1)] };
-            case AlcaFigura.Texto when x.Posicao is { Length: 2 } pos:
-                return x with { Posicao = [Math.Clamp(pos[0] + dx, 0, 1), Math.Clamp(pos[1] + dy, 0, 1)] };
-            case AlcaFigura.Caixa when x.Caixa is { Length: 4 } c:
             {
-                var w = c[2] - c[0];
-                var h = c[3] - c[1];
-                var x0 = Math.Clamp(c[0] + dx, 0, 1 - w);
-                var y0 = Math.Clamp(c[1] + dy, 0, 1 - h);
-                // A seta acompanha a caixa: o número sobe ou desce junto.
-                return x with { Caixa = [x0, y0, x0 + w, y0 + h], Altura = Math.Clamp(x.Altura + (y0 - c[1]), 0, 1) };
+                var y = m.CentroNumero(x.Lado, x.Altura).Y;
+                var altura = Math.Clamp(y / m.AlturaImagem + dy, 0, 1);
+                if (m.CentroNumero(x.Lado, altura).Y == y) altura = x.Altura;
+                return x with { Lado = atual.X < m.Margem + m.LarguraImagem / 2.0 ? "esquerda" : "direita", Altura = altura };
             }
-            case AlcaFigura.CantoSuperiorEsquerdo or AlcaFigura.CantoSuperiorDireito or AlcaFigura.CantoInferiorDireito or AlcaFigura.CantoInferiorEsquerdo
+            case AlcaFigura.Ponta or AlcaFigura.Haste:
+            {
+                var alvo = x.Alvo is { Length: 2 } p ? p : new[] { .5, .5 };
+                return x with { Alvo = [Math.Clamp(alvo[0] + dx, 0, 1), Math.Clamp(alvo[1] + dy, 0, 1)] };
+            }
+            case AlcaFigura.Texto when x.Tipo == TiposMarcacao.Texto:
+            {
+                var texto = x.Texto ?? "";
+                var centro = GeometriaFigura.Forma(m, x).Texto!.Value;
+                var novo = GeometriaFigura.CentroTexto(m, texto, new Ponto(centro.X + (atual.X - inicio.X), centro.Y + (atual.Y - inicio.Y)));
+                if (novo == centro) return x;
+                var (nx, ny) = m.ParaNormalizado(novo);
+                return x with { Posicao = [nx, ny] };
+            }
+            case AlcaFigura.Caixa or AlcaFigura.CantoSuperiorEsquerdo or AlcaFigura.CantoSuperiorDireito or AlcaFigura.CantoInferiorDireito or AlcaFigura.CantoInferiorEsquerdo
                 when x.Caixa is { Length: 4 } c:
             {
-                double x0 = c[0], y0 = c[1], x1 = c[2], y1 = c[3];
-                var px = Math.Clamp(nx, 0, 1);
-                var py = Math.Clamp(ny, 0, 1);
-                const double minimo = .01;
-                if (alca is AlcaFigura.CantoSuperiorEsquerdo or AlcaFigura.CantoInferiorEsquerdo) x0 = Math.Min(px, x1 - minimo); else x1 = Math.Max(px, x0 + minimo);
-                if (alca is AlcaFigura.CantoSuperiorEsquerdo or AlcaFigura.CantoSuperiorDireito) y0 = Math.Min(py, y1 - minimo); else y1 = Math.Max(py, y0 + minimo);
-                return x with { Caixa = [Math.Max(0, x0), Math.Max(0, y0), Math.Min(1, x1), Math.Min(1, y1)] };
+                // A geometria aceita as duas ordens de cantos das regiões importadas.
+                var x0 = Math.Clamp(Math.Min(c[0], c[2]), 0, 1);
+                var x1 = Math.Clamp(Math.Max(c[0], c[2]), 0, 1);
+                var y0 = Math.Clamp(Math.Min(c[1], c[3]), 0, 1);
+                var y1 = Math.Clamp(Math.Max(c[1], c[3]), 0, 1);
+                if (alca == AlcaFigura.Caixa)
+                {
+                    dx = Math.Clamp(dx, -x0, 1 - x1);
+                    dy = Math.Clamp(dy, -y0, 1 - y1);
+                    return x with { Caixa = [x0 + dx, y0 + dy, x1 + dx, y1 + dy], Altura = Math.Clamp(x.Altura + dy, 0, 1) };
+                }
+                if (alca is AlcaFigura.CantoSuperiorEsquerdo or AlcaFigura.CantoInferiorEsquerdo) x0 = Math.Clamp(x0 + dx, 0, Math.Max(0, x1 - Minimo));
+                else x1 = Math.Clamp(x1 + dx, Math.Min(1, x0 + Minimo), 1);
+                if (alca is AlcaFigura.CantoSuperiorEsquerdo or AlcaFigura.CantoSuperiorDireito) y0 = Math.Clamp(y0 + dy, 0, Math.Max(0, y1 - Minimo));
+                else y1 = Math.Clamp(y1 + dy, Math.Min(1, y0 + Minimo), 1);
+                return x with { Caixa = [x0, y0, x1, y1] };
             }
             default:
                 return x;
@@ -122,12 +147,30 @@ public static class InteracaoFigura
         };
     }
 
-    /// <summary>A caixa normalizada do retângulo arrastado entre dois pixels da figura (limitada à imagem).</summary>
+    /// <summary>A região mostrada durante o arrasto e gravada na soltura. Para um clique usa o quadrado
+    /// padrão. Num traço horizontal ou vertical amplia apenas o eixo curto até o mínimo aceito.</summary>
     public static double[] CaixaDoArrasto(MedidasFigura m, Ponto a, Ponto b)
     {
         var (ax, ay) = m.ParaNormalizado(a);
         var (bx, by) = m.ParaNormalizado(b);
-        return [Math.Clamp(Math.Min(ax, bx), 0, 1), Math.Clamp(Math.Min(ay, by), 0, 1), Math.Clamp(Math.Max(ax, bx), 0, 1), Math.Clamp(Math.Max(ay, by), 0, 1)];
+        var x0 = Math.Clamp(Math.Min(ax, bx), 0, 1);
+        var y0 = Math.Clamp(Math.Min(ay, by), 0, 1);
+        var x1 = Math.Clamp(Math.Max(ax, bx), 0, 1);
+        var y1 = Math.Clamp(Math.Max(ay, by), 0, 1);
+        var estreita = x1 - x0 < Minimo - 1e-12;
+        var baixa = y1 - y0 < Minimo - 1e-12;
+        if (estreita && baixa && CaixaDoClique(m, a) is { } clique) return clique;
+        if (estreita)
+        {
+            x0 = Math.Clamp((x0 + x1 - Minimo) / 2, 0, 1 - Minimo);
+            x1 = x0 + Minimo;
+        }
+        if (baixa)
+        {
+            y0 = Math.Clamp((y0 + y1 - Minimo) / 2, 0, 1 - Minimo);
+            y1 = y0 + Minimo;
+        }
+        return [x0, y0, x1, y1];
     }
 
     /// <summary>O ponto está sobre a imagem (e não nas margens laterais, onde ficam os números)?</summary>
@@ -146,8 +189,8 @@ public static class InteracaoFigura
         if (!DentroDaImagem(m, p)) return null;
         var (nx, ny) = m.ParaNormalizado(p);
         var lado = Math.Max(24, Math.Min(m.LarguraImagem, m.AlturaImagem) * .12);
-        var w = Math.Min(1, lado / m.LarguraImagem);
-        var h = Math.Min(1, lado / m.AlturaImagem);
+        var w = Math.Clamp(lado / m.LarguraImagem, Minimo, 1);
+        var h = Math.Clamp(lado / m.AlturaImagem, Minimo, 1);
         var x0 = Math.Clamp(nx - w / 2, 0, 1 - w);
         var y0 = Math.Clamp(ny - h / 2, 0, 1 - h);
         return [x0, y0, x0 + w, y0 + h];

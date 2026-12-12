@@ -54,6 +54,87 @@ public sealed class MapaDaEntregaTestes
         finally { Directory.Delete(pastaQgis, true); }
     }
 
+    [Fact]
+    public void Recorte_existente_do_anexo_nao_substitui_a_consulta_ao_abrir_ou_importar()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var tmp = Ambiente.PastaDeTeste("mapa-pdf");
+        var pasta = BaseFicticia.Criar();
+        try
+        {
+            var pacote = PacoteExemplo();
+            var recorte = ModeloOficial.LerArquivo("exemplo_mapa.png");
+            var chave = MapaAusente.Chave(recorte);
+            var imagens = new Dictionary<string, byte[]>(pacote.Assets) { [chave] = recorte };
+            pacote = pacote with { Assets = imagens };
+            var doc = pacote.Projeto.Documento;
+            var consulta = new { modalidade = "RELATORIO_PDF", situacao = "CONSULTADA", resultado = "CONFIRMADO",
+                feicao = 9999, inscricao = BaseFicticia.Lote4, relatorio = new { arquivo = "territorial.pdf" } };
+            doc["_conferencia_chatgpt"] = JsonSerializer.SerializeToNode(new { consulta_qgis = consulta });
+            var original = JsonSerializer.SerializeToNode(new { situacao = "CONFIRMADO", origem_grafica = "relatorio_pdf", imagem = chave,
+                legenda_na_imagem = true, dados = new[] { new { rotulo = "Medida da peça", valor = "30 m" } } })!;
+            void Conferir(IDictionary<string, byte[]> assets)
+            {
+                var loc = doc["localizacao"]!;
+                Assert.Equal("mapa_nativo", loc["origem_grafica"]?.ToString());
+                Assert.Equal("A_CONFIRMAR", loc["situacao"]?.ToString());
+                Assert.Null(loc["legenda_na_imagem"]);
+                Assert.NotEqual(chave, loc["imagem"]!.ToString());
+                Assert.NotEqual(MapaAusente.ChaveDoAviso, loc["imagem"]!.ToString());
+                Assert.True(MapaAusente.EhPng(assets[loc["imagem"]!.ToString()]));
+                Assert.Contains(loc["dados"]!.AsArray(), d => d?["valor"]?.ToString() == "30 m");
+                Assert.Equal(recorte, assets[chave]);
+            }
+            doc["localizacao"] = original.DeepClone();
+            var abrir = OrquestradorAnalise.MapaNativoAoAbrir(pasta);
+            Assert.True(MapaAusente.Completar(pacote.Projeto, imagens, abrir)?.MapaGerado);
+            Conferir(imagens);
+            Assert.Null(MapaAusente.Completar(pacote.Projeto, imagens, abrir));
+
+            doc["localizacao"] = original.DeepClone();
+            var lacunas = new List<string>();
+            var importado = OrquestradorAnalise.CompletarMapaDaEntrega(pacote, tmp, pasta, default, lacunas);
+            Conferir(new Dictionary<string, byte[]>(importado.Assets));
+            Assert.Contains(lacunas, m => m.Contains("PDF"));
+            doc["localizacao"] = original.DeepClone();
+            var falha = MapaAusente.Completar(pacote.Projeto, imagens, OrquestradorAnalise.MapaNativoAoAbrir(null));
+            Assert.False(falha?.MapaGerado);
+            Assert.Equal("A_CONFIRMAR", doc["localizacao"]!["situacao"]!.ToString());
+            Assert.Equal(MapaAusente.ChaveDoAviso, doc["localizacao"]!["imagem"]!.ToString());
+            Assert.Null(doc["localizacao"]!["legenda_na_imagem"]);
+            Assert.True(MapaAusente.Completar(pacote.Projeto, imagens, abrir)?.MapaGerado);
+            Conferir(imagens);
+        }
+        finally { Directory.Delete(pasta, true); }
+    }
+
+    [Theory]
+    [InlineData("RELATORIO_PDF", false, "A_CONFIRMAR")]
+    [InlineData("RELATORIO_PDF", true, "CONFIRMADO")]
+    [InlineData("QGIS", false, "CONFIRMADO")]
+    public void sem_gerador_so_rebaixa_consulta_exclusiva_ao_pdf_sem_mapa_revisado(string modalidade, bool revisado, string esperado)
+    {
+        var pacote = PacoteExemplo();
+        var imagem = ModeloOficial.LerArquivo("exemplo_mapa.png");
+        var chave = MapaAusente.Chave(imagem);
+        var imagens = new Dictionary<string, byte[]> { [chave] = imagem };
+        var projeto = pacote.Projeto;
+        projeto.Documento["_conferencia_chatgpt"] = JsonSerializer.SerializeToNode(new
+        {
+            consulta_qgis = new { modalidade, situacao = "CONSULTADA", resultado = "CONFIRMADO", feicao = 4 }
+        });
+        projeto.Documento["localizacao"] = JsonSerializer.SerializeToNode(new
+        {
+            situacao = "CONFIRMADO", origem_grafica = "relatorio_pdf", imagem = chave
+        });
+        if (revisado) projeto.Mapa = new JsonObject { ["imagem"] = chave };
+
+        MapaAusente.Completar(projeto, imagens, null);
+
+        Assert.Equal(esperado, projeto.Documento["localizacao"]!["situacao"]!.ToString());
+        Assert.Equal(revisado ? chave : MapaAusente.ChaveDoAviso, projeto.Documento["localizacao"]!["imagem"]!.ToString());
+    }
+
     [Theory]
     [InlineData("SEM_ACESSO", "consultada")]
     [InlineData("SEM_CANDIDATO", "localizado")]

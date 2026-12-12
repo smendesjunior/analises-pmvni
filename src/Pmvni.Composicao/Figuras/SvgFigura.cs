@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Pmvni.Composicao.Figuras;
 
-/// <summary>Largura e altura de uma imagem PNG, JPEG ou GIF lidas do cabeçalho (sem decodificar). Null se não der para ler.</summary>
+/// <summary>Largura e altura de uma imagem PNG, JPEG, GIF ou WebP lidas do cabeçalho (sem decodificar). Null se não der para ler.</summary>
 public static class TamanhoImagem
 {
     public static (int Largura, int Altura)? Ler(ReadOnlySpan<byte> b)
@@ -18,12 +18,42 @@ public static class TamanhoImagem
                 return Valido(BinaryPrimitives.ReadUInt16LittleEndian(b[6..]), BinaryPrimitives.ReadUInt16LittleEndian(b[8..]));
             case "jpg":
                 return Jpeg(b);
+            case "webp":
+                return WebP(b);
             default:
                 return null;
         }
     }
 
     static (int, int)? Valido(int w, int h) => w > 0 && h > 0 && w <= 100_000 && h <= 100_000 ? (w, h) : null;
+
+    // RFC 9649, §§ 2.5–2.7 e 3. O primeiro bloco descreve o quadro simples ou a tela inteira do formato estendido.
+    static (int, int)? WebP(ReadOnlySpan<byte> b)
+    {
+        if (b.Length < 20) return null;
+        var riff = BinaryPrimitives.ReadUInt32LittleEndian(b[4..]);
+        var tamanho = BinaryPrimitives.ReadUInt32LittleEndian(b[16..]);
+        if (riff < 12 || riff > b.Length - 8 || tamanho > riff - 12) return null;
+        var tipo = b.Slice(12, 4);
+        var dados = b.Slice(20, (int)tamanho);
+        if (tipo.SequenceEqual("VP8 "u8) && dados.Length >= 10 && (dados[0] & 1) == 0
+            && dados[3] == 0x9D && dados[4] == 0x01 && dados[5] == 0x2A)
+            return Valido(BinaryPrimitives.ReadUInt16LittleEndian(dados[6..]) & 0x3FFF,
+                BinaryPrimitives.ReadUInt16LittleEndian(dados[8..]) & 0x3FFF);
+        if (tipo.SequenceEqual("VP8L"u8) && dados.Length >= 5 && dados[0] == 0x2F && (dados[4] & 0xE0) == 0)
+        {
+            var dimensoes = BinaryPrimitives.ReadUInt32LittleEndian(dados[1..]);
+            return Valido(1 + (int)(dimensoes & 0x3FFF), 1 + (int)((dimensoes >> 14) & 0x3FFF));
+        }
+        if (tipo.SequenceEqual("VP8X"u8) && dados.Length >= 10)
+        {
+            static int Ler24(ReadOnlySpan<byte> v) => v[0] | v[1] << 8 | v[2] << 16;
+            var largura = 1 + Ler24(dados[4..]);
+            var altura = 1 + Ler24(dados[7..]);
+            return (long)largura * altura <= uint.MaxValue ? Valido(largura, altura) : null;
+        }
+        return null;
+    }
 
     static (int, int)? Jpeg(ReadOnlySpan<byte> b)
     {
@@ -62,6 +92,7 @@ public static class SvgFigura
             "png" => "image/png",
             "jpg" => "image/jpeg",
             "gif" => "image/gif",
+            "webp" => "image/webp",
             _ => throw new InvalidOperationException("Imagem da figura em formato não aceito."),
         };
         var m = MedidasFigura.De(tam.Largura, tam.Altura);
@@ -118,14 +149,13 @@ public static class SvgFigura
         foreach (var f in formas)
         {
             if (f.Texto is not { } t || string.IsNullOrWhiteSpace(f.Marca.Texto)) continue;
-            // Fundo branco opaco atrás do texto (legível sobre o desenho da prancha); mesma medida do editor (InteracaoFigura.TamanhoTexto).
-            var lt = Math.Max(m.Fonte, f.Marca.Texto!.Length * m.Fonte * .6) + m.Fonte * .6;
-            var at = m.Fonte * 1.3 + m.Fonte * .3;
+            var (lt, at) = GeometriaFigura.TamanhoCaixaTexto(m, f.Marca.Texto);
+            var fonte = GeometriaFigura.FonteTexto(m, f.Marca.Texto);
             sb.Append("<rect x=\"").Append(n(t.X - lt / 2)).Append("\" y=\"").Append(n(t.Y - at / 2)).Append("\" width=\"").Append(n(lt)).Append("\" height=\"").Append(n(at))
-              .Append("\" rx=\"").Append(n(m.Fonte * .2)).Append("\" fill=\"#fff\" stroke=\"").Append(Vermelho).Append("\" stroke-width=\"").Append(n(Math.Max(1, m.Traco / 2.0))).Append("\"/>");
+              .Append("\" rx=\"").Append(n(fonte * .2)).Append("\" fill=\"#fff\" stroke=\"").Append(Vermelho).Append("\" stroke-width=\"").Append(n(Math.Max(1, m.Traco / 2.0))).Append("\"/>");
             sb.Append("<text x=\"").Append(n(t.X)).Append("\" y=\"").Append(n(t.Y)).Append("\" fill=\"").Append(Vermelho).Append("\" stroke=\"#fff\" stroke-width=\"")
               .Append(m.Halo).Append("\" paint-order=\"stroke\" stroke-linejoin=\"round\" font-family=\"Arial, Helvetica, sans-serif\" font-weight=\"bold\" font-size=\"")
-              .Append(m.Fonte).Append("\" text-anchor=\"middle\" dominant-baseline=\"central\">").Append(Escapar(f.Marca.Texto!)).Append("</text>");
+              .Append(n(fonte)).Append("\" text-anchor=\"middle\" dominant-baseline=\"central\">").Append(Escapar(f.Marca.Texto)).Append("</text>");
         }
         sb.Append("</svg>");
         return sb.ToString();

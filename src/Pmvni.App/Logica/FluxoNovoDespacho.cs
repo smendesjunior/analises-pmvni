@@ -215,9 +215,9 @@ public static class FluxoNovoDespacho
         return string.IsNullOrEmpty(escolhido) ? MaisNovo(daPasta) : escolhido;
     }
 
-    /// <summary>O rascunho tem trabalho do usuário que a correção automática apagaria (campo editado ou exigência escrita à mão ou pela IA).</summary>
-    public static bool TemEdicoes(RascunhoDespacho? r) =>
-        r is not null && (r.CamposEditados.Count > 0 || r.Pendencias.Any(p => p.ItemId.StartsWith("manual-", StringComparison.Ordinal) || !p.Incluida));
+    /// <summary>O resumo e a correção automática devem proteger as mesmas edições que o salvamento do rascunho,
+    /// inclusive formatação sem mudança no texto e reordenação de exigências.</summary>
+    public static bool TemEdicoes(RascunhoDespacho? r) => r?.TemAlteracoes == true;
 
     /// <summary>"Gerar e conferir" só sem nada a preencher.</summary>
     public static bool PodeGerar(RascunhoDespacho r)

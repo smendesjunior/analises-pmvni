@@ -1,6 +1,5 @@
 using System.Globalization;
 using NetTopologySuite.Geometries;
-using NetTopologySuite.Geometries.Utilities;
 
 namespace Pmvni.Imoveis;
 
@@ -29,7 +28,7 @@ public static class IndicacaoNoMapa
     static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
     /// <summary>O polígono da região desenhada (válido, em UTM); null com o <paramref name="motivo"/> quando não serve: menos de três
-    /// vértices, coordenadas fora de UTM, área fora dos limites ou uma forma que se cruza e não tem conserto.</summary>
+    /// vértices, coordenadas fora de UTM, área fora dos limites ou uma forma que se cruza.</summary>
     public static Polygon? Poligono(IReadOnlyList<(double X, double Y)> vertices, out string? motivo)
     {
         motivo = null;
@@ -48,15 +47,9 @@ public static class IndicacaoNoMapa
         if (pts.Count < 3) { motivo = "Marque pelo menos três pontos para fechar a região."; return null; }
         if (pts.Count > VerticesMaximos) { motivo = $"A região tem pontos demais (máximo {VerticesMaximos})."; return null; }
         pts.Add(pts[0].Copy());
-        Geometry g = Shapefile.Fabrica.CreatePolygon(pts.ToArray());
-        if (!g.IsValid)
-        {
-            // uma forma em "laço" (linhas que se cruzam): conserta; se virar mais de um pedaço, fica o maior
-            g = GeometryFixer.Fix(g);
-            if (g is MultiPolygon mp && mp.NumGeometries > 0)
-                g = Enumerable.Range(0, mp.NumGeometries).Select(mp.GetGeometryN).MaxBy(x => x.Area)!;
-        }
-        if (g is not Polygon p || p.IsEmpty || !p.IsValid) { motivo = "A região desenhada não forma um polígono. Desenhe de novo sem cruzar as linhas."; return null; }
+        var p = Shapefile.Fabrica.CreatePolygon(pts.ToArray());
+        // A escolha de uma das partes de um laço altera silenciosamente a área e as incidências.
+        if (p.IsEmpty || !p.IsValid) { motivo = "A região desenhada não forma um polígono válido. Desenhe de novo sem cruzar as linhas."; return null; }
         if (p.Area < AreaMinima) { motivo = $"A região é pequena demais ({M2(p.Area)}). Aproxime o mapa e desenhe o terreno inteiro."; return null; }
         if (p.Area > AreaMaxima) { motivo = $"A região é grande demais ({M2(p.Area)}) para ser um terreno."; return null; }
         p.Normalize();

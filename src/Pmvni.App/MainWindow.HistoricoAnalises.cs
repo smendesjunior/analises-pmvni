@@ -124,7 +124,7 @@ public sealed partial class MainWindow
                 using var pagina = pdf.GetPage((uint)evidencia.Pagina - 1);
                 using var pixels = new Windows.Storage.Streams.InMemoryRandomAccessStream();
                 var escala = 2300 / Math.Max(1, Math.Max(pagina.Size.Width, pagina.Size.Height));
-                await pagina.RenderToStreamAsync(pixels, new Windows.Data.Pdf.PdfPageRenderOptions
+                await pagina.RenderizarNoEditorAsync(pixels, new Windows.Data.Pdf.PdfPageRenderOptions
                 {
                     DestinationWidth = (uint)Math.Max(1, Math.Round(pagina.Size.Width * escala)),
                     DestinationHeight = (uint)Math.Max(1, Math.Round(pagina.Size.Height * escala))

@@ -422,7 +422,7 @@ function scaleAt(p){
 }
 const size = a => (a[2]-a[0])*(a[3]-a[1]);
 // A caixa de uma diagonal ou de um contorno côncavo pode alcançar outra escala sem tocá-la.
-function crossesScale(pts,area){
+function crossesScale(pts,area,edgesOnly=false){
   const cx=(area[0]+area[2])/2, cy=(area[1]+area[3])/2;
   let containsCenter=false;
   for (let i=0;i<pts.length;i++){
@@ -445,7 +445,7 @@ function crossesScale(pts,area){
     if ((a[1]>cy)!==(b[1]>cy) && cx<a[0]+(cy-a[1])*(b[0]-a[0])/(b[1]-a[1]))
       containsCenter=!containsCenter;
   }
-  return containsCenter;
+  return !edgesOnly && containsCenter;
 }
 function scaleFor(pts){
   const scale=scaleAt(pts[0]);
@@ -818,7 +818,7 @@ function beginJob(){
 }
 // O entorno de uma consulta anterior nunca é reaproveitado em outro alcance.
 function selectionOnly(i){
-  const {text,crop,rotation,...region}=i;
+  const {text,surroundingText,textTruncated,textUnavailable,crop,rotation,...region}=i;
   return region;
 }
 function snapshot(i){
@@ -872,6 +872,46 @@ async function clip(snapshot,around,job,max=1900){
     return {c,k,p,view:v,rect:[x,y,r,b],rotation};
   }catch(e){release(c);throw e;}
 }
+// Texto de uma área fechada em coordenadas originais, independente do zoom e da rotação.
+// Em contornos côncavos, testar só a caixa ou os quatro cantos inclui cotas de outra vista.
+function regionText(t,i,context,local){
+  const chosen=[], nearby=[];
+  const pts=i.pts, rect=bounds(pts), outer=context && bounds(context);
+  const closed=i.closed??pts.length>2;
+  const mask=new Path2D();
+  for (const p of pts) mask.lineTo(...p);
+  mask.closePath();
+  const ctx=canvas().getContext('2d');
+  function crosses(q){
+    // Uma borda que entra no interior do retângulo orientado do texto separa o trecho.
+    const [x,y]=q[0], u=q[1][0]-x, v=q[1][1]-y, w=u*u+v*v;
+    if (!w) return true;
+    const h=(q[3][1]-y)*u-(q[3][0]-x)*v;
+    const local=pts.map(([a,b])=>[(a-x)*u+(b-y)*v,(b-y)*u-(a-x)*v]);
+    return crossesScale(local,[0,0,w,h],true);
+  }
+  try{
+    for (const a of t.items){
+      if (!a.str?.trim()) continue;
+      const q=positioned(a);
+      if (closed && q.every(p=>inside(p,rect) && ctx.isPointInPath(mask,...p,'evenodd')) && !crosses(q))
+        chosen.push(a);
+      else if (outer && q.every(p=>inside(p,outer))) nearby.push(a);
+    }
+  }finally{release(ctx.canvas);}
+  const lines=words=>words.map((a,j)=>{
+    const prev=words[j-1];
+    if (!prev) return a.str;
+    const gap=dist(positioned(prev)[1],positioned(a)[0]);
+    return (prev.hasEOL || gap>Math.max(a.height,prev.height,4)*3?'\n':' ')+a.str;
+  }).join('').trim();
+  const text=lines(chosen);
+  // Não calcule com uma leitura truncada, que pode ocultar uma segunda medida conflitante.
+  if (local && text.length>32000) throw Error('Há muito texto para identificar os valores. Selecione uma área menor.');
+  i.text=local?text:text.slice(0,i.kind==='Página'?6000:2000);
+  if (i.text.length<text.length) i.textTruncated=true;
+  if (nearby.length) i.surroundingText=lines(nearby).slice(0,1200);
+}
 async function collect(m){
   const job=beginJob(), d=active, n=d.page, scope=m.scope||'Automático';
   captures.get(m.request)?.abort();
@@ -880,10 +920,12 @@ async function collect(m){
     // O contexto explícito não inclui seleções invisíveis de outra vista.
     const chosen=scope==='Prancha atual' ? items.filter(here)
       : scope==='PDF completo' ? items.filter(i=>source(i)===d) : items;
+    if (m.local && items.length && !chosen.length)
+      throw Error('As seleções estão fora do contexto atual. Revise o alcance ou selecione a vista desejada.');
     const regions=chosen.map(snapshot), data=[], texts=[];
     if (scope==='Somente seleção' && !regions.length) throw Error('Desenhe uma seleção antes de enviar.');
-    const full=scope.includes('completo');
-    if (!regions.length || scope==='Prancha atual' || full){
+    const full=!m.local && scope.includes('completo');
+    if (!regions.length || (!m.local && scope==='Prancha atual') || full){
       const turn=d.turn, p=await getPage(d,n);
       job.check();
       regions.push({d,turn,item:{page:n,...origin(d),pts:box(p.view),closed:true,kind:'Página',measure:'Prancha inteira'}});
@@ -891,8 +933,17 @@ async function collect(m){
     const around=['Automático','Seleção e entorno'].includes(scope);
     let bytes=0;
     for (const snap of regions){
-      const {c,rotation,rect,view,p}=await clip(snap,around,job);
       const i=snap.item;
+      if (m.local){
+        const p=await getPage(snap.d,i.page);
+        job.check();
+        if (i.closed && !i.template){
+          regionText(await p.getTextContent(),i,null,true);
+          job.check();
+        }
+        continue;
+      }
+      const {c,rotation,rect,view,p}=await clip(snap,around,job);
       try{
         i.rotation=rotation;
         i.crop=box(rect).map(a=>view.convertToPdfPoint(...a));
@@ -900,12 +951,12 @@ async function collect(m){
         bytes+=data.at(-1).length;
         if (bytes>28000000) throw Error('Recortes muito grandes. Reduza a seleção.');
       }finally{release(c);}
-      // Não inclua texto externo a um contorno. No escopo estrito só a imagem mascarada é enviada.
-      if (around && i.kind!=='Página'){
-        const t=await p.getTextContent();
+      // O modo estrito só transmite a imagem mascarada. OCR e entorno não são a medida.
+      if (scope!=='Somente seleção' && (!full || i.kind!=='Página')){
+        try{
+          regionText(await p.getTextContent(),i,around && i.kind!=='Página'?i.crop:null,false);
+        }catch{ i.textUnavailable=true; } // Uma camada de texto danificada não impede ler a imagem.
         job.check();
-        i.text=t.items.filter(a=>a.str && positioned(a).every(q=>inside(map(q,view),rect)))
-          .map(a=>a.str).join(' ').slice(0,1600);
       }
     }
     if (full){

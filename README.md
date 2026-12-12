@@ -3,8 +3,7 @@
 Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obras de Venda Nova do Imigrante/ES. Nele o analista:
 
 - abre e revisa os relatórios técnicos de análise;
-- pede análises à IA (ChatGPT pelo Codex ou Claude) com os anexos do processo;
-  (o Editor usa os plugins `analise-chatgpt` e `analise-claude` do kit PMVNI);
+- pede análises com os anexos do processo pelo ChatGPT, Claude ou Antigravity, usando os plugins do kit PMVNI.
 - emite despachos de correção e de aprovação (o próprio Editor emite; não há plugin de despacho);
 - consulta a legislação e os imóveis da base QGIS;
 - acompanha a tramitação dos processos na planilha padrão.
@@ -27,9 +26,15 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
 | Alvarás | Consultar alvarás |
 | E-mail | Acessar o correio pelo Thunderbird |
 | WhatsApp | Acessar o WhatsApp Web em um perfil separado |
-| Ajustes | Pastas, aparência, fontes de dados, IA, Sobre e suporte |
+| Ajustes | Preferências do editor, assinatura, pastas, módulos, legislação, e-mail, IA, kit e sistema |
 
-Em **Ajustes › Modelos da análise**, escolha o modelo e o esforço para CAD e PDF de forma independente. As opções vêm de Codex, Claude e Antigravity. Confira o alcance e as fontes antes de enviar uma consulta. Para limitar o envio ao recorte, use **Somente seleção**.
+Em **Ajustes › Geral**, escolha o módulo de abertura ou mantenha **Último usado**. Em **Ajustes › Módulos**, você pode inverter a ordem dos arquivos do processo e desativar o preenchimento automático do Acompanhamento. A busca manual continua disponível.
+
+Em **Ajustes › Legislação**, escolha o alcance da pesquisa e gerencie as leis anexadas. A pesquisa geral também encontra seções e opções dos Ajustes.
+
+Em **Ajustes › Modelos da análise**, selecione o plugin do relatório. A pré-definição aplica o modelo e os níveis aos grupos e à auditoria de uma vez. Alterar só um grupo pode deixar a seleção como **Personalizada**. Cada plugin guarda as próprias escolhas.
+
+Na mesma tela, escolha o modelo e o esforço para CAD e PDF de forma independente. As opções vêm de Codex, Claude e Antigravity. Confira o alcance e as fontes antes de enviar uma consulta. Para limitar o envio ao recorte, use **Somente seleção**.
 
 Em **Novo relatório**, acompanhe as verificações e a auditoria. O percentual geral chega a 100% quando o Editor confirma a entrega. O tempo restante é uma estimativa. Sem histórico suficiente do provedor, o painel mede o ritmo e identifica a fase coberta pela previsão. As pausas ficam fora do tempo ativo. A aba **Consumo** distingue Codex, Claude e Antigravity. A disponibilidade das métricas depende do que cada plugin registra.
 
@@ -37,7 +42,7 @@ O visualizador 3D usa [estimativas complementares de altura e créditos do Globa
 
 ## Guia rápido: Acompanhamento de processos
 
-1. **Escolher a planilha.** Use "Escolher planilha…" na faixa, ou Ajustes › Fontes de dados.
+1. **Escolher a planilha.** Use "Escolher planilha…" na faixa ou Ajustes › Pastas e fontes de dados.
    - A planilha precisa seguir o modelo padrão, com a linha de cabeçalho que tem a coluna "Processo".
    - Com mais de uma aba, escolha a aba ao lado do título. O app lembra a aba pelo nome, então mudar a ordem das abas no Excel não troca a aba.
 2. **Ver o andamento.** O resumo mostra quantos processos há em cada status (clicar num status filtra), a pizza e a aprovação.
@@ -75,7 +80,7 @@ O visualizador 3D usa [estimativas complementares de altura e créditos do Globa
 
 - **Código:** `src` (WinUI 3, .NET 10). **Testes:** `tests`, com `dotnet test EditorRelatoriosPMVNI.sln -c Release -p:Platform=x64`. Os projetos portáveis usam `net10.0` sem RID; os testes Web herdam `win-x64`.
 - **Testes com o kit de desenvolvimento:** defina `PMVNI_KIT_RAIZ` para `%OneDriveConsumer%\PMVNI\SIDNEY JUNIOR\KIT DE TREINAMENTO DE IA (PMVNI)` ao executar `tests/Pmvni.Agentes.Testes` e `tests/Pmvni.Revisao.Testes`.
-- **Build e publicação:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1`. Seleciona os projetos afetados e executa os testes de entrega sequencialmente (use `-SuiteCompleta` para os sete projetos completos), exige TRX válido sem falhas e testa o executável duas vezes antes de publicar no GitHub. Não repete automaticamente testes reprovados. `-SemGitHub` gera somente a build local; `-SemLimpeza` preserva os intermediários para auditoria. Para incluir os testes opcionais do LibreOffice instalado, defina `$env:PMVNI_TESTES_LIBREOFFICE='1'` antes de executar.
+- **Build e publicação.** Execute `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-release.ps1`. A [rotina de liberação](docs/auditoria/liberacao.md) seleciona testes pelo que mudou desde a última publicação e pelas dependências do Editor e do kit. Use `-SomentePlano` para revisar a seleção, `-SomenteTestes` para executar sem empacotar ou `-SuiteCompleta` para solicitar todas as suítes. `-SemGitHub` mantém a build local e `-SemLimpeza` preserva os relatórios. Para habilitar os testes opcionais do LibreOffice instalado, defina `$env:PMVNI_TESTES_LIBREOFFICE='1'`.
 - **Reenvio de build validada:** `$v = Get-Content '.\Aplicativo\build-validada.json' -Raw | ConvertFrom-Json; & .\tools\publicar-github.ps1 -Exe '.\Aplicativo\Editor de Relatorios PMVNI.exe' -Compilacao $v.Compilacao`. O script exige o comprovante da build e confere o SHA-256 antes de criar a etiqueta e a Release. Uma compilação já publicada não é reenviada.
 - **Notas técnicas:** [docs/notas-tecnicas.md](docs/notas-tecnicas.md). **Auditoria e pendências:** [docs/auditoria/plano.md](docs/auditoria/plano.md).
 - **Telas para conferência:** o modo de captura (`tools\capturar-janela.cmd`, aberto pelo Explorador) grava um PNG de cada tela em `tests\saida\captura`.

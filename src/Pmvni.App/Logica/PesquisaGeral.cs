@@ -12,6 +12,35 @@ public enum TipoResultadoGeral { Funcao, Modulo, Ajuste, Processo, Acompanhament
 /// ajuda e, para a janela, o elemento que é trazido à vista ao escolher (null nos testes). <see cref="EhGrupo"/>: o título de um grupo de cartões.</summary>
 public sealed record OpcaoAjusteTela(string Categoria, string Grupo, string Titulo, string Ajuda, object? Alvo = null, bool EhGrupo = false);
 
+/// <summary>Reúne os rótulos na ordem da página. A seção distingue linhas homônimas, como as pastas do QGIS e do Alfresco.</summary>
+internal sealed class OpcoesCategoriaAjustes(CategoriaAjustes categoria, List<OpcaoAjusteTela> opcoes)
+{
+    internal const string EstiloGrupo = "PmvniTituloSecao";
+    internal const string EstiloTitulo = "PmvniAjusteTitulo";
+    string grupo = "";
+
+    internal void Grupo(string titulo, object alvo)
+    {
+        grupo = titulo == categoria.Titulo ? "" : titulo;
+        if (grupo.Length > 0) opcoes.Add(new(categoria.Tag, "", grupo, "", alvo, EhGrupo: true));
+    }
+
+    internal void Linha(string titulo, object alvo, string ajuda = "")
+    {
+        if (string.IsNullOrWhiteSpace(titulo)) return;
+        // Quando a única linha repete o título da seção, prefira o resultado que dá foco ao controle.
+        if (titulo == grupo && opcoes.Count > 0 && opcoes[^1].EhGrupo) opcoes.RemoveAt(opcoes.Count - 1);
+        opcoes.Add(new(categoria.Tag, grupo, titulo, ajuda, alvo));
+    }
+
+    internal void Campo(string rotulo, string? nomeAcessivel, object alvo)
+    {
+        // Por exemplo, os dois seletores "Esforço" têm nomes acessíveis distintos para CAD e PDF.
+        if (string.IsNullOrWhiteSpace(nomeAcessivel) || nomeAcessivel == rotulo) Linha(rotulo, alvo);
+        else Linha(nomeAcessivel, alvo, rotulo);
+    }
+}
+
 /// <summary>Uma linha da planilha do Acompanhamento, sem os tipos da planilha (a lógica é compilada também nos testes).</summary>
 public sealed record ProcessoAcompanhado(string Processo, string Requerente, string Status, string Chave);
 
@@ -294,8 +323,12 @@ public static class PesquisaGeral
         var lista = new List<ItemPesquisaGeral>();
         static string Raiz(CategoriaAjustes c) => c.Pai is { } pai ? $"Ajustes › {CategoriasAjustes.De(pai).Titulo}" : "Ajustes";
         foreach (var c in CategoriasAjustes.Menu)
-            lista.Add(new ItemPesquisaGeral(TipoResultadoGeral.Ajuste, c.Titulo, Raiz(c), c.Glifo, "ajuste:" + c.Tag,
+        {
+            // Uma busca exata por "Legislação" continua abrindo primeiro o leitor, que tem o mesmo nome da categoria.
+            var titulo = c.Tag == CategoriasAjustes.Legislacao ? $"{c.Titulo} · pesquisa e anexos" : c.Titulo;
+            lista.Add(new ItemPesquisaGeral(TipoResultadoGeral.Ajuste, titulo, Raiz(c), c.Glifo, "ajuste:" + c.Tag,
                 [c.Ajuda, "configurações"], new OpcaoAjusteTela(c.Tag, "", c.Titulo, c.Ajuda)));
+        }
         foreach (var o in opcoes)
         {
             if (string.IsNullOrWhiteSpace(o.Titulo)) continue;

@@ -133,6 +133,31 @@ public sealed class RecomposicaoTestes : IClassFixture<TelaFixture>
     }
 
     [Fact]
+    public async Task providencia_vinculada_sai_na_legenda_da_figura_na_folha_e_no_pdf_final()
+    {
+        var pacote = Importar("longo");
+        var s = new SessaoRevisao(pacote.Projeto, pacote.Historico, Contexto());
+        var fig = CamadaFiguras.Inicial(s.Projeto)[0].Id;
+        var item = s.Projeto.Incluidos[4].Id;
+        s.Aplicar(new IncluirMarcacao(fig, "rampa", "seta", Alvo: [.5, .5]));
+        s.Aplicar(new VincularItens(fig, "rampa", [item]));
+        s.Aplicar(new DefinirCampo(item, "titulo", "Rampa lateral"));
+        s.Aplicar(new DefinirCampo(item, "providencia", "Cotar o patamar lateral."));
+        using var rec = new Recompositor(pacote, Modelo);
+        var e = rec.Preparar(s.Projeto);
+        Assert.Empty(e.ErrosFinais);
+        var c = await rec.ComporAsync(e, comp);
+        var folhas = await comp.Documento.TextoPorFolhaAsync();
+        var folha = Assert.Single(folhas.Select(Normalizar), t => t.Contains("RAMPA LATERAL.") && t.Contains("(ITEM 05)"));
+        Assert.Contains("COTAR O PATAMAR LATERAL.", folha);
+        var pdf = CaminhoSaida("figura-vinculada.pdf");
+        await Exportador.ExportarFinalAsync(e.Dados, e.CaminhoDados, e.Config, pdf, c.Plano, Modelo);
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        var paginas = doc.GetPages().Select(p => Regex.Replace(p.Text, @"\s+", "")).ToList();
+        Assert.Contains(paginas, t => t.Contains("Rampalateral.Cotaropatamarlateral.(item05)"));
+    }
+
+    [Fact]
     public async Task exportar_pacote_grava_sha256_do_pacote_e_dos_dados_efetivos()
     {
         var pacote = Importar("curto");

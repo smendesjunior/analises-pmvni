@@ -114,6 +114,7 @@ public static partial class ReferenciasCruzadas
             foreach (var mk in f.Marcacoes)
             {
                 k++;
+                if (!TextosRevisados.CampoVisivel(p, f.Id, "marcacao/" + mk.Id)) continue;
                 var indicacao = CamadaFiguras.Numero(f, mk.Id) ?? k;
                 foreach (var alvo in CamadaFiguras.ItensCitados(mk.Itens).Distinct(StringComparer.Ordinal))
                     if (ItemExcluido(p, alvo) is { } n)

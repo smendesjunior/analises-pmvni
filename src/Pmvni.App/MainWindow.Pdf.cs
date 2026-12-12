@@ -41,6 +41,8 @@ public sealed partial class MainWindow
         public bool Comparacao { get; init; }
         public string? ChaveModelo { get; init; }
         public bool Consulta { get; init; }
+        public double[]? ValoresCalculo { get; init; }
+        public AcaoPdf? Comando { get; init; }
         public string Estado { get; set; } = "";
     }
     sealed class HistoricoPdf
@@ -124,19 +126,20 @@ public sealed partial class MainWindow
     void HabilitarFaixaPdf()
     {
         if(moduloAtual!=Modulo.Pdf || Faixa.Definicao?.Modulo!=Modulo.Pdf)return;
-        var livre = consultaPdf == null;
+        var livre = consultaPdf == null && aberturaReferenciaPdf == null;
         var temHistorico = historicoPdf.Turnos.Any(t=>t.Conversa==historicoPdf.Conversa && t.Consulta);
         foreach(var (id,a) in CatalogoPdf.Acoes)
         {
             bool habilitado=a.Nome switch
             {
-                "Abrir referência" => prontoPdf,
+                "Abrir referência" => prontoPdf&&livre,
+                _ when a.Grupo=="Calculadora" => livre,
                 "Repetir" => prontoPdf&&temHistorico&&livre,
-                "Cancelar" => !livre,
+                "Cancelar" => consultaPdf!=null,
                 "Tempo e consumo disponível" or "Arquivos consultados" => temHistorico,
                 "Limpar seleção" or "Marcar seleção" => prontoPdf&&regioesPdf.Length>0,
                 "Mostrar lateral" or "Recolher faixa" or "Tela cheia" => true,
-                _ when a.Grupo is "Arquivo" or "Guia" or "Favoritos" or "Calculadora" or "Modelo" => true,
+                _ when a.Grupo is "Arquivo" or "Guia" or "Favoritos" or "Modelo" => true,
                 _ => prontoPdf&&livre
             };
             Faixa.Habilitar(id,habilitado);
@@ -145,6 +148,7 @@ public sealed partial class MainWindow
 
     void RegistrarPdf()
     {
+        consultarModeloPdf = PerguntarPranchaAsync;
         preferenciasPdf = LerDadosPdf<PreferenciasDaPrancha>(PreferenciasPdf);
         larguraPdf = Math.Clamp(preferenciasPdf.Largura, 300, 820);
         preferenciasPdf.Ocultas = preferenciasPdf.Ocultas.Intersect(CatalogoPdf.Faixa.Abas
@@ -386,10 +390,21 @@ public sealed partial class MainWindow
                     AtualizarModeloPdf();
                     break;
                 case "items":
+                    var anteriores=regioesPdf;
                     var tinhaSelecao=regioesPdf.Length>0;
                     regioesPdf=m.GetProperty("items").EnumerateArray().Select(i=>i.Clone()).ToArray();
                     MostrarRegioesPdf();
+                    if(regioesPdf.LastOrDefault() is {ValueKind:JsonValueKind.Object} ultima &&
+                        (ultima.TryGetProperty("scale",out _) || ultima.TryGetProperty("degrees",out _)))
+                        MostrarLateralPdf();
                     if(tinhaSelecao!=(regioesPdf.Length>0))HabilitarFaixaPdf();
+                    if(calculoAguardandoSelecaoPdf is {} calculo && consultaPdf==null && prontoPdf &&
+                        moduloAtual==Modulo.Pdf && !CalculoDaSelecaoPdf.MesmasRegioes(anteriores,regioesPdf))
+                    {
+                        if(regioesPdf.Length>0)await CalcularNaSelecaoPdfAsync(calculo);
+                        else FormularioCalculoPdf(calculo,new double?[CalculadoraPdf.Campos(calculo).Length],[],
+                            "Selecione um trecho ou informe as medidas.",aguardarSelecao:true);
+                    }
                     break;
                 case "matches":
                     MostrarLateralPdf();
@@ -402,6 +417,8 @@ public sealed partial class MainWindow
                     break;
                 case "note":StatusPdf.Text=m.GetProperty("text").GetString();break;
                 case "error":
+                    if(m.TryGetProperty("request",out var pedido) && pedido.ValueKind==JsonValueKind.String &&
+                        (pedido.GetString()!=requisicaoPdf || capturaPdf==null))break;
                     MostrarLateralPdf();
                     StatusPdf.Text=m.GetProperty("text").GetString();
                     if (m.TryGetProperty("request",out var id) && id.GetString()==requisicaoPdf) capturaPdf?.TrySetException(new InvalidOperationException(StatusPdf.Text));

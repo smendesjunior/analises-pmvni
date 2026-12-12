@@ -35,7 +35,7 @@ public sealed partial class PaginaAjustes : UserControl
     /// <summary>A categoria à vista (a etiqueta de <see cref="CategoriasAjustes"/>).</summary>
     public string CategoriaAtual { get; private set; } = CategoriasAjustes.Geral;
 
-    /// <summary>Mostra a categoria e rola até uma seção dela (por exemplo, as leis anexadas dentro de Módulos).</summary>
+    /// <summary>Mostra a categoria e rola até uma seção dela (por exemplo, as leis anexadas em Legislação).</summary>
     public void MostrarSecao(string tag, FrameworkElement secao)
     {
         MostrarCategoria(tag);
@@ -67,11 +67,22 @@ public sealed partial class PaginaAjustes : UserControl
         AreaPreferenciasCorreio.Visibility = correio ? Visibility.Visible : Visibility.Collapsed;
         Rolagem.Visibility = correio ? Visibility.Collapsed : Visibility.Visible;
         TrilhaModelos.Visibility = tag == CategoriasAjustes.Modelos ? Visibility.Visible : Visibility.Collapsed;
-        EstadoSalvoCategoria.Visibility = tag == CategoriasAjustes.Modelos ? Visibility.Collapsed : Visibility.Visible;
+        EstadoSalvoCategoria.Visibility = tag == CategoriasAjustes.Modelos || falhaGravacao ? Visibility.Collapsed : Visibility.Visible;
         foreach (var (t, pagina) in categorias) pagina.Visibility = t == tag ? Visibility.Visible : Visibility.Collapsed;
         Rolagem.ChangeView(null, 0, null, disableAnimation: true);
         if (mudou && !correio) Movimento.Painel(Rolagem);
         CategoriaMostrada?.Invoke(tag);
+    }
+
+    bool falhaGravacao;
+    internal void InformarGravacao(string? erro)
+    {
+        if (falhaGravacao == (erro is not null)) return;
+        falhaGravacao = erro is not null;
+        TextoSalvo.Text = erro ?? "Alterações salvas automaticamente";
+        IconeSalvo.Visibility = falhaGravacao ? Visibility.Collapsed : Visibility.Visible;
+        IconeFalha.Visibility = falhaGravacao ? Visibility.Visible : Visibility.Collapsed;
+        EstadoSalvoCategoria.Visibility = falhaGravacao || CategoriaAtual == CategoriasAjustes.Modelos ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Uma categoria passou a ser vista (a de Inteligência artificial consulta os agentes sozinha).</summary>

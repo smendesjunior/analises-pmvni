@@ -39,6 +39,31 @@ public class TerrenoNoMapaTestes
     static readonly (double X, double Y)[] Quadrado = [(300_100, 7_750_100), (300_120, 7_750_100), (300_120, 7_750_117.05), (300_100, 7_750_117.05)];
 
     [Fact]
+    public void lote_gravado_resiste_a_posicao_deslocada_mas_recusa_alteracao_de_geometria_ou_inscricao()
+    {
+        if (Environment.GetEnvironmentVariable("PMVNI_QGIS_TESTE") is not { Length: > 0 } pasta) return;
+        var b = BaseQgis.Carregar(pasta);
+        var (lote, posicao) = b[Camada.Lotes]!.Feicoes.Select((f, i) => (f, i)).First(x =>
+            x.f.Indice != x.i && x.f.Atributo("InscImob") is { Length: > 0 } chave &&
+            b.Vincular(chave) is (VinculoMapa.Confirmado, [var unico]) && ReferenceEquals(unico, x.f));
+        var inscricao = lote.Atributo("InscImob")!;
+        var gravada = TerrenoNoMapa.Gravar(IndicacaoTerreno.DoLote(posicao), inscricao, lote.Geometria!.Area, [], Data);
+        Assert.Equal(posicao, TerrenoNoMapa.PosicaoGravada(b, gravada));
+        gravada["feicao"] = posicao + 1;
+        Assert.Null(TerrenoNoMapa.PosicaoGravada(b, gravada));
+        gravada["feicao_shp"] = lote.Indice;
+        gravada["geometria_sha256"] = TerrenoNoMapa.Assinatura(lote);
+        Assert.Equal(posicao, TerrenoNoMapa.PosicaoGravada(b, gravada));
+        var mapa = TerrenoNoMapa.GerarIndicacao(b, gravada, new OpcoesMapa { ComDonos = false }, null);
+        Assert.Equal(inscricao, mapa.Inscricao);
+        gravada["inscricao"] = "outra";
+        Assert.Null(TerrenoNoMapa.PosicaoGravada(b, gravada));
+        gravada["inscricao"] = inscricao;
+        gravada["geometria_sha256"] = "alterada";
+        Assert.Throws<InvalidDataException>(() => TerrenoNoMapa.GerarIndicacao(b, gravada, new OpcoesMapa(), null));
+    }
+
+    [Fact]
     public void so_oferece_o_seletor_quando_o_lote_nao_foi_identificado()
     {
         var p = Sessao().Projeto;

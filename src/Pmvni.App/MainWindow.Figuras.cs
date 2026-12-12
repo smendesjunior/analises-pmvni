@@ -32,7 +32,9 @@ public sealed partial class MainWindow : IHostFiguras
 
     void AtualizarComandosFiguras(bool temRelatorio)
     {
-        if (figuraSelecionada is not null && (sessao is not { } aberta || FiguraParaPropriedades(aberta.Revisao.Projeto, figuraSelecionada) is null))
+        if (janelaFigura is { } editor && (sessao is null || !editor.PertenceASessao(sessao))) editor.Close();
+        if (janelaPrancha is { } prancha && (sessao is null || !prancha.PertenceASessao(sessao))) prancha.Close();
+        if (figuraSelecionada is not null && (sessao is not { } aberta || FiguraParaPropriedades(aberta.Revisao.Projeto, figuraSelecionada) is not { Incluida: true }))
             figuraSelecionada = null;
         var editavel = temRelatorio && Editavel;
         Faixa.Habilitar(ComandosApp.FigurasInserirRegiao, editavel);
@@ -83,7 +85,8 @@ public sealed partial class MainWindow : IHostFiguras
         {
             if (origem is null || sessao != origem) return new[] { "O relatório aberto foi alterado. Abra novamente o editor de figuras." };
             if (ocupado) return new[] { "Outra operação está em andamento. Tente novamente em seguida." };
-            await AplicarAsync(c);
+            if (!await AplicarAsync(c) && ultimosErros.Count == 0)
+                return new[] { "A edição não foi concluída. Confira se o relatório continua editável." };
             // Captura o resultado ainda dentro da fila, antes do próximo comando limpar os erros.
             return ultimosErros.ToList();
         });
@@ -107,16 +110,16 @@ public sealed partial class MainWindow : IHostFiguras
     public void AbrirEditorFigura(string figura) => AbrirEditorFigura(figura, FerramentaFigura.Selecionar);
 
     // 2026-11-29: explícita porque FerramentaFigura é interna e a MainWindow é pública.
-    void IHostFiguras.AbrirEditorFigura(string figura, FerramentaFigura ferramenta) => AbrirEditorFigura(figura, ferramenta);
+    void IHostFiguras.AbrirEditorFigura(string figura, FerramentaFigura ferramenta, string? itemInicial) => AbrirEditorFigura(figura, ferramenta, itemInicial);
 
-    internal void AbrirEditorFigura(string figura, FerramentaFigura ferramenta)
+    internal void AbrirEditorFigura(string figura, FerramentaFigura ferramenta, string? itemInicial = null)
     {
         if (sessao is not { Atual: not null } s) return;
         if (janelaFigura is { } aberta && aberta.PertenceASessao(s) && aberta.Figura == figura) { aberta.Activate(); return; }
         janelaFigura?.Close();
         try
         {
-            var j = new JanelaFigura(this, s, figura, ferramenta);
+            var j = new JanelaFigura(this, s, figura, ferramenta, itemInicial);
             j.Closed += (_, _) => { if (ReferenceEquals(janelaFigura, j)) janelaFigura = null; };
             janelaFigura = j;
             j.Activate();
@@ -133,7 +136,7 @@ public sealed partial class MainWindow : IHostFiguras
         janelaPrancha?.Close();
         try
         {
-            var j = new JanelaPrancha(this, s, depoisDe);
+            var j = new JanelaPrancha(this, s, depoisDe, ItemSelecionado is { Incluido: true } item ? item : null);
             j.Closed += (_, _) => { if (ReferenceEquals(janelaPrancha, j)) janelaPrancha = null; };
             janelaPrancha = j;
             j.Activate();

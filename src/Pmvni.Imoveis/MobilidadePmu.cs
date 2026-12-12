@@ -15,6 +15,7 @@ public sealed partial class MobilidadePmu
     readonly Dictionary<string, List<Registro>> vias = new();
     ILookup<string, Registro> geometriasPorVia = Enumerable.Empty<Registro>().ToLookup(r => r.Id);
     string[] chavesDasVias = [];
+    public bool TemDadosViarios { get; private set; }
     public Dictionary<string, int> Totais { get; } = new();
     public const string Granularidade = "Vínculo pelo nome da via no cadastro. Cada ID representa um registro do SQLink; a posição do trecho na rua e o atendimento ao lote não estão confirmados.";
     public const string GranularidadeLote = "Vínculo pelo nome da via no cadastro. Mostram-se só o trecho de via e a calçada do SQLink mais próximos do lote; o atendimento ao lote não está confirmado.";
@@ -138,6 +139,8 @@ public sealed partial class MobilidadePmu
             { avisos.Add($"Inventário indisponível para {nome}.geojson."); }
         }
         resultado.CarregarGeometrias(Path.Combine(pasta, "SQLink PMU"), avisos, ct);
+        resultado.TemDadosViarios = resultado.feicoes.Any(f => f.Tema is "Via" or "Calçada")
+            || resultado.vias.Values.Any(grupo => grupo.Any(r => r.Tabela is "Calcadas" or "Infraestrutura viaria"));
         // As bases ficam imutáveis após a carga. Indexar uma vez evita normalizar todas as
         // feições de novo para cada logradouro do lote no visualizador e no relatório.
         resultado.geometriasPorVia = resultado.feicoes.ToLookup(f => Chave(f.Via), f => f.Registro);

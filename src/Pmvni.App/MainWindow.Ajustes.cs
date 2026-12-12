@@ -52,7 +52,7 @@ public sealed partial class MainWindow
         Preencher(p.CaixaAvisosLayout, TextosAvisos.Select(x => ((object)x.Valor, x.Texto)));
         Preencher(p.CaixaZoomInicial, TextosZoom.Select(x => ((object)x.Valor, x.Texto)));
         Preencher(p.CaixaListaSecoes, new (object Valor, string Texto)[] { ("compacta", "Compacta"), ("confortavel", "Confortável") });
-        Preencher(p.CaixaRecuperacao, new[] { 7, 30, 90 }.Select(d => ((object)d, d + " dias")));
+        Preencher(p.CaixaRecuperacao, Ajustes.OpcoesRecuperacaoDias.Order().Select(d => ((object)d, d + " dias")));
         Preencher(p.CaixaOrdemProcessos, TextosOrdemProcessos.Select(x => ((object)x.Valor, x.Texto)));
         Preencher(p.CaixaAgruparDespachos, TextosAgrupar.Select(x => ((object)x.Valor, x.Texto)));
         Preencher(p.CaixaOrdemDespachos, TextosOrdemDespachos.Select(x => ((object)x.Valor, x.Texto)));
@@ -118,6 +118,7 @@ public sealed partial class MainWindow
         AoEscolher(p.CaixaArquivosExibicao, v => { ajustes.ArquivosExibicao = (string)v; SincronizarPastas(); });
         AoEscolher(p.CaixaArquivosAgrupar, v => { ajustes.ArquivosAgrupar = (string)v; SincronizarPastas(); });
         AoEscolher(p.CaixaArquivosOrdenar, v => { ajustes.ArquivosOrdenar = (string)v; SincronizarPastas(); });
+        AoAlternar(p.AlternarArquivosDecrescente, sim => { ajustes.ArquivosDecrescente = sim; SincronizarPastas(); });
         p.BotaoTestarSoffice.Click += (_, _) => TestarSoffice();
         p.BotaoEscolherSoffice.Click += async (_, _) => await NaFilaAsync(() => TentarAsync(EscolherSofficeAsync));
         p.BotaoSofficeAutomatico.Click += (_, _) => DefinirSoffice(null);
@@ -130,12 +131,6 @@ public sealed partial class MainWindow
         IniciarSites();
         // Grava ao digitar também (antes só ao sair da caixa, e o texto se perdia se a janela fechasse com o cursor nela).
         p.CaixaPedidoPadrao.TextChanged += (_, _) =>
-        {
-            if (atualizandoAjustes || p.CaixaPedidoPadrao.Text == ajustes.PedidoPadrao) return;
-            ajustes.PedidoPadrao = p.CaixaPedidoPadrao.Text;
-            SalvarAjustes();
-        };
-        p.CaixaPedidoPadrao.LostFocus += (_, _) =>
         {
             if (atualizandoAjustes || p.CaixaPedidoPadrao.Text == ajustes.PedidoPadrao) return;
             ajustes.PedidoPadrao = p.CaixaPedidoPadrao.Text;
@@ -166,14 +161,15 @@ public sealed partial class MainWindow
             ajustes.ProfissionalRegistro = Valor(p.CaixaProfissionalRegistro);
             ajustes.ProfissionalMatricula = Valor(p.CaixaProfissionalMatricula);
             Pmvni.Composicao.Profissional.Atual = ajustes.Profissional;
-            SalvarAjustes();
-            p.TextoProfissionalSalvo.Text = "Dados salvos. Valem a partir do próximo despacho e relatório.";
+            p.TextoProfissionalSalvo.Text = SalvarAjustes()
+                ? "Dados salvos. Valem a partir do próximo despacho e relatório."
+                : "Não foi possível salvar os dados do profissional.";
         };
         AoAlternar(p.AlternarConfirmarCancelar, sim => ajustes.ConfirmarCancelar = sim);
         AoEscolher(p.CaixaPluginDaAnalise, valor =>
         {
             ajustes.PluginDaAnalise = (string)valor;
-            MostrarGruposDoPlugin(p);
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, MostrarModelosDaAnalise);
             AtualizarBotoesNR();
         });
         AoEscolher(p.CaixaRotaCodex, valor => ajustes.RotaCodex = (string)valor);
@@ -218,6 +214,7 @@ public sealed partial class MainWindow
             var p = PaginaDeAjustes;
             foreach (var (caixa, valor) in new[] { (p.CaixaArquivosExibicao, ajustes.ArquivosExibicao), (p.CaixaArquivosAgrupar, ajustes.ArquivosAgrupar), (p.CaixaArquivosOrdenar, ajustes.ArquivosOrdenar) })
                 caixa.SelectedItem = caixa.Items.OfType<ComboBoxItem>().FirstOrDefault(i => Equals(i.Tag, valor)) ?? caixa.SelectedItem;
+            p.AlternarArquivosDecrescente.IsOn = ajustes.ArquivosDecrescente;
         }
         finally { atualizandoAjustes = anterior; }
     }
@@ -261,9 +258,7 @@ public sealed partial class MainWindow
             Escolher(p.CaixaAgruparDespachos, ajustes.DespachosAgrupar);
             Escolher(p.CaixaOrdemDespachos, ajustes.DespachosOrdem);
             Escolher(p.CaixaEscopo, ajustes.LegislacaoEscopo);
-            Escolher(p.CaixaArquivosExibicao, ajustes.ArquivosExibicao);
-            Escolher(p.CaixaArquivosAgrupar, ajustes.ArquivosAgrupar);
-            Escolher(p.CaixaArquivosOrdenar, ajustes.ArquivosOrdenar);
+            MostrarArquivosNosAjustes();
             MostrarModelosIa();
             p.AlternarJanela.IsOn = ajustes.LembrarJanela;
             p.AlternarMarcas.IsOn = ajustes.MarcasRevisao;
@@ -305,7 +300,7 @@ public sealed partial class MainWindow
         var origem = ajustes.Soffice is null ? "achado pelo editor" : ConversorLibreOffice.ProgramaValido(ajustes.Soffice) ? "escolhido" : "o escolhido não foi encontrado; achado pelo editor";
         var lo = efetivo is null ? "LibreOffice: não encontrado" : $"LibreOffice (reserva): {efetivo}  ({origem})";
         PaginaDeAjustes.TextoSoffice.Text = ConversorWord.Instalado ? "Microsoft Word (principal) · " + lo
-            : efetivo is null ? "Nem Word nem LibreOffice encontrados: os despachos saem só em DOCX." : lo;
+            : efetivo is null ? "Word e LibreOffice indisponíveis. Sem gerar o PDF, o editor não grava o despacho." : lo;
         // Sempre clicável (correções 2026-11-15): sem escolha manual, procura o LibreOffice de novo.
         PaginaDeAjustes.BotaoSofficeAutomatico.IsEnabled = true;
     }
@@ -319,7 +314,7 @@ public sealed partial class MainWindow
         var lo = c.Disponivel ? (c.Versao ?? "LibreOffice (versão não informada)") : "LibreOffice não encontrado";
         t.Text = w.Disponivel ? $"{w.Versao} gera o PDF dos despachos; reserva: {lo}."
             : c.Disponivel ? lo + " pronto para gerar o PDF dos despachos (Word não encontrado)."
-            : "Nem Word nem LibreOffice encontrados: os despachos saem só em DOCX. Instale o Office ou o LibreOffice.";
+            : "Instale o Word ou o LibreOffice para gerar o PDF e gravar o despacho.";
         t.Visibility = Visibility.Visible;
     }
 
@@ -376,25 +371,37 @@ public sealed partial class MainWindow
     internal async Task<bool> RestaurarAjustesAsync()
     {
         if (!await Perguntas.Atual.ConfirmarAsync("Restaurar os ajustes?",
-                "Todas as opções voltam ao padrão, inclusive a pasta de processos, a pasta do kit, o LibreOffice e a assinatura digital escolhida. Continuam como estão: chaves de API, dados do profissional, pasta QGIS, planilha de acompanhamento, logins dos sites, leis anexadas, arquivos recentes e a tabela de Modelos da análise.",
+                PaginaDeAjustes.DescricaoRestaurar.Text,
                 "Restaurar", "Cancelar")) return false;
         var tinhaSoffice = ajustes.Soffice is not null;
         var pastaAnterior = ajustes.PastaProcessosEfetiva;
-        ajustes.RestaurarPadrao();
+        var tinhaKit = ajustes.PastaKit is not null;
+        var qgisAnterior = ajustes.PastasQgis;
+        if (!SalvarAjustes(restaurar: true))
+        {
+            MostrarMensagem(InfoBarSeverity.Error, "Ajustes não restaurados", "Não foi possível gravar as mudanças. Os ajustes anteriores foram mantidos.");
+            return false;
+        }
         if (!string.Equals(pastaAnterior, ajustes.PastaProcessosEfetiva, StringComparison.OrdinalIgnoreCase))
             InvalidarPastaProcessos();
         // A assinatura volta a "nenhuma": a senha lembrada do certificado sai do cofre junto.
         CofreSenhaCertificado.Remover(PastaDados.Raiz);
         certificadoConferido = null;
         MostrarAssinaturaNosAjustes();
-        SalvarAjustes();
+        PaginaDeAjustes.TextoConferenciaCertificado.Visibility = Visibility.Collapsed;
+        PaginaDeAjustes.TextoTesteSoffice.Visibility = Visibility.Collapsed;
+        if (tinhaKit) AplicarPastaKit(qgisAnterior);
         AplicarTemaDosAjustes();
         ReiniciarAutosave();
         AplicarLargura(Raiz.ActualWidth);
         if (tinhaSoffice) conversor = null;
         AtualizarPaginaDePastas();
         SincronizarAjustes();
+        AplicarListasDosAjustes();
         SincronizarPastas();
+        AtualizarRecentes();
+        AtualizarBotoesNR();
+        MontarSecoes();
         AtualizarComandos();
         if (sessao is { Atual: { } r } s) { MostrarRecomposicao(r); await s.EnviarEstadoAsync(); }
         MostrarMensagem(InfoBarSeverity.Success, "Ajustes restaurados", "As opções voltaram ao padrão.");
@@ -443,14 +450,16 @@ public sealed partial class MainWindow
     {
         var origens = OrigensDoKitDoComputador();
         var opcoes = OpcoesLocalizacao.DoAmbiente(ajustes.PastaKitEfetiva, null);
-        bool PluginsEmDia() =>
+        var (fonte, kit) = ComponentesDoKit.FonteDoKit(origens);
+        bool AntigravityEmDia(string raiz) => entrega.Antigravity is null ||
+            ComponentesDoKit.VersaoDoPlugin(raiz, "analise-antigravity") == entrega.Antigravity;
+        bool PluginsEmDia() => AntigravityEmDia(kit) &&
             PluginsInstalados.NoCodex(origens.CodexHome, "analise-chatgpt")?.Versao == entrega.ChatGpt &&
             PluginsInstalados.NoClaude(opcoes.PastaClaude, "analise-claude")?.Versao == entrega.Claude;
         bool CorreioEmDia() => InstalacaoCorreio.EmDia(RaizCorreio, entrega.CorreioSha256);
         if (PluginsEmDia() && CorreioEmDia()) return;
 
-        var (fonte, kit) = ComponentesDoKit.FonteDoKit(origens);
-        bool Compativel(string raiz) =>
+        bool Compativel(string raiz) => AntigravityEmDia(raiz) &&
             ComponentesDoKit.VersaoDoPlugin(raiz, "analise-chatgpt") == entrega.ChatGpt &&
             ComponentesDoKit.VersaoDoPlugin(raiz, "analise-claude") == entrega.Claude &&
             File.Exists(Path.Combine(raiz, "06 - COMPLEMENTOS", "Correio", "Aplicativo.zip")) &&
@@ -1087,7 +1096,7 @@ public sealed partial class MainWindow
 
     Task CompararAsync() => Perguntas.Atual.InformarAsync("Comparar com o original", TextoComparacao());
 
-    // ---------- legislação (desenho §11.1): Ajustes › Módulos › Legislação ----------
+    // ---------- Ajustes › Legislação ----------
 
     SessaoLegislacao legislacao = null!;
     CancellationTokenSource? cancelarAnexo;
@@ -1124,7 +1133,7 @@ public sealed partial class MainWindow
         a.ExcluirPedido += async id => await SemDerrubarAsync(() => ExcluirAnexoAsync(id));
         a.CategoriaMostrada += tag =>
         {
-            if (tag == CategoriasAjustes.Modulos && PaginaAjustesVisivel) Soltar(EntrarNaLegislacaoDosAjustesAsync);
+            if (tag == CategoriasAjustes.Legislacao && PaginaAjustesVisivel) Soltar(EntrarNaLegislacaoDosAjustesAsync);
         };
     }
 
@@ -1147,7 +1156,7 @@ public sealed partial class MainWindow
         return tcs.Task;
     }
 
-    /// <summary>Ao abrir os Ajustes: apaga entradas órfãs (mais de 1 dia), mostra os avisos da carga e refaz em segundo plano os índices
+    /// <summary>Ao abrir Ajustes › Legislação, apaga entradas órfãs (mais de 1 dia), mostra os avisos da carga e refaz em segundo plano os índices
     /// que faltam (selo "Preparando a pesquisa…").</summary>
     async Task EntrarNaLegislacaoDosAjustesAsync()
     {
@@ -1332,7 +1341,7 @@ public sealed partial class MainWindow
         }
         if (anexo is null) return false;
         var confirmou = await Perguntas.Atual.ConfirmarAsync($"Excluir “{anexo.Titulo}”?",
-            $"A cópia do PDF guardada pelo editor e o seu índice de pesquisa serão apagados. O arquivo original ({anexo.ArquivoOriginal}) não é alterado.",
+            $"O editor apagará a cópia do PDF e o índice de pesquisa da biblioteca. O arquivo original ({anexo.ArquivoOriginal}) e os arquivos já publicados no kit PMVNI serão preservados.",
             "Excluir", "Cancelar");
         if (!confirmou) return false;
         try

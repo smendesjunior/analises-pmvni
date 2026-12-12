@@ -36,7 +36,6 @@ static class MolduraDoAmbiente
             Content = new FontIcon { Glyph = glifo, Style = Estilo("PmvniIconeAcao") } };
         AutomationProperties.SetName(b, nomeAcessivel);
         Dicas.Aplicar(b, nome, descricao);
-        Grid.SetRow(b, 1);
         return b;
     }
 
@@ -45,7 +44,6 @@ static class MolduraDoAmbiente
         var c = new CheckBox { MinWidth = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top, IsEnabled = editavel };
         AutomationProperties.SetName(c, nome);
         Dicas.Aplicar(c, "Aparece no relatório", descricao);
-        Grid.SetRow(c, 1);
         return c;
     }
 
@@ -122,27 +120,22 @@ public sealed partial class LinhaDoVao : UserControl
         grade.Children.Add(Visivel);
 
         var meio = new StackPanel { Spacing = 6 };
-        Grid.SetColumn(meio, 1);
         var cabecalho = MolduraDoAmbiente.Fileira(4);
         Codigo = CartoesDePainel.Caixa("", $"Código da esquadria {ordinal}", editavel);
-        Codigo.TextWrapping = TextWrapping.NoWrap;
-        Codigo.Width = 52;
-        Codigo.MinWidth = 0;
-        Codigo.MinHeight = 0;
-        Codigo.Height = 32;
+        Codigo.MinWidth = 64;
+        Codigo.MinHeight = 32;
         Codigo.VerticalAlignment = VerticalAlignment.Center;
         Codigo.Padding = new Thickness(8, 5, 4, 0);
         Codigo.CornerRadius = new CornerRadius(6);
         Codigo.BorderThickness = new Thickness(0);
         Codigo.Background = (Brush)res["ControlFillColorSecondaryBrush"];
         Codigo.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-        Codigo.TextChanged += (_, _) => AoDigitar?.Invoke(CampoCodigo, Codigo.Text);
+        Codigo.TextChanging += (_, _) => { if (!preenchendo) AoDigitar?.Invoke(CampoCodigo, Codigo.Text); };
         cabecalho.Children.Add(Codigo);
         marcaPendente = MolduraDoAmbiente.MarcaPendente();
         marcaPendente.VerticalAlignment = VerticalAlignment.Center;
         cabecalho.Children.Add(marcaPendente);
-        GradeDoCampo.PosicionarCabecalho(grade, cabecalho, 1);
-        Grid.SetRow(meio, 1);
+        GradeDoCampo.Montar(grade, cabecalho, 1, meio);
 
         var conta = MolduraDoAmbiente.Fileira();
         textoArea = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
@@ -165,7 +158,7 @@ public sealed partial class LinhaDoVao : UserControl
             Medidas = CartoesDePainel.Caixa("", $"Medidas da esquadria {ordinal}", editavel);
             Medidas.PlaceholderText = "Largura × altura";
             Medidas.MinWidth = 120;
-            Medidas.TextChanged += (_, _) => AoDigitar?.Invoke(CampoMedidas, Medidas.Text);
+            Medidas.TextChanging += (_, _) => { if (!preenchendo) AoDigitar?.Invoke(CampoMedidas, Medidas.Text); };
             conta.Children.Add(Medidas);
         }
         conta.Children.Add(MolduraDoAmbiente.Sinal("="));
@@ -184,7 +177,7 @@ public sealed partial class LinhaDoVao : UserControl
         Dicas.Aplicar(MenuDoTipo, "Tipo", "Escolhe se o vão é janela, porta ou outro.");
         Descricao = CartoesDePainel.Caixa("", $"Descrição da esquadria {ordinal}", editavel);
         Descricao.PlaceholderText = "Abertura, folhas…";
-        Descricao.TextChanged += (_, _) => EmitirTipo();
+        Descricao.TextChanging += (_, _) => { if (!preenchendo) EmitirTipo(); };
         // 5.2.1: estreita, a descrição desce para baixo do menu do tipo (antes ficava espremida ao lado).
         meio.Children.Add(Empilhamento.Linha(MenuDoTipo, Descricao, 260));
 
@@ -241,6 +234,8 @@ public sealed partial class LinhaDoVao : UserControl
     {
         if (Medidas is not null) return Medidas.Text;
         if (Largura?.Ler() is not var (l, _) || Altura?.Ler() is not var (a, _) || l <= 0 || a <= 0) return null;
+        try { _ = Esquadrias.Area(l, a); }
+        catch (OverflowException) { return null; }
         return AmbienteDaJanela.TextoDasMedidas(medidasGravadas, l, a);
     }
 
@@ -277,7 +272,15 @@ public sealed partial class LinhaDoVao : UserControl
         AtualizarValidavel();
     }
 
+    bool preenchendo;
     void Preencher(string codigo, string tipo, string? medidas, bool respeitarFoco)
+    {
+        preenchendo = true;
+        try { AtualizarCaixas(codigo, tipo, medidas, respeitarFoco); }
+        finally { preenchendo = false; }
+    }
+
+    void AtualizarCaixas(string codigo, string tipo, string? medidas, bool respeitarFoco)
     {
         bool Livre(Control? c) => !respeitarFoco || !MolduraDoAmbiente.Focado(this, c);
         if (Livre(Codigo) && Codigo.Text != codigo) Codigo.Text = codigo;
@@ -357,14 +360,12 @@ public sealed partial class LinhaDosIguais : UserControl
         grade.Children.Add(Visivel);
 
         var meio = new StackPanel { Spacing = 6 };
-        Grid.SetColumn(meio, 1);
         var cabecalho = MolduraDoAmbiente.Fileira(4);
         cabecalho.MinHeight = 20;
         cabecalho.Children.Add(new TextBlock { Text = "Ambientes iguais e piso", Style = MolduraDoAmbiente.Estilo("PmvniJanelaRotulo") });
         marcaPendente = MolduraDoAmbiente.MarcaPendente();
         cabecalho.Children.Add(marcaPendente);
-        GradeDoCampo.PosicionarCabecalho(grade, cabecalho, 1);
-        Grid.SetRow(meio, 1);
+        GradeDoCampo.Montar(grade, cabecalho, 1, meio);
 
         var valores = MolduraDoAmbiente.Fileira();
         if (comQuantidade)
@@ -385,7 +386,7 @@ public sealed partial class LinhaDosIguais : UserControl
             c.Caixa.KeyDown += async (_, e) =>
             {
                 if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; await ValidarAgoraAsync(); }
-                else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; Descartar(); AoDigitar?.Invoke(Campo, gravado); }
+                else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; Descartar(); }
             };
         }
         meio.Children.Add(valores);
@@ -410,6 +411,7 @@ public sealed partial class LinhaDosIguais : UserControl
             if (Quantidade.Ler() is not var (q, _) || q < 1 || q != decimal.Truncate(q) || q > 9999) return null;
             n = (int)q;
         }
+        if (n is > 1 && piso > decimal.MaxValue / n.Value) return null;
         return AmbienteDaJanela.TextoDosIguais(gravado, n, piso);
     }
 
@@ -461,6 +463,7 @@ public sealed partial class LinhaDosIguais : UserControl
         Preencher(gravado);
         DefinirPendente(false);
         AtualizarValidavel();
+        AoDigitar?.Invoke(Campo, gravado);
     }
 
     /// <summary>O mesmo que clicar no ✓ (o roteiro usa).</summary>

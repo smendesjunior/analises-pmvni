@@ -214,10 +214,13 @@ public sealed class TextoRicoTestes
         }
         else
         {
-            // No meio da frase: quebras de linha no mesmo parágrafo, e o texto fixo em volta continua.
+            // O rótulo e o ponto do modelo envolvem os blocos sem esticar as linhas justificadas.
+            var i = ps.IndexOf(p);
             Assert.StartsWith("Material entregue: Apresentar a planta", Texto(p), StringComparison.Ordinal);
-            Assert.True(p.Descendants(W + "br").Count() >= 2);
-            Assert.Contains("•Planta de situação", Texto(p), StringComparison.Ordinal);
+            Assert.Empty(p.Descendants(W + "br"));
+            Assert.Equal("•Planta de situação", Texto(ps[i + 1]));
+            Assert.Equal("•Planta de cobertura.", Texto(ps[i + 2]));
+            Assert.Equal("center", Jc(ps[i + 2]));
         }
         // O DOCX abre como ZIP válido, com as mesmas partes do modelo.
         using var zip = new ZipArchive(new MemoryStream(docx));
@@ -283,6 +286,124 @@ public sealed class TextoRicoTestes
         Assert.Empty(ValidacaoDespacho.Conteudo(FormularioDespacho.ComFecho(bytes), docx, d));
         var corpo = PreenchimentoDocxTestes.Documento(docx).Root!.Element(W + "body")!;
         Assert.Single(corpo.Elements(W + "tbl"));
+    }
+
+    [Fact]
+    public void a_validacao_confere_celulas_mesmo_quando_o_corpo_e_so_tabela()
+    {
+        var modelo = PreenchimentoDocxTestes.Modelo(TipoDespacho.Aprovacao);
+        var rico = new TextoRico([ParagrafoRico.DeTabela([
+            [[new TrechoRico("Área\tA\nÁrea B", Negrito: true)], [new TrechoRico("12,50")]],
+            [[new TrechoRico("Total")]]
+        ])]);
+        var d = PreenchimentoDocxTestes.Final(TipoDespacho.Aprovacao) with { Corpo = [rico.TextoPlano], CorpoRico = [rico] };
+        var docx = PreenchimentoDocx.Preencher(modelo, d);
+        Assert.Empty(ValidacaoDespacho.Conteudo(modelo, docx, d));
+        var tabela = PreenchimentoDocxTestes.Documento(docx).Descendants(W + "tbl").Single();
+        Assert.Equal("center", (string?)tabela.Element(W + "tblPr")?.Element(W + "jc")?.Attribute(W + "val"));
+        Assert.Single(tabela.Descendants(W + "br"));
+        Assert.Single(tabela.Descendants(W + "tab"));
+        Assert.All(tabela.Elements(W + "tr"), linha =>
+        {
+            Assert.NotNull(linha.Element(W + "trPr")?.Element(W + "cantSplit"));
+            Assert.Equal(2, linha.Elements(W + "tc").Count());
+        });
+        var adulterado = ValidacaoDespachoTestes.TrocarXml(docx, ">12,50<", ">17,50<");
+        Assert.Contains("O despacho não traz o parágrafo 1 do corpo.", ValidacaoDespacho.Conteudo(modelo, adulterado, d));
+    }
+
+    [Theory]
+    [InlineData(TipoDespacho.Entrega)]
+    [InlineData(TipoDespacho.Devolucao)]
+    public void descricao_do_material_preserva_ordem_de_texto_e_tabela(TipoDespacho tipo)
+    {
+        var kit = Ambiente.ExigirKit();
+        var m = FormularioDespacho.IncluirModelos(RegistroModelos.Ler(kit), kit).Modelos.Single(x => x.Tipo == tipo);
+        var modelo = File.ReadAllBytes(m.Caminho);
+        var info = PreenchimentoDocx.LerModelo(modelo, tipo);
+        var tx = new TextosFixos(tipo, m.CaminhoRelativo, m.Sha256, []);
+        var r = ConteudoDespacho.MontarEmBranco(tipo, info, Hoje, "1000/2099", "Exemplo");
+        var campos = ConteudoDespacho.Previa(info, r, tx).SelectMany(p => p.TrechosOuTexto).ToList();
+        Assert.True(campos.Single(c => c.Chave == "cabecalho:assunto").Negrito);
+        foreach (var c in campos.Where(c => c.Faltando != null)) ConteudoDespacho.AplicarEdicao(r, c.Chave!, "Exemplo");
+        Assert.True(ConteudoDespacho.AplicarEdicaoRica(r, "formulario:Descrição do material", ComTabela()));
+        var final = r.Congelar(tx);
+        var docx = PreenchimentoDocx.Preencher(modelo, final);
+        Assert.Empty(ValidacaoDespacho.Conteudo(FormularioDespacho.ComFecho(modelo), docx, final));
+        var tabela = PreenchimentoDocxTestes.Documento(docx).Descendants(W + "tbl").Single();
+        Assert.EndsWith("Apresentar o quadro de áreas:", Texto(tabela.ElementsBeforeSelf().Last()));
+        Assert.Equal("conforme o projeto.", Texto(tabela.ElementsAfterSelf().First()));
+    }
+
+    [Fact]
+    public void listas_com_dois_digitos_usam_o_mesmo_recuo_e_a_proxima_recomeca()
+    {
+        var pares = Enumerable.Range(1, 12).Select(i => new ParagrafoRico([new($"Item {i}")], Lista: ListaRica.Numerada));
+        var rico = new TextoRico([.. pares, new([new("Intervalo")]), new([new("Outro")], Lista: ListaRica.Numerada)]);
+        var blocos = TextoRicoDocx.Blocos(rico);
+        Assert.All(blocos.Take(12), b => Assert.Equal(540, b.Recuo));
+        Assert.Equal(TextoRicoDocx.RecuoLista, blocos[^1].Recuo);
+        Assert.Equal("1.", blocos[^1].Marcador);
+    }
+
+    [Fact]
+    public void trocar_titulo_por_tabela_nao_deixa_texto_antigo_nem_antecipa_secao()
+    {
+        var p = new XElement(W + "p", new XElement(W + "pPr", new XElement(W + "sectPr")),
+            new XElement(W + "r", new XElement(W + "t", "TÍTULO ANTIGO")));
+        var corpo = new XElement(W + "body", p, new XElement(W + "p"));
+        PreenchimentoDocx.TrocarParagrafo(p, new TextoRico([ComTabela().Paragrafos[1]]), 9000);
+        Assert.DoesNotContain("TÍTULO ANTIGO", corpo.Value);
+        var tabela = corpo.Elements().First();
+        Assert.Equal(W + "tbl", tabela.Name);
+        Assert.Single(tabela.ElementsAfterSelf().First().Descendants(W + "sectPr"));
+    }
+
+    [Fact]
+    public void primeiro_grupo_formatado_nao_contamina_os_demais()
+    {
+        var modelo = PreenchimentoDocxTestes.Modelo(TipoDespacho.Correcao);
+        var d = PreenchimentoDocxTestes.Final(TipoDespacho.Correcao, 1, "PRIMEIRO", "SEGUNDO") with
+        {
+            CamposRicos = new Dictionary<string, TextoRico>
+            {
+                ["grupo:PRIMEIRO"] = new([new([new("PRIMEIRO", Italico: true, Cor: "174C9B")])])
+            }
+        };
+        var docx = PreenchimentoDocx.Preencher(modelo, d);
+        var ps = Paragrafos(docx);
+        Assert.Single(ps.Single(p => Texto(p) == "PRIMEIRO").Descendants(W + "color"));
+        Assert.Empty(ps.Single(p => Texto(p) == "SEGUNDO").Descendants(W + "color"));
+        Assert.Empty(ps.Single(p => Texto(p) == "SEGUNDO").Descendants(W + "i"));
+    }
+
+    [Fact]
+    public void trocar_so_a_cor_do_realce_e_uma_edicao_para_desfazer()
+    {
+        var r = ConteudoDespacho.MontarEmBranco(TipoDespacho.Correcao, ConteudoDespachoTestes.Info(TipoDespacho.Correcao),
+            Hoje, "0001/2099", "Exemplo");
+        var chave = "exigencia:" + r.AdicionarExigencia("Teste") + ":texto";
+        Assert.True(ConteudoDespacho.AplicarEdicaoRica(r, chave, new([new([new("Teste", Marca: CorMarcaTexto.Amarelo)])])));
+        var antes = r.Salvar();
+        Assert.True(ConteudoDespacho.AplicarEdicaoRica(r, chave, new([new([new("Teste", Marca: CorMarcaTexto.Ciano)])])));
+        Assert.False(antes.Igual(r.Salvar()));
+    }
+
+    [Fact]
+    public void espacos_e_ponto_em_trechos_distintos_nao_duplicam_o_ponto_do_fundamento()
+    {
+        var rico = new TextoRico([new([new(" ", Negrito: true), new(" Apresentar a planta "), new(".", Italico: true), new(" ")])]);
+        Assert.Equal("Apresentar a planta", rico.Aparado(true).TextoPlano);
+        Assert.Equal("Apresentar a planta .", rico.Aparado(false).TextoPlano);
+    }
+
+    [Fact]
+    public void campo_com_ponto_final_nao_duplica_a_pontuacao_do_modelo()
+    {
+        var f = new FormularioDespacho(DocxFicticio.Criar("Material entregue: [Descrição do material]."));
+        var dados = f.Campos.ToDictionary(c => c, c => c == "Data" ? "10 de março de 2099" : "Prancha.");
+        var docx = f.Preencher(dados);
+        Assert.Equal("Material entregue: Prancha.", Texto(Paragrafos(docx)[0]));
     }
 
     [Fact]
