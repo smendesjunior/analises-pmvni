@@ -12,10 +12,10 @@ const grade=(x,z,k)=>[x,z,x+z][k]/6;
 const modelos=MarcosVNI.preparar(data,data.buildings,terreno,THREE,grade,true);
 test('o visor omite todos os estudos sem foto de fachada ou sem projeção cadastrada',()=>{
  const reais=MarcosVNI.preparar(data,data.buildings,terreno,THREE,grade);
- assert.equal(Object.keys(reais).length,36);
- for(const id of [3295,2043,3331,7627,2116])assert.ok(reais[id]);
- for(const id of [2226,2228,2236,206,2166,2169,2412,3097,3809,5886,7621,1003572,5564])assert.equal(reais[id],undefined);
- for(const id in reais)assert.ok(data.landmarks[id]?.nota);
+ assert.equal(Object.keys(reais).length,39);
+ for(const id of [3295,2043,3331,7627,2116,3404,3408,5564])assert.ok(reais[id]);
+ for(const id of [2226,2228,2236,206,2166,2169,2412,3097,3809,5886,7621,1003572])assert.equal(reais[id],undefined);
+ for(const id in reais)assert.ok(reais[id].nota);
 });
 const area=r=>Math.abs(r.reduce((a,p,i)=>a+p[0]*r[(i+1)%r.length][1]-p[1]*r[(i+1)%r.length][0],0))/2;
 const atuais={

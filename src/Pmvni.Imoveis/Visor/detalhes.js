@@ -335,5 +335,137 @@ function compor(m,original) {
     programa[1](m,m.r);
     return true;
 }
-raiz.DetalhesVNI=Object.freeze({compor});
+// Av. Evandi, 441. Vista oblíqua enviada em 12/12/2026. As faixas curvas
+// ficam dentro da projeção. As cotas e a divisão de panos são estimadas.
+const alasPerim=new Map([
+    // vértices, início da testada, posição na fachada
+    [3335,[20,12,'esquerda']], [3336,[4,0,'esquerda']],
+    [3334,[6,2,'centro']], [3332,[12,10,'direita']], [3331,[6,5,'quina']]
+]);
+function perimCenter(m,id) {
+    const ala=alasPerim.get(id);
+    if(!ala || m.r.length!==ala[0])return false;
+    const {r}=m;
+    // Mesma referência vertical nas alas contíguas, com o térreo na testada.
+    const nivel=m.solo([9111,5301]),h=nivel+18.55,terreo=nivel+3.05,andar=3.1;
+    m.prisma('corpo do Perim Center',r,null,h,'#e3e2d9','#ffffff');
+    function pano(i,lado){
+        const f=plano(m,r[i],r[(i+1)%r.length],.122);
+        const {L,p,placa,perfil}=f;
+        const eixo=lado==='centro', lateral=lado==='lateral';
+        const n=Math.round(L/1.18), passo=L/n;
+        const areia='#dcc8a9', bronze='#506766';
+        placa('base do Perim Center',lateral?areia:'#426363',.015,L-.015,nivel+.02,terreo,.024);
+        if(!lateral){
+            for(let j=1;j<n;j++)placa('caixilho térreo','#c7d1cb',j*passo-.03,j*passo+.03,nivel+.15,nivel+2.64,.044);
+            perfil('marquise da agência','#dfdfd9',.04,L-.04,nivel+2.6,nivel+3.04,.12,.02);
+            if(eixo)porta(plano(m,r[i],r[(i+1)%r.length],.078),L*.5-1.45,L*.5+1.45,nivel+.12,nivel+2.57);
+            if(lado==='quina'){
+                // Placa azul e verde do acesso no térreo.
+                perfil('painel azul','#20437e',L-2.6,L-1.7,nivel+.15,nivel+2.58,.113,.05);
+                placa('sinal verde','#60b399',L-2.47,L-1.83,nivel+2.08,nivel+2.22,.119);
+                placa('sinal branco','#e3eeea',L-2.47,L-1.83,nivel+2.26,nivel+2.41,.119);
+            }
+        }
+        for(let k=0;k<5;k++){
+            const y=terreo+k*andar, Y=y+andar;
+            const topo=eixo?Y:Y-.36*andar;
+            placa('juntas dos vidros',bronze,.01,L-.01,y,topo,.026);
+            for(let j=0;j<n;j++){
+                const x=j*passo+.018, X=(j+1)*passo-.018;
+                const cor=['#739c93','#88afa8','#98bfba','#a2c9c7','#b2d1ce'][k];
+                placa('vidro refletivo',cor,x,X,y+.02,topo-.02,.042);
+                if(k===0 && ((lado==='quina'&&[n-3,n-5,3].includes(j))||(lateral&&j===n-3))){
+                    const a=p(x,.008), b=p(X,.008), c=p(X,.075), d=p(x,.075);
+                    m.face(nome('folha maxim-ar'),'#4b736d',[...a,y+.09],[...d,topo-.04],[...c,topo-.04],[...b,y+.09]);
+                    for(const [u,v] of [[a,d],[b,c]])
+                        m.face(nome('vão lateral da folha'),'#20383a',[...u,y+.09],[...v,topo-.04],[...v,y+.09]);
+                }
+            }
+            if(eixo)continue;
+            placa('peitoril de pedra',areia,.01,L-.01,topo,Y,.035);
+            // Na esquina, o friso termina antes da dobra do pano de vidro.
+            const a=lateral?1.85:.08,b=L-(lado==='quina'?1.85:.08);
+            const arco=t=>p(a+t*(b-a),.008+.065*(2*t-1)**2);
+            for(let j=0;j<12;j++){
+                const u=arco(j/12),v=arco((j+1)/12);
+                const z=topo-.14;
+                m.face(nome('faixa curva de pedra'),areia,[...u,z],[...u,Y],[...v,Y],[...v,z]);
+                m.face(nome('friso inferior'),'#645f55',[...u,z-.08],[...u,z],[...v,z],[...v,z-.08]);
+            }
+        }
+    }
+    pano(ala[1],ala[2]);
+    if(id===3331)pano(0,'lateral');
+    return true;
+}
+// Edifício comercial Esmig. As duas vistas do pátio recebidas em 12/12/2026
+// mostram duas faixas de escritórios, condensadoras e lojas sob marquise.
+// Pares de quinas da testada municipal, em ordem SE → NO (interior à direita).
+const testadasEsmig=new Map([
+    [2207,[[8974.6,5033.1],[8964.12,5022.24]]],
+    [2208,[[8977.9,5036.6],[8974.6,5033.1]]],
+    [7872,[[8981.4,5040.1],[8977.9,5036.6]]],
+    [7873,[[8986.5,5039.8],[8984.2,5037.4]]],
+    [2209,[[8989.9,5043.5],[8986.5,5039.8]]],
+    [2210,[[8993.2,5047.2],[8989.9,5043.5]]],
+    [2211,[[8996.5,5050.9],[8993.2,5047.2]]],
+    [2212,[[8999.9,5054.6],[8996.5,5050.9]]],
+    [2213,[[9003.2,5058.3],[8999.9,5054.6]]],
+    [2214,[[9006.6,5062],[9003.2,5058.3]]]
+]);
+function comercialEsmig(m,id){
+    const frente=testadasEsmig.get(id);
+    if(!frente)return false;
+    const {r,solo,prisma,face}=m;
+    const [a,b]=frente.map(q=>r.reduce((u,v)=>dist(u,q)<dist(v,q)?u:v));
+    const delta=Math.abs(r.indexOf(a)-r.indexOf(b));
+    if((delta!==1&&delta!==r.length-1)||dist(a,frente[0])>.85||dist(b,frente[1])>.85)return false;
+    // Mesma cota absoluta nos dez cadastros, inclusive sobre o declive do DEM.
+    const nivel=solo([8989.9,5043.5]),h=nivel+14;
+    prisma('corpo comercial Esmig',r,null,h,'#e3e2d9','#ffffff');
+    const f=plano(m,a,b,.128),{L,p,placa,perfil}=f;
+    const n=id===2207?3:1,passo=L/n;
+    const meio=solo(p(L/2,0))+.18;
+    const base=Math.min(nivel+2.55,meio);
+    const marquise=nivel+4.04;
+    const metal='#b7bcbd';
+    placa('lojas Esmig','#5e7978',.08,L-.08,base,marquise,.04);
+    for(let j=0;j<=n*4;j++){
+        const x=.12+(L-.24)*j/(n*4);
+        placa('caixilhos das lojas',metal,x-.04,x+.04,base,marquise,.06);
+    }
+    perfil('pilar entre lojas','#d6d6d4',.02,.25,base,marquise,.119);
+    placa('travessa das vitrines',metal,.08,L-.08,marquise-.75,marquise-.66,.083);
+    // Faixa de sombra e face inclinada da marquise, contidas no anel.
+    placa('sombra sob marquise','#424d51',.02,L-.02,marquise-.32,marquise,.091);
+    face(nome('marquise das lojas'),'#a3afb6',...[ [.02,.008,0],[.02,.107,.92],[L-.02,.107,.92],[L-.02,.008,0] ]
+        .map(([x,d,y])=>[...p(x,d),marquise+y]));
+    perfil('testeira das lojas','#ced3d6',.02,L-.02,marquise-.14,marquise,.126,.044);
+    if([2207,2208,7872,2209].includes(id)){
+        const cor=id===2209?'#e5a432':id===7872?'#28383f':'#efede7';
+        placa('painel comercial',cor,.14,L-.14,marquise+1,marquise+1.87,.071);
+    }
+    for(let k=0;k<2;k++)for(let i=0;i<n;i++){
+        const x=i*passo+.44,X=(i+1)*passo-.44,y=nivel+6.55+3.52*k,Y=y+1.62;
+        placa('esquadro dos escritórios','#a8abaa',x-.07,X+.07,y-.07,Y+.07,.036);
+        placa('janelas dos escritórios','#5d7176',x,X,y,Y,.052);
+        for(let j=0;j<5;j++){
+            const u=x+(X-x)*j/5,v=x+(X-x)*(j+1)/5;
+            placa('folha de vidro',j===1||j===3?'#3a4d54':'#51646b',u+.024,v-.024,y+.04,Y-.04,.065);
+        }
+        placa('travessa das janelas',metal,x,X,Y-.42,Y-.37,.076);
+        perfil('pingadeira',metal,x-.09,X+.09,y-.1,y-.015,.091);
+        // Distribuição aproximada dos equipamentos visíveis nas fotos.
+        if(id===2207||id===7873||(k===1&&[2208,2213].includes(id)))continue;
+        const u=X-.49,v=y-.53;
+        perfil('condensadora','#a8aca9',u-.42,u+.42,v-.26,v+.26,.113,.021);
+        const aro=t=>[...p(u+.12+.211*Math.cos(t),.009),v+.211*Math.sin(t)];
+        for(let j=0;j<12;j++)face(nome('ventilador da condensadora'),'#40494a',
+            [...p(u+.12,.009),v],aro(j*Math.PI/6),aro((j+1)*Math.PI/6));
+        for(let j=-2;j<=2;j++)placa('grade do ventilador',metal,u-.06,u+.30,v+.066*j,v+.066*j+.015,.124);
+    }
+    return true;
+}
+raiz.DetalhesVNI=Object.freeze({compor,perimCenter,comercialEsmig});
 })(globalThis);

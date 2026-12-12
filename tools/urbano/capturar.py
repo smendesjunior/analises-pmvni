@@ -10,7 +10,7 @@ saida=raiz/"Capturas/Reconstrucao urbana"
 saida.mkdir(exist_ok=True,parents=True)
 vistas={
     "Prefeitura":[9142,5350,8,45,27,-32],
-    "Sede":[9149,5346,7,32,15,11],
+    "Sede":[9146,5346,14,39,10,-7],
     "EvandiPanorama":[8794,5120,2,230,1640,50],
     "PrefeituraAcesso":[9152,5344,3,17,15,7],
     "PrefeituraBolsao":[9155,5344,1,20,53,-14],
@@ -44,7 +44,14 @@ vistas={
     "Imigrante":[7225,5295,3,-34,17,-28],
     "Mieis":[14412,14928,3,-41,20,15],
     "VNI":[9312,6032,3,-22,17,-32],
-    "Esmig":[8949,5050,4,-27,21,34]
+    "HotelEsmig":[8931,5019,12,18,6,30],
+    "PostoEsmig":[8950,5050,5,31,5,18],
+    "FioravanteEntrada":[8941,5205,5,34,28,-35],
+    "Palmeiras":[9236,5435,7,49,49,93],
+    "Caliman":[8929,5218,6,-25,12,-31],
+    "Salesianos":[8939,5164,4,24,8,-21],
+    "PerimCenter":[9109,5301,13,54,16,-28],
+    "Esmig":[8948,5044,7,-42,40,64]
 }
 def responder(route):
     caminho=route.request.url.removeprefix("https://visor.test/")
@@ -93,7 +100,7 @@ with sync_playwright() as pw:
     print("Seleção inicial",dados,flush=True)
     indice=pagina.evaluate("mensagens.at(-1).i")
     assert dados["indice"]==indice and dados["ids"]==[3295] and dados["dpr"]>1
-    assert set(dados["partes"])=={4} and dados["marcos"]==36
+    assert set(dados["partes"])=={4} and dados["marcos"]==39
     pagina.add_style_tag(content="#mapa>*:not(iframe){display:none!important}")
     cena.add_style_tag(content="#paineis,body>canvas:not([tabindex]),#info{display:none!important}")
     cena.evaluate("selecionar3d([],false)")

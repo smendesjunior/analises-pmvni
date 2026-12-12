@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.9.2
+
+- O mapa 3D mostra as palmeiras dos dois lados da BR-262 na Esplanada e o pátio contínuo do Esmig.
+- A Prefeitura, o Perim Center, a escola Fioravante Caliman e o conjunto Esmig ganharam detalhes de fachada. O hotel aparece apenas na porção confirmada pelo cadastro.
+
 ## 6.9.1
 
 - Sete caminhos da Evandi oeste terminam junto à borda da BR-262. O cruzamento da Lorenzo com a Dom João Batista acompanha a abertura observada na ortofoto. O trecho com ciclofaixa deixa de receber o tracejado central automático.

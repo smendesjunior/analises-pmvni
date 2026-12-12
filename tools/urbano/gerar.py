@@ -103,6 +103,9 @@ vinculos={
 "comercial-esmig":[2207,2208,2209,2210,2211,2212,2213,2214,7872,7873],"sl-diesel":[3705,3706,3707]
 }
 notas={
+5564:"Hotel Esmig · apenas a ala cadastrada. Torre e extensão da fachada sem correspondência segura. Vãos estimados.",
+3408:"Entrada e ala Salesianos conforme referências fornecidas. Proporções e gradil estimados.",
+2116:"Cobertura do posto, sinalização e bombas com detalhes estimados. Pátio confrontado com a ortofoto.",
 5886:"Conjunto histórico anterior à reconstrução de 2026. Conferir a nova cobertura e os acessos.",
 3295:"Alturas divergentes na base. A sede e seus ocupantes compartilham a mesma malha.",
 3331:"Implantação pelo nº 441 e pelo Edifício Perim Center. Marcador externo divergente descartado.",

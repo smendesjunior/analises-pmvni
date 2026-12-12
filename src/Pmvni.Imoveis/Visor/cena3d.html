@@ -276,6 +276,24 @@ function cotaMedia(anel,altura){
  }
  return total?soma/total:0;
 }
+// BR-262, Esplanada. Centros de copas lidos na ortofoto municipal
+// Venda_Nova.tif em 12/12/2026. Altura e posição do pé estimadas.
+function palmeirasEsplanada(data){
+ const originais=data.palms||[];
+ if(!originais.length||data.ox!==268305.43||data.oy!==7755933.6)return originais;
+ const palmas=originais.map(p=>p[0]===9192.7&&p[1]===5358?[9188.5,5359.7,p[2]]:p);
+ const copas=[
+  [9171.4,5326.4],[9174.7,5334.6],[9178.6,5342],[9182.7,5348.3],[9185.6,5354],
+  [9197.8,5330.2],[9201.9,5336.6],[9206.1,5343.2],
+  [9220.2,5370.3],[9223.6,5377.2],[9231.6,5389.5],[9234.9,5396.8],
+  [9238.4,5404.5],[9242.3,5411],[9246.8,5417.4],[9250.5,5425.7],
+  [9253.3,5431.2],[9257.6,5438.9],[9261.5,5446.8],[9265.6,5453.5],
+  [9269.2,5459.5],[9273,5467.5],[9277.4,5473.3],[9280.4,5480.4]
+ ];
+ for(const [x,z] of copas)
+  if(!palmas.some(([a,b])=>Math.hypot(x-a,z-b)<4.5))palmas.push([x,z,15]);
+ return palmas;
+}
 function redeDaCena(data,atuais,trevos){
  const vias=atuais??data.roads??[];
  const daBr=r=>r[3]??/\bBR[ -]*262\b/i.test(r[1]);
@@ -1432,7 +1450,7 @@ async function iniciar(){
   }
   forestBatch=groupVegetation(forestTrunks,forestCrowns);vegetationBatches.push(forestBatch);
  }
- const palms=data.palms||[];
+ const palms=palmeirasEsplanada(data);
  if(palms.length){
   // Dimensions are fractions of full palm height. All individuals share two meshes.
   const stemProfile=[[.058,0],[.045,.034],[.034,.083],[.025,.15],[.020,.215],[.017,.31],[.018,.425],[.015,.565]];
@@ -1501,9 +1519,25 @@ async function iniciar(){
   let crownRadius=0;for(let k=0;k<leaf.length;k+=3)crownRadius=Math.max(crownRadius,Math.hypot(leaf[k],leaf[k+2]));
   let visiblePalm=0;
   palms.forEach(([x,z,h],i)=>{
+   // No canteiro estreito em frente ao comércio a copa avança sobre
+   // a marginal. Estimar o pé apenas dentro do raio da copa observada.
+   if(i>=data.palms.length&&x>=9234&&z<=5460&&ocupado(x,z,true)){
+    for(let d=.5;d<=4;d+=.5){
+     const u=x-.89*d,v=z+.46*d;
+     if(!rede.naPista(u,v)&&!ocupado(u,v,true)&&!ocupado(u+.55,v-.28,true)){
+      x=u;z=v;break;
+     }
+    }
+   }
    if(rede.naPista(x,z)||ocupado(x,z,true))return;
    const available=plantios.espacoPalmeiras?.[i]??data.palmClearance?.[i]??0;
-   const width=Math.min(.95+.08*Math.sin(i),(available-.25)/(h*crownRadius));
+   // A máscara antiga de copa zera a fileira inteira da ciclovia.
+   // Nos canteiros conferidos a folhagem alta pode avançar sobre o passeio.
+   // O tronco continua subordinado à pista, travessias e circulação acima.
+   const conferida=data.ox===268305.43&&data.oy===7755933.6&&
+    x>=9165&&x<=9385&&z>=5290&&z<=5683;
+   const width=conferida?Math.max(.80,Math.min(.95,4.2/(h*crownRadius))):
+    Math.min(.95+.08*Math.sin(i),(available-.25)/(h*crownRadius));
    if(width<.80)return;
    pose.position.set(x,alturaDaSecao(x,z),z);pose.rotation.y=i*2.39996;
    pose.scale.set(h*width,h,h*width);

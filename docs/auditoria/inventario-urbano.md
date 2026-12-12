@@ -1,6 +1,6 @@
 # Inventário urbano de Venda Nova do Imigrante
 
-Levantamento de 2026-12-12. O roteiro contém **328 alvos** em 17 seções, incluindo 31 áreas territoriais e 26 vias ou classes de circulação. O cadastro reúne **577 registros**, dos quais 565 têm posição e 12 aguardam localização. Há 21 registros associados a 37 identificadores de modelo distintos. Uma instituição pode ocupar vários blocos e um bloco pode abrigar diversas instituições.
+Levantamento de 2026-12-12. O roteiro contém **328 alvos** em 17 seções, incluindo 31 áreas territoriais e 26 vias ou classes de circulação. O cadastro reúne **577 registros**, dos quais 565 têm posição e 12 aguardam localização. Há 23 registros associados a 40 identificadores de modelo distintos. Uma instituição pode ocupar vários blocos e um bloco pode abrigar diversas instituições.
 
 **108 alvos sem vínculo** exigem investigação. Outros 17 têm apenas correspondência com nomes de eixos e 8 remetem exclusivamente a registros sem posição. As classes com amostras continuam abertas. Nenhuma dessas contagens certifica a fidelidade arquitetônica ou a cobertura integral de um lugar.
 
@@ -19,7 +19,7 @@ Levantamento de 2026-12-12. O roteiro contém **328 alvos** em 17 seções, incl
 | Cultura e turismo | 23 | 9 | 0 | 0 | 2 | 12 | 0 |
 | Espaços públicos | 20 | 14 | 0 | 0 | 2 | 4 | 0 |
 | Religião | 21 | 4 | 0 | 0 | 3 | 13 | 1 |
-| Educação | 25 | 0 | 0 | 5 | 1 | 17 | 2 |
+| Educação | 25 | 0 | 0 | 5 | 1 | 16 | 3 |
 | Saúde | 14 | 3 | 0 | 1 | 3 | 7 | 0 |
 | Combustíveis | 7 | 0 | 0 | 0 | 0 | 6 | 1 |
 | Comércio | 25 | 8 | 0 | 0 | 7 | 9 | 1 |
@@ -31,15 +31,15 @@ Levantamento de 2026-12-12. O roteiro contém **328 alvos** em 17 seções, incl
 | Paisagem | 19 | 14 | 0 | 0 | 1 | 4 | 0 |
 | Vias e mobilidade | 26 | 8 | 17 | 0 | 0 | 1 | 0 |
 | Território | 31 | 7 | 0 | 0 | 0 | 24 | 0 |
-| **Total** | 328 | 108 | 17 | 8 | 39 | 143 | 13 |
+| **Total** | 328 | 108 | 17 | 8 | 39 | 142 | 14 |
 
 ## Situações registradas no cadastro
 
 | Situação | Registros |
 | --- | --- |
 | alças estimadas | 12 |
-| fachada pendente | 33 |
-| parcial | 23 |
+| fachada pendente | 31 |
+| parcial | 25 |
 | pendente | 12 |
 | referência | 494 |
 | trechos restituídos | 3 |
@@ -209,7 +209,7 @@ Os códigos apontam para a lista nominal ao final. As associações por amostra 
 | Alvo | Cruzamento | IDs | Situação e pendências |
 | --- | --- | --- | --- |
 | IFES | Com FID | inep-32115032 | parcial (1) |
-| Fioravante Caliman | Com posição | inep-32030177 | fachada pendente (1) |
+| Fioravante Caliman | Com FID | inep-32030177 | parcial (1) |
 | EEEF Domingos Perim | Com posição | inep-32030142 | referência (1) |
 | Liberal Zandonadi | Com posição | inep-32030150 | referência (1) |
 | Atílio Pizzol | Com posição | inep-32030126 | referência (1) |
@@ -337,7 +337,7 @@ Os códigos apontam para a lista nominal ao final. As associações por amostra 
 | Paraíso Bar | Com posição | cnefe-39935066 | referência (1) |
 | Restaurantes do Centro | Amostra | cnefe-39934562, cnefe-109275478 | referência (2) Rever abrangência. |
 | Restaurantes da BR-262 | Sem vínculo | — | Identificar e localizar. |
-| Outras hospedagens | Amostra | cnefe-39933430, cnefe-39938667, cnefe-39934152, osm-817354088 | fachada pendente (1), referência (3) Rever abrangência. |
+| Outras hospedagens | Amostra | cnefe-39933430, cnefe-39938667, cnefe-39934152, osm-817354088 | parcial (1), referência (3) Rever abrangência. |
 
 ### Esporte
 
@@ -501,7 +501,7 @@ Agrupamento pelo campo `bairroQgis` de cada registro. Mantêm-se os nomes da mal
 | OLÍMPIO PERIM | 2 | 2 | 0 | 0 |
 | PROVIDÊNCIA 1 | 11 | 11 | 0 | 0 |
 | RESIDENCIAL DO BOSQUE | 1 | 1 | 0 | 0 |
-| SANTA CRUZ | 24 | 24 | 2 | 11 |
+| SANTA CRUZ | 24 | 24 | 4 | 14 |
 | SANTO ANTÔNIO DA SERRA | 3 | 3 | 0 | 0 |
 | Sem atribuição pela malha | 132 | 120 | 0 | 0 |
 | SÃO DOMINGOS | 7 | 7 | 0 | 0 |
@@ -664,7 +664,7 @@ Os FIDs indicam a identidade original usada pelo visor. Os IDs do inventário pe
 
 | ID | Registro | Bairro ou localidade | Situação | FIDs | Ressalva específica |
 | --- | --- | --- | --- | --- | --- |
-| anp-1018160 | Auto Posto Esmig Ltda | SANTA CRUZ | parcial | 2116 | Dimensões verticais e detalhes de fachada sujeitos a conferência. Validar cobertura e acessos em campo. |
+| anp-1018160 | Auto Posto Esmig Ltda | SANTA CRUZ | parcial | 2116 | Cobertura do posto, sinalização e bombas com detalhes estimados. Pátio confrontado com a ortofoto. Validar cobertura e acessos em campo. |
 | anp-1010175 | Auto Posto Falqueto Ltda | BANANEIRAS | fachada pendente | — | Dimensões verticais e detalhes de fachada sujeitos a conferência. Sem reprodução de fachada até confirmação visual individual. Nome popular Posto Imigrante informado no inventário, confirmar uso atual. |
 | anp-162034 | Auto Posto Mieis Ltda | CAXIXE | fachada pendente | — | Dimensões verticais e detalhes de fachada sujeitos a conferência. Sem reprodução de fachada até confirmação visual individual. Validar cobertura e acessos em campo. |
 | anp-1271691 | Auto Posto Rota 262 Ltda | BANANEIRAS | fachada pendente | — | Dimensões verticais e detalhes de fachada sujeitos a conferência. Sem reprodução de fachada até confirmação visual individual. Cadastro ANP sem coordenada. O CNEFE identifica Posto Ipiranga próximo ao nº 3240, sem vínculo comprovado. |
@@ -744,7 +744,7 @@ Os FIDs indicam a identidade original usada pelo visor. Os IDs do inventário pe
 | cnefe-39890700 | Centro de Treinamento Rural do Incaper | Viçosinha | referência | — | — |
 | inep-32073739 | COOPEDUCAR Centro Educacional e Cultura Saber | VILA BETÂNEA | referência | — | — |
 | inep-32030142 | EEEFM Domingos Perim | 30 DE DEZEMBRO | referência | — | O CNEFE registra Centro. IJSN registra 30 de Dezembro. |
-| inep-32030177 | EEEFM Fioravante Caliman | SANTA CRUZ | fachada pendente | — | Dimensões verticais e detalhes de fachada sujeitos a conferência. Sem reprodução de fachada até confirmação visual individual. CNEFE identifica Salesianos no nº 675. Conferir blocos e acessos. |
+| inep-32030177 | EEEFM Fioravante Caliman | SANTA CRUZ | parcial | 3408, 3404 | Entrada e ala Salesianos conforme referências fornecidas. Proporções e gradil estimados. CNEFE identifica Salesianos no nº 675. Conferir blocos e acessos. |
 | inep-32030126 | EMEF Atílio Pizzol | SÃO JOÃO DE VIÇOSA | referência | — | Compartilhamento com a rede estadual anunciado para 2026. |
 | inep-32030134 | EMEF Caxixe | CAXIXE | referência | — | Compartilhamento com a rede estadual anunciado para 2026. IJSN registra Rua Principal. |
 | inep-32030150 | EMEF Liberal Zandonadi | VILA BETÂNEA | referência | — | Municipalizada em 2025. A coordenada CNEFE é estimada e foi descartada. |
@@ -821,7 +821,7 @@ Os FIDs indicam a identidade original usada pelo visor. Os IDs do inventário pe
 | osm-310952799 | Currasceria Trevo | SANTA CRUZ | referência | — | — |
 | osm-3662161316 | Espaço Gourmet | SÃO PEDRO | referência | — | — |
 | cnefe-39931646 | Hotel Canal | SÃO PEDRO | fachada pendente | — | Dimensões verticais e detalhes de fachada sujeitos a conferência. Sem reprodução de fachada até confirmação visual individual. |
-| cnefe-39933430 | Hotel Esmig | SANTA CRUZ | fachada pendente | — | Dimensões verticais e detalhes de fachada sujeitos a conferência. Sem reprodução de fachada até confirmação visual individual. |
+| cnefe-39933430 | Hotel Esmig | SANTA CRUZ | parcial | 5564 | Hotel Esmig · apenas a ala cadastrada. Torre e extensão da fachada sem correspondência segura. Vãos estimados. |
 | cnefe-39934152 | Hotel Solar do Imigrante | BANANEIRAS | referência | — | — |
 | cnefe-39938667 | Hotel Venturim | SÃO JOÃO DE VIÇOSA | referência | — | — |
 | osm-1054752101 | Lanchonete Avanci | — | referência | — | — |
