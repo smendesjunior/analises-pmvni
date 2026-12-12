@@ -203,7 +203,7 @@ public sealed partial class PaginaNovoRelatorio
 
         var trilha = string.Join(";", etapasMostradas.Select(e => e.Nome + ":" + e.Estado));
         var cabecalho = string.Join("|", TituloStatus.Text, emCurso, execucaoAtivaNaBarra, TextoEtapaAtual.Text,
-            string.IsNullOrWhiteSpace(TextoTotalEtapas.Text), RotuloEstimado.Visibility, trilha);
+            string.IsNullOrWhiteSpace(TextoTotalEtapas.Text), RotuloEstimado.Visibility, trilha, MonitorChatGpt is not null, ProvedorDoMonitor);
         if (forcar || cabecalho != chaveCabecalho)
         {
             chaveCabecalho = cabecalho;
@@ -239,7 +239,8 @@ public sealed partial class PaginaNovoRelatorio
         };
         if (aba == "Resumo") conteudo += "|" + versaoConferenciaNumerica;
         if (MonitorChatGpt is { } chatGpt && aba is "Resumo" or "Etapas" or "Detalhes")
-            conteudo += $"|chatgpt|{chatGpt.Rodadas.Count}|{string.Join(",", chatGpt.Rodadas.Where(r => r.Confirmada).Select(r => r.Perfil.Numero))}|{chatGpt.Qgis}|{chatGpt.Candidatos}|{AtividadeChatGpt}|{PerfilChatGptAtivo}|"
+            conteudo += $"|plugin|{esperaPlugin}|{ProvedorDoMonitor}|{chatGpt.Auditoria}|{chatGpt.Reauditoria}|{chatGpt.Qgis}|{chatGpt.Candidatos}|{AtividadeChatGpt}|{PerfilChatGptAtivo}|"
+                + string.Join(";", chatGpt.Rodadas.Select(r => $"{r.Perfil}:{r.Confirmada}:{r.PerfilConfirmado}")) + "|"
                 + string.Join(";", chatGpt.Rodadas.SelectMany(r => r.Plano).Select(p => p.Secao + ":" + p.Estado));
         conteudo = aba + "|" + execucaoHtml + "|" + conteudo;
         if (!forcar && conteudo == chaveConteudo)
@@ -349,8 +350,10 @@ public sealed partial class PaginaNovoRelatorio
         {
             Width = anel.Width,
             Height = anel.Height,
-            IsActive = true,
-            IsIndeterminate = true,
+            IsActive = BarraResumoEtapas.IsActive,
+            IsIndeterminate = BarraResumoEtapas.IsIndeterminate,
+            Maximum = 100,
+            Value = BarraResumoEtapas.Value,
             Foreground = Estilo<Brush>("MnVerde"),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
@@ -362,6 +365,9 @@ public sealed partial class PaginaNovoRelatorio
         centro.Children.Add(percentual);
         atualizarCamposCabecalho.Add(() =>
         {
+            aro.IsActive = BarraResumoEtapas.IsActive;
+            aro.IsIndeterminate = BarraResumoEtapas.IsIndeterminate;
+            if (aro.Value != BarraResumoEtapas.Value) aro.Value = BarraResumoEtapas.Value;
             var texto = string.IsNullOrEmpty(TextoPercentual.Text) ? "—" : TextoPercentual.Text;
             if (percentual.Text != texto)
             {
@@ -382,6 +388,7 @@ public sealed partial class PaginaNovoRelatorio
             centro.Children.Add(rotuloPlano);
         }
         anel.Children.Add(centro);
+        ToolTipService.SetToolTip(anel, AutomationProperties.GetHelpText(BarraResumoEtapas));
         AutomationProperties.SetName(anel, "Progresso global da análise: " + TextoPercentual.Text);
         topo.Children.Add(anel);
 
@@ -421,7 +428,7 @@ public sealed partial class PaginaNovoRelatorio
         var tempos = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         tempos.Children.Add(LadrilhoDeTempo(Glifos.Relogio, "Tempo decorrido", relogio.Decorrido, relogio.Decorrido, out valorDecorrido));
         Id(valorDecorrido, "elapsed");
-        tempos.Children.Add(LadrilhoDeTempo(Glifos.Ano, MonitorChatGpt is null ? "Previsão de término" : "Tempo restante das verificações", relogio.Previsao,
+        tempos.Children.Add(LadrilhoDeTempo(Glifos.Ano, MonitorChatGpt is null ? "Previsão de término" : "Tempo restante estimado", relogio.Previsao,
             string.IsNullOrEmpty(dicaPrevisao) ? relogio.Previsao : dicaPrevisao, out valorPrevisao));
         Id(valorPrevisao, "eta");
         Grid.SetColumn(tempos, 2);
@@ -437,7 +444,7 @@ public sealed partial class PaginaNovoRelatorio
 
     Border LadrilhoDeTempo(string glifo, string rotulo, string valor, string dica, out TextBlock campo)
     {
-        var ladrilho = new Border { Style = Estilo<Style>("MnLadrilho"), MinWidth = 190 };
+        var ladrilho = new Border { Style = Estilo<Style>("MnLadrilho"), MinWidth = 190, MaxWidth = 260 };
         var grade = new Grid { ColumnSpacing = 12 };
         grade.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         grade.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
@@ -445,6 +452,7 @@ public sealed partial class PaginaNovoRelatorio
         var textos = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         textos.Children.Add(Texto(rotulo, "MnLegenda"));
         campo = Texto("", "MnValor");
+        campo.TextWrapping = TextWrapping.Wrap;
         MostrarTempo(campo, valor, dica);
         textos.Children.Add(campo);
         Grid.SetColumn(textos, 1);
@@ -885,6 +893,7 @@ public sealed partial class PaginaNovoRelatorio
             {
                 "codex" => "openai.svg",
                 "claude" => "claude-color.svg",
+                "antigravity" => "antigravity.svg",
                 _ => null
             };
             if (texto == textoAnterior && marcaDaRota == rotaAnterior) return;
@@ -1075,11 +1084,13 @@ public sealed partial class PaginaNovoRelatorio
             Selo(etapasMostradas.Length == 1 ? "1 etapa mapeada" : $"{etapasMostradas.Length} etapas mapeadas", "MnTagSucesso", "MnTagTextoSucesso")), 0);
         var modelos = Cartao();
         var grade = new StackPanel { Spacing = 5, Margin = new Thickness(16, 12, 16, 12) };
-        grade.Children.Add(Texto(emCurso ? "Executor em atividade" : "Modelos configurados para esta análise", "MnCorpoForte"));
-        grade.Children.Add(Texto(emCurso ? ExecutorAtual() ?? "Aguardando registro" : string.IsNullOrEmpty(ModelosConfigurados) ? "Lendo a configuração desta execução…" : ModelosConfigurados, "MnSecundario"));
+        grade.Children.Add(Texto(esperaPlugin ? "Execução em espera" : emCurso ? "Executor em atividade" : "Modelos configurados para esta análise", "MnCorpoForte"));
+        grade.Children.Add(Texto(esperaPlugin ? AtividadeChatGpt ?? "Aguardando retomada da análise"
+            : emCurso ? ExecutorAtual() ?? "Aguardando registro"
+            : string.IsNullOrEmpty(ModelosConfigurados) ? "Modelos ainda não informados" : ModelosConfigurados, "MnSecundario"));
         modelos.Child = grade;
         Adicionar(modelos, 12);
-        if (MonitorChatGpt is { Rodadas.Count: > 0 } monitor)
+        if (MonitorChatGpt is { Rodadas.Count: > 0, Reauditoria: false } monitor)
             Adicionar(CartoesDosGrupos(monitor.Rodadas, false, default), 12);
         var lista = Cartao();
         Elevar(lista, levantar: false);
@@ -1237,8 +1248,10 @@ public sealed partial class PaginaNovoRelatorio
 
     (long? Total, long? Entrada, long? Saida, long? Cache, long? Nova, bool Parcial, DateTimeOffset? Hora) TotaisMedidos(IReadOnlyList<UsoEtapa> ia)
     {
-        static long? Tokens(UsoEtapa l) => l.Total ?? (l.Executor == "Claude" && l.EntradaIncluiCache != true
-            ? l.Entrada + l.Saida + l.CacheLido + l.CacheGravado : l.Entrada + l.Saida);
+        static long? Tokens(UsoEtapa l) => l.Total ?? (l.Executor is "Claude" or "Antigravity" && l.EntradaIncluiCache != true
+            ? l.Entrada + l.Saida + (l.CacheLido ?? 0) + (l.CacheGravado ?? 0) : l.Entrada + l.Saida);
+        static bool Parcial(UsoEtapa l) => Tokens(l) is null || (l.Total is null && l.EntradaIncluiCache == false &&
+            (l.CacheLido is null || (l.Executor == "Claude" && l.CacheGravado is null)));
         var total = SomaMedida(ia.Select(Tokens));
         if (MonitorChatGpt is null && ConsumoDoPlugin is null && leituraExibida is { Total: { } atual } leitura && (total is null || atual >= total))
             return (atual, leitura.Entrada, leitura.Saida, leitura.CacheLido,
@@ -1246,7 +1259,7 @@ public sealed partial class PaginaNovoRelatorio
                 leitura.TokensParciais, leitura.TokensObservadosEm);
         var cache = EntradasComCache(ia);
         return (total, SomaMedida(ia.Select(e => e.Entrada)), SomaMedida(ia.Select(e => e.Saida)),
-            SomaMedida(ia.Select(e => e.CacheLido)), cache is { } c ? (long?)c.Nova : null, ia.Any(e => Tokens(e) is null), null);
+            SomaMedida(ia.Select(e => e.CacheLido)), cache is { } c ? (long?)c.Nova : null, ia.Any(Parcial), null);
     }
 
     internal ConsumoDoPlugin? ConsumoDoPlugin { get; set; }
@@ -1255,32 +1268,42 @@ public sealed partial class PaginaNovoRelatorio
     void PaginaConsumo()
     {
         var plugin = MonitorChatGpt is not null || ConsumoDoPlugin is not null;
+        var provedor = ConsumoDoPlugin?.ProvedorEfetivo ?? ProvedorDoMonitor;
+        var exibirCotas = !plugin || provedor == Provedor.ChatGpt;
+        var exibirGravacao = plugin && provedor == Provedor.Claude;
         IReadOnlyList<UsoEtapa> uso = plugin
             ? ConsumoDoPlugin is { } consumo ? [consumo.UsoDaSessao()] : []
             : consumoExibido ?? [];
         var ia = uso.Where(e => e.Executor != UsoDasIas.Programa).ToArray();
         var fichas = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var totais = TotaisMedidos(ia);
-        var total = totais.Total is { } t ? TextoConsumo.Numero(t) : "Aguardando medição";
+        var total = totais.Total is { } t ? TextoConsumo.Numero(t) : ConsumoDoPlugin?.Fim.HasValue == true ? "Sem medição" : "Aguardando medição";
         fichas.Children.Add(Selo((totais.Parcial ? "Tokens parciais · " : "Tokens totais · ") + total, "MnTag", "MnTagTexto"));
         if (totais.Hora is { } hora)
             fichas.Children.Add(Selo("Medidos às " + hora.ToLocalTime().ToString("HH:mm:ss"), "MnTag", "MnTagTexto"));
-        Adicionar(TituloDePagina(Glifos.Grafico, "Consumo e desempenho", "Tokens, cotas e tempo gastos pela análise até agora.", fichas), 0);
+        var subtitulo = exibirCotas ? "Tokens, cotas e tempo gastos pela análise até agora."
+            : $"{Provedores.Nome(provedor)} · Tokens informados e duração da análise.";
+        Adicionar(TituloDePagina(Glifos.Grafico, "Consumo e desempenho", subtitulo, fichas), 0);
 
         var graficos = new Grid { ColumnSpacing = 12 };
-        for (var k = 0; k < 3; k++) graficos.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        for (var k = 0; k < (exibirCotas ? 3 : 2); k++) graficos.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         graficos.Children.Add(GraficoComposicao(ia));
-        var cotas = GraficoCotas(ia);
-        Grid.SetColumn(cotas, 1);
-        graficos.Children.Add(cotas);
+        if (exibirCotas)
+        {
+            var cotas = GraficoCotas(ia);
+            Grid.SetColumn(cotas, 1);
+            graficos.Children.Add(cotas);
+        }
         var tempos = GraficoTempos(uso);
-        Grid.SetColumn(tempos, 2);
+        Grid.SetColumn(tempos, exibirCotas ? 2 : 1);
         graficos.Children.Add(tempos);
         Adicionar(graficos, 16);
 
         var executores = Cartao();
         var pilhaEx = new StackPanel();
-        pilhaEx.Children.Add(CabecalhoDeSecao("Consumo por executor", plugin ? "Variação da conta entre leituras comparáveis" : "Cota gasta por modelo de IA e recursos da máquina no processamento local", null, true));
+        var descricao = !exibirCotas ? "Tokens registrados pelo coordenador e pelas sessões técnicas"
+            : plugin ? "Variação da conta entre leituras comparáveis" : "Cota gasta por modelo de IA e recursos da máquina no processamento local";
+        pilhaEx.Children.Add(CabecalhoDeSecao("Consumo por executor", descricao, null, true));
         foreach (var grupo in uso.GroupBy(NomeExecutor))
         {
             var r = grupo.Last();
@@ -1292,12 +1315,14 @@ public sealed partial class PaginaNovoRelatorio
             linha.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
             linha.Children.Add(SeloExecutor(local, 32));
             var quem = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            quem.Children.Add(Texto(grupo.Key, "MnCorpoForte"));
-            quem.Children.Add(Texto(string.Join(", ", grupo.Select(g => FluxoNovoRelatorio.NomeDaEtapa(g.Etapa)).Distinct()), "MnLegenda"));
+            quem.Children.Add(Texto(plugin ? r.Executor : grupo.Key, "MnCorpoForte"));
+            quem.Children.Add(Texto(plugin && r.Modelo is { Length: > 0 } modelo ? $"Coordenador · {modelo}"
+                : string.Join(", ", grupo.Select(g => FluxoNovoRelatorio.NomeDaEtapa(g.Etapa)).Distinct()), "MnLegenda"));
             Grid.SetColumn(quem, 1);
             linha.Children.Add(quem);
-            var medidas = local
+            (string, string, double?, string?)[] medidas = local
                 ? new (string, string, double?, string?)[] { ("CPU", $"{Ghz(r.CpuMediaMhz)} · pico {Ghz(r.CpuPicoMhz)}", null, null), ("RAM", r.RamPicoBytes is { } b ? $"{b / 1048576d:0.#} MiB" : "—", null, null) }
+                : !exibirCotas ? [("Entrada", TextoConsumo.Numero(r.Entrada), null, null), ("Saída", TextoConsumo.Numero(r.Saida), null, null)]
                 : [("Variação · 5 h", Pontos(r.Cota5h), r.Cota5h, "MnFormaOcre"), ("Variação · semana", Pontos(r.CotaSemana), r.CotaSemana, "MnFormaLilas")];
             for (var k = 0; k < medidas.Length; k++)
             {
@@ -1322,16 +1347,22 @@ public sealed partial class PaginaNovoRelatorio
 
         var tabela = Cartao();
         var pilhaTab = new StackPanel();
-        pilhaTab.Children.Add(CabecalhoDeSecao(plugin ? "Consumo da sessão" : "Consumo por etapa", plugin ? $"{ConsumoDoPlugin?.TurnosMedidos ?? 0} turno(s) com medição de tokens" : $"{uso.Select(u => u.Etapa).Distinct().Count()} de {etapasMostradas.Length} etapas com registro", null, true));
-        var colunas = new[] { 1.2, 1.6, .8, .8, .8, .8, .9, .9 };
+        var resumo = !plugin ? $"{uso.Select(u => u.Etapa).Distinct().Count()} de {etapasMostradas.Length} etapas com registro"
+            : exibirCotas ? $"{ConsumoDoPlugin?.TurnosMedidos ?? 0} turno(s) com medição de tokens"
+            : "Entrada e cache aparecem em colunas separadas.";
+        pilhaTab.Children.Add(CabecalhoDeSecao(plugin ? "Consumo da sessão" : "Consumo por etapa", resumo, null, true));
+        double[] colunas = exibirCotas ? [1.2, 1.6, .8, .8, .8, .8, .9, .9]
+            : exibirGravacao ? [1.2, 1.6, .8, .8, .9, .9, .9] : [1.2, 1.6, .8, .8, .9, .9];
         GridLength[] larguras = [.. colunas.Select(c => new GridLength(c, GridUnitType.Star))];
-        var cab = LinhaDeTabela(larguras, [plugin ? "Sessão" : "Etapa", "Executor", "Entrada", "Saída", "Cache lido", "Cota 5 h", "Cota semanal", "Tempo"], cabecalho: true);
+        string[] extras = exibirCotas ? ["Cota 5 h", "Cota semanal"] : exibirGravacao ? ["Cache gravado"] : [];
+        var cab = LinhaDeTabela(larguras, [plugin ? "Sessão" : "Etapa", "Executor", "Entrada", "Saída", "Cache lido", .. extras, "Tempo"], cabecalho: true);
         pilhaTab.Children.Add(cab);
         foreach (var r in uso)
         {
             var local = r.Executor == UsoDasIas.Programa;
-            var linha = LinhaDeTabela(larguras, [FluxoNovoRelatorio.NomeDaEtapa(r.Etapa), NomeExecutor(r), TextoConsumo.Numero(r.Entrada), TextoConsumo.Numero(r.Saida),
-                TextoConsumo.Numero(r.CacheLido), Pontos(r.Cota5h), Pontos(r.CotaSemana), r.Duracao is { } d ? FluxoNovoRelatorio.TempoLegivel(d, true) : "—"], local: local);
+            string[] medidas = exibirCotas ? [Pontos(r.Cota5h), Pontos(r.CotaSemana)] : exibirGravacao ? [TextoConsumo.Numero(r.CacheGravado)] : [];
+            var linha = LinhaDeTabela(larguras, [FluxoNovoRelatorio.NomeDaEtapa(r.Etapa), plugin ? r.Executor : NomeExecutor(r), TextoConsumo.Numero(r.Entrada), TextoConsumo.Numero(r.Saida),
+                TextoConsumo.Numero(r.CacheLido), .. medidas, r.Duracao is { } d ? FluxoNovoRelatorio.TempoLegivel(d, true) : "—"], local: local);
             var detalhes = string.Join("\n", TextoConsumo.Metricas(r).Select(m => $"{m.Rotulo} · {m.Valor}"));
             pilhaTab.Children.Add(LinhaClicavel(linha, $"{FluxoNovoRelatorio.NomeDaEtapa(r.Etapa)} · {NomeExecutor(r)}", true,
                 () => Mostrar($"{FluxoNovoRelatorio.NomeDaEtapa(r.Etapa)} · {NomeExecutor(r)}", detalhes.Length > 0 ? detalhes : "Sem medição.")));
@@ -1479,7 +1510,7 @@ public sealed partial class PaginaNovoRelatorio
 
     Border GraficoTempos(IReadOnlyList<UsoEtapa> uso)
     {
-        var cartao = CartaoDeGrafico(ConsumoDoPlugin is null ? "Tempo por etapa" : "Tempo da sessão", TextoTempoAtivo.Text, out var corpo);
+        var cartao = CartaoDeGrafico(MonitorChatGpt is null && ConsumoDoPlugin is null ? "Tempo por etapa" : "Tempo da sessão", TextoTempoAtivo.Text, out var corpo);
         legendaTempos = ((StackPanel)((Border)cartao).Child).Children.OfType<TextBlock>().Skip(1).FirstOrDefault();
         var grupos = uso.Where(r => r.Duracao != null).GroupBy(r => FluxoNovoRelatorio.NomeDaEtapa(r.Etapa))
             .Select(g => (Nome: g.Key, Segundos: g.Sum(r => r.Duracao!.Value.TotalSeconds), Lista: g.ToArray())).ToArray();

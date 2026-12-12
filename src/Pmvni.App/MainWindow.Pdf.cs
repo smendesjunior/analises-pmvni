@@ -173,7 +173,7 @@ public sealed partial class MainWindow
             e.Handled = true;
             await EnviarPedidoPdfAsync();
         };
-        VistaPdf.SelectionChanged += (_,_) => ExibirConversaPdf();
+        VistaPdf.SelectionChanged += (_,_) => { ExibirConversaPdf(); Movimento.Painel(MensagensPdf); };
         NovaPdf.Click += (_,_) =>
         {
             historicoPdf.Conversa = historicoPdf.Turnos.Select(t=>t.Conversa).Append(historicoPdf.Conversa).Max()+1;
@@ -197,20 +197,30 @@ public sealed partial class MainWindow
         if (webPdf?.CoreWebView2 is { } core)
             core.Profile.PreferredColorScheme = Raiz.ActualTheme == ElementTheme.Dark ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
     }
+    static (bool compacto, double largura) DimensoesPainelPdf(double janela, double preferida)
+    {
+        var compacto = janela < 700;
+        // Em modo normal, reservar 340 DIP para a prancha além do divisor.
+        var maximo = compacto ? janela : janela - 340 - (double)Application.Current.Resources["PmvniEspacoModulo"];
+        return (compacto, Math.Min(Math.Clamp(preferida, 300, 820), maximo));
+    }
+
     void AjustarPainelPdf()
     {
         var w = CorpoPdf.ActualWidth;
         if (w<=0) return;
-        bool compacto = w < 700;
+        var (compacto, largura) = DimensoesPainelPdf(w, larguraPdf);
         Grid.SetColumn(LateralPdf,compacto ? 0 : 2);
         LateralPdf.HorizontalAlignment = HorizontalAlignment.Right;
-        LateralPdf.Width = Math.Min(larguraPdf,compacto ? w : w-340);
+        LateralPdf.Width = largura;
         DivisorPdf.Visibility = compacto ? Visibility.Collapsed : LateralPdf.Visibility;
     }
     void MostrarLateralPdf(bool sim=true)
     {
+        var abrindo = sim && LateralPdf.Visibility != Visibility.Visible;
         LateralPdf.Visibility = sim ? Visibility.Visible : Visibility.Collapsed;
         AjustarPainelPdf();
+        if (abrindo) Movimento.Lateral(LateralPdf);
     }
     async Task EscolherPdfAsync(bool processo)
     {
@@ -269,6 +279,7 @@ public sealed partial class MainWindow
             VazioPdf.Visibility=Visibility.Collapsed;
             webPdf!.Visibility=Visibility.Visible;
             regioesPdf=[];
+            resultadosBuscaPdf=[];
             SelecoesPdf.Children.Clear();
             VistaPdf.SelectedIndex=0;
             ExibirConversaPdf();
@@ -286,6 +297,7 @@ public sealed partial class MainWindow
         {
             var ambiente=R.Navegador.CoreWebView2?.Environment ?? await ambienteDaTela.Task.WaitAsync(TimeSpan.FromSeconds(60));
             var web=new WebView2();
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(web, "Prancha PDF e ferramentas de seleção");
             webPdf=web;
             AreaPdf.Children.Add(web);
             await web.EnsureCoreWebView2Async(ambiente,FabricaWebView2.OpcoesController(ambiente));
@@ -381,8 +393,9 @@ public sealed partial class MainWindow
                     break;
                 case "matches":
                     MostrarLateralPdf();
-                    MensagensPdf.Children.Clear();
-                    foreach(var a in m.GetProperty("items").EnumerateArray()) EvidenciaPdf(MensagensPdf,a.Clone(),a.GetProperty("measure").GetString()!);
+                    resultadosBuscaPdf=m.GetProperty("items").EnumerateArray().Select(a=>a.Clone()).ToArray();
+                    if (VistaPdf.SelectedIndex == 4) ExibirConversaPdf();
+                    else VistaPdf.SelectedIndex = 4;
                     break;
                 case "capture":
                     if (m.GetProperty("request").GetString()==requisicaoPdf) capturaPdf?.TrySetResult(m.Clone());

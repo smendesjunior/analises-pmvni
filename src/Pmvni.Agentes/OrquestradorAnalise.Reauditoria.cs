@@ -222,7 +222,7 @@ public sealed partial class OrquestradorAnalise
         });
         r.EntradaNoRegistro = marca;
 
-        await AguardarContaAsync(pe.Provedor, executavel, pe.Pecas, pasta, Ambiente, rota, diario, ct, Informar, conexao).ConfigureAwait(false);
+        await AguardarContaAsync(pe.Provedor, executavel, pe.Pecas, pasta, Ambiente, rota, diario, ct, Informar, conexao, progresso).ConfigureAwait(false);
         Informar("auditar_relatorio", $"{alcance} no {servico} ({r.Perfil.Modelo}, {r.Perfil.Esforco}).");
         using var acompanhamento = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var leitorSessoes = Path.Combine(plugin, "scripts", "sessoes.mjs");

@@ -106,6 +106,24 @@ public static class DadosVisor
                     var f = cam.Feicoes[i];
                     w.WriteStartObject();
                     Geometria(w, f.Geometria, ox, oy);
+                    if (d.Camada == Camada.Edificacoes)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        try
+                        {
+                            if (b.PosicaoDoLoteDaEdificacao(f) is { } posicao) w.WriteNumber("loteConfirmado", posicao);
+                        }
+                        catch (TopologyException) { /* Uma projeção inválida fica sem vínculo no visor. */ }
+                    }
+                    // Em 2D o preenchimento par-ímpar basta. No 3D cada bloco precisa da sua própria
+                    // casca e dos furos correspondentes para não transformar um segundo bloco em pátio.
+                    if (d.Camada == Camada.Edificacoes && f.Geometria is MultiPolygon { NumGeometries: > 1 } blocos)
+                    {
+                        w.WriteStartArray("aneisPorBloco");
+                        for (var j = 0; j < blocos.NumGeometries; j++)
+                            w.WriteNumberValue(1 + ((Polygon)blocos.GetGeometryN(j)).NumInteriorRings);
+                        w.WriteEndArray();
+                    }
                     if (d.Camada == Camada.Logradouros && f.Atributo("NomeLogra") is { Length: > 0 } logra)
                     {
                         // o nome como o relatório escreve ("BR 262" → "BR-262"), a forma abreviada quando difere e a marca de rodovia
@@ -115,6 +133,7 @@ public static class DadosVisor
                         if (b.Mobilidade.TrechoDoEixo(f.Indice) is not null) w.WriteNumber("trechoQgis", f.Indice);
                         if (MapaLocalizacao.NomeAbreviado(logra.Trim()) is var abrev && abrev != nome) w.WriteString("a", abrev);
                         if (MapaLocalizacao.EhRodovia(logra.Trim())) w.WriteNumber("t", 1);
+                        if (MapaLocalizacao.EhBr262(logra)) w.WriteBoolean("br262", true);
                     }
                     else if (d.CampoRotulo is { } campo && f.Atributo(campo) is { Length: > 0 } rotulo) w.WriteString("r", rotulo.Trim());
                     if (d.Camada == Camada.NumerosLote && f.Geometria is Point ponto && b[Camada.Lotes] is { } lotesRotulo)
@@ -173,6 +192,11 @@ public static class DadosVisor
                     Geometria(w, trecho?.Eixo.Geometria ?? f.Forma, ox, oy);
                     if (trecho is not null) w.WriteNumber("trechoQgis", trecho.Eixo.Indice);
                     w.WriteNumber("refPmu",f.Indice);
+                    if (b.Mobilidade.LarguraDoVisor(f.Indice) is { } largura)
+                    {
+                        w.WriteNumber("larguraM",largura.Metros);
+                        if (largura.SemPavimento) w.WriteBoolean("semPavimento",true);
+                    }
                     w.WriteString("r",string.IsNullOrWhiteSpace(f.Via) ? grupo.Key : f.Via);
                     w.WriteEndObject();
                 }

@@ -61,16 +61,24 @@ public sealed partial class MainWindow
             d["cartoes"] = cartoes.Count;
             const string etapaAnalise = "analisar_grupos";
             var etapasMonitor = FluxoNovoRelatorio.Etapas(etapaAnalise, "EM_ANDAMENTO", OrquestradorAnalise.EtapasAnaliseChatGpt);
-            NR.MostrarResumo(true, null, etapasMonitor, "ChatGPT");
-            var amostra = new ConsumoAoVivo("codex", null, false, null, null, null, null, null, null, null)
-                { EtapaEmExecucao = etapaAnalise, ModelosEmExecucao = "modelo-um" };
-            NR.MostrarConsumo([], leitura: amostra);
-            var primeiro = NR.TextoExecutorExibido;
-            NR.MostrarConsumo([], leitura: amostra with { ModelosEmExecucao = "modelo-dois" });
-            var segundo = NR.TextoExecutorExibido;
-            NR.MostrarResumo(false, null, [], "ChatGPT");
-            NR.MostrarConsumo([]);
-            var troca = primeiro == "modelo-um" && segundo == "modelo-dois" && NR.TextoExecutorExibido == "ChatGPT";
+            bool TestarExecutor(Provedor provedor)
+            {
+                var nome = Provedores.Nome(provedor);
+                var rota = provedor == Provedor.ChatGpt ? "codex" : Provedores.Sufixo(provedor);
+                NR.MostrarResumo(true, null, etapasMonitor, nome);
+                var amostra = new ConsumoAoVivo(rota, null, false, null, null, null, null, null, null, null)
+                    { EtapaEmExecucao = etapaAnalise, ModelosEmExecucao = rota + "-um" };
+                NR.MostrarConsumo([], leitura: amostra);
+                var primeiro = NR.TextoExecutorExibido;
+                NR.MostrarConsumo([], leitura: amostra with { ModelosEmExecucao = rota + "-dois" });
+                var segundo = NR.TextoExecutorExibido;
+                NR.MostrarResumo(false, null, [], nome);
+                NR.MostrarConsumo([]);
+                return primeiro == rota + "-um" && segundo == rota + "-dois" && NR.TextoExecutorExibido == nome;
+            }
+            var executores = Provedores.DaAnalise.ToDictionary(p => Provedores.Sufixo(p), TestarExecutor);
+            var troca = executores.Count == 3 && executores.Values.All(ok => ok);
+            d["mostradores_por_provedor"] = executores;
             d["troca_de_modelo_observada"] = troca;
             var rodada = new RodadaDoMonitorChatGpt(new(1, "gpt-6.1-terra", "low"), [new(1, "Instrução", [1, 2])], false);
             NR.MonitorChatGpt = new([rodada], null, null);

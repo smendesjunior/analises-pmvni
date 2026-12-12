@@ -22,5 +22,6 @@
     <!-- Visualizador QGIS (2026-11-28): a página do mapa navegável, um HTML só (estilo e script dentro), sem bibliotecas externas. -->
     <EmbeddedResource Include="Visor\cena3d.html;Visor\municipio3d.json;Visor\three.min.js;Visor\OrbitControls.js;Visor\three-LICENSE.txt" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="Visor\visor.html" LogicalName="visor.html" />
+    <EmbeddedResource Include="Visor\trevos.json;Visor\alturas.json" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

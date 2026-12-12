@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.Index.Strtree;
@@ -39,6 +40,8 @@ public sealed class BaseQgis
     readonly Dictionary<string, List<Feicao>> lotesPorTerreno = new(StringComparer.Ordinal);
     readonly Dictionary<string, List<Feicao>> edificacoesPorInscricao = new(StringComparer.Ordinal);
     readonly Dictionary<int, int> posicoesDosLotes = [];
+    readonly Dictionary<long, List<RegistroCadastro>> candidatosPorNumero = [];
+    readonly ConcurrentDictionary<Feicao, Feicao?> lotesDasEdificacoes = new(ReferenceEqualityComparer.Instance);
     public IReadOnlyList<string> Avisos { get; }
 
     BaseQgis(Inventario inventario, Cadastro cadastro, List<string> avisos)
@@ -63,6 +66,7 @@ public sealed class BaseQgis
         var cad = inv.BaseCadastral is { } fonteCadastro ? Cadastro.Carregar(fonteCadastro.Caminho, ct) : Cadastro.SemFonte();
         var avisos = new List<string>(inv.Avisos);
         var b = new BaseQgis(inv, cad, avisos) { Mobilidade = MobilidadePmu.Carregar(inv.Pasta, avisos, ct) };
+        b.IndexarNumerosDoCadastro(ct);
         foreach (var (camada, fonte) in inv.Camadas)
         {
             ct.ThrowIfCancellationRequested();
@@ -175,7 +179,13 @@ public sealed class BaseQgis
     }
 
     /// <summary>Somente um lote que contenha toda a projeção, sem sobreposição de área com outro lote, identifica o terreno da edificação.</summary>
-    public Feicao? LoteDaEdificacao(Feicao edificacao)
+    public Feicao? LoteDaEdificacao(Feicao edificacao) =>
+        lotesDasEdificacoes.GetOrAdd(edificacao, static (e, b) => b.LocalizarLoteDaEdificacao(e), this);
+
+    internal int? PosicaoDoLoteDaEdificacao(Feicao edificacao) =>
+        LoteDaEdificacao(edificacao) is { } lote ? posicoesDosLotes[lote.Indice] : null;
+
+    Feicao? LocalizarLoteDaEdificacao(Feicao edificacao)
     {
         if (edificacao.Geometria is not (Polygon or MultiPolygon) || this[Camada.Lotes] is not { } lotes) return null;
         var g = edificacao.Geometria;
@@ -190,6 +200,35 @@ public sealed class BaseQgis
         return encontrado;
     }
 
+    // Uma consulta de 14 dígitos pode encontrar uma inscrição, um documento ou um trecho de outro campo.
+    // O índice só reduz os candidatos. A comparação original continua decidindo quais entram, na ordem do cadastro.
+    void IndexarNumerosDoCadastro(CancellationToken ct)
+    {
+        foreach (var registro in Cadastro.Registros)
+        {
+            ct.ThrowIfCancellationRequested();
+            Indexar(registro.Endereco);
+            Indexar(registro.Campo("n_documento"));
+            foreach (var campo in Cadastro.Campos) Indexar(registro.Campo(campo.Id));
+
+            void Indexar(string? texto)
+            {
+                if (texto is null || texto.Length < Inscricoes.Digitos) return;
+                long chave = 0;
+                int total = 0;
+                foreach (var c in texto)
+                {
+                    if (!char.IsAsciiDigit(c)) continue;
+                    // Janela dos últimos 14 dígitos. A largura fixa preserva os zeros iniciais.
+                    chave = (chave * 10 + (c - '0')) % 100_000_000_000_000L;
+                    if (++total < Inscricoes.Digitos) continue;
+                    if (!candidatosPorNumero.TryGetValue(chave, out var lista)) candidatosPorNumero[chave] = lista = [];
+                    if (lista.Count == 0 || !ReferenceEquals(lista[^1], registro)) lista.Add(registro);
+                }
+            }
+        }
+    }
+
     /// <summary>Busca local do seletor. Documentos pessoais servem só para localizar o lote e ficam fora do resultado.</summary>
     public IReadOnlyList<(int Posicao, string Rotulo)> BuscarLotesNoCadastro(string valor, CancellationToken ct = default)
     {
@@ -200,7 +239,11 @@ public sealed class BaseQgis
             ? Digitos(valor) : "";
         var documento = numero.Length is 11 or 14;
         var lotes = new Dictionary<int, string>();
-        foreach (var registro in Cadastro.Registros)
+        ct.ThrowIfCancellationRequested();
+        IReadOnlyList<RegistroCadastro> candidatos = numero.Length == Inscricoes.Digitos
+            ? candidatosPorNumero.GetValueOrDefault(long.Parse(numero, CultureInfo.InvariantCulture)) ?? []
+            : Cadastro.Registros;
+        foreach (var registro in candidatos)
         {
             ct.ThrowIfCancellationRequested();
             var encontrouDocumento = documento && Digitos(registro.Campo("n_documento")) == numero;

@@ -87,17 +87,18 @@ public sealed partial class MainWindow
 
     async Task<Processo?> EscolherProcessoCorreioAsync(IReadOnlyList<Processo> candidatos, bool permiteCriar)
     {
-        var busca = new TextBox { PlaceholderText = "Buscar por número ou nome" };
-        var lista = new ListView { Height = 280, DisplayMemberPath = nameof(Processo.NomePasta), ItemsSource = candidatos };
+        var busca = new TextBox { Header = "Buscar processo", PlaceholderText = "Número ou nome" };
+        var lista = new ListView { MaxHeight = 280, DisplayMemberPath = nameof(Processo.NomePasta), ItemsSource = candidatos };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(lista, "Processos encontrados");
         var painel = new StackPanel { Spacing = 8 };
         if (candidatos.Count == 0)
-            painel.Children.Add(new TextBlock { Text = "Nenhuma pasta de processo foi encontrada para este e-mail." });
+            painel.Children.Add(new TextBlock { Text = "Nenhuma pasta de processo foi encontrada para este e-mail.", TextWrapping = TextWrapping.Wrap });
         else
         {
             painel.Children.Add(busca);
             painel.Children.Add(lista);
         }
-        var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = "Escolher processo", Content = painel,
+        var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, RequestedTheme = Raiz.ActualTheme, Title = "Escolher processo", Content = painel,
             PrimaryButtonText = candidatos.Count > 0 ? "Escolher" : "", SecondaryButtonText = permiteCriar ? "Criar processo…" : "",
             CloseButtonText = "Cancelar", IsPrimaryButtonEnabled = false };
         busca.TextChanged += (_, _) => lista.ItemsSource = candidatos.Where(p => p.NomePasta.Contains(busca.Text.Trim(), StringComparison.CurrentCultureIgnoreCase) ||
@@ -116,17 +117,17 @@ public sealed partial class MainWindow
     async Task<int> SalvarNoProcessoAsync(Processo processo, string origem, List<string> nomes)
     {
         var subpastas = await Task.Run(() => AnexosDoCorreio.Subpastas(processo.Pasta));
-        var opcoes = new ComboBox { Header = "Subpasta", ItemsSource = subpastas,
+        var opcoes = new ComboBox { Header = "Subpasta", ItemsSource = subpastas, HorizontalAlignment = HorizontalAlignment.Stretch,
             SelectedIndex = AnexosDoCorreio.Preferida(subpastas, ajustes.CorreioUltimaSubpasta) };
         var criar = new CheckBox { Content = "Criar nova subpasta", IsChecked = subpastas.Count == 0 };
         var nova = new TextBox { Header = "Nova subpasta no processo", PlaceholderText = @"Ex.: DOCUMENTOS\REVISÃO 02" };
-        var motivo = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var motivo = new TextBlock { Style = (Style)Application.Current.Resources["PmvniTextoErroStyle"], TextAlignment = TextAlignment.Left };
         var painel = new StackPanel { Spacing = 8 };
         painel.Children.Add(opcoes);
         painel.Children.Add(criar);
         painel.Children.Add(nova);
         painel.Children.Add(motivo);
-        var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = processo.NomePasta, Content = painel,
+        var d = new ContentDialog { XamlRoot = Raiz.XamlRoot, RequestedTheme = Raiz.ActualTheme, Title = processo.NomePasta, Content = painel,
             PrimaryButtonText = "Salvar", CloseButtonText = "Cancelar" };
         string? Escolhida() => criar.IsChecked == true ? nova.Text.Trim() : opcoes.SelectedItem as string;
         void Validar()
@@ -169,7 +170,8 @@ public sealed partial class MainWindow
         if (copia.Salvos.Count == 0) throw new IOException(string.Join(Environment.NewLine, copia.Falhas));
         ajustes.CorreioUltimaSubpasta = sub;
         ajustes.Salvar(PastaDados.Itinerante);
-        var aviso = new ContentDialog { XamlRoot = Raiz.XamlRoot, Title = $"{copia.Salvos.Count} arquivo(s) salvo(s)",
+        var aviso = new ContentDialog { XamlRoot = Raiz.XamlRoot, RequestedTheme = Raiz.ActualTheme,
+            Title = copia.Salvos.Count == 1 ? "1 arquivo salvo" : $"{copia.Salvos.Count} arquivos salvos",
             Content = string.Join(Environment.NewLine, new[] { Path.Combine(processo.NomePasta, sub) }.Concat(copia.Falhas)),
             PrimaryButtonText = "Abrir pasta", SecondaryButtonText = "Desfazer", CloseButtonText = "Fechar" };
         var resultado = await aviso.ShowAsync();

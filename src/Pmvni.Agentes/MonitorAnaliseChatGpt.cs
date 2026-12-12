@@ -7,7 +7,8 @@ internal sealed record PerfilRodadaChatGpt(int Numero, string Modelo, string Esf
 {
     /// <summary>"Coordenador" ou "Grupos" quando lido ao vivo do Codex; null no plano.</summary>
     public string? Papel { get; init; }
-    public string Texto => (Papel is null ? "" : Papel + " · ") + Modelo + " · esforço " + DetalhesDasEtapas.NomeDoEsforco(Esforco);
+    public string Texto => (Papel is null ? "" : Papel + " · ") + Modelo +
+        (DetalhesDasEtapas.NomeDoEsforco(Esforco) is { } nivel ? " · esforço " + nivel : "");
 }
 
 internal sealed record GrupoDoMonitorChatGpt(int Id, string Nome, int[] Secoes);
@@ -15,6 +16,7 @@ internal sealed record PassoDoPlanoChatGpt(int Secao, string Estado);
 internal sealed record RodadaDoMonitorChatGpt(PerfilRodadaChatGpt Perfil, IReadOnlyList<GrupoDoMonitorChatGpt> Grupos, bool Confirmada)
 {
     public int Verificacoes => Grupos.Sum(g => g.Secoes.Length);
+    public bool PerfilConfirmado { get; init; }
     public IReadOnlyList<PassoDoPlanoChatGpt> Plano { get; init; } = [];
     public int Realizadas => Confirmada ? Verificacoes : Plano.Count(p => p.Estado == "concluida");
     public double Percentual => 100d * Realizadas / Verificacoes;
@@ -24,17 +26,44 @@ internal sealed record MonitorAnaliseChatGpt(IReadOnlyList<RodadaDoMonitorChatGp
 {
     public static MonitorAnaliseChatGpt Aguardando { get; } = new([], null, null);
     public PerfilRodadaChatGpt? PerfilAtivo { get; init; }
+    public ProgressoAuditoria Auditoria { get; init; } = new(0, 0, false);
+    public bool Reauditoria { get; init; }
+    public int TotalVerificacoes => Rodadas.Sum(r => r.Verificacoes);
     public int RodadasConcluidas => Rodadas.Count(r => r.Confirmada);
     public int GruposConcluidos => Rodadas.Where(r => r.Confirmada).Sum(r => r.Grupos.Count);
     public int VerificacoesConcluidas => Rodadas.Where(r => r.Confirmada).Sum(r => r.Verificacoes);
     public int VerificacoesInformadas => Rodadas.Sum(r => r.Realizadas);
     public double? Percentual => Rodadas.Count > 0 ? 100d * VerificacoesInformadas / Rodadas.Sum(r => r.Verificacoes) : null;
+
+    // Preparação, seções do plano, auditoria final e entrega. A conclusão do grupo 15 por si só
+    // não certifica a auditoria final. A última unidade só é liberada após a entrega.
+    public double? PercentualDoFluxo(bool preparou, bool entregou)
+    {
+        if (entregou) return 100;
+        if (!Reauditoria && TotalVerificacoes == 0) return null;
+        var plano = Reauditoria ? 0 : TotalVerificacoes;
+        var feitos = (preparou ? 1 : 0) + (Reauditoria ? 0 : VerificacoesInformadas) + Auditoria.Fracao;
+        return 100d * feitos / (plano + 3);
+    }
+
+    public string? EtapaAtual(string? anunciada) =>
+        anunciada == "analisar_grupos" && Rodadas.Count == 15 && Rodadas.All(r => r.Confirmada)
+            ? "auditar_relatorio" : anunciada;
+}
+
+internal sealed record ProgressoAuditoria(int Feitos, int Total, bool Concluida)
+{
+    // Os itens e o fechamento da auditoria são eventos diferentes.
+    internal double Fracao => Concluida ? 1 : Total > 0 ? (double)Feitos / (Total + 1) : 0;
+    internal string Texto => Concluida ? $"Auditoria concluída · {Feitos} itens conferidos"
+        : Total > 0 ? $"{Feitos} de {Total} itens conferidos" + (Feitos == Total ? " · aguardando fechamento" : "")
+        : "Aguardando a relação de itens do relatório.";
 }
 
 public sealed partial class OrquestradorAnalise
 {
 
-    internal static MonitorAnaliseChatGpt LerMonitorChatGpt(string pasta)
+    internal static MonitorAnaliseChatGpt LerMonitorChatGpt(string pasta, IReadOnlyList<string>? reauditar = null, DateTime? desdeUtc = null)
     {
         try
         {
@@ -48,7 +77,7 @@ public sealed partial class OrquestradorAnalise
             var caminho = Path.Combine(pasta, "matriz-evidencias.json");
             var matriz = LerRegistroParcial(caminho)?["grupos"] as JsonArray;
             var marca = Path.Combine(pasta, "id-execucao.txt");
-            var idAtual = File.Exists(marca) ? LerJsonChatGpt(marca) : null;
+            var idAtual = File.Exists(marca) ? LerJsonChatGpt(marca).Trim() : null;
             bool DaExecucao(JsonObject? item) => item is not null &&
                 (idAtual is null || item["id_execucao"]?.ToString() == idAtual) &&
                 !(item["auditoria"]?.ToString().Contains("sujeita a reconferência", StringComparison.OrdinalIgnoreCase) ?? false);
@@ -73,19 +102,51 @@ public sealed partial class OrquestradorAnalise
                 if (resultado?["evidencias"] is JsonArray { Count: > 0 } && resultado["secoes"] is JsonArray numeros)
                     foreach (var valor in numeros.OfType<JsonValue>())
                         if (valor.TryGetValue<int>(out var numero)) realizadas.Add(numero);
-                rodadas.Add(new(new(grupo.Id, confirmado ? registro?["perfil_efetivo"]?["modelo"]?.ToString() ?? grupo.Modelo : grupo.Modelo,
-                    confirmado ? registro?["esforco"]?.ToString() ?? grupo.Esforco : grupo.Esforco),
+                var efetivo = registro?["perfil_efetivo"] as JsonObject;
+                var verificado = efetivo?["situacao"]?.ToString() == "confirmado" && !string.IsNullOrWhiteSpace(efetivo["modelo"]?.ToString());
+                rodadas.Add(new(new(grupo.Id, verificado ? efetivo!["modelo"]!.ToString() : grupo.Modelo,
+                    verificado ? efetivo!["esforco"]?.ToString() ?? "" : grupo.Esforco),
                     [new GrupoDoMonitorChatGpt(grupo.Id, grupo.Nome ?? $"Grupo {grupo.Id}", grupo.Secoes)], confirmado)
                 {
+                    PerfilConfirmado = verificado,
                     Plano = grupo.Secoes.Select(s => new PassoDoPlanoChatGpt(s, confirmado || realizadas.Contains(s) ? "concluida" : "pendente")).ToArray()
                 });
             }
-            return new(rodadas, qgis?["modalidade"]?.ToString() == "RELATORIO_PDF" && qgis["situacao"]?.ToString() == "CONSULTADA" ? "RELATORIO_PDF" : qgis?["situacao"]?.ToString(), (qgis?["candidatos"] as JsonArray)?.Count);
+            if (qgis?["id_execucao"] is not null && !DaExecucao(qgis)) qgis = null;
+            return new(rodadas, qgis?["modalidade"]?.ToString() == "RELATORIO_PDF" && qgis["situacao"]?.ToString() == "CONSULTADA" ? "RELATORIO_PDF" : qgis?["situacao"]?.ToString(), (qgis?["candidatos"] as JsonArray)?.Count)
+            {
+                Reauditoria = reauditar is not null,
+                Auditoria = LerProgressoAuditoria(pasta, idAtual, reauditar, desdeUtc)
+            };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
             return MonitorAnaliseChatGpt.Aguardando;
         }
+    }
+
+    static ProgressoAuditoria LerProgressoAuditoria(string pasta, string? id, IReadOnlyList<string>? reauditar, DateTime? desdeUtc)
+    {
+        var dados = LerRegistroParcial(Path.Combine(pasta, "dados.json"));
+        var ids = reauditar is { Count: > 0 } ? reauditar.ToHashSet(StringComparer.Ordinal)
+            : (dados?["itens"] as JsonArray ?? []).OfType<JsonObject>().Select(i => i["id"]?.ToString())
+                .OfType<string>().Where(s => !string.IsNullOrWhiteSpace(s)).ToHashSet(StringComparer.Ordinal);
+        if (dados?["id_execucao"] is { } origem && id is not null && origem.ToString() != id) return new(0, 0, false);
+        var arquivo = Path.Combine(pasta, "auditoria-final.json");
+        if (reauditar is not null && desdeUtc is { } inicio && File.GetLastWriteTimeUtc(arquivo) < inicio)
+            return new(0, ids.Count, false);
+        var auditoria = LerRegistroParcial(arquivo);
+        if (auditoria is null || id is not null && auditoria["id_execucao"]?.ToString() != id)
+            return new(0, ids.Count, false);
+        var reabertos = auditoria["situacao"]?.ToString() == "reaberta" &&
+            (auditoria["reabrir"] as JsonObject)?["itens"] is JsonArray pendentes
+            ? pendentes.Select(i => i?.ToString()).ToHashSet() : null;
+        var confirmados = (auditoria["itens"] as JsonArray ?? []).OfType<JsonObject>()
+            .GroupBy(i => i["id"]?.ToString()).Count(g => g.Key is { } chave && ids.Contains(chave)
+                && reabertos?.Contains(chave) != true && g.Count() == 1 && g.First()["auditado"] is JsonValue v &&
+                v.TryGetValue<bool>(out var ok) && ok && !string.IsNullOrWhiteSpace(g.First()["evidencia"]?.ToString()));
+        var fechou = auditoria["situacao"]?.ToString() == "concluida" && ids.Count == confirmados && dados?["itens"] is JsonArray;
+        return new(confirmados, ids.Count, fechou);
     }
 
     static IEnumerable<int> SecoesComEvidencia(JsonObject? grupo)

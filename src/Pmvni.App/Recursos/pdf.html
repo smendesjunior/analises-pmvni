@@ -35,7 +35,7 @@ footer{justify-content:space-between;gap:4px}
 #notice{position:absolute;inset:7px 7px auto auto;background:Canvas;color:CanvasText;border:1px solid var(--line);padding:6px 9px;border-radius:5px;max-width:90%;pointer-events:none}
 dialog{padding:8px;border:1px solid var(--line);border-radius:7px;background:Canvas;color:CanvasText}
 dialog::backdrop{background:#151a1f66}
-#compare{width:96vw;height:96vh;display:flex;flex-direction:column}
+#compare:not([open]){display:none}#compare[open]{width:96vw;height:96vh;display:flex;flex-direction:column}
 #stage{flex:1;min-height:0;position:relative;overflow:hidden;background:#8882;touch-action:none;cursor:move}
 #stage canvas{position:absolute;transform-origin:0 0;pointer-events:none}
 #opacity{width:87px}

@@ -40,7 +40,7 @@ public static class CaminhoImagem
         return completo;
     }
 
-    /// <summary>Quantos níveis acima da pasta do dados.json a pasta do processo pode estar (o kit grava em <c>&lt;processo&gt;\.pmvni-ainalise</c>: 2).</summary>
+    /// <summary>Quantos níveis acima da pasta do dados.json a pasta do processo pode estar (o kit grava em <c>&lt;processo&gt;\.pmvni-ai\analise</c>: 2).</summary>
     const int NiveisAcima = 3;
 
     /// <summary>A pasta do processo: o ancestral (a própria pasta incluída, até <see cref="NiveisAcima"/> acima) que contém <c>.pmvni-ai</c>; sem ele, a

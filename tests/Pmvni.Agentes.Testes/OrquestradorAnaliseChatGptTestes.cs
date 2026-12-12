@@ -384,6 +384,28 @@ public partial class OrquestradorTestes
         Assert.All(pecas, p => Assert.Equal(64, ((string)p!["sha256"]!).Length));
     }
 
+    [Theory]
+    [InlineData(0, false, "reaberta", true)]
+    [InlineData(0, true, "reaberta", true)]
+    [InlineData(0, true, "concluida", false)]
+    [InlineData(1, true, "concluida", true)]
+    public void Retomada_NormaAlteradaSemMudarAnexosInvalidaRecibosAteNovaAuditoria(
+        int codigo, bool refeitos, string auditoria, bool pendente)
+    {
+        using var c = new Cena("retomar-norma", "ok", Provedor.ChatGpt);
+        var pasta = Directory.CreateDirectory(Path.Combine(c.Pasta, "sessao")).FullName;
+        // Estado persistido por matriz.mjs após detectar um PDF normativo diferente do registrado.
+        var grupos = (refeitos ? new[] { 1, 5, 15 } : new[] { 1 }).Select(id => new { id, auditoria = "conferida" });
+        var matriz = new { grupos, auditoria_reaberta = new { grupos = new[] { 5, 15 }, evidencias = new[] { "norma" } } };
+        File.WriteAllText(Path.Combine(pasta, "matriz-evidencias.json"), JsonSerializer.Serialize(matriz));
+        File.WriteAllText(Path.Combine(pasta, "auditoria-final.json"), JsonSerializer.Serialize(new { situacao = auditoria }));
+        var recibos = new[] { c.DoRegistro("pacote-plugin.sha256"), c.DoRegistro("entrega-codex.sha256") };
+        foreach (var recibo in recibos) File.WriteAllText(recibo, "assinatura anterior");
+
+        Assert.Equal(pendente, OrquestradorAnalise.InvalidarEntregaSeMatrizPendente(pasta, c.Registro.Pasta, codigo));
+        Assert.All(recibos, recibo => Assert.Equal(!pendente, File.Exists(recibo)));
+    }
+
     [Fact]
     public void AnaliseChatGpt_PublicaPacoteEditavelNaEtapaSemSobrescrever()
     {
@@ -443,6 +465,23 @@ public partial class OrquestradorTestes
         dados["diagrama"] = new JsonObject { ["nota"] = "Vistas sem base documental.", ["sem_calculo"] = lacuna };
         Pacote.Gravar(recebido, Importador.Importar(JsonFiel.Escrever(dados), exemplo, modelo, ContextoUsuario.Atual()), null);
         return recebido;
+    }
+
+    [Fact]
+    public async Task SalvarModeloAguardaLeitorTemporarioSemPerderEscolhas()
+    {
+        using var tmp = Ambiente.PastaDeTeste("perfis-leitor");
+        var padrao = new PerfilDoPlugin("claude-opus-5-5", "medium");
+        var outro = new PerfilDoPlugin("claude-sonnet-5-5", "low");
+        PerfisDoPlugin.Escolher(tmp, "1", outro, padrao, Provedor.Claude);
+        using var leitor = File.OpenRead(Directory.GetFiles(tmp, "*.json").Single());
+        var salvar = Task.Run(() => PerfisDoPlugin.Escolher(tmp, "2", outro, padrao, Provedor.Claude));
+        await Task.Delay(60);
+        leitor.Dispose();
+        await salvar;
+        var perfis = PerfisDoPlugin.Ler(tmp, Provedor.Claude);
+        Assert.Equal(outro, perfis["1"]);
+        Assert.Equal(outro, perfis["2"]);
     }
 
     [Fact]

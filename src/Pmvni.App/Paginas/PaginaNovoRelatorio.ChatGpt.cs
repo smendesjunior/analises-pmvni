@@ -15,7 +15,8 @@ public sealed partial class PaginaNovoRelatorio
         {
             var antes = monitorChatGpt;
             monitorChatGpt = value;
-            if ((antes is null) != (value is null) || antes?.Percentual != value?.Percentual || antes?.RodadasConcluidas != value?.RodadasConcluidas)
+            if ((antes is null) != (value is null) || antes?.Percentual != value?.Percentual || antes?.RodadasConcluidas != value?.RodadasConcluidas
+                || antes?.Auditoria != value?.Auditoria || antes?.Reauditoria != value?.Reauditoria)
                 MostrarEtapas(etapasMostradas, execucaoAtivaNaBarra);
         }
     }
@@ -40,16 +41,18 @@ public sealed partial class PaginaNovoRelatorio
     {
         Adicionar(TituloDePagina(Glifos.Painel, "Resumo da análise", $"{OrquestradorAnalise.NomeDoPlugin(ProvedorDoMonitor)} · Conta {Provedores.Nome(ProvedorDoMonitor)}"), 0);
         var plano = dados.Rodadas.Count > 0;
-        var progresso = dados.Percentual is { } percentual
-            ? $"{percentual:0.#}% · {dados.VerificacoesInformadas} de {dados.Rodadas.Sum(r => r.Verificacoes)} verificações com resultado registrado"
+        var progresso = plano
+            ? $"{dados.VerificacoesInformadas} de {dados.TotalVerificacoes} verificações com resultado registrado"
             : "Aguardando o plano de grupos do plugin.";
         var confirmadas = plano
             ? $"{dados.GruposConcluidos} de {dados.Rodadas.Sum(r => r.Grupos.Count)} grupos conferidos na matriz do plugin."
             : null;
-        Adicionar(CartaoChatGpt("Plano de trabalho", progresso, confirmadas), 14);
+        if (!dados.Reauditoria) Adicionar(CartaoChatGpt("Plano de trabalho", progresso, confirmadas), 14);
+        Adicionar(CartaoChatGpt(dados.Reauditoria ? "Reauditoria" : "Auditoria final", dados.Auditoria.Texto,
+            "A porcentagem acompanha as verificações e as etapas de entrega. O tempo restante é estimado separadamente."), 12);
         if (AtividadeChatGpt is { Length: > 0 } atividade)
             Adicionar(CartaoChatGpt("Atividade da análise", atividade), 12);
-        Adicionar(CartaoChatGpt("Consulta QGIS", TextoQgisChatGpt(dados)), 12);
+        if (!dados.Reauditoria) Adicionar(CartaoChatGpt("Consulta QGIS", TextoQgisChatGpt(dados)), 12);
         Adicionar(CartaoChatGpt("Relatório técnico",
             etapasMostradas.Length > 0 && etapasMostradas.All(e => e.Estado == EstadoEtapa.Feita)
                 ? "Pacote conferido e salvo para revisão."
@@ -91,13 +94,14 @@ public sealed partial class PaginaNovoRelatorio
             var grupo = rodada.Grupos[0];
             var estado = rodada.Confirmada ? "Auditoria conferida" : rodada.Realizadas == rodada.Verificacoes
                 ? "Aguardando auditoria" : rodada.Realizadas > 0 ? "Em análise" : "Aguardando evidências";
-            var cartao = CartaoChatGpt($"{grupo.Id:00} · {grupo.Nome}", $"{rodada.Realizadas}/{rodada.Verificacoes} seções · {estado}");
+            var modelo = (rodada.PerfilConfirmado ? "Confirmado · " : "Previsto · ") + rodada.Perfil.Texto;
+            var cartao = CartaoChatGpt($"{grupo.Id:00} · {grupo.Nome}", $"{rodada.Realizadas}/{rodada.Verificacoes} seções · {estado}", modelo);
             cartao.Width = 260;
             var corpo = (StackPanel)cartao.Child;
             var barra = new ProgressBar { Minimum = 0, Maximum = 100, Value = rodada.Percentual };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(barra, $"Progresso de {grupo.Nome}");
             corpo.Children.Add(barra);
-            ToolTipService.SetToolTip(cartao, $"Seções {string.Join(", ", grupo.Secoes)} · Perfil previsto: {rodada.Perfil.Texto}");
+            ToolTipService.SetToolTip(cartao, $"Seções {string.Join(", ", grupo.Secoes)} · {modelo}");
             grade.Children.Add(cartao);
         }
         if (mostrarModelo)
@@ -107,16 +111,21 @@ public sealed partial class PaginaNovoRelatorio
             bloco.Width = 260;
             var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(16, 12, 16, 12) };
             var logo = new Image { Width = 26, Height = 26 };
-            logo.Loaded += async (_, _) =>
+            if (ProvedorDoMonitor != Provedor.ChatGpt)
+            {
+                var arquivo = ProvedorDoMonitor == Provedor.Claude ? "claude-color.svg" : "antigravity.svg";
+                logo.Source = new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///Recursos/Provedores/" + arquivo));
+            }
+            else logo.Loaded += async (_, _) =>
             {
                 try { logo.Source = await (marcaOpenAI ??= CarregarMarcaOpenAI()); }
                 catch (Exception erro) { marcaOpenAI = null; RegistroErros.Gravar("monitor.marca-openai", erro); }
             };
             linha.Children.Add(new Border { Child = logo, Width = 38, Height = 38, CornerRadius = new CornerRadius(19),
                 Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White), VerticalAlignment = VerticalAlignment.Center });
-            var rotulo = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+            var rotulo = new StackPanel { Spacing = 2, MaxWidth = 176, VerticalAlignment = VerticalAlignment.Center };
             if (perfil?.Papel is { } papel) rotulo.Children.Add(Texto(papel, "MnSecundario"));
-            rotulo.Children.Add(Texto(perfil?.Modelo ?? "OpenAI", "MnCorpoForte"));
+            rotulo.Children.Add(Texto(perfil?.Modelo ?? Provedores.Nome(ProvedorDoMonitor), "MnCorpoForte"));
             rotulo.Children.Add(Texto(perfil is null ? (estadoEtapa == EstadoEtapa.Agora ? "Aguardando perfil ativo" : "Sem modelo ativo")
                 : DetalhesDasEtapas.NomeDoEsforco(perfil.Esforco) is { } nivel ? "Esforço " + nivel : "Esforço não informado", "MnSecundario"));
             linha.Children.Add(rotulo);
@@ -143,9 +152,19 @@ public sealed partial class PaginaNovoRelatorio
         }
         if (etapa is "analisar_grupos" or "auditar_relatorio")
         {
-            if (dados.Rodadas.Count == 0)
+            if (etapa == "auditar_relatorio")
+            {
+                corpo.Children.Add(Texto(dados.Auditoria.Texto, "MnCorpo"));
+                if (dados.Auditoria.Total > 0 || dados.Auditoria.Concluida)
+                {
+                    var barra = new ProgressBar { Maximum = 100, Value = 100 * dados.Auditoria.Fracao };
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(barra, dados.Auditoria.Texto);
+                    corpo.Children.Add(barra);
+                }
+            }
+            else if (dados.Rodadas.Count == 0)
                 corpo.Children.Add(Texto("Aguardando a leitura do plano do plugin.", "MnLegenda"));
-            var grade = CartoesDosGrupos(dados.Rodadas.Where(r => (r.Perfil.Numero == 15) == (etapa == "auditar_relatorio")), qgis is not null, estado);
+            var grade = CartoesDosGrupos(etapa == "analisar_grupos" ? dados.Rodadas : [], estado == EstadoEtapa.Agora, estado);
             grade.HorizontalAlignment = HorizontalAlignment.Left;
             if (qgis is not null)
                 grade.SizeChanged += (_, e) => qgis.Width = e.NewSize.Width;
@@ -154,7 +173,7 @@ public sealed partial class PaginaNovoRelatorio
         else
         {
             var texto = etapa == "preparar_fontes"
-                ? "O Editor confere a conta ChatGPT e a seleção de documentos."
+                ? $"O Editor confere a conta {Provedores.Nome(ProvedorDoMonitor)} e a seleção de documentos."
                 : "O plugin gera o .rpmvni. O Editor confere o pacote e salva na etapa de despacho.";
             corpo.Children.Add(Texto(texto, "MnSecundario"));
         }

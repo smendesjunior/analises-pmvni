@@ -584,6 +584,7 @@ public sealed partial class MainWindow
                     "/index.html" => (DadosVisor.Pagina(), "text/html; charset=utf-8"),
                     "/cena3d.html" => (DadosVisor.Recurso("cena3d.html"), "text/html; charset=utf-8"),
                     "/municipio3d.json" => (await DadosVisor.Municipio3dAsync(await PastaQgisEmUsoAsync()), "application/json"),
+                    "/trevos.json" or "/alturas.json" => (DadosVisor.Recurso(caminho[1..]), "application/json; charset=utf-8"),
                     "/three.min.js" or "/OrbitControls.js" => (DadosVisor.Recurso(caminho[1..]), "text/javascript"),
                     "/camadas.json" when dadosVisor is { } t => (await t, "application/json; charset=utf-8"),
                     _ => null,

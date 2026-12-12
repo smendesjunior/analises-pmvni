@@ -94,6 +94,7 @@ public sealed class ExecucaoEmCurso
     public SituacaoKit? Situacao { get; private set; }
 
     internal Task<FimAnalise>? Conclusao { get; set; }
+    internal FimAnalise? ResultadoDaEntrega { get; set; }
     public Task<FimAnalise> Fim { get; internal set; } = null!;
 
     public Pecas Pecas { get; }
@@ -134,7 +135,7 @@ public sealed class ExecucaoEmCurso
         if (lote.Situacao is { } situacao)
         {
             Situacao = situacao;
-            if (situacao.Codigo is "AGUARDANDO_COTA" or "PAUSADO_COTA" or "DECISAO") relogio.EmEspera(true);
+            if (PrevisaoDoPlugin.EmEspera(situacao.Codigo)) relogio.EmEspera(true);
             else if (situacao.Codigo is "EM_ANDAMENTO" or "RODANDO") relogio.EmEspera(false);
         }
     }

@@ -37,24 +37,38 @@ public sealed partial class MainWindow
         {
             int index=i;
             var item=regioesPdf[i];
-            var linha=new StackPanel { Orientation=Orientation.Horizontal,Spacing=5 };
-            BotaoDaPrancha(linha,"×",()=>PostPdf(new { type="remove",key=chavePdf,index }));
+            var linha=new PainelQuebra { CentrarNaLinha=true };
+            var remover = BotaoDaPrancha(linha,"×",()=>PostPdf(new { type="remove",key=chavePdf,index }));
+            var dica = $"Remover seleção {(char)('A'+i)}";
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remover, dica);
+            ToolTipService.SetToolTip(remover, dica);
             EvidenciaPdf(linha,item,$"{(char)('A'+i)} {item.GetProperty("measure")}");
             SelecoesPdf.Children.Add(linha);
         }
     }
     string filtroDoHistoricoPdf="";
+    JsonElement[] resultadosBuscaPdf = [];
     void ExibirConversaPdf()
     {
         var painel=MensagensPdf;
         painel.Children.Clear();
         int vista=VistaPdf.SelectedIndex;
+        if (vista == 4)
+        {
+            BotaoDaPrancha(painel, "Voltar à conversa", () => VistaPdf.SelectedIndex = 0);
+            if (resultadosBuscaPdf.Length == 0)
+                painel.Children.Add(TextoDaPrancha("Nenhuma ocorrência. Use a busca na faixa para localizar texto no PDF."));
+            foreach (var item in resultadosBuscaPdf)
+                EvidenciaPdf(painel, item, item.GetProperty("measure").GetString()!);
+            RolagemPdf.ChangeView(null, 0, null, true);
+            return;
+        }
         if(vista==3)
         {
             foreach(var texto in preferenciasPdf.Favoritos)
             {
                 painel.Children.Add(TextoDaPrancha(texto));
-                var linha=new StackPanel { Orientation=Orientation.Horizontal,Spacing=4 };
+                var linha=new PainelQuebra { CentrarNaLinha=true };
                 BotaoDaPrancha(linha,"Usar",()=>PreencherPdf(texto));
                 BotaoDaPrancha(linha,"Editar",async ()=>
                 {
@@ -89,7 +103,7 @@ public sealed partial class MainWindow
                     ExibirConversaPdf();
                 };
                 painel.Children.Add(busca);
-                var botoes=new StackPanel { Orientation=Orientation.Horizontal,Spacing=4 };
+                var botoes=new PainelQuebra { CentrarNaLinha=true };
                 BotaoDaPrancha(botoes,"Filtrar",()=>{filtroDoHistoricoPdf=busca.Text.Trim();ExibirConversaPdf();});
                 BotaoDaPrancha(botoes,"Limpar",()=>{filtroDoHistoricoPdf="";ExibirConversaPdf();});
                 painel.Children.Add(botoes);
@@ -99,7 +113,7 @@ public sealed partial class MainWindow
             }
             foreach(var t in vista==0?lista:lista.Reverse())
             {
-                var bloco=new StackPanel { Spacing=6,Padding=new Thickness(8) };
+                var bloco=new StackPanel { Spacing=8,Padding=new Thickness(12) };
                 var titulo=TextoDaPrancha(t.Pergunta);
                 titulo.FontWeight=Microsoft.UI.Text.FontWeights.SemiBold;
                 bloco.Children.Add(titulo);
@@ -124,7 +138,7 @@ public sealed partial class MainWindow
                         await MudarModuloAsync(Modulo.Legislacao);
                         await AbrirLeiAsync(fonte.Id,fonte.Pagina);
                     });
-                var linha=new StackPanel { Orientation=Orientation.Horizontal,Spacing=4 };
+                var linha=new PainelQuebra { CentrarNaLinha=true };
                 BotaoDaPrancha(linha,"Copiar",()=>CopiarDaPrancha(t.Resposta));
                 if(t.Consulta)BotaoDaPrancha(linha,"Reutilizar",()=>PreencherPdf(t.Pergunta));
                 BotaoDaPrancha(linha,t.Estado==""?"Marcar":"Desmarcar",()=>{t.Estado=t.Estado==""?"Revisar":"";SalvarPdf();ExibirConversaPdf();});
@@ -140,7 +154,7 @@ public sealed partial class MainWindow
                     BotaoDaPrancha(bloco,"Retomar conversa",()=>{historicoPdf.Conversa=t.Conversa;VistaPdf.SelectedIndex=0;HabilitarFaixaPdf();});
                     BotaoDaPrancha(bloco,"Excluir do histórico",()=>{historicoPdf.Turnos.Remove(t);SalvarPdf();ExibirConversaPdf();HabilitarFaixaPdf();});
                 }
-                painel.Children.Add(new Border { Child=bloco,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),
+                painel.Children.Add(new Border { Child=bloco,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),
                     BorderBrush=(Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"] });
             }
         }

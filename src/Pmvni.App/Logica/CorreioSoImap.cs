@@ -7,7 +7,7 @@ namespace Pmvni.App;
 /// enviados da identidade aponta para lá ou quando a cópia no IMAP falha (o MessageSend cria "Pasta-Conta" em
 /// Pastas Locais). A cada abertura do e-mail o Editor instala na pasta do programa um <c>autoconfig</c> que, já com o Thunderbird
 /// aberto, aponta enviados, rascunhos, modelos e arquivo de cada identidade IMAP para pastas do próprio servidor e move para lá
-/// o que estiver nessas pastas em Pastas Locais; repete a cada 10 minutos. Registra o que fez em <c>Perfil\pmvni-imap.log</c>.
+/// mensagens locais de origem inequívoca. Repete a cada 10 minutos e registra contagens em <c>Perfil\pmvni-imap.log</c>.
 /// 2026-12-11: o mesmo <c>autoconfig</c> trava ligada a preferência que carrega o <c>userChrome.css</c> do tema.</summary>
 internal static class CorreioSoImap
 {
@@ -25,7 +25,7 @@ internal static class CorreioSoImap
     {
         var pasta = Path.GetDirectoryName(executavel)!;
         Gravar(Path.Combine(pasta, "defaults", "pref", NomePreferencias), Preferencias);
-        Gravar(Path.Combine(pasta, NomeCfg), Script);
+        Gravar(Path.Combine(pasta, NomeCfg), Script + "\n" + EstiloDoCorreio.Script);
     }
 
     static void Gravar(string arquivo, string conteudo)
@@ -130,33 +130,44 @@ internal static class CorreioSoImap
                     if (nova == atual) continue;
                     identidade[tipo.uri] = nova;
                     identidade[tipo.modo] = "1";
-                    registrar("identidade " + identidade.email + " " + tipo.chave + ": " + (atual || "(vazio)") + " -> " + nova);
+                    registrar("pasta IMAP ajustada: " + tipo.chave);
                   }
-                  if (!identidade.doFcc) { identidade.doFcc = true; registrar("identidade " + identidade.email + ": cópia em Enviados ligada"); }
+                  if (!identidade.doFcc) { identidade.doFcc = true; registrar("cópia em Enviados ligada"); }
                   if (identidade.fccReplyFollowsParent) {
                     identidade.fccReplyFollowsParent = false;
-                    registrar("identidade " + identidade.email + ": resposta deixa de seguir a pasta da mensagem original");
+                    registrar("resposta deixa de seguir a pasta da mensagem original");
                   }
                 }
               }
               try { Services.prefs.savePrefFile(null); } catch (e) {}
             }
 
-            function tipoDaPastaLocal(pasta) {
-              if (pasta.getFlag(F.Inbox) || pasta.getFlag(F.Trash) || pasta.getFlag(F.Queue) || pasta.getFlag(F.Junk)) return null;
-              const n = nome(pasta);
-              for (const tipo of TIPOS) {
-                if (pasta.getFlag(tipo.flag)) return tipo;
-                // Recuperação do Thunderbird quando a cópia no IMAP falha: &quot;&lt;pasta&gt;-&lt;conta&gt;&quot; em Pastas Locais.
-                if (tipo.nomes.some(x => n == x || n.startsWith(x + "-"))) return tipo;
-              }
-              return null;
+            function destinosDoRemetente(cabecalho, porEmail) {
+              try {
+                const email = MailServices.headerParser.extractHeaderAddressMailboxes(cabecalho.author || "").trim().toLowerCase();
+                if (!email || email.includes(",")) return null;
+                return porEmail.get(email);
+              } catch (e) { return null; }
             }
 
-            function identidadeDoRemetente(cabecalho, porEmail, padrao) {
-              let email = "";
-              try { email = MailServices.headerParser.extractHeaderAddressMailboxes(cabecalho.author || "").split(",")[0].trim().toLowerCase(); } catch (e) {}
-              return porEmail.has(email) ? porEmail.get(email) : padrao;
+            function indexarDestinos(conta, identidade, recuperacoes) {
+              const destinos = new Map();
+              const servidor = conta.incomingServer;
+              for (const tipo of TIPOS) {
+                const uri = identidade[tipo.uri];
+                if (!uri || !uri.startsWith(servidor.rootFolder.URI + "/")) continue;
+                let destino;
+                try { destino = MailServices.folderLookup.getFolderForURL(uri); } catch (e) { continue; }
+                if (!destino || destino.server != servidor || destino.URI != uri) continue;
+                destinos.set(tipo, destino);
+                // MessageSend._getLocalFallbackUri no Thunderbird 161 usa exatamente estes dois nomes.
+                if (!destino.localizedName || !servidor.prettyName) continue;
+                const nomeLocal = destino.localizedName + "-" + servidor.prettyName;
+                const anterior = recuperacoes.get(nomeLocal);
+                if (anterior === undefined) recuperacoes.set(nomeLocal, { tipo, uri });
+                else if (anterior && (anterior.tipo != tipo || anterior.uri != uri)) recuperacoes.set(nomeLocal, null);
+              }
+              return destinos;
             }
 
             function mover(origem, cabecalhos, destino) {
@@ -168,7 +179,7 @@ internal static class CorreioSoImap
                     getMessageId() { return null; },
                     onStopCopy(status) { resolve(Components.isSuccessCode(status)); },
                   }, null, false);
-                } catch (e) { registrar("falha ao mover: " + e); resolve(false); }
+                } catch (e) { resolve(false); }
               });
             }
 
@@ -180,51 +191,49 @@ internal static class CorreioSoImap
                 const locais = MailServices.accounts.localFoldersServer;
                 if (!locais) return;
                 const porEmail = new Map();
-                const contas = contasImap();
-                const padrao = contas.length == 1 ? contas[0].defaultIdentity : null;
-                for (const conta of contas)
+                const recuperacoes = new Map();
+                for (const conta of contasImap())
                   for (const identidade of conta.identities) {
                     const email = String(identidade.email || "").trim().toLowerCase();
                     if (!email) continue;
+                    const destinos = indexarDestinos(conta, identidade, recuperacoes);
                     // O mesmo endereço pode estar configurado em duas contas. Nesse caso a origem é ambígua.
                     if (porEmail.has(email)) porEmail.set(email, null);
-                    else porEmail.set(email, identidade);
+                    else porEmail.set(email, destinos);
                   }
 
                 for (const pasta of descendentes(locais.rootFolder)) {
-                  const tipo = tipoDaPastaLocal(pasta);
+                  if (pasta.getFlag(F.Inbox) || pasta.getFlag(F.Trash) || pasta.getFlag(F.Queue) || pasta.getFlag(F.Junk)) continue;
+                  const marcas = TIPOS.filter(t => pasta.getFlag(t.flag));
+                  const recuperacao = recuperacoes.get(pasta.name);
+                  if (marcas.length > 1 || recuperacao === null) continue;
+                  if (recuperacao && (pasta.parent?.URI != locais.rootMsgFolder.URI || (marcas.length && marcas[0] != recuperacao.tipo))) continue;
+                  const tipo = recuperacao?.tipo ?? marcas[0];
                   if (!tipo) continue;
                   let cabecalhos = [];
                   try { cabecalhos = [...pasta.messages]; } catch (e) { continue; }
                   if (!cabecalhos.length) continue;
                   const grupos = new Map();
                   for (const cabecalho of cabecalhos) {
-                    const identidade = identidadeDoRemetente(cabecalho, porEmail, padrao);
-                    const uri = identidade && identidade[tipo.uri];
-                    let destino = null;
-                    try { destino = uri ? MailServices.folderLookup.getFolderForURL(uri) : null; } catch (e) {}
-                    if (!destino || destino.server.type != "imap") {
-                      registrar("sem pasta IMAP para '" + (cabecalho.mime2DecodedSubject || cabecalho.subject) + "' em " + pasta.URI);
-                      continue;
-                    }
+                    const destino = destinosDoRemetente(cabecalho, porEmail)?.get(tipo);
+                    if (!destino || (recuperacao && recuperacao.uri != destino.URI)) continue;
                     if (!grupos.has(destino.URI)) grupos.set(destino.URI, { destino, itens: [] });
                     grupos.get(destino.URI).itens.push(cabecalho);
                   }
                   for (const { destino, itens } of grupos.values()) {
                     const ok = await mover(pasta, itens, destino);
-                    registrar((ok ? "movidas " : "FALHA ao mover ") + itens.length + " mensagem(ns) de " + pasta.URI + " para " + destino.URI +
-                      ": " + itens.map(c => c.mime2DecodedSubject || c.subject).join(" | "));
+                    registrar((ok ? "movidas " : "FALHA ao mover ") + itens.length + " mensagem(ns): " + tipo.chave);
                   }
                 }
               } catch (e) {
-                registrar("erro na migração: " + e);
+                registrar("erro na migração: " + e.name);
               } finally {
                 migrando = false;
               }
             }
 
             function executar() {
-              try { ajustarIdentidades(); } catch (e) { registrar("erro ao ajustar identidades: " + e); }
+              try { ajustarIdentidades(); } catch (e) { registrar("erro ao ajustar identidades: " + e.name); }
               migrarPastasLocais();
             }
 

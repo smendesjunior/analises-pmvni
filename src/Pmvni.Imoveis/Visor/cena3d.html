@@ -82,16 +82,220 @@
     <p>Arraste para mover. Use Shift ao arrastar para girar e a roda para ajustar o zoom. Clique no lote para selecioná-lo.</p>
     <p>Com o mapa em foco, use as setas para mover e as teclas + e − para ajustar o zoom.</p>
     <p>Arraste o cubo para girar e inclinar a vista. Clique numa face ou num canto para encaixar a câmera. As letras da bússola alinham o mapa. Use Tab e Enter para escolher pelo teclado.</p>
-    <p><span class="amostra" aria-hidden="true"></span>Contorno marrom indica edificação sem altura ou sem lote confirmado. Árvores, jardins e fachadas são ilustrativos.</p>
+    <p><span class="amostra" aria-hidden="true"></span>Contorno marrom indica edificação sem altura ou sem lote confirmado. As alturas são estimativas. Árvores, jardins e fachadas são ilustrativos.</p>
+    <p>O eixo da BR-262 segue a camada de logradouros. Os acessos são interpretações da ortofoto. Larguras e cotas das pistas são aproximadas.</p>
+    <p>As calçadas representam a largura média do trecho no SQLink PMU. Como o eixo não informa o lado, a cena ilustra as duas margens. Uma lacuna pode indicar falta de dados.</p>
+    <p>Alturas estimadas · GlobalBuildingAtlas, Zhu et al. (TUM), CC BY-NC 4.0. Dados complementares aplicados somente a projeções sem altura disponível.</p>
    </div>
   </details>
  </aside>
 </div>
 <script src="three.min.js"></script><script src="OrbitControls.js"></script><script>
 "use strict";
+// O identificador do modelo 5.4 é local à exportação. Os índices do SHP podem
+// mudar mesmo quando o prédio não mudou. Compare o contorno antes de usar a altura.
+function caixaAnel(anel){
+ let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity,dupla=0;
+ for(let i=0;i<anel.length;i++){
+  const [x,z]=anel[i];
+  x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);
+  if(i){const [a,b]=anel[i-1];dupla+=a*z-b*x}
+ }
+ return {x0,z0,x1,z1,area:Math.abs(dupla)/2,cx:Math.floor((x0+x1)/32),cz:Math.floor((z0+z1)/32)};
+}
+function chaveAltura(c,ox,oy){
+ return [ox+c.x0,oy-c.z1,ox+c.x1,oy-c.z0].map(x=>Math.round(x*10)).join(',');
+}
+function distanciaSegmento2(x,z,a,b){
+ const dx=b[0]-a[0],dz=b[1]-a[1],d=dx*dx+dz*dz;
+ const t=d?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/d)):0;
+ return (x-a[0]-t*dx)**2+(z-a[1]-t*dz)**2;
+}
+function erroAnel(a,b,limite2){
+ let erro=0;
+ for(let i=1;i<a.length;i++){
+  const [x,z]=a[i];
+  let menor=Infinity;
+  for(let j=1;j<b.length&&menor>erro;j++)menor=Math.min(menor,distanciaSegmento2(x,z,b[j-1],b[j]));
+  erro=Math.max(erro,menor);
+  if(erro>limite2)break;
+ }
+ return erro;
+}
+function adaptarEdificacoes(data,blocos,alturas){
+ const porIndice=new Map(),indicePorModelo=new Map(),linhas=[],projecoes=new Map();
+ const porLote=new Map(),lotePorModelo=new Map(),indices={porIndice,indicePorModelo,porLote,lotePorModelo};
+ if(blocos==null)return {linhas:data.buildings,...indices};
+ const grade=new Map();
+ // Índice de 16 m pelo centro da envolvente. Nada de comparar todos os pares do município.
+ for(const row of data.buildings){
+  if(row[2]==='Restituição visual')continue;
+  const c=caixaAnel(row[3][0]),key=c.cx+65536*c.cz;
+  if(!grade.has(key))grade.set(key,[]);
+  grade.get(key).push({row,c});
+ }
+ const chaves=new Map();
+ for(const b of blocos){
+  const c=b.caixa=caixaAnel(b.aneis[0]),key=b.chave=chaveAltura(c,data.ox,data.oy);
+  chaves.set(key,(chaves.get(key)||0)+1);
+  if(!(c.area>0))continue;
+  let erro=Infinity,segundo=Infinity,candidato;
+  for(let j=c.cz-1;j<=c.cz+1;j++)for(let i=c.cx-1;i<=c.cx+1;i++){
+   for(const {row,c:q} of grade.get(i+65536*j)||[]){
+    if(Math.max(Math.abs(c.x0-q.x0),Math.abs(c.z0-q.z0),Math.abs(c.x1-q.x1),Math.abs(c.z1-q.z1))>1.2)continue;
+    if(Math.min(q.area,c.area)<.9*Math.max(q.area,c.area))continue;
+    const anel=row[3][0],atual=b.aneis[0];
+    const d=Math.max(erroAnel(atual,anel,1.44),erroAnel(anel,atual,1.44));
+    if(d>1.44)continue;
+    if(d<erro){segundo=erro;erro=d;candidato=row}else segundo=Math.min(segundo,d);
+   }
+  }
+  // Uma disputa sem vencedor não autoriza transferir a altura entre inscrições.
+  if(!candidato||segundo-erro<.0001)continue;
+  b.modelo=candidato;b.erro=erro;
+  const anteriores=projecoes.get(candidato);
+  if(anteriores)anteriores.push(b);else projecoes.set(candidato,[b]);
+ }
+ for(const {indice,aneis,caixa,chave,modelo,erro,lote} of blocos){
+  if(!(caixa.area>0))continue;
+  const fonte=modelo&&projecoes.get(modelo).length===1?modelo:null;
+  const fid=fonte?.[0]??-1-indice;
+  // O atlas só complementa a ausência de uma altura válida. Nunca estime por área ou pavimentos.
+  const original=fonte?.[1],atlas=chaves.get(chave)===1?alturas?.[chave]:null;
+  const altura=Number.isFinite(original)&&original>0?original:Number.isFinite(atlas)&&atlas>0?atlas:null;
+  const origem=altura==null?'Sem altura':altura===original?fonte[2]:'GlobalBuildingAtlas';
+  // A malha inclinada pré-calculada só encaixa na geometria original.
+  const perfil=fonte&&erro<.15**2&&aneis.length===1&&fonte[3].length===1?fonte[4]:null;
+  linhas.push([fid,altura,origem,aneis,perfil]);
+  if(!porIndice.has(indice))porIndice.set(indice,[]);
+  porIndice.get(indice).push(fid);indicePorModelo.set(fid,indice);
+  if(Number.isInteger(lote)&&lote>=0){
+   if(!porLote.has(lote))porLote.set(lote,new Set());
+   porLote.get(lote).add(fid);lotePorModelo.set(fid,lote);
+  }
+ }
+ // Marcos da ortofoto sem bloco cadastral têm identificadores próprios, nunca índices do SHP.
+ for(const row of data.buildings)if(row[2]==='Restituição visual')linhas.push(row);
+ return {linhas,...indices};
+}
+function cotaMedia(anel,altura){
+ // Não dar peso extra aos cantos de uma fachada por ela ter mais vértices.
+ let soma=0,total=0;
+ for(let i=0,j=anel.length-1;i<anel.length;j=i++){
+  const a=anel[j],b=anel[i],d=Math.hypot(b.x-a.x,b.y-a.y);
+  soma+=d*(altura(a.x,a.y)+altura(b.x,b.y))*.5;total+=d;
+ }
+ return total?soma/total:0;
+}
+function redeDaCena(data,atuais,trevos){
+ const vias=atuais??data.roads??[];
+ const daBr=r=>r[3]??/\bBR[ -]*262\b/i.test(r[1]);
+ const eixos=vias.filter(daBr);
+ const grade=new Map();
+ // Índice da pista e dos acessos em células de 32 m. A consulta também serve para o corte de vegetação.
+ function indexar(linha,raio,ramo){
+  for(let i=1;i<linha.length;i++){
+   const a=linha[i-1],b=linha[i];
+   const seg={a,b,raio,ramo};
+   for(let z=Math.floor((Math.min(a[1],b[1])-raio)/32);z<=Math.floor((Math.max(a[1],b[1])+raio)/32);z++)
+    for(let x=Math.floor((Math.min(a[0],b[0])-raio)/32);x<=Math.floor((Math.max(a[0],b[0])+raio)/32);x++){
+     const k=x+z*65536;
+     if(!grade.has(k))grade.set(k,[]);
+     grade.get(k).push(seg);
+    }
+  }
+ }
+ function perto(x,z){return grade.get(Math.floor(x/32)+65536*Math.floor(z/32))||[]}
+ function naPista(x,z){return perto(x,z).some(s=>distanciaSegmento2(x,z,s.a,s.b)<=s.raio**2)}
+ for(const [, ,linha] of eixos)indexar(linha,8,false);
+ const acessos=[],ilhas=[];
+ // Reprojetar do referencial municipal da ortofoto. Não ligar uma marginal
+ // à rodovia apenas pela proximidade nem fabricar um ramo entre pontos soltos.
+ const local=([x,z])=>[x+(268305.43-data.ox),z+(data.oy-7755933.6)];
+ for(const trevo of trevos){
+  const linhas=trevo.vias.map(v=>v.map(local));
+  // A rotatória lateral se liga à avenida, sem um braço direto até a BR.
+  const ligada=linhas.some(l=>l.some(([x,z])=>perto(x,z).some(s=>!s.ramo&&distanciaSegmento2(x,z,s.a,s.b)<=64)));
+  if(!ligada&&!(trevo.ilha&&eixos.length&&vias.some(([, ,linha])=>linha.some(([x,z])=>
+   linhas[0].some(([u,v])=>(u-x)**2+(v-z)**2<25)))))continue;
+  for(const linha of linhas)if(linha.length>=2){acessos.push(linha);indexar(linha,3.75,true)}
+  if(trevo.ilha)ilhas.push(trevo.ilha.map(local));
+ }
+ // Não aplicar o perfil altimétrico antigo só porque dois eixos têm comprimento semelhante.
+ function perfil(eixo){
+  const path=eixo[2];
+  const antigo=data.roads?.find(r=>daBr(r)&&r[2].length===path.length&&r[2].every(([x,z],i)=>
+   Math.abs(path[i][0]-x)<=.11&&Math.abs(path[i][1]-z)<=.11));
+  return antigo?data.br262Perfil:null;
+ }
+ return {vias,eixos,acessos,ilhas,perfil,naPista};
+}
+// O SQLink informa a largura média no trecho, sem discriminar o lado.
+function perfilPmu(levantamentos){
+ const indice=new Map();
+ for(const [linha,calcada,largura,semPavimento] of levantamentos){
+  if(!(largura>0&&largura<=(calcada?20:50)))continue;
+  for(let i=1;i<linha.length;i++){
+   const a=linha[i-1],b=linha[i],vx=b[0]-a[0],vz=b[1]-a[1],len=Math.hypot(vx,vz);
+   if(!len)continue;
+   const seg={a,b,vx:vx/len,vz:vz/len,calcada,largura,semPavimento};
+   for(let j=Math.floor((Math.min(a[1],b[1])-3)/24);j<=Math.floor((Math.max(a[1],b[1])+3)/24);j++)
+    for(let k=Math.floor((Math.min(a[0],b[0])-3)/24);k<=Math.floor((Math.max(a[0],b[0])+3)/24);k++){
+     const key=j*65536+k;
+     if(!indice.has(key))indice.set(key,[]);
+     indice.get(key).push(seg);
+    }
+  }
+ }
+ return (x,z,tx,tz)=>{
+  let rua=null,calcada=null,dRua=9,dCalcada=9;
+  for(const s of indice.get(Math.floor(z/24)*65536+Math.floor(x/24))||[]){
+   // Uma rua transversal ou a pista paralela de outra quadra não fornece largura a este trecho.
+   if(Math.abs(tx*s.vx+tz*s.vz)<.92)continue;
+   const d=distanciaSegmento2(x,z,s.a,s.b);
+   if(s.calcada){if(d<dCalcada){dCalcada=d;calcada=s}}
+   else if(d<dRua){dRua=d;rua=s}
+  }
+  return {pista:rua?.largura,calcada:calcada?.largura||0,semPavimento:calcada?.semPavimento};
+ };
+}
+// Os dois segmentos que se encontram usam uma única seção transversal.
+// A bissetriz não depende da distância entre os vértices de cada lado.
+function secoesDaVia(linha,rodovia,ramo,medidas){
+ const pts=[];let s=0;
+ for(const [x,z] of linha){
+  const a=pts.at(-1);
+  if(!a){pts.push({x,z,s});continue}
+  const dx=x-a.x,dz=z-a.z,len=Math.hypot(dx,dz);
+  if(len<.001)continue;
+  const n=Math.ceil(len/9);
+  for(let i=1;i<=n;i++)pts.push({x:a.x+dx*i/n,z:a.z+dz*i/n,s:s+len*i/n});
+  s+=len;
+ }
+ if(pts.length<2)return [];
+ const fechada=pts.length>3&&Math.hypot(pts[0].x-pts.at(-1).x,pts[0].z-pts.at(-1).z)<.01;
+ return pts.map((p,i)=>{
+  const ant=pts[i-1]||(fechada?pts.at(-2):p),prox=pts[i+1]||(fechada?pts[1]:p);
+  const da=Math.hypot(p.x-ant.x,p.z-ant.z)||1,db=Math.hypot(prox.x-p.x,prox.z-p.z)||1;
+  let tx=(p.x-ant.x)/da+(prox.x-p.x)/db,tz=(p.z-ant.z)/da+(prox.z-p.z)/db;
+  let m=Math.hypot(tx,tz);
+  if(m<1e-6){tx=(p.x-ant.x)/da;tz=(p.z-ant.z)/da;m=1}
+  tx/=m;tz/=m;
+  const fator=ant===p||prox===p?1:Math.min(1.4,2/m);
+  const pmu=ramo?{}:medidas(p.x,p.z,tx,tz);
+  const meio=ramo?3.25:pmu.pista?pmu.pista/2:rodovia?6.4:4.7;
+  return {...p,nx:tz*fator,nz:-tx*fator,meio,passeio:pmu.calcada||0,semPavimento:pmu.semPavimento};
+ });
+}
 async function iniciar(){
- const data=window.dadosOffline || await (await fetch('municipio3d.json')).json();
  const host=window.parent!==window && window.parent.visorTerreno;
+ const ler=async nome=>(await fetch(nome)).json();
+ const [data,trevos,alturas]=await Promise.all([window.dadosOffline||ler('municipio3d.json'),
+  host?ler('trevos.json'):[],host?ler('alturas.json'):{}]);
+ const blocos=host?.edificacoes?.(data.ox,data.oy);
+ const cadastro=adaptarEdificacoes(data,blocos,alturas);
+ const rede=redeDaCena(data,host?.vias?.(data.ox,data.oy),trevos);
+ const perfilViario=perfilPmu(host?.levantamentos?.(data.ox,data.oy)||[]);
  if(host)document.body.classList.add('ficha-no-painel');
  const lotes=host ? host.lotes(data.ox,data.oy) : window.lotesOffline || [];
  const {nx,ny,dx,dy}=data;
@@ -105,13 +309,12 @@ async function iniciar(){
  orbit.panSpeed=1.3;orbit.keyPanSpeed=11;orbit.zoomSpeed=1.5;
  orbit.mouseButtons.LEFT=THREE.MOUSE.PAN;orbit.mouseButtons.RIGHT=THREE.MOUSE.ROTATE;orbit.screenSpacePanning=false;
  orbit.maxPolarAngle=Math.PI*.47;orbit.minDistance=15;orbit.maxDistance=42000;
- const vias=data.roads||[],eixoBR=vias.find(([,nome])=>nome==='BR 262');
+ const {vias,eixos,acessos}=rede;
  const corredoresBR=new Map(),segmentosBR=[],muroBR=[],uvMuroBR=[];
  const metadeBR=6.4;
  // O primeiro e último pontos de cada seção são as costuras com o DEM original.
- function prepararPlataforma(path){
+ function prepararPlataforma(path,perfil){
   if(!path||path.length<2)return;
-  const perfil=data.br262Perfil;
   const estacas=[];let total=0;
   for(let i=1;i<path.length;i++){
    const [x,z]=path[i-1],[xx,zz]=path[i],len=Math.hypot(xx-x,zz-z);if(len<.001)continue;
@@ -138,21 +341,20 @@ async function iniciar(){
     p.h=pesos?soma/pesos:p.natural;
    }
    const a=estacas[Math.max(0,i-1)],b=estacas[Math.min(estacas.length-1,i+1)];
-   const len=Math.hypot(b.x-a.x,b.z-a.z);p.normal=[(b.z-a.z)/len,(a.x-b.x)/len];p.acessos=[0,0];
+   const len=Math.hypot(b.x-a.x,b.z-a.z);
+   p.normal=len>1e-6?[(b.z-a.z)/len,(a.x-b.x)/len]:estacas[i-1].normal;
+   p.acessos=[0,0];
   }
-  // Nos encontros oficiais, a contenção dá lugar a uma rampa que acompanha a rua de acesso.
-  for(const [rodovia,tri] of data.junctions||[]){
-   if(!rodovia||!tri.length)continue;
-   let x=0,z=0;for(const v of tri){x+=v[0];z+=v[1]}x/=tri.length;z/=tri.length;
+  // A contenção abre apenas no lado atingido por uma alça da ortofoto.
+  for(const linha of acessos)for(let k=1;k<linha.length;k++){
+   const a=linha[k-1],b=linha[k];
    for(const p of estacas){
-    if(Math.abs(x-p.x)>24||Math.abs(z-p.z)>24)continue;
-    const [vx,vz]=p.normal,trans=(x-p.x)*vx+(z-p.z)*vz,long=(x-p.x)*-vz+(z-p.z)*vx;
-    if(Math.abs(trans)>7||Math.abs(long)>17)continue;
+    if(p.x<Math.min(a[0],b[0])-24||p.x>Math.max(a[0],b[0])+24||
+       p.z<Math.min(a[1],b[1])-24||p.z>Math.max(a[1],b[1])+24)continue;
     for(let lado=0;lado<2;lado++){
-     const sinal=lado?1:-1;
-     if(tri.some(([a,b])=>sinal*((a-p.x)*vx+(b-p.z)*vz)>metadeBR+.10)){
-      p.acessos[lado]=Math.max(p.acessos[lado],1-THREE.MathUtils.smoothstep(Math.abs(long),7,17));
-     }
+     const r=lado?metadeBR:-metadeBR;
+     const d=Math.sqrt(distanciaSegmento2(p.x+r*p.normal[0],p.z+r*p.normal[1],a,b));
+     p.acessos[lado]=Math.max(p.acessos[lado],1-THREE.MathUtils.smoothstep(d,4,12));
     }
    }
   }
@@ -223,7 +425,7 @@ async function iniciar(){
   }
   return {fora,dentro};
  }
- prepararPlataforma(eixoBR?.[2]);
+ for(const eixo of eixos)prepararPlataforma(eixo[2],rede.perfil(eixo));
  const pos=[],indices=[];
  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
   const k=j*nx+i;pos.push((i+.5)*dx,alt[k],(j+.5)*dy);
@@ -387,6 +589,12 @@ async function iniciar(){
  drapedSurface(data.water||[],0x83bfd4,.12,6,0);
  // Road markings use metres along and across each mapped centreline.
  const roadVertices=[],roadAttributes=[];
+ function trianguloUtil(a,b,c){
+  // A GPU recebe Float32. Vértices distintos em double podem coincidir após a conversão.
+  const x=Math.fround(a[0]),z=Math.fround(a[2]);
+  const area=(Math.fround(b[0])-x)*(Math.fround(c[2])-z)-(Math.fround(c[0])-x)*(Math.fround(b[2])-z);
+  return Math.abs(area)>1e-8;
+ }
  // Cut the small pavement triangles where the DEM changes slope; interpolate pavement UVs at every cut.
  function emitRoadFace(poly,axis=0){
   for(;axis<3;axis++){
@@ -410,10 +618,14 @@ async function iniciar(){
   let x=0,z=0;for(const v of poly){x+=v[0];z+=v[2]}
   const surface=terrainFace(x/poly.length,z/poly.length);
   if(!surface)return;
-  const tipo=poly[0][5],lift=tipo===2?.60:tipo>=3?.45:.32;
+  // Uma altura de desenho comum evita uma fresta entre o asfalto e a calçada.
+  const lift=.32;
   function emitir(pol,altura){
-   for(let i=1;i+1<pol.length;i++)for(const v of [pol[0],pol[i],pol[i+1]]){
-    roadVertices.push(v[0],altura(v[0],v[2]),v[2]);roadAttributes.push(v[3],v[4],v[5]);
+   for(let i=1;i+1<pol.length;i++){
+    if(!trianguloUtil(pol[0],pol[i],pol[i+1]))continue;
+    for(const v of [pol[0],pol[i],pol[i+1]]){
+     roadVertices.push(v[0],altura(v[0],v[2]),v[2]);roadAttributes.push(v[3],v[4],v[5]);
+    }
    }
   }
   const segmentos=corredoresBR.get(Math.floor(z/poly.length/dy-.5)*nx+Math.floor(x/poly.length/dx-.5));
@@ -433,49 +645,94 @@ async function iniciar(){
   }
   for(const pol of restantes)emitir(pol,(px,pz)=>surface(px,pz)+lift);
  }
- function roadSurface(path,highway,stone){
-  const halfWidth=highway?6.4:4.7;
-  let previous=null,travel=0;
-  function section(x,z,vx,vz,distance){
-   const length=Math.hypot(vx,vz);if(!length)return;
-   const section=[];
-   for(const offset of [-halfWidth,halfWidth]){
-    const px=x+vz/length*offset,pz=z-vx/length*offset;
-    section.push([px,0,pz,offset,distance,stone ? 2 : highway ? 1 : 0]);
+ // A ilha, as pistas e os passeios ocupam o solo nessa ordem. O recorte em XZ
+ // antecede a projeção no relevo, inclusive quando a rua atravessa duas células.
+ const faixas=[],passeios=[],gradePistas=new Map(),pontas=new Map();
+ let idFace=0;
+ function reservar(tri,destino){
+  const [a,b,c]=tri;
+  const det=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
+  if(Math.abs(det)<1e-7)return;
+  const pol=det>0?tri:[c,b,a];
+  const x0=Math.min(a[0],b[0],c[0]),x1=Math.max(a[0],b[0],c[0]);
+  const z0=Math.min(a[2],b[2],c[2]),z1=Math.max(a[2],b[2],c[2]);
+  const face={pol,x0,x1,z0,z1,marca:0};
+  const id=++idFace;let partes=[pol];
+  for(let j=Math.floor(z0/16);j<=Math.floor(z1/16);j++)for(let i=Math.floor(x0/16);i<=Math.floor(x1/16);i++){
+   const chave=j*65536+i;
+   if(!gradePistas.has(chave))gradePistas.set(chave,[]);
+   const celula=gradePistas.get(chave);
+   for(const anterior of celula){
+    if(!partes.length)break;
+    if(anterior.marca===id||x0>=anterior.x1||x1<=anterior.x0||z0>=anterior.z1||z1<=anterior.z0)continue;
+    anterior.marca=id;
+    const livres=[];
+    for(const p of partes){
+     const corte=separar(p,anterior.pol);
+     for(const q of corte.fora)livres.push(q);
+    }
+    partes=livres;
    }
-   if(previous){
-    emitRoadFace([previous[0],previous[1],section[0]]);
-    emitRoadFace([previous[1],section[1],section[0]]);
-   }
-   previous=section;
+   celula.push(face);
   }
-  for(let i=1;i<path.length;i++){
-   const a=path[i-1],b=path[i],vx=b[0]-a[0],vz=b[1]-a[1],length=Math.hypot(vx,vz),n=Math.ceil(length/3);
-   for(let j=0;j<n;j++){
-    const t=j/n,prev=path[Math.max(0,i-2)],blend=j===0&&i>1;
-    section(a[0]+t*vx,a[1]+t*vz,blend?b[0]-prev[0]:vx,blend?b[1]-prev[1]:vz,travel+t*length);
+  if(destino)for(const p of partes)destino(p);
+ }
+ function montarFaixas(linha,rodovia,pedra,ramo){
+  const secoes=secoesDaVia(linha,rodovia,ramo,perfilViario);
+  if(!secoes.length)return;
+  for(const p of [secoes[0],secoes.at(-1)]){
+   const key=Math.round(p.x*10)+','+Math.round(p.z*10);
+   const vizinho=pontas.get(key);
+   if(!vizinho)pontas.set(key,{p,linha,raio:p.meio,remate:false});
+   else if(vizinho.linha!==linha){
+    vizinho.raio=Math.min(vizinho.raio,p.meio);vizinho.remate=true;
    }
-   travel+=length;if(i===path.length-1)section(b[0],b[1],vx,vz,travel);
+  }
+  const tipo=ramo?4:pedra?2:rodovia?1:0;
+  const v=(p,lado,extra,t)=>[p.x+lado*(p.meio+extra)*p.nx,0,p.z+lado*(p.meio+extra)*p.nz,
+    t>=5?extra:lado*p.meio,p.s,t];
+  function faixa(arr,a,b,c,d){arr.push([a,b,c],[a,c,d])}
+  for(let i=1;i<secoes.length;i++){
+   const a=secoes[i-1],b=secoes[i];
+   faixa(faixas,v(a,-1,0,tipo),v(a,1,0,tipo),v(b,1,0,tipo),v(b,-1,0,tipo));
+   if(!(a.passeio||b.passeio))continue;
+   const t=a.semPavimento||b.semPavimento?6:5;
+   for(const lado of [-1,1])faixa(passeios,v(a,lado,0,t),v(a,lado,a.passeio,t),
+     v(b,lado,b.passeio,t),v(b,lado,0,t));
   }
  }
  const stoneAvenues=new Set(['AVN ANGELO ALTOÉ','AVENIDA EVANDI AMERICO COMARELA']);
- for(const row of vias)if(row!==eixoBR&&!stoneAvenues.has(row[1]))roadSurface(row[2],row[0],false);
- for(const {a,b} of segmentosBR){
-  for(const [sec,lado] of [[a,0],[a,1],[b,0],[a,1],[b,1],[b,0]]){
-   const p=sec.lados[lado][0];roadVertices.push(p[0],sec.h+.02,p[2]);
-   roadAttributes.push(lado?metadeBR:-metadeBR,sec.s,1.25);
-  }
+ function prioridade(row){return stoneAvenues.has((row[1]||'').toUpperCase())?2:row[0]?1:0}
+ const ruas=vias.filter(row=>!eixos.includes(row)).sort((a,b)=>prioridade(b)-prioridade(a));
+ // O canteiro da rotatória permanece livre de asfalto e de passeio.
+ for(const ilha of rede.ilhas){
+  const anel=ilha.map(([x,z])=>[x,0,z]);
+  for(let i=1;i+1<anel.length;i++)reservar([anel[0],anel[i],anel[i+1]]);
+  drawGroundPolygons([[ilha]],0x9ebd55,.16);
+ }
+ for(const ramo of acessos)montarFaixas(ramo,false,false,true);
+ for(const row of ruas)montarFaixas(row[2],row[0],prioridade(row)===2,false);
+ for(const tri of faixas)reservar(tri,emitRoadFace);
+ // Preencher só a cunha descoberta onde dois eixos terminam no mesmo ponto.
+ // A reserva acima recorta o círculo pelas pistas, sem criar ligação entre ruas próximas.
+ for(const {p,raio,remate} of pontas.values())if(remate){
+  const centro=[p.x,0,p.z,0,0,3];
+  const arco=t=>[p.x+raio*Math.cos(t),0,p.z+raio*Math.sin(t),0,0,3];
+  for(let k=0;k<16;k++)reservar([centro,arco(k*Math.PI/8),arco((k+1)*Math.PI/8)],emitRoadFace);
  }
  const fimAsfalto=roadVertices.length/3;
- // O remate do cruzamento cobre as faixas pintadas. A avenida conserva as fiadas de pedra por cima.
- for(const [highway,pontos] of data.junctions||[]){
-  for(let i=0;i+2<pontos.length;i+=3){
-   const face=pontos.slice(i,i+3).map(([x,z])=>[x,0,z,0,0,highway?4:3]);
-   emitRoadFace(face);
+ for(const {a,b} of segmentosBR){
+  for(const tri of [[[a,0],[a,1],[b,0]],[[a,1],[b,1],[b,0]]]){
+   if(!trianguloUtil(...tri.map(([sec,lado])=>sec.lados[lado][0])))continue;
+   for(const [sec,lado] of tri){
+    const p=sec.lados[lado][0];roadVertices.push(p[0],sec.h+.02,p[2]);
+    roadAttributes.push(lado?metadeBR:-metadeBR,sec.s,1.25);
+   }
   }
  }
  const fimEncontros=roadVertices.length/3;
- for(const [highway,name,path] of vias)if(stoneAvenues.has(name))roadSurface(path,highway,true);
+ for(const tri of passeios)reservar(tri,emitRoadFace);
+ gradePistas.clear();pontas.clear();faixas.length=passeios.length=0;
  const roadGeometry=new THREE.BufferGeometry();roadGeometry.setAttribute("position",new THREE.Float32BufferAttribute(roadVertices,3));
  roadGeometry.setAttribute("road",new THREE.Float32BufferAttribute(roadAttributes,3));
  const roadMaterial=new THREE.ShaderMaterial({side:THREE.DoubleSide,extensions:{derivatives:true},
@@ -492,7 +749,21 @@ async function iniciar(){
     return mix(vec3(.45,.45,.43),stone,face.x*face.y);
    }
    void main(){float side=abs(mark.x);vec3 pavement;
-    if(mark.z>2.5){
+    if(mark.z>4.5){
+     // Unidades em metros. Atenuar os rejuntes à distância evita cintilação.
+     vec2 metro=mark.xy;
+     vec2 pixel=max(fwidth(metro),vec2(.0001));
+     float perto=1.-smoothstep(.07,.32,max(pixel.x,pixel.y));
+     if(mark.z>5.5){
+      float terra=sin(metro.x*9.+metro.y*3.)*sin(metro.y*12.-metro.x);
+      pavement=vec3(.748,.682,.566)+.022*terra*perto;
+     }else{
+      vec2 placas=abs(fract(metro/.6+.5)-.5)*.6;
+      vec2 junta=1.-smoothstep(vec2(.006)-pixel*.5,vec2(.006)+pixel*.5,placas);
+      float borda=1.-smoothstep(.125-pixel.x,.125+pixel.x,abs(metro.x));
+      pavement=mix(vec3(.818,.812,.781)-.135*perto*max(junta.x,junta.y),vec3(.71,.704,.68),borda);
+     }
+    }else if(mark.z>2.5){
      pavement=mark.z>3.5?vec3(.549,.580,.588):vec3(.600,.631,.639);
     }else if(mark.z>1.5){
      vec2 course=mark.xy/vec2(.28,.15);
@@ -510,7 +781,9 @@ async function iniciar(){
      pavement=mix(pavement,vec3(.99,.80,.27),paint(abs(side-.19),.10));
     }else{
      pavement=mix(vec3(.60,.63,.64),vec3(.93,.93,.89),smoothstep(3.85,4.12,side));
-     float dash=step(mod(mark.y,13.0),3.8);
+     float fase=abs(mod(mark.y+4.6,13.)-6.5);
+     float pixel=max(.015,fwidth(mark.y));
+     float dash=mix(1.-smoothstep(1.9-pixel*.5,1.9+pixel*.5,fase),3.8/13.,smoothstep(2.,7.,pixel));
      pavement=mix(pavement,vec3(.96,.96,.93),dash*paint(side,.11));
     }
     gl_FragColor=vec4(pavement,1.0);
@@ -595,6 +868,7 @@ async function iniciar(){
  const roadMask=data.roadTreeMask;
 
  function clearOfRoad(x,z){
+  if(rede.naPista(x,z))return false;
   if(!roadMask)return true;
   const col=Math.floor(x/roadMask.step),row=Math.floor(z/roadMask.step);
   if(col<0||row<0||col>=roadMask.w||row>=roadMask.h)return true;
@@ -604,7 +878,7 @@ async function iniciar(){
  const trees=(data.trees||[]).filter(([x,z])=>clearOfRoad(x,z));
  for(const [i,[x,z,h,raio]] of (data.avenueTrees||[]).entries()){
   const largura=plantios.raiosAvenida?.[i]??raio;
-  if(largura>=1.45)trees.push([x,z,h,largura]);
+  if(largura>=1.45&&!rede.naPista(x,z))trees.push([x,z,h,largura]);
  }
  let mappedCrowns=null;
  if(trees.length){
@@ -711,6 +985,7 @@ async function iniciar(){
   let crownRadius=0;for(let k=0;k<leaf.length;k+=3)crownRadius=Math.max(crownRadius,Math.hypot(leaf[k],leaf[k+2]));
   let visiblePalm=0;
   palms.forEach(([x,z,h],i)=>{
+   if(rede.naPista(x,z))return;
    const available=plantios.espacoPalmeiras?.[i]??data.palmClearance?.[i]??0;
    const width=Math.min(.95+.08*Math.sin(i),(available-.25)/(h*crownRadius));
    if(width<.80)return;
@@ -789,24 +1064,52 @@ async function iniciar(){
  }
  const estadio=(data.lotBuildings||[]).find(([r])=>r==='01010270421001');
  const fidsEstadio=new Set(estadio?.[3]||[]),modeloDoEstadio=new Set();
- if(estadio){
+ const exibirEstadio=estadio&&(!blocos||cadastro.indicePorModelo.has(4455));
+ if(exibirEstadio){
   const inicio=landmarkVertices.length;
   construirEstadio(landmarkVertices,landmarkColors,elevation);
   recordPart(4455,landmarkVertices,inicio,4);
  }
+ // Remova apenas vértices consecutivos coincidentes. Um anel aberto mantém o canto final.
+ function contorno3D(anel){
+  const pontos=[];
+  for(const [x,z] of anel){
+   if(!Number.isFinite(x)||!Number.isFinite(z))return [];
+   const ant=pontos[pontos.length-1];
+   if(!ant||Math.abs(ant.x-x)+Math.abs(ant.y-z)>.002)pontos.push(new THREE.Vector2(x,z));
+  }
+  if(pontos.length>1&&pontos[0].distanceToSquared(pontos[pontos.length-1])<.000004)pontos.pop();
+  if(pontos.length<3||Math.abs(THREE.ShapeUtils.area(pontos))<.01)return [];
+  return pontos;
+ }
+ // Coordenadas métricas orientadas pela maior fachada. O padrão não muda ao navegar.
+ const coberturaUV=[];
+ function mapearCobertura(anel,inicio){
+  let origem=anel[0],dx=1,dz=0,maior=0;
+  for(let i=0;i<anel.length;i++){
+   const a=anel[i],b=anel[(i+1)%anel.length],d=a.distanceToSquared(b);
+   if(d>maior){maior=d;origem=a;dx=b.x-a.x;dz=b.y-a.y;}
+  }
+  const escala=1/(Math.sqrt(maior)*3.2);
+  for(let i=inicio;i<roofs.length;i+=3){
+   const x=roofs[i]-origem.x,z=roofs[i+2]-origem.y;
+   coberturaUV.push((x*dx+z*dz)*escala,(z*dx-x*dz)*escala);
+  }
+ }
  const unassignedBuildingIds=new Set(data.unassignedBuildingIds||[]);
- for(const [fid,height,,rings,profile] of data.buildings){
+ for(const [fid,height,,rings,profile] of cadastro.linhas){
   const b0=balcony.length,w0=walls.length,r0=roofs.length,f0=footprints.length;
-  if(height===null||unassignedBuildingIds.has(fid)){for(const ring of rings)outline({g:[ring.flat()]},footprints,.55);recordPart(fid,footprints,f0,2);continue;}
+  if(!Number.isFinite(height)||height<=0||unassignedBuildingIds.has(fid)){for(const ring of rings)outline({g:[ring.flat()]},footprints,.55);recordPart(fid,footprints,f0,2);continue;}
   const candidates=pickCandidatesByFid.get(fid);
   if(candidates?.length)pickParcelByFid.set(fid,choosePickParcel(candidates,rings));
-  if(fidsEstadio.has(fid)&&(fid===4454||fid===4455||(fid>=3837&&fid<=3856))){
+  if(exibirEstadio&&fidsEstadio.has(fid)&&(fid===4454||fid===4455||(fid>=3837&&fid<=3856))){
    // Essas feições foram desenhadas como uma única malha do estádio.
    modeloDoEstadio.add(fid);
    continue;
   }
-  const points=rings.map(r=>r.slice(0,-1).map(([x,y])=>new THREE.Vector2(x,y)));if(points[0].length<3)continue;
-  const flat=points.flat(),ground=flat.map(p=>elevation(p.x,p.y)),top=ground.reduce((a,b)=>a+b,0)/ground.length+height;
+  const points=rings.map(contorno3D);
+  if(!points.length||points.some(p=>!p.length))continue;
+  const flat=points.flat(),top=cotaMedia(points[0],alturaDaSecao)+height;
   const landmark=data.landmarks?.[fid];
   if(landmark){
    if(!drawnLandmarks.has(fid)){
@@ -835,11 +1138,12 @@ async function iniciar(){
    for(const tri of THREE.ShapeUtils.triangulateShape(points[0],points.slice(1)))
     for(const k of tri){const p=flat[k];roofs.push(p.x,top,p.y)}
   }
+  mapearCobertura(points[0],r0);
   const area=Math.abs(THREE.ShapeUtils.area(points[0]));
   const use=data.facadeUse?.[fid]||'',wideLow=use==='industrial'||(!use && area>450 && height<9);
   const variant=(fid*31%7)/7;
   const facadeParcel=parcelByFid.get(fid);
-  if(facadeParcel && (use==='residencial'||use==='misto') && height>=7.5){
+  if(!blocos && facadeParcel && (use==='residencial'||use==='misto') && height>=7.5){
    const ring=points[0],sign=Math.sign(THREE.ShapeUtils.area(ring)),heading=headingByFid.get(fid)||0;
    let best=null,score=-Infinity;
    for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b.x-a.x,dz=b.y-a.y,len=Math.hypot(dx,dz);
@@ -879,11 +1183,13 @@ async function iniciar(){
    if(score>entranceScore){entranceEdge=i;entranceScore=score;}
   });
   function wall(a,b,entry,uStart=0,uEnd=1){
-   const ha=elevation(a.x,a.y)-.3,hb=elevation(b.x,b.y)-.3,ta=roofY(a),tb=roofY(b);
+   if(uEnd<=uStart||a.distanceToSquared(b)<1e-8)return;
+   const ta=roofY(a),tb=roofY(b);
+   const ha=Math.min(ta-.02,alturaDaSecao(a.x,a.y)-.3),hb=Math.min(tb-.02,alturaDaSecao(b.x,b.y)-.3);
    walls.push(a.x,ha,a.y,b.x,hb,b.y,a.x,ta,a.y,b.x,hb,b.y,b.x,tb,b.y,a.x,ta,a.y);
    const dx=b.x-a.x,dz=b.y-a.y,len=Math.hypot(dx,dz);
    const edgeLength=len/(uEnd-uStart),bays=Math.floor(edgeLength/(wideLow?6.5:use==="comercial"?4.5:2.8+variant));
-   const light=.91+.12*Math.sign(THREE.ShapeUtils.area(points[0]))*(dx*.65+dz*.7)/(len||1);
+   const light=.91+.12*winding*(dx*.65+dz*.7)/(len||1);
    for(const [u,v] of [[0,0],[1,0],[0,1],[1,0],[1,1],[0,1]])facadeCoords.push((uStart+u*(uEnd-uStart))*bays,v*levels,light,bays>=1?(wideLow?.5:1):0);
    for(let i=0;i<6;i++)facadeStyle.push(wideLow?2:use==="comercial"||use==="misto"?1:0,variant,levels,entry ? Math.floor(bays/2)+.5 : -2);
    if(len>.4){
@@ -914,6 +1220,20 @@ async function iniciar(){
   g.setAttribute('color',new THREE.BufferAttribute(colors,3));const obj=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,vertexColors:true}));scene.add(obj);return obj;
  }
  const wallMesh=mesh(walls,0xd2cec5),roofMesh=mesh(roofs,0xf0ede6);
+ // Uma textura pequena compartilhada. Os mipmaps atenuam as juntas vistas de longe.
+ const telha=document.createElement('canvas');telha.width=telha.height=128;
+ const tinta=telha.getContext('2d');
+ tinta.fillStyle='#faf9f6';tinta.fillRect(0,0,128,128);
+ for(let i=0;i<128;i+=16){
+  tinta.fillStyle='#dddbd7';tinta.fillRect(i,0,1,128);
+  tinta.fillStyle='#fff';tinta.fillRect(i+1,0,2,128);
+ }
+ tinta.fillStyle='#e6e4df';tinta.fillRect(0,0,128,1);
+ const texturaTelha=new THREE.CanvasTexture(telha);
+ texturaTelha.wrapS=texturaTelha.wrapT=THREE.RepeatWrapping;
+ texturaTelha.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+ roofMesh.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(coberturaUV,2));
+ roofMesh.material.map=texturaTelha;
  wallMesh.geometry.setAttribute('facadeCoord',new THREE.Float32BufferAttribute(facadeCoords,4));
  wallMesh.geometry.setAttribute('styleInfo',new THREE.Float32BufferAttribute(facadeStyle,4));
  wallMesh.material.dispose();
@@ -1005,10 +1325,16 @@ async function iniciar(){
   byRegistration.get(k).push({x,z,fids,pano,labels});
  }
  let previousFids=new Set();
- function markBuildings(selectedLots,fid){
-  const next=new Set(fid==null?[]:[fid]);let view=null,labels=null;
+ function markBuildings(selectedLots,fid,ids){
+  const next=new Set(fid==null?[]:blocos?cadastro.porIndice.get(fid)||[]:[fid]);let view=null,labels=null;
+  // O visor 2D e a ficha confirmam o lote antes do arredondamento para a tela.
+  for(const i of ids)for(const modelo of cadastro.porLote.get(i)||[])next.add(modelo);
   for(const lot of selectedLots)for(const row of byRegistration.get(key(lot.r))||[]){
-   if(lot.g.reduce((inside,r)=>inside!==contains(r,row.x,row.z),false)){view=view||row.pano;labels=labels||row.labels;for(const fid of row.fids)next.add(fid);}
+   if(lot.g.reduce((inside,r)=>inside!==contains(r,row.x,row.z),false)){
+    view=view||row.pano;labels=labels||row.labels;
+    // Manter a associação antiga apenas para marcos visuais sem feição no SHP.
+    for(const modelo of row.fids)if(!blocos||!cadastro.indicePorModelo.has(modelo))next.add(modelo);
+   }
   }
   for(const id of modeloDoEstadio)if(next.delete(id))next.add(4455);
   function paint(fid,value){for(const [type,start,end] of buildingRanges.get(fid)||[]){
@@ -1035,7 +1361,7 @@ async function iniciar(){
     data.buildings.find(row=>row[0]===fid)?.[3].map(r=>r.flat());
    if(rings)outline({g:rings},a,.9);
   }
-  markBuildings(selected,fid);
+  markBuildings(selected,fid,ids);
   highlight=line(a,0xe22d28);highlight.material.depthTest=false;highlight.renderOrder=3;
   info.textContent=selected.length?'Inscrição '+selected.map(l=>l.r||'sem inscrição').join(', '):'';
   if(zoom&&a.length){
@@ -1168,7 +1494,7 @@ async function iniciar(){
  const names=[];function anchor(name,x,z,district,dx=0,dz=0){names.push({name,pt:new THREE.Vector3(x,alturaDaSecao(x,z)+.6,z),dir:new THREE.Vector3(x+dx,alturaDaSecao(x+dx,z+dz)+.6,z+dz),district})}
  for(const [name,x,z] of data.districts||[])anchor(name,x,z,true);
  const districtCount=names.length;
- for(const [,name,path] of data.roads||[]){if(!name||!path.length)continue;let span=0;for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let t=95-span;t<=len;t+=95)anchor(name,a[0]+(b[0]-a[0])*t/len,a[1]+(b[1]-a[1])*t/len,false,(b[0]-a[0])/len*5,(b[1]-a[1])/len*5);span=(span+len)%95}if(span<95){const pt=path[Math.floor(path.length/2)];const q=path[Math.max(0,Math.floor(path.length/2)-1)];anchor(name,...pt,false,pt[0]-q[0],pt[1]-q[1])}}
+ for(const [,name,path] of vias){if(!name||!path.length)continue;let span=0;for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let t=95-span;t<=len;t+=95)anchor(name,a[0]+(b[0]-a[0])*t/len,a[1]+(b[1]-a[1])*t/len,false,(b[0]-a[0])/len*5,(b[1]-a[1])/len*5);span=(span+len)%95}if(span<95){const pt=path[Math.floor(path.length/2)];const q=path[Math.max(0,Math.floor(path.length/2)-1)];anchor(name,...pt,false,pt[0]-q[0],pt[1]-q[1])}}
  // Keep the full mesh for picking and the municipal overview. Nearby views
  // reuse its attributes through spatial index buffers (including selection colors).
  const tiledMeshes=[];
@@ -1249,7 +1575,7 @@ async function iniciar(){
  for(const detalhe of document.querySelectorAll('#paineis details'))detalhe.addEventListener('toggle',render);
  window.liberarCena=()=>{cancelAnimationFrame(pendingFrame);orbit.dispose();scene.traverse(o=>{
   o.geometry?.dispose();if(Array.isArray(o.material)){for(const m of o.material)m.dispose()}else o.material?.dispose();
- });roundedCrownGeometry.dispose();distantCrown.dispose();groundTexture?.dispose();renderer.dispose();renderer.forceContextLoss()};
+ });roundedCrownGeometry.dispose();distantCrown.dispose();groundTexture?.dispose();texturaTelha.dispose();renderer.dispose();renderer.forceContextLoss()};
  function cameraAlterada(){
   const distancia=cam.position.distanceTo(orbit.target);
   const ganho=THREE.MathUtils.clamp(Math.sqrt(500/distancia),1,3.25);
@@ -1295,6 +1621,7 @@ async function iniciar(){
    const {x,z}=hit.point;
    return lotes.findIndex(lot=>lot.g.reduce((inside,ring)=>inside!==contains(ring,x,z),false));
   }
+  if(blocos&&cadastro.indicePorModelo.has(fid))return cadastro.lotePorModelo.get(fid)??-1;
   const lot=pickParcelByFid.get(fid);
   return lot?lotes.indexOf(lot):-1;
  }
@@ -1319,7 +1646,8 @@ async function iniciar(){
   const alvos=[terrain,roofMesh,wallMesh,balconyMesh,landmarkMesh,footprintMesh];if(rochaBR)alvos.push(rochaBR);
   const hit=ray.intersectObjects(alvos)[0];if(!hit)return;
   const fid=pickedBuilding(hit);
-  if(fid!=null && host?.escolherEdificacaoUtm?.(data.ox+hit.point.x,data.oy-hit.point.z,fid))return;
+  const indice=blocos?cadastro.indicePorModelo.get(fid):fid;
+  if(fid!=null && host?.escolherEdificacaoUtm?.(data.ox+hit.point.x,data.oy-hit.point.z,indice))return;
   const i=pickedLot(hit,fid);
   if(host)host.escolher(i);
   else window.selecionar3d(i<0?[]:[i],false,fid);

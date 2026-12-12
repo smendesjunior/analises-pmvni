@@ -128,6 +128,12 @@ public sealed partial class MainWindow
             info.Environment["PMVNI_PROCESS_BRIDGE"] = ponteProcessos;
             info.Environment["PMVNI_MAIL_HISTORY"] = "1";
             info.Environment["PMVNI_EDITOR_NAV"] = "1";
+            info.Environment["PMVNI_EDITOR_THEME"] = Raiz.RequestedTheme switch
+            {
+                ElementTheme.Light => "light",
+                ElementTheme.Dark => "dark",
+                _ => "system"
+            };
             info.ArgumentList.Add("-no-remote");
             info.ArgumentList.Add("-profile");
             info.ArgumentList.Add(perfil);

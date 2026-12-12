@@ -77,6 +77,7 @@ public sealed partial class MainWindow
         try { AtualizarPropriedades(); }
         finally { abrindoJanela = false; }
         PosicionarJanelaGrupo();
+        if (abriu) Movimento.Painel(R.JanelaGrupo);
         if (campoEmFoco is not null && camposNoPainel.TryGetValue(campoEmFoco, out var entrada))
             DispatcherQueue.TryEnqueue(() => entrada.Caixa.Focus(FocusState.Programmatic));
         else if (RolagemDaJanela.FocarPrimeiroCampo(abriu || grupoMudouNaAtualizacao, campoEmFoco)) FocarPrimeiroCampoDaJanela();

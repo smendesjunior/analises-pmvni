@@ -52,8 +52,8 @@ public sealed partial class PaginaNovoRelatorio
     {
         static bool IncluiCache(UsoEtapa e) => e.EntradaIncluiCache ?? (e.Executor == "GPT");
         if (linhas.Count == 0 || linhas.Any(e => e.Entrada is not >= 0 || e.CacheLido is not >= 0 ||
-            (IncluiCache(e) ? e.CacheLido > e.Entrada : e.Executor != "Claude"))) return null;
-        return (linhas.Sum(e => (decimal)e.Entrada!.Value - (IncluiCache(e) ? e.CacheLido!.Value : 0)),
+            (IncluiCache(e) ? e.CacheLido > e.Entrada : e.Executor is not ("Claude" or "Antigravity")))) return null;
+        return (linhas.Sum(e => (decimal)e.Entrada!.Value + (IncluiCache(e) ? -e.CacheLido!.Value : e.CacheGravado ?? 0)),
                 linhas.Sum(e => (decimal)e.CacheLido!.Value));
     }
 

@@ -11,6 +11,26 @@ public sealed partial class MainWindow
     async Task ConferirPaginaPdfAsync()
     {
         if (!Autoteste.Ativo) return;
+        await ConferirJanelasDeEdicaoAsync();
+        foreach (var largura in new[] { 280, 320, 480, 699, 700, 1024, 1366, 1920, 3840 })
+        foreach (var preferencia in new[] { 0, 300, 390, 820, 4096 })
+        {
+            var (compacto, painel) = DimensoesPainelPdf(largura, preferencia);
+            if (painel <= 0 || painel > largura || painel > 820 || compacto != (largura < 700) ||
+                !compacto && largura - painel - DivisorPdf.Width < 340)
+                throw new InvalidOperationException("Largura do painel PDF inválida em " + largura);
+        }
+        // Exercita o cabeçalho nativo sem abrir uma caixa postal ou o Thunderbird.
+        foreach (var largura in new[] { 320, 480, 559, 560, 768, 1280, 1920 })
+        {
+            AjustarBuscaDoCorreio(largura);
+            var compacto = largura < 560;
+            if (double.IsNaN(PesquisaCorreio.Width) != compacto ||
+                (DadosPastaCorreio.Visibility == Visibility.Collapsed) != compacto ||
+                (!compacto && (PesquisaCorreio.Width < 240 || PesquisaCorreio.Width > 400)))
+                throw new InvalidOperationException("Busca de e-mail com largura inconsistente.");
+        }
+        FecharBuscaDoCorreio();
         using var historico = JsonDocument.Parse("""
             {"historico":[{"modelo":"a","pergunta":"x","resposta":"y"},{"modelo":"b"},{"pergunta":"sem modelo"}]}
             """);
@@ -56,6 +76,14 @@ public sealed partial class MainWindow
         PostPdf(new { type="capture", key=chavePdf, request=requisicaoPdf, scope="Somente seleção" });
         var recorte = await capturaPdf.Task.WaitAsync(TimeSpan.FromSeconds(15));
         if (recorte.GetProperty("data")[0].GetString() == png) throw new InvalidOperationException("O recorte contém a prancha inteira.");
+        VistaPdf.SelectedIndex = 2;
+        PostPdf(new { type = "search", key = chavePdf, text = "PMVNI-AUTOTESTE-SEM-OCORRENCIA" });
+        for (int i = 0; i < 120 && VistaPdf.SelectedIndex != 4; i++) await Task.Delay(100);
+        if (VistaPdf.SelectedIndex != 4 || resultadosBuscaPdf.Length != 0 || MensagensPdf.Children.Count < 2)
+            throw new InvalidOperationException("Vista de busca vazia não foi exibida. " + StatusPdf.Text);
+        PreencherPdf("Teste de retorno à conversa");
+        if (VistaPdf.SelectedIndex != 0 || !PedidoPdf.Text.Contains("Teste de retorno à conversa"))
+            throw new InvalidOperationException("Retorno da busca à conversa não funcionou.");
         if (!manipuladores.ContainsKey(ComandosApp.PdfAbrir))
             throw new InvalidOperationException("Comando de abertura de PDF indisponível.");
     }

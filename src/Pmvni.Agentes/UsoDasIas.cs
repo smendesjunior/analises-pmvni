@@ -49,6 +49,7 @@ public static class TextoConsumo
         if (u.Saida.HasValue) yield return ("Tokens de saída", Numero(u.Saida));
         if (u.Total.HasValue && (!u.Entrada.HasValue || !u.Saida.HasValue)) yield return ("Tokens totais", Numero(u.Total));
         if (u.CacheLido.HasValue) yield return ("Cache lido", Numero(u.CacheLido));
+        if (u.CacheGravado.HasValue) yield return ("Cache gravado", Numero(u.CacheGravado));
         if (u.ValorEquivalenteUsd is { } usd) yield return ("Custo equivalente (USD)", usd.ToString("0.00####", Br));
         if (u.Cota5h is { } h) yield return ("Variação da cota de 5 h", h.ToString("0.#", Br) + " p.p.");
         if (u.CotaSemana is { } w) yield return ("Variação da cota semanal", w.ToString("0.#", Br) + " p.p.");

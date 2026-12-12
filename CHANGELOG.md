@@ -7,8 +7,13 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 - PDF ganhou uma página própria. Abra uma prancha ou um arquivo de Processos, selecione uma região e faça a pergunta pela faixa ou pelo campo de texto. A resposta fica na lateral com as evidências, sem gerar relatório nem alterar o arquivo.
 - A página inclui medições por escala, calculadoras, gabaritos, comparação entre duas pranchas, favoritos e histórico.
 - Ajustes › Modelos da análise permite escolher modelo e esforço separadamente para CAD e PDF em Codex, Claude e Antigravity. O CAD deixou de usar IA local.
+- O acompanhamento identifica Codex, Claude e Antigravity. O painel calcula o avanço a partir dos registros da análise e indica quando a previsão de tempo cobre só a fase em curso. O consumo respeita os dados disponíveis em cada provedor.
+- A troca de módulos, as abas da faixa e os painéis ganharam transições que respeitam a configuração de movimento do Windows. A busca na prancha fica separada da conversa.
+- O Thunderbird mantém mensagens ambíguas nas pastas locais e evita registrar o assunto. A retomada da análise reabre a conferência quando a base normativa muda.
 - A pesquisa descarta resultados de pastas antigas. Corrigimos atalhos, menus compactos e a navegação do relatório com dados cadastrais.
 - Corrigimos campos do Word divididos pela formatação, a consolidação de áreas no cadastro e duplicidades de calçadas no SQLink.
+- A vista 3D acompanha o traçado 2D da BR-262. Inclui trevos estimados pelas ortofotos, calçadas ilustrativas pela largura média do SQLink, revisão dos contornos e texturas e alturas complementares do GlobalBuildingAtlas (Zhu et al., TUM, CC BY-NC 4.0).
+- A busca de inscrição no QGIS usa um índice. O destaque dos prédios segue o vínculo com o lote da ficha.
 - O relatório de imóveis respeita a rua atualizada no BCI e oculta documentos anexados ao nome. Acompanhamento preserva datas em planilhas com calendário de 1904.
 - A análise pelo Codex preserva o manifesto do plugin na cópia da execução.
 

@@ -22,7 +22,18 @@ Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obr
 | Acompanhamento de processos | A planilha de tramitação: resumo por status, tabela, edição e gravação na própria planilha |
 | Imóveis | Consulta à base QGIS do município |
 | Essencial, GPI e Alfresco | Sites do dia a dia, dentro do app |
+| PDF | Selecionar uma região, medir, comparar pranchas e perguntar à IA pela faixa ou pelo campo de texto. A resposta fica na lateral, sem emissão de relatório |
+| CAD | Inspecionar, editar e conferir desenhos |
+| Alvarás | Consultar alvarás |
+| E-mail | Acessar o correio pelo Thunderbird |
+| WhatsApp | Acessar o WhatsApp Web em um perfil separado |
 | Ajustes | Pastas, aparência, fontes de dados, IA, Sobre e suporte |
+
+Em **Ajustes › Modelos da análise**, escolha o modelo e o esforço para CAD e PDF de forma independente. As opções vêm de Codex, Claude e Antigravity. Confira o alcance e as fontes antes de enviar uma consulta. Para limitar o envio ao recorte, use **Somente seleção**.
+
+Em **Novo relatório**, acompanhe as verificações e a auditoria. O percentual geral chega a 100% quando o Editor confirma a entrega. O tempo restante é uma estimativa. Sem histórico suficiente do provedor, o painel mede o ritmo e identifica a fase coberta pela previsão. As pausas ficam fora do tempo ativo. A aba **Consumo** distingue Codex, Claude e Antigravity. A disponibilidade das métricas depende do que cada plugin registra.
+
+O visualizador 3D usa [estimativas complementares de altura e créditos do GlobalBuildingAtlas](src/Pmvni.Imoveis/Visor/ALTURAS.md). Trevos restituídos por imagem e calçadas ilustrativas servem à visualização. Confirme os dados em levantamento antes de usá-los em uma análise técnica.
 
 ## Guia rápido: Acompanhamento de processos
 

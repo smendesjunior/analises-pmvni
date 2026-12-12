@@ -12,7 +12,7 @@ public sealed partial class MainWindow
     {
         var registros = await Task.Run(() =>
         {
-            // 2026-12-03: as execuções de todos os provedores (antes só <dados>nalise-chatgpt; as do Claude ficam em <dados>nalise-claude).
+            // Cada provedor mantém as execuções na pasta do próprio plugin.
             IEnumerable<string> pastas = trabalho is not null ? [trabalho] : Provedores.DaAnalise
                 .Select(p => Path.Combine(PastaDados.Raiz, OrquestradorAnalise.NomeDoPlugin(p))).Where(Directory.Exists)
                 .SelectMany(raiz => Directory.GetDirectories(raiz)).SelectMany(p => Directory.GetDirectories(p));
@@ -25,10 +25,10 @@ public sealed partial class MainWindow
             return;
         }
         var i = registros.Length == 1 ? 0 : await Perguntas.Atual.EscolherNaListaAsync("Consumo e logs", "Selecione uma execução.",
-            registros.Select(x => $"{x.Consumo.Inicio.LocalDateTime:g} · {x.Consumo.Processo} · {x.Consumo.Estado}").ToArray(), 0, "Consultar");
+            registros.Select(x => $"{x.Consumo.Inicio.LocalDateTime:g} · {x.Consumo.Processo} · {x.Consumo.NomeExecutor} · {x.Consumo.Estado}").ToArray(), 0, "Consultar");
         if (i is not int indice || indice < 0 || indice >= registros.Length) return;
         var (arquivo, consumo) = registros[indice];
-        await MostrarDialogoAsync("Consumo e log integral", new ScrollViewer { MaxHeight = 540, Content = LeitorDoDiario(arquivo, consumo.Texto()) });
+        await MostrarDialogoAsync($"Consumo e log integral · {consumo.NomeExecutor}", new ScrollViewer { MaxHeight = 540, Content = LeitorDoDiario(arquivo, consumo.Texto()) });
     }
 
     internal static ListView TerminalDoMonitor()

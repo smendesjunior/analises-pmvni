@@ -11,6 +11,9 @@ public sealed partial class MobilidadePmu
     sealed record Elemento(string Via, Geometry Forma, Registro Dados);
     readonly STRtree<Elemento> espacial = new();
     readonly List<(string Tema,string Via,Geometry Forma,Registro Registro)> feicoes = [];
+    readonly Dictionary<int,(double Metros,bool SemPavimento)> largurasDoVisor = [];
+    internal (double Metros,bool SemPavimento)? LarguraDoVisor(int indice) =>
+        largurasDoVisor.TryGetValue(indice,out var largura) ? largura : null;
     internal IEnumerable<(string Tema,string Via,Geometry Forma,int Indice)> FeicoesDoVisor() =>
         feicoes.Select((f,i)=>(f.Tema,f.Via,f.Forma,i));
 
@@ -111,6 +114,10 @@ public sealed partial class MobilidadePmu
                         var id=Campo("id2");
                         if(pesquisa) { via = ""; id = ""; }
                         var registro = new Registro(tema,id,valores);
+                        if (tema is "Via" or "Calçada" &&
+                            double.TryParse(Campo(tema == "Via" ? "larg_via" : "larg_calca"), NumberStyles.Float,
+                                CultureInfo.InvariantCulture, out var largura) && double.IsFinite(largura) && largura > 0)
+                            largurasDoVisor[feicoes.Count] = (largura, tema == "Calçada" && Campo("pav_calcad") == "5");
                         feicoes.Add((tema,via,forma,registro));
                         espacial.Insert(forma.EnvelopeInternal,new(Chave(via),forma,registro));
                     }

@@ -927,7 +927,7 @@ public sealed partial class MainWindow
         NR.ConsumoDoPlugin = null;
         NR.ArquivoDoDiario = null;
         NR.ProvedorDoMonitor = e.Provedor;
-        NR.MonitorChatGpt = e.PastaAnaliseChatGpt is null ? null : MonitorAnaliseChatGpt.Aguardando;
+        NR.MonitorChatGpt = e.PastaAnaliseChatGpt is null ? null : MonitorAnaliseChatGpt.Aguardando with { Reauditoria = e.Reauditoria is not null };
         if (e.PastaAnaliseChatGpt is { } pastaPlugin) _ = CarregarReferenciaAsync(e, pastaPlugin);
         _ = AtualizarAchadosAsync(e);
         NR.LigarLinhas(e.LinhasObservaveis);
@@ -940,29 +940,9 @@ public sealed partial class MainWindow
 
     async Task CarregarReferenciaAsync(ExecucaoEmCurso execucao, string pasta)
     {
-        var referencia = await Task.Run(() =>
-        {
-            var raiz = Directory.GetParent(pasta)?.Parent;
-            if (raiz is null) return (TimeSpan?)null;
-            try
-            {
-                var duracoes = new List<TimeSpan>();
-                foreach (var processo in raiz.EnumerateDirectories())
-                foreach (var anterior in processo.EnumerateDirectories("*-" + Provedores.Sufixo(execucao.Provedor)))
-                {
-                    if (string.Equals(anterior.FullName, pasta, StringComparison.OrdinalIgnoreCase)) continue;
-                    var inicio = new FileInfo(Path.Combine(anterior.FullName, "grupos.json"));
-                    var fim = new FileInfo(Path.Combine(anterior.FullName, "grupo-15.json"));
-                    if (inicio.Exists && fim.Exists && File.Exists(Path.Combine(anterior.FullName, "relatorio.rpmvni.publicacao.json"))
-                        && fim.LastWriteTimeUtc > inicio.LastWriteTimeUtc)
-                        duracoes.Add(fim.LastWriteTimeUtc - inicio.LastWriteTimeUtc);
-                }
-                duracoes.Sort();
-                return duracoes.Count == 0 ? (TimeSpan?)null : duracoes[duracoes.Count / 2];
-            }
-            catch (Exception erro) when (erro is IOException or UnauthorizedAccessException) { return null; }
-        });
-        if (!fechada && ReferenceEquals(execucaoMostrada, execucao)) NR.ReferenciaDeVerificacoes = referencia;
+        if (execucao.Reauditoria is not null) return;
+        var referencia = await Task.Run(() => HistoricoDoPlugin.Ler(pasta, execucao.Provedor));
+        if (!fechada && ReferenceEquals(execucaoMostrada, execucao)) NR.HistoricoPlugin = referencia;
     }
 
     void MostrarFormularioNR()
@@ -987,8 +967,16 @@ public sealed partial class MainWindow
         {
             if (e.PastaAnaliseChatGpt is not { } pasta) return;
             var casaCodex = OpcoesAgentes().CodexHome;
-            var (monitor, resumo) = await Task.Run(() => (OrquestradorAnalise.LerMonitorChatGpt(pasta) with { PerfilAtivo = e.Provedor == Provedor.ChatGpt ? perfilAoVivo.Ler(pasta, casaCodex) : null },
-                DiarioAnaliseChatGpt.Listar(Path.Combine(pasta, DiarioAnaliseChatGpt.Pasta)).FirstOrDefault()));
+            var (monitor, resumo) = await Task.Run(() =>
+            {
+                var atual = OrquestradorAnalise.LerMonitorChatGpt(pasta, e.Reauditoria?.Itens, e.InicioUtc);
+                var tentativa = DiarioAnaliseChatGpt.Listar(Path.Combine(pasta, DiarioAnaliseChatGpt.Pasta))
+                    .FirstOrDefault(t => t.Consumo.Inicio.UtcDateTime >= e.InicioUtc);
+                var perfil = e.Provedor == Provedor.ChatGpt ? perfilAoVivo.Ler(pasta, casaCodex) : null;
+                if (perfil is null && tentativa.Consumo?.ModeloCoordenador is { Length: > 0 } modelo)
+                    perfil = new PerfilRodadaChatGpt(0, modelo, "") { Papel = "Sessão" };
+                return (atual with { PerfilAtivo = perfil }, tentativa);
+            });
             if (!fechada && ReferenceEquals(e, execucaoMostrada))
             {
                 NR.ConsumoDoPlugin = resumo.Consumo;
@@ -1021,15 +1009,16 @@ public sealed partial class MainWindow
         string? erro = null;
         IReadOnlyList<(string Nome, EstadoEtapa Estado)> etapas = [];
         var chatgpt = e.PastaAnaliseChatGpt is not null;
-        var ordem = OrquestradorAnalise.EtapasAnaliseChatGpt;
+        IReadOnlyList<string> ordem = e.Reauditoria is not null
+            ? ["preparar_fontes", "auditar_relatorio", "salvar_relatorio"] : OrquestradorAnalise.EtapasAnaliseChatGpt;
+        var resultado = e.ResultadoDaEntrega ?? (e.Fim is { IsCompletedSuccessfully: true } encerrada ? encerrada.Result : null);
+        var espera = rodando && PrevisaoDoPlugin.EmEspera(e.Situacao?.Codigo);
         if (claude)
         {
             var s = e.Situacao;
             erro = string.IsNullOrWhiteSpace(s?.Erro) ? null : s!.Erro;
             var etapa = s?.Etapa ?? n.ProgressoAtual?.Etapa ?? n.EstimativaAtual?.Etapa;
-            if (chatgpt && etapa == "analisar_grupos" && n.MonitorChatGpt is { Rodadas.Count: > 0 } monitor &&
-                monitor.Rodadas.Where(r => r.Perfil.Numero < 15).All(r => r.Realizadas == r.Verificacoes))
-                etapa = "auditar_relatorio";
+            if (chatgpt && n.MonitorChatGpt is { } monitor) etapa = monitor.EtapaAtual(etapa);
             etapas = FluxoNovoRelatorio.Etapas(etapa, s?.Codigo ?? "",
                 ordem);
             // A etapa em que o kit informou erro fica vermelha.
@@ -1039,8 +1028,8 @@ public sealed partial class MainWindow
         {
             etapas = FluxoNovoRelatorio.Etapas(n.ProgressoAtual?.Etapa ?? n.EstimativaAtual?.Etapa, "", ordem);
         }
-        if (e.Fim is { IsCompletedSuccessfully: true } fim && fim.Result.Situacao == "concluida"
-            || n.EstimativaAtual is { PeloEditor: true, Etapa: null, PercentualGeral: 100 } && erro is null)
+        if (resultado?.Situacao == "concluida"
+            || !chatgpt && n.EstimativaAtual is { PeloEditor: true, Etapa: null, PercentualGeral: 100 } && erro is null)
             etapas = FluxoNovoRelatorio.Etapas(null, "CONCLUIDO", ordem);
         if (!claude && e.Linhas.LastOrDefault() is { } ultima && ultima.StartsWith("Erro: ", StringComparison.Ordinal))
         {
@@ -1049,17 +1038,24 @@ public sealed partial class MainWindow
         }
         if (chatgpt)
         {
-            var fimChatGpt = e.Fim is { IsCompletedSuccessfully: true } terminou ? terminou.Result : null;
-            n.PerfilChatGptAtivo = rodando ? n.MonitorChatGpt?.PerfilAtivo ?? e.Situacao?.RodadaChatGpt : null;
-            n.AtividadeChatGpt = fimChatGpt?.Mensagem ?? e.Situacao?.Rotulo;
-            if (fimChatGpt?.Situacao == "falhou")
+            n.PerfilChatGptAtivo = rodando && !espera && e.Situacao?.Etapa is "analisar_grupos" or "auditar_relatorio"
+                ? n.MonitorChatGpt?.PerfilAtivo ?? e.Situacao?.RodadaChatGpt : null;
+            n.AtividadeChatGpt = resultado?.Mensagem ?? resultado?.Situacao switch
+            {
+                "concluida" => "Entrega confirmada pelo Editor.",
+                "aguardando_abertura" => "Relatório salvo. Aguardando confirmação da abertura.",
+                OrquestradorAnalise.AguardandoAplicacao => "Aplicando a revisão no relatório.",
+                "cancelada" => e.PausaSolicitada ? "Análise pausada." : "Análise cancelada.",
+                _ => e.Situacao?.Rotulo
+            };
+            if (resultado?.Situacao is "falhou" or "sem_resultado" or "interrompida" or "cota_esgotada")
             {
                 erro = n.AtividadeChatGpt ?? "A análise foi interrompida. Confira os registros.";
                 etapas = etapas.Select(x => x.Estado == EstadoEtapa.Agora ? (x.Nome, EstadoEtapa.Erro) : x).ToList();
             }
         }
-        n.MostrarResumo(rodando, erro, etapas, Provedores.Nome(e.Provedor), e.Situacao?.Rotulo ?? e.Situacao?.Codigo,
-            e.Situacao?.Codigo is "DECISAO" or "AGUARDANDO_COTA");
+        n.MostrarResumo(rodando, erro, etapas, Provedores.Nome(e.Provedor), chatgpt ? n.AtividadeChatGpt : e.Situacao?.Rotulo ?? e.Situacao?.Codigo,
+            espera, e.PausaSolicitada && resultado?.Situacao == "cancelada" ? "pausada" : resultado?.Situacao);
         AtualizarRelogioDaExecucao(e);
     }
 
@@ -1123,6 +1119,7 @@ public sealed partial class MainWindow
         FimAnalise fim;
         try { fim = await e.Fim; }
         catch (Exception x) { fim = new FimAnalise("falhou", null, null, "A análise não pôde ser executada: " + Erro(x) + ". Veja o registro: " + e.Registro.Pasta + ".", null); }
+        if (!fechada && ReferenceEquals(execucaoMostrada, e)) RenderizarExecucao(e);
         if (fim.Situacao == "aguardando_abertura" && fim.Documento is not null && e.PastaAnaliseChatGpt is { } trabalho)
         {
             try
@@ -1207,6 +1204,8 @@ public sealed partial class MainWindow
                 fim = fim with { Situacao = "falhou", Mensagem = "O resultado não pôde entrar no relatório: " + Erro(ex) };
             }
         }
+        e.ResultadoDaEntrega = fim;
+        if (!fechada && ReferenceEquals(execucaoMostrada, e)) RenderizarExecucao(e);
         sessaoNR.Remover(e);
         e.Cancelamento.Dispose();
         if (e.Reauditoria is not null && !fechada) AtualizarComandos();   // 2026-11-29: "Reauditar" volta a valer para o relatório aberto

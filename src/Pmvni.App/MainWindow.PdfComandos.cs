@@ -14,6 +14,39 @@ public sealed partial class MainWindow
     readonly Dictionary<string,string> documentosPdf=new();
     string? compararModeloPdf;
     bool compactoPdf;
+    AppWindowPresenter? apresentadorAntesDoPdf;
+    bool maximizadaAntesDoPdf;
+
+    void AlternarTelaCheiaPdf()
+    {
+        if (apresentadorAntesDoPdf != null)
+        {
+            RestaurarJanelaDoPdf();
+            return;
+        }
+        var anterior = AppWindow.Presenter;
+        if (anterior.Kind == AppWindowPresenterKind.FullScreen) return;
+        GuardarRetanguloDaJanela();
+        maximizadaAntesDoPdf = anterior is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
+        AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+        apresentadorAntesDoPdf = anterior;
+        // O cabeçalho continua acessível mesmo se a categoria Exibir for ocultada.
+        SairTelaCheiaPdf.Visibility = Visibility.Visible;
+    }
+
+    void RestaurarJanelaDoPdf()
+    {
+        if (apresentadorAntesDoPdf is not { } anterior) return;
+        if (AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen)
+        {
+            AppWindow.SetPresenter(anterior);
+            if (maximizadaAntesDoPdf && anterior is OverlappedPresenter p && p.State != OverlappedPresenterState.Maximized)
+                p.Maximize();
+        }
+        apresentadorAntesDoPdf = null;
+        SairTelaCheiaPdf.Visibility = Visibility.Collapsed;
+    }
+
     async Task<double[]?> ValoresPdfAsync(string titulo,params string[] campos)
     {
         var bloco=new StackPanel { Spacing=10 };
@@ -89,7 +122,7 @@ public sealed partial class MainWindow
                     "Medição e escala"=>"Selecione a vista e use Medir › Instrumentos › Calibrar escala por desenho. Trace uma cota e informe seu valor em metros. Confirme com uma segunda dimensão antes de medir. Enter conclui polígonos.",
                     "Privacidade"=>"Somente Enviar inicia uma consulta. Confira modelo, alcance e fontes. Os recortes são enviados à conta do provedor selecionado. Respostas e perguntas ficam no histórico local. Exclua pela aba Histórico.",
                     "Evidências"=>"Cada resposta guarda as regiões usadas. Clique em Ver A ou B para reencontrar a evidência. Para comparar dois arquivos, use Exibir › Arquivo › Abrir referência.",
-                    "Atalhos do módulo"=>"Ctrl+O abre o arquivo. Ctrl+Enter envia. Espaço permite mover a prancha. Ctrl+arraste adiciona uma região. Esc cancela o gesto. Ctrl+roda amplia.",
+                    "Atalhos do módulo"=>"Ctrl+O abre o arquivo. Ctrl+Enter envia. F11 alterna a tela cheia. Espaço permite mover a prancha. Ctrl+arraste adiciona uma região. Esc cancela o gesto. Ctrl+roda amplia.",
                     _=>"Arraste um retângulo. Escolha uma pergunta na faixa ou digite o pedido. Edite o texto e use Ctrl+Enter. Sem seleção, a página aberta será enviada. Verifique as evidências antes de aceitar uma conclusão." }));
                 return;
             }
@@ -109,7 +142,7 @@ public sealed partial class MainWindow
             }
             if(nome=="Mostrar lateral"){MostrarLateralPdf(LateralPdf.Visibility!=Visibility.Visible);return;}
             if(nome=="Recolher faixa"){compactoPdf=!compactoPdf;AplicarLargura(Raiz.ActualWidth);return;}
-            if(nome=="Tela cheia"){AppWindow.SetPresenter(AppWindow.Presenter.Kind==AppWindowPresenterKind.FullScreen?AppWindowPresenterKind.Default:AppWindowPresenterKind.FullScreen);return;}
+            if(nome=="Tela cheia"){AlternarTelaCheiaPdf();return;}
             if(grupo=="Calculadora"||grupo=="Instrumentos"&&nome=="Inclinação")
             {
                 if(nome=="Inclinação")nome="Rampa";

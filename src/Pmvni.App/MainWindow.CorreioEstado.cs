@@ -64,7 +64,9 @@ public sealed partial class MainWindow
             return;
         }
         contextoDaBuscaAberta = contextoDoCorreio;
-        TermoDeBuscaCorreio.Visibility = Visibility.Visible;
+        PesquisaCorreio.Visibility = Visibility.Visible;
+        AjustarBuscaDoCorreio(CabecalhoCorreio.ActualWidth);
+        Movimento.Faixa(PesquisaCorreio);
         TermoDeBuscaCorreio.Focus(FocusState.Programmatic);
     }
 
@@ -72,7 +74,8 @@ public sealed partial class MainWindow
     {
         contextoDaBuscaAberta = null;
         TermoDeBuscaCorreio.Text = "";
-        TermoDeBuscaCorreio.Visibility = Visibility.Collapsed;
+        PesquisaCorreio.Visibility = Visibility.Collapsed;
+        DadosPastaCorreio.Visibility = Visibility.Visible;
     }
 
     async void AoTeclarBuscaDoCorreio(object sender, KeyRoutedEventArgs e)
@@ -94,8 +97,16 @@ public sealed partial class MainWindow
 
     void AoRedimensionarCabecalhoCorreio(object sender, SizeChangedEventArgs e)
     {
-        if (TermoDeBuscaCorreio is null) return;
-        TermoDeBuscaCorreio.Width = Math.Clamp(e.NewSize.Width - 270, 80, 320);
+        if (PesquisaCorreio?.Visibility == Visibility.Visible) AjustarBuscaDoCorreio(e.NewSize.Width);
+    }
+
+    void AjustarBuscaDoCorreio(double largura)
+    {
+        var compacto = largura < 560;
+        DadosPastaCorreio.Visibility = compacto ? Visibility.Collapsed : Visibility.Visible;
+        Microsoft.UI.Xaml.Controls.Grid.SetColumn(PesquisaCorreio, compacto ? 1 : 2);
+        Microsoft.UI.Xaml.Controls.Grid.SetColumnSpan(PesquisaCorreio, compacto ? 2 : 1);
+        PesquisaCorreio.Width = compacto ? double.NaN : Math.Clamp(largura * .42, 240, 400);
     }
 
     void ReiniciarEstadoDoCorreio()
@@ -182,6 +193,7 @@ public sealed partial class MainWindow
         // O título fica numa linha só (reticências): a dica mostra o assunto ou o nome da pasta por inteiro.
         Microsoft.UI.Xaml.Controls.ToolTipService.SetToolTip(TituloPastaCorreio, titulo);
         ResumoPastaCorreio.Text = resumo;
+        Microsoft.UI.Xaml.Controls.ToolTipService.SetToolTip(ResumoPastaCorreio, resumo.Length > 0 ? resumo : null);
         ResumoPastaCorreio.Visibility = resumo.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 

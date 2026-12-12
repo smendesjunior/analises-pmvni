@@ -57,7 +57,7 @@ internal static class PerfisDoPlugin
             try
             {
                 File.WriteAllBytes(tmp, JsonSerializer.SerializeToUtf8Bytes(escolhas, Opcoes));
-                File.Move(tmp, arquivo, true);
+                DiarioAnaliseChatGpt.Trocar(tmp, arquivo);
             }
             finally { File.Delete(tmp); }
         }

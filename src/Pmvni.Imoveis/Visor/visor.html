@@ -367,6 +367,11 @@ function montar(d){
     porId[c.id] = c;
   }
   camadas = d.camadas;
+  // O vínculo é o da ficha, calculado na geometria original antes do arredondamento para o canvas.
+  for (const e of porId.edificacoes?.f || []){
+    const lote = porId.lotes?.f[e.loteConfirmado];
+    if (lote) (lote.edificacoesConfirmadas ??= []).push(e);
+  }
   marcarLotesVerdes();
   montarLista();
   $("aviso").style.display = "none";
@@ -763,12 +768,8 @@ function quadro(){
     for (const f of fs) ctx.stroke(f.p);
     const ed = porId.edificacoes;
     if (!loteamentoSelecionado && ed && ed.visivel && vis.s >= ed.est.minEscala){
-      // as edificações cujo centro fica dentro do lote (EdificacoesDoLote)
       ctx.fillStyle = sel.edif; ctx.strokeStyle = sel.contorno; ctx.lineWidth = sel.larguraEdif*px;
-      for (const f of fs) for (const e of noQuadro(ed, f.b)){
-        const cx = (e.b[0]+e.b[2])/2, cy = (e.b[1]+e.b[3])/2;
-        if (cx < f.b[0] || cx > f.b[2] || cy < f.b[1] || cy > f.b[3]) continue;
-        if (!ctx.isPointInPath(f.p, telaX(cx)*dpr, telaY(cy)*dpr, "evenodd")) continue;
+      for (const f of fs) for (const e of f.edificacoesConfirmadas || []){
         ctx.fill(e.p, "evenodd"); ctx.stroke(e.p);
       }
     }
@@ -1272,7 +1273,44 @@ function escolherEdificacao(f){
   desenhar();
   enviar({tipo:"edificacao",i:indice});
 }
+// A cena usa X para leste e Z para sul, em metros. O mapa usa decímetros para leste e norte.
+function pontosDaCena(parte,ox,oy){
+  const pontos=[],x=origem[0]-ox,z=oy-origem[1];
+  for(let j=0;j+1<parte.length;j+=2)pontos.push([x+parte[j]/10,z-parte[j+1]/10]);
+  return pontos;
+}
 window.visorTerreno = {
+  levantamentos(ox,oy){
+    const linhas=[];
+    for(const id of ['pmuCalcadas','pmuVias'])for(const f of porId[id]?.f||[]){
+      if(!(f.larguraM>0))continue;
+      for(const parte of f.g)if(parte.length>=4)
+        linhas.push([pontosDaCena(parte,ox,oy),id==='pmuCalcadas',f.larguraM,!!f.semPavimento]);
+    }
+    return linhas;
+  },
+  vias(ox,oy){
+    if(!porId.logradouros)return null;
+    const vias=[];
+    for(const f of porId.logradouros.f)for(const parte of f.g){
+      if(parte.length<4)continue;
+      vias.push([!!(f.t||f.br262),f.r||'',pontosDaCena(parte,ox,oy),f.br262??/\bBR[ -]*262\b/i.test(f.r)]);
+    }
+    return vias;
+  },
+  edificacoes(ox,oy){
+    if(!porId.edificacoes)return null;
+    const blocos=[];
+    porId.edificacoes.f.forEach((f,indice)=>{
+      let pos=0;
+      for(const n of f.aneisPorBloco||[f.g.length]){
+        const partes=f.g.slice(pos,pos+n);pos+=n;
+        if(!partes.length||partes.some(r=>r.length<8))continue;
+        blocos.push({indice,aneis:partes.map(r=>pontosDaCena(r,ox,oy)),lote:f.loteConfirmado});
+      }
+    });
+    return blocos;
+  },
   edificacaoSelecionada(){return edificioSelecionado ? porId.edificacoes.f.indexOf(edificioSelecionado) : null;},
   contornoEdificacao(i,ox,oy){
     return porId.edificacoes?.f[i]?.g?.map(r=>r.map((v,j)=>j%2?oy-origem[1]-v/10:origem[0]+v/10-ox));

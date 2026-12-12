@@ -61,6 +61,7 @@ public sealed partial class PaginaAjustes : UserControl
         var categoria = CategoriasAjustes.De(tag);
         TituloCategoria.Text = categoria.Titulo;
         DescricaoCategoria.Text = categoria.Ajuda;
+        var mudou = CategoriaAtual != tag;
         CategoriaAtual = tag;
         bool correio = tag == CategoriasAjustes.Correio;
         AreaPreferenciasCorreio.Visibility = correio ? Visibility.Visible : Visibility.Collapsed;
@@ -69,6 +70,7 @@ public sealed partial class PaginaAjustes : UserControl
         EstadoSalvoCategoria.Visibility = tag == CategoriasAjustes.Modelos ? Visibility.Collapsed : Visibility.Visible;
         foreach (var (t, pagina) in categorias) pagina.Visibility = t == tag ? Visibility.Visible : Visibility.Collapsed;
         Rolagem.ChangeView(null, 0, null, disableAnimation: true);
+        if (mudou && !correio) Movimento.Painel(Rolagem);
         CategoriaMostrada?.Invoke(tag);
     }
 

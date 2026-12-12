@@ -11,10 +11,16 @@ internal sealed record LeituraDaSessao(DateTimeOffset Hora, double Usada, long? 
 internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
 {
     public bool UsaClaude { get; init; }
+    public Provedor? ProvedorPlugin { get; init; }
+    public string? ModeloCoordenador { get; set; }
+    internal Provedor ProvedorEfetivo => ProvedorPlugin ?? (UsaClaude ? Provedor.Claude : Provedor.ChatGpt);
+    internal bool TemCotaCodex => ProvedorEfetivo == Provedor.ChatGpt;
+    internal string NomeExecutor => TemCotaCodex ? "Codex" : Provedores.Nome(ProvedorEfetivo);
     public DateTimeOffset? Fim { get; set; }
     public string Estado { get; set; } = "Iniciada · aguardando registro de encerramento";
     public long? Entrada { get; set; }
     public long? Cache { get; set; }
+    public long? CacheGravado { get; set; }
     public long? Saida { get; set; }
     public int TurnosMedidos { get; set; }
     public LeituraDaSessao? Primeira5hSessao { get; set; }
@@ -37,6 +43,7 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
 
     internal double? Variacao(int minutos)
     {
+        if (!TemCotaCodex) return null;
         var antes = Inicial?.Janelas.FirstOrDefault(j => j.Minutos == minutos);
         var depois = Ultima?.Janelas.FirstOrDefault(j => j.Minutos == minutos);
         return antes is not null && depois is not null && Inicial!.Hora < Ultima!.Hora &&
@@ -45,26 +52,50 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
             ? depois.Usada - antes.Usada : null;
     }
 
-    internal UsoEtapa UsoDaSessao() => new(UsaClaude ? "Sessão Claude" : "Sessão Codex", UsaClaude ? "Claude" : "Codex", null, TotalSessoes("input_tokens") ?? Entrada, TotalSessoes("output_tokens") ?? Saida, TotalSessoes(UsaClaude ? "cache_read_input_tokens" : "cached_input_tokens") ?? Cache,
+    // No agy, sessoes.mjs só lista os agentes delegados. Nos outros plugins já inclui o coordenador.
+    long? Medido(string campo, long? coordenador)
+    {
+        var sessoes = TotalSessoes(campo);
+        return ProvedorEfetivo == Provedor.Antigravity && sessoes.HasValue && coordenador.HasValue
+            ? sessoes + coordenador : sessoes ?? coordenador;
+    }
+
+    internal UsoEtapa UsoDaSessao() => new("Sessão " + NomeExecutor, NomeExecutor, ModeloCoordenador,
+        Medido("input_tokens", Entrada), Medido("output_tokens", Saida), Medido(TemCotaCodex ? "cached_input_tokens" : "cache_read_input_tokens", Cache),
         Fim - Inicio, Variacao(300), Variacao(10080))
     {
-        EntradaIncluiCache = !UsaClaude, CacheGravado = UsaClaude ? TotalSessoes("cache_creation_input_tokens") : null, Plano = Ultima?.Plano,
-        Usada5h = Ultima?.Janelas.FirstOrDefault(j => j.Minutos == 300)?.Usada ?? Ultima5hSessao?.Usada,
-        UsadaSemana = Ultima?.Janelas.FirstOrDefault(j => j.Minutos == 10080)?.Usada
+        EntradaIncluiCache = TemCotaCodex, CacheGravado = ProvedorEfetivo == Provedor.Claude ? Medido("cache_creation_input_tokens", CacheGravado) : null,
+        Plano = TemCotaCodex ? Ultima?.Plano : null,
+        Usada5h = TemCotaCodex ? Ultima?.Janelas.FirstOrDefault(j => j.Minutos == 300)?.Usada ?? Ultima5hSessao?.Usada : null,
+        UsadaSemana = TemCotaCodex ? Ultima?.Janelas.FirstOrDefault(j => j.Minutos == 10080)?.Usada : null
     };
 
     internal string Texto()
     {
-        var linhas = new List<string> { $"{Processo} · {Estado}", $"Início {Inicio.LocalDateTime:g}" +
+        var linhas = new List<string> { $"{Processo} · {NomeExecutor} · {Estado}", $"Início {Inicio.LocalDateTime:g}" +
             (Fim is { } fim ? $" · Fim {fim.LocalDateTime:g} · Duração {(fim - Inicio):hh\\:mm\\:ss}" : "") };
-        if (!UsaClaude) linhas.Add(Entrada is { } entrada && Saida is { } saida
+        if (!string.IsNullOrWhiteSpace(ModeloCoordenador)) linhas.Add($"Modelo do coordenador · {ModeloCoordenador}");
+        if (TemCotaCodex) linhas.Add(Entrada is { } entrada && Saida is { } saida
             ? $"Tokens dos turnos informados pela sessão Codex · {entrada + saida:N0} no total · entrada {entrada:N0} (cache {Cache?.ToString("N0") ?? "não informado"}) · saída {saida:N0} · {TurnosMedidos} turno(s) medido(s)"
             : "Tokens sem medição registrada pelo Codex.");
-        if (TotalSessoes("input_tokens") is { } entradas)
-            linhas.Add($"Sessões técnicas com telemetria · entrada {entradas:N0} · cache {TotalSessoes(UsaClaude ? "cache_read_input_tokens" : "cached_input_tokens"):N0} · saída {TotalSessoes("output_tokens"):N0}.");
-        if (Primeira5hSessao is { } primeira && Ultima5hSessao is { } ultima)
+        static string Numero(long? n) => n?.ToString("N0") ?? "—";
+        if (!TemCotaCodex || SessoesTecnicas is { Count: > 0 })
+        {
+            var uso = UsoDaSessao();
+            linhas.Add(uso.Entrada.HasValue || uso.Saida.HasValue
+                ? $"Tokens medidos · entrada {Numero(uso.Entrada)} · cache lido {Numero(uso.CacheLido)}" +
+                  (uso.CacheGravado.HasValue ? $" · cache gravado {Numero(uso.CacheGravado)}" : "") + $" · saída {Numero(uso.Saida)}."
+                : $"Tokens sem medição registrada pelo {NomeExecutor}.");
+        }
+        if (SessoesTecnicas is { Count: > 0 } sessoes)
+        {
+            var modelos = sessoes.OfType<JsonObject>().Select(s => s["modelo"]?.ToString()).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct();
+            var titulo = ProvedorEfetivo == Provedor.Antigravity ? "Sessões delegadas" : "Sessões técnicas";
+            linhas.Add($"{titulo} · {sessoes.Count}" + (string.Join(", ", modelos) is { Length: > 0 } nomes ? $" · {nomes}" : ""));
+        }
+        if (TemCotaCodex && Primeira5hSessao is { } primeira && Ultima5hSessao is { } ultima)
             linhas.Add($"Janela de 5 horas observada nas sessões · {primeira.Usada:0.##}% às {primeira.Hora.LocalDateTime:T} → {ultima.Usada:0.##}% às {ultima.Hora.LocalDateTime:T}. Maior leitura {Pico5hSessao?.Usada:0.##}%. A conta pode atender outras tarefas.");
-        if (Ultima is { } atual)
+        if (TemCotaCodex && Ultima is { } atual)
         {
             linhas.Add($"Cota da conta {atual.Plano} · leitura {atual.Hora.LocalDateTime:G}");
             foreach (var minutos in atual.Janelas.Select(j => j.Minutos).Append(300).Append(10080).Distinct().Order())
@@ -79,13 +110,13 @@ internal sealed record ConsumoDoPlugin(string Processo, DateTimeOffset Inicio)
             }
             if (Fim is not null && !CotaFinal) linhas.Add("A última leitura disponível é parcial.");
         }
-        else if (!UsaClaude)
+        else if (TemCotaCodex)
         {
             var situacao = Fim.HasValue ? "sem leitura registrada" : "aguardando leitura da conta";
             if (Ultima5hSessao is null) linhas.Add($"5 horas · {situacao}");
             linhas.Add($"Semana · {situacao}");
         }
-        if (FalhaCota is { Length: > 0 }) linhas.Add(FalhaCota);
+        if (TemCotaCodex && FalhaCota is { Length: > 0 }) linhas.Add(FalhaCota);
         if (Origem is { Length: > 0 }) linhas.Add(Origem);
         return string.Join(Environment.NewLine, linhas);
     }
@@ -108,8 +139,7 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
     internal DiarioAnaliseChatGpt(string trabalho, string processo, Action<string> avisar, Provedor provedor = Provedor.ChatGpt)
     {
         this.avisar = avisar;
-        // 2026-12-11: o Antigravity mede como o Claude (tokens por sessão, sem a cota de 5 horas do Codex).
-        consumo = new(processo, DateTimeOffset.UtcNow) { UsaClaude = provedor != Provedor.ChatGpt };
+        consumo = new(processo, DateTimeOffset.UtcNow) { ProvedorPlugin = provedor, UsaClaude = provedor == Provedor.Claude };
         var pasta = Directory.CreateDirectory(Path.Combine(trabalho, Pasta)).FullName;
         var nome = consumo.Inicio.ToString("yyyyMMddTHHmmssfffffff") + "-" + Guid.NewGuid().ToString("N");
         arquivoConsumo = Path.Combine(pasta, nome + Sufixo);
@@ -135,7 +165,12 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
         try
         {
             using var fs = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return JsonSerializer.Deserialize<ConsumoDoPlugin>(fs);
+            var registro = JsonSerializer.Deserialize<ConsumoDoPlugin>(fs);
+            // Os diários anteriores gravavam UsaClaude também no Antigravity. A pasta identifica o plugin original.
+            if (registro is { ProvedorPlugin: null, UsaClaude: true } &&
+                arquivo.Split('/', '\\').Contains(OrquestradorAnalise.NomeDoPlugin(Provedor.Antigravity), StringComparer.OrdinalIgnoreCase))
+                return registro with { ProvedorPlugin = Provedor.Antigravity, UsaClaude = false };
+            return registro;
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
@@ -149,7 +184,7 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
 
     /// <summary>2026-12-03: quem está lendo o resumo naquele instante (a tela, o OneDrive, um antivírus) pode segurar o destino por
     /// milissegundos; a troca insiste por até um segundo, como a do <c>execucao.json</c> (antes a recusa virava "falhou" na análise).</summary>
-    static void Trocar(string tmp, string destino)
+    internal static void Trocar(string tmp, string destino)
     {
         for (var tentativa = 1; ; tentativa++)
         {
@@ -246,7 +281,68 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
     /// <c>--resume</c> recarregaria. Lido do <c>usage</c> dos eventos (Claude: <c>assistant.message.usage</c> e <c>result.usage</c>; Codex:
     /// <c>turn.completed.usage</c>).</summary>
     internal long ContextoDaTentativa { get; private set; }
-    internal void IniciarTentativa() { CotaConfirmada = false; SessaoDaTentativa = null; ContextoDaTentativa = 0; }
+    readonly HashSet<long> passosMedidos = [];
+    bool resultadoMedido;
+    long raciocinio;
+    (long? Entrada, long? Saida, long? Cache, int Turnos) anteriores;
+
+    internal void IniciarTentativa()
+    {
+        CotaConfirmada = false;
+        SessaoDaTentativa = null;
+        ContextoDaTentativa = 0;
+        passosMedidos.Clear();
+        resultadoMedido = false;
+        raciocinio = 0;
+        anteriores = (consumo.Entrada, consumo.Saida, consumo.Cache, consumo.TurnosMedidos);
+    }
+
+    void MedirCoordenador(string tipo, JsonObject evento)
+    {
+        var agy = consumo.ProvedorEfetivo == Provedor.Antigravity;
+        var inicio = agy ? tipo == "init" ? evento["init"] as JsonObject : null
+            : tipo == "system" && evento["subtype"]?.ToString() == "init" ? evento : null;
+        if (inicio?["model"] is JsonValue modelo && modelo.TryGetValue<string>(out var nome) && !string.IsNullOrWhiteSpace(nome))
+        {
+            lock (trava) { consumo.ModeloCoordenador = nome; Salvar(); }
+            return;
+        }
+
+        // Claude informa o acumulado em result. O agy envia também medições parciais por passo.
+        var fim = tipo == "result";
+        if (resultadoMedido || (!fim && (!agy || tipo != "step_update"))) return;
+        var dados = agy ? evento[fim ? "result" : "step_update"] as JsonObject : evento;
+        if (dados?["usage"] is not JsonObject uso || Inteiro(uso, "input_tokens") is not { } entrada ||
+            Inteiro(uso, "output_tokens") is not { } saida) return;
+        if (!fim && (dados["state"]?.ToString() != "DONE" || Inteiro(dados, "step_index") is not { } passo || !passosMedidos.Add(passo))) return;
+
+        lock (trava)
+        {
+            // O resultado substitui só os passos desta tentativa. Repetir o resultado não duplica tokens.
+            if (fim)
+            {
+                resultadoMedido = true;
+                (consumo.Entrada, consumo.Saida, consumo.Cache, consumo.TurnosMedidos) = anteriores;
+            }
+            if (agy)
+            {
+                var pensar = Inteiro(uso, "thinking_tokens");
+                if (!fim) raciocinio += pensar ?? 0;
+                saida += pensar ?? (fim ? raciocinio : 0);
+            }
+            consumo.Entrada = (consumo.Entrada ?? 0) + entrada;
+            consumo.Saida = (consumo.Saida ?? 0) + saida;
+            var cache = Inteiro(uso, agy ? "cache_read_tokens" : "cache_read_input_tokens");
+            consumo.Cache = consumo.TurnosMedidos == 0 ? cache : consumo.Cache + cache;
+            if (!agy)
+            {
+                var gravado = Inteiro(uso, "cache_creation_input_tokens");
+                consumo.CacheGravado = consumo.TurnosMedidos == 0 ? gravado : consumo.CacheGravado + gravado;
+            }
+            consumo.TurnosMedidos += fim ? Math.Max(1, passosMedidos.Count) : 1;
+            Salvar();
+        }
+    }
 
     internal static long ContextoDoEvento(JsonObject? evento)
     {
@@ -295,7 +391,8 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
         if (RecusaCota(obj)) CotaConfirmada = true;
         if (SessaoDoEvento(obj) is { Length: > 0 } sessao) SessaoDaTentativa = sessao;
         if (ContextoDoEvento(obj) is var contexto && contexto > ContextoDaTentativa) ContextoDaTentativa = contexto;
-        if (tipo == "turn.completed" && obj?["usage"] is JsonObject uso &&
+        if (!consumo.TemCotaCodex && obj is not null) MedirCoordenador(tipo, obj);
+        if (consumo.TemCotaCodex && tipo == "turn.completed" && obj?["usage"] is JsonObject uso &&
             Inteiro(uso,"input_tokens") is { } entrada && Inteiro(uso,"output_tokens") is { } saida)
         {
             lock (trava)
@@ -349,6 +446,7 @@ internal sealed class DiarioAnaliseChatGpt : IDisposable
 
     public async Task MedirAsync(string exe, string pasta, Action<IDictionary<string,string?>> ambiente, string fase, CancellationToken ct, string rota = "openai")
     {
+        if (!consumo.TemCotaCodex) return;
         try
         {
             var amostra = await AmostraDaConta.ConsultarAsync(exe,pasta,ambiente,ct,rota).ConfigureAwait(false);

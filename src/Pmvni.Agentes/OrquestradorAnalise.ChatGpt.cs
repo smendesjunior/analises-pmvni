@@ -237,12 +237,13 @@ public sealed partial class OrquestradorAnalise
         var mesmaEntrada = anteriorEntrada is not null && JsonNode.DeepEquals(anteriorEntrada, atualEntrada);
         var dadosLocais = Path.Combine(pasta, "dados.json");
         string? dadosDaEntradaAnterior = null;
-        if (File.Exists(manifesto) && !mesmaEntrada)
+        var entradaAlterada = File.Exists(manifesto) && !mesmaEntrada;
+        var conferencia = Path.Combine(pasta, "conferencia.json");
+        if (entradaAlterada)
         {
             if (File.Exists(dadosLocais)) dadosDaEntradaAnterior = EstadoDisco.Ler(dadosLocais).Sha256;
-            // Preserve provas e retornos. Um fechamento relativo à entrada anterior nunca autoriza nova entrega.
-            var conferencia = Path.Combine(pasta, "conferencia.json");
-            if (File.Exists(conferencia)) File.Move(conferencia, conferencia + ".entrada-anterior", true);
+            // A matriz ainda precisa da conferência para localizar os IDs dos itens a reauditar.
+            if (File.Exists(conferencia)) File.Copy(conferencia, conferencia + ".entrada-anterior", true);
             File.Delete(Path.Combine(registro.Pasta, "entrega-codex.sha256"));
             File.Delete(Path.Combine(registro.Pasta, "pacote-plugin.sha256"));
             GravarJsonChatGpt(Path.Combine(pasta,"entrada-anterior.json"), anteriorEntrada?.ToJsonString() ?? "{}");
@@ -253,25 +254,27 @@ public sealed partial class OrquestradorAnalise
         var recibo = Path.Combine(registro.Pasta, "pacote-plugin.sha256");
         var matrizRetomada = Path.Combine(pasta, "matriz-evidencias.json");
         var verificarRetomada = Path.Combine(plugin, "scripts", "matriz.mjs");
+        var matrizPendente = false;
         if (pe.Retomar && File.Exists(matrizRetomada) && File.Exists(verificarRetomada))
         {
             var verificacao = await ExecucaoProcesso.RodarAsync(pe.Pecas.Node!, [verificarRetomada, "--verificar-retomada"],
                 pasta, AmbienteCodex, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
-            if (verificacao.Codigo != 0 || !File.Exists(Path.Combine(pasta, "conferencia.json")))
+            matrizPendente = InvalidarEntregaSeMatrizPendente(pasta, registro.Pasta, verificacao.Codigo);
+            if (matrizPendente || !File.Exists(conferencia))
             {
                 diario.Registrar("aviso", "Conferência da matriz pendente para revisão.");
                 if (verificacao.Codigo != 0)
                 {
-                    var anterior = Path.Combine(pasta, "conferencia.json");
-                    if (File.Exists(anterior)) File.Move(anterior, anterior + ".matriz-anterior", true);
+                    if (File.Exists(conferencia)) File.Move(conferencia, conferencia + ".matriz-anterior", true);
                     diario.Registrar("recuperacao", "Conferir a matriz antes de reutilizar o pacote.", verificacao.Saida);
                 }
             }
         }
+        if (entradaAlterada) File.Delete(conferencia);
         if (pe.Retomar && execucaoExistente && mesmaEntrada && !File.Exists(pacote) && File.Exists(entrega) &&
             new FileInfo(entrega).LinkTarget is null && File.Exists(recibo) && EstadoDisco.Ler(entrega).Sha256 == File.ReadAllText(recibo))
             File.Move(entrega, pacote);
-        if (!File.Exists(pacote) || !File.Exists(recibo) || File.ReadAllText(recibo) != EstadoDisco.Ler(pacote).Sha256)
+        if (matrizPendente || !File.Exists(pacote) || !File.Exists(recibo) || File.ReadAllText(recibo) != EstadoDisco.Ler(pacote).Sha256)
         {
             var resposta = Path.Combine(pasta, "ultima-mensagem.md");
             var copiaClaude = claude ? PerfisDoPlugin.NomeDaCopiaClaude(plugin) : null;
@@ -314,6 +317,7 @@ public sealed partial class OrquestradorAnalise
             string? pendenciaGerador = null;
             async Task<bool> RemontarAuditadoAsync()
             {
+                if (matrizPendente) return false;
                 if (dadosDaEntradaAnterior is not null && File.Exists(dadosLocais) &&
                     EstadoDisco.Ler(dadosLocais).Sha256 == dadosDaEntradaAnterior) return false;
                 var (ok, saida) = await RemontarAuditadoChatGptAsync(pe, pasta, plugin, idExecucao, AmbienteCodex, diario, ct).ConfigureAwait(false);
@@ -329,12 +333,12 @@ public sealed partial class OrquestradorAnalise
             }
 
             bool pronto = false;
-            string? pendencia = null;
+            string? pendencia = matrizPendente ? "Confira a matriz e refaça os grupos e itens reabertos antes de gerar uma nova entrega." : null;
             var identidade = IdentidadeEntrega();
             var reciboAnterior = File.Exists(comprovante) ? File.ReadAllText(comprovante).Split('\n') : [];
             var mesmaEntrega = identidade is not null && (reciboAnterior.Length == 0 ||
                 string.Join("\n", reciboAnterior.Take(2)) == identidade);
-            if (pe.Retomar && execucaoExistente && mesmaEntrada && (mesmaEntrega || await RemontarAuditadoAsync()))
+            if (pe.Retomar && execucaoExistente && mesmaEntrada && !matrizPendente && (mesmaEntrega || await RemontarAuditadoAsync()))
             {
                 try { ValidarEntrega(); pronto = true; }
                 catch (Exception erro) when (erro is InvalidDataException or PacoteInvalidoException)
@@ -345,7 +349,7 @@ public sealed partial class OrquestradorAnalise
             }
             if (!pronto)
             {
-                await AguardarContaAsync(pe.Provedor, executavel, pe.Pecas, pasta, AmbienteCodex, rota, diario, ct, Informar, conexao).ConfigureAwait(false);
+                await AguardarContaAsync(pe.Provedor, executavel, pe.Pecas, pasta, AmbienteCodex, rota, diario, ct, Informar, conexao, progresso).ConfigureAwait(false);
                 var plano = File.ReadAllText(Path.Combine(plugin, "references", "grupos.json"));
                 var planoSalvo = Path.Combine(pasta, "grupos.json");
                 if (File.Exists(planoSalvo) && !PlanoCompativel(File.ReadAllText(planoSalvo), plano))
@@ -458,10 +462,32 @@ public sealed partial class OrquestradorAnalise
         return new("aguardando_abertura", destino, null, null, 0);
     }
 
+    // --verificar-retomada pode sair com código 0 mesmo após invalidar uma norma externa à entrada.
+    // Leia o resultado persistido pelo script, pois a saída do processo também contém o stderr do Node.
+    internal static bool InvalidarEntregaSeMatrizPendente(string pasta, string registro, int codigo)
+    {
+        var matriz = LerRegistroParcial(Path.Combine(pasta, "matriz-evidencias.json"));
+        if (codigo == 0 && matriz?["grupos"] is JsonArray grupos)
+        {
+            // A matriz mantém o histórico de reaberturas mesmo depois de uma nova auditoria.
+            if (matriz["auditoria_reaberta"] is null) return false;
+            var conferidos = grupos.OfType<JsonObject>().Where(g => g["auditoria"]?.ToString() == "conferida")
+                .Select(g => g["id"]?.ToString()).ToHashSet();
+            if (matriz["auditoria_reaberta"] is JsonObject reaberta && reaberta["grupos"] is JsonArray afetados &&
+                afetados.All(id => id is not null && conferidos.Contains(id.ToString())) &&
+                LerRegistroParcial(Path.Combine(pasta, "auditoria-final.json"))?["situacao"]?.ToString() == "concluida")
+                return false;
+        }
+        File.Delete(Path.Combine(registro, "entrega-codex.sha256"));
+        File.Delete(Path.Combine(registro, "pacote-plugin.sha256"));
+        return true;
+    }
+
     /// <summary>A conta da rota (Codex ou Claude Code) confirmada antes da sessão; fora do ar ou sem login, espera e confere de novo até o
     /// cancelamento (nunca encerra).</summary>
     static async Task AguardarContaAsync(Provedor provedor, string executavel, Pecas pecas, string pasta, Action<IDictionary<string, string?>> ambiente,
-        string rota, DiarioAnaliseChatGpt diario, CancellationToken ct, Action<string, string, PerfilRodadaChatGpt?> informar, RotaResolvida conexao)
+        string rota, DiarioAnaliseChatGpt diario, CancellationToken ct, Action<string, string, PerfilRodadaChatGpt?> informar, RotaResolvida conexao,
+        IProgress<ProgressoAnalise> progresso)
     {
         informar("preparar_fontes", provedor switch
         {
@@ -477,10 +503,14 @@ public sealed partial class OrquestradorAnalise
             _ => !await ContaChatGptConfirmadaAsync(pecas, pasta, ct, ambiente, rota).ConfigureAwait(false),
         })
         {
+            if (tentativasConta == 0)
+                Anunciar(progresso, new(null, SituacaoDoControlador("AGUARDANDO_CONTA",
+                    $"Aguardando a conta do {ServicoDo(provedor)}. O Editor tentará novamente.", "preparar_fontes")));
             diario.Registrar("recuperacao", "Aguardando a conta " + provedor switch { Provedor.Claude => "Claude", Provedor.Antigravity => "Google do Antigravity", _ => "ChatGPT" },
                 provedor switch { Provedor.Claude => SemContaClaude, Provedor.Antigravity => SemContaAntigravity, _ => SemContaChatGpt });
             await Task.Delay(TimeSpan.FromSeconds(Math.Min(300, 2 << Math.Min(++tentativasConta, 8))), ct).ConfigureAwait(false);
         }
+        if (tentativasConta > 0) informar("preparar_fontes", "Conta confirmada. Preparando a sessão.", null);
     }
 
     /// <summary>Os argumentos da sessão do coordenador (Codex <c>exec</c> ou Claude Code <c>--print</c>); com <paramref name="sessao"/>, a retomada dela.</summary>

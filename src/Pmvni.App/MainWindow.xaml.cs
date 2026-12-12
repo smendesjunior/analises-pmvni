@@ -310,7 +310,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         if (!ajustes.LembrarJanela) return;
         try
         {
-            var maximizada = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
+            var maximizada = apresentadorAntesDoPdf != null ? maximizadaAntesDoPdf
+                : AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
             var r = ultimoRetangulo ?? new Windows.Graphics.RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
             var g = new JanelaGuardada(r.X, r.Y, r.Width, r.Height, maximizada);
             if (!g.Valida) return;
@@ -925,6 +926,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     void MontarModulo(Modulo m)
     {
         var anterior = moduloAtual;
+        if (anterior == Modulo.Pdf && m != Modulo.Pdf) RestaurarJanelaDoPdf();
         moduloAtual = m;
         if (m == Modulo.Pdf || anterior == Modulo.Pdf) AplicarLargura(Raiz.ActualWidth);
         if (m != Modulo.Acompanhamento) PararVigiaPlanilha();
@@ -960,6 +962,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Soltar(() => AtualizarModelosAsync(forcar: false)); // o registro de modelos do kit, lido uma vez por pasta do kit (habilita o Novo despacho)
         if (m == Modulo.Pdf) AtualizarModeloPdf();
         TrilhoModulos.Marcar(m);
+        if (anterior != m) Movimento.Pagina(AreaPaginas);
         TrocarPesquisaDeModulo(anterior, m);
         EntrarNoModuloDePastas(m);
         SincronizarPastas();
@@ -1058,6 +1061,20 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // sobre a janela sempre que o ponteiro parava num espaço vazio. As dicas dos botões já mostram cada atalho.
         Raiz.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         Raiz.KeyboardAccelerators.Clear();
+        var telaCheiaPdf = new KeyboardAccelerator { Key = VirtualKey.F11 };
+        var comandoTelaCheiaPdf = CatalogoPdf.Acoes.Single(p => p.Value.Nome == "Tela cheia").Key;
+        telaCheiaPdf.Invoked += async (_, a) =>
+        {
+            if (moduloAtual != Modulo.Pdf) return;
+            a.Handled = true;
+            await ExecutarComandoAsync(comandoTelaCheiaPdf);
+        };
+        Raiz.KeyboardAccelerators.Add(telaCheiaPdf);
+        SairTelaCheiaPdf.Click += async (_, _) => await TentarAsync(() =>
+        {
+            RestaurarJanelaDoPdf();
+            return Task.CompletedTask;
+        });
         foreach (var atalho in Atalhos.Mapa.Keys.Union(Atalhos.MapaLegislacao.Keys, StringComparer.Ordinal).Append("Ctrl+K"))
         {
             foreach (var (mods, tecla) in Teclas(atalho))

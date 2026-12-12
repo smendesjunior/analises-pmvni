@@ -203,6 +203,7 @@ public class RecuperacaoAnaliseLocalTestes
         var antes = Sha(estado);
         using (var trava = new FileStream(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
         {
+            if (OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException("Este teste requer bloqueio de região de arquivo.");
             trava.Lock(0, 1);
             Assert.Throws<IOException>(() => RecuperacaoAnaliseLocal.RestaurarLegado(origem, local, Id, "analise"));
         }
@@ -243,7 +244,8 @@ public class RecuperacaoAnaliseLocalTestes
         Assert.Equal("para_revisao", publicado.Situacao);
         Assert.Equal(Sha(documento), Sha(publicado.Documento!));
         var relida = RecuperacaoAnaliseLocal.EntregaPublicada(origem, Id);
-        Assert.True(relida?.ParaRevisao);
+        Assert.NotNull(relida);
+        Assert.True(relida.ParaRevisao);
         Assert.Equal(publicado.Documento, relida.Documento);
         entrega["execucao"] = "outra";
         Json(Em(controle, "delivery.json"), entrega);

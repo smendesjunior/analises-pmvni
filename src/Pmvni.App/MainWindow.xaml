@@ -243,14 +243,15 @@
       <local:PaginaAjustes x:Name="PaginaDeAjustes" Visibility="Collapsed"/>
       <local:PaginaSites x:Name="PaginaDeSites" Visibility="Collapsed"/>
       <!-- 2026-12-11: o CAD ganhou o cabeçalho de módulo dos demais (ícone, título e resumo); o desenho (WebView2) entra em AreaCad. -->
-      <Grid x:Name="PainelPdf" Visibility="Collapsed" Margin="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" RowSpacing="8">
-        <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto">
+      <Grid x:Name="PainelPdf" Visibility="Collapsed" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" RowSpacing="{StaticResource PmvniEspacoModulo}">
+        <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto,Auto">
           <local:IconeDeModulo Modulo="Pdf"/>
-          <StackPanel Grid.Column="1" VerticalAlignment="Center">
-            <TextBlock Text="PDF" Style="{StaticResource PmvniTituloPaginaStyle}"/>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock AutomationProperties.HeadingLevel="Level1" Text="PDF" Style="{StaticResource PmvniTituloPaginaStyle}"/>
             <TextBlock x:Name="ArquivoPdf" Text="Selecione uma região da prancha para perguntar à IA." Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
           <Button Grid.Column="2" x:Name="AlternarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Ia}" Content="Assistente" />
+          <Button Grid.Column="3" x:Name="SairTelaCheiaPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" Content="Sair da tela cheia" Visibility="Collapsed" ToolTipService.ToolTip="Sair da tela cheia (F11)"/>
         </Grid>
         <Grid Grid.Row="1" x:Name="CorpoPdf" ColumnDefinitions="*,Auto,Auto">
           <Grid x:Name="AreaPdf">
@@ -261,25 +262,25 @@
               <Button x:Name="RecentesPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Recentes}" Content="Arquivos recentes" HorizontalAlignment="Center"/>
             </StackPanel>
           </Grid>
-          <Thumb Grid.Column="1" x:Name="DivisorPdf" Width="9" VerticalAlignment="Stretch" AutomationProperties.Name="Redimensionar assistente">
+          <Thumb Grid.Column="1" x:Name="DivisorPdf" Width="{StaticResource PmvniEspacoModulo}" VerticalAlignment="Stretch" AutomationProperties.Name="Redimensionar assistente">
             <Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Border Width="3" Height="46" CornerRadius="2" Background="{ThemeResource TextFillColorTertiaryBrush}"/></Grid></ControlTemplate></Thumb.Template>
           </Thumb>
           <Grid x:Name="LateralPdf" Grid.Column="2" Width="390" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" Padding="12" RowSpacing="8" Style="{StaticResource PmvniPainelLateral}">
-            <TextBlock x:Name="NomeModeloPdf" TextWrapping="Wrap" Style="{StaticResource PmvniAjusteTitulo}"/>
+            <TextBlock x:Name="NomeModeloPdf" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" Style="{StaticResource PmvniAjusteTitulo}"/>
             <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
               <ComboBox x:Name="VistaPdf" HorizontalAlignment="Stretch" SelectedIndex="0" AutomationProperties.Name="Painel do assistente">
-                <x:String>Conversa</x:String><x:String>Marcados</x:String><x:String>Histórico</x:String><x:String>Favoritos</x:String>
+                <x:String>Conversa</x:String><x:String>Marcados</x:String><x:String>Histórico</x:String><x:String>Favoritos</x:String><x:String>Busca na prancha</x:String>
               </ComboBox>
               <Button Grid.Column="1" x:Name="NovaPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" Content="Nova conversa"/>
             </Grid>
             <ScrollViewer Grid.Row="2" x:Name="RolagemPdf" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
               <StackPanel x:Name="MensagensPdf" Spacing="10"/>
             </ScrollViewer>
-            <StackPanel Grid.Row="3" Spacing="4">
+            <ScrollViewer Grid.Row="3" MaxHeight="128" VerticalScrollBarVisibility="Auto"><StackPanel Spacing="4">
               <TextBlock x:Name="StatusPdf" TextWrapping="Wrap" IsTextSelectionEnabled="True" MaxLines="5" AutomationProperties.LiveSetting="Polite"/>
               <TextBlock x:Name="ContextoPdf" MaxLines="3" TextTrimming="CharacterEllipsis" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-              <ScrollViewer MaxHeight="92"><StackPanel x:Name="SelecoesPdf" Spacing="3"/></ScrollViewer>
-            </StackPanel>
+              <StackPanel x:Name="SelecoesPdf" Spacing="4"/>
+            </StackPanel></ScrollViewer>
             <TextBox x:Name="PedidoPdf" Grid.Row="4" PlaceholderText="Escreva seu pedido sobre a prancha…" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="170" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Pergunta sobre o PDF"/>
             <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
               <TextBlock Text="Ctrl + Enter" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -289,7 +290,7 @@
           </Grid>
         </Grid>
       </Grid>
-      <Grid x:Name="PainelCad" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
+      <Grid x:Name="PainelCad" RowSpacing="{StaticResource PmvniEspacoModulo}" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
         <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*">
           <local:IconeDeModulo Modulo="Cad"/>
           <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -312,10 +313,10 @@
       </Grid>
       <local:PaginaImoveis x:Name="PaginaDeImoveis" Visibility="Collapsed"/>
       <local:PaginaAcompanhamento x:Name="PaginaDeAcompanhamento" Visibility="Collapsed"/>
-      <Grid x:Name="PainelDoCorreio" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
-        <Grid Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,0,0,12" ColumnDefinitions="Auto,*,Auto" SizeChanged="AoRedimensionarCabecalhoCorreio">
+      <Grid x:Name="PainelDoCorreio" RowSpacing="{StaticResource PmvniEspacoModulo}" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
+        <Grid Style="{StaticResource PmvniCabecalhoModulo}" x:Name="CabecalhoCorreio" ColumnDefinitions="Auto,*,Auto" SizeChanged="AoRedimensionarCabecalhoCorreio">
           <local:IconeDeModulo Modulo="Correio"/>
-          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+          <StackPanel x:Name="DadosPastaCorreio" Grid.Column="1" Spacing="2" VerticalAlignment="Center">
             <!-- 2026-12-04: uma linha só, com reticências e a dica com o texto inteiro (AtualizarCabecalhoDoCorreio): um assunto longo em
                  duas linhas aumentava o cabeçalho e deslocava a janela embutida do e-mail. -->
             <TextBlock x:Name="TituloPastaCorreio" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1" Text="E-mail" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
@@ -323,14 +324,17 @@
           </StackPanel>
           <!-- 2026-12-11 (usuário: uma barra só no e-mail): Novo e-mail, Atualizar e Pesquisar ficam só na faixa de opções (Faixas.cs);
                aqui resta o campo que o Pesquisar da faixa abre. -->
-          <TextBox Grid.Column="2" x:Name="TermoDeBuscaCorreio" Visibility="Collapsed" Width="240" MaxLength="1024" VerticalAlignment="Center"
+          <Grid x:Name="PesquisaCorreio" Grid.Column="2" Visibility="Collapsed" VerticalAlignment="Center">
+            <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="TermoDeBuscaCorreio" ToolTipService.ToolTip="Enter para pesquisar · Esc para voltar" MaxLength="1024" VerticalAlignment="Center"
                    PlaceholderText="Pesquisar em todos os e-mails" AutomationProperties.Name="Pesquisar em todos os e-mails"
                    KeyDown="AoTeclarBuscaDoCorreio" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
+            <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+          </Grid>
         </Grid>
         <Grid Grid.Row="1" x:Name="AreaDeLeituraCorreio">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
-          <TextBlock x:Name="EstadoDoCorreio" TextWrapping="Wrap" MaxWidth="460"/>
-          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Despacho}" x:Name="AbrirCorreio" Content="Abrir e-mail" HorizontalAlignment="Center" Visibility="Collapsed" Click="ReabrirCorreio"/>
+          <TextBlock x:Name="EstadoDoCorreio" TextWrapping="Wrap" MaxWidth="460" TextAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.LiveSetting="Polite"/>
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Despacho}" x:Name="AbrirCorreio" Style="{StaticResource AccentButtonStyle}" Content="Abrir e-mail" HorizontalAlignment="Center" Visibility="Collapsed" Click="ReabrirCorreio"/>
         </StackPanel>
       </Grid>
       </Grid>

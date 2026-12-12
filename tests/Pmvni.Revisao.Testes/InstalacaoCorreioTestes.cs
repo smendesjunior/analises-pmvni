@@ -116,6 +116,9 @@ public class InstalacaoCorreioTestes
             Assert.Contains("\"mail-startup-done\"", cfg);
             Assert.Contains("copyMessages(", cfg);
             Assert.Contains("fccReplyFollowsParent = false", cfg);
+            Assert.Contains("PMVNI_EDITOR_NAV", cfg);
+            Assert.Contains("PMVNI_EDITOR_THEME", cfg);
+            Assert.Contains("@layer pmvni-editor", cfg);
             var antes = File.GetLastWriteTimeUtc(Path.Combine(pasta, "Correio", CorreioSoImap.NomeCfg));
             InstalacaoCorreio.ConfigurarServidorMunicipal(exe);
             Assert.Equal(antes, File.GetLastWriteTimeUtc(Path.Combine(pasta, "Correio", CorreioSoImap.NomeCfg)));
