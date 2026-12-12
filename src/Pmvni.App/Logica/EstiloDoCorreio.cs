@@ -197,6 +197,7 @@ internal static class EstiloDoCorreio
               }
               :root#msgcomposeWindow[data-pm-compose-tab]:not([data-pm-compose-customizing]) {
                 /* O tema nativo das ferramentas pode divergir do tema solicitado pelo Editor. */
+                #compose-toolbox #mail-menubar > menu,
                 #composeContentBox :is(#MsgHeadersToolbar, #FormatToolbox, #FormatToolbar),
                 #composeContentBox :is(#MsgHeadersToolbar, #FormatToolbox) * {
                   ${tema}

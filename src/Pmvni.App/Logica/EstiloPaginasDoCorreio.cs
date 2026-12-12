@@ -7,6 +7,17 @@ internal static class EstiloPaginasDoCorreio
     // Só altera legendas estáticas da página interna, inclusive nos painéis criados sob demanda.
     internal const string Legendas = """
             const legendas = new Map(Object.entries({
+              "qr-export-pane-header-mobile": "Exportar para dispositivo móvel",
+              "qr-export-description-email-accounts": "Use um código QR para transferir suas contas de e-mail deste computador para o Thunderbird no celular.",
+              "qr-export-get-app-google-play": ["", "Baixar o Thunderbird no Google Play", ""],
+              "qr-export-select-accounts-title": "Selecione as contas para exportar",
+              "qr-export-missing-accounts-support": ["Só é possível selecionar contas compatíveis com o Thunderbird para Android. ", "Ver tipos de conta compatíveis", ""],
+              "qr-export-passwords-legend": "Senhas",
+              "qr-export-include-passwords-label": "Incluir as senhas das contas no código QR",
+              "qr-export-web-sign-in-note": ["", "Atenção.", " Contas com acesso pela web, como Gmail ou Yahoo, exigem nova autenticação no celular."],
+              "qr-export-private-transfer-note": ["", "Transferência privada.", " As configurações e senhas passam diretamente deste computador para o celular. A Mozilla não recebe nem armazena esses dados."],
+              "qr-export-screen-privacy-tip": ["", "Proteja seus dados.", " Evite que outras pessoas vejam sua tela enquanto o código QR estiver visível."],
+              "qr-export-start-export": "Exportar",
               "managed-by-organization-notice": "O Thunderbird é gerenciado pela sua organização.",
               "enable-autoscroll-label": "Ativar rolagem automática",
               "display-language-legend": "Idioma de exibição",
@@ -27,7 +38,20 @@ internal static class EstiloPaginasDoCorreio
               "spellcheck-label": "Verificar a ortografia antes de enviar",
               "spellcheck-while-typing-label": "Verificar a ortografia enquanto digito",
               "window-layout-legend": "Organização da janela",
+              "accent-color-selection-label": "Cor dos botões principais e dos destaques",
+              "hide-titlebar-description": "Oculta a barra com o nome da janela para ganhar espaço na tela.",
               "hide-tabbar-single-tab-label": "Ocultar a barra de abas quando houver apenas uma aba",
+              "auto-hide-tabbar-second-tab-description": "A barra reaparece ao abrir uma segunda aba.",
+              "email-content": "Conteúdo do e-mail",
+              "remote-content-images-label": "Permitir conteúdo remoto (imagens e estilos)",
+              "remote-content-privacy-link": "Como o conteúdo remoto afeta a privacidade",
+              "global-privacy-control-label": "Pedir aos sites que não vendam nem compartilhem meus dados pessoais",
+              "passwords-registered-description": "O Thunderbird pode salvar as senhas das contas cadastradas.",
+              "view-saved-passwords-button": "Ver senhas salvas…",
+              "primary-password-session-description": "A senha principal protege todas as senhas e é solicitada uma vez por sessão.",
+              "use-primary-password-label": "Usar senha principal",
+              "spam-accounts-description": "Estas opções valem para todas as contas. Ajuste cada conta em Configurações de contas.",
+              "spam-move-folder-label": "Mover para a pasta de spam",
               "default-message-list-legend": "Lista de mensagens padrão",
               "appearance-view-style-select": "Estilo de exibição",
               "appearance-radio-card-view": "Cartões",
@@ -45,7 +69,14 @@ internal static class EstiloPaginasDoCorreio
                 const traduzir = el => {
                   const t = legendas.get(el.getAttribute("data-l10n-id"));
                   if (!t) return;
-                  if (["button","checkbox","menuitem","radio"].includes(el.localName)) {
+                  if (Array.isArray(t)) {
+                    // Preserva o link ou o destaque original e altera apenas o texto estático ao redor.
+                    const filho = el.firstElementChild;
+                    if (el.childElementCount !== 1 || !filho.matches("a,strong")) return;
+                    if (filho.textContent !== t[1]) filho.textContent = t[1];
+                    if (el.textContent !== t.join("")) el.replaceChildren(t[0], filho, t[2]);
+                  } else if (el.namespaceURI !== "http://www.w3.org/1999/xhtml" &&
+                             ["button","checkbox","menuitem","radio"].includes(el.localName)) {
                     if (el.getAttribute("label") !== t) el.setAttribute("label", t);
                   } else if (el.hasAttribute("value") && el.localName === "label") {
                     if (el.getAttribute("value") !== t) el.setAttribute("value", t);

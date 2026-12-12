@@ -187,8 +187,9 @@ public sealed partial class MainWindow
                   if (!el) continue;
                   el.classList.toggle("dark", modo.matches);
                   if (modo.matches && el.classList.contains("light")) el.classList.remove("light");
-                  if (["dark", "light"].includes(el.dataset.theme))
-                    el.dataset.theme = modo.matches ? "dark" : "light";
+                  const tema = modo.matches ? "dark" : "light";
+                  if (["dark", "light"].includes(el.dataset.theme) && el.dataset.theme !== tema)
+                    el.dataset.theme = tema;
                 }
               }
               modo.addEventListener("change", aplicar);
@@ -198,7 +199,7 @@ public sealed partial class MainWindow
                 if (!rx) {
                   const observar = new MutationObserver(aplicar);
                   for (const el of [document.documentElement, document.body])
-                    if (el) observar.observe(el, {attributes:true,attributeFilter:["class"]});
+                    if (el) observar.observe(el, {attributes:true,attributeFilter:["class", "data-theme"]});
                 }
               }, {once:true});
             })();

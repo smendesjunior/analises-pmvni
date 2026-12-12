@@ -6,6 +6,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 - A faixa de opções tem ícones centralizados no modo compacto e espaçamento regular entre ações. A pesquisa se adapta à largura disponível, inclusive com um relatório ou desenho aberto.
 - Os pares de botões aproveitam a largura do painel em Novo despacho, Acompanhamento e Comparar projetos. Em janelas estreitas, o rodapé do relatório usa duas linhas e o editor do despacho permite rolar até as últimas abas.
+- A barra de rolagem das folhas do despacho fica à direita, com espessura reduzida nos dois temas. O zoom mantém a folha centralizada mesmo quando o painel lateral está aberto.
 - No E-mail, Novo e-mail e Pesquisar ficaram mais próximos. A lista acomoda os filtros, as pastas e os horários. Os comandos de recebimento e de pastas têm símbolos próprios.
 - Em Imóveis e Alvarás, é possível rolar as tabelas até a última ação mantendo os títulos alinhados. No PDF, os comandos de uma mesma aba têm ícones distintos.
 - O WhatsApp agora fica logo abaixo de E-mail na barra lateral. O telefone dentro do balão identifica o módulo na barra, no cabeçalho e na pesquisa. Os atalhos de teclado continuam os mesmos.

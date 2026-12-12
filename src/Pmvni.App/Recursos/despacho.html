@@ -507,16 +507,15 @@
       display: flex;
       position: relative;
     }
-    /* direction: rtl só para a barra de rolagem ficar à esquerda, longe do painel lateral do app; o conteúdo volta a ltr na mesa. */
     main {
       flex: 1;
       overflow: auto;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--texto) 50%, transparent) transparent;
       padding: 18px;
       position: relative;
-      direction: rtl;
     }
     #mesa {
-      direction: ltr;
       position: relative;
       margin: 0 auto;
     }
@@ -3150,8 +3149,8 @@ SOFTWARE.
       $('#zoomValor').textContent = Math.round(z * 100) + '%';
       paginar();
       area.scrollTop = meio * area.scrollHeight - area.clientHeight / 2;
-      // Com a barra à esquerda (direction: rtl), a rolagem horizontal vai de -máximo a 0: centraliza a folha mais larga que a área.
-      area.scrollLeft = -Math.max(0, area.scrollWidth - area.clientWidth) / 2;
+      // A folha ampliada fica centralizada entre a borda esquerda e a barra de rolagem.
+      area.scrollLeft = Math.max(0, area.scrollWidth - area.clientWidth) / 2;
     }
     $('#zoomBarra').oninput = (e) => definirZoom(e.target.value / 100);
     let giro = 0;
