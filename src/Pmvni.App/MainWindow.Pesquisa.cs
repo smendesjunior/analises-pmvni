@@ -204,9 +204,8 @@ public sealed partial class MainWindow
     void TrocarPesquisaDeModulo(Modulo anterior, Modulo novo)
     {
         if (anterior != novo) termosPesquisa[anterior] = TemPesquisaPropria(anterior) ? CaixaPesquisa.Text : "";
-        // O texto de espera é sempre o da pesquisa geral; o alvo do módulo fica guardado (dica e roteiro).
+        // AjustarPesquisa adapta o texto de espera à largura. A dica continua específica do módulo.
         dicaDoModulo = DicaDaPesquisaDe(novo);
-        CaixaPesquisa.PlaceholderText = PesquisaGeral.Placeholder;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CaixaPesquisa, PesquisaGeral.NomeAcessivel);
         AplicarDicaDaPesquisa(null, novo); // o motivo (Relatórios sem relatório) vem de AtualizarPesquisaHabilitada
         esperaPesquisa?.Stop();

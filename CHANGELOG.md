@@ -2,6 +2,19 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.8.1
+
+- A faixa de opções tem ícones centralizados no modo compacto e espaçamento regular entre ações. A pesquisa se adapta à largura disponível, inclusive com um relatório ou desenho aberto.
+- Os pares de botões aproveitam a largura do painel em Novo despacho, Acompanhamento e Comparar projetos. Em janelas estreitas, o rodapé do relatório usa duas linhas e o editor do despacho permite rolar até as últimas abas.
+- No E-mail, Novo e-mail e Pesquisar ficaram mais próximos. A lista acomoda os filtros, as pastas e os horários. Os comandos de recebimento e de pastas têm símbolos próprios.
+- Em Imóveis e Alvarás, é possível rolar as tabelas até a última ação mantendo os títulos alinhados. No PDF, os comandos de uma mesma aba têm ícones distintos.
+- O WhatsApp agora fica logo abaixo de E-mail na barra lateral. O telefone dentro do balão identifica o módulo na barra, no cabeçalho e na pesquisa. Os atalhos de teclado continuam os mesmos.
+- WhatsApp Web e RX Assistente acompanham as mudanças entre os temas claro e escuro com a página aberta. O RX Assistente 1.0.205 vem incluído e é ativado ao abrir o módulo. A extensão usa o WhatsApp Web e a API do Google. Em Extensões, você pode abrir suas opções, desativá-la, removê-la ou reinstalá-la.
+- A janela Escrever e-mail ganhou uma faixa de comandos, campos alinhados e uma barra de formatação no padrão do Editor. Pessoas, Agenda, Tarefas, Conversa e Ajustes seguem o mesmo tema. A abertura aguarda a interface personalizada ficar pronta. Os ajustes têm navegação lateral, busca e seções em cartões.
+- No PDF, o contorno da seleção fecha durante o arraste e as identificações das áreas podem ser reposicionadas. No DWG, os painéis de seleção, camadas, cotas e assistente usam o mesmo padrão das demais barras laterais.
+- No visualizador 3D, o terreno acompanha o perfil das ruas e da BR-262. A malha mais detalhada junto às vias reduz os trechos de asfalto encobertos e preserva a passagem da água nas pontes.
+- Nos sistemas integrados, o login automático aguarda a confirmação de segurança e o botão de entrada ficar disponível antes de enviar o formulário.
+
 ## 6.8.0
 
 - PDF ganhou uma página própria. Abra uma prancha ou um arquivo de Processos, selecione uma região e faça a pergunta pela faixa ou pelo campo de texto. A resposta fica na lateral com as evidências, sem gerar relatório nem alterar o arquivo.

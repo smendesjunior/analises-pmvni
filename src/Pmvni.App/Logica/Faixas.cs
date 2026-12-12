@@ -29,12 +29,13 @@ public sealed record DefinicaoFaixa(Modulo Modulo, IReadOnlyList<AbaFaixa> Abas,
 public static class Faixas
 {
     internal const string NomePaginaInicial = "Página Inicial";
+    internal const string NomeAgendaCorreio = "Agenda";
 
     /// <summary>As situações de item do kit (<see cref="Situacoes.SitItem"/>) na ordem do menu Situação.</summary>
     public static IReadOnlyList<string> OrdemSituacoes { get; } = ["ATENDE", "NAO_ATENDE", "NAO_COMPROVADO", "DIVERGENCIA_INTERNA", "DECISAO_DO_ANALISTA"];
 
     /// <summary>Módulos que já funcionam, na ordem do trilho (Ajustes, se presente, embaixo).</summary>
-    public static IReadOnlyList<Modulo> Disponiveis { get; } = [Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.WhatsApp, Modulo.Ajustes];
+    public static IReadOnlyList<Modulo> Disponiveis { get; } = [Modulo.Correio, Modulo.WhatsApp, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes];
 
     /// <summary>Menu de recentes: <see cref="ComandoFaixa.Itens"/> vazio de propósito; a faixa pede os itens a quem a monta
     /// (<see cref="FaixaDeOpcoes.ItensDinamicos"/>) cada vez que o menu abre, porque eles vêm dos ajustes e dos arquivos que ainda existem.</summary>
@@ -451,7 +452,7 @@ public static class Faixas
             new("Navegação", [
                 new(ComandosApp.CorreioEmail, "E-mail", Glifos.Despacho),
                 new(ComandosApp.CorreioPessoas, "Pessoas", Glifos.Pessoas),
-                new(ComandosApp.CorreioCalendario, "Calendário", Glifos.Ano),
+                new(ComandosApp.CorreioCalendario, NomeAgendaCorreio, Glifos.Ano),
                 new(ComandosApp.CorreioTarefas, "Tarefas", Glifos.Conferir),
                 new(ComandosApp.CorreioConversa, "Conversa", Glifos.Comentario),
                 new(ComandosApp.CorreioAjustes, "Ajustes", Glifos.Engrenagem)
@@ -468,7 +469,7 @@ public static class Faixas
 
     static readonly ComandoFaixa AtualizarCorreio = new(ComandosApp.CorreioAtualizar, "Atualizar", Glifos.Atualizar, Descricao: "Atualizar mensagens");
 
-    internal static DefinicaoFaixa ParaCorreioContextual(IEnumerable<AbaFaixa> abasContextuais)
+    internal static DefinicaoFaixa ParaCorreioContextual(IEnumerable<AbaFaixa> abasContextuais, string categoria = "")
     {
         var modelo = Para(Modulo.Correio);
         var abas = abasContextuais.OrderBy(a => a.Nome switch
@@ -479,9 +480,11 @@ public static class Faixas
             _ => 3,
         }).ToList();
         if (abas.FirstOrDefault()?.Nome != NomePaginaInicial) abas.Insert(0, new(NomePaginaInicial, []));
-        // Atualizar é do Editor (não vem da barra do Thunderbird): fica à frente dos comandos do contexto.
-        abas[0] = abas[0] with { Comandos = [AtualizarCorreio, .. abas[0].Comandos.Where(c => c.Id != AtualizarCorreio.Id)] };
         abas.AddRange(modelo.Abas.Skip(1));
+        // Nessas páginas não há mensagens para criar, pesquisar ou atualizar. A agenda tem sincronização própria.
+        if (categoria is "addressbook" or "calendar" or "tasks" or "chat" or "settings")
+            return modelo with { Abas = abas, Primario = null, Secundario = null };
+        abas[0] = abas[0] with { Comandos = [AtualizarCorreio, .. abas[0].Comandos.Where(c => c.Id != AtualizarCorreio.Id)] };
         return modelo with { Abas = abas };
     }
 

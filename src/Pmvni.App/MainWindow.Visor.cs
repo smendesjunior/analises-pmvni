@@ -248,7 +248,8 @@ public sealed partial class MainWindow
         IconeDeAcao.SetGlifo(aplicar, Glifos.Marca);
         var padrao = new Button { Content = "Cor padrão", IsEnabled = ajustes.VisorCores.ContainsKey(id) };
         IconeDeAcao.SetGlifo(padrao, Glifos.Restaurar);
-        var botoes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { aplicar, padrao } };
+        aplicar.HorizontalAlignment = padrao.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var botoes = new GradeAdaptavel { MaxColunas = 2, LarguraMinima = 128, Espaco = 8, Children = { aplicar, padrao } };
         var painel = new StackPanel { Spacing = 12, Width = 320 };
         painel.Children.Add(new TextBlock { Text = "Cor de " + nome, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
         painel.Children.Add(seletor);

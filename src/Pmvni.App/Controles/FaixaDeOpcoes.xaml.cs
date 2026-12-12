@@ -182,7 +182,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
         var atual = nova.Abas.FirstOrDefault(a => a.Nome == aba);
         var focado = XamlRoot != null ? FocusManager.GetFocusedElement(XamlRoot) as Control : null;
         string? idFocado = focado?.Tag as string;
-        if (!definicao.Abas.Select(a => a.Nome).SequenceEqual(nova.Abas.Select(a => a.Nome)))
+        if (definicao.Primario != nova.Primario || definicao.Secundario != nova.Secundario ||
+            !definicao.Abas.Select(a => a.Nome).SequenceEqual(nova.Abas.Select(a => a.Nome)))
             Montar(nova, Faixas.IndiceDaAba(nova, aba));
         else
         {
@@ -372,6 +373,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
         foreach (var (id, mi) in itensDoPrimario) itensMenu[id] = mi;
         if (definicao is null || AbaAtual is not { } nome) return;
         var aba = definicao.Abas.First(a => a.Nome == nome);
+        PainelComandos.Visibility = definicao.Primario is null && aba.Comandos.Count == 0
+            ? Visibility.Collapsed : Visibility.Visible;
         string? grupoAnterior = null;
         foreach (var c in aba.Comandos.OrderBy(c => AcaoPerigosa(c.Id)))
         {

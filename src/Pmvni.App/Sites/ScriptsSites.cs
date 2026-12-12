@@ -29,20 +29,32 @@ static class ScriptsSites
           if (a && location.origin !== a.origem) return { senha: false, enviado: false };
           const senhas = todos('input[type=password]');
           if (senhas.length === 0) return { senha: false, enviado: false };
-          if (!a || !a.senha) return { senha: true, enviado: false };
           const s = senhas[0];
+          // A resposta fica no formulário do próprio site. Só se informa ao Editor se ainda é preciso aguardar.
+          const area = s.form || document;
+          const turnstile = area.querySelector('.cf-turnstile, [data-sitekey][data-response-field-name], iframe[src*="challenges.cloudflare.com"]');
+          const resposta = area.querySelector('input[name="cf-turnstile-response"]') ||
+            (turnstile?.dataset.responseFieldName && area.querySelector('input[name="' + CSS.escape(turnstile.dataset.responseFieldName) + '"]'));
+          const verificacao = !!(resposta || turnstile || document.querySelector('script[src*="challenges.cloudflare.com/turnstile/"]'));
+          const aguardar = { senha: true, enviado: false, aguardando: true };
+          if (verificacao && (!resposta || !resposta.value)) return aguardar;
+          if (verificacao && !a?.confirmada) return { senha: true, enviado: false, pronta: true };
+          if (!a || !a.senha) return { senha: true, enviado: false };
           const campos = todos('input:not([type=hidden]):not([type=password]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button])');
           const antes = campos.filter(c => c.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING);
           const u = antes[antes.length - 1];
           // Usuário guardado: escreve; sem ele, só segue se o campo já tem usuário (o site ou o navegador preencheram).
-          if (a.usuario) { if (!u) return { senha: true, enviado: false }; escrever(u, a.usuario); }
+          if (a.usuario) { if (!u) return { senha: true, enviado: false }; if (u.value !== a.usuario) escrever(u, a.usuario); }
           else if (u && !u.value) return { senha: true, enviado: false };
-          escrever(s, a.senha);
+          if (s.value !== a.senha) escrever(s, a.senha);
           for (const c of todos('input[type=checkbox]')) { const l = txt(c.closest('label') || c.parentElement).toLowerCase(); if (/lembr|manter|remember|conectado/.test(l) && !c.checked) clicar(c); }
           const f = s.form;
           const botao = (f ? todos('button, input[type=submit]', f) : []).find(b => b.type === 'submit' || /entrar|acessar|login|logar|ok/i.test(txt(b) || b.value))
             || todos('button, input[type=submit], a').find(b => /^(entrar|acessar|login|logar)$/i.test(txt(b) || b.value || ''));
-          if (botao) clicar(botao); else if (f) f.requestSubmit ? f.requestSubmit() : f.submit();
+          // A validação do site também pode mudar quando o usuário e a senha são preenchidos.
+          if (verificacao && (!resposta.isConnected || !resposta.value || !botao)) return aguardar;
+          if (botao?.matches(':disabled, [aria-disabled="true"]')) return aguardar;
+          if (botao) clicar(botao); else if (f) f.requestSubmit();
           else s.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
           return { senha: true, enviado: true };
         }

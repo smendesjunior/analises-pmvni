@@ -2,3 +2,5 @@ src/Pmvni.Composicao/ModeloOficial/** -text
 tests/referencias/** -text
 tests/corpus/** -text
 src/Pmvni.Legislacao/web/** -text
+src/Pmvni.App/Recursos/RXAssistente/** -text
+src/Pmvni.App/Recursos/RXAssistente/manifest.json whitespace=cr-at-eol

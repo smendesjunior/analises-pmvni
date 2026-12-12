@@ -56,7 +56,8 @@ public sealed partial class MainWindow
                 var outra => outra
             };
             bool menu = Verdadeiro(item, "menu");
-            var comando = new ComandoFaixa(PrefixoAcaoContextual + id, menu ? nome + " ▾" : nome,
+            string rotulo = GlifosDoCorreio.Rotulo(id, nome);
+            var comando = new ComandoFaixa(PrefixoAcaoContextual + id, menu ? rotulo + " ▾" : rotulo,
                 GlifosDoCorreio.Para(id, nome), Verdadeiro(item, "toggle") ? TipoComando.Alternar : TipoComando.Botao,
                 Descricao: nome, Grupo: grupo.Length > 0 ? grupo : null);
             lista.Add(new(id, comando, aba, Verdadeiro(item, "enabled"), Verdadeiro(item, "checked")));
@@ -69,11 +70,11 @@ public sealed partial class MainWindow
         categoriaDoCorreio = tipo;
         contextoDoCorreio = token;
         acoesDoContexto = novas;
-        if (novaEstrutura)
+        if (novaEstrutura || mudouCategoria)
         {
             var abas = novas.GroupBy(a => a.Aba).Select(aba => new AbaFaixa(aba.Key,
                 aba.GroupBy(a => a.Botao.Grupo).SelectMany(grupo => grupo.Select(a => a.Botao)).ToArray()));
-            faixaContextual = Faixas.ParaCorreioContextual(abas);
+            faixaContextual = Faixas.ParaCorreioContextual(abas, tipo);
             SincronizarFaixaContextual();
         }
         // Selecionar outra mensagem ou pasta muda o token. A aba inicial é selecionada quando a categoria da página muda.

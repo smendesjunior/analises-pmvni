@@ -383,20 +383,37 @@ function shape(name,attrs){
   svg.append(el);
   return el;
 }
+// A moldura e a alça vivem em pixels da tela. As coordenadas do PDF e do recorte nunca são arredondadas.
 function draw(pts,text,color,closed,index){
   if (!pts.length) return;
   const coords=pts.map(p=>map(p));
   const move=index==null?{}:{'data-move':index};
-  shape(closed?'polygon':'polyline',{points:coords.join(' '),stroke:color,'stroke-width':2,
-    fill:closed?color:'none','fill-opacity':.12,'pointer-events':'none',
+  const type=closed?'polygon':'polyline';
+  const path={points:coords.join(' '),'pointer-events':'none','stroke-linejoin':'round','stroke-linecap':'round'};
+  // Um filete claro separa o traço tanto das linhas do projeto quanto de fotografias.
+  shape(type,{...path,stroke:'#fff','stroke-width':2.5,'stroke-opacity':.8,fill:'none'});
+  shape(type,{...path,stroke:color,'stroke-width':1.25,fill:closed?color:'none','fill-opacity':.08,
     ...(items[index]?.template?move:{})});
-  if (text){
-    const [left,top]=bounds(coords);
-    const el=shape('text',{x:clamp(left+4,2,Math.max(2,vp.width-20)),y:Math.max(16,top-5),fill:color,...move});
-    el.textContent=text;
+  if (!text) return;
+  const [left,top]=bounds(coords);
+  const h=20, margem=2;
+  const alca=shape('rect',{rx:4,height:h,fill:color,stroke:'#fff','stroke-width':1,...move});
+  const el=shape('text',{fill:'#fff','text-anchor':'middle','dominant-baseline':'central',...move});
+  el.textContent=text.trim();
+  const limite=Math.max(0,vp.width-2*margem);
+  if (el.getComputedTextLength()+12>limite) el.textContent=label(index);
+  const w=Math.min(limite,Math.max(22,Math.ceil(el.getComputedTextLength())+12));
+  const x=clamp(Math.round(left),margem,vp.width-w-margem);
+  const y=clamp(Math.round(top)+(top>=h+5?-h-3:3),margem,vp.height-h-margem);
+  alca.setAttribute('width',w);
+  alca.setAttribute('x',x);
+  alca.setAttribute('y',y);
+  el.setAttribute('x',x+w/2);
+  el.setAttribute('y',y+h/2);
+  for (const parte of [alca,el]){
     const title=document.createElementNS(svg.namespaceURI,'title');
-    title.textContent='Arraste a etiqueta para mover a região';
-    el.append(title);
+    title.textContent=text.trim()+' · Arraste a etiqueta para mover a região';
+    parte.append(title);
   }
 }
 const pageScales = () => active.scales.filter(s=>s.page===active.page);
@@ -469,7 +486,14 @@ function paint(){
     if (!here(a) || gesture?.index===i) return;
     draw(a.pts,label(i)+' '+measureText(a),i%2?'#93460b':'#006853',a.closed??a.pts.length>2,i);
   });
-  if (points.length) draw(points,'','#0969b2',tool==='Gabarito'||tool==='Círculo');
+  if (points.length){
+    const i=gesture?.index, movendo=items[i];
+    // Um retângulo precisa mostrar os quatro lados já durante o arraste.
+    const closed=movendo ? (movendo.closed??points.length>2)
+      : tool==='Gabarito'||tool==='Círculo'||(points.length===4 && !poly() && !freehand());
+    const indice=movendo?i:(multi||gesture?.add?items.length:0);
+    draw(points,'',indice%2?'#93460b':'#006853',closed);
+  }
   showScale(points[0]);
 }
 function snapMark(){

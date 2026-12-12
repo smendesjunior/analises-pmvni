@@ -449,7 +449,7 @@ public sealed partial class MainWindow
                       Background="{ThemeResource AccentFillColorDefaultBrush}"/>
               <Grid Padding="12,6,12,6" ColumnSpacing="12">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <FontIcon x:Name="Icone" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                <Grid x:Name="Icone" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                 <Border Grid.Column="2" VerticalAlignment="Center" CornerRadius="8" Padding="8,1,8,2" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
                   <TextBlock x:Name="Categoria"/>
                 </Border>
@@ -460,14 +460,25 @@ public sealed partial class MainWindow
               </Grid>
             </Grid>
             """);
-        var icone = (FontIcon)linha.FindName("Icone");
-        icone.Glyph = item switch
+        var icone = (Grid)linha.FindName("Icone");
+        if (item is { Tipo: TipoResultadoGeral.Modulo, Modulo: Modulo.WhatsApp })
+            icone.Children.Add(new IconeDeModulo
+            {
+                Modulo = Modulo.WhatsApp, Width = 20, Height = 20,
+                Style = (Style)Application.Current.Resources["PmvniGlifoModuloInativoStyle"],
+            });
+        else
         {
-            { Tipo: TipoResultadoGeral.Funcao, Dado: string id } => FaixaDeOpcoes.GlifoDoComando(id, item.Glifo),
-            { Tipo: TipoResultadoGeral.Modulo, Modulo: Modulo modulo } => Glifos.DoModulo(modulo),
-            _ => item.Glifo,
-        };
-        icone.Style = (Style)Application.Current.Resources["PmvniIconeAcaoSecundario"];
+            var glifo = item switch
+            {
+                { Tipo: TipoResultadoGeral.Funcao, Dado: string id } => FaixaDeOpcoes.GlifoDoComando(id, item.Glifo),
+                { Tipo: TipoResultadoGeral.Modulo, Modulo: Modulo modulo } => Glifos.DoModulo(modulo),
+                _ => item.Glifo,
+            };
+            var fonte = new FontIcon { Glyph = glifo, Style = (Style)Application.Current.Resources["PmvniIconeAcaoSecundario"] };
+            AutomationProperties.SetAccessibilityView(fonte, AccessibilityView.Raw);
+            icone.Children.Add(fonte);
+        }
         // 1.0.0: o trecho que casa com o termo fica em negrito (a cor continua a do tema, claro ou escuro).
         var titulo = (TextBlock)linha.FindName("Titulo");
         titulo.Style = (Style)Application.Current.Resources["PmvniAjusteTitulo"];

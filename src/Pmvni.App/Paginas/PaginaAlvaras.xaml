@@ -10,6 +10,23 @@
     </Style>
   </UserControl.Resources>
   <Grid Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,Auto,*,Auto">
+    <VisualStateManager.VisualStateGroups>
+      <VisualStateGroup>
+        <VisualState x:Name="FiltrosNaMesmaLinha">
+          <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="1080"/></VisualState.StateTriggers>
+        </VisualState>
+        <VisualState x:Name="FiltrosEmDuasLinhas">
+          <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0"/></VisualState.StateTriggers>
+          <VisualState.Setters>
+            <Setter Target="CampoTexto.(Grid.ColumnSpan)" Value="2"/>
+            <Setter Target="Filtros.(Grid.Column)" Value="0"/>
+            <Setter Target="Filtros.(Grid.ColumnSpan)" Value="2"/>
+            <Setter Target="Filtros.(Grid.Row)" Value="1"/>
+            <Setter Target="Filtros.Margin" Value="0,8,0,0"/>
+          </VisualState.Setters>
+        </VisualState>
+      </VisualStateGroup>
+    </VisualStateManager.VisualStateGroups>
     <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto">
       <local:IconeDeModulo Modulo="Alvaras"/>
       <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -21,42 +38,25 @@
 
     <StackPanel Grid.Row="1">
       <Grid Margin="0,12,0,0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Padding="8" Style="{StaticResource PmvniPainelLateral}">
-        <VisualStateManager.VisualStateGroups>
-          <VisualStateGroup>
-            <VisualState x:Name="FiltrosNaMesmaLinha">
-              <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="1080"/></VisualState.StateTriggers>
-            </VisualState>
-            <VisualState x:Name="FiltrosEmDuasLinhas">
-              <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0"/></VisualState.StateTriggers>
-              <VisualState.Setters>
-                <Setter Target="CampoTexto.(Grid.ColumnSpan)" Value="2"/>
-                <Setter Target="Filtros.(Grid.Column)" Value="0"/>
-                <Setter Target="Filtros.(Grid.ColumnSpan)" Value="2"/>
-                <Setter Target="Filtros.(Grid.Row)" Value="1"/>
-                <Setter Target="Filtros.Margin" Value="0,8,0,0"/>
-              </VisualState.Setters>
-            </VisualState>
-          </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
         <Grid x:Name="CampoTexto">
           <TextBox x:Name="CaixaPesquisa" x:FieldModifier="internal" Style="{StaticResource PmvniCampoPesquisa}"
                    PlaceholderText="Pesquisar por processo, requerente, assunto ou endereço" AutomationProperties.Name="Pesquisar por processo, requerente, assunto ou endereço"/>
           <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" Margin="12,0" HorizontalAlignment="Left"
                     IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
         </Grid>
-        <StackPanel x:Name="Filtros" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-          <ComboBox x:Name="CaixaAno" x:FieldModifier="internal" MinWidth="112" VerticalAlignment="Center" AutomationProperties.Name="Ano do processo"/>
-          <ComboBox x:Name="CaixaDocumentos" x:FieldModifier="internal" SelectedIndex="0" MinWidth="155" VerticalAlignment="Center" AutomationProperties.Name="Documentos">
+        <Grid x:Name="Filtros" Grid.Column="1" ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+          <ComboBox x:Name="CaixaAno" Grid.Column="0" HorizontalAlignment="Stretch" x:FieldModifier="internal" MinWidth="112" VerticalAlignment="Center" AutomationProperties.Name="Ano do processo"/>
+          <ComboBox x:Name="CaixaDocumentos" Grid.Column="1" HorizontalAlignment="Stretch" x:FieldModifier="internal" SelectedIndex="0" MinWidth="155" VerticalAlignment="Center" AutomationProperties.Name="Documentos">
             <ComboBoxItem Content="Documentos: todos"/>
             <ComboBoxItem Content="Com documentos"/>
             <ComboBoxItem Content="Sem documentos"/>
             <ComboBoxItem Content="GED a consultar"/>
           </ComboBox>
-          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="LimparFiltros" x:FieldModifier="internal" Content="Limpar filtros" VerticalAlignment="Center"/>
-          <Button x:Name="BotaoPesquisar" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" VerticalAlignment="Center" AutomationProperties.Name="Pesquisar">
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="LimparFiltros" Grid.Column="2" HorizontalAlignment="Stretch" x:FieldModifier="internal" Content="Limpar filtros" VerticalAlignment="Center"/>
+          <Button x:Name="BotaoPesquisar" Grid.Column="3" HorizontalAlignment="Stretch" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" VerticalAlignment="Center" AutomationProperties.Name="Pesquisar">
             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16"/><TextBlock Text="Pesquisar"/></StackPanel>
           </Button>
-        </StackPanel>
+        </Grid>
       </Grid>
       <local:AreaDeAvisos RecuoAberto="0,12,0,0">
         <InfoBar x:Name="Aviso" x:FieldModifier="internal" IsClosable="True" IsOpen="False"/>
@@ -65,76 +65,84 @@
 
     <Border Grid.Row="2" Margin="0,12,0,0" Style="{StaticResource PmvniSuperficieElevada}" CornerRadius="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-      <Grid RowDefinitions="Auto,Auto,*,Auto">
+      <Grid RowDefinitions="Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" Padding="16,10">
           <TextBlock Text="Processos encontrados" Style="{StaticResource PmvniTituloSecao}" AutomationProperties.HeadingLevel="Level2"/>
           <TextBlock Grid.Column="1" x:Name="TextoContagem" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}"
                      VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
         </Grid>
-        <Grid Grid.Row="1" Padding="16,0" MinHeight="38" ColumnSpacing="16" ColumnDefinitions="156,1.9*,3.4*,116,84,2.15*,196" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
-          <TextBlock HorizontalAlignment="Center" Style="{StaticResource TituloColuna}"><Run Text="PROCESSO" FontWeight="Bold" FontSize="14"/><Run Text="/ANO"/></TextBlock>
-          <TextBlock Grid.Column="1" Text="REQUERENTE" Style="{StaticResource TituloColuna}"/>
-          <TextBlock Grid.Column="2" Text="ASSUNTO / SOLICITAÇÃO" Style="{StaticResource TituloColuna}"/>
-          <TextBlock Grid.Column="3" Text="SITUAÇÃO" HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource TituloColuna}"/>
-          <TextBlock Grid.Column="4" Text="ÁREA (m²)" HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource TituloColuna}"/>
-          <TextBlock Grid.Column="5" Text="ENDEREÇO" Style="{StaticResource TituloColuna}"/>
-          <TextBlock Grid.Column="6" Text="DOCUMENTOS" Style="{StaticResource TituloColuna}"/>
-        </Grid>
-        <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="2" SelectionMode="Single" AutomationProperties.Name="Processos encontrados" Padding="0">
-          <ListView.ItemContainerStyle>
-            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-              <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-              <Setter Property="Padding" Value="0"/>
-              <Setter Property="Margin" Value="0"/>
-              <Setter Property="MinHeight" Value="58"/>
-            </Style>
-          </ListView.ItemContainerStyle>
-          <ListView.ItemTemplate>
-            <DataTemplate x:DataType="local:LinhaAlvara">
-              <Grid Padding="16,8" ColumnSpacing="16" ColumnDefinitions="156,1.9*,3.4*,116,84,2.15*,196"
-                    BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" AutomationProperties.Name="{x:Bind NomeAcessivel}">
-                <Border MinWidth="60" MinHeight="28" Padding="9,2" CornerRadius="16" HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Background="{ThemeResource PmvniTonalFundo}" BorderBrush="{ThemeResource PmvniTonalBorda}" BorderThickness="1">
-                  <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource PmvniTonalTexto}" IsTextSelectionEnabled="True" TextWrapping="Wrap"><Run Text="{x:Bind Numero}" FontSize="18" FontWeight="Bold"/><Run Text="{x:Bind SufixoAno}" FontSize="14"/></TextBlock>
-                </Border>
-                <TextBlock Grid.Column="1" Text="{x:Bind Nome}" TextAlignment="Left" Foreground="{ThemeResource PmvniTonalTexto}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
-                <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
-                  <TextBlock Text="{x:Bind Tipo}" TextAlignment="Left" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                  <TextBlock Text="{x:Bind Observacao}" TextAlignment="Left" Visibility="{x:Bind TemObservacao}" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-                </StackPanel>
-                <Border Grid.Column="3" Style="{StaticResource PmvniSeloErro}" Visibility="{x:Bind TemSituacao}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                  <TextBlock Text="{x:Bind Situacao}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
-                </Border>
-                <Border Grid.Column="3" Style="{StaticResource PmvniSeloSucesso}" Visibility="{x:Bind Aprovado}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                  <TextBlock Text="APROVADO" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
-                </Border>
-                <TextBlock Grid.Column="4" Text="{x:Bind Area}" TextAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                <StackPanel Grid.Column="5" VerticalAlignment="Center" Spacing="3">
-                  <TextBlock Text="{x:Bind Endereco, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                  <TextBlock Text="{x:Bind InscricaoPdf, Mode=OneWay}" Visibility="{x:Bind TemInscricaoPdf, Mode=OneWay}" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                  <Button Tag="{x:Bind}" Content="{x:Bind TextoMapa, Mode=OneWay}" IsEnabled="{x:Bind PodeLocalizarMapa, Mode=OneWay}" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Mapa}" Click="AoMostrarNoMapa"
-                          Style="{StaticResource PmvniPainelBotaoPequeno}" ToolTipService.ToolTip="Localizar o imóvel deste protocolo no visualizador QGIS"/>
-                </StackPanel>
-                <StackPanel Grid.Column="6" Spacing="4" VerticalAlignment="Center">
-                  <Button IsEnabled="{x:Bind TemPdf, Mode=OneWay}" Click="AoClicarNoPdf" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                          Style="{StaticResource PmvniPainelBotaoPequeno}" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind AcaoPdfAcessivel, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DicaPdf, Mode=OneWay}">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
-                      <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="15" AutomationProperties.AccessibilityView="Raw"/>
-                      <TextBlock Grid.Column="1" Text="{x:Bind TextoPdf, Mode=OneWay}" TextAlignment="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                      <FontIcon Grid.Column="2" Glyph="{x:Bind GlifoAcaoPdf, Mode=OneWay}" FontSize="12" Visibility="{x:Bind MostraGlifoAcao, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw"/>
-                    </Grid>
-                  </Button>
-                  <Button Content="Abrir no Explorer" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Pasta}" Click="AoAbrirNoExplorer"
-                          Style="{StaticResource PmvniPainelBotaoPequeno}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                          IsEnabled="{x:Bind PodeExplorer}" AutomationProperties.Name="{x:Bind AcaoExplorerAcessivel}" ToolTipService.ToolTip="{x:Bind DicaExplorer}"/>
-                </StackPanel>
-              </Grid>
-            </DataTemplate>
-          </ListView.ItemTemplate>
-        </ListView>
-        <local:EstadoVazio x:Name="Vazio" x:FieldModifier="internal" Grid.Row="2" Visibility="Collapsed"/>
-        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+        <!-- Em 1232 DIPs sobram 159 para Endereço, incluindo o botão Mostrar no mapa. Só a lista rola na vertical. -->
+        <ScrollViewer Grid.Row="1" x:Name="RolagemTabela" Visibility="{Binding Visibility, ElementName=Lista}"
+                      HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False">
+          <Grid RowDefinitions="Auto,*" MinWidth="1232" Width="{Binding ViewportWidth, ElementName=RolagemTabela}">
+            <Grid Padding="16,0" MinHeight="38" ColumnSpacing="16" ColumnDefinitions="156,1.9*,3.4*,116,84,2.15*,196" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+              <TextBlock HorizontalAlignment="Center" Style="{StaticResource TituloColuna}"><Run Text="PROCESSO" FontWeight="Bold" FontSize="14"/><Run Text="/ANO"/></TextBlock>
+              <TextBlock Grid.Column="1" Text="REQUERENTE" Style="{StaticResource TituloColuna}"/>
+              <TextBlock Grid.Column="2" Text="ASSUNTO / SOLICITAÇÃO" Style="{StaticResource TituloColuna}"/>
+              <TextBlock Grid.Column="3" Text="SITUAÇÃO" HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource TituloColuna}"/>
+              <TextBlock Grid.Column="4" Text="ÁREA (m²)" HorizontalAlignment="Center" TextAlignment="Center" Style="{StaticResource TituloColuna}"/>
+              <TextBlock Grid.Column="5" Text="ENDEREÇO" Style="{StaticResource TituloColuna}"/>
+              <TextBlock Grid.Column="6" Text="DOCUMENTOS" Style="{StaticResource TituloColuna}"/>
+            </Grid>
+            <ListView x:Name="Lista" x:FieldModifier="internal" Grid.Row="1" SelectionMode="Single" AutomationProperties.Name="Processos encontrados" Padding="0"
+                      ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                  <Setter Property="Padding" Value="0"/>
+                  <Setter Property="Margin" Value="0"/>
+                  <Setter Property="MinHeight" Value="58"/>
+                </Style>
+              </ListView.ItemContainerStyle>
+              <ListView.ItemTemplate>
+                <DataTemplate x:DataType="local:LinhaAlvara">
+                  <Grid Padding="16,8" ColumnSpacing="16" ColumnDefinitions="156,1.9*,3.4*,116,84,2.15*,196"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" AutomationProperties.Name="{x:Bind NomeAcessivel}">
+                    <Border MinWidth="60" MinHeight="28" Padding="9,2" CornerRadius="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Background="{ThemeResource PmvniTonalFundo}" BorderBrush="{ThemeResource PmvniTonalBorda}" BorderThickness="1">
+                      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource PmvniTonalTexto}" IsTextSelectionEnabled="True" TextWrapping="Wrap"><Run Text="{x:Bind Numero}" FontSize="18" FontWeight="Bold"/><Run Text="{x:Bind SufixoAno}" FontSize="14"/></TextBlock>
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="{x:Bind Nome}" TextAlignment="Left" Foreground="{ThemeResource PmvniTonalTexto}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
+                    <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{x:Bind Tipo}" TextAlignment="Left" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                      <TextBlock Text="{x:Bind Observacao}" TextAlignment="Left" Visibility="{x:Bind TemObservacao}" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <Border Grid.Column="3" Style="{StaticResource PmvniSeloErro}" Visibility="{x:Bind TemSituacao}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                      <TextBlock Text="{x:Bind Situacao}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                    </Border>
+                    <Border Grid.Column="3" Style="{StaticResource PmvniSeloSucesso}" Visibility="{x:Bind Aprovado}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                      <TextBlock Text="APROVADO" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                    </Border>
+                    <TextBlock Grid.Column="4" Text="{x:Bind Area}" TextAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="5" VerticalAlignment="Center" Spacing="3">
+                      <TextBlock Text="{x:Bind Endereco, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                      <TextBlock Text="{x:Bind InscricaoPdf, Mode=OneWay}" Visibility="{x:Bind TemInscricaoPdf, Mode=OneWay}" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                      <Button Tag="{x:Bind}" Content="{x:Bind TextoMapa, Mode=OneWay}" IsEnabled="{x:Bind PodeLocalizarMapa, Mode=OneWay}" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Mapa}" Click="AoMostrarNoMapa"
+                              Style="{StaticResource PmvniPainelBotaoPequeno}" ToolTipService.ToolTip="Localizar o imóvel deste protocolo no visualizador QGIS"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="6" Spacing="4" VerticalAlignment="Center">
+                      <Button IsEnabled="{x:Bind TemPdf, Mode=OneWay}" Click="AoClicarNoPdf" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              Style="{StaticResource PmvniPainelBotaoPequeno}" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind AcaoPdfAcessivel, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DicaPdf, Mode=OneWay}">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                          <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="15" AutomationProperties.AccessibilityView="Raw"/>
+                          <TextBlock Grid.Column="1" Text="{x:Bind TextoPdf, Mode=OneWay}" TextAlignment="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                          <FontIcon Grid.Column="2" Glyph="{x:Bind GlifoAcaoPdf, Mode=OneWay}" FontSize="12" Visibility="{x:Bind MostraGlifoAcao, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw"/>
+                        </Grid>
+                      </Button>
+                      <Button Content="Abrir no Explorer" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Pasta}" Click="AoAbrirNoExplorer"
+                              Style="{StaticResource PmvniPainelBotaoPequeno}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                              IsEnabled="{x:Bind PodeExplorer}" AutomationProperties.Name="{x:Bind AcaoExplorerAcessivel}" ToolTipService.ToolTip="{x:Bind DicaExplorer}"/>
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+          </Grid>
+        </ScrollViewer>
+        <local:EstadoVazio x:Name="Vazio" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed"/>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Padding="16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
           <TextBlock x:Name="Rodape" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
           <TextBlock Grid.Column="1" Text="Ordenação: ano e número do processo" Style="{StaticResource PmvniSecondaryTextStyle}"/>
         </Grid>

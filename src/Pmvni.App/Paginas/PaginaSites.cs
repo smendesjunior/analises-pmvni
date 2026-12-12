@@ -422,14 +422,42 @@ public sealed partial class PaginaSites : Grid
             var origem = new Uri(Modulos.Endereco(m)).GetLeftPart(UriPartial.Authority);
             if (!Uri.TryCreate(core.Source, UriKind.Absolute, out var pagina) ||
                 !string.Equals(pagina.GetLeftPart(UriPartial.Authority), origem, StringComparison.OrdinalIgnoreCase)) return false;
-            if (CofreSites.Saiu(Raiz, m) || CofreSites.LerLogin(Raiz, m) is not { } cred) return false;
-            if (!await TemSenhaAVistaAsync(core)) return false;
-            if (CofreSites.Saiu(Raiz, m)) return false;
-            var r = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Login, new { origem, usuario = cred.Usuario, senha = cred.Senha }));
-            using var d = JsonDocument.Parse(r);
-            var enviada = d.RootElement.ValueKind == JsonValueKind.Object && d.RootElement.GetProperty("enviado").GetBoolean();
-            if (enviada) tentativa.EnviadaEm = DateTime.UtcNow;
-            return enviada;
+            if (CofreSites.Saiu(Raiz, m) || !CofreSites.TemLogin(Raiz, m)) return false;
+            var endereco = core.Source;
+            // No Essencial o formulário aparece antes do componente de verificação.
+            // Esperar não consome uma tentativa de login e deixa a verificação interativa disponível.
+            if (m == Modulo.Essencial) await Task.Delay(800);
+            var limite = DateTime.UtcNow.AddSeconds(90);
+            var confirmada = false;
+            while (core.Source == endereco && DateTime.UtcNow < limite && !CofreSites.Saiu(Raiz, m)
+                && tentativasLogin.TryGetValue(core, out var atual) && ReferenceEquals(atual, tentativa))
+            {
+                var estado = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Login, new { origem }));
+                using var documento = JsonDocument.Parse(estado);
+                var dados = documento.RootElement;
+                if (dados.ValueKind != JsonValueKind.Object || !dados.GetProperty("senha").GetBoolean()) return false;
+                var pronta = dados.TryGetProperty("pronta", out var ok) && ok.ValueKind == JsonValueKind.True;
+                if (dados.TryGetProperty("aguardando", out _) || (pronta && !confirmada))
+                {
+                    confirmada = pronta;
+                    await Task.Delay(500);
+                    continue;
+                }
+                if (core.Source != endereco || CofreSites.Saiu(Raiz, m) || CofreSites.LerLogin(Raiz, m) is not { } cred) return false;
+                var r = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Login,
+                    new { origem, usuario = cred.Usuario, senha = cred.Senha, confirmada = pronta }));
+                using var d = JsonDocument.Parse(r);
+                if (d.RootElement.ValueKind != JsonValueKind.Object) return false;
+                if (d.RootElement.GetProperty("enviado").GetBoolean())
+                {
+                    tentativa.EnviadaEm = DateTime.UtcNow;
+                    return true;
+                }
+                if (!d.RootElement.TryGetProperty("aguardando", out _) && !d.RootElement.TryGetProperty("pronta", out _)) return false;
+                confirmada = false;
+                await Task.Delay(500);
+            }
+            return false;
         }
         catch (Exception e) { RegistroErros.Gravar("sites.login", e); return false; }
         finally { tentativa.EmCurso = false; }

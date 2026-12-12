@@ -13,7 +13,6 @@ public sealed partial class MainWindow
     Process? processoCorreio;
     DispatcherQueueTimer? relogioCorreio;
     nint janelaCorreio;
-    int estiloCorreio;
     DateTime inicioCorreio;
     (int X,int Y,int W,int H)? limitesCorreio;
     bool exibindoCorreio, preparandoCorreio;
@@ -51,7 +50,16 @@ public sealed partial class MainWindow
         }
         if (TravaDeProgramas.Permitidos != null) return;
         if (processoCorreio == null || processoCorreio.HasExited) _ = IniciarCorreioAsync();
-        else if (relogioCorreio is { } relogio) { relogio.Interval = TimeSpan.FromMilliseconds(janelaCorreio == 0 ? 50 : 200); relogio.Start(); }
+        else
+        {
+            if (!interfaceCorreioPronta)
+            {
+                inicioCorreio = DateTime.UtcNow;
+                EstadoDoCorreio.Text = "Aguardando a interface do e-mail…";
+                AbrirCorreio.Visibility = Visibility.Collapsed;
+            }
+            IniciarRelogioCorreio();
+        }
     }
 
     int? destinoCorreioPendente;
@@ -128,18 +136,14 @@ public sealed partial class MainWindow
             info.Environment["PMVNI_PROCESS_BRIDGE"] = ponteProcessos;
             info.Environment["PMVNI_MAIL_HISTORY"] = "1";
             info.Environment["PMVNI_EDITOR_NAV"] = "1";
-            info.Environment["PMVNI_EDITOR_THEME"] = Raiz.RequestedTheme switch
-            {
-                ElementTheme.Light => "light",
-                ElementTheme.Dark => "dark",
-                _ => "system"
-            };
+            info.Environment["PMVNI_EDITOR_THEME"] = TemaAtualCorreio;
+            PublicarTemaCorreio();
             info.ArgumentList.Add("-no-remote");
             info.ArgumentList.Add("-profile");
             info.ArgumentList.Add(perfil);
             ReiniciarEstadoDoCorreio();
-            inicioSessaoCorreio = DateTime.UtcNow;
             processoCorreio = Process.Start(info) ?? throw new IOException("O Windows não conseguiu iniciar o e-mail.");
+            inicioSessaoCorreio = processoCorreio.StartTime.ToUniversalTime();
             GravarSessaoDoCorreio(processoCorreio);
             inicioCorreio = DateTime.UtcNow;
             EstadoDoCorreio.Text = "Abrindo e-mail…";
@@ -152,6 +156,25 @@ public sealed partial class MainWindow
 
     bool encerrandoCorreio;
 
+    string TemaAtualCorreio => Raiz.ActualTheme == ElementTheme.Dark ? "dark" : "light";
+
+    // A janela e as composições abertas compartilham o tema sem recriar o processo do correio.
+    void PublicarTemaCorreio()
+    {
+        if (encerrandoCorreio || !Directory.Exists(ponteProcessos)) return;
+        try
+        {
+            var destino = Path.Combine(ponteProcessos, "tema-editor.txt");
+            var temporario = destino + ".tmp";
+            File.WriteAllText(temporario, TemaAtualCorreio);
+            File.Move(temporario, destino, true);
+        }
+        catch (Exception erro) when (erro is IOException or UnauthorizedAccessException)
+        {
+            RegistroErros.Gravar("correio.tema", erro);
+        }
+    }
+
     void IniciarRelogioCorreio()
     {
         if (relogioCorreio == null)
@@ -160,7 +183,7 @@ public sealed partial class MainWindow
             relogioCorreio.Tick += (_, _) => AtualizarJanelaCorreio();
         }
         // Procurando a janela do correio: olha a cada 50 ms; com ela incorporada, volta a 200 ms (AtualizarJanelaCorreio).
-        relogioCorreio.Interval = TimeSpan.FromMilliseconds(janelaCorreio == 0 ? 50 : 200);
+        relogioCorreio.Interval = TimeSpan.FromMilliseconds(janelaCorreio == 0 || !interfaceCorreioPronta ? 50 : 200);
         relogioCorreio.Start();
     }
 
@@ -268,7 +291,10 @@ public sealed partial class MainWindow
                     InstalacaoCorreio.ConfigurarServidorMunicipal(exe);
                     processoCorreio?.Dispose();
                     processoCorreio = Process.GetProcessById(candidato.Id);
+                    // O complemento só regrava quando o conteúdo muda. O estado deste processo continua válido.
+                    LimparEstadoDoCorreio();
                     inicioSessaoCorreio = candidato.StartTime.ToUniversalTime();
+                    PublicarTemaCorreio();
                     inicioCorreio = DateTime.UtcNow;
                     IniciarRelogioCorreio();
                     AtualizarJanelaCorreio(h);
@@ -286,6 +312,7 @@ public sealed partial class MainWindow
     void MostrarFalhaCorreio(string mensagem)
     {
         relogioCorreio?.Stop();
+        OcultarPainelCorreio();
         LimparEstadoDoCorreio();
         PaginaDeAjustes.EstadoPreferencias.Text = mensagem;
         PaginaDeAjustes.ReabrirPreferencias.Visibility = Visibility.Visible;
@@ -307,7 +334,13 @@ public sealed partial class MainWindow
                 MostrarFalhaCorreio("O e-mail foi fechado. Se o perfil estiver em uso, feche a outra janela para reabrir aqui.");
                 return;
             }
-            if (janelaCorreio != 0 && !CorreioWin.IsWindow(janelaCorreio)) janelaCorreio = 0;
+            if (janelaCorreio != 0 && !CorreioWin.IsWindow(janelaCorreio))
+            {
+                janelaCorreio = 0;
+                exibindoCorreio = false;
+                inicioCorreio = DateTime.UtcNow;
+                LimparEstadoDoCorreio();
+            }
             if (janelaCorreio == 0)
             {
                 nint h = recuperada != 0 ? recuperada : CorreioWin.Principal(processoCorreio.Id);
@@ -317,19 +350,21 @@ public sealed partial class MainWindow
                         EstadoDoCorreio.Text = "Aguardando a janela principal. Confira se o e-mail está solicitando uma confirmação.";
                     return;
                 }
-                relogioCorreio!.Interval = TimeSpan.FromMilliseconds(200);
+                // Não restaurar com SW_RESTORE: exibiria a moldura original antes de recortar a janela.
+                CorreioWin.ShowWindow(h, 0);
                 var pai = WinRT.Interop.WindowNative.GetWindowHandle(this);
-                if (CorreioWin.IsZoomed(h)) CorreioWin.ShowWindow(h, 9);
-                estiloCorreio = CorreioWin.GetWindowLong(h,-16);
+                var estiloCorreio = CorreioWin.GetWindowLong(h,-16);
                 // Gecko precisa de uma janela de nível superior para receber cliques físicos.
                 // A janela proprietária mantém o painel junto do Editor na ordem das janelas.
                 CorreioWin.SetWindowLongPtr(h, -8, pai);
                 if (CorreioWin.GetWindow(h, 4) != pai)
                     throw new Win32Exception("O Windows não permitiu associar a janela do e-mail.");
-                CorreioWin.SetWindowLong(h, -16, (estiloCorreio & ~0x40CF0000) | unchecked((int)0x80000000));
+                // Retira também WS_VISIBLE e WS_MAXIMIZE, sem mostrar a janela para restaurá-la.
+                CorreioWin.SetWindowLong(h, -16, (estiloCorreio & ~0x51CF0000) | unchecked((int)0x80000000));
                 int semBorda = -2; // DWMWA_COLOR_NONE
                 CorreioWin.DwmSetWindowAttribute(h, 34, ref semBorda, sizeof(int));
                 janelaCorreio = h;
+                inicioCorreio = DateTime.UtcNow;
                 limitesCorreio = null;
                 if (!UsandoCorreio) { AlternarCorreio(false); return; }
             }
@@ -343,7 +378,17 @@ public sealed partial class MainWindow
                 _ = LerPedidosProcessoAsync();
                 return;
             }
+            bool estavaPronta = interfaceCorreioPronta;
             LerEstadoDoCorreio();
+            if (!interfaceCorreioPronta)
+            {
+                OcultarPainelCorreio();
+                if (estavaPronta) inicioCorreio = DateTime.UtcNow;
+                if (DateTime.UtcNow - inicioCorreio > TimeSpan.FromSeconds(60))
+                    MostrarFalhaCorreio("A interface personalizada do e-mail não respondeu. Confira se há uma confirmação pendente e tente abrir novamente.");
+                return;
+            }
+            if (relogioCorreio!.Interval != TimeSpan.FromMilliseconds(200)) relogioCorreio.Interval = TimeSpan.FromMilliseconds(200);
             AjustarGeometriaCorreio();
             if (PreferenciasCorreio && aguardandoPreferencias)
             {
@@ -374,7 +419,7 @@ public sealed partial class MainWindow
         {
             // A janela embutida é uma janela do Windows por cima do Editor: com a lista da pesquisa geral ou um diálogo aberto, ela fica
             // escondida (o relógio volta aqui a cada tique e só a reexibe quando nada mais a encobre).
-            if (CorreioEncoberto || (PreferenciasCorreio && aguardandoPreferencias))
+            if (!interfaceCorreioPronta || CorreioEncoberto || (PreferenciasCorreio && aguardandoPreferencias))
             {
                 OcultarPainelCorreio();
                 return;
@@ -415,17 +460,26 @@ public sealed partial class MainWindow
                 int larguraExterna = largura + externa.Right - externa.Left - cliente.Right;
                 int alturaExterna = altura + externa.Bottom - externa.Top - cliente.Bottom;
                 if (!CorreioWin.SetWindowPos(janelaCorreio, 0, origem.X - margemX, origem.Y - margemY,
-                    larguraExterna, alturaExterna, 0x474)) return;
+                    larguraExterna, alturaExterna, 0x434)) return; // Sem SWP_SHOWWINDOW antes do recorte.
                 // O contorno não cliente do Gecko não participa do layout do WinUI.
                 // Recorte só esse contorno, preservando o tamanho e os cliques na área cliente.
                 // 2026-12-04: cantos de raio 8 (na escala da tela), como os cartões do Editor; o recorte tira só os poucos pixels dos
                 // quatro cantos, fora de qualquer controle do e-mail. A região arredondada exclui a última linha e a última coluna: +1.
                 int diametro = 2 * Px(8);
                 nint regiao = CorreioWin.CreateRoundRectRgn(margemX, margemY, margemX + largura + 1, margemY + altura + 1, diametro, diametro);
-                if (regiao != 0 && CorreioWin.SetWindowRgn(janelaCorreio, regiao, true) == 0)
-                    CorreioWin.DeleteObject(regiao);
+                if (regiao == 0 || CorreioWin.SetWindowRgn(janelaCorreio, regiao, true) == 0)
+                {
+                    if (regiao != 0) CorreioWin.DeleteObject(regiao);
+                    MostrarFalhaCorreio("O Windows não conseguiu recortar o painel do e-mail. Tente abrir novamente.");
+                    return;
+                }
+                // SWP_SHOWWINDOW, sem mover, redimensionar, ativar ou alterar a ordem das janelas.
+                if (!CorreioWin.IsWindowVisible(janelaCorreio) &&
+                    !CorreioWin.SetWindowPos(janelaCorreio, 0, 0, 0, 0, 0, 0x457)) return;
                 limitesCorreio = caixa;
                 exibindoCorreio = true;
+                // Ao abrir a pesquisa geral o painel nativo se oculta e revela esta camada.
+                EstadoDoCorreio.Text = "";
                 if (destinoCorreioPendente is int indice)
                 {
                     destinoCorreioPendente = null;
@@ -547,7 +601,6 @@ public sealed partial class MainWindow
         [DllImport("user32")] internal static extern bool IsWindow(nint h);
         [StructLayout(LayoutKind.Sequential)] internal struct Ponto { internal int X, Y; }
         [DllImport("user32")] internal static extern bool ClientToScreen(nint h, ref Ponto ponto);
-        [DllImport("user32")] internal static extern bool IsZoomed(nint h);
         [DllImport("user32")] internal static extern bool IsIconic(nint h);
         [DllImport("user32", EntryPoint="SetWindowLongPtrW")] internal static extern nint SetWindowLongPtr(nint h,int indice,nint valor);
         [DllImport("user32")] internal static extern int GetWindowLong(nint h,int n);

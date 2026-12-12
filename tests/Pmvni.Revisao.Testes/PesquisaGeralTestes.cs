@@ -95,6 +95,9 @@ public class PesquisaGeralTestes
             foreach (var c in Faixas.Comandos(Faixas.Para(m)).Where(c => c.Tipo != TipoComando.Menu))
                 Assert.Contains(c.Id, ids);
         Assert.DoesNotContain(ComandosApp.ArquivoRecentes, ids);
+        // A aba Arquivo do WhatsApp também oferece os dois comandos de Relatórios.
+        foreach (var id in new[] { ComandosApp.ArquivoAbrir, ComandosApp.ArquivoImportar })
+            Assert.Equal(Modulo.Relatorios, funcoes.Single(f => f.Dado as string == id).Modulo);
         // "Correção" do menu Novo despacho: o título mostra o caminho do menu.
         var correcao = funcoes.Single(f => (f.Dado as string) == ComandosApp.DespachosNovoCorrecao);
         Assert.Equal("Novo despacho › Correção", correcao.Titulo);

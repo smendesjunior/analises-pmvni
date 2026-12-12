@@ -1,0 +1,24 @@
+{
+   "action": {
+      "default_popup": "popup.html",
+      "default_title": "RX Assistente"
+   },
+   "background": {
+      "service_worker": "background.js"
+   },
+   "content_scripts": [ {
+      "css": [ "content.css" ],
+      "js": [ "content.js" ],
+      "matches": [ "https://web.whatsapp.com/*" ],
+      "run_at": "document_idle"
+   } ],
+   "description": "Assinatura, atendentes, atalhos e backup Google para o WhatsApp Web.",
+   "host_permissions": [ "https://web.whatsapp.com/*", "https://www.googleapis.com/*" ],
+   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx9c0W7P8FQgKWqN15pAoVSuyDZySSQo6oJBaerZG9b13nifAl/3WuwhnkEfzqVL8OWaKOFoDDbLmCJ0/K8Cc2TxGn2uxTZT+1ghEb5tTFh4kxcWZ6sPfCh2VDO5MuuoJ3d/dd+7ctcjB6GNzCl8JyHXVaQgvFjEDQ99nm/Pufef7GtRn0drf0dn/0vDemubF5m5QrYbRdWGtLaU7JG+hjjsptdLRi3MFRFnKXzDjQLxbCH0xLNoAOJwAFhbN/6Z1vAzyVJRB5yeWCFvjXLbO5deuIu7CTWVk8Kz3y13BiNPHgPu0ZoqWiVDhyFGpqYyEj99ZxT+3pO6W7+r45Uw0hwIDAQAB",
+   "manifest_version": 3,
+   "name": "RX Assistente para WhatsApp Web",
+   "options_page": "login.html",
+   "permissions": [ "identity", "storage" ],
+   "update_url": "https://clients2.google.com/service/update2/crx",
+   "version": "1.0.205"
+}

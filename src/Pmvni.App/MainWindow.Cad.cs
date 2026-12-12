@@ -137,7 +137,7 @@ public sealed partial class MainWindow
         else if (estadoCad.Layout.Length > 0) partes.Add("Layout " + estadoCad.Layout);
         TextoDesenhoCad.Text = doc.Nome;
         TextoDetalheCad.Text = string.Join(" · ", partes);
-        TextoDetalheCad.Visibility = partes.Count == 0 || Raiz.ActualWidth is > 0 and < 1300 ? Visibility.Collapsed : Visibility.Visible;
+        TextoDetalheCad.Visibility = partes.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TextoDesenhoCad, "Desenho aberto: " + doc.Nome);
         return true;
     }

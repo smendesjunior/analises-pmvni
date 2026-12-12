@@ -244,7 +244,7 @@
       <local:PaginaSites x:Name="PaginaDeSites" Visibility="Collapsed"/>
       <!-- 2026-12-11: o CAD ganhou o cabeçalho de módulo dos demais (ícone, título e resumo); o desenho (WebView2) entra em AreaCad. -->
       <Grid x:Name="PainelPdf" Visibility="Collapsed" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" RowSpacing="{StaticResource PmvniEspacoModulo}">
-        <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto,Auto">
+        <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
           <local:IconeDeModulo Modulo="Pdf"/>
           <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
             <TextBlock AutomationProperties.HeadingLevel="Level1" Text="PDF" Style="{StaticResource PmvniTituloPaginaStyle}"/>
@@ -258,8 +258,8 @@
             <StackPanel x:Name="VazioPdf" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
               <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="48"/>
               <TextBlock Text="Análise de projetos" Style="{StaticResource PmvniTituloPaginaStyle}" HorizontalAlignment="Center"/>
-              <Button x:Name="AbrirPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" Content="Abrir PDF" HorizontalAlignment="Center" Style="{StaticResource AccentButtonStyle}"/>
-              <Button x:Name="RecentesPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Recentes}" Content="Arquivos recentes" HorizontalAlignment="Center"/>
+              <Button x:Name="AbrirPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" Content="Abrir PDF" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}"/>
+              <Button x:Name="RecentesPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Recentes}" Content="Arquivos recentes" HorizontalAlignment="Stretch"/>
             </StackPanel>
           </Grid>
           <Thumb Grid.Column="1" x:Name="DivisorPdf" Width="{StaticResource PmvniEspacoModulo}" VerticalAlignment="Stretch" AutomationProperties.Name="Redimensionar assistente">
@@ -267,7 +267,7 @@
           </Thumb>
           <Grid x:Name="LateralPdf" Grid.Column="2" Width="390" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" Padding="12" RowSpacing="8" Style="{StaticResource PmvniPainelLateral}">
             <TextBlock x:Name="NomeModeloPdf" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" Style="{StaticResource PmvniAjusteTitulo}"/>
-            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <ComboBox x:Name="VistaPdf" HorizontalAlignment="Stretch" SelectedIndex="0" AutomationProperties.Name="Painel do assistente">
                 <x:String>Conversa</x:String><x:String>Marcados</x:String><x:String>Histórico</x:String><x:String>Favoritos</x:String><x:String>Busca na prancha</x:String>
               </ComboBox>
@@ -282,7 +282,7 @@
               <StackPanel x:Name="SelecoesPdf" Spacing="4"/>
             </StackPanel></ScrollViewer>
             <TextBox x:Name="PedidoPdf" Grid.Row="4" PlaceholderText="Escreva seu pedido sobre a prancha…" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="170" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Pergunta sobre o PDF"/>
-            <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+            <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
               <TextBlock Text="Ctrl + Enter" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
               <Button Grid.Column="1" x:Name="CancelarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Parar}" Content="Cancelar" Visibility="Collapsed"/>
               <Button Grid.Column="2" x:Name="EnviarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Enviar}" Content="Enviar" Style="{StaticResource AccentButtonStyle}"/>

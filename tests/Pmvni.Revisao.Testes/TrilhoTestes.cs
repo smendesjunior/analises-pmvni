@@ -81,8 +81,8 @@ public class TrilhoTestes
     public void cada_modulo_tem_atalho_e_comando()
     {
         // Os sistemas da Prefeitura (2026-11-16) ficam no trilho sem atalho: Ctrl+1 … Ctrl+5 continuam os mesmos.
-        // O E-mail abre o trilho, seguido dos módulos de trabalho. Acompanhamento vem logo depois de Processos.
-        Assert.Equal(new[] { 12, 1, 2, 3, 10, 4, 11, 9, 13, 15, 6, 7, 8, 14, 5 }, Faixas.Disponiveis.Select(Modulos.Numero));
+        // E-mail e WhatsApp abrem o trilho. Acompanhamento vem logo depois de Processos.
+        Assert.Equal(new[] { 12, 14, 1, 2, 3, 10, 4, 11, 9, 13, 15, 6, 7, 8, 5 }, Faixas.Disponiveis.Select(Modulos.Numero));
         Assert.Equal(new[] { Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco }, Faixas.Disponiveis.Where(Modulos.EhSite));
         Assert.All(Faixas.Disponiveis.Where(Modulos.EhSite), m => Assert.StartsWith("http", Modulos.Endereco(m), StringComparison.Ordinal));
         foreach (var m in Faixas.Disponiveis.Where(Modulos.TemAtalho))

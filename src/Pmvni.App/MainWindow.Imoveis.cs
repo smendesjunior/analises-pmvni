@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.Web.WebView2.Core;
 using Pmvni.Composicao.Web;
 using Pmvni.Imoveis;
@@ -356,20 +355,22 @@ public sealed partial class MainWindow
 
     void MostrarResultados(PaginaResultado r, IReadOnlyList<SeloVinculo> selos)
     {
+        // O resumo e a linha acompanham a troca de tema mesmo com a pesquisa já aberta.
+        static Style EstiloVinculo(TomVinculo tom) => (Style)Application.Current.Resources[tom switch
+        {
+            TomVinculo.Sucesso => "PmvniSeloStatusSucessoStyle",
+            TomVinculo.Neutro => "PmvniSeloStatusNeutroStyle",
+            TomVinculo.Erro => "PmvniSeloStatusErroStyle",
+            _ => "PmvniSeloStatusAtencaoStyle",
+        }];
+
         var br = CultureInfo.GetCultureInfo("pt-BR");
         I.ResumoVinculos.Children.Clear();
         foreach (var grupo in selos.GroupBy(selo => (selo.Texto, selo.Tom)))
         {
-            var fundo = grupo.Key.Tom switch
-            {
-                TomVinculo.Sucesso => "SystemFillColorSuccessBackgroundBrush",
-                TomVinculo.Neutro => "SystemFillColorNeutralBackgroundBrush",
-                TomVinculo.Erro => "SystemFillColorCriticalBackgroundBrush",
-                _ => "SystemFillColorCautionBackgroundBrush",
-            };
             I.ResumoVinculos.Children.Add(new Border
             {
-                Background = (Brush)Application.Current.Resources[fundo],
+                Style = EstiloVinculo(grupo.Key.Tom),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(10, 4, 10, 4),
                 Child = new TextBlock { Text = $"{grupo.Count()} · {grupo.Key.Texto}", Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] },
@@ -390,16 +391,9 @@ public sealed partial class MainWindow
             var selo = new Border
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                Style = (Style)Application.Current.Resources[sv.Tom switch
-                {
-                    TomVinculo.Sucesso or TomVinculo.Neutro => "PmvniSeloStatusSucessoStyle",
-                    TomVinculo.Erro => "PmvniSeloStatusErroStyle",
-                    _ => "PmvniSeloStatusAtencaoStyle",
-                }],
+                Style = EstiloVinculo(sv.Tom),
                 Child = new TextBlock { Text = sv.Texto, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"], TextTrimming = TextTrimming.CharacterEllipsis },
             };
-            // Inscrição baixada: selo neutro (cinza), não é erro de ligação com o mapa.
-            if (sv.Tom == TomVinculo.Neutro) selo.Background = (Brush)Application.Current.Resources["SystemFillColorNeutralBackgroundBrush"];
             ToolTipService.SetToolTip(selo, sv.Dica);
             FrameworkElement celulaSelo = selo;
             if (sv.Sucessora is { } suc)

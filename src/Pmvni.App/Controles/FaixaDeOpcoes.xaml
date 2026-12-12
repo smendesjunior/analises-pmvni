@@ -18,7 +18,7 @@
         </Grid.ColumnDefinitions>
         <ContentControl x:Name="VagaPrimario" Grid.Column="0" Padding="0" VerticalContentAlignment="Stretch" VerticalAlignment="Stretch" IsTabStop="False"/>
         <!-- 3.5.1: ações da página aberta ao lado do botão principal (por exemplo, "Retomar análise" no Novo relatório). -->
-        <ContentControl x:Name="VagaExtra" x:FieldModifier="internal" Grid.Column="1" Padding="0" Margin="8,0,0,0" VerticalAlignment="Center" IsTabStop="False"/>
+        <ContentControl x:Name="VagaExtra" x:FieldModifier="internal" Grid.Column="1" Padding="0" VerticalAlignment="Center" IsTabStop="False"/>
         <ContentControl x:Name="VagaSecundario" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center" IsTabStop="False"/>
         <Border Grid.Column="3" Visibility="{Binding Visibility, ElementName=VagaPrimario}" Width="1" Margin="6,6" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
         <CommandBar x:Name="Barra" Grid.Column="4" DefaultLabelPosition="Right" HorizontalAlignment="Left" IsDynamicOverflowEnabled="True"
@@ -30,6 +30,11 @@
                  margem da borda interna do modelo padrão é StaticResource) e saíram. -->
             <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
             <x:Double x:Key="AppBarButtonContentHeight">16</x:Double>
+            <!-- Sem rótulo, o glifo de 16 fica no centro da mesma altura de 32 do primário. -->
+            <Thickness x:Key="AppBarButtonContentViewboxCollapsedMargin">0,8,0,8</Thickness>
+            <Style TargetType="AppBarButton" BasedOn="{StaticResource DefaultAppBarButtonStyle}">
+              <Setter Property="Width" Value="40"/>
+            </Style>
             <!-- 3.2.2: o fundo do hover ocupa o botão inteiro (32 px), igual ao dos botões do início da faixa. -->
             <Thickness x:Key="AppBarButtonInnerBorderMargin">0</Thickness>
             <x:Double x:Key="AppBarThemeCompactHeight">32</x:Double>

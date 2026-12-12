@@ -144,7 +144,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         reajuste.IsRepeating = false;
         reajuste.Tick += async (_, _) => { if (modoZoom != "manual" && sessao?.Atual is not null) await TentarAsync(() => AjustarAsync(modoZoom)); };
         R.AreaCentral.SizeChanged += (_, _) => { if (modoZoom != "manual") reajuste.Start(); };
-        Raiz.ActualThemeChanged += (_, _) => AplicarTemaWeb();
+        Raiz.ActualThemeChanged += (_, _) => { AplicarTemaWeb(); PublicarTemaCorreio(); };
         AplicarIconeDaJanela(this);
 
         RegistrarManipuladores();
@@ -326,10 +326,10 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     {
         if (double.IsNaN(largura) || largura <= 0) largura = Raiz.ActualWidth;
         Faixa.Compacta = moduloAtual == Modulo.Pdf && compactoPdf || (ajustes.FaixaRotulos switch { "sempre" => false, "icones" => true, _ => largura < 1000 });
-        ArteCabecalho.Width = largura < 1100 ? 369 : 492;
-        ArteCabecalho.Height = largura < 1100 ? 60 : 80;
         TextosAnalise.Visibility = Visibility.Visible;
-        BlocoProcesso.MaxWidth = largura < 1250 ? 180 : 300;
+        BlocoProcesso.MaxWidth = BlocoCad.MaxWidth = largura < 1250 ? 180 : 300;
+        TextoRequerente.Visibility = largura < 1300 || string.IsNullOrEmpty(TextoRequerente.Text)
+            ? Visibility.Collapsed : Visibility.Visible;
         // Auditoria de interface (2026-11-17): em 1366 px a 125% os rótulos cortavam ("Próxim", "Pes"); abaixo de 1300 ficam só os
         // ícones (a dica e o Narrador continuam com o nome).
         RotuloAnterior.Visibility = RotuloProximo.Visibility = largura < 1300 ? Visibility.Collapsed : Visibility.Visible;
@@ -414,7 +414,16 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         BotaoAnalise.MinWidth = analiseCompacta ? 32 : 0;
         BotaoAnalise.Padding = analiseCompacta ? new Thickness(0) : new Thickness(12, 0, 12, 0);
         // Só muda com diferença visível: larguras que oscilam frações de pixel entre monitores não refazem o layout sem parar.
+        // A marca cede espaço ao processo ou desenho aberto antes de cortar os comandos à direita.
+        var limiteMarca = largura < 1100 ? 369d : 492d;
+        var marca = Math.Clamp(Math.Floor(ArteCabecalho.ActualWidth + sobra - 180), 160, limiteMarca);
+        if (ArteCabecalho.ActualWidth > 0 && Math.Abs(ArteCabecalho.Width - marca) >= 1)
+        {
+            ArteCabecalho.Width = marca;
+            ArteCabecalho.Height = marca * 80 / 492;
+        }
         var nova = Math.Round(Math.Clamp(sobra, 140, 640));
+        CaixaPesquisa.PlaceholderText = nova >= 460 ? PesquisaGeral.Placeholder : "Pesquisar…";
         // 5.5.1: o resultado da pesquisa ocupa o lugar do "Ctrl + K" dentro da caixa.
         AtalhoPesquisa.Visibility = nova >= 300 && TextoPesquisa.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
         if (Math.Abs(MolduraPesquisa.Width - nova) >= 1) MolduraPesquisa.Width = nova;

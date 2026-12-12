@@ -30,22 +30,71 @@ internal static class CatalogoPdf
             }
             var grupo = campos[0];
             var menu = $"pdf.{Id(aba)}.{Id(grupo)}";
+            var glifo = GlifoDoGrupo(grupo);
+            var nomes = campos[1].Split(';');
             var lista = new List<ComandoFaixa>();
-            foreach (var nome in campos[1].Split(';'))
+            foreach (var nome in nomes)
             {
                 var id = menu+"."+Id(nome);
                 Acoes.Add(id,new(aba,grupo,nome));
-                lista.Add(new(id,nome,Glifos.Conferir,Descricao:grupo+" · "+nome));
+                // Só o comando direto vai à faixa. Os itens de um menu já estão identificados pelo grupo.
+                lista.Add(new(id, nome, nomes.Length == 1 ? glifo : "", Descricao: grupo+" · "+nome));
             }
-            var glifo = grupo switch {
-                "Seleção" => Glifos.Regiao, "Localizar" => Glifos.Pesquisar, "Arquivo" => Glifos.Abrir,
-                "Instrumentos" or "Cotas e níveis" => Glifos.Cotas, "Pranchas" or "Revisões" => Glifos.Comparar,
-                "Áreas" or "Índices" or "Calculadora" => Glifos.Tabela, "Modelo" or "Modo" => Glifos.Ia,
-                "Contexto" or "Fontes" => Glifos.Engrenagem, _ => Glifos.Conferir };
             comandos.Add(lista.Count==1 ? lista[0] : new(menu,grupo,glifo,TipoComando.Menu,lista));
         }
         return new(Modulo.Pdf, abas, Primario:new(ComandosApp.PdfAbrir,"Abrir PDF",Glifos.Abrir));
     }
+
+    // Em modo compacto, o desenho distingue os comandos de uma mesma aba.
+    static string GlifoDoGrupo(string grupo) => grupo switch
+    {
+        "Seleção" => Glifos.Selecionar,
+        "Está correto?" => Glifos.Validar,
+        "Erros" => Glifos.Avisos,
+        "Conferir" => Glifos.Conferir,
+        "Localizar" => Glifos.Pesquisar,
+        "Favoritos" => Glifos.Favoritar,
+
+        "Rampas" => Glifos.Cotas,
+        "Escadas" => Glifos.Ordenar,
+        "Circulação" => Glifos.Mover,
+        "Sanitários" => Glifos.Pessoas,
+
+        "Ambientes" => Glifos.Gerenciar,
+        "Aberturas" => Glifos.PainelLeitura,
+        "Cobertura" => Glifos.Inicio,
+        "Instalações" => Glifos.Ferramenta,
+        "Representação" => Glifos.Figuras,
+
+        "PDM e lote" => Glifos.Mapa,
+        "Afastamentos" => Glifos.Cotas,
+        "Calçada" => Glifos.Pessoas,
+        "Estacionamento" => Glifos.Gerenciar,
+
+        "Instrumentos" => Glifos.Projetos,
+        "Cotas e níveis" => Glifos.Cotas,
+        "Áreas" => Glifos.Recortar,
+        "Índices" => Glifos.Grafico,
+        "Gabaritos" => Glifos.Ortogonal,
+        "Calculadora" => Glifos.Calculadora,
+
+        "Pranchas" => Glifos.Comparar,
+        "Documentos" => Glifos.Documento,
+        "Reformas" => Glifos.Ferramenta,
+        "Revisões" => Glifos.MarcasRevisao,
+
+        "Varredura" => Glifos.Inspecionar,
+        "Contexto" => Glifos.CamadasMapa,
+        "Fontes" => Glifos.Livro,
+        "Modo" => Glifos.Engrenagem,
+        "Modelo" => Glifos.Ia,
+
+        "Arquivo" => Glifos.Documento,
+        "Visualização" => Glifos.Visualizar,
+        "Apontamentos" => Glifos.Comentario,
+        "Guia" => Glifos.Sobre,
+        _ => Glifos.Lista,
+    };
 
     const string Dados = """
 Página Inicial

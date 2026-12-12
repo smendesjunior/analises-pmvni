@@ -287,6 +287,74 @@ function secoesDaVia(linha,rodovia,ramo,medidas){
   return {...p,nx:tz*fator,nz:-tx*fator,meio,passeio:pmu.calcada||0,semPavimento:pmu.semPavimento};
  });
 }
+// Malha local, em metros. Amostrar o DEM intacto antes de nivelar qualquer via
+// evita que o perfil de uma rua dependa da ordem dos registros no cadastro.
+function relevoViario({nx,ny,dx,dy},vias,plataformas,natural,valida){
+ // Aproximadamente seis metros por intervalo no DEM municipal de 24 m.
+ const n=Math.min(6,Math.max(1,Math.round(Math.max(dx,dy)/6))),faixas=new Map(),celulas=new Map();
+ function incluir(pontos,br,rodovia){
+  for(let k=1;k<pontos.length;k++){
+   const a=pontos[k-1],b=pontos[k];
+   if(!a.valida||!b.valida)continue;
+   const vx=b.x-a.x,vz=b.z-a.z,l2=vx*vx+vz*vz;
+   if(l2<1e-8)continue;
+   const borda=br?7.5:Math.max(a.meio+a.passeio,b.meio+b.passeio);
+   const raio=borda+(br?17:rodovia?12:8);
+   const seg={a,b,vx,vz,l2,borda,raio,br};
+   const i0=Math.max(0,Math.floor((Math.min(a.x,b.x)-raio)/dx-.5)),i1=Math.min(nx-2,Math.floor((Math.max(a.x,b.x)+raio)/dx-.5));
+   const j0=Math.max(0,Math.floor((Math.min(a.z,b.z)-raio)/dy-.5)),j1=Math.min(ny-2,Math.floor((Math.max(a.z,b.z)+raio)/dy-.5));
+   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+    const key=j*nx+i;
+    if(!faixas.has(key))faixas.set(key,[]);
+    faixas.get(key).push(seg);
+   }
+  }
+ }
+ for(const {secoes,rodovia} of vias){
+  for(const p of secoes){p.natural=natural(p.x,p.z);p.valida=valida(p.x,p.z)}
+  const sigma=rodovia?13:8;
+  for(let i=0;i<secoes.length;i++){
+   const p=secoes[i];let soma=0,peso=0;
+   for(let j=Math.max(0,i-16);j<=Math.min(secoes.length-1,i+16);j++){
+    const q=secoes[j],d=Math.abs(q.s-p.s);
+    if(!q.valida||d>sigma*3)continue;
+    const w=Math.exp(-.5*(d/sigma)**2);
+    soma+=q.natural*w;peso+=w;
+   }
+   p.h=peso?soma/peso:p.natural;
+  }
+  incluir(secoes,false,rodovia);
+ }
+ for(const pontos of plataformas)incluir(pontos,true,true);
+ function nivelar(x,z,segs){
+  let nivel=natural(x,z),soma=0,peso=0,forca=0,brDist=Infinity,brAlt=0,brForca=0;
+  for(const {a,b,vx,vz,l2,borda,raio,br} of segs){
+   const t=Math.max(0,Math.min(1,((x-a.x)*vx+(z-a.z)*vz)/l2));
+   const d2=(x-a.x-t*vx)**2+(z-a.z-t*vz)**2;
+   if(d2>=raio*raio)continue;
+   const u=Math.max(0,(Math.sqrt(d2)-borda)/(raio-borda)),f=1-u*u*(3-2*u);
+   const h=a.h+(b.h-a.h)*t;
+   if(br){
+    if(d2<brDist){brDist=d2;brAlt=h;brForca=f}
+   }else{
+    // Cota única no encontro das ruas e nos acessos, sem sobrepor tabuleiros.
+    const w=f/(1+d2);
+    soma+=h*w;peso+=w;forca=Math.max(forca,f);
+   }
+  }
+  if(peso)nivel+=(soma/peso-nivel)*forca;
+  return nivel+(brAlt-nivel)*brForca;
+ }
+ for(const [k,segs] of faixas){
+  const i=k%nx,j=Math.floor(k/nx);
+  if(!valida((i+1)*dx,(j+1)*dy))continue;
+  const h=new Float32Array((n+1)**2);
+  for(let v=0;v<=n;v++)for(let u=0;u<=n;u++)
+   h[v*(n+1)+u]=nivelar((i+.5+u/n)*dx,(j+.5+v/n)*dy,segs);
+  celulas.set(k,h);
+ }
+ return {n,celulas};
+}
 async function iniciar(){
  const host=window.parent!==window && window.parent.visorTerreno;
  const ler=async nome=>(await fetch(nome)).json();
@@ -312,9 +380,10 @@ async function iniciar(){
  const {vias,eixos,acessos}=rede;
  const corredoresBR=new Map(),segmentosBR=[],muroBR=[],uvMuroBR=[];
  const metadeBR=6.4;
+ let relevo=null;
  // O primeiro e último pontos de cada seção são as costuras com o DEM original.
- function prepararPlataforma(path,perfil){
-  if(!path||path.length<2)return;
+ function estacasBR(path,perfil){
+  if(!path||path.length<2)return [];
   const estacas=[];let total=0;
   for(let i=1;i<path.length;i++){
    const [x,z]=path[i-1],[xx,zz]=path[i],len=Math.hypot(xx-x,zz-z);if(len<.001)continue;
@@ -322,7 +391,7 @@ async function iniciar(){
    for(let j=0;j<n;j++){const t=j/n;estacas.push({x:x+(xx-x)*t,z:z+(zz-z)*t,s:total+t*len})}
    total+=len;
   }
-  if(!estacas.length)return;
+  if(!estacas.length)return [];
   const fim=path[path.length-1];estacas.push({x:fim[0],z:fim[1],s:total});
   const medido=perfil?.cotas?.length>=2&&perfil.passo>0&&Math.abs(perfil.comprimento-total)<2;
   for(const p of estacas){p.natural=elevation(p.x,p.z);p.valida=Boolean(terrainFace(p.x,p.z))}
@@ -345,6 +414,9 @@ async function iniciar(){
    p.normal=len>1e-6?[(b.z-a.z)/len,(a.x-b.x)/len]:estacas[i-1].normal;
    p.acessos=[0,0];
   }
+  return estacas;
+ }
+ function prepararPlataforma(estacas){
   // A contenção abre apenas no lado atingido por uma alça da ortofoto.
   for(const linha of acessos)for(let k=1;k<linha.length;k++){
    const a=linha[k-1],b=linha[k];
@@ -425,7 +497,15 @@ async function iniciar(){
   }
   return {fora,dentro};
  }
- for(const eixo of eixos)prepararPlataforma(eixo[2],rede.perfil(eixo));
+ const plataformas=eixos.map(eixo=>estacasBR(eixo[2],rede.perfil(eixo)));
+ const secoesVias=new Map();
+ function guardar(linha,rodovia,ramo){
+  secoesVias.set(linha,{rodovia,secoes:secoesDaVia(linha,rodovia,ramo,perfilViario)});
+ }
+ for(const linha of acessos)guardar(linha,false,true);
+ for(const r of vias)if(!eixos.includes(r))guardar(r[2],r[0],false);
+ relevo=relevoViario(data,secoesVias.values(),plataformas,elevation,(x,z)=>!!terrainFace(x,z));
+ for(const estacas of plataformas)prepararPlataforma(estacas);
  const pos=[],indices=[];
  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
   const k=j*nx+i;pos.push((i+.5)*dx,alt[k],(j+.5)*dy);
@@ -437,12 +517,18 @@ async function iniciar(){
  }
  for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
   const k=j*nx+i;if(!alt[k]||!alt[k+1]||!alt[k+nx]||!alt[k+nx+1])continue;
-  const segmentos=corredoresBR.get(k);
-  if(!segmentos){indices.push(k,k+nx,k+1,k+1,k+nx,k+nx+1);continue}
-  for(const ids of [[k,k+nx,k+1],[k+1,k+nx,k+nx+1]]){
-   let poligonos=[ids.map(n=>pos.slice(n*3,n*3+3))];
-   for(const seg of segmentos)poligonos=poligonos.flatMap(pol=>separar(pol,seg.q).fora);
-   for(const pol of poligonos)soloPoligono(pol);
+  const segmentos=corredoresBR.get(k),h=relevo.celulas.get(k);
+  const n=h?relevo.n:1,passo=h?n+1:nx,inicio=h?pos.length/3:k;
+  if(h)for(let v=0;v<=n;v++)for(let u=0;u<=n;u++)
+   pos.push((i+.5+u/n)*dx,h[v*passo+u],(j+.5+v/n)*dy);
+  for(let v=0;v<n;v++)for(let u=0;u<n;u++){
+   const p=inicio+v*passo+u;
+   if(!segmentos){indices.push(p,p+passo,p+1,p+1,p+passo,p+passo+1);continue}
+   for(const ids of [[p,p+passo,p+1],[p+1,p+passo,p+passo+1]]){
+    let poligonos=[ids.map(id=>pos.slice(id*3,id*3+3))];
+    for(const seg of segmentos)poligonos=poligonos.flatMap(pol=>separar(pol,seg.q).fora);
+    for(const pol of poligonos)soloPoligono(pol);
+   }
   }
  }
  for(const seg of segmentosBR){
@@ -473,6 +559,9 @@ async function iniciar(){
   shade.fill(light,k*3,k*3+3);
  }
  ground.setAttribute('uv',new THREE.BufferAttribute(groundUV,2));ground.setAttribute('color',new THREE.BufferAttribute(shade,3));
+ // Os atributos da malha já têm sua cópia compacta. Soltar os vetores de montagem
+ // antes de alocar os vértices das vias reduz o pico de memória do WebView.
+ pos.length=indices.length=0;
  const groundTexture=data.landcover?await new THREE.TextureLoader().loadAsync(data.landcover):null;
  if(groundTexture)groundTexture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  const terrain=new THREE.Mesh(ground,new THREE.MeshBasicMaterial({color:groundTexture?0xffffff:0xbce299,map:groundTexture,vertexColors:true}));scene.add(terrain);
@@ -502,6 +591,10 @@ async function iniciar(){
   rochaBR=new THREE.Mesh(g,mat);rochaBR.name='BR-262 · corte em rocha';scene.add(rochaBR);
  }
  function elevation(x,z){
+  if(relevo){
+   const face=terrainFace(x,z);
+   if(face)return face(x,z);
+  }
   const u=Math.max(0,Math.min(nx-1.001,x/dx-.5)),v=Math.max(0,Math.min(ny-1.001,z/dy-.5)),i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,k=j*nx+i;
   const h=[alt[k],alt[k+1],alt[k+nx],alt[k+nx+1]];if(h.includes(0))return Math.max(...h);
   return a+b<=1?h[0]*(1-a-b)+h[1]*a+h[2]*b:h[1]*(1-b)+h[2]*(1-a)+h[3]*(a+b-1);
@@ -510,13 +603,15 @@ async function iniciar(){
  function terrainFace(x,z){
   const u=x/dx-.5,v=z/dy-.5,i=Math.floor(u),j=Math.floor(v),k=j*nx+i;
   if(i<0||j<0||i>=nx-1||j>=ny-1||!alt[k]||!alt[k+1]||!alt[k+nx]||!alt[k+nx+1])return null;
-  const upper=u-i+v-j>1,base=upper?alt[k+nx]+alt[k+1]-alt[k+nx+1]:alt[k];
-  const sx=upper?alt[k+nx+1]-alt[k+nx]:alt[k+1]-base;
-  const sz=upper?alt[k+nx+1]-alt[k+1]:alt[k+nx]-base;
-  return (px,pz)=>base+(px/dx-.5-i)*sx+(pz/dy-.5-j)*sz;
+  const local=relevo?.celulas.get(k),h=local||alt,n=local?relevo.n:1,passo=local?n+1:nx;
+  const a=(u-i)*n,b=(v-j)*n,col=Math.floor(a),lin=Math.floor(b),id=local?lin*passo+col:k;
+  const upper=a-col+b-lin>1,base=upper?h[id+passo]+h[id+1]-h[id+passo+1]:h[id];
+  const sx=upper?h[id+passo+1]-h[id+passo]:h[id+1]-base;
+  const sz=upper?h[id+passo+1]-h[id+1]:h[id+passo]-base;
+  return (px,pz)=>base+((px/dx-.5-i)*n-col)*sx+((pz/dy-.5-j)*n-lin)*sz;
  }
  // Grid coordinates along the two axes and the shared diagonal of each pair of triangles.
- function gridAxis(x,z,axis){return axis===0?x/dx-.5:axis===1?z/dy-.5:x/dx+z/dy-1}
+ function gridAxis(x,z,axis){return relevo.n*(axis===0?x/dx-.5:axis===1?z/dy-.5:x/dx+z/dy-1)}
  function alturaDaSecao(x,z){
   const segmentos=corredoresBR.get(Math.floor(z/dy-.5)*nx+Math.floor(x/dx-.5));
   for(const seg of segmentos||[])for(const tris of [seg.leito,seg.taludes])for(const [a,b,c] of tris){
@@ -528,7 +623,7 @@ async function iniciar(){
   return elevation(x,z);
  }
  // Subdivide long triangles so the banks and intersections closely follow the ground.
- function drapedSurface(triangles,color,lift,edge,order){
+ function drapedSurface(triangles,color,lift,edge,order,recortar=true){
   const positions=[];
   function emit(a,b,c){
    const ab=Math.hypot(a[0]-b[0],a[1]-b[1]),bc=Math.hypot(b[0]-c[0],b[1]-c[1]),ca=Math.hypot(c[0]-a[0],c[1]-a[1]);
@@ -537,7 +632,15 @@ async function iniciar(){
     if(ca>ab && ca>bc){emit(c,a,b);return}
     const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];emit(a,mid,c);emit(mid,b,c);return;
    }
-   for(const [x,z] of [a,b,c])positions.push(x,alturaDaSecao(x,z)+lift,z);
+   // Água e jardins terminam sob as bordas do pavimento. Só deslocá-los em Y
+   // deixava a água coplanar com a BR nas pontes, mesmo com o DEM plano.
+   const vertice=([x,z])=>positions.push(x,alturaDaSecao(x,z)+lift,z);
+   if(!recortar||!relevo.celulas.has(Math.floor(a[1]/dy-.5)*nx+Math.floor(a[0]/dx-.5))){
+    vertice(a);vertice(b);vertice(c);return;
+   }
+   reservar([a,b,c].map(([x,z])=>[x,0,z]),pol=>{
+    for(let k=1;k+1<pol.length;k++)for(const v of [pol[0],pol[k],pol[k+1]])vertice([v[0],v[2]]);
+   },false);
   }
   for(let i=0;i+2<triangles.length;i+=3)emit(triangles[i],triangles[i+1],triangles[i+2]);
   if(!positions.length)return;
@@ -545,7 +648,7 @@ async function iniciar(){
   const obj=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));obj.renderOrder=order;scene.add(obj);
  }
  // The municipal orthophoto supplies the outlines of lawns and ornamental beds.
- function drawGroundPolygons(polygons,color,lift){
+ function drawGroundPolygons(polygons,color,lift,recortar=true){
   const triangles=[];
   for(const rings of polygons||[]){
    const paths=rings.map(ring=>ring.map(([x,z])=>new THREE.Vector2(x,z)));
@@ -556,37 +659,39 @@ async function iniciar(){
     const point=vertices[index];triangles.push([point.x,point.y]);
    }
   }
-  drapedSurface(triangles,color,lift,5,1);
+  drapedSurface(triangles,color,lift,5,1,recortar);
  }
- drawGroundPolygons(data.campusPavement,0xc4c4bb,.15);
  const plantios=data.plantiosVias||{};
- drawGroundPolygons(plantios.jardins||data.jardins,0xafcf80,.10);
- const bedInserts=plantios.miolos||data.jardimMiolos||[];
- drawGroundPolygons(bedInserts.filter(([type])=>type==='terra').map(([,rings])=>rings),0xae9371,.14);
- drawGroundPolygons(bedInserts.filter(([type])=>type==='maciço').map(([,rings])=>rings),0x73934d,.26);
- // Both the top and sides follow the terrain. Recesses in ornamental rings remain open.
- const hedgeTop=.82;
- const sebes=plantios.sebes||data.sebes||[];
- drawGroundPolygons(sebes,0x9ebd55,hedgeTop);
- const hedgeWalls=[];
- for(const rings of sebes)for(const ring of rings){
-  for(let i=1;i<ring.length;i++){
-   const [x,z]=ring[i-1],[ex,ez]=ring[i],segments=Math.ceil(Math.hypot(ex-x,ez-z)/2);
-   for(let j=0;j<segments;j++){
-    const ax=x+(ex-x)*j/segments,az=z+(ez-z)*j/segments;
-    const bx=x+(ex-x)*(j+1)/segments,bz=z+(ez-z)*(j+1)/segments;
-    const a=alturaDaSecao(ax,az),b=alturaDaSecao(bx,bz);
-    hedgeWalls.push(ax,a+.06,az,bx,b+.06,bz,ax,a+hedgeTop,az,
-                   ax,a+hedgeTop,az,bx,b+.06,bz,bx,b+hedgeTop,bz);
+ function cobrirTerreno(){
+  drawGroundPolygons(data.campusPavement,0xc4c4bb,.15);
+  drawGroundPolygons(plantios.jardins||data.jardins,0xafcf80,.10);
+  const bedInserts=plantios.miolos||data.jardimMiolos||[];
+  drawGroundPolygons(bedInserts.filter(([type])=>type==='terra').map(([,rings])=>rings),0xae9371,.14);
+  drawGroundPolygons(bedInserts.filter(([type])=>type==='maciço').map(([,rings])=>rings),0x73934d,.26);
+  // Both the top and sides follow the terrain. Recesses in ornamental rings remain open.
+  const hedgeTop=.82;
+  const sebes=plantios.sebes||data.sebes||[];
+  drawGroundPolygons(sebes,0x9ebd55,hedgeTop);
+  const hedgeWalls=[];
+  for(const rings of sebes)for(const ring of rings){
+   for(let i=1;i<ring.length;i++){
+    const [x,z]=ring[i-1],[ex,ez]=ring[i],segments=Math.ceil(Math.hypot(ex-x,ez-z)/2);
+    for(let j=0;j<segments;j++){
+     const ax=x+(ex-x)*j/segments,az=z+(ez-z)*j/segments;
+     const bx=x+(ex-x)*(j+1)/segments,bz=z+(ez-z)*(j+1)/segments;
+     const a=alturaDaSecao(ax,az),b=alturaDaSecao(bx,bz);
+     hedgeWalls.push(ax,a+.06,az,bx,b+.06,bz,ax,a+hedgeTop,az,
+                    ax,a+hedgeTop,az,bx,b+.06,bz,bx,b+hedgeTop,bz);
+    }
    }
   }
+  if(hedgeWalls.length){
+   const hedgeGeometry=new THREE.BufferGeometry();
+   hedgeGeometry.setAttribute('position',new THREE.Float32BufferAttribute(hedgeWalls,3));
+   scene.add(new THREE.Mesh(hedgeGeometry,new THREE.MeshBasicMaterial({color:0x809c45,side:THREE.DoubleSide})));
+  }
+  drapedSurface(data.water||[],0x83bfd4,.12,6,0);
  }
- if(hedgeWalls.length){
-  const hedgeGeometry=new THREE.BufferGeometry();
-  hedgeGeometry.setAttribute('position',new THREE.Float32BufferAttribute(hedgeWalls,3));
-  scene.add(new THREE.Mesh(hedgeGeometry,new THREE.MeshBasicMaterial({color:0x809c45,side:THREE.DoubleSide})));
- }
- drapedSurface(data.water||[],0x83bfd4,.12,6,0);
  // Road markings use metres along and across each mapped centreline.
  const roadVertices=[],roadAttributes=[];
  function trianguloUtil(a,b,c){
@@ -649,7 +754,7 @@ async function iniciar(){
  // antecede a projeção no relevo, inclusive quando a rua atravessa duas células.
  const faixas=[],passeios=[],gradePistas=new Map(),pontas=new Map();
  let idFace=0;
- function reservar(tri,destino){
+ function reservar(tri,destino,registrar=true){
   const [a,b,c]=tri;
   const det=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
   if(Math.abs(det)<1e-7)return;
@@ -660,9 +765,12 @@ async function iniciar(){
   const id=++idFace;let partes=[pol];
   for(let j=Math.floor(z0/16);j<=Math.floor(z1/16);j++)for(let i=Math.floor(x0/16);i<=Math.floor(x1/16);i++){
    const chave=j*65536+i;
-   if(!gradePistas.has(chave))gradePistas.set(chave,[]);
+    if(!gradePistas.has(chave)){
+     if(!registrar)continue;
+     gradePistas.set(chave,[]);
+    }
    const celula=gradePistas.get(chave);
-   for(const anterior of celula){
+    if(destino)for(const anterior of celula){
     if(!partes.length)break;
     if(anterior.marca===id||x0>=anterior.x1||x1<=anterior.x0||z0>=anterior.z1||z1<=anterior.z0)continue;
     anterior.marca=id;
@@ -673,12 +781,12 @@ async function iniciar(){
     }
     partes=livres;
    }
-   celula.push(face);
+    if(registrar)celula.push(face);
   }
   if(destino)for(const p of partes)destino(p);
  }
  function montarFaixas(linha,rodovia,pedra,ramo){
-  const secoes=secoesDaVia(linha,rodovia,ramo,perfilViario);
+  const {secoes}=secoesVias.get(linha);
   if(!secoes.length)return;
   for(const p of [secoes[0],secoes.at(-1)]){
    const key=Math.round(p.x*10)+','+Math.round(p.z*10);
@@ -708,7 +816,7 @@ async function iniciar(){
  for(const ilha of rede.ilhas){
   const anel=ilha.map(([x,z])=>[x,0,z]);
   for(let i=1;i+1<anel.length;i++)reservar([anel[0],anel[i],anel[i+1]]);
-  drawGroundPolygons([[ilha]],0x9ebd55,.16);
+  drawGroundPolygons([[ilha]],0x9ebd55,.16,false);
  }
  for(const ramo of acessos)montarFaixas(ramo,false,false,true);
  for(const row of ruas)montarFaixas(row[2],row[0],prioridade(row)===2,false);
@@ -732,13 +840,19 @@ async function iniciar(){
  }
  const fimEncontros=roadVertices.length/3;
  for(const tri of passeios)reservar(tri,emitRoadFace);
- gradePistas.clear();pontas.clear();faixas.length=passeios.length=0;
+ pontas.clear();secoesVias.clear();faixas.length=passeios.length=0;
  const roadGeometry=new THREE.BufferGeometry();roadGeometry.setAttribute("position",new THREE.Float32BufferAttribute(roadVertices,3));
  roadGeometry.setAttribute("road",new THREE.Float32BufferAttribute(roadAttributes,3));
  const roadMaterial=new THREE.ShaderMaterial({side:THREE.DoubleSide,extensions:{derivatives:true},
   vertexShader:`attribute vec3 road;varying vec3 mark;void main(){mark=road;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
   fragmentShader:`varying vec3 mark;
-   float paint(float d,float w){float aa=max(.025,fwidth(d)*.65);return 1.0-smoothstep(w-aa,w+aa,d);}
+   // Derivar a coordenada assinada antes do valor absoluto: nos dois lados de
+   // uma faixa fina, distâncias iguais não podem produzir uma derivada nula.
+   float paint(float d,float w){
+    float pixel=max(.001,fwidth(mark.x));
+    float largura=max(w,min(.36*pixel,.42));
+    return clamp((largura+.5*pixel-d)/pixel,0.,min(1.,2.*largura/pixel));
+   }
    vec3 stoneCourse(vec2 course,vec2 footprint){
     course.x+=.5*mod(floor(course.y),2.);
     vec2 cell=fract(course),edge=min(cell,1.-cell);
@@ -790,11 +904,15 @@ async function iniciar(){
    }`});
  const materiaisVias=[roadMaterial,roadMaterial.clone(),roadMaterial.clone()];
  const limites=[0,fimAsfalto,fimEncontros,roadVertices.length/3];
+ roadVertices.length=roadAttributes.length=0;
  materiaisVias.forEach((material,i)=>{
-  material.polygonOffset=true;material.polygonOffsetUnits=-i;
+  material.polygonOffset=true;material.polygonOffsetUnits=-2-i;
   roadGeometry.addGroup(limites[i],limites[i+1]-limites[i],i);
  });
  scene.add(new THREE.Mesh(roadGeometry,materiaisVias));
+ for(const seg of segmentosBR)for(const tri of seg.leito)reservar(tri);
+ cobrirTerreno();
+ gradePistas.clear();
  // Instancing shares the tree geometry across the municipality.
  // Group static vegetation by map tile. The GPU receives only instances whose tile
  // intersects the camera frustum, with the original placement and material.
@@ -1578,6 +1696,9 @@ async function iniciar(){
  });roundedCrownGeometry.dispose();distantCrown.dispose();groundTexture?.dispose();texturaTelha.dispose();renderer.dispose();renderer.forceContextLoss()};
  function cameraAlterada(){
   const distancia=cam.position.distanceTo(orbit.target);
+  // Recupera precisão do buffer de profundidade quando a câmera se afasta.
+  const perto=THREE.MathUtils.clamp(distancia*.02,1,120);
+  if(cam.near!==perto){cam.near=perto;cam.updateProjectionMatrix()}
   const ganho=THREE.MathUtils.clamp(Math.sqrt(500/distancia),1,3.25);
   orbit.panSpeed=1.3*ganho;orbit.keyPanSpeed=11*ganho;
   render();

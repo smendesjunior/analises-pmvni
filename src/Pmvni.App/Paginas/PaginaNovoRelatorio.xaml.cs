@@ -90,7 +90,8 @@ public sealed partial class PaginaNovoRelatorio : UserControl
     internal StackPanel DestacarAcoesRetomada()
     {
         if (Content is Panel raiz) raiz.Children.Remove(AcoesRetomadaFormulario);
-        AcoesRetomadaFormulario.Margin = new Thickness(0);
+        // A margem some com as ações, sem criar uma segunda folga antes do botão secundário.
+        AcoesRetomadaFormulario.Margin = new Thickness(8, 0, 0, 0);
         return AcoesRetomadaFormulario;
     }
 

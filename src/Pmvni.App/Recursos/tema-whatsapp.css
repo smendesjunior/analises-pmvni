@@ -1,0 +1,174 @@
+/* O marcador só é colocado nas páginas da extensão. Na aba do WhatsApp, os quatro elementos do RX são independentes. */
+html.pmvni-rx, body #rxwa-toolbar, body #rxwa-shortcut-panel, body #rxwa-attendant-panel, body #rxwa-toast {
+  color-scheme: light;
+  --rx-font: "Segoe UI Variable Text","Segoe UI",sans-serif;
+  --rx-bg: #f5f5f5;
+  --rx-card: #fff;
+  --rx-ink: #1b1b1b;
+  --rx-muted: #555;
+  --rx-line: #dedede;
+  --rx-edge: #c8c8c8;
+  --rx-hover: #efefef;
+  --rx-accent: #126738;
+  --rx-on: #fff;
+  --rx-good: #0f5132;
+  --rx-positive: #dcf3e4;
+  --rx-negative: #fce5e5;
+  --rx-bad: #a32626;
+  --rx-note: #fff5df;
+  --rx-note-ink: #6b4715;
+  --rx-shadow: 0 2px 5px #00000012;
+}
+@media (prefers-color-scheme:dark) {
+  html.pmvni-rx, body #rxwa-toolbar, body #rxwa-shortcut-panel, body #rxwa-attendant-panel, body #rxwa-toast {
+    color-scheme: dark;
+    --rx-bg: #202020;
+    --rx-card: #2c2c2c;
+    --rx-ink: #f5f5f5;
+    --rx-muted: #c8c8c8;
+    --rx-line: #454545;
+    --rx-edge: #5d5d5d;
+    --rx-hover: #3c3c3c;
+    --rx-accent: #8cd7ac;
+    --rx-on: #102d1c;
+    --rx-good: #b5efc9;
+    --rx-positive: #234832;
+    --rx-negative: #522c2c;
+    --rx-bad: #ffb4b4;
+    --rx-note: #423522;
+    --rx-note-ink: #ffe1af;
+    --rx-shadow: 0 2px 6px #0003;
+  }
+}
+html.pmvni-rx, html.pmvni-rx body {
+  margin: 0 auto;
+  background: var(--rx-bg) !important;
+  color: var(--rx-ink);
+  font: 400 14px/1.45 var(--rx-font);
+  accent-color: var(--rx-accent);
+}
+html.pmvni-rx body { max-width: 100%; min-height: 100vh; }
+html.pmvni-rx * { box-sizing: border-box; }
+html.pmvni-rx .wrap { max-width: 1040px; padding: clamp(12px,2vw,24px); }
+html.pmvni-rx :is(.card,.license,.login-card) {
+  background: var(--rx-card);
+  border: 1px solid var(--rx-line);
+  border-radius: 8px;
+  padding: 16px;
+  margin: 0 0 12px;
+  box-shadow: var(--rx-shadow);
+}
+html.pmvni-rx .login-card { padding: clamp(16px,4vw,24px); margin: 0; }
+html.pmvni-rx :is(h1,h2,strong,b,.field label) { font-weight: 600; }
+html.pmvni-rx h1 { font-size: 22px; line-height: 1.25; }
+html.pmvni-rx h2 { font-size: 16px; margin: 0 0 8px; }
+html.pmvni-rx :is(.muted,.hint,.login-text,.login-brand p,.login-footer,.login-security span,.login-msg) {
+  color: var(--rx-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+html.pmvni-rx .login-footer { border-color: var(--rx-line); font-size: 12px; }
+html.pmvni-rx :is(.login-security,.code,.shortcut-sortable,.notice) {
+  border: 1px solid var(--rx-line);
+  border-radius: 6px;
+  background: var(--rx-bg);
+  color: var(--rx-ink);
+}
+html.pmvni-rx .notice { background: var(--rx-note); color: var(--rx-note-ink); }
+html.pmvni-rx :is(.topbar,.top,.google-actions,.card:has(> #save)) {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+html.pmvni-rx :is(.topbar,.top) { margin-bottom: 12px; }
+html.pmvni-rx .topbar > div { flex: 1 1 320px; min-width: 0; }
+html.pmvni-rx .topbar > button { flex: 0 1 auto; }
+html.pmvni-rx .google-actions button { flex: 1 1 auto; }
+html.pmvni-rx .field label { font-size: 14px; margin-bottom: 4px; }
+html.pmvni-rx .field .muted { margin-top: 4px; }
+html.pmvni-rx .switch { gap: 8px; margin: 8px 0; min-height: 28px; }
+html.pmvni-rx input[type=checkbox] { width: 16px; height: 16px; margin: 0; flex: none; }
+html.pmvni-rx :is(input:not([type=checkbox]),textarea,select,.btn,.google-login,.login-link,.shortcut-drag),
+body #rxwa-toolbar button, body #rxwa-shortcut-panel button, body #rxwa-attendant-panel button {
+  box-sizing: border-box;
+  min-height: 32px;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--rx-card);
+  color: var(--rx-ink);
+  border: 1px solid var(--rx-edge);
+  padding: 5px 12px;
+  border-radius: 4px;
+  font: 400 14px/20px var(--rx-font);
+}
+html.pmvni-rx :is(input:not([type=checkbox]),textarea,select) {
+  width: 100%;
+  padding-inline: 8px;
+  background: var(--rx-bg);
+  border-bottom-color: var(--rx-muted);
+}
+html.pmvni-rx :is(input,textarea)::placeholder { color: var(--rx-muted); }
+html.pmvni-rx .shortcut-drag { min-width: 32px; padding: 4px; letter-spacing: -2px; }
+html.pmvni-rx .shortcut { gap: 8px; margin-bottom: 8px; }
+html.pmvni-rx .shortcut-sortable.drag-over-before { box-shadow: inset 0 3px var(--rx-accent); }
+html.pmvni-rx .shortcut-sortable.drag-over-after { box-shadow: inset 0 -3px var(--rx-accent); }
+html.pmvni-rx .login-link { background: transparent; color: var(--rx-accent); border-color: transparent; margin-top: 8px; }
+html.pmvni-rx :is(.login-mark,.btn.primary) { background: var(--rx-accent); color: var(--rx-on); border-color: transparent; }
+html.pmvni-rx .login-mark { border-radius: 8px; }
+html.pmvni-rx .pill { background: var(--rx-hover); color: var(--rx-ink); font-size: 12px; font-weight: 600; }
+html.pmvni-rx :is(.ok,#googleBackupMsg.ok) { color: var(--rx-good); }
+html.pmvni-rx :is(.bad,#googleBackupMsg.bad) { color: var(--rx-bad); }
+html.pmvni-rx :is(.success-icon,.pill.ok,#googleStatusPill.connected), body #rxwa-toast[data-kind="ok"],
+body #rxwa-attendant-panel button.active {
+  color: var(--rx-good);
+  background: var(--rx-positive);
+}
+html.pmvni-rx :is(.btn.danger,.pill.bad,#googleStatusPill.disconnected), body #rxwa-toast[data-kind="error"] {
+  color: var(--rx-bad);
+  background: var(--rx-negative);
+  border-color: transparent;
+}
+html.pmvni-rx :is(button,.shortcut-drag):not(:disabled):hover, body #rxwa-toolbar button:hover, body #rxwa-attendant-panel button:hover,
+body #rxwa-shortcut-panel button:hover, body #rxwa-drag-handle:hover {
+  background: var(--rx-hover);
+  color: var(--rx-ink);
+  border-color: var(--rx-edge);
+}
+html.pmvni-rx .btn.danger:not(:disabled):hover { color: var(--rx-bad); border-color: var(--rx-bad); }
+html.pmvni-rx :is(button,input,textarea,select):focus-visible, body #rxwa-toolbar button:focus-visible,
+body #rxwa-attendant-panel button:focus-visible, body #rxwa-shortcut-panel button:focus-visible {
+  outline: 2px solid var(--rx-accent);
+  outline-offset: 1px;
+}
+body #rxwa-toolbar, body #rxwa-shortcut-panel, body #rxwa-attendant-panel, body #rxwa-toast {
+  box-sizing: border-box;
+  font: 400 14px/1.4 var(--rx-font);
+  background: var(--rx-card);
+  color: var(--rx-ink);
+  border: 1px solid var(--rx-line);
+  border-radius: 8px;
+  box-shadow: var(--rx-shadow);
+  padding: 8px;
+  gap: 8px;
+  max-width: calc(100vw - 16px);
+}
+body #rxwa-toolbar { padding-block: 6px; flex-wrap: wrap; }
+body #rxwa-toolbar #rxwa-settings { width: 32px; padding: 0 !important; font-size: 16px !important; }
+body #rxwa-toolbar #rxwa-attendant-name { min-width: 0; }
+body #rxwa-drag-handle { height: 32px; color: var(--rx-muted); border-radius: 4px; }
+body #rxwa-attendant-panel button, body #rxwa-shortcut-panel button { overflow-wrap: anywhere; }
+body #rxwa-attendant-panel .rxwa-empty, body #rxwa-shortcut-panel .rxwa-empty { color: var(--rx-muted); font-size: 13px; }
+body #rxwa-attendant-panel::-webkit-scrollbar-thumb, body #rxwa-shortcut-panel::-webkit-scrollbar-thumb {
+  background: var(--rx-edge);
+  border-color: var(--rx-card);
+}
+body #rxwa-toast { padding: 10px 14px; max-width: min(480px,calc(100vw - 16px)); }
+@media (max-width: 520px) {
+  html.pmvni-rx .topbar button, html.pmvni-rx #save, html.pmvni-rx .google-actions button { width: 100%; }
+  html.pmvni-rx .card { padding: 12px; }
+  #rxwa-toolbar { gap: 4px; padding-inline: 4px; }
+  #rxwa-toolbar button { padding-inline: 6px; }
+  #rxwa-toolbar #rxwa-attendant-name { max-width: clamp(44px,calc(100vw - 265px),124px); }
+}

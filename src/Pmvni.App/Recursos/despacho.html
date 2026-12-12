@@ -74,6 +74,9 @@
     }
     #abas {
       display: flex;
+      /* Com o painel de origem aberto, preserve o acesso às últimas abas e à IA. */
+      overflow-x: auto;
+      scrollbar-width: thin;
       align-items: stretch;
       gap: 2px;
       background: var(--abas);
@@ -82,6 +85,7 @@
       border-radius: 7px 7px 0 0;
     }
     #abas > button {
+      flex: none;
       font: inherit;
       color: inherit;
       border: 0;
@@ -129,7 +133,7 @@
       gap: 4px;
       padding: 0 0 4px 12px;
       flex: 0 1 470px;
-      min-width: 190px;
+      min-width: min(330px, 100%);
     }
     #ia svg {
       color: var(--realce);
@@ -140,7 +144,7 @@
       min-width: 60px;
     }
     #ia select {
-      max-width: 138px;
+      max-width: min(138px, 44%);
     }
     .painel {
       display: none;
@@ -148,7 +152,7 @@
       overflow-x: auto;
       overflow-y: hidden;
       padding: 5px 4px 3px;
-      height: 86px;
+      min-height: 86px;
       scrollbar-width: thin;
     }
     .painel.ativa {
@@ -731,11 +735,26 @@
       background: var(--faixa);
       border-top: 1px solid var(--borda);
       padding: 0 8px;
-      height: 26px;
+      min-height: 26px;
+      flex-wrap: wrap;
       font-size: 12px;
       user-select: none;
     }
+    footer .estado,
+    footer .zoom {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 25px;
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: thin;
+    }
+    footer .zoom {
+      margin-left: auto;
+    }
     footer button {
+      flex: none;
       height: 22px;
       font-size: 12px;
     }
@@ -1351,14 +1370,18 @@ SOFTWARE.
   </div>
 
   <footer aria-label="Barra de status">
-    <button data-action="contar" id="estadoPagina" title="Página do cursor e total de páginas">Página 1 de 1</button>
-    <button data-action="contar" id="estadoPalavras" title="Contar palavras">0 palavras</button>
-    <button data-action="pendencia" id="pendentes" data-i="pendente" title="Ir para o próximo campo a preencher (F8)" hidden></button>
+    <div class="estado">
+      <button data-action="contar" id="estadoPagina" title="Página do cursor e total de páginas">Página 1 de 1</button>
+      <button data-action="contar" id="estadoPalavras" title="Contar palavras">0 palavras</button>
+      <button data-action="pendencia" id="pendentes" data-i="pendente" title="Ir para o próximo campo a preencher (F8)" hidden></button>
+    </div>
     <span class="estica" id="estadoCampo"></span>
-    <button data-action="zoomMenos" title="Reduzir">−</button>
-    <input aria-label="Zoom" id="zoomBarra" max="250" min="40" step="5" type="range" value="100" />
-    <button data-action="zoomMais" title="Ampliar">+</button>
-    <button data-action="zoom100" id="zoomValor" title="Voltar a 100%">100%</button>
+    <div class="zoom">
+      <button data-action="zoomMenos" title="Reduzir">−</button>
+      <input aria-label="Zoom" id="zoomBarra" max="250" min="40" step="5" type="range" value="100" />
+      <button data-action="zoomMais" title="Ampliar">+</button>
+      <button data-action="zoom100" id="zoomValor" title="Voltar a 100%">100%</button>
+    </div>
   </footer>
 
   <!-- Menus suspensos -->

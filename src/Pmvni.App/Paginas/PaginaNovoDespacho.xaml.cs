@@ -44,6 +44,11 @@ public sealed partial class PaginaNovoDespacho : UserControl
         if (ReferenceEquals(destino.Child, Rodape)) return;
         outro.Child = null;
         destino.Child = Rodape;
+        // No painel, Gerar e Cancelar dividem toda a largura. Na conferência há espaço para o aviso à esquerda.
+        Grid.SetColumn(AcoesRodape, noPainel ? 0 : 1);
+        Grid.SetColumnSpan(AcoesRodape, noPainel ? 2 : 1);
+        AcoesRodape.ColumnDefinitions[0].Width = AcoesRodape.ColumnDefinitions[2].Width =
+            noPainel ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
         Rodape.Padding = noPainel ? new Thickness(16, 8, 16, 12) : new Thickness(20, 8, 20, 12);
     }
 

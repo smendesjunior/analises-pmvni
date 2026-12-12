@@ -36,6 +36,18 @@ public class FaixasTestes
     }
 
     [Fact]
+    public void pdf_distingue_os_comandos_de_cada_aba_sem_rotulos()
+    {
+        var faixa = Faixas.Para(Modulo.Pdf);
+        foreach (var aba in faixa.Abas)
+        {
+            var glifos = aba.Comandos.Select(c => c.Glifo).Append(faixa.Primario!.Glifo).ToArray();
+            Assert.DoesNotContain("", glifos);
+            Assert.Equal(glifos.Length, glifos.Distinct().Count());
+        }
+    }
+
+    [Fact]
     public void aba_padrao_e_a_pagina_inicial_em_todos_os_modulos()
     {
         foreach (var m in ComFaixa())
@@ -70,6 +82,27 @@ public class FaixasTestes
         Assert.Contains(Faixas.Comandos(f), c => c.Id == "correio.ui.arquivo");
         Assert.Contains(Faixas.Comandos(f), c => c.Id == "correio.ui.exibir");
         Assert.Contains(Faixas.Comandos(f), c => c.Id == ComandosApp.CorreioEmail);
+    }
+
+    [Theory]
+    [InlineData("addressbook", false)]
+    [InlineData("calendar", false)]
+    [InlineData("tasks", false)]
+    [InlineData("chat", false)]
+    [InlineData("settings", false)]
+    [InlineData("mail-list", true)]
+    [InlineData("account", true)]
+    [InlineData("message", true)]
+    [InlineData("search", true)]
+    public void correio_exibe_comandos_de_mensagem_apenas_nas_paginas_aplicaveis(string categoria, bool mensagens)
+    {
+        var acao = new ComandoFaixa("correio.ui.local", "Ação local", Glifos.Adicionar);
+        var f = Faixas.ParaCorreioContextual([new("Página Inicial", [acao])], categoria);
+        Assert.Equal(mensagens ? ComandosApp.CorreioNovo : null, f.Primario?.Id);
+        Assert.Equal(mensagens ? ComandosApp.CorreioPesquisar : null, f.Secundario?.Id);
+        Assert.Equal(mensagens ? 1 : 0, f.Abas[0].Comandos.Count(c => c.Id == ComandosApp.CorreioAtualizar));
+        Assert.Contains(acao, f.Abas[0].Comandos);
+        Assert.Contains(Faixas.Comandos(f), c => c.Id == ComandosApp.CorreioCalendario && c.Rotulo == "Agenda");
     }
 
     [Fact]
@@ -127,7 +160,7 @@ public class FaixasTestes
     public void ajustes_no_trilho_e_comandos_de_pesquisa_tema_recentes_e_comparar()
     {
         // Ajustes é módulo do trilho (embaixo) e tem faixa própria, com Página Inicial e Ajuda.
-        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.WhatsApp, Modulo.Ajustes }, Faixas.Disponiveis);
+        Assert.Equal(new[] { Modulo.Correio, Modulo.WhatsApp, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.True(Modulos.Embaixo(Modulo.Ajustes));
         Assert.Equal(new[] { ComandosApp.AjudaAtalhos, ComandosApp.AjudaSobre },
             Faixas.Para(Modulo.Ajustes).Abas.Single(a => a.Nome == "Ajuda").Comandos.Select(c => c.Id));
@@ -169,8 +202,8 @@ public class FaixasTestes
     [Fact]
     public void trilho_na_ordem_do_desenho()
     {
-        // E-mail e Relatórios abrem o trilho. Ajustes fica embaixo.
-        Assert.Equal(new[] { Modulo.Correio, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.WhatsApp, Modulo.Ajustes }, Faixas.Disponiveis);
+        // E-mail e WhatsApp abrem o trilho. Ajustes fica embaixo.
+        Assert.Equal(new[] { Modulo.Correio, Modulo.WhatsApp, Modulo.Relatorios, Modulo.Despachos, Modulo.Processos, Modulo.Acompanhamento, Modulo.Legislacao, Modulo.Alvaras, Modulo.Imoveis, Modulo.Cad, Modulo.Pdf, Modulo.Essencial, Modulo.Gpi, Modulo.Alfresco, Modulo.Ajustes }, Faixas.Disponiveis);
         Assert.Equal(new[] { Modulo.Ajustes }, Faixas.Disponiveis.Where(Modulos.Embaixo));
     }
 

@@ -19,7 +19,8 @@ function simularEstilo(modo, incorporado) {
             "@mozilla.org/process/environment;1": { getService: () => ({ get: nome => ambiente[nome] }) },
             "@mozilla.org/content/style-sheet-service;1": { getService: () => registro }
         },
-        Ci: {}, Cu: { reportError: erro => { throw erro; } }, Services: { io: { newURI: uri => uri } }
+        Ci: {}, Cu: { reportError: erro => { throw erro; } },
+        Services: { io: { newURI: uri => uri }, obs: { addObserver() {} } }
     };
     vm.runInNewContext(codigo, contexto);
     vm.runInNewContext(codigo, contexto);
@@ -27,8 +28,25 @@ function simularEstilo(modo, incorporado) {
     if (!incorporado) return;
     assert.match(folhas[0], /^data:text\/css;charset=UTF-8,/);
     const css = decodeURIComponent(folhas[0].split(",")[1]);
-    assert.deepEqual(Array.from(css.matchAll(/url\("([^"]+)"\)/g), m => m[1]),
-        ["about:3pane", "about:message", "chrome://messenger/content/about3Pane.xhtml", "chrome://messenger/content/aboutMessage.xhtml"]);
+    // As regras podem compartilhar uma janela. Manter a lista exata e limitar os
+    // prefixos às páginas de configuração, sem atingir o documento da mensagem.
+    const enderecos = expressao => new Set(Array.from(css.matchAll(expressao), m => m[1]));
+    assert.deepEqual(enderecos(/url\("([^"]+)"\)/g), new Set([
+        "about:3pane", "about:message", "about:addressbook",
+        "chrome://messenger/content/messenger.xhtml",
+        "chrome://messenger/content/about3Pane.xhtml",
+        "chrome://messenger/content/aboutMessage.xhtml",
+        "chrome://messenger/content/addressbook/aboutAddressBook.xhtml",
+        "chrome://messenger/content/preferences/preferences.xhtml",
+        "chrome://messenger/content/messengercompose/messengercompose.xhtml"
+    ]));
+    assert.deepEqual(enderecos(/url-prefix\("([^"]+)"\)/g), new Set([
+        "about:preferences", "about:accountsettings",
+        "chrome://messenger/content/preferences/preferences.xhtml",
+        "chrome://messenger/content/AccountManager.xhtml",
+        "chrome://messenger/content/am-", "chrome://messenger-newsblog/content/am-"
+    ]));
+    assert.match(css, /pm-aguardar-faixa/);
     assert.match(css, /prefers-reduced-motion: reduce/);
     assert.match(css, /forced-colors: active/);
     assert.match(css, /:focus-visible/);

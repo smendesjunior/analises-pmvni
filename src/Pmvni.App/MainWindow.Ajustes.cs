@@ -616,23 +616,29 @@ public sealed partial class MainWindow
         _ => Glifos.Sobre,
     };
 
-    static Microsoft.UI.Xaml.Media.Brush PincelDoTema(string chave) => (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[chave];
+    // O tema pode mudar com os cartões já montados. O estilo resolve os pincéis na árvore da janela.
+    static (Style Fundo, Style Icone, string Glifo) EstilosDoKit(SituacaoComponente? situacao, bool resumo = false, bool trabalhando = false)
+    {
+        var (fundo, icone, glifo) = situacao switch
+        {
+            SituacaoComponente.EmDia => ("PmvniSeloStatusSucessoStyle", "PmvniIconeSeloSucesso", Glifos.Marca),
+            SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente =>
+                ("PmvniSeloStatusAtencaoStyle", "PmvniIconeSeloAtencao", !resumo && situacao == SituacaoComponente.Ausente ? Glifos.Avisos : Glifos.ImportarAnalise),
+            SituacaoComponente.ComErro => ("PmvniSeloStatusErroStyle", "PmvniIconeSeloErro", Glifos.Erro),
+            _ => ("PmvniFundoSuaveKit", resumo ? "PmvniIconeDestaqueStyle" : "PmvniIconeSeloNeutro", trabalhando ? Glifos.Sincronizar : Glifos.Sobre),
+        };
+        var recursos = Application.Current.Resources;
+        return ((Style)recursos[fundo], (Style)recursos[icone], glifo);
+    }
 
     /// <summary>O selo colorido da situação: verde em dia, amarelo atualização ou ausente, vermelho com erro, neutro sem verificar.</summary>
     static Border SeloDaSituacao(SituacaoComponente s, string texto)
     {
-        var (fundo, frente, glifo) = s switch
-        {
-            SituacaoComponente.EmDia => ("SystemFillColorSuccessBackgroundBrush", "SystemFillColorSuccessBrush", Glifos.Marca),
-            SituacaoComponente.AtualizacaoDisponivel => ("SystemFillColorCautionBackgroundBrush", "SystemFillColorCautionBrush", Glifos.ImportarAnalise),
-            SituacaoComponente.Ausente => ("SystemFillColorCautionBackgroundBrush", "SystemFillColorCautionBrush", Glifos.Avisos),
-            SituacaoComponente.ComErro => ("SystemFillColorCriticalBackgroundBrush", "SystemFillColorCriticalBrush", Glifos.Erro),
-            _ => ("SubtleFillColorSecondaryBrush", "TextFillColorSecondaryBrush", Glifos.Sobre),
-        };
+        var (fundo, icone, glifo) = EstilosDoKit(s);
         var linha = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        linha.Children.Add(new FontIcon { Glyph = glifo, FontSize = 12, Foreground = PincelDoTema(frente) });
-        linha.Children.Add(new TextBlock { Text = texto, FontSize = 12, Foreground = PincelDoTema(frente) });
-        var b = new Border { Background = PincelDoTema(fundo), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3, 10, 4), VerticalAlignment = VerticalAlignment.Top, Child = linha };
+        linha.Children.Add(new FontIcon { Glyph = glifo, FontSize = 12, Style = icone });
+        linha.Children.Add(new TextBlock { Text = texto, FontSize = 12, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"] });
+        var b = new Border { Style = fundo, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 3, 10, 4), VerticalAlignment = VerticalAlignment.Top, Child = linha };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, texto);
         return b;
     }
@@ -656,15 +662,11 @@ public sealed partial class MainWindow
             if (verificadoAs is { } v) partes.Add("verificado às " + v.ToString("HH:mm", CultureInfo.InvariantCulture));
             texto = string.Join(" · ", partes);
         }
-        var (fundo, frente, glifo) = situacao switch
-        {
-            SituacaoComponente.EmDia => ("SystemFillColorSuccessBackgroundBrush", "SystemFillColorSuccessBrush", Glifos.Marca),
-            SituacaoComponente.AtualizacaoDisponivel or SituacaoComponente.Ausente => ("SystemFillColorCautionBackgroundBrush", "SystemFillColorCautionBrush", Glifos.ImportarAnalise),
-            SituacaoComponente.ComErro => ("SystemFillColorCriticalBackgroundBrush", "SystemFillColorCriticalBrush", Glifos.Erro),
-            _ => ("SubtleFillColorSecondaryBrush", "AccentTextFillColorPrimaryBrush", trabalhando ? Glifos.Sincronizar : Glifos.Sobre),
-        };
-        p.SeloResumoKit.Background = PincelDoTema(fundo);
-        p.IconeResumoKit.Foreground = PincelDoTema(frente);
+        var (fundo, icone, glifo) = EstilosDoKit(situacao, resumo: true, trabalhando: trabalhando);
+        p.SeloResumoKit.ClearValue(Border.BackgroundProperty); // O fundo inicial do XAML tem precedência sobre o estilo.
+        p.SeloResumoKit.Padding = new Thickness(0);
+        p.SeloResumoKit.Style = fundo;
+        p.IconeResumoKit.Style = icone;
         p.IconeResumoKit.Glyph = glifo;
         p.TituloResumoKit.Text = titulo ?? "";
         p.TextoResumoKit.Text = texto ?? "";
@@ -698,8 +700,8 @@ public sealed partial class MainWindow
             topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             topo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             topo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var icone = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Background = PincelDoTema("SubtleFillColorSecondaryBrush"), VerticalAlignment = VerticalAlignment.Top,
-                Child = new FontIcon { Glyph = GlifoDoModulo(linha.Componente.Id), FontSize = 18, Foreground = PincelDoTema("AccentTextFillColorPrimaryBrush") } };
+            var icone = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Style = (Style)recursos["PmvniFundoSuaveKit"], VerticalAlignment = VerticalAlignment.Top,
+                Child = new FontIcon { Glyph = GlifoDoModulo(linha.Componente.Id), FontSize = 18, Style = (Style)recursos["PmvniIconeDestaqueStyle"] } };
             topo.Children.Add(icone);
             var nomes = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             nomes.Children.Add(new TextBlock { Text = linha.Componente.Nome, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteTitulo"] });
@@ -714,8 +716,8 @@ public sealed partial class MainWindow
             topo.Children.Add(selo);
             cartao.Children.Add(topo);
 
-            var detalhe = new TextBlock { Text = linha.Detalhe, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteAjuda"] };
-            if (linha.Situacao == SituacaoComponente.ComErro) detalhe.Foreground = PincelDoTema("SystemFillColorCriticalBrush");
+            var detalhe = new TextBlock { Text = linha.Detalhe, TextWrapping = TextWrapping.Wrap,
+                Style = (Style)recursos[linha.Situacao == SituacaoComponente.ComErro ? "PmvniAjusteAjudaErro" : "PmvniAjusteAjuda"] };
             Grid.SetRow(detalhe, 1);
             cartao.Children.Add(detalhe);
 
@@ -769,13 +771,13 @@ public sealed partial class MainWindow
             cartao.Children.Add(new Border
             {
                 Width = 36, Height = 36, CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Top,
-                Background = PincelDoTema("SubtleFillColorSecondaryBrush"),
-                Child = new FontIcon { Glyph = GlifoDoTipo(tipo), FontSize = 16, Foreground = PincelDoTema("AccentTextFillColorPrimaryBrush") },
+                Style = (Style)recursos["PmvniFundoSuaveKit"],
+                Child = new FontIcon { Glyph = GlifoDoTipo(tipo), FontSize = 16, Style = (Style)recursos["PmvniIconeDestaqueStyle"] },
             });
             var textos = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             textos.Children.Add(new TextBlock { Text = RegistroModelos.Rotulo(tipo), TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteTitulo"] });
             if (motivo is not null)
-                textos.Children.Add(new TextBlock { Text = motivo, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteAjuda"], Foreground = PincelDoTema("SystemFillColorCautionBrush") });
+                textos.Children.Add(new TextBlock { Text = motivo, TextWrapping = TextWrapping.Wrap, Style = (Style)recursos["PmvniAjusteAjudaAtencao"] });
             Grid.SetColumn(textos, 1);
             cartao.Children.Add(textos);
             var selo = SeloDaSituacao(motivo is null ? SituacaoComponente.EmDia : SituacaoComponente.Ausente, motivo is null ? "Disponível" : "Indisponível");
@@ -784,7 +786,7 @@ public sealed partial class MainWindow
             cartao.Children.Add(selo);
             p.LinhasModelos.Children.Add(new Border
             {
-                Background = PincelDoTema("CardBackgroundFillColorSecondaryBrush"), BorderBrush = PincelDoTema("CardStrokeColorDefaultBrush"),
+                Style = (Style)recursos["PmvniCartaoModeloKit"],
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Child = cartao,
             });
         }

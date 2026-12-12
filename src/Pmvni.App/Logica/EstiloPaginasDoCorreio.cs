@@ -1,0 +1,661 @@
+namespace Pmvni.App;
+
+/// <summary>Estilo das páginas internas da sessão de e-mail incorporada. O tema vem do Editor.</summary>
+internal static class EstiloPaginasDoCorreio
+{
+    // O pacote pode recorrer ao inglês quando faltam mensagens no catálogo pt-BR.
+    // Só altera legendas estáticas da página interna, inclusive nos painéis criados sob demanda.
+    internal const string Legendas = """
+            const legendas = new Map(Object.entries({
+              "managed-by-organization-notice": "O Thunderbird é gerenciado pela sua organização.",
+              "enable-autoscroll-label": "Ativar rolagem automática",
+              "display-language-legend": "Idioma de exibição",
+              "choose-display-language-description": "Escolha o idioma dos menus, mensagens e notificações do Thunderbird.",
+              "system-settings-legend": "Configurações do sistema",
+              "check-email-app-label": "Verificar ao iniciar se o Thunderbird é o aplicativo de e-mail padrão",
+              "edit-defaults-apps-button": "Editar padrões…",
+              "close-to-tray-label": "Ao fechar o Thunderbird, minimizar para a área de notificação",
+              "start-in-tray-label": "Iniciar na área de notificação",
+              "forward-messages-label": "Encaminhar mensagens",
+              "forward-inline-label": "No corpo da mensagem",
+              "as-attachment-label": "Como anexo",
+              "add-file-type-label": "Adicionar o tipo de arquivo às mensagens anexadas",
+              "autosave-draft-label": "Salvar rascunho automaticamente a cada",
+              "auto-save-end": "minutos",
+              "warn-on-send-accel-key": "Pedir confirmação ao enviar pelo teclado",
+              "add-link-previews": "Adicionar prévias de links",
+              "spellcheck-label": "Verificar a ortografia antes de enviar",
+              "spellcheck-while-typing-label": "Verificar a ortografia enquanto digito",
+              "window-layout-legend": "Organização da janela",
+              "hide-tabbar-single-tab-label": "Ocultar a barra de abas quando houver apenas uma aba",
+              "default-message-list-legend": "Lista de mensagens padrão",
+              "appearance-view-style-select": "Estilo de exibição",
+              "appearance-radio-card-view": "Cartões",
+              "appearance-radio-table": "Tabela",
+              "card-view-options-legend": "Opções dos cartões",
+              "table-view-legend": "Exibição em tabela"
+            }));
+            Services.obs.addObserver(doc => {
+              if (!["about:preferences","chrome://messenger/content/preferences/preferences.xhtml"]
+                  .includes(doc.documentURI.split(/[?#]/)[0])) return;
+              doc.addEventListener("DOMContentLoaded", async () => {
+                await doc.l10n?.ready;
+                const w = doc.defaultView;
+                if (!w || w.closed) return;
+                const traduzir = el => {
+                  const t = legendas.get(el.getAttribute("data-l10n-id"));
+                  if (!t) return;
+                  if (["button","checkbox","menuitem","radio"].includes(el.localName)) {
+                    if (el.getAttribute("label") !== t) el.setAttribute("label", t);
+                  } else if (el.hasAttribute("value") && el.localName === "label") {
+                    if (el.getAttribute("value") !== t) el.setAttribute("value", t);
+                  } else if (!el.childElementCount && el.textContent !== t) el.textContent = t;
+                };
+                const visitar = el => {
+                  if (el.nodeType !== 1) return;
+                  traduzir(el);
+                  el.querySelectorAll("[data-l10n-id]").forEach(traduzir);
+                };
+                visitar(doc.documentElement);
+                const obs = new w.MutationObserver(mudancas => {
+                  for (const m of mudancas) {
+                    traduzir(m.target);
+                    m.addedNodes.forEach(visitar);
+                  }
+                });
+                obs.observe(doc.documentElement, {childList:true,subtree:true,attributes:true,attributeFilter:["label"]});
+                w.addEventListener("unload", () => obs.disconnect(), {once:true});
+              }, {once:true});
+            }, "document-element-inserted");
+        """;
+
+    internal const string Css = """
+        /* A folha entra antes da criação da primeira janela. A extensão precisa medir os comandos
+           originais durante a montagem, mesmo quando a janela ainda está oculta. */
+        @-moz-document url("chrome://messenger/content/messenger.xhtml") {
+          :root#messengerWindow {
+            ${tema}
+          }
+          @media (forced-colors: none) {
+            :root#messengerWindow :is(#status-bar,#tabs-toolbar,#tabs-toolbar .tabmail-tab,#navigation-toolbox) {
+              background: light-dark(#f5f5f5,#272727) !important;
+              color: light-dark(#1b1b1b,#efefef) !important;
+              border-color: light-dark(#dedede,#464646) !important;
+            }
+            :root#messengerWindow #tabs-toolbar .tabmail-tab[selected] {
+              background: light-dark(#fff,#333) !important;
+              box-shadow: inset 0 -3px light-dark(#126738,#8cd7ac) !important;
+            }
+          }
+          :root#messengerWindow:not([pmvni-editor-nav]) #messengerBody,
+          :root#messengerWindow:not([pmvni-editor-nav]) #navigation-toolbox {
+            opacity: 0 !important;
+          }
+          :root#messengerWindow #spacesToolbar,
+          :root#messengerWindow #spacesPinnedButton,
+          :root#messengerWindow #unifiedToolbar,
+          :root#messengerWindow #toolbar-menubar,
+          :root#messengerWindow:not(:has(#tabmail-tabs .tabmail-tab[selected]:is([type="message"],[type="contentTab"],[type="glodaFacet"]))) #tabs-toolbar {
+            display: none !important;
+          }
+        }
+        @-moz-document url("about:3pane"), url("chrome://messenger/content/about3Pane.xhtml") {
+          :root:not([pmvni-editor-context]):not(.pmvni-native-inbox) #paneLayout {
+            opacity: 0 !important;
+          }
+        }
+
+        /* Páginas internas do correio. Calendário, Tarefas e Conversa compartilham a janela principal. */
+        @-moz-document url("about:addressbook"), url("chrome://messenger/content/addressbook/aboutAddressBook.xhtml"),
+            url-prefix("about:preferences"), url("chrome://messenger/content/preferences/preferences.xhtml"),
+            url("chrome://messenger/content/messenger.xhtml") {
+          @media all {
+            :is(#booksPane, #cardsPane, #detailsPane, #calendarTabPanel, #chatTabPanel, #pref-category-box, #preferencesContainer) {
+              --ep-font: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+              --ep-size: max(13px, .875rem);
+              --ep-control: 32px;
+              --ep-space: 8px;
+              --ep-paper: light-dark(#fff, #303030);
+              --ep-side: light-dark(#f5f5f5, #272727);
+              --ep-ink: light-dark(#1b1b1b, #f5f5f5);
+              --ep-muted: light-dark(#555, #cecece);
+              --ep-line: light-dark(#dcdcdc, #494949);
+              --ep-accent: light-dark(#126738, #8cd7ac);
+              --ep-soft: light-dark(#e5f1e9, #284535);
+              --ep-tonal: light-dark(#d4eedd, #1f4d33);
+              --ep-on-tonal: light-dark(#0f5132, #cfebd9);
+              --ep-edge: light-dark(#8fcda6, #3f8a61);
+              --ep-warning: light-dark(#fff6e5, #3d3529);
+              --ep-warning-ink: light-dark(#79531b, #f7d799);
+              --button-border-radius: 4px !important;
+              font-family: var(--ep-font) !important;
+            }
+            :root[uidensity="compact"] :is(#booksPane, #cardsPane, #detailsPane, #calendarTabPanel, #chatTabPanel, #pref-category-box, #preferencesContainer) {
+              --ep-control: 28px; --ep-space: 6px;
+            }
+            :root[uidensity="touch"] :is(#booksPane, #cardsPane, #detailsPane, #calendarTabPanel, #chatTabPanel, #pref-category-box, #preferencesContainer) {
+              --ep-control: 40px; --ep-space: 10px;
+            }
+
+            :is(#booksPaneHeaderBar button, #booksPaneImport, #placeholderCreateContact, #cardsPaneHeader > button,
+                #calendarViewHeader button, #pmvni-calendar-alert button, #sidePanelNewTask, #sidePanelNewEvent,
+                #event-filter-menulist, #chat-toolbar toolbarbutton, #chatTabPanel .im-placeholder-button-box > button,
+                #preferencesContainer button:not(.icon-only, .close-icon), #preferencesContainer #searchInput,
+                #unifinder-search-field, #view-task-edit-field, #task-text-filter-field) {
+              box-sizing: border-box !important;
+              min-block-size: var(--ep-control) !important;
+              border-radius: 4px !important;
+              font-family: var(--ep-font) !important;
+              font-size: var(--ep-size) !important;
+              font-weight: 400 !important;
+            }
+            :is(#booksPaneHeaderBar, #cardsPaneHeader, #calendarViewHeader, #task-addition-box, #chat-toolbar,
+                #preferencesContainer .sticky-inner-container) {
+              gap: var(--ep-space) !important;
+              align-items: center !important;
+            }
+
+            /* Catálogos. O campo é um search-bar com botão e dica no Shadow DOM. */
+            #booksPaneHeaderBar, #cardsPaneHeader {
+              box-sizing: border-box !important;
+              margin: 0 !important;
+              padding: var(--ep-space) !important;
+              min-block-size: calc(var(--ep-control) + 2 * var(--ep-space)) !important;
+              flex-shrink: 0 !important;
+            }
+            #booksPaneHeaderBar { justify-content: space-between !important; flex-wrap: wrap !important; }
+            #booksPaneHeaderBar button, #cardsPaneHeader > button, #cardsPane #searchInput { margin: 0 !important; }
+            #booksPaneHeaderBar .icon-only, #cardsPaneHeader > .icon-only {
+              min-inline-size: var(--ep-control) !important;
+              flex-shrink: 0 !important;
+            }
+            #cardsPane #searchInput {
+              min-inline-size: 0 !important;
+              block-size: var(--ep-control) !important;
+              --button-border-radius: 4px !important;
+              font-family: var(--ep-font) !important;
+              font-size: var(--ep-size) !important;
+            }
+            #books :is(.bookRow-container, .listRow-container) {
+              block-size: auto !important;
+              min-block-size: var(--ep-control) !important;
+              padding-block: 4px !important;
+              box-sizing: border-box !important;
+            }
+            #books :is(.bookRow-name, .listRow-name) {
+              font-size: var(--ep-size) !important;
+              white-space: normal !important;
+              line-height: 1.25 !important;
+              overflow-wrap: anywhere !important;
+              margin-inline: 5px !important;
+            }
+            #allAddressBooks { margin-block-end: 4px !important; }
+            #booksPane #cardCount { font-size: max(12px, .8rem) !important; padding: 8px 12px !important; }
+            #cardsPane :is(#placeholderEmptyBook, #placeholderNoSearchResults, #placeholderSearching, #placeholderSearchOnly) {
+              font: 600 max(16px, 1rem)/1.35 var(--ep-font) !important;
+              text-align: center !important;
+            }
+
+            /* A lista, a navegação e a grade preservam suas próprias cores de eventos. */
+            #calendarTabPanel #calendarContent { font-family: var(--ep-font) !important; }
+            #calendarTabPanel #calendarViewHeader, #calendarTabPanel #task-addition-box, #chatTabPanel #chat-toolbar {
+              padding: var(--ep-space) 12px !important;
+            }
+            #calendarTabPanel :is(#calendarViewHeader, .navigation-inner-box, #task-addition-box, #unifinder-searchBox) {
+              flex-wrap: wrap !important;
+              gap: var(--ep-space) !important;
+            }
+            #calendarViewHeader .navigation-inner-box { min-inline-size: 0 !important; max-inline-size: 100% !important; }
+            #calendarViewHeader #pmvni-calendar-month {
+              font: 600 max(18px, 1.125rem)/1.25 var(--ep-font) !important;
+            }
+            #calendarViewHeader :is(#intervalDescription, #calendarWeek) {
+              font: 400 var(--ep-size)/1.35 var(--ep-font) !important;
+              flex: 0 1 auto !important;
+              -webkit-line-clamp: unset !important;
+            }
+            #calendarViewHeader #viewToggle {
+              flex-wrap: wrap !important;
+              gap: 4px !important;
+              border-radius: 4px !important;
+              box-shadow: none !important;
+              border: 0 !important;
+            }
+            #calendarViewHeader .calview-toggle-item {
+              padding: 4px 10px !important;
+              margin: 0 !important;
+            }
+            #calendarTabPanel #task-addition-box > box { flex: 1 1 245px !important; min-inline-size: 0 !important; }
+            #calendarTabPanel #task-addition-box > box:first-child { flex-basis: 340px !important; }
+            #calendarTabPanel :is(.input-container, #unifinder-search-field, #view-task-edit-field, #task-text-filter-field) {
+              min-inline-size: 0 !important;
+            }
+            #calendarTabPanel #unifinder-searchBox { padding: 4px 12px 8px !important; }
+            #calendarTabPanel #calSidebar { overflow-y: auto !important; }
+            #calendarTabPanel #task-tree-filtergroup radio { min-block-size: 26px !important; margin-block: 0 !important; }
+            #calendarTabPanel :is(#pmvni-calendar-alert, #calendar-deactivated-notification-location-tasks notification-message) {
+              border-radius: 8px !important;
+              font-family: var(--ep-font) !important;
+              font-size: var(--ep-size) !important;
+            }
+            #calendarTabPanel #calendar-deactivated-notification-location-tasks notification-message {
+              margin: 8px 12px 0 !important;
+              --message-bar-border-radius: 8px !important;
+            }
+            @media (max-width: 800px) {
+              #calendarTabPanel #pmvni-calendar-alert:not([hidden]) { grid-template-columns: minmax(0, 1fr) !important; }
+              #calendarTabPanel #pmvni-calendar-alert button { grid-column: 1 !important; grid-row: auto !important; justify-self: start; }
+            }
+
+            /* Conversa sem conta ou conexão. Mantém as telas e os comandos originais. */
+            #chatTabPanel .im-placeholder-box {
+              box-sizing: border-box !important;
+              max-inline-size: min(560px, 95%) !important;
+              background-size: 24px !important;
+              padding-inline: 36px 8px !important;
+            }
+            #chatTabPanel .im-placeholder-innerbox { opacity: 1 !important; min-inline-size: 0 !important; }
+            #chatTabPanel .im-placeholder-title {
+              font: 600 max(18px, 1.125rem)/1.3 var(--ep-font) !important;
+              margin: 0 0 8px !important;
+              padding: 0 !important;
+              border: 0 !important;
+              white-space: normal !important;
+            }
+            #chatTabPanel .im-placeholder-desc { font: 400 var(--ep-size)/1.45 var(--ep-font) !important; margin: 0 !important; }
+            #chatTabPanel .im-placeholder-button-box { justify-content: flex-start !important; margin-block-start: 16px !important; }
+
+            /* Preferências. A pesquisa e o aviso de gerenciamento podem ocupar linhas distintas. */
+            #preferencesContainer .sticky-inner-container { flex-wrap: wrap !important; padding-block: 12px !important; }
+            #preferencesContainer #policies-container { flex: 1 1 260px !important; margin: 0 !important; }
+            #preferencesContainer #searchInput {
+              inline-size: min(100%, 270px) !important;
+              min-inline-size: 0 !important;
+              max-inline-size: 100% !important;
+              margin: 0 !important;
+            }
+            #pref-category-box #categories .category { min-block-size: 36px !important; border-radius: 4px !important; }
+            #preferencesContainer #paneDeck :is(fieldset[data-category],groupbox[data-category]) {
+              box-sizing: border-box !important;
+              border-radius: 8px !important;
+              margin-block: 8px 12px !important;
+              padding: 12px 16px 16px !important;
+            }
+            #preferencesContainer #paneDeck legend { font-family: var(--ep-font) !important; font-weight: 600 !important; }
+
+            @media (forced-colors: none) {
+              :is(#booksPane, #cardsPane, #detailsPane, #calendarTabPanel, #chatTabPanel, #pref-category-box, #preferencesContainer) {
+                ${tema}
+                color: var(--ep-ink) !important;
+                --focus-outline-color: var(--ep-accent) !important;
+              }
+              :is(#booksPane, #calSidebar, #chatTabPanel #listPaneBox, #pref-category-box, #preferencesContainer,
+                   #preferencesContainer .sticky-container) { background-color: var(--ep-side) !important; }
+              :is(#cardsPane, #detailsPane, #calendarViewHeader, #task-addition-box, #calendar-task-box,
+                  #chatTabPanel .im-placeholder-screen, #chatTabPanel #chat-toolbar) {
+                background-color: var(--ep-paper) !important;
+                color: var(--ep-ink) !important;
+              }
+              #booksPaneHeaderBar, #cardsPaneHeader, #chatTabPanel #chat-toolbar, #calendarViewHeader {
+                border-block-end: 1px solid var(--ep-line) !important;
+              }
+              #books .selected > :is(.bookRow-container, .listRow-container),
+              #pref-category-box #categories .category[selected="true"], #calendarViewHeader .calview-toggle-item[aria-selected="true"] {
+                background-color: var(--ep-soft) !important;
+                color: var(--ep-on-tonal) !important;
+                box-shadow: inset 3px 0 var(--ep-accent) !important;
+              }
+              #calendarViewHeader #viewToggle { background-color: transparent !important; }
+              #calendarViewHeader .calview-toggle-item[aria-selected="true"] { box-shadow: inset 0 -3px var(--ep-accent) !important; }
+              #calendarViewHeader .calview-toggle-item:not([aria-selected="true"]) { background-color: var(--ep-side) !important; color: var(--ep-ink) !important; }
+              #calendarViewHeader #pmvni-calendar-month { color: var(--ep-ink) !important; }
+              #calendarTabPanel :is(#pmvni-calendar-alert, #calendar-deactivated-notification-location-tasks notification-message[type="warning"]) {
+                --message-bar-background-color: var(--ep-warning) !important;
+                --message-bar-text-color: var(--ep-warning-ink) !important;
+                --message-bar-icon-color: var(--ep-warning-ink) !important;
+                background-color: var(--ep-warning) !important;
+                color: var(--ep-warning-ink) !important;
+                border: 1px solid light-dark(#ead7ac, #746246) !important;
+                box-shadow: none !important;
+              }
+              #preferencesContainer #paneDeck :is(fieldset[data-category],groupbox[data-category]) {
+                background-color: var(--ep-paper) !important;
+                border: 1px solid var(--ep-line) !important;
+                box-shadow: 0 1px 2px #0001 !important;
+              }
+              #cardsPane #searchInput {
+                --search-field-placeholder: var(--ep-muted) !important;
+                --search-bar-background: var(--ep-paper) !important;
+                --search-bar-color: var(--ep-ink) !important;
+              }
+              #cardsPane :is(#placeholderEmptyBook, #placeholderNoSearchResults, #placeholderSearching, #placeholderSearchOnly),
+              #chatTabPanel .im-placeholder-desc { color: var(--ep-muted) !important; opacity: 1 !important; }
+              :is(#booksPaneCreateContact, #placeholderCreateContact, #pmvni-calendar-new, #sidePanelNewTask, #sidePanelNewEvent,
+                  #pmvni-calendar-alert button, #openIMAccountWizardButton, #openIMAccountManagerButton):not(:disabled, [disabled="true"]) {
+                background-color: var(--ep-tonal) !important;
+                color: var(--ep-on-tonal) !important;
+                border: 1px solid var(--ep-edge) !important;
+              }
+              :is(#booksPaneHeaderBar button, #placeholderCreateContact, #calendarViewHeader button, #pmvni-calendar-alert button,
+                  #chatTabPanel .im-placeholder-button-box button):not(:disabled, [disabled="true"]):hover {
+                background-color: var(--ep-soft) !important;
+                color: var(--ep-on-tonal) !important;
+              }
+            }
+          }
+        }
+        @-moz-document url("about:addressbook"), url("chrome://messenger/content/addressbook/aboutAddressBook.xhtml") {
+          @media all {
+            body:not(.layout-table) {
+              --ab-cards-pane-min-width: 390px !important;
+              --ab-details-pane-min-width: clamp(340px, calc(100vw - 650px), 500px) !important;
+            }
+            @media (max-width: 980px) {
+              body:not(.layout-table) { --ab-pane-min-width: 208px !important; --ab-cards-pane-min-width: 370px !important; }
+            }
+          }
+        }
+
+        @-moz-document url("about:addressbook"), url("chrome://messenger/content/addressbook/aboutAddressBook.xhtml") {
+          :root { ${tema} }
+          @media (forced-colors: none) {
+            body, #detailsPane, #detailsPane > :is(div,article,section) {
+              background-color: light-dark(#fff,#303030) !important;
+              color: light-dark(#1b1b1b,#efefef) !important;
+            }
+          }
+        }
+
+        /* Ajustes de e-mail. A árvore de contas e cada painel am-* são documentos independentes. */
+        @-moz-document url-prefix("about:preferences"), url-prefix("chrome://messenger/content/preferences/preferences.xhtml"),
+            url-prefix("about:accountsettings"), url-prefix("chrome://messenger/content/AccountManager.xhtml"),
+            url-prefix("chrome://messenger/content/am-"), url-prefix("chrome://messenger-newsblog/content/am-") {
+          @media all {
+            :root {
+              --aj-font: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+              --aj-size: max(14px, .875rem);
+              --aj-control: 32px;
+              --aj-gap: 8px;
+              --aj-inset: clamp(12px, 1.35vw, 20px);
+              --aj-nav: 228px;
+              --aj-paper: light-dark(#fff, #303030);
+              --aj-page: light-dark(#f5f5f5, #272727);
+              --aj-ink: light-dark(#1b1b1b, #f5f5f5);
+              --aj-secondary: light-dark(#555, #cecece);
+              --aj-line: light-dark(#dedede, #484848);
+              --aj-border: light-dark(#cecece, #5b5b5b);
+              --aj-accent: light-dark(#126738, #8cd7ac);
+              --aj-selected: light-dark(#e5f1e9, #284535);
+              --aj-selected-text: light-dark(#0f5132, #cfebd9);
+              --aj-hover: light-dark(#0000000b, #ffffff10);
+              --button-border-radius: 4px !important;
+            }
+            :root[uidensity="compact"] { --aj-control: 28px; --aj-gap: 6px; }
+            :root[uidensity="touch"] { --aj-control: 40px; --aj-gap: 10px; }
+            :is(#prefBox, #preferencesContainer, #pref-category-box, #accountTreeBox, #containerBox) {
+              font: 400 var(--aj-size)/1.4 var(--aj-font) !important;
+              --button-height: var(--aj-control) !important;
+              box-sizing: border-box !important;
+              min-inline-size: 0 !important;
+            }
+
+            /* O menu tem a mesma largura dos Ajustes WinUI. O rodapé continua acessível com a janela baixa. */
+            #pref-category-box, #accountTreeBox {
+              flex: 0 0 var(--aj-nav) !important;
+              inline-size: var(--aj-nav) !important;
+              max-inline-size: var(--aj-nav) !important;
+              padding: 12px 8px !important;
+              overflow-y: auto !important;
+            }
+            body:has(> #accountTreeBox) { grid-template-columns: var(--aj-nav) minmax(0, 1fr) !important; }
+            #accountTreeBox + aside, #contentFrame { min-inline-size: 0 !important; }
+            #pref-category-box #categories, #accountTreeBox #accounttree {
+              inline-size: 100% !important;
+              min-inline-size: 0 !important;
+              padding: 0 !important;
+              margin: 0 !important;
+              box-sizing: border-box !important;
+            }
+            #pref-category-box #categories { flex: 0 0 auto !important; }
+            #accountTreeBox #accounttree { min-block-size: 108px !important; }
+            :is(#accountTreeBox, #pref-category-box) .sidebar-footer-list {
+              padding: 8px 0 0 !important;
+              margin: 12px 0 0 !important;
+              flex-shrink: 0 !important;
+            }
+            #accountTreeBox #accountTreeHeaderBar { margin: 0 0 8px !important; padding: 0 !important; }
+            #accountTreeBox #accountTreeCreateAccount { inline-size: 100% !important; margin: 0 !important; }
+            #pref-category-box #categories > .category, #accounttree li > .container,
+            :is(#pref-category-box, #accountTreeBox) .sidebar-footer-link {
+              box-sizing: border-box !important;
+              margin: 0 0 4px !important;
+              padding: 7px 10px !important;
+              inline-size: 100% !important;
+              block-size: auto !important;
+              min-block-size: max(36px, var(--aj-control)) !important;
+              align-items: center !important;
+              border-radius: 4px !important;
+              font: 400 var(--aj-size)/1.35 var(--aj-font) !important;
+            }
+            #accounttree ul > li > .container { padding-inline-start: 30px !important; }
+            :is(#pref-category-box, #accountTreeBox) :is(.category-icon, .sidebar-footer-icon, .icon) {
+              inline-size: 16px !important;
+              block-size: 16px !important;
+              flex-shrink: 0 !important;
+              margin: 0 !important;
+            }
+            :is(#pref-category-box, #accountTreeBox) :is(.category-name, .sidebar-footer-label, .name) {
+              min-inline-size: 0 !important;
+              white-space: normal !important;
+              overflow-wrap: anywhere !important;
+              margin: 0 !important;
+              padding: 0 0 0 8px !important;
+              font: inherit !important;
+            }
+
+            /* Remove os limites fixos de 800/600 px. A pesquisa preserva o texto e o botão de limpar. */
+            #preferencesContainer, #containerBox {
+              padding: 0 var(--aj-inset) 24px !important;
+              max-inline-size: none !important;
+              inline-size: 100% !important;
+            }
+            #containerBox { padding-block-start: var(--aj-inset) !important; }
+            #preferencesContainer :is(.paneDeckContainer, #paneDeck, .sticky-container, .sticky-inner-container) {
+              inline-size: 100% !important;
+              min-inline-size: 0 !important;
+              max-inline-size: none !important;
+              box-sizing: border-box !important;
+              margin: 0 !important;
+              padding-inline: 0 !important;
+            }
+            #preferencesContainer .sticky-inner-container {
+              display: flex !important;
+              flex-wrap: wrap !important;
+              align-items: center !important;
+              gap: var(--aj-gap) !important;
+              padding-block: 12px !important;
+            }
+            #preferencesContainer #policies-container {
+              box-sizing: border-box !important;
+              flex: 1 1 264px !important;
+              min-inline-size: 0 !important;
+              min-block-size: var(--aj-control) !important;
+              align-items: center !important;
+              padding: 4px 10px !important;
+              margin: 0 !important;
+              border-radius: 4px !important;
+              font: 400 max(13px, .8125rem)/1.35 var(--aj-font) !important;
+            }
+            #policies-container .info-icon { margin-block: 0 !important; }
+            #policies-container a { white-space: normal !important; overflow-wrap: anywhere !important; }
+            #preferencesContainer input#searchInput {
+              box-sizing: border-box !important;
+              flex: 0 1 24em !important;
+              inline-size: min(100%, 24em) !important;
+              max-inline-size: 100% !important;
+              min-inline-size: 0 !important;
+              min-block-size: var(--aj-control) !important;
+              padding-block: 4px !important;
+              margin: 0 !important;
+              font: 400 var(--aj-size)/1.35 var(--aj-font) !important;
+            }
+
+            /* Seções e cartões. A legenda dentro do cartão mantém a associação nativa com os campos. */
+            #preferencesContainer #paneDeck .subcategory, #containerBox .dialogheader {
+              margin: 4px 0 8px !important;
+              padding: 0 !important;
+              border: 0 !important;
+              scroll-margin-block-start: calc(var(--aj-control) + 34px) !important;
+            }
+            #paneDeck .subcategory :is(h1, h2), #containerBox .dialogheader-title {
+              font: 600 max(20px, 1.25rem)/1.35 var(--aj-font) !important;
+              white-space: normal !important;
+              margin: 0 !important;
+              padding: 0 !important;
+            }
+            #preferencesContainer #paneDeck :is(fieldset[data-category],groupbox[data-category]), #containerBox fieldset:not(fieldset fieldset),
+            #paneDeck :is(#qrExportContent, #no-results-message) {
+              box-sizing: border-box !important;
+              min-inline-size: 0 !important;
+              inline-size: 100% !important;
+              margin: 0 0 12px !important;
+              padding: 12px 16px !important;
+              border-radius: 8px !important;
+              scroll-margin-block-start: calc(var(--aj-control) + 34px) !important;
+            }
+            #preferencesContainer #paneDeck :is(fieldset[data-category],groupbox[data-category]) > legend, #containerBox fieldset > legend {
+              float: inline-start !important;
+              inline-size: 100% !important;
+              max-inline-size: 100% !important;
+              margin: 0 0 8px !important;
+              padding: 0 !important;
+              white-space: normal !important;
+              font: 600 max(16px, 1rem)/1.35 var(--aj-font) !important;
+            }
+            :is(#paneDeck, #containerBox) legend + * { clear: both !important; }
+            :is(#paneDeck, #containerBox) :is(label, description, .checkbox-label, .radio-label) {
+              font-family: var(--aj-font) !important;
+              line-height: 1.4 !important;
+            }
+            :is(#paneDeck, #containerBox) :is(checkbox, radio) {
+              min-block-size: 28px !important;
+              margin-block: 2px !important;
+              font-size: var(--aj-size) !important;
+            }
+            :is(#paneDeck, #containerBox) :is(.checkbox-label, .radio-label, description, .learnMore) {
+              white-space: normal !important;
+              overflow-wrap: anywhere !important;
+            }
+            :is(#paneDeck, #containerBox) :is(.tip-caption, .qr-small) { font-size: max(12px, .8125rem) !important; }
+            :is(#paneDeck, #containerBox) :is(.input-container, .appearance-options, .dialogheader, fieldset > hbox,
+                fieldset > vbox > hbox, #qrExportIntroForm header) {
+              flex-wrap: wrap !important;
+              gap: var(--aj-gap) !important;
+              min-inline-size: 0 !important;
+            }
+            :is(#paneDeck, #containerBox) :is(.input-container, fieldset > hbox, fieldset > vbox > hbox) + :is(.input-container, hbox) {
+              margin-block-start: 4px !important;
+            }
+            #mailnewsStartPageUrl { flex: 1 1 220px !important; min-inline-size: 0 !important; }
+            #containerBox :is(.input-container-column, .input-inline, .identity-table) {
+              min-inline-size: 0 !important;
+              max-inline-size: 100% !important;
+            }
+            #containerBox .identity-table { inline-size: 100% !important; border-spacing: 0 6px !important; }
+            #containerBox .identity-table th { padding-inline-end: 12px !important; }
+            #paneDeck :is(.qr-panel, .qr-subpanel, .appearance-options radio) { border-radius: 6px !important; }
+
+            :is(#preferencesContainer #paneDeck, #containerBox, #accountTreeBox) :is(button:not(.icon-only, .close-icon),
+                menulist, select, input:is([type="text"], [type="email"], [type="number"], [type="url"], [type="password"], [type="search"]), textarea) {
+              box-sizing: border-box !important;
+              min-block-size: var(--aj-control) !important;
+              max-inline-size: 100% !important;
+              border-radius: 4px !important;
+              font: 400 var(--aj-size)/1.35 var(--aj-font) !important;
+            }
+            :is(#paneDeck, #containerBox) :is(.input-container, fieldset > hbox, fieldset > vbox > hbox, .dialogheader)
+                > :is(button, menulist, select, input:not([type="checkbox"], [type="radio"])) { margin: 0 !important; }
+            :is(#paneDeck, #containerBox) button:not(.icon-only, .icon-button, .close-icon) {
+              padding: 4px 12px !important;
+              white-space: normal !important;
+            }
+            :is(#paneDeck, #containerBox) input:is([type="text"], [type="email"], [type="url"], [type="password"]) {
+              padding: 4px 8px !important;
+            }
+
+            @media (forced-colors: none) {
+              :root {
+                ${tema}
+                --focus-outline-color: var(--aj-accent) !important;
+                --color-accent-primary: var(--aj-accent) !important;
+                accent-color: var(--aj-accent) !important;
+              }
+              :is(#preferencesContainer, #pref-category-box, #accountTreeBox, #containerBox),
+              #preferencesContainer .sticky-container, body:has(> #containerBox) {
+                background-color: var(--aj-page) !important;
+                color: var(--aj-ink) !important;
+              }
+              #pref-category-box, #accountTreeBox { border-inline-end: 1px solid var(--aj-line) !important; }
+              :is(#pref-category-box, #accountTreeBox) .sidebar-footer-list { border-block-start: 1px solid var(--aj-line) !important; }
+              #pref-category-box #categories > .category:not([selected="true"]):hover,
+              #accounttree li:not(.selected) > .container:hover,
+              :is(#pref-category-box, #accountTreeBox) .sidebar-footer-link:hover { background-color: var(--aj-hover) !important; }
+              #pref-category-box #categories > .category[selected="true"], #accounttree li.selected > .container {
+                background-color: var(--aj-selected) !important;
+                color: var(--aj-selected-text) !important;
+                box-shadow: inset 3px 0 var(--aj-accent) !important;
+                font-weight: 600 !important;
+              }
+              #preferencesContainer #paneDeck :is(fieldset[data-category],groupbox[data-category]), #containerBox fieldset:not(fieldset fieldset),
+              #paneDeck :is(#qrExportContent, #no-results-message) {
+                background-color: var(--aj-paper) !important;
+                border: 1px solid var(--aj-line) !important;
+                box-shadow: 0 1px 2px #0000000d !important;
+              }
+              #preferencesContainer #policies-container {
+                background-color: var(--aj-paper) !important;
+                border: 1px solid var(--aj-line) !important;
+              }
+              :is(#preferencesContainer, #containerBox) :is(a[href], .text-link):not([disabled]) { color: var(--aj-accent) !important; }
+              :is(#paneDeck, #containerBox) :is(button:not(.icon-only, .icon-button, .close-icon, #deleteAccount, .primary, .button-primary),
+                  menulist, select):not(:disabled, [disabled="true"]) {
+                border-color: var(--aj-border) !important;
+                background-color: var(--aj-paper) !important;
+                color: var(--aj-ink) !important;
+              }
+              :is(#paneDeck, #containerBox) :is(button:not(.icon-only, .icon-button, .close-icon, #deleteAccount, .primary, .button-primary),
+                  menulist, select):not(:disabled, [disabled="true"]):hover { background-color: var(--aj-selected) !important; }
+              :is(#preferencesContainer, #containerBox) :is(input:is([type="text"], [type="url"], [type="number"], [type="search"],
+                  [type="password"], [type="email"]), textarea):not(:disabled, :invalid, [aria-invalid="true"]) {
+                background-color: var(--aj-paper) !important;
+                color: var(--aj-ink) !important;
+                border: 1px solid var(--aj-border) !important;
+                border-block-end-color: var(--aj-secondary) !important;
+              }
+              :is(#preferencesContainer, #containerBox) :is(input, textarea):focus-visible:not(:invalid, [aria-invalid="true"]) {
+                outline: 2px solid var(--aj-accent) !important;
+                outline-offset: -2px !important;
+              }
+            }
+            @media (max-width: 900px) {
+              :root { --aj-nav: 204px; --aj-inset: 12px; }
+              #preferencesContainer input#searchInput { flex: 1 1 22em !important; }
+              #preferencesContainer .sticky-container { position: static !important; }
+            }
+            @media (max-width: 830px) {
+              #pref-category-box #categories .category-name, #pref-category-box .sidebar-footer-label,
+              #accountTreeBox .sidebar-footer-label { display: block !important; }
+              #preferencesContainer #paneDeck :is(fieldset[data-category],groupbox[data-category]), #containerBox fieldset:not(fieldset fieldset) {
+                padding: 10px 12px !important;
+              }
+            }
+            @media (max-width: 560px) {
+              #containerBox .identity-table :is(tr, th, td) { display: block !important; }
+              #containerBox .identity-table td { margin-block-end: 8px !important; }
+              #containerBox .identity-table td input { inline-size: 100% !important; }
+            }
+          }
+        }
+
+        """;
+}

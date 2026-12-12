@@ -16,6 +16,7 @@ public sealed partial class MainWindow
     static readonly string CaminhoEstadoCorreio = Path.Combine(RaizCorreio, "Perfil", "pmvni-ui-status.json");
     readonly bool[] acoesCorreioDisponiveis = new bool[AcoesCorreio.Length];
     DateTime ultimaGravacaoEstadoCorreio;
+    bool interfaceCorreioPronta;
     bool buscaGlobalDisponivel;
     string? contextoDaBuscaAberta;
 
@@ -168,6 +169,7 @@ public sealed partial class MainWindow
 
     void LimparEstadoDoCorreio()
     {
+        interfaceCorreioPronta = false;
         contextoDoCorreio = "";
         categoriaDoCorreio = "";
         acoesDoContexto = [];
@@ -203,33 +205,36 @@ public sealed partial class MainWindow
         try
         {
             var arquivo = new FileInfo(CaminhoEstadoCorreio);
-            if (!arquivo.Exists)
+            if (!arquivo.Exists || inicioSessaoCorreio == default || arquivo.LastWriteTimeUtc < inicioSessaoCorreio)
             {
-                if (ultimaGravacaoEstadoCorreio != default) LimparEstadoDoCorreio();
+                if (interfaceCorreioPronta) LimparEstadoDoCorreio();
                 return;
             }
-            if (PreferenciasCorreio && (!aguardandoPreferencias || arquivo.LastWriteTimeUtc < inicioSessaoCorreio)) return;
+            if (PreferenciasCorreio && !aguardandoPreferencias && interfaceCorreioPronta) return;
             if (!PreferenciasCorreio && arquivo.LastWriteTimeUtc == ultimaGravacaoEstadoCorreio) return;
             using var fluxo = new FileStream(arquivo.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var doc = JsonDocument.Parse(fluxo);
             var dados = doc.RootElement;
-            if (PreferenciasCorreio)
-            {
-                if (dados.ValueKind == JsonValueKind.Object && dados.TryGetProperty("context", out var contexto)
-                    && contexto.ValueKind == JsonValueKind.Object && TextoEstado(contexto, "kind") == "settings") aguardandoPreferencias = false;
-                return;
-            }
-            // Selo de não lidas no trilho: vale mesmo que o resto do estado não sirva.
-            DefinirSeloDoCorreio(NaoLidasDoCorreio(dados));
-            carimboSeloDoCorreio = arquivo.LastWriteTimeUtc;
+            // Só o complemento da sessão incorporada publica este contexto. A primeira conta pode ter a barra vazia.
             if (dados.ValueKind != JsonValueKind.Object ||
                 !dados.TryGetProperty("version", out var versao) || versao.ValueKind != JsonValueKind.Number ||
                 !versao.TryGetInt32(out int numero) || numero != 1 ||
-                !dados.TryGetProperty("commands", out var comandos) || comandos.ValueKind != JsonValueKind.Object)
+                !dados.TryGetProperty("commands", out var comandos) || comandos.ValueKind != JsonValueKind.Object ||
+                !dados.TryGetProperty("context", out var contexto) || contexto.ValueKind != JsonValueKind.Object ||
+                TextoEstado(contexto, "kind").Length == 0 || TextoEstado(contexto, "token").Length == 0 ||
+                !dados.TryGetProperty("toolbar", out var barra) || barra.ValueKind != JsonValueKind.Array)
             {
-                LimparEstadoDoCorreio();
+                if (interfaceCorreioPronta) LimparEstadoDoCorreio();
                 return;
             }
+            if (PreferenciasCorreio)
+            {
+                interfaceCorreioPronta = true;
+                aguardandoPreferencias = TextoEstado(contexto, "kind") != "settings";
+                return;
+            }
+            DefinirSeloDoCorreio(NaoLidasDoCorreio(dados));
+            carimboSeloDoCorreio = arquivo.LastWriteTimeUtc;
             string titulo = dados.TryGetProperty("folder", out var pasta) && pasta.ValueKind == JsonValueKind.String
                 ? pasta.GetString()?.Trim() ?? "" : "";
             if (titulo.Length == 0 && dados.TryGetProperty("title", out var secao) &&
@@ -241,12 +246,14 @@ public sealed partial class MainWindow
                 var formato = CultureInfo.GetCultureInfo("pt-BR");
                 resumo = quantidade == 1 ? "1 mensagem" : quantidade.ToString("N0", formato) + " mensagens";
             }
-            AtualizarCabecalhoDoCorreio(titulo.Length == 0 ? "E-mail" : titulo, resumo);
             for (int i = 0; i < AcoesCorreio.Length; i++)
                 HabilitarAcaoDoCorreio(i, comandos.TryGetProperty(AcoesCorreio[i], out var ativo) && ativo.ValueKind == JsonValueKind.True);
             LerFaixaContextual(dados);
+            if (categoriaDoCorreio == "calendar" && titulo == "Calendário") titulo = Faixas.NomeAgendaCorreio;
+            AtualizarCabecalhoDoCorreio(titulo.Length == 0 ? "E-mail" : titulo, resumo);
             AtualizarBuscaDoCorreio(Verdadeiro(comandos, "globalSearch"));
             ultimaGravacaoEstadoCorreio = arquivo.LastWriteTimeUtc;
+            interfaceCorreioPronta = true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

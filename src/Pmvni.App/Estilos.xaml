@@ -338,7 +338,7 @@
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
     <Setter Property="FontWeight" Value="Normal" />
-    <Setter Property="Width" Value="68" />
+    <Setter Property="Width" Value="40" />
     <Setter Property="UseSystemFocusVisuals" Value="True" />
     <Setter Property="FocusVisualMargin" Value="-3" />
     <Setter Property="AllowFocusOnInteraction" Value="False" />
@@ -1070,5 +1070,21 @@
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
     <Setter Property="HorizontalAlignment" Value="Stretch"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  </Style>
+  <Style x:Key="PmvniSeloStatusNeutroStyle" TargetType="Border" BasedOn="{StaticResource PmvniSeloStatusSucessoStyle}">
+    <Setter Property="Background" Value="{ThemeResource SystemFillColorNeutralBackgroundBrush}"/>
+  </Style>
+  <Style x:Key="PmvniFundoSuaveKit" TargetType="Border">
+    <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
+  </Style>
+  <Style x:Key="PmvniCartaoModeloKit" TargetType="Border">
+    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorSecondaryBrush}"/>
+    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+  </Style>
+  <Style x:Key="PmvniAjusteAjudaErro" TargetType="TextBlock" BasedOn="{StaticResource PmvniAjusteAjuda}">
+    <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}"/>
+  </Style>
+  <Style x:Key="PmvniAjusteAjudaAtencao" TargetType="TextBlock" BasedOn="{StaticResource PmvniAjusteAjuda}">
+    <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCautionBrush}"/>
   </Style>
 </ResourceDictionary>

@@ -4,20 +4,52 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Prancha PDF</title>
 <style>
-:root{color-scheme:light dark;font:13px "Segoe UI Variable","Segoe UI",sans-serif;--line:color-mix(in srgb,CanvasText 16%,transparent);--accent:light-dark(#006957,#78dcc5)}
+:root{color-scheme:light dark;font:14px "Segoe UI Variable Text","Segoe UI",sans-serif;--line:color-mix(in srgb,CanvasText 16%,transparent);--accent:light-dark(#006957,#78dcc5)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;height:100vh;display:flex;flex-direction:column;background:Canvas;color:CanvasText}
-header,footer,nav,.row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px}
-button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:5px;padding:4px 7px;background:Canvas;min-height:28px}
+header,footer,nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:4px;padding:4px 8px;background:Canvas;min-height:32px}
 button:hover:not(:disabled),button[aria-pressed=true],button[aria-current=page]{background:color-mix(in srgb,var(--accent) 13%,Canvas);border-color:var(--accent)}
-button{cursor:pointer;min-width:28px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-width:32px}
+button:has(>svg:only-child){padding:0}
+button svg{width:16px;height:16px;flex:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;fill:none}
+header{border-bottom:1px solid var(--line)}
+.tools{display:flex;align-items:center;gap:4px}
+.tools button{white-space:nowrap;flex:none}
+footer .tools{flex-wrap:wrap}
+footer .tools button{flex:1 0 auto}
+.query{flex:1;min-width:min(225px,100%);flex-wrap:wrap}
+#hits:empty{display:none}
+#num{width:54px}
+#fit{min-width:66px}
+#scale{margin-left:auto}
+#warning .row{padding:8px 0 0}
+#warning button{flex:1 1 auto}
+@media(max-width:670px){
+ header,footer{gap:6px}
+ .query{flex-basis:100%}
+ footer .tools{order:1;flex-basis:100%;gap:8px}
+ #tool{max-width:42%;overflow-wrap:anywhere}
+}
+@media(max-width:420px){
+ header{padding:6px;justify-content:space-between}
+ header>.tools{gap:2px}
+ header button:has(>svg:only-child){min-width:28px}
+ #num{width:42px}
+ #fit{min-width:54px;padding-inline:4px}
+ #scale{flex:1 1 80px;text-align:right}
+}
+@media(max-width:340px){
+ header>.tools:not(.query){flex:1 0 100%;justify-content:space-between}
+ footer .tools button{flex-basis:40%}
+}
 button:disabled{cursor:default;opacity:.5}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 input{width:58px;min-width:0}
 #find{flex:1;min-width:80px}
 #fit,#total,#hits{font-variant-numeric:tabular-nums}
-nav{padding-block:0 6px}
+nav{padding-block:8px}nav button{flex:1;min-width:0}
 #ref{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%}
 main{display:flex;min-height:0;flex:1;position:relative}
 aside{width:min(118px,30%);overflow:auto;padding:4px}
@@ -29,8 +61,8 @@ aside canvas{max-width:100%;max-height:102px;display:block;box-shadow:0 1px 3px 
 #detail{position:absolute;pointer-events:none}
 #marks{touch-action:none;cursor:crosshair;user-select:none}
 #marks [data-move]{cursor:move;pointer-events:all}
-#marks text{font:600 14px "Segoe UI",sans-serif;paint-order:stroke;stroke:white;stroke-width:3px;stroke-linejoin:round}
-footer{justify-content:space-between;gap:4px}
+#marks text{font:600 12px "Segoe UI Variable Text","Segoe UI",sans-serif}
+footer{border-top:1px solid var(--line);font-size:13px}
 #tool{font-weight:600}
 #notice{position:absolute;inset:7px 7px auto auto;background:Canvas;color:CanvasText;border:1px solid var(--line);padding:6px 9px;border-radius:5px;max-width:90%;pointer-events:none}
 dialog{padding:8px;border:1px solid var(--line);border-radius:7px;background:Canvas;color:CanvasText}
@@ -48,19 +80,25 @@ dialog::backdrop{background:#151a1f66}
 }
 </style>
 <header>
-  <button id="thumb" title="Miniaturas" aria-label="Miniaturas" aria-pressed="false">☷</button>
-  <button id="prev" aria-label="Página anterior">‹</button>
-  <input id="num" type="number" min="1" value="1" aria-label="Página"><span id="total"></span>
-  <button id="next" aria-label="Página seguinte">›</button>
-  <button id="out" aria-label="Reduzir">−</button>
-  <button id="fit" title="Ajustar largura" aria-label="Ajustar largura">100%</button>
-  <button id="plus" aria-label="Ampliar">+</button>
-  <button id="rotate" title="Girar 90 graus" aria-label="Girar 90 graus">↻</button>
-  <input id="find" type="search" placeholder="Buscar texto" aria-label="Buscar texto">
-  <button id="search">Buscar</button>
-  <span id="hits" role="status"></span>
-  <button id="back" hidden aria-label="Ocorrência anterior">↑</button>
-  <button id="forward" hidden aria-label="Próxima ocorrência">↓</button>
+  <div class="tools">
+    <button id="thumb" title="Miniaturas" aria-label="Miniaturas" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h5v6H3zM3 14h5v6H3zM12 5h9M12 9h7M12 15h9M12 19h7"/></svg></button>
+    <button id="prev" aria-label="Página anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <input id="num" type="number" min="1" value="1" aria-label="Página"><span id="total"></span>
+    <button id="next" aria-label="Página seguinte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="tools">
+    <button id="out" aria-label="Reduzir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg></button>
+    <button id="fit" title="Ajustar largura" aria-label="Ajustar largura">100%</button>
+    <button id="plus" aria-label="Ampliar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></button>
+    <button id="rotate" title="Girar 90 graus" aria-label="Girar 90 graus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1.5 7M20 4v6h-6"/></svg></button>
+  </div>
+  <div class="tools query">
+    <input id="find" type="search" placeholder="Buscar texto" aria-label="Buscar texto">
+    <button id="search">Buscar</button>
+    <span id="hits" role="status"></span>
+    <button id="back" hidden aria-label="Ocorrência anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+    <button id="forward" hidden aria-label="Próxima ocorrência"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></button>
+  </div>
 </header>
 <nav id="documents" hidden aria-label="Documento ativo">
   <button id="primary">Principal</button><button id="ref">Referência</button>
@@ -74,10 +112,12 @@ dialog::backdrop{background:#151a1f66}
 </main>
 <footer>
   <span id="tool">Retângulo</span>
-  <button id="snap" title="Encaixe em vértices vetoriais" aria-pressed="false">Encaixe</button>
-  <button id="add" aria-pressed="false">+ Seleção</button>
-  <button id="clear">Limpar</button>
-  <button id="overlay" hidden>Sobrepor A/B</button>
+  <div class="tools">
+    <button id="snap" title="Encaixe em vértices vetoriais" aria-pressed="false">Encaixe</button>
+    <button id="add" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>Seleção</button>
+    <button id="clear">Limpar</button>
+    <button id="overlay" hidden>Sobrepor A/B</button>
+  </div>
   <span id="scale">Sem calibração</span>
   <select id="unit" aria-label="Unidade de medida"><option>m</option><option>cm</option><option>mm</option></select>
 </footer>

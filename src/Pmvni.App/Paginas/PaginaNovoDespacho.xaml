@@ -72,7 +72,7 @@
                     </AutoSuggestBox.ItemTemplate>
                   </AutoSuggestBox>
                   <ComboBox x:Name="CaixaProcesso" x:FieldModifier="internal" HorizontalAlignment="Stretch" AutomationProperties.Name="Processo"/>
-                  <Grid ColumnSpacing="6" Margin="0,6,0,0">
+                  <Grid ColumnSpacing="8" Margin="0,4,0,0">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" x:Name="BotaoNovoProcesso" x:FieldModifier="internal" Content="Criar processo…" HorizontalAlignment="Stretch" AutomationProperties.Name="Criar um processo novo"
                             local:Dicas.Titulo="Criar processo…" local:Dicas.Descricao="Cria a pasta de um processo novo (número, ano e requerente) e já o escolhe para o despacho."/>
@@ -87,7 +87,7 @@
                   <TextBlock Text="Documentos de referência" Style="{StaticResource PmvniPainelCartaoTitulo}"/>
                   <TextBlock Text="Relatório base" Style="{StaticResource PmvniPainelRotulo}"/>
                   <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="11*"/><ColumnDefinition Width="10*"/></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <ComboBox x:Name="CaixaRelatorio" x:FieldModifier="internal" ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}" HorizontalAlignment="Stretch" AutomationProperties.Name="Relatório base"/>
                     <Button x:Name="BotaoEscolherRelatorio" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch"
                             AutomationProperties.Name="Escolher o arquivo do relatório"
@@ -99,7 +99,7 @@
                 <StackPanel Spacing="4">
                   <TextBlock Text="Pasta da etapa" Style="{StaticResource PmvniPainelRotulo}"/>
                   <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="11*"/><ColumnDefinition Width="10*"/></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <ComboBox x:Name="CaixaEtapa" x:FieldModifier="internal" ToolTipService.ToolTip="{Binding SelectedItem.Content, RelativeSource={RelativeSource Self}}" HorizontalAlignment="Stretch" AutomationProperties.Name="Pasta da etapa"/>
                     <Button x:Name="BotaoNovaPasta" x:FieldModifier="internal" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="Criar pasta nova"
                             local:Dicas.Titulo="Criar pasta…" local:Dicas.Descricao="Cria uma pasta de etapa nova no processo para guardar este despacho.">
@@ -200,9 +200,9 @@
       <!-- Só quando o painel lateral não está à vista (conferência): uma linha. -->
       <TextBlock x:Name="TextoFaltandoRodape" x:FieldModifier="internal" Grid.Column="0" Style="{StaticResource PmvniTextoErroStyle}" TextAlignment="Left" VerticalAlignment="Center"
                  TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+      <Grid x:Name="AcoesRodape" Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto" VerticalAlignment="Bottom">
         <Border Background="Transparent" Visibility="{Binding Visibility, ElementName=BotaoGerar}">
-          <Button x:Name="BotaoGerar" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False" IsEnabled="False"
+          <Button x:Name="BotaoGerar" HorizontalAlignment="Stretch" x:FieldModifier="internal" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False" IsEnabled="False"
                   AutomationProperties.Name="Gerar e conferir"
                   local:Dicas.Descricao="Gera o documento Word e o PDF do despacho e mostra as páginas para conferir.">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -216,15 +216,16 @@
                   local:Brilho.Ativo="False" IsEnabled="False" Visibility="Collapsed"
                   local:Dicas.Descricao="Grava o despacho conferido na pasta da etapa do processo."/>
         </Border>
-        <Border Background="Transparent" Visibility="{Binding Visibility, ElementName=BotaoVoltar}">
-          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Editar}" x:Name="BotaoVoltar" x:FieldModifier="internal" Content="Voltar e editar" Visibility="Collapsed"
+        <!-- O intervalo central permanece com 8 DIP quando Voltar não faz parte desta etapa. -->
+        <Border Grid.Column="1" Background="Transparent" MinWidth="8">
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Editar}" x:Name="BotaoVoltar" Margin="8,0" x:FieldModifier="internal" Content="Voltar e editar" Visibility="Collapsed"
                   local:Dicas.Descricao="Volta para a edição do despacho, antes de gravar."/>
         </Border>
-        <Border Background="Transparent">
-          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoCancelar" x:FieldModifier="internal" Content="Cancelar"
+        <Border Grid.Column="2" Background="Transparent">
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.NaoConfigurado}" x:Name="BotaoCancelar" HorizontalAlignment="Stretch" x:FieldModifier="internal" Content="Cancelar"
                   local:Dicas.Descricao="Fecha o novo despacho sem gravar nada."/>
         </Border>
-      </StackPanel>
+      </Grid>
     </Grid>
     </Border>
   </Grid>

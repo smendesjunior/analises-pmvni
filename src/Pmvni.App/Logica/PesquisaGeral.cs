@@ -262,6 +262,8 @@ public static class PesquisaGeral
 
             void Item(string id, string titulo, string glifo, string onde, string?[] palavras)
             {
+                // A aba Arquivo é compartilhada. A busca deve abrir Relatórios em qualquer ordem do trilho.
+                if (m != Modulo.Relatorios && id is ComandosApp.ArquivoAbrir or ComandosApp.ArquivoImportar) return;
                 if (!ids.Add(id)) return;
                 var atalho = DicasComandos.Atalho(id, m);
                 DicasComandos.Descricoes.TryGetValue(id, out var descricao);

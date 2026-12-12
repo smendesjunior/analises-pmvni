@@ -32,6 +32,12 @@ public sealed class IconeDeModulo : UserControl
     readonly Microsoft.UI.Xaml.Shapes.Path solido = new();
     bool preenchido;
 
+    // WhatsApp (Simple Icons v16, icons/whatsapp.svg). Curvas em coordenadas absolutas na grade dos módulos.
+    // O recorte interno dá ao balão o mesmo traço de 1,2 DIP. Na seleção, só o telefone fica vazado.
+    const string BalaoWhatsApp = "M18.77 5.19C16.99 3.4 14.57 2.39 12.04 2.4C6.8 2.4 2.53 6.67 2.53 11.91C2.53 13.59 2.96 15.23 3.8 16.67L2.45 21.6L7.49 20.28C8.88 21.04 10.45 21.43 12.04 21.44C17.28 21.44 21.55 17.17 21.55 11.92C21.56 9.4 20.56 6.97 18.77 5.19Z";
+    const string InteriorWhatsApp = "M12.04 20.22C10.55 20.22 9.09 19.82 7.81 19.06L7.51 18.88L4.37 19.71L5.21 16.64L5.01 16.33C4.18 15 3.74 13.47 3.74 11.91C3.74 7.33 7.47 3.61 12.05 3.61C14.26 3.61 16.35 4.47 17.92 6.04C19.48 7.6 20.35 9.71 20.35 11.92C20.34 16.49 16.62 20.22 12.04 20.22Z";
+    const string TelefoneWhatsApp = "M16.38 13.91C16.14 13.79 14.97 13.21 14.75 13.13C14.54 13.05 14.38 13.01 14.22 13.25C14.06 13.49 13.6 14.02 13.47 14.18C13.33 14.34 13.19 14.36 12.95 14.24C12.71 14.12 11.95 13.87 11.04 13.06C10.33 12.43 9.85 11.65 9.72 11.42C9.58 11.18 9.7 11.05 9.82 10.93C9.93 10.82 10.06 10.65 10.18 10.52C10.3 10.38 10.34 10.28 10.42 10.12C10.49 9.96 10.46 9.82 10.4 9.7C10.34 9.58 9.86 8.41 9.66 7.94C9.47 7.47 9.27 7.54 9.13 7.53C8.99 7.52 8.83 7.52 8.67 7.52C8.51 7.52 8.26 7.58 8.04 7.82C7.82 8.06 7.21 8.63 7.21 9.8C7.21 10.97 8.06 12.1 8.18 12.26C8.3 12.42 9.85 14.82 12.24 15.85C12.8 16.09 13.25 16.24 13.59 16.35C14.16 16.53 14.68 16.51 15.09 16.44C15.55 16.38 16.5 15.87 16.69 15.31C16.89 14.76 16.89 14.28 16.83 14.18C16.77 14.08 16.62 14.02 16.38 13.91Z";
+
     const string FormatoAlfresco = "M3 9V8Q3 3 8 3H9Q10 3 10 4V5Q10 10 5 10H4Q3 10 3 9Z M14 9V8Q14 3 19 3H20Q21 3 21 4V5Q21 10 16 10H15Q14 10 14 9Z M3 20V19Q3 14 8 14H9Q10 14 10 15V16Q10 21 5 21H4Q3 21 3 20Z M14 20V19Q14 14 19 14H20Q21 14 21 15V16Q21 21 16 21H15Q14 21 14 20Z";
 
     const string FormatoAjustes = "M10 3H14L14.5 5.4L16 6.3L18.3 5.5L20.4 9L18.7 10.8V13.2L20.4 15L18.3 18.5L16 17.7L14.5 18.6L14 21H10L9.5 18.6L8 17.7L5.7 18.5L3.6 15L5.3 13.2V10.8L3.6 9L5.7 5.5L8 6.3L9.5 5.4Z M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12Z";
@@ -47,8 +53,6 @@ public sealed class IconeDeModulo : UserControl
         IsHitTestVisible = false;
         AutomationProperties.SetAccessibilityView(this, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         Style = (Style)Application.Current.Resources["PmvniGlifoModuloStyle"];
-        desenho.SetBinding(Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty,
-            new Binding { Source = this, Path = new PropertyPath(nameof(Foreground)) });
         solido.SetBinding(Microsoft.UI.Xaml.Shapes.Shape.FillProperty,
             new Binding { Source = this, Path = new PropertyPath(nameof(Foreground)) });
         Content = new Viewbox { Child = new Canvas { Width = 24, Height = 24, Children = { desenho, solido } } };
@@ -98,7 +102,7 @@ public sealed class IconeDeModulo : UserControl
             Modulo.Alvaras => "M10 21H5Q3 21 3 19V5Q3 3 5 3H15Q17 3 17 5V10M6 7H14M6 10H13M6 13H9 M22 17A5 5 0 1 1 12 17A5 5 0 1 1 22 17Z M14.8 17L16.4 18.6L19.3 15.6",
             Modulo.Pdf => "M5 2H14L19 7V22H5Z M14 2V7H19 M8 12H16 M8 16H14",
             Modulo.Cad => "M3 21V3L21 21Z M7 17V12L12 17Z M3 8H5M3 11H5M3 14H5M3 17H5",
-            Modulo.WhatsApp => "M12 3A9 9 0 0 1 12 21Q9.6 21 7.6 19.9L3 21L4.2 16.6Q3 14.5 3 12A9 9 0 0 1 12 3Z M8.5 10.5H15.5M8.5 13.5H13",
+            Modulo.WhatsApp => "F0 " + BalaoWhatsApp + InteriorWhatsApp + TelefoneWhatsApp,
             Modulo.Imoveis => "M20 10C20 15 12 22 12 22S4 15 4 10A8 8 0 1 1 20 10Z M7.5 10.5L12 6.5L16.5 10.5M9 9.2V14H15V9.2",
             Modulo.Essencial => "M8 7V5Q8 3.5 9.5 3.5H14.5Q16 3.5 16 5V7M3 7H21Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18V9Q2 7 3 7Z M2 10.5Q12 15 22 10.5M10 13H14V15.5H10Z",
             Modulo.Gpi => "M2.5 8L12 2.5L21.5 8V9.5H2.5Z M5.5 9.5V18M9.8 9.5V18M14.2 9.5V18M18.5 9.5V18M4 18H20V21H4Z",
@@ -106,6 +110,11 @@ public sealed class IconeDeModulo : UserControl
             Modulo.Ajustes => FormatoAjustes,
             _ => throw new ArgumentOutOfRangeException(nameof(modulo)),
         };
+        // O símbolo do WhatsApp já contém o contorno do balão e a silhueta do telefone.
+        var marca = modulo == Modulo.WhatsApp;
+        desenho.ClearValue(marca ? Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty : Microsoft.UI.Xaml.Shapes.Shape.FillProperty);
+        desenho.SetBinding(marca ? Microsoft.UI.Xaml.Shapes.Shape.FillProperty : Microsoft.UI.Xaml.Shapes.Shape.StrokeProperty,
+            new Binding { Source = this, Path = new PropertyPath(nameof(Foreground)) });
         desenho.Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), caminho);
         if (solido.Data is not null) solido.Data = GeometriaPreenchida(modulo);
     }
@@ -122,9 +131,9 @@ public sealed class IconeDeModulo : UserControl
             Modulo.Legislacao => "M3.2 3H7V21H3.2Z M8.3 3H12.1V21H8.3Z M13.2 5.1L17 3.8L22.2 19.9L18.4 21.2Z M4 6.5H6.2V7.8H4Z M9.1 6.5H11.3V7.8H9.1Z M4 16.8H6.2V18.1H4Z M9.1 16.8H11.3V18.1H9.1Z M14.9 8.2L17.1 7.5L17.5 8.7L15.3 9.4Z M17.7 16.9L19.9 16.2L20.3 17.4L18.1 18.1Z",
             Modulo.Acompanhamento => "M2.5 20.5H4V13.5H8V20.5H10V9H14V20.5H16V4H20V20.5H21.5V22H2.5Z",
             Modulo.Alvaras => "M5 3H15Q17 3 17 5V10.4Q11 10.4 10.5 16Q10.2 19 11.9 21H5Q3 21 3 19V5Q3 3 5 3Z M6 6.3H14V7.7H6Z M6 9.3H13V10.7H6Z M6 12.3H9.5V13.7H6Z M22 17A5 5 0 1 1 12 17A5 5 0 1 1 22 17Z M14 17.2L15 16.2L16.4 17.6L19.1 14.8L20.1 15.8L16.4 19.6Z",
-            Modulo.Pdf => "M5 2H14L19 7V22H5Z M14 2V7H19 M8 12H16 M8 16H14",
+            Modulo.Pdf => "M5 2H14L19 7V22H5Z M13.5 3.5V7.5H17.5Z M8 11.3H16V12.7H8Z M8 15.3H14V16.7H8Z",
             Modulo.Cad => "M3 21V3L21 21Z M7 17V12L12 17Z M3 11H5V12H3Z M3 14H5V15H3Z M3 17H5V18H3Z",
-            Modulo.WhatsApp => "M12 3A9 9 0 0 1 12 21Q9.6 21 7.6 19.9L3 21L4.2 16.6Q3 14.5 3 12A9 9 0 0 1 12 3Z M8.5 9.8H15.5V11.2H8.5Z M8.5 12.8H13V14.2H8.5Z",
+            Modulo.WhatsApp => BalaoWhatsApp + TelefoneWhatsApp,
             Modulo.Imoveis => "M20 10C20 15 12 22 12 22S4 15 4 10A8 8 0 1 1 20 10Z M12 5.9L17.6 11.1H15.9V14.8H12.8V11.9H11.2V14.8H8.1V11.1H6.4Z",
             Modulo.Essencial => "M7.3 6.4V5.3Q7.3 3.4 9.3 3.4H14.7Q16.7 3.4 16.7 5.3V6.4H15.2V5.4Q15.2 4.9 14.6 4.9H9.4Q8.8 4.9 8.8 5.4V6.4Z M4 7.6H20Q22 7.6 22 9.5V18Q22 20 20 20H4Q2 20 2 18V9.5Q2 7.6 4 7.6Z M3.5 11Q6 12.1 9.1 12.3V13.7Q6 13.5 3.5 12.4Z M14.9 12.3Q18 12.1 20.5 11V12.4Q18 13.5 14.9 13.7Z M10.3 12.3H13.7V15.1H10.3Z",
             Modulo.Gpi => "M2.5 8L12 2.5L21.5 8V9.5H2.5Z M4.6 10.9H6.6V18H8.9V10.9H10.9V18H13.1V10.9H15.1V18H17.4V10.9H19.4V18H21V21H3V18H4.6Z",
