@@ -10,8 +10,8 @@ internal interface IHostFiguras
     /// <summary>O relatório aberto (null = fechado: as janelas de figura se fecham).</summary>
     SessaoEdicao? Sessao { get; }
 
-    /// <summary>Aplica o comando; devolve os motivos da recusa (vazio = aplicado ou sem efeito).</summary>
-    Task<IReadOnlyList<string>> AplicarFiguraAsync(Comando c);
+    /// <summary>Cria o comando só quando chegar a vez na fila. Null cancela antes de alterar a sessão.</summary>
+    Task<IReadOnlyList<string>> AplicarFiguraAsync(Func<Comando?> criar);
 
     Task DesfazerFiguraAsync();
 

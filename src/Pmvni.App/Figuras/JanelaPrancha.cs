@@ -90,6 +90,8 @@ internal sealed class JanelaPrancha : Window
     Windows.Foundation.Point? inicio;
     Windows.Foundation.Rect? recorte; // em pixels da página mostrada
     bool ocupado, paginaPronta, fechada, iniciada, escolhendo;
+    bool efetivandoInsercao;
+    internal bool Inserindo { get; private set; }
     string ultimaSugestao = "";
     bool SessaoValida => !fechada && host.Sessao == sessao && !sessao.SomenteLeitura;
 
@@ -121,6 +123,12 @@ internal sealed class JanelaPrancha : Window
         Content = raiz;
         raiz.RequestedTheme = host.TemaAtual;
         sessao.TravaMudou += AoMudarTrava;
+        AppWindow.Closing += (_, e) =>
+        {
+            if (!efetivandoInsercao || host.Sessao != sessao) return;
+            e.Cancel = true;
+            estado.Text = "Concluindo a inserção da figura. Aguarde o resultado.";
+        };
 
         raiz.Loaded += async (_, _) =>
         {
@@ -424,7 +432,7 @@ internal sealed class JanelaPrancha : Window
             textoZoom.Text = rolagem.ZoomFactor.ToString("P0", CultureInfo.CurrentCulture);
             selecao.StrokeThickness = 2 / Math.Max(.1, rolagem.ZoomFactor);
         };
-        cancelar.Click += (_, _) => Close();
+        cancelar.Click += (_, _) => { if (!efetivandoInsercao) Close(); };
         inserir.Click += async (_, _) => await InserirAsync();
         camada.PointerPressed += (_, e) =>
         {
@@ -462,6 +470,7 @@ internal sealed class JanelaPrancha : Window
     {
         if (fechada) return;
         var livre = !ocupado && !escolhendo && SessaoValida;
+        cancelar.IsEnabled = !efetivandoInsercao;
         arquivos.IsEnabled = escolher.IsEnabled = abrirNoCentro.IsEnabled = livre;
         vazio.Visibility = documento is null && !ocupado ? Visibility.Visible : Visibility.Collapsed;
         ferramentas.IsEnabled = livre && documento is not null;
@@ -797,7 +806,7 @@ internal sealed class JanelaPrancha : Window
     {
         if (!paginaPronta || documento is null || hash is null || recorte is not { Width: > 8, Height: > 8 } r || caminhoPdf is null || ocupado || inicio is not null) return;
         if (!SessaoValida) { Close(); return; }
-        ocupado = true;
+        Inserindo = ocupado = true;
         estado.Text = "Preparando a figura para o relatório…";
         AtualizarControles();
         var ferramentaInicial = TiposIndicacao[Math.Clamp(tipoMarcacao.SelectedIndex, 0, TiposIndicacao.Length - 1)].Ferramenta;
@@ -824,9 +833,6 @@ internal sealed class JanelaPrancha : Window
             if (!SessaoValida) return;
             if (png.LongLength > new LimitesPacote().PorEntrada)
                 throw new InvalidOperationException("A imagem excede o limite do relatório. Escolha a qualidade Compacta ou recorte uma área menor.");
-            if (itemInicial is not null && sessao.Revisao.Projeto.Item(itemInicial) is not { Incluido: true })
-                throw new InvalidOperationException("O item selecionado saiu do relatório. Desmarque o vínculo ou restaure o item.");
-            var chave = sessao.AdicionarImagem(png);
             var origem = new JsonObject
             {
                 ["pdf"] = System.IO.Path.GetFileName(caminhoPdf),
@@ -842,7 +848,20 @@ internal sealed class JanelaPrancha : Window
             var prancha = string.IsNullOrWhiteSpace(caixaPrancha.Text) ? RecortePrancha.SugerirPrancha(caminhoPdf) : caixaPrancha.Text.Trim();
             var id = "fig_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(5)).ToLowerInvariant();
             var fonteTexto = prancha + ", página " + (indicePagina + 1).ToString(CultureInfo.InvariantCulture) + ".";
-            var erros = await host.AplicarFiguraAsync(new IncluirFigura(id, chave, prancha, caixaTitulo.Text, fonteTexto, origem, depoisDe));
+            var titulo = caixaTitulo.Text;
+            var erros = await host.AplicarFiguraAsync(() =>
+            {
+                // Cancelar durante a espera da fila não deixa sequer um PNG na pasta de recuperação.
+                if (!SessaoValida) return null;
+                if (itemInicial is not null && sessao.Revisao.Projeto.Item(itemInicial) is not { Incluido: true })
+                    throw new InvalidOperationException("O item selecionado saiu do relatório. Desmarque o vínculo ou restaure o item.");
+                efetivandoInsercao = true;
+                cancelar.IsEnabled = false;
+                estado.Text = "Inserindo a figura no relatório…";
+                var chave = sessao.AdicionarImagem(png);
+                return new IncluirFigura(id, chave, prancha, titulo, fonteTexto, origem, depoisDe);
+            });
+            efetivandoInsercao = false;
             if (!SessaoValida) return;
             if (erros.Count > 0)
             {
@@ -860,6 +879,7 @@ internal sealed class JanelaPrancha : Window
         }
         finally
         {
+            Inserindo = efetivandoInsercao = false;
             FinalizarOperacao();
             // Se a inserção não fechou a janela, retoma o refino da imagem que foi interrompido para recortar.
             if (!fechada && paginaPronta && !paginaNitida && refinamento is null && documento is not null)

@@ -20,6 +20,12 @@ public delegate byte[]? GerarMapaNativo(JsonObject documento, JsonObject localiz
 /// em memória e vai para o arquivo quando o analista salvar; até lá, abrir de novo refaz o mesmo (a Obs. não se repete).</summary>
 public static class MapaAusente
 {
+    // Só o texto que o Editor acrescentou pode ser retirado ao gerar o mapa mais tarde.
+    // A chave fica em Outros, fora de Chaves, portanto não é exportada no dados.json.
+    const string AvisoPendente = "_aviso_pendente_mapa_nativo";
+    const string InicioDoAviso = "mapa de localização ainda não gerado (";
+    const string FimDoAviso = "); gere pela janela do mapa";
+
     /// <summary>O mesmo padrão de nome de asset do pacote (<c>assets/&lt;sha256&gt;.&lt;ext&gt;</c>).</summary>
     static readonly Regex NomeAsset = new("^assets/[0-9a-f]{64}\\.(png|jpg|webp|gif)$", RegexOptions.CultureInvariant);
 
@@ -123,12 +129,19 @@ public static class MapaAusente
                         loc.Remove("legenda_na_imagem");
                         loc.Remove("grafica_brilliant");
                         loc["origem_grafica"] = "mapa_nativo";
+                        if (tentarDeNovo) RetirarAvisoPendente(p);
                         gerado = true;
                     }
                     else if (string.IsNullOrWhiteSpace(motivo)) motivo = "falha ao gerar o desenho";
                 }
-                if (!gerado && tentarDeNovo) return null; // o aviso e a pendência já estão no relatório
-                if (!gerado) falta = "mapa de localização ainda não gerado (" + motivo.Trim().TrimEnd('.') + "); gere pela janela do mapa";
+                if (!gerado && tentarDeNovo)
+                {
+                    // A referência pode ter sobrevivido sem o PNG. Reponha o asset antes da
+                    // conferência do pacote, sem acrescentar outra vez a pendência do item.
+                    if (!imagens.ContainsKey(ChaveDoAviso)) imagens[ChaveDoAviso] = AvisoPng;
+                    return null;
+                }
+                if (!gerado) falta = InicioDoAviso + motivo.Trim().TrimEnd('.') + FimDoAviso;
             }
             else if (semMapa is not null)
                 falta = "mapa de localização indisponível (" + (semMapa["motivo"]?.ToString() is { Length: > 0 } m ? m.Trim().TrimEnd('.') : "registrado na análise")
@@ -144,7 +157,12 @@ public static class MapaAusente
                 loc.Remove("legenda_na_imagem");
                 loc.Remove("grafica_brilliant");
                 loc.Remove("origem_grafica");
+                var item = ItemDaLocalizacao(p) ?? p.Incluidos.LastOrDefault();
+                var anterior = item is null ? null : ObsAConferir.Texto(item);
                 Obs(falta);
+                if (item is not null && falta.StartsWith(InicioDoAviso, StringComparison.Ordinal)
+                    && falta.EndsWith(FimDoAviso, StringComparison.Ordinal) && ObsAConferir.Texto(item) != anterior)
+                    item.Outros[AvisoPendente] = falta;
             }
             // As observações postas sobre a imagem recebida (em % dela) não valem para a imagem nova (como no mapa refeito na janela).
             // 2026-11-29: com o mapa nativo gerado, as linhas da IA já estão desenhadas no quadro do lote (com as calculadas da base): saem
@@ -157,6 +175,24 @@ public static class MapaAusente
         }
         if (loc.ContainsKey("obs_mapa") && !ObsDoMapaValida(loc["obs_mapa"])) TirarObsDoMapa(loc, Obs);
         return gerado || obs.Count > 0 ? new AjusteDoMapa(gerado, obs) : null;
+    }
+
+    static void RetirarAvisoPendente(Projeto p)
+    {
+        foreach (var item in p.Itens)
+        {
+            if (item.Outros[AvisoPendente] is not JsonValue marca || !marca.TryGetValue<string>(out var aviso)
+                || !aviso.StartsWith(InicioDoAviso, StringComparison.Ordinal) || !aviso.EndsWith(FimDoAviso, StringComparison.Ordinal)) continue;
+            item.Outros.Remove(AvisoPendente);
+            if (ObsAConferir.Texto(item) is not { } texto) continue;
+            // O próprio aviso contém "; ". Procure o trecho inteiro, entre limites de motivos.
+            var motivos = "; " + texto + "; ";
+            var trecho = "; " + aviso + "; ";
+            var indice = motivos.IndexOf(trecho, StringComparison.Ordinal);
+            if (indice < 0 || indice != motivos.LastIndexOf(trecho, StringComparison.Ordinal)) continue;
+            var restante = motivos.Replace(trecho, "; ", StringComparison.Ordinal);
+            ResultadoDaIa.DefinirObs(p, item.Id, restante == "; " ? null : JsonValue.Create(restante[2..^2]));
+        }
     }
 
     /// <summary>Tira o <c>obs_mapa</c>; as linhas com texto vão para a Obs. a conferir (o analista decide onde citá-las).</summary>

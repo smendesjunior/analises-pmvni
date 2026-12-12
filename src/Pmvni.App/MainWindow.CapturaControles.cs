@@ -302,8 +302,12 @@ public sealed partial class MainWindow
             {
                 janelaFigura!.ConferirFerramentasParaCaptura();
                 await CapturarJanela(janelaFigura, "figura");
+                await janelaFigura.ConferirFechamentoParaCapturaAsync(FecharSessaoAsync);
+                Conferir(sessao == s, "Preservar a sessão durante uma edição de figura pendente");
             }
             finally { janelaFigura?.Close(); }
+            var cancelado = await ((IHostFiguras)this).AplicarFiguraAsync(() => null);
+            Conferir(cancelado.Count > 0 && sessao == s, "Cancelar a inclusão antes de criar o comando da figura");
         }
         await ExecutarComandoAsync(ComandosApp.FigurasInserirRegiao);
         await Esperar(() => janelaPrancha?.Content is FrameworkElement { IsLoaded: true }, "Abrir recorte de prancha");

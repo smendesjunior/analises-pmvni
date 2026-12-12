@@ -108,6 +108,7 @@ public sealed partial class MainWindow
     internal async Task<bool> FecharSessaoAsync()
     {
         if (sessao is not { } s) return true;
+        if (HaEdicoesDeFiguraPendentes(s)) return false;
         // O texto digitado no A4 entra antes de gravar e fechar; se a conferência o recusa, ele não se perde em silêncio.
         if (await ConcluirEdicaoAntesAsync(s) is { } recusada)
         {
@@ -152,6 +153,8 @@ public sealed partial class MainWindow
                 }
             }
         }
+        // O editor de figuras continua recebendo entradas durante a gravação e os diálogos.
+        if (HaEdicoesDeFiguraPendentes(s)) return false;
         await DescartarSessaoAsync(s);
         return true;
     }

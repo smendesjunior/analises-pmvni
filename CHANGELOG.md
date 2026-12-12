@@ -11,6 +11,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 - O visor do QGIS ganhou filtros de camadas, melhorias de rótulos e avisos de conflitos cadastrais. A base é reaproveitada em memória e pode ser recarregada manualmente. As faixas estimadas no mapa exigem conferência técnica.
 - Em Ajustes, a troca de modelo, esforço e pré-definição preserva os controles durante a escolha. O Editor avisa quando não consegue salvar as preferências. Há uma categoria para Legislação.
 - Os plugins de análise permitem consultar provas em lote e retomar trabalhos sem repetir etapas já concluídas. As decisões de análise continuam com a IA.
+- O Editor mantém o relatório aberto enquanto conclui uma edição de figura. Ao gerar um mapa pendente, preserva as observações manuais e retira o aviso automático se ele continuar intacto.
 - Corrigido o encerramento do Editor após visualizar uma prancha PDF.
 
 - A faixa de opções tem ícones centralizados no modo compacto e espaçamento regular entre ações. A pesquisa se adapta à largura disponível, inclusive com um relatório ou desenho aberto.

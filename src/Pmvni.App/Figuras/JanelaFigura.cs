@@ -148,7 +148,23 @@ internal sealed partial class JanelaFigura : Window
     }
 
     public string Figura => figuraId;
+    internal bool TemEdicoesPendentes => edicoesPendentes > 0;
     internal bool PertenceASessao(SessaoEdicao atual) => sessao == atual;
+
+    internal async Task ConferirFechamentoParaCapturaAsync(Func<Task<bool>> tentarFechar)
+    {
+        // Simula a legenda que aguarda outra edição local. Reaplicar o título preserva a figura de teste.
+        if (figura is not { } atual || !filaEdicoes.Wait(0)) throw new InvalidOperationException("O editor da figura está ocupado.");
+        Task<bool> pendente;
+        try
+        {
+            pendente = AplicarAsync(new DefinirTextoFigura(figuraId, "titulo", atual.TextoBase("titulo")));
+            if (await tentarFechar()) throw new InvalidOperationException("O relatório fechou com uma edição de figura pendente.");
+        }
+        finally { filaEdicoes.Release(); }
+        if (!await pendente || fechada || TemEdicoesPendentes)
+            throw new InvalidOperationException("A edição da figura não prosseguiu depois da tentativa de fechar.");
+    }
 
     void AoRegistrar(RegistroHistorico _) => DispatcherQueue.TryEnqueue(() => { if (!aplicando) Atualizar(); });
 
@@ -1119,7 +1135,7 @@ internal sealed partial class JanelaFigura : Window
         try
         {
             if (fechada || host.Sessao != sessao || sessao.SomenteLeitura) return false;
-            var erros = await host.AplicarFiguraAsync(c);
+            var erros = await host.AplicarFiguraAsync(() => c);
             if (fechada || host.Sessao != sessao) return false;
             if (primeira && erros.Count == 0) proximoVinculo.Tag = null;
             if (erros.Count > 0) Avisar("A alteração não foi aplicada", string.Join(Environment.NewLine, erros));
