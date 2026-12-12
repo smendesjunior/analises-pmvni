@@ -1151,7 +1151,7 @@ Os FIDs indicam a identidade original usada pelo visor. Os IDs do inventário pe
 | ID | Registro | Bairro ou localidade | Situação | FIDs | Ressalva específica |
 | --- | --- | --- | --- | --- | --- |
 | ciclovia-domingos | Ciclovia da Avenida Domingos Perim | CENTRO | trechos restituídos | — | Pintura e interrupções aproximadas. Dois fragmentos próximos ao estádio têm baixa confiança. Confirmar extensão, largura e denominação oficial. |
-| ciclovia-evandi | Percurso ciclável · Avenida Evandi Américo Comarela | ESPLANADA | trechos restituídos | — | Vagas e subdivisões estimadas pela extensão das filas e pela pintura visível. Trilha no canteiro atribuída ao uso ciclável pela informação local. Confirmar implantação atual e contagens em campo. |
+| ciclovia-evandi | Percurso ciclável · Avenida Evandi Américo Comarela | ESPLANADA | trechos restituídos | — | Vagas e subdivisões estimadas pela extensão das filas e pela pintura visível. Passeio oeste ajustado à face externa das edificações do SHP entre os acessos transversais. Interrupções onde a seção estreita não confirma vagas. Trilha no canteiro atribuída ao uso ciclável pela informação local. Confirmar implantação atual e contagens em campo. |
 | ciclovia-lorenzo | Percurso ciclável · Rua Lorenzo Zandonadi | VILA BETÂNEA | trechos restituídos | — | Contorno estimado. Uso atual e denominação sujeitos a conferência. |
 | osm-310952815 | Semáforo • 310952815 | CENTRO | referência | — | — |
 | osm-3919305335 | Semáforo • 3919305335 | SANTA CRUZ | referência | — | — |

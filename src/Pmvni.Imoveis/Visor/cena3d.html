@@ -1096,14 +1096,14 @@ async function iniciar(){
  // antecede a projeção no relevo, inclusive quando a rua atravessa duas células.
  const faixas=[],passeios=[],gradePistas=new Map(),pontas=new Map();
  let idFace=0;
- function reservar(tri,destino,registrar=true){
+ function reservar(tri,destino,registrar=true,pista=true){
   const [a,b,c]=tri;
   const det=(b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);
   if(Math.abs(det)<1e-7)return;
   const pol=det>0?tri:[c,b,a];
   const x0=Math.min(a[0],b[0],c[0]),x1=Math.max(a[0],b[0],c[0]);
   const z0=Math.min(a[2],b[2],c[2]),z1=Math.max(a[2],b[2],c[2]);
-  const face={pol,x0,x1,z0,z1,marca:0};
+  const face={pol,x0,x1,z0,z1,pista,marca:0};
   const id=++idFace;let partes=[pol];
   for(let j=Math.floor(z0/16);j<=Math.floor(z1/16);j++)for(let i=Math.floor(x0/16);i<=Math.floor(x1/16);i++){
    const chave=j*65536+i;
@@ -1146,7 +1146,8 @@ async function iniciar(){
   function faixa(arr,a,b,c,d){arr.push([a,b,c],[a,c,d])}
   for(let i=1;i<secoes.length;i++){
    const a=secoes[i-1],b=secoes[i];
-   const tipo=pisosPista[b.pisoPista]??padrao;
+   const material=pisosPista[b.pisoPista]??padrao;
+   const tipo=material===0&&b.semTracejado?3:material;
    faixa(faixas,v(a,-1,0,tipo),v(a,1,0,tipo),v(b,1,0,tipo),v(b,-1,0,tipo));
    if(!(a.passeio||b.passeio))continue;
    const t=pisosCalcada[b.pisoCalcada]??(a.semPavimento||b.semPavimento?6:5);
@@ -1164,7 +1165,7 @@ async function iniciar(){
  // O canteiro da rotatória permanece livre de asfalto e de passeio.
  for(const ilha of rede.ilhas){
   const anel=ilha.map(([x,z])=>[x,0,z]);
-  for(let i=1;i+1<anel.length;i++)reservar([anel[0],anel[i],anel[i+1]]);
+  for(let i=1;i+1<anel.length;i++)reservar([anel[0],anel[i],anel[i+1]],null,true,false);
   drawGroundPolygons([[ilha]],0x9ebd55,.16,false);
  }
  for(const ramo of acessos)montarFaixas(ramo,false,false,true);
@@ -1188,7 +1189,7 @@ async function iniciar(){
   }
  }
  const fimEncontros=roadVertices.length/3;
- for(const tri of passeios)reservar(tri,emitRoadFace);
+ for(const tri of passeios)reservar(tri,emitRoadFace,true,false);
  pontas.clear();secoesVias.clear();faixas.length=passeios.length=0;
  const roadGeometry=new THREE.BufferGeometry();roadGeometry.setAttribute("position",new THREE.Float32BufferAttribute(roadVertices,3));
  roadGeometry.setAttribute("road",new THREE.Float32BufferAttribute(roadAttributes,3));
@@ -1287,11 +1288,12 @@ async function iniciar(){
  const pistas=new THREE.Mesh(roadGeometry,materiaisVias);scene.add(pistas);
  for(const seg of segmentosBR)for(const tri of seg.leito)reservar(tri);
  cobrirTerreno();
- gradePistas.clear();
  // Instancing shares the tree geometry across the municipality.
+ const cadastroLocal=inventario?.origem[0]===data.ox&&inventario.origem[1]===data.oy;
+ const ocupado=globalThis.MobiliarioVNI?.ocupacao(gradePistas,cadastroLocal?inventario.espacos:null)||(()=>false);
  const espacos=globalThis.EspacosVNI?.criar({THREE,scene,data,inventario,alturaDaSecao,drapedSurface,materiaisUrbanos})||[];
  const atualizarMobiliario=globalThis.MobiliarioVNI?.criar({THREE,scene,pontos:host?.mobiliario?.(data.ox,data.oy)||[],
-  vias,alturaDaSecao,terrainFace,materiaisUrbanos});
+  vias,alturaDaSecao,terrainFace,materiaisUrbanos,ocupado});
  await etapa('Montando vegetação, lotes e edificações…');
  // UV contínuas em XZ para os canteiros e o pavimento. Evitar costuras entre
  // triângulos com inclinações diferentes e não alterar a malha recortada.
@@ -1379,7 +1381,7 @@ async function iniciar(){
  const roadMask=data.roadTreeMask;
 
  function clearOfRoad(x,z){
-  if(rede.naPista(x,z))return false;
+  if(rede.naPista(x,z)||ocupado(x,z,true))return false;
   if(!roadMask)return true;
   const col=Math.floor(x/roadMask.step),row=Math.floor(z/roadMask.step);
   if(col<0||row<0||col>=roadMask.w||row>=roadMask.h)return true;
@@ -1389,11 +1391,11 @@ async function iniciar(){
  const trees=(data.trees||[]).filter(([x,z])=>clearOfRoad(x,z));
  for(const [i,[x,z,h,raio]] of (data.avenueTrees||[]).entries()){
   const largura=plantios.raiosAvenida?.[i]??raio;
-  if(largura>=1.45&&!rede.naPista(x,z))trees.push([x,z,h,largura]);
+  if(largura>=1.45&&!rede.naPista(x,z)&&!ocupado(x,z,true))trees.push([x,z,h,largura]);
  }
  const arborizacao=inventario?.espacos?.arborizacao;
  if(arborizacao&&inventario.origem[0]===data.ox&&inventario.origem[1]===data.oy)
-  for(const [x,z,r] of arborizacao.copas)if(!rede.naPista(x,z)&&terrainFace(x,z))trees.push([x,z,Math.min(12,2.6+1.65*r),r]);
+  for(const [x,z,r] of arborizacao.copas)if(!rede.naPista(x,z)&&!ocupado(x,z,true)&&terrainFace(x,z))trees.push([x,z,Math.min(12,2.6+1.65*r),r]);
  let mappedCrowns=null;
  if(trees.length){
   const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.20,1,5),new THREE.MeshLambertMaterial({color:0xa09479}),trees.length);
@@ -1499,7 +1501,7 @@ async function iniciar(){
   let crownRadius=0;for(let k=0;k<leaf.length;k+=3)crownRadius=Math.max(crownRadius,Math.hypot(leaf[k],leaf[k+2]));
   let visiblePalm=0;
   palms.forEach(([x,z,h],i)=>{
-   if(rede.naPista(x,z))return;
+   if(rede.naPista(x,z)||ocupado(x,z,true))return;
    const available=plantios.espacoPalmeiras?.[i]??data.palmClearance?.[i]??0;
    const width=Math.min(.95+.08*Math.sin(i),(available-.25)/(h*crownRadius));
    if(width<.80)return;
@@ -1510,6 +1512,7 @@ async function iniciar(){
   stems.count=fronds.count=visiblePalm;addVegetation(stems,fronds);
  }
 
+ gradePistas.clear();
  const walls=[],roofs=[],footprints=[],facadeCoords=[],contact=[],opacity=[];
  const buildingRanges=new Map(),balconyTone=[],balcony=[],facadeStyle=[],headingByFid=new Map();
  // Resolve each mapped building to its QGIS parcel. Registration alone can identify several geometries.

@@ -17,7 +17,7 @@ def coords(l):
 def poligonos(g):
     return [[coords(p.exterior)[:-1],*[coords(i)[:-1] for i in p.interiors]] for p in partes(set_precision(g,.01),"Polygon") if p.area>.04]
 
-def organizar(espacos,plantas,dados):
+def organizar(espacos,plantas,dados,rodovia):
     vias=espacos["corredores"]
     def todos(k):
         return [a for v in vias.values() for a in v.get(k,[])]
@@ -42,14 +42,23 @@ def organizar(espacos,plantas,dados):
     via=unir([bolsao,ilhas,jardins,caminhos,ciclo,travessias])
     grade=STRtree(plantas)
     lotes=unir(plantas[i] for i in grade.query(via.buffer(.6),predicate="intersects"))
-    passeios=caminhos.difference(unir([lotes,ciclo,travessias]))
+    # Semipista da cena de 6,40 m, mais 20 cm para meia guia (8,5 cm)
+    # e a quantização a decímetros da camada ativa. Preservar travessias.
+    eixo=unir(rodovia)
+    pista=eixo.buffer(6.60,join_style="mitre",mitre_limit=1.4)
+    passeios=caminhos.difference(unir([lotes,ciclo,travessias,pista]))
+    bolsao=bolsao.difference(pista)
+    if passeios.distance(eixo)<6.58 or bolsao.distance(eixo)<6.58:
+        raise ValueError("Interferência de passeio ou estacionamento na BR-262")
+    if any(LineString(a).intersects(lotes) for k in ("caminhos","ciclovia") for a in vias["evandi"][k]):
+        raise ValueError("O percurso da Evandi atravessa uma edificação do QGIS")
     # A faixa de jardim junto ao percurso mantém as luminárias fora da circulação.
     margem=unir(fita(a,4.2) for a in vias["evandi"]["ciclovia"][:1])
     jardins=jardins.union(margem).difference(unir([passeios,ciclo,travessias,lotes,ilhas]))
     travessias=travessias.difference(lotes)
     interditado=unir([passeios,ciclo,jardins,ilhas,lotes,travessias])
     pintura=bolsao.difference(interditado)
-    protegido=unir([passeios,ciclo,lotes,travessias])
+    protegido=unir([passeios,ciclo,lotes,travessias,pista])
     # Só corrigir o lado de um poste observado que cair sobre o caminho pela
     # incerteza da leitura visual. Omissão é preferível a uma mudança de quadra.
     postes=[]

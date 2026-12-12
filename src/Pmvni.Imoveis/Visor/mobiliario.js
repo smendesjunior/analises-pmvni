@@ -166,7 +166,62 @@ globalThis.MobiliarioVNI=(()=>{
    return angulo;
   };
  }
- function criar({THREE,scene,pontos,vias,alturaDaSecao,terrainFace,materiaisUrbanos}){
+ // A grade contém as faces já orientadas em XZ. A pista pode ter largura
+ // variável e cruzar a via mais próxima do ponto. Consultar todas as faces.
+ function ocupacao(grade,espacos){
+  const detalhes=new Map(),chave=(x,z)=>Math.floor(z/16)*65536+Math.floor(x/16);
+  function incluir(anel,teste){
+   const xx=anel.map(p=>p[0]),zz=anel.map(p=>p[1]);
+   for(let j=Math.floor(Math.min(...zz)/16);j<=Math.floor(Math.max(...zz)/16);j++)
+    for(let i=Math.floor(Math.min(...xx)/16);i<=Math.floor(Math.max(...xx)/16);i++){
+     const k=j*65536+i;
+     if(!detalhes.has(k))detalhes.set(k,[]);
+     detalhes.get(k).push(teste);
+    }
+  }
+  // Passeios e ilhas recortados prevalecem sobre a largura média do SQLink.
+  for(const tipo of ['jardins','ilhas','passeios','estacionamentos']){
+   for(const aneis of espacos?.pisos?.[tipo]||[])incluir(aneis[0],(x,z)=>{
+    let dentro=false;
+    for(const anel of aneis)for(let i=0,j=anel.length-1;i<anel.length;j=i++){
+     const [a,b]=anel[j],[u,v]=anel[i];
+     if((b>z)!==(v>z)&&x<a+(u-a)*(z-b)/(v-b))dentro=!dentro;
+    }
+    return dentro?tipo:null;
+   });
+  }
+  function fita(linha,r){
+   for(let i=1;i<linha.length;i++){
+    const [x,z]=linha[i-1],[u,v]=linha[i],a=u-x,b=v-z,d=a*a+b*b;
+    if(!d)continue;
+    incluir([[x-r,z-r],[x+r,z+r],[u-r,v-r],[u+r,v+r]],(px,pz)=>{
+     const t=((px-x)*a+(pz-z)*b)/d;
+     return t>=0&&t<=1&&(px-x-t*a)**2+(pz-z-t*b)**2<=r*r?'circulacao':null;
+    });
+   }
+  }
+  for(const local of [espacos,...Object.values(espacos?.corredores||{}),...espacos?.pracas||[]]){
+   for(const l of local?.ciclovia||[])fita(l,1.21);
+   for(const l of local?.ciclofaixa||[])fita(l,1);
+   for(const [x,z,u,v] of local?.travessias||[])fita([[x,z],[u,v]],1.65);
+  }
+  function consultar(x,z,arvore=false){
+   const k=chave(x,z),zona=detalhes.get(k);
+   if(zona)for(let i=zona.length-1;i>=0;i--){
+    const tipo=zona[i](x,z);
+    if(tipo)return tipo==='circulacao'||tipo==='estacionamentos'||(arvore&&tipo==='passeios');
+   }
+   for(const f of grade.get(k)||[]){
+    if(!f.pista||x<f.x0||x>f.x1||z<f.z0||z>f.z1)continue;
+    const [a,b,c]=f.pol;
+    if(lado(a,b,x,z)>=0&&lado(b,c,x,z)>=0&&lado(c,a,x,z)>=0)return true;
+   }
+   return false;
+  }
+  function lado(a,b,x,z){return (b[0]-a[0])*(z-a[2])-(b[2]-a[2])*(x-a[0])}
+  return consultar;
+ }
+ function criar({THREE,scene,pontos,vias,alturaDaSecao,terrainFace,materiaisUrbanos,ocupado=()=>false}){
   const enderecos=new Map();
   for(const p of pontos||[]){
    if(!Number.isFinite(p.x)||!Number.isFinite(p.z)||!['placa','onibus'].includes(p.tipo))continue;
@@ -180,13 +235,14 @@ globalThis.MobiliarioVNI=(()=>{
   }
   const lotes=[],matriz=new THREE.Object3D(),codigos=new Map(),angulo=orientar(vias||[]);
   const postes=[],placas=[],estrutura=[],coberturas=[],assentos=[];
-  const resumo={placas:0,abrigos:0,semEixo:0,semCota:0};
+  const resumo={placas:0,abrigos:0,semEixo:0,semCota:0,conflitos:0};
   function peca(dest,x,y,z,largura,altura,profundidade,rotacao,icone){
    matriz.position.set(x,y,z);matriz.scale.set(largura,altura,profundidade);
    matriz.rotation.y=rotacao;matriz.updateMatrix();
    dest.push({x,y,z,matriz:matriz.matrix.clone(),icone});
   }
   for(const {x,z,placas:sinais,abrigo} of enderecos.values()){
+   if(ocupado(x,z)){resumo.conflitos++;continue}
    const rotacao=angulo(x,z);
    if(rotacao===null){resumo.semEixo++;continue}
    if(!terrainFace(x,z)){resumo.semCota++;continue}
@@ -302,5 +358,5 @@ globalThis.MobiliarioVNI=(()=>{
   atualizar.resumo=resumo;
   return atualizar;
  }
- return {criar};
+ return {criar,ocupacao};
 })();

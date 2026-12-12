@@ -10,7 +10,7 @@ const origem = {x:8700, z:4500};
 const sinal = (codigo, x = 0) => ({tipo:'placa', codigo, x:origem.x+x, z:origem.z});
 const parada = (abrigo) => ({...origem, tipo:'onibus', abrigo});
 
-function montar(pontos, terreno = () => true) {
+function montar(pontos, terreno = () => true, ocupado) {
     const textos = [];
     const ctx = new Proxy({fillText:t=>textos.push(t)}, {get:(o,k)=>o[k]||(()=>{})});
     const sandbox = {document:{createElement:()=>({getContext:()=>ctx})}};
@@ -19,7 +19,7 @@ function montar(pontos, terreno = () => true) {
     const vias = [[false,'Teste',[[8650,4496],[8750,4496]]]];
     const atualizar = sandbox.MobiliarioVNI.criar({
         THREE, scene, pontos, vias, alturaDaSecao:(x,z)=>700+(x-origem.x)*.1,
-        terrainFace:terreno, materiaisUrbanos:{obter:()=>new THREE.MeshBasicMaterial()}
+        terrainFace:terreno, ocupado, materiaisUrbanos:{obter:()=>new THREE.MeshBasicMaterial()}
     });
     const alvo = new THREE.Vector3(origem.x,702,origem.z);
     const cam = new THREE.PerspectiveCamera(45,1,.5,5000);
@@ -32,6 +32,28 @@ function montar(pontos, terreno = () => true) {
     quadro(20);
     return { atualizar, scene, grupo, quadro, textos };
 }
+
+test('Conflitos na pista, ciclovia, faixa e bolsão ficam fora da cena sem mover o cadastro', ()=>{
+    const sandbox={};
+    vm.runInNewContext(script,sandbox);
+    const face={pista:true,x0:0,x1:15,z0:0,z1:15,pol:[[0,0,0],[15,0,0],[0,0,15]]};
+    const quad=(x,z,w)=>[[x,z],[x+w,z],[x+w,z+w],[x,z+w]];
+    const grade=new Map([[0,[face]],[1,[{...face,pista:false}]]]);
+    const ocupado=sandbox.MobiliarioVNI.ocupacao(grade,{
+      pisos:{ilhas:[[quad(1,1,4),quad(2,2,1)]],passeios:[[quad(6,1,2)]],estacionamentos:[[quad(25,1,2)]]},
+      corredores:{a:{ciclofaixa:[[[19,2],[19,12]]],travessias:[[20,5,29,5]]}}
+    });
+    assert.ok(ocupado(5.5,4)&&!ocupado(13,12));
+    assert.ok(!ocupado(1.5,1.5)&&ocupado(2.5,2.5));
+    assert.ok(!ocupado(7,2)&&ocupado(7,2,true));
+    assert.ok(ocupado(18.5,3)&&ocupado(25,5)&&ocupado(26,2));
+    assert.ok(!ocupado(17,3)&&!ocupado(26,7));
+    const pontos=[sinal('R-1'),sinal('R-19b',3)], original=structuredClone(pontos);
+    const {atualizar}=montar(pontos,undefined,(x,z)=>x===origem.x&&z===origem.z);
+    assert.deepEqual(pontos,original);
+    assert.equal(atualizar.resumo.conflitos,1);
+    assert.equal(atualizar.resumo.placas,1);
+});
 
 test('Sinais coincidentes usam uma haste. Descartar horizontais, tipo 6 e coordenadas inválidas', ()=>{
     const {grupo,textos,atualizar} = montar([sinal('R-1'),sinal('R-1'),sinal('R-19b'),sinal('H-23'),

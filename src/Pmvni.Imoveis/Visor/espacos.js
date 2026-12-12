@@ -8,9 +8,38 @@ globalThis.EspacosVNI=(()=>{
   const n=nome.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase()
     .replace(/\s+/g,' ').replace(/^AVN?\.? /,'AVENIDA ');
   const evandi=n==='AVENIDA EVANDI AMERICO COMARELA';
-  if(!evandi&&!['AVENIDA ANGELO ALTOE','AVENIDA DOMINGOS PERIM','RUA LORENZO ZANDONADI','AVENIDA ELIZABETH MINETE PERIM'].includes(n))return;
+  const lorenzo=/^(RUA|AVENIDA) LOU?RENZO ZANDONADI$/.test(n);
+  const dom=n==='RUA DOM JOAO BATISTA';
+  if(!evandi&&!lorenzo&&!dom&&!['AVENIDA ANGELO ALTOE','AVENIDA DOMINGOS PERIM','AVENIDA ELIZABETH MINETE PERIM'].includes(n))return;
+  function suave(t){
+   t=Math.max(0,Math.min(1,t));
+   return t*t*(3-2*t);
+  }
   for(const p of secoes){
    if(p.x<7700||p.x>10400||p.z<4150||p.z>7200)continue;
+   // Venda_Nova.tif, encontro com a Dom João Batista. Ajustar apenas os
+   // perfis de renderização, preservando os vértices originais do cadastro.
+   if(dom){
+    const dx=p.x-8674.57;
+    if(Math.abs(dx)>=30||Math.abs(p.z-4677.9) > 6)continue;
+    // Travessias de 6,9 m a oeste e 10,4 m a leste. A boca leste
+    // também se desloca para sul em relação ao eixo cadastral.
+    const peso=suave((30-Math.abs(dx))/18),leste=suave((dx+7.8)/17.3);
+    p.z+=peso*(-.74+1.49*leste);
+    p.meio+=peso*(3.5+1.8*leste-p.meio);
+    p.plataforma=p.meio+p.passeio;
+    continue;
+   }
+   if(lorenzo&&p.x>=8640&&p.x<=8735&&p.z>=4300&&p.z<=4893){
+    // O tracejado no eixo não aparece no trecho com ciclofaixa.
+    p.semTracejado=true;
+    // Entre os bolsões, a guia oeste fica a cerca de 4,3 m do eixo
+    // e a borda leste a 6,2 m, com abertura junto à travessia.
+    const peso=suave(Math.min(p.z-4630,4749-p.z)/24);
+    const abertura=.15*suave((17-Math.abs(p.z-4682))/10);
+    p.x+=peso*(.95+abertura);
+    p.meio+=peso*(5.3+abertura-p.meio);
+   }
    const largura=evandi?(p.x<8700?6:p.x<9090?9:p.z<5379?14:p.z<5580?11:8):8;
    if(evandi&&p.z>5300&&p.z<5395)p.sede=true;
    p.plataforma=Math.max(p.sede?23:largura,p.meio+p.passeio);
@@ -73,13 +102,16 @@ globalThis.EspacosVNI=(()=>{
   piso(acab.passeios.flatMap(poligono),0xe3dcca,.463,'calcada',1.24);
   piso(acab.vagas.flatMap(l=>faixa(l,.123)),0xfffcf2,.365,null,.62);
   const espelhos=[];
-  for(const guia of acab.guias){
+  // Fechar também as bordas rebaixadas e os limites junto a jardins.
+  // A linha clara da guia continua interrompida nas travessias.
+  for(const aneis of acab.passeios)for(const anel of aneis){
+   const guia=[...anel,anel[0]];
    for(let i=1;i<guia.length;i++){
     const [x,z]=guia[i-1],[u,v]=guia[i],n=Math.ceil(Math.hypot(u-x,v-z)/.85);
     const ponto=t=>[x+(u-x)*t/n,z+(v-z)*t/n];
     for(let s=0;s<n;s++){
      const a=ponto(s),b=ponto(s+1),y=alturaDaSecao(...a),w=alturaDaSecao(...b);
-     const A=[a[0],y+.468,a[1]],B=[b[0],w+.468,b[1]],C=[b[0],w+.03,b[1]],D=[a[0],y+.03,a[1]];
+     const A=[a[0],y+.463,a[1]],B=[b[0],w+.463,b[1]],C=[b[0],w-.02,b[1]],D=[a[0],y-.02,a[1]];
      espelhos.push(...A,...B,...C,...C,...D,...A);
     }
    }

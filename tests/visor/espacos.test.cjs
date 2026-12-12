@@ -10,6 +10,42 @@ const {pisos,corredores}=espacos;
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const comprimento=l=>l.slice(1).reduce((a,p,i)=>a+dist(l[i],p),0);
 
+test('o perfil da Lorenzo acompanha o bolsão sem tracejado e preserva a alça',()=>{
+ const perfil=[4630,4642,4654,4700,4725,4737,4749].map(z=>({
+  x:8667.87+(4728.7-z)*10.8/79.2,z,meio:5.5,passeio:2
+ }));
+ perfil.push({x:8860,z:4356,meio:4,passeio:1.5});
+ const antes=perfil.map(p=>p.x);
+ ajustarSecoes('Rua Lorenzo Zandonadi',perfil);
+ const [n,transicao,cheia,bolsao,sul,saida,fim,alca]=perfil;
+ assert.ok(perfil.slice(0,-1).every(p=>p.semTracejado));
+ assert.equal(alca.semTracejado,undefined);
+ assert.equal(alca.x,8860);
+ assert.equal(n.x,antes[0]);
+ assert.equal(fim.x,antes[6]);
+ assert.ok(Math.abs(transicao.x-antes[1]-(cheia.x-antes[2])/2)<1e-6);
+ assert.ok(Math.abs(saida.x-antes[5]-(sul.x-antes[4])/2)<1e-6);
+ assert.ok(Math.abs(bolsao.x-bolsao.meio-8667.5)<.15);
+ assert.ok(Math.abs(bolsao.x+bolsao.meio-8678)<.15);
+});
+
+test('a Dom João Batista acompanha as duas bocas de travessia e retoma a largura do cadastro',()=>{
+ const secoes=[-32,-7.76,9.47,21,32].map(dx=>({
+  x:8674.57+dx,z:4677.9+.136*dx,meio:3,passeio:1.5
+ }));
+ const originais=secoes.map(p=>({...p}));
+ ajustarSecoes('Rua Dom João Batista',secoes);
+ const [inicio,oeste,leste,saida,fim]=secoes;
+ assert.deepEqual(inicio,originais[0]);
+ assert.deepEqual(fim,originais[4]);
+ for(const [p,a,b] of [[oeste,4672.65,4679.49],[leste,4674.77,4685.08]]){
+  assert.ok(p.z-p.meio<=a && p.z+p.meio>=b);
+  assert.equal(p.plataforma,p.meio+p.passeio);
+  assert.equal(p.semTracejado,undefined);
+ }
+ assert.ok(saida.meio>3 && saida.meio<leste.meio);
+});
+
 test('a plataforma da Prefeitura amortece a encosta, mantém a cota da pista e preserva o relevo distante',()=>{
  const plat=plataformaSede((x,z)=>729+(z-5346)*.45);
  assert.ok(Math.abs(plat(9160,5346,739)-729)<.05);

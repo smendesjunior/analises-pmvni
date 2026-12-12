@@ -234,7 +234,17 @@ def gerar(qgis,arquivo):
             novo("ciclovia-"+nome,"Percurso ciclável · "+via["via"],"via",trechos[0][0],
                  linhas=trechos,prioridade=2,situacao="trechos restituídos",fonte=via["fonte"],
                  verificacao=via.get("observacao","Contorno estimado. Uso atual e denominação sujeitos a conferência."))
-    espacos["pisos"]=organizar(espacos,plantas,d)
+    # Usar o mesmo eixo de Logradouro.shp do visor. A rodovia histórica
+    # de municipio3d.json difere do SHP ativo em parte da travessia urbana.
+    rodovia=[]
+    with shapefile.Reader(str(qgis/"shapes/Logradouro.shp")) as vias:
+        for registro in vias.iterShapeRecords():
+            if chave(registro.record["NomeLogra"] or "") not in {"br 262","br262"}:continue
+            g=registro.shape
+            for i,j in zip(g.parts,[*g.parts[1:],len(g.points)]):
+                if j-i>=2:rodovia.append(LineString([(x-ox,oy-y) for x,y in g.points[i:j]]))
+    if not rodovia:raise ValueError("Sem eixo ativo da BR-262 para conferir os pisos")
+    espacos["pisos"]=organizar(espacos,plantas,d,rodovia)
     for praca in espacos["pracas"]:
         r=registros[praca["id"]]
         r.update(modeloEspaco=praca["id"],situacao="parcial",prioridade=1,
