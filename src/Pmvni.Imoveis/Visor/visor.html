@@ -22,7 +22,28 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--fundo);color:var
 :focus-visible{outline:2px solid var(--acento);outline-offset:-2px}
 #mapa{position:relative;overflow:hidden;background:var(--mapa)}
 #cena3d{position:absolute;inset:0;width:100%;height:100%;border:0}
-#mapa.em3d #ferramentas button:not(#modo3d),#mapa.em3d :is(#norte,#rodape,#medida,#atribuicao){display:none!important}
+#mapa.em3d #ferramentas button:not(#modo3d,#abrirLugares),#mapa.em3d :is(#norte,#rodape,#medida,#atribuicao){display:none!important}
+#mapa.em3d #ferramentas{flex-direction:row}
+#mapa.em3d #ferramentas button{border-bottom:0}
+#painelLugares,#lugarAtual{z-index:3;left:10px;bottom:46px;width:min(322px,calc(100% - var(--ficha-direita) - 68px));max-height:calc(100% - 112px);overflow:auto;padding:12px;overflow-wrap:anywhere}
+#mapa.em3d :is(#painelLugares,#lugarAtual){top:60px;bottom:auto;max-height:calc(100% - 218px)}
+#mapa.visor-estreito.em3d :is(#painelLugares,#lugarAtual){top:98px}
+#mapa :is(#painelLugares,#lugarAtual) button{border:0;color:var(--texto);background:transparent;font:inherit;cursor:pointer;text-align:left;border-radius:4px}
+#mapa :is(#painelLugares,#lugarAtual) button:hover{background:var(--acento-fundo)}
+#mapa :is(#painelLugares,#lugarAtual) .fecharLugar{float:right;font-size:20px;line-height:20px}
+#mapa #lugarAtual .acaoLugar{color:var(--acento);font-weight:600;padding:6px 8px;background:var(--acento-fundo);margin:7px 5px 0 0}
+#lugarAtual summary{cursor:pointer;color:var(--acento);padding-top:6px}
+#lugarAtual p{margin:6px 0;font-size:12px}
+#lugarAtual strong,#painelLugares strong{font-size:15px}
+#buscarLugar,#categoriaLugar{font:inherit;color:var(--texto);background:var(--fundo);border:1px solid var(--borda2);border-radius:4px;padding:6px;width:100%;margin-top:8px}
+#painelLugares label{display:block;margin:8px 0}
+#listaLugares{max-height:min(32vh,280px);overflow:auto;margin-top:6px;border-top:1px solid var(--borda)}
+#listaLugares button{width:100%;display:flex;align-items:center;gap:9px;padding:7px 4px}
+#listaLugares button span{min-width:24px;text-align:center;color:white;line-height:24px;border-radius:50%;font-family:"Segoe UI Symbol"}
+#listaLugares small,.subLugar,#totalLugares{display:block;color:var(--texto2);margin-top:3px;font-size:12px}
+#creditoLugares{right:calc(10px + var(--ficha-direita));bottom:38px;font-size:10px;padding:2px 5px;color:var(--texto2)}
+#mapa.sobre-foto #creditoLugares{bottom:62px}
+#mapa.em3d #creditoLugares{bottom:8px}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
 canvas.arrastando{cursor:grabbing}
 canvas.medindo{cursor:crosshair}
@@ -50,7 +71,7 @@ canvas.medindo{cursor:crosshair}
 #medida{position:absolute;padding:3px 8px;font-size:12px;font-weight:600;pointer-events:none;display:none;background:var(--cartao);border:1px solid var(--acento);border-radius:4px;color:var(--acento)}
 #aviso{position:absolute;inset:0;display:grid;place-items:center;color:var(--texto2);font-size:14px;text-align:center;padding:24px;background:var(--mapa)}
 #mapa{--recuo-busca:10px;--ficha-direita:0px}
-#mapa.com-camadas-nativas{--recuo-busca:222px}  /* Camadas (até 100 px) e Satélite (96 px), botões nativos de 38 px como a busca */
+#mapa.com-camadas-nativas{--recuo-busca:var(--barra-nativa,222px)}
 #busca{left:var(--recuo-busca);width:min(340px,calc(100% - var(--recuo-busca) - var(--ficha-direita) - 60px))}
 #ferramentas,#atribuicao{right:calc(10px + var(--ficha-direita))}
 #rodape{max-width:calc(100% - var(--ficha-direita) - 20px)}
@@ -89,6 +110,7 @@ canvas.medindo{cursor:crosshair}
     <div id="norte"><svg viewBox="0 0 22 26" width="22" height="26"><path d="M11 1l7 20-7-5-7 5z" fill="currentColor"/></svg>N</div>
     <div id="ferramentas" class="flutua" role="group" aria-label="Controles do mapa">
       <button id="modo3d" aria-pressed="false" title="Ver em 3D">3D</button>
+      <button id="abrirLugares" hidden aria-expanded="false" aria-controls="painelLugares" title="Pesquisar e filtrar lugares" aria-label="Lugares"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 18Q3 11 3 7a7 7 0 0 1 14 0q0 4-7 11Z"/><circle cx="10" cy="7" r="2.4"/></svg></button>
       <button id="colorirZonas" disabled aria-pressed="false" title="Colorir zonas" aria-label="Colorir zonas">Z</button>
       <button id="colorirBairros" disabled aria-pressed="false" title="Colorir bairros" aria-label="Colorir bairros">B</button>
       <button id="mais" title="Aproximar" aria-label="Aproximar"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
@@ -99,11 +121,23 @@ canvas.medindo{cursor:crosshair}
       <button id="medir" aria-pressed="false" title="Medir distância. Clique nos pontos, use duplo clique para concluir ou Esc para limpar." aria-label="Medir distância"><svg viewBox="0 0 16 16"><path d="M2 11l9-9 3 3-9 9z"/><path d="M5 8l1.5 1.5M7 6l1.5 1.5M9 4l1.5 1.5"/></svg></button>
     </div>
     <div id="medida"></div>
+    <section class="flutua" id="painelLugares" hidden aria-label="Lugares de Venda Nova">
+      <button class="fecharLugar" id="fecharLugares" aria-label="Fechar lugares">×</button>
+      <strong>Lugares de Venda Nova</strong>
+      <input type="search" id="buscarLugar" placeholder="Nome, bairro ou endereço" aria-label="Pesquisar lugar" autocomplete="off">
+      <select id="categoriaLugar" aria-label="Categoria do lugar"><option value="">Todas as categorias</option></select>
+      <label><input id="mostrarLugares" type="checkbox" checked> Mostrar lugares no mapa</label>
+      <div id="totalLugares" aria-live="polite"></div>
+      <div id="listaLugares"></div>
+    </section>
+    <section class="flutua" id="lugarAtual" aria-live="polite" hidden></section>
+    <div class="flutua" id="creditoLugares" hidden title="openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</div>
     <div id="rodape" class="flutua"><span id="escala"><span id="barra"></span><span id="textoEscala"></span></span><span class="sistema">SIRGAS 2000 / UTM 24S</span><span id="cursor" title="SIRGAS 2000 / UTM 24S"></span></div>
     <div id="atribuicao" class="flutua">Imagem: Google</div>
     <div id="aviso">Carregando as camadas da base QGIS…</div>
   </main>
 </div>
+<script src="lugares.js"></script>
 <script>
 "use strict";
 (() => {
@@ -111,6 +145,24 @@ const web = window.chrome && window.chrome.webview;
 const enviar = m => { if (web) web.postMessage(m); };
 const $ = id => document.getElementById(id);
 const tela = $("tela"), ctx = tela.getContext("2d");
+let lugares=null;
+function centralizarLugar(p){
+  if(!p.utm)return;
+  const [x,y]=utmParaMundo(...p.utm),raio=p.id==="cnefe-39933304"?1150:p.modelos.length>4?910:640;
+  enquadrar([x-raio,y-raio,x+raio,y+raio],24);
+}
+function fichaDoLugar(p){
+  if(!p.modelos.length||!porId.edificacoes)return;
+  // Só promover a referência à ficha quando a projeção da base ativa coincide.
+  const anel=p.projecoes?.[0]?.[0];
+  if(!anel)return;
+  const pts=anel.map(a=>utmParaMundo(...a));
+  const xs=pts.map(a=>a[0]),ys=pts.map(a=>a[1]);
+  const b=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+  const candidatas=noQuadro(porId.edificacoes,b).filter(f=>f.b.every((v,i)=>Math.abs(v-b[i])<1.2)&&
+    f.g[0].length===2*pts.length&&pts.every(([x,y],i)=>Math.hypot(f.g[0][2*i]-x,f.g[0][2*i+1]-y)<1.3));
+  if(candidatas.length===1)escolherEdificacao(candidatas[0],true);
+}
 const br = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 const br2 = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const escuro = matchMedia("(prefers-color-scheme: dark)");
@@ -225,7 +277,7 @@ let dados = null, camadas = [], porId = {}, origem = [0,0];
 const ESCALA_INSC_LOTE = .12, ESCALA_INSC_EDIF = .5;
 let vis = { cx:0, cy:0, s:0.01 };           // centro em decímetros (relativo à origem); s = pixels de tela por decímetro
 let W = 0, H = 0, dpr = 1, pedido = 0, enquadrado = false;
-let larguraFicha = 0, selecaoMudou3d = false, enquadrarComFicha = false;
+let larguraFicha = 0, recuoNativo = 222, selecaoMudou3d = false, enquadrarComFicha = false;
 const larguraLivre = () => Math.max(1, W - larguraFicha);
 let selecaoDoApp = null;
 let trechoSelecionado = null;
@@ -389,6 +441,12 @@ function montar(d){
     if (lote?.b && e.b) (lote.edificacoesConfirmadas ??= []).push(e);
   }
   marcarLotesVerdes();
+  if(window.LugaresVNI&&!lugares)fetch("lugares.json").then(r=>r.json()).then(base=>{
+    lugares=LugaresVNI.criar(base,{mundo:utmParaMundo,centralizar:centralizarLugar,desenhar,
+      janela:()=>$("cena3d")?.contentWindow,abrirFicha:fichaDoLugar,
+      limparFicha:()=>{if(selecao.length||edificioSelecionado||trechoSelecionado||loteamentoSelecionado)selecionar([],false)}});
+    desenhar();$("cena3d")?.contentWindow?.atualizarLugares?.();
+  }).catch(erro=>console.warn("Inventário urbano indisponível",erro.message));
   montarLista();
   $("aviso").style.display = "none";
   redimensionar();
@@ -862,7 +920,8 @@ function quadro(){
     ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 5*px; ctx.stroke(destaque.p);
     ctx.strokeStyle = COR.vermelho; ctx.lineWidth = 2.75*px; ctx.stroke(destaque.p);
   }
-  if (ligadas.rotulos) desenharRotulos(visiveis); else alvosNaTela = [];
+  if(!modoSel)lugares?.tracar(ctx,vis.s);
+  if (ligadas.rotulos||lugares) desenharRotulos(visiveis); else alvosNaTela = [];
   atualizarEscala();
   guardarInstante();
   desenharGuias();
@@ -914,10 +973,10 @@ function desenharRotulos(visiveis){
   // Como o MapaSvg (Etiqueta): cada rótulo só entra se não cobrir outro já posto, por prioridade; letra Segoe UI, halo branco .92.
   const largura = larguraLivre(), colunas = Math.ceil(largura/80) + 1, celulas = new Map();
   // Reservar espaço para a busca, os botões do host, a barra e a ficha nativa.
-  const obstaculos = ["busca","norte","ferramentas","rodape","atribuicao"].map(id => $(id).getBoundingClientRect()).filter(r => r.width);
+  const obstaculos = ["busca","norte","ferramentas","rodape","atribuicao","painelLugares","lugarAtual","creditoLugares"].map(id => $(id).getBoundingClientRect()).filter(r => r.width);
   if ($("mapa").classList.contains("com-camadas-nativas")){
     const top = $("mapa").classList.contains("visor-estreito") ? 54 : 10;
-    obstaculos.push({left:10,top,right:214,bottom:top+38});
+    obstaculos.push({left:10,top,right:recuoNativo-8,bottom:top+38});
   }
   const livre = (x0, y0, x1, y1) => {
     if (x0 < 0 || y0 < 0 || x1 > largura || y1 > H) return false;
@@ -989,6 +1048,8 @@ function desenharRotulos(visiveis){
   // Os bairros têm prioridade sobre os demais rótulos para orientar a leitura do mapa.
   // 2026-11-30: o nome do bairro com contorno é clicável (fica vermelho quando destacado)
   alvosNaTela = [];
+  if(!modoSel)lugares?.rotulos(ctx,p=>{const [x,y]=utmParaMundo(...p.utm);return [telaX(x),telaY(y)]},livre,vis.s,alvosNaTela,ligadas.rotulos);
+  if(!ligadas.rotulos)return;
   const bairros = porId.bairros;
   if (!bairros || bairros.visivel){
     const escritos = new Set();
@@ -1302,6 +1363,7 @@ tela.addEventListener("pointerup", e => {
   if (medindo){ pontosMedida.push(mundo(e.offsetX, e.offsetY)); mostrarMedida(e.offsetX, e.offsetY); desenhar(); return; }
   // clique no nome de uma zona ou de um bairro: destaca o contorno dele (de novo no mesmo nome, ou Esc, tira o destaque)
   const alvo = alvoEm(e.offsetX, e.offsetY);
+  if(alvo?.lugar&&!modoSel){lugares.selecionar(alvo.lugar);return}
   if (alvo && !modoSel){ destaque = alvo.f === destaque ? null : alvo.f; desenhar(); return; }
   if (modoSel === "poligono"){
     if (regiaoFechada){ regiao = []; regiaoFechada = false; enviar({ tipo:"regiaoLimpa" }); }
@@ -1420,7 +1482,8 @@ function mapaDaVia(trecho){
 function escolherLote(indice){
   selecionar(Number.isInteger(indice) && indice >= 0 ? [indice] : [], false);
 }
-function escolherEdificacao(f){
+function escolherEdificacao(f,manterLugar=false){
+  if(!manterLugar)lugares?.limpar();
   loteamentoSelecionado = null; selecao = []; trechoSelecionado = null; edificioSelecionado = f;
   const indice = f.indice;
   if ($("cena3d")) selecaoMudou3d = true;
@@ -1435,6 +1498,16 @@ function pontosDaCena(parte,ox,oy){
   return pontos;
 }
 window.visorTerreno = {
+  lugares:()=>lugares,
+  mobiliario(ox,oy){
+    const pontos=[];
+    for(const id of ["pmuPlacas","pmuOnibus"])for(const f of porId[id]?.f||[]){
+      if(!f.b||id==="pmuPlacas"&&!f.placaVertical)continue;
+      const [x,z]=pontosDaCena(f.g[0],ox,oy)[0];
+      pontos.push({x,z,tipo:id==="pmuPlacas"?"placa":"onibus",codigo:f.placaVertical,abrigo:!!f.abrigo});
+    }
+    return pontos;
+  },
   camadas3d(){
     return { lotes:!!porId.lotes?.visivel, edificacoes:!!porId.edificacoes?.visivel,
       logradouros:!!porId.logradouros?.visivel, bairros:porId.bairros?.visivel !== false, rotulos:ligadas.rotulos };
@@ -1456,7 +1529,7 @@ window.visorTerreno = {
     for(const id of ['pmuCalcadas','pmuVias'])for(const f of porId[id]?.f||[]){
       if(!(f.larguraM>0))continue;
       for(const parte of f.g)if(parte.length>=4)
-        linhas.push([pontosDaCena(parte,ox,oy),id==='pmuCalcadas',f.larguraM,!!f.semPavimento]);
+        linhas.push([pontosDaCena(parte,ox,oy),id==='pmuCalcadas',f.larguraM,!!f.semPavimento,f.piso]);
     }
     return linhas;
   },
@@ -1486,10 +1559,10 @@ window.visorTerreno = {
   contornoEdificacao(i,ox,oy){
     return porId.edificacoes?.f[i]?.g?.map(r=>r.map((v,j)=>j%2?oy-origem[1]-v/10:origem[0]+v/10-ox));
   },
-  escolherEdificacaoUtm(x,y,fid){
+  escolherEdificacaoUtm(x,y,fid,manterLugar=false){
     if (modoSel || !porId.edificacoes) return false;
     const peloModelo = porId.edificacoes.f[fid];
-    if (peloModelo?.b){ escolherEdificacao(peloModelo);return true; }
+    if (peloModelo?.b){ escolherEdificacao(peloModelo,manterLugar);return true; }
     const [wx,wy]=utmParaMundo(x,y);
     aplicarTransformacao();
     const alvo=noQuadro(porId.edificacoes,[wx,wy,wx,wy]).findLast(f => ctx.isPointInPath(f.p,telaX(wx)*dpr,telaY(wy)*dpr,"evenodd"));
@@ -1530,12 +1603,14 @@ $("modo3d").onclick=()=>{
     frame.src="cena3d.html";$("tela").after(frame);
   }else{
     frame.contentWindow.liberarCena?.();frame.remove();
-    if (selecaoMudou3d) irAoLote();
+    if(lugares?.atual()?.utm)centralizarLugar(lugares.atual());
+    else if (selecaoMudou3d) irAoLote();
   }
   $("modo3d").textContent=abrir?"2D":"3D";
   $("modo3d").title=abrir?"Voltar ao mapa 2D":"Ver em 3D";
   $("modo3d").setAttribute("aria-pressed",String(abrir));
   $("mapa").classList.toggle("em3d", abrir);
+  lugares?.modo();
   enviar({ tipo:"modo3d", ativo:abrir, temSelecao:selecao.length > 0 || !!edificioSelecionado || (!abrir && !!(trechoSelecionado || loteamentoSelecionado)) });
 };
 function mostrarLoteamento(indice){
@@ -1549,6 +1624,7 @@ function mostrarLoteamento(indice){
   enviar({tipo:"loteamento", nome:f.r});
 }
 function selecionar(indices, enquadrarSelecao){
+  lugares?.limpar();
   loteamentoSelecionado=null;
   edificioSelecionado=null;
   trechoSelecionado=null;
@@ -1720,7 +1796,9 @@ if (web) web.addEventListener("message", e => {
     larguraFicha = direita;
     if (direita && (enquadrarComFicha || coberto) && !$("cena3d")) irAoLote();
     enquadrarComFicha = false;
-    $("mapa").classList.toggle("muito-estreito",larguraLivre()<272);
+    recuoNativo = Number.isFinite(m.recuo) ? Math.max(10,m.recuo) : 222;
+    $("mapa").style.setProperty("--barra-nativa",recuoNativo+"px");
+    $("mapa").classList.toggle("muito-estreito",larguraLivre()<recuoNativo+50);
     $("mapa").style.setProperty("--ficha-direita",larguraFicha+"px");
     disporControles3d();
     desenhar();

@@ -192,6 +192,10 @@ public static class DadosVisor
                     Geometria(w, trecho?.Eixo.Geometria ?? f.Forma, ox, oy);
                     if (trecho is not null) w.WriteNumber("trechoQgis", trecho.Eixo.Indice);
                     w.WriteNumber("refPmu",f.Indice);
+                    var detalhe = b.Mobilidade.DetalhesDoVisor(f.Indice);
+                    if (detalhe.Piso > 0) w.WriteNumber("piso", detalhe.Piso);
+                    if (!string.IsNullOrWhiteSpace(detalhe.Placa)) w.WriteString("placaVertical", detalhe.Placa);
+                    if (detalhe.Abrigo) w.WriteBoolean("abrigo", true);
                     if (b.Mobilidade.LarguraDoVisor(f.Indice) is { } largura)
                     {
                         w.WriteNumber("larguraM",largura.Metros);

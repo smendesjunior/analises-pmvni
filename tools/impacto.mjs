@@ -98,7 +98,7 @@ const regras = [
     [/Pmvni\.Revisao\/ReferenciasCruzadas/, 'edicao',
         {Revisao:/ReferenciasCruzadas|Figuras|LinhasTabela|Pacote|ComandosTestes/,Web:/FigurasSessao|Recomposicao/}],
     [/\/(?:Visor\/|MainWindow\.Visor|.*cena3d|alturas\.json)/i, '', {Imoveis:/Visor|Mobilidade|TrechosLogradouro|Rotulagem|Cotas|Inscricoes|Vinculo|Sobreposicao/, Revisao:/AjustesVisor/},
-        /(?:cobertura3d|relevo-viario|visor-geometria|\/visor\/.*(?:mapa|3d))/i],
+        /(?:cobertura3d|relevo-viario|visor-geometria|\/visor\/.*(?:mapa|3d|lugares|materiais|marcos|mobiliario|espacos|detalhes))/i],
     [/\/(?:MainWindow\.(?:Bci|Mapa)|MapaLocalizacao|MapaSvg|MobilidadePmu|RelatorioHtml|DadosBci|MapaAusente|MotorMapa)/i, '',
         {Imoveis:/Mapa|Mobilidade|DadosBci|Relatorio|QuadroDoTerreno|Cotas|Rotulagem|Inscricoes|Vinculo/, Revisao:/Bci|Mapa|Terreno/, Agentes:/Mapa/}],
     [/PaginaImoveis|MainWindow\.Imoveis|TerrenoNoMapa|MapaDaJanela|MapaDoRelatorio|MapaParaAnalise|LinhaDoMapa/i, 'comandos',

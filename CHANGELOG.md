@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.9.0
+
+- Em Imóveis, o botão Street View abre o Google Maps na direção da fachada do lote ou prédio selecionado. A disponibilidade do panorama depende da cobertura da rua.
+- O mapa ganhou pesquisa de lugares por nome, apelido ou endereço, filtros por categoria e seleção compartilhada entre 2D e 3D. A ficha do lugar distingue referências de localização e modelos em revisão.
+- O visor 3D segue os contornos do cadastro. Edificações com referência individual ganham detalhes e preservam o destaque vermelho. As demais mantêm o aspecto branco. Foram revistos os materiais, o relevo e a suavização das bordas.
+- Os corredores centrais receberam trechos de ciclovia, passeios com guias, bolsões de estacionamento, sinalização e arborização. A posição dos elementos interpretados na ortofoto é aproximada.
+
 ## 6.8.1
 
 - Ao vincular uma figura, a legenda numerada e o PDF passam a mostrar a providência de correção. Você pode localizar e vincular vários itens, manter um complemento manual e escolher entre três níveis de definição do recorte.

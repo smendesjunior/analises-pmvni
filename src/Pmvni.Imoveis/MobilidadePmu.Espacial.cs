@@ -12,6 +12,10 @@ public sealed partial class MobilidadePmu
     readonly STRtree<Elemento> espacial = new();
     readonly List<(string Tema,string Via,Geometry Forma,Registro Registro)> feicoes = [];
     readonly Dictionary<int,(double Metros,bool SemPavimento)> largurasDoVisor = [];
+    // Códigos de domínio do GeoJSON. A tradução ou ausência do CSV não altera o desenho.
+    readonly Dictionary<int,(int Piso,string? Placa,bool Abrigo)> detalhesDoVisor = [];
+    internal (int Piso,string? Placa,bool Abrigo) DetalhesDoVisor(int indice) =>
+        detalhesDoVisor.GetValueOrDefault(indice);
     internal (double Metros,bool SemPavimento)? LarguraDoVisor(int indice) =>
         largurasDoVisor.TryGetValue(indice,out var largura) ? largura : null;
     internal IEnumerable<(string Tema,string Via,Geometry Forma,int Indice)> FeicoesDoVisor() =>
@@ -125,6 +129,15 @@ public sealed partial class MobilidadePmu
                         var id=Campo("id2");
                         if(pesquisa) { via = ""; id = ""; }
                         var registro = new Registro(tema,id,valores);
+                        if (tema is "Via" or "Calçada")
+                        {
+                            if (int.TryParse(Campo(tema == "Via" ? "tipo_pav" : "pav_calcad"), out var piso) && piso is >= 1 and <= 5)
+                                detalhesDoVisor[feicoes.Count] = (piso, null, false);
+                        }
+                        else if (tema == "Sinalização viária" && Campo("tipo_sinal") == "2")
+                            detalhesDoVisor[feicoes.Count] = (0, Campo("placa"), false);
+                        else if (tema == "Ponto de ônibus")
+                            detalhesDoVisor[feicoes.Count] = (0, null, Campo("abrigo").Equals("Sim", StringComparison.OrdinalIgnoreCase));
                         if (tema is "Via" or "Calçada" &&
                             double.TryParse(Campo(tema == "Via" ? "larg_via" : "larg_calca"), NumberStyles.Float,
                                 CultureInfo.InvariantCulture, out var largura) && double.IsFinite(largura) && largura > 0)

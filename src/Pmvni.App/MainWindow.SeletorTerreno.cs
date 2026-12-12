@@ -301,6 +301,8 @@ public sealed partial class MainWindow
                             (byte[] Corpo, string Tipo)? r = new Uri(e.Request.Uri).AbsolutePath switch
                             {
                                 "/index.html" => (DadosVisor.Pagina(), "text/html; charset=utf-8"),
+                                "/lugares.js" => (DadosVisor.Recurso("lugares.js"), "text/javascript; charset=utf-8"),
+                                "/lugares.json" => (DadosVisor.Recurso("lugares.json"), "application/json; charset=utf-8"),
                                 "/camadas.json" => (await camadas, "application/json; charset=utf-8"),
                                 _ => null,
                             };

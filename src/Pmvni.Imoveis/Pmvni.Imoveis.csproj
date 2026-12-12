@@ -23,5 +23,6 @@
     <EmbeddedResource Include="Visor\cena3d.html;Visor\municipio3d.json;Visor\three.min.js;Visor\OrbitControls.js;Visor\three-LICENSE.txt" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="Visor\visor.html" LogicalName="visor.html" />
     <EmbeddedResource Include="Visor\trevos.json;Visor\alturas.json" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Visor\lugares.json;Visor\lugares.js;Visor\marcos.js;Visor\mobiliario.js;Visor\espacos.js;Visor\detalhes.js" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

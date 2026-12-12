@@ -70,6 +70,16 @@ test('despacho e relevo incluem os consumidores de HTML, sem reexecutar scripts'
     assert.ok(classes(p).includes('TextoRicoTestes'));
 });
 
+test('alterações do inventário cobrem a busca e a seleção nas duas vistas', () => {
+    for (const nome of ['lugares.js','lugares.json']) {
+        const p = plano('src/Pmvni.Imoveis/Visor/'+nome);
+        assert.equal(p.node.filter(n => n==='tests/visor/lugares.test.cjs').length,1);
+        assert.ok(p.node.includes('tests/visor/mapa2d.test.cjs'));
+        assert.ok(p.node.includes('tests/visor/integracao3d.test.cjs'));
+        assert.equal(p.completa,false);
+    }
+});
+
 test('uma classe de teste alterada seleciona apenas a sua classe e outras declaradas no arquivo', () => {
     const p = plano('tests/Pmvni.Revisao.Testes/AjustesTestes.cs');
     assert.deepEqual(classes(p),['AjustesKitTestes','AjustesTestes']);

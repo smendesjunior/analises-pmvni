@@ -31,6 +31,8 @@ public sealed partial class MainWindow
     (long Pedido, string Tipo, IReadOnlyList<int> Indices)? selecaoPendenteVisor;   // "No mapa" pedido antes de a página ficar pronta
     bool relatorioDoVisor;            // o relatório veio da ficha do mapa: Voltar volta ao mapa
     FichaLote? fichaVisorAtual;       // a ficha à vista no painel nativo (lote selecionado no mapa)
+    Task<StreetViewVisor>? referenciasStreetView;
+    VistaDaRua? vistaDaRua;
     CancellationTokenSource? consultaFichaVisor;   // a consulta ao GPI do lote à vista (cancelada quando outro lote é escolhido)
     string? inscricaoDaConsultaFichaVisor;
     CheckBox? caixaSatelite;                        // a caixa "Imagem de satélite" da lista de camadas
@@ -91,6 +93,11 @@ public sealed partial class MainWindow
             if (caixaSatelite is { } c && c.IsChecked != ligar) c.IsChecked = ligar;   // a caixa manda a camada ao mapa
             else EnviarCamada("satelite", ligar);
         };
+        I.AbrirStreetViewVisor.Click += async (_, _) =>
+        {
+            if (!visorPronto || visorEm3d || fichaVisorAtual is null || vistaDaRua is not { } destino) return;
+            await AbrirStreetViewAsync(destino.Url);
+        };
         I.FecharFichaVisor.Click += (_, _) =>
         {
             CoreVisor?.PostWebMessageAsJson("""{"tipo":"fecharFicha"}""");
@@ -137,6 +144,54 @@ public sealed partial class MainWindow
             AreaTransferencia.Copiar(texto);
             MostrarMensagem(InfoBarSeverity.Success, "Coordenadas copiadas", texto);
         };
+    }
+
+    async Task AbrirStreetViewAsync(Uri url)
+    {
+        try
+        {
+            if (await Windows.System.Launcher.LaunchUriAsync(url)) return;
+        }
+        catch (Exception e) { RegistroErros.Gravar("imoveis.visor.streetview", e); }
+        MostrarAvisoImoveis(InfoBarSeverity.Warning, "Street View", "Não foi possível abrir o navegador padrão.");
+    }
+
+    void ExibirDestinoStreetView(VistaDaRua? destino, string? aviso = null)
+    {
+        vistaDaRua = destino;
+        var botao = I.AbrirStreetViewVisor;
+        botao.IsEnabled = destino is not null;
+        var dica = aviso ?? "Selecione um lote ou uma edificação no mapa.";
+        if (destino is not null)
+        {
+            var via = string.IsNullOrWhiteSpace(destino.Via) ? "" : " · " + destino.Via;
+            var origem = destino.Referencia3d ? "Posição do mapa 3D" : "Posição estimada pela testada";
+            dica = $"{origem}{via}. Abrir no navegador. A cobertura e a imagem dependem do Google Maps.";
+        }
+        ToolTipService.SetToolTip(botao, dica);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(botao, dica);
+    }
+
+    async Task PrepararStreetViewAsync(BaseQgis b, FichaLote ficha, int pedido)
+    {
+        VistaDaRua? destino = null;
+        try
+        {
+            var indice = await (referenciasStreetView ??= Task.Run(async () =>
+            {
+                try { return StreetViewVisor.Ler(await DadosVisor.Municipio3dAsync(b.Inventario.Pasta)); }
+                catch (Exception e)
+                {
+                    RegistroErros.Gravar("imoveis.visor.referencias", e);
+                    return new StreetViewVisor(); // A malha da base ativa ainda permite estimar a posição.
+                }
+            }));
+            if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor || fechada) return;
+            destino = await Task.Run(() => indice.ParaSelecao(b, ficha));
+        }
+        catch (Exception e) { RegistroErros.Gravar("imoveis.visor.testada", e); }
+        if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor || fechada) return;
+        ExibirDestinoStreetView(destino, "Sem testada ou referência de rua confiável para esta seleção.");
     }
 
     // ---------- painéis nativos: camadas e ficha ----------
@@ -421,6 +476,7 @@ public sealed partial class MainWindow
         I.BotaoGoogleFicha.Visibility = I.BotaoCopiarFicha.Visibility = Visibility.Visible;
         StatusDaFicha(null);
         fichaVisorAtual = f;
+        if (f is null) ExibirDestinoStreetView(null);
         I.ProgressoFichaVisor.IsActive = false;
         I.LinhasFichaVisor.Children.Clear();
         I.TituloFichaVisor.Visibility = f is null ? Visibility.Collapsed : Visibility.Visible;
@@ -577,6 +633,8 @@ public sealed partial class MainWindow
                 if (VisorAtivo && relatorioAberto is null && !fechada) await AbrirVisorAsync();
                 return;
             }
+            referenciasStreetView = null;
+            ExibirDestinoStreetView(null);
             baseDoVisor = b;
             visorPronto = false;
             PrepararGpiEmSegundoPlano();   // 2026-12-02: o GPI abre e fica na tela da manutenção enquanto o mapa carrega (1º clique mais rápido)
@@ -646,8 +704,9 @@ public sealed partial class MainWindow
                     "/index.html" => (DadosVisor.Pagina(), "text/html; charset=utf-8"),
                     "/cena3d.html" => (DadosVisor.Recurso("cena3d.html"), "text/html; charset=utf-8"),
                     "/municipio3d.json" => (await DadosVisor.Municipio3dAsync(await PastaQgisEmUsoAsync()), "application/json"),
-                    "/trevos.json" or "/alturas.json" => (DadosVisor.Recurso(caminho[1..]), "application/json; charset=utf-8"),
-                    "/three.min.js" or "/OrbitControls.js" => (DadosVisor.Recurso(caminho[1..]), "text/javascript"),
+                    "/trevos.json" or "/alturas.json" or "/lugares.json" => (DadosVisor.Recurso(caminho[1..]), "application/json; charset=utf-8"),
+                    "/three.min.js" or "/OrbitControls.js" or "/lugares.js" or "/marcos.js" or "/mobiliario.js" or "/espacos.js" or "/detalhes.js"
+                        => (DadosVisor.Recurso(caminho[1..]), "text/javascript; charset=utf-8"),
                     "/camadas.json" when dadosVisor is { } t => (await t, "application/json; charset=utf-8"),
                     _ => null,
                 };
@@ -671,10 +730,13 @@ public sealed partial class MainWindow
         core.NewWindowRequested += async (_, e) =>
         {
             e.Handled = true;
-            if (e.IsUserInitiated && Uri.TryCreate(e.Uri, UriKind.Absolute, out var url)
-                && url.Scheme == "https" && url.Host == "www.google.com" && url.AbsolutePath == "/maps/@"
-                && url.Query.StartsWith("?api=1&map_action=pano&viewpoint=", StringComparison.Ordinal))
-                await Windows.System.Launcher.LaunchUriAsync(url);
+            if (!e.IsUserInitiated || !ReferenceEquals(webVisor, web) || fechada ||
+                StreetViewVisor.ValidarLink(e.Uri) is not { } url) return;
+            // Ao trocar de lugar, a página limpa a ficha antes de pedir a identificação do novo prédio.
+            // Com a seleção ativa, o 3D e os lugares devem apontar para a mesma testada que o 2D.
+            if (I.PainelFichaVisor.Visibility == Visibility.Visible && fichaVisorAtual is not null &&
+                vistaDaRua is { } destino) url = destino.Url;
+            await AbrirStreetViewAsync(url);
         };
         core.DownloadStarting += (_, e) => { e.Cancel = true; e.Handled = true; };
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
@@ -882,6 +944,7 @@ public sealed partial class MainWindow
                     return;
                 }
                 if (!ReferenceEquals(baseDoVisor, b) || pedido != pedidoFichaVisor) return;
+                if (ficha is not null) _ = PrepararStreetViewAsync(b, ficha, pedido);
                 if (ficha is not { NoCadastro: true })
                 {
                     MostrarFichaNativa(ficha, ficha is null ? "Este lote não tem geometria na base." : null);
@@ -1086,6 +1149,7 @@ public sealed partial class MainWindow
         I.AlternarCamadasVisor.IsChecked = false;
         AtualizarVisibilidadeDaFicha(false);
         baseDoVisor = null;
+        referenciasStreetView = null;
         I.ListaCamadasVisor.Children.Clear();
         I.FiltroCamadasVisor.Text = "";
         caixaSatelite = null;
@@ -1114,7 +1178,7 @@ public sealed partial class MainWindow
         ficha.Height = Math.Max(0, Math.Min(660, altura - 24));
         var direita = aberta ? (int)ficha.Width + 12 : 0;
         var faixaLivre = largura - direita;
-        var estreita = faixaLivre < 420;
+        var estreita = faixaLivre < 552;
         // Em uma ficha baixa, os comandos rolam junto com os dados. Em uma ficha alta, ficam sempre à vista.
         var acoes = I.AcoesFichaVisor;
         Panel rodape = ficha.Height >= 350 ? ficha : I.ConteudoFichaVisor;
@@ -1130,14 +1194,22 @@ public sealed partial class MainWindow
         I.PainelCamadasVisor.Visibility = camadas && I.AlternarCamadasVisor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         I.AlternarCamadasVisor.Margin = new Thickness(10, estreita ? 54 : 10, 0, 0);
         I.AlternarCamadasVisor.Width = Math.Min(100, Math.Max(72, faixaLivre - 66));
-        // 2026-12-02: Satélite logo à direita de Camadas, na mesma altura (a busca do mapa começa depois dos dois: recuo 214 px na página)
-        // Com pouco espaço, "Imagem de satélite" continua disponível dentro de Camadas.
-        I.AlternarSateliteVisor.Visibility = camadas && faixaLivre >= 226 ? Visibility.Visible : Visibility.Collapsed;
+        // Em larguras menores a câmera ocupa só um ícone e o satélite continua na lista de camadas.
+        var satelite = faixaLivre >= 274;
+        I.AlternarSateliteVisor.Visibility = camadas && satelite ? Visibility.Visible : Visibility.Collapsed;
         I.AlternarSateliteVisor.Margin = new Thickness(10 + I.AlternarCamadasVisor.Width + 8, estreita ? 54 : 10, 0, 0);
+        var esquerda = I.AlternarSateliteVisor.Margin.Left + (satelite ? 104 : 0);
+        var compacto = faixaLivre < esquerda + 130;
+        var botaoRua = I.AbrirStreetViewVisor;
+        botaoRua.Visibility = camadas && faixaLivre >= 138 ? Visibility.Visible : Visibility.Collapsed;
+        botaoRua.Width = compacto ? 36 : 120;
+        botaoRua.Margin = new Thickness(esquerda, estreita ? 54 : 10, 0, 0);
+        I.RotuloStreetViewVisor.Visibility = compacto ? Visibility.Collapsed : Visibility.Visible;
+        var recuo = (int)(esquerda + (botaoRua.Visibility == Visibility.Visible ? botaoRua.Width + 8 : 0));
         I.PainelCamadasVisor.Width = Math.Max(0, Math.Min(264, faixaLivre - (estreita ? 59 : 20)));
         I.PainelCamadasVisor.Margin = new Thickness(10, estreita ? 98 : 54, 10, 38);
         // As ferramentas HTML acompanham a área ocupada pelos cartões XAML. O canvas mantém toda a extensão.
         if (visorPronto)
-            CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "paineis", camadas, direita, estreita }, JsonVisor));
+            CoreVisor?.PostWebMessageAsJson(JsonSerializer.Serialize(new { tipo = "paineis", camadas, direita, estreita, recuo }, JsonVisor));
     }
 }

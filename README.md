@@ -1,5 +1,7 @@
 # Editor de Relatórios PMVNI
 
+Em **Imóveis**, use **Lugares** para buscar um estabelecimento ou filtrar uma categoria. Selecione o resultado para ver a posição, as fontes e a situação do modelo. Use **Ver no 3D** para mudar de vista. Ao selecionar uma edificação ou lote no mapa 2D, o botão **Street View** junto a Camadas e Satélite abre a vista de rua disponível no Google Maps. Veja o [levantamento urbano e suas limitações](docs/auditoria/reconstrucao-urbana.md).
+
 Aplicativo do Windows para a análise de projetos da Secretaria Municipal de Obras de Venda Nova do Imigrante/ES. Nele o analista:
 
 - abre e revisa os relatórios técnicos de análise;

@@ -196,6 +196,16 @@
             <FontIcon Glyph="{x:Bind local:Glifos.Globo}" FontSize="15"/><TextBlock Text="Satélite"/>
           </StackPanel>
         </ToggleButton>
+        <Button x:Name="AbrirStreetViewVisor" x:FieldModifier="internal" Visibility="Collapsed" IsEnabled="False"
+                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="222,10,0,0" Height="32" Width="120" Padding="6,3"
+                Background="{ThemeResource FundoControleMapa}" AutomationProperties.Name="Abrir Street View no navegador"
+                ToolTipService.ToolTip="Selecione um lote ou uma edificação no mapa" Translation="0,0,12">
+          <Button.Shadow><ThemeShadow/></Button.Shadow>
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <FontIcon Glyph="{x:Bind local:Glifos.Camera}" FontSize="15"/>
+            <TextBlock x:Name="RotuloStreetViewVisor" x:FieldModifier="internal" Text="Street View"/>
+          </StackPanel>
+        </Button>
         <!-- Camadas: a lista vem da página quando as camadas carregam (cada uma com a cor que o mapa usa). -->
         <Grid x:Name="PainelCamadasVisor" x:FieldModifier="internal" Visibility="Collapsed" Width="264" HorizontalAlignment="Left" Margin="10,54,10,38" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Style="{StaticResource PmvniPainelLateral}" RowDefinitions="Auto,*,Auto" Padding="0,12,0,12">
           <Grid Margin="16,0,16,8">

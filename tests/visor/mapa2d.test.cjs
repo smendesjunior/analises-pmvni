@@ -108,7 +108,12 @@ function executarCenarios(){
       post('mostrar',{indices:[0],pedido:7});
       verificar(ultimo().tipo==='selecaoExibida' && !ultimo().encontrada,'não confirmar geometria ausente');
       post('mostrar',{indices:[1],pedido:8});
+      post('paineis',{direita:240,camadas:true,estreita:false,recuo:350});
+      verificar($('busca').getBoundingClientRect().left===350,'reservar Camadas, Satélite e Street View');
+      post('paineis',{direita:240,camadas:true,estreita:true,recuo:266});
+      verificar($('busca').getBoundingClientRect().left===10,'controles nativos na segunda linha em telas estreitas');
       post('paineis',{direita:240,camadas:true,estreita:false});
+      verificar($('busca').getBoundingClientRect().left===222,'preservar hospedeiro sem botão de rua');
       verificar(Math.abs(telaX(400)-larguraLivre()/2)<.1,'seleção centralizada fora da ficha');
       post('paineis',{direita:0,camadas:true,estreita:false});
       $('tudo').click();

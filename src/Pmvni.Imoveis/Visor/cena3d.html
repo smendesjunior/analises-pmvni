@@ -54,6 +54,7 @@
  #info{display:block;margin:7px 10px 4px;font-weight:600}
  #pendencia{display:block;margin:7px 10px;color:var(--texto);border-left:3px solid #b27836;padding-left:7px}
  #pendencia:empty{display:none}
+ #avisoTextura{margin:7px 10px;max-width:320px}
  #lotDetails{display:flex;flex-wrap:wrap;gap:4px;margin:4px 10px;font-size:12px}
  #info:empty,#lotDetails:empty,.ficha-no-painel #lotDetails,.ficha-no-painel:has(#lot:not(:disabled)) #info{display:none}
  #lotDetails span{background:var(--fundo);padding:2px 7px;border-radius:4px}#lotDetails .zone{background:#dce6d2;color:#334c32}
@@ -89,6 +90,7 @@
  <aside aria-label="Seleção e legenda da cena">
   <output id="info" aria-live="polite">Carregando o município…</output><div id="lotDetails"></div>
   <output id="pendencia" aria-live="polite"></output>
+  <p id="avisoTextura" role="status" hidden></p>
   <div id="acoesLote"><button id="lot" disabled>Ir à seleção</button><button id="pano" disabled>Consultar Street View</button></div>
   <details><summary>Camadas 3D</summary>
    <div id="camadasCena">
@@ -105,7 +107,7 @@
     <p>Arraste para mover. Use Shift ao arrastar para girar e a roda para ajustar o zoom. Clique no lote para selecioná-lo.</p>
     <p>Com o mapa em foco, use as setas para mover, + e − para ajustar o zoom e Home para ver o município.</p>
     <p>Arraste o cubo para girar e inclinar a vista. Clique numa face ou num canto para encaixar a câmera. As letras da bússola alinham o mapa. Use Tab e Enter para escolher pelo teclado.</p>
-    <p><span class="amostra" aria-hidden="true"></span>Contorno marrom indica edificação sem altura ou sem lote confirmado. Telhados em tom de areia indicam vínculo de lote incerto. As alturas são estimativas. Árvores, jardins e fachadas são ilustrativos.</p>
+    <p><span class="amostra" aria-hidden="true"></span>Contorno marrom indica edificação sem altura ou sem lote confirmado. Blocos brancos representam o cadastro. Alturas, fachadas, árvores, pisos, placas e abrigos têm detalhes estimados.</p>
     <p>O eixo da BR-262 segue a camada de logradouros. Os acessos são interpretações da ortofoto. Larguras e cotas das pistas são aproximadas. A água é ilustrativa e não delimita APP.</p>
     <p id="perfilBr"></p>
     <p>As calçadas representam a largura média do trecho no SQLink PMU. Como o eixo não informa o lado, a cena ilustra as duas margens. Uma lacuna pode indicar falta de dados.</p>
@@ -114,7 +116,8 @@
   </details>
  </aside>
 </div>
-<script src="three.min.js"></script><script src="OrbitControls.js"></script><script>
+<script src="three.min.js"></script><script src="OrbitControls.js"></script>
+<script src="detalhes.js"></script><script src="marcos.js"></script><script src="mobiliario.js"></script><script src="espacos.js"></script><script>
 "use strict";
 // O identificador do modelo 5.4 é local à exportação. Os índices do SHP podem
 // mudar mesmo quando o prédio não mudou. Compare o contorno antes de usar a altura.
@@ -319,12 +322,14 @@ function redeDaCena(data,atuais,trevos){
 // O SQLink informa a largura média no trecho, sem discriminar o lado.
 function perfilPmu(levantamentos){
  const indice=new Map();
- for(const [linha,calcada,largura,semPavimento] of levantamentos){
+ for(const [linha,calcada,largura,semPavimento,tipo] of levantamentos){
   if(!(largura>0&&largura<=(calcada?20:50)))continue;
+  const piso=(calcada?[1,2,3,4,5]:[1,2,5]).includes(tipo)?tipo:null;
   for(let i=1;i<linha.length;i++){
    const a=linha[i-1],b=linha[i],vx=b[0]-a[0],vz=b[1]-a[1],len=Math.hypot(vx,vz);
    if(!len)continue;
-   const seg={a,b,vx:vx/len,vz:vz/len,calcada,largura,semPavimento};
+   const seg={a,b,vx:vx/len,vz:vz/len,calcada,largura,semPavimento,piso,
+    primeiro:i===1,ultimo:i===linha.length-1};
    for(let j=Math.floor((Math.min(a[1],b[1])-3)/24);j<=Math.floor((Math.max(a[1],b[1])+3)/24);j++)
     for(let k=Math.floor((Math.min(a[0],b[0])-3)/24);k<=Math.floor((Math.max(a[0],b[0])+3)/24);k++){
      const key=j*65536+k;
@@ -333,7 +338,7 @@ function perfilPmu(levantamentos){
     }
   }
  }
- return (x,z,tx,tz)=>{
+ function medir(x,z,tx,tz){
   let rua=null,calcada=null,dRua=9,dCalcada=9;
   for(const s of indice.get(Math.floor(z/24)*65536+Math.floor(x/24))||[]){
    // Uma rua transversal ou a pista paralela de outra quadra não fornece largura a este trecho.
@@ -342,8 +347,33 @@ function perfilPmu(levantamentos){
    if(s.calcada){if(d<dCalcada){dCalcada=d;calcada=s}}
    else if(d<dRua){dRua=d;rua=s}
   }
-  return {pista:rua?.largura,calcada:calcada?.largura||0,semPavimento:calcada?.semPavimento};
+  const perfil={pista:rua?.largura,calcada:calcada?.largura||0,semPavimento:calcada?.semPavimento};
+  if(rua?.piso)perfil.pisoPista=rua.piso;
+  if(calcada?.piso){
+   perfil.pisoCalcada=calcada.piso;
+   perfil.semPavimento=calcada.piso===5;
+  }
+  return perfil;
+ }
+ // Projetar os extremos dos registros compatíveis no eixo de desenho, para
+ // preservar inclusive mudanças de material menores que a seção de nove metros.
+ medir.cortes=(a,b,tx,tz,comprimento)=>{
+  const cortes=[];
+  function cortar([x,z]){
+   const dx=x-a.x,dz=z-a.z,s=dx*tx+dz*tz;
+   if(s>.01&&s<comprimento-.01&&Math.abs(dx*tz-dz*tx)<3)cortes.push(s);
+  }
+  for(let j=Math.floor(Math.min(a.z,b.z)/24);j<=Math.floor(Math.max(a.z,b.z)/24);j++)
+   for(let k=Math.floor(Math.min(a.x,b.x)/24);k<=Math.floor(Math.max(a.x,b.x)/24);k++){
+    for(const seg of indice.get(j*65536+k)||[]){
+     if(!seg.piso||Math.abs(tx*seg.vx+tz*seg.vz)<.92)continue;
+     if(seg.primeiro)cortar(seg.a);
+     if(seg.ultimo)cortar(seg.b);
+    }
+   }
+  return cortes;
  };
+ return medir;
 }
 // Os dois segmentos que se encontram usam uma única seção transversal.
 // A bissetriz não depende da distância entre os vértices de cada lado.
@@ -355,7 +385,15 @@ function secoesDaVia(linha,rodovia,ramo,medidas){
   const dx=x-a.x,dz=z-a.z,len=Math.hypot(dx,dz);
   if(len<.001)continue;
   const n=Math.ceil(len/9);
-  for(let i=1;i<=n;i++)pts.push({x:a.x+dx*i/n,z:a.z+dz*i/n,s:s+len*i/n});
+  for(let i=1;i<=n;i++){
+   const inicio=pts.at(-1),fim={x:a.x+dx*i/n,z:a.z+dz*i/n,s:s+len*i/n};
+   if(!ramo&&medidas.cortes){
+    const cortes=medidas.cortes(inicio,fim,dx/len,dz/len,len/n);
+    for(const d of cortes.sort((a,b)=>a-b))if(inicio.s+d-pts.at(-1).s>.01)
+     pts.push({x:inicio.x+d*dx/len,z:inicio.z+d*dz/len,s:inicio.s+d});
+   }
+   pts.push(fim);
+  }
   s+=len;
  }
  if(pts.length<2)return [];
@@ -370,7 +408,11 @@ function secoesDaVia(linha,rodovia,ramo,medidas){
   const fator=ant===p||prox===p?1:Math.min(1.4,2/m);
   const pmu=ramo?{}:medidas(p.x,p.z,tx,tz);
   const meio=ramo?3.25:pmu.pista?pmu.pista/2:rodovia?6.4:4.7;
-  return {...p,nx:tz*fator,nz:-tx*fator,meio,passeio:pmu.calcada||0,semPavimento:pmu.semPavimento};
+  // O piso é categórico. Amostrar o meio do intervalo e usar o mesmo código
+  // nos dois triângulos evita faixas de materiais inexistentes na transição.
+  const trecho=!ramo&&i?medidas((p.x+ant.x)/2,(p.z+ant.z)/2,(p.x-ant.x)/da,(p.z-ant.z)/da):pmu;
+  return {...p,nx:tz*fator,nz:-tx*fator,meio,passeio:pmu.calcada||0,semPavimento:pmu.semPavimento,
+   pisoPista:trecho.pisoPista,pisoCalcada:trecho.pisoCalcada};
  });
 }
 // Malha local, em metros. Amostrar o DEM intacto antes de nivelar qualquer via
@@ -384,7 +426,7 @@ function relevoViario({nx,ny,dx,dy},vias,plataformas,natural,valida){
    if(!a.valida||!b.valida)continue;
    const vx=b.x-a.x,vz=b.z-a.z,l2=vx*vx+vz*vz;
    if(l2<1e-8)continue;
-   const borda=br?7.5:Math.max(a.meio+a.passeio,b.meio+b.passeio);
+   const borda=br?7.5:Math.max(a.meio+a.passeio,b.meio+b.passeio,a.plataforma||0,b.plataforma||0);
    const raio=borda+(br?17:rodovia?12:8);
    const seg={a,b,vx,vz,l2,borda,raio,br};
    const i0=Math.max(0,Math.floor((Math.min(a.x,b.x)-raio)/dx-.5)),i1=Math.min(nx-2,Math.floor((Math.max(a.x,b.x)+raio)/dx-.5));
@@ -412,6 +454,12 @@ function relevoViario({nx,ny,dx,dy},vias,plataformas,natural,valida){
   incluir(secoes,false,rodovia);
  }
  for(const pontos of plataformas)incluir(pontos,true,true);
+ // A célula de 24 m mistura a encosta posterior com a frente da Prefeitura.
+ // A cota de apoio vem da pista no DEM ativo. O passeio e os dois bolsões
+ // compartilham a plataforma, com transição suave para a encosta e a BR.
+ const sede=typeof globalThis.EspacosVNI?.plataformaSede==='function'&&valida(9160,5346)&&
+   [...faixas.get(Math.floor(5346/dy-.5)*nx+Math.floor(9160/dx-.5))||[]].some(s=>s.a.sede)
+    ?globalThis.EspacosVNI.plataformaSede(natural):null;
  function nivelar(x,z,segs){
   let nivel=natural(x,z),soma=0,peso=0,forca=0,brDist=Infinity,brAlt=0,brForca=0;
   for(const {a,b,vx,vz,l2,borda,raio,br} of segs){
@@ -429,6 +477,7 @@ function relevoViario({nx,ny,dx,dy},vias,plataformas,natural,valida){
    }
   }
   if(peso)nivel+=(soma/peso-nivel)*forca;
+  if(sede)nivel=sede(x,z,nivel);
   return nivel+(brAlt-nivel)*brForca;
  }
  for(const [k,segs] of faixas){
@@ -440,6 +489,131 @@ function relevoViario({nx,ny,dx,dy},vias,plataformas,natural,valida){
   celulas.set(k,h);
  }
  return {n,celulas};
+}
+// Mapas próprios e periódicos. UV em metros, sem caminhos ou imagens externos.
+// [cor de referência, rugosidade, metalicidade, período U e V, relevo em mm]
+function criarMateriaisUrbanos(anisotropia=1){
+ const tipos={
+  asfalto:[0x73787b,.92,0,2,2,2],concreto:[0xc3c0b8,.84,0,2,2,1.5],
+  intertravado:[0xbfb7a6,.86,0,1.6,1.6,4],paralelepipedo:[0xaaa89f,.89,0,2.24,1.8,8],
+  pisoVermelho:[0xb74b37,.81,0,2,2,1.5],calcada:[0xd1cfc7,.85,0,2.4,2.4,3],
+  ceramica:[0xb56d50,.72,0,1.6,2.4,20],telhaMetalica:[0xb7bfc4,.51,.34,1.6,3.2,14],
+  fibrocimento:[0xb6b5b0,.87,0,1.6,3.2,12],vidro:[0x86a2af,.22,.06,2,2,0],
+  alvenaria:[0xb57e64,.85,0,1.6,1.6,4],pintura:[0xe6ddce,.72,0,2,2,.35],
+  madeira:[0x9a7753,.73,0,1.2,2.4,1],pedra:[0x928b7f,.9,0,2,2,5],
+  metal:[0xb9bfc1,.43,.42,2,2,.45],vegetacao:[0x779957,.94,0,2,2,4],
+  solo:[0xa78966,.96,0,2,2,3],cobertura:[0xdad7ce,.80,0,3.2,3.2,4]
+ };
+ const mapas=new Map(),materiais=new Map(),n=128;
+ const octeto=v=>Math.min(255,Math.max(0,Math.round(v*255)));
+ function gerar(tipo){
+  const [,rugosidade,,largura,altura,mm]=tipos[tipo];
+  const cor=new Uint8Array(n*n*4),normal=new Uint8Array(n*n*4),rug=new Uint8Array(n*n*4);
+  const h=new Float32Array(n*n),tau=2*Math.PI;
+  // A semente é estável, inclusive ao reabrir o Editor.
+  let s=1777;
+  const grao=()=>{s=(Math.imul(1664525,s)+1013904223)>>>0;return s/4294967296-.5};
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const i=y*n+x,u=(x+.5)/n,v=(y+.5)/n,g=grao();
+   const veio=Math.sin(tau*(3*u+2*v))*Math.cos(tau*(u-5*v));
+   let luz=.94+.08*g,alto=g;
+   switch(tipo){
+    case 'intertravado':case 'paralelepipedo':case 'calcada':case 'alvenaria':{
+     const placa=tipo==='calcada',pedra=tipo==='paralelepipedo';
+     const b=v*(placa?4:pedra?12:16),a=u*(placa?4:8)+(placa?0:.5*(Math.floor(b)%2));
+     const borda=Math.min(.5-Math.abs(a%1-.5),.5-Math.abs(b%1-.5));
+     const junta=Math.max(0,1-borda/(pedra?.17:placa?.06:.10));
+     const variacao=Math.sin(2.8*(Math.floor(a)%(placa?4:8))+Math.floor(b)*13);
+     luz=.95-.32*junta+.06*g+(placa?.012:.04)*variacao;
+     alto=(pedra?.34:.12)*g-junta;break;
+    }
+    case 'ceramica':case 'telhaMetalica':case 'fibrocimento':case 'cobertura':{
+     const barro=tipo==='ceramica',neutra=tipo==='cobertura';
+     const onda=Math.cos(8*tau*u),emenda=(y%(barro?16:128)===0)?1:0;
+     alto=.5*onda-.24*emenda+.025*g;
+     luz=.95+(neutra?.015:.04)*onda-.10*emenda+.035*g;break;
+    }
+    case 'madeira':alto=.24*Math.sin(tau*12*u+2*veio)+.3*g;luz=.9+.21*alto;break;
+    case 'vidro':alto=0;luz=.98+.01*veio;break;
+    case 'pintura':case 'metal':luz=.98+.03*g;break;
+    case 'pedra':case 'solo':case 'vegetacao':alto=.75*g+.25*veio;luz=.91+.15*alto;break;
+    case 'asfalto':luz=.92+.15*g;break;
+   }
+   h[i]=alto*mm*.001;
+   cor.fill(octeto(luz),4*i,4*i+3);cor[4*i+3]=255;
+   // MeshStandardMaterial lê a rugosidade no canal verde.
+   rug[4*i+1]=octeto(rugosidade+.05*g-.035*alto);rug[4*i+3]=255;
+  }
+  const idx=(x,y)=>((y+n)%n)*n+(x+n)%n;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const i=4*(y*n+x),du=(h[idx(x-1,y)]-h[idx(x+1,y)])*n/(2*largura);
+   const dv=(h[idx(x,y-1)]-h[idx(x,y+1)])*n/(2*altura),k=.5/Math.hypot(du,dv,1);
+   normal.set([octeto(.5+du*k),octeto(.5+dv*k),octeto(.5+k),255],i);
+  }
+  function textura(bytes,canal){
+   const t=new THREE.DataTexture(bytes,n,n,THREE.RGBAFormat);
+   t.name=tipo+' · '+canal;t.wrapS=t.wrapT=THREE.RepeatWrapping;
+   t.repeat.set(1/largura,1/altura);t.flipY=false;t.generateMipmaps=true;
+   t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
+   t.anisotropy=Math.max(1,Math.min(4,anisotropia));t.needsUpdate=true;return t;
+  }
+  return {map:textura(cor,'cor'),normalMap:textura(normal,'normal'),roughnessMap:textura(rug,'rugosidade')};
+ }
+ function obter(tipo,cor){
+  if(!Object.hasOwn(tipos,tipo))throw new RangeError('Material urbano desconhecido: '+tipo);
+  const [padrao,,metalness]=tipos[tipo],color=cor??padrao,chave=tipo+'/'+color;
+  if(!materiais.has(chave)){
+   if(!mapas.has(tipo))mapas.set(tipo,gerar(tipo));
+   const vidro=tipo==='vidro';
+   materiais.set(chave,new THREE.MeshStandardMaterial({name:tipo,color,metalness,roughness:1,
+    side:THREE.DoubleSide,transparent:vidro,opacity:vidro?.76:1,depthWrite:!vidro,...mapas.get(tipo)}));
+  }
+  return materiais.get(chave);
+ }
+ // Base ortonormal por face. A mesma origem mantém a fase entre triângulos coplanares.
+ function mapear(g){
+  if(g.index)throw new TypeError('Para mapear faces independentes, use toNonIndexed() antes da projeção.');
+  const p=g.getAttribute('position'),uv=new Float32Array(p.count*2);
+  const a=new THREE.Vector3(),b=a.clone(),c=a.clone(),u=a.clone(),v=a.clone(),normal=a.clone();
+  const origem=p.count?a.clone().fromBufferAttribute(p,0):a.clone();
+  for(let i=0;i<p.count;i+=3){
+   a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1);c.fromBufferAttribute(p,i+2);
+   normal.crossVectors(b.sub(a),c.sub(a)).normalize();
+   if(normal.y<0||(normal.y===0&&(normal.z<0||(normal.z===0&&normal.x<0))))normal.negate();
+   if(Math.abs(normal.y)>.99)u.set(1,0,0).addScaledVector(normal,-normal.x).normalize();
+   else u.set(normal.z,0,-normal.x).normalize();
+   v.crossVectors(normal,u);
+   for(let j=i;j<i+3;j++){
+    a.fromBufferAttribute(p,j).sub(origem);uv[j*2]=u.dot(a);uv[j*2+1]=v.dot(a);
+   }
+  }
+  g.setAttribute('uv',new THREE.BufferAttribute(uv,2));if(!g.getAttribute('normal'))g.computeVertexNormals();
+  return g;
+ }
+ function liberar(usados=new Set(),definitivo=true){
+  for(const m of materiais.values())usados.add(m);
+  for(const m of usados)m.dispose();
+  for(const canais of mapas.values())for(const t of Object.values(canais))t.dispose();
+  if(definitivo){mapas.clear();materiais.clear()}
+ }
+ return {obter,mapear,liberar};
+}
+async function carregarTexturaSolo(uri,cap,sinal){
+ if(!uri)return null;
+ const textura=await new THREE.TextureLoader().loadAsync(uri);
+ if(sinal.aborted){textura.dispose();sinal.throwIfAborted()}
+ const {width,height}=textura.image;
+ if(!width||!height){textura.dispose();throw new Error('Imagem do solo sem dimensões válidas.')}
+ textura.name='Cobertura do solo';
+ // A imagem WebP tem 4096 × 4443. O WebGL 1 exige dimensões potência de 2
+ // para os mipmaps. Evitar que o Three a reduza para outro aspecto por conta própria.
+ const pot=n=>(n&(n-1))===0;
+ if(!cap.isWebGL2&&(!pot(width)||!pot(height))){
+  textura.generateMipmaps=false;textura.minFilter=THREE.LinearFilter;
+ }
+ textura.wrapS=textura.wrapT=THREE.ClampToEdgeWrapping;
+ textura.anisotropy=Math.min(8,Math.max(1,cap.getMaxAnisotropy()));
+ return textura;
 }
 async function iniciar(){
  const host=window.parent!==window && window.parent.visorTerreno;
@@ -465,6 +639,15 @@ async function iniciar(){
  const rede=redeDaCena(data,host?.vias?(host.vias(data.ox,data.oy)??[]):null,trevos);
  const perfilViario=perfilPmu(host?.levantamentos?.(data.ox,data.oy)||[]);
  if(host)document.body.classList.add('ficha-no-painel');
+ const inventario=host?.lugares?.()?.dados??(globalThis.EspacosVNI?await ler('lugares.json').catch(()=>null):null);
+ const projetos=inventario?.origem[0]===data.ox&&inventario.origem[1]===data.oy?inventario.espacos.corredores:null;
+ const eixoDomingos=projetos?.domingos?.pista;
+ if(eixoDomingos)rede.vias=rede.vias.map(r=>{
+  if(!/domingos perim/i.test(r[1]))return r;
+  const perto=([x,z],[u,v])=>Math.hypot(x-u,z-v)<.25;
+  if(!perto(r[2][0],eixoDomingos[0])||!perto(r[2].at(-1),eixoDomingos.at(-1)))return r;
+  const copia=r.slice();copia[2]=eixoDomingos;return copia;
+ });
  const lotes=host ? host.lotes(data.ox,data.oy) : window.lotesOffline || [];
  const opcoes=host?.camadas3d?.()||{};
  const camadas={lotes:true,edificacoes:true,logradouros:true,rotulos:true,bairros:true,...opcoes};
@@ -473,7 +656,14 @@ async function iniciar(){
  const {nx,ny,dx,dy}=data;
  const alt=new Uint16Array(Uint8Array.from(atob(data.terrain),c=>c.charCodeAt(0)).buffer);
  const scene=new THREE.Scene();scene.background=new THREE.Color(0xe9eef1);
- const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(renderer.domElement);
+ // MSAA suaviza a silhueta. A resolução extra reduz também o serrilhado dentro
+ // dos triângulos (esquadrias, palmeiras, calçamento e marcações muito finas).
+ const renderer=new THREE.WebGLRenderer({antialias:true});
+ function escalaRender(w,h,dpr){
+  const nativo=Math.min(2,Math.max(1,dpr));
+  return Math.max(nativo,Math.min(2,Math.sqrt(4000000/Math.max(1,w*h))));
+ }
+ document.body.prepend(renderer.domElement);
  window.liberarCena=()=>{carga.abort();renderer.dispose();renderer.forceContextLoss()};
  await etapa('Preparando o relevo e o sistema viário…');
  const cam=new THREE.PerspectiveCamera(42,1,1,100000), orbit=new THREE.OrbitControls(cam,renderer.domElement);
@@ -607,11 +797,13 @@ async function iniciar(){
  }
  const plataformas=eixos.map(eixo=>estacasBR(eixo[2],rede.perfil(eixo)));
  const secoesVias=new Map();
- function guardar(linha,rodovia,ramo){
-  secoesVias.set(linha,{rodovia,secoes:secoesDaVia(linha,rodovia,ramo,perfilViario)});
+ function guardar(linha,rodovia,ramo,nome){
+  const secoes=secoesDaVia(linha,rodovia,ramo,perfilViario);
+  if(nome)globalThis.EspacosVNI?.ajustarSecoes(nome,secoes);
+  secoesVias.set(linha,{rodovia,secoes});
  }
  for(const linha of acessos)guardar(linha,false,true);
- for(const r of vias)if(!eixos.includes(r))guardar(r[2],r[0],false);
+ for(const r of vias)if(!eixos.includes(r))guardar(r[2],r[0],false,r[1]);
  relevo=relevoViario(data,secoesVias.values(),plataformas,elevation,(x,z)=>!!terrainFace(x,z));
  for(const estacas of plataformas)prepararPlataforma(estacas);
  const pos=[],indices=[];
@@ -663,17 +855,27 @@ async function iniciar(){
  const normal=ground.getAttribute('normal');
  for(let k=0;k<nv;k++){
   groundUV[2*k]=pos[k*3]/(nx*dx);groundUV[2*k+1]=1-pos[k*3+2]/(ny*dy);
-  const light=.97+.03*Math.max(-.6,normal.getY(k)*.65-normal.getX(k)*.35-normal.getZ(k)*.40);
+  const light=.92+.08*Math.max(-.6,(normal.getY(k)*2-normal.getX(k)-normal.getZ(k))/Math.sqrt(6));
   shade.fill(light,k*3,k*3+3);
  }
  ground.setAttribute('uv',new THREE.BufferAttribute(groundUV,2));ground.setAttribute('color',new THREE.BufferAttribute(shade,3));
  // Os atributos da malha já têm sua cópia compacta. Soltar os vetores de montagem
  // antes de alocar os vértices das vias reduz o pico de memória do WebView.
  pos.length=indices.length=0;
- const groundTexture=data.landcover?await new THREE.TextureLoader().loadAsync(data.landcover):null;
+ const materiaisUrbanos=criarMateriaisUrbanos(renderer.capabilities.getMaxAnisotropy());
+ let groundTexture=null;
+ try{
+  groundTexture=await carregarTexturaSolo(data.landcover,renderer.capabilities,carga.signal);
+ }catch(e){
+  carga.signal.throwIfAborted();
+  console.warn('A imagem da cobertura do solo não pôde ser lida.');
+ }
  carga.signal.throwIfAborted();
- if(groundTexture)groundTexture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
- const terrain=new THREE.Mesh(ground,new THREE.MeshBasicMaterial({color:groundTexture?0xffffff:0xbce299,map:groundTexture,vertexColors:true}));scene.add(terrain);
+ if(!groundTexture){
+  const aviso=document.getElementById('avisoTextura');
+  aviso.hidden=false;aviso.textContent='Imagem de cobertura do solo indisponível. O relevo usa cor neutra.';
+ }
+ const terrain=new THREE.Mesh(ground,new THREE.MeshBasicMaterial({color:groundTexture?0xffffff:0xc4bda8,map:groundTexture,vertexColors:true}));scene.add(terrain);
  let rochaBR=null;
  if(muroBR.length){
   const g=geometry(muroBR);g.setAttribute('uv',new THREE.Float32BufferAttribute(uvMuroBR,2));
@@ -734,6 +936,31 @@ async function iniciar(){
  // Subdivide long triangles so the banks and intersections closely follow the ground.
  function drapedSurface(triangles,color,lift,edge,order,recortar=true){
   const positions=[];
+  // Uma cunha longa de passeio ou de pintura cruza muitas células do DEM.
+  // O corte em cada mudança de plano impede a faixa de afundar no próprio
+  // estacionamento e dispensa milhares de subdivisões de arestas finas.
+  function projetar(poly,eixo){
+   for(;eixo<3;eixo++){
+    const d=poly.map(([x,z])=>gridAxis(x,z,eixo));
+    const baixo=Math.min(...d),alto=Math.max(...d),k=Math.floor((baixo+alto)/2);
+    const corte=k<=baixo+1e-7?k+1:k;
+    if(corte>=alto-1e-7)continue;
+    const a=[],b=[];
+    for(let i=0;i<poly.length;i++){
+     const j=(i+1)%poly.length,p=poly[i],q=poly[j],u=d[i]-corte,v=d[j]-corte;
+     if(u<=0)a.push(p);if(u>=0)b.push(p);
+     if(u*v<0){
+      const t=u/(u-v),r=[p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])];
+      a.push(r);b.push(r);
+     }
+    }
+    if(a.length>=3)projetar(a,eixo);
+    if(b.length>=3)projetar(b,eixo);
+    return;
+   }
+   const vertices=poly.map(([x,z])=>[x,alturaDaSecao(x,z)+lift,z]);
+   for(let j=1;j+1<vertices.length;j++)positions.push(...vertices[0],...vertices[j],...vertices[j+1]);
+  }
   function emit(a,b,c){
    const ab=Math.hypot(a[0]-b[0],a[1]-b[1]),bc=Math.hypot(b[0]-c[0],b[1]-c[1]),ca=Math.hypot(c[0]-a[0],c[1]-a[1]);
    if(Math.max(ab,bc,ca)>edge){
@@ -751,13 +978,17 @@ async function iniciar(){
     for(let k=1;k+1<pol.length;k++)for(const v of [pol[0],pol[k],pol[k+1]])vertice([v[0],v[2]]);
    },false);
   }
-  for(let i=0;i+2<triangles.length;i+=3)emit(triangles[i],triangles[i+1],triangles[i+2]);
+  for(let i=0;i+2<triangles.length;i+=3){
+   if(order===3&&!recortar)projetar(triangles.slice(i,i+3),0);
+   else emit(triangles[i],triangles[i+1],triangles[i+2]);
+  }
   if(!positions.length)return;
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   const obj=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));obj.renderOrder=order;scene.add(obj);
+  return obj;
  }
  // The municipal orthophoto supplies the outlines of lawns and ornamental beds.
- function drawGroundPolygons(polygons,color,lift,recortar=true){
+ function drawGroundPolygons(polygons,color,lift,recortar=true,tipo='vegetacao'){
   const triangles=[];
   for(const rings of polygons||[]){
    const paths=rings.map(ring=>ring.map(([x,z])=>new THREE.Vector2(x,z)));
@@ -768,14 +999,15 @@ async function iniciar(){
     const point=vertices[index];triangles.push([point.x,point.y]);
    }
   }
-  drapedSurface(triangles,color,lift,5,1,recortar);
+  const objeto=drapedSurface(triangles,color,lift,5,1,recortar);
+  if(objeto)objeto.userData.piso=tipo;
  }
  const plantios=data.plantiosVias||{};
  function cobrirTerreno(){
-  drawGroundPolygons(data.campusPavement,0xc4c4bb,.15);
+  drawGroundPolygons(data.campusPavement,0xc4c4bb,.15,true,'concreto');
   drawGroundPolygons(plantios.jardins||data.jardins,0xafcf80,.10);
   const bedInserts=plantios.miolos||data.jardimMiolos||[];
-  drawGroundPolygons(bedInserts.filter(([type])=>type==='terra').map(([,rings])=>rings),0xae9371,.14);
+  drawGroundPolygons(bedInserts.filter(([type])=>type==='terra').map(([,rings])=>rings),0xae9371,.14,true,'solo');
   drawGroundPolygons(bedInserts.filter(([type])=>type==='maciço').map(([,rings])=>rings),0x73934d,.26);
   // Both the top and sides follow the terrain. Recesses in ornamental rings remain open.
   const hedgeTop=.82;
@@ -797,7 +1029,8 @@ async function iniciar(){
   if(hedgeWalls.length){
    const hedgeGeometry=new THREE.BufferGeometry();
    hedgeGeometry.setAttribute('position',new THREE.Float32BufferAttribute(hedgeWalls,3));
-   scene.add(new THREE.Mesh(hedgeGeometry,new THREE.MeshBasicMaterial({color:0x809c45,side:THREE.DoubleSide})));
+   const muroVerde=new THREE.Mesh(hedgeGeometry,new THREE.MeshBasicMaterial({color:0x809c45,side:THREE.DoubleSide}));
+   muroVerde.userData.piso='vegetacao';muroVerde.userData.vertical=true;scene.add(muroVerde);
   }
   drapedSurface(data.water||[],0x83bfd4,.12,6,0);
  }
@@ -905,21 +1138,28 @@ async function iniciar(){
     vizinho.raio=Math.min(vizinho.raio,p.meio);vizinho.remate=true;
    }
   }
-  const tipo=ramo?4:pedra?2:rodovia?1:0;
+  // Códigos do atributo da GPU, separados dos códigos das duas tabelas SQLink.
+  const asfalto=rodovia?1:0,padrao=ramo?4:pedra?2:asfalto;
+  const pisosPista={1:asfalto,2:10,5:11},pisosCalcada={1:5,2:7,3:8,4:9,5:6};
   const v=(p,lado,extra,t)=>[p.x+lado*(p.meio+extra)*p.nx,0,p.z+lado*(p.meio+extra)*p.nz,
-    t>=5?extra:lado*p.meio,p.s,t];
+    t>=5&&t<10?extra:lado*p.meio,p.s,t];
   function faixa(arr,a,b,c,d){arr.push([a,b,c],[a,c,d])}
   for(let i=1;i<secoes.length;i++){
    const a=secoes[i-1],b=secoes[i];
+   const tipo=pisosPista[b.pisoPista]??padrao;
    faixa(faixas,v(a,-1,0,tipo),v(a,1,0,tipo),v(b,1,0,tipo),v(b,-1,0,tipo));
    if(!(a.passeio||b.passeio))continue;
-   const t=a.semPavimento||b.semPavimento?6:5;
+   const t=pisosCalcada[b.pisoCalcada]??(a.semPavimento||b.semPavimento?6:5);
    for(const lado of [-1,1])faixa(passeios,v(a,lado,0,t),v(a,lado,a.passeio,t),
      v(b,lado,b.passeio,t),v(b,lado,0,t));
   }
  }
- const stoneAvenues=new Set(['AVN ANGELO ALTOÉ','AVENIDA EVANDI AMERICO COMARELA']);
- function prioridade(row){return stoneAvenues.has((row[1]||'').toUpperCase())?2:row[0]?1:0}
+ const stoneAvenues=new Set(['AVENIDA ANGELO ALTOE','AVENIDA EVANDI AMERICO COMARELA']);
+ function prioridade(row){
+  const nome=(row[1]||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase()
+   .replace(/\s+/g,' ').replace(/^AVN?\.? /,'AVENIDA ');
+  return stoneAvenues.has(nome)?2:row[0]?1:0;
+ }
  const ruas=vias.filter(row=>!eixos.includes(row)).sort((a,b)=>prioridade(b)-prioridade(a));
  // O canteiro da rotatória permanece livre de asfalto e de passeio.
  for(const ilha of rede.ilhas){
@@ -953,8 +1193,9 @@ async function iniciar(){
  const roadGeometry=new THREE.BufferGeometry();roadGeometry.setAttribute("position",new THREE.Float32BufferAttribute(roadVertices,3));
  roadGeometry.setAttribute("road",new THREE.Float32BufferAttribute(roadAttributes,3));
  const roadMaterial=new THREE.ShaderMaterial({side:THREE.DoubleSide,extensions:{derivatives:true},
-  vertexShader:`attribute vec3 road;varying vec3 mark;void main(){mark=road;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-  fragmentShader:`varying vec3 mark;
+  uniforms:{asfalto:{value:materiaisUrbanos.obter('asfalto').map}},
+  vertexShader:`attribute vec3 road;varying vec3 mark;varying vec2 piso;void main(){mark=road;piso=position.xz*.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`varying vec3 mark;varying vec2 piso;uniform sampler2D asfalto;
    // Derivar a coordenada assinada antes do valor absoluto: nos dois lados de
    // uma faixa fina, distâncias iguais não podem produzir uma derivada nula.
    float paint(float d,float w){
@@ -971,50 +1212,75 @@ async function iniciar(){
     vec3 stone=vec3(.68,.67,.635)+.09*(seed-.5)+.027*max(topEdge.x,topEdge.y);
     return mix(vec3(.45,.45,.43),stone,face.x*face.y);
    }
+   vec3 fiadas(vec2 modulo,vec3 fundo){
+    vec2 curso=mark.xy/modulo,pixel=max(fwidth(curso),vec2(.001));
+    float detalhe=1.-smoothstep(.30,1.,max(pixel.x,pixel.y));
+    return mix(fundo,stoneCourse(curso,pixel)*fundo/vec3(.65,.64,.61),detalhe);
+   }
+   vec3 sextavado(){
+    // Centros de duas grades defasadas. Distância entre faces opostas de 25 cm.
+    vec2 p=mark.xy/.25,passo=vec2(1.,1.7320508);
+    vec2 a=mod(p,passo)-.5*passo,b=mod(p+.5*passo,passo)-.5*passo;
+    vec2 q=dot(a,a)<dot(b,b)?a:b;
+    float d=max(abs(q.x),dot(abs(q),vec2(.5,.8660254)));
+    float pixel=max(.001,max(fwidth(p.x),fwidth(p.y)));
+    float junta=smoothstep(.478-.45*pixel,.49+.45*pixel,d);
+    float tom=fract(sin(dot(mod(floor((p-q)*2.+.5),97.),vec2(17.1,5.4)))*523.);
+    return vec3(.62,.61,.585)+(1.-smoothstep(.30,1.,pixel))*(.048*(tom-.5)+.012-.17*junta);
+   }
    void main(){float side=abs(mark.x);vec3 pavement;
-    if(mark.z>4.5){
+    if(mark.z>10.5){
+     pavement=fiadas(vec2(.20,.10),vec3(.69,.68,.65));
+    }else if(mark.z>9.5){
+     pavement=sextavado();
+    }else if(mark.z>4.5){
      // Unidades em metros. Atenuar os rejuntes à distância evita cintilação.
      vec2 metro=mark.xy;
      vec2 pixel=max(fwidth(metro),vec2(.0001));
      float perto=1.-smoothstep(.07,.32,max(pixel.x,pixel.y));
-     if(mark.z>5.5){
+     if(mark.z>5.5&&mark.z<6.5){
       float terra=sin(metro.x*9.+metro.y*3.)*sin(metro.y*12.-metro.x);
       pavement=vec3(.748,.682,.566)+.022*terra*perto;
      }else{
-      vec2 placas=abs(fract(metro/.6+.5)-.5)*.6;
-      vec2 junta=1.-smoothstep(vec2(.006)-pixel*.5,vec2(.006)+pixel*.5,placas);
-      float borda=1.-smoothstep(.125-pixel.x,.125+pixel.x,abs(metro.x));
-      pavement=mix(vec3(.818,.812,.781)-.135*perto*max(junta.x,junta.y),vec3(.71,.704,.68),borda);
+      if(mark.z>6.5&&mark.z<7.5)pavement=fiadas(vec2(.20,.10),vec3(.75,.73,.68));
+      else if(mark.z>7.5&&mark.z<8.5)pavement=fiadas(vec2(.32,.19),vec3(.63,.62,.59));
+      else{
+       bool revestimento=mark.z>8.5;
+       float modulo=revestimento?.30:.60;
+       vec2 placas=abs(fract(metro/modulo+.5)-.5)*modulo;
+       vec2 junta=1.-smoothstep(vec2(.006)-pixel*.5,vec2(.006)+pixel*.5,placas);
+       pavement=(revestimento?vec3(.84,.78,.70):vec3(.818,.812,.781))-.135*perto*max(junta.x,junta.y);
+      }
+      float borda=1.-smoothstep(.18-pixel.x,.18+pixel.x,abs(metro.x));
+      float junta=1.-smoothstep(.015,.035+pixel.y,abs(fract(metro.y+.5)-.5));
+      float sarjeta=1.-smoothstep(.035,.055+pixel.x,abs(metro.x));
+      pavement=mix(pavement,vec3(.88,.872,.845)-.22*junta*perto,borda);
+      pavement=mix(pavement,vec3(.42,.44,.44),sarjeta);
      }
     }else if(mark.z>2.5){
      pavement=mark.z>3.5?vec3(.549,.580,.588):vec3(.600,.631,.639);
     }else if(mark.z>1.5){
-     vec2 course=mark.xy/vec2(.28,.15);
-     vec2 pixel=max(fwidth(course),vec2(.001));
-     // Transition between fixed, road-aligned courses so the joints survive map-scale viewing.
-     float lod=clamp(log2(max(1.,max(pixel.x,pixel.y)*4.8)),0.,3.);
-     float scale=exp2(floor(lod));
-     vec3 fine=stoneCourse(course/scale,pixel/scale);
-     vec3 coarse=stoneCourse(course/(scale*2.),pixel/(scale*2.));
-     float visibility=1.-smoothstep(2.8,7.,max(pixel.x,pixel.y));
-     pavement=mix(vec3(.65,.64,.61),mix(fine,coarse,smoothstep(.25,.75,fract(lod))),visibility);
+     pavement=fiadas(vec2(.28,.15),vec3(.65,.64,.61));
     }else if(mark.z>.5){
      pavement=mix(vec3(.55,.58,.59),vec3(.49,.52,.53),smoothstep(4.0,4.3,side));
      pavement=mix(pavement,vec3(.97,.97,.94),paint(abs(side-4.12),.13));
      pavement=mix(pavement,vec3(.99,.80,.27),paint(abs(side-.19),.10));
     }else{
-     pavement=mix(vec3(.60,.63,.64),vec3(.93,.93,.89),smoothstep(3.85,4.12,side));
+     pavement=vec3(.565,.59,.60);
      float fase=abs(mod(mark.y+4.6,13.)-6.5);
      float pixel=max(.015,fwidth(mark.y));
      float dash=mix(1.-smoothstep(1.9-pixel*.5,1.9+pixel*.5,fase),3.8/13.,smoothstep(2.,7.,pixel));
      pavement=mix(pavement,vec3(.96,.96,.93),dash*paint(side,.11));
     }
+    float grao=texture2D(asfalto,piso).r-.92;
+    if(mark.z<1.5||(mark.z>2.5&&mark.z<4.5))pavement*=1.+grao*.58;
     gl_FragColor=vec4(pavement,1.0);
    }`});
  const materiaisVias=[roadMaterial,roadMaterial.clone(),roadMaterial.clone()];
  const limites=[0,fimAsfalto,fimEncontros,roadVertices.length/3];
  roadVertices.length=roadAttributes.length=0;
  materiaisVias.forEach((material,i)=>{
+  material.uniforms=roadMaterial.uniforms;
   material.polygonOffset=true;material.polygonOffsetUnits=-2-i;
   roadGeometry.addGroup(limites[i],limites[i+1]-limites[i],i);
  });
@@ -1023,7 +1289,22 @@ async function iniciar(){
  cobrirTerreno();
  gradePistas.clear();
  // Instancing shares the tree geometry across the municipality.
+ const espacos=globalThis.EspacosVNI?.criar({THREE,scene,data,inventario,alturaDaSecao,drapedSurface,materiaisUrbanos})||[];
+ const atualizarMobiliario=globalThis.MobiliarioVNI?.criar({THREE,scene,pontos:host?.mobiliario?.(data.ox,data.oy)||[],
+  vias,alturaDaSecao,terrainFace,materiaisUrbanos});
  await etapa('Montando vegetação, lotes e edificações…');
+ // UV contínuas em XZ para os canteiros e o pavimento. Evitar costuras entre
+ // triângulos com inclinações diferentes e não alterar a malha recortada.
+ for(const obj of scene.children)if(obj.userData.piso){
+  const g=obj.geometry;
+  if(obj.userData.vertical)materiaisUrbanos.mapear(g);
+  else{
+   const p=g.getAttribute('position'),uv=new Float32Array(2*p.count);
+   for(let i=0;i<p.count;i++){uv[2*i]=p.getX(i);uv[2*i+1]=p.getZ(i)}
+   g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  }
+  obj.material.map=materiaisUrbanos.obter(obj.userData.piso).map;
+ }
  // Group static vegetation by map tile. The GPU receives only instances whose tile
  // intersects the camera frustum, with the original placement and material.
  const vegetationBatches=[];
@@ -1081,8 +1362,10 @@ async function iniciar(){
  // Smooth sphere normals keep the light continuous over the gently lobed crown.
  const foliage=new THREE.ShaderMaterial({
   vertexShader:`varying float lightness;varying float tint;void main(){
-   vec3 n=normalize(mat3(instanceMatrix)*normal);
-   lightness=.5+.5*dot(n,normalize(vec3(-.4,.80,.38)));
+   mat3 m=mat3(instanceMatrix);
+   vec3 escala2=max(vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])),vec3(.000001));
+   vec3 n=normalize(m*(normal/escala2));
+   lightness=.5+.5*dot(n,normalize(vec3(-1.,2.,-1.)));
    tint=fract(sin(dot(instanceMatrix[3].xz,vec2(.013,.019)))*221.17);
    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
   }`,
@@ -1108,6 +1391,9 @@ async function iniciar(){
   const largura=plantios.raiosAvenida?.[i]??raio;
   if(largura>=1.45&&!rede.naPista(x,z))trees.push([x,z,h,largura]);
  }
+ const arborizacao=inventario?.espacos?.arborizacao;
+ if(arborizacao&&inventario.origem[0]===data.ox&&inventario.origem[1]===data.oy)
+  for(const [x,z,r] of arborizacao.copas)if(!rede.naPista(x,z)&&terrainFace(x,z))trees.push([x,z,Math.min(12,2.6+1.65*r),r]);
  let mappedCrowns=null;
  if(trees.length){
   const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.20,1,5),new THREE.MeshLambertMaterial({color:0xa09479}),trees.length);
@@ -1283,7 +1569,7 @@ async function iniciar(){
   return safe;
  }
  const partEnds=[[],[],[],[],[]];
- const landmarkVertices=[],landmarkColors=[],drawnLandmarks=new Set();
+ const landmarkVertices=[],landmarkColors=[],drawnLandmarks=new Set(),pisosExternos=[],coresExternas=[];
  function recordPart(fid,array,start,type){
   if(array.length===start)return;
   if(!buildingRanges.has(fid))buildingRanges.set(fid,[]);
@@ -1312,21 +1598,37 @@ async function iniciar(){
  }
  // Coordenadas métricas orientadas pela maior fachada. O padrão não muda ao navegar.
  const coberturaUV=[];
- function mapearCobertura(anel,inicio){
+ function mapearCobertura(anel,inicio,perfil){
   let origem=anel[0],dx=1,dz=0,maior=0;
   for(let i=0;i<anel.length;i++){
    const a=anel[i],b=anel[(i+1)%anel.length],d=a.distanceToSquared(b);
    if(d>maior){maior=d;origem=a;dx=b.x-a.x;dz=b.y-a.y;}
   }
-  const escala=1/(Math.sqrt(maior)*3.2);
+  // A direção de maior declive vem do perfil. Desdobrar as duas águas
+  // preserva a escala da textura sobre a rampa e a fase na cumeeira.
+  let inclinacao=1;
+  if(perfil){
+   dx=perfil.axis[1];dz=-perfil.axis[0];maior=dx*dx+dz*dz;
+   inclinacao=Math.hypot(1,perfil.slope);
+  }
+  const escala=1/(Math.sqrt(maior)||1);
+  // A triangulação plana e a restituição podem usar convenções opostas.
+  // Unificar as faces para cima antes de gerar normais e UV. Manter os índices de seleção.
+  for(let i=inicio;i<roofs.length;i+=9){
+   const ax=roofs[i+3]-roofs[i],az=roofs[i+5]-roofs[i+2];
+   const bx=roofs[i+6]-roofs[i],bz=roofs[i+8]-roofs[i+2];
+   if(ax*bz>az*bx)for(let j=i+3;j<i+6;j++)[roofs[j],roofs[j+3]]=[roofs[j+3],roofs[j]];
+  }
   for(let i=inicio;i<roofs.length;i+=3){
    const x=roofs[i]-origem.x,z=roofs[i+2]-origem.y;
-   coberturaUV.push((x*dx+z*dz)*escala,(z*dx-x*dz)*escala);
+   coberturaUV.push((x*dx+z*dz)*escala,(x*dz-z*dx)*escala*inclinacao);
   }
  }
  const unassignedBuildingIds=new Set(data.unassignedBuildingIds||[]);
  const vinculoIncerto=new Set();
- for(const [fid,height,,rings,profile] of cadastro.linhas){
+ const marcos=globalThis.MarcosVNI?.preparar(data,cadastro.linhas,alturaDaSecao,THREE,gridAxis)??{};
+ for(const [fid,alturaModelo,,rings,profile] of cadastro.linhas){
+  const height=marcos?.[fid]?.altura??alturaModelo;
   const b0=balcony.length,w0=walls.length,r0=roofs.length,f0=footprints.length;
   const incerto=semLoteConfirmado(fid,cadastro,unassignedBuildingIds);
   const somenteContorno=!Number.isFinite(height)||height<=0||(incerto&&unassignedBuildingIds.has(fid));
@@ -1346,16 +1648,18 @@ async function iniciar(){
   const points=rings.map(contorno3D);
   if(!points.length||points.some(p=>!p.length))continue;
   const flat=points.flat(),top=cotaMedia(points[0],alturaDaSecao)+height;
-  const landmark=data.landmarks?.[fid];
+  const landmark=marcos?.[fid];
   if(landmark){
    if(!drawnLandmarks.has(fid)){
     drawnLandmarks.add(fid);
     const start=landmarkVertices.length,base=top-height;
     for(const part of landmark.parts){
      const color=new THREE.Color(part.color),tri=part.tri;
+     const vertices=part.externa?pisosExternos:landmarkVertices;
+     const cores=part.externa?coresExternas:landmarkColors;
      for(let i=0;i<tri.length;i+=3){
-      landmarkVertices.push(tri[i],base+tri[i+2],tri[i+1]);
-      landmarkColors.push(color.r,color.g,color.b);
+      vertices.push(tri[i],base+tri[i+2],tri[i+1]);
+      cores.push(color.r,color.g,color.b);
      }
     }
     recordPart(fid,landmarkVertices,start,4);
@@ -1374,12 +1678,12 @@ async function iniciar(){
    for(const tri of THREE.ShapeUtils.triangulateShape(points[0],points.slice(1)))
     for(const k of tri){const p=flat[k];roofs.push(p.x,top,p.y)}
   }
-  mapearCobertura(points[0],r0);
+  mapearCobertura(points[0],r0,profile);
   const area=Math.abs(THREE.ShapeUtils.area(points[0]));
   const use=data.facadeUse?.[fid]||'',wideLow=use==='industrial'||(!use && area>450 && height<9);
-  const variant=(fid*31%7)/7;
+  const variant=((fid*31%7+7)%7)/7;
   const facadeParcel=parcelByFid.get(fid);
-  if(!blocos && facadeParcel && (use==='residencial'||use==='misto') && height>=7.5){
+  if(opcoes.fachadasIlustrativas && !blocos && facadeParcel && (use==='residencial'||use==='misto') && height>=7.5){
    const ring=points[0],sign=Math.sign(THREE.ShapeUtils.area(ring)),heading=headingByFid.get(fid)||0;
    let best=null,score=-Infinity;
    for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],dx=b.x-a.x,dz=b.y-a.y,len=Math.hypot(dx,dz);
@@ -1401,7 +1705,7 @@ async function iniciar(){
       quad(at(l,depth,y-.22),at(r,depth,y-.22),at(r,depth,y+.18),at(l,depth,y+.18));
       quad(at(l,0,y-.22),at(l,depth,y-.22),at(r,depth,y-.22),at(r,0,y-.22),.86);
       quad(at(l,depth,y+.91),at(r,depth,y+.91),at(r,depth,y+1.02),at(l,depth,y+1.02));
-      for(let post=l;post<=r+.01;post+=(r-l)/5)quad(at(post-.045,depth,y+.18),at(post+.045,depth,y+.18),at(post+.045,depth,y+.94),at(post-.045,depth,y+.94));
+      for(let post=l;post<=r+.01;post+=(r-l)/5)quad(at(post-.045,depth,y+.18),at(post+.045,depth,y+.18),at(post+.045,depth,y+.91),at(post-.045,depth,y+.91));
       for(const u of [l,r])quad(at(u,0,y-.18),at(u,depth,y-.18),at(u,depth,y+.78),at(u,0,y+.78));
      }
     }
@@ -1418,15 +1722,19 @@ async function iniciar(){
    const score=Math.min(length,24)*facing;
    if(score>entranceScore){entranceEdge=i;entranceScore=score;}
   });
-  function wall(a,b,entry,uStart=0,uEnd=1){
+  function wall(a,b,entry,orientacao,uStart=0,uEnd=1){
    if(uEnd<=uStart||a.distanceToSquared(b)<1e-8)return;
    const ta=roofY(a),tb=roofY(b);
    const ha=Math.min(ta-.02,alturaDaSecao(a.x,a.y)-.3),hb=Math.min(tb-.02,alturaDaSecao(b.x,b.y)-.3);
    walls.push(a.x,ha,a.y,b.x,hb,b.y,a.x,ta,a.y,b.x,hb,b.y,b.x,tb,b.y,a.x,ta,a.y);
    const dx=b.x-a.x,dz=b.y-a.y,len=Math.hypot(dx,dz);
    const edgeLength=len/(uEnd-uStart),bays=Math.floor(edgeLength/(wideLow?6.5:use==="comercial"?4.5:2.8+variant));
-   const light=.91+.12*winding*(dx*.65+dz*.7)/(len||1);
-   for(const [u,v] of [[0,0],[1,0],[0,1],[1,0],[1,1],[0,1]])facadeCoords.push((uStart+u*(uEnd-uStart))*bays,v*levels,light,bays>=1?(wideLow?.5:1):0);
+   const light=.91+.12*orientacao*(dx-dz)/(Math.SQRT2*len);
+   // Piso e verga são horizontais. A antiga interpolação normalizada 0..1
+   // inclinava as janelas com o terreno e esticava o último andar até a cumeeira.
+   const base=top-height;
+   for(const [u,y] of [[0,ha],[1,hb],[0,ta],[1,hb],[1,tb],[0,ta]])
+    facadeCoords.push((uStart+u*(uEnd-uStart))*bays,(y-base)*levels/height,light,bays>=1?(wideLow?.5:1):0);
    for(let i=0;i<6;i++)facadeStyle.push(wideLow?2:use==="comercial"||use==="misto"?1:0,variant,levels,entry ? Math.floor(bays/2)+.5 : -2);
    if(len>.4){
     const off=Math.min(3.7,height*.22),nx=-dz/len*off,nz=dx/len*off;
@@ -1435,72 +1743,60 @@ async function iniciar(){
     }
    }
   }
-  for(const ring of points)for(let i=0;i<ring.length;i++){
-   const a=ring[i],b=ring[(i+1)%ring.length],qa=along(a),qb=along(b);
-   const entry=ring===exterior&&i===entranceEdge;
-   if(profile?.tipo==="Duas águas" && qa*qb<0){
-    const split=qa/(qa-qb),ridge=a.clone().lerp(b,split);wall(a,ridge,entry,0,split);wall(ridge,b,entry,split,1);
-   }else wall(a,b,entry);
+  for(const ring of points){
+   const orientacao=ring===exterior?winding:-Math.sign(THREE.ShapeUtils.area(ring));
+   for(let i=0;i<ring.length;i++){
+    const a=ring[i],b=ring[(i+1)%ring.length],qa=along(a),qb=along(b);
+    const entry=ring===exterior&&i===entranceEdge;
+    if(profile?.tipo==="Duas águas" && qa*qb<0){
+     const split=qa/(qa-qb),ridge=a.clone().lerp(b,split);wall(a,ridge,entry,orientacao,0,split);wall(ridge,b,entry,orientacao,split,1);
+    }else wall(a,b,entry,orientacao);
+   }
   }
   recordPart(fid,balcony,b0,3);recordPart(fid,walls,w0,0);recordPart(fid,roofs,r0,1);
  }
- function mesh(vertices,color,balconyFaces=null){
+ function mesh(vertices,color,balconyFaces=null,acabamento=null){
   const g=geometry(vertices),n=g.getAttribute('normal'),colors=new Float32Array(n.count*3);
-  for(let i=0;i<n.count;i++){
-   // Orient roof normals upwards so imported triangle winding never produces a lighting seam.
+  // A iluminação PBR já considera a orientação da face e o mapa de normais.
+  if(acabamento)colors.fill(1);
+  else for(let i=0;i<n.count;i++){
+   // A mesma direção de luz para peças importadas e para o restante da cidade.
    const direction=!balconyFaces && n.getY(i)<0?-1:1;
-   const sun=direction*(-.61*n.getX(i)-.38*n.getZ(i))+.70*Math.abs(n.getY(i));
+   const sun=(2*Math.abs(n.getY(i))-direction*(n.getX(i)+n.getZ(i)))/Math.sqrt(6);
    const shade=(.90+.105*sun)*(balconyFaces?balconyFaces[i]:1);
    colors.fill(shade,i*3,i*3+3);
   }
-  g.setAttribute('color',new THREE.BufferAttribute(colors,3));const obj=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,vertexColors:true}));scene.add(obj);return obj;
+  g.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  const mat=acabamento?materiaisUrbanos.obter(acabamento,color).clone():new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide});
+  mat.vertexColors=true;
+  const obj=new THREE.Mesh(g,mat);scene.add(obj);return obj;
  }
- const roofMesh=mesh(roofs,0xf0ede6);
- const coresTelhado=roofMesh.geometry.getAttribute('color');
- for(const fid of vinculoIncerto)for(const [tipo,inicio,fim] of buildingRanges.get(fid)||[]){
-  if(tipo!==1)continue;
-  for(let i=inicio;i<fim;i++){
-   const luz=coresTelhado.getX(i);
-   coresTelhado.setXYZ(i,luz,luz*.83,luz*.64);
-  }
- }
- // Uma textura pequena compartilhada. Os mipmaps atenuam as juntas vistas de longe.
- const telha=document.createElement('canvas');telha.width=telha.height=128;
- const tinta=telha.getContext('2d');
- tinta.fillStyle='#faf9f6';tinta.fillRect(0,0,128,128);
- for(let i=0;i<128;i+=16){
-  tinta.fillStyle='#dddbd7';tinta.fillRect(i,0,1,128);
-  tinta.fillStyle='#fff';tinta.fillRect(i+1,0,2,128);
- }
- tinta.fillStyle='#e6e4df';tinta.fillRect(0,0,128,1);
- const texturaTelha=new THREE.CanvasTexture(telha);
- texturaTelha.wrapS=texturaTelha.wrapT=THREE.RepeatWrapping;
- texturaTelha.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+ const roofMesh=opcoes.fachadasIlustrativas?mesh(roofs,null,null,'cobertura'):mesh(roofs,0xffffff);
  roofMesh.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(coberturaUV,2));
- roofMesh.material.map=texturaTelha;
  // A fachada usa um shader próprio, sem normais ou cores por vértice.
  const paredes=new THREE.BufferGeometry();
  paredes.setAttribute('position',new THREE.Float32BufferAttribute(walls,3));
  paredes.setAttribute('facadeCoord',new THREE.Float32BufferAttribute(facadeCoords,4));
  paredes.setAttribute('styleInfo',new THREE.Float32BufferAttribute(facadeStyle,4));
  const balconyFinish=0xcbc5b9;
- const materialParedes=new THREE.ShaderMaterial({side:THREE.DoubleSide,extensions:{derivatives:true},uniforms:{balconyGlass:{value:new THREE.Color(balconyFinish)}},
+ const materialParedes=new THREE.ShaderMaterial({side:THREE.DoubleSide,extensions:{derivatives:true},uniforms:{balconyGlass:{value:materiaisUrbanos.obter('vidro').color}},
  vertexShader:`attribute float selected;varying float marked;attribute vec4 facadeCoord;attribute vec4 styleInfo;varying vec4 style;varying vec4 f;void main(){style=styleInfo;marked=selected;f=facadeCoord;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`uniform vec3 balconyGlass;varying vec4 style;varying float marked;varying vec4 f;void main(){vec2 uv=fract(f.xy);vec2 delta=abs(uv-vec2(.50,.59));vec2 aa=max(fwidth(f.xy),vec2(.006));vec2 size=vec2(.14+.10*style.y,.17+.05*style.y);if(style.x>.5&&style.x<1.5&&f.y<1.)size=vec2(.41,.34);if(style.x>1.5)size=vec2(.34,.08);vec2 mask=1.-smoothstep(size-aa,size+aa,delta);
  // Fade individual panes as their narrowest projected dimension approaches a pixel.
  float panePixels=min(2.*size.x/aa.x,2.*size.y/aa.y);
- float detail=smoothstep(1.5,7.,panePixels)*f.w;
- float eave=1.-smoothstep(0.,.12+aa.y,style.z-f.y);
+ float piso=smoothstep(-aa.y,aa.y,f.y)*(1.-smoothstep(style.z-aa.y,style.z+aa.y,f.y));
+ float detail=smoothstep(1.5,7.,panePixels)*f.w*piso;
+ float eave=1.-smoothstep(0.,.12+aa.y,abs(style.z-f.y));
  float base=.962+.038*smoothstep(0.,.58,f.y)-.074*eave;
  vec3 wall=mix(vec3(.81,.795,.77),vec3(.88,.85,.80),style.y)*f.z*base;wall=mix(wall,vec3(.886,.176,.157)*f.z,marked);vec2 pane=uv-vec2(.5,.59);
  float recess=smoothstep(-size.x,-size.x+.065,pane.x)*(1.-smoothstep(size.y-.06,size.y,pane.y));
  float below=.59-size.y-uv.y;
  float sillShadow=mask.x*smoothstep(-aa.y,aa.y,below)*(1.-smoothstep(.012,.07+aa.y,below));
  wall*=1.-.024*sillShadow*detail;
- // Use the balcony finish for the panes, with the frame picked out only at close range.
+ // O vidro acompanha a paleta da biblioteca. Manter o caixilho legível ao aproximar.
  float commercial=float(style.x>.5 && style.x<1.5 && f.y<1.);
  float glassLight=.90+.60*(f.z-.91);
- vec3 glazing=balconyGlass*glassLight*mix(.985,1.,recess);
+ vec3 glazing=balconyGlass*glassLight*mix(.82,1.,recess)*(.92+.12*uv.y);
  vec2 rim=smoothstep(size-vec2(.018)-aa*.35,size-vec2(.018)+aa*.35,delta);
  float frame=max(rim.x,rim.y);
  float mullion=(1.-smoothstep(.006,.013+aa.x,abs(pane.x)))*smoothstep(9.,21.,panePixels);
@@ -1514,7 +1810,7 @@ async function iniciar(){
   float u=f.x-style.w;
   float door=(1.-smoothstep(halfWidth-aa.x,halfWidth+aa.x,abs(u)))*
              (1.-smoothstep(doorHeight-aa.y,doorHeight+aa.y,f.y));
-  float nearDoor=smoothstep(1.4,6.,2.*halfWidth/aa.x)*min(1.,2.*f.w);
+  float nearDoor=smoothstep(1.4,6.,2.*halfWidth/aa.x)*min(1.,2.*f.w)*piso;
   vec3 leaf=wall*vec3(.83,.80,.75);
   leaf=mix(leaf,glazing,commercial*.85);
   float panel=(1.-smoothstep(.012,.025+aa.y,abs(fract(f.y*12.)-.5)))*smoothstep(10.,22.,1./aa.y);
@@ -1525,10 +1821,16 @@ async function iniciar(){
   finish=mix(finish,mix(leaf,wall*.83,marked),door*nearDoor);
  }
  gl_FragColor=vec4(finish,1.);}`});
+ // As fachadas interpretadas entram exclusivamente em landmarkMesh. Para os demais
+ // blocos, uma superfície branca sombreada conserva a leitura da volumetria cadastral.
+ if(!opcoes.fachadasIlustrativas){
+  materialParedes.fragmentShader=`varying float marked;varying vec4 f;
+   void main(){gl_FragColor=vec4(mix(vec3(1.),vec3(.886,.176,.157),marked)*f.z,1.);}`;
+ }
  const wallMesh=new THREE.Mesh(paredes,materialParedes);
  scene.add(wallMesh);
  const shadowGeom=new THREE.BufferGeometry();shadowGeom.setAttribute('position',new THREE.Float32BufferAttribute(contact,3));shadowGeom.setAttribute('alpha',new THREE.Float32BufferAttribute(opacity,1));
- const sombras=new THREE.Mesh(shadowGeom,new THREE.ShaderMaterial({side:THREE.DoubleSide,transparent:true,depthWrite:false,
+ const sombras=new THREE.Mesh(shadowGeom,new THREE.ShaderMaterial({side:THREE.DoubleSide,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
  vertexShader:`attribute float alpha;varying float a;void main(){a=alpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
  fragmentShader:`varying float a;void main(){gl_FragColor=vec4(.37,.34,.30,a);}`}));
  scene.add(sombras);
@@ -1567,13 +1869,20 @@ async function iniciar(){
  });
  const volumes=[roofMesh,wallMesh,balconyMesh,landmarkMesh,footprintMesh];
  const camadaDaMalha=new Map([[divisas,'lotes'],[pistas,'logradouros'],[sombras,'edificacoes']]);
+ // Pátios, gramados e vagas são externos ao contorno. Não recebem o destaque cadastral.
+ if(pisosExternos.length){
+  const patios=mesh(pisosExternos,0xffffff),cores=patios.geometry.getAttribute('color').array;
+  for(let i=0;i<cores.length;i++)cores[i]*=coresExternas[i];
+  camadaDaMalha.set(patios,'edificacoes');pisosExternos.length=coresExternas.length=0;
+ }
+ for(const obj of espacos)camadaDaMalha.set(obj,'logradouros');
  for(const obj of volumes)camadaDaMalha.set(obj,'edificacoes');
  // A GPU já recebeu cópias compactas. Uma troca de camada não remonta a geometria.
  for(const a of [lines,footprints,walls,roofs,facadeCoords,facadeStyle,contact,opacity,balconyTone,
    balcony,coberturaUV,landmarkColors,landmarkVertices,muroBR,uvMuroBR])a.length=0;
  for(const obj of [roofMesh,footprintMesh,balconyMesh,landmarkMesh])obj.material.onBeforeCompile=shader=>{
   shader.vertexShader='attribute float selected;varying float marked;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nmarked=selected;');
-  shader.fragmentShader='varying float marked;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.886,.176,.157),marked);');
+  shader.fragmentShader='varying float marked;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nfloat tom=dot(diffuseColor.rgb,vec3(.30,.59,.11));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.54+.46*tom,.035+.20*tom,.035+.17*tom),marked);');
  };
  const byRegistration=new Map();
  const key=value=>String(value||'').replace(/\D/g,'');
@@ -1582,8 +1891,9 @@ async function iniciar(){
   byRegistration.get(k).push({x,z,fids,pano,labels});
  }
  let previousFids=new Set();
- function markBuildings(selectedLots,fid,ids){
+ function markBuildings(selectedLots,fid,ids,modelos=[]){
   const next=new Set(fid==null?[]:blocos?cadastro.porIndice.get(fid)||[]:[fid]);let view=null,labels=null;
+  for(const id of modelos)next.add(id);
   // O visor 2D e a ficha confirmam o lote antes do arredondamento para a tela.
   for(const i of ids)for(const modelo of cadastro.porLote.get(i)||[])next.add(modelo);
   for(const lot of selectedLots)for(const row of byRegistration.get(key(lot.r))||[]){
@@ -1635,7 +1945,7 @@ async function iniciar(){
   markBuildings(selected,fid,ids);
   const semLote=fid!=null&&(blocos?cadastro.porIndice.get(fid)?.some(id=>vinculoIncerto.has(id)):vinculoIncerto.has(fid));
   document.getElementById('pendencia').textContent=semLote?'Edificação sem lote confirmado. Confira o vínculo no mapa 2D.':'';
-  highlight=line(a,0xe22d28);highlight.material.depthTest=false;highlight.renderOrder=3;
+  highlight=line(a,0xe22d28);highlight.material.depthTest=fid!=null&&[...previousFids].some(id=>marcos[id]);highlight.renderOrder=3;
   info.textContent=selected.length?'Inscrição '+selected.map(l=>l.r||'sem inscrição').join(', '):'';
   if(zoom&&a.length){
    highlight.geometry.computeBoundingBox();
@@ -1841,15 +2151,45 @@ async function iniciar(){
  }
  atualizarOpcoes();
  const widths=[new Map(),new Map()],v=new THREE.Vector3(),end=new THREE.Vector3();
+ const alvosLugares=[],atuais=new Map(),alturasLugares=new Map();
+ for(const [fid,h] of cadastro.linhas){
+  if(!marcos?.[fid]&&fid!==4455)continue;
+  const id=marcos?.[fid]?.fidOriginal??fid;
+  atuais.set(id,fid);alturasLugares.set(id,marcos?.[fid]?.altura||h||0);
+ }
+ function anotarLugares(boxes,scale){
+  alvosLugares.length=0;
+  const api=host?.lugares?.();
+  if(!api||!camadas.rotulos)return;
+  for(const el of window.parent.document.querySelectorAll('#lugarAtual,#painelLugares,#ferramentas,#creditoLugares')){
+   const r=el.getBoundingClientRect();
+   if(r.width)boxes.push({x:r.left+r.width/2,y:r.top+r.height/2,w:r.width/2,h:r.height/2});
+  }
+  api.rotulos(pen,p=>{
+   const x=p.utm[0]-data.ox,z=data.oy-p.utm[1];
+   if(!terrainFace(x,z))return;
+   const h=camadas.edificacoes?alturasLugares.get(p.modelos[0])||0:0;
+   v.set(x,alturaDaSecao(x,z)+h+2,z).project(cam);
+   return Math.abs(v.z)<=1&&Math.abs(v.x)<=1&&Math.abs(v.y)<=1?[(1+v.x)*innerWidth/2,(1-v.y)*innerHeight/2]:null;
+  },(x0,y0,x1,y1)=>{
+   const x=(x0+x1)/2,y=(y0+y1)/2,w=(x1-x0)/2,h=(y1-y0)/2;
+   if(x0<0||y0<52||x1>larguraLivre||y1>innerHeight||boxes.some(b=>Math.abs(x-b.x)<w+b.w&&Math.abs(y-b.y)<h+b.h+2))return false;
+   boxes.push({x,y,w,h});return true;
+  },Math.min(1,innerHeight/(scale*12)),alvosLugares,camadas.rotulos);
+ }
  let pendingFrame=0;
  function render(){if(!pendingFrame)pendingFrame=requestAnimationFrame(draw)}
  function draw(){
- pendingFrame=0;updateForest();updateVegetation();updateTiles();renderer.render(scene,cam);
+ pendingFrame=0;updateForest();updateVegetation();updateTiles();
+ for(const obj of espacos)if(obj.userData.detalhePraca)obj.visible=camadas.logradouros&&cam.position.distanceToSquared(orbit.target)<1400*1400;
+ cam.updateMatrixWorld();atualizarMobiliario?.(cam,orbit.target,camadas.logradouros);
+ renderer.render(scene,cam);
  pen.clearRect(0,0,innerWidth,innerHeight);
  const boxes=[],seen=[new Set(),new Set()],scale=cam.position.distanceTo(orbit.target);
  pen.textAlign='center';pen.textBaseline='middle';pen.lineJoin='round';
  for(const painel of paineis){const r=painel.getBoundingClientRect();boxes.push({x:r.left+r.width/2,y:r.top+r.height/2,w:r.width/2+3,h:r.height/2})}
  atualizarCubo();
+ anotarLugares(boxes,scale);
  const count=scale>2400||!camadas.logradouros||!camadas.rotulos?districtCount:names.length;
  for(let i=camadas.bairros?0:districtCount;i<count;i++){
   const a=names[i],vistos=seen[a.district?0:1];if(vistos.has(a.name))continue;
@@ -1876,7 +2216,7 @@ async function iniciar(){
   larguraLivre=Math.max(1,innerWidth-direita);
   // A ficha nativa cobre parte da tela. O alvo da câmera e os cliques usam a mesma projeção.
   cam.setViewOffset(innerWidth,innerHeight,direita/2,0,innerWidth,innerHeight);
-  const dpr=Math.min(devicePixelRatio,2);
+ const dpr=escalaRender(innerWidth,innerHeight,devicePixelRatio);
   if(renderer.getPixelRatio()!==dpr)renderer.setPixelRatio(dpr);
   if(renderer.domElement.clientWidth!==innerWidth||renderer.domElement.clientHeight!==innerHeight)
    renderer.setSize(innerWidth,innerHeight);
@@ -1905,11 +2245,28 @@ async function iniciar(){
  });
  for(const detalhe of document.querySelectorAll('#paineis details'))detalhe.addEventListener('toggle',render);
  const observador=new ResizeObserver(resize);observador.observe(document.getElementById('paineis'));
+ // O Three r128 registra ouvintes nos buffers ao enviá-los à GPU. Desvincular
+ // os recursos do contexto perdido antes de reenviar os mesmos dados locais.
+ function liberarGPU(definitivo){
+  atualizarMobiliario?.liberar?.();
+  const usados=new Set(),geometrias=new Set([roundedCrownGeometry,distantCrown]);
+  scene.traverse(o=>{
+   if(o.geometry)geometrias.add(o.geometry);
+   if(Array.isArray(o.material))for(const m of o.material)usados.add(m);
+   else if(o.material)usados.add(o.material);
+  });
+  for(const g of geometrias)g.dispose();
+  groundTexture?.dispose();materiaisUrbanos.liberar(usados,definitivo);
+ }
+ function perderContexto(){liberarGPU(false)}
+ renderer.domElement.addEventListener('webglcontextlost',perderContexto);
+ renderer.domElement.addEventListener('webglcontextrestored',render);
  window.liberarCena=()=>{
   observador.disconnect();window.removeEventListener('resize',resize);
-  cancelAnimationFrame(pendingFrame);orbit.dispose();scene.traverse(o=>{
-  o.geometry?.dispose();if(Array.isArray(o.material)){for(const m of o.material)m.dispose()}else o.material?.dispose();
- });roundedCrownGeometry.dispose();distantCrown.dispose();groundTexture?.dispose();texturaTelha.dispose();renderer.dispose();renderer.forceContextLoss()};
+  renderer.domElement.removeEventListener('webglcontextlost',perderContexto);
+  renderer.domElement.removeEventListener('webglcontextrestored',render);
+  cancelAnimationFrame(pendingFrame);orbit.dispose();liberarGPU(true);renderer.dispose();renderer.forceContextLoss();
+ };
  function cameraAlterada(){
   // A panorâmica acompanha o relevo. Manter a cota do primeiro lote em uma
   // encosta deixava o alvo no subsolo ao deslocar o mapa para cima.
@@ -1985,6 +2342,8 @@ async function iniciar(){
   const click=e.button===0&&!gesture(e)&&!moved(e);
   press=null;if(!click)return;
   const rect=canvas.getBoundingClientRect();
+  const marca=alvosLugares.find(({caixa:[a,b,c,d]})=>e.clientX>=a&&e.clientX<=c&&e.clientY>=b&&e.clientY<=d);
+  if(marca){host.lugares().selecionar(marca.lugar);return}
   cam.updateMatrixWorld();
   ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),cam);
   const alvos=[terrain];if(camadas.edificacoes)alvos.push(...volumes);
@@ -1997,17 +2356,43 @@ async function iniciar(){
   hit.object=originais.get(hit.object)||hit.object;
   const fid=pickedBuilding(hit);
   const indice=blocos?cadastro.indicePorModelo.get(fid):fid;
+  const id=marcos?.[fid]?.fidOriginal??fid;
   if(camadas.edificacoes&&(Number.isInteger(indice)||hit.object===terrain)&&
-    host?.escolherEdificacaoUtm?.(data.ox+hit.point.x,data.oy-hit.point.z,indice))return;
+    host?.escolherEdificacaoUtm?.(data.ox+hit.point.x,data.oy-hit.point.z,indice)){
+   host.lugares?.()?.identificar(id);return;
+  }
   const i=camadas.lotes?pickedLot(hit,fid):-1;
-  if(host)host.escolher(i);
+  if(host){
+   host.escolher(i);host.lugares?.()?.identificar(id);
+   if(fid!=null&&i<0)markBuildings([],null,[],[fid]);
+  }
   else window.selecionar3d(i<0?[]:[i],false,fid);
  });
  // A ficha pode mudar durante o carregamento. Expor a ponte só depois de
  // montar câmera, camadas e índice de seleção e então ler o estado mais recente.
  window.selecionar3d=selecionar3d;
+ window.atualizarLugares=render;
+ window.restaurarSelecao=()=>selecionar3d(host?.selecao()||[],false,host?.edificacaoSelecionada?.());
+ window.irLugar=(p,zoom)=>{
+  if(!p?.utm)return;
+  const x=p.utm[0]-data.ox,z=data.oy-p.utm[1],modelos=p.modelos.map(id=>atuais.get(id)).filter(Number.isInteger);
+  const indice=cadastro.indicePorModelo.get(modelos[0]);
+  if(Number.isInteger(indice)&&host?.edificacaoSelecionada?.()!==indice)
+   host?.escolherEdificacaoUtm?.(...p.utm,indice,true);
+  if(!modelos.length)selecionar3d([],false);
+  else{
+   if(!camadas.edificacoes){camadas.edificacoes=true;atualizarOpcoes()}
+   markBuildings([],null,[],modelos);
+  }
+  if(zoom&&terrainFace(x,z)){
+   const distancia=p.modelos.includes(5886)||p.modelos.includes(4455)?245:p.modelos.length>4?194:104;
+   focus(x,z,distancia*Math.max(1,innerHeight/Math.max(1,larguraLivre)));
+  }else if(!terrainFace(x,z))info.textContent='Sem cota de terreno para este ponto. Confira no mapa 2D.';
+  render();
+ };
  info.textContent='';
  if(host)selecionar3d(host.selecao(),true,host.edificacaoSelecionada?.());
+ if(host?.lugares?.()?.atual())window.irLugar(host.lugares().atual(),true);
 }
 // Eixo local do campo em metros, medido na ortofoto municipal. U aponta para a Av. Domingos Perim e V para o gol sul.
 function construirEstadio(vertices,cores,elevation){
@@ -2140,7 +2525,7 @@ function construirEstadio(vertices,cores,elevation){
   const chapas=Math.round(comprimento/1.045);
   for(let j=0;j<chapas;j++){
    const a=comprimento*j/chapas,b=comprimento*(j+1)/chapas;
-   superficie([a,tetoFrente,nivel(tetoFrente)],[b,tetoFrente,nivel(tetoFrente)],[b,tetoFundo,nivel(tetoFundo)],[a,tetoFundo,nivel(tetoFundo)],j%5===1?'#c6c8c2':'#cdd0cb');
+   superficie([a,tetoFrente,nivel(tetoFrente)],[b,tetoFrente,nivel(tetoFrente)],[b,tetoFundo,nivel(tetoFundo)],[a,tetoFundo,nivel(tetoFundo)],'#ffffff');
   }
   for(const d of [tetoFrente,tetoFundo])painel(0,comprimento,d,nivel(d)-.18,nivel(d),zinco);
   for(let i=0;i<=secoes;i++){
