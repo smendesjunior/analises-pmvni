@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.11.0
+
+- Em Ajustes, a atualização do kit e dos plugins agora mostra o andamento no próprio Editor, sem abrir o terminal.
+- Na pasta do kit, abra INSTALAR_KIT_PMVNI.exe para instalar, configurar, verificar ou atualizar a estação. A janela segue o tema e a escala do Windows.
+
 ## 6.10.0
 
 - A barra lateral abre recolhida, com ícones menores e traços mais finos. O botão no alto mostra ou oculta os nomes dos módulos. O Editor lembra a escolha.

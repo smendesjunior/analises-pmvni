@@ -492,8 +492,7 @@ public sealed partial class MainWindow
 
     // ---------- Plugins e ferramentas (Tarefa 21; Ajustes › Kit PMVNI) ----------
 
-    /// <summary>Troca o lançador do <c>.cmd</c> do kit (nada é aberto de verdade); null = abre pelo Explorador.</summary>
-    internal Action<string, string>? LancadorDoKit { get; set; }
+    internal Action<System.Diagnostics.ProcessStartInfo>? LancadorDoKit { get; set; }
     /// <summary>A última leitura mostrada no cartão (null = ainda não lido).</summary>
     internal LeituraDoKit? LeituraDoKitAtual { get; private set; }
     readonly Dictionary<string, Button> botoesDosComponentes = new(StringComparer.Ordinal);
@@ -845,7 +844,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>O botão de um cartão (ou "Atualizar tudo", com <paramref name="linha"/> null). O e-mail é reinstalado pelo próprio Editor; os outros
-    /// módulos pelo instalador do kit, fora do Editor (um <c>.cmd</c> aberto pelo <c>explorer.exe</c>), com o andamento lido do arquivo de eventos e
+    /// módulos pelo instalador do kit, em segundo plano, com o andamento lido do arquivo de eventos e
     /// mostrado no cartão. 2026-12-06: antes, com a atualização automática do Editor ligada, todo botão só procurava versão nova do Editor.</summary>
     internal async Task AtualizarComponenteAsync(LinhaComponente? linha)
     {
@@ -891,21 +890,17 @@ public sealed partial class MainWindow
             var pasta = await AtualizadorDoKit.ExtrairAsync();
             var origens = OrigensDoKitDoComputador();
             var kit = LeituraDoKitAtual?.KitLocal ?? await Task.Run(() => ComponentesDoKit.FonteDoKit(origens).KitLocal);
-            var marcador = Path.Combine(pasta, "resultado-" + Guid.NewGuid().ToString("N") + ".txt");
-            var eventos = Path.ChangeExtension(marcador, ".jsonl");
-            string? wrapper = null;
-            void Iniciar(string programa, string cmd)
+            var eventos = Path.Combine(pasta, $"kit-{Guid.NewGuid():N}.jsonl");
+            System.Diagnostics.Process? processo = null;
+            void Iniciar(System.Diagnostics.ProcessStartInfo inicio)
             {
-                if (LancadorDoKit is { } simulado) { simulado(programa, cmd); return; }
-                wrapper = Path.ChangeExtension(marcador, ".cmd");
-                var corpo = "@echo off\r\ncall \"" + cmd + "\"\r\n> \"" + marcador + ".tmp\" echo %errorlevel%\r\n"
-                    + "move /y \"" + marcador + ".tmp\" \"" + marcador + "\" >nul\r\n";
-                File.WriteAllText(ArquivoGerado.Caminho(wrapper), corpo, PrimeiraAbertura.CodificacaoDoConsole());
-                AbrirPeloWindows(programa, wrapper);
+                if (LancadorDoKit is { } simulado) { simulado(inicio); return; }
+                processo = TravaDeProgramas.Iniciar(inicio);
             }
             Andamento("Iniciando…");
             var texto = await ComponentesDoKit.AtualizarAsync(linha, analises, pasta, kit, Iniciar, eventos);
-            if (wrapper is null)
+            using var execucao = processo;
+            if (execucao is null)
             {
                 Resultado("10", texto);
                 atualizandoComponente = false;
@@ -914,7 +909,7 @@ public sealed partial class MainWindow
             }
             var leitor = new AndamentoDoKit(eventos);
             var espera = System.Diagnostics.Stopwatch.StartNew();
-            while (!fechada && !File.Exists(marcador))
+            while (!fechada && !execucao.HasExited)
             {
                 if (espera.Elapsed >= TimeSpan.FromMinutes(30))
                 {
@@ -925,9 +920,8 @@ public sealed partial class MainWindow
                 await Task.Delay(500);
             }
             if (fechada) return;
-            var codigo = (await File.ReadAllTextAsync(marcador)).Trim();
-            foreach (var f in new[] { marcador, wrapper, eventos })
-                try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            var codigo = execucao.ExitCode.ToString(CultureInfo.InvariantCulture);
+            try { File.Delete(eventos); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             atualizandoComponente = false;
             await VerificarComponentesAsync();
             // "Atualizar tudo" também traz o e-mail, que o instalador do kit não instala (é o Editor quem o prepara).
@@ -957,14 +951,6 @@ public sealed partial class MainWindow
             foreach (var a in andamentoDosComponentes.Values) a.Painel.Visibility = Visibility.Collapsed;
             if (LeituraDoKitAtual is { } l) MostrarResumoKit(l);
         }
-    }
-
-    /// <summary>O lançador de verdade: o <c>explorer.exe</c> abre o <c>.cmd</c> fora do processo do Editor.</summary>
-    static void AbrirPeloWindows(string programa, string argumento)
-    {
-        var inicio = new System.Diagnostics.ProcessStartInfo(programa) { UseShellExecute = false };
-        inicio.ArgumentList.Add(argumento);
-        using var _ = TravaDeProgramas.Iniciar(inicio);
     }
 
     /// <summary>As execuções em andamento na janela e as guardadas para retomada com a trava de execução viva.</summary>

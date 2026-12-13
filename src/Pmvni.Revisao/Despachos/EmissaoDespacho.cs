@@ -126,7 +126,7 @@ public static class EmissaoDespacho
         if (r.Pdf is null)
             return r.Motivo == "SEM_LIBREOFFICE" || r.Motivo is null
                 ? SemPdf("SEM_LIBREOFFICE", "Nem o Microsoft Word nem o LibreOffice estão instalados neste computador, e sem PDF o despacho não é gravado. "
-                                            + "Instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e gere o despacho de novo.")
+                                            + "Instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.exe) e gere o despacho de novo.")
                 : SemPdf(r.Motivo, Falhou(r.Motivo == "TEMPO_ESGOTADO" ? "tempo esgotado" : r.Detalhe ?? "sem detalhe"));
 
         InfoPdf info;

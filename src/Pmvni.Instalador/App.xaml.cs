@@ -88,7 +88,7 @@ sealed class Assistente : Window
         painel.Children.Add(atalhos);
         painel.Children.Add(Botao("Instalar", Instalar));
     }
-    static string Script(string pasta) => Path.Combine(pasta, "INSTALAR_KIT_PMVNI.cmd");
+    static string Script(string pasta) => Path.Combine(pasta, "INSTALAR_KIT_PMVNI.exe");
     async Task Instalar()
     {
         if (!Directory.Exists(processos.Text) || !Directory.Exists(destino.Text)) { await Aviso("Selecione pastas existentes para os processos e o Editor."); return; }
@@ -113,13 +113,6 @@ sealed class Assistente : Window
             painel.Children.Add(progresso);
             Andamento(0, "Baixando o Editor");
             await Baixar();
-            if (PecasDoEditor().Codex == null) {
-                Andamento(58,"Instalando o Codex CLI para a rota ChatGPT");
-                using var wg = Process.Start(new ProcessStartInfo("winget.exe","install --exact --id OpenAI.Codex --source winget --scope user --silent --disable-interactivity --accept-package-agreements --accept-source-agreements") { UseShellExecute = false })!;
-                await wg.WaitForExitAsync();
-                if (PecasDoEditor().Codex == null) throw new IOException($"Codex CLI indisponível após o WinGet (código {wg.ExitCode}).");
-                Environment.SetEnvironmentVariable("PATH", Environment.GetEnvironmentVariable("PATH")+";"+ Environment.GetEnvironmentVariable("Path",EnvironmentVariableTarget.User));
-            }
             Andamento(60, "Instalando o kit e suas dependências. A janela do kit mostra os detalhes e solicita as confirmações necessárias.");
             var notaDoKit = await ExecutarInstaladorDoKit();
             Andamento(95, "Preparando atalhos");
@@ -150,29 +143,11 @@ sealed class Assistente : Window
 
     async Task<string?> ExecutarInstaladorDoKit()
     {
-        var pasta = Path.Combine(Pasta(Environment.SpecialFolder.LocalApplicationData), "PMVNI", "EditorInstalador");
-        Directory.CreateDirectory(pasta);
-        var comando = Path.Combine(pasta, $"instalar-{Guid.NewGuid():N}.cmd");
-        var resultado = Path.ChangeExtension(comando, ".resultado.txt");
-        // CALL expande as porcentagens duas vezes. Aspas protegem os outros caracteres válidos em caminhos.
-        static string Aspas(string caminho) => "\"" + caminho.Replace("%", "%%%%", StringComparison.Ordinal) + "\"";
-        var corpo = "@echo off\r\nchcp 65001 >nul\r\nsetlocal DisableDelayedExpansion\r\n"
-            + $"call {Aspas(Script(fonte))} instalar --sem-pausa --processos {Aspas(processos.Text)}\r\n"
-            + "> \"%~dpn0.resultado.tmp\" echo %errorlevel%\r\n"
-            + "move /y \"%~dpn0.resultado.tmp\" \"%~dpn0.resultado.txt\" >nul\r\n";
-        await File.WriteAllTextAsync(comando, corpo);
-        var inicia = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { UseShellExecute = false };
-        inicia.ArgumentList.Add(comando);
-        using var explorer = Process.Start(inicia) ?? throw new IOException("Falha ao abrir o instalador do kit pelo Explorer.");
-        var espera = Stopwatch.StartNew();
-        while (!File.Exists(resultado) && espera.Elapsed < TimeSpan.FromMinutes(30))
-            await Task.Delay(750);
-        if (!File.Exists(resultado))
-            throw new IOException("O Windows ainda não confirmou a conclusão do kit. Confira a janela do instalador.");
-        var codigo = (await File.ReadAllTextAsync(resultado)).Trim();
-        File.Delete(resultado);
-        File.Delete(comando);
-        return NotaDoCodigoDoKit(codigo);
+        var inicio = new ProcessStartInfo(Script(fonte)) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var arg in new[] { "instalar", "--janela", "--processos", processos.Text }) inicio.ArgumentList.Add(arg);
+        using var kit = Process.Start(inicio) ?? throw new IOException("Não foi possível abrir o instalador do kit.");
+        await kit.WaitForExitAsync();
+        return NotaDoCodigoDoKit(kit.ExitCode.ToString());
     }
     void Andamento(double valor, string etapa)
     {

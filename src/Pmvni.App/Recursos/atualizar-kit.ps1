@@ -15,24 +15,21 @@ function Test-CaminhoComPrazo([string]$caminho, [int]$segundos = 15) {
     try { return [bool]($ps.EndInvoke($espera) | Select-Object -First 1) } finally { $ps.Dispose() }
 }
 
-$instalador = Join-Path $KitLocal 'INSTALAR_KIT_PMVNI.cmd'
+$instalador = Join-Path $KitLocal '00 - INDICE DO KIT\instalador.ps1'
 # Fora do PC do kit mestre, vale o instalador publicado na fonte (ele conhece a versao nova); sem a fonte, nada e feito.
 $cfgPath = Join-Path $PastaPmvni 'instalacao.json'
 if (!(Test-Path -LiteralPath $cfgPath -PathType Leaf) -and $Automatico) { $extras += @('--kit-local', $KitLocal) }
 if (Test-Path -LiteralPath $cfgPath -PathType Leaf) {
     $cfg = [IO.File]::ReadAllText($cfgPath) | ConvertFrom-Json
     if ($cfg.modo_kit -notin @('local', 'espelho') -and $cfg.fonte) {
-        $publicado = Join-Path $cfg.fonte 'INSTALAR_KIT_PMVNI.cmd'
+        $publicado = Join-Path $cfg.fonte '00 - INDICE DO KIT\instalador.ps1'
         if (-not (Test-CaminhoComPrazo $publicado)) { exit $COD.SEM_FONTE }
         $instalador = $publicado
     }
 }
 if (-not (Test-CaminhoComPrazo $instalador)) { exit $COD.SEM_FONTE }
-# 2026-12-06: -Eventos (o andamento para o cartão do Editor) e -Modulo (modelos, poppler ou pdf) só valem com o instalador que os conhece;
-# o instalador antigo ainda publicado na fonte recebe a chamada de antes (sem eventos; o módulo avulso vira a atualização completa).
-$novo = [bool](Select-String -LiteralPath $instalador -SimpleMatch "'eventos'" -Quiet -ErrorAction SilentlyContinue)
-$evt = if ($Eventos -and $novo) { @('--eventos', $Eventos) } else { @() }
-if ($Modulo -and $novo) {
+$evt = if ($Eventos) { @('--eventos', $Eventos) } else { @() }
+if ($Modulo) {
     & $instalador $Modulo --sem-pausa --pasta-local $PastaPmvni @evt
     exit $LASTEXITCODE
 }
@@ -48,9 +45,7 @@ $arquivoEstado = Join-Path $PastaPmvni 'estado.json'
 for ($passagem = 0; $passagem -lt 2; $passagem++) {
     $assinaturaInicial = (Get-FileHash -LiteralPath $instalador -Algorithm SHA256).Hash
     $inicio = [DateTime]::UtcNow
-    [string[]]$janela = if (-not $Automatico -and -not $Modulo -and
-        (Select-String -LiteralPath $instalador -SimpleMatch 'function Deve-AbrirJanelaAtualizacao' -Quiet)) { @('--janela') } else { @() }
-    & $instalador atualizar --sem-pausa --pasta-local $PastaPmvni @extras @evt @janela
+    & $instalador atualizar --sem-pausa --pasta-local $PastaPmvni @extras @evt
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if (!(Test-Path -LiteralPath $arquivoEstado -PathType Leaf) -or
         [IO.File]::GetLastWriteTimeUtc($arquivoEstado) -lt $inicio) { exit $COD.FALHA }

@@ -230,7 +230,7 @@ public sealed class EmissaoDespachoTestes
         Assert.Null(p.Pdf);
         Assert.Null(p.Paginas);
         Assert.Equal("SEM_LIBREOFFICE", p.SemPdfMotivo);
-        Assert.Equal("Nem o Microsoft Word nem o LibreOffice estão instalados neste computador, e sem PDF o despacho não é gravado. Instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.cmd) e gere o despacho de novo.",
+        Assert.Equal("Nem o Microsoft Word nem o LibreOffice estão instalados neste computador, e sem PDF o despacho não é gravado. Instale o Office ou rode o instalador do kit (INSTALAR_KIT_PMVNI.exe) e gere o despacho de novo.",
             p.MensagemSemPdf);
         Assert.NotEmpty(p.Docx);
     }

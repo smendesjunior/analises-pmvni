@@ -86,3 +86,7 @@ O visualizador 3D usa [estimativas complementares de altura e créditos do Globa
 - **Reenvio de build validada:** `$v = Get-Content '.\Aplicativo\build-validada.json' -Raw | ConvertFrom-Json; & .\tools\publicar-github.ps1 -Exe '.\Aplicativo\Editor de Relatorios PMVNI.exe' -Compilacao $v.Compilacao`. O script exige o comprovante da build e confere o SHA-256 antes de criar a etiqueta e a Release. Uma compilação já publicada não é reenviada.
 - **Notas técnicas:** [docs/notas-tecnicas.md](docs/notas-tecnicas.md). **Auditoria e pendências:** [docs/auditoria/plano.md](docs/auditoria/plano.md).
 - **Telas para conferência:** o modo de captura (`tools\capturar-janela.cmd`, aberto pelo Explorador) grava um PNG de cada tela em `tests\saida\captura`.
+
+### Instalador nativo do kit
+
+O projeto `src/Pmvni.Kit` gera a janela WinUI 3 independente do Editor. Para gerar o executável único x64, use `dotnet publish src/Pmvni.Kit -c Release -p:Platform=x64 -o artifacts/kit-nativo`. Copie `Pmvni.Kit.exe` como `INSTALAR_KIT_PMVNI.exe` na raiz do kit mestre. O motor `00 - INDICE DO KIT/instalador.ps1` acompanha o kit. A janela e o Editor leem os eventos JSONL desse motor. Para testar sem configurar a estação, use `--janela --teste-raiz "<pasta isolada>" --kit-local "<kit>" --processos "<pasta de teste>"` no executável. Em automações, use `--nao-interativo` e aguarde o código de saída.

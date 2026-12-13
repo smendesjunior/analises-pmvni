@@ -1,0 +1,99 @@
+<Window
+    x:Class="Pmvni.Kit.Janela"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Kit PMVNI">
+    <Window.SystemBackdrop><MicaBackdrop/></Window.SystemBackdrop>
+    <Grid x:Name="Raiz" RowDefinitions="*,Auto">
+        <Grid.Resources>
+            <Style x:Key="Cartao" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="8"/>
+                <Setter Property="Padding" Value="18,16"/>
+            </Style>
+            <Style x:Key="Nota" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+            </Style>
+            <Style x:Key="Rotulo" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="TextWrapping" Value="Wrap"/>
+            </Style>
+        </Grid.Resources>
+        <ScrollViewer x:Name="Rolagem" HorizontalScrollMode="Disabled">
+            <StackPanel Spacing="16" Padding="28,22,28,24" MaxWidth="840" HorizontalAlignment="Stretch">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" Margin="0,0,0,6">
+                    <Border Background="{ThemeResource AccentFillColorDefaultBrush}" Width="52" Height="52" CornerRadius="12">
+                        <FontIcon x:Name="Simbolo" Glyph="&#xE7B8;" FontSize="26" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock x:Name="Titulo" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="Subtitulo" Style="{StaticResource Nota}"/>
+                    </StackPanel>
+                </Grid>
+                <StackPanel x:Name="Inicio" Spacing="10">
+                    <Border Style="{StaticResource Cartao}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                            <FontIcon Glyph="&#xE8B7;" FontSize="20" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                            <StackPanel Grid.Column="1" Spacing="6">
+                                <TextBlock Text="Pasta de processos" Style="{StaticResource Rotulo}"/>
+                                <TextBlock x:Name="Caminho" Style="{StaticResource Nota}" CharacterSpacing="5" IsTextSelectionEnabled="True"/>
+                                <Grid x:Name="Escolha" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <TextBox x:Name="Pasta" AutomationProperties.Name="Pasta de processos" PlaceholderText="Cole o caminho da pasta" TextChanged="Editar"/>
+                                    <Button x:Name="Buscar" Grid.Column="1" Click="Procurar" Content="Procurar…" AutomationProperties.Name="Procurar pasta de processos"/>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource Cartao}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                            <FontIcon Glyph="&#xE74C;" FontSize="20" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock Text="Componentes do kit" Style="{StaticResource Rotulo}"/>
+                                <TextBlock Text="Plugins do Codex e do Claude Code, modelos de documentos, legislação e bases do município." Style="{StaticResource Nota}"/>
+                                <StackPanel x:Name="Opcoes" Margin="0,4,0,0">
+                                    <CheckBox x:Name="Codex"><TextBlock Text="Instalar o Codex se necessário" TextWrapping="Wrap"/></CheckBox>
+                                    <CheckBox x:Name="Limpeza"><TextBlock Text="Limpar versões antigas do kit com cópia de segurança" TextWrapping="Wrap"/></CheckBox>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource Cartao}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                            <FontIcon Glyph="&#xE823;" FontSize="20" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock Text="Atualização automática" Style="{StaticResource Rotulo}"/>
+                                <TextBlock Text="O Windows verifica o kit ao entrar, ao conectar à rede e a cada 15 minutos. Se houver uma análise em curso, a atualização fica para depois." Style="{StaticResource Nota}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+                <StackPanel x:Name="Execucao" Spacing="12" Visibility="Collapsed">
+                    <Border x:Name="Progresso" Style="{StaticResource Cartao}">
+                        <StackPanel Spacing="10">
+                            <TextBlock x:Name="Passo" Style="{StaticResource Rotulo}" AutomationProperties.LiveSetting="Polite"/>
+                            <ProgressBar x:Name="Barra" IsIndeterminate="True" Maximum="100" AutomationProperties.Name="Progresso do kit"/>
+                            <TextBlock x:Name="Contador" Style="{StaticResource Nota}"/>
+                        </StackPanel>
+                    </Border>
+                    <InfoBar x:Name="Resultado" IsClosable="False"/>
+                    <StackPanel x:Name="Linhas" Spacing="6"/>
+                    <Expander x:Name="Detalhes" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Header="Detalhes técnicos">
+                        <TextBlock x:Name="Historico" IsTextSelectionEnabled="True" FontFamily="Consolas" FontSize="13" TextWrapping="Wrap"/>
+                    </Expander>
+                </StackPanel>
+                <InfoBar x:Name="Aviso" Severity="Warning" IsClosable="False"/>
+            </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            <Grid x:Name="Rodape" Padding="24,16" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="0">
+                <Button x:Name="Alternativa" VerticalAlignment="Center" Click="Alternar"/>
+                <StackPanel Grid.Column="1" x:Name="Acoes" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <Button x:Name="Secundario" Click="Voltar" MinWidth="100"/>
+                    <Button x:Name="Principal" Click="Avancar" MinWidth="130" Style="{StaticResource AccentButtonStyle}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

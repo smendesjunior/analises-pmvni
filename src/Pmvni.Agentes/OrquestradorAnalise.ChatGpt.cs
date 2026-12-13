@@ -104,7 +104,7 @@ public sealed partial class OrquestradorAnalise
 
     /// <summary>O plugin atual não foi achado (também num kit que só tem o antigo plugin "analise", que o Editor não usa mais): pede para atualizar o kit.</summary>
     internal static string SemPluginAtual(string plugin, string minima) =>
-        $"O plugin {plugin} ({minima} ou posterior) não foi encontrado. Atualize o kit PMVNI pelo INSTALAR_KIT_PMVNI.cmd (fora do editor); "
+        $"O plugin {plugin} ({minima} ou posterior) não foi encontrado. Atualize o kit PMVNI pelo INSTALAR_KIT_PMVNI.exe (fora do editor); "
         + "o antigo plugin \"analise\" não é mais usado.";
 
     public static string? MotivoAnaliseChatGpt(Pecas pecas)

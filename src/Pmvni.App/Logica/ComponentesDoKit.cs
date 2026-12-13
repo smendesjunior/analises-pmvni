@@ -53,14 +53,11 @@ public sealed record LeituraDoKit(IReadOnlyList<LinhaComponente> Linhas, string?
 /// <summary>Tarefa 21: o cartão "Plugins e ferramentas" (Ajustes › Kit PMVNI), com uma linha por plugin da análise (<see cref="AnaliseChatGpt"/> e
 /// <see cref="AnaliseClaude"/>). A leitura da fonte (<see cref="LerAsync"/>) e o início das atualizações (<see cref="IniciarAtualizacao"/>) são testáveis
 /// sem WinUI: o lançador é injetado.
-/// <para>Toda atualização roda fora do Editor, pelo Windows: um <c>.cmd</c> gravado ao lado dos scripts extraídos e aberto com o <c>explorer.exe</c>
-/// (o mesmo caminho da primeira abertura). Um plugin atualiza pelo <c>atualizar-kit.ps1 -SomentePlugin</c>; "Atualizar todos" roda o
-/// <c>INSTALAR_KIT_PMVNI.cmd atualizar</c> do kit deste computador. Com análise em andamento no Editor, nada é iniciado.</para></summary>
+/// <para>O Editor exibe os eventos do instalador no próprio painel, sem abrir um console.</para></summary>
 public static class ComponentesDoKit
 {
-    public const string InstaladorDoKit = "INSTALAR_KIT_PMVNI.cmd";
-    public const string CmdTodos = "atualizar-kit.cmd";
-    public static string CmdDe(string parte) => "atualizar-" + parte + ".cmd";
+    public const string InstaladorDoKit = "INSTALAR_KIT_PMVNI.exe";
+
 
     /// <summary>A espera máxima pela fonte do kit (pasta de rede fora do alcance não trava o cartão).</summary>
     public static readonly TimeSpan EsperaDaFonte = TimeSpan.FromSeconds(8);
@@ -206,7 +203,7 @@ public static class ComponentesDoKit
     {
         "0" => "Atualização concluída.",
         "1" => "O instalador do kit falhou. Consulte a última execução do instalador.",
-        "2" => "O instalador do kit recusou a chamada (uso incorreto). Atualize pelo INSTALAR_KIT_PMVNI.cmd.",
+        "2" => "O instalador do kit recusou a chamada (uso incorreto). Atualize pelo INSTALAR_KIT_PMVNI.exe.",
         "3" => "A atualização foi cancelada.",
         "4" => "Atualização adiada. Há uma análise ou manutenção em andamento.",
         "10" => "Atualização concluída com pendências. Consulte a última execução do instalador.",
@@ -275,7 +272,7 @@ public static class ComponentesDoKit
     }
 
     /// <summary>"Última execução do instalador do kit: 21/11/2026 às 10:15 (atualizar) · concluída sem pendências", do <c>estado.json</c> que o
-    /// <c>INSTALAR_KIT_PMVNI.cmd</c> grava (também quando a tarefa "PMVNI\Atualizar kit" o roda sozinho).</summary>
+    /// <c>INSTALAR_KIT_PMVNI.exe</c> grava (também quando a tarefa "PMVNI\Atualizar kit" o roda sozinho).</summary>
     /// <paramref name="tarefaExiste"/>: true = a tarefa existe neste computador; false = não existe; null = não deu para conferir.
     /// <paramref name="tarefaAtiva"/>: false = a tarefa existe mas está desativada no Agendador. 2026-11-29: o cartão só diz que a tarefa mantém o kit
     /// atualizado quando ela está ativa e a última execução registrada no <c>estado.json</c> do kit terminou (concluída, com pendências ou adiada);
@@ -290,11 +287,11 @@ public static class ComponentesDoKit
         var terminou = Texto(e, "situacao") is "CONCLUIDO" or "CONCLUIDO_COM_PENDENCIAS" or "ADIADO";
         var Rodape = tarefaExiste switch
         {
-            true when desativada => " A tarefa \"PMVNI\\Atualizar kit\" existe, mas está desativada: o kit não se atualiza sozinho. Use Atualizar kit completo ou rode o INSTALAR_KIT_PMVNI.cmd.",
+            true when desativada => " A tarefa \"PMVNI\\Atualizar kit\" existe, mas está desativada: o kit não se atualiza sozinho. Use Atualizar kit completo ou rode o INSTALAR_KIT_PMVNI.exe.",
             true when e is null => " A tarefa \"PMVNI\\Atualizar kit\" está configurada, mas ainda não registrou nenhuma execução: confira depois de conectar na rede.",
             true when !terminou => " A tarefa \"PMVNI\\Atualizar kit\" está configurada, mas a última execução não terminou bem: o kit pode estar desatualizado. Use Atualizar kit completo.",
             true => " A tarefa \"PMVNI\\Atualizar kit\" mantém o kit sempre atualizado: roda sozinha ao conectar na rede, a cada 15 minutos e ao entrar no Windows.",
-            false => " A atualização automática não está configurada neste computador (não existe a tarefa \"PMVNI\\Atualizar kit\"): use Atualizar kit completo ou rode o INSTALAR_KIT_PMVNI.cmd.",
+            false => " A atualização automática não está configurada neste computador (não existe a tarefa \"PMVNI\\Atualizar kit\"): use Atualizar kit completo ou rode o INSTALAR_KIT_PMVNI.exe.",
             null => " Não foi possível conferir se a atualização automática (tarefa \"PMVNI\\Atualizar kit\") está configurada neste computador.",
         };
         if (e is null) return "O instalador do kit ainda não registrou nenhuma execução neste computador." + Rodape;
@@ -318,11 +315,8 @@ public static class ComponentesDoKit
         return "Última execução do instalador do kit: " + quando + (modo is null ? "" : " (" + modo + ")") + " · " + resultado + "." + Rodape;
     }
 
-    /// <summary>Inicia a atualização fora do Editor. <paramref name="parte"/>: o plugin (<c>analise-chatgpt</c>, <c>analise-claude</c>,
-    /// <c>comparativo-chatgpt</c> ou <c>comparativo-claude</c>); null = "Atualizar todos"
-    /// (<c>INSTALAR_KIT_PMVNI.cmd atualizar</c> do <paramref name="kitLocal"/>). Grava o <c>.cmd</c> em <paramref name="pastaScripts"/> e chama
-    /// <paramref name="iniciar"/>(explorer.exe, .cmd). Com análise em andamento, avisa e não grava nem inicia nada. Devolve o texto para o cartão.</summary>
-    public static string IniciarAtualizacao(string? parte, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal, Action<string, string> iniciar,
+    /// <summary>Prepara o processo oculto e delega a execução para que o painel possa acompanhar os eventos.</summary>
+    public static string IniciarAtualizacao(string? parte, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal, Action<System.Diagnostics.ProcessStartInfo> iniciar,
         string? eventos = null)
     {
         ArgumentNullException.ThrowIfNull(analisesEmAndamento);
@@ -332,35 +326,35 @@ public static class ComponentesDoKit
         if (!File.Exists(script)) return "O script de instalação dos plugins não foi extraído (" + script + "). Nada foi iniciado.";
         if (parte is null && !File.Exists(Path.Combine(kitLocal, InstaladorDoKit)))
             return "Não achei o instalador do kit em " + Path.Combine(kitLocal, InstaladorDoKit) + ". Nada foi iniciado.";
-        var cmd = Path.Combine(pastaScripts, parte is null ? CmdTodos : CmdDe(parte));
-        // O atualizar-kit.ps1 só conhece os dois plugins e o kit inteiro (o antigo ramo -Componente, que o script não aceita, saiu).
-        string? opcoes = parte switch
+        string[]? opcoes = parte switch
         {
-            null => "",
-            // O modo plugins-chatgpt (ou plugins-claude) do instalador reinstala todos os plugins daquela IA, o comparativo junto.
-            "analise-chatgpt" or "comparativo-chatgpt" => " -SomentePlugin",
-            "analise-claude" or "comparativo-claude" => " -SomentePlugin -Claude",
-            "modelos" or "poppler" or "pdf" => " -Modulo " + parte,
+            null => [],
+            "analise-chatgpt" or "comparativo-chatgpt" => ["-SomentePlugin"],
+            "analise-claude" or "comparativo-claude" => ["-SomentePlugin", "-Claude"],
+            "modelos" or "poppler" or "pdf" => ["-Modulo", parte],
             _ => null,
         };
         if (opcoes is null) return "Este componente só se atualiza junto com o kit inteiro. Nada foi iniciado.";
-        var texto = "@echo off\r\nsetlocal DisableDelayedExpansion\r\n"
-            + "\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \""
-            + script.Replace("%", "%%") + "\"" + opcoes + " -KitLocal \"" + kitLocal.Replace("%", "%%") + "\""
-            + (eventos is null ? "" : " -Eventos \"" + eventos.Replace("%", "%%") + "\"") + "\r\nexit /b %errorlevel%\r\n";
-        Directory.CreateDirectory(pastaScripts);
-        File.WriteAllText(ArquivoGerado.Caminho(cmd), texto, PrimeiraAbertura.CodificacaoDoConsole());
-        iniciar(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), cmd);
+        var inicio = Preparar(script, automatico: false);
+        foreach (var opcao in opcoes) inicio.ArgumentList.Add(opcao);
+        inicio.ArgumentList.Add("-KitLocal");
+        inicio.ArgumentList.Add(kitLocal);
+        if (eventos != null)
+        {
+            inicio.ArgumentList.Add("-Eventos");
+            inicio.ArgumentList.Add(eventos);
+        }
+        iniciar(inicio);
         return parte is null
-            ? "Atualização de todo o kit iniciada fora do Editor (INSTALAR_KIT_PMVNI.cmd atualizar). O Editor confere os componentes ao terminar."
+            ? "Atualização do kit iniciada. O Editor confere os componentes ao terminar."
             : "Atualização iniciada fora do Editor: " + NomeDaParte(parte) + ". O Editor confere os componentes ao terminar.";
     }
 
     /// <summary>30/11/2026: a verificação automática ao abrir o Editor. Devolve o programa a iniciar (o PowerShell do Windows rodando o
-    /// <c>atualizar-kit.ps1 -Automatico</c>, que chama o <c>INSTALAR_KIT_PMVNI.cmd atualizar</c>: ele confere a fonte e só troca o kit e os plugins
+    /// <c>atualizar-kit.ps1 -Automatico</c>, que chama o <c>INSTALAR_KIT_PMVNI.exe atualizar</c>: ele confere a fonte e só troca o kit e os plugins
     /// quando mudaram), sem janela nenhuma (<see cref="System.Diagnostics.ProcessStartInfo.CreateNoWindow"/>: o console oculto vale também para
     /// o instalador e para os programas que ele chama). Devolve null, com o motivo, quando não há o que iniciar: análise em andamento, kit ainda não
-    /// instalado neste computador (sem o <c>instalacao.json</c>) ou script não extraído. O botão manual continua com a janela do terminal.</summary>
+    /// instalado neste computador (sem o <c>instalacao.json</c>) ou script não extraído.</summary>
     public static System.Diagnostics.ProcessStartInfo? InicioAutomatico(IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal,
         string pastaPmvni, out string motivo)
     {
@@ -369,15 +363,23 @@ public static class ComponentesDoKit
         if (!File.Exists(Path.Combine(pastaPmvni, "instalacao.json")) && !File.Exists(Path.Combine(kitLocal, InstaladorDoKit))) { motivo = "O kit ainda não foi instalado neste computador."; return null; }
         var script = Path.Combine(pastaScripts, "atualizar-kit.ps1");
         if (!File.Exists(script)) { motivo = "O script de atualização do kit não foi extraído (" + script + ")."; return null; }
+        var inicio = Preparar(script, automatico: true);
+        foreach (var a in new[] { "-Automatico", "-KitLocal", kitLocal, "-PastaPmvni", pastaPmvni })
+            inicio.ArgumentList.Add(a);
+        motivo = "";
+        return inicio;
+    }
+
+    static System.Diagnostics.ProcessStartInfo Preparar(string script, bool automatico)
+    {
         var inicio = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
         {
             UseShellExecute = false, CreateNoWindow = true, WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
-            WorkingDirectory = pastaScripts,
+            WorkingDirectory = Path.GetDirectoryName(script)!,
         };
-        foreach (var a in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script,
-                     "-Automatico", "-KitLocal", kitLocal, "-PastaPmvni", pastaPmvni })
+        if (automatico) inicio.ArgumentList.Add("-NonInteractive");
+        foreach (var a in new[] { "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script })
             inicio.ArgumentList.Add(a);
-        motivo = "";
         return inicio;
     }
 
@@ -387,7 +389,7 @@ public static class ComponentesDoKit
 
     /// <summary>O botão "Atualizar" de uma linha (ou "Atualizar todos", com <paramref name="linha"/> null). Uma linha que só se atualiza com o kit
     /// inteiro (<see cref="LinhaComponente.SoPeloTodos"/>) roda o "Atualizar todos", e o texto diz isso.</summary>
-    public static string Atualizar(LinhaComponente? linha, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal, Action<string, string> iniciar,
+    public static string Atualizar(LinhaComponente? linha, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal, Action<System.Diagnostics.ProcessStartInfo> iniciar,
         string? eventos = null)
     {
         var parte = linha is null || linha.SoPeloTodos ? null : linha.Componente.Parte;
@@ -400,7 +402,7 @@ public static class ComponentesDoKit
     /// <summary><see cref="Atualizar"/> fora da thread da interface, com o mesmo limite de espera da fonte para a pasta do kit (que pode ser de rede):
     /// a pasta que não responde não inicia nada.</summary>
     public static async Task<string> AtualizarAsync(LinhaComponente? linha, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal,
-        Action<string, string> iniciar, string? eventos = null)
+        Action<System.Diagnostics.ProcessStartInfo> iniciar, string? eventos = null)
     {
         ArgumentNullException.ThrowIfNull(analisesEmAndamento);
         if (analisesEmAndamento.Count > 0) return AtualizacaoKit.AvisoAnaliseEmAndamento(analisesEmAndamento);
