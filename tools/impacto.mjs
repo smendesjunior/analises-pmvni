@@ -136,6 +136,7 @@ const regras = [
     [/\/DicasComandos|\/DicasDoEditor/i, 'comandos', {Revisao:/Dicas|Faixas/}],
     [/\/(?:MainWindow\.Autotestes|Autoteste\.cs)/i, cenarios.join(' '), {}],
     [/\/(?:MainWindow\.AutotesteEdicao)/i, 'edicao', {Revisao:/JanelaGrupo|IaAjusteTexto/}],
+    [/^src\/Pmvni\.(?:Kit|Instalador)\//, 'comandos', {Revisao:/ComponentesDoKit|InstaladorNativo/}],
     [/Atualiza|ComponentesDoKit|tools\/(?:publicar-github|build-release|instalar)\./i, '', {Revisao:/RegrasAtualizacao|ComponentesDoKit/}],
     [/^(?:tools\/(?:impacto|executar-testes|autoteste|build-release|publicar-github)|src\/Pmvni.App\/Autoteste\.cs|tests\/liberacao\/)/i,
         '', {}, /^tests\/liberacao\//],
