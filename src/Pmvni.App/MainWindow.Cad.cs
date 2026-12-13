@@ -168,6 +168,7 @@ public sealed partial class MainWindow
         {
             await web.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
             var core = web.CoreWebView2;
+            await DicasWeb.InstalarAsync(core);
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;

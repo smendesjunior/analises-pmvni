@@ -250,16 +250,20 @@
             <TextBlock AutomationProperties.HeadingLevel="Level1" Text="PDF" Style="{StaticResource PmvniTituloPaginaStyle}"/>
             <TextBlock x:Name="ArquivoPdf" Text="Selecione uma região da prancha para perguntar à IA." Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
-          <Button Grid.Column="2" x:Name="AlternarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Ia}" Content="Assistente" />
-          <Button Grid.Column="3" x:Name="SairTelaCheiaPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" Content="Sair da tela cheia" Visibility="Collapsed" ToolTipService.ToolTip="Sair da tela cheia (F11)"/>
+          <Button Grid.Column="2" x:Name="AlternarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Ia}" Content="Assistente"
+                  local:Dicas.Descricao="Mostra ou recolhe o painel de perguntas sobre a prancha."/>
+          <Button Grid.Column="3" x:Name="SairTelaCheiaPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" Content="Sair da tela cheia" Visibility="Collapsed" local:Dicas.Atalho="F11"
+                  local:Dicas.Descricao="Restaura a janela do Editor e as barras de ferramentas."/>
         </Grid>
         <Grid Grid.Row="1" x:Name="CorpoPdf" ColumnDefinitions="*,Auto,Auto">
           <Grid x:Name="AreaPdf">
             <StackPanel x:Name="VazioPdf" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
               <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="48"/>
               <TextBlock Text="Análise de projetos" Style="{StaticResource PmvniTituloPaginaStyle}" HorizontalAlignment="Center"/>
-              <Button x:Name="AbrirPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" Content="Abrir PDF" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}"/>
-              <Button x:Name="RecentesPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Recentes}" Content="Arquivos recentes" HorizontalAlignment="Stretch"/>
+              <Button x:Name="AbrirPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Abrir}" Content="Abrir PDF" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" local:Dicas.Atalho="Ctrl+O"
+                      local:Dicas.Descricao="Abre um PDF para analisar regiões, medir e consultar a IA."/>
+              <Button x:Name="RecentesPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Recentes}" Content="Arquivos recentes" HorizontalAlignment="Stretch"
+                      local:Dicas.Descricao="Lista os últimos PDFs abertos para você escolher qual reabrir."/>
             </StackPanel>
           </Grid>
           <Thumb Grid.Column="1" x:Name="DivisorPdf" Width="{StaticResource PmvniEspacoModulo}" VerticalAlignment="Stretch" AutomationProperties.Name="Redimensionar assistente">
@@ -271,7 +275,8 @@
               <ComboBox x:Name="VistaPdf" HorizontalAlignment="Stretch" SelectedIndex="0" AutomationProperties.Name="Painel do assistente">
                 <x:String>Conversa</x:String><x:String>Marcados</x:String><x:String>Histórico</x:String><x:String>Favoritos</x:String><x:String>Busca na prancha</x:String>
               </ComboBox>
-              <Button Grid.Column="1" x:Name="NovaPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" Content="Nova conversa"/>
+              <Button Grid.Column="1" x:Name="NovaPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" Content="Nova conversa"
+                      local:Dicas.Descricao="Inicia uma conversa e mantém a anterior no histórico."/>
             </Grid>
             <ScrollViewer Grid.Row="2" x:Name="RolagemPdf" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
               <StackPanel x:Name="MensagensPdf" Spacing="10"/>
@@ -284,8 +289,10 @@
             <TextBox x:Name="PedidoPdf" Grid.Row="4" PlaceholderText="Escreva seu pedido sobre a prancha…" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="170" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Pergunta sobre o PDF"/>
             <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
               <TextBlock Text="Ctrl + Enter" Style="{StaticResource PmvniSecondaryTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-              <Button Grid.Column="1" x:Name="CancelarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Parar}" Content="Cancelar" Visibility="Collapsed"/>
-              <Button Grid.Column="2" x:Name="EnviarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Enviar}" Content="Enviar" Style="{StaticResource AccentButtonStyle}"/>
+              <Button Grid.Column="1" x:Name="CancelarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Parar}" Content="Cancelar" Visibility="Collapsed"
+                      local:Dicas.Descricao="Interrompe a consulta em andamento sobre a prancha."/>
+              <Button Grid.Column="2" x:Name="EnviarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Enviar}" Content="Enviar" Style="{StaticResource AccentButtonStyle}" local:Dicas.Atalho="Ctrl+Enter"
+                      local:Dicas.Descricao="Envia à IA a pergunta e os trechos selecionados do PDF."/>
             </Grid>
           </Grid>
         </Grid>
@@ -334,7 +341,8 @@
         <Grid Grid.Row="1" x:Name="AreaDeLeituraCorreio">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
           <TextBlock x:Name="EstadoDoCorreio" TextWrapping="Wrap" MaxWidth="460" TextAlignment="Center" Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.LiveSetting="Polite"/>
-          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Despacho}" x:Name="AbrirCorreio" Style="{StaticResource AccentButtonStyle}" Content="Abrir e-mail" HorizontalAlignment="Center" Visibility="Collapsed" Click="ReabrirCorreio"/>
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Despacho}" x:Name="AbrirCorreio" Style="{StaticResource AccentButtonStyle}" Content="Abrir e-mail" HorizontalAlignment="Center" Visibility="Collapsed" Click="ReabrirCorreio"
+                  local:Dicas.Descricao="Tenta abrir novamente o Thunderbird dentro do Editor."/>
         </StackPanel>
       </Grid>
       </Grid>

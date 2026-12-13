@@ -23,7 +23,7 @@ public sealed class IconeDeModulo : UserControl
 
     readonly Microsoft.UI.Xaml.Shapes.Path desenho = new()
     {
-        StrokeThickness = 1.2,
+        StrokeThickness = 0.96,
         StrokeStartLineCap = PenLineCap.Round,
         StrokeEndLineCap = PenLineCap.Round,
         StrokeLineJoin = PenLineJoin.Round,
@@ -33,9 +33,9 @@ public sealed class IconeDeModulo : UserControl
     bool preenchido;
 
     // WhatsApp (Simple Icons v16, icons/whatsapp.svg). Curvas em coordenadas absolutas na grade dos módulos.
-    // O recorte interno dá ao balão o mesmo traço de 1,2 DIP. Na seleção, só o telefone fica vazado.
+    // O recorte interno dá ao balão o mesmo traço de 0,96 na grade de 24. Na seleção, só o telefone fica vazado.
     const string BalaoWhatsApp = "M18.77 5.19C16.99 3.4 14.57 2.39 12.04 2.4C6.8 2.4 2.53 6.67 2.53 11.91C2.53 13.59 2.96 15.23 3.8 16.67L2.45 21.6L7.49 20.28C8.88 21.04 10.45 21.43 12.04 21.44C17.28 21.44 21.55 17.17 21.55 11.92C21.56 9.4 20.56 6.97 18.77 5.19Z";
-    const string InteriorWhatsApp = "M12.04 20.22C10.55 20.22 9.09 19.82 7.81 19.06L7.51 18.88L4.37 19.71L5.21 16.64L5.01 16.33C4.18 15 3.74 13.47 3.74 11.91C3.74 7.33 7.47 3.61 12.05 3.61C14.26 3.61 16.35 4.47 17.92 6.04C19.48 7.6 20.35 9.71 20.35 11.92C20.34 16.49 16.62 20.22 12.04 20.22Z";
+    const string InteriorWhatsApp = "M12.04 20.46C10.51 20.46 9 20.05 7.69 19.27L7.44 19.12L4.03 20.02L4.95 16.7L4.8 16.46C3.95 15.09 3.5 13.52 3.5 11.91C3.5 7.2 7.34 3.37 12.05 3.37C14.32 3.37 16.47 4.26 18.09 5.87C19.69 7.48 20.59 9.65 20.59 11.92C20.58 16.62 16.75 20.46 12.04 20.46Z";
     const string TelefoneWhatsApp = "M16.38 13.91C16.14 13.79 14.97 13.21 14.75 13.13C14.54 13.05 14.38 13.01 14.22 13.25C14.06 13.49 13.6 14.02 13.47 14.18C13.33 14.34 13.19 14.36 12.95 14.24C12.71 14.12 11.95 13.87 11.04 13.06C10.33 12.43 9.85 11.65 9.72 11.42C9.58 11.18 9.7 11.05 9.82 10.93C9.93 10.82 10.06 10.65 10.18 10.52C10.3 10.38 10.34 10.28 10.42 10.12C10.49 9.96 10.46 9.82 10.4 9.7C10.34 9.58 9.86 8.41 9.66 7.94C9.47 7.47 9.27 7.54 9.13 7.53C8.99 7.52 8.83 7.52 8.67 7.52C8.51 7.52 8.26 7.58 8.04 7.82C7.82 8.06 7.21 8.63 7.21 9.8C7.21 10.97 8.06 12.1 8.18 12.26C8.3 12.42 9.85 14.82 12.24 15.85C12.8 16.09 13.25 16.24 13.59 16.35C14.16 16.53 14.68 16.51 15.09 16.44C15.55 16.38 16.5 15.87 16.69 15.31C16.89 14.76 16.89 14.28 16.83 14.18C16.77 14.08 16.62 14.02 16.38 13.91Z";
 
     const string FormatoAlfresco = "M3 9V8Q3 3 8 3H9Q10 3 10 4V5Q10 10 5 10H4Q3 10 3 9Z M14 9V8Q14 3 19 3H20Q21 3 21 4V5Q21 10 16 10H15Q14 10 14 9Z M3 20V19Q3 14 8 14H9Q10 14 10 15V16Q10 21 5 21H4Q3 21 3 20Z M14 20V19Q14 14 19 14H20Q21 14 21 15V16Q21 21 16 21H15Q14 21 14 20Z";

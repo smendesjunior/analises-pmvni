@@ -10,6 +10,20 @@ namespace Pmvni.Revisao.Testes;
 /// <summary>Ajustes locais do app (<c>&lt;dados&gt;\ajustes.json</c>, Tarefa 8): lembram módulo e aba; arquivo corrompido volta ao padrão.</summary>
 public class AjustesTestes
 {
+    [Fact]
+    public void trilho_inicia_recolhido_e_lembra_a_escolha_ate_restaurar()
+    {
+        using var pasta = Ambiente.PastaDeTeste("trilho-expandido");
+        var ajustes = Ajustes.Carregar(pasta);
+        Assert.False(ajustes.TrilhoExpandido);
+        ajustes.TrilhoExpandido = true;
+        ajustes.Salvar(pasta);
+        var reaberto = Ajustes.Carregar(pasta);
+        Assert.True(reaberto.TrilhoExpandido);
+        reaberto.RestaurarPadrao();
+        Assert.False(reaberto.TrilhoExpandido);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

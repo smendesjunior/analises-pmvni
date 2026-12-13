@@ -283,7 +283,7 @@ public sealed partial class MainWindow
             Style = EstiloLeitura("PmvniBarraButtonStyle"),
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(botao, b.Tipo == TipoBlocoLei.Artigo ? b.Rotulo : b.Rotulo + " " + b.Texto);
-        ToolTipService.SetToolTip(botao, "Ir para " + b.Rotulo);
+        Dicas.Aplicar(botao, b.Rotulo, "Vai até este trecho da lei e o destaca na leitura.");
         botao.Click += (_, _) =>
         {
             if (leituraPadronizadaLigada && !ReferenceEquals(P.ModoLeitura.SelectedItem, P.ModoPadronizado))
@@ -457,7 +457,9 @@ public sealed partial class MainWindow
         var menu = new MenuFlyout();
         var copiar = new MenuFlyoutItem { Text = "Copiar", KeyboardAcceleratorTextOverride = "Ctrl+C" };
         var citar = new MenuFlyoutItem { Text = "Copiar citação", KeyboardAcceleratorTextOverride = "Ctrl+Shift+C" };
+        Dicas.Aplicar(citar, citar.Text, "Copia o trecho selecionado com a referência da norma e das páginas.", "Ctrl+Shift+C");
         var tudo = new MenuFlyoutItem { Text = "Selecionar tudo", KeyboardAcceleratorTextOverride = "Ctrl+A" };
+        Dicas.Aplicar(tudo, tudo.Text, "Seleciona todo o texto da norma no leitor.", "Ctrl+A");
         menu.Items.Add(tudo);
         menu.Items.Add(copiar);
         menu.Items.Add(citar);
@@ -470,6 +472,7 @@ public sealed partial class MainWindow
                 sobMouse = blocosDoLeitor.FirstOrDefault(t =>
                     t.Paragrafo.ContentStart.Offset <= pos.Offset && pos.Offset <= t.Paragrafo.ContentEnd.Offset);
             copiar.Text = sobMouse is null ? "Copiar" : "Copiar parágrafo";
+            Dicas.Aplicar(copiar, copiar.Text, sobMouse is null ? "Copia o trecho selecionado da norma." : "Copia o parágrafo sob o ponteiro.", "Ctrl+C");
             copiar.IsEnabled = selecaoNaLei || sobMouse is not null;
             citar.IsEnabled = selecaoNaLei;
             if (comPonto) menu.ShowAt(texto, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = ponto });

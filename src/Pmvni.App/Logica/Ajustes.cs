@@ -116,6 +116,8 @@ public sealed class Ajustes
     public JanelaGuardada? Janela { get; set; }
     /// <summary>Rótulos da faixa: <c>automatico</c> (só ícones abaixo de 1000 px), <c>sempre</c> ou <c>icones</c>.</summary>
     public string FaixaRotulos { get; set; } = "automatico";
+    /// <summary>O trilho inicia só com ícones. O botão no alto alterna a exibição dos nomes.</summary>
+    public bool TrilhoExpandido { get; set; }
     /// <summary>Avisos de layout: <c>indicador</c> no rodapé ou <c>faixas</c> no topo (<see cref="global::Pmvni.App.AvisosLayout.Modos"/>).</summary>
     public string AvisosLayout { get; set; } = global::Pmvni.App.AvisosLayout.ModoPadrao;
     /// <summary>Zoom ao abrir um relatório: <c>largura</c> (cabe na janela, no máximo 100 %), <c>pagina</c> ou <c>100</c>.</summary>
@@ -246,6 +248,7 @@ public sealed class Ajustes
         LembrarJanela = p.LembrarJanela;
         Janela = null;
         FaixaRotulos = p.FaixaRotulos;
+        TrilhoExpandido = p.TrilhoExpandido;
         AvisosLayout = p.AvisosLayout;
         ZoomInicial = p.ZoomInicial;
         ListaSecoes = p.ListaSecoes;
@@ -549,6 +552,7 @@ public sealed class Ajustes
             ["lembrar_janela"] = LembrarJanela,
             ["janela"] = Janela is { } jg ? new JsonObject { ["x"] = jg.X, ["y"] = jg.Y, ["l"] = jg.Largura, ["a"] = jg.Altura, ["max"] = jg.Maximizada } : null,
             ["faixa_rotulos"] = FaixaRotulos,
+            ["trilho_expandido"] = TrilhoExpandido,
             ["avisos_layout"] = AvisosLayout,
             ["zoom_inicial"] = ZoomInicial,
             ["lembrar_paineis"] = LembrarPaineis,
@@ -654,6 +658,7 @@ public sealed class Ajustes
             if (g.Valida) a.Janela = g;
         }
         a.FaixaRotulos = Escolha("faixa_rotulos", OpcoesFaixaRotulos, a.FaixaRotulos);
+        a.TrilhoExpandido = Logico(j, "trilho_expandido", a.TrilhoExpandido);
         a.AvisosLayout = Escolha("avisos_layout", global::Pmvni.App.AvisosLayout.Modos, a.AvisosLayout);
         a.ZoomInicial = Escolha("zoom_inicial", OpcoesZoomInicial, a.ZoomInicial);
         a.LembrarPaineis = Logico(j, "lembrar_paineis", a.LembrarPaineis);

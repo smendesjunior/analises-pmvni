@@ -130,7 +130,9 @@ public sealed partial class MainWindow
                 Background = fundo, BorderBrush = escolhida ? borda : fundo, BorderThickness = new Thickness(2),
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"{Esferas.Rotulo(e)}: {contagem[e]} leis{(escolhida ? ", filtro ligado" : "")}");
-            ToolTipService.SetToolTip(b, escolhida ? $"Mostrando só as leis da esfera {Esferas.Rotulo(e).ToLowerInvariant()}. Clique de novo para ver todas." : $"Mostrar só as leis da esfera {Esferas.Rotulo(e).ToLowerInvariant()}.");
+            Dicas.Aplicar(b, Esferas.Rotulo(e), escolhida
+                ? "Remove o filtro de esfera e volta a mostrar todas as leis."
+                : "Mostra apenas as leis desta esfera.");
             var esfera = e;
             b.Click += (_, _) => { esferaDaLista = esferaDaLista == esfera ? null : esfera; tipoDaLista = null; MontarListaDeLeis(); };
             Grid.SetColumn(b, coluna++);
@@ -193,7 +195,7 @@ public sealed partial class MainWindow
                 Padding = new Thickness(6, 3, 6, 4), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0),
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"Página {pagina}: {r.Trecho}");
-            ToolTipService.SetToolTip(b, $"Abrir a lei na página {pagina}, na palavra procurada.");
+            Dicas.Aplicar(b, $"Página {pagina}", "Abre a lei no trecho que contém a palavra pesquisada.");
             var resultado = r;
             b.Click += async (_, _) => await TentarAsync(() => AbrirResultadoAsync(resultado, termo));
             painel.Children.Add(b);

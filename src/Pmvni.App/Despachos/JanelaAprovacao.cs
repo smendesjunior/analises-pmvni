@@ -88,6 +88,7 @@ internal sealed class JanelaAprovacao : Window
         Title = "Emitir processo aprovado — " + nome;
         raiz.RequestedTheme = tema;
         Content = raiz;
+        Baloes.Instalar(this);
         apenasRevisao = revisao is not null;
         var estilos = Application.Current.Resources;
         raiz.Style = (Style)estilos["PmvniFundoJanelaStyle"];

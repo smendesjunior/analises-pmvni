@@ -1,6 +1,7 @@
 <UserControl x:Class="Pmvni.App.SeletoresPerfilPlugin"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:local="using:Pmvni.App">
   <UserControl.Resources>
     <Style x:Key="LinhaSeletor" TargetType="Button">
       <Setter Property="HorizontalAlignment" Value="Stretch"/>
@@ -13,7 +14,8 @@
   </UserControl.Resources>
   <Border Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="8" Padding="2">
     <StackPanel>
-      <Button x:Name="EscolherModelo" Style="{StaticResource LinhaSeletor}">
+      <Button x:Name="EscolherModelo" Style="{StaticResource LinhaSeletor}"
+              local:Dicas.Descricao="Lista os modelos de IA disponíveis para esta etapa da análise.">
         <Grid ColumnSpacing="6">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBlock Text="Modelo"/>
@@ -22,7 +24,8 @@
         </Grid>
       </Button>
       <Border Height="1" Margin="10,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-      <Button x:Name="EscolherNivel" Style="{StaticResource LinhaSeletor}">
+      <Button x:Name="EscolherNivel" Style="{StaticResource LinhaSeletor}"
+              local:Dicas.Descricao="Permite escolher o nível de raciocínio do modelo para esta etapa.">
         <Grid ColumnSpacing="6">
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBlock Text="Inteligência"/>

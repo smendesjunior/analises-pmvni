@@ -30,10 +30,74 @@ public sealed partial class Trilho : UserControl
     public Trilho()
     {
         InitializeComponent();
+        AtualizarAlternador();
+        Alternar.GotFocus += (_, _) =>
+        {
+            if (Alternar.FocusState == FocusState.Keyboard) FundoAlternar.Style = Estilo("PmvniTrilhoFundoFocoStyle");
+        };
+        Alternar.LostFocus += (_, _) => FundoAlternar.Style = null;
+        Alternar.Click += (_, _) =>
+        {
+            Expandido = !Expandido;
+            ExpansaoAlterada?.Invoke(Expandido);
+        };
         Raiz.SizeChanged += (_, _) => AjustarBotoes();
         DestaqueDaSelecao.Clip = recorteDaSelecao;
         Raiz.LayoutUpdated += (_, _) => PosicionarDestaque(animar: false);
-        Rolagem.ViewChanged += (_, _) => PosicionarDestaque(animar: false);
+        Rolagem.ViewChanged += (_, _) =>
+        {
+            Baloes.FecharAoRolar(Rolagem);
+            PosicionarDestaque(animar: false);
+        };
+    }
+
+    public event Action<bool>? ExpansaoAlterada;
+
+    public bool Expandido
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            Baloes.Fechar(this);
+            field = value;
+            Raiz.Width = value ? 104 : 52;
+            AtualizarAlternador();
+            foreach (var (m, i) in itens)
+            {
+                MoverIcone(i.FaixaIcone, 0, animar: false);
+                AjustarConteudo(i, m == atual);
+            }
+            AjustarBotoes();
+            if (atual is { } ativo && Botao(ativo) is { IsLoaded: true } botao)
+                botao.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        }
+    }
+
+    void AjustarConteudo(Item i, bool sim)
+    {
+        i.Rotulo.Visibility = Expandido && !sim ? Visibility.Visible : Visibility.Collapsed;
+        var tamanho = Expandido ? 26 : 20;
+        i.Icone.Height = i.Icone.Width = i.FaixaIcone.Height = tamanho;
+        i.FaixaIcone.ColumnDefinitions[1].Width = new GridLength(tamanho);
+        // No trilho estreito, o selo ocupa o canto sem disputar a largura da coluna do glifo.
+        Grid.SetColumn(i.Selo, Expandido ? 2 : 0);
+        Grid.SetColumnSpan(i.Selo, Expandido ? 1 : 3);
+        i.Selo.HorizontalAlignment = Expandido ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        i.Selo.VerticalAlignment = Expandido ? VerticalAlignment.Center : VerticalAlignment.Top;
+        i.Selo.Margin = Expandido ? new Thickness(2, 0, 0, 0) : new Thickness(0, -5, 0, 0);
+        var circulo = (Border)i.Selo.Child;
+        circulo.Height = circulo.Width = Expandido ? 17.6 : 14;
+        i.SeloTexto.FontSize = Expandido ? 8.8 : 7.5;
+    }
+
+    void AtualizarAlternador()
+    {
+        var nome = Expandido ? "Recolher barra lateral" : "Expandir barra lateral";
+        AutomationProperties.SetName(Alternar, nome);
+        Dicas.Aplicar(Alternar, nome, Expandido
+            ? "Mostra só os ícones e libera espaço para o trabalho."
+            : "Mostra os nomes das ferramentas abaixo dos ícones.");
     }
 
     void AjustarBotoes()
@@ -42,10 +106,10 @@ public sealed partial class Trilho : UserControl
 
         var espacos = Math.Max(0, Cima.Children.Count - 1) * Cima.Spacing
             + Math.Max(0, Baixo.Children.Count - 1) * Baixo.Spacing;
-        var alturaUtil = Raiz.ActualHeight - Raiz.Padding.Top - Raiz.Padding.Bottom - Baixo.Margin.Top - espacos;
-        var alturaMinima = AlturaDoRotulo() + 30;
+        var alturaUtil = Raiz.ActualHeight - Cabecalho.ActualHeight - Raiz.Padding.Top - Raiz.Padding.Bottom - Baixo.Margin.Top - espacos;
+        var alturaMinima = Expandido ? AlturaDoRotulo() + 30 : 32;
         // Quatro DIP de folga para o arredondamento quando a escala do monitor é fracionária.
-        var altura = Math.Max(alturaMinima, Math.Min(76, Math.Floor((alturaUtil - 4) / itens.Count)));
+        var altura = Math.Max(alturaMinima, Math.Min(Expandido ? 76 : 36, Math.Floor((alturaUtil - 4) / itens.Count)));
         foreach (var item in itens.Values)
             item.Botao.Height = altura;
     }
@@ -70,10 +134,13 @@ public sealed partial class Trilho : UserControl
 
     public void Montar(IReadOnlyList<Modulo> modulos)
     {
+        Baloes.Fechar(this);
         DestaqueDaSelecao.Visibility = Visibility.Collapsed;
         Cima.Children.Clear();
         Baixo.Children.Clear();
         itens.Clear();
+        sob.Clear();
+        pressionados.Clear();
         foreach (var m in modulos)
         {
             var icone = new IconeDeModulo { Modulo = m };
@@ -96,9 +163,7 @@ public sealed partial class Trilho : UserControl
             var selo = new Border
             {
                 Style = (Style)Resources["PmvniSeloContornoStyle"], Child = seloFundo,
-                Margin = new Thickness(2, 0, 0, 0),
             };
-            Grid.SetColumn(selo, 2);
             AutomationProperties.SetAccessibilityView(selo, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             faixaIcone.Children.Add(selo);
             conteudo.Children.Add(faixaIcone);
@@ -114,8 +179,10 @@ public sealed partial class Trilho : UserControl
             AutomationProperties.SetName(botao, Pmvni.App.Modulos.Rotulo(m));
             if (Pmvni.App.Modulos.TemAtalho(m))
                 AutomationProperties.SetAcceleratorKey(botao, "Ctrl+" + Pmvni.App.Modulos.Numero(m));
-            Dicas.AplicarComando(botao, Pmvni.App.Modulos.Comando(m), Pmvni.App.Modulos.Rotulo(m));
+            Dicas.AplicarComando(botao, Pmvni.App.Modulos.Comando(m), Pmvni.App.Modulos.Rotulo(m), m);
             botao.Click += (_, _) => ModuloEscolhido?.Invoke(m);
+            botao.GotFocus += (_, _) => Pintar(m);
+            botao.LostFocus += (_, _) => Pintar(m);
             botao.PointerEntered += (_, _) => { sob.Add(m); Pintar(m); };
             botao.PointerExited += (_, _) => { sob.Remove(m); pressionados.Remove(m); Pintar(m); };
             botao.PointerCaptureLost += (_, _) => { pressionados.Remove(m); Pintar(m); };
@@ -124,6 +191,7 @@ public sealed partial class Trilho : UserControl
             botao.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => { pressionados.Remove(m); Pintar(m); }), true);
             (Pmvni.App.Modulos.Embaixo(m) ? Baixo : Cima).Children.Add(botao);
             itens[m] = new Item(botao, fundo, rotulo, icone, faixaIcone, selo, seloTexto);
+            AjustarConteudo(itens[m], m == atual);
             PintarSelo(m);
         }
         AjustarBotoes();
@@ -157,6 +225,7 @@ public sealed partial class Trilho : UserControl
     /// <summary>Marca o módulo ativo com o ícone preenchido e centralizado, indicador e estado para o Narrador.</summary>
     public void Marcar(Modulo ativo)
     {
+        Baloes.Fechar(this);
         var animar = atual is not null && atual != ativo && IsLoaded && preferencias.AnimationsEnabled;
         var deslocamento = (float)((AlturaDoRotulo() + EspacoIconeRotulo) / 2);
         atual = ativo;
@@ -164,9 +233,9 @@ public sealed partial class Trilho : UserControl
         {
             var sim = m == ativo;
             i.Icone.Style = Estilo(sim ? "PmvniGlifoModuloStyle" : "PmvniGlifoModuloInativoStyle");
-            if (i.Icone.MostrarPreenchido(sim, animar))
+            if (i.Icone.MostrarPreenchido(sim, animar) && Expandido)
                 MoverIcone(i.FaixaIcone, sim ? -deslocamento : deslocamento, animar);
-            i.Rotulo.Visibility = sim ? Visibility.Collapsed : Visibility.Visible;
+            AjustarConteudo(i, sim);
             AutomationProperties.SetItemStatus(i.Botao, sim ? "Selecionado" : "");
             Pintar(m);
         }
@@ -230,6 +299,7 @@ public sealed partial class Trilho : UserControl
     {
         if (!itens.TryGetValue(m, out var i)) return;
         var chave = pressionados.Contains(m) ? "PmvniTrilhoFundoPressionadoStyle"
+            : i.Botao.FocusState == FocusState.Keyboard ? "PmvniTrilhoFundoFocoStyle"
             : m != atual && sob.Contains(m) ? "PmvniTrilhoFundoSobreStyle" : "PmvniTrilhoFundoInativoStyle";
         var estilo = Estilo(chave);
         if (i.Fundo.Style != estilo) i.Fundo.Style = estilo;

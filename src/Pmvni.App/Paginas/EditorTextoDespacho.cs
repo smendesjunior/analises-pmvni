@@ -1022,6 +1022,7 @@ internal sealed class EditorTextoDespacho
     MenuFlyoutItem ItemLista(string texto, MarkerType tipo)
     {
         var i = new MenuFlyoutItem { Text = texto };
+        Dicas.Aplicar(i, i.Text, tipo == MarkerType.None ? "Retira os marcadores ou números dos parágrafos selecionados." : "Formata os parágrafos selecionados com este estilo de lista.");
         if (tipo == MarkerType.Bullet) i.Icon = new FontIcon { Glyph = Glifos.Lista, FontSize = 16 };
         i.Click += (_, _) => Listar(tipo);
         return i;

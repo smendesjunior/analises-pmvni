@@ -73,6 +73,7 @@ public sealed partial class PaginaNovoDespacho
             var ambiente = await FabricaWebView2.CriarAmbienteAsync();
             await DocumentoEditavel.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
             var web = DocumentoEditavel.CoreWebView2;
+            await DicasWeb.InstalarAsync(web);
             // 6.3.0: o menu do navegador continua sem aparecer (Handled), mas o pedido chega aqui para a folha receber as sugestões do
             // corretor ortográfico da palavra clicada (itens "spellCheck") e mostrá-las no menu dela.
             web.Settings.AreDefaultContextMenusEnabled = true;

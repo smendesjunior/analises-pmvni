@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.10.0
+
+- A barra lateral abre recolhida, com ícones menores e traços mais finos. O botão no alto mostra ou oculta os nomes dos módulos. O Editor lembra a escolha.
+- Passe o mouse sobre um botão ou use o teclado para ver imediatamente o nome da ferramenta, sua função e o atalho disponível. Os balões também aparecem nas páginas internas de PDF, CAD, mapas, relatórios e despachos. Pressione Esc para fechar.
+
 ## 6.9.3
 
 - No E-mail, o menu Adicionar conta abre no primeiro clique, inclusive quando a janela ainda está recebendo o foco. Na lista de pastas, cada endereço ocupa duas linhas, com o domínio abaixo do nome.

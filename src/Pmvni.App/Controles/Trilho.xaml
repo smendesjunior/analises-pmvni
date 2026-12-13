@@ -51,21 +51,37 @@
     </Style>
    </ResourceDictionary>
   </UserControl.Resources>
-  <Grid x:Name="Raiz" Width="104" Padding="2,6,2,8" XYFocusKeyboardNavigation="Enabled" TabFocusNavigation="Once">
+  <Grid x:Name="Raiz" Width="52" Padding="2,6,2,8" XYFocusKeyboardNavigation="Enabled" TabFocusNavigation="Once">
     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <Canvas x:Name="CamadaDaSelecao" Grid.RowSpan="2" IsHitTestVisible="False">
+    <StackPanel x:Name="Cabecalho">
+      <Button x:Name="Alternar" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" CornerRadius="10"
+              FocusVisualPrimaryThickness="1" FocusVisualPrimaryBrush="{ThemeResource PmvniTrilhoSelecionadoBorda}"
+              FocusVisualSecondaryThickness="0" FocusVisualMargin="0"
+              HorizontalAlignment="Center" Padding="0" AutomationProperties.Name="Expandir barra lateral">
+        <Border x:Name="FundoAlternar" Width="36" Height="36" CornerRadius="10" IsHitTestVisible="False">
+          <Border Width="16" Height="14" CornerRadius="3" BorderThickness="1"
+                  BorderBrush="{ThemeResource TextFillColorSecondaryBrush}">
+            <Border Width="1" Margin="4,0,0,0" HorizontalAlignment="Left"
+                    Background="{ThemeResource TextFillColorSecondaryBrush}"/>
+          </Border>
+        </Border>
+      </Button>
+      <Border Height="1" Margin="6,7" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+    </StackPanel>
+    <Canvas x:Name="CamadaDaSelecao" Grid.Row="1" Grid.RowSpan="2" IsHitTestVisible="False">
       <Grid x:Name="DestaqueDaSelecao" Visibility="Collapsed">
         <Border Style="{StaticResource PmvniTrilhoFundoAtivoStyle}"/>
         <Border Style="{StaticResource PmvniTrilhoIndicadorStyle}"/>
       </Grid>
     </Canvas>
     <!-- Os botões se ajustam à altura. Em alturas extremas, o teclado ainda alcança todos os módulos. -->
-    <ScrollViewer x:Name="Rolagem" Grid.Row="0" VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Auto" HorizontalScrollMode="Disabled" IsTabStop="False">
+    <ScrollViewer x:Name="Rolagem" Grid.Row="1" VerticalScrollBarVisibility="Hidden" VerticalScrollMode="Auto" HorizontalScrollMode="Disabled" IsTabStop="False">
       <StackPanel x:Name="Cima" Spacing="2" VerticalAlignment="Top" XYFocusKeyboardNavigation="Enabled"/>
     </ScrollViewer>
-    <StackPanel x:Name="Baixo" Grid.Row="1" Spacing="2" Margin="0,6,0,0" XYFocusKeyboardNavigation="Enabled"/>
+    <StackPanel x:Name="Baixo" Grid.Row="2" Spacing="2" Margin="0,6,0,0" XYFocusKeyboardNavigation="Enabled"/>
   </Grid>
 </UserControl>

@@ -292,6 +292,13 @@ public sealed partial class PaginaProcessos : UserControl
         {
             var entrada = new MenuFlyoutItem { Text = texto, Icon = new FontIcon { Glyph = glifo, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] } };
             if (tecla is not null) entrada.KeyboardAcceleratorTextOverride = tecla;
+            Dicas.Aplicar(entrada, entrada.Text, acao switch
+            {
+                AcaoArquivo.MostrarNoExplorador => "Seleciona o arquivo na pasta do processo.",
+                AcaoArquivo.CopiarCaminho => "Copia o caminho completo do arquivo.",
+                _ when linha.Tipo == TipoLinhaDetalhe.Analise => "Importa a análise para revisão no Editor.",
+                _ => "Abre o arquivo selecionado no processo."
+            }, tecla);
             entrada.Click += (_, _) => AcaoPedida?.Invoke(acao);
             menu.Items.Add(entrada);
         }

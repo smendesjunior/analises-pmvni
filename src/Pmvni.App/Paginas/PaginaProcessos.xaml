@@ -140,12 +140,17 @@
               </StackPanel>
               <DropDownButton.Flyout>
                 <MenuFlyout Placement="BottomEdgeAlignedRight">
-                  <ToggleMenuFlyoutItem x:Name="ItemOrdemNome" x:FieldModifier="internal" Text="Nome" Click="AoEscolherOrdem"/>
-                  <ToggleMenuFlyoutItem x:Name="ItemOrdemData" x:FieldModifier="internal" Text="Data" Click="AoEscolherOrdem"/>
-                  <ToggleMenuFlyoutItem x:Name="ItemOrdemTipo" x:FieldModifier="internal" Text="Tipo" Click="AoEscolherOrdem"/>
+                  <ToggleMenuFlyoutItem x:Name="ItemOrdemNome" x:FieldModifier="internal" Text="Nome" Click="AoEscolherOrdem"
+                      local:Dicas.Titulo="Ordenar por nome" local:Dicas.Descricao="Ordena os arquivos pelo nome, sem incluir o caminho da pasta."/>
+                  <ToggleMenuFlyoutItem x:Name="ItemOrdemData" x:FieldModifier="internal" Text="Data" Click="AoEscolherOrdem"
+                      local:Dicas.Titulo="Ordenar por data" local:Dicas.Descricao="Usa a data de alteração do arquivo ou a data do despacho."/>
+                  <ToggleMenuFlyoutItem x:Name="ItemOrdemTipo" x:FieldModifier="internal" Text="Tipo" Click="AoEscolherOrdem"
+                      local:Dicas.Titulo="Ordenar por tipo" local:Dicas.Descricao="Ordena os arquivos pela categoria e depois pela extensão."/>
                   <MenuFlyoutSeparator/>
-                  <ToggleMenuFlyoutItem x:Name="ItemCrescente" x:FieldModifier="internal" Text="Crescente" Click="AoEscolherSentido"/>
-                  <ToggleMenuFlyoutItem x:Name="ItemDecrescente" x:FieldModifier="internal" Text="Decrescente" Click="AoEscolherSentido"/>
+                  <ToggleMenuFlyoutItem x:Name="ItemCrescente" x:FieldModifier="internal" Text="Crescente" Click="AoEscolherSentido"
+                      local:Dicas.Titulo="Ordem crescente" local:Dicas.Descricao="Ordena de A a Z ou, por data, do mais antigo ao mais recente."/>
+                  <ToggleMenuFlyoutItem x:Name="ItemDecrescente" x:FieldModifier="internal" Text="Decrescente" Click="AoEscolherSentido"
+                      local:Dicas.Titulo="Ordem decrescente" local:Dicas.Descricao="Ordena de Z a A ou, por data, do mais recente ao mais antigo."/>
                 </MenuFlyout>
               </DropDownButton.Flyout>
             </DropDownButton>
@@ -157,11 +162,15 @@
               </StackPanel>
               <DropDownButton.Flyout>
                 <MenuFlyout Placement="BottomEdgeAlignedRight">
-                  <ToggleMenuFlyoutItem x:Name="ItemGrupoEtapa" x:FieldModifier="internal" Text="Etapa ou pasta" Click="AoEscolherGrupo"/>
-                  <ToggleMenuFlyoutItem x:Name="ItemGrupoTipo" x:FieldModifier="internal" Text="Tipo de arquivo" Click="AoEscolherGrupo"/>
-                  <ToggleMenuFlyoutItem x:Name="ItemGrupoData" x:FieldModifier="internal" Text="Data" Click="AoEscolherGrupo"/>
+                  <ToggleMenuFlyoutItem x:Name="ItemGrupoEtapa" x:FieldModifier="internal" Text="Etapa ou pasta" Click="AoEscolherGrupo"
+                      local:Dicas.Titulo="Agrupar por etapa ou pasta" local:Dicas.Descricao="Reúne os arquivos de cada despacho ou pasta do processo."/>
+                  <ToggleMenuFlyoutItem x:Name="ItemGrupoTipo" x:FieldModifier="internal" Text="Tipo de arquivo" Click="AoEscolherGrupo"
+                      local:Dicas.Titulo="Agrupar por tipo de arquivo" local:Dicas.Descricao="Reúne os arquivos da mesma categoria, como imagens ou PDFs."/>
+                  <ToggleMenuFlyoutItem x:Name="ItemGrupoData" x:FieldModifier="internal" Text="Data" Click="AoEscolherGrupo"
+                      local:Dicas.Titulo="Agrupar por data" local:Dicas.Descricao="Separa os arquivos por período, como hoje, ontem e semana passada."/>
                   <MenuFlyoutSeparator/>
-                  <ToggleMenuFlyoutItem x:Name="ItemGrupoNenhum" x:FieldModifier="internal" Text="Não agrupar" Click="AoEscolherGrupo"/>
+                  <ToggleMenuFlyoutItem x:Name="ItemGrupoNenhum" x:FieldModifier="internal" Text="Não agrupar" Click="AoEscolherGrupo"
+                      local:Dicas.Titulo="Não agrupar" local:Dicas.Descricao="Remove as divisões entre grupos e mantém a ordem escolhida."/>
                 </MenuFlyout>
               </DropDownButton.Flyout>
             </DropDownButton>
@@ -173,10 +182,12 @@
               </StackPanel>
               <DropDownButton.Flyout>
                 <MenuFlyout Placement="BottomEdgeAlignedRight">
-                  <ToggleMenuFlyoutItem x:Name="ItemModoLista" x:FieldModifier="internal" Text="Lista" Click="AoEscolherModo">
+                  <ToggleMenuFlyoutItem x:Name="ItemModoLista" x:FieldModifier="internal" Text="Lista" Click="AoEscolherModo"
+                      local:Dicas.Titulo="Lista" local:Dicas.Descricao="Organiza os arquivos nas colunas Relatórios, Despachos e Projeto.">
                     <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Lista}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/></ToggleMenuFlyoutItem.Icon>
                   </ToggleMenuFlyoutItem>
-                  <ToggleMenuFlyoutItem x:Name="ItemModoMiniaturas" x:FieldModifier="internal" Text="Miniaturas" Click="AoEscolherModo">
+                  <ToggleMenuFlyoutItem x:Name="ItemModoMiniaturas" x:FieldModifier="internal" Text="Miniaturas" Click="AoEscolherModo"
+                      local:Dicas.Titulo="Miniaturas" local:Dicas.Descricao="Mostra uma prévia de cada arquivo do processo.">
                     <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:Glifos.Figuras}" FontSize="16" AutomationProperties.AccessibilityView="Raw"/></ToggleMenuFlyoutItem.Icon>
                   </ToggleMenuFlyoutItem>
                 </MenuFlyout>

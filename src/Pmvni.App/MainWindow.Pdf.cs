@@ -238,10 +238,16 @@ public sealed partial class MainWindow
             foreach (var arquivo in arquivos)
             {
                 var item = new MenuFlyoutItem { Text = processo ? Path.GetRelativePath(pasta!,arquivo) : arquivo };
+                Dicas.Aplicar(item, item.Text, "Abre este documento no leitor de PDF do Editor.");
                 item.Click += async (_,_) => await AbrirDocumentoPdfAsync(arquivo);
                 menu.Items.Add(item);
             }
-            if (arquivos.Count==0) menu.Items.Add(new MenuFlyoutItem { Text="Nenhum PDF disponível",IsEnabled=false });
+            if (arquivos.Count==0)
+            {
+                var indisponivel = new MenuFlyoutItem { Text="Nenhum PDF disponível",IsEnabled=false };
+                Dicas.Aplicar(indisponivel, indisponivel.Text, "A lista de PDFs está vazia.");
+                menu.Items.Add(indisponivel);
+            }
             menu.ShowAt(ArquivoPdf);
         }
         catch(Exception e){ MostrarLateralPdf(); StatusPdf.Text=e.Message; }
@@ -307,6 +313,7 @@ public sealed partial class MainWindow
             await web.EnsureCoreWebView2Async(ambiente,FabricaWebView2.OpcoesController(ambiente));
             TemaPdf();
             var core=web.CoreWebView2;
+            await DicasWeb.InstalarAsync(core);
             core.Settings.AreHostObjectsAllowed=false;
             core.Settings.AreDefaultContextMenusEnabled=false;
             core.Settings.IsStatusBarEnabled=false;

@@ -277,6 +277,7 @@ public sealed partial class MainWindow
                     hostMapa.Children.Insert(0, web);
                     await web.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
                     core = web.CoreWebView2!;
+                    await DicasWeb.InstalarAsync(core);
                     var cfg = core.Settings;
                     cfg.AreDefaultContextMenusEnabled = false;
                     cfg.IsStatusBarEnabled = false;

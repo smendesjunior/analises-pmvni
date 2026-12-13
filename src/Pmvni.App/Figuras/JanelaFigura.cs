@@ -91,6 +91,7 @@ internal sealed partial class JanelaFigura : Window
         Title = "Editar figura — Editor de Relatórios PMVNI";
         Montar();
         Content = raiz;
+        Baloes.Instalar(this);
         raiz.RequestedTheme = host.TemaAtual;
         sessao.Revisao.Registrado += AoRegistrar;
         sessao.TravaMudou += AoMudarTrava;
@@ -396,6 +397,7 @@ internal sealed partial class JanelaFigura : Window
         var abas = new SelectorBar { Margin = new Thickness(10, 0, 0, 0), MinHeight = 36 };
         var marcar = new SelectorBarItem { Text = "Marcações" };
         var exibir = new SelectorBarItem { Text = "Exibir" };
+        Dicas.Aplicar(exibir, exibir.Text, "Mostra as opções de visualização da figura.");
         abas.Items.Add(marcar);
         abas.Items.Add(exibir);
         abas.SelectedItem = marcar;

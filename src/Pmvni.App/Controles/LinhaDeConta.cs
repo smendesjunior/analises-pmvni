@@ -294,6 +294,7 @@ public sealed partial class LinhaDeConta : UserControl
         foreach (var (simbolo, texto, acao) in opcoes)
         {
             var item = new ToggleMenuFlyoutItem { Text = simbolo + "   " + texto, Tag = simbolo };
+            Dicas.Aplicar(item, item.Text, descricao);
             item.Click += (_, _) => acao();
             menu.Items.Add(item);
         }
@@ -321,6 +322,7 @@ public sealed partial class LinhaDeConta : UserControl
         {
             var item = new ToggleMenuFlyoutItem { Text = VereditoDaLinha.RotuloDoMenu(v), Tag = v,
                 Icon = new FontIcon { Glyph = v switch { Veredito.Aceitar => Glifos.Marca, Veredito.Divergente => Glifos.Avisos, Veredito.NaoAtende => Glifos.Fechar, _ => Glifos.Calculadora } } };
+            Dicas.Aplicar(item, item.Text, v == Veredito.Automatico ? "Usa o resultado do cálculo." : "Define o veredito manualmente e pede uma justificativa.");
             item.Click += async (_, _) =>
             {
                 MarcarVeredito(vereditoAtual);   // o menu só marca a escolha quando a janela a registra

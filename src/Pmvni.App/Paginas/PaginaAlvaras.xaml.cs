@@ -70,6 +70,7 @@ public sealed partial class PaginaAlvaras : UserControl
         foreach (var relativo in linha.Arquivos)
         {
             var item = new MenuFlyoutItem { Text = "Alfresco · " + relativo };
+            Dicas.Aplicar(item, item.Text, "Abre o PDF deste processo no acervo do Alfresco.");
             item.Click += (_, _) => PdfEscolhido?.Invoke(relativo);
             menu.Items.Add(item);
         }
@@ -79,6 +80,7 @@ public sealed partial class PaginaAlvaras : UserControl
             {
                 var indice = i;
                 var item = new MenuFlyoutItem { Text = "GED · " + documentos[i], Icon = new FontIcon { Glyph = Glifos.Visualizar, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] } };
+                Dicas.Aplicar(item, item.Text, "Abre o documento selecionado no GED.");
                 item.Click += async (_, _) =>
                 {
                     try { if (AbrirGed is { } abrir) await abrir(linha, indice); }
@@ -86,11 +88,17 @@ public sealed partial class PaginaAlvaras : UserControl
                 };
                 menu.Items.Add(item);
             }
-            if (documentos.Count == 0) menu.Items.Add(new MenuFlyoutItem { Text = "Sem documentos disponíveis para visualização no GED", IsEnabled = false });
+            if (documentos.Count == 0)
+            {
+                var indisponivel = new MenuFlyoutItem { Text = "Sem documentos disponíveis para visualização no GED", IsEnabled = false };
+                Dicas.Aplicar(indisponivel, indisponivel.Text, "A consulta ao GED não retornou documentos que possam ser abertos.");
+                menu.Items.Add(indisponivel);
+            }
         }
         if (linha.PodeGed)
         {
             var consultar = new MenuFlyoutItem { Text = linha.Ged is null ? "Consultar GED" : "Consultar GED novamente" };
+            Dicas.Aplicar(consultar, consultar.Text, "Busca no GED os documentos vinculados a este processo.");
             consultar.Click += async (_, _) => await ConsultarGedAsync(linha, botao);
             menu.Items.Add(consultar);
         }

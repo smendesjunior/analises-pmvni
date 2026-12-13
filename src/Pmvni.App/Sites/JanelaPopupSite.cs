@@ -33,6 +33,7 @@ internal sealed class JanelaPopupSite : Window
         var raiz = new Grid { RequestedTheme = tema };
         raiz.Children.Add(web);
         Content = raiz;
+        Baloes.Instalar(this);
         try
         {
             if (f is { HasSize: true } && f.Width >= 200 && f.Height >= 150)

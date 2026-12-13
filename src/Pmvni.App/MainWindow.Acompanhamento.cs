@@ -551,7 +551,7 @@ public sealed partial class MainWindow
                 MontarFiltros();
                 PreencherLista();
             };
-            ToolTipService.SetToolTip(b, ativo ? $"Mostrar todos os status" : $"Mostrar só {valor}");
+            Dicas.Aplicar(b, Titulo(valor), ativo ? "Retira este status do filtro de processos." : "Inclui este status no filtro de processos.");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"{valor}: {n} processos");
             Ac.CartoesStatus.Children.Add(b);
         }
@@ -768,7 +768,9 @@ public sealed partial class MainWindow
             // O sentido da ordem não fica só no ícone: o nome e a dica dizem (Narrador).
             var nomeCol = c.Chave == ChaveColuna.Aprovacao ? "Aprovação" : c.Titulo;
             var dicaOrdem = ativa ? $"{nomeCol}, em ordem {(ordemDecrescente ? "decrescente" : "crescente")}. Clique para a ordem {(ordemDecrescente ? "crescente" : "decrescente")}." : $"Ordenar por {nomeCol}";
-            ToolTipService.SetToolTip(b, dicaOrdem);
+            Dicas.Aplicar(b, nomeCol, ativa && !ordemDecrescente
+                ? "Ordena os processos por esta coluna em ordem decrescente."
+                : "Ordena os processos por esta coluna em ordem crescente.");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, dicaOrdem);
             var col = c;
             void OrdenarColuna()
@@ -781,6 +783,7 @@ public sealed partial class MainWindow
                 PreencherLista();
             }
             var opcao = new ToggleMenuFlyoutItem { Text = nomeCol, IsChecked = ativa };
+            Dicas.Aplicar(opcao, opcao.Text, ativa ? "Inverte a ordem desta coluna." : "Ordena os processos pelos valores desta coluna.");
             opcao.Click += (_, _) => OrdenarColuna();
             Ac.MenuOrdenacao.Items.Add(opcao);
             if (ativa) Ac.Ordenacao.Content = $"Ordenar: {Titulo(nomeCol)}";
@@ -878,12 +881,14 @@ public sealed partial class MainWindow
         {
             var item = new MenuFlyoutItem { Text = texto, IsEnabled = alvo >= 0 && alvo < ColunasVisiveis.Count };
             if (!item.IsEnabled) Dicas.Aplicar(item, texto, "", motivo: "A coluna já está neste extremo da tabela.");
+            else Dicas.Aplicar(item, item.Text, "Desloca a coluna uma posição na tabela.");
             item.Click += (_, _) => MoverColuna(ChaveColunaAjustes(coluna), alvo);
             menu.Items.Add(item);
         }
         botao.ContextFlyout = menu;
         superficie.ContextFlyout = menu;
-        ToolTipService.SetToolTip(superficie, "Clique para ordenar ou arraste o título para mover a coluna.");
+        if (Dicas.De(botao) is { } dica)
+            Dicas.Aplicar(superficie, dica.Titulo, dica.Descricao + " Arraste o título para mover a coluna.");
     }
 
     void MoverColuna(string chave, int destino)
@@ -936,6 +941,7 @@ public sealed partial class MainWindow
                 IsEnabled = c.Chave != ChaveColuna.Processo,
             };
             if (!item.IsEnabled) Dicas.Aplicar(item, nome, "", motivo: "A coluna Processo precisa permanecer visível.");
+            else Dicas.Aplicar(item, item.Text, "Mostra ou oculta esta coluna da tabela.");
             var col = c;
             item.Click += (_, _) =>
             {
@@ -952,14 +958,17 @@ public sealed partial class MainWindow
         menu.Items.Add(new MenuFlyoutSeparator());
         var todas = new MenuFlyoutItem { Text = "Mostrar todas", IsEnabled = ColunasVisiveis.Count < p.Colunas.Count };
         if (!todas.IsEnabled) Dicas.Aplicar(todas, todas.Text, "", motivo: "Todas as colunas já estão visíveis.");
+        else Dicas.Aplicar(todas, todas.Text, "Exibe também as colunas ocultas ou sem dados.");
         todas.Click += (_, _) => { ajustes.AcompanhamentoColunasExibidas.Clear(); ajustes.AcompanhamentoColunasExibidas.AddRange(p.Colunas.Select(ChaveColunaAjustes)); ajustes.AcompanhamentoColunasOcultas.Clear(); SalvarAjustes(); RefazerTabela(); };
         menu.Items.Add(todas);
         var padrao = new MenuFlyoutItem { Text = "Restaurar larguras", IsEnabled = ajustes.AcompanhamentoLarguras.Count > 0 };
         if (!padrao.IsEnabled) Dicas.Aplicar(padrao, padrao.Text, "", motivo: "As colunas já estão com as larguras padrão.");
+        else Dicas.Aplicar(padrao, padrao.Text, "Volta às larguras iniciais de todas as colunas.");
         padrao.Click += (_, _) => { ajustes.AcompanhamentoLarguras.Clear(); SalvarAjustes(); RefazerTabela(); };
         menu.Items.Add(padrao);
         var restaurar = new MenuFlyoutItem { Text = "Restaurar ordem", IsEnabled = ajustes.AcompanhamentoColunasOrdem.Count > 0 };
         if (!restaurar.IsEnabled) Dicas.Aplicar(restaurar, restaurar.Text, "", motivo: "As colunas já estão na ordem padrão.");
+        else Dicas.Aplicar(restaurar, restaurar.Text, "Volta à sequência original das colunas.");
         restaurar.Click += (_, _) => { ajustes.AcompanhamentoColunasOrdem.Clear(); SalvarAjustes(); RefazerTabela(); };
         menu.Items.Add(restaurar);
         var ocultas = p.Colunas.Count(c => !vazias.Contains(c) && c.Chave != ChaveColuna.Processo && ajustes.AcompanhamentoColunasOcultas.Contains(ChaveColunaAjustes(c)));
@@ -1105,20 +1114,24 @@ public sealed partial class MainWindow
     void MontarMenuDoProcesso(MenuFlyout m, LinhaAc l)
     {
         var pasta = new MenuFlyoutItem { Text = "Abrir pasta", Icon = new FontIcon { Glyph = Glifos.AbrirPasta, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] } };
+        Dicas.Aplicar(pasta, pasta.Text, "Abre a pasta deste processo no Explorador.");
         pasta.Click += (_, _) => AbrirPastaDoProcesso(l);
         m.Items.Add(pasta);
         m.Items.Add(new MenuFlyoutSeparator());
         var editar = new MenuFlyoutItem { Text = "Editar processo…", Icon = new FontIcon { Glyph = Glifos.Editar, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] },
             KeyboardAcceleratorTextOverride = "Enter" };
+        Dicas.Aplicar(editar, editar.Text, "Abre o formulário para alterar os dados deste processo.", "Enter");
         editar.Click += async (_, _) => await EditarProcessoAsync(l);
         m.Items.Add(editar);
         void Submenu(ChaveColuna k, string titulo, string glifo)
         {
             if (planilha?.Coluna(k) is not { } c) return;
             var sub = new MenuFlyoutSubItem { Text = titulo, Icon = new FontIcon { Glyph = glifo, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] } };
+            Dicas.Aplicar(sub, sub.Text, $"Mostra as opções do campo {c.Titulo} para este processo.");
             foreach (var op in planilha.Opcoes(k).Concat(k == ChaveColuna.Aprovacao ? [""] : []))
             {
                 var item = new ToggleMenuFlyoutItem { Text = op.Length == 0 ? "Sem decisão" : op, IsChecked = string.Equals(Planilha.Normal(l.Texto(k)), Planilha.Normal(op), StringComparison.Ordinal) };
+                Dicas.Aplicar(item, item.Text, op.Length == 0 ? "Limpa a decisão de aprovação deste processo." : $"Atualiza o campo {c.Titulo} deste processo na planilha.");
                 var valor = op;
                 item.Click += async (_, _) => await MudarCampoAsync(l, c, valor);
                 sub.Items.Add(item);
@@ -1130,11 +1143,13 @@ public sealed partial class MainWindow
         Submenu(ChaveColuna.Prioridade, "Alterar prioridade", Glifos.Avisos);
         m.Items.Add(new MenuFlyoutSeparator());
         var copiar = new MenuFlyoutItem { Text = "Copiar número", Icon = new FontIcon { Glyph = Glifos.Copiar, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] } };
+        Dicas.Aplicar(copiar, copiar.Text, "Copia o número do processo para a área de transferência.");
         copiar.Click += (_, _) => AreaTransferencia.Copiar(l.ProcessoNormalizado);
         m.Items.Add(copiar);
         m.Items.Add(new MenuFlyoutSeparator());
         var excluir = new MenuFlyoutItem { Text = "Excluir da planilha…", Icon = new FontIcon { Glyph = Glifos.Excluir, Style = (Microsoft.UI.Xaml.Style)Microsoft.UI.Xaml.Application.Current.Resources["PmvniIconeAcao"] },
             KeyboardAcceleratorTextOverride = "Del" };
+        Dicas.Aplicar(excluir, excluir.Text, "Pede confirmação para remover este processo da planilha.", "Del");
         excluir.Click += async (_, _) => await ExcluirProcessoAsync(l);
         m.Items.Add(excluir);
     }
@@ -1168,11 +1183,13 @@ public sealed partial class MainWindow
             PreencherLista();
         }
         var todos = new ToggleMenuFlyoutItem { Text = "Todos os status", IsChecked = filtroStatus.Count == 0 };
+        Dicas.Aplicar(todos, todos.Text, "Remove o filtro de status e mantém os outros filtros.");
         todos.Click += (_, _) => SelecionarStatus(null);
         Ac.MenuStatusRapido.Items.Add(todos);
         foreach (var valor in p.Opcoes(ChaveColuna.Status))
         {
             var opcao = new ToggleMenuFlyoutItem { Text = Titulo(valor), IsChecked = filtroStatus.Contains(Planilha.Normal(valor)) };
+            Dicas.Aplicar(opcao, opcao.Text, "Mostra apenas os processos com este status.");
             opcao.Click += (_, _) => SelecionarStatus(valor);
             Ac.MenuStatusRapido.Items.Add(opcao);
         }

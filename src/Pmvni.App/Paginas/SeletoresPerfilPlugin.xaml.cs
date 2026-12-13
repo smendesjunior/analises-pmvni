@@ -70,6 +70,7 @@ public sealed partial class SeletoresPerfilPlugin : UserControl
             foreach (var (id, nome) in opcoes())
             {
                 var item = new RadioMenuFlyoutItem { GroupName = grupo, Text = nome, IsChecked = id == selecionado };
+                Dicas.Aplicar(item, item.Text, "Aplica esta opção à etapa de análise selecionada.");
                 item.Click += (_, _) => escolher(id);
                 menu.Items.Add(item);
             }

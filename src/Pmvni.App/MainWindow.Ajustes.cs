@@ -39,6 +39,11 @@ public sealed partial class MainWindow
     void IniciarAjustes()
     {
         var p = PaginaDeAjustes;
+        TrilhoModulos.ExpansaoAlterada += expandido =>
+        {
+            ajustes.TrilhoExpandido = expandido;
+            SalvarAjustes();
+        };
         static void Preencher(ComboBox c, IEnumerable<(object Valor, string Texto)> itens)
         {
             foreach (var (valor, texto) in itens) c.Items.Add(new ComboBoxItem { Content = texto, Tag = valor });
@@ -249,6 +254,7 @@ public sealed partial class MainWindow
             Escolher(p.CaixaAbrirEm, ajustes.AbrirEm);
             Escolher(p.CaixaRecentes, ajustes.RecentesMax);
             Escolher(p.CaixaRotulosFaixa, ajustes.FaixaRotulos);
+            TrilhoModulos.Expandido = ajustes.TrilhoExpandido;
             Escolher(p.CaixaAvisosLayout, ajustes.AvisosLayout);
             Escolher(p.CaixaZoomInicial, ajustes.ZoomInicial);
             Escolher(p.CaixaListaSecoes, ajustes.ListaSecoes);

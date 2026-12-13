@@ -79,6 +79,21 @@ public sealed partial class MainWindow
     static Button BotaoDaPrancha(Panel painel,string texto,Action executar)
     {
         var b=new Button { Content=texto,Padding=new Thickness(9,5,9,5) };
+        // Estes rótulos também aparecem com outras funções no restante do Editor.
+        var descricao = texto switch
+        {
+            "Fechar" => "Fecha a calculadora e volta à conversa sobre a prancha.",
+            "Editar" => "Altera o texto desta pergunta na lista de favoritos.",
+            "Subir" => "Move a pergunta uma posição para cima nos favoritos.",
+            "Excluir" => "Retira esta pergunta dos favoritos.",
+            "Filtrar" => "Procura o texto nas perguntas, respostas, modelos e estados desta lista.",
+            "Limpar" => "Remove o filtro de pesquisa e mostra de novo a lista completa.",
+            "Copiar" => "Copia o texto da resposta para a área de transferência.",
+            "Marcar" => "Adiciona a resposta aos itens marcados para revisão.",
+            "Desmarcar" => "Retira a resposta da lista de marcados e limpa o estado de acompanhamento.",
+            _ => null,
+        };
+        if (descricao is not null) Dicas.Aplicar(b, texto, descricao);
         b.Click+=(_,_)=>executar();
         painel.Children.Add(b);
         return b;
@@ -91,9 +106,13 @@ public sealed partial class MainWindow
     }
     void EvidenciaPdf(Panel painel,JsonElement item,string nome)
     {
-        var b=BotaoDaPrancha(painel,$"{nome} · pág. {item.GetProperty("page")}",()=>PostPdf(new { type="goto",key=chavePdf,item }));
+        var titulo = $"{nome} · pág. {item.GetProperty("page")}";
+        var b=BotaoDaPrancha(painel,titulo,()=>PostPdf(new { type="goto",key=chavePdf,item }));
         b.MaxWidth=265;
-        if(item.TryGetProperty("filename",out var arq)) ToolTipService.SetToolTip(b,arq.GetString());
+        var arquivo = item.TryGetProperty("filename",out var arq) ? arq.GetString() : null;
+        Dicas.Aplicar(b, titulo, string.IsNullOrWhiteSpace(arquivo)
+            ? "Localiza a região indicada na página da prancha."
+            : $"Localiza a região indicada na página de {arquivo}.");
     }
     void MostrarRegioesPdf()
     {
@@ -106,7 +125,7 @@ public sealed partial class MainWindow
             var remover = BotaoDaPrancha(linha,"×",()=>PostPdf(new { type="remove",key=chavePdf,index }));
             var dica = $"Remover seleção {(char)('A'+i)}";
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remover, dica);
-            ToolTipService.SetToolTip(remover, dica);
+            Dicas.Aplicar(remover, dica, "Retira esta região das seleções que acompanham a próxima pergunta.");
             EvidenciaPdf(linha,item,$"{(char)('A'+i)} {item.GetProperty("measure")}");
             SelecoesPdf.Children.Add(linha);
         }

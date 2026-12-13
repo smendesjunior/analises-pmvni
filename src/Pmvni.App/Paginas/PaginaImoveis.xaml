@@ -84,7 +84,8 @@
           <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="CaixaValor" VerticalAlignment="Center" x:FieldModifier="internal" MaxLength="512" PlaceholderText="Digite o valor e tecle Enter" AutomationProperties.Name="Valor da pesquisa"/>
           <FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16" Style="{StaticResource PmvniIconeSecundarioStyle}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
         </Grid>
-        <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="BotaoLimparPesquisa" x:FieldModifier="internal" Grid.Column="3" Content="Limpar pesquisa" VerticalAlignment="Center"/>
+        <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" x:Name="BotaoLimparPesquisa" x:FieldModifier="internal" Grid.Column="3" Content="Limpar pesquisa" VerticalAlignment="Center"
+                local:Dicas.Descricao="Limpa os critérios e os resultados para iniciar outra consulta de imóveis."/>
         <Button x:Name="BotaoPesquisar" VerticalAlignment="Center" x:FieldModifier="internal" Grid.Column="4" Style="{StaticResource PmvniBotaoPrimarioStyle}" local:Brilho.Ativo="False" MinWidth="44"
                 AutomationProperties.Name="Pesquisar" local:Dicas.Titulo="Pesquisar" local:Dicas.Atalho="Enter" local:Dicas.Descricao="Pesquisa no cadastro com o parâmetro, a condição e o valor.">
           <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16"/><TextBlock Text="Pesquisar"/></StackPanel>
@@ -231,7 +232,8 @@
                          AutomationProperties.HeadingLevel="Level2" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
             </StackPanel>
             <Button x:Name="FecharFichaVisor" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniBarraButtonStyle}" Width="32" Height="32" Padding="0" VerticalAlignment="Top"
-                    AutomationProperties.Name="Fechar ficha" ToolTipService.ToolTip="Fechar ficha">
+                    AutomationProperties.Name="Fechar ficha"
+                    local:Dicas.Descricao="Oculta os dados do imóvel selecionado e devolve o foco ao mapa.">
               <FontIcon Glyph="{x:Bind local:Glifos.Fechar}" FontSize="16"/>
             </Button>
             <!-- 2026-12-02: o estado da consulta ao GPI (BCI) abaixo do título, na largura do painel: "Consultando GPI…" com o anel; depois, a fonte dos dados. -->

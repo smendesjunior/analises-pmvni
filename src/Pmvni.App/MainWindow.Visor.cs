@@ -363,6 +363,8 @@ public sealed partial class MainWindow
         IconeDeAcao.SetGlifo(aplicar, Glifos.Marca);
         var padrao = new Button { Content = "Cor padrão", IsEnabled = ajustes.VisorCores.ContainsKey(id) };
         IconeDeAcao.SetGlifo(padrao, Glifos.Restaurar);
+        Dicas.Aplicar(aplicar, "Aplicar cor", $"Guarda a cor escolhida para a camada {nome} no mapa.");
+        Dicas.Aplicar(padrao, "Cor padrão", $"Restaura a cor original da camada {nome} no mapa.");
         aplicar.HorizontalAlignment = padrao.HorizontalAlignment = HorizontalAlignment.Stretch;
         var botoes = new GradeAdaptavel { MaxColunas = 2, LarguraMinima = 128, Espaco = 8, Children = { aplicar, padrao } };
         var painel = new StackPanel { Spacing = 12, Width = 320 };
@@ -665,7 +667,11 @@ public sealed partial class MainWindow
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(web, "Visualizador QGIS");
         I.HostVisor.Children.Add(web);
         I.HostVisor.UpdateLayout();
-        try { await web.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente)); }
+        try
+        {
+            await web.EnsureCoreWebView2Async(ambiente, FabricaWebView2.OpcoesController(ambiente));
+            await DicasWeb.InstalarAsync(web.CoreWebView2!);
+        }
         catch { I.HostVisor.Children.Remove(web); web.Close(); throw; }
         webVisor = web;
         var core = web.CoreWebView2!;

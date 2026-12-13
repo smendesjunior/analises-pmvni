@@ -62,7 +62,12 @@
         </InfoBar.Content>
       </InfoBar>
       <InfoBar x:Name="AvisoSomenteLeitura" x:FieldModifier="internal" Severity="Warning" IsOpen="False" IsClosable="True"
-               Title="Somente leitura"><InfoBar.ActionButton><Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Editar}" x:Name="TentarEdicao" x:FieldModifier="internal" Content="Reabrir para editar"/></InfoBar.ActionButton></InfoBar>
+               Title="Somente leitura">
+        <InfoBar.ActionButton>
+          <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Editar}" x:Name="TentarEdicao" x:FieldModifier="internal" Content="Reabrir para editar"
+                  local:Dicas.Descricao="Tenta sair do modo de leitura e retomar a edição do relatório."/>
+        </InfoBar.ActionButton>
+      </InfoBar>
       <InfoBar x:Name="AvisoDiario" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="True"
                Title="O diário de recuperação não está sendo gravado"/>
       <InfoBar x:Name="AvisoLargura" x:FieldModifier="internal" Severity="Informational" IsOpen="False" IsClosable="True" Tag="fixo"/>
@@ -286,7 +291,8 @@
                   <InfoBar x:Name="PropAvisoConferir" x:FieldModifier="internal" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,0"
                            Severity="Warning" IsClosable="False" Title="Conferir este item" AutomationProperties.AutomationId="AvisoObsAConferir"/>
                 </Grid>
-                <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.MaisOpcoes}" x:Name="PropTextosOcultos" x:FieldModifier="internal" Content="Conteúdo oculto" Visibility="Collapsed"/>
+                <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.MaisOpcoes}" x:Name="PropTextosOcultos" x:FieldModifier="internal" Content="Conteúdo oculto" Visibility="Collapsed"
+                        local:Dicas.Descricao="Lista textos, figuras e campos que você pode voltar a exibir no relatório."/>
                 <TextBlock x:Name="PropVazio" x:FieldModifier="internal" Visibility="Collapsed" TextWrapping="Wrap"
                            Text="Clique num grupo da folha para editá-lo." Style="{StaticResource PmvniSecondaryTextStyle}"/>
 

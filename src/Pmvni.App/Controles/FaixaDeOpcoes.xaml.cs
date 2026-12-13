@@ -58,14 +58,16 @@ public sealed partial class FaixaDeOpcoes : UserControl
             // O menu compacto é temporário. Não substitua as referências que Habilitar usa na faixa.
             if (c.Tipo != TipoComando.Menu) { destino.Add(CriarItemMenu(c, c, registrarNaFaixa: false)); return; }
             var sub = new MenuFlyoutSubItem { Text = c.Rotulo, IsEnabled = Habilitado(c.Id) };
+            Dicas.Aplicar(sub, sub.Text, $"Mostra as opções de {c.Rotulo}.");
             if (c.Itens is { Count: > 0 } filhos)
                 foreach (var filho in filhos) Adicionar(sub.Items, filho);
             else
             {
                 var recentes = ItensDinamicos?.Invoke(c.Id) ?? [];
-                foreach (var (texto, valor, _) in recentes)
+                foreach (var (texto, valor, dica) in recentes)
                 {
                     var item = new MenuFlyoutItem { Text = texto };
+                    Dicas.Aplicar(item, item.Text, dica);
                     item.Click += (_, _) => ItemDinamicoEscolhido?.Invoke(c.Id, valor);
                     sub.Items.Add(item);
                 }
@@ -78,6 +80,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         foreach (var aba in f.Abas.Skip(1))
         {
             var sub = new MenuFlyoutSubItem { Text = aba.Nome };
+            Dicas.Aplicar(sub, sub.Text, $"Mostra os comandos da aba {aba.Nome}.");
             foreach (var comando in aba.Comandos) Adicionar(sub.Items, comando);
             menu.Items.Add(sub);
         }

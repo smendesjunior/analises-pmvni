@@ -322,6 +322,7 @@ public sealed partial class MainWindow
             foreach (var (c, nome) in MapaDoRelatorio.Situacoes)
             {
                 var item = new ToggleMenuFlyoutItem { Text = nome, IsChecked = c == codigo, IsEnabled = editavel };
+                Dicas.Aplicar(item, item.Text, "Define a situação da identificação do imóvel no mapa.");
                 var escolhido = c;
                 item.Click += async (_, _) => await DefinirSituacaoDoMapaAsync(escolhido);
                 menu.Items.Add(item);

@@ -29,6 +29,7 @@ internal sealed class JanelaImpressao : Window
         Title = "Imprimir — " + titulo;
         Montar(titulo);
         Content = raiz;
+        Baloes.Instalar(this);
         raiz.RequestedTheme = tema;
         Closed += (_, _) => { fechada = true; ApagarTemporario(); };
         try { AppWindow.Resize(new Windows.Graphics.SizeInt32(1100, 900)); } catch (Exception) { /* tamanho inicial é só conveniência */ }

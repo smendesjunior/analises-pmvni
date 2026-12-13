@@ -20,8 +20,10 @@
           <ListView Grid.Row="1" x:Name="ListaA" x:FieldModifier="internal" SelectionMode="None" MinHeight="64" MaxHeight="150"/>
           <TextBlock Grid.Row="1" x:Name="VazioA" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhum arquivo escolhido."/>
           <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <Button x:Name="BotaoArquivosA" x:FieldModifier="internal" HorizontalAlignment="Stretch" Padding="6,5,6,6" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" Content="Escolher arquivos…"/>
-            <Button Grid.Column="1" x:Name="BotaoLimparA" x:FieldModifier="internal" Padding="6,5,6,6" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" Content="Limpar"/>
+            <Button x:Name="BotaoArquivosA" x:FieldModifier="internal" HorizontalAlignment="Stretch" Padding="6,5,6,6" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" Content="Escolher arquivos…"
+                    local:Dicas.Descricao="Acrescenta arquivos ao projeto A para comparar com o projeto B."/>
+            <Button Grid.Column="1" x:Name="BotaoLimparA" x:FieldModifier="internal" Padding="6,5,6,6" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" Content="Limpar"
+                    local:Dicas.Descricao="Esvazia a lista do projeto A e mantém os arquivos no computador."/>
           </Grid>
         </Grid>
       </Border>
@@ -31,8 +33,10 @@
           <ListView Grid.Row="1" x:Name="ListaB" x:FieldModifier="internal" SelectionMode="None" MinHeight="64" MaxHeight="150"/>
           <TextBlock Grid.Row="1" x:Name="VazioB" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" Text="Nenhum arquivo escolhido."/>
           <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <Button x:Name="BotaoArquivosB" x:FieldModifier="internal" HorizontalAlignment="Stretch" Padding="6,5,6,6" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" Content="Escolher arquivos…"/>
-            <Button Grid.Column="1" x:Name="BotaoLimparB" x:FieldModifier="internal" Padding="6,5,6,6" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" Content="Limpar"/>
+            <Button x:Name="BotaoArquivosB" x:FieldModifier="internal" HorizontalAlignment="Stretch" Padding="6,5,6,6" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Adicionar}" Content="Escolher arquivos…"
+                    local:Dicas.Descricao="Acrescenta arquivos ao projeto B para comparar com o projeto A."/>
+            <Button Grid.Column="1" x:Name="BotaoLimparB" x:FieldModifier="internal" Padding="6,5,6,6" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Limpar}" Content="Limpar"
+                    local:Dicas.Descricao="Esvazia a lista do projeto B e mantém os arquivos no computador."/>
           </Grid>
         </Grid>
       </Border>

@@ -180,6 +180,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Faixa.ComandoInvocado += async id => await ExecutarComandoAsync(id);
         TrilhoModulos.Montar(Faixas.Disponiveis);
         TrilhoModulos.ModuloEscolhido += async m => await TentarAsync(() => MudarModuloAsync(m));
+        Baloes.Instalar(this);
         // Ajustes › Geral › "Ao abrir o editor": o último módulo usado (padrão) ou o escolhido.
         var inicial = ajustes.ModuloAoAbrir();
         MontarModulo(Faixas.Disponiveis.Contains(inicial) ? inicial : Modulo.Relatorios);
@@ -499,6 +500,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 return;
             }
 
+            await DicasWeb.InstalarAsync(R.Navegador.CoreWebView2);
             documento = new DocumentoWeb(R.Navegador.CoreWebView2); // aplica a sandbox ao controle visível
             R.Navegador.CoreWebView2.Settings.IsZoomControlEnabled = false; // o zoom é só o da tela do editor (transform), nunca o do navegador
             R.Navegador.CoreWebView2.Settings.IsPinchZoomEnabled = false;

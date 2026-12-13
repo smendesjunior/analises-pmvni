@@ -1368,6 +1368,7 @@ public sealed partial class MainWindow
             var cat = janela ? CategoriaEsquadria.Janela : CategoriaEsquadria.Porta;
             var medidas = janela ? "1,00 × 1,00 m" : "0,80 × 2,10 m";
             var item = new MenuFlyoutItem { Text = (janela ? "Janela" : "Porta") + " (" + medidas + ")" };
+            Dicas.Aplicar(item, item.Text, "Acrescenta a esquadria ao ambiente e permite ajustar as medidas.");
             item.Click += async (_, _) => await AdicionarEsquadriaAsync(linha, cat, medidas);
             menu.Items.Add(item);
         }
@@ -1414,6 +1415,7 @@ public sealed partial class MainWindow
         var erro = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Style = (Style)res["PmvniTextoErroStyle"], TextAlignment = TextAlignment.Left };
         var criar = new Button { Content = "Adicionar", Style = (Style)res["PmvniBotaoPrimarioStyle"], HorizontalAlignment = HorizontalAlignment.Right };
         IconeDeAcao.SetGlifo(criar, Glifos.Adicionar);
+        Dicas.Aplicar(criar, "Adicionar ambiente", "Inclui o ambiente no relatório com os dados de área e pavimento informados.");
         var linhaPisoDivisor = new Grid { ColumnSpacing = 8 };
         linhaPisoDivisor.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         linhaPisoDivisor.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

@@ -38,7 +38,7 @@ public class TrilhoTestes
         Assert.Contains("new IconeDeModulo { Modulo = m }", trilho);
         Assert.DoesNotContain("Modulos26", trilho);
         Assert.Contains("i.Icone.MostrarPreenchido(sim, animar)", trilho);
-        Assert.Contains("i.Rotulo.Visibility = sim ? Visibility.Collapsed : Visibility.Visible", trilho);
+        Assert.Contains("i.Rotulo.Visibility = Expandido && !sim ? Visibility.Visible : Visibility.Collapsed", trilho);
 
         var xaml = Directory.EnumerateFiles(Path.Combine(app, "Paginas"), "*.xaml")
             .Append(Path.Combine(app, "MainWindow.xaml"))
@@ -48,6 +48,18 @@ public class TrilhoTestes
             .ToHashSet();
         Assert.All(Enum.GetValues<Modulo>().Where(m => !Modulos.EhSite(m)), m => Assert.Contains(m.ToString(), xaml));
         Assert.Contains("new IconeDeModulo { Modulo = m }", File.ReadAllText(Path.Combine(app, "Paginas", "PaginaSites.cs")));
+    }
+
+    [Fact]
+    public void baloes_do_trilho_tem_nome_descricao_e_atalho_quando_disponivel()
+    {
+        foreach (var m in Faixas.Disponiveis)
+        {
+            var dica = DicasComandos.DoComando(Modulos.Comando(m), Modulos.Rotulo(m), m);
+            Assert.Equal(Modulos.TemAtalho(m) ? Modulos.Dica(m) : Modulos.Rotulo(m), dica.Titulo);
+            Assert.False(string.IsNullOrWhiteSpace(dica.Descricao));
+            Assert.NotEqual(Modulos.Rotulo(m), dica.Descricao);
+        }
     }
 
     [Fact]

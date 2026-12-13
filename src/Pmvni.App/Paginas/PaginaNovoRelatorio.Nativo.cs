@@ -37,6 +37,9 @@ public sealed partial class PaginaNovoRelatorio
             {
                 var botao = new HyperlinkButton { Content = titulo };
                 AutomationProperties.SetName(botao, titulo + " · " + evidencia.Titulo);
+                Dicas.Aplicar(botao, titulo, recorte
+                    ? "Mostra o detalhe da prancha que comprova esta parcela do cálculo."
+                    : "Mostra a página inteira do documento que fundamenta esta parcela do cálculo.");
                 botao.Click += (_, _) => abrir(evidencia, recorte);
                 conteudo.Children.Add(botao);
             }
@@ -676,6 +679,7 @@ public sealed partial class PaginaNovoRelatorio
         foreach (var opcao in new string?[] { null }.Concat(achadosExibidos.Select(Classificacao).Distinct()))
         {
             var item = new RadioMenuFlyoutItem { Text = opcao ?? "Todas as classificações", GroupName = "Classificacao", IsChecked = opcao == filtroAchados };
+            Dicas.Aplicar(item, item.Text, opcao is null ? "Mostra todos os registros da análise." : "Mostra apenas as evidências desta classificação.");
             item.Click += (_, _) => FiltrarAchados(opcao);
             menu.Items.Add(item);
         }
@@ -741,7 +745,7 @@ public sealed partial class PaginaNovoRelatorio
         var seta = Glifo(Glifos.ExpandirLinha, "MnGlifoNeutro", 12);
         Grid.SetColumn(seta, 3);
         grade.Children.Add(seta);
-        var botao = LinhaClicavel(grade, a.Titulo, divisoria, () => Mostrar(a.Id + " · " + a.Titulo,
+        var botao = LinhaClicavel(grade, a.Titulo, divisoria, "Mostra a situação desta evidência e se ela já foi verificada.", () => Mostrar(a.Id + " · " + a.Titulo,
             Situacoes[a.Situacao].Texto + " · " + (a.Verificado ? "Verificada" : "Preliminar")));
         return botao;
     }
@@ -804,12 +808,13 @@ public sealed partial class PaginaNovoRelatorio
                 ? FaixaDaEtapaChatGpt(chatGpt, IdDaEtapa(nome), estado)
                 : FaixaDaEtapaAberta(i, nome, estado, p));
             var indice = i;
-            var botao = LinhaClicavel(linha, $"{nome} · {SituacaoDaEtapa(estado, execucaoAtivaNaBarra)}", i > 0, () =>
+            var botao = LinhaClicavel(linha, $"{nome} · {SituacaoDaEtapa(estado, execucaoAtivaNaBarra)}", i > 0,
+                aberta ? "Recolhe os detalhes desta etapa." : "Mostra os detalhes do andamento desta etapa.", () =>
             {
                 etapaAberta = aberta ? -1 : indice;
                 AtualizarMonitor(true);
             });
-            AutomationProperties.SetHelpText(botao, aberta ? "Aberta" : "Fechada");
+            AutomationProperties.SetItemStatus(botao, aberta ? "Aberta" : "Fechada");
             if (aberta)
             {
                 var destaque = new Grid();
@@ -1365,6 +1370,7 @@ public sealed partial class PaginaNovoRelatorio
                 TextoConsumo.Numero(r.CacheLido), .. medidas, r.Duracao is { } d ? FluxoNovoRelatorio.TempoLegivel(d, true) : "—"], local: local);
             var detalhes = string.Join("\n", TextoConsumo.Metricas(r).Select(m => $"{m.Rotulo} · {m.Valor}"));
             pilhaTab.Children.Add(LinhaClicavel(linha, $"{FluxoNovoRelatorio.NomeDaEtapa(r.Etapa)} · {NomeExecutor(r)}", true,
+                "Detalha as medições de consumo deste executor na etapa selecionada.",
                 () => Mostrar($"{FluxoNovoRelatorio.NomeDaEtapa(r.Etapa)} · {NomeExecutor(r)}", detalhes.Length > 0 ? detalhes : "Sem medição.")));
         }
         if (uso.Count == 0) pilhaTab.Children.Add(Vazio("Aguardando medição."));
@@ -1785,7 +1791,7 @@ public sealed partial class PaginaNovoRelatorio
         return b;
     }
 
-    Button LinhaClicavel(FrameworkElement conteudo, string nome, bool divisoria, Action acao)
+    Button LinhaClicavel(FrameworkElement conteudo, string nome, bool divisoria, string descricao, Action acao)
     {
         var b = new Button { Style = Estilo<Style>("MnBotaoLinha"), Content = conteudo };
         if (divisoria)
@@ -1798,6 +1804,7 @@ public sealed partial class PaginaNovoRelatorio
             else if (conteudo is Border borda) { borda.BorderThickness = new Thickness(0, 1, 0, 0); borda.BorderBrush = b.BorderBrush; }
         }
         AutomationProperties.SetName(b, nome);
+        Dicas.Aplicar(b, nome, descricao);
         b.Click += (_, _) => acao();
         return b;
     }

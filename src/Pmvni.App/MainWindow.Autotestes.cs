@@ -134,5 +134,13 @@ public sealed partial class MainWindow
         var faltantes = Faixas.Disponiveis.SelectMany(m => Faixas.Comandos(Faixas.Para(m)).Concat(Faixas.CartoesDaTelaInicial(m)))
             .Where(c => c.Tipo != TipoComando.Menu && !manipuladores.ContainsKey(c.Id)).Select(c => c.Id).Distinct().ToList();
         if (faltantes.Count > 0) throw new InvalidOperationException("Comandos sem ação: " + string.Join(", ", faltantes));
+        foreach (var m in Faixas.Disponiveis)
+        {
+            var botao = TrilhoModulos.Botao(m);
+            if (botao is null || Baloes.Conteudo(botao) is not { } dica ||
+                dica.Titulo != (Modulos.TemAtalho(m) ? Modulos.Dica(m) : Modulos.Rotulo(m)) ||
+                string.IsNullOrWhiteSpace(dica.Descricao) || ToolTipService.GetToolTip(botao) is not null)
+                throw new InvalidOperationException($"Balão de {m} ausente, incompleto ou duplicado.");
+        }
     }
 }

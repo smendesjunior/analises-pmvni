@@ -256,7 +256,7 @@ public sealed partial class MainWindow
             conteudo.Children.Add(t);
             var b = new ToggleButton { Content = conteudo, IsChecked = l is not null && FormularioProcesso.Marcado(p.TextoDe(l, c)) };
             AutomationProperties.SetName(b, rotulo);
-            ToolTipService.SetToolTip(b, $"Ligado grava \"{marca}\" na coluna {c.Titulo}; desligado deixa a célula em branco.");
+            Dicas.Aplicar(b, rotulo, $"Grava “{marca}” na coluna {c.Titulo}. Desmarque para deixar a célula em branco.");
             b.Checked += (_, _) => Mudou();
             b.Unchecked += (_, _) => Mudou();
             campos.Add(new(c, FormularioProcesso.ValorAtual(p, l, c), () => FormularioProcesso.ValorDoMarcador(b.IsChecked == true, marca), b, null));
@@ -630,7 +630,9 @@ public sealed partial class MainWindow
                 b.BorderThickness = new Thickness(1.5);
             }
             AutomationProperties.SetName(b, $"{rotulo}: {Titulo(item.Valor)}");
-            ToolTipService.SetToolTip(b, item.ForaDaLista ? "Valor que está na planilha, mas fora da lista dela" : "Clique de novo para deixar em branco");
+            Dicas.Aplicar(b, Titulo(item.Valor), item.ForaDaLista
+                ? "Este valor veio da planilha e está fora da lista. Desmarque para limpar o campo."
+                : "Seleciona este valor. Clique novamente para deixar o campo em branco.");
             b.Checked += (_, _) =>
             {
                 visto.Visibility = Visibility.Visible;
@@ -675,7 +677,7 @@ public sealed partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0), Padding = new Thickness(6, 5, 6, 5),
         };
         AutomationProperties.SetName(botao, "Escolher " + rotulo + " no calendário");
-        ToolTipService.SetToolTip(botao, "Escolher no calendário");
+        Dicas.Aplicar(botao, "Escolher data", $"Abre o calendário para preencher o campo {rotulo}.");
         var preparando = false;
         janela.Opening += (_, _) =>
         {

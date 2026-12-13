@@ -169,6 +169,7 @@ public sealed partial class LinhaDoVao : UserControl
         foreach (var c in new[] { CategoriaEsquadria.Janela, CategoriaEsquadria.Porta, CategoriaEsquadria.Outro })
         {
             var item = new ToggleMenuFlyoutItem { Text = AmbienteDaJanela.NomeDaCategoria(c), Tag = c };
+            Dicas.Aplicar(item, item.Text, "Altera o tipo desta esquadria no ambiente.");
             item.Click += (_, _) => { MarcarCategoria(c); EmitirTipo(); };
             menu.Items.Add(item);
         }

@@ -8,6 +8,15 @@
   <!-- 3.2.2: raio único dos controles (botões, caixas de texto e de seleção) = o nativo do WinUI 3, 4 px. Cartões e painéis seguem com 8. -->
   <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
   <CornerRadius x:Key="PmvniRaioFaixa">4</CornerRadius>
+  <Style TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
+    <Setter Property="local:Dicas.Area" Value="True"/>
+  </Style>
+  <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+    <Setter Property="local:Dicas.Area" Value="True"/>
+  </Style>
+  <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+    <Setter Property="local:Dicas.Area" Value="True"/>
+  </Style>
   <Style x:Key="PmvniSuperficieElevada" TargetType="FrameworkElement">
     <Setter Property="Shadow"><Setter.Value><ThemeShadow/></Setter.Value></Setter>
     <!-- 2026-12-02: um pouco mais de sombra (8 → 12), a mesma em todos os cartões: barra de botões, cabeçalhos, painéis e tabelas. -->
@@ -256,8 +265,8 @@
     <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
   </Style>
   <Style x:Key="PmvniTrilhoIndicadorStyle" TargetType="Border" BasedOn="{StaticResource PmvniRailIndicatorStyle}">
-    <Setter Property="Width" Value="4"/>
-    <Setter Property="Height" Value="24"/>
+    <Setter Property="Width" Value="3"/>
+    <Setter Property="Height" Value="18"/>
     <Setter Property="CornerRadius" Value="2"/>
   </Style>
   <!-- O fundo do item recebe o estado visual e o botão mantém o foco e a navegação por teclado. -->
@@ -267,14 +276,17 @@
     <Setter Property="BorderBrush" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Padding" Value="0"/>
-    <Setter Property="CornerRadius" Value="6"/>
-    <Setter Property="FocusVisualMargin" Value="-2"/>
+    <Setter Property="CornerRadius" Value="10"/>
+    <Setter Property="FocusVisualMargin" Value="0"/>
+    <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PmvniTrilhoSelecionadoBorda}"/>
+    <Setter Property="FocusVisualPrimaryThickness" Value="1"/>
+    <Setter Property="FocusVisualSecondaryThickness" Value="0"/>
     <Setter Property="HorizontalAlignment" Value="Stretch"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="VerticalContentAlignment" Value="Stretch"/>
   </Style>
   <Style x:Key="PmvniTrilhoFundoInativoStyle" TargetType="Border">
-    <Setter Property="CornerRadius" Value="6"/>
+    <Setter Property="CornerRadius" Value="10"/>
     <Setter Property="Background" Value="Transparent"/>
   </Style>
   <Style x:Key="PmvniTrilhoFundoAtivoStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
@@ -282,6 +294,9 @@
   </Style>
   <Style x:Key="PmvniTrilhoFundoSobreStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}"/>
+  </Style>
+  <Style x:Key="PmvniTrilhoFundoFocoStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
+    <Setter Property="Background" Value="{ThemeResource PmvniTonalFundo}"/>
   </Style>
   <Style x:Key="PmvniTrilhoFundoPressionadoStyle" TargetType="Border" BasedOn="{StaticResource PmvniTrilhoFundoInativoStyle}">
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}"/>
@@ -740,6 +755,19 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
+  <DataTemplate x:Key="PmvniBalao">
+    <Border MaxWidth="300" Padding="13,9,13,10" CornerRadius="10" BorderThickness="1"
+            Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
+            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" Translation="0,0,24"
+            IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+      <Border.Shadow><ThemeShadow/></Border.Shadow>
+      <StackPanel Spacing="3">
+        <TextBlock x:Name="Titulo" Style="{StaticResource PmvniAjusteTitulo}" TextWrapping="Wrap"/>
+        <TextBlock x:Name="Descricao" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
+        <TextBlock x:Name="Motivo" Style="{StaticResource PmvniSecondaryTextStyle}" FontStyle="Italic" TextWrapping="Wrap"/>
+      </StackPanel>
+    </Border>
+  </DataTemplate>
   <Style x:Key="PmvniAjusteGrupoTitulo" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
     <Setter Property="TextAlignment" Value="Left"/>
     <Setter Property="VerticalAlignment" Value="Center"/>

@@ -121,6 +121,7 @@ internal sealed class JanelaPrancha : Window
         Title = "Inserir região da prancha — Editor de Relatórios PMVNI";
         Montar();
         Content = raiz;
+        Baloes.Instalar(this);
         raiz.RequestedTheme = host.TemaAtual;
         sessao.TravaMudou += AoMudarTrava;
         AppWindow.Closing += (_, e) =>
