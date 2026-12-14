@@ -174,13 +174,15 @@ function executarCenarios(){
       const tecla=key=>$('tela').dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
       tecla('Escape');
       verificar(ultimo().tipo==='regiaoLimpa','cancelar relatório');
-      post('seletor',{modo:'lote'});
+      post('seletor',{modo:'lote',versaoModo:0});
+      verificar(ultimo().tipo==='modoSeletorRecebido' && ultimo().versaoModo===0,'confirmar o primeiro modo de indicação');
       verificar($('modo3d').hidden,'seletor sem rota 3D');
       clicar(400,300);
       verificar(ultimo().tipo==='lote' && ultimo().i===2,'PMU não intercepta escolha do lote');
       clicar(400,300);
       verificar(ultimo().i===1,'percorrer lotes sobrepostos');
-      post('seletor',{modo:'poligono'});
+      post('seletor',{modo:'poligono',versaoModo:2});
+      verificar(ultimo().tipo==='modoSeletorRecebido' && ultimo().versaoModo===2,'confirmar a mudança antes de receber a região');
       post('regiao',{pontos:[[270001,7750002],[270023,7750002],[270005,7750015]]});
       verificar(ultimo().tipo==='regiao' && ultimo().pontos[2][1]===7750015,'revalidar polígono reaberto em UTM');
       post('revisarRegiao'); tecla('Backspace'); tecla('Enter');

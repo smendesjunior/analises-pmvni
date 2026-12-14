@@ -23,7 +23,7 @@
     </DataTemplate>
     <!-- Uma linha por anexo (LinhaAnexo): o título vale ao sair da caixa ou com Enter; a esfera, ao escolher. -->
     <DataTemplate x:Key="ModeloLinhaAnexo" x:DataType="local:LinhaAnexo">
-      <Grid Padding="12,10" RowSpacing="6" ColumnSpacing="8" CornerRadius="6" BorderThickness="1"
+      <Grid DataContext="{x:Bind}" Padding="12,10" RowSpacing="6" ColumnSpacing="8" CornerRadius="6" BorderThickness="1"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*"/>

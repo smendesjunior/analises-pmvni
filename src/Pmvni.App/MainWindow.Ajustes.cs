@@ -941,7 +941,7 @@ public sealed partial class MainWindow
                 Andamento("Instalando o e-mail a partir do kit…");
                 await InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio);
                 await VerificarComponentesAsync();
-                if (LeituraDoKitAtual?.Linhas.FirstOrDefault(l => l.Componente.Id == "correio")?.Situacao == SituacaoComponente.EmDia)
+                if (CodigoAposConferirCorreio("0", LeituraDoKitAtual) == "0")
                     Resultado("0", "E-mail instalado e em dia.");
                 else Resultado("10", "A instalação terminou, mas não foi possível confirmar a versão do e-mail. Verifique o kit novamente.");
                 return;
@@ -1010,7 +1010,8 @@ public sealed partial class MainWindow
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { RegistroErros.Gravar("kit.correio", e); codigo = "10"; }
                 await VerificarComponentesAsync();
             }
-            if (codigo == "0" && LeituraDoKitAtual is null) codigo = "10";
+            if (linha is null) codigo = CodigoAposConferirCorreio(codigo, LeituraDoKitAtual);
+            else if (codigo == "0" && LeituraDoKitAtual is null) codigo = "10";
             var resultado = linha is null ? ComponentesDoKit.TextoDoCodigo(codigo)
                 : codigo == "0" ? nome + ": pronto." : ComponentesDoKit.TextoDoCodigo(codigo);
             Resultado(codigo, resultado);
@@ -1038,6 +1039,11 @@ public sealed partial class MainWindow
             }
         }
     }
+
+    // O instalador do kit pode terminar com êxito mesmo quando o complemento do Editor ficou pendente.
+    internal static string CodigoAposConferirCorreio(string codigo, LeituraDoKit? leitura) =>
+        codigo == "0" && leitura?.Linhas.FirstOrDefault(l => l.Componente.Id == "correio")?.Situacao != SituacaoComponente.EmDia
+            ? "10" : codigo;
 
     /// <summary>As execuções em andamento na janela e as guardadas para retomada com a trava de execução viva.</summary>
     IReadOnlyList<string> ProcessosComAnaliseEmAndamento()
@@ -1221,7 +1227,11 @@ public sealed partial class MainWindow
             catch (Exception e) { var texto = Erro(e); MostrarAvisoLegislacao(InfoBarSeverity.Error, "Título não alterado", texto); return texto; }
         };
         a.TituloConcluido += async () => { if (releituraAdiada) await SemDerrubarAsync(AtualizarListaLegislacaoAsync); };
-        a.EsferaEscolhida += async (id, e) => await SemDerrubarAsync(() => DefinirEsferaAnexoAsync(id, e));
+        a.EsferaEscolhida = async (id, e) =>
+        {
+            try { return await DefinirEsferaAnexoAsync(id, e); }
+            catch (Exception x) { MostrarAvisoLegislacao(InfoBarSeverity.Error, "Esfera não alterada", Erro(x)); return false; }
+        };
         a.SubstituirPedido += async id => await SemDerrubarAsync(() => SubstituirAnexoAsync(id));
         a.ExcluirPedido += async id => await SemDerrubarAsync(() => ExcluirAnexoAsync(id));
         a.CategoriaMostrada += tag =>
@@ -1508,11 +1518,13 @@ public sealed partial class MainWindow
         return recusa;
     });
 
-    internal Task DefinirEsferaAnexoAsync(string id, Esfera e) => NaFilaAsync(async () =>
+    internal Task<bool> DefinirEsferaAnexoAsync(string id, Esfera e) => NaFilaAsync(async () =>
     {
-        try { await legislacao.DefinirEsferaAsync(id, e); }
+        var aceita = false;
+        try { await legislacao.DefinirEsferaAsync(id, e); aceita = true; }
         catch (Exception x) { MostrarAvisoLegislacao(InfoBarSeverity.Warning, "Esfera não alterada", MotivoLegislacao(x)); }
         await AtualizarListaLegislacaoAsync();
+        return aceita;
     });
 
     /// <summary>O motivo de uma alteração recusada, em português: as mensagens do acervo já são (título vazio, só leitura); o resto passa

@@ -1826,6 +1826,8 @@ if (web) web.addEventListener("message", e => {
   else if (m.tipo === "seletor"){
     $("modo3d").hidden = true; // o host do seletor só serve o mapa em 2D
     mudarModo(String(m.modo));
+    // A janela só aceita escolhas feitas depois de o mapa aplicar o modo mais recente.
+    if (Number.isInteger(m.versaoModo)) enviar({tipo:"modoSeletorRecebido",versaoModo:m.versaoModo});
   }
   else if (m.tipo === "regiao") mostrarRegiao(Array.isArray(m.pontos) ? m.pontos : []);
   else if (m.tipo === "demarcarTerreno") $("terreno").click();

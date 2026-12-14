@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Pmvni.Legislacao;
+using System.Runtime.CompilerServices;
 
 namespace Pmvni.App;
 
@@ -105,8 +106,8 @@ public sealed partial class PaginaAjustes : UserControl
     /// <summary>O usuário saiu de uma caixa de título (aplicada ou não): a janela refaz a tela adiada durante a edição.</summary>
     internal event Action? TituloConcluido;
 
-    /// <summary>Esfera escolhida numa linha (id, esfera).</summary>
-    internal event Action<string, Esfera>? EsferaEscolhida;
+    /// <summary>Devolve false quando o acervo recusa a esfera escolhida.</summary>
+    internal Func<string, Esfera, Task<bool>>? EsferaEscolhida { get; set; }
 
     /// <summary>"Substituir arquivo…" de uma linha (id).</summary>
     internal event Action<string>? SubstituirPedido;
@@ -118,7 +119,7 @@ public sealed partial class PaginaAjustes : UserControl
 
     public static Visibility VisivelSe(string? texto) => string.IsNullOrEmpty(texto) ? Visibility.Collapsed : Visibility.Visible;
 
-    /// <summary>A linha de um controle da lista: o ItemsRepeater põe o item no DataContext do elemento (e dos filhos).</summary>
+    /// <summary>O modelo vincula o DataContext da grade à lei exibida, inclusive ao reciclar uma linha.</summary>
     static LinhaAnexo? LinhaDe(object sender) => (sender as FrameworkElement)?.DataContext as LinhaAnexo;
 
     async void AoSairDoTitulo(object sender, RoutedEventArgs e)
@@ -134,23 +135,69 @@ public sealed partial class PaginaAjustes : UserControl
         await AplicarTituloAsync(sender as TextBox);
     }
 
-    async Task AplicarTituloAsync(TextBox? caixa)
+    // O ItemsRepeater pode reutilizar o controle. A confirmação pertence à linha e dura até ela ser substituída.
+    readonly ConditionalWeakTable<LinhaAnexo, EdicaoDeCampo<string>> titulos = new();
+    readonly ConditionalWeakTable<LinhaAnexo, EdicaoDeCampo<Esfera>> esferas = new();
+
+    sealed class EdicaoDeCampo<T>(T inicial)
     {
-        if (caixa is null || LinhaDe(caixa) is not { } linha || TituloEditado is null) return;
-        if (caixa.Text.Trim() == linha.Titulo) return;
-        string? recusa;
-        try { recusa = await TituloEditado(linha.Id, caixa.Text); }
-        catch (Exception) { recusa = ""; } // a janela já mostrou o motivo; a caixa volta ao título anterior
-        // Recusado: a caixa volta ao título anterior (a mensagem aparece na InfoBar da seção).
-        if (recusa is not null && ReferenceEquals(LinhaDe(caixa), linha)) caixa.Text = linha.Titulo;
+        T confirmado = inicial;
+        T pedido = inicial;
+        Task ultima = Task.CompletedTask;
+        int geracao;
+
+        public Task AplicarAsync(T valor, Func<Task<bool>> gravar, Action<T> reverter)
+        {
+            // Enter seguido de saída da caixa deve aguardar a mesma gravação.
+            if (!ultima.IsCompleted && EqualityComparer<T>.Default.Equals(pedido, valor)) return ultima;
+            pedido = valor;
+            return ultima = GravarNaOrdemAsync(ultima, ++geracao);
+
+            async Task GravarNaOrdemAsync(Task anterior, int vez)
+            {
+                await anterior;
+                if (EqualityComparer<T>.Default.Equals(confirmado, valor)) return;
+                // Uma falha do manipulador não pode impedir a próxima tentativa neste campo.
+                bool aceito;
+                try { aceito = await gravar(); }
+                catch (Exception erro) { RegistroErros.Gravar("legislacao.editar", erro); aceito = false; }
+                if (aceito) confirmado = valor;
+                else if (vez == geracao) reverter(confirmado);
+            }
+        }
     }
 
-    void AoMudarEsfera(object sender, SelectionChangedEventArgs e)
+    Task AplicarTituloAsync(TextBox? caixa)
     {
-        // A recarga da linha (ItemsRepeater reciclando o elemento) também muda a seleção: só vale o que difere do item atual.
-        if (sender is not ComboBox { SelectedIndex: >= 0 } c || LinhaDe(c) is not { } linha) return;
-        var esfera = Esferas.Ordem[c.SelectedIndex];
-        if (esfera != linha.Esfera) EsferaEscolhida?.Invoke(linha.Id, esfera);
+        if (caixa is null || LinhaDe(caixa) is not { } linha || TituloEditado is not { } editar) return Task.CompletedTask;
+        var texto = caixa.Text;
+        // A releitura mantém o registro original enquanto há foco. Compare com a última edição já aceita.
+        return titulos.GetValue(linha, static l => new(l.Titulo)).AplicarAsync(texto.Trim(),
+            async () => await editar(linha.Id, texto) is null,
+            anterior =>
+            {
+                if (ReferenceEquals(LinhaDe(caixa), linha) && caixa.Text == texto) caixa.Text = anterior;
+            });
+    }
+
+    async void AoMudarEsfera(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox caixa) await AplicarEsferaAsync(caixa);
+    }
+
+    Task AplicarEsferaAsync(ComboBox caixa)
+    {
+        var indice = caixa.SelectedIndex;
+        if (indice < 0 || indice >= Esferas.Ordem.Count || LinhaDe(caixa) is not { } linha || EsferaEscolhida is not { } escolher)
+            return Task.CompletedTask;
+        var esfera = Esferas.Ordem[indice];
+        return esferas.GetValue(linha, static l => new(l.Esfera)).AplicarAsync(esfera,
+            () => escolher(linha.Id, esfera),
+            anterior =>
+            {
+                if (ReferenceEquals(LinhaDe(caixa), linha) && caixa.SelectedIndex == indice)
+                    caixa.SelectedIndex = IndiceDaEsfera(anterior);
+            });
     }
 
     void AoSubstituir(object sender, RoutedEventArgs e) { if (LinhaDe(sender) is { } l) SubstituirPedido?.Invoke(l.Id); }

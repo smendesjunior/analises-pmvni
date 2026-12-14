@@ -290,7 +290,9 @@ public sealed partial class MainWindow
                     && r["sem_pdf_motivo"] is JsonValue m && m.TryGetValue<string>(out var motivo) && motivo.Length > 0)
                     return docx;
             }
-            catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or InvalidDataException) { }
+            // Uma chave duplicada só falha ao acessar o JsonObject. Continue a busca nos outros recibos da pasta.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException
+                or InvalidOperationException or InvalidDataException) { }
         }
         return null;
     }
@@ -391,7 +393,7 @@ public sealed partial class MainWindow
     /// aprovação pede confirmação; senão, o rascunho (passo 2).</summary>
     async Task<bool> CarregarPacoteAsync(SessaoNovoDespacho s, string caminho, bool substituir = false)
     {
-        void FalhaNaLeitura(string motivo)
+        void RelatorioRecusado(string motivo)
         {
             if (!ReferenceEquals(novo, s)) return;
             // A caixa muda antes da leitura. Volte à origem do rascunho que continua na tela.
@@ -414,7 +416,7 @@ public sealed partial class MainWindow
         {
             if (!await GravarAgoraAsync())
             {
-                FalhaNaLeitura(FluxoNovoDespacho.NaoSalvou);
+                RelatorioRecusado(FluxoNovoDespacho.NaoSalvou);
                 return false;
             }
         }
@@ -433,14 +435,15 @@ public sealed partial class MainWindow
         }
         catch (Exception e) when (e is PacoteInvalidoException or IOException or UnauthorizedAccessException)
         {
-            FalhaNaLeitura("O relatório " + Path.GetFileName(caminho) + " não pôde ser lido: " + Erro(e));
+            RelatorioRecusado("O relatório " + Path.GetFileName(caminho) + " não pôde ser lido: " + Erro(e));
             return false;
         }
         if (!await ResolverJanelaDoDespachoAsync(s)) return false;
         // O automático só pode abandonar o rascunho depois de ler e validar o relatório.
         if (substituir && bloqueios.Count > 0)
         {
-            N.MostrarBloqueios(bloqueios);
+            if (s.Rascunho is not null) RelatorioRecusado(string.Join(Environment.NewLine, bloqueios));
+            else N.MostrarBloqueios(bloqueios);
             return false;
         }
         if (substituir && FluxoNovoDespacho.TemEdicoes(s.Rascunho) &&

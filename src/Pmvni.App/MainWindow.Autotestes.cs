@@ -35,7 +35,7 @@ public sealed partial class MainWindow
                     case "correio": ConferirBuscaCorreio(); break;
                     case "correio-integracao": await ConferirArranqueDoCorreioAsync(); break;
                     case "cad": ConferirHistoricoCad(); break;
-                    case "pdfjs": Autoteste.ConferirPdfJs(); ConferirSelecaoDaLei(); break;
+                    case "pdfjs": Autoteste.ConferirPdfJs(); ConferirSelecaoDaLei(); await ConferirLinhaDaLeiAsync(); break;
                     case "pdf": await ConferirPdfIsoladoAsync(); break;
                     default: throw new ArgumentException("Cenário desconhecido.");
                 }
@@ -71,6 +71,28 @@ public sealed partial class MainWindow
         var fim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         if (DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => fim.TrySetResult()))
             await fim.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    // Usa o modelo real do ItemsRepeater sem associá-lo ao acervo da estação.
+    async Task ConferirLinhaDaLeiAsync()
+    {
+        var pagina = new PaginaAjustes();
+        var lei = new LinhaAnexo("teste", "Lei A", Esfera.Federal, "lei.pdf", "1 KB", "1 página", "hoje", null);
+        pagina.ListaAnexos.ItemsSource = new[] { lei };
+        pagina.MostrarCategoria(CategoriasAjustes.Legislacao);
+        AreaPaginas.Children.Add(pagina);
+        try
+        {
+            Raiz.UpdateLayout();
+            var linha = (Grid)pagina.ListaAnexos.GetOrCreateElement(0);
+            var comandos = NosDe(linha).OfType<Button>().Where(b => b.Content is "Excluir" or "Substituir arquivo…").ToList();
+            if (comandos.Count != 2 || comandos.Any(b => !ReferenceEquals(b.DataContext, lei)))
+                throw new InvalidOperationException("Os botões da lista não identificaram a lei exibida.");
+            var titulo = linha.Children.OfType<TextBox>().Single();
+            var esfera = linha.Children.OfType<ComboBox>().Single();
+            await pagina.ConferirEdicaoDaLeiAsync(titulo, esfera);
+        }
+        finally { AreaPaginas.Children.Remove(pagina); }
     }
 
     void ConferirSelecaoDaLei()
@@ -259,5 +281,25 @@ public sealed partial class MainWindow
                 string.IsNullOrWhiteSpace(dica.Descricao) || ToolTipService.GetToolTip(botao) is not null)
                 throw new InvalidOperationException($"Balão de {m} ausente, incompleto ou duplicado.");
         }
+    }
+}
+
+public sealed partial class PaginaAjustes
+{
+    internal async Task ConferirEdicaoDaLeiAsync(TextBox titulo, ComboBox esfera)
+    {
+        var gravados = new List<string>();
+        TituloEditado = (_, texto) => { gravados.Add(texto); return Task.FromResult<string?>(null); };
+        titulo.Text = "Lei B";
+        await AplicarTituloAsync(titulo);
+        await AplicarTituloAsync(titulo);
+        titulo.Text = "Lei A";
+        await AplicarTituloAsync(titulo);
+        if (!gravados.SequenceEqual(["Lei B", "Lei A"]))
+            throw new InvalidOperationException("A confirmação repetida ou a volta ao título original falhou.");
+        EsferaEscolhida = (_, _) => Task.FromResult(false);
+        esfera.SelectedIndex = IndiceDaEsfera(Esfera.Municipal);
+        if (esfera.SelectedIndex != IndiceDaEsfera(Esfera.Federal))
+            throw new InvalidOperationException("A lista manteve uma esfera recusada pelo acervo.");
     }
 }

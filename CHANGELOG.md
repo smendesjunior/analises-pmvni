@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.0.2
+
+- Em Configurações, os campos e os botões de cada lei continuam ligados ao anexo correto depois de rolar a lista. Enter e a saída do campo respeitam a última edição do título. Se o acervo recusar a esfera, a lista volta à opção salva.
+- Em Marcar o terreno no mapa, o mapa e o painel se ajustam à janela. A escolha de satélite e de modo durante a carga é respeitada. Respostas atrasadas de outro modo deixam de substituir a escolha atual.
+- Novo despacho continua buscando documentos quando encontra um recibo ilegível. Se o relatório automático for recusado, o aviso explica a recusa e o rascunho manual válido continua disponível para emissão.
+- Atualizar tudo confere a situação final do e-mail antes de anunciar que a atualização foi concluída.
+
 ## 7.0.1
 
 - Configurações usa o mesmo espaço abaixo da barra dos outros módulos. Os cartões agora acompanham a largura da janela, com recuos iguais junto ao menu e à barra de rolagem.
