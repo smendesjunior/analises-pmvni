@@ -69,7 +69,7 @@ public static class PreenchimentoDocx
 
     /// <summary>O modelo com o bloco de assinatura do profissional dos Ajustes (2026-11-17): depois da linha "____", o parágrafo com
     /// "MATRÍCULA" vira a matrícula, o com CAU/CREA o registro, o primeiro dos outros o nome e o seguinte a profissão. Só o texto muda (a
-    /// formatação do primeiro run fica); campo vazio mantém o do modelo. Sem profissional (ou modelo fora do padrão): os mesmos bytes.</summary>
+    /// formatação do primeiro run fica). Campos vazios ficam em branco. Sem profissional, com perfil vazio ou modelo fora do padrão, mantém os mesmos bytes.</summary>
     public static byte[] ComProfissional(byte[] modelo, Pmvni.Composicao.Profissional? p)
     {
         ArgumentNullException.ThrowIfNull(modelo);

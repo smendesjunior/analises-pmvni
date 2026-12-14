@@ -644,6 +644,7 @@ public sealed partial class MainWindow
             }
             PrepararDadosVisor(b);
             MostrarVazioVisor("Preparando o mapa…", true);
+            I.HostVisor.Visibility = Visibility.Visible;
             var core = await GarantirVisorAsync();
             // 2026-11-28: "Ler a base de novo" (ou pasta nova) durante a criação do WebView2 esqueceu as camadas desta base: abre de novo
             // com a base atual, em vez de navegar com camadas que não existem mais (mapa vazio).
@@ -664,8 +665,17 @@ public sealed partial class MainWindow
         catch (Exception e)
         {
             RegistroErros.Gravar("imoveis.visor", e);
-            MostrarVazioVisor("O Visualizador QGIS não abriu: " + e.Message, false);
+            MostrarFalhaDoVisor("O Visualizador QGIS não abriu: " + e.Message);
         }
+    }
+
+    void MostrarFalhaDoVisor(string mensagem)
+    {
+        // A página pode continuar aberta com os dados antigos ou seu próprio aviso de erro.
+        // Mantém o WebView para tentar de novo, deixando só o aviso nativo à vista.
+        LimparEstadoDoVisor();
+        I.HostVisor.Visibility = Visibility.Collapsed;
+        MostrarVazioVisor(mensagem, false);
     }
 
     void MostrarVazioVisor(string texto, bool trabalhando)
@@ -777,7 +787,7 @@ public sealed partial class MainWindow
         core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         core.WebMessageReceived += async (_, e) =>
         {
-            if (!ReferenceEquals(webVisor, web) || fechada) return;
+            if (!ReferenceEquals(webVisor, web) || fechada || baseDoVisor is null) return;
             if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var origem) || !string.Equals(origem.Host, HostDoVisor, StringComparison.OrdinalIgnoreCase)) return;
             try { await AoReceberDoVisorAsync(e.WebMessageAsJson); }
             catch (Exception x) { RegistroErros.Gravar("imoveis.visor.mensagem", x); }
@@ -786,11 +796,8 @@ public sealed partial class MainWindow
         {
             if (e.IsSuccess || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
             if (!ReferenceEquals(webVisor, web) || fechada) return;
-            baseDoVisor = null;
-            visorPronto = false;
-            selecaoEnviadaVisor = null;
             RegistroErros.Gravar("imoveis.visor.navegacao", new InvalidOperationException(e.WebErrorStatus.ToString()));
-            MostrarVazioVisor($"O mapa não abriu ({e.WebErrorStatus}). Use Ler a base de novo na faixa.", false);
+            MostrarFalhaDoVisor($"O mapa não abriu ({e.WebErrorStatus}). Use Ler a base de novo na faixa.");
         };
         // 2026-11-28: o processo do WebView2 caiu: este mapa é descartado e um novo é criado na próxima abertura da aba.
         core.ProcessFailed += (_, e) =>
@@ -899,12 +906,9 @@ public sealed partial class MainWindow
                     MostrarAvisoImoveis(InfoBarSeverity.Warning, "Terreno indisponível no mapa", "A camada carregada não contém a geometria escolhida.");
                 break;
             case "erroCarga":
-                baseDoVisor = null;
-                visorPronto = false;
-                selecaoEnviadaVisor = null;
                 var motivo = m.TryGetProperty("mensagem", out var erroCarga) ? erroCarga.GetString() : "Camadas indisponíveis.";
                 RegistroErros.Gravar("imoveis.visor.dados", new InvalidOperationException(motivo));
-                MostrarVazioVisor("Não foi possível carregar as camadas. Abra o mapa novamente para tentar de novo.", false);
+                MostrarFalhaDoVisor("Não foi possível carregar as camadas. Abra o mapa novamente para tentar de novo.");
                 break;
             case "pronto":
                 visorPronto = true;
@@ -1174,24 +1178,30 @@ public sealed partial class MainWindow
         MostrarVazioVisor("", false);
     }
 
-    /// <summary>Tira a página do mapa (o WebView2 sai e é fechado); a próxima abertura da aba cria outra. As camadas geradas ficam.</summary>
-    void DescartarWebDoVisor()
+    /// <summary>Descarta os controles e consultas da página anterior. O pedido pendente da pesquisa pode ser reenviado ao recuperar a mesma base.</summary>
+    void LimparEstadoDoVisor()
     {
+        baseDoVisor = null;
+        pedidoFichaVisor++;
         CancelarRelatorioTerreno();
         consultaFichaVisor?.Cancel();
         buscaCadastroVisor?.Cancel();
         selecaoEnviadaVisor = null;
-        pedidoFichaVisor++;
         visorEm3d = false;
         visorPronto = false;
         I.AlternarCamadasVisor.IsChecked = false;
         AtualizarVisibilidadeDaFicha(false);
-        baseDoVisor = null;
         referenciasStreetView = null;
         I.ListaCamadasVisor.Children.Clear();
         I.FiltroCamadasVisor.Text = "";
         caixaSatelite = null;
         MostrarFichaNativa(null);
+    }
+
+    /// <summary>Tira a página do mapa (o WebView2 sai e é fechado); a próxima abertura da aba cria outra. As camadas geradas ficam.</summary>
+    void DescartarWebDoVisor()
+    {
+        LimparEstadoDoVisor();
         if (webVisor is { } web)
         {
             webVisor = null;

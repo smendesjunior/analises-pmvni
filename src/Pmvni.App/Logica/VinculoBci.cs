@@ -65,9 +65,11 @@ public static class VinculoBci
             var n = k.ToLowerInvariant();
             // "vinculos" (base QGIS, conferido em 17/11/2026): "FULANO DE TAL SILVA 00000000191, BELTRANA DE SOUZA LIMA 00000000272".
             if (!(n.Contains("vinculo") || n.Contains("socio") || n.Contains("propriet") || n.Contains("compromiss") || n.Contains("nomes") || n.Contains("razoes") || n.Contains("titular"))) continue;
-            foreach (var parte in Regex.Split(v, @"[;|,\r\n]+"))
+            // A barra pode separar duas pessoas ou fazer parte de um CNPJ ou de "S/A".
+            var semDocumentos = Regex.Replace(v, @"\b\d[\d./\-]{7,}\d\b", " ");
+            foreach (var parte in Regex.Split(semDocumentos, @"[;|,\r\n]+|(?<!\b[sS])/|/(?![aA]\b)"))
             {
-                var nome = Regex.Replace(parte, @"\b\d[\d./\-]{7,}\d\b", " ").Trim();   // sem CPF/CNPJ
+                var nome = parte.Trim();
                 if (Palavras(nome).Count < 2 || NomesBatem(nome, contribuinte) || r.Any(x => NomesBatem(x, nome))) continue;
                 r.Add(nome);
             }

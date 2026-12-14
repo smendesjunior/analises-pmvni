@@ -456,14 +456,15 @@ internal sealed class SessaoEdicao : IAsyncDisposable
     {
         // O próprio arquivo, com a sessão somente leitura ou em conflito: nunca por cima (a proteção não é furada pelo Salvar como).
         if (RecusaSalvarComo(novo) is { } recusa) throw new InvalidOperationException(recusa);
-        return GravarNaFilaAsync(c => gravador.GravarComoAsync(novo, c));
+        var destino = Path.GetFullPath(novo);
+        return GravarNaFilaAsync(c => gravador.GravarComoAsync(destino, c), destino);
     }
 
     /// <summary>O motivo de recusar um Salvar como para <paramref name="destino"/> (null = pode).</summary>
     public string? RecusaSalvarComo(string destino) =>
         TextosGravacao.RecusaSalvarComo(destino, Caminho, SomenteLeitura, Estado == EstadoGravacao.Conflito, MotivoSomenteLeitura);
 
-    async Task GravarNaFilaAsync(Func<Func<ConteudoPacote>, Task<EstadoDisco>> gravar)
+    async Task GravarNaFilaAsync(Func<Func<ConteudoPacote>, Task<EstadoDisco>> gravar, string? destino = null)
     {
         var anterior = Estado;
         gravacoesEmCurso++;
@@ -487,7 +488,13 @@ internal sealed class SessaoEdicao : IAsyncDisposable
         catch
         {
             gravacoesEmCurso--;
-            DefinirEstado(anterior == EstadoGravacao.Conflito ? EstadoGravacao.Conflito : EstadoGravacao.NaoSalvo, final: true);
+            // A falha ao criar outra cópia não torna o original pendente. Confira também as edições feitas durante a espera.
+            var falhouCopia = destino is not null && !string.Equals(destino, Caminho, StringComparison.OrdinalIgnoreCase);
+            var estado = EstadoGravacao.NaoSalvo;
+            if (anterior == EstadoGravacao.Conflito || Estado == EstadoGravacao.Conflito) estado = EstadoGravacao.Conflito;
+            else if (falhouCopia && !TemAlteracoesNaoGravadas && anterior != EstadoGravacao.NaoSalvo)
+                estado = SomenteLeitura ? EstadoGravacao.SomenteLeitura : EstadoGravacao.Salvo;
+            DefinirEstado(estado, final: true);
             throw;
         }
     }

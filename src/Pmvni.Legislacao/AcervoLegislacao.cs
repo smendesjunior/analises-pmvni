@@ -267,7 +267,7 @@ public sealed class AcervoLegislacao
                 PaginasSemTexto = r.PaginasSemTexto, SubstituidoEm = Agora(),
             };
             var (criouCopia, criouIndice) = PublicarArquivos(e, r);
-            try { Salvar(c.Anexos.Select(a => a.Id == id ? novo : a)); }
+            try { SalvarComExclusao(c.Anexos.Select(a => a.Id == id ? novo : a), atual.Sha256); }
             catch
             {
                 if (criouCopia) ApagarSilencioso(CaminhoCopia(e.Sha256));
@@ -325,7 +325,7 @@ public sealed class AcervoLegislacao
         ExigirEscrita(c);
         var a = c.Anexos.FirstOrDefault(x => x.Id == id);
         if (a is null) return null;
-        Salvar(c.Anexos.Where(x => x.Id != id));
+        SalvarComExclusao(c.Anexos.Where(x => x.Id != id), a.Sha256);
         ApagarSilencioso(CaminhoResumos(a.Id));
         return ApagarArquivosDe(a.Sha256) ? null : MensagensAnexo.CopiaEmUso;
     });
@@ -679,16 +679,38 @@ public sealed class AcervoLegislacao
 
     string MarcaDeExclusao(string sha) => Path.Combine(Pasta, sha + ".excluir");
 
+    // Sem a marca, uma cópia presa voltaria como "PDF recuperado" na carga seguinte.
+    // Se o app parar antes da troca, a linha ainda existe e a carga descarta apenas a marca.
+    void SalvarComExclusao(IEnumerable<Anexo> anexos, string sha)
+    {
+        var marca = ArquivoGerado.Caminho(MarcaDeExclusao(sha));
+        FileStream arquivo;
+        try { arquivo = new FileStream(marca, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException("Não foi possível registrar a remoção da cópia no acervo. A lei foi mantida. Tente de novo em instantes.", e);
+        }
+        try
+        {
+            using (arquivo) arquivo.Flush(flushToDisk: true);
+            Salvar(anexos);
+        }
+        catch
+        {
+            ApagarSilencioso(marca);
+            throw;
+        }
+    }
+
     /// <summary>Apaga a cópia e o índice do sha (o catálogo já foi gravado). Se algum não puder ser apagado (preso por outro
     /// programa), deixa a marca <c>&lt;sha&gt;.excluir</c> para a próxima carga terminar o serviço, e devolve false.</summary>
     bool ApagarArquivosDe(string sha)
     {
         validadeIndices.Remove(sha);
         ApagarSilencioso(CaminhoFiguras(sha)); // as figuras da leitura padronizada saem junto (refazê-las é só reabrir a lei)
-        if (ApagarComTentativas(CaminhoCopia(sha), 4) & ApagarComTentativas(CaminhoIndice(sha), 4)) return true;
-        try { File.WriteAllBytes(ArquivoGerado.Caminho(MarcaDeExclusao(sha)), []); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* sem a marca, só resta o aviso */ }
-        return false;
+        var apagados = ApagarComTentativas(CaminhoCopia(sha), 4) & ApagarComTentativas(CaminhoIndice(sha), 4);
+        if (apagados) ApagarSilencioso(MarcaDeExclusao(sha));
+        return apagados;
     }
 
     /// <summary>Termina as exclusões que ficaram pendentes (<c>&lt;sha&gt;.excluir</c>): apaga cópia e índice e a marca; marca

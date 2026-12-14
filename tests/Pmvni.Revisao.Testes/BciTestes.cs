@@ -239,6 +239,20 @@ public class BciTestes
     }
 
     [Fact]
+    public void socios_separados_por_barra_identificam_o_nome_isolado_sem_partir_cnpj_ou_razao_social()
+    {
+        var campos = new Dictionary<string, string?>
+        {
+            ["vinculos"] = "ANA EXEMPLO 00000000000 / BETO TESTE/IMOBILIÁRIA FICTÍCIA S/A 00.000.000/0001-91",
+            ["socios"] = "Beto Teste / ANA EXEMPLO"
+        };
+        var socios = VinculoBci.Socios(campos, "ANA EXEMPLO");
+        Assert.Equal(["BETO TESTE", "IMOBILIÁRIA FICTÍCIA S/A"], socios);
+        var nota = VinculoBci.Pontuar("09090090009001", "ANA EXEMPLO", socios, P("a", null, texto: "Outorgante Beto Teste"));
+        Assert.Equal(VinculoBci.NomeNoPdf, nota.Nota);
+    }
+
+    [Fact]
     public void escolha_unica_empate_e_nenhum()
     {
         var a = new NotaProcesso(P("a", null).Processo, 100, ""); var b = new NotaProcesso(P("b", null).Processo, 50, "");

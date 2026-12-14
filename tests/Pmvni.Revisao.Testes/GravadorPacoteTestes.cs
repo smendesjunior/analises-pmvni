@@ -72,4 +72,26 @@ public class GravadorPacoteTestes
 
         await Assert.ThrowsAsync<ConflitoNoDiscoException>(() => g.GravarAsync(() => c));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task falha_ao_criar_copia_preserva_original_e_pendencias(bool editar)
+    {
+        using var pasta = Ambiente.PastaDeTeste("gravador-copia");
+        var (caminho, g, c) = Novo(pasta);
+        var disco = g.Disco;
+        var sessao = new SessaoRevisao(c.Projeto, c.Historico, Ambiente.Contexto());
+        if (editar) sessao.Aplicar(new Excluir(c.Projeto.Itens[1].Id));
+        var pendentes = sessao.Pendentes.ToArray();
+        var destino = Path.Combine(pasta, "pasta-inexistente", "copia.rpmvni");
+        await Assert.ThrowsAnyAsync<IOException>(() => g.GravarComoAsync(destino, () =>
+            c with { Projeto = sessao.Projeto.Clonar(), Historico = sessao.HistoricoCompleto.ToList() }));
+        Assert.False(File.Exists(destino));
+        Assert.Equal(caminho, g.Caminho);
+        Assert.Equal(disco, g.Disco);
+        Assert.True(disco.MesmoConteudo(EstadoDisco.Ler(caminho)));
+        Assert.Equal(editar, sessao.Pendentes.Count > 0);
+        Assert.Equal(pendentes, sessao.Pendentes);
+    }
 }

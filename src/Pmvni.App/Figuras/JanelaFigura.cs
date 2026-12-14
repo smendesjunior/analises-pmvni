@@ -41,6 +41,7 @@ internal sealed partial class JanelaFigura : Window
     readonly Canvas camada = new() { Background = new SolidColorBrush(Colors.Transparent) };
     readonly Dictionary<FerramentaFigura, AppBarToggleButton> botoes = new();
     readonly InfoBar avisoGravadas = new() { Severity = InfoBarSeverity.Informational, IsClosable = false, Title = "Marcações gravadas na imagem" };
+    const string TituloErroImagem = "Não foi possível carregar a imagem";
     readonly InfoBar avisoErro = new() { Severity = InfoBarSeverity.Warning, IsClosable = true, Title = "A alteração não foi aplicada" };
     readonly TextBox caixaPrancha = new() { Header = "Prancha", TextWrapping = TextWrapping.Wrap };
     readonly TextBox caixaTitulo = new() { Header = "Título da figura", TextWrapping = TextWrapping.Wrap };
@@ -537,7 +538,9 @@ internal sealed partial class JanelaFigura : Window
             if (preenchendo || figura is null || figura.TextoBase(campo) == caixa.Text) return;
             await AplicarAsync(new DefinirTextoFigura(figuraId, campo, caixa.Text));
         }
-        caixa.LostFocus += async (_, _) => await Gravar();
+        // O LostFocus pode chegar só depois do fechamento. Enfileire a edição durante a troca
+        // de foco, antes de Concluir ou do X da janela consultar as edições pendentes.
+        caixa.LosingFocus += async (_, _) => await Gravar();
         caixa.KeyDown += async (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; await Gravar(); } };
     }
 
@@ -550,7 +553,7 @@ internal sealed partial class JanelaFigura : Window
             if (atual == caixa.Text) return;
             await AplicarAsync(elemento ? new DefinirLegenda(figuraId, m.Id, caixa.Text, null) : new DefinirLegenda(figuraId, m.Id, null, caixa.Text));
         }
-        caixa.LostFocus += async (_, _) => await Gravar();
+        caixa.LosingFocus += async (_, _) => await Gravar();
         caixa.KeyDown += async (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; await Gravar(); } };
     }
 
@@ -601,7 +604,11 @@ internal sealed partial class JanelaFigura : Window
         Title = MotorFigurasRotulo(p) + " — editar marcações";
         try
         {
-            if (imagemCarregada != figura.Imagem) CarregarImagem(figura.Imagem);
+            if (imagemCarregada != figura.Imagem)
+            {
+                CarregarImagem(figura.Imagem);
+                if (avisoErro.Title == TituloErroImagem) avisoErro.IsOpen = false;
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
@@ -609,7 +616,7 @@ internal sealed partial class JanelaFigura : Window
             imagemCarregada = null;
             medidas = null;
             camada.Children.Clear();
-            avisoErro.Title = "Não foi possível carregar a imagem";
+            avisoErro.Title = TituloErroImagem;
             avisoErro.Message = e.Message;
             avisoErro.IsOpen = true;
         }

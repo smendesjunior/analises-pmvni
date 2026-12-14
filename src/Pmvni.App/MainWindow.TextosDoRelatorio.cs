@@ -289,9 +289,17 @@ public sealed partial class MainWindow
         var figuras = p.Figuras?.Where(f => !f.Incluida).ToArray() ?? [];
         var campos = TextosRevisados.CamposOcultos(p);
         if (ocultos.Length + figuras.Length + campos.Count == 0) return;
+        string RotuloCampoOculto((string Alvo, string Campo) c)
+        {
+            if (p.Item(c.Alvo) is not { } item)
+                return $"{TabelasRevisao.Rotulo(c.Alvo)} · {(c.Campo.Length == 0 ? "Linha" : TabelasRevisao.NomeDoCampo(c.Campo))}";
+            var grupo = p.NumeroAtual(item.Id) is { } numero ? $"ITEM {numero:00}"
+                : item.Criado ? "ITEM NOVO · FORA DO RELATÓRIO" : $"ITEM EXCLUÍDO · ERA O {item.NumeroOriginal:00}";
+            return c.Campo.Length == 0 ? grupo : $"{grupo} · {SessaoEdicao.NomeDoCampo(c.Campo)}";
+        }
         var opcoes = ocultos.Select(x => x.Value.Atual is { Length: > 0 } t ? t : RotuloTextoDoModelo(x.Key))
             .Concat(figuras.Select(f => "Figura · " + f.TextoBase("titulo")))
-            .Concat(campos.Select(c => $"{TabelasRevisao.Rotulo(c.Alvo)} · {(c.Campo.Length == 0 ? "Linha" : TabelasRevisao.NomeDoCampo(c.Campo))}"))
+            .Concat(campos.Select(RotuloCampoOculto))
             .ToArray();
         var selecao = await Perguntas.Atual.EscolherNaListaAsync("Conteúdo oculto", "Selecione o conteúdo para exibi-lo novamente.",
             opcoes, 0, "Exibir");

@@ -63,6 +63,63 @@ public sealed class ConcorrenciaELeituraTestes
         Assert.Equal(original.Sha256, Assert.Single(c.Novo().Listar()).Sha256);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Copia_em_uso_e_marca_indisponivel_preservam_a_lei_sem_recuperar_orfa(bool substituir)
+    {
+        using var c = new Cenario("marca-indisponivel");
+        var lei = c.Anexar(Cenario.Lei);
+        c.Acervo.DefinirResumo(lei.Id, "Art. 1º", "Resumo de teste");
+        var original = Cenario.Marca.De(c.Original(Cenario.Lei));
+        var catalogo = Path.Combine(c.Dados, "catalogo.json");
+        var antes = File.ReadAllBytes(catalogo);
+        var arquivos = c.ArquivosDaPasta();
+        var pdf = c.Acervo.CaminhoPdf(lei.Id)!;
+        var marca = Directory.CreateDirectory(Path.Combine(c.Dados, lei.Sha256 + ".excluir"));
+        using (File.OpenRead(pdf))
+        {
+            void Alterar()
+            {
+                if (!substituir) { c.Acervo.Excluir(lei.Id); return; }
+                var entrada = c.Acervo.Preparar(c.Original(Cenario.Lei2), lei.Id);
+                try { c.Acervo.ConfirmarSubstituicao(lei.Id, entrada, c.Extrair(entrada.Caminho)); }
+                finally { c.Acervo.Descartar(entrada); }
+            }
+            var erro = Assert.Throws<InvalidOperationException>(Alterar);
+            Assert.Contains("A lei foi mantida", erro.Message);
+            Assert.Equal(antes, File.ReadAllBytes(catalogo));
+            Assert.Equal(arquivos, c.ArquivosDaPasta());
+            Assert.True(File.Exists(pdf));
+        }
+        marca.Delete();
+        var reaberto = c.Novo();
+        var mantida = Assert.Single(reaberto.Listar());
+        Assert.Equal((lei.Id, lei.Sha256, lei.Titulo), (mantida.Id, mantida.Sha256, mantida.Titulo));
+        Assert.Equal(EstadoAnexo.Pronto, reaberto.Estado(lei.Id));
+        Assert.Equal("Resumo de teste", reaberto.Resumos(lei.Id)["Art. 1º"]);
+        Assert.Empty(reaberto.Avisos);
+        Assert.Null(reaberto.Excluir(lei.Id));
+        Assert.Empty(c.Novo().Listar());
+        Assert.Equal(original, Cenario.Marca.De(c.Original(Cenario.Lei)));
+    }
+
+    [Fact]
+    public void Falha_ao_trocar_catalogo_retira_marca_de_exclusao_e_mantem_copia()
+    {
+        using var c = new Cenario("cancelar-exclusao");
+        var lei = c.Anexar(Cenario.Lei);
+        var marca = Path.Combine(c.Dados, lei.Sha256 + ".excluir");
+        c.Acervo.AntesDeTrocarCatalogo = () =>
+        {
+            Assert.True(File.Exists(marca));
+            throw new IOException("Gravação interrompida");
+        };
+        Assert.Throws<IOException>(() => c.Acervo.Excluir(lei.Id));
+        Assert.False(File.Exists(marca));
+        Assert.Equal(EstadoAnexo.Pronto, c.Novo().Estado(lei.Id));
+    }
+
     [Fact]
     public void Erro_ao_instalar_indice_desfaz_a_copia_da_entrada()
     {

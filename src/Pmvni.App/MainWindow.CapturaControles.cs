@@ -304,6 +304,20 @@ public sealed partial class MainWindow
                 await CapturarJanela(janelaFigura, "figura");
                 await janelaFigura.ConferirFechamentoParaCapturaAsync(FecharSessaoAsync);
                 Conferir(sessao == s, "Preservar a sessão durante uma edição de figura pendente");
+                var painel = janelaFigura.Content;
+                var dados = NosDe(painel).OfType<Expander>().Single(e => e.Header is TextBlock { Text: "Dados e legenda da figura" });
+                dados.IsExpanded = true;
+                var titulo = ((StackPanel)dados.Content).Children.OfType<TextBox>().Single(c => Equals(c.Header, "Título da figura"));
+                await Esperar(() => titulo.IsLoaded && titulo.ActualWidth > 0, "Abrir os dados da figura");
+                var concluir = NosDe(painel).OfType<Button>().Single(b => Equals(b.Content, "Concluir"));
+                Conferir(titulo.Focus(FocusState.Programmatic), "Focar o título da figura");
+                const string novoTitulo = "Entrada do pavimento térreo";
+                titulo.Text = novoTitulo;
+                // Sem espera entre editar e concluir. O histórico deve receber o título antes de a janela fechar.
+                new ButtonAutomationPeer(concluir).Invoke();
+                await Esperar(() => janelaFigura is null, "Concluir a edição da figura");
+                Conferir(s.Revisao.Projeto.Figuras?.Single(f => f.Id == figura).TextoBase("titulo") == novoTitulo,
+                    "Preservar o último texto digitado ao concluir a edição da figura");
             }
             finally { janelaFigura?.Close(); }
             var cancelado = await ((IHostFiguras)this).AplicarFiguraAsync(() => null);

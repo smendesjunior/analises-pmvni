@@ -162,16 +162,20 @@ public sealed partial class MainWindow
                 await AbrirJanelaImpressaoAsync(caminho, Path.GetFileNameWithoutExtension(caminho), null);
                 break;
             case ModoImpressao.ProgramaDoWindows:
-                if (!AbrirExterno.Permitido(caminho, out var motivo))
+                bool PodeImprimir()
                 {
-                    MostrarMensagem(InfoBarSeverity.Warning, "O arquivo não foi impresso", motivo ?? "O arquivo não pode ser aberto pelo app.");
-                    return;
+                    if (AbrirExterno.PermitidoParaImpressaoWindows(caminho, out var motivo)) return true;
+                    MostrarMensagem(InfoBarSeverity.Warning, "O arquivo não foi impresso", motivo ?? "O arquivo não pode ser impresso pelo app.");
+                    return false;
                 }
+                if (!PodeImprimir()) return;
                 if (!await Perguntas.Atual.ConfirmarAsync("Imprimir pelo programa do Windows?",
-                        $"«{nome}» não abre na impressão do app. O Windows vai abri-lo no programa dele e mandá-lo direto para a impressora padrão, " +
-                        "sem a lista de impressoras. Para escolher a impressora ou salvar como PDF, use Abrir arquivo e imprima pelo programa.",
+                        $"O Windows vai enviar «{nome}» pelo programa associado diretamente à impressora padrão. " +
+                        "Para escolher a impressora ou salvar como PDF, cancele e abra o documento pelo Explorador de Arquivos.",
                         "Imprimir", "Cancelar", destrutiva: false))
                     return;
+                // O arquivo pode ter sido trocado por um vínculo enquanto a confirmação estava aberta.
+                if (!PodeImprimir()) return;
                 if (AberturaExterna.Simular) { AberturaExterna.Registradas.Add("imprimir: " + caminho); return; }
                 try
                 {
@@ -181,7 +185,7 @@ public sealed partial class MainWindow
                 catch (Exception e) when (e is Win32Exception or InvalidOperationException)
                 {
                     MostrarMensagem(InfoBarSeverity.Warning, "O arquivo não foi impresso",
-                        "O Windows não tem um programa que imprima este tipo de arquivo. Use Abrir arquivo e imprima pelo programa. (" + e.Message + ")");
+                        "O Windows não conseguiu imprimir. Use Mostrar no Explorador e abra o arquivo em um programa compatível. (" + e.Message + ")");
                 }
                 break;
             default:

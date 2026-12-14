@@ -2,6 +2,15 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.0.3
+
+- O editor de figuras registra o título e a legenda digitados imediatamente antes de concluir. O aviso de falha da imagem desaparece quando ela volta a carregar.
+- No relatório, a lista Conteúdo oculto identifica o item e o campo pelo nome. Se Salvar como falhar ao criar outra cópia, o original já salvo mantém o estado correto.
+- No mapa, uma falha de carregamento recolhe o mapa anterior, a ficha e as ações da seleção. É possível tentar novamente pela faixa.
+- A impressão pelo Windows aceita também RTF, ODT, ODS, PPT, PPTX, ODP e TIFF quando há um programa associado para imprimir.
+- O vínculo cadastral reconhece nomes separados por barra e preserva a sigla S/A. O acervo de legislação evita que uma cópia em uso reapareça como lei recuperada após a remoção ou a substituição.
+- Configurações explica o que acontece com os campos em branco na assinatura dos relatórios e despachos.
+
 ## 7.0.2
 
 - Em Configurações, os campos e os botões de cada lei continuam ligados ao anexo correto depois de rolar a lista. Enter e a saída do campo respeitam a última edição do título. Se o acervo recusar a esfera, a lista volta à opção salva.
