@@ -46,6 +46,14 @@ test('WhatsApp e RX compartilham o mesmo ensaio e dispensam PDF, CAD, kit e mapa
     assert.deepEqual(p.python,[]);
 });
 
+test('avisos do Windows e WhatsApp verificam o contador e o trilho', () => {
+    for (const arquivo of ['NotificacoesWindows.cs', 'MainWindow.WhatsApp.cs', 'Logica/PendenciasWhatsApp.cs']) {
+        const p = plano('src/Pmvni.App/' + arquivo);
+        assert.ok(classes(p).includes('PendenciasWhatsAppTestes'));
+        assert.ok(classes(p).includes('TrilhoTestes'));
+    }
+});
+
 test('CAD inclui o projeto nativo fora da solução e as pontes no navegador', () => {
     const p = plano('src/Pmvni.App/Cad/DocumentoCad.cs');
     assert.ok(projetos(p).includes('Cad'));

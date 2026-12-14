@@ -14,7 +14,7 @@ internal sealed record ExtensaoWhatsApp(string Id, string Nome, string Pasta, bo
 /// <summary>Uma extensão instalada no Chrome ou no Edge do usuário, oferecida em "Importar do Chrome/Edge…".</summary>
 internal sealed record ExtensaoDoNavegador(string Navegador, string Id, string Nome, string Versao, string Pasta);
 
-/// <summary>WhatsApp Web (2026-12-11): módulo do trilho com um navegador próprio (WebView2), criado na primeira visita e mantido enquanto o
+/// <summary>WhatsApp Web (2026-12-11): módulo do trilho com um navegador próprio (WebView2), criado ao abrir o Editor se já houver perfil e mantido enquanto o
 /// app está aberto. O perfil fica em <c>&lt;dados&gt;\WhatsApp</c>, separado do perfil dos sistemas da Prefeitura (<c>&lt;dados&gt;\Sites</c>):
 /// o login pelo código QR permanece entre as sessões e as extensões instaladas aqui valem só no WhatsApp.
 /// Extensões do Chrome: a Chrome Web Store não instala num navegador embutido; o app instala a pasta de uma extensão descompactada (com
@@ -27,6 +27,10 @@ public sealed partial class MainWindow
     WebView2? webWhatsApp;
     Task? iniciandoWhatsApp;
     InfoBar? avisoWhatsApp;
+    readonly PendenciasWhatsApp pendenciasWhatsApp = new();
+    readonly DispatcherTimer esperaAvisoWhatsApp = new() { Interval = TimeSpan.FromSeconds(2) };
+    CoreWebView2Notification? ultimoAvisoWhatsApp;
+    uint? idAvisoWhatsApp;
 
     static string EnderecoWhatsApp => Modulos.Endereco(Modulo.WhatsApp);
     static string PastaWhatsApp => Path.Combine(PastaDados.Raiz, "WhatsApp");
@@ -57,6 +61,12 @@ public sealed partial class MainWindow
 
     void RegistrarComandosWhatsApp()
     {
+        esperaAvisoWhatsApp.Tick += (_, _) =>
+        {
+            esperaAvisoWhatsApp.Stop();
+            if (!fechada && !WhatsAppEmFoco && pendenciasWhatsApp.Total > 0 && !pendenciasWhatsApp.RecebeAvisosDaPagina)
+                idAvisoWhatsApp = MostrarAvisoWhatsApp(false);
+        };
         Raiz.ActualThemeChanged += async (_, _) =>
         {
             if (!fechada && NucleoWhatsApp is { } core) await AplicarTemaWhatsAppAsync(core);
@@ -108,30 +118,14 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>A borda (1) mais a folga (2) entre a moldura e o site, como em <see cref="PaginaSites"/>.</summary>
-    const double FolgaDaMolduraWhatsApp = 3;
-
-    /// <summary>A moldura do site (cartão por trás do navegador, como nos sistemas da Prefeitura) e a faixa de avisos. Criadas uma vez.</summary>
     void MontarAreaWhatsApp()
     {
         if (avisoWhatsApp is not null) return;
-        var r = Application.Current.Resources;
-        var espaco = (double)r["PmvniEspacoModulo"];
-        var moldura = new Border
-        {
-            CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), IsHitTestVisible = false,
-            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)r["CardStrokeColorDefaultBrush"],
-            Background = (Microsoft.UI.Xaml.Media.Brush)(r.TryGetValue("LayerOnMicaBaseAltFillColorDefaultBrush", out var mica) ? mica : r["LayerFillColorDefaultBrush"]),
-            Margin = new Thickness(0, espaco, 0, 0),
-            Style = (Style)r["PmvniSuperficieElevada"],
-        };
-        AutomationProperties.SetAccessibilityView(moldura, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        Canvas.SetZIndex(moldura, -1);
-        AreaWhatsApp.Children.Insert(0, moldura);
+        PaginaSites.MontarMoldura(AreaWhatsApp);
         avisoWhatsApp = new InfoBar
         {
             IsClosable = true, IsOpen = false, VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(12, espaco + 12, 12, 12),
+            Margin = new Thickness(12),
         };
         Canvas.SetZIndex(avisoWhatsApp, 11);
         AreaWhatsApp.Children.Add(avisoWhatsApp);
@@ -211,10 +205,7 @@ public sealed partial class MainWindow
         MontarAreaWhatsApp();
         var web = new WebView2 { AllowDrop = true };
         AutomationProperties.SetName(web, "WhatsApp Web");
-        var espaco = (double)Application.Current.Resources["PmvniEspacoModulo"];
-        web.Margin = new Thickness(FolgaDaMolduraWhatsApp, espaco + FolgaDaMolduraWhatsApp, FolgaDaMolduraWhatsApp, FolgaDaMolduraWhatsApp);
-        CantosArredondados.Aplicar(web, 8 - FolgaDaMolduraWhatsApp);
-        AreaWhatsApp.Children.Insert(0, web);
+        PaginaSites.EncaixarNaMoldura(AreaWhatsApp, web);
         try
         {
             await web.EnsureCoreWebView2Async(await AmbienteWhatsApp());
@@ -226,6 +217,15 @@ public sealed partial class MainWindow
             await RestaurarExtensoesWhatsAppAsync(core.Profile);
             await InstalarRxIncluidaAsync(core.Profile);
             core.PermissionRequested += AoPedirPermissaoWhatsApp;
+            core.NavigationStarting += (_, _) => LimparPendenciasWhatsApp();
+            core.DocumentTitleChanged += (_, _) => AtualizarSeloWhatsApp(core);
+            try
+            {
+                core.NotificationReceived += AoReceberAvisoWhatsApp;
+                await core.Profile.SetPermissionStateAsync(CoreWebView2PermissionKind.Notifications,
+                    EnderecoWhatsApp, CoreWebView2PermissionState.Allow);
+            }
+            catch (Exception e) { RegistroErros.Gravar("whatsapp.notificacoes", e); }
             // Links das conversas e janelas novas: abrem no navegador do Windows; o WhatsApp continua na página dele.
             core.NewWindowRequested += (_, e) =>
             {
@@ -241,14 +241,17 @@ public sealed partial class MainWindow
             core.NavigationCompleted += (_, e) =>
             {
                 if (fechada) return;
+                if (e.IsSuccess) AtualizarSeloWhatsApp(core);
                 if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
                     AvisarWhatsApp(InfoBarSeverity.Warning, "A página não abriu",
                         $"{EnderecoWhatsApp} não respondeu ({e.WebErrorStatus}). Confira a conexão e use Atualizar.");
                 else if (avisoWhatsApp is { Severity: InfoBarSeverity.Warning, Title: "A página não abriu" } aviso) aviso.IsOpen = false;
                 HabilitarFaixaWhatsApp();
             };
+            if (fechada) { web.Close(); return; }
             webWhatsApp = web;
             await AplicarTemaWhatsAppAsync(core);
+            if (fechada) return;
             core.Navigate(EnderecoWhatsApp);
         }
         catch
@@ -264,8 +267,7 @@ public sealed partial class MainWindow
     /// e colar imagens), sem a pergunta do navegador. Pedidos de outros endereços seguem o padrão do WebView2 (perguntar).</summary>
     static void AoPedirPermissaoWhatsApp(CoreWebView2 sender, CoreWebView2PermissionRequestedEventArgs e)
     {
-        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var origem)
-            || !origem.Host.Equals(new Uri(EnderecoWhatsApp).Host, StringComparison.OrdinalIgnoreCase)) return;
+        if (!PendenciasWhatsApp.EhWhatsApp(e.Uri)) return;
         if (e.PermissionKind is CoreWebView2PermissionKind.Notifications or CoreWebView2PermissionKind.Microphone
             or CoreWebView2PermissionKind.Camera or CoreWebView2PermissionKind.ClipboardRead)
         {
@@ -274,8 +276,79 @@ public sealed partial class MainWindow
         }
     }
 
+    bool WhatsAppEmFoco => janelaAtiva && moduloAtual == Modulo.WhatsApp;
+
+    void LimparPendenciasWhatsApp()
+    {
+        esperaAvisoWhatsApp.Stop();
+        EncerrarAvisoWhatsApp();
+        pendenciasWhatsApp.Reiniciar(Environment.TickCount64);
+        if (!fechada) TrilhoModulos.DefinirSelo(Modulo.WhatsApp, null, null);
+    }
+
+    void AtualizarSeloWhatsApp(CoreWebView2 core)
+    {
+        if (fechada || !PendenciasWhatsApp.EhWhatsApp(core.Source)) return;
+        var aumentou = pendenciasWhatsApp.Atualizar(core.DocumentTitle, Environment.TickCount64);
+        var total = pendenciasWhatsApp.Total;
+        TrilhoModulos.DefinirSelo(Modulo.WhatsApp, total, total is { } n ? SeloDePendentes.NaoLidas(n) : null);
+        if (total == 0) EncerrarAvisoWhatsApp();
+        if (total is null or 0 || WhatsAppEmFoco) esperaAvisoWhatsApp.Stop();
+        else if (aumentou && !esperaAvisoWhatsApp.IsEnabled) esperaAvisoWhatsApp.Start();
+    }
+
+    static uint? MostrarAvisoWhatsApp(bool silenciosa) =>
+        NotificacoesWindows.Mostrar("WhatsApp", "Você recebeu uma nova mensagem.", Modulo.WhatsApp, silenciosa);
+
+    void AoReceberAvisoWhatsApp(CoreWebView2 sender, CoreWebView2NotificationReceivedEventArgs e)
+    {
+        if (fechada || !PendenciasWhatsApp.EhWhatsApp(e.SenderOrigin)) return;
+        pendenciasWhatsApp.RecebeAvisosDaPagina = true;
+        esperaAvisoWhatsApp.Stop();
+        var aviso = e.Notification;
+        if (MostrarAvisoWhatsApp(aviso.IsSilent) is not { } id) return;
+        e.Handled = true;
+        EncerrarAvisoWhatsApp();
+        idAvisoWhatsApp = id;
+        try
+        {
+            aviso.ReportShown();
+            ultimoAvisoWhatsApp = aviso;
+            aviso.CloseRequested += AoFecharAvisoWhatsApp;
+        }
+        catch (Exception erro) { RegistroErros.Gravar("whatsapp.aviso.exibir", erro); }
+    }
+
+    void AoFecharAvisoWhatsApp(CoreWebView2Notification sender, object args)
+    {
+        if (sender == ultimoAvisoWhatsApp) EncerrarAvisoWhatsApp();
+    }
+
+    void EncerrarAvisoWhatsApp()
+    {
+        if (idAvisoWhatsApp is { } id) _ = NotificacoesWindows.RemoverAsync(id);
+        idAvisoWhatsApp = null;
+        if (ultimoAvisoWhatsApp is not { } aviso) return;
+        ultimoAvisoWhatsApp = null;
+        try
+        {
+            aviso.CloseRequested -= AoFecharAvisoWhatsApp;
+            aviso.ReportClosed();
+        }
+        catch (Exception e) { RegistroErros.Gravar("whatsapp.aviso.fechar", e); }
+    }
+
+    internal void AbrirWhatsAppPorAviso() => Soltar(() => TentarAsync(async () =>
+    {
+        await MudarModuloAsync(Modulo.WhatsApp);
+        if (moduloAtual != Modulo.WhatsApp || fechada) return;
+        try { ultimoAvisoWhatsApp?.ReportClicked(); }
+        finally { EncerrarAvisoWhatsApp(); }
+    }));
+
     void FecharWhatsApp()
     {
+        LimparPendenciasWhatsApp();
         try { webWhatsApp?.Close(); } catch (Exception) { }
         webWhatsApp = null;
     }

@@ -307,17 +307,7 @@
         </Grid>
         <Grid x:Name="AreaCad" Grid.Row="1"/>
       </Grid>
-      <!-- 2026-12-11: WhatsApp Web. O navegador (perfil e extensões próprios) é criado na primeira visita, em AreaWhatsApp (MainWindow.WhatsApp.cs). -->
-      <Grid x:Name="PainelWhatsApp" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
-        <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*">
-          <local:IconeDeModulo Modulo="WhatsApp"/>
-          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="WhatsApp" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-            <TextBlock Text="Conversas do WhatsApp Web, com extensões do Chrome" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
-          </StackPanel>
-        </Grid>
-        <Grid x:Name="AreaWhatsApp" Grid.Row="1"/>
-      </Grid>
+      <Grid x:Name="AreaWhatsApp" Padding="{StaticResource PmvniRecuoPaginaModulo}" Visibility="Collapsed"/>
       <local:PaginaImoveis x:Name="PaginaDeImoveis" Visibility="Collapsed"/>
       <local:PaginaAcompanhamento x:Name="PaginaDeAcompanhamento" Visibility="Collapsed"/>
       <Grid x:Name="PainelDoCorreio" RowSpacing="{StaticResource PmvniEspacoModulo}" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">

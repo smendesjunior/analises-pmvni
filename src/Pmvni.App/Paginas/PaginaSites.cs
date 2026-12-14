@@ -33,10 +33,6 @@ public sealed partial class PaginaSites : Grid
     // minuto e logo depois de cada mudança de endereço, e de todos os domínios por onde o site passou (o login pode estar em outro).
     readonly DispatcherTimer guardar = new() { Interval = TimeSpan.FromMinutes(1) };
     readonly Dictionary<Modulo, HashSet<string>> hostsVistos = new();
-    readonly Grid cabecalho = new() { Style = (Style)Application.Current.Resources["PmvniCabecalhoModulo"] };
-    readonly ContentPresenter icone = new();
-    readonly TextBlock descricao = new() { Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"], TextWrapping = TextWrapping.Wrap };
-    readonly TextBlock titulo = new() { Style = (Style)Application.Current.Resources["PmvniTituloPaginaStyle"] };
     Modulo? atual;
     Task? restauracaoCookies;
     readonly HashSet<Modulo> carregando = [];
@@ -59,25 +55,8 @@ public sealed partial class PaginaSites : Grid
 
     public PaginaSites()
     {
-        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        cabecalho.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        AutomationProperties.SetHeadingLevel(titulo, AutomationHeadingLevel.Level1);
-        var textos = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };   // como nos outros módulos
-        textos.Children.Add(titulo);
-        textos.Children.Add(descricao);
-        SetColumn(textos, 1);
-        AutomationProperties.SetAccessibilityView(icone, AccessibilityView.Raw);
-        cabecalho.Children.Add(icone);
-        cabecalho.Children.Add(textos);
-        // 2026-12-02: padrão dos módulos (Estilos.xaml, PmvniEspacoModulo): 12 da barra de botões ao cabeçalho (6 da faixa + 6 aqui) e 12
-        // do cabeçalho ao site.
-        cabecalho.Margin = (Thickness)Application.Current.Resources["PmvniRecuoPaginaModulo"];
-        Children.Add(cabecalho);
-        GarantirMoldura();   // a moldura aparece já, antes de o site carregar
-        SetRow(progresso, 1);
-        SetRow(aviso, 1);
+        Padding = (Thickness)Application.Current.Resources["PmvniRecuoPaginaModulo"];
+        MontarMoldura(this);
         progresso.VerticalAlignment = VerticalAlignment.Top;
         progresso.HorizontalAlignment = HorizontalAlignment.Center;
         progresso.Margin = new Thickness(12);
@@ -205,12 +184,6 @@ public sealed partial class PaginaSites : Grid
     /// <summary>Mostra o site do módulo (cria o navegador na primeira vez).</summary>
     public async Task MostrarAsync(Modulo m)
     {
-        if (atual != m)
-        {
-            icone.Content = new IconeDeModulo { Modulo = m };
-            titulo.Text = Modulos.Rotulo(m);
-            descricao.Text = Modulos.Descricao(m);
-        }
         atual = m;
         AjustarMemoria();
         foreach (var (mod, w) in navegadores) w.Visibility = mod == m ? Visibility.Visible : Visibility.Collapsed;
@@ -238,28 +211,29 @@ public sealed partial class PaginaSites : Grid
         return criando[m] = CriarAsync(m);
     }
 
-    Border? moldura;
-    /// <summary>A borda (1) mais a folga (2) entre a moldura e o site.</summary>
     const double FolgaDaMoldura = 3;
 
-    /// <summary>A moldura do site (2026-12-02): cartão em Mica (camada translúcida sobre o Mica da janela), com a sombra da barra de botões
-    /// (PmvniSuperficieElevada) e a borda dos cartões; fica por trás do navegador, que entra 2 px para dentro. Criada uma vez.</summary>
-    void GarantirMoldura()
+    // Os sites e o WhatsApp ocupam a página inteira abaixo da faixa de comandos.
+    internal static void MontarMoldura(Grid area)
     {
-        if (moldura is not null) return;
         var r = Application.Current.Resources;
-        moldura = new Border
+        var moldura = new Border
         {
             CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), IsHitTestVisible = false,
             BorderBrush = (Microsoft.UI.Xaml.Media.Brush)r["CardStrokeColorDefaultBrush"],
             Background = (Microsoft.UI.Xaml.Media.Brush)(r.TryGetValue("LayerOnMicaBaseAltFillColorDefaultBrush", out var mica) ? mica : r["LayerFillColorDefaultBrush"]),
-            Margin = new Thickness(0, (double)r["PmvniEspacoModulo"], 0, 0),
             Style = (Style)r["PmvniSuperficieElevada"],
         };
         AutomationProperties.SetAccessibilityView(moldura, AccessibilityView.Raw);
-        SetRow(moldura, 1);
         Canvas.SetZIndex(moldura, -1);
-        Children.Insert(0, moldura);
+        area.Children.Insert(0, moldura);
+    }
+
+    internal static void EncaixarNaMoldura(Grid area, WebView2 web)
+    {
+        web.Margin = new Thickness(FolgaDaMoldura);
+        CantosArredondados.Aplicar(web, 8 - FolgaDaMoldura);
+        area.Children.Insert(0, web);
     }
 
     async Task<CoreWebView2> CriarAsync(Modulo m)
@@ -268,15 +242,7 @@ public sealed partial class PaginaSites : Grid
         var web = new WebView2 { AllowDrop = true, Visibility = atual == m ? Visibility.Visible : Visibility.Collapsed };
         AutomationProperties.SetName(web, Modulos.Rotulo(m));
         navegadores[m] = web;
-        SetRow(web, 1);
-        // 2026-12-02: o site é um cartão como os blocos dos módulos: 12 abaixo do cabeçalho, bordas alinhadas e cantos de 8 (recorte na
-        // composição, porque o WebView2 desenha por conta própria; a moldura é desenhada por cima).
-        // A moldura (Mica, sombra, borda) fica por trás; o site entra 2 px para dentro dela (1 da borda + 2 de folga), com cantos de 6.
-        var espaco = (double)Application.Current.Resources["PmvniEspacoModulo"];
-        web.Margin = new Thickness(FolgaDaMoldura, espaco + FolgaDaMoldura, FolgaDaMoldura, FolgaDaMoldura);
-        CantosArredondados.Aplicar(web, 8 - FolgaDaMoldura);   // concêntrico com a moldura
-        Children.Insert(0, web);
-        GarantirMoldura();
+        EncaixarNaMoldura(this, web);
         try
         {
             await web.EnsureCoreWebView2Async(await Ambiente());

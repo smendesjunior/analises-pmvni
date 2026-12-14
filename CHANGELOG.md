@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.13.0
+
+- WhatsApp, GPI, Alfresco e GED (Essencial) ganharam espaço vertical com a remoção do cabeçalho abaixo dos comandos.
+- O ícone do WhatsApp na barra lateral mostra o total de não lidas informado pelo WhatsApp Web. Depois do primeiro acesso, o Editor carrega o WhatsApp em segundo plano ao iniciar.
+- O Windows avisa quando chegam mensagens, sem exibir o conteúdo. Clique no aviso para abrir o WhatsApp no Editor.
+
 ## 6.12.0
 
 - Os menus e os resultados da pesquisa aparecem com uma transição curta. Na faixa de opções, os comandos entram pelo lado da aba escolhida.

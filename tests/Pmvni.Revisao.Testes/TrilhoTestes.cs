@@ -27,7 +27,7 @@ public class TrilhoTestes
     }
 
     [Fact]
-    public void todos_os_modulos_usam_glifos_no_trilho_e_nos_cabecalhos()
+    public void todos_usam_glifos_no_trilho_e_os_navegadores_dispensam_cabecalho()
     {
         var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
         var glifos = File.ReadAllText(Path.Combine(app, "Controles", "IconeDeModulo.cs"));
@@ -46,8 +46,13 @@ public class TrilhoTestes
                 .Where(e => e.Name.LocalName == "IconeDeModulo")
                 .Select(e => (string?)e.Attribute("Modulo")))
             .ToHashSet();
-        Assert.All(Enum.GetValues<Modulo>().Where(m => !Modulos.EhSite(m)), m => Assert.Contains(m.ToString(), xaml));
-        Assert.Contains("new IconeDeModulo { Modulo = m }", File.ReadAllText(Path.Combine(app, "Paginas", "PaginaSites.cs")));
+        foreach (var m in Enum.GetValues<Modulo>())
+            Assert.Equal(!Modulos.EhSite(m) && m != Modulo.WhatsApp, xaml.Contains(m.ToString()));
+        var area = XDocument.Load(Path.Combine(app, "MainWindow.xaml")).Descendants()
+            .Single(e => (string?)e.Attribute(X + "Name") == "AreaWhatsApp");
+        Assert.Empty(area.Elements());
+        Assert.Null(area.Attribute("RowDefinitions"));
+        Assert.DoesNotContain("PmvniCabecalhoModulo", File.ReadAllText(Path.Combine(app, "Paginas", "PaginaSites.cs")));
     }
 
     [Fact]

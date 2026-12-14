@@ -76,7 +76,7 @@ const regras = [
     [/Pmvni\.Legislacao\/TextoPesquisa/, '', {Legislacao:/Indice|LeituraPadronizada/,Web:/LeitorLegislacao/}],
     [/Pmvni\.App\/.*(?:Pesquisa|Atalhos)/i, 'comandos', {Revisao:/PesquisaGeral|Atalhos/}],
     [/\/(?:.*Ajustes|.*ModelosIa|.*ModeloIaAjuste)/i, 'agentes', {Revisao:/Ajustes|ModelosIa|ModeloIa|PaginaIa|PreDefinicoesModelos/}],
-    [/WhatsApp|\/RXAssistente\//i, 'comandos', {Revisao:/Trilho|Faixas/}, /whatsapp|rxassistente/i],
+    [/WhatsApp|NotificacoesWindows|\/RXAssistente\//i, 'comandos', {Revisao:/Trilho|Faixas|PendenciasWhatsApp/}, /whatsapp|rxassistente/i],
     [/Correio|correio-imap/i, 'correio', {Revisao:/Correio/}, /correio/i],
     [/\/Sites\/|PaginaSites|ConfigSites|CofreSites|MainWindow\.Sites/i, 'sites', {Revisao:/ConfigSites/}, /sites/i],
     [/^src\/Pmvni\.App\/(?:Cad\/|Recursos\/cad[.-]|(?:MainWindow\.|Logica\/|Paginas\/)[^/]*Cad(?!astro))/i, 'cad comandos',

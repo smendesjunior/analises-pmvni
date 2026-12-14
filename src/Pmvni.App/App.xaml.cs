@@ -36,13 +36,14 @@ public partial class App : Application
         var principal = janela = new MainWindow();
         var fila = principal.DispatcherQueue;
         principal.Closed += (_, _) => janela = null;
-        NotificacoesWindows.Registrar(() => fila.TryEnqueue(() =>
+        NotificacoesWindows.Registrar(destino => fila.TryEnqueue(() =>
         {
             if (janela is not { } aberta) return;
             if (aberta.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter
                 { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } apresentador)
                 apresentador.Restore();
             aberta.Activate();
+            if (destino == Modulo.WhatsApp) aberta.AbrirWhatsAppPorAviso();
         }));
         principal.Activate();
         if (!Autoteste.Ativo) _ = Task.Run(LimpezaDeTemporarios.ExecutarPeriodicamenteAsync);

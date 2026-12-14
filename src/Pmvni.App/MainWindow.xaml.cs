@@ -270,6 +270,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = PrepararSitesAoAbrirAsync());
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = IniciarAsync());
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, IniciarSelos);
+            // Uma sessão já configurada pode receber mensagens antes da primeira visita ao módulo.
+            if (!Autoteste.Ativo && Argumentos.Atual is { Captura: null, AnexarLeis: null } && Directory.Exists(PastaWhatsApp))
+                DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => Soltar(EntrarNoWhatsAppAsync));
         }
     }
 
@@ -962,7 +965,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         PaginaDeSites.Visibility = Modulos.EhSite(m) ? Visibility.Visible : Visibility.Collapsed;
         PainelPdf.Visibility = m == Modulo.Pdf ? Visibility.Visible : Visibility.Collapsed;
         PainelCad.Visibility = m == Modulo.Cad ? Visibility.Visible : Visibility.Collapsed;
-        PainelWhatsApp.Visibility = m == Modulo.WhatsApp ? Visibility.Visible : Visibility.Collapsed;
+        AreaWhatsApp.Visibility = m == Modulo.WhatsApp ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeImoveis.Visibility = m == Modulo.Imoveis ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAcompanhamento.Visibility = m == Modulo.Acompanhamento ? Visibility.Visible : Visibility.Collapsed;
         PaginaDeAlvaras.Visibility = m == Modulo.Alvaras ? Visibility.Visible : Visibility.Collapsed;
