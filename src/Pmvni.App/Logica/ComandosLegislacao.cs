@@ -7,7 +7,7 @@ public static class ComandosLegislacao
     /// <summary>A dica de Copiar e Copiar citação sem seleção.</summary>
     public const string DicaSemSelecao = "Selecione um trecho do texto.";
 
-    /// <summary>Sempre: Gerenciar anexos, Importar, Abrir, Recentes, Pesquisar em ▾ (com "Em todas as leis") e Lista de leis; Anexar PDFs…
+    /// <summary>Sempre: Gerenciar anexos, Consultar outras leis, Pesquisar em ▾ (com "Em todas as leis") e Lista de leis; Anexar PDFs…
     /// fora do catálogo só leitura. Com uma lei aberta: páginas, os 4 de escala, "Nesta lei" e
     /// Imprimir (a janela o habilita por <see cref="ComandosImpressao"/>, que vale para todos os módulos); as ocorrências se ela tem texto, Marcadores
     /// se ela tem marcadores, Copiar e Copiar citação com texto selecionado. Com a página e o total conhecidos (2026-11-28), Página anterior
@@ -17,7 +17,7 @@ public static class ComandosLegislacao
     {
         var h = new HashSet<string>(StringComparer.Ordinal)
         {
-            ComandosApp.LegislacaoConsultar, ComandosApp.LegislacaoGerenciar, ComandosApp.ArquivoImportar, ComandosApp.ArquivoAbrir, ComandosApp.ArquivoRecentes,
+            ComandosApp.LegislacaoConsultar, ComandosApp.LegislacaoGerenciar,
             ComandosApp.LegislacaoEscopo, ComandosApp.LegislacaoEscopoTodas, ComandosApp.LegislacaoLista,
         };
         if (!somenteLeitura) h.Add(ComandosApp.LegislacaoAnexar);

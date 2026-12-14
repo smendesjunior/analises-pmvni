@@ -34,9 +34,9 @@
     </Grid.RowDefinitions>
 
     <!-- Título -->
-    <Grid x:Name="Cabecalho" SizeChanged="AoDimensionarCabecalho" RowDefinitions="Auto,Auto" Style="{StaticResource PmvniCabecalhoModulo}">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <!-- A aba da planilha (só aparece com mais de uma): escolhida pelo nome e lembrada, para reordenar as abas no Excel não trocar a aba. -->
+    <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
+      <TextBlock Text="Acompanhamento" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+      <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoSubtitulo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
       <local:PainelQuebra x:Name="Acoes" Grid.Column="2" Espaco="8" VerticalAlignment="Center">
       <DropDownButton x:Name="BotaoExportar" x:FieldModifier="internal" AutomationProperties.Name="Exportar">
         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Exportar}" FontSize="16"/><TextBlock Text="Exportar"/></StackPanel>
@@ -90,11 +90,6 @@
         </ToggleButton>
         </Grid>
       </local:PainelQuebra>
-      <local:IconeDeModulo Modulo="Acompanhamento"/>
-      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="Acompanhamento" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-        <TextBlock ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" x:Name="TextoSubtitulo" x:FieldModifier="internal" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
-      </StackPanel>
     </Grid>
 
     <!-- 2026-12-02: os blocos levam o espaço de 12 na margem de cima (o resumo escondido não soma espaço, como somava o RowSpacing). -->

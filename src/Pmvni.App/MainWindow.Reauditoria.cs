@@ -131,7 +131,7 @@ public sealed partial class MainWindow
         if (!MesmaOrigem() || pendentes.Quantidade > 0) return;
         var contexto = grupo is not null ? ContextoParaAjuste(origem.Revisao.Projeto, grupo) : null;
         var pedido = new PedidoReauditoria(execucao.Pasta, perfil, itens, origem.Caminho, etapa, instrucao, contexto);
-        var iniciada = await PartirAsync(async () => await sessaoNR.ReauditarAsync(execucao, pedido, await ajustes.ResolverPastaQgisAsync(), ajustes.PastaKit, ajustes.PastaKitEfetiva), null);
+        var iniciada = await PartirAsync(async () => await sessaoNR.ReauditarAsync(execucao, pedido, await ajustes.ResolverPastaQgisAsync(), ajustes.PastaKit, ajustes.PastaKitEfetiva), null, execucao.Processo.Protocolo);
         if (iniciada is null) return;
         MostrarMensagem(InfoBarSeverity.Informational, titulo, instrucao is not null ? FluxoReauditoria.IniciadaInstrucao : FluxoReauditoria.Iniciada(etapa, itens.Count));
         AtualizarComandos();

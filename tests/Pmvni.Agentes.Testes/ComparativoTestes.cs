@@ -87,6 +87,46 @@ public sealed class ComparativoTestes
         Assert.Contains("IGUAL 1 • DIFERENTE 0", Html(dados, pasta));
     }
 
+    [Theory]
+    [InlineData("id-repetido")]
+    [InlineData("folha-ausente")]
+    [InlineData("registro-ilegivel")]
+    [InlineData("par-inexistente")]
+    public void Modelo_NaoDeclaraIguaisComVinculoInvalido(string falha)
+    {
+        using var pasta = Ambiente.PastaDeTeste("cmp-inconsistente");
+        var c = Cenario();
+        c["resultado"] = "IGUAIS";
+        c["resumo"] = "Resumo incompatível com a conferência.";
+        c["pares"]![0]!["situacao"] = "IGUAL";
+        if (falha != "par-inexistente") c["diferencas"] = new JsonArray();
+        switch (falha)
+        {
+            case "id-repetido": c["pares"]![1]!["id"] = "p01"; break;
+            case "folha-ausente": c["pares"]![1]!["b"] = null; break;
+            case "registro-ilegivel": c["pares"]![1] = "inválido"; break;
+            case "par-inexistente": c["diferencas"]![0]!["par"] = "P99"; break;
+        }
+        var dados = ModeloComparativo.Montar(Dados(), c);
+        Assert.Equal(ModeloComparativo.Inconclusivo, ModeloComparativo.ResultadoDe(dados));
+        Assert.DoesNotContain("Resumo incompatível", dados["conclusao"]!.ToString());
+        Assert.Contains(dados["itens"]!.AsArray(), i => i!["situacao"]!.ToString() == "NAO_COMPROVADO");
+        if (falha == "id-repetido") Assert.Contains("2 não verificados", dados["comparativo"]!["resumo_pares"]!.ToString());
+        Importar(dados, pasta);
+    }
+
+    [Fact]
+    public void Modelo_DiferencaNoParMarcadoIgualCorrigeResumoECapa()
+    {
+        var c = Cenario();
+        c["pares"]![0]!["situacao"] = "IGUAL";
+        var dados = ModeloComparativo.Montar(Dados(), c);
+        Assert.Equal(ModeloComparativo.Diferentes, ModeloComparativo.ResultadoDe(dados));
+        Assert.Equal("DIVERGENCIA_INTERNA", dados["comparativo"]!["pares"]![0]!["situacao"]!.ToString());
+        Assert.Contains("1 igual • 1 diferente", dados["comparativo"]!["resumo_pares"]!.ToString());
+        Assert.Contains(dados["fontes"]!.AsArray(), f => f!["texto"]!.ToString().Contains("marcou o par P01 como igual"));
+    }
+
     [Fact]
     public void Modelo_SemEntregaDaIaSaiInconclusivoEImporta()
     {
@@ -196,6 +236,7 @@ public sealed class ComparativoTestes
         else
         {
             Assert.Equal("exec", args[0]);
+            Assert.Contains("model_context_window=500000", args);
             Assert.Contains("model=\"gpt-6.1-sol\"", args);
             Assert.Contains("model_reasoning_effort=\"high\"", args);
         }
@@ -221,6 +262,29 @@ public sealed class ComparativoTestes
         Assert.Equal(ModeloComparativo.Inconclusivo, fim.Resultado);
         Assert.Contains("código 1", fim.Mensagem);
         Importar(JsonNode.Parse(File.ReadAllText(fim.Dados!))!.AsObject(), pasta);
+    }
+
+    [Theory]
+    [InlineData(Provedor.ChatGpt, "outra-execucao")]
+    [InlineData(Provedor.Claude, null)]
+    public async Task Orquestracao_EntregaSemVinculoGeraInconclusivoSemRepetirSessao(Provedor provedor, string? id)
+    {
+        using var pasta = Ambiente.PastaDeTeste("cmp-origem");
+        var (orq, pedido) = Montar(pasta, provedor, c =>
+        {
+            var entrega = c["comparacao"]!.AsObject();
+            entrega["id_execucao"] = id;
+            c["comparacao_texto"] = entrega.ToJsonString();
+            c.Remove("comparacao");
+        });
+        var fim = await Ambiente.Com(orq.ExecutarAsync(pedido, new Progress<string>(), CancellationToken.None), Limite);
+        Assert.Equal("sem_resultado", fim.Situacao);
+        Assert.Equal(ModeloComparativo.Inconclusivo, fim.Resultado);
+        Assert.Contains("não identifica esta execução", fim.Mensagem);
+        Assert.Single(File.ReadAllLines(Path.Combine(fim.Pasta, "chamadas-comparativo.jsonl")));
+        var dados = JsonNode.Parse(File.ReadAllText(fim.Dados!))!.AsObject();
+        Assert.DoesNotContain("Largura da escada", dados.ToJsonString());
+        Importar(dados, pasta);
     }
 
     [Fact]

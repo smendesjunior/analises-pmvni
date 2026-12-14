@@ -346,6 +346,8 @@ public sealed partial class MainWindow
         Ac.Resumo.Visibility = Visibility.Collapsed;
         Ac.TextoVazio.Text = texto;
         Ac.TextoSubtitulo.Text = "Controle de tramitação";
+        ToolTipService.SetToolTip(Ac.TextoSubtitulo, null);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Ac.TextoSubtitulo, Ac.TextoSubtitulo.Text);
         Ac.Rodape.Text = "";
         MostrarPainel(null);
     }
@@ -471,9 +473,10 @@ public sealed partial class MainWindow
         Ac.Vazio.Visibility = Visibility.Collapsed;
         Ac.RolagemTabela.Visibility = Visibility.Visible;
         CalcularColunasVisiveis(p);
-        var partes = new[] { p.Subtitulo.Length > 0 ? p.Subtitulo : "Controle de tramitação", p.Aba }.Where(x => x.Length > 0);
-        Ac.TextoSubtitulo.Text = string.Join(" • ", partes);
-        ToolTipService.SetToolTip(Ac.TextoSubtitulo, p.Titulo.Length > 0 ? p.Titulo : null);
+        var contexto = Faixas.ContextoAcompanhamento(p.Titulo, p.Subtitulo, p.Aba);
+        Ac.TextoSubtitulo.Text = contexto.Texto;
+        ToolTipService.SetToolTip(Ac.TextoSubtitulo, contexto.Dica);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Ac.TextoSubtitulo, contexto.Dica);
         preenchendoAba = true;
         Ac.CaixaAba.ItemsSource = p.Abas.ToList();
         Ac.CaixaAba.SelectedItem = p.AbaPedidaAusente ? null : p.Aba;
@@ -1262,17 +1265,11 @@ public sealed partial class MainWindow
     {
         var tem = !string.IsNullOrWhiteSpace(ajustes.PlanilhaAcompanhamento);
         var lida = planilha is not null;
-        Faixa.Habilitar(ComandosApp.AcompanhamentoNovo, lida);
-        Faixa.Habilitar(ComandosApp.AcompanhamentoEditar, lida && linhaEscolhida is not null);
-        Faixa.Habilitar(ComandosApp.AcompanhamentoExcluir, lida && linhaEscolhida is not null);
-        Faixa.Habilitar(ComandosApp.AcompanhamentoDetectar, planilha is { AbaPedidaAusente: false });
+        foreach (var id in Faixas.IdsAcompanhamento)
+            Faixa.Habilitar(id, Faixas.HabilitarAcompanhamento(id, tem, lida, linhaEscolhida is not null, planilha?.AbaPedidaAusente == true));
         Faixa.DefinirDica(ComandosApp.AcompanhamentoDetectar, !lida ? "Escolha a planilha de acompanhamento primeiro."
             : planilha!.AbaPedidaAusente ? "Escolha uma aba disponível para gravar os dados."
             : "Preenche local, profissional e inscrição em branco com dados dos relatórios, da consulta QGIS, do BCI e das pranchas.");
-        Faixa.Habilitar(ComandosApp.AcompanhamentoRecarregar, tem);
-        Faixa.Habilitar(ComandosApp.AcompanhamentoAbrirExcel, tem);
-        Faixa.Habilitar(ComandosApp.AcompanhamentoImportar, true);
-        Faixa.Habilitar(ComandosApp.AcompanhamentoConfigurar, true);
         Ac.BotaoExportar.IsEnabled = lida;
         Ac.BotaoFiltrar.IsEnabled = lida;
         const string semPlanilha = "Abra uma planilha de acompanhamento.";

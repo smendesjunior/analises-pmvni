@@ -90,6 +90,11 @@ public sealed partial class MainWindow
             if (!atualizandoAjustes && p.CaixaTema.SelectedItem is ComboBoxItem { Tag: string tema } && tema != ajustes.Tema) EscolherTema(tema);
         };
         AoEscolher(p.CaixaAbrirEm, v => ajustes.AbrirEm = (string)v);
+        AoAlternar(p.AlternarPreviaWhatsApp, sim =>
+        {
+            ajustes.PreviaWhatsApp = sim;
+            if (!sim) EncerrarAvisoWhatsApp();
+        });
         AoAlternar(p.AlternarJanela, sim => { ajustes.LembrarJanela = sim; if (!sim) ajustes.Janela = null; });
         AoEscolher(p.CaixaRecentes, v => { ajustes.RecentesMax = (int)v; AtualizarRecentes(); });
         p.BotaoLimparRecentes.Click += (_, _) => LimparListaDeRecentes();
@@ -267,6 +272,8 @@ public sealed partial class MainWindow
             MostrarArquivosNosAjustes();
             MostrarModelosIa();
             p.AlternarJanela.IsOn = ajustes.LembrarJanela;
+            p.AlternarPreviaWhatsApp.IsOn = ajustes.PreviaWhatsApp && !ajustes.SomenteLeitura;
+            p.AlternarPreviaWhatsApp.IsEnabled = !ajustes.SomenteLeitura;
             p.AlternarMarcas.IsOn = ajustes.MarcasRevisao;
             p.AlternarPaineis.IsOn = ajustes.LembrarPaineis;
             p.AlternarAbrirPdf.IsOn = ajustes.DespachoAbrirPdf;
@@ -874,6 +881,14 @@ public sealed partial class MainWindow
             var severidade = codigo switch { "0" => InfoBarSeverity.Success, "3" => InfoBarSeverity.Informational, "1" or "2" or "42" => InfoBarSeverity.Error, _ => InfoBarSeverity.Warning };
             MostrarMensagem(severidade, linha is null ? "Atualização do kit" : linha.Componente.Nome, texto);
             p.TextoResultadoComponentes.Text = texto;
+            if (!fechada && codigo != "3")
+            {
+                // Falhas de abertura do instalador podem conter caminhos e dados do processo.
+                var resumo = codigo == "1" ? "Não foi possível atualizar. Veja o motivo no painel Kit PMVNI."
+                    : codigo == "10" ? "Há itens a verificar. Confira o andamento no painel Kit PMVNI."
+                    : texto;
+                NotificacoesWindows.Mostrar(AssuntoAviso.Kit, linha is null ? "Atualização do kit PMVNI" : "Kit PMVNI · " + nome, resumo);
+            }
         }
         try
         {
@@ -937,7 +952,6 @@ public sealed partial class MainWindow
             var resultado = linha is null ? ComponentesDoKit.TextoDoCodigo(codigo)
                 : codigo == "0" ? nome + ": pronto." : ComponentesDoKit.TextoDoCodigo(codigo);
             Resultado(codigo, resultado);
-            if (codigo != "3") NotificacoesWindows.Mostrar(linha is null ? "Atualização do kit PMVNI" : "Kit PMVNI · " + nome, resultado);
         }
         catch (Exception e)
         {
@@ -978,7 +992,7 @@ public sealed partial class MainWindow
         if (e.Etapa == EtapaAtualizacao.Pronta && !notificouAtualizacaoPronta)
         {
             notificouAtualizacaoPronta = true;
-            NotificacoesWindows.Mostrar("Atualização do Editor pronta", "A nova versão será usada na próxima abertura do Editor.");
+            NotificacoesWindows.Mostrar(AssuntoAviso.Atualizacao, "Atualização do Editor pronta", e.Texto);
         }
     }
 

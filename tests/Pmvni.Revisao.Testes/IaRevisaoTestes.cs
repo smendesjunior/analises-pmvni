@@ -103,7 +103,7 @@ public class IaRevisaoTestes
         var codex = IaDespacho.Montar(null, @"C:\x\codex.exe", @"C:\tmp", comPasta: false, []);
         Assert.True(codex.Codex);
         Assert.Equal(new[] { "-a", "never", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--disable", "plugins", "--disable", "apps",
-            "--disable", "hooks", "-c", "web_search=\"disabled\"", "--disable", "shell_tool", "--cd", @"C:\tmp", "--output-last-message" }, codex.Argumentos.Take(19));
+            "--disable", "hooks", "-c", "web_search=\"disabled\"", "--disable", "shell_tool", "-c", "model_context_window=500000", "--cd", @"C:\tmp", "--output-last-message" }, codex.Argumentos.Take(21));
         Assert.DoesNotContain("-m", codex.Argumentos);
         Assert.DoesNotContain("--ephemeral", codex.Argumentos);
     }

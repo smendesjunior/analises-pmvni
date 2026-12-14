@@ -27,12 +27,9 @@
         </VisualState>
       </VisualStateGroup>
     </VisualStateManager.VisualStateGroups>
-    <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto">
-      <local:IconeDeModulo Modulo="Alvaras"/>
-      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-        <TextBlock Text="Alvarás" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-        <TextBlock Text="Localize processos e consulte os documentos digitalizados do acervo." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-      </StackPanel>
+    <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
+      <TextBlock Text="Alvarás" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+      <TextBlock Text="Localize processos e consulte os documentos digitalizados do acervo." Style="{StaticResource PmvniSecondaryTextStyle}"/>
       <ProgressRing x:Name="Anel" x:FieldModifier="internal" Grid.Column="2" IsActive="False" Width="18" Height="18" VerticalAlignment="Center"/>
     </Grid>
 

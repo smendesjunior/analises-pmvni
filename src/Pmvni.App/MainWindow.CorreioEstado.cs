@@ -66,7 +66,7 @@ public sealed partial class MainWindow
         }
         contextoDaBuscaAberta = contextoDoCorreio;
         PesquisaCorreio.Visibility = Visibility.Visible;
-        AjustarBuscaDoCorreio(CabecalhoCorreio.ActualWidth);
+        AjustarBuscaDoCorreio(Faixa.ActualWidth);
         Movimento.Faixa(PesquisaCorreio);
         TermoDeBuscaCorreio.Focus(FocusState.Programmatic);
     }
@@ -76,7 +76,6 @@ public sealed partial class MainWindow
         contextoDaBuscaAberta = null;
         TermoDeBuscaCorreio.Text = "";
         PesquisaCorreio.Visibility = Visibility.Collapsed;
-        DadosPastaCorreio.Visibility = Visibility.Visible;
     }
 
     async void AoTeclarBuscaDoCorreio(object sender, KeyRoutedEventArgs e)
@@ -103,11 +102,8 @@ public sealed partial class MainWindow
 
     void AjustarBuscaDoCorreio(double largura)
     {
-        var compacto = largura < 560;
-        DadosPastaCorreio.Visibility = compacto ? Visibility.Collapsed : Visibility.Visible;
-        Microsoft.UI.Xaml.Controls.Grid.SetColumn(PesquisaCorreio, compacto ? 1 : 2);
-        Microsoft.UI.Xaml.Controls.Grid.SetColumnSpan(PesquisaCorreio, compacto ? 2 : 1);
-        PesquisaCorreio.Width = compacto ? double.NaN : Math.Clamp(largura * .42, 240, 400);
+        // A própria faixa quebra a linha das ações quando não há espaço para título e abas.
+        PesquisaCorreio.Width = Math.Max(0, Math.Min(largura - 24, Math.Clamp(largura * .42, 240, 400)));
     }
 
     void ReiniciarEstadoDoCorreio()

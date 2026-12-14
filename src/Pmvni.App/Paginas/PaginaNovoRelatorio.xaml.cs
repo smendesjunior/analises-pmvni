@@ -21,7 +21,6 @@ public sealed partial class PaginaNovoRelatorio : UserControl
         CaixaPedido.PlaceholderText = FluxoNovoRelatorio.DicaPedido;
         PainelFormulario.SizeChanged += (_, _) => AjustarFormulario();
         CartaoProcesso.SizeChanged += (_, _) => AjustarFormulario();
-        CabecalhoFormulario.SizeChanged += (_, _) => AjustarFormulario();
         CategoriasAnexos.SizeChanged += (_, e) =>
             CabecalhoAnexos.Visibility = Visivel(e.NewSize.Width >= LinhaCategoriaAnexos.LarguraTabela);
         RolagemMonitor.SizeChanged += (_, e) => AjustarColunasExecucao(e.NewSize.Width);
@@ -49,14 +48,8 @@ public sealed partial class PaginaNovoRelatorio : UserControl
             Grid.SetRow(campo, compacta ? indice : 0);
             Grid.SetColumnSpan(campo, compacta ? 3 : 1);
         }
-        Grid.SetColumnSpan((FrameworkElement)CabecalhoFormulario.Children[0], compacta ? 2 : 1);
-        Grid.SetRow(AcoesFormulario, compacta ? 1 : 0);
-        Grid.SetColumn(AcoesFormulario, compacta ? 0 : 1);
-        Grid.SetColumnSpan(AcoesFormulario, compacta ? 2 : 1);
-        CabecalhoFormulario.RowSpacing = compacta ? 8 : 0;
-
         bool ampla = util >= 940;
-        bool fixar = ampla && PainelFormulario.ActualHeight - CabecalhoFormulario.ActualHeight - CartaoProcesso.ActualHeight > 260;
+        bool fixar = ampla && PainelFormulario.ActualHeight - CartaoProcesso.ActualHeight > 260;
         ColunaFormulario.Height = fixar ? PainelFormulario.ActualHeight - 32 : double.NaN;
         GradeEtapas.ColumnSpacing = ampla ? 20 : 0;
         GradeEtapas.RowSpacing = ampla ? 0 : 16;

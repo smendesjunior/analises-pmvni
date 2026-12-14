@@ -13,6 +13,9 @@ public static class RotaCodex
     /// <summary>A variável com que o editor declara ao <c>executar_analise_62.py</c> a rota das sessões técnicas: <c>openai</c> ou <c>codex-lb</c>.</summary>
     public const string Variavel = "PMVNI_ANALISE_ROTA_CODEX";
 
+    // Somente inferências do Editor. Não alterar config.toml, sondagens do catálogo ou a conta.
+    public const string JanelaEditor = "model_context_window=500000";
+
     internal static string[] ArgumentosConta(string rota) =>
         ["-c", $"model_provider=\"{rota}\"", "-c", "forced_login_method=\"chatgpt\""];
 

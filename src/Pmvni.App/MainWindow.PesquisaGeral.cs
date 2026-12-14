@@ -538,7 +538,7 @@ public sealed partial class MainWindow
                 await MudarModuloAsync(m);
                 break;
             case TipoResultadoGeral.Funcao when item.Dado is string id:
-                // O comando vale no módulo à vista se a faixa dele o tem (Arquivo, Ajuda, Novo despacho…); senão, vai ao módulo dele primeiro.
+                // O comando vale no módulo à vista se a faixa dele o tem (Imprimir, Ajuda, Novo despacho…); senão, vai ao módulo dele primeiro.
                 var alvo = Faixas.Comandos(Faixas.Para(moduloAtual)).Any(c => c.Id == id) ? moduloAtual : item.Modulo ?? moduloAtual;
                 if (alvo != moduloAtual)
                 {

@@ -7,24 +7,44 @@ namespace Pmvni.App;
 /// <summary>Uma pré-definição de Ajustes › Modelos da análise: a família de modelos que ela usa em todas as etapas.</summary>
 public sealed record PreDefinicaoModelos(string Id, string Nome, string Familia, string Descricao);
 
-/// <summary>2026-12-02: as pré-definições de Ajustes › Modelos da análise. Cada uma põe, de uma vez, o modelo mais novo de uma família
-/// (o mais recente que a lista do provedor tem) em todos os grupos e na auditoria final, com a distribuição de níveis das definições de
-/// 2026-12-02 (grupos 1 e 2 baixo, 3 a 15 médio, auditoria alto). ChatGPT: Terra (as definições atuais), Sol e Astra. Claude: Sonnet (as
-/// definições atuais), Opus e Fable. Antigravity (2026-12-11): Carbon (as definições atuais), Hydrogen e Neon. Quem mexe num grupo à mão vê "Personalizada". Sem WinUI, para os testes.</summary>
+/// <summary>Perfis por família, padrão misto do plugin e configuração exata salva localmente por provedor.</summary>
 public static class PreDefinicoesModelos
 {
     public const string Personalizada = "personalizada";
+    public const string Padrao = "padrao";
+    public const string Salva = "salva";
+    static readonly string[] Etapas = [.. Enumerable.Range(1, 15).Select(i => i.ToString(CultureInfo.InvariantCulture)), "auditoria"];
+
+    internal static bool Completa(IEnumerable<string> etapas) => etapas.ToHashSet(StringComparer.Ordinal).SetEquals(Etapas);
+
+    /// <summary>Uma configuração salva não deve ser convertida silenciosamente para outro modelo ou nível.</summary>
+    internal static string? Impedimento(IReadOnlyDictionary<string, (string Modelo, string Esforco)> salva,
+        IReadOnlyList<ModeloIa> catalogo, IReadOnlyDictionary<string, (string Modelo, string Esforco)> padroes)
+    {
+        if (salva.Count == 0) return "Use Salvar atual para guardar uma configuração deste plugin.";
+        if (!Completa(salva.Keys)) return "A configuração salva não contém os 15 grupos e a auditoria final.";
+        foreach (var (etapa, perfil) in salva)
+        {
+            // Os padrões do kit são sempre uma opção do próprio cartão, inclusive sem catálogo local.
+            if (padroes.TryGetValue(etapa, out var padrao) && padrao == perfil) continue;
+            var modelo = catalogo.FirstOrDefault(m => m.Id == perfil.Modelo);
+            if (modelo is null) return $"O modelo {perfil.Modelo} da etapa {etapa} está indisponível.";
+            var niveis = modelo.Niveis.Count == 0 ? CatalogoIa.NiveisPadrao : modelo.Niveis;
+            if (!niveis.Contains(perfil.Esforco)) return $"O modelo {perfil.Modelo} não oferece o nível salvo na etapa {etapa}.";
+        }
+        return null;
+    }
 
     static readonly PreDefinicaoModelos[] ChatGpt =
     [
-        new("terra", "Terra", "terra", "As definições atuais: GPT Terra em todos os grupos e na auditoria final."),
+        new("terra", "Terra", "terra", "GPT Terra em todos os grupos e na auditoria final."),
         new("sol", "Sol", "sol", "A mesma distribuição de níveis da Terra, com o GPT Sol, mais forte."),
         new("astra", "Astra", "astra", "A mesma distribuição de níveis da Terra, com o GPT Astra, o mais forte."),
     ];
 
     static readonly PreDefinicaoModelos[] Claude =
     [
-        new("sonnet", "Sonnet", "sonnet", "As definições atuais: Sonnet em todos os grupos e na auditoria final."),
+        new("sonnet", "Sonnet", "sonnet", "Sonnet em todos os grupos e na auditoria final."),
         new("opus", "Opus", "opus", "A mesma distribuição de níveis do Sonnet, com o Opus, mais forte."),
         new("fable", "Fable", "fable", "A mesma distribuição de níveis do Sonnet, com o Fable, o mais forte."),
     ];
@@ -36,7 +56,7 @@ public static class PreDefinicoesModelos
         new("neon", "Neon", "neon", "A mesma distribuição de níveis do Carbon, com o Gemini Neon."),
     ];
 
-    /// <summary>As pré-definições do provedor, da atual para a mais forte.</summary>
+    /// <summary>As pré-definições de família do provedor.</summary>
     public static IReadOnlyList<PreDefinicaoModelos> Do(bool claude) => Do(claude ? Provedor.Claude : Provedor.ChatGpt);
 
     /// <summary>As pré-definições do provedor (ChatGPT, Claude ou Antigravity).</summary>
@@ -119,12 +139,16 @@ public static class PreDefinicoesModelos
         Identificar(atuais, catalogo, claude ? Provedor.Claude : Provedor.ChatGpt);
 
     /// <summary>Como a outra sobrecarga, para qualquer provedor da análise.</summary>
-    public static string Identificar(IReadOnlyDictionary<string, (string Modelo, string Esforco)> atuais, IReadOnlyList<ModeloIa> catalogo, Provedor provedor)
+    public static string Identificar(IReadOnlyDictionary<string, (string Modelo, string Esforco)> atuais, IReadOnlyList<ModeloIa> catalogo,
+        Provedor provedor, IReadOnlyDictionary<string, (string Modelo, string Esforco)>? padroes = null,
+        IReadOnlyDictionary<string, (string Modelo, string Esforco)>? salva = null)
     {
-        if (atuais.Count == 0) return Personalizada;
+        if (!Completa(atuais.Keys)) return Personalizada;
+        bool Iguais(IReadOnlyDictionary<string, (string Modelo, string Esforco)>? perfis) =>
+            perfis?.Count == atuais.Count && atuais.All(p => perfis.TryGetValue(p.Key, out var v) && v == p.Value);
         foreach (var pre in Do(provedor))
-            if (Perfis(pre, catalogo, atuais.Keys, provedor) is { } perfis && perfis.All(p => atuais[p.Key] == p.Value))
-                return pre.Id;
-        return Personalizada;
+            if (Iguais(Perfis(pre, catalogo, Etapas, provedor))) return pre.Id;
+        if (Iguais(padroes)) return Padrao;
+        return Iguais(salva) ? Salva : Personalizada;
     }
 }

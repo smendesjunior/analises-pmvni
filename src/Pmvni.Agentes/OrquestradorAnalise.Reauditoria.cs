@@ -59,7 +59,7 @@ public sealed partial class OrquestradorAnalise
     }
 
     /// <summary>2026-11-30: o pedido da reauditoria de itens quando a própria sessão é o auditor (prática e econômica): lê só o registro de cada
-    /// item e, se ele for decisivo, o recorte já registrado; grava o lote em auditoria-final.json e gera a entrega.</summary>
+    /// item e, se ele for decisivo, o recorte já registrado; grava o lote em auditoria-final.json. O Editor identifica a sessão e gera a entrega.</summary>
     internal static string PedidoDoAuditorDireto(Provedor provedor, string skillMd, string plugin, string idExecucao,
         IReadOnlyList<string> itens, IReadOnlyDictionary<string, int> gruposDosItens, string? pendencia = null)
     {
@@ -67,10 +67,10 @@ public sealed partial class OrquestradorAnalise
         var scripts = Path.Combine(plugin, "scripts");
         var texto = $"""
             Reauditoria da execução {idExecucao} do plugin {NomeDoPlugin(provedor)} ("{skillMd}") nesta pasta. Você é o próprio auditor final (não delegue). Reaudite só: {string.Join(", ", itens.Select(Item))}.
-            Siga references/auditoria-final.md, seção "Auditoria em lotes": confira cada item pelo próprio registro (node "{Path.Combine(scripts, "matriz.mjs")}" --resumo --id <ID> e o item em itens-grupo-NN.json); reabra o original pelo recorte registrado no achado só se o item for decisivo; recalcule com conferir-calculos.mjs quando houver conta.
+            Siga references/auditoria-final.md, seção "Auditoria em lotes". Consulte só os IDs pedidos em lotes de até {ItensPorLote}, com um comando por lote (node "{Path.Combine(scripts, "matriz.mjs")}" --resumo --id <ID>, repetindo --id para cada item). Consulte o item em itens-grupo-NN.json. Reabra o original pelo recorte registrado no achado só se o item for decisivo e recalcule com conferir-calculos.mjs quando houver conta.
             Não leia outros grupos, a matriz inteira, o SKILL.md nem outras referências, e não imprima arquivos inteiros. Não refaça a análise.
             Grave os itens do lote em {ArquivoAuditoriaFinal} (id, auditado, evidencia; id_execucao="{idExecucao}") sem apagar os demais; o que não puder ser confirmado vai para o campo conferir do item.
-            Depois rode node "{Path.Combine(scripts, "gerar-rpmvni.mjs")}" dados.json conferencia.json entrega-plugin.rpmvni e corrija na mesma sessão o que ele apontar. Termine com uma linha de resumo.
+            Não gere o pacote. O Editor registra a sessão e executa gerar-rpmvni.mjs localmente. Termine com uma linha de resumo.
             """;
         return pendencia is null ? texto : texto + "\nCorrija: " + pendencia;
     }
@@ -262,14 +262,9 @@ public sealed partial class OrquestradorAnalise
                     var anotada = await ExecucaoProcesso.RodarAsync(pe.Pecas.Node!, [gerador, "--anotar-sessao", ArquivoAuditoriaFinal, sessaoDaIa],
                         pasta, Ambiente, TimeSpan.FromMinutes(1), ct).ConfigureAwait(false);
                     if (anotada.Codigo != 0) diario.Registrar("aviso", "Sessão do auditor não registrada", anotada.Saida);
-                    else
-                    {
-                        var montada = await ExecucaoProcesso.RodarAsync(pe.Pecas.Node!, [gerador, "dados.json", "conferencia.json", "entrega-plugin.rpmvni"],
-                            pasta, Ambiente, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
-                        if (montada.Codigo != 0) pendencia = "Corrija a montagem: " + montada.Saida[..Math.Min(montada.Saida.Length, 1600)];
-                    }
                 }
-                // Sem entrega, mas com a auditoria refeita e a revisão integral fechada: o gerador do plugin remonta aqui.
+                // Um único caminho de montagem atômica, inclusive no modo direto. Se houver erro
+                // o diagnóstico vai ao analista sem rodar o gerador outra vez nos mesmos dados.
                 if (!File.Exists(entrega) && (AuditoriaRefeita() || File.GetLastWriteTimeUtc(Path.Combine(pasta, "dados.json")) >= inicio))
                 {
                     var (_, saida) = await RemontarAuditadoChatGptAsync(pe, pasta, plugin, idExecucao, Ambiente, diario, ct).ConfigureAwait(false);

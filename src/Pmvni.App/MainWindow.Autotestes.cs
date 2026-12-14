@@ -110,10 +110,8 @@ public sealed partial class MainWindow
         foreach (var largura in new[] { 320, 480, 559, 560, 768, 1280, 1920 })
         {
             AjustarBuscaDoCorreio(largura);
-            var compacto = largura < 560;
-            if (double.IsNaN(PesquisaCorreio.Width) != compacto ||
-                (DadosPastaCorreio.Visibility == Visibility.Collapsed) != compacto ||
-                (!compacto && (PesquisaCorreio.Width < 240 || PesquisaCorreio.Width > 400)))
+            if (!double.IsFinite(PesquisaCorreio.Width) || PesquisaCorreio.Width < 240 ||
+                PesquisaCorreio.Width > Math.Min(largura - 24, 400))
                 throw new InvalidOperationException("Busca de e-mail com largura inconsistente.");
         }
         FecharBuscaDoCorreio();
@@ -156,9 +154,35 @@ public sealed partial class MainWindow
         }
     }
 
+    void ConferirSeletorDeModelos()
+    {
+        // Exercita o ComboBox real sem aplicar um perfil na estação.
+        var aplicar = aplicarPreDefinicao;
+        var pagina = PaginaDeAjustes;
+        var caixa = pagina.CaixaPreDefinicao;
+        var chamadas = new List<string>();
+        aplicarPreDefinicao = chamadas.Add;
+        try
+        {
+            MontarPreDefinicoes(pagina, Pmvni.Agentes.Provedor.ChatGpt, CatalogoIa.Reserva(FonteIa.Codex).Modelos, "astra", "Sem cópia salva.");
+            if (caixa.SelectedItem is not ComboBoxItem { Content: "Astra" } || !pagina.SalvarPreDefinicao.IsEnabled)
+                throw new InvalidOperationException("A pré-definição Astra não foi reconhecida.");
+            MarcarPreDefinicao(caixa, PreDefinicoesModelos.Personalizada);
+            if (caixa.SelectedIndex != -1 || caixa.PlaceholderText != "Personalizado" || chamadas.Count > 0)
+                throw new InvalidOperationException("A edição manual deve indicar Personalizado sem reaplicar a família.");
+            caixa.SelectedItem = caixa.Items.OfType<ComboBoxItem>().Single(i => Equals(i.Tag, "sol"));
+            MontarPreDefinicoes(pagina, Pmvni.Agentes.Provedor.Antigravity, CatalogoIa.ModelosAntigravity, PreDefinicoesModelos.Padrao, null);
+            caixa.SelectedItem = caixa.Items.OfType<ComboBoxItem>().Single(i => Equals(i.Tag, PreDefinicoesModelos.Salva));
+            if (!chamadas.SequenceEqual(new[] { "sol", PreDefinicoesModelos.Salva }))
+                throw new InvalidOperationException("A troca do plugin disparou uma escolha inesperada.");
+        }
+        finally { aplicarPreDefinicao = aplicar; }
+    }
+
     void ConferirComandos()
     {
         ConferirSeloWhatsApp();
+        ConferirSeletorDeModelos();
         var faltantes = Faixas.Disponiveis.SelectMany(m => Faixas.Comandos(Faixas.Para(m)).Concat(Faixas.CartoesDaTelaInicial(m)))
             .Where(c => c.Tipo != TipoComando.Menu && !manipuladores.ContainsKey(c.Id)).Select(c => c.Id).Distinct().ToList();
         if (faltantes.Count > 0) throw new InvalidOperationException("Comandos sem ação: " + string.Join(", ", faltantes));

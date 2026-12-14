@@ -276,6 +276,7 @@ public static partial class ComandosApp
     public const string AcompanhamentoExcluir = "acompanhamento.excluir";
     public const string AcompanhamentoRecarregar = "acompanhamento.recarregar";
     public const string AcompanhamentoAbrirExcel = "acompanhamento.abrirexcel";
+    public const string AcompanhamentoPlanilha = "acompanhamento.planilha";
     public const string AcompanhamentoImportar = "acompanhamento.importar";
     public const string AcompanhamentoDetectar = "acompanhamento.detectar";
     public const string AcompanhamentoConfigurar = "acompanhamento.configurar";
@@ -297,16 +298,16 @@ public static partial class ComandosApp
 
     /// <summary>Comandos que mexem no relatório aberto ou na tela dele (Página Inicial, Revisão, desfazer, zoom, painel). Fora do módulo
     /// Relatórios não valem: um Delete ou Ctrl+Z com a lista de processos à vista não pode alterar um relatório que ficou escondido.
-    /// Arquivo (Salvar, Abrir…), pesquisa, tema e ajuda valem em qualquer módulo.</summary>
+    /// Os comandos de arquivo têm escopo próprio em SoNoModuloRelatorios.</summary>
     public static bool SoDoRelatorio(string id) =>
         id.StartsWith("inicio.", StringComparison.Ordinal) || id.StartsWith("revisao.", StringComparison.Ordinal)
         || id.StartsWith("editar.", StringComparison.Ordinal) || id.StartsWith("figuras.", StringComparison.Ordinal)
         || id is ExibirMenos or ExibirMais or ExibirLargura or ExibirPagina or ExibirPainel or ExibirPropriedades or JanelaRegioes;
 
-    /// <summary>Os comandos do relatório (<see cref="SoDoRelatorio"/>) e o Exportar PDF (Ctrl+E): só valem com o módulo Relatórios à vista
-    /// (2026-11-28, UI-10: fora dele, Ctrl+E exportava o relatório escondido; em Imóveis a tecla é o Salvar PDF… do imóvel). Diferente de
-    /// <see cref="SoDoRelatorio"/>, o Exportar PDF continua valendo com a página Novo relatório à frente (o botão de Arquivo fica à vista).</summary>
-    public static bool SoNoModuloRelatorios(string id) => SoDoRelatorio(id) || id == ArquivoExportarPdf;
+    /// <summary>Ações das folhas e do arquivo RPMVNI. Imprimir trata o documento do módulo visível.</summary>
+    public static bool SoNoModuloRelatorios(string id) => SoDoRelatorio(id) || id is
+        ArquivoImportar or ArquivoAbrir or ArquivoRecentes or ArquivoSalvar or ArquivoSalvarComo
+        or ArquivoExportarPdf or ArquivoDescartar or ArquivoFechar;
 
     const string PrefixoSituacao = InicioSituacao + ".";
     const string PrefixoTema = ExibirTema + ".";

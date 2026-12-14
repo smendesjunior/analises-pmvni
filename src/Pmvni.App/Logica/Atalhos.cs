@@ -63,10 +63,23 @@ public static class Atalhos
             _ => p.Value,
         }, StringComparer.Ordinal);
 
-    // Na faixa de CAD e PDF, só a pesquisa geral e a navegação são compartilhadas.
+    // Nas faixas com teclas próprias, só a pesquisa geral e a navegação vêm do mapa de Relatórios.
     // Ctrl+F dentro da página PDF continua sendo tratado pela própria página.
     static IEnumerable<KeyValuePair<string, string>> Navegacao() => Mapa.Where(p =>
         p.Value.StartsWith("modulo.", StringComparison.Ordinal) || p.Value == ComandosApp.PesquisaFocar);
+
+    static readonly Dictionary<string, string> MapaProcessos = new(Navegacao(), StringComparer.Ordinal)
+    {
+        ["Ctrl+O"] = ComandosApp.ProcessosAbrirArquivo,
+        ["Ctrl+I"] = ComandosApp.ProcessosImportarAnalise,
+        ["Ctrl+P"] = ComandosApp.ArquivoImprimir,
+    };
+
+    static readonly Dictionary<string, string> MapaDespachos = new(Navegacao(), StringComparer.Ordinal)
+    {
+        ["Ctrl+O"] = ComandosApp.DespachosAbrir,
+        ["Ctrl+P"] = ComandosApp.ArquivoImprimir,
+    };
 
     static readonly Dictionary<string, string> MapaPdf = new(Navegacao(), StringComparer.Ordinal)
     {
@@ -89,6 +102,8 @@ public static class Atalhos
     {
         Modulo.Relatorios => Mapa,
         Modulo.Legislacao => MapaLegislacao,
+        Modulo.Despachos => MapaDespachos,
+        Modulo.Processos => MapaProcessos,
         Modulo.Pdf => MapaPdf,
         Modulo.Cad => MapaCad,
         _ => (m == Modulo.Imoveis ? MapaImoveis : Mapa)

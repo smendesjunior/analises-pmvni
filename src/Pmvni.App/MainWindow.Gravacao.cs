@@ -218,7 +218,7 @@ public sealed partial class MainWindow
         {
             MostrarMensagem(InfoBarSeverity.Error, "Não foi possível salvar", Erro(e) + ". O arquivo no disco não foi alterado"
                 + (s.DiarioAtivo ? "; as alterações continuam guardadas no diário de recuperação e o salvamento será tentado de novo." : "."));
-            AvisarFalhaSalvamento(s, "Abra o Editor para conferir o erro e as opções de salvamento.");
+            AvisarFalhaSalvamento(s, s.DiarioAtivo ? "O diário preservou as alterações. O Editor tentará salvar novamente." : "Use Salvar como para preservar as alterações em outra pasta.");
             return false;
         }
     }
@@ -227,7 +227,7 @@ public sealed partial class MainWindow
     {
         if (ReferenceEquals(falhaSalvamentoNotificada, s)) return;
         falhaSalvamentoNotificada = s;
-        NotificacoesWindows.Mostrar("O relatório não pôde ser salvo", texto);
+        NotificacoesWindows.Mostrar(AssuntoAviso.Gravacao, "O relatório não pôde ser salvo", texto, s.Atual?.Dados.Processo);
     }
 
     // ---------- trava ----------

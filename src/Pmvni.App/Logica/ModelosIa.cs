@@ -307,11 +307,12 @@ public static class CatalogoIa
         new("gemini-4-neon", "Gemini 4 Neon", ["low", "medium", "high", "xhigh"], "medium"),
     ];
 
-    /// <summary>A lista conhecida (2026-11), usada só quando nunca houve leitura e o programa ou a API não responde.</summary>
+    /// <summary>A lista conhecida (2026-12), usada só quando nunca houve leitura e o programa ou a API não responde.</summary>
     public static ListaModelos Reserva(FonteIa f) => f switch
     {
-        // 2026-11-30: a lista do app ChatGPT/Codex nesta data (codex debug models pela OpenAI), na ordem do app.
+        // Inclui o Astra 6.3 para não rebaixar a escolha salva durante a leitura inicial do catálogo.
         FonteIa.Codex => new([
+            new("gpt-6.3-astra", "GPT-6.3 Astra", [.. NiveisPadrao, "ultra"], "medium"),
             new("gpt-6.2-astra", "GPT-6.2 Astra", NiveisPadrao, "low"),
             new("gpt-6.2-sol", "GPT-6.2 Sol", NiveisPadrao, "low"),
             new("gpt-6.1-sol", "GPT-6.1 Sol", NiveisPadrao, "medium"),

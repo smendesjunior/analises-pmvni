@@ -238,7 +238,7 @@ public static class FluxoNovoRelatorio
     /// <summary>O <c>execucao.json</c> do registro não tem a hora de início: sem ela não há como saber se o resultado do kit é desta análise.</summary>
     public static string TextoSemInicio(Processo p, string registro, Provedor ia = Provedor.Claude) =>
         $"O registro da análise com o {Provedores.Nome(ia)} de {Identificacao(p)} não tem a hora de início (execucao.json em {registro}); o editor não a acompanha nem importa "
-        + "o resultado sem ela. Quando o kit terminar, importe pelo módulo Processos › Importar análise da IA.";
+        + "o resultado sem ela. Quando o kit terminar, importe pelo módulo Processos › Importar análise do processo.";
 
     /// <summary>A importação do relatório que o kit declarou não aconteceu (falhou ou foi cancelada): "Importar relatório" tenta de novo.</summary>
     public static string TextoNaoImportado(Provedor p, Processo pr) =>

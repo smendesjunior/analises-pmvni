@@ -197,6 +197,7 @@ internal static class IaDespacho
             args.AddRange(["--disable", "plugins", "--disable", "apps", "--disable", "hooks", "-c", "web_search=\"disabled\""]);
             if (semArquivos || !comPasta) args.AddRange(["--disable", "shell_tool"]);
             if (semArquivos) args.Add("--ephemeral");
+            args.AddRange(["-c", Pmvni.Agentes.RotaCodex.JanelaEditor]);
             if (opcoes?.ArgumentosCodex is { } modelo) args.AddRange(modelo);
             args.AddRange(["--cd", dir, "--output-last-message", ultima, "-"]);
             return new ComandoIa(codex!, args, ultima, true);

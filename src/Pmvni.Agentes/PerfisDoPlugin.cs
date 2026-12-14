@@ -36,11 +36,30 @@ internal static class PerfisDoPlugin
             throw new InvalidDataException("Cada etapa precisa de um modelo e de um nível de inteligência.");
     }
 
-    internal static Dictionary<string, PerfilDoPlugin> Ler(string raiz, Provedor provedor = Provedor.ChatGpt)
+    internal static Dictionary<string, PerfilDoPlugin> Ler(string raiz, Provedor provedor = Provedor.ChatGpt) =>
+        LerArquivo(Path.Combine(raiz, Arquivo(provedor)));
+
+    // A pré-definição é uma cópia completa por provedor. Diferentemente das escolhas ativas, inclui os valores iguais ao padrão.
+    static string ArquivoSalvo(string raiz, Provedor provedor) => Path.Combine(raiz, "predefinicao-" + Arquivo(provedor));
+
+    internal static Dictionary<string, PerfilDoPlugin> LerPreDefinicao(string raiz, Provedor provedor) =>
+        LerArquivo(ArquivoSalvo(raiz, provedor));
+
+    internal static void SalvarPreDefinicao(string raiz, Provedor provedor, IReadOnlyDictionary<string, PerfilDoPlugin> perfis)
+    {
+        if (perfis.Count != 16 || !perfis.ContainsKey(Auditoria) ||
+            Enumerable.Range(1, 15).Any(n => !perfis.ContainsKey(n.ToString(System.Globalization.CultureInfo.InvariantCulture))))
+            throw new InvalidDataException("A pré-definição precisa dos 15 grupos e da auditoria final.");
+        foreach (var (etapa, perfil) in perfis) Validar(etapa, perfil);
+        Directory.CreateDirectory(raiz);
+        GravarArquivo(ArquivoSalvo(raiz, provedor), perfis);
+    }
+
+    static Dictionary<string, PerfilDoPlugin> LerArquivo(string arquivo)
     {
         try
         {
-            var escolhas = JsonSerializer.Deserialize<Dictionary<string, PerfilDoPlugin>>(File.ReadAllBytes(Path.Combine(raiz, Arquivo(provedor))), Opcoes)
+            var escolhas = JsonSerializer.Deserialize<Dictionary<string, PerfilDoPlugin>>(File.ReadAllBytes(arquivo), Opcoes)
                 ?? throw new InvalidDataException("Escolhas de modelos inválidas.");
             foreach (var (etapa, perfil) in escolhas) Validar(etapa, perfil);
             return escolhas;
@@ -80,17 +99,20 @@ internal static class PerfisDoPlugin
                     mudou = true;
                 }
             }
-            if (!mudou) return;
-            var arquivo = Path.Combine(raiz, Arquivo(provedor));
-            var tmp = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                File.WriteAllBytes(tmp, JsonSerializer.SerializeToUtf8Bytes(escolhas, Opcoes));
-                DiarioAnaliseChatGpt.Trocar(tmp, arquivo);
-            }
-            finally { File.Delete(tmp); }
+            if (mudou) GravarArquivo(Path.Combine(raiz, Arquivo(provedor)), escolhas);
         }
         finally { trava.ReleaseMutex(); }
+    }
+
+    static void GravarArquivo(string arquivo, IReadOnlyDictionary<string, PerfilDoPlugin> perfis)
+    {
+        var tmp = arquivo + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(tmp, JsonSerializer.SerializeToUtf8Bytes(perfis, Opcoes));
+            DiarioAnaliseChatGpt.Trocar(tmp, arquivo);
+        }
+        finally { File.Delete(tmp); }
     }
 
     // O registrador de grupos e o gerador do RPMVNI leem as referências relativas à própria skill.

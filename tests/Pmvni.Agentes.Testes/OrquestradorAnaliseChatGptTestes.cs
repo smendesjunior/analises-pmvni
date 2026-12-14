@@ -407,6 +407,31 @@ public partial class OrquestradorTestes
     }
 
     [Fact]
+    public void Retomada_NaoConfundeAuditoriaConcluidaComProvasConfirmadasPelaMatriz()
+    {
+        using var c = new Cena("retomada-provas", "ok", Provedor.ChatGpt);
+        var pasta = Directory.CreateDirectory(Path.Combine(c.Pasta, "sessao")).FullName;
+        var matriz = JsonNode.Parse("""
+            {"id_execucao":"atual","auditoria_reaberta":{"grupos":[5,15]},
+             "grupos":[{"id":5,"id_execucao":"atual","auditoria":"conferida"},
+                       {"id":15,"id_execucao":"atual","auditoria":"conferida"},
+                       {"id":4,"id_execucao":"antiga","auditoria":"conferida"},
+                       {"id":"texto externo","id_execucao":"atual","auditoria":"conferida"}]}
+            """)!.AsObject();
+        File.WriteAllText(Path.Combine(pasta, "auditoria-final.json"), """{"situacao":"concluida","itens":[]}""");
+        var caminho = Path.Combine(pasta, "matriz-evidencias.json");
+        File.WriteAllText(caminho, matriz.ToJsonString());
+        Assert.True(OrquestradorAnalise.InvalidarEntregaSeMatrizPendente(pasta, c.Registro.Pasta, 0));
+        var resumo = OrquestradorAnalise.ResumoDaRetomada(matriz, "atual");
+        Assert.Contains("conferidos: 5, 15.", resumo);
+        Assert.DoesNotContain("texto externo", resumo);
+        Assert.Empty(OrquestradorAnalise.ResumoDaRetomada(matriz, "outra"));
+        matriz.Remove("auditoria_reaberta");
+        File.WriteAllText(caminho, matriz.ToJsonString());
+        Assert.False(OrquestradorAnalise.InvalidarEntregaSeMatrizPendente(pasta, c.Registro.Pasta, 0));
+    }
+
+    [Fact]
     public void AnaliseChatGpt_PublicaPacoteEditavelNaEtapaSemSobrescrever()
     {
         using var c = new Cena("analise-chatgpt-pacote", "ok", Provedor.ChatGpt);
@@ -583,6 +608,10 @@ public partial class OrquestradorTestes
         var ultimo = chamadas[^1]["pedido"]!.GetValue<string>();
         Assert.StartsWith("Reauditoria da execu", ultimo);
         Assert.Contains("it_07", ultimo);
+        Assert.Contains("um comando por lote", ultimo);
+        Assert.Contains("Não gere o pacote", ultimo);
+        Assert.Single(File.ReadAllLines(Path.Combine(pasta, "montagens-locais.txt")));
+        Assert.Equal(2, chamadas.Count); // Uma análise e uma reauditoria. A montagem não usa IA.
         var copia = Path.Combine(pasta, "plugin-da-execucao");
         Assert.Contains("model: claude-sonnet-5-5", File.ReadAllLines(Path.Combine(copia, "agents", "auditor.md")));
         Assert.Contains("effort: high", File.ReadAllLines(Path.Combine(copia, "agents", "auditor.md")));
@@ -778,6 +807,8 @@ public partial class OrquestradorTestes
         }).ToArray();
         File.WriteAllText(Path.Combine(skill, "references", "grupos.json"), JsonSerializer.Serialize(grupos));
         var fontesMonitor = Path.Combine(skill, "references");
+        // A rota openai simula a matriz atual, a outra mantém o teste de uma cópia antiga.
+        if (rota == "openai") File.WriteAllText(Path.Combine(skill, "scripts", "matriz.mjs"), "");
         var grupo = grupos[6];
         var matriz = new { grupos = new[] { new { grupo.id, grupo.modelo, grupo.esforco, auditoria = "conferida",
             secoes = grupo.secoes.Select(numero => new { numero, estado = "ANALISADO", evidencia = "Prancha fictícia 1" }) } } };
@@ -836,21 +867,49 @@ public partial class OrquestradorTestes
         var id = File.ReadAllText(Path.Combine(trabalho, "id-execucao.txt"));
         var evidencia = JsonSerializer.Serialize(new { id = 7, id_execucao = id, secoes = parcial.secoes });
         File.WriteAllText(parcialSalvo, evidencia);
+        var conferenciaParcial = Path.Combine(trabalho, "conferencia.json");
+        const string preservada = """{"auditoria":{"situacao":"reaberta"},"itens":[{"id":"manter","auditado":true}]}""";
+        if (rota == "openai")
+        {
+            var estado = new { id_execucao = id, grupos = new[] { new { id = 2, id_execucao = id, auditoria = "conferida" } },
+                auditoria_reaberta = new { grupos = new[] { 5, 15 } } };
+            File.WriteAllText(Path.Combine(trabalho, "matriz-evidencias.json"), JsonSerializer.Serialize(estado));
+            File.WriteAllText(conferenciaParcial, preservada);
+        }
+        File.WriteAllText(Path.Combine(trabalho, "dados.json"), """{"entrada":"antiga"}""");
+        File.WriteAllText(Path.Combine(trabalho, "vigiar-gerador.txt"), "");
+        // Uma queda antes de produzir novos dados não autoriza reaproveitar o pacote antigo.
+        var entregaAntiga = Path.Combine(trabalho, "entrega-plugin.rpmvni");
+        File.Copy(recebido, entregaAntiga);
         File.WriteAllText(recusaCota, "recusa estruturada do serviço simulado");
         var semCota = await orq.ExecutarAsync(retomar, c.Progresso, prazo.Token);
         Assert.Equal("cota_esgotada", semCota.Situacao);
         Assert.Contains(retomar.Texto!, PromptRecebido());
         Assert.Contains("entrada-anterior.json", PromptRecebido());
         Assert.Null(semCota.Documento);
+        Assert.True(File.Exists(entregaAntiga + ".entrada-anterior"));
+        if (rota == "openai")
+        {
+            Assert.Equal(preservada, File.ReadAllText(conferenciaParcial));
+            Assert.Single(File.ReadAllLines(Path.Combine(trabalho, "verificacoes-matriz.txt")));
+            Assert.Contains("já executou matriz.mjs --verificar-retomada", PromptRecebido());
+            Assert.Contains("conferidos: 2.", PromptRecebido());
+            Assert.Contains("grupos 5, 15", PromptRecebido());
+        }
+        else Assert.DoesNotContain("já executou matriz.mjs", PromptRecebido());
         Assert.Equal(evidencia, File.ReadAllText(parcialSalvo));
         Assert.Equal(id, File.ReadAllText(Path.Combine(trabalho, "id-execucao.txt")));
         File.Delete(recusaCota);
         var interrompida = await orq.ExecutarAsync(retomar, c.Progresso, prazo.Token);
         Assert.Equal("interrompida", interrompida.Situacao);
+        Assert.False(File.Exists(Path.Combine(trabalho, "chamadas-gerador.txt")));
+        Assert.Contains("entrada-anterior.json", PromptRecebido());
+        File.Delete(Path.Combine(trabalho, "matriz-evidencias.json"));
         Assert.Empty(Directory.EnumerateFiles(pedido.Processo.Pasta, "*.rpmvni", SearchOption.AllDirectories));
         File.Delete(invalida);
         var entrega = await orq.ExecutarAsync(retomar, c.Progresso, prazo.Token);
         Assert.True(entrega.Situacao == "aguardando_abertura", entrega.Mensagem);
+        Assert.False(File.Exists(Path.Combine(trabalho, "dados-entrada-anterior.sha256")));
         var tentativas = DiarioAnaliseChatGpt.Listar(Path.Combine(trabalho, DiarioAnaliseChatGpt.Pasta));
         Assert.Equal(4, tentativas.Count);
         var atual = tentativas[0];

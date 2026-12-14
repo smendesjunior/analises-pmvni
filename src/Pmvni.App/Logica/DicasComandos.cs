@@ -237,6 +237,7 @@ public static class DicasComandos
         [ComandosApp.ModuloAlvaras] = "Consulta os alvarás expedidos desde 1978, pela lista do cadastro municipal.",
         [ComandosApp.AlvarasRecarregar] = "Relê a planilha de alvarás e atualiza o índice de PDFs do Alfresco.",
         [ComandosApp.AlvarasAbrirExcel] = "Abre a lista de alvarás no Excel.",
+        [ComandosApp.AcompanhamentoPlanilha] = "Permite escolher a planilha de acompanhamento ou consultar o local configurado.",
         [ComandosApp.AcompanhamentoImportar] = "Escolhe uma planilha no modelo padrão e passa a usá-la.",
         [ComandosApp.AcompanhamentoDetectar] = "Preenche local e autor vazios com os relatórios e a consulta QGIS.",
         [ComandosApp.AcompanhamentoConfigurar] = "Abre Ajustes › Pastas e fontes de dados para escolher a planilha.",

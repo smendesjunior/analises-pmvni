@@ -74,6 +74,7 @@ public sealed partial class MainWindow
         if (!await Perguntas.Atual.ConfirmarAsync("Emitir as pranchas aprovadas?",
             $"{pasta}\n\n{resumo}\n\nPrimeira assinatura: {signatario.Info.Titular}. O PDF ficará disponível para coassinatura.",
             "Emitir", "Cancelar", false)) return;
+        int emitidas = 0;
         var preparadas = new List<(string Temporario, string Destino, bool Substituir)>();
         try
         {
@@ -85,11 +86,16 @@ public sealed partial class MainWindow
                 preparadas.Add((temporario, item.Destino, item.Substituir));
                 await File.WriteAllBytesAsync(temporario, bytes);
             }
-            foreach (var item in preparadas) File.Move(item.Temporario, ArquivoGerado.Caminho(item.Destino), item.Substituir);
+            foreach (var item in preparadas)
+            {
+                File.Move(item.Temporario, ArquivoGerado.Caminho(item.Destino), item.Substituir);
+                emitidas++;
+            }
         }
         catch
         {
-            NotificacoesWindows.Mostrar("Emissão de pranchas interrompida", "Confira a mensagem no Editor e os arquivos na pasta de destino.");
+            NotificacoesWindows.Mostrar(AssuntoAviso.Pranchas, "Emissão de pranchas interrompida",
+                $"{emitidas} de {marcacoes.Count} PDF(s) gravados. Confira a pasta de destino antes de repetir a emissão.");
             throw;
         }
         finally
@@ -100,7 +106,7 @@ public sealed partial class MainWindow
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { RegistroErros.Gravar("aprovacao.temporario", e); }
         }
         MostrarMensagem(InfoBarSeverity.Success, "Processo aprovado", $"{preparadas.Count} PDF(s) para coassinatura em {pasta}.");
-        NotificacoesWindows.Mostrar("Pranchas aprovadas emitidas", preparadas.Count == 1
+        NotificacoesWindows.Mostrar(AssuntoAviso.Pranchas, "Pranchas prontas para coassinatura", preparadas.Count == 1
             ? "A prancha aprovada foi gravada em PDF."
             : $"{preparadas.Count} pranchas aprovadas foram gravadas em PDF.");
     }

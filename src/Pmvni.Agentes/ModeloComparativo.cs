@@ -62,30 +62,46 @@ public static class ModeloComparativo
         if (c is null)
             avisos.Add(string.IsNullOrWhiteSpace(motivo) ? "a IA não entregou o resultado da comparação" : motivo.Trim().TrimEnd('.'));
 
-        var pares = (c?["pares"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
+        // Conserve também uma posição ilegível: ignorá-la poderia transformar uma comparação
+        // incompleta em "IGUAIS" apenas com base nas outras pranchas.
+        var pares = (c?["pares"] as JsonArray)?.Select(p => p as JsonObject ?? new JsonObject()).ToList() ?? [];
         var diferencas = (c?["diferencas"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
         if (c is not null && c["pares"] is not JsonArray) avisos.Add("a IA não listou os pares comparados");
 
         // Os pares: ids estáveis (P01…), a situação normalizada.
         var paresSaida = new JsonArray();
         var situacaoDoPar = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var nPar = 0;
-        foreach (var p in pares)
+        var ids = pares.Select((p, i) => Texto(p["id"]) ?? "P" + (i + 1).ToString("00", CultureInfo.InvariantCulture)).ToArray();
+        var repetidos = ids.GroupBy(id => id, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
+            .Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var comDiferenca = diferencas.Select(dif => Texto(dif["par"])).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < pares.Count; i++)
         {
-            nPar++;
-            var id = Texto(p["id"]) is { Length: > 0 } pid ? pid : "P" + nPar.ToString("00", CultureInfo.InvariantCulture);
+            var p = pares[i];
+            var id = ids[i];
             var sit = SituacaoDoPar(Texto(p["situacao"]));
+            var a = Folha(p["a"]);
+            var b = Folha(p["b"]);
+            var problema = repetidos.Contains(id) ? $"Identificador de par repetido ({id}). Confira a correspondência das folhas."
+                : (sit == "SEM_CORRESPONDENTE" ? (a is null) == (b is null) : a is null || b is null)
+                ? "As folhas informadas não correspondem à situação do par. Confira a identificação dos dois lados." : null;
+            if (problema is not null) sit = "NAO_VERIFICADO";
+            else if (sit == "IGUAL" && comDiferenca.Contains(id))
+            {
+                avisos.Add($"a IA marcou o par {id} como igual e registrou diferença no mesmo par");
+                sit = "DIFERENTE";
+            }
             situacaoDoPar[id] = sit;
             paresSaida.Add(new JsonObject
             {
                 ["id"] = id,
-                ["a"] = Folha(p["a"]) ?? "Sem correspondente",
-                ["b"] = Folha(p["b"]) ?? "Sem correspondente",
+                ["a"] = a ?? "Sem correspondente",
+                ["b"] = b ?? "Sem correspondente",
                 ["visual"] = Texto(p["visual"]) ?? "—",
                 ["texto"] = Texto(p["texto"]) ?? "—",
                 ["cotas"] = Texto(p["cotas"]) ?? "—",
                 ["situacao"] = Situacao(sit),
-                ["resumo"] = Texto(p["resumo"]) ?? (sit == "SEM_CORRESPONDENTE" ? "Folha sem correspondente no outro projeto." : null),
+                ["resumo"] = problema ?? Texto(p["resumo"]) ?? (sit == "SEM_CORRESPONDENTE" ? "Folha sem correspondente no outro projeto." : null),
             });
         }
 
@@ -96,25 +112,27 @@ public static class ModeloComparativo
         foreach (var dif in diferencas)
         {
             var categoria = Categoria(Texto(dif["categoria"]));
-            contagem[categoria]++;
             var par = Texto(dif["par"]);
-            if (par is not null) paresComDiferenca.Add(par);
+            var vinculoIncerto = par is not null && (!situacaoDoPar.ContainsKey(par) || repetidos.Contains(par));
+            if (par is not null && !vinculoIncerto) paresComDiferenca.Add(par);
+            if (!vinculoIncerto) contagem[categoria]++;
             var titulo = Texto(dif["titulo"]) ?? "Diferença sem título";
             var conferir = new List<string>();
+            if (vinculoIncerto) conferir.Add($"a diferença indica o par {par}, ausente ou repetido. Confira as folhas antes de concluir");
             if (Texto(dif["conferir"]) is { } cf) conferir.Add(cf);
             var descricao = Texto(dif["descricao"]);
             if (descricao is null) conferir.Add("a IA não descreveu a diferença");
             var item = new JsonObject
             {
                 ["titulo"] = NomeCategoria(categoria) + ": " + titulo,
-                ["situacao"] = "DIVERGENCIA_INTERNA",
-                ["verificacao"] = Juntar(descricao ?? "Diferença apontada pela IA, sem descrição.", par is null ? null : "Par " + par + DescricaoDoPar(pares, par) + "."),
+                ["situacao"] = vinculoIncerto ? "NAO_COMPROVADO" : "DIVERGENCIA_INTERNA",
+                ["verificacao"] = Juntar(descricao ?? "Diferença apontada pela IA, sem descrição.", par is null || vinculoIncerto ? null : "Par " + par + DescricaoDoPar(pares, par) + "."),
                 ["providencia"] = Texto(dif["providencia"]) ?? ProvidenciaPadrao(d.Tipo),
                 ["base_legal"] = Texto(dif["no_projeto_a"]) ?? "Não informado.",
                 ["referencia"] = Texto(dif["no_projeto_b"]) ?? "Não informado.",
                 ["categoria"] = categoria,
             };
-            if (par is not null) item["par"] = par;
+            if (par is not null && !vinculoIncerto) item["par"] = par;
             if (conferir.Count > 0) item["conferir"] = Obs(conferir);
             itens.Add(item);
         }
@@ -181,7 +199,7 @@ public static class ModeloComparativo
 
         var nIguais = situacaoDoPar.Values.Count(s => s == "IGUAL");
         var nParesDif = situacaoDoPar.Values.Count(s => s is "DIFERENTE" or "SEM_CORRESPONDENTE");
-        var nParesNao = situacaoDoPar.Values.Count(s => s == "NAO_VERIFICADO");
+        var nParesNao = paresSaida.Count - nIguais - nParesDif;
         var resumoPares = $"{Contar(paresSaida.Count, "par", "pares")} • {nIguais} {(nIguais == 1 ? "igual" : "iguais")} • {nParesDif} {(nParesDif == 1 ? "diferente" : "diferentes")}"
             + (nParesNao > 0 ? $" • {nParesNao} não {(nParesNao == 1 ? "verificado" : "verificados")}" : "");
         var textoResultado = resultado switch { Iguais => "PROJETOS IGUAIS", Diferentes => "PROJETOS DIFERENTES", _ => "COMPARAÇÃO INCONCLUSIVA" };
@@ -238,7 +256,7 @@ public static class ModeloComparativo
                 + (contas.Count > 0 ? " (" + string.Join(", ", contas) + ")" : "") + $" em {resumoPares}.",
             _ => $"A comparação entre {d.A.Rotulo} e {d.B.Rotulo} ficou INCONCLUSIVA: há pontos não verificados e nenhuma diferença confirmada.",
         };
-        if (Texto(c?["resumo"]) is { } resumoIa) conclusao += " " + resumoIa;
+        if (resultadoDaIa == resultado && Texto(c?["resumo"]) is { } resumoIa) conclusao += " " + resumoIa;
 
         return new JsonObject
         {

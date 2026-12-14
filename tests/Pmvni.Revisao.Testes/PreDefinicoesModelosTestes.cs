@@ -1,3 +1,4 @@
+using Pmvni.Agentes;
 using Pmvni.App;
 using Xunit;
 
@@ -5,6 +6,14 @@ namespace Pmvni.Revisao.Testes;
 
 public class PreDefinicoesModelosTestes
 {
+    [Fact]
+    public void ReservaNaoRebaixaAstraAoAbrirAjustes()
+    {
+        var reserva = CatalogoIa.Reserva(FonteIa.Codex).Modelos;
+        var atuais = Etapas.ToDictionary(e => e, e => ("gpt-6.3-astra", PreDefinicoesModelos.NivelDaEtapa(e)));
+        Assert.Equal("astra", PreDefinicoesModelos.Identificar(atuais, reserva, false));
+    }
+
     static readonly string[] Etapas = [.. Enumerable.Range(1, 15).Select(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture)), "auditoria"];
     static readonly string[] Todos = ["low", "medium", "high", "xhigh", "max"];
 
@@ -86,6 +95,53 @@ public class PreDefinicoesModelosTestes
         IReadOnlyList<ModeloIa> soCincoSeis = [new("gpt-5.6-terra", "GPT-5.6 Terra", Todos, "medium"), new("gpt-5.6-sol", "GPT-5.6 Sol", Todos, "medium")];
         Assert.Null(PreDefinicoesModelos.Perfis(PreDefinicoesModelos.Do(false)[2], soCincoSeis, Etapas, claude: false));
         Assert.NotNull(PreDefinicoesModelos.Perfis(PreDefinicoesModelos.Do(false)[0], soCincoSeis, Etapas, claude: false));
+    }
+
+    [Fact]
+    public void AstraAtualConfereTodasAsEtapasInclusiveEsforcoEAuditoria()
+    {
+        ModeloIa[] catalogo = [new("gpt-6.3-astra", "GPT-6.3 Astra", Todos, "medium"), .. Codex];
+        var perfis = Etapas.ToDictionary(e => e, e => ("gpt-6.3-astra", e switch
+        {
+            "1" or "2" => "low", "auditoria" => "high", _ => "medium",
+        }));
+        string Identificar() => PreDefinicoesModelos.Identificar(perfis, catalogo, Provedor.ChatGpt);
+        Assert.Equal("astra", Identificar());
+        foreach (var etapa in Etapas)
+        {
+            var original = perfis[etapa];
+            perfis[etapa] = ("gpt-6.2-astra", original.Item2);
+            Assert.Equal(PreDefinicoesModelos.Personalizada, Identificar());
+            perfis[etapa] = (original.Item1, "max");
+            Assert.Equal(PreDefinicoesModelos.Personalizada, Identificar());
+            perfis.Remove(etapa);
+            Assert.Equal(PreDefinicoesModelos.Personalizada, Identificar());
+            perfis[etapa] = original;
+            Assert.Equal("astra", Identificar());
+        }
+    }
+
+    [Fact]
+    public void PlanoMistoESalvaConferemChavesVersaoENivelSemSubstituirModelo()
+    {
+        var padrao = Etapas.ToDictionary(e => e, e => (e is "1" or "2" ? "claude-sonnet-5-5" : "claude-opus-5-5", "medium"));
+        var salva = padrao.ToDictionary(p => p.Key, p => p.Value);
+        salva["auditoria"] = ("claude-opus-5-1", "high");
+        string Identificar(Dictionary<string, (string, string)> atual) => PreDefinicoesModelos.Identificar(atual, Claude, Provedor.Claude, padrao, salva);
+        Assert.Equal(PreDefinicoesModelos.Padrao, Identificar(padrao));
+        Assert.Equal(PreDefinicoesModelos.Salva, Identificar(salva));
+        Assert.Null(PreDefinicoesModelos.Impedimento(salva, Claude, padrao));
+        var copia = salva.ToDictionary(p => p.Key, p => p.Value);
+        copia["auditoria"] = ("claude-opus-5-5", "high");
+        Assert.Equal(PreDefinicoesModelos.Personalizada, Identificar(copia));
+        copia["auditoria"] = ("claude-haiku-5-5", "high");
+        Assert.NotNull(PreDefinicoesModelos.Impedimento(copia, Claude, padrao));
+        copia["auditoria"] = ("claude-opus-5-0", "high");
+        Assert.NotNull(PreDefinicoesModelos.Impedimento(copia, Claude, padrao));
+        copia.Remove("auditoria");
+        copia["16"] = ("claude-opus-5-5", "high");
+        Assert.NotNull(PreDefinicoesModelos.Impedimento(copia, Claude, padrao));
+        Assert.Equal(PreDefinicoesModelos.Personalizada, Identificar(copia));
     }
 
     [Fact]

@@ -101,6 +101,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // Os grupos aparecem e somem conforme o módulo: o espaço da caixa é refeito (senão "Próxima" ficava cortado na borda).
         GrupoOcorrencias.SizeChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (!fechada) AjustarPesquisa(Raiz.ActualWidth); });
         GrupoHistorico.SizeChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (!fechada) AjustarPesquisa(Raiz.ActualWidth); });
+        GrupoHistorico.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) =>
+            DispatcherQueue.TryEnqueue(() => { if (!fechada) AplicarLargura(Raiz.ActualWidth); }));
         // A pílula da análise em andamento (2026-11-17: pesquisa e Anterior/Próxima cortavam na borda) muda de largura a cada minuto e ao
         // aparecer/sumir: a pesquisa e os rótulos se refazem (AplicarLargura devolve os rótulos quando ela some).
         BotaoAnalise.SizeChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (!fechada) AjustarPesquisa(Raiz.ActualWidth); });
@@ -177,6 +179,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         IniciarAgentes();
         IniciarNovoRelatorio();
         IniciarComparativo();
+        IntegrarCabecalhos();
         Faixa.ComandoInvocado += async id => await ExecutarComandoAsync(id);
         TrilhoModulos.Montar(Faixas.Disponiveis);
         TrilhoModulos.ModuloEscolhido += async m => await TentarAsync(() => MudarModuloAsync(m));
@@ -374,6 +377,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         var regioes = new List<RectInt32>(controlesDaBarraDeTitulo.Length);
         foreach (var controle in controlesDaBarraDeTitulo)
         {
+            if (GrupoHistorico.Visibility != Visibility.Visible && (controle == BotaoDesfazer || controle == BotaoRefazer)) continue;
             if (controle.Visibility != Visibility.Visible || controle.ActualWidth <= 0 || controle.ActualHeight <= 0) continue;
             var origem = controle.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point());
             var x = Math.Max(esquerda, (int)Math.Floor(origem.X * escala));
@@ -518,6 +522,13 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 // Desenvolvimento: um PNG da janela em cada módulo, e fecha.
                 Directory.CreateDirectory(pastaCaptura);
                 var cenarioJanela = Environment.GetEnvironmentVariable("PMVNI_CAPTURA_APENAS");
+                if (cenarioJanela == "faixas")
+                {
+                    try { await CapturarFaixasAsync(pastaCaptura); }
+                    catch (Exception e) { await File.WriteAllTextAsync(Path.Combine(pastaCaptura, "falha.txt"), e.ToString()); }
+                    Application.Current.Exit();
+                    return;
+                }
                 if (cenarioJanela is "janela-relatorio" or "janela-despacho" or "janela-mapa")
                 {
                     try
@@ -594,7 +605,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                             medidas.Add(new System.Text.Json.Nodes.JsonObject { ["tema"] = tema.ToString(), ["largura"] = Raiz.ActualWidth,
                                 ["faixa_inicio"] = b.Faixa0, ["faixa_fim"] = b.Faixa1, ["anterior_inicio"] = b.Anterior0, ["refazer_fim"] = b.Refazer1,
                                 ["faixa_topo"] = FaixaVoceSabia.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point()).Y, ["faixa_altura"] = FaixaVoceSabia.ActualHeight,
-                                ["controles_topo"] = GrupoHistorico.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point()).Y,
+                                ["controles_topo"] = GrupoOcorrencias.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point()).Y,
                                 ["barra_altura"] = BarraTitulo.ActualHeight, ["dica"] = TextoDaDicaAtual });
                             await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pastaCaptura, $"voce-sabia-{tema.ToString().ToLowerInvariant()}-{largura}.png"));
                         }
@@ -978,6 +989,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (PaginaDeAjustes.CategoriaAtual == CategoriasAjustes.Legislacao) Soltar(EntrarNaLegislacaoDosAjustesAsync);
         }
         AlternarCorreio(UsandoCorreio);
+        SelecionarCabecalho();
         if (Faixa.Definicao?.Modulo != m)
         {
             var f = m == Modulo.Pdf ? FaixaPdfVisivel() : Faixas.Para(m);
@@ -1708,9 +1720,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     internal async Task<(bool Ok, ResultadoExportacao? Resultado, string? Erro, Exception? Excecao)> ExportarParaAsync(string caminhoPdf, bool paraImprimir = false)
     {
         var recusada = paraImprimir ? "Impressão recusada" : "Exportação recusada";
-        void AvisarFalhaNaExportacao() => NotificacoesWindows.Mostrar(
+        void AvisarFalhaNaExportacao(string motivo) => NotificacoesWindows.Mostrar(AssuntoAviso.Exportacao,
             paraImprimir ? "A impressão não pôde ser preparada" : "A exportação do PDF não foi concluída",
-            "Abra o Editor para conferir o motivo e as opções para tentar novamente.");
+            motivo, sessao?.Atual?.Dados.Processo);
 
         if (sessao?.Atual is null) return (false, null, "Nenhum relatório aberto.", null);
         if (ocupado || aplicando) { AvisarOcupado(); return (false, null, "A janela está ocupada.", null); }
@@ -1722,7 +1734,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             var desatualizada = new ExportacaoDivergenteException(SessaoEdicao.TextoDesatualizada);
             MostrarMensagem(InfoBarSeverity.Error, recusada, desatualizada.Message);
-            AvisarFalhaNaExportacao();
+            AvisarFalhaNaExportacao("O relatório está desatualizado. Confira a versão no disco.");
             return (false, null, desatualizada.Message, desatualizada);
         }
         // Alterações que o arquivo não tem e não pode receber agora (trava perdida, conflito): o PDF viria da memória e o recibo levaria
@@ -1732,7 +1744,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             var semGravar = new ExportacaoDivergenteException(TextosGravacao.ExportarSemGravar(sessao.Estado == EstadoGravacao.Conflito));
             if (sessao.Estado == EstadoGravacao.Conflito) MostrarConflito();
             MostrarMensagem(InfoBarSeverity.Error, recusada, semGravar.Message);
-            AvisarFalhaNaExportacao();
+            AvisarFalhaNaExportacao("Há alterações sem salvar. Salve uma cópia do relatório antes de prosseguir.");
             return (false, null, semGravar.Message, semGravar);
         }
         var avisos = r.Preparado.AvisosExportacao;
@@ -1751,9 +1763,11 @@ public sealed partial class MainWindow : Window, ITelaEdicao
             if (!paraImprimir)
             {
                 MostrarMensagem(x.Avisos.Count > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success, "PDF exportado", string.Join(" ", x.Avisos) + $" {x.Folhas} folhas em {x.CaminhoPdf}. Recibo: {Path.GetFileName(x.CaminhoRecibo)}.");
-                NotificacoesWindows.Mostrar("Exportação concluída", x.Folhas == 1
-                    ? "O PDF de 1 folha e o recibo foram gravados."
-                    : $"O PDF de {x.Folhas} folhas e o recibo foram gravados.");
+                var folhas = x.Folhas == 1 ? "1 folha" : $"{x.Folhas} folhas";
+                NotificacoesWindows.Mostrar(AssuntoAviso.Exportacao,
+                    x.Avisos.Count > 0 ? "PDF exportado com avisos" : "PDF e recibo gravados",
+                    $"PDF com {folhas}." + (x.Avisos.Count > 0 ? $" Confira os avisos em Relatórios ({x.Avisos.Count})." : " Recibo salvo junto ao arquivo."),
+                    r.Dados.Processo);
             }
             return (true, x, null, null);
         }
@@ -1761,26 +1775,26 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         {
             MostrarConflito();
             MostrarMensagem(InfoBarSeverity.Error, recusada, ExportacaoDivergenteException.ArquivoMudou);
-            AvisarFalhaNaExportacao();
+            AvisarFalhaNaExportacao("O arquivo mudou no disco. Resolva o conflito de versões.");
             return (false, null, ExportacaoDivergenteException.ArquivoMudou, e);
         }
         catch (ConferenciaFinalException e)
         {
             MostrarMensagem(InfoBarSeverity.Error, (paraImprimir ? "Impressão bloqueada" : "Exportação bloqueada") + ": o relatório ainda não está completo", string.Join(Environment.NewLine, e.Erros));
-            AvisarFalhaNaExportacao();
+            AvisarFalhaNaExportacao("A conferência final encontrou pendências. Revise os itens sinalizados.");
             return (false, null, e.Message, e);
         }
         catch (Exception e) when (e is ExportacaoRecusadaException or ExportacaoDivergenteException)
         {
             MostrarMensagem(InfoBarSeverity.Error, recusada, e.Message);
-            AvisarFalhaNaExportacao();
+            AvisarFalhaNaExportacao("Confira os avisos de exportação e a versão do relatório aberto.");
             return (false, null, e.Message, e);
         }
         catch (Exception e)
         {
             var texto = Erro(e);
             MostrarMensagem(InfoBarSeverity.Error, paraImprimir ? "Não foi possível preparar a impressão" : "Não foi possível exportar o PDF", texto);
-            AvisarFalhaNaExportacao();
+            AvisarFalhaNaExportacao("Confira o acesso à pasta de destino e os avisos em Relatórios.");
             return (false, null, texto, e);
         }
         finally { Liberar(); }

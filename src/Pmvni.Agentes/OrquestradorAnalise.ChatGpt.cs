@@ -69,14 +69,6 @@ public sealed partial class OrquestradorAnalise
     /// <see cref="ModeloCoordenadorChatGpt"/>.</summary>
     internal static string ModeloDoCoordenador(Pecas pecas, string rota) =>
         ModelosInstalados.MaisNovo(ModelosInstalados.DaRota(pecas.Codex, pecas.CodexHome, rota), "terra") ?? ModeloCoordenadorChatGpt;
-    /// <summary>2026-11-30: o Codex resume o histórico do coordenador quando o contexto passa deste total de tokens, em vez de reenviar tudo
-    /// a cada comando (a análise do processo de Sebastião Lameira acumulou ~12,5 milhões de tokens numa sessão só). Chave conferida no
-    /// codex.exe 0.171 (<c>model_auto_compact_token_limit</c>).</summary>
-    internal const int LimiteCompactacaoCoordenador = 200_000;
-    static string[] CoordenadorCodex(Pecas pecas, string rota) =>
-        ["-c", $"model=\"{ModeloDoCoordenador(pecas, rota)}\"", "-c", $"model_reasoning_effort=\"{EsforcoCoordenador}\"",
-         "-c", $"model_auto_compact_token_limit={LimiteCompactacaoCoordenador}"];
-
     /// <summary>Contexto (tokens) acima do qual uma nova tentativa não retoma a sessão do coordenador: abre outra com o pedido de retomada.</summary>
     internal const long LimiteContextoParaRetomar = 60_000;
     internal const string LinhaNovaAnalise = "Nova análise: comece do zero, a partir das peças originais.";
@@ -236,12 +228,16 @@ public sealed partial class OrquestradorAnalise
         if (atualEntrada["pecas_indisponiveis"] is null) atualEntrada.AsObject().Remove("pecas_indisponiveis");
         var mesmaEntrada = anteriorEntrada is not null && JsonNode.DeepEquals(anteriorEntrada, atualEntrada);
         var dadosLocais = Path.Combine(pasta, "dados.json");
-        string? dadosDaEntradaAnterior = null;
+        var entrega = Path.Combine(pasta, "entrega-plugin.rpmvni");
+        var pendenciaEntrada = Path.Combine(pasta, "dados-entrada-anterior.sha256");
         var entradaAlterada = File.Exists(manifesto) && !mesmaEntrada;
         var conferencia = Path.Combine(pasta, "conferencia.json");
         if (entradaAlterada)
         {
-            if (File.Exists(dadosLocais)) dadosDaEntradaAnterior = EstadoDisco.Ler(dadosLocais).Sha256;
+            // Se o serviço cair antes da primeira resposta, a próxima retomada também precisa
+            // distinguir os dados e a entrega antigos dos produzidos para a entrada nova.
+            GravarJsonChatGpt(pendenciaEntrada, File.Exists(dadosLocais) ? EstadoDisco.Ler(dadosLocais).Sha256 : "");
+            if (File.Exists(entrega)) File.Move(entrega, entrega + ".entrada-anterior", overwrite: true);
             // A matriz ainda precisa da conferência para localizar os IDs dos itens a reauditar.
             if (File.Exists(conferencia)) File.Copy(conferencia, conferencia + ".entrada-anterior", true);
             File.Delete(Path.Combine(registro.Pasta, "entrega-codex.sha256"));
@@ -250,16 +246,20 @@ public sealed partial class OrquestradorAnalise
             diario.Registrar("recuperacao","Entrada alterada. Reavaliando as verificações afetadas.");
         }
         GravarJsonChatGpt(manifesto, entrada);
-        var entrega = Path.Combine(pasta, "entrega-plugin.rpmvni");
+        var dadosDaEntradaAnterior = File.Exists(pendenciaEntrada) ? File.ReadAllText(pendenciaEntrada) : null;
         var recibo = Path.Combine(registro.Pasta, "pacote-plugin.sha256");
         var matrizRetomada = Path.Combine(pasta, "matriz-evidencias.json");
         var verificarRetomada = Path.Combine(plugin, "scripts", "matriz.mjs");
         var matrizPendente = false;
+        var resumoRetomada = "";
         if (pe.Retomar && File.Exists(matrizRetomada) && File.Exists(verificarRetomada))
         {
             var verificacao = await ExecucaoProcesso.RodarAsync(pe.Pecas.Node!, [verificarRetomada, "--verificar-retomada"],
                 pasta, AmbienteCodex, TimeSpan.FromMinutes(2), ct).ConfigureAwait(false);
-            matrizPendente = InvalidarEntregaSeMatrizPendente(pasta, registro.Pasta, verificacao.Codigo);
+            var matriz = LerRegistroParcial(matrizRetomada);
+            matrizPendente = InvalidarEntregaSeMatrizPendente(pasta, registro.Pasta, verificacao.Codigo, matriz);
+            if (verificacao.Codigo == 0)
+                resumoRetomada = ResumoDaRetomada(matriz, idExecucao);
             if (matrizPendente || !File.Exists(conferencia))
             {
                 diario.Registrar("aviso", "Conferência da matriz pendente para revisão.");
@@ -270,7 +270,11 @@ public sealed partial class OrquestradorAnalise
                 }
             }
         }
-        if (entradaAlterada) File.Delete(conferencia);
+        // O script já retirou da conferência os grupos reabertos e suas provas. Apagar o
+        // restante também descartava os vínculos e as verificações não atingidos.
+        if (entradaAlterada && (resumoRetomada.Length == 0 || !matrizPendente ||
+            (LerRegistroParcial(conferencia)?["auditoria"] as JsonObject)?["situacao"]?.ToString() != "reaberta"))
+            File.Delete(conferencia);
         if (pe.Retomar && execucaoExistente && mesmaEntrada && !File.Exists(pacote) && File.Exists(entrega) &&
             new FileInfo(entrega).LinkTarget is null && File.Exists(recibo) && EstadoDisco.Ler(entrega).Sha256 == File.ReadAllText(recibo))
             File.Move(entrega, pacote);
@@ -295,15 +299,15 @@ public sealed partial class OrquestradorAnalise
                 - converter um desenho SVG em PNG: "{Environment.ProcessPath}" --rasterizar-vista "vista.svg" "vista.png"
                 Consulte diretamente a base QGIS mesmo com relatório territorial anexado. Cite o PDF como fonte documental. O Editor gera o mapa nativo ao importar: registre a feição ou a inscrição e localizacao.origem_grafica = "mapa_nativo", sem imagem. Se o imóvel não for identificado, registre a ausência do mapa.
                 """;
-            if (pe.Retomar && File.Exists(Path.Combine(pasta, "entrada-anterior.json")))
+            if (pe.Retomar && dadosDaEntradaAnterior is not null)
                 prompt += "\nA entrada mudou. Compare entrada-editor.json com entrada-anterior.json e reavalie os grupos, a auditoria e o relatório afetados pelo pedido ou pelas peças.";
-            prompt += BlocoDoPedidoDoAnalista(pe.Texto);
+            prompt += resumoRetomada + BlocoDoPedidoDoAnalista(pe.Texto);
             if (avisoDaCopia is not null) prompt += "\n" + avisoDaCopia;
             string PedidoDeRetomada(string? pendencia) =>
                 $"Continue a execução {idExecucao} do plugin {NomeDoPlugin(pe.Provedor)} (\"{skillMd}\") nesta pasta, a partir dos arquivos já gravados, sem refazer o que já está registrado e conferido. "
-                + "A entrada é entrada-editor.json" + (File.Exists(Path.Combine(pasta, "entrada-anterior.json")) ? "; ela mudou (veja entrada-anterior.json): refaça só o que a mudança afeta" : "") + ". "
+                + "A entrada é entrada-editor.json" + (dadosDaEntradaAnterior is not null ? "; ela mudou (veja entrada-anterior.json): refaça só o que a mudança afeta" : "") + ". "
                 + "Gere entrega-plugin.rpmvni no diretório de trabalho com o gerador do plugin."
-                + BlocoDoPedidoDoAnalista(pe.Texto)
+                + resumoRetomada + BlocoDoPedidoDoAnalista(pe.Texto)
                 + (avisoDaCopia is null ? "" : " " + avisoDaCopia)
                 + (pendencia is null ? "" : " Corrija: " + pendencia);
             // A entrega é validada mesmo se o coordenador terminar com uma pendência.
@@ -333,7 +337,7 @@ public sealed partial class OrquestradorAnalise
             }
 
             bool pronto = false;
-            string? pendencia = matrizPendente ? "Confira a matriz e refaça os grupos e itens reabertos antes de gerar uma nova entrega." : null;
+            string? pendencia = matrizPendente ? "Complete só o que ainda estiver pendente. Nos grupos reabertos já conferidos, finalize a auditoria sem repetir a análise." : null;
             var identidade = IdentidadeEntrega();
             var reciboAnterior = File.Exists(comprovante) ? File.ReadAllText(comprovante).Split('\n') : [];
             var mesmaEntrega = identidade is not null && (reciboAnterior.Length == 0 ||
@@ -353,7 +357,11 @@ public sealed partial class OrquestradorAnalise
                 var plano = File.ReadAllText(Path.Combine(plugin, "references", "grupos.json"));
                 var planoSalvo = Path.Combine(pasta, "grupos.json");
                 if (File.Exists(planoSalvo) && !PlanoCompativel(File.ReadAllText(planoSalvo), plano))
-                    prompt += "\nO plano mudou. Reconfira as seções afetadas antes da auditoria.";
+                {
+                    const string avisoPlano = "\nO plano mudou. Reconfira as seções afetadas antes da auditoria.";
+                    prompt += avisoPlano;
+                    resumoRetomada += avisoPlano;
+                }
                 GravarJsonChatGpt(planoSalvo, plano);
                 Iniciou(pe, inicio, executavel, [executavel, .. args]);
                 registro.Atualizar(o => { o["pasta_de_trabalho"] = pasta; if (codex) o["rota_codex_tecnica"] = rota; });
@@ -411,14 +419,14 @@ public sealed partial class OrquestradorAnalise
                         // 2026-11-28: o coordenador fica no modelo que o plugin define (grupos.json); sem troca fixa por recusa de modelo.
                         if (EntradaChatGpt(pe, EntradasDoProcesso(pe, ct), fontes, ct) != entrada)
                             throw new IOException("Entrada alterada durante a análise. Atualizando o manifesto.");
-                        if (!File.Exists(entrega)) await RemontarAuditadoAsync();
+                        var remontadaLocal = !File.Exists(entrega) && await RemontarAuditadoAsync();
                         if (File.Exists(entrega))
                         {
                             if (IdentidadeEntrega() is { } assinatura) GravarJsonChatGpt(comprovante, assinatura);
                             try { ValidarEntrega(); pronto = true; break; }
                             catch (Exception erro) when (erro is InvalidDataException or PacoteInvalidoException)
                             {
-                                if (await RemontarAuditadoAsync())
+                                if (!remontadaLocal && await RemontarAuditadoAsync())
                                 {
                                     try { ValidarEntrega(); pronto = true; break; }
                                     catch (Exception segunda) when (segunda is InvalidDataException or PacoteInvalidoException)
@@ -428,8 +436,7 @@ public sealed partial class OrquestradorAnalise
                                 diario.Registrar("aviso", "Corrigindo pendência da entrega", erro.Message);
                             }
                         }
-                        // Só a recusa estruturada de cota encerra com o progresso salvo; uma saída com erro (das duas rotas) segue o laço,
-                        // com o atraso crescente, até o limite de tentativas.
+                        // Uma sessão por pedido. A retomada é explícita e aproveita o progresso em disco.
                         if (diario.CotaConfirmada)
                             return new("cota_esgotada", null, null, "O serviço confirmou o esgotamento da cota. O progresso está salvo para retomada.", codigo);
                         pendencia ??= "Prosseguir pela matriz de evidências e pelos resultados já registrados.";
@@ -456,6 +463,7 @@ public sealed partial class OrquestradorAnalise
         }
 
         ct.ThrowIfCancellationRequested();
+        File.Delete(pendenciaEntrada);
         Informar("salvar_relatorio", "Conferindo o pacote e salvando na etapa de despacho.");
         var destino = PublicarPacoteChatGpt(pe.Processo, pacote, DateOnly.FromDateTime(DateTime.Now), entregaDaExecucao: true);
         registro.Atualizar(o => o["pmvrel"] = destino);
@@ -464,16 +472,19 @@ public sealed partial class OrquestradorAnalise
 
     // --verificar-retomada pode sair com código 0 mesmo após invalidar uma norma externa à entrada.
     // Leia o resultado persistido pelo script, pois a saída do processo também contém o stderr do Node.
-    internal static bool InvalidarEntregaSeMatrizPendente(string pasta, string registro, int codigo)
+    internal static bool InvalidarEntregaSeMatrizPendente(string pasta, string registro, int codigo) =>
+        InvalidarEntregaSeMatrizPendente(pasta, registro, codigo, LerRegistroParcial(Path.Combine(pasta, "matriz-evidencias.json")));
+
+    static bool InvalidarEntregaSeMatrizPendente(string pasta, string registro, int codigo, JsonObject? matriz)
     {
-        var matriz = LerRegistroParcial(Path.Combine(pasta, "matriz-evidencias.json"));
         if (codigo == 0 && matriz?["grupos"] is JsonArray grupos)
         {
-            // A matriz mantém o histórico de reaberturas mesmo depois de uma nova auditoria.
             if (matriz["auditoria_reaberta"] is null) return false;
+            // A matriz atual com id só encerra a reabertura após conferir os itens e suas
+            // evidências. A compatibilidade abaixo é para matrizes antigas sem id de execução.
             var conferidos = grupos.OfType<JsonObject>().Where(g => g["auditoria"]?.ToString() == "conferida")
                 .Select(g => g["id"]?.ToString()).ToHashSet();
-            if (matriz["auditoria_reaberta"] is JsonObject reaberta && reaberta["grupos"] is JsonArray afetados &&
+            if (matriz["id_execucao"] is null && matriz["auditoria_reaberta"] is JsonObject reaberta && reaberta["grupos"] is JsonArray afetados &&
                 afetados.All(id => id is not null && conferidos.Contains(id.ToString())) &&
                 LerRegistroParcial(Path.Combine(pasta, "auditoria-final.json"))?["situacao"]?.ToString() == "concluida")
                 return false;
@@ -481,6 +492,23 @@ public sealed partial class OrquestradorAnalise
         File.Delete(Path.Combine(registro, "entrega-codex.sha256"));
         File.Delete(Path.Combine(registro, "pacote-plugin.sha256"));
         return true;
+    }
+
+    // Dados estruturados e limitados: o coordenador não precisa carregar as provas de
+    // todos os agentes nem liberar as reservas pela segunda vez. Não repassar texto da IA.
+    internal static string ResumoDaRetomada(JsonObject? matriz, string idExecucao)
+    {
+        if (matriz?["id_execucao"]?.ToString() != idExecucao || matriz["grupos"] is not JsonArray grupos) return "";
+        var registrados = grupos.OfType<JsonObject>().Where(g => g["id_execucao"]?.ToString() == idExecucao &&
+            g["auditoria"]?.ToString() == "conferida").Select(g => g["id"]);
+        var reabertos = (matriz["auditoria_reaberta"] as JsonObject)?["grupos"] as JsonArray;
+        static string Numeros(IEnumerable<JsonNode?> ids) => string.Join(", ", ids.OfType<JsonValue>()
+            .Select(id => id.TryGetValue<int>(out var n) ? n : 0).Where(n => n is >= 1 and <= 15).Distinct().Order());
+        var texto = "\nO Editor já executou matriz.mjs --verificar-retomada nesta rodada. Não repita esse comando nem a ação retomar.";
+        if (Numeros(registrados) is { Length: > 0 } feitos) texto += $" Grupos registrados como conferidos: {feitos}.";
+        if (reabertos is not null && Numeros(reabertos) is { Length: > 0 } ids)
+            texto += $" Reabertura da auditoria nos grupos {ids}: confira só o que ainda falta.";
+        return texto + " Reutilize inventario-pecas.json e transcricao-pranchas.json válidos desta execução. Só reconsulte originais para lacuna, divergência ou contraprova necessária.";
     }
 
     /// <summary>A conta da rota (Codex ou Claude Code) confirmada antes da sessão; fora do ar ou sem login, espera e confere de novo até o
@@ -525,7 +553,7 @@ public sealed partial class OrquestradorAnalise
         _ => "low",
     };
 
-    static string[] ArgumentosDoCoordenador(Provedor provedor, string plugin, string rota, Pecas pecas, string resposta, string? sessao = null,
+    internal static string[] ArgumentosDoCoordenador(Provedor provedor, string plugin, string rota, Pecas pecas, string resposta, string? sessao = null,
         PerfilDoPlugin? auditorDireto = null)
     {
         // 2026-12-11: o agy em modo de impressão, com o pedido pela entrada padrão em stream-json (EntradaDoCoordenador) e a saída em stream-json
@@ -539,9 +567,11 @@ public sealed partial class OrquestradorAnalise
         }
         var claude = provedor == Provedor.Claude;
         // 2026-11-30: na rota Claude nada do Codex é consultado (antes cada montagem rodava "codex debug models" com o provedor "claude").
-        string[] perfilCodex = claude ? [] : auditorDireto is { } a
-            ? ["-c", $"model=\"{a.Modelo}\"", "-c", $"model_reasoning_effort=\"{a.Esforco}\"", "-c", $"model_auto_compact_token_limit={LimiteCompactacaoCoordenador}"]
-            : CoordenadorCodex(pecas, rota);
+        // Mesma janela na partida, na retomada e na auditoria. A compactação acompanha a janela efetiva.
+        string[] perfilCodex = claude ? [] : [
+            "-c", $"model=\"{auditorDireto?.Modelo ?? ModeloDoCoordenador(pecas, rota)}\"",
+            "-c", $"model_reasoning_effort=\"{auditorDireto?.Esforco ?? EsforcoCoordenador}\"",
+            "-c", RotaCodex.JanelaEditor];
         var ferramentasClaude = auditorDireto is null ? "Agent,Read,Glob,Grep,Write,Edit,Bash" : "Read,Glob,Grep,Write,Edit,Bash";
         string[] args = claude
             ? ["--print", "--verbose", "--output-format", "stream-json", "--model", auditorDireto?.Modelo ?? ModeloCoordenadorClaude, "--effort", EsforcoClaude(auditorDireto?.Esforco ?? EsforcoCoordenador), "--setting-sources", "project,local", "--plugin-dir", Directory.GetParent(plugin)!.Parent!.FullName,

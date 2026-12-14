@@ -168,7 +168,7 @@ internal static class Atualizador
             if (compilacaoAnunciada != m.Compilacao)
             {
                 compilacaoAnunciada = m.Compilacao;
-                NotificacoesWindows.Mostrar("Atualização do Editor disponível", $"A versão {rotulo} foi encontrada. Acompanhe a instalação em Ajustes.");
+                NotificacoesWindows.Mostrar(AssuntoAviso.Atualizacao, "Atualização do Editor disponível", $"A versão {rotulo} foi encontrada. Acompanhe a instalação em Ajustes.");
             }
             Directory.CreateDirectory(Pasta);
             if (!RegrasAtualizacao.PodeReaproveitar(Baixado, m))

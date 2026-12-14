@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.14.0
+
+- O título e as ferramentas da página ficam junto das abas. O Acompanhamento agrupa as opções de planilha e os comandos de relatório aparecem apenas onde se aplicam.
+- Em Ajustes, Modelos da análise permite salvar e restaurar a configuração dos 15 grupos e da auditoria por provedor. Ao editar um modelo ou nível, o seletor mostra “Personalizado”.
+- O Editor solicita uma janela de 500 mil tokens nas chamadas ao Codex. As demais conversas e os outros provedores mantêm suas configurações.
+- A retomada preserva as verificações válidas e identifica alterações nas peças. O comparativo sinaliza folhas ausentes, pares duplicados e resultados incompatíveis.
+- As notificações indicam a tarefa e abrem o módulo correspondente. Quando o WhatsApp envia remetente e texto, a prévia pode aparecer no Windows. Para ocultá-la, desative Prévias do WhatsApp em Ajustes, Geral.
+
 ## 6.13.3
 
 - No PDF, um clique sobre a cota cria a região e a amplia até conter por inteiro os textos tocados. A calculadora lê a medida sem precisar redesenhar a seleção.

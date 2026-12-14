@@ -36,10 +36,9 @@
       </InfoBar>
     </local:AreaDeAvisos>
 
-    <Grid Grid.Row="1" Style="{StaticResource PmvniCabecalhoModulo}" Margin="0,6,0,12" ColumnDefinitions="Auto,*,Auto,Auto">
-      <local:IconeDeModulo Modulo="Despachos"/>
-      <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock Text="Despachos" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/><TextBlock Text="Crie e gerencie os despachos vinculados aos processos." Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/></StackPanel>
-      <!-- Contador dinâmico dos despachos emitidos, num selo discreto (some enquanto a janela não escreveu a contagem). -->
+    <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
+      <TextBlock Text="Despachos" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+      <TextBlock Text="Crie e gerencie os despachos vinculados aos processos." Style="{StaticResource PmvniSecondaryTextStyle}"/>
       <Border x:Name="SeloContagem" Grid.Column="2" Style="{StaticResource PmvniSeloContador}" Visibility="Collapsed">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
           <FontIcon Glyph="{x:Bind local:Glifos.Documento}" FontSize="14" Style="{StaticResource PmvniIconeAcaoSecundario}" AutomationProperties.AccessibilityView="Raw"/>

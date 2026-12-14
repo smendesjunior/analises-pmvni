@@ -31,6 +31,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     public FaixaDeOpcoes()
     {
         InitializeComponent();
+        SizeChanged += (_, e) => DimensionarTopo(e.NewSize.Width);
         Barra.Loaded += (_, _) =>
         {
             if (Descendente(Barra, "MoreButton") is not Button mais) return;
@@ -48,6 +49,72 @@ public sealed partial class FaixaDeOpcoes : UserControl
             AutomationProperties.SetName(mais, "Mais comandos");
             Dicas.Aplicar(mais, "Mais comandos", "Abre os comandos da faixa que não cabem na barra.");
         };
+    }
+
+    // Os próprios elementos da página são transferidos uma vez, mantendo eventos, estado,
+    // acessibilidade e referências x:Name. Navegar só muda a visibilidade das partes.
+    sealed record Partes(Modulo Modulo, TextBlock Titulo, TextBlock Contexto, PainelQuebra Acoes);
+    readonly Dictionary<Grid, Partes> partes = [];
+    Grid? topoAtual;
+    internal bool TemTitulo => topoAtual is not null;
+
+    internal void Integrar(Grid origem, Modulo modulo)
+    {
+        if (origem.Children.Count < 2 || origem.Children[0] is not TextBlock titulo || origem.Children[1] is not TextBlock contexto)
+            throw new InvalidOperationException($"Cabeçalho incompleto em {modulo}.");
+        var ferramentas = origem.Children.Skip(2).ToArray();
+        origem.Children.Clear();
+        var acoes = new PainelQuebra { Espaco = 8, EspacoLinhas = 4, CentrarNaLinha = true };
+        foreach (var item in ferramentas) acoes.Children.Add(item);
+        titulo.TextWrapping = contexto.TextWrapping = TextWrapping.NoWrap;
+        titulo.TextTrimming = contexto.TextTrimming = TextTrimming.CharacterEllipsis;
+        titulo.FontSize = 18;
+        titulo.MaxLines = 1;
+        contexto.FontSize = 12;
+        contexto.VerticalAlignment = VerticalAlignment.Center;
+        void Descrever() => ToolTipService.SetToolTip(titulo, string.IsNullOrEmpty(contexto.Text)
+            ? titulo.Text : titulo.Text + Environment.NewLine + contexto.Text);
+        Descrever();
+        titulo.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => Descrever());
+        contexto.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => Descrever());
+        partes.Add(origem, new(modulo, titulo, contexto, acoes));
+        // Os recipientes controlam apenas a seleção de página. A visibilidade local continua
+        // sob controle da própria ferramenta (ex.: pesquisa do e-mail e filtros da planilha).
+        foreach (var (destino, elemento) in new (Grid, FrameworkElement)[] { (Titulos, titulo), (Contextos, contexto), (FerramentasPagina, acoes) })
+            destino.Children.Add(new Border { Child = elemento, Visibility = Visibility.Collapsed });
+    }
+
+    internal void ApresentarTopo(Grid? origem)
+    {
+        if (topoAtual == origem) return;
+        topoAtual = origem;
+        var ativo = origem == null ? null : partes[origem];
+        foreach (var painel in new[] { Titulos, Contextos, FerramentasPagina })
+            foreach (var borda in painel.Children.OfType<Border>())
+                borda.Visibility = ativo != null && (borda.Child == ativo.Titulo || borda.Child == ativo.Contexto || borda.Child == ativo.Acoes)
+                    ? Visibility.Visible : Visibility.Collapsed;
+        Identidade.Visibility = ativo == null ? Visibility.Collapsed : Visibility.Visible;
+        if (ativo != null) IconePagina.Modulo = ativo.Modulo;
+        // Preserve inclusive a última aba do PDF. Módulos com poucas abas admitem mais ações.
+        LinhaTopo.LarguraMinimaDoTexto = ativo?.Modulo switch
+        {
+            Modulo.Pdf => 800,
+            Modulo.Relatorios when Abas.Items.Count <= 2 => 395,
+            Modulo.Relatorios => 625,
+            Modulo.Acompanhamento or Modulo.Imoveis => 385,
+            _ => 485
+        };
+        LinhaTopo.InvalidateMeasure();
+        DimensionarTopo(ActualWidth);
+    }
+
+    void DimensionarTopo(double largura)
+    {
+        Identidade.MaxWidth = Math.Clamp(largura * .28, 115, 315);
+        // Só dados que mudam durante o trabalho ocupam a segunda linha. A ajuda fica no título.
+        var mostrar = topoAtual != null && partes[topoAtual].Modulo is Modulo.Acompanhamento or Modulo.Pdf or Modulo.Correio;
+        Contextos.Visibility = mostrar && largura >= 1060 ? Visibility.Visible : Visibility.Collapsed;
+        Contextos.MaxWidth = Math.Clamp(largura * .16, 140, 330);
     }
 
     // O menu compacto da folha usa os mesmos comandos, permissões e recentes da faixa do módulo.
@@ -381,7 +448,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         foreach (var (id, mi) in itensDoPrimario) itensMenu[id] = mi;
         if (definicao is null || AbaAtual is not { } nome) return;
         var aba = definicao.Abas.First(a => a.Nome == nome);
-        PainelComandos.Visibility = definicao.Primario is null && aba.Comandos.Count == 0
+        PainelComandos.Visibility = definicao.Primario is null && aba.Comandos.Count == 0 && !definicao.AcoesDaPagina
             ? Visibility.Collapsed : Visibility.Visible;
         string? grupoAnterior = null;
         foreach (var c in aba.Comandos.OrderBy(c => AcaoPerigosa(c.Id)))

@@ -1126,7 +1126,7 @@ public sealed partial class MainWindow
             RegistroErros.Gravar("despacho.sem-pdf." + (p.SemPdfMotivo ?? "SEM_MOTIVO") + " · "
                 + (Conversor is ConversorPreferido pref ? pref.Deteccao : Conversor.Versao ?? "sem Word e sem LibreOffice"),
                 new InvalidOperationException(p.SemPdfMotivo));
-            NotificacoesWindows.Mostrar("O PDF do despacho não foi gerado", "Nada foi gravado. Abra o Editor para ver o motivo.");
+            NotificacoesWindows.Mostrar(AssuntoAviso.Despacho, "O PDF do despacho não foi gerado", "Nada foi gravado. Confira a conversão na etapa de conferência.", s.Processo?.Protocolo);
             AtualizarGravar(s);
             return;
         }
@@ -1192,7 +1192,7 @@ public sealed partial class MainWindow
             if (ReferenceEquals(novo, s)) N.MostrarEspera(null, false);
             MostrarMensagem(InfoBarSeverity.Error, "O despacho não foi gravado",
                 Erro(x) + ". Nada desta gravação ficou na pasta do processo.");
-            NotificacoesWindows.Mostrar("O despacho não foi gravado", "Abra o Editor para conferir o motivo e tentar a gravação novamente.");
+            NotificacoesWindows.Mostrar(AssuntoAviso.Despacho, "O despacho não foi gravado", "A pasta do processo não recebeu os arquivos. Confira o acesso e tente gravar novamente.", s.Processo?.Protocolo);
             if (ReferenceEquals(novo, s)) AtualizarGravar(s);
             return null;
         }
@@ -1208,8 +1208,10 @@ public sealed partial class MainWindow
         aviso.Message = $"{arquivos} arquivos em {e.Pasta}. Recibo: {Path.GetFileName(e.Recibo)}.";
         PaginaDeDespachos.BotaoAbrirPdfGravado.Visibility = e.Pdf is null ? Visibility.Collapsed : Visibility.Visible;
         aviso.IsOpen = true;
-        NotificacoesWindows.Mostrar(s.SoPdf ? "PDF do despacho gravado" : "Despacho gravado",
-            "Os arquivos gerados estão disponíveis na pasta de despacho do processo.");
+        var formatos = string.Join(", ", new[] { e.Docx is null ? null : "DOCX", e.Pdf is null ? null : "PDF",
+            e.Recibo is null ? null : "recibo" }.OfType<string>());
+        NotificacoesWindows.Mostrar(AssuntoAviso.Despacho, s.SoPdf ? "PDF do despacho gravado" : "Despacho gravado",
+            $"{formatos} · Confira os arquivos na pasta do despacho.", s.Processo?.Protocolo);
         // Ajustes › Módulos › Despachos e PDF › "Abrir o PDF depois de gravar" (padrão: desligado, como sempre).
         if (ajustes.DespachoAbrirPdf && e.Pdf is { } pdfGravado) AbrirNoPrograma(pdfGravado);
         // Gerar despacho abre a pasta onde ele foi gravado (a DESPACHO NN do processo, regra do kit), com o PDF — ou o Word — selecionado.

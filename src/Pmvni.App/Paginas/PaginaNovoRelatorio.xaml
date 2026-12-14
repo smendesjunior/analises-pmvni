@@ -85,16 +85,14 @@
         HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
       <Grid x:Name="ColunaFormulario" x:FieldModifier="internal" HorizontalAlignment="Center" VerticalAlignment="Top"
           Margin="0,16" RowSpacing="16" RowDefinitions="Auto,Auto,*">
-        <Grid Style="{StaticResource PmvniCabecalhoModulo}" x:Name="CabecalhoFormulario" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12"><local:IconeDeModulo Modulo="Relatorios"/><StackPanel Grid.Column="1" Spacing="2">
-            <TextBlock Text="Análise de projetos" TextAlignment="Left" Style="{StaticResource PmvniTituloPaginaStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
-            <TextBlock Text="Selecione um processo, adicione os documentos e inicie a análise." TextAlignment="Left" Style="{StaticResource PmvniSecondaryTextStyle}" TextWrapping="Wrap"/>
-          </StackPanel></Grid>
+        <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
+          <TextBlock Text="Análise de projetos" TextAlignment="Left" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+          <TextBlock Text="Selecione um processo, adicione os documentos e inicie a análise." TextAlignment="Left" Style="{StaticResource PmvniSecondaryTextStyle}"/>
           <local:PainelQuebra x:Name="AcoesFormulario" Grid.Column="1" VerticalAlignment="Top" Espaco="8" EspacoLinhas="4">
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Grafico}" x:Name="BotaoHistoricoMonitor" x:FieldModifier="internal" Content="Consumo e logs" local:Dicas.Descricao="Consulta o histórico de consumo e eventos das análises desta estação."/>
             <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atividade}" x:Name="BotaoExecucoes" x:FieldModifier="internal" Content="Ver andamento" Visibility="Collapsed"
                 local:Dicas.Descricao="Mostra o andamento da análise que a IA está fazendo agora."/>
-            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Voltar}" x:Name="BotaoVoltarRelatorio" x:FieldModifier="internal" Content="Voltar ao relatório" Visibility="Collapsed"
+            <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Voltar}" x:Name="BotaoVoltarRelatorio" x:FieldModifier="internal" Content="Voltar a Relatórios"
                 local:Dicas.Descricao="Fecha esta tela e volta ao relatório que estava aberto."/>
           </local:PainelQuebra>
         </Grid>
@@ -665,12 +663,9 @@
          de situação (progresso, tempos e trilha das etapas) fica fixo e só o conteúdo da página rola. Quem desenha o conteúdo é
          PaginaNovoRelatorio.Nativo.cs, a partir dos mesmos dados do monitor de controles escondido (RolagemMonitor). -->
     <Grid Grid.Row="2" x:Name="MonitorNativo" x:FieldModifier="internal" Visibility="Collapsed" Background="Transparent" RowDefinitions="Auto,*">
-      <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto">
-        <local:IconeDeModulo Modulo="Relatorios"/>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-          <TextBlock Text="Monitor de análise" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-          <TextBlock Text="Acompanhamento de execução, evidências e auditoria técnica em tempo real" Style="{StaticResource MnSubtituloMonitor}"/>
-        </StackPanel>
+      <Grid x:Name="TopoMonitor" x:FieldModifier="internal" Visibility="Collapsed">
+        <TextBlock Text="Monitor de análise" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+        <TextBlock Text="Acompanhamento de execução, evidências e auditoria técnica em tempo real" Style="{StaticResource MnSubtituloMonitor}"/>
         <local:PainelQuebra x:Name="BotoesExecucao" Grid.Column="2" Espaco="8" EspacoLinhas="6" VerticalAlignment="Center" HorizontalAlignment="Right">
 
             <Button x:Name="BotaoMostrarRegistro" x:FieldModifier="internal" AutomationProperties.Name="Abrir registro"

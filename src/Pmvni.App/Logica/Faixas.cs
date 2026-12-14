@@ -23,7 +23,7 @@ public sealed record AbaFaixa(string Nome, IReadOnlyList<ComandoFaixa> Comandos)
 /// (<see cref="DestaquePrimario"/>) quando é a ação que cria o trabalho do módulo; senão fica no lugar dele com o visual comum
 /// (Imóveis: o trabalho é a pesquisa, e o verde dela fica na página).</summary>
 public sealed record DefinicaoFaixa(Modulo Modulo, IReadOnlyList<AbaFaixa> Abas, int AbaPadrao = 0, ComandoFaixa? Primario = null, ComandoFaixa? Secundario = null,
-    bool DestaquePrimario = true);
+    bool DestaquePrimario = true, bool AcoesDaPagina = false);
 
 /// <summary>Faixa de opções por dados: cada módulo tem a sua definição, com Página Inicial primeiro e Ajuda por último.</summary>
 public static class Faixas
@@ -53,7 +53,7 @@ public static class Faixas
         new(ComandosApp.DespachosNovoGenerico, "Uso geral", ""),
     ]);
 
-    /// <summary>Novo relatório (desenho §12.2): primário de Relatórios e de Processos; em Relatórios também o primeiro de Arquivo.</summary>
+    /// <summary>Novo relatório (desenho §12.2): primário de Relatórios e de Processos.</summary>
     static readonly ComandoFaixa NovoRelatorio = new(ComandosApp.RelatoriosNovo, "Novo relatório", Glifos.Adicionar);
 
     /// <summary>Novo processo (2026-11-17, pedido do usuário): secundário de Processos e primário de Imóveis.</summary>
@@ -72,14 +72,6 @@ public static class Faixas
         new(ComandosApp.AjudaSobre, "Sobre", Glifos.Sobre),
     ]);
 
-    /// <summary>A aba Arquivo compartilhada: importar, abrir e recentes levam ao módulo Relatórios.</summary>
-    static readonly AbaFaixa ArquivoDeModulo = new("Arquivo",
-    [
-        new(ComandosApp.ArquivoImportar, "Importar análise da IA…", Glifos.Importar),
-        new(ComandosApp.ArquivoAbrir, "Abrir", Glifos.Abrir),
-        RecentesMenu,
-    ]);
-
     /// <summary>Figuras (Etapa 4): o editor de marcações da figura selecionada e o recorte de uma região das pranchas do projeto.</summary>
     static readonly AbaFaixa FigurasDoRelatorio = new("Figuras",
     [
@@ -87,6 +79,11 @@ public static class Faixas
         new(ComandosApp.FigurasEditar, "Editar figura", Glifos.Editar, Descricao: "Editar as marcações da figura selecionada (setas, regiões, textos)"),
         new(ComandosApp.FigurasExcluir, "Excluir figura", Glifos.Excluir, Descricao: "Tirar do relatório a figura selecionada"),
     ]);
+
+    // Os comandos de edição da folha não pertencem ao formulário nem ao monitor.
+    // O formulário também usa VagaExtra (Retomar e Descartar). O monitor tem ações próprias.
+    internal static readonly DefinicaoFaixa FormularioAnalise = new(Modulo.Relatorios, [new(NomePaginaInicial, []), Ajuda], AcoesDaPagina: true);
+    internal static readonly DefinicaoFaixa MonitorAnalise = new(Modulo.Relatorios, [new(NomePaginaInicial, []), Ajuda]);
 
     static readonly DefinicaoFaixa Relatorios = new(Modulo.Relatorios,
     [
@@ -157,7 +154,6 @@ public static class Faixas
             new(ComandosApp.DespachosAbrir, "Abrir", Glifos.Abrir),
             Imprimir,
         ]),
-        ArquivoDeModulo,
         Ajuda,
     ], Primario: NovoDespacho);
 
@@ -166,7 +162,7 @@ public static class Faixas
         new(NomePaginaInicial,
         [
             new(ComandosApp.ProcessosAbrirRelatorio, "Abrir relatório", Glifos.Abrir),
-            // 2026-11-28 (UI-24): "do processo" separa este (a análise gravada na pasta do processo) do "Importar análise da IA…" de Arquivo.
+            // A análise vem da pasta do processo selecionado. O seletor de JSON fica em Relatórios › Arquivo.
             new(ComandosApp.ProcessosImportarAnalise, "Importar análise do processo", Glifos.ImportarAnalise),
             NovoDespacho,
             new(ComandosApp.ProcessosAbrirArquivo, "Abrir arquivo", Glifos.Abrir),
@@ -177,7 +173,6 @@ public static class Faixas
             // Menu dinâmico: os anos vêm da pasta de processos (a janela os informa cada vez que o menu abre), como Recentes.
             new(ComandosApp.ProcessosAno, "Ano", Glifos.Ano, TipoComando.Menu, []),
         ]),
-        ArquivoDeModulo,
         new("Exibir",
         [
             new(ComandosApp.ProcessosOrdenar, "Ordenar", Glifos.Ordenar, TipoComando.Menu,
@@ -212,9 +207,6 @@ public static class Faixas
         new("Arquivo",
         [
             new(ComandosApp.LegislacaoGerenciar, "Gerenciar anexos", Glifos.Gerenciar),
-            new(ComandosApp.ArquivoImportar, "Importar análise da IA…", Glifos.Importar),
-            new(ComandosApp.ArquivoAbrir, "Abrir", Glifos.Abrir),
-            RecentesMenu,
         ]),
         new("Exibir",
         [
@@ -239,7 +231,7 @@ public static class Faixas
         Imprimir,
     ]);
 
-    static DefinicaoFaixa Site(Modulo m) => new(m, [NavegacaoDoSite, ArquivoDeModulo, Ajuda]);
+    static DefinicaoFaixa Site(Modulo m) => new(m, [NavegacaoDoSite, Ajuda]);
     static readonly DefinicaoFaixa SiteEssencial = Site(Modulo.Essencial);
     static readonly DefinicaoFaixa SiteGpi = Site(Modulo.Gpi);
     static readonly DefinicaoFaixa SiteAlfresco = Site(Modulo.Alfresco);
@@ -258,7 +250,6 @@ public static class Faixas
             new(ComandosApp.WhatsAppExtensaoImportar, "Importar do Chrome/Edge…", Glifos.Importar, Descricao: "Importar uma extensão instalada no Chrome ou no Edge"),
             new(ComandosApp.WhatsAppExtensoes, "Extensões", Glifos.Extensoes, Descricao: "Extensões do WhatsApp: ligar, desligar e remover"),
         ]),
-        ArquivoDeModulo,
         Ajuda,
     ]);
 
@@ -274,27 +265,52 @@ public static class Faixas
             new(ComandosApp.ImoveisConfigurar, "Pasta QGIS", Glifos.Pasta),
             new(ComandosApp.ImoveisDemarcar, "Demarcar terreno e gerar relatório", Glifos.Mapa),
         ]),
-        ArquivoDeModulo,
         Ajuda,
     ], Primario: NovoProcesso, DestaquePrimario: false);
 
-    /// <summary>Acompanhamento de processos (2026-11-17): a planilha de tramitação. O primário acrescenta uma linha na planilha; "na planilha"
-    /// (2026-11-28, UI-13) o separa do Novo processo de Processos e Imóveis, que cria a pasta.</summary>
+    /// <summary>O primário acrescenta uma linha na planilha. A dica e o nome acessível
+    /// distinguem essa ação do Novo processo de Processos e Imóveis, que cria a pasta.</summary>
     static readonly DefinicaoFaixa Acompanhamento = new(Modulo.Acompanhamento,
     [
         new(NomePaginaInicial,
         [
-            new(ComandosApp.AcompanhamentoEditar, "Editar processo…", Glifos.Editar),
-            new(ComandosApp.AcompanhamentoExcluir, "Excluir processo", Glifos.Excluir),
+            new(ComandosApp.AcompanhamentoEditar, "Editar", Glifos.Editar, Descricao: "Editar processo…"),
             new(ComandosApp.AcompanhamentoDetectar, "Detectar local e autor", Glifos.Conferir),
-            new(ComandosApp.AcompanhamentoRecarregar, "Ler a planilha de novo", Glifos.Atualizar),
+            new(ComandosApp.AcompanhamentoRecarregar, "Atualizar", Glifos.Atualizar, Descricao: "Ler a planilha de novo"),
             new(ComandosApp.AcompanhamentoAbrirExcel, "Abrir no Excel", Glifos.AbrirEmOutraJanela),
-            new(ComandosApp.AcompanhamentoImportar, "Escolher planilha…", Glifos.Importar),
-            new(ComandosApp.AcompanhamentoConfigurar, "Local da planilha", Glifos.Pasta),
+            new(ComandosApp.AcompanhamentoPlanilha, "Planilha", Glifos.Tabela, TipoComando.Menu,
+            [
+                new(ComandosApp.AcompanhamentoImportar, "Escolher planilha…", Glifos.Importar),
+                new(ComandosApp.AcompanhamentoConfigurar, "Local da planilha", Glifos.Pasta),
+            ]),
+            new(ComandosApp.AcompanhamentoExcluir, "Excluir", Glifos.Excluir, Descricao: "Excluir processo"),
         ]),
-        ArquivoDeModulo,
         Ajuda,
-    ], Primario: new(ComandosApp.AcompanhamentoNovo, "Novo processo na planilha", Glifos.Adicionar));
+    ], Primario: new(ComandosApp.AcompanhamentoNovo, "Novo processo", Glifos.Adicionar, Descricao: "Novo processo na planilha"));
+
+    /// <summary>O cabeçalho mostra a sigla final da planilha e a aba. A dica preserva a identificação completa.</summary>
+    internal static (string Texto, string Dica) ContextoAcompanhamento(string titulo, string subtitulo, string aba)
+    {
+        var assunto = string.IsNullOrWhiteSpace(subtitulo) ? "Controle de tramitação" : subtitulo.Trim();
+        var sigla = assunto.Split([" — ", " – ", " - "], StringSplitOptions.TrimEntries)[^1];
+        var compacto = sigla.Length is > 0 and <= 16 && sigla.All(c => char.IsUpper(c) || char.IsDigit(c)) ? sigla : assunto;
+        var texto = string.IsNullOrWhiteSpace(aba) || compacto == aba ? compacto : $"{compacto} · {aba}";
+        return (texto, string.Join(Environment.NewLine, new[] { titulo, assunto, aba }.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct()));
+    }
+
+    internal static bool HabilitarAcompanhamento(string id, bool configurada, bool lida, bool selecao, bool abaAusente) => id switch
+    {
+        ComandosApp.AcompanhamentoNovo => lida,
+        ComandosApp.AcompanhamentoEditar or ComandosApp.AcompanhamentoExcluir => lida && selecao,
+        ComandosApp.AcompanhamentoDetectar => lida && !abaAusente,
+        ComandosApp.AcompanhamentoRecarregar or ComandosApp.AcompanhamentoAbrirExcel => configurada,
+        ComandosApp.AcompanhamentoPlanilha or ComandosApp.AcompanhamentoImportar or ComandosApp.AcompanhamentoConfigurar => true,
+        _ => false,
+    };
+
+    // Apenas os comandos da Página Inicial, inclusive o primário e os subitens de Planilha.
+    internal static IReadOnlyList<string> IdsAcompanhamento { get; } = Comandos(Acompanhamento)
+        .Where(c => c.Id.StartsWith("acompanhamento.", StringComparison.Ordinal)).Select(c => c.Id).ToArray();
 
     /// <summary>Consulta de alvarás (2026-12-02): a lista do cadastro, só para consulta (nada é gravado na planilha).</summary>
     static readonly DefinicaoFaixa Alvaras = new(Modulo.Alvaras,
@@ -304,7 +320,6 @@ public static class Faixas
             new(ComandosApp.AlvarasRecarregar, "Ler a lista de novo", Glifos.Atualizar),
             new(ComandosApp.AlvarasAbrirExcel, "Abrir no Excel", Glifos.AbrirEmOutraJanela),
         ]),
-        ArquivoDeModulo,
         Ajuda,
     ]);
 

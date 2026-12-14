@@ -90,22 +90,13 @@
         <!-- Conteúdo alinhado à esquerda, logo depois do menu, até 1000 px (como as Configurações do Windows e o WinStatusBar). -->
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="1280"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Spacing="{StaticResource PmvniEspacoModulo}">
-          <Grid Style="{StaticResource PmvniCabecalhoModulo}">
-            <local:LinhaComAcoes>
-            <StackPanel Spacing="4">
-              <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="4">
-                <local:IconeDeModulo Modulo="Ajustes"/>
-                <TextBlock Grid.Column="1" x:Name="TituloCategoria" Style="{StaticResource PmvniTituloPaginaStyle}" MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
-                <TextBlock Grid.Column="1" Grid.Row="1" x:Name="DescricaoCategoria" TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
-              </Grid>
-            </StackPanel>
-            <Grid>
-              <Border x:Name="EstadoSalvoCategoria" Padding="10,4" CornerRadius="8" VerticalAlignment="Top" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
-                <TextBlock TextAlignment="Left" Text="{Binding Text, ElementName=TextoSalvo}" Style="{StaticResource CaptionTextBlockStyle}"/>
+          <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
+            <TextBlock x:Name="TituloCategoria" Style="{StaticResource PmvniTituloPaginaStyle}" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
+            <TextBlock x:Name="DescricaoCategoria" Style="{StaticResource PmvniSecondaryTextStyle}"/>
+            <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
+            <Border x:Name="EstadoSalvoCategoria" Padding="10,4" CornerRadius="8" VerticalAlignment="Center" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
+                <TextBlock TextAlignment="Left" Text="{x:Bind TextoSalvo.Text, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"/>
               </Border>
-            </Grid>
-            </local:LinhaComAcoes>
           </Grid>
           <Grid x:Name="Paginas">
 
@@ -168,6 +159,19 @@
                 </StackPanel>
               </Border>
             </local:PainelCartoesAjustes>
+            <TextBlock TextAlignment="Left" Text="Notificações do Windows" Style="{StaticResource PmvniTituloSecao}"/>
+            <Border Style="{StaticResource PmvniAjusteGrupo}">
+              <Grid Style="{StaticResource Linha}" SizeChanged="AoMudarTamanhoDaLinha">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="240"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <StackPanel Spacing="3" VerticalAlignment="Center">
+                  <TextBlock TextAlignment="Left" Text="Prévias do WhatsApp" Style="{StaticResource PmvniAjusteTitulo}"/>
+                  <TextBlock TextAlignment="Left" Text="Mostra o remetente e um trecho quando o WhatsApp os envia. Desative para ocultar os dois nos avisos deste computador." Style="{StaticResource PmvniAjusteAjuda}"/>
+                </StackPanel>
+                <ToggleSwitch x:Name="AlternarPreviaWhatsApp" x:FieldModifier="internal" Grid.Column="1" Style="{StaticResource PmvniAjusteAlternar}" VerticalAlignment="Center"
+                  AutomationProperties.Name="Mostrar remetente e prévia do WhatsApp" local:Dicas.Descricao="Desative para ocultar nomes e mensagens nas notificações do Windows."/>
+              </Grid>
+            </Border>
           </StackPanel>
 
           <!-- ===== 2. Profissional e assinatura: quem assina e com que certificado ===== -->
@@ -718,17 +722,20 @@
             </Border>
             <TextBlock TextAlignment="Left" Text="Relatório de análise técnica" Style="{StaticResource PmvniTituloSecao}"/>
             <StackPanel x:Name="CartaoPerfisDoPlugin" x:FieldModifier="internal" Spacing="12">
-              <!-- 2026-12-02: ao lado do plugin, as pré-definições (PreDefinicoesModelos): ChatGPT Terra, Sol, Astra; Claude Sonnet, Opus, Fable.
-                   Os itens são montados em MainWindow.ModelosDaAnalise.cs, conforme o plugin; "Personalizada" aparece quando um grupo foi mudado à mão. -->
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <ComboBox x:Name="CaixaPluginDaAnalise" x:FieldModifier="internal" Header="Modelos do plugin" MinWidth="210">
+              <local:LinhaComAcoes HorizontalAlignment="Left">
+                <ComboBox x:Name="CaixaPluginDaAnalise" x:FieldModifier="internal" Header="Modelos do plugin" MinWidth="210" VerticalAlignment="Top">
                   <ComboBoxItem Content="ChatGPT" Tag="chatgpt"/>
                   <ComboBoxItem Content="Claude" Tag="claude"/>
                   <ComboBoxItem Content="Antigravity" Tag="antigravity"/>
                 </ComboBox>
-                <ComboBox x:Name="CaixaPreDefinicao" x:FieldModifier="internal" Header="Pré-definição" MinWidth="210"
-                          local:Dicas.Titulo="Pré-definição" local:Dicas.Descricao="Preenche de uma vez o modelo e a inteligência dos 15 grupos e da auditoria final, sempre com o modelo mais recente da família. Mudar um grupo à mão deixa a pré-definição como Personalizada."/>
-              </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <ComboBox x:Name="CaixaPreDefinicao" x:FieldModifier="internal" Header="Pré-definição" MinWidth="210"
+                            local:Dicas.Titulo="Pré-definição" local:Dicas.Descricao="Aplica os modelos e níveis dos 15 grupos e da auditoria. Ao editar um cartão, o seletor exibe Personalizado."/>
+                  <Button x:Name="SalvarPreDefinicao" x:FieldModifier="internal" Content="Salvar atual" VerticalAlignment="Bottom"
+                          local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Salvar}" AutomationProperties.Name="Salvar a configuração atual deste plugin"
+                          local:Dicas.Titulo="Salvar atual" local:Dicas.Descricao="Guarda os modelos e níveis deste plugin no computador. Selecione Configuração salva para reaplicá-los."/>
+                </StackPanel>
+              </local:LinhaComAcoes>
               <TextBlock x:Name="ResumoGrupos" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteGrupoTitulo}"/>
               <Grid x:Name="GruposDoPlugin" x:FieldModifier="internal" ColumnSpacing="10" RowSpacing="10"/>
             </StackPanel>

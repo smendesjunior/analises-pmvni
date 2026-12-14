@@ -165,9 +165,10 @@
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
       <StackPanel Grid.Row="0" Padding="20,12,20,6" Spacing="8">
-        <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*">
+        <Grid x:Name="TopoConferencia" x:FieldModifier="internal" Visibility="Collapsed">
+          <TextBlock x:Name="TextoTituloConferencia" x:FieldModifier="internal" Text="Conferência" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+          <TextBlock Text="Confira as páginas do PDF antes de gravar o despacho."/>
           <Border x:Name="SeloConferencia" x:FieldModifier="internal" Style="{StaticResource PmvniSeloPasso}"><TextBlock Text="3" Style="{StaticResource PmvniNumeroPasso}"/></Border>
-          <TextBlock Grid.Column="1" x:Name="TextoTituloConferencia" x:FieldModifier="internal" Text="Conferência" Style="{StaticResource PmvniTituloPaginaStyle}" MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
         </Grid>
         <InfoBar x:Name="AvisoErros" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False" Title="O despacho gerado não passou na validação"/>
         <InfoBar x:Name="AvisoSemPdf" x:FieldModifier="internal" Severity="Error" IsOpen="False" IsClosable="False" Title="O PDF não foi gerado: o despacho não será gravado"/>

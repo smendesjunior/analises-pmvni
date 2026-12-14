@@ -107,7 +107,7 @@ public sealed partial class MainWindow
             }
         }
         return await PartirAsync(async () => await sessaoNR.AnalisarAsync(p, processo, anexos, texto,
-            registroAnterior: registroAnterior, pastaQgis: await ajustes.ResolverPastaQgisAsync(), pastaKit: ajustes.PastaKit, pastaKitSessao: ajustes.PastaKitEfetiva), enviados);
+            registroAnterior: registroAnterior, pastaQgis: await ajustes.ResolverPastaQgisAsync(), pastaKit: ajustes.PastaKit, pastaKitSessao: ajustes.PastaKitEfetiva), enviados, processo.Protocolo);
     }
 
     internal string PedidoTexto
@@ -287,7 +287,6 @@ public sealed partial class MainWindow
     {
         Faixa.Habilitar(ComandosApp.RelatoriosNovo, documento is not null);
         if (fechada) return;
-        NR.BotaoVoltarRelatorio.Visibility = sessao?.Atual is not null ? Visibility.Visible : Visibility.Collapsed;
         NR.BotaoExecucoes.Visibility = sessaoNR?.Execucoes.Any(e => !e.Abandonada) == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -787,7 +786,7 @@ public sealed partial class MainWindow
     }
 
     /// <param name="enviados">Os anexos da lista que foram para esta partida (saem da lista depois dela); null = a lista não muda.</param>
-    async Task<ExecucaoEmCurso?> PartirAsync(Func<Task<ExecucaoEmCurso?>> partir, IReadOnlyList<AnexoNovo>? enviados)
+    async Task<ExecucaoEmCurso?> PartirAsync(Func<Task<ExecucaoEmCurso?>> partir, IReadOnlyList<AnexoNovo>? enviados, string? protocolo)
     {
         partindoNR = true;
         AtualizarBotoesNR();
@@ -801,13 +800,13 @@ public sealed partial class MainWindow
         catch (CopiaInterrompidaException x)
         {
             MostrarMensagem(InfoBarSeverity.Error, "A análise não foi iniciada", FluxoNovoRelatorio.TextoCopiaInterrompida(Erro(x.InnerException!), x.Pasta));
-            NotificacoesWindows.Mostrar("A análise não foi iniciada", "A preparação dos anexos foi interrompida. Confira o aviso no Editor.");
+            NotificacoesWindows.Mostrar(AssuntoAviso.Analise, "Cópia de anexos interrompida", "A análise não começou. Confira o acesso aos anexos antes de tentar novamente.", protocolo);
             return null;
         }
         catch (Exception x)
         {
             MostrarMensagem(InfoBarSeverity.Error, "A análise não foi iniciada", Erro(x) + ". Nada foi iniciado.");
-            NotificacoesWindows.Mostrar("A análise não foi iniciada", "Abra o Editor para conferir a falha de inicialização.");
+            NotificacoesWindows.Mostrar(AssuntoAviso.Analise, "Não foi possível iniciar a análise", "Confira o aviso de inicialização em Relatórios antes de tentar novamente.", protocolo);
             return null;
         }
         finally
@@ -1257,7 +1256,11 @@ public sealed partial class MainWindow
             // O relatório do plugin já foi aberto pela publicação acima (na janela ou na janela de entrega); aqui só o aviso.
             if (comRelatorio)
             {
-                NotificacoesWindows.Mostrar(e.Reauditoria is null ? "Relatório aberto para revisão" : "Reauditoria concluída", Path.GetFileName(fim.Documento!));
+                NotificacoesWindows.Mostrar(AssuntoAviso.Analise,
+                    reauditoria ? "Reauditoria concluída" : paraRevisao ? "Relatório para revisão" : "Análise concluída",
+                    Provedores.Nome(e.Provedor) + (paraRevisao ? " · Confira as ressalvas antes de prosseguir."
+                        : reauditoria ? " · Confira o resultado da revisão no relatório." : " · Relatório pronto para revisão."),
+                    e.Processo.Protocolo);
             }
             else
             {
@@ -1266,13 +1269,18 @@ public sealed partial class MainWindow
                 {
                     var titulo = fim.Situacao switch
                     {
+                        "aguardando_abertura" => "Abertura do relatório pendente",
                         "cota_esgotada" => "Cota da IA esgotada",
                         _ when reauditoria => NomeDaEtapaRefeita(e) + " não foi concluída",
                         "interrompida" => "Análise interrompida",
                         _ => "A análise não gerou relatório",
                     };
-                    NotificacoesWindows.Mostrar(titulo, reauditoria ? "O relatório aberto não foi alterado. Abra o Editor para conferir o registro."
-                        : "Abra o Editor para conferir o registro e as opções de retomada.");
+                    var proximo = reauditoria ? "O relatório não foi alterado. Consulte o registro da revisão."
+                        : fim.Situacao == "aguardando_abertura" ? "O Editor ainda não confirmou a abertura. Confira o relatório na pasta do processo."
+                        : continuavel ? "Use Retomar análise para continuar o trabalho salvo."
+                        : "Confira o registro da análise em Relatórios.";
+                    NotificacoesWindows.Mostrar(AssuntoAviso.Analise, titulo,
+                        Provedores.Nome(e.Provedor) + " · " + proximo, e.Processo.Protocolo);
                 }
             }
         }

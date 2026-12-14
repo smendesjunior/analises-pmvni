@@ -113,6 +113,7 @@ public sealed class Ajustes
     public string AbrirEm { get; set; } = "ultimo";
     /// <summary>Reabrir a janela com a posição e o tamanho de quando fechou (desligado: 1600 x 1000, como sempre).</summary>
     public bool LembrarJanela { get; set; }
+    public bool PreviaWhatsApp { get; set; } = true;
     public JanelaGuardada? Janela { get; set; }
     /// <summary>Rótulos da faixa: <c>automatico</c> (só ícones abaixo de 1000 px), <c>sempre</c> ou <c>icones</c>.</summary>
     public string FaixaRotulos { get; set; } = "automatico";
@@ -247,6 +248,7 @@ public sealed class Ajustes
         AbrirEm = p.AbrirEm;
         LembrarJanela = p.LembrarJanela;
         Janela = null;
+        // PreviaWhatsApp é uma escolha de privacidade e fica preservada na restauração.
         FaixaRotulos = p.FaixaRotulos;
         TrilhoExpandido = p.TrilhoExpandido;
         AvisosLayout = p.AvisosLayout;
@@ -550,6 +552,7 @@ public sealed class Ajustes
             ["execucoes_chatgpt"] = new JsonArray(ExecucoesChatGpt.Select(e => (JsonNode)new JsonObject { ["processo"] = e.Processo, ["registro"] = e.Registro }).ToArray()),
             ["abrir_em"] = AbrirEm,
             ["lembrar_janela"] = LembrarJanela,
+            ["previa_whatsapp"] = PreviaWhatsApp,
             ["janela"] = Janela is { } jg ? new JsonObject { ["x"] = jg.X, ["y"] = jg.Y, ["l"] = jg.Largura, ["a"] = jg.Altura, ["max"] = jg.Maximizada } : null,
             ["faixa_rotulos"] = FaixaRotulos,
             ["trilho_expandido"] = TrilhoExpandido,
@@ -652,6 +655,7 @@ public sealed class Ajustes
         bool Logico(JsonObject o, string chave, bool atual) => o[chave] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : atual;
         a.AbrirEm = Escolha("abrir_em", OpcoesAbrirEm, a.AbrirEm);
         a.LembrarJanela = Logico(j, "lembrar_janela", a.LembrarJanela);
+        a.PreviaWhatsApp = Logico(j, "previa_whatsapp", a.PreviaWhatsApp);
         if (j["janela"] is JsonObject jo && Inteiro(jo, "x") is { } x && Inteiro(jo, "y") is { } y && Inteiro(jo, "l") is { } l && Inteiro(jo, "a") is { } al)
         {
             var g = new JanelaGuardada(x, y, l, al, Logico(jo, "max", false));

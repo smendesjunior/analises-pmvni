@@ -36,6 +36,35 @@ public class PerfisDoPluginTestes
         Assert.Equal("outra", Assert.Single(PerfisDoPlugin.Ler(pasta)).Key);
     }
 
+    [Fact]
+    public void predefinicao_guarda_todos_os_perfis_sem_mudar_as_escolhas_ativas()
+    {
+        using var pasta = Ambiente.PastaDeTeste("predefinicao-salva");
+        var perfis = Enumerable.Range(1, 15).ToDictionary(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture), _ => Padrao);
+        perfis["8"] = Outro;
+        perfis["auditoria"] = new("gpt-6.3-astra", "high");
+        PerfisDoPlugin.Escolher(pasta, "2", Outro, Padrao);
+        PerfisDoPlugin.SalvarPreDefinicao(pasta, Provedor.ChatGpt, perfis);
+        var salva = PerfisDoPlugin.LerPreDefinicao(pasta, Provedor.ChatGpt);
+        Assert.Equal(16, salva.Count);
+        foreach (var (etapa, perfil) in perfis) Assert.Equal(perfil, salva[etapa]);
+        Assert.Empty(PerfisDoPlugin.LerPreDefinicao(pasta, Provedor.Claude));
+        Assert.Empty(PerfisDoPlugin.LerPreDefinicao(pasta, Provedor.Antigravity));
+        Assert.Equal("2", Assert.Single(PerfisDoPlugin.Ler(pasta)).Key);
+        var padroes = perfis.Keys.ToDictionary(e => e, _ => Padrao);
+        PerfisDoPlugin.EscolherTodos(pasta, salva, padroes, Provedor.ChatGpt);
+        var ativas = PerfisDoPlugin.Ler(pasta);
+        foreach (var (etapa, perfil) in perfis) Assert.Equal(perfil, ativas.GetValueOrDefault(etapa, padroes[etapa]));
+        perfis["1"] = Outro;
+        PerfisDoPlugin.SalvarPreDefinicao(pasta, Provedor.ChatGpt, perfis);
+        perfis.Remove("auditoria");
+        Assert.Throws<InvalidDataException>(() => PerfisDoPlugin.SalvarPreDefinicao(pasta, Provedor.ChatGpt, perfis));
+        var revisada = PerfisDoPlugin.LerPreDefinicao(pasta, Provedor.ChatGpt);
+        Assert.Equal(Outro, revisada["1"]);
+        Assert.Equal(salva["auditoria"], revisada["auditoria"]);
+        Assert.Empty(Directory.GetFiles(pasta, "*.tmp"));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

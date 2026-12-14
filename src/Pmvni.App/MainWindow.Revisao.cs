@@ -218,9 +218,11 @@ public sealed partial class MainWindow
         Faixa.Habilitar(ComandosApp.RevisaoReauditar, temRelatorio && Reauditavel);
         ProcurarExecucaoDoAberto();
         Faixa.Ligar(ComandosApp.ExibirPropriedades, PropriedadesVisivel);
-        // Fora de Relatórios o relatório fica escondido: Desfazer e Refazer (faixa e barra de título) não valem lá (ComandosApp.SoDoRelatorio).
-        var desfazer = editavel && moduloAtual == Modulo.Relatorios && sessao!.Revisao.PodeDesfazer;
-        var refazer = editavel && moduloAtual == Modulo.Relatorios && sessao!.Revisao.PodeRefazer;
+        // O CAD e os demais editores têm histórico próprio. Mantenha o grupo estável enquanto as folhas estão ocupadas.
+        var folhasVisiveis = moduloAtual == Modulo.Relatorios && !novoRelatorioAberto && sessao?.Atual is not null;
+        GrupoHistorico.Visibility = folhasVisiveis ? Visibility.Visible : Visibility.Collapsed;
+        var desfazer = editavel && folhasVisiveis && sessao!.Revisao.PodeDesfazer;
+        var refazer = editavel && folhasVisiveis && sessao!.Revisao.PodeRefazer;
         Faixa.Habilitar(ComandosApp.EditarDesfazer, desfazer);
         Faixa.Habilitar(ComandosApp.EditarRefazer, refazer);
         BotaoDesfazer.IsEnabled = desfazer;

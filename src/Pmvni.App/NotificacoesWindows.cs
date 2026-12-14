@@ -6,10 +6,11 @@ namespace Pmvni.App;
 internal static class NotificacoesWindows
 {
     static AppNotificationManager? gerenciador;
-    static Action<Modulo?>? ativarJanela;
+    static Action<AssuntoAviso?, string?>? ativarJanela;
     static bool falhaDeEnvioRegistrada;
+    static readonly AvisosRecentes recentes = new();
 
-    internal static void Registrar(Action<Modulo?> ativar)
+    internal static void Registrar(Action<AssuntoAviso?, string?> ativar)
     {
         var argumentos = Argumentos.Atual;
         if (Autoteste.Ativo || argumentos.Captura is not null || argumentos.AnexarLeis is not null)
@@ -32,13 +33,32 @@ internal static class NotificacoesWindows
         catch (Exception e) { RegistroErros.Gravar("registro das notificações do Windows", e); }
     }
 
-    internal static uint? Mostrar(string titulo, string texto, Modulo? destino = null, bool silenciosa = false)
+    internal static void Mostrar(AssuntoAviso assunto, string titulo, string texto, string? protocolo = null) =>
+        Enviar(AvisoDoSistema.Criar(assunto, titulo, texto, protocolo));
+
+    // null: sem entrega. Zero: repetição suprimida. Positivo: ID a remover no Windows.
+    internal static uint? Enviar(AvisoDoSistema mensagem, bool silenciosa = false, string? chave = null, string? evento = null)
     {
         if (gerenciador is not { } nativo) return null;
         try
         {
-            var aviso = new AppNotificationBuilder().AddText(titulo).AddText(texto);
-            if (destino is { } modulo) aviso.AddArgument("modulo", modulo.ToString()).SetTag(modulo.ToString());
+            if (!recentes.Aceitar(mensagem, Environment.TickCount64, evento)) return 0;
+            var assunto = mensagem.Assunto.ToString();
+            var destino = AvisoDoSistema.Destino(mensagem.Assunto);
+            var botao = new AppNotificationButton(destino.Acao).AddArgument("assunto", assunto);
+            var aviso = new AppNotificationBuilder()
+                .AddText(mensagem.Titulo).AddText(mensagem.Mensagem)
+                .AddArgument("assunto", assunto);
+            if (chave is not null)
+            {
+                aviso.AddArgument("chave", chave);
+                botao.AddArgument("chave", chave);
+            }
+            aviso.AddButton(botao);
+            // Atualizações da mesma instalação e a última conversa substituem o aviso anterior.
+            // Relatórios de processos diferentes continuam acessíveis individualmente.
+            if (mensagem.Assunto is AssuntoAviso.WhatsApp or AssuntoAviso.Atualizacao)
+                aviso.SetTag(assunto);
             if (silenciosa) aviso.MuteAudio();
             var notificacao = aviso.BuildNotification();
             nativo.Show(notificacao);
@@ -62,8 +82,10 @@ internal static class NotificacoesWindows
 
     static void AoInvocar(AppNotificationManager sender, AppNotificationActivatedEventArgs args)
     {
-        var destino = args.Arguments.TryGetValue("modulo", out var m) && m == nameof(Modulo.WhatsApp);
-        ativarJanela?.Invoke(destino ? Modulo.WhatsApp : null);
+        var argumentos = args.Arguments;
+        var assunto = argumentos.TryGetValue("assunto", out var valor) ? AvisoDoSistema.Identificar(valor) :
+            argumentos.TryGetValue("modulo", out var anterior) && anterior == nameof(Modulo.WhatsApp) ? AssuntoAviso.WhatsApp : (AssuntoAviso?)null;
+        ativarJanela?.Invoke(assunto, argumentos.TryGetValue("chave", out var chave) ? chave : null);
     }
 
     internal static void Encerrar()

@@ -26,13 +26,14 @@ public sealed partial class MainWindow
 
     /// <summary>O texto da dica à vista (para o roteiro).</summary>
     internal string TextoDaDicaAtual => TextoVoceSabia.Text;
-    /// <summary>As bordas esquerda e direita da faixa e dos botões Anterior e Refazer, em DIPs da raiz (para o roteiro).</summary>
+    /// <summary>As bordas esquerda e direita da faixa e dos controles visíveis, em DIPs da raiz (para o roteiro).</summary>
     internal (double Faixa0, double Faixa1, double Anterior0, double Refazer1) BordasDaFaixaVoceSabia
     {
         get
         {
             double X(FrameworkElement e, double dx) => e.TransformToVisual(Raiz).TransformPoint(new Windows.Foundation.Point(dx, 0)).X;
-            return (X(FaixaVoceSabia, 0), X(FaixaVoceSabia, FaixaVoceSabia.ActualWidth), X(GrupoOcorrencias, 0), X(GrupoHistorico, GrupoHistorico.ActualWidth));
+            FrameworkElement ultimo = GrupoHistorico.Visibility == Visibility.Visible ? GrupoHistorico : MolduraPesquisa;
+            return (X(FaixaVoceSabia, 0), X(FaixaVoceSabia, FaixaVoceSabia.ActualWidth), X(GrupoOcorrencias, 0), X(ultimo, ultimo.ActualWidth));
         }
     }
 

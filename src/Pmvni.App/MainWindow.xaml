@@ -205,8 +205,7 @@
                      Style="{StaticResource PmvniSecondaryTextStyle}" AutomationProperties.Name="Resultado da pesquisa"/>
         </Grid>
         </Grid>
-        <Grid VerticalAlignment="Center">
-        <Border x:Name="GrupoHistorico" Style="{StaticResource PmvniGrupoCabecalho}">
+        <Border x:Name="GrupoHistorico" Visibility="Collapsed" Style="{StaticResource PmvniGrupoCabecalho}">
           <Border.Resources><SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent"/></Border.Resources>
           <StackPanel Orientation="Horizontal">
             <Button x:Name="BotaoDesfazer" Style="{StaticResource PmvniBotaoGrupoCabecalhoStyle}" IsEnabled="False"
@@ -220,7 +219,6 @@
             </Button>
           </StackPanel>
         </Border>
-        </Grid>
         </StackPanel>
         </Grid>
       </StackPanel>
@@ -243,13 +241,10 @@
       <local:PaginaAjustes x:Name="PaginaDeAjustes" Visibility="Collapsed"/>
       <local:PaginaSites x:Name="PaginaDeSites" Visibility="Collapsed"/>
       <!-- 2026-12-11: o CAD ganhou o cabeçalho de módulo dos demais (ícone, título e resumo); o desenho (WebView2) entra em AreaCad. -->
-      <Grid x:Name="PainelPdf" Visibility="Collapsed" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" RowSpacing="{StaticResource PmvniEspacoModulo}">
-        <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-          <local:IconeDeModulo Modulo="Pdf"/>
-          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-            <TextBlock AutomationProperties.HeadingLevel="Level1" Text="PDF" Style="{StaticResource PmvniTituloPaginaStyle}"/>
-            <TextBlock x:Name="ArquivoPdf" Text="Selecione uma região da prancha para perguntar à IA." Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
-          </StackPanel>
+      <Grid x:Name="PainelPdf" Visibility="Collapsed" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*">
+        <Grid x:Name="TopoPdf" x:FieldModifier="internal" Visibility="Collapsed">
+          <TextBlock AutomationProperties.HeadingLevel="Level1" Text="PDF" Style="{StaticResource PmvniTituloPaginaStyle}"/>
+          <TextBlock x:Name="ArquivoPdf" Text="Selecione uma região da prancha para perguntar à IA." Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
           <Button Grid.Column="2" x:Name="AlternarPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Ia}" Content="Assistente"
                   local:Dicas.Descricao="Mostra ou recolhe o painel de perguntas sobre a prancha."/>
           <Button Grid.Column="3" x:Name="SairTelaCheiaPdf" local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Restaurar}" Content="Sair da tela cheia" Visibility="Collapsed" local:Dicas.Atalho="F11"
@@ -297,30 +292,20 @@
           </Grid>
         </Grid>
       </Grid>
-      <Grid x:Name="PainelCad" RowSpacing="{StaticResource PmvniEspacoModulo}" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
-        <Grid Style="{StaticResource PmvniCabecalhoModulo}" ColumnDefinitions="Auto,*">
-          <local:IconeDeModulo Modulo="Cad"/>
-          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="CAD" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-            <TextBlock Text="Visualize, confira e anote desenhos DWG e DXF" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
-          </StackPanel>
+      <Grid x:Name="PainelCad" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
+        <Grid x:Name="TopoCad" x:FieldModifier="internal" Visibility="Collapsed">
+          <TextBlock Text="CAD" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+          <TextBlock Text="Visualize, confira e anote desenhos DWG e DXF" Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
         </Grid>
         <Grid x:Name="AreaCad" Grid.Row="1"/>
       </Grid>
       <Grid x:Name="AreaWhatsApp" Padding="{StaticResource PmvniRecuoPaginaModulo}" Visibility="Collapsed"/>
       <local:PaginaImoveis x:Name="PaginaDeImoveis" Visibility="Collapsed"/>
       <local:PaginaAcompanhamento x:Name="PaginaDeAcompanhamento" Visibility="Collapsed"/>
-      <Grid x:Name="PainelDoCorreio" RowSpacing="{StaticResource PmvniEspacoModulo}" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
-        <Grid Style="{StaticResource PmvniCabecalhoModulo}" x:Name="CabecalhoCorreio" ColumnDefinitions="Auto,*,Auto" SizeChanged="AoRedimensionarCabecalhoCorreio">
-          <local:IconeDeModulo Modulo="Correio"/>
-          <StackPanel x:Name="DadosPastaCorreio" Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-            <!-- 2026-12-04: uma linha só, com reticências e a dica com o texto inteiro (AtualizarCabecalhoDoCorreio): um assunto longo em
-                 duas linhas aumentava o cabeçalho e deslocava a janela embutida do e-mail. -->
-            <TextBlock x:Name="TituloPastaCorreio" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1" Text="E-mail" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-            <TextBlock x:Name="ResumoPastaCorreio" Text="Consulte mensagens, contatos e compromissos." Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
-          </StackPanel>
-          <!-- 2026-12-11 (usuário: uma barra só no e-mail): Novo e-mail, Atualizar e Pesquisar ficam só na faixa de opções (Faixas.cs);
-               aqui resta o campo que o Pesquisar da faixa abre. -->
+      <Grid x:Name="PainelDoCorreio" Padding="{StaticResource PmvniRecuoPaginaModulo}" RowDefinitions="Auto,*" Visibility="Collapsed">
+        <Grid x:Name="TopoCorreio" x:FieldModifier="internal" Visibility="Collapsed">
+          <TextBlock x:Name="TituloPastaCorreio" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxLines="1" Text="E-mail" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+          <TextBlock x:Name="ResumoPastaCorreio" Text="Consulte mensagens, contatos e compromissos." Style="{StaticResource PmvniSecondaryTextStyle}" TextTrimming="CharacterEllipsis"/>
           <Grid x:Name="PesquisaCorreio" Grid.Column="2" Visibility="Collapsed" VerticalAlignment="Center">
             <TextBox Style="{StaticResource PmvniCampoPesquisa}" x:Name="TermoDeBuscaCorreio" ToolTipService.ToolTip="Enter para pesquisar · Esc para voltar" MaxLength="1024" VerticalAlignment="Center"
                    PlaceholderText="Pesquisar em todos os e-mails" AutomationProperties.Name="Pesquisar em todos os e-mails"

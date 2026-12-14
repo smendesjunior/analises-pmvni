@@ -28,25 +28,14 @@
     <StackPanel x:Name="CabecalhoImoveis" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoPaginaModulo}" Spacing="{StaticResource PmvniEspacoModulo}">
       <!-- 2026-12-04: os botões ficam num PainelQuebra, como no Acompanhamento: na janela estreita descem para a linha de baixo e quebram
            (antes, a linha única empurrava "Configurar pasta QGIS" para fora do cartão). -->
-      <Grid x:Name="Cabecalho" SizeChanged="AoDimensionarCabecalho" RowDefinitions="Auto,Auto" Style="{StaticResource PmvniCabecalhoModulo}">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <!-- Título da página no padrão dos módulos: ícone de 26 px à esquerda e, ao lado, o título com o subtítulo alinhado a ele. -->
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-          <local:IconeDeModulo Modulo="Imoveis"/>
-          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="Consulta de imóveis" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
-            <TextBlock Text="Localize inscrições municipais, consulte a situação cadastral e acesse os dados geográficos." TextWrapping="Wrap" Style="{StaticResource PmvniSecondaryTextStyle}"/>
-          </StackPanel>
-        </Grid>
-        <!-- 2026-12-02: as três vistas (a pesquisa, o mapa navegável da base e o Google Maps) ficam no próprio cabeçalho, ao lado de
-             "Configurar pasta QGIS"; o espaço da linha das abas foi para o conteúdo. Pedido do usuário (02/12/2026): as vistas aparecem como
-             botões, no mesmo estilo de "Configurar pasta QGIS", e a ativa fica marcada (ToggleButton). O SelectorBar continua, oculto, como
-             o estado da vista que a janela lê e muda (MainWindow.Visor.cs); os botões só o espelham (PaginaImoveis.xaml.cs). -->
-        <SelectorBar x:Name="AbasImoveis" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw">
+      <SelectorBar x:Name="AbasImoveis" x:FieldModifier="internal" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw">
           <SelectorBarItem x:Name="AbaPesquisa" x:FieldModifier="internal" Text="Pesquisa" IsSelected="True"/>
           <SelectorBarItem x:Name="AbaVisor" x:FieldModifier="internal" Text="Visualizador QGIS"/>
           <SelectorBarItem x:Name="AbaGoogleMaps" x:FieldModifier="internal" Text="Google Maps"/>
         </SelectorBar>
+      <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
+        <TextBlock Text="Consulta de imóveis" Style="{StaticResource PmvniTituloPaginaStyle}" AutomationProperties.HeadingLevel="Level1"/>
+        <TextBlock Text="Localize inscrições municipais, consulte a situação cadastral e acesse os dados geográficos." Style="{StaticResource PmvniSecondaryTextStyle}"/>
         <local:PainelQuebra x:Name="Acoes" Grid.Column="1" Espaco="8" EspacoLinhas="8" VerticalAlignment="Center" AutomationProperties.Name="Vistas da consulta de imóveis">
           <ToggleButton x:Name="BotaoVistaPesquisa" IsChecked="True" AutomationProperties.Name="Pesquisa" local:Dicas.Descricao="Pesquisa no cadastro, com os resultados em tabela.">
             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="{x:Bind local:Glifos.Pesquisar}" FontSize="16"/><TextBlock Text="Pesquisa"/></StackPanel>

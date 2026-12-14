@@ -34,6 +34,8 @@ public sealed partial class MainWindow
     readonly DispatcherTimer esperaAvisoWhatsApp = new() { Interval = TimeSpan.FromSeconds(2) };
     CoreWebView2Notification? ultimoAvisoWhatsApp;
     uint? idAvisoWhatsApp;
+    string? chaveDoAvisoWhatsApp;
+    long? ultimoAvisoPorContagem;
 
     static string EnderecoWhatsApp => Modulos.Endereco(Modulo.WhatsApp);
     static string PastaWhatsApp => Path.Combine(PastaDados.Raiz, "WhatsApp");
@@ -69,7 +71,15 @@ public sealed partial class MainWindow
         {
             esperaAvisoWhatsApp.Stop();
             if (!fechada && !WhatsAppEmFoco && pendenciasWhatsApp.Total > 0 && !pendenciasWhatsApp.RecebeAvisosDaPagina)
-                idAvisoWhatsApp = MostrarAvisoWhatsApp(false);
+            {
+                var resumo = AvisoDoSistema.WhatsApp(null, null, pendenciasWhatsApp.Total, false);
+                if (NotificacoesWindows.Enviar(resumo) is > 0 and var id)
+                {
+                    EncerrarAvisoWhatsApp(substituto: id);
+                    idAvisoWhatsApp = id;
+                    ultimoAvisoPorContagem = Environment.TickCount64;
+                }
+            }
         };
         Raiz.ActualThemeChanged += async (_, _) =>
         {
@@ -334,21 +344,34 @@ public sealed partial class MainWindow
         else if (aumentou && !esperaAvisoWhatsApp.IsEnabled) esperaAvisoWhatsApp.Start();
     }
 
-    static uint? MostrarAvisoWhatsApp(bool silenciosa) =>
-        NotificacoesWindows.Mostrar("WhatsApp", "Você recebeu uma nova mensagem.", Modulo.WhatsApp, silenciosa);
-
     void AoReceberAvisoWhatsApp(CoreWebView2 sender, CoreWebView2NotificationReceivedEventArgs e)
     {
         if (fechada || !PendenciasWhatsApp.EhWhatsApp(e.SenderOrigin)) return;
         pendenciasWhatsApp.RecebeAvisosDaPagina = true;
         esperaAvisoWhatsApp.Stop();
         var aviso = e.Notification;
-        if (MostrarAvisoWhatsApp(aviso.IsSilent) is not { } id) return;
-        e.Handled = true;
-        EncerrarAvisoWhatsApp();
-        idAvisoWhatsApp = id;
         try
         {
+            // A página pode notificar com atraso, após o contador já ter anunciado a chegada.
+            // Substitua o resumo por uma prévia sem tocar duas vezes.
+            var aposContagem = ultimoAvisoPorContagem is { } t && Environment.TickCount64 - t < 8000;
+            var exibir = ajustes.PreviaWhatsApp && !ajustes.SomenteLeitura;
+            if (!exibir || WhatsAppEmFoco) e.Handled = true;
+            var mensagem = AvisoDoSistema.WhatsApp(exibir ? aviso.Title : null, exibir ? aviso.Body : null,
+                pendenciasWhatsApp.Total, exibir);
+            var chave = Guid.NewGuid().ToString("N");
+            var id = WhatsAppEmFoco ? 0u : NotificacoesWindows.Enviar(mensagem, aviso.IsSilent || aposContagem, chave,
+                aviso.Tag + "|" + aviso.Timestamp.ToString());
+            if (id is null && !e.Handled) return; // preserve a notificação do navegador se as prévias estiverem autorizadas
+            e.Handled = true;
+            if (id is null or 0)
+            {
+                if (aviso != ultimoAvisoWhatsApp) aviso.ReportClosed();
+                return;
+            }
+            EncerrarAvisoWhatsApp(substituto: id);
+            idAvisoWhatsApp = id;
+            chaveDoAvisoWhatsApp = chave;
             aviso.ReportShown();
             ultimoAvisoWhatsApp = aviso;
             aviso.CloseRequested += AoFecharAvisoWhatsApp;
@@ -361,10 +384,12 @@ public sealed partial class MainWindow
         if (sender == ultimoAvisoWhatsApp) EncerrarAvisoWhatsApp();
     }
 
-    void EncerrarAvisoWhatsApp(bool clicado = false)
+    void EncerrarAvisoWhatsApp(bool clicado = false, uint? substituto = null)
     {
-        if (idAvisoWhatsApp is { } id) _ = NotificacoesWindows.RemoverAsync(id);
+        if (idAvisoWhatsApp is { } id && substituto != id) _ = NotificacoesWindows.RemoverAsync(id);
         idAvisoWhatsApp = null;
+        chaveDoAvisoWhatsApp = null;
+        ultimoAvisoPorContagem = null;
         if (ultimoAvisoWhatsApp is not { } aviso) return;
         ultimoAvisoWhatsApp = null;
         try
@@ -376,13 +401,6 @@ public sealed partial class MainWindow
         }
         catch (Exception e) { RegistroErros.Gravar("whatsapp.aviso.fechar", e); }
     }
-
-    internal void AbrirWhatsAppPorAviso() => Soltar(() => TentarAsync(async () =>
-    {
-        await MudarModuloAsync(Modulo.WhatsApp);
-        if (moduloAtual != Modulo.WhatsApp || fechada) return;
-        EncerrarAvisoWhatsApp(clicado: true);
-    }));
 
     void FecharWhatsApp()
     {

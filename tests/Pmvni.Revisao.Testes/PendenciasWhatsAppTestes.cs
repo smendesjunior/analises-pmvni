@@ -68,4 +68,86 @@ public class PendenciasWhatsAppTestes
         Assert.False(p.Atualizar("(3) WhatsApp", 45000));
         Assert.True(p.Atualizar("(4) WhatsApp", 46000));
     }
+
+    [Fact]
+    public void aproveita_somente_previa_fornecida_pelo_whatsapp()
+    {
+        var aviso = AvisoDoSistema.WhatsApp("Equipe teste", "Olá!\nPodemos revisar às 14h?", 4, true);
+        Assert.Equal("WhatsApp · Equipe teste", aviso.Titulo);
+        Assert.Equal("Olá! Podemos revisar às 14h?", aviso.Mensagem);
+        Assert.Equal(AssuntoAviso.WhatsApp, aviso.Assunto);
+        Assert.Equal("Trecho recebido", AvisoDoSistema.WhatsApp("WhatsApp", "Trecho recebido", null, true).Mensagem);
+        Assert.Equal("WhatsApp · Grupo", AvisoDoSistema.WhatsApp("Grupo", "", null, true).Titulo);
+    }
+
+    [Theory]
+    [InlineData(null, "Nova atividade")]
+    [InlineData(0, "Nova atividade")]
+    [InlineData(1, "1 não lida.")]
+    [InlineData(4, "4 não lidas.")]
+    [InlineData(100, "Mais de 99")]
+    public void aviso_generico_aproveita_contagem_sem_inventar_remetente(int? total, string trecho)
+    {
+        var generico = AvisoDoSistema.WhatsApp("WhatsApp", "Você recebeu uma nova mensagem.", total, true);
+        Assert.StartsWith(trecho, generico.Mensagem);
+        Assert.Equal(generico, AvisoDoSistema.WhatsApp(null, null, total, false));
+        Assert.Equal(generico, AvisoDoSistema.WhatsApp("Nome oculto", "Informação privada", total, false));
+    }
+
+    [Fact]
+    public void preferencia_de_privacidade_fica_na_estacao_e_sobrevive_a_restauracao()
+    {
+        using var pasta = Ambiente.PastaDeTeste("previa-whatsapp");
+        var ajustes = Ajustes.Carregar(pasta);
+        Assert.True(ajustes.PreviaWhatsApp);
+        ajustes.PreviaWhatsApp = false;
+        ajustes.Salvar(pasta);
+        var anterior = Ajustes.Carregar(pasta);
+        Assert.False(anterior.PreviaWhatsApp);
+        anterior.Salvar(pasta, restaurar: true);
+        Assert.False(Ajustes.Carregar(pasta).PreviaWhatsApp);
+    }
+
+    [Fact]
+    public void corta_previa_sem_quebrar_emoji_e_limpa_caracteres_de_controle()
+    {
+        Assert.Equal("oi fim", AvisoDoSistema.Limpar("oi\u202E\n\0 fim", 20));
+        Assert.Equal("teste…", AvisoDoSistema.Limpar("teste👩🏽‍💻trabalho", 10));
+        Assert.Equal(new string('x', 149) + "…", AvisoDoSistema.WhatsApp("A", new string('x', 200), 1, true).Mensagem);
+    }
+
+    [Fact]
+    public void todas_as_rotas_tem_acao_e_so_aceitam_assuntos_conhecidos()
+    {
+        foreach (var assunto in Enum.GetValues<AssuntoAviso>())
+        {
+            var destino = AvisoDoSistema.Destino(assunto);
+            Assert.False(string.IsNullOrWhiteSpace(destino.Acao));
+            Assert.Equal(assunto, AvisoDoSistema.Identificar(assunto.ToString()));
+            Assert.Contains(destino.Modulo, Faixas.Disponiveis);
+        }
+        Assert.Equal(Modulo.Despachos, AvisoDoSistema.Destino(AssuntoAviso.Despacho).Modulo);
+        Assert.Equal(Modulo.Relatorios, AvisoDoSistema.Destino(AssuntoAviso.Analise).Modulo);
+        Assert.Equal(Modulo.WhatsApp, AvisoDoSistema.Destino(AssuntoAviso.WhatsApp).Modulo);
+        Assert.Equal(CategoriasAjustes.Kit, AvisoDoSistema.Destino(AssuntoAviso.Kit).Categoria);
+        Assert.Equal(CategoriasAjustes.Sobre, AvisoDoSistema.Destino(AssuntoAviso.Atualizacao).Categoria);
+        foreach (var valor in new[] { null, "0", "WhatsApp, Analise", "arquivo.exe", "https://exemplo.invalid" })
+            Assert.Null(AvisoDoSistema.Identificar(valor));
+    }
+
+    [Fact]
+    public void agrupa_so_repeticoes_do_mesmo_evento_sem_apagar_outro_processo()
+    {
+        var fila = new AvisosRecentes();
+        var aviso = AvisoDoSistema.Criar(AssuntoAviso.Analise, "Concluída", "Abra o relatório.", "0001/2026");
+        Assert.StartsWith("Processo 0001/2026", aviso.Mensagem);
+        Assert.True(fila.Aceitar(aviso, 200));
+        Assert.False(fila.Aceitar(aviso, 250));
+        Assert.True(fila.Aceitar(AvisoDoSistema.Criar(AssuntoAviso.Analise, "Concluída", "Abra o relatório.", "0002/2026"), 300));
+        Assert.True(fila.Aceitar(aviso, 4200));
+        var mensagem = AvisoDoSistema.WhatsApp("Equipe", "Sim", 2, true);
+        Assert.True(fila.Aceitar(mensagem, 5000, "evento-1"));
+        Assert.False(fila.Aceitar(mensagem, 5001, "evento-1"));
+        Assert.True(fila.Aceitar(mensagem, 5002, "evento-2"));
+    }
 }
