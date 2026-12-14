@@ -4,6 +4,8 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 
 ## 7.0.5
 
+- As janelas flutuantes voltam a receber cliques e rolagem sobre a prévia, inclusive na ficha de localização do imóvel.
+- Os três plugins preservam a seção do mapa na montagem, registram a execução na conferência e distinguem a retomada de uma nova análise.
 - Se um documento mudar, desaparecer ou ficar indisponível durante a conferência final, o Editor avisa ao abrir o relatório e conclui a entrega sem pedir retomada.
 - As tabelas de iluminação e índices usam um ícone padrão quando o nome recebido é desconhecido. O relatório mantém a formatação e as seções editáveis.
 - A conferência de campos em branco ignora as referências internas da auditoria e continua indicando pendências no texto do relatório.

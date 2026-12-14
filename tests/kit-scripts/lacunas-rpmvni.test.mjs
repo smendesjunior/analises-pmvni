@@ -29,6 +29,55 @@ const figura=(id,imagem)=>({id,imagem,prancha:'Folha A',titulo:'Detalhe',fonte:'
 
 for (const provedor of provedores) {
  const plugin='analise-'+provedor;
+ test(plugin+' conserva o modelo, as decisões técnicas e o original com ícones externos e referências da conferência',t=>{
+   const p=pastaTeste(t), saida=join(p,'entrega.rpmvni');
+   const dados={itens:[{id:'OF-ART',titulo:'Responsabilidade técnica',situacao:'ATENDE'}],
+     iluminacao:{ambientes:['janela','wc','bed','wash','pot','sun',null].map(icone=>({icone,situacao:'DIVERGENCIA'}))},
+     indices:{linhas:[{nome:'Faixa livre',icone:'linha-externa',situacao:'PENDENTE'}]}};
+   const prova='Ver [[OF-ART]] e [[OF-ACESSO-RAMPA-VEICULOS]].';
+   gravar(join(p,'dados.json'),dados);
+   gravar(join(p,'conferencia.json'),{itens:[{id:'OF-ART',evidencia:prova}]});
+   cli(plugin,'gerar-rpmvni',['dados.json','conferencia.json','entrega.rpmvni'],p);
+   const partes=partesPacote(saida), projeto=JSON.parse(partes.get('projeto.json')), doc=projeto.documento;
+   assert.deepEqual(partes.get('original/recebido.json'),Buffer.from(JSON.stringify(dados)));
+   assert.equal(lerJson(join(p,'conferencia.json')).itens[0].evidencia,prova);
+   assert.equal(doc._conferencia_chatgpt.itens[0].evidencia,'Ver OF-ART e OF-ACESSO-RAMPA-VEICULOS.');
+   assert.deepEqual(doc.iluminacao.ambientes.map(a=>a.icone),['sun','wc','bed','wash','pot','sun','sun']);
+   assert.ok(doc.iluminacao.ambientes.every(a=>a.situacao==='DIVERGENCIA'));
+   assert.equal(projeto.itens[0].situacao.original,'ATENDE');
+   assert.equal(doc.indices.linhas.at(-1).icone,'plot');
+   assert.equal(doc.indices.linhas.at(-1).situacao,'PENDENTE');
+ });
+
+ test(plugin+' mantém a seção do mapa mesmo quando faltou o bloco localizacao',t=>{
+   const p=pastaTeste(t), saida=join(p,'entrega.rpmvni');
+   gravar(join(p,'dados.json'),{itens:[{id:'T1'}]});
+   const montar=consulta_qgis=>{
+     gravar(join(p,'conferencia.json'),{consulta_qgis});
+     const r=cli(plugin,'gerar-rpmvni',['dados.json','conferencia.json','entrega.rpmvni'],p);
+     const partes=partesPacote(saida);
+     const doc=JSON.parse(partes.get('projeto.json')).documento;
+     assert.ok(doc.localizacao);
+     assert.equal(JSON.parse(partes.get('original/recebido.json')).localizacao,undefined);
+     return {loc:doc.localizacao,avisos:r.avisos,partes};
+   };
+   for(const [chave,resultado,situacao] of [[{feicao:0},'CONFIRMADO','CONFIRMADO'],
+     [{feicao_cartografica:{inscricao:'010203'}},'CANDIDATO','A_CONFIRMAR']]) {
+     const {loc}=montar({situacao:'CONSULTADA',resultado,...chave});
+     assert.equal(loc.origem_grafica,'mapa_nativo');
+     assert.equal(loc.situacao,situacao);
+     assert.ok(loc.texto && loc.fonte);
+     assert.ok(!loc.sem_mapa && !loc.imagem);
+   }
+   for (const consulta of [undefined,{situacao:'CONSULTADA',resultado:'CONFIRMADO'},
+     {situacao:'CONSULTADA',resultado:'CANDIDATO',feicao:5,modalidade:'RELATORIO_PDF'}]) {
+     const {loc,avisos,partes}=montar(consulta);
+     assert.equal(loc.situacao,'A_CONFIRMAR');
+     assert.ok(loc.sem_mapa.motivo && loc.sem_mapa.evidencia && partes.has(loc.imagem));
+     assert.ok(avisos.some(a=>a.itens.length===0 && a.mensagem.includes('Mapa de localização indisponível')));
+   }
+ });
+
  test(plugin+' preserva conferência ilegível, cita o PDF, exige mapa nativo e confere figuras do projeto editável',t=>{
    const p=pastaTeste(t), id='A1', hash=sha(png), nome='mapa-pdf-'+hash+'.png';
    const dados={itens:[{id,titulo:'[NOME DO REQUERENTE]'},{id},{id:'item-revisao-2'}],

@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Pmvni.Revisao;
 
 namespace Pmvni.App;
@@ -43,6 +44,37 @@ public sealed partial class MainWindow
         }
         LinhaDeCampo Linha(string chave = "titulo") => camposNoPainel[chave].Linha;
 
+        // Invoke não detecta quando o clique atravessa a janela e vai para a folha de trás.
+        void ConferirAlvo(FrameworkElement controle, string? nome = null)
+        {
+            var raiz = controle.XamlRoot.Content;
+            var ponto = controle.TransformToVisual(raiz).TransformPoint(new Windows.Foundation.Point(
+                controle.ActualWidth / 2, controle.ActualHeight / 2));
+            var alvo = VisualTreeHelper.FindElementsInHostCoordinates(ponto, raiz).FirstOrDefault();
+            Conferir(alvo is not null && DentroDe(alvo, controle),
+                $"Ponteiro alcança {nome ?? controle.Name} em {ponto} (alvo {alvo?.GetType().Name})");
+        }
+
+        async Task ConferirJanelaAsync()
+        {
+            ConferirAlvo(R.BotaoFecharPropriedades);
+            ConferirAlvo(R.JanelaGrupoConcluir);
+            var rolagem = R.PropRolagem;
+            ConferirAlvo(rolagem);
+            if (rolagem.ScrollableHeight <= 1) return;
+            R.BotaoFecharPropriedades.Focus(FocusState.Programmatic);
+            rolagem.ChangeView(null, 0, null, true);
+            await Esperar(() => rolagem.VerticalOffset < 1, "Início da janela do grupo");
+            rolagem.ChangeView(null, Math.Min(100, rolagem.ScrollableHeight), null, true);
+            await Esperar(() => rolagem.VerticalOffset >= 1, "Rolar a janela do grupo");
+            ConferirAlvo(rolagem);
+            rolagem.ChangeView(null, 0, null, true);
+            await Esperar(() => rolagem.VerticalOffset < 1, "Voltar ao início da janela do grupo");
+        }
+
+        await Task.Delay(250);
+        Raiz.UpdateLayout();
+        await ConferirJanelaAsync();
         foreach (var comando in Faixas.Comandos(Faixas.Para(Modulo.Relatorios)))
             Conferir(comando.Tipo == TipoComando.Menu || manipuladores.ContainsKey(comando.Id),
                 "Vínculo da faixa ou menu: " + comando.Id);
@@ -171,6 +203,14 @@ public sealed partial class MainWindow
             await Task.Delay(200);
             Raiz.UpdateLayout();
             Conferir(grupoNaJanela == id && JanelaGrupoAberta && R.PropRolagem.ViewportHeight > 0, "Abrir " + id);
+            await ConferirJanelaAsync();
+            if (id.StartsWith("localizacao/") && camposNoPainel.Values.FirstOrDefault()?.Caixa is { } caixaLocal)
+            {
+                caixaLocal.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+                await Task.Delay(150);
+                ConferirAlvo(caixaLocal, "campo da localização");
+                Conferir(caixaLocal.Focus(FocusState.Pointer), "Foco no campo da localização");
+            }
             await CapturaXaml.CapturarXamlAsync(R.JanelaGrupo, Path.Combine(pasta, id.Replace('/', '-') + ".png"));
             foreach (var (chave, campo) in camposNoPainel)
             {

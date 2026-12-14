@@ -122,8 +122,9 @@ public static class Movimento
     static void Entrar(FrameworkElement alvo, float x, float y, int ms, float origem)
     {
         if (!alvo.IsLoaded || alvo.Visibility != Visibility.Visible || !Permitido) return;
-        var visual = ElementCompositionPreview.GetElementVisual(alvo);
-        var compositor = visual.Compositor;
+        // A sombra já usa UIElement.Translation. Misturar essa propriedade com
+        // SetIsTranslationEnabled no Visual faz os cliques atravessarem o painel.
+        var compositor = CompositionTarget.GetCompositorForCurrentThread();
         var duracao = TimeSpan.FromMilliseconds(ms);
         var curva = Curva(compositor);
         var opacidade = compositor.CreateScalarKeyFrameAnimation();
@@ -131,14 +132,15 @@ public static class Movimento
         opacidade.InsertKeyFrame(0, origem * destino);
         opacidade.InsertKeyFrame(1, destino, curva);
         opacidade.Duration = duracao;
-        visual.StartAnimation("Opacity", opacidade);
-        // Anime um único eixo para não zerar a elevação Z da sombra do painel.
+        opacidade.Target = nameof(UIElement.Opacity);
+        alvo.StartAnimation(opacidade);
         if (x == 0 && y == 0) return;
-        ElementCompositionPreview.SetIsTranslationEnabled(alvo, true);
-        var deslocamento = compositor.CreateScalarKeyFrameAnimation();
-        deslocamento.InsertKeyFrame(0, x != 0 ? x : y);
-        deslocamento.InsertKeyFrame(1, 0, curva);
+        var posicao = alvo.Translation;
+        var deslocamento = compositor.CreateVector3KeyFrameAnimation();
+        deslocamento.Target = nameof(UIElement.Translation);
+        deslocamento.InsertKeyFrame(0, posicao + new Vector3(x, y, 0));
+        deslocamento.InsertKeyFrame(1, posicao, curva);
         deslocamento.Duration = duracao;
-        visual.StartAnimation(x != 0 ? "Translation.X" : "Translation.Y", deslocamento);
+        alvo.StartAnimation(deslocamento);
     }
 }

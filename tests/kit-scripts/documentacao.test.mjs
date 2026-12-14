@@ -9,7 +9,7 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 test('versoes', () => {
   const versoes = {
-    'analise-claude': '1.0.22', 'analise-chatgpt': '1.1.25', 'analise-antigravity': '1.0.4',
+    'analise-claude': '1.0.23', 'analise-chatgpt': '1.1.26', 'analise-antigravity': '1.0.5',
     'comparativo-claude': '1.0.3', 'comparativo-chatgpt': '1.0.3',
   };
   for (const [nome, versao] of Object.entries(versoes)) {
