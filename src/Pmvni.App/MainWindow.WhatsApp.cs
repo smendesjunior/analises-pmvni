@@ -248,7 +248,7 @@ public sealed partial class MainWindow
                 if (e.IsSuccess && PendenciasWhatsApp.EhWhatsApp(core.Source))
                 {
                     relogioWhatsApp.Start();
-                    _ = AtualizarSeloWhatsAppAsync();
+                    Soltar(AtualizarSeloWhatsAppAsync);
                 }
                 if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
                     AvisarWhatsApp(InfoBarSeverity.Warning, "A página não abriu",
