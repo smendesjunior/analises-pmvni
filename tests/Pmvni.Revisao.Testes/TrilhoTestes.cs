@@ -27,6 +27,22 @@ public class TrilhoTestes
     }
 
     [Fact]
+    public void faixa_tem_recuo_superior_igual_ao_lateral_sem_sobrepor_a_moldura()
+    {
+        var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");
+        var janela = XDocument.Load(Path.Combine(app, "MainWindow.xaml"));
+        var raiz = janela.Descendants().Single(e => (string?)e.Attribute(X + "Name") == "Raiz");
+        var moldura = raiz.Elements().Single(e => (string?)e.Attribute(X + "Name") == "MolduraBarras");
+        var faixa = XDocument.Load(Path.Combine(app, "Controles", "FaixaDeOpcoes.xaml")).Descendants()
+            .Single(e => (string?)e.Attribute(X + "Name") == "CartaoFaixa");
+        var coluna = int.Parse(raiz.Attribute("ColumnDefinitions")!.Value.Split(',')[1]);
+        var lateral = coluna - int.Parse(moldura.Attribute("Margin")!.Value.Split(',')[0]);
+        Assert.True(lateral > 0);
+        Assert.Equal(lateral, int.Parse(faixa.Attribute("Margin")!.Value.Split(',')[1]));
+        Assert.Equal("0", faixa.Attribute("BorderThickness")!.Value.Split(',')[1]);
+    }
+
+    [Fact]
     public void todos_usam_glifos_no_trilho_e_os_navegadores_dispensam_cabecalho()
     {
         var app = Path.Combine(Path.GetDirectoryName(Ambiente.PastaTestes)!, "src", "Pmvni.App");

@@ -822,7 +822,7 @@
                   <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" x:Name="BotaoVerificarComponentes" x:FieldModifier="internal" Content="Verificar" AutomationProperties.Name="Verificar as versões dos módulos do kit"
                             local:Dicas.Titulo="Verificar" local:Dicas.Descricao="Lê de novo as versões instaladas neste computador e as disponíveis na fonte do kit."/>
                   <Button local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Sincronizar}" x:Name="BotaoAtualizarTodosComponentes" x:FieldModifier="internal" Content="Atualizar tudo" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="Atualizar todos os módulos do kit"
-                            local:Dicas.Titulo="Atualizar tudo" local:Dicas.Descricao="Roda a atualização completa do kit: traz o que mudou na fonte, reinstala os plugins que mudaram e confere este computador."/>
+                            local:Dicas.Titulo="Atualizar tudo" local:Dicas.Descricao="Abre o instalador do kit para atualizar este computador. Feche a janela ao terminar para o Editor conferir os módulos e atualizar o e-mail."/>
                 </StackPanel>
               </Grid>
             </Border>

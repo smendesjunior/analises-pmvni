@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     readonly bool[] acoesCorreioDisponiveis = new bool[AcoesCorreio.Length];
     DateTime ultimaGravacaoEstadoCorreio;
     bool interfaceCorreioPronta;
+    string motivoEsperaCorreio = "A extensão ainda não publicou o estado da interface.";
     bool buscaGlobalDisponivel;
     string? contextoDaBuscaAberta;
 
@@ -203,6 +204,8 @@ public sealed partial class MainWindow
             var arquivo = new FileInfo(CaminhoEstadoCorreio);
             if (!arquivo.Exists || inicioSessaoCorreio == default || arquivo.LastWriteTimeUtc < inicioSessaoCorreio)
             {
+                motivoEsperaCorreio = arquivo.Exists ? "A extensão só publicou o estado de uma sessão anterior."
+                    : "A extensão não publicou o estado da interface.";
                 if (interfaceCorreioPronta) LimparEstadoDoCorreio();
                 return;
             }
@@ -220,6 +223,7 @@ public sealed partial class MainWindow
                 TextoEstado(contexto, "kind").Length == 0 || TextoEstado(contexto, "token").Length == 0 ||
                 !dados.TryGetProperty("toolbar", out var barra) || barra.ValueKind != JsonValueKind.Array)
             {
+                motivoEsperaCorreio = "A extensão respondeu sem a barra de comandos esperada. Atualize o kit PMVNI.";
                 if (interfaceCorreioPronta) LimparEstadoDoCorreio();
                 return;
             }
@@ -253,6 +257,8 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
+            motivoEsperaCorreio = ex is JsonException ? "O estado da interface veio incompleto."
+                : "O Windows não permitiu ler o estado da interface.";
             LimparEstadoDoCorreio();
         }
     }

@@ -10,6 +10,7 @@ function simularEstilo(modo, incorporado) {
     const ambiente = { PMVNI_EDITOR_NAV: incorporado ? "1" : "", PMVNI_EDITOR_THEME: modo };
     const folhas = [];
     const observadores = [];
+    const temporizadores = [];
     const registro = {
         USER_SHEET: 1,
         sheetRegistered: uri => folhas.includes(uri),
@@ -21,12 +22,17 @@ function simularEstilo(modo, incorporado) {
             "@mozilla.org/content/style-sheet-service;1": { getService: () => registro }
         },
         Ci: {}, Cu: { reportError: erro => { throw erro; } },
+        ChromeUtils: { importESModule(id) {
+            if (!id.endsWith("/Timer.sys.mjs")) throw new Error("Módulo indisponível no teste");
+            return { setTimeout: fn => temporizadores.push(fn) };
+        } },
         Services: { io: { newURI: uri => uri }, obs: { addObserver(ouvir, assunto) {
             if (assunto === "document-element-inserted") observadores.push(ouvir);
         } } }
     };
     vm.runInNewContext(codigo, contexto);
     if (modo === "light") {
+        testarArranqueOculto(observadores, temporizadores, incorporado);
         testarMenuDeContas(observadores, incorporado);
         testarNomesDeContas(observadores, incorporado);
     }
@@ -59,6 +65,35 @@ function simularEstilo(modo, incorporado) {
     assert.match(css, /:focus-visible/);
     if (modo === "system") assert.doesNotMatch(css, /color-scheme:/);
     else assert.ok(css.includes("color-scheme: " + modo + " !important"));
+}
+
+// O Editor aguarda a extensão de correio antes de exibir a janela. Simula a espera circular
+// da versão 161 com o primeiro desenho suprimido e o caminho normal quando o desenho chega.
+function testarArranqueOculto(observadores, temporizadores, incorporado) {
+    for (const caso of ["oculta", "visivel", "fechada", "trocada", "sem-callback"]) {
+        let iniciadas = 0;
+        const janela = new EventTarget();
+        const doc = janela.document = {documentURI: "chrome://messenger/content/messenger.xhtml", defaultView: janela};
+        const inicializar = () => {
+            janela.removeEventListener("MozAfterPaint", inicializar);
+            janela.gMailInit._boundDelayedStartup = null;
+            iniciadas++;
+        };
+        janela.gMailInit = caso === "sem-callback" ? {} : {_boundDelayedStartup: inicializar};
+        janela.addEventListener("MozAfterPaint", inicializar);
+        for (const observar of observadores) observar(doc);
+        janela.dispatchEvent(new Event("load"));
+        if (caso === "visivel") janela.dispatchEvent(new Event("MozAfterPaint"));
+        if (caso === "fechada") janela.closed = true;
+        if (caso === "trocada") janela.document = {};
+        for (const executar of temporizadores.splice(0)) executar();
+        const esperadas = caso === "visivel" || (incorporado && caso === "oculta") ? 1 : 0;
+        assert.equal(iniciadas, esperadas, "arranque " + caso);
+        if (esperadas) {
+            janela.dispatchEvent(new Event("MozAfterPaint"));
+            assert.equal(iniciadas, 1, "sem inicialização dupla");
+        }
+    }
 }
 
 function testarNomesDeContas(observadores, incorporado) {

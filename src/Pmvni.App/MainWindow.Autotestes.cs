@@ -26,6 +26,7 @@ public sealed partial class MainWindow
                     case "edicao": await ConferirJanelasDeEdicaoAsync(); break;
                     case "despacho": await AutotesteGrupoDespacho.ConferirAsync(); break;
                     case "correio": ConferirBuscaCorreio(); break;
+                    case "correio-integracao": await ConferirArranqueDoCorreioAsync(); break;
                     case "cad": ConferirHistoricoCad(); break;
                     case "pdfjs": Autoteste.ConferirPdfJs(); ConferirSelecaoDaLei(); break;
                     case "pdf": await ConferirPaginaPdfAsync(); break;
@@ -151,6 +152,39 @@ public sealed partial class MainWindow
         {
             LimparPendenciasWhatsApp();
             TrilhoModulos.Expandido = expandido;
+        }
+    }
+
+    // Cenário opcional e isolado de primeira abertura. Não reutilizar uma conta ou uma instalação existente.
+    async Task ConferirArranqueDoCorreioAsync()
+    {
+        var temporario = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) + Path.DirectorySeparatorChar;
+        if (!Autoteste.Ativo || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_KIT_RAIZ")) ||
+            !DadosLocaisCorreio.StartsWith(temporario, StringComparison.OrdinalIgnoreCase) ||
+            Directory.Exists(RaizCorreio) || processoCorreio is not null || preparandoCorreio)
+            throw new InvalidOperationException("Informe PMVNI_KIT_RAIZ e uma PMVNI_DADOS_DIR nova sob TEMP, sem pasta do correio.");
+        try
+        {
+            await MudarModuloAsync(Modulo.Correio);
+            var limite = DateTime.UtcNow.AddMinutes(4);
+            while (DateTime.UtcNow < limite)
+            {
+                if (AbrirCorreio.Visibility == Visibility.Visible && !preparandoCorreio)
+                    throw new InvalidOperationException(EstadoDoCorreio.Text);
+                if (interfaceCorreioPronta && contextoDoCorreio.Length > 0 && faixaContextual != null &&
+                    janelaCorreio != 0 && exibindoCorreio && CorreioWin.IsWindowVisible(janelaCorreio) &&
+                    File.GetLastWriteTimeUtc(CaminhoEstadoCorreio) >= inicioSessaoCorreio)
+                    return;
+                await Task.Delay(150);
+            }
+            throw new TimeoutException("O perfil limpo não exibiu o painel personalizado. " + EstadoDoCorreio.Text);
+        }
+        finally
+        {
+            using var emExecucao = processoCorreio is { HasExited: false } p ? System.Diagnostics.Process.GetProcessById(p.Id) : null;
+            LiberarCorreio();
+            if (emExecucao != null) await emExecucao.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
         }
     }
 

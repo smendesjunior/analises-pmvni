@@ -59,15 +59,18 @@ public sealed partial class OrquestradorAnalise
     }
 
     /// <summary>2026-11-30: o pedido da reauditoria de itens quando a própria sessão é o auditor (prática e econômica): lê só o registro de cada
-    /// item e, se ele for decisivo, o recorte já registrado; grava o lote em auditoria-final.json. O Editor identifica a sessão e gera a entrega.</summary>
+    /// item e, se ele for decisivo ou de prioridade 1, o recorte já registrado; grava o lote em auditoria-final.json. O Editor identifica a sessão e gera a entrega.</summary>
     internal static string PedidoDoAuditorDireto(Provedor provedor, string skillMd, string plugin, string idExecucao,
-        IReadOnlyList<string> itens, IReadOnlyDictionary<string, int> gruposDosItens, string? pendencia = null)
+        IReadOnlyList<string> itens, IReadOnlyDictionary<string, int> gruposDosItens, string? pendencia = null,
+        JsonObject? prioridades = null)
     {
         string Item(string id) => gruposDosItens.TryGetValue(id, out var g) ? $"{id} (grupo {g:00})" : id;
+        string Identificar(string id) => prioridades?[id] is JsonValue p && p.TryGetValue<int>(out var n) && n == 1
+            ? Item(id) + " [prioridade 1]" : Item(id);
         var scripts = Path.Combine(plugin, "scripts");
         var texto = $"""
-            Reauditoria da execução {idExecucao} do plugin {NomeDoPlugin(provedor)} ("{skillMd}") nesta pasta. Você é o próprio auditor final (não delegue). Reaudite só: {string.Join(", ", itens.Select(Item))}.
-            Siga references/auditoria-final.md, seção "Auditoria em lotes". Consulte só os IDs pedidos em lotes de até {ItensPorLote}, com um comando por lote (node "{Path.Combine(scripts, "matriz.mjs")}" --resumo --id <ID>, repetindo --id para cada item). Consulte o item em itens-grupo-NN.json. Reabra o original pelo recorte registrado no achado só se o item for decisivo e recalcule com conferir-calculos.mjs quando houver conta.
+            Reauditoria da execução {idExecucao} do plugin {NomeDoPlugin(provedor)} ("{skillMd}") nesta pasta. Você é o próprio auditor final (não delegue). Reaudite só: {string.Join(", ", itens.Select(Identificar))}.
+            Siga references/auditoria-final.md, seção "Auditoria em lotes". Consulte só os IDs pedidos em lotes de até {ItensPorLote}, com um comando por lote (node "{Path.Combine(scripts, "matriz.mjs")}" --resumo --id <ID>, repetindo --id para cada item). Consulte o item em itens-grupo-NN.json. Para cada item decisivo ou de prioridade 1, confira o original pelo recorte já registrado no achado. Reutilize o mesmo recorte se ele servir a mais de um item. Recalcule com conferir-calculos.mjs quando houver conta.
             Não leia outros grupos, a matriz inteira, o SKILL.md nem outras referências, e não imprima arquivos inteiros. Não refaça a análise.
             Grave os itens do lote em {ArquivoAuditoriaFinal} (id, auditado, evidencia; id_execucao="{idExecucao}") sem apagar os demais; o que não puder ser confirmado vai para o campo conferir do item.
             Não gere o pacote. O Editor registra a sessão e executa gerar-rpmvni.mjs localmente. Termine com uma linha de resumo.
@@ -198,6 +201,7 @@ public sealed partial class OrquestradorAnalise
         // 2026-12-02: com instrução do analista, o coordenador conduz (o pedido pode exigir refazer contas e tabelas, não só conferir).
         // 2026-12-11: no Antigravity o perfil do auditor só se confirma pela sessão aberta pelo delegar.mjs; por isso ele sempre delega.
         var direto = r.Itens.Count > 0 && string.IsNullOrWhiteSpace(r.Instrucao) && !agy;
+        var prioridades = direto ? LerRegistroParcial(Path.Combine(pasta, "prioridades.json")) : null;
         var args = ArgumentosDoCoordenador(pe.Provedor, plugin, rota, pe.Pecas, resposta,
             auditorDireto: direto ? new PerfilDoPlugin(r.Perfil.Modelo, r.Perfil.Esforco) : null);
         var comInstrucao = !string.IsNullOrWhiteSpace(r.Instrucao);
@@ -237,7 +241,7 @@ public sealed partial class OrquestradorAnalise
                 File.Delete(resposta);
                 if (File.Exists(entrega)) File.Move(entrega, entrega + ".anterior", overwrite: true);
                 var copiaClaude = claude ? PerfisDoPlugin.NomeDaCopiaClaude(plugin) : null;
-                var pedido = direto ? PedidoDoAuditorDireto(pe.Provedor, skillMd, plugin, idExecucao, r.Itens, gruposDosItens, pendencia)
+                var pedido = direto ? PedidoDoAuditorDireto(pe.Provedor, skillMd, plugin, idExecucao, r.Itens, gruposDosItens, pendencia, prioridades)
                     : PedidoDeReauditoria(pe.Provedor, skillMd, idExecucao, copiaClaude, r.Itens, gruposDosItens, pendencia);
                 if (!string.IsNullOrEmpty(r.ContextoDaJanela)) pedido += r.ContextoDaJanela;
                 if (comInstrucao) pedido += PedidoDaInstrucao(r.Instrucao!);

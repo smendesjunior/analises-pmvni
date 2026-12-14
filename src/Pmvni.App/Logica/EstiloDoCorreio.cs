@@ -9,6 +9,23 @@ internal static class EstiloDoCorreio
           (function () {
             const env = Cc["@mozilla.org/process/environment;1"].getService(Ci.nsIEnvironment);
             if (env.get("PMVNI_EDITOR_NAV") != "1") return;
+            // Thunderbird 161 aguarda MozAfterPaint antes de montar gSpacesToolbar e iniciar as extensões.
+            // A janela incorporada pode ficar oculta até a própria extensão responder. Se esse primeiro
+            // desenho não veio, conclua apenas a etapa pendente, pela mesma função registrada pelo Thunderbird.
+            Services.obs.addObserver(doc => {
+              if (doc.documentURI !== "chrome://messenger/content/messenger.xhtml") return;
+              const janela = doc.defaultView;
+              janela.addEventListener("load", () => {
+                const { setTimeout } = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
+                setTimeout(() => {
+                  if (janela.closed || janela.document !== doc) return;
+                  const inicio = janela.gMailInit;
+                  // O caminho normal limpa a função ao iniciar, antes de qualquer trabalho assíncrono.
+                  if (inicio && !inicio.delayedStartupFinished && typeof inicio._boundDelayedStartup === "function")
+                    inicio._boundDelayedStartup();
+                }, 1500);
+              }, { once: true });
+            }, "document-element-inserted");
             const inicial = env.get("PMVNI_EDITOR_THEME");
         """ + EstiloPaginasDoCorreio.EnderecosDasContas + EstiloPaginasDoCorreio.MenuDeContas + EstiloPaginasDoCorreio.Legendas + """
             const cssDoTema = tema => `

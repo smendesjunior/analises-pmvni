@@ -95,7 +95,6 @@ internal static class InstalacaoCorreio
     const string InicioDoBloco = "// PMVNI-TEMA INICIO";
     const string FimDoBloco = "// PMVNI-TEMA FIM";
     const string PreferenciaDasFolhas = "toolkit.legacyUserProfileCustomizations.stylesheets";
-    static bool reparoTentado;
 
     /// <summary>2026-12-11 (usuário: em alguns computadores o e-mail aparecia como o Thunderbird padrão, com a barra dele além da do
     /// Editor). Até aqui o Editor só conferia se o programa, o <c>userChrome.css</c> e o arquivo da extensão existiam; nada conferia se
@@ -114,20 +113,22 @@ internal static class InstalacaoCorreio
         var tema = PastaDoTema(raiz);
         var perfil = Path.Combine(raiz, "Perfil");
         var executavel = Executavel(raiz);
-        if (!Directory.Exists(tema) || !Directory.Exists(perfil) || !File.Exists(executavel)) return feito;
+        if (!Directory.Exists(tema) || !Directory.Exists(perfil) || !File.Exists(executavel))
+            throw new IOException("Faltam arquivos do complemento de e-mail. Atualize o kit PMVNI e tente abrir o e-mail novamente.");
         await preparo.WaitAsync();
         try
         {
             // Com o perfil em uso nada se altera: o Thunderbird regrava esses arquivos ao sair.
-            if (PerfilEmUso(perfil)) return feito;
+            if (PerfilEmUso(perfil)) throw new IOException("O perfil do e-mail está em uso. Aguarde o fechamento e tente novamente.");
             if (GarantirPreferencias(perfil, tema)) feito.Add("preferências do tema (user.js)");
             int copiados = CopiarFolhasDoTema(perfil, tema);
             if (copiados > 0) feito.Add($"{copiados} arquivo(s) de estilo");
             var script = Path.Combine(tema, "Instalar.ps1");
-            if (!ExtensaoAtiva(perfil, tema) && !reparoTentado && File.Exists(script))
+            if (!ExtensaoAtiva(perfil, tema))
             {
-                // Uma tentativa por execução do Editor: se o instalador falhar, o e-mail abre assim mesmo e o motivo fica no registro.
-                reparoTentado = true;
+                // Uma tentativa por abertura explícita. Sem a extensão o Editor aguardaria uma resposta impossível.
+                if (!File.Exists(script))
+                    throw new IOException("A extensão do e-mail precisa de reparo. O instalador do tema está ausente. Atualize o kit PMVNI.");
                 var (codigo, erro) = await ExecutarScriptAsync(script, tema, dadosLocais,
                     "-ThunderbirdPath", executavel, "-ProfilePath", perfil, "-SkipShortcuts");
                 if (codigo != 0 || !ExtensaoAtiva(perfil, tema))
@@ -232,16 +233,16 @@ internal static class InstalacaoCorreio
     /// <summary>A extensão está registrada no perfil, ativa, sem bloqueio do usuário nem de compatibilidade, e na versão do pacote.</summary>
     internal static bool ExtensaoAtiva(string perfil, string tema)
     {
-        if (!File.Exists(Path.Combine(perfil, "extensions", IdDaExtensao + ".xpi"))) return false;
-        string? versaoDoPacote = null;
-        if (Directory.Exists(tema))
-            foreach (var xpi in Directory.EnumerateFiles(tema, "cartoes-fluent-*.xpi"))
-            {
-                var nome = Path.GetFileNameWithoutExtension(xpi);
-                versaoDoPacote = nome["cartoes-fluent-".Length..];
-            }
+        var instalada = Path.Combine(perfil, "extensions", IdDaExtensao + ".xpi");
+        if (!File.Exists(instalada) || !Directory.Exists(tema)) return false;
         try
         {
+            // O registro pode referir-se à mesma versão e o XPI no perfil estar truncado ou diferente.
+            var arquivos = Directory.EnumerateFiles(tema, "cartoes-fluent-*.xpi").Take(2).ToArray();
+            if (arquivos.Length != 1) return false;
+            var xpi = arquivos[0];
+            if (new FileInfo(xpi).Length == 0 || new FileInfo(instalada).Length != new FileInfo(xpi).Length) return false;
+            var versaoDoPacote = Path.GetFileNameWithoutExtension(xpi)["cartoes-fluent-".Length..];
             using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(perfil, "extensions.json")));
             if (doc.RootElement.ValueKind != JsonValueKind.Object ||
                 !doc.RootElement.TryGetProperty("addons", out var extensoes) || extensoes.ValueKind != JsonValueKind.Array) return false;
@@ -251,8 +252,12 @@ internal static class InstalacaoCorreio
                     id.ValueKind != JsonValueKind.String || id.GetString() != IdDaExtensao) continue;
                 static bool Marcado(JsonElement o, string nome) => o.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.True;
                 if (!Marcado(e, "active") || Marcado(e, "userDisabled") || Marcado(e, "appDisabled") || Marcado(e, "softDisabled")) return false;
-                return versaoDoPacote is null ||
-                    (e.TryGetProperty("version", out var versao) && versao.ValueKind == JsonValueKind.String && versao.GetString() == versaoDoPacote);
+                if (!e.TryGetProperty("version", out var versao) || versao.ValueKind != JsonValueKind.String ||
+                    versao.GetString() != versaoDoPacote) return false;
+                using var pacote = File.OpenRead(xpi);
+                using var copia = File.OpenRead(instalada);
+                return System.Security.Cryptography.SHA256.HashData(pacote).AsSpan()
+                    .SequenceEqual(System.Security.Cryptography.SHA256.HashData(copia));
             }
             return false;
         }

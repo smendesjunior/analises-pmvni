@@ -202,6 +202,7 @@ public static class ComponentesDoKit
     public static string TextoDoCodigo(string codigo) => codigo.Trim() switch
     {
         "0" => "Atualização concluída.",
+        "sem-confirmacao" => "O instalador fechou sem confirmar o término da atualização. Confira a última execução do instalador em Fontes e última execução.",
         "1" => "O instalador do kit falhou. Consulte a última execução do instalador.",
         "2" => "O instalador do kit recusou a chamada (uso incorreto). Atualize pelo INSTALAR_KIT_PMVNI.exe.",
         "3" => "A atualização foi cancelada.",
@@ -239,15 +240,16 @@ public static class ComponentesDoKit
     static string Numero(string v) => v.Trim().Split('-', '+')[0];
 
     /// <summary>A fonte do kit: no PC do kit mestre (<c>modo_kit</c> espelho ou local no <c>instalacao.json</c>), o próprio kit; nos outros, a
-    /// <c>fonte</c> do <c>pmvni-kit.json</c> (ou do <c>instalacao.json</c>). Também devolve o kit deste computador (<c>kit_root</c>).</summary>
+    /// <c>fonte</c> do <c>instalacao.json</c>. O arquivo do Codex pode estar desatualizado depois de uma mudança de pasta:
+    /// só completa informações ausentes no registro do instalador da estação.</summary>
     public static (string? Fonte, string KitLocal) FonteDoKit(OrigensDoKit o)
     {
         var cfg = LerJson(Path.Combine(o.PastaPmvni, "instalacao.json"));
         var kit = LerJson(Path.Combine(o.CodexHome, "pmvni-kit.json"));
-        var kitLocal = Texto(kit, "kit_root") ?? Texto(cfg, "kit_root") ?? o.PastaKitPadrao;
+        var kitLocal = Texto(cfg, "kit_root") ?? Texto(kit, "kit_root") ?? o.PastaKitPadrao;
         var modo = Texto(cfg, "modo_kit");
         if (modo is "espelho" or "local") return (kitLocal, kitLocal);
-        return (Texto(kit, "fonte") ?? Texto(cfg, "fonte"), kitLocal);
+        return (Texto(cfg, "fonte") ?? Texto(kit, "fonte"), kitLocal);
     }
 
     /// <summary>Lê a fonte do kit e a última execução do instalador (só leitura; nada falha: a fonte fora do alcance não é erro). As linhas dos plugins da
@@ -315,20 +317,49 @@ public static class ComponentesDoKit
         return "Última execução do instalador do kit: " + quando + (modo is null ? "" : " (" + modo + ")") + " · " + resultado + "." + Rodape;
     }
 
-    /// <summary>Prepara o processo oculto e delega a execução para que o painel possa acompanhar os eventos.</summary>
-    public static string IniciarAtualizacao(string? parte, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal, Action<System.Diagnostics.ProcessStartInfo> iniciar,
-        string? eventos = null)
+    /// <summary>O clique em Atualizar tudo abre o instalador WinUI. Só a atualização de
+    /// um componente avulso roda em segundo plano com o progresso no cartão.</summary>
+    public static string IniciarAtualizacao(string? parte, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal,
+        Action<System.Diagnostics.ProcessStartInfo> iniciar, string? eventos = null, string? pastaPmvni = null)
     {
         ArgumentNullException.ThrowIfNull(analisesEmAndamento);
         ArgumentNullException.ThrowIfNull(iniciar);
         if (analisesEmAndamento.Count > 0) return AtualizacaoKit.AvisoAnaliseEmAndamento(analisesEmAndamento);
+        if (parte is null)
+        {
+            var exe = Path.Combine(kitLocal, InstaladorDoKit);
+            if (!Path.IsPathFullyQualified(exe) || !File.Exists(exe))
+                return "Não achei o instalador do kit em " + exe + ". Confira a pasta e o acesso à fonte do kit.";
+            if (!File.Exists(Path.Combine(kitLocal, "00 - INDICE DO KIT", "instalador.ps1")))
+                return "O instalador está incompleto em " + kitLocal + ". Falta o motor instalador.ps1.";
+            var inicioKit = new System.Diagnostics.ProcessStartInfo(exe)
+            {
+                UseShellExecute = false, CreateNoWindow = false, WorkingDirectory = kitLocal,
+                WindowStyle = System.Diagnostics.ProcessWindowStyle.Normal,
+            };
+            var cfg = pastaPmvni is null ? null : LerJson(Path.Combine(pastaPmvni, "instalacao.json"));
+            var instalar = pastaPmvni is not null && (Texto(cfg, "kit_root") is null || Texto(cfg, "processos_root") is null);
+            inicioKit.ArgumentList.Add(instalar ? "instalar" : "atualizar");
+            // Apenas --eventos faz o instalador entrar no modo silencioso. O clique precisa de --janela.
+            inicioKit.ArgumentList.Add("--janela");
+            if (pastaPmvni is not null)
+            {
+                inicioKit.ArgumentList.Add("--pasta-local");
+                inicioKit.ArgumentList.Add(pastaPmvni);
+            }
+            if (eventos is not null)
+            {
+                inicioKit.ArgumentList.Add("--eventos");
+                inicioKit.ArgumentList.Add(eventos);
+            }
+            iniciar(inicioKit);
+            return instalar ? "Conclua a configuração na janela do instalador." :
+                "Acompanhe a atualização na janela do instalador. Feche-a ao terminar para o Editor conferir os componentes.";
+        }
         var script = Path.Combine(pastaScripts, "atualizar-kit.ps1");
         if (!File.Exists(script)) return "O script de instalação dos plugins não foi extraído (" + script + "). Nada foi iniciado.";
-        if (parte is null && !File.Exists(Path.Combine(kitLocal, InstaladorDoKit)))
-            return "Não achei o instalador do kit em " + Path.Combine(kitLocal, InstaladorDoKit) + ". Nada foi iniciado.";
         string[]? opcoes = parte switch
         {
-            null => [],
             "analise-chatgpt" or "comparativo-chatgpt" => ["-SomentePlugin"],
             "analise-claude" or "comparativo-claude" => ["-SomentePlugin", "-Claude"],
             "modelos" or "poppler" or "pdf" => ["-Modulo", parte],
@@ -344,14 +375,17 @@ public static class ComponentesDoKit
             inicio.ArgumentList.Add("-Eventos");
             inicio.ArgumentList.Add(eventos);
         }
+        if (pastaPmvni is not null)
+        {
+            inicio.ArgumentList.Add("-PastaPmvni");
+            inicio.ArgumentList.Add(pastaPmvni);
+        }
         iniciar(inicio);
-        return parte is null
-            ? "Atualização do kit iniciada. O Editor confere os componentes ao terminar."
-            : "Atualização iniciada fora do Editor: " + NomeDaParte(parte) + ". O Editor confere os componentes ao terminar.";
+        return "Atualização iniciada fora do Editor: " + NomeDaParte(parte) + ". O Editor confere os componentes ao terminar.";
     }
 
     /// <summary>30/11/2026: a verificação automática ao abrir o Editor. Devolve o programa a iniciar (o PowerShell do Windows rodando o
-    /// <c>atualizar-kit.ps1 -Automatico</c>, que chama o <c>INSTALAR_KIT_PMVNI.exe atualizar</c>: ele confere a fonte e só troca o kit e os plugins
+    /// <c>atualizar-kit.ps1 -Automatico</c>, que chama o motor <c>instalador.ps1 atualizar</c>: ele confere a fonte e só troca o kit e os plugins
     /// quando mudaram), sem janela nenhuma (<see cref="System.Diagnostics.ProcessStartInfo.CreateNoWindow"/>: o console oculto vale também para
     /// o instalador e para os programas que ele chama). Devolve null, com o motivo, quando não há o que iniciar: análise em andamento, kit ainda não
     /// instalado neste computador (sem o <c>instalacao.json</c>) ou script não extraído.</summary>
@@ -387,31 +421,41 @@ public static class ComponentesDoKit
     /// cartão mostra) e 41 (fora da rede da Prefeitura) são o andamento normal; o resto vai para o registro de erros.</summary>
     public static bool CodigoAutomaticoNormal(int codigo) => codigo is 0 or 4 or 10 or 41;
 
-    /// <summary>O botão "Atualizar" de uma linha (ou "Atualizar todos", com <paramref name="linha"/> null). Uma linha que só se atualiza com o kit
-    /// inteiro (<see cref="LinhaComponente.SoPeloTodos"/>) roda o "Atualizar todos", e o texto diz isso.</summary>
-    public static string Atualizar(LinhaComponente? linha, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal, Action<System.Diagnostics.ProcessStartInfo> iniciar,
-        string? eventos = null)
-    {
-        var parte = linha is null || linha.SoPeloTodos ? null : linha.Componente.Parte;
-        var texto = IniciarAtualizacao(parte, analisesEmAndamento, pastaScripts, kitLocal, iniciar, eventos);
-        return linha is not null && parte is null && analisesEmAndamento.Count == 0
-            ? linha.Componente.Nome + " só se atualiza junto com o kit inteiro (a versão nova ainda não foi copiada para este computador). " + texto
-            : texto;
-    }
-
-    /// <summary><see cref="Atualizar"/> fora da thread da interface, com o mesmo limite de espera da fonte para a pasta do kit (que pode ser de rede):
-    /// a pasta que não responde não inicia nada.</summary>
+    /// <summary>Prefira o instalador local (ele resolve as alternativas de rede). Uma estação sem cópia
+    /// completa pode abrir o pacote da fonte configurada. A sondagem com prazo nunca inicia um processo:
+    /// mesmo se o Windows responder tarde, há uma única abertura e só enquanto o pedido é válido.</summary>
     public static async Task<string> AtualizarAsync(LinhaComponente? linha, IReadOnlyList<string> analisesEmAndamento, string pastaScripts, string kitLocal,
-        Action<System.Diagnostics.ProcessStartInfo> iniciar, string? eventos = null)
+        Action<System.Diagnostics.ProcessStartInfo> iniciar, string? eventos = null, string? pastaPmvni = null, string? fonte = null)
     {
         ArgumentNullException.ThrowIfNull(analisesEmAndamento);
+        ArgumentNullException.ThrowIfNull(iniciar);
         if (analisesEmAndamento.Count > 0) return AtualizacaoKit.AvisoAnaliseEmAndamento(analisesEmAndamento);
-        if (linha is null || linha.SoPeloTodos || linha.Componente.Parte is null)
+        var parte = linha is null || linha.SoPeloTodos ? null : linha.Componente.Parte;
+        var candidatos = new List<string> { kitLocal };
+        if (parte is null && pastaPmvni is not null)
         {
-            try { await Task.Run(() => File.Exists(Path.Combine(kitLocal, InstaladorDoKit))).WaitAsync(EsperaDaFonte); }
-            catch (TimeoutException) { return "A pasta do kit (" + kitLocal + ") não respondeu a tempo. Nada foi iniciado."; }
+            // O instalador em modo cópia usa Documentos\\PMVNI\\KIT mesmo após redirecionar Documentos.
+            var cfg = await Task.Run(() => LerJson(Path.Combine(pastaPmvni, "instalacao.json"))).WaitAsync(EsperaDaFonte);
+            if (Texto(cfg, "modo_kit") == "copia") candidatos.Insert(0, Path.Combine(pastaPmvni, "KIT"));
+            else if (cfg is null) candidatos.Add(Path.Combine(pastaPmvni, "KIT"));
         }
-        return await Task.Run(() => Atualizar(linha, analisesEmAndamento, pastaScripts, kitLocal, iniciar, eventos));
+        if (parte is null && !string.IsNullOrWhiteSpace(fonte)) candidatos.Add(fonte);
+        var problemas = new List<string>();
+        foreach (var pasta in candidatos.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            System.Diagnostics.ProcessStartInfo? inicio = null;
+            string texto;
+            try
+            {
+                texto = await Task.Run(() => IniciarAtualizacao(parte, analisesEmAndamento, pastaScripts, pasta,
+                    p => inicio = p, eventos, pastaPmvni)).WaitAsync(EsperaDaFonte);
+            }
+            catch (TimeoutException) { problemas.Add("A pasta do kit (" + pasta + ") não respondeu a tempo."); continue; }
+            if (inicio is null) { problemas.Add(texto); continue; }
+            await Task.Run(() => iniciar(inicio));
+            return texto;
+        }
+        return string.Join(Environment.NewLine, problemas.Distinct());
     }
 
     // O analise-claude e o comparativo-claude só têm o manifesto do Claude Code (.claude-plugin); os plugins do Codex têm o .codex-plugin.
@@ -443,6 +487,15 @@ public sealed class AndamentoDoKit(string arquivo)
     long posicao;
     string? passo, etapa;
 
+    public int? CodigoFinal { get; private set; }
+
+    internal static string ConfirmarTermino(string arquivo)
+    {
+        var fim = new AndamentoDoKit(arquivo);
+        fim.Ler();
+        return fim.CodigoFinal?.ToString(CultureInfo.InvariantCulture) ?? "sem-confirmacao";
+    }
+
     public string Texto => string.Join(" · ", new[] { passo, etapa }.Where(t => !string.IsNullOrWhiteSpace(t)));
 
     /// <summary>Lê o que chegou desde a última leitura; true se o texto mudou.</summary>
@@ -452,7 +505,9 @@ public sealed class AndamentoDoKit(string arquivo)
         try
         {
             using var f = new FileStream(arquivo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (f.Length <= posicao) return false;
+            // "Tentar novamente" na própria janela recria o arquivo de eventos.
+            if (f.Length < posicao || CodigoFinal is not null && f.Length != posicao) posicao = 0;
+            if (f.Length == posicao) return false;
             f.Seek(posicao, SeekOrigin.Begin);
             using var bytes = new MemoryStream();
             f.CopyTo(bytes);
@@ -465,12 +520,20 @@ public sealed class AndamentoDoKit(string arquivo)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         var antes = Texto;
+        var codigoAnterior = CodigoFinal;
         foreach (var linha in novo.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             JsonObject? o;
             try { o = JsonNode.Parse(linha) as JsonObject; } catch (JsonException) { continue; }
             switch (o?["t"]?.ToString())
             {
+                case "inicio":
+                    CodigoFinal = null;
+                    passo = etapa = null;
+                    break;
+                case "fim":
+                    if (o["codigo"] is JsonValue v && int.TryParse(v.ToString(), out var codigo)) CodigoFinal = codigo;
+                    break;
                 case "passo":
                     passo = $"Etapa {o["n"]} de {Math.Max((int?)o["total"] ?? 0, (int?)o["n"] ?? 0)} · {o["titulo"]}";
                     etapa = null;
@@ -481,6 +544,6 @@ public sealed class AndamentoDoKit(string arquivo)
                     break;
             }
         }
-        return Texto != antes;
+        return Texto != antes || CodigoFinal != codigoAnterior;
     }
 }

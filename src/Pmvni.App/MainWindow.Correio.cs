@@ -84,7 +84,49 @@ public sealed partial class MainWindow
         CorreioWin.PostMessage(janelaCorreio, 0x101, tecla, unchecked((int)0xc0000001));
     }
 
-    void ReabrirCorreio(object sender, RoutedEventArgs e) => AlternarCorreio(true);
+    bool tempoDoCorreioEsgotado;
+    bool sessaoDoCorreioJaExibida;
+
+    async void ReabrirCorreio(object sender, RoutedEventArgs e)
+    {
+        if (preparandoCorreio || fechada || encerrandoCorreio) return;
+        // Antes o botão apenas recomeçava a contagem da mesma sessão travada. Só reinicie, a
+        // pedido do usuário, a sessão que nunca abriu e ainda não publicou um estado válido.
+        if (tempoDoCorreioEsgotado && !sessaoDoCorreioJaExibida && processoCorreio is { HasExited: false } processo &&
+            janelaCorreio != 0 && CorreioWin.IsWindow(janelaCorreio))
+        {
+            LerEstadoDoCorreio();
+            if (!interfaceCorreioPronta)
+            {
+                var auxiliar = CorreioWin.Auxiliar(processo.Id, janelaCorreio);
+                if (auxiliar != 0 || !CorreioWin.IsWindowEnabled(janelaCorreio))
+                {
+                    MostrarFalhaCorreio("Há outra janela do e-mail aberta. Conclua a operação nela e tente novamente.");
+                    if (auxiliar != 0) CorreioWin.SetForegroundWindow(auxiliar);
+                    return;
+                }
+                preparandoCorreio = true;
+                try
+                {
+                    relogioCorreio?.Stop();
+                    AbrirCorreio.Visibility = Visibility.Collapsed;
+                    EstadoDoCorreio.Text = "Reiniciando o e-mail…";
+                    if (!CorreioWin.PostMessage(janelaCorreio, 0x10, 0, 0)) throw new Win32Exception();
+                    await processo.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
+                    janelaCorreio = 0;
+                    tempoDoCorreioEsgotado = false;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or Win32Exception)
+                {
+                    if (!fechada && !encerrandoCorreio)
+                        MostrarFalhaCorreio("O e-mail não terminou de fechar. Confira se há uma confirmação pendente e tente novamente.");
+                    return;
+                }
+                finally { preparandoCorreio = false; }
+            }
+        }
+        if (!fechada && !encerrandoCorreio) AlternarCorreio(UsandoCorreio);
+    }
 
     async Task IniciarCorreioAsync()
     {
@@ -112,8 +154,7 @@ public sealed partial class MainWindow
             var exe = await Task.Run(async () =>
             {
                 var preparado = await InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio);
-                // A personalização (preferências, folhas de estilo e extensão) é conferida e refeita a cada abertura. Uma falha aqui não
-                // impede o e-mail de abrir: fica no registro de erros.
+                // Só a extensão publica o estado da faixa. Uma instalação incompleta precisa de um erro específico antes do arranque.
                 try
                 {
                     var consertos = await InstalacaoCorreio.ConferirPersonalizacaoAsync(RaizCorreio, DadosLocaisCorreio);
@@ -123,6 +164,7 @@ public sealed partial class MainWindow
                 {
                     InstalacaoCorreio.Anotar(RaizCorreio, "falha: " + erro.Message);
                     RegistroErros.Gravar("correio.personalizacao", erro);
+                    throw;
                 }
                 // Abertura fria sempre na caixa de entrada, nunca numa aba de configurações restaurada da sessão anterior.
                 InstalacaoCorreio.NormalizarSessao(perfil);
@@ -141,6 +183,7 @@ public sealed partial class MainWindow
             info.ArgumentList.Add("-no-remote");
             info.ArgumentList.Add("-profile");
             info.ArgumentList.Add(perfil);
+            tempoDoCorreioEsgotado = sessaoDoCorreioJaExibida = false;
             ReiniciarEstadoDoCorreio();
             processoCorreio = Process.Start(info) ?? throw new IOException("O Windows não conseguiu iniciar o e-mail.");
             inicioSessaoCorreio = processoCorreio.StartTime.ToUniversalTime();
@@ -385,7 +428,11 @@ public sealed partial class MainWindow
                 OcultarPainelCorreio();
                 if (estavaPronta) inicioCorreio = DateTime.UtcNow;
                 if (DateTime.UtcNow - inicioCorreio > TimeSpan.FromSeconds(60))
-                    MostrarFalhaCorreio("A interface personalizada do e-mail não respondeu. Confira se há uma confirmação pendente e tente abrir novamente.");
+                {
+                    tempoDoCorreioEsgotado = true;
+                    InstalacaoCorreio.Anotar(RaizCorreio, "espera da interface esgotada: " + motivoEsperaCorreio);
+                    MostrarFalhaCorreio(motivoEsperaCorreio + " Confira se há uma confirmação pendente e tente abrir novamente.");
+                }
                 return;
             }
             if (relogioCorreio!.Interval != TimeSpan.FromMilliseconds(200)) relogioCorreio.Interval = TimeSpan.FromMilliseconds(200);
@@ -477,7 +524,8 @@ public sealed partial class MainWindow
                 if (!CorreioWin.IsWindowVisible(janelaCorreio) &&
                     !CorreioWin.SetWindowPos(janelaCorreio, 0, 0, 0, 0, 0, 0x457)) return;
                 limitesCorreio = caixa;
-                exibindoCorreio = true;
+                exibindoCorreio = sessaoDoCorreioJaExibida = true;
+                tempoDoCorreioEsgotado = false;
                 // Ao abrir a pesquisa geral o painel nativo se oculta e revela esta camada.
                 EstadoDoCorreio.Text = "";
                 if (destinoCorreioPendente is int indice)

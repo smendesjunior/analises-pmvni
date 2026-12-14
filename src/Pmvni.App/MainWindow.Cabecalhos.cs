@@ -67,7 +67,14 @@ public sealed partial class MainWindow
         var escala = Raiz.XamlRoot?.RasterizationScale ?? 1;
         foreach (var largura in new[] { 1600, 980 })
         {
+            if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter atual &&
+                atual.State != Microsoft.UI.Windowing.OverlappedPresenterState.Restored)
+            {
+                atual.Restore();
+                await Task.Delay(350);
+            }
             AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(largura * escala), (int)(850 * escala)));
+            await Task.Delay(350);
             foreach (var m in Faixas.Disponiveis)
             {
                 await MudarModuloAsync(m);
@@ -76,6 +83,9 @@ public sealed partial class MainWindow
                 var medida = MedirCabecalhoDoModulo();
                 medida["largura"] = Raiz.ActualWidth;
                 medida["altura_faixa"] = Faixa.ActualHeight;
+                var posicao = Faixa.CartaoFaixa.TransformToVisual(MolduraBarras).TransformPoint(new Windows.Foundation.Point());
+                medida["recuos_faixa"] = new JsonArray(posicao.X, posicao.Y,
+                    MolduraBarras.ActualWidth - posicao.X - Faixa.CartaoFaixa.ActualWidth);
                 if (m == Modulo.Ajustes)
                 {
                     var pagina = PaginaDeAjustes;

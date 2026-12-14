@@ -8,6 +8,9 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 - Em Ajustes, Modelos da análise permite salvar e restaurar a configuração dos 15 grupos e da auditoria por provedor. Ao editar um modelo ou nível, o seletor mostra “Personalizado”.
 - O Editor solicita uma janela de 500 mil tokens nas chamadas ao Codex. As demais conversas e os outros provedores mantêm suas configurações.
 - A retomada preserva as verificações válidas e identifica alterações nas peças. O comparativo sinaliza folhas ausentes, pares duplicados e resultados incompatíveis.
+- A revisão destaca ocorrências frequentes sem resposta ou duplicadas. A reauditoria usa os recortes já registrados para os itens de prioridade 1.
+- A interface do e-mail pode iniciar mesmo com a janela oculta. Se a primeira abertura falhar, o botão Abrir e-mail permite tentar novamente com diagnóstico da falha.
+- Em Ajustes, Atualizar tudo abre a janela do instalador e mostra o andamento. As verificações automáticas continuam em segundo plano.
 - As notificações indicam a tarefa e abrem o módulo correspondente. Quando o WhatsApp envia remetente e texto, a prévia pode aparecer no Windows. Para ocultá-la, desative Prévias do WhatsApp em Ajustes, Geral.
 
 ## 6.13.3

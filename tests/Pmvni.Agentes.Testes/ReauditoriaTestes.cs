@@ -70,6 +70,22 @@ public sealed class ReauditoriaTestes
         Assert.NotNull(OrquestradorAnalise.MotivoSemReauditoria(Path.Combine(t, "nao-existe")));
     }
 
+    [Theory]
+    [InlineData(Provedor.ChatGpt)]
+    [InlineData(Provedor.Claude)]
+    public void reauditoria_direta_destaca_so_a_prioridade_dos_itens_pedidos(Provedor provedor)
+    {
+        var p = new JsonObject { ["cotas"] = 1, ["area"] = 2, ["outro"] = 1 };
+        var grupos = new Dictionary<string, int> { ["cotas"] = 5 };
+        string Pedido(JsonObject? prioridade) => OrquestradorAnalise.PedidoDoAuditorDireto(
+            provedor, "SKILL.md", "plugin", "exec", ["cotas", "area", "anterior"], grupos, prioridades: prioridade);
+        var pedido = Pedido(p);
+        Assert.Contains("cotas (grupo 05) [prioridade 1], area, anterior.", pedido);
+        Assert.DoesNotContain("outro [prioridade 1]", pedido);
+        Assert.Contains("decisivo ou de prioridade 1", pedido);
+        Assert.DoesNotContain("[prioridade 1]", Pedido(null));
+    }
+
     [Fact]
     public void pedido_do_relatorio_inteiro_roda_so_a_auditoria_pelo_auditor()
     {

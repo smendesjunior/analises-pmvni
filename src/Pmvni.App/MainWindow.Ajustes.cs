@@ -516,7 +516,7 @@ public sealed partial class MainWindow
         p.ListaComponentesKit.SizeChanged += (_, _) => OrganizarCartoesDoKit();
         p.LinhasModelos.SizeChanged += (_, _) => OrganizarEmColunas(p.LinhasModelos, 900, 520);
         // A fonte do kit pode ser uma pasta de rede: só lê quando a página Kit PMVNI é vista (e pelo botão).
-        p.ReabrirPreferencias.Click += (_, _) => AlternarCorreio(UsandoCorreio);
+        p.ReabrirPreferencias.Click += ReabrirCorreio;
         p.CategoriaMostrada += _ => { if (moduloAtual == Modulo.Ajustes) AlternarCorreio(PreferenciasCorreio); };
         p.CategoriaMostrada += tag => { if (tag == CategoriasAjustes.Kit && PaginaAjustesVisivel) _ = VerificarComponentesAsync(); };
     }
@@ -851,8 +851,8 @@ public sealed partial class MainWindow
     }
 
     /// <summary>O botão de um cartão (ou "Atualizar tudo", com <paramref name="linha"/> null). O e-mail é reinstalado pelo próprio Editor; os outros
-    /// módulos pelo instalador do kit, em segundo plano, com o andamento lido do arquivo de eventos e
-    /// mostrado no cartão. 2026-12-06: antes, com a atualização automática do Editor ligada, todo botão só procurava versão nova do Editor.</summary>
+    /// módulos avulsos em segundo plano. Para o kit completo, abra a janela do instalador e
+    /// acompanhe os mesmos eventos no cartão até o usuário fechar a janela.</summary>
     internal async Task AtualizarComponenteAsync(LinhaComponente? linha)
     {
         var p = PaginaDeAjustes;
@@ -878,13 +878,14 @@ public sealed partial class MainWindow
         }
         void Resultado(string codigo, string texto)
         {
-            var severidade = codigo switch { "0" => InfoBarSeverity.Success, "3" => InfoBarSeverity.Informational, "1" or "2" or "42" => InfoBarSeverity.Error, _ => InfoBarSeverity.Warning };
+            var severidade = codigo switch { "0" => InfoBarSeverity.Success, "3" => InfoBarSeverity.Informational, "1" or "2" or "42" or "sem-confirmacao" => InfoBarSeverity.Error, _ => InfoBarSeverity.Warning };
             MostrarMensagem(severidade, linha is null ? "Atualização do kit" : linha.Componente.Nome, texto);
             p.TextoResultadoComponentes.Text = texto;
             if (!fechada && codigo != "3")
             {
                 // Falhas de abertura do instalador podem conter caminhos e dados do processo.
                 var resumo = codigo == "1" ? "Não foi possível atualizar. Veja o motivo no painel Kit PMVNI."
+                    : codigo == "4" ? ComponentesDoKit.TextoDoCodigo("4")
                     : codigo == "10" ? "Há itens a verificar. Confira o andamento no painel Kit PMVNI."
                     : texto;
                 NotificacoesWindows.Mostrar(AssuntoAviso.Kit, linha is null ? "Atualização do kit PMVNI" : "Kit PMVNI · " + nome, resumo);
@@ -902,26 +903,35 @@ public sealed partial class MainWindow
                 return;
             }
             var analises = ProcessosComAnaliseEmAndamento();
-            var pasta = await AtualizadorDoKit.ExtrairAsync();
+            if (analises.Count > 0)
+            {
+                Resultado("4", AtualizacaoKit.AvisoAnaliseEmAndamento(analises));
+                return;
+            }
+            var completo = linha is null || linha.SoPeloTodos || linha.Componente.Parte is null;
+            Andamento(completo ? "Abrindo a janela do instalador do kit…" : "Iniciando…");
             var origens = OrigensDoKitDoComputador();
-            var kit = LeituraDoKitAtual?.KitLocal ?? await Task.Run(() => ComponentesDoKit.FonteDoKit(origens).KitLocal);
+            // Releia a configuração da estação no clique. A leitura do cartão pode preceder
+            // uma reinstalação, uma troca de pasta ou uma atualização pela tarefa do Windows.
+            var (fonte, kit) = await Task.Run(() => ComponentesDoKit.FonteDoKit(origens)).WaitAsync(ComponentesDoKit.EsperaDaFonte);
+            var pasta = completo ? Directory.CreateDirectory(AtualizadorDoKit.BaseLocal).FullName : await AtualizadorDoKit.ExtrairAsync();
             var eventos = Path.Combine(pasta, $"kit-{Guid.NewGuid():N}.jsonl");
             System.Diagnostics.Process? processo = null;
             void Iniciar(System.Diagnostics.ProcessStartInfo inicio)
             {
                 if (LancadorDoKit is { } simulado) { simulado(inicio); return; }
-                processo = TravaDeProgramas.Iniciar(inicio);
+                processo = TravaDeProgramas.Iniciar(inicio) ?? throw new IOException("O Windows não iniciou o instalador do kit.");
             }
-            Andamento("Iniciando…");
-            var texto = await ComponentesDoKit.AtualizarAsync(linha, analises, pasta, kit, Iniciar, eventos);
+            var texto = await ComponentesDoKit.AtualizarAsync(linha, analises, pasta, kit, Iniciar, eventos, origens.PastaPmvni, fonte);
             using var execucao = processo;
             if (execucao is null)
             {
-                Resultado("10", texto);
+                Resultado("1", texto);
                 atualizandoComponente = false;
                 await VerificarComponentesAsync();
                 return;
             }
+            Andamento(texto);
             var leitor = new AndamentoDoKit(eventos);
             var espera = System.Diagnostics.Stopwatch.StartNew();
             while (!fechada && !execucao.HasExited)
@@ -931,20 +941,30 @@ public sealed partial class MainWindow
                     Resultado("10", "O Windows ainda não confirmou o término. Use Verificar daqui a pouco.");
                     return;
                 }
-                if (await Task.Run(leitor.Ler)) Andamento(leitor.Texto);
+                if (await Task.Run(leitor.Ler))
+                    Andamento(completo && leitor.CodigoFinal is not null
+                        ? "Confira o resultado e feche a janela do instalador para o Editor continuar."
+                        : leitor.Texto);
                 await Task.Delay(500);
             }
             if (fechada) return;
             var codigo = execucao.ExitCode.ToString(CultureInfo.InvariantCulture);
+            if (completo && codigo == "0")
+            {
+                // A janela permite tentar de novo. O arquivo pode ter sido recriado até com
+                // o mesmo tamanho, por isso confirme a última tentativa desde o início.
+                codigo = await Task.Run(() => AndamentoDoKit.ConfirmarTermino(eventos));
+            }
             try { File.Delete(eventos); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             atualizandoComponente = false;
             await VerificarComponentesAsync();
             // "Atualizar tudo" também traz o e-mail, que o instalador do kit não instala (é o Editor quem o prepara).
-            if (linha is null && codigo is "0" or "10" && LeituraDoKitAtual?.Linhas.FirstOrDefault(l => l.Componente.Id == "correio") is { Situacao: not SituacaoComponente.EmDia })
+            if (linha is null && codigo is "0" or "10" && LeituraDoKitAtual is { } leitura &&
+                leitura.Linhas.FirstOrDefault(l => l.Componente.Id == "correio") is { Situacao: not SituacaoComponente.EmDia })
             {
                 atualizandoComponente = true;
                 Andamento("Instalando o e-mail a partir do kit…");
-                try { await InstalacaoCorreio.PrepararAsync(ajustes.PastaKitEfetiva, DadosLocaisCorreio); }
+                try { await InstalacaoCorreio.PrepararAsync(leitura.KitLocal, DadosLocaisCorreio); }
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { RegistroErros.Gravar("kit.correio", e); codigo = "10"; }
                 atualizandoComponente = false;
                 await VerificarComponentesAsync();
@@ -952,6 +972,11 @@ public sealed partial class MainWindow
             var resultado = linha is null ? ComponentesDoKit.TextoDoCodigo(codigo)
                 : codigo == "0" ? nome + ": pronto." : ComponentesDoKit.TextoDoCodigo(codigo);
             Resultado(codigo, resultado);
+        }
+        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode is 5 or 740 or 1260)
+        {
+            RegistroErros.Gravar("kit.componentes.abrir", e);
+            Resultado("1", "O Windows bloqueou a abertura do instalador. Confira a permissão para executar o kit nesta estação com o suporte da Prefeitura.");
         }
         catch (Exception e)
         {

@@ -172,7 +172,12 @@ public class InstalacaoCorreioTestes
             Assert.False(InstalacaoCorreio.ExtensaoAtiva(perfil, tema));
             File.WriteAllText(Path.Combine(perfil, "extensions", "cartoes-fluent@local.invalid.xpi"), "xpi");
             Assert.True(InstalacaoCorreio.ExtensaoAtiva(perfil, tema));
+            // Registro ativo, mesma versão e tamanho, conteúdo divergente. Sem instalador, falhar antes de esperar 60 s.
+            var pacotePerfil = Path.Combine(perfil, "extensions", "cartoes-fluent@local.invalid.xpi");
+            File.WriteAllText(pacotePerfil, "xxx");
+            Assert.False(InstalacaoCorreio.ExtensaoAtiva(perfil, tema));
             File.WriteAllText(registro, Registro("1.5.18", true));
+            File.WriteAllText(pacotePerfil, "xpi");
             Assert.False(InstalacaoCorreio.ExtensaoAtiva(perfil, tema));
             File.WriteAllText(registro, Registro("1.5.19", false));
             Assert.False(InstalacaoCorreio.ExtensaoAtiva(perfil, tema));
@@ -190,6 +195,11 @@ public class InstalacaoCorreioTestes
             Assert.EndsWith("// PMVNI-TEMA FIM\r\n", usuario);
             Assert.Equal("novo", File.ReadAllText(Path.Combine(perfil, "chrome", "userChrome.css")));
             Assert.Equal("<svg/>", File.ReadAllText(Path.Combine(perfil, "chrome", "Icons", "a.svg")));
+
+            File.WriteAllText(pacotePerfil, "");
+            var erro = await Assert.ThrowsAsync<IOException>(() => InstalacaoCorreio.ConferirPersonalizacaoAsync(raiz, dados));
+            Assert.Contains("instalador do tema", erro.Message);
+            File.WriteAllText(pacotePerfil, "xpi");
 
             // Em dia: nada é regravado.
             Assert.Empty(await InstalacaoCorreio.ConferirPersonalizacaoAsync(raiz, dados));
