@@ -53,3 +53,26 @@ assert.deepEqual(read(both),[["antiga",false],["atual",false],["urgente",true]],
 const inherited=message(a,"nova",["origem"],"");
 assert.deepEqual(read(inherited),[["antiga",true],["atual",true],["urgente",true]],"a mensagem sem responsável conserva as etiquetas da conversa");
 console.log("5 casos de etiquetas IMAP passaram");
+
+
+// Tanto o botão Todas como o primeiro item do menu enviam a chave vazia.
+const filtros = {tags:{tags:{antiga:true}}, unread:true, starred:true, attachment:true};
+let aplicacoes = 0;
+const filtro = {
+  available:()=>true, accountLabels:()=>[{key:"atual", nativeKeys:["atual"], gmailKeys:[]}],
+  pmGmailFilter:"responsavel", applyFilters:()=>aplicacoes++,
+  win:{gFolder:{server:{key:"conta"}}, quickFilterBar:{setFilterValue:(nome,valor)=>{filtros[nome]=valor;}}}
+};
+vm.runInNewContext(section("function setOwner(", "function syncOwners("), filtro);
+filtro.setOwner("atual");
+assert.equal(filtros.responsavel.key, "atual");
+assert.equal(filtros.tags, null);
+filtro.setOwner("inexistente");
+assert.equal(filtros.responsavel.key, "atual");
+filtro.setOwner("");
+assert.equal(filtros.responsavel, null, "Todas deve limpar a seleção por responsável");
+assert.equal(filtros.unread, true, "limpar o responsável preserva Não lidos");
+assert.equal(filtros.starred, true, "limpar o responsável preserva Sinalizados");
+assert.equal(filtros.attachment, true, "limpar o responsável preserva Com anexos");
+assert.equal(aplicacoes, 2, "o filtro só muda ao escolher um responsável válido ou Todas");
+console.log("Filtro por responsável aplicado e removido");

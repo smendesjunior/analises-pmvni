@@ -5,6 +5,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 ## 7.0.4
 
 - No E-mail, o botão Pesquisar volta a mostrar o campo de busca pronto para digitar, inclusive em janelas estreitas. Use Enter para pesquisar em todos os e-mails ou Esc para fechar o campo.
+- Na caixa de entrada, “Todas” e “Todos os responsáveis” voltam a limpar o filtro por responsável sem alterar os demais filtros rápidos.
 
 ## 7.0.3
 
