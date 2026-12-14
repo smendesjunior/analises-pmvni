@@ -111,7 +111,8 @@ public sealed partial class MainWindow
     void PrepararGedEmSegundoPlano()
     {
         // O roteiro e o autoteste não abrem o Essencial de verdade (mesma trava do GPI invisível).
-        if (fechada || TravaDeProgramas.Permitidos is not null || preparandoGed is { IsCompleted: false } || consultaGedAtiva is not null) return;
+        if (fechada || Autoteste.Ativo || Argumentos.Atual is not { Captura: null, AnexarLeis: null }
+            || TravaDeProgramas.Permitidos is not null || preparandoGed is { IsCompleted: false } || consultaGedAtiva is not null) return;
         var preparo = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         preparoGed = preparo;
         preparandoGed = PrepararAsync();
@@ -125,6 +126,11 @@ public sealed partial class MainWindow
                 await ConsultaGed.PrepararAsync(core, () => EntrarNoGedAsync(core), preparo.Token);
             }
             catch (OperationCanceledException) { }   // a consulta do usuário assumiu a página, ou o prazo acabou
+            catch (SessaoGedNecessariaException)
+            {
+                // Sem login, a página invisível não pode prosseguir. Uma consulta explícita refaz a página e orienta o usuário.
+                if (consultaGedAtiva is null) FecharGedOculto();
+            }
             catch (System.Runtime.InteropServices.COMException) when (preparo.IsCancellationRequested) { }
             catch (Exception e) when (e is not OutOfMemoryException) { RegistroErros.Gravar("sites.ged.preparar", e); }
             finally

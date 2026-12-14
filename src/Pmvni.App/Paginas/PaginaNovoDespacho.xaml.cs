@@ -49,7 +49,7 @@ public sealed partial class PaginaNovoDespacho : UserControl
         Grid.SetColumnSpan(AcoesRodape, noPainel ? 2 : 1);
         AcoesRodape.ColumnDefinitions[0].Width = AcoesRodape.ColumnDefinitions[2].Width =
             noPainel ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
-        Rodape.Padding = noPainel ? new Thickness(16, 8, 16, 12) : new Thickness(20, 8, 20, 12);
+        Rodape.Padding = noPainel ? new Thickness(12, 8, 12, 8) : new Thickness(2, 8, 2, 2);
     }
 
     /// <summary>As pendências ficam no painel lateral; no rodapé, numa linha, só quando o painel não está à vista (conferência).</summary>

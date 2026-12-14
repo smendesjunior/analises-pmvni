@@ -55,6 +55,39 @@ class DespachoWeb(unittest.TestCase):
         self.page.close()
         self.assertEqual([], self.erros)
 
+    def test_folha_acompanha_a_janela_ate_o_zoom_manual(self):
+        for largura in [1076, 742, 567, 915, 320, 1100]:
+            with self.subTest(largura=largura):
+                self.page.set_viewport_size({"width": largura, "height": 710})
+                self.page.wait_for_function("""() => area.scrollWidth === area.clientWidth &&
+                    Math.abs(area.clientWidth - escala.getBoundingClientRect().width - 20) < 8""")
+                self.assertEqual(0, self.js("area.scrollTop"))
+                self.assertEqual([2,2,2], self.js("""() => {
+                  const r = document.querySelector('header').getBoundingClientRect();
+                  return [r.left, r.top, innerWidth - r.right];
+                }"""))
+        self.page.click('[data-tab="exibir"]')
+        self.page.click('[data-action="zoomPagina"]')
+        self.page.wait_for_function("() => area.scrollHeight === area.clientHeight")
+        self.page.click('[data-action="zoom100"]')
+        self.page.set_viewport_size({"width": 905, "height": 645})
+        self.js("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))")
+        self.assertEqual(1, self.js("zoom"))
+        self.page.click('[data-action="zoomLargura"]')
+        self.page.wait_for_function("() => zoom > 1 && area.scrollWidth === area.clientWidth")
+
+    def test_sombra_da_folha_independe_do_zoom(self):
+        for fator in [0.4, 1, 1.33, 2.5]:
+            with self.subTest(fator=fator):
+                pixel, limite, margem = self.js("""z => {
+                  definirZoom(z);
+                  const css = getComputedStyle(escala);
+                  return [parseFloat(css.getPropertyValue('--pixel')) * zoom,
+                    parseFloat(css.overflowClipMargin), parseFloat(getComputedStyle(area).paddingTop)];
+                }""", fator)
+                self.assertAlmostEqual(1, pixel, places=4)
+                self.assertGreaterEqual(min(limite, margem), 10)
+
     def test_formatacao_e_persistencia(self):
         for cmd, chave, valor in [
             ("bold", "negrito", True), ("italic", "italico", True),

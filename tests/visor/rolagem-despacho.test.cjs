@@ -5,7 +5,7 @@ const { join } = require("node:path");
 const { Script } = require("node:vm");
 
 const html = readFileSync(join(__dirname, "../../src/Pmvni.App/Recursos/despacho.html"), "utf8");
-const zoom = new Script(html.match(/function definirZoom\(z\) \{[\s\S]*?\n    \}/)[0] + "\ndefinirZoom(fator)");
+const zoom = new Script(html.match(/function definirZoom\([^)]*\) \{[\s\S]*?\n    \}/)[0] + "\ndefinirZoom(fator)");
 
 test("O despacho mantém a direção normal e o padrão de barra fina da faixa", () => {
     const estilo = html.match(/\bmain\s*\{([^}]+)\}/)[1];
@@ -20,8 +20,10 @@ test("Ao mudar o zoom, a página continua centralizada e preserva o ponto de lei
         const contexto = {
             area, mesa, $: () => ({}),
             paginar() {
-                area.scrollHeight = 2400 * mesa.style.zoom;
-                area.scrollWidth = Math.max(largura, 800 * mesa.style.zoom + 36);
+                const escala = Number(mesa.style.transform.match(/^scale\(([.\d]+)\)$/)[1]);
+                assert.ok(Number.isFinite(escala) && escala > 0);
+                area.scrollHeight = 2400 * escala;
+                area.scrollWidth = Math.max(largura, 800 * escala + 20);
             },
         };
         for (const fator of [1, 1.5, 0.6, 2.5, 1]) {

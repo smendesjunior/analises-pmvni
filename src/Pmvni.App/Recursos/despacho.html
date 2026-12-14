@@ -59,14 +59,12 @@
     /* A faixa flutua sobre a mesa, como a barra de botões do aplicativo: cartão com cantos e sombra. */
     header {
       flex: none;
-      /* A folga lateral é maior que o alcance da sombra: ela não é cortada na borda da página. */
-      margin: 10px 18px 6px;
+      /* O contêiner do módulo já dá 4 DIP de folga. Alinhar com o painel de origem. */
+      margin: 2px 2px 0;
       background: var(--faixa);
       border: 1px solid var(--borda);
       border-radius: 8px;
-      box-shadow:
-        0 4px 12px #152c1d24,
-        0 1px 3px #0000001f;
+      box-shadow: 0 1px 2px #152c1d1a;
       overflow: hidden;
       position: relative;
       z-index: 5;
@@ -515,13 +513,14 @@
       overflow: auto;
       scrollbar-width: thin;
       scrollbar-color: color-mix(in srgb, var(--texto) 50%, transparent) transparent;
-      padding: 18px;
+      padding: 10px;
       position: relative;
     }
     #escala {
       margin: 0 auto;
       overflow: clip;
-      overflow-clip-margin: 16px;
+      /* O recorte contém a mesa sem escala. A sombra já se dissipa dentro do recuo. */
+      overflow-clip-margin: 10px;
     }
     #mesa {
       position: relative;
@@ -538,9 +537,10 @@
       background: white;
       color: #101010;
       border-radius: 2px;
+      /* A sombra pertence à tela e mantém o mesmo alcance em qualquer zoom. */
       box-shadow:
-        0 1px 3px #0000002b,
-        0 10px 30px #1b2a2133;
+        0 0 0 var(--pixel, 1px) #152c1d1a,
+        0 calc(2 * var(--pixel, 1px)) calc(5 * var(--pixel, 1px)) #152c1d2b;
       overflow: hidden;
     }
     #fluxo {
@@ -1410,7 +1410,7 @@ SOFTWARE.
     <span class="estica" id="estadoCampo"></span>
     <div class="zoom">
       <button data-action="zoomMenos" title="Reduzir">−</button>
-      <input aria-label="Zoom" id="zoomBarra" max="250" min="40" step="5" type="range" value="100" />
+      <input aria-label="Zoom" id="zoomBarra" max="250" min="10" step="1" type="range" value="100" />
       <button data-action="zoomMais" title="Ampliar">+</button>
       <button data-action="zoom100" id="zoomValor" title="Voltar a 100%">100%</button>
     </div>
@@ -1530,6 +1530,7 @@ SOFTWARE.
       renomear = null,
       seq = 0,
       zoom = 1,
+      ajuste = 'inicial',
       totalPaginas = 1,
       pincel = null,
       semFormato = false,
@@ -1634,7 +1635,7 @@ SOFTWARE.
         fluxo.style.setProperty('column-height', pt(altura));
         fluxo.style.setProperty('row-gap', pt(m.margemBaixoPt + VAO + m.topoDoCorpoPt));
       }
-      paginar();
+      if (!ajustarFolha()) paginar();
     }
     // Sem a paginação nativa: um espaçador antes de cada bloco que cruzaria o fim da folha. Refeito do zero a cada vez,
     // de modo que o texto volta para a folha anterior assim que cabe nela.
@@ -1679,6 +1680,7 @@ SOFTWARE.
       mesa.style.height = pt(altura);
       escala.style.width = pt(m.larguraPt * zoom);
       escala.style.height = pt(altura * zoom);
+      escala.style.setProperty('--pixel', 1 / zoom + 'px');
       totalPaginas = n;
       estado();
     }
@@ -3031,12 +3033,8 @@ SOFTWARE.
       zoomMais: () => definirZoom(zoom + 0.1),
       zoomMenos: () => definirZoom(zoom - 0.1),
       zoom100: () => definirZoom(1),
-      zoomLargura: () => modelo && definirZoom((area.clientWidth - 40) / (modelo.larguraPt * PX)),
-      zoomPagina: () =>
-        modelo &&
-        definirZoom(
-          Math.min((area.clientWidth - 40) / (modelo.larguraPt * PX), (area.clientHeight - 36) / (modelo.alturaPt * PX)),
-        ),
+      zoomLargura: () => ajustarFolha('largura'),
+      zoomPagina: () => ajustarFolha('pagina'),
       navegacao: () => {
         const n = $('#navegacao');
         n.hidden = !n.hidden;
@@ -3190,8 +3188,27 @@ SOFTWARE.
     });
 
     /* ================= Zoom ================= */
-    function definirZoom(z) {
-      z = Math.min(2.5, Math.max(0.4, Math.round(z * 20) / 20));
+    // A área muda também ao abrir a navegação, recolher a faixa ou mostrar a barra de rolagem.
+    // Arredondar para baixo evita criar uma barra horizontal ao pedir que a folha caiba.
+    function ajustarFolha(modo = ajuste) {
+      if (!modo || !modelo || !area.clientWidth || !area.clientHeight) return false;
+      const css = getComputedStyle(area),
+        largura = area.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
+        altura = area.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+      let z = largura / (modelo.larguraPt * PX);
+      if (modo === 'pagina') z = Math.min(z, altura / (modelo.alturaPt * PX));
+      if (modo === 'inicial') z = Math.min(z, 1.5);
+      ajuste = modo;
+      z = Math.max(0.1, Math.min(2.5, Math.floor(z * 100) / 100));
+      if (z === zoom) return false;
+      definirZoom(z, modo);
+      return true;
+    }
+    new ResizeObserver(() => ajustarFolha()).observe(area);
+    function definirZoom(z, modo = null) {
+      ajuste = modo;
+      z = Math.min(2.5, Math.max(0.1, Math.round(z * 100) / 100));
+      const noTopo = area.scrollTop === 0;
       const meio = (area.scrollTop + area.clientHeight / 2) / Math.max(1, area.scrollHeight);
       zoom = z;
       // Escalar a folha pronta evita que o arredondamento das fontes mude as quebras do texto.
@@ -3199,7 +3216,7 @@ SOFTWARE.
       $('#zoomBarra').value = Math.round(z * 100);
       $('#zoomValor').textContent = Math.round(z * 100) + '%';
       paginar();
-      area.scrollTop = meio * area.scrollHeight - area.clientHeight / 2;
+      area.scrollTop = noTopo ? 0 : meio * area.scrollHeight - area.clientHeight / 2;
       // A folha ampliada fica centralizada entre a borda esquerda e a barra de rolagem.
       area.scrollLeft = Math.max(0, area.scrollWidth - area.clientWidth) / 2;
     }
