@@ -231,13 +231,15 @@
 
     <local:Trilho x:Name="TrilhoModulos" Grid.Row="1" Grid.RowSpan="2" Grid.Column="0"/>
     <!-- Páginas dos módulos: criadas uma vez e trocadas por Visibility (o WebView2 nunca é recriado). -->
-    <Grid x:Name="AreaPaginas" Grid.Row="2" Grid.Column="2" Margin="0,0,0,13">
-      <local:PaginaRelatorios x:Name="Relatorios"/>
+    <!-- 5 da margem da moldura + 1 da borda. As páginas comuns mantêm o recuo de 13 (6 + 7).
+         Só as barras de zoom usam a última linha, pois já têm espaçamento interno. -->
+    <Grid x:Name="AreaPaginas" Grid.Row="2" Grid.Column="2" Margin="0,0,0,6" RowDefinitions="*,7">
+      <local:PaginaRelatorios x:Name="Relatorios" Grid.RowSpan="2"/>
       <local:PaginaNovoRelatorio x:Name="PaginaDeNovoRelatorio" Visibility="Collapsed"/>
       <local:PaginaDespachos x:Name="PaginaDeDespachos" Visibility="Collapsed"/>
       <local:PaginaNovoDespacho x:Name="PaginaDeNovoDespacho" Visibility="Collapsed"/>
       <local:PaginaProcessos x:Name="PaginaDeProcessos" Visibility="Collapsed"/>
-      <local:PaginaLegislacao x:Name="PaginaDeLegislacao" Visibility="Collapsed"/>
+      <local:PaginaLegislacao x:Name="PaginaDeLegislacao" Grid.RowSpan="2" Visibility="Collapsed"/>
       <local:PaginaAjustes x:Name="PaginaDeAjustes" Visibility="Collapsed"/>
       <local:PaginaSites x:Name="PaginaDeSites" Visibility="Collapsed"/>
       <!-- 2026-12-11: o CAD ganhou o cabeçalho de módulo dos demais (ícone, título e resumo); o desenho (WebView2) entra em AreaCad. -->

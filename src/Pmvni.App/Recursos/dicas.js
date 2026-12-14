@@ -196,9 +196,10 @@
     return [nome, b.closest("dialog") ? "Confirma os dados informados nesta janela." : "Executa esta ação na seleção atual."];
   }
 
-  let alvo, balao, tituloAnterior;
+  let alvo, balao, tituloAnterior, espera;
+  const visivel = b => b.isConnected && b.getClientRects().length && getComputedStyle(b).visibility === "visible";
   const tamanho = new ResizeObserver(() => {
-    if (alvo && !alvo.getClientRects().length) fechar();
+    if (alvo && !visivel(alvo)) fechar();
   });
 
   function criar() {
@@ -229,6 +230,8 @@
 
   function fechar() {
     if (!alvo) return;
+    clearTimeout(espera);
+    espera = null;
     if (!alvo.title) {
       if (tituloAnterior === null) alvo.removeAttribute("title");
       else alvo.title = tituloAnterior;
@@ -238,8 +241,8 @@
     alvo = null;
   }
 
-  function mostrar(b) {
-    if (b === alvo) return;
+  function mostrar(b, aguardar = false) {
+    if (b === alvo && (aguardar || !espera)) return;
     fechar();
     const [nome, descricao] = dica(b);
     if (!nome) return;
@@ -252,21 +255,43 @@
     b.title = "";
     balao.firstChild.textContent = nome;
     balao.lastChild.textContent = descricao;
+    tamanho.observe(b);
+    if (aguardar) espera = setTimeout(() => abrir(b), 450);
+    else abrir(b);
+  }
+
+  function abrir(b) {
+    if (b !== alvo) return;
+    espera = null;
+    if (!visivel(b)) return fechar();
+    balao.style.maxWidth = "";
     (b.closest("dialog[open]") || document.body).append(balao);
     balao.showPopover?.();
-    const a = b.getBoundingClientRect(), t = balao.getBoundingClientRect();
+    const a = b.getBoundingClientRect();
+    let t = balao.getBoundingClientRect();
     const limitar = (v, max) => Math.max(8, Math.min(v, max - 8));
-    const x = a.left + (a.width - t.width) / 2;
-    const y = a.bottom + 8 + t.height <= innerHeight - 8 ? a.bottom + 8 : a.top - 8 - t.height;
-    balao.style.left = limitar(x, innerWidth - t.width) + "px";
-    balao.style.top = limitar(y, innerHeight - t.height) + "px";
-    tamanho.observe(b);
+    let x = limitar(a.left + (a.width - t.width) / 2, innerWidth - t.width), y;
+    if (a.bottom + 16 + t.height <= innerHeight) y = a.bottom + 8;
+    else if (a.top >= t.height + 16) y = a.top - 8 - t.height;
+    else {
+      // Na janela baixa, tente a lateral mais livre. Preserve o botão se a dica não couber.
+      const direita = innerWidth - a.right;
+      const largura = Math.max(direita, a.left) - 16;
+      if (largura < 80) return fechar();
+      balao.style.maxWidth = Math.min(largura, t.width) + "px";
+      t = balao.getBoundingClientRect();
+      x = direita >= a.left ? a.right + 8 : a.left - t.width - 8;
+      y = limitar(a.top + (a.height - t.height) / 2, innerHeight - t.height);
+    }
+    if (t.width + 16 > innerWidth || balao.scrollHeight > balao.clientHeight) return fechar();
+    balao.style.left = x + "px";
+    balao.style.top = y + "px";
   }
 
   const botao = e => e.target.closest?.("button, [role=button]");
   document.addEventListener("pointerover", e => {
     const b = botao(e);
-    if (b && !b.contains(e.relatedTarget) && !e.buttons && e.pointerType !== "touch") mostrar(b);
+    if (b && !b.contains(e.relatedTarget) && !e.buttons && e.pointerType !== "touch") mostrar(b, true);
   }, true);
   document.addEventListener("focusin", e => {
     const b = botao(e);
@@ -275,7 +300,7 @@
   for (const tipo of ["pointerout", "focusout"]) document.addEventListener(tipo, e => {
     if (alvo?.contains(e.target) && !alvo.contains(e.relatedTarget)) fechar();
   }, true);
-  for (const tipo of ["pointerdown", "click", "scroll", "close"]) document.addEventListener(tipo, fechar, true);
+  for (const tipo of ["pointerdown", "pointercancel", "click", "scroll", "close"]) document.addEventListener(tipo, fechar, true);
   document.addEventListener("keydown", e => { if (e.key === "Escape") fechar(); }, true);
   window.addEventListener("resize", fechar);
   window.addEventListener("blur", fechar);

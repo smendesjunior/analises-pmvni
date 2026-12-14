@@ -20,6 +20,8 @@ public sealed partial class MainWindow
                 {
                     case "abertura": break;
                     case "comandos": ConferirComandos(); break;
+                    case "avisos": await AreaDeAvisos.ConferirAsync(); break;
+                    case "baloes": await Baloes.ConferirAsync(TrilhoModulos.Botao(Modulo.Relatorios)!); break;
                     case "sites": ExigirSucesso(await AutotesteJanelas.ConferirAsync()); break;
                     case "agentes": ExigirSucesso(AutotesteDosAgentes()); break;
                     case "consumo": await AutotesteConsumo.ConferirAsync(); break;

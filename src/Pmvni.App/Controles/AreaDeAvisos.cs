@@ -1,90 +1,206 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace Pmvni.App;
 
-/// <summary>Área de avisos de uma página (auditoria M7): a pilha de <see cref="InfoBar"/>s mostra no máximo <see cref="MaxVisiveis"/> abertas
-/// (na ordem da página: as de ação imediata primeiro) e o resto fica atrás de "+n avisos"; nenhuma é perdida (continuam abertas, só
-/// recolhidas). Informativas e de sucesso fecham sozinhas depois de <see cref="TempoParaFechar"/>, salvo as marcadas com
-/// <c>Tag="fixo"</c> (têm botões ou descrevem o documento); avisos e erros ficam até o usuário fechar. Outros filhos (barra de progresso)
-/// ficam sempre à vista.</summary>
-public sealed partial class AreaDeAvisos : StackPanel
+/// <summary>Uma faixa por área da página. A navegação troca apenas a visibilidade do InfoBar nativo,
+/// preservando o fechamento individual, as ações e a gravidade. O progresso tem linha própria.</summary>
+public sealed partial class AreaDeAvisos : Grid
 {
-    public const int MaxVisiveis = 2;
-
-    /// <summary>Informativas fecham sozinhas (desligável para conferir o estado das InfoBars).</summary>
     public static bool FecharSozinho { get; set; } = true;
-
     public static TimeSpan TempoParaFechar { get; set; } = TimeSpan.FromSeconds(8);
-
-    readonly HyperlinkButton mais = new() { Margin = new Thickness(12, 0, 0, 2), Visibility = Visibility.Collapsed };
-    readonly Dictionary<InfoBar, DispatcherQueueTimer> relogios = new();
-    readonly List<InfoBar> ligadas = [];
-    bool expandida;
-
     public Thickness RecuoAberto { get; set; } = new Thickness(12);
+    public IReadOnlyList<InfoBar> Abertas => Children.OfType<InfoBar>().Where(i => i.IsOpen).ToList();
+
+    readonly NavegacaoAvisos<InfoBar> selecao = new(i => i.Severity switch
+    {
+        InfoBarSeverity.Error => 2,
+        InfoBarSeverity.Warning => 1,
+        _ => 0
+    });
+    readonly StackPanel navegacao = new()
+    {
+        Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(6, 0, 0, 0),
+        VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed
+    };
+    readonly TextBlock contador = new() { VerticalAlignment = VerticalAlignment.Center };
+    readonly List<(DependencyObject Alvo, DependencyProperty Propriedade, long Chave)> registros = [];
+    readonly List<UIElement> caminho = [];
+    DispatcherQueueTimer? relogio;
+    InfoBar? temporario;
 
     public AreaDeAvisos()
     {
-        Spacing = 8;
-        mais.Click += (_, _) => { expandida = !expandida; Reorganizar(); };
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        SetColumn(navegacao, 1);
+        contador.Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"];
+        AutomationProperties.SetLiveSetting(contador, AutomationLiveSetting.Polite);
+        navegacao.Children.Add(Seta(-1, Glifos.Voltar, "Aviso anterior"));
+        navegacao.Children.Add(contador);
+        navegacao.Children.Add(Seta(1, Glifos.Avancar, "Próximo aviso"));
         Loaded += (_, _) => Ligar();
+        Unloaded += (_, _) => Desligar();
     }
 
-    public IReadOnlyList<InfoBar> Abertas => ligadas.Where(i => i.IsOpen).ToList();
+    Button Seta(int sentido, string glifo, string nome)
+    {
+        var botao = new Button
+        {
+            Style = (Style)Application.Current.Resources["PmvniJanelaBotaoIcone"],
+            Content = new FontIcon { Glyph = glifo, Style = (Style)Application.Current.Resources["PmvniIconeAcao"] }
+        };
+        AutomationProperties.SetName(botao, nome);
+        Dicas.Aplicar(botao, nome, "Mostra o " + nome.ToLowerInvariant() + " sem fechar o atual.");
+        botao.Click += (_, _) => Mover(sentido);
+        return botao;
+    }
+
+    void Mover(int sentido)
+    {
+        selecao.Mover(sentido);
+        Exibir();
+    }
+
+    void Observar(DependencyObject alvo, DependencyProperty propriedade, DependencyPropertyChangedCallback callback) =>
+        registros.Add((alvo, propriedade, alvo.RegisterPropertyChangedCallback(propriedade, callback)));
+
+    void Desligar()
+    {
+        PararRelogio();
+        foreach (var (alvo, propriedade, chave) in registros) alvo.UnregisterPropertyChangedCallback(propriedade, chave);
+        registros.Clear();
+        caminho.Clear();
+    }
 
     void Ligar()
     {
+        Desligar();
+        if (!Children.Contains(navegacao)) Children.Add(navegacao);
+        int linha = 0;
+        foreach (var filho in Children.OfType<FrameworkElement>())
+        {
+            if (filho == navegacao) continue;
+            if (filho is not InfoBar info)
+            {
+                if (++linha == RowDefinitions.Count) RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                SetRow(filho, linha);
+                SetColumnSpan(filho, 2);
+                continue;
+            }
+            Observar(info, InfoBar.IsOpenProperty, (_, _) => Atualizar(info));
+            Observar(info, InfoBar.SeverityProperty, (_, _) => Atualizar(info));
+            foreach (var propriedade in new[] { InfoBar.TitleProperty, InfoBar.MessageProperty, InfoBar.IsClosableProperty,
+                         InfoBar.ActionButtonProperty, InfoBar.ContentProperty, TagProperty })
+                Observar(info, propriedade, (_, _) => { if (info == selecao.Atual) Exibir(renovar: true); });
+        }
+        // As páginas do Editor permanecem carregadas quando se troca de módulo.
+        for (DependencyObject? pai = this; pai != null; pai = VisualTreeHelper.GetParent(pai))
+            if (pai is UIElement elemento)
+            {
+                caminho.Add(elemento);
+                Observar(elemento, VisibilityProperty, (_, _) => AjustarRelogio());
+            }
+        Atualizar();
+    }
+
+    void Atualizar(InfoBar? mudou = null)
+    {
+        selecao.Atualizar(Abertas, mudou?.IsOpen == true ? mudou : null);
+        Exibir(renovar: mudou != null && mudou == selecao.Atual);
+    }
+
+    void Exibir(bool renovar = false)
+    {
+        var atual = selecao.Atual;
+        Padding = atual is null ? new Thickness(0) : RecuoAberto;
         foreach (var info in Children.OfType<InfoBar>())
-        {
-            if (ligadas.Contains(info)) continue;
-            ligadas.Add(info);
-            info.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty, (_, _) => Mudou(info));
-            info.RegisterPropertyChangedCallback(InfoBar.MessageProperty, (_, _) => Mudou(info));
-            info.RegisterPropertyChangedCallback(InfoBar.SeverityProperty, (_, _) => Mudou(info));
-        }
-        if (!Children.Contains(mais)) Children.Add(mais);
-        Reorganizar();
+            info.Visibility = info == atual ? Visibility.Visible : Visibility.Collapsed;
+        navegacao.Visibility = selecao.TemVarios ? Visibility.Visible : Visibility.Collapsed;
+        contador.Text = selecao.Contador;
+        AutomationProperties.SetName(contador, selecao.TemVarios ? $"Aviso {contador.Text}. {atual?.Title}" : "");
+        AjustarRelogio(renovar);
     }
 
-    void Mudou(InfoBar info)
+    void PararRelogio()
     {
-        if (relogios.Remove(info, out var r)) r.Stop();
-        if (info.IsOpen && FecharSozinho && info.IsClosable && info.Tag as string != "fixo"
-            && info.Severity is InfoBarSeverity.Informational or InfoBarSeverity.Success)
-        {
-            var t = DispatcherQueue.CreateTimer();
-            t.Interval = TempoParaFechar;
-            t.IsRepeating = false;
-            t.Tick += (_, _) => { relogios.Remove(info); info.IsOpen = false; };
-            relogios[info] = t;
-            t.Start();
-        }
-        Reorganizar();
+        relogio?.Stop();
+        relogio = null;
+        temporario = null;
     }
 
-    void Reorganizar()
+    void AjustarRelogio(bool renovar = false)
     {
-        var abertas = ligadas.Where(i => i.IsOpen).ToList();
-        Padding = abertas.Count > 0 ? RecuoAberto : new Thickness(0);
-        var escondidas = expandida ? 0 : Math.Max(0, abertas.Count - MaxVisiveis);
-        if (escondidas == 0 && abertas.Count <= MaxVisiveis) expandida = false;
-        for (var i = 0; i < ligadas.Count; i++)
+        var atual = selecao.Atual;
+        if (!FecharSozinho || atual is not { IsOpen: true, IsClosable: true, ActionButton: null, Content: null }
+            || atual.Tag as string == "fixo" || atual.Severity is not (InfoBarSeverity.Informational or InfoBarSeverity.Success)
+            || caminho.Any(c => c.Visibility != Visibility.Visible))
         {
-            var info = ligadas[i];
-            var pos = abertas.IndexOf(info);
-            info.Visibility = info.IsOpen && (expandida || pos < MaxVisiveis) ? Visibility.Visible : Visibility.Collapsed;
+            PararRelogio();
+            return;
         }
-        if (abertas.Count > MaxVisiveis)
+        if (!renovar && temporario == atual) return;
+        PararRelogio();
+        temporario = atual;
+        var t = relogio = DispatcherQueue.CreateTimer();
+        t.Interval = TempoParaFechar;
+        t.IsRepeating = false;
+        t.Tick += (_, _) =>
         {
-            var n = abertas.Count - MaxVisiveis;
-            mais.Content = expandida ? "Mostrar menos" : n == 1 ? "+1 aviso" : $"+{n} avisos";
-            AutomationProperties.SetName(mais, expandida ? "Mostrar menos avisos" : $"Mostrar mais {n} " + (n == 1 ? "aviso" : "avisos"));
-            Dicas.Aplicar(mais, AutomationProperties.GetName(mais), expandida ? "Recolhe os avisos adicionais." : "Mostra todos os avisos abertos.");
-            mais.Visibility = Visibility.Visible;
+            // Um tick já enfileirado pode chegar depois de navegar ou trocar de página.
+            if (t != relogio || atual != selecao.Atual) return;
+            PararRelogio();
+            if (FecharSozinho) atual.IsOpen = false;
+        };
+        t.Start();
+    }
+
+    internal static async Task ConferirAsync()
+    {
+        var area = new AreaDeAvisos();
+        var aviso = new InfoBar { Title = "Relatório incompleto", Severity = InfoBarSeverity.Warning, IsOpen = true };
+        var consulta = new InfoBar { Title = "Consulta à IA cancelada", IsClosable = true, IsOpen = true };
+        var progresso = new ProgressBar();
+        area.Children.Add(aviso);
+        area.Children.Add(consulta);
+        area.Children.Add(progresso);
+        var pagina = new Grid { Children = { area } };
+        var janela = new Window { Title = "Autoteste de avisos", Content = pagina };
+        try
+        {
+            janela.Activate();
+            for (int i = 0; i < 60 && (!area.IsLoaded || area.ActualWidth == 0); i++) await Task.Delay(25);
+            area.UpdateLayout();
+            if (!area.IsLoaded || area.contador.Text != "1 de 2" || aviso.Visibility != Visibility.Visible ||
+                consulta.Visibility != Visibility.Collapsed || area.relogio != null || GetRow(progresso) != 1 ||
+                area.ColumnDefinitions[1].ActualWidth <= 0)
+                throw new InvalidOperationException("Os dois avisos precisam compartilhar uma única faixa com navegação.");
+            area.Mover(1);
+            if (area.contador.Text != "2 de 2" || consulta.Visibility != Visibility.Visible ||
+                aviso.Visibility != Visibility.Collapsed || !aviso.IsOpen || (FecharSozinho && area.temporario != consulta))
+                throw new InvalidOperationException("Não foi possível consultar o segundo aviso.");
+            pagina.Visibility = Visibility.Collapsed;
+            if (area.relogio != null) throw new InvalidOperationException("O aviso de uma página oculta pode expirar.");
+            pagina.Visibility = Visibility.Visible;
+            area.Mover(-1);
+            if (area.selecao.Atual != aviso || !consulta.IsOpen) throw new InvalidOperationException("Falha ao voltar ao primeiro aviso.");
+            area.Mover(1);
+            consulta.IsOpen = false;
+            area.UpdateLayout();
+            if (area.selecao.Atual != aviso || area.ColumnDefinitions[1].ActualWidth > 0 || area.navegacao.Visibility != Visibility.Collapsed)
+                throw new InvalidOperationException("Fechar um aviso afetou o outro ou reservou espaço para as setas.");
+            aviso.IsOpen = false;
+            var acao = new Button { Content = "Abrir" };
+            consulta.ActionButton = acao;
+            consulta.IsOpen = true;
+            if (area.relogio != null || consulta.ActionButton != acao || area.selecao.Atual != consulta)
+                throw new InvalidOperationException("O aviso reaberto perdeu a ação ou ganhou um prazo de fechamento.");
         }
-        else mais.Visibility = Visibility.Collapsed;
+        finally { janela.Close(); }
     }
 }

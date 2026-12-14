@@ -96,6 +96,13 @@ public sealed partial class MainWindow
                 await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-{m}.png"));
                 if (m == Modulo.Relatorios)
                 {
+                    R.AvisoBloqueio.Message = "Revise o nome e o cargo na assinatura antes de publicar.";
+                    R.AvisoMensagem.Title = "Consulta à IA cancelada";
+                    R.AvisoMensagem.Message = "Nada mudou no item.";
+                    R.AvisoBloqueio.IsOpen = R.AvisoMensagem.IsOpen = true;
+                    await Task.Delay(400);
+                    await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-Avisos.png"));
+                    R.AvisoBloqueio.IsOpen = R.AvisoMensagem.IsOpen = false;
                     novoRelatorioAberto = true;
                     AtualizarPaginasDeRelatorios();
                     foreach (var monitor in new[] { false, true })

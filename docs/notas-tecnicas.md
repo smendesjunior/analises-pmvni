@@ -377,9 +377,10 @@ Núcleo (`Pmvni.Legislacao`, `Pmvni.Composicao.Web\Legislacao`, `web\paginador\s
 - **Ctrl+1 … Ctrl+5** entram em `Atalhos.Mapa` e `Atalhos.MapaLegislacao` e nos `Set` ATALHOS de `edicao.ts` e `leitor.ts` (os bundles
   `paginador.js` e `leitor.js` foram gerados de novo); na janela, "1" vira `VirtualKey.Number1`/`NumberPad1` (o `Enum.TryParse` leria o
   valor numérico 1, o botão esquerdo do mouse).
-- **Área de avisos:** `AreaDeAvisos` é um `StackPanel` que recolhe as InfoBars abertas além de 2 (continuam `IsOpen`, só ficam
-  recolhidas atrás de "+n") e fecha as informativas e de sucesso fecháveis em 8 s; `Tag="fixo"` exclui as que têm botões ou descrevem o
-  documento. No roteiro, nada fecha sozinho (as conferências leem o estado das InfoBars).
+- **Área de avisos** — Cada `AreaDeAvisos` exibe um aviso nativo por vez. As setas e a posição só aparecem quando há vários
+  avisos abertos. Fechar afeta somente o aviso exibido. As ações e a gravidade pertencem a cada aviso. As mensagens informativas
+  e de sucesso fecháveis e sem ações têm 8 s de exibição. O prazo recomeça ao voltar à mensagem ou ao módulo. Avisos com
+  `Tag="fixo"` permanecem visíveis até o fechamento. O roteiro desliga o fechamento automático.
 - **Ajustes:** cada caixa da página grava na hora; `Ajustes.LerOpcoes` aceita só valores das listas (o resto, inclusive a chave ausente
   de um arquivo antigo, fica no padrão) e `RestaurarPadrao` preserva recentes, agentes e análises em andamento. "Testar" o LibreOffice
   só confere o arquivo e a versão (nada é executado); "Redefinir perfil" apaga `<dados>\lo` com confirmação e nunca com um despacho em

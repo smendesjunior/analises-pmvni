@@ -32,7 +32,7 @@ public static class Dicas
         if (d.Descricao.Length > 0) painel.Children.Add(new TextBlock { Text = d.Descricao, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"], TextWrapping = TextWrapping.Wrap });
         if (d.Motivo is { Length: > 0 } motivo)
             painel.Children.Add(new TextBlock { Text = motivo, Style = (Style)Application.Current.Resources["PmvniSecondaryTextStyle"], FontStyle = Windows.UI.Text.FontStyle.Italic, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
-        return new ToolTip { Content = painel, Tag = d };
+        return new ToolTip { Content = painel, Tag = d, IsHitTestVisible = false, IsTabStop = false };
     }
 
     /// <summary>Põe a dica no elemento (e a descrição como texto de ajuda acessível).</summary>

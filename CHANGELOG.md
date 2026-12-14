@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.14.1
+
+- Uma só barra reúne os avisos da página. Use as setas para navegar e o X para dispensar o aviso atual.
+- As dicas aguardam uma breve pausa do ponteiro e deixam livre a área de clique. Ao navegar pelo teclado, a ajuda continua imediata.
+- Os rodapés de Relatórios e Legislação ocupam menos espaço, inclusive em telas com escala ampliada.
+
 ## 6.14.0
 
 - O título e as ferramentas da página ficam junto das abas. O Acompanhamento agrupa as opções de planilha e os comandos de relatório aparecem apenas onde se aplicam.
