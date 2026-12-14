@@ -213,7 +213,20 @@ public sealed class PesquisaTelaTestes : IClassFixture<TelaFixture>
         var r = await PesquisarAsync("verificacao", 0);
         Assert.True(r.GetProperty("total").GetInt32() > 0);
         Assert.Equal(1, (await Js("CSS.highlights.get('pmvni-busca-atual').size")).GetInt32());
+        await PesquisarAsync("verificacao", 1);
+        await Js("""
+            (() => {
+              window.marcadaAntes = [...CSS.highlights.get('pmvni-busca-atual')][0];
+              window.semRealcesNaImpressao = false;
+              window.addEventListener('beforeprint', () => {
+                window.semRealcesNaImpressao = !CSS.highlights.has('pmvni-busca') && !CSS.highlights.has('pmvni-busca-atual');
+              }, {once: true});
+            })()
+            """);
         var pdfCom = await tela.Documento.ImprimirPdfAsync();
+        Assert.True((await Js("window.semRealcesNaImpressao")).GetBoolean(), "Os realces da pesquisa chegaram à impressão.");
+        Assert.Equal(r.GetProperty("total").GetInt32(), (await Js("CSS.highlights.get('pmvni-busca').size")).GetInt32());
+        Assert.True((await Js("CSS.highlights.get('pmvni-busca-atual').has(window.marcadaAntes)")).GetBoolean());
 
         var iA = InfoPdf.Ler(pdfSem);
         var iB = InfoPdf.Ler(pdfCom);

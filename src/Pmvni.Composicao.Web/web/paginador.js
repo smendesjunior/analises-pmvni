@@ -1999,10 +1999,13 @@ ${CSS_MARCAS}`;
     document.head.appendChild(css);
   }
   var api = () => typeof CSS !== "undefined" ? CSS.highlights : void 0;
-  function limparRealces() {
+  function ocultarRealces() {
     const h = api();
     h?.delete(NOME_BUSCA);
     h?.delete(NOME_ATUAL);
+  }
+  function limparRealces() {
+    ocultarRealces();
     ocorrencias = [];
     indice = 0;
   }
@@ -2072,6 +2075,10 @@ ${CSS_MARCAS}`;
     return { total: ocorrencias.length, atual: ocorrencias.length === 0 ? 0 : indice + 1, ref: refDaAtual() };
   }
   function registrarPesquisa(registrar2) {
+    window.addEventListener("beforeprint", ocultarRealces);
+    window.addEventListener("afterprint", () => {
+      if (termoAtual && api()) pintar();
+    });
     registrar2("pesquisar", (dados) => {
       const termo = dados.termo;
       const passo = dados.passo;

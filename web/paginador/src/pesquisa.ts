@@ -65,10 +65,14 @@ interface Registro { set(nome: string, h: Highlight): void; delete(nome: string)
 const api = (): Registro | undefined =>
   typeof CSS !== 'undefined' ? ((CSS as unknown as { highlights?: Registro }).highlights) : undefined;
 
-function limparRealces(): void {
+function ocultarRealces(): void {
   const h = api();
   h?.delete(NOME_BUSCA);
   h?.delete(NOME_ATUAL);
+}
+
+function limparRealces(): void {
+  ocultarRealces();
   ocorrencias = [];
   indice = 0;
 }
@@ -149,6 +153,13 @@ function resposta(): Record<string, unknown> {
 }
 
 export function registrarPesquisa(registrar: Registrar): void {
+  // Mesmo com CSS limitado à tela, o Chromium recorta o texto do PDF nos limites dos realces.
+  // Suspenda só o registro visual. Os intervalos e a ocorrência atual continuam válidos.
+  window.addEventListener('beforeprint', ocultarRealces);
+  window.addEventListener('afterprint', () => {
+    if (termoAtual && api()) pintar();
+  });
+
   registrar('pesquisar', (dados) => {
     const termo = dados.termo;
     const passo = dados.passo;

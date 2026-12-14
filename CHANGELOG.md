@@ -9,6 +9,7 @@ Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de
 - Inserir uma exigência preserva o título de grupo recém-digitado. As abas Inserir e Despacho só oferecem Nova exigência nos modelos que aceitam esse comando.
 - A pesquisa geral (Ctrl+K) confere o estado do E-mail já na primeira entrada ao escolher Pesquisar, Novo e-mail ou Atualizar.
 - No despacho, os atalhos de edição respeitam as janelas de ajuda e revisão. A ajuda indica Ctrl+B para negrito e Ctrl+U para sublinhado. A edição por IA mantém a numeração quando a seleção abrange o parágrafo inteiro.
+- A impressão do relatório suspende os realces da pesquisa durante a geração do PDF e volta à mesma ocorrência na tela.
 
 ## 7.0.5
 

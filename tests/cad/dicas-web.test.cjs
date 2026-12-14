@@ -49,6 +49,9 @@ test("Balões nas interfaces internas do Editor", { skip: !chromium && "Requer P
     await pagina.emulateMedia({colorScheme:"dark"});
     await pagina.evaluate(() => {
       document.body.innerHTML = '<button data-cmd="bold" title="Negrito (Ctrl+B)" style="position:fixed;bottom:0;right:0"><span>B</span></button>';
+      // Os focos do caso anterior podem deixar um evento de rolagem que fecha o próximo balão.
+      window.scrollTo(0, 0);
+      return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
     });
     await pagina.keyboard.press("Tab");
     const balao = pagina.getByRole("tooltip");
