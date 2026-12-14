@@ -638,11 +638,32 @@ function completeGesture(p){
     return finish(points,scale?{scale,diameterM:2*dist(a,p)*scale.k}:{});
   }
   if (['Apontar elemento','Marcador'].includes(tool) || dist(a,p)*pageScale()<4){
-    const r=82/pageScale(), [x,y,u,v]=pg.view;
-    return finish(box([Math.max(x,a[0]-r),Math.max(y,a[1]-r),Math.min(u,a[0]+r),Math.min(v,a[1]+r)]));
+    const r=82/pageScale(), [x,y,u,v]=pg.view, p=pg, add=gesture.add;
+    const base=[Math.max(x,a[0]-r),Math.max(y,a[1]-r),Math.min(u,a[0]+r),Math.min(v,a[1]+r)];
+    cancelGesture();
+    // O clique aponta um elemento. A região cresce até conter por inteiro os textos que tocou, para a cota não ficar cortada.
+    return run(async()=>{
+      let area=base;
+      try{ area=wholeTexts(await p.getTextContent(),base,3*r,p.view); }catch{}
+      if (pg!==p || gesture || points.length) return;
+      gesture={add};
+      finish(box(area));
+    })();
   }
   if (a[0]===p[0] || a[1]===p[1]) throw Error('Desenhe um retângulo com largura e altura.');
   finish(points);
+}
+function wholeTexts(t,area,limit,view){
+  let [x,y,r,b]=area;
+  for (const a of t.items){
+    if (!a.str?.trim()) continue;
+    const [cl,co,cu,cv]=bounds(positioned(a,.1,.6));
+    if (cl>=area[2] || cu<=area[0] || co>=area[3] || cv<=area[1]) continue;
+    const [l,o,u,v]=bounds(positioned(a));
+    x=Math.min(x,l-1); y=Math.min(y,o-1); r=Math.max(r,u+1); b=Math.max(b,v+1);
+  }
+  return [Math.max(view[0],area[0]-limit,x),Math.max(view[1],area[1]-limit,y),
+    Math.min(view[2],area[2]+limit,r),Math.min(view[3],area[3]+limit,b)];
 }
 function guardGesture(f){
   try{f();}catch(e){cancelGesture();fail(e);}

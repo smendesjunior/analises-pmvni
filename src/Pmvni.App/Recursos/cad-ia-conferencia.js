@@ -80,7 +80,11 @@
   /** A área que o texto declara, em m², quando ele traz um único número com m². */
   function areaDeclaradaNoTexto(texto) {
     if (/(?:^|[^A-Z0-9])[-−]\d/i.test(limpo(texto))) return null;
-    const achados = [...limpo(texto).matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)\s*(?:m²|m2|m\^2)(?![a-z0-9])/gi)];
+    // O mesmo critério de cad-checks.js para “1 234,56 m²”. “PAVIMENTO 2 120,00 m²” continua sendo o pavimento 2.
+    const junto = limpo(texto).replace(
+      /(?<=(?:^|[:=]|[ÁA]REA|TOTAL|TERRENO|CONSTRU[ÍI]DA|PERME[ÁA]VEL|COMPUT[ÁA]VEL|PROJE[ÇC][ÃA]O|OCUPADA) ?)(?<![\d.,])\d{1,3}(?: \d{3})+(?=(?:,\d+)?\s*(?:m²|m2|m\^2))/gi,
+      (n) => n.replaceAll(" ", ""));
+    const achados = [...junto.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)\s*(?:m²|m2|m\^2)(?![a-z0-9])/gi)];
     if (achados.length !== 1) return null;
     const n = numeroPt(achados[0][1]);
     return n !== null && n > 0 ? n : null;

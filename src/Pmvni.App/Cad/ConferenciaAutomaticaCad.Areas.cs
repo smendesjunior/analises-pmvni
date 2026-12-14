@@ -68,10 +68,19 @@ internal static partial class ConferenciaAutomaticaCad
         return new("outra", false, DaPrancha);
     }
 
+    /// <summary>"TO = 0,20" sem "%" pode ser 0,2 % ou 20 %: devolve null. O coeficiente de aproveitamento não tem unidade e passa.</summary>
+    internal static double? SemTaxaAmbigua(TipoDeArea tipo, double? numero, string texto) =>
+        tipo.Chave is "to" or "tp" && numero is > 0 and <= 1 && !texto.Contains('%') ? null : numero;
+
     /// <summary>Prioriza uma única medida com unidade compatível. Sem unidade aceita só um valor inequívoco, exceto ordinais.</summary>
     internal static double? NumeroDaArea(string normal, bool indice)
     {
         if (Regex.IsMatch(normal, @"(?<![A-Z0-9])[-−]\d")) return null;
+        // "1 234,56 M²" é milhar quando o número abre a linha, segue ":" ou "=", ou vem depois de um rótulo de área.
+        // "PAVIMENTO 2 120,00 M²" continua sendo o pavimento 2.
+        normal = Regex.Replace(normal,
+            @"(?<=(?:^|[:=]|AREA|TOTAL|TERRENO|CONSTRUIDA|PERMEAVEL|COMPUTAVEL|PROJECAO|OCUPADA)\s?)(?<![\d.,])\d{1,3}(?:[   ]\d{3})+(?=(?:,\d+)?\s*(?:M²|M2|M\^2))",
+            m => Regex.Replace(m.Value, @"\D", ""));
         // "2º PAVIMENTO", "2O PAV." e "BLOCO 3A" não declaram área: número sem unidade colado a uma letra ou a um ordinal não vale.
         bool Ordinal(Match m)
         {

@@ -94,6 +94,8 @@ public sealed partial class MainWindow
     {
         void Falhar(string mensagem, bool cancelada = false, bool semIa = false) =>
             EnviarCad(new { tipo = "assistente.falha", pedido, mensagem, cancelada, semIa });
+        // Uma pergunta feita logo após cancelar espera a consulta anterior terminar de encerrar (no máximo 10 s).
+        for (var i = 0; i < 100 && consultaIaAssistente is { IsCancellationRequested: true }; i++) await Task.Delay(100);
         if (consultaIaAssistente != null) { Falhar("Há uma consulta à IA em andamento. Aguarde a resposta ou cancele a consulta."); return; }
         if (documentoCad is not { } doc) { Falhar("Abra um desenho antes."); return; }
         var marca = doc.MarcaDoHistorico();

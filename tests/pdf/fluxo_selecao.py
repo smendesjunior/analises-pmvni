@@ -97,6 +97,15 @@ def conferir(page):
     busca = captura(scope="Somente seleção")["refs"][0]
     assert busca["measure"]=="" and "reduced" not in busca
     comando("tool","items",name="Limpar seleção")
+    # Um clique sobre a cota cria a região e a amplia até conter o texto inteiro.
+    comando("tool","note",name="Retângulo")
+    marcas = page.evaluate("()=>{const r=document.getElementById('marks').getBoundingClientRect();return [r.left,r.top,r.width/500]}")
+    page.evaluate("()=>out.length=0")
+    page.mouse.click(marcas[0]+60*marcas[2],marcas[1]+72*marcas[2])
+    assert len(receber("items")["items"])==1
+    apontada = captura(local=True)["refs"][0]
+    assert "Desnível 60 cm" in apontada["text"] and "99 m" not in apontada["text"], apontada
+    comando("tool","items",name="Limpar seleção")
     selecionar([[50,50],[3300,50],[3300,2300],[50,2300]],page=3)
     assert captura(scope="Somente seleção")["refs"][0]["reduced"], "Recorte abaixo de 108 ppp deve ser sinalizado"
     comando("tool","items",name="Limpar seleção")
@@ -158,7 +167,7 @@ def conferir(page):
     print("PDF.js OK · referência, comparação A/B, filtro por arquivo ativo")
     print("PDF.js OK · calibração, distância, retângulo, área, perímetro, ângulo e círculo")
     print("PDF.js OK · cálculo local, seleção estrita, entorno, contorno côncavo, duas regiões, página e PDF completo")
-    print("PDF.js OK · seleção justa, texto cortado, região antiga, busca e recorte reduzido")
+    print("PDF.js OK · seleção justa, texto cortado, região antiga, busca, clique de apontar e recorte reduzido")
 
 if __name__ == "__main__":
     with sync_playwright() as pw:

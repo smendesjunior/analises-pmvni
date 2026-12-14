@@ -149,9 +149,14 @@
     const n = Number(x.trim().replace(",", "."));
     return finite(n) ? n : null;
   }
+  // “1 234,56 m²” é milhar quando o número abre o texto, segue “:” ou “=”, ou vem depois de um rótulo de área.
+  // “PAVIMENTO 2 120,00 m²” continua sendo o pavimento 2.
+  const joinThousands = (s) => s.replace(
+    /(?<=(?:^|[:=]|[ÁA]REA|TOTAL|TERRENO|CONSTRU[ÍI]DA|PERME[ÁA]VEL|COMPUT[ÁA]VEL|PROJE[ÇC][ÃA]O|OCUPADA) ?)(?<![\d.,])\d{1,3}(?: \d{3})+(?=(?:,\d+)?\s*(?:m²|m2|m\^2))/gi,
+    (n) => n.replaceAll(" ", ""));
   function measureText(s, contextual = false) {
     // Um único número por anotação. “3 x 4”, códigos e intervalos não são medidas.
-    const m = String(s ?? "").trim().replace(/\s+/g," ").replace(/[−–]/g, "-").replace(/±\s*(?=0(?:[.,]0+)?\s*(?:m|$))/i, "")
+    const m = joinThousands(String(s ?? "").trim().replace(/\s+/g," ")).replace(/[−–]/g, "-").replace(/±\s*(?=0(?:[.,]0+)?\s*(?:m|$))/i, "")
       .match(/^(?:([^\d+\-:=]+?)(?:\s*[:=]\s*|\s+))?([+-]?(?:\d{1,3}(?:\.\d{3})+,\d+|\d+(?:[.,]\d+)?|[.,]\d+))\s*(mm²?|cm²?|m²?|m2|cm2|mm2|%)?$/i);
     if (!m || (!contextual && m[1] && !/[:=]/.test(m[0]))) return null;
     const unit = (m[3] || "").toLowerCase().replace("2", "²");

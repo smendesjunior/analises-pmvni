@@ -54,6 +54,13 @@ test("Pedaço de um número em outra notação não vira área declarada", () =>
   assert.equal(IA.areaDeclaradaNoTexto("Área 1.234 m²"), 1234);
   assert.equal(IA.areaDeclaradaNoTexto("QUARTO 2\\P12,50 m²"), 12.5);
 });
+test("Milhar separado por espaço vale após rótulo de área, e o número do pavimento continua fora", () => {
+  assert.equal(IA.areaDeclaradaNoTexto("Área do terreno: 1 234,56 m²"), 1234.56);
+  assert.equal(IA.areaDeclaradaNoTexto("ÁREA CONSTRUÍDA 2 120,00 m²"), 2120);
+  assert.equal(IA.areaDeclaradaNoTexto("1 234 m²"), 1234);
+  assert.equal(IA.areaDeclaradaNoTexto("PAVIMENTO 2 120,00 m²"), 120);
+  assert.equal(IA.areaDeclaradaNoTexto("QUARTO 1 234,56 m²"), 234.56);
+});
 // Página real e WebView simulada. Use PLAYWRIGHT_PATH para o módulo Node do Playwright da instalação local.
 let chromium;
 try { ({ chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright")); }

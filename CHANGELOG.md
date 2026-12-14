@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.13.3
+
+- No PDF, um clique sobre a cota cria a região e a amplia até conter por inteiro os textos tocados. A calculadora lê a medida sem precisar redesenhar a seleção.
+- No DWG, “1 234,56 m²” é lido como milhar quando o número abre o texto, segue “:” ou “=”, ou vem depois de um rótulo de área. “PAVIMENTO 2 120,00 m²” continua sendo o pavimento 2.
+- No quadro de áreas, uma taxa de ocupação ou de permeabilidade até 1 sem “%” deixa de entrar como valor declarado. O coeficiente de aproveitamento não muda.
+- No assistente do DWG, uma pergunta feita logo após cancelar outra aguarda o encerramento da anterior, em vez de ser recusada.
+
 ## 6.13.2
 
 - No PDF, uma seleção desenhada rente às letras de uma cota passa a ser lida pela calculadora e pelas consultas. Se a borda cortar um texto, a calculadora avisa e pede para ampliar a região.

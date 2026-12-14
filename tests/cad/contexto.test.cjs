@@ -193,6 +193,13 @@ test("separador de milhar na escala e na área declarada não cria divergência 
   // Em comprimentos, o ponto continua decimal: cotas com três casas são comuns.
   assert.equal(check("cotas",[{...dim("d",0,1.25),texto:"1.250"}])[0].status,"ok");
 });
+test("milhar separado por espaço é lido na área, sem confundir o número do pavimento", () => {
+  const big=rect("g",0,0,20,61.728);
+  for (const s of ["Área do terreno: 1 234,56 m²","ÁREA 1 234,56 m²","Área total = 1 234,56 m2","1 234,56 m²"])
+    assert.equal(check("areas",[big,txt("a",s)])[0].expected,1234.56,s);
+  const sala=rect("s",0,0,10,12);
+  assert.notEqual(check("areas",[sala,txt("a","PAVIMENTO 2 120,00 m²")])[0].expected,2120);
+});
 test("escada não confunde a altura do espelho com a quantidade de espelhos", () => {
   assert.equal(check("rampas",[txt("h","Espelho = 0.18")])[0].actual,undefined);
   assert.equal(check("rampas",[txt("h","Espelho: 18")])[0].actual,undefined);

@@ -339,6 +339,8 @@ internal static partial class ConferenciaAutomaticaCad
                     ids.AddRange(linhas[j].Ids);
                     texto += " " + linhas[j].Texto;
                 }
+                // "TO = 0,20" sem "%" pode ser 0,2 % ou 20 %. Sem a unidade, a taxa não entra como valor declarado.
+                numero = SemTaxaAmbigua(tipo, numero, texto);
                 if (numero is { } n && !areas.Any(a => a.Chave == tipo.Chave && Math.Abs(a.Valor - n) < 1e-9 && a.Rotulo == tipo.Rotulo(linhas[i].Texto)))
                     areas.Add(new AreaDeclarada(tipo.Chave, tipo.Rotulo(linhas[i].Texto), n, tipo.Indice ? (tipo.Chave == "ca" ? "" : "%") : "m²",
                         texto.Length > 200 ? texto[..200] : texto, ids.Distinct(StringComparer.Ordinal).ToList(), "regra"));

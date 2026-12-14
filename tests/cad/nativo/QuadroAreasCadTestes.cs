@@ -13,6 +13,9 @@ public sealed class QuadroAreasCadTestes
     [InlineData("Área do 2º pavimento 20m2", "pavimento", 20)]
     [InlineData("Área do terreno 1.000 m²", "terreno", 1000)]
     [InlineData("Área do terreno (m2) 1.000", "terreno", 1000)]
+    [InlineData("Área do terreno: 1 234,56 m²", "terreno", 1234.56)]
+    [InlineData("ÁREA TOTAL 2 120,00 m2", "construida", 2120)]
+    [InlineData("Área do pavimento 2 120,00 m²", "pavimento", 120)]
     [InlineData("C.A. = 1,8", "ca", 1.8)]
     [InlineData("T.O. = 20%", "to", 20)]
     [InlineData("Taxa de permeabilidade = 5,75 %", "tp", 5.75)]
@@ -39,5 +42,22 @@ public sealed class QuadroAreasCadTestes
         var tipo = ConferenciaAutomaticaCad.RotuloDeArea(normal);
         Assert.NotNull(tipo);
         Assert.Null(ConferenciaAutomaticaCad.NumeroDaArea(normal, tipo.Indice));
+    }
+
+    [Fact]
+    public void TaxaSemPorcentagemNaoEntraComoValorDeclarado()
+    {
+        static double? Ler(string texto)
+        {
+            var normal = ConferenciaAutomaticaCad.Normal(texto);
+            var tipo = ConferenciaAutomaticaCad.RotuloDeArea(normal)!;
+            return ConferenciaAutomaticaCad.SemTaxaAmbigua(tipo, ConferenciaAutomaticaCad.NumeroDaArea(normal, tipo.Indice), texto);
+        }
+        Assert.Null(Ler("T.O. = 0,20"));
+        Assert.Null(Ler("Taxa de permeabilidade 0,15"));
+        Assert.Equal(15, Ler("T.P. = 15%"));
+        Assert.Equal(0.5, Ler("T.O. = 0,5 %"));
+        Assert.Equal(45, Ler("T.O. = 45"));
+        Assert.Equal(0.8, Ler("C.A. = 0,8"));
     }
 }
