@@ -16,6 +16,19 @@ namespace Pmvni.App.Cad;
 /// pedidas ao app" e as entidades usadas.</summary>
 internal sealed record MedidaCad(object Dados, string Rotulo, IReadOnlyList<string> Ids);
 
+/// <summary>Usado durante uma única pergunta. Repetir uma medição com os mesmos dados não acrescenta evidência.</summary>
+internal sealed class MedicoesSolicitadasCad
+{
+    readonly List<(string Nome, JsonObject? Args)> anteriores = [];
+
+    internal bool Registrar(string nome, JsonObject? args)
+    {
+        if (anteriores.Any(a => a.Nome == nome && JsonNode.DeepEquals(a.Args, args))) return false;
+        anteriores.Add((nome, args));
+        return true;
+    }
+}
+
 /// <summary>O que o comando por frase precisa saber de uma entidade para conferir o plano: o que a edição permite nela.</summary>
 internal sealed record AlvoDoPlanoCad(string Id, string Tipo, string Layout, bool Movel, bool Giravel, bool Excluivel, bool Editavel, string TextoAtual);
 
@@ -116,7 +129,9 @@ internal sealed partial class DocumentoCad
                 : throw new ArgumentException($"A entidade {id} não pertence ao escopo da consulta.");
             string[] Ids(int maximo)
             {
-                var lista = (args?["ids"] as JsonArray)?.Select(GeometriaDaIaCad.Texto).Where(s => s is not null).Select(s => s!).Distinct(StringComparer.Ordinal).ToArray() ?? [];
+                var lista = (args?["ids"] as JsonArray)?.Select(no => GeometriaDaIaCad.Texto(no)
+                    ?? throw new ArgumentException("Informe cada entidade por seu identificador de texto."))
+                    .Distinct(StringComparer.Ordinal).ToArray() ?? [];
                 if (lista.Length == 0) throw new ArgumentException("Informe em ids as entidades a medir.");
                 if (lista.Length > maximo) throw new ArgumentException($"Informe até {maximo} entidades por medição.");
                 return lista;

@@ -68,7 +68,7 @@ public sealed partial class MainWindow
             var ct=consulta.Token;
             StatusPdf.Text="Identificando medidas de "+nome+"…";
             JsonElement[] refs=[];
-            if(prontoPdf && (selecao.Length>0 || alcancePdf!="Somente seleção"))
+            if(prontoPdf && (selecao.Length>0 || !EvidenciasPdf.ExigeSelecao(alcancePdf)))
             {
                 var m=await CapturarPdfAsync(alcancePdf,ct,local:true);
                 refs=m.GetProperty("refs").EnumerateArray().Select(r=>r.Clone()).ToArray();
@@ -105,16 +105,21 @@ public sealed partial class MainWindow
 
     void GravarCalculoPdf(string nome,double[] valores,JsonElement[] refs,string[]? origens=null)
     {
-        var resposta=CalculadoraPdf.Calcular(nome,valores);
-        if(origens!=null)resposta+="\nOrigem · "+string.Join(" · ",origens);
-        var origem=origens==null?"valores informados":refs is [var r] && r.GetProperty("kind").GetString()=="Página"?"prancha atual":"seleção";
-        historicoPdf.Turnos.Add(new(nome,resposta,"Calculadora · "+origem,refs,DateTimeOffset.Now,historicoPdf.Conversa)
-            { ValoresCalculo=valores });
+        historicoPdf.Turnos.Add(CriarCalculoPdf(nome,valores,refs,origens,historicoPdf.Conversa));
         StatusPdf.Text="";
         MostrarLateralPdf();
         VistaPdf.SelectedIndex=0;
         ExibirConversaPdf();
         SalvarPdf();
+    }
+
+    static TurnoPdf CriarCalculoPdf(string nome,double[] valores,JsonElement[] refs,string[]? origens,int conversa)
+    {
+        var resposta=CalculadoraPdf.Calcular(nome,valores);
+        if(origens!=null)resposta+="\nOrigem · "+string.Join(" · ",origens);
+        var origem=origens==null?"valores informados":refs is [var r] && r.GetProperty("kind").GetString()=="Página"?"prancha atual":"seleção";
+        return new(nome,resposta,"Calculadora · "+origem,refs,DateTimeOffset.Now,conversa)
+            { ValoresCalculo=valores };
     }
 
     void FormularioCalculoPdf(string nome,double?[] valores,JsonElement[] refs,string aviso,bool aguardarSelecao=false)

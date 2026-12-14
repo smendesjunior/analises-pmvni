@@ -85,14 +85,51 @@ static class ScriptsSites
           const fichaAberta = () => fichaInsc().length > 0 ||
             (document.querySelectorAll('input[tid="TrbContribuinteCadastro.inscricaoMunicipal"]').length === 1 &&
               todos('a, [role=tab]').some(e => /^\d+\s*-\s*\S/.test(txt(e))));
-          const botaoBci = () => todos('button[title="Imprimir Ficha"]').filter(b => /Boletim Cadastral/i.test(txt(b)));
+          const botaoBci = () => todos('button, [role=button], input[type=button], input[type=submit]').filter(b => {
+            const texto = b.tagName === 'INPUT' ? b.value.trim() : txt(b);
+            return (/^Imprimir Ficha$/i.test(b.title.trim()) && /Boletim Cadastral/i.test(texto)) ||
+              [texto, b.title, b.getAttribute('aria-label')].some(v => /^(?:Imprimir\s+)?Boletim Cadastral(?: Imobiliário)?(?: \(BCI\))?$/i.test(v?.trim()));
+          });
           const carregando = () => todos('.dx-loadpanel-content, .dx-loadindicator, .gwt-PopupPanelGlass, .loading, .blockUI').length > 0;
-          const lerAno = () => {
-            const rot = todos('label, span, div, td, b, strong').find(e => e.children.length === 0 && /^Ano:?$/.test(txt(e)));
+          const emConsulta = campo => campo.disabled || campo.readOnly ||
+            todos('span, a, div, label', campo.closest('main, [role=dialog], .modal-content') || document)
+              .some(e => e.children.length <= 1 && txt(e) === 'Consulta');
+          const conferirFicha = () => {
+            const entradas = document.querySelectorAll('input[tid="TrbContribuinteCadastro.inscricaoMunicipal"]');
+            if (entradas.length !== 1) return { erro: 'ficha' };
+            const campo = entradas[0];
+            if (!a.insc || chave(campo.value) !== a.insc) return { erro: 'inscricao' };
+            // Uma aba numerada avulsa não basta para comprovar a ficha. O campo e as abas
+            // devem ser os mesmos da leitura já conferida, ainda presentes neste documento.
+            const anterior = window.__pmvniAbasBci;
+            if (!vis(campo) && !(anterior?.campo === campo && anterior.abas.some(el => el.isConnected && vis(el))))
+              return { erro: 'ficha' };
+            return emConsulta(campo) ? { campo } : { erro: 'consulta' };
+          };
+          const locaisDaFicha = (campo, candidatos) => {
+            for (let bloco = campo.parentElement; bloco; bloco = bloco.parentElement) {
+              const locais = candidatos.filter(el => bloco.contains(el));
+              if (locais.length || (bloco.matches('main, [role=dialog], .modal-content') && vis(bloco))) return locais;
+            }
+            return [];
+          };
+          const habilitado = b => !b.matches(':disabled, .disabled') && !b.closest('[aria-disabled="true"], [inert]');
+          const abasCadastro = campo => locaisDaFicha(campo, todos('a, [role=tab]').filter(b =>
+            /^(Cadastro|Dados Cadastrais|Cadastro do Contribuinte)$/i.test(txt(b)) && habilitado(b) &&
+            (b.matches('[role=tab]') || !b.hasAttribute('href') || b.getAttribute('href').startsWith('#'))));
+          const mesmoPedido = p => p && p.pedido === a.pedido && p.insc === a.insc;
+          const lerAno = campo => {
+            // Quando o cadastro se oculta, confira o valor atual do mesmo input da ficha.
+            const raiz = campo.closest('main, [role=dialog], .modal-content') || document;
+            const anterior = window.__pmvniAnoBci;
+            const valor = inp => inp && /^\d{4}$/.test(inp.value.trim()) ? inp.value.trim() : '';
+            if (!vis(campo) && anterior?.campo === campo && raiz.contains(anterior.inp)) return valor(anterior.inp);
+            const rot = todos('label, span, div, td, b, strong', raiz).find(e => e.children.length === 0 && /^Ano:?$/.test(txt(e)));
             if (!rot) return '';
             // O primeiro campo depois do rótulo "Ano:" (no cabeçalho da ficha: Nome, Inscrição Municipal, CPF/CNPJ, Ano).
-            const inp = todos('input').find(i => rot.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING);
-            return inp && /^\d{4}$/.test(inp.value.trim()) ? inp.value.trim() : '';
+            const inp = todos('input', raiz).find(i => rot.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING);
+            if (inp && vis(campo)) window.__pmvniAnoBci = { campo, inp };
+            return valor(inp);
           };
           const grades = () => todos('.dx-datagrid').map(g => {
             const cab = [...g.querySelectorAll('.dx-header-row td')].map(txt);
@@ -125,9 +162,14 @@ static class ScriptsSites
               return { ok: true, passo: 'digitou' };
             }
             case 'pdf': {
-              const p = window.__pmvniPdf || { pronto: false };
-              if (p.pronto) window.__pmvniPdf = null;
-              return Object.assign({ ok: true }, p);
+              const p = window.__pmvniPdf;
+              if (!mesmoPedido(p)) return { ok: false, pronto: false, enviado: false, erro: 'pedido' };
+              return { ok: true, pronto: !!p.resultado, enviado: p.enviado, ...p.resultado };
+            }
+            case 'cancelarBoletim': {
+              const p = window.__pmvniPdf;
+              if (mesmoPedido(p)) { p.cancelar(); delete window.__pmvniPdf; }
+              return { ok: true };
             }
             case 'clicarTexto': {
               const alvo = todos('a, span, div, li, td, button').filter(e => txt(e) === a.texto).sort((x, y) => x.querySelectorAll('*').length - y.querySelectorAll('*').length)[0];
@@ -135,8 +177,22 @@ static class ScriptsSites
               clicar(alvo); return { ok: true };
             }
             case 'fecharFicha': {
-              const fechar = todos('button, a').filter(b => /Fechar/.test(txt(b)));
-              if (fichaAberta() && fechar.length === 1) { clicar(fechar[0]); return { ok: true }; }
+              // A página pode ter outros "Fechar". Use o comando do menor bloco da ficha,
+              // inclusive quando a inscrição está na aba de cadastro que ficou oculta.
+              const entradas = document.querySelectorAll('input[tid="TrbContribuinteCadastro.inscricaoMunicipal"]');
+              if (entradas.length !== 1 || !fichaAberta() || carregando()) return { ok: false };
+              const fechar = todos('button, a, [role=button]').filter(b =>
+                [txt(b), b.title, b.getAttribute('aria-label')].some(v => /^Fechar(?:\s+(?:a\s+)?ficha)?(?:\s*\(Esc\))?$/i.test(v?.trim())));
+              for (let bloco = entradas[0].parentElement; bloco; bloco = bloco.parentElement) {
+                const locais = fechar.filter(b => bloco.contains(b));
+                if (!locais.length) {
+                  if (bloco.matches('main, [role=dialog], .modal-content') && vis(bloco)) break;
+                  continue;
+                }
+                if (locais.length !== 1 || locais[0].disabled || locais[0].getAttribute('aria-disabled') === 'true') break;
+                clicar(locais[0]);
+                return { ok: true };
+              }
               return { ok: false };
             }
             case 'pesquisar': {
@@ -190,14 +246,23 @@ static class ScriptsSites
             case 'ficha': {
               const f = fichaInsc();
               if (f.length !== 1) return { ok: true, pronto: false, quantas: f.length };
-              const consulta = f[0].disabled || f[0].readOnly || todos('span, a, div, label').some(e => e.children.length <= 1 && txt(e) === 'Consulta');
-              return { ok: true, pronto: !carregando(), inscricao: f[0].value, ano: lerAno(), consulta, bci: botaoBci().length };
+              const consulta = emConsulta(f[0]);
+              return { ok: true, pronto: !carregando(), inscricao: f[0].value, ano: lerAno(f[0]), consulta, bci: botaoBci().length };
+            }
+            case 'fichaAberta': {
+              const { campo, erro } = conferirFicha();
+              if (!campo || carregando()) return { ok: false, erro: erro || 'carregando' };
+              const ativos = locaisDaFicha(campo, botaoBci()).filter(habilitado);
+              if (ativos.length > 1 || (!ativos.length && (vis(campo) || abasCadastro(campo).length !== 1)))
+                return { ok: false, erro: 'botao' };
+              return { ok: true, inscricao: campo.value, ano: lerAno(campo), consulta: true };
             }
             case 'dadosFicha': {
               const inscricoes = [...document.querySelectorAll('input[tid="TrbContribuinteCadastro.inscricaoMunicipal"]')];
               if (inscricoes.length !== 1 || chave(inscricoes[0].value) !== a.insc || carregando()) return {};
               const links = todos('a, [role=tab]');
-              const abas = links.filter(e => /^\d+\s*-\s*\S/.test(txt(e)));
+              const abas = locaisDaFicha(inscricoes[0], links.filter(e => /^\d+\s*-\s*\S/.test(txt(e))));
+              if (abas.length) window.__pmvniAbasBci = { campo: inscricoes[0], abas };
               // O clique na ficha pode ocultar o cadastro. Devolva os rótulos enquanto ainda estão visíveis.
               const ficha = links.find(e => txt(e) === 'Ficha do Contribuinte');
               if (!abas.length && (!ficha || a.aba)) return {};
@@ -261,10 +326,20 @@ static class ScriptsSites
               const alvo = abas.find(e => txt(e) === a.aba);
               if (!alvo) return {};
               const prefixo = a.aba.match(/^\d+/)[0] + '.';
-              const rotulos = todos('label, strong, b, span, div').filter(e =>
-                txt(e).startsWith(prefixo) && /^\d+\.\d+\s*-/.test(txt(e)) &&
+              // Filtre o prefixo antes de pedir layout e innerText de cada elemento da página.
+              const lerRotulos = () => [...document.querySelectorAll('label, strong, b, span, div')].filter(e =>
+                e.textContent.includes(prefixo) && vis(e) && txt(e).startsWith(prefixo) && /^\d+\.\d+\s*-/.test(txt(e)) &&
                 ![...e.children].some(c => txt(c).startsWith(prefixo)) && !e.querySelector('input, select, textarea'));
-              if (!rotulos.length) { clicar(alvo); return {}; }
+              let rotulos = lerRotulos();
+              if (!rotulos.length) {
+                clicar(alvo);
+                // Abas já carregadas podem trocar na própria chamada. Se o GPI redesenhou
+                // a ficha, volte à conferência de identidade antes de retirar qualquer campo.
+                if (!inscricoes[0].isConnected || chave(inscricoes[0].value) !== a.insc || carregando() ||
+                    document.querySelectorAll('input[tid="TrbContribuinteCadastro.inscricaoMunicipal"]').length !== 1) return {};
+                rotulos = lerRotulos();
+                if (!rotulos.length) return {};
+              }
               const campos = {};
               for (const rotulo of rotulos) {
                 let bloco = rotulo;
@@ -301,42 +376,108 @@ static class ScriptsSites
               }
               return { campos };
             }
+            case 'prepararBoletim':
             case 'emitir': {
-              const f = fichaInsc(), b = botaoBci();
-              if (f.length !== 1 || chave(f[0].value) !== a.insc) return { ok: false, erro: 'ficha' };
-              if (b.length !== 1) return { ok: false, erro: 'botao ' + b.length };
-              // O GPI emite o boletim enviando um formulário (POST, alvo _blank) para .../acessoclientbase/report, de dentro de um dos
-              // quadros da página (conferido em 17/11/2026). Em vez de abrir a aba nova, o mesmo envio é refeito aqui e o PDF devolvido
-              // fica em window.__pmvniPdf (lido pela operação 'pdf'). Os campos são os que o próprio GPI montou; nada é inventado.
-              const topo = window;
-              topo.__pmvniPdf = { pronto: false };
-              const janelas = [window, ...[...document.querySelectorAll('iframe')].map(f => { try { return f.contentWindow; } catch (e) { return null; } })].filter(Boolean);
-              for (const w of janelas) {
-                try {
-                  const proto = w.HTMLFormElement.prototype;
-                  if (proto.__pmvniOriginal) continue;
-                  proto.__pmvniOriginal = proto.submit;
-                  proto.submit = function () {
-                    if (!/\/acessoclientbase\/report$/.test(this.action) || !topo.__pmvniPdf || topo.__pmvniPdf.pronto) return proto.__pmvniOriginal.call(this);
-                    fetch(this.action, { method: 'POST', body: new URLSearchParams(new w.FormData(this)) }).then(async r => {
-                      const tipo = r.headers.get('content-type') || '';
-                      if (!/pdf/i.test(tipo)) {
-                        // 2026-12-07: o GPI passou a devolver HTML em vez do boletim; o título e o começo do texto da página vão ao diário
-                        // logs\gpi-boletim.log para se saber o porquê (sem o HTML inteiro).
-                        const html = await r.text();
-                        const doc = new DOMParser().parseFromString(html, 'text/html');
-                        const resumo = ((doc.title || '') + ' | ' + (doc.body ? doc.body.innerText || doc.body.textContent || '' : '')).replace(/\s+/g, ' ').trim().slice(0, 400);
-                        topo.__pmvniPdf = { pronto: true, status: r.status, tipo, resumo, campos: [...new w.FormData(this).keys()].join(',') };
-                        return;
-                      }
-                      const bytes = new Uint8Array(await r.arrayBuffer());
-                      let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-                      topo.__pmvniPdf = { pronto: true, status: r.status, tipo, base64: btoa(s) };
-                    }).catch(e => { topo.__pmvniPdf = { pronto: true, status: 0, erro: String(e) }; });
-                  };
-                } catch (e) { }
+              // Um POST tardio pode começar entre a última consulta e a tentativa de repetir
+              // o clique. Nesse caso, mesmo que o GPI tenha bloqueado a tela, só aguarde o PDF.
+              const anterior = window.__pmvniPdf;
+              if (mesmoPedido(anterior) && (anterior.enviado || anterior.resultado))
+                return { ok: true, pronto: true, enviado: anterior.enviado };
+              const aguardar = erro => ({ ok: a.op === 'prepararBoletim', pronto: false, erro });
+              if (carregando()) return aguardar('carregando');
+              const { campo, erro } = conferirFicha();
+              if (!campo) return { ok: false, pronto: false, erro };
+              const botoes = locaisDaFicha(campo, botaoBci());
+              const ativos = botoes.filter(habilitado);
+              if (ativos.length > 1) return { ok: false, pronto: false, erro: 'ambiguo' };
+              if (!ativos.length) {
+                // Em algumas telas o comando fica na aba de cadastro. Só volte por um
+                // seletor inequívoco e aguarde a nova tela antes de conferir a inscrição.
+                if (a.op === 'prepararBoletim' && !vis(campo)) {
+                  const cadastro = abasCadastro(campo);
+                  if (cadastro.length === 1) {
+                    const ultima = window.__pmvniVoltaCadastro;
+                    if (ultima?.aba !== cadastro[0] || ultima.pedido !== a.pedido) {
+                      window.__pmvniVoltaCadastro = { aba: cadastro[0], pedido: a.pedido };
+                      clicar(cadastro[0]);
+                    }
+                    return aguardar('cadastro');
+                  }
+                }
+                return aguardar(botoes.length ? 'desabilitado' : 'botao');
               }
-              b[0].click(); return { ok: true };   // o clique simples (o GPI ignorou a sequência completa de eventos no ensaio)
+              if (a.op === 'prepararBoletim') return { ok: true, pronto: true };
+              // O GPI emite em outra aba via formulário, inclusive a partir de um quadro.
+              // Intercepte somente o relatório local desta emissão. Uma resposta atrasada
+              // nunca é publicada no lugar de um pedido novo, nem causa um segundo POST.
+              anterior?.cancelar();
+              const abortar = new AbortController(), desfazer = [];
+              const p = window.__pmvniPdf = {
+                pedido: a.pedido, insc: a.insc, enviado: false,
+                cancelar() {
+                  abortar.abort();
+                  while (desfazer.length) desfazer.pop()();
+                }
+              };
+              const concluir = resultado => {
+                if (window.__pmvniPdf !== p || abortar.signal.aborted) return;
+                p.resultado = resultado;
+                p.cancelar();
+              };
+              const limite = setTimeout(() => concluir({ erro: 'tempo de emissão esgotado' }), 90000);
+              desfazer.push(() => clearTimeout(limite));
+              function capturar(w, form, submitter) {
+                const acao = submitter?.hasAttribute('formaction') ? submitter.formAction : form.action;
+                const metodo = submitter?.hasAttribute('formmethod') ? submitter.formMethod : form.method;
+                const url = new URL(acao, form.ownerDocument.baseURI);
+                if (url.origin !== location.origin || !/\/acessoclientbase\/report\/?$/.test(url.pathname) ||
+                    metodo.toUpperCase() !== 'POST') return false;
+                if (p.enviado || p.resultado) return true;
+                if (conferirFicha().campo !== campo) { concluir({ erro: 'ficha alterada' }); return true; }
+                p.enviado = true;
+                const campos = new w.FormData(form, submitter || undefined);
+                const formato = submitter?.hasAttribute('formenctype') ? submitter.formEnctype : form.enctype;
+                const body = formato === 'multipart/form-data' ? campos : new URLSearchParams(campos);
+                fetch(url.href, { method: 'POST', body, signal: abortar.signal }).then(async r => {
+                  const status = r.status;
+                  if (!r.ok) return concluir({ status, erro: 'HTTP ' + status });
+                  const bytes = new Uint8Array(await r.arrayBuffer());
+                  if (String.fromCharCode(...bytes.subarray(0, 5)) !== '%PDF-') {
+                    const tipo = (r.headers.get('content-type') || '').split(';')[0];
+                    return concluir({ status, tipo: /pdf/i.test(tipo) ? '' : tipo, erro: 'resposta sem assinatura PDF' });
+                  }
+                  let s = '';
+                  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+                  concluir({ status, tipo: 'application/pdf', base64: btoa(s) });
+                }).catch(() => concluir({ erro: 'falha ao receber o boletim' }));
+                return true;
+              }
+              function observar(w) {
+                // submit() não dispara o evento submit. requestSubmit() e o botão nativo disparam.
+                const proto = w.HTMLFormElement.prototype, original = proto.submit;
+                function submit() { if (!capturar(w, this)) return original.call(this); }
+                function evento(e) {
+                  if (!e.defaultPrevented && e.target instanceof w.HTMLFormElement && capturar(w, e.target, e.submitter))
+                    e.preventDefault();
+                }
+                proto.submit = submit;
+                w.addEventListener('submit', evento);
+                desfazer.push(() => {
+                  if (proto.submit === submit) proto.submit = original;
+                  try { w.removeEventListener('submit', evento); } catch {}
+                });
+                for (let i = 0; i < w.frames.length; i++) {
+                  try { observar(w.frames[i]); } catch { /* quadro de outra origem */ }
+                }
+              }
+              try {
+                observar(window);
+                ativos[0].click();  // o GPI ignora a sequência completa de eventos neste botão
+                return { ok: true, enviado: p.enviado };
+              } catch {
+                p.cancelar();
+                return { ok: false, erro: 'impressão' };
+              }
             }
           }
           return { ok: false, erro: 'op' };

@@ -147,7 +147,11 @@ internal sealed partial class DocumentoCad
         lock (sincronismo)
         {
             var metros = Metros(documento.Header.InsUnits);
-            var selecionadas = ids.Distinct(StringComparer.Ordinal).Where(feicoes.ContainsKey).Take(30).Select(id =>
+            var unicas = ids.Distinct(StringComparer.Ordinal).Take(31).ToArray();
+            if (unicas.Length > 30) throw new InvalidOperationException("Selecione até 30 entidades para a conferência rápida.");
+            if (unicas.Any(id => !feicoes.ContainsKey(id)))
+                throw new InvalidOperationException("A seleção mudou. Selecione a região atual antes de consultar.");
+            var selecionadas = unicas.Select(id =>
             {
                 var f = feicoes[id];
                 var pontos = f.pontosCota ?? f.pontos;

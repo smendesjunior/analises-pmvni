@@ -5,7 +5,7 @@ using Pmvni.Composicao.Web;
 namespace Pmvni.App;
 
 /// <summary>Erros não tratados em <c>&lt;dados&gt;\logs\erro-*.txt</c> (dentro e fora do autoteste). Só tipo, HRESULT e pilha de
-/// cada exceção da cadeia: nenhuma mensagem (pode citar conteúdo do relatório, como um campo [ ]) e nada dos dados. Ficam os
+/// cada exceção da cadeia e, em falha nativa sem pilha, contexto técnico sem mensagens nem dados do relatório. Ficam os
 /// <see cref="MaxArquivos"/> mais recentes.</summary>
 internal static class RegistroErros
 {
@@ -13,7 +13,9 @@ internal static class RegistroErros
 
     public static string Pasta => Path.Combine(PastaDados.Raiz, "logs");
 
-    public static void Gravar(string origem, Exception? e)
+    public static void Gravar(string origem, Exception? e) => Gravar(origem, e, null);
+
+    internal static void Gravar(string origem, Exception? e, string? contextoNativo)
     {
         try
         {
@@ -30,6 +32,7 @@ internal static class RegistroErros
                     .Append("hresult: 0x").AppendLine(x.HResult.ToString("X8", CultureInfo.InvariantCulture))
                     .AppendLine("pilha:").AppendLine(x.StackTrace ?? "(sem pilha)");
             }
+            if (contextoNativo is not null) texto.AppendLine(contextoNativo);
             var arquivo = Path.Combine(Pasta, $"erro-{agora:yyyyMMdd-HHmmss-fff}-{Environment.ProcessId}.txt");
             File.WriteAllText(ArquivoGerado.Caminho(arquivo), texto.ToString(), new UTF8Encoding(false));
             foreach (var velho in new DirectoryInfo(Pasta).GetFiles("erro-*.txt").OrderByDescending(f => f.Name, StringComparer.Ordinal).Skip(MaxArquivos))

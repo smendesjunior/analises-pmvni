@@ -49,6 +49,8 @@ public interface IAdaptadorGpi
 {
     /// <summary>true se há sessão (nenhum campo de senha à vista); se o app entrar sozinho com o login guardado, espera e confere de novo.</summary>
     Task<bool> GarantirSessaoAsync(CancellationToken ct);
+    /// <summary>Só confirma uma ficha única, ativa e identificada na sessão atual.</summary>
+    Task<FichaGpi?> ConferirAbertaAsync(string inscricao, CancellationToken ct) => Task.FromResult<FichaGpi?>(null);
     Task<bool> AbrirManutencaoAsync(CancellationToken ct);
     /// <summary>Inscrição Municipal + Igual + a chave; espera o resultado NOVO e devolve as linhas exatas (todas as grades visíveis).</summary>
     Task<IReadOnlyList<CandidatoGpi>> PesquisarExatoAsync(string inscricao, CancellationToken ct);
@@ -61,6 +63,7 @@ public interface IAdaptadorGpi
 public sealed class CoordenadorBci(IAdaptadorGpi gpi, Action<Exception> registrar)
 {
     readonly SemaphoreSlim exclusao = new(1, 1);
+    (string Chave, string Ano, long Instante)? ultimaLeitura;
     public static TimeSpan Limite { get; set; } = TimeSpan.FromSeconds(120);
 
     public async Task<ResultadoBci> GerarAsync(string inscricaoDaLinha, CancellationToken ct, Func<string, CancellationToken, Task>? lerFicha = null)
@@ -74,7 +77,21 @@ public sealed class CoordenadorBci(IAdaptadorGpi gpi, Action<Exception> registra
         var passo = "sessão";
         try
         {
+            var anterior = ultimaLeitura;
+            ultimaLeitura = null;
+            token.ThrowIfCancellationRequested();
             if (!await gpi.GarantirSessaoAsync(token)) return new(EstadoBci.LoginNecessario);
+            // Apenas a emissão seguinte pode aproveitar a consulta exata. O navegador reconfirma
+            // a identidade e o modo da ficha. Não se reutilizam campos, bytes ou PDFs.
+            if (lerFicha is null && anterior is { } ultima && ultima.Chave == chave &&
+                Environment.TickCount64 - ultima.Instante < 60000)
+            {
+                passo = "conferir a ficha aberta";
+                var aberta = await gpi.ConferirAbertaAsync(chave, token);
+                if (aberta is { SomenteConsulta: true } && aberta.Ano == ultima.Ano &&
+                    ChaveBci.Estrita(aberta.InscricaoMunicipal) == chave)
+                    return await Emitir(aberta);
+            }
             passo = "abrir a manutenção";
             if (!await gpi.AbrirManutencaoAsync(token)) return new(EstadoBci.SemTela, Passo: passo);
             passo = "pesquisa";
@@ -91,15 +108,25 @@ public sealed class CoordenadorBci(IAdaptadorGpi gpi, Action<Exception> registra
             {
                 passo = "leitura da ficha";
                 await lerFicha(chave, token);
+                token.ThrowIfCancellationRequested();
+                ultimaLeitura = (chave, ficha.Ano, Environment.TickCount64);
                 return new(EstadoBci.Aberto, ficha.Ano, Passo: passo);
             }
-            passo = "emissão";
-            var pdf = await gpi.EmitirAsync(chave, token);
-            return pdf is { Length: > 4 } && pdf[0] == '%' && pdf[1] == 'P' && pdf[2] == 'D' && pdf[3] == 'F'
-                ? new(EstadoBci.Aberto, ficha.Ano, Pdf: pdf, Passo: passo)
-                : new(EstadoBci.Falha, Detalhe: "O GPI não devolveu o PDF do boletim.", Passo: passo);
+            return await Emitir(ficha);
+
+            async Task<ResultadoBci> Emitir(FichaGpi confirmada)
+            {
+                passo = "emissão";
+                token.ThrowIfCancellationRequested();
+                var pdf = await gpi.EmitirAsync(chave, token);
+                token.ThrowIfCancellationRequested();
+                return pdf is { Length: > 5 } && pdf.AsSpan().StartsWith("%PDF-"u8)
+                    ? new(EstadoBci.Aberto, confirmada.Ano, Pdf: pdf, Passo: passo)
+                    : new(EstadoBci.Falha, Detalhe: "O GPI não devolveu o PDF do boletim.", Passo: passo);
+            }
         }
         catch (OperationCanceledException) { return new(ct.IsCancellationRequested ? EstadoBci.Cancelado : EstadoBci.TempoEsgotado, Detalhe: "parou em: " + passo, Passo: passo); }
+        catch (TimeoutException e) { registrar(e); return new(EstadoBci.TempoEsgotado, Detalhe: passo + " · " + e.Message, Passo: passo); }
         catch (Exception e) { registrar(e); return new(EstadoBci.Falha, Detalhe: "Parou em: " + passo + " (" + e.Message + ").", Passo: passo); }
         finally { exclusao.Release(); }
     }

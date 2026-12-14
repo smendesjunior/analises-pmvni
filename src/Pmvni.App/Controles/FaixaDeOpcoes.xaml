@@ -61,6 +61,31 @@
               </ResourceDictionary>
             </CommandBar.Resources>
           </CommandBar>
+          <StackPanel x:Name="GrupoRx" Grid.Column="5" Visibility="Collapsed" VerticalAlignment="Center"
+                      Orientation="Horizontal" Spacing="3" Margin="6,0,0,0">
+            <Border Width="1" Margin="0,5,4,5" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+            <Button x:Name="AtendimentoRx" Height="32" Padding="9,0" Style="{StaticResource PmvniComandoFaixa}">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                <FontIcon Glyph="{x:Bind local:Glifos.Conta}" Style="{StaticResource PmvniIconeAcao}"/>
+                <TextBlock x:Name="AtendenteRx" Grid.Column="1" MaxWidth="210" Style="{StaticResource PmvniRotuloFaixa}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                <FontIcon Grid.Column="2" Glyph="{x:Bind local:Glifos.Proximo}" FontSize="10"/>
+              </Grid>
+            </Button>
+            <Button x:Name="AtalhosRx" Height="32" Padding="9,0" Style="{StaticResource PmvniComandoFaixa}" AutomationProperties.Name="Atalhos do RX Assistente">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <FontIcon Glyph="{x:Bind local:Glifos.Atalhos}" Style="{StaticResource PmvniIconeAcao}"/>
+                <TextBlock x:Name="TextoAtalhosRx" Text="Atalhos" Style="{StaticResource PmvniRotuloFaixa}"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="AjustesRx" Height="32" Width="32" Padding="0" Style="{StaticResource PmvniComandoFaixa}"
+                    AutomationProperties.Name="Configurações do RX Assistente">
+              <FontIcon Glyph="{x:Bind local:Glifos.Engrenagem}" Style="{StaticResource PmvniIconeAcao}"/>
+            </Button>
+            <Grid Width="18">
+              <Ellipse x:Name="RxAtivo" Width="9" Height="9" Fill="{ThemeResource SystemFillColorSuccessBrush}" AutomationProperties.Name="RX Assistente ativo"/>
+              <Ellipse x:Name="RxInativo" Width="9" Height="9" Fill="{ThemeResource TextFillColorDisabledBrush}" AutomationProperties.Name="RX Assistente desligado"/>
+            </Grid>
+          </StackPanel>
           <Grid x:Name="Contextos" Grid.Column="5" VerticalAlignment="Center" Margin="8,0,4,0" MaxWidth="225"/>
         </Grid>
       </Border>

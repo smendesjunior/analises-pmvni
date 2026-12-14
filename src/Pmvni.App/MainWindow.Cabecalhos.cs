@@ -78,9 +78,15 @@ public sealed partial class MainWindow
             foreach (var m in Faixas.Disponiveis)
             {
                 await MudarModuloAsync(m);
+                if (m == Modulo.WhatsApp) Faixa.EstadoRx(true, true, "Atendimento · Equipe de teste");
+                else Faixa.EstadoRx(false);
                 if (m == Modulo.Ajustes) PaginaDeAjustes.MostrarCategoria(CategoriasAjustes.Modelos);
                 await Task.Delay(350);
                 var medida = MedirCabecalhoDoModulo();
+                // A mensagem precisa pertencer a uma vista ativa, inclusive quando há um mapa ou um navegador aberto.
+                for (DependencyObject? p = VisualTreeHelper.GetParent(AvisoDoModulo); p != null; p = VisualTreeHelper.GetParent(p))
+                    if (p is FrameworkElement { Visibility: Visibility.Collapsed } && p is not AreaDeAvisos)
+                        throw new InvalidOperationException($"O módulo {m} encaminhou o aviso para uma vista oculta.");
                 medida["largura"] = Raiz.ActualWidth;
                 medida["altura_faixa"] = Faixa.ActualHeight;
                 var posicao = Faixa.CartaoFaixa.TransformToVisual(MolduraBarras).TransformPoint(new Windows.Foundation.Point());
@@ -94,6 +100,33 @@ public sealed partial class MainWindow
                 }
                 medidas.Add(medida);
                 await CapturaXaml.CapturarXamlAsync(Raiz, Path.Combine(pasta, $"{largura}-{m}.png"));
+                if (m == Modulo.WhatsApp)
+                {
+                    if (!Faixa.RxVisivel) throw new InvalidOperationException("O RX não apareceu na faixa do WhatsApp.");
+                    var botoesRx = Faixa.ControlesRx.Children.OfType<Button>().ToArray();
+                    if (botoesRx.Length != 3 || botoesRx.Take(2).Any(b => b.AllowFocusOnInteraction))
+                        throw new InvalidOperationException("Os menus do RX devem preservar o foco da conversa.");
+                    foreach (var botao in botoesRx)
+                    {
+                        var x = botao.TransformToVisual(Faixa).TransformPoint(new Windows.Foundation.Point()).X;
+                        if (botao.ActualWidth <= 0 || x < -1 || x + botao.ActualWidth > Faixa.ActualWidth + 1)
+                            throw new InvalidOperationException("Um botão do RX ficou fora da faixa do WhatsApp.");
+                    }
+                    painelRxAberto = true;
+                    Faixa.EscolherAba("Ajuda");
+                    if (Faixa.RxVisivel || painelRxAberto) throw new InvalidOperationException("O RX ficou sobre a aba Ajuda.");
+                    Faixa.EscolherAba(Faixas.NomePaginaInicial);
+                    if (!Faixa.RxVisivel) throw new InvalidOperationException("O RX não voltou à Página Inicial.");
+                }
+                if (m == Modulo.Imoveis)
+                {
+                    I.Aviso.Content = new Button { Content = "Ação do boletim anterior" };
+                    MostrarMensagem(InfoBarSeverity.Warning, "Teste de mensagem", "Outra operação");
+                    if (I.Aviso.Content != null || !I.Aviso.IsOpen || I.Aviso.Title != "Teste de mensagem")
+                        throw new InvalidOperationException("O aviso conservou uma ação de outro imóvel.");
+                    I.Aviso.IsOpen = false;
+                }
+                if (m == Modulo.Ajustes) await SeletoresPerfilPlugin.CapturarRealcesAsync(PaginaDeAjustes, pasta, largura);
                 if (m == Modulo.Relatorios)
                 {
                     R.AvisoBloqueio.Message = "Revise o nome e o cargo na assinatura antes de publicar.";

@@ -709,17 +709,29 @@
           <!-- ===== Modelos da análise ===== -->
           <StackPanel x:Name="CategoriaModelos" Tag="modelos" Spacing="12" Visibility="Collapsed">
             <TextBlock Text="Análise de pranchas" Style="{StaticResource PmvniTituloSecao}"/>
-            <Border Style="{StaticResource PmvniAjusteGrupo}">
-              <Grid Padding="16,12" RowSpacing="10" ColumnSpacing="12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <ComboBox x:Name="ModeloPaginaPdf" x:FieldModifier="internal" Header="Modelo da página PDF" HorizontalAlignment="Stretch"/>
-                <ComboBox x:Name="NivelPaginaPdf" x:FieldModifier="internal" Grid.Column="1" Header="Esforço" MinWidth="155" HorizontalAlignment="Stretch" AutomationProperties.Name="Esforço da página PDF"/>
-                <ComboBox x:Name="ModeloPaginaCad" x:FieldModifier="internal" Grid.Row="1" Header="Modelo da página CAD" HorizontalAlignment="Stretch"/>
-                <ComboBox x:Name="NivelPaginaCad" x:FieldModifier="internal" Grid.Column="1" Grid.Row="1" Header="Esforço" MinWidth="155" HorizontalAlignment="Stretch" AutomationProperties.Name="Esforço da página CAD"/>
-                <TextBlock x:Name="EstadoModelosPrancha" x:FieldModifier="internal" Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource PmvniAjusteAjuda}" TextWrapping="Wrap"/>
-              </Grid>
-            </Border>
+            <local:GradeAdaptavel MaxColunas="2" LarguraMinima="300" Espaco="10">
+              <Border Style="{StaticResource PmvniAjusteGrupo}" Padding="16">
+                <StackPanel Spacing="10">
+                  <StackPanel Orientation="Horizontal" Spacing="9">
+                    <FontIcon Glyph="{x:Bind local:Glifos.Documento}" Style="{StaticResource PmvniIconeDestaqueStyle}" FontSize="18"/>
+                    <TextBlock Text="Página PDF" Style="{StaticResource PmvniAjusteTitulo}"/>
+                  </StackPanel>
+                  <ComboBox x:Name="ModeloPaginaPdf" x:FieldModifier="internal" Header="Modelo" Style="{StaticResource PmvniAjusteEscolha}" AutomationProperties.Name="Modelo da página PDF"/>
+                  <ComboBox x:Name="NivelPaginaPdf" x:FieldModifier="internal" Header="Esforço" Style="{StaticResource PmvniAjusteEscolha}" AutomationProperties.Name="Esforço da página PDF"/>
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource PmvniAjusteGrupo}" Padding="16">
+                <StackPanel Spacing="10">
+                  <StackPanel Orientation="Horizontal" Spacing="9">
+                    <FontIcon Glyph="{x:Bind local:Glifos.Cotas}" Style="{StaticResource PmvniIconeDestaqueStyle}" FontSize="18"/>
+                    <TextBlock Text="Página CAD" Style="{StaticResource PmvniAjusteTitulo}"/>
+                  </StackPanel>
+                  <ComboBox x:Name="ModeloPaginaCad" x:FieldModifier="internal" Header="Modelo" Style="{StaticResource PmvniAjusteEscolha}" AutomationProperties.Name="Modelo da página CAD"/>
+                  <ComboBox x:Name="NivelPaginaCad" x:FieldModifier="internal" Header="Esforço" Style="{StaticResource PmvniAjusteEscolha}" AutomationProperties.Name="Esforço da página CAD"/>
+                </StackPanel>
+              </Border>
+            </local:GradeAdaptavel>
+            <TextBlock x:Name="EstadoModelosPrancha" x:FieldModifier="internal" Style="{StaticResource PmvniAjusteAjuda}" TextWrapping="Wrap"/>
             <TextBlock TextAlignment="Left" Text="Relatório de análise técnica" Style="{StaticResource PmvniTituloSecao}"/>
             <StackPanel x:Name="CartaoPerfisDoPlugin" x:FieldModifier="internal" Spacing="12">
               <local:LinhaComAcoes HorizontalAlignment="Left">

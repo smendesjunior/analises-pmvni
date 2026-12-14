@@ -123,7 +123,12 @@ public sealed partial class MainWindow
                 var leitor = await GarantirLeitorImoveisAsync();
                 if (pedido == pedidoRelatorioImoveis) NavegarRelatorioImoveis(leitor, html);
             }
-            catch (Exception e) { VoltarAPesquisaDeImoveis(); MostrarAvisoImoveis(InfoBarSeverity.Error, "Relatório da rua", e.Message); }
+            catch (Exception e)
+            {
+                if (fechada || pedido != pedidoRelatorioImoveis) return;
+                VoltarAPesquisaDeImoveis();
+                MostrarAvisoImoveis(InfoBarSeverity.Error, "Relatório da rua", e.Message);
+            }
         };
         // Ações da ficha nativa do lote.
         I.BotaoRelatorioFicha.Click += async (_, _) =>
@@ -132,7 +137,6 @@ public sealed partial class MainWindow
             if (!f.PodeGerarRelatorio) return;
             var reg = f.NoCadastro ? b.Cadastro.RegistroUnico(f.Inscricao) : null;
             if (reg is null && f.LoteSelecionado is null) return;
-            relatorioDoVisor = true;
             await AbrirRelatorioDoImovelAsync(reg, f);
         };
         I.BotaoGoogleFicha.Click += async (_, _) => { if (fichaVisorAtual is { } f) await MostrarGoogleMapsAsync(GoogleMaps.Ponto(f.Lat, f.Lon)); };
@@ -966,13 +970,14 @@ public sealed partial class MainWindow
                 StatusDaFicha(guardada is null ? "Consultando GPI…" : TextoBci(guardada.LidaEm) + " · atualizando pelo GPI…", consultando: true);
                 // Clicar de novo no MESMO lote não cancela a consulta dele (antes a ficha mostrava "Emissão cancelada" sem nova consulta).
                 CancellationTokenSource cancelar;
-                if (consultaFichaVisor is { IsCancellationRequested: false } emCurso && inscricaoDaConsultaFichaVisor == ficha.Inscricao && leiturasFicha.ContainsKey(ficha.Inscricao))
+                var chaveFicha = ChaveBci.Estrita(ficha.Inscricao) ?? ficha.Inscricao;
+                if (consultaFichaVisor is { IsCancellationRequested: false } emCurso && inscricaoDaConsultaFichaVisor == chaveFicha && leiturasFicha.ContainsKey(chaveFicha))
                     cancelar = emCurso;
                 else
                 {
                     consultaFichaVisor?.Cancel();   // o lote anterior não segura mais a fila do GPI
                     cancelar = consultaFichaVisor = new CancellationTokenSource();
-                    inscricaoDaConsultaFichaVisor = ficha.Inscricao;
+                    inscricaoDaConsultaFichaVisor = chaveFicha;
                 }
                 // 2026-12-02: a ficha se completa enquanto o GPI responde (contribuinte, endereço e situação vêm no cabeçalho, antes das abas).
                 FichaLote fichaBase = ficha;

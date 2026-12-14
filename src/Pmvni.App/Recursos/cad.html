@@ -203,7 +203,7 @@ let source = "main", layout = "", dirty = false, pan = false, busy = false, pend
 let gis = null, tool = null, results = [], selected = new Set(), highlighted = new Set(), segments = [], picked = [], picking = false, aiContext = "";
 let drag = null, frame = 0, W = 0, H = 0, dpr = 1, view = {x:0,y:0,s:1};
 let resultCount=40, selectionContext="";
-let activeCheck=false;
+let activeCheck=false, areaVazia=false, sequenciaTerra=0;
 let draft=null, hover=null, terraTarget=null, busyText="", lastState="";
 const aiWaiting="Consultando o Assistente IA…";
 const drawings=[
@@ -593,7 +593,10 @@ canvas.onpointerup=e=>{
     const f=pickAt(e.offsetX,e.offsetY,false);
     if(f){if(d.add && selected.has(f.id))selected.delete(f.id);else selected.add(f.id);}
   }
+  // Uma janela que não abrangeu nenhuma entidade inteira não é um pedido de analisar o layout inteiro.
+  areaVazia=d.moved && !selected.size;
   updateSelection();draw();
+  if(areaVazia)message($("selectionHint").textContent);
 };
 canvas.addEventListener("wheel",e=>{if(doc()){e.preventDefault();zoom(Math.exp(Math.min(1,Math.max(-1,-e.deltaY*.0018))),e.offsetX,e.offsetY);}},{passive:false});
 function editable(){
@@ -602,6 +605,7 @@ function editable(){
 }
 function updateSelection(){
   const es=idsHere(), list=$("entities");list.replaceChildren();
+  if(es.length)areaVazia=false;
   const next=contextKey(), changed=next!==selectionContext;
   if(changed){
     $("interpretation").hidden=$("copyAi").hidden=true;
@@ -613,8 +617,10 @@ function updateSelection(){
       }
     }
     selectionContext=next;
+    if(pendingAi && !terraTarget && aiContext!==next)cancelarTerra();
+    window.CadAssistente?.atualizarEscopo();
   }
-  $("selectionHint").textContent=es.length ? es.length+" entidade(s) selecionada(s)." : doc()?"Clique numa entidade ou arraste uma área. Shift + clique adiciona ou remove.":"Abra um desenho para selecionar entidades.";
+  $("selectionHint").textContent=areaVazia ? "Nenhuma entidade inteira na região. Amplie a seleção ou clique fora das entidades para limpar." : es.length ? es.length+" entidade(s) selecionada(s)." : doc()?"Clique numa entidade ou arraste uma área. Shift + clique adiciona ou remove.":"Abra um desenho para selecionar entidades.";
   for(const e of es.slice(0,30)){
     const item=make("li",(e.texto||e.tipo||"Entidade").slice(0,48)+" · "+e.camada+" #"+e.id);
     const remove=button("×","Remover da seleção",()=>{selected.delete(e.id);updateSelection();draw();});
@@ -640,7 +646,7 @@ function report(force=false){
   if(!force&&texto===lastState)return;
   lastState=texto;send("estado",estado);
 }
-function contextKey(){return JSON.stringify([source,layout,tool?.id,[...selected]]);}
+function contextKey(){return JSON.stringify([source,layout,tool?.id,[...selected],areaVazia]);}
 function refreshActivity(){
   $("activity").textContent=busyText||(pendingAi?aiWaiting:"");$("cancelAi").hidden=!pendingAi;
 }
@@ -651,7 +657,7 @@ function askTerra(r=null){
   const ids=r?r.ids||[]:[...selected];
   if(!r&&!ids.length){message("Selecione de 1 a 30 entidades para consultar o Assistente IA.");return;}
   if(!r&&ids.length>30){message("Selecione até 30 entidades para consultar o Assistente IA.");return;}
-  pendingAi=true;aiContext=contextKey();terraTarget=r;
+  pendingAi=++sequenciaTerra;aiContext=contextKey();terraTarget=r;
   if(r){r.terra=aiWaiting;r.terraOk=false;}
   else{$("interpretation").hidden=false;$("interpretation").textContent=aiWaiting;$("copyAi").hidden=true;}
   showResults();refreshActivity();
@@ -659,9 +665,17 @@ function askTerra(r=null){
   const context=r?[r]:results.filter(item=>item.ids?.some(id=>selected.has(id)));
   const summary=context.slice(0,10).map(findingText).join("\n").slice(0,3800);
   const partial=ids.length>30||context.length>10?"\nAmostra parcial. Considere apenas os itens enviados.":"";
-  send("terra",{ids:ids.slice(0,30),layout,verificacao:summary+partial});
+  send("terra",{pedido:pendingAi,ids:ids.slice(0,30),layout,verificacao:summary+partial});
 }
-$("cancelAi").onclick=()=>{if(pendingAi)send("cancelarTerra");};
+function cancelarTerra(){
+  if(!pendingAi)return;
+  const pedido=pendingAi;
+  pendingAi=false;aiContext="";
+  if(terraTarget){delete terraTarget.terra;delete terraTarget.terraOk;terraTarget=null;}
+  else{$("interpretation").hidden=$("copyAi").hidden=true;$("interpretation").textContent="";}
+  refreshActivity();showResults();send("cancelarTerra",{pedido});
+}
+$("cancelAi").onclick=()=>{cancelarTerra();message("Consulta ao Assistente IA cancelada.");};
 $("copyAi").onclick=()=>{send("copiar",{texto:$("interpretation").textContent});message("Resposta copiada.");};
 function setBusy(value,txt=""){
   busy=value;busyText=value?txt:"";refreshActivity();
@@ -680,7 +694,7 @@ function togglePan(){
   if(!doc())return;
   cancelDraft();pan=!pan;setPicking(false);report();
 }
-function clearSelection(){selected.clear();highlighted.clear();segments=[];updateSelection();draw();}
+function clearSelection(){areaVazia=false;selected.clear();highlighted.clear();segments=[];updateSelection();draw();}
 function openEdit(){
   const f=editable();
   if(busy||!f){if(!busy)message("Selecione um único texto ou cota editável.");return;}
@@ -709,7 +723,7 @@ $("moveForm").onsubmit=e=>{
 };
 function setLayout(name,reset=true){
   layout=name;highlighted.clear();segments=[];cancelDraft();setPicking(false);picked=[];
-  if(reset){selected.clear();updateSelection();}
+  if(reset){areaVazia=false;selected.clear();updateSelection();}
   fitLayout();showDeps();report();
 }
 function showSource(name,preferLayout=null){
@@ -798,6 +812,7 @@ if(!checks)message("Não foi possível carregar as ferramentas de conferência C
 function run(reveal=true){
   if(!tool||!docs.main||source!=="main"||busy)return;
   activeCheck=true;
+  if(areaVazia){results=[];showResults();message($("selectionHint").textContent);return;}
   const params={}; for(const f of tool.fields||[]){
     const field=$("fields").elements.namedItem(f.key), value=field.value;
     if(!field.validity.valid){results=[];showResults();field.reportValidity();return;}
@@ -867,6 +882,7 @@ function showResults(){
 }
 function handle(m){
   if(m.tipo==="terra"||m.tipo==="terraFalha"){
+    if(!pendingAi || (m.pedido!=null && m.pedido!==pendingAi))return;
     const ok=m.tipo==="terra", target=terraTarget, same=aiContext===contextKey();
     const text=ok?String(m.texto||""):(m.mensagem||"A consulta ao Assistente IA falhou.");
     pendingAi=false;terraTarget=null;refreshActivity();
@@ -884,7 +900,7 @@ function handle(m){
   if(m.tipo==="documento"){
     const update=!!m.atualizacao && !!docs.main, previousLayout=layout, previousSelection=[...selected], previousView={...view};
     docs.main=wrap(m.dados);dirty=!!m.atualizacao;
-    if(pendingAi){aiContext="";terraTarget=null;send("cancelarTerra");}
+    cancelarTerra();areaVazia=false;
     if(!update){
       docs.revision=null;gis=null;tool=null;values.clear();$("toolPanel").hidden=true;
     }
@@ -905,7 +921,7 @@ function handle(m){
   }else if(m.tipo==="fechado"){
     docs.main=null;docs.revision=null;gis=null;source="main";tool=null;layout="";dirty=false;
     cancelDraft();setPicking(false);picked=[];segments=[];selected.clear();highlighted.clear();results=[];values.clear();showResults();
-    if(pendingAi){aiContext="";terraTarget=null;send("cancelarTerra");}
+    cancelarTerra();areaVazia=false;
     $("interpretation").hidden=$("copyAi").hidden=true;$("empty").hidden=false;
     $("sourceBadge").hidden=$("nav").hidden=$("toolPanel").hidden=$("warnings").hidden=true;
     pan=false;setBusy(false);fit(null);message("Desenho fechado.");
@@ -953,7 +969,7 @@ try{
 // IA › assistente (cad-ia-assistente.js): perguntar ao desenho, comando por frase, resumo das revisões e envio ao relatório ou ao despacho.
 try{
   window.CadAssistente?.ligar({$,button,send,message,draw,world,screen,fit,locate,idsHere,mergeBox,spanBox,canvas,ctx,palette,docs,
-    estado:()=>({source,layout,tool,results,busy,W,H,view}),
+    estado:()=>({source,layout,tool,results,busy,W,H,view,areaVazia}),clearSelection,
     selecionar:ids=>{selected=new Set(ids.filter(id=>doc()?.byId.has(id)));highlighted.clear();segments=[];updateSelection();draw();}});
 }catch(error){message("Falha ao iniciar o assistente de IA do CAD · "+error.message);}
 });

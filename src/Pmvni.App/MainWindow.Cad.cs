@@ -36,6 +36,7 @@ public sealed partial class MainWindow
     DocumentoCad? documentoCad;
     EstadoCad estadoCad = new(false, false, true, false, false, null, "", Array.Empty<string>(), 0, false, false);
     CancellationTokenSource? consultaTerra;
+    int pedidoTerra;
 
     void RegistrarComandosCad()
     {
@@ -245,7 +246,10 @@ public sealed partial class MainWindow
                 case "estado": AplicarEstadoCad(msg); return;
                 // Exibir (MainWindow.CadExibir.cs): estado dos painéis e das medições, cores das camadas e exportação da vista.
                 case "exibirEstado" or "exibirCamadas" or "exibirExportar": await ReceberCadExibirAsync(tipo, msg); return;
-                case "cancelarTerra": consultaTerra?.Cancel(); return;
+                case "cancelarTerra":
+                    if (!msg.TryGetProperty("pedido", out var cancelar) || (cancelar.ValueKind == JsonValueKind.Number &&
+                        cancelar.TryGetInt32(out var numero) && numero == pedidoTerra)) consultaTerra?.Cancel();
+                    return;
                 case "copiar":
                     AreaTransferencia.Copiar(msg.TryGetProperty("texto", out var copiado) ? copiado.GetString() ?? "" : "");
                     return;
@@ -363,25 +367,28 @@ public sealed partial class MainWindow
     /// por vez; a página pode cancelá-la (<c>cancelarTerra</c>) e fechar a janela também a encerra (<see cref="vidaCad"/>).</summary>
     async Task ConsultarTerraAsync(JsonElement msg)
     {
-        void Falhar(string mensagem, bool cancelada = false) => EnviarCad(new { tipo = "terraFalha", mensagem, cancelada });
-        if (consultaTerra != null) { Falhar("Há uma consulta ao assistente em andamento. Aguarde a resposta ou cancele a consulta."); return; }
+        var pedido = msg.TryGetProperty("pedido", out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var n) ? n : 0;
+        void Falhar(string mensagem, bool cancelada = false) => EnviarCad(new { tipo = "terraFalha", pedido, mensagem, cancelada });
+        if (consultaTerra is { IsCancellationRequested: false }) { Falhar("Há uma consulta ao assistente em andamento. Aguarde a resposta ou cancele a consulta."); return; }
         if (documentoCad is not { } doc) { Falhar("Abra um desenho antes de consultar o assistente."); return; }
         var consulta = CancellationTokenSource.CreateLinkedTokenSource(vidaCad.Token);
+        var marca = doc.MarcaDoHistorico();
+        pedidoTerra = pedido;
         consultaTerra = consulta;
         HabilitarFaixaCad();
         try
         {
-            var ids = msg.TryGetProperty("ids", out var lista) && lista.ValueKind == JsonValueKind.Array
-                ? lista.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!).Distinct().Take(31).ToArray()
-                : Array.Empty<string>();
-            if (ids.Length > 30) throw new InvalidOperationException("Selecione até 30 entidades para conferir com assistente.");
+            var ids = IdsDaMensagemCad(msg, 30);
             var achado = msg.TryGetProperty("verificacao", out var achadoCad) ? achadoCad.GetString() : null;
-            if (ids.Length == 0 && string.IsNullOrWhiteSpace(achado)) throw new InvalidOperationException("Selecione uma entidade ou execute uma conferência.");
+            if (ids.Count == 0 && string.IsNullOrWhiteSpace(achado)) throw new InvalidOperationException("Selecione uma entidade ou execute uma conferência.");
             var resumo = JsonSerializer.Serialize(new { selecao = doc.ResumoSelecao(ids), verificacao = achado }, JsonTerra);
             var resultado = await ConsultarCadEscolhidoAsync(ModeloPrancha.Ler(ajustes.ModeloCad), await LerPecasAsync(),
                 "Confira as relações e medidas da seleção ou explique o apontamento preservando situação e valores. Responda em até duas frases.", resumo, consulta.Token, false);
+            consulta.Token.ThrowIfCancellationRequested();
+            if (!ReferenceEquals(doc, documentoCad) || !ReferenceEquals(marca, doc.MarcaDoHistorico()))
+                throw new InvalidOperationException("O desenho mudou durante a consulta. Selecione a região atual.");
             var resposta = resultado.Ia + " · " + resultado.Texto;
-            EnviarCad(new { tipo = "terra", texto = resposta });
+            EnviarCad(new { tipo = "terra", pedido, texto = resposta });
         }
         catch (OperationCanceledException)
         {
@@ -395,7 +402,7 @@ public sealed partial class MainWindow
         }
         finally
         {
-            consultaTerra = null;
+            if (ReferenceEquals(consultaTerra, consulta)) consultaTerra = null;
             consulta.Dispose();
             if (!fechada) HabilitarFaixaCad();
         }

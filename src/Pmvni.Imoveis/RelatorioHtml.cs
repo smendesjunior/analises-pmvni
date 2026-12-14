@@ -373,19 +373,31 @@ public static partial class RelatorioHtml
         return s.Append("</div></body></html>").ToString();
     }
 
-    public static string GerarLoteSemCadastro(BaseQgis b, FichaLote ficha, byte[] brasao, bool cotas)
+    public static string GerarLoteSemCadastro(BaseQgis b, FichaLote ficha, byte[] brasao, bool cotas) =>
+        GerarTerritorial(b, ficha, brasao, cotas, bciIndisponivel: false);
+
+    /// <summary>Opção explícita quando a conferência do BCI falhou. Não usa campos parciais nem a ficha sobreposta pelo GPI.</summary>
+    public static string GerarLoteSemBci(BaseQgis b, FichaLote ficha, byte[] brasao, bool cotas) =>
+        GerarTerritorial(b, ficha, brasao, cotas, bciIndisponivel: true);
+
+    static string GerarTerritorial(BaseQgis b, FichaLote ficha, byte[] brasao, bool cotas, bool bciIndisponivel)
     {
         var lote = ficha.LoteSelecionado ?? throw new InvalidOperationException("Selecione um lote do mapa.");
         if (!ficha.PodeGerarRelatorio) throw new InvalidOperationException("Confira a correspondência entre o cadastro e o terreno.");
         var mapa = MapaLocalizacao.Gerar(b, lote.Geometria!, [lote], new OpcoesMapa { ComDonos = false, Cotas = cotas });
         var s = Iniciar("Relatório territorial do lote", brasao);
         s.Append("<h1>Relatório territorial do lote</h1>");
-        Secao(s, "LOTE SELECIONADO NO MAPA", "Sem registro cadastral associado à seleção. Os dados territoriais são da base QGIS.");
+        Secao(s, "LOTE SELECIONADO NO MAPA", bciIndisponivel
+            ? "Somente dados territoriais da base QGIS. O BCI completo não foi confirmado no GPI. Este documento não substitui o relatório cadastral."
+            : "Sem registro cadastral associado à seleção. Os dados territoriais são da base QGIS.");
         if (mapa.Inscricao.Length > 0) Fonte(s, "Inscrição no desenho", Inscricoes.Formatar(mapa.Inscricao));
         if (ficha.Edificacao && ficha.InscricaoFormatada.Length > 0) Fonte(s, "Inscrição da edificação", ficha.InscricaoFormatada);
         InserirMapa(s, "Localização do lote selecionado", mapa.SvgUri(), mapa.Legenda, "Lote selecionado");
-        var origem = ficha.Edificacao ? FichaVisor.Montar(b, b.PosicaoDoLote(lote))! : ficha;
-        var dados = origem.Linhas.Where(l => l.Rotulo is "Quadra e lote" or "Quadra" or "Lote" or "Área do terreno" or "Loteamento" or "Testada" or "Edificações (projeção)" or "Cadastro" || l.Rotulo.StartsWith("SQLink"))
+        var origem = ficha.Edificacao || bciIndisponivel ? FichaVisor.Montar(b, b.PosicaoDoLote(lote)) : ficha;
+        if (origem is null || !ReferenceEquals(origem.LoteSelecionado, lote))
+            throw new InvalidOperationException("O lote não está mais na base atual. Selecione-o novamente.");
+        var dados = origem.Linhas.Where(l => !bciIndisponivel || l.Rotulo != "Cadastro")
+            .Where(l => l.Rotulo is "Quadra e lote" or "Quadra" or "Lote" or "Área do terreno" or "Loteamento" or "Testada" or "Edificações (projeção)" or "Cadastro" || l.Rotulo.StartsWith("SQLink"))
             .Select(l => new DadoLocalizacao(MapaLocalizacao.GrupoId, l.Rotulo, l.Valor)).ToList();
         dados.AddRange(mapa.Dados.Where(d => d.Grupo == MapaLocalizacao.GrupoZona));
         Ficha(s, dados);

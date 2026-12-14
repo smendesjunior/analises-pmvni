@@ -66,6 +66,7 @@ public sealed partial class MainWindow
 
     void RegistrarComandosWhatsApp()
     {
+        RegistrarBarraRx();
         relogioWhatsApp.Tick += async (_, _) => await AtualizarSeloWhatsAppAsync();
         esperaAvisoWhatsApp.Tick += (_, _) =>
         {
@@ -118,7 +119,8 @@ public sealed partial class MainWindow
     {
         HabilitarFaixaWhatsApp();
         // Como nos sistemas da Prefeitura: no roteiro (programas travados) nenhum site é aberto.
-        if (fechada || NucleoWhatsApp is not null || Pmvni.Revisao.TravaDeProgramas.Permitidos is not null) return;
+        if (fechada || Autoteste.Ativo || Argumentos.Atual.Captura is not null || Pmvni.Revisao.TravaDeProgramas.Permitidos is not null) return;
+        if (NucleoWhatsApp is not null) { await AtualizarRxAsync(); return; }
         try { await (iniciandoWhatsApp ??= PrepararWhatsAppAsync()); }
         catch (Exception e)
         {
@@ -225,12 +227,19 @@ public sealed partial class MainWindow
             await web.EnsureCoreWebView2Async(await AmbienteWhatsApp());
             var core = web.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
+            if (Autoteste.Ativo) PaginaDeTesteRx(core);
             // O agente de usuário fica o padrão do WebView2 (Edge atual), que o WhatsApp Web aceita.
             await AplicarTemaWhatsAppAsync(core);
             await core.AddScriptToExecuteOnDocumentCreatedAsync(ScriptTemaWhatsApp());
             await RestaurarExtensoesWhatsAppAsync(core.Profile);
             await InstalarRxIncluidaAsync(core.Profile);
             core.PermissionRequested += AoPedirPermissaoWhatsApp;
+            core.WebMessageReceived += (_, e) =>
+            {
+                if (!fechada && moduloAtual == Modulo.WhatsApp && PendenciasWhatsApp.EhWhatsApp(e.Source)
+                    && e.WebMessageAsJson == "\"pmvni-rx-alterado\"")
+                    Soltar(AtualizarRxAsync);
+            };
             core.NavigationStarting += (_, _) => LimparPendenciasWhatsApp();
             core.DocumentTitleChanged += async (_, _) => await AtualizarSeloWhatsAppAsync();
             try
@@ -299,6 +308,7 @@ public sealed partial class MainWindow
     void LimparPendenciasWhatsApp()
     {
         navegacaoWhatsApp++;
+        if (!fechada) Faixa.EstadoRx(false);
         relogioWhatsApp.Stop();
         esperaAvisoWhatsApp.Stop();
         EncerrarAvisoWhatsApp();
@@ -314,6 +324,8 @@ public sealed partial class MainWindow
         try
         {
             if (!PendenciasWhatsApp.EhWhatsApp(core.Source)) return;
+            if (moduloAtual == Modulo.WhatsApp) await AtualizarRxAsync();
+            if (fechada || pagina != navegacaoWhatsApp || !PendenciasWhatsApp.EhWhatsApp(core.Source)) return;
             var leitura = await core.ExecuteScriptAsync(PendenciasWhatsApp.LerPagina);
             if (fechada || pagina != navegacaoWhatsApp || !PendenciasWhatsApp.EhWhatsApp(core.Source)) return;
             using var json = JsonDocument.Parse(leitura);
@@ -853,7 +865,8 @@ public sealed partial class MainWindow
                 {
                     var opcoes = new Button { Content = "Opções", VerticalAlignment = VerticalAlignment.Center };
                     AutomationProperties.SetName(opcoes, "Opções de " + nome);
-                    ToolTipService.SetToolTip(opcoes, "Abre a página de opções da extensão no lugar do WhatsApp. Use Página inicial para voltar às conversas.");
+                    ToolTipService.SetToolTip(opcoes, idsRx.Contains(ext.Id) ? "Abre as opções do RX Assistente sem sair da conversa." :
+                        "Abre a página de opções da extensão no lugar do WhatsApp. Use Página inicial para voltar às conversas.");
                     opcoes.Click += (_, _) => { abrir = $"chrome-extension://{ext.Id}/{pagina}"; dialogo.Hide(); };
                     Grid.SetColumn(opcoes, 2);
                     linha.Children.Add(opcoes);
@@ -901,7 +914,13 @@ public sealed partial class MainWindow
             await filaDialogos.MostrarAsync(dialogo);
             if (fechada || NucleoWhatsApp is not { } agora) return;
             if (reinstalarRx) mudou |= await InstalarRxIncluidaAsync(agora.Profile, reinstalar: true);
-            if (abrir is not null) agora.Navigate(abrir);
+            if (abrir is not null && Uri.TryCreate(abrir, UriKind.Absolute, out var configuracao) &&
+                idsRx.Contains(configuracao.Host))
+            {
+                if (mudou) agora.Reload();
+                await ConfigurarRxAsync(agora, configuracao.AbsolutePath);
+            }
+            else if (abrir is not null) agora.Navigate(abrir);
             else if (mudou) agora.Reload();   // ligar, desligar e remover valem a partir da próxima carga da página
         }
         catch (Exception e)

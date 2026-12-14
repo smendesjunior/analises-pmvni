@@ -2,6 +2,18 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.15.0
+
+- Em Imóveis, se o GPI não entregar o boletim completo, o relatório continua aberto com o motivo e a opção de tentar novamente. Quando o lote é inequívoco, é possível abrir só o relatório territorial, identificado como tal.
+- O Editor reaproveita a ficha aberta do GPI após confirmar a inscrição e o ano. Aguarda o botão de emissão, reconhece o PDF que chega por outra janela e evita pedidos duplicados. Alterar as cotas reaproveita os dados do relatório aberto.
+- Na leitura do boletim, o Editor confere a inscrição atual e organiza os campos pela posição na página. Uma aba que demora a responder ganha uma segunda tentativa.
+- Avisos gerais aparecem no módulo em uso. Os atalhos respeitam a tela ativa e o tipo de arquivo selecionado em Processos. O monitor de análise se adapta a janelas estreitas.
+- Em Ajustes, PDF e CAD têm cartões próprios. O destaque de Modelo e Inteligência acompanha os cantos arredondados do cartão.
+- No WhatsApp, o RX Assistente passa para a barra de botões. O nome do atendente, os atalhos e a configuração ficam fora da conversa.
+- No PDF, a análise de uma seleção exige um recorte válido. Uma página reaberta aparece só uma vez. Se a consulta falhar ou for cancelada, o anexo continua disponível para tentar de novo.
+- No CAD, usar a prancha inteira após uma seleção vazia exige confirmação. O resumo preserva as regiões e as referências das medidas. O Editor descarta respostas atrasadas após cancelamento.
+- Ao trocar de aba, as dicas conferem se o botão continua visível antes de abrir. O registro de falhas nativas identifica o módulo, a aba e o tipo de controle em foco.
+
 ## 6.14.1
 
 - Uma só barra reúne os avisos da página. Use as setas para navegar e o X para dispensar o aviso atual.

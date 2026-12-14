@@ -824,7 +824,7 @@ async function go(i){
   if (index<0){
     if (i.kind==='Busca') items=items.filter(a=>a.kind!=='Busca' || a.reference!==i.reference);
     if (items.length>=12) return note('Remova uma das 12 seleções para restaurar a evidência.');
-    items.push(selectionOnly(i));
+    items.push(selectionOnly(i,d));
   }
   const [x,y,r,b]=bounds(i.pts.map(p=>map(p)));
   const s=scroll.getBoundingClientRect(), a=svg.getBoundingClientRect();
@@ -838,17 +838,28 @@ function beginJob(){
   return job;
 }
 // O entorno de uma consulta anterior nunca é reaproveitado em outro alcance.
-function selectionOnly(i){
-  const {text,surroundingText,textTruncated,textUnavailable,textCut,reduced,crop,rotation,...region}=i;
-  return region;
+function selectionOnly(i,d){
+  const {text,surroundingText,textTruncated,textUnavailable,textCut,reduced,crop,rotation,filename,reference,...region}=i;
+  return {...region,...origin(d)};
 }
 function snapshot(i){
   const d=source(i);
   validate(i,d);
-  const item=structuredClone(selectionOnly(i));
+  const item=structuredClone(selectionOnly(i,d));
   // Rótulo da busca pode conter texto da camada OCR invisível na imagem.
   if (item.kind==='Busca') item.measure='';
   return {d,turn:d.turn,item};
+}
+// Valide o desenho original antes de adicionar margens. O entorno não pode tornar válida uma
+// seleção sem área, fora da folha ou menor que um pixel na maior resolução de captura.
+const maxCropScale=8;
+function checkRegion(i,p){
+  const [l,t,r,b]=p.view, pts=i.pts, closed=i.closed??pts.length>2;
+  const [x,y,u,v]=bounds(pts), pixel=1/(maxCropScale*p.userUnit), eps=1e-6;
+  const small=closed ? Math.min(u-x,v-y)<pixel || Math.abs(polygonArea(pts))<pixel**2
+    : Math.hypot(u-x,v-y)<pixel;
+  if (small || x<l-eps || y<t-eps || u>r+eps || v>b+eps)
+    throw Error('Seleção fora da página, sem área ou muito pequena. Revise a região.');
 }
 // A captura usa a transformação original da página. Nunca inclui os controles da tela.
 async function clip(snapshot,around,job,max=1900){
@@ -856,6 +867,7 @@ async function clip(snapshot,around,job,max=1900){
   job.check();
   const p=await getPage(d,i.page);
   job.check();
+  checkRegion(i,p);
   const rotation=(p.rotate+turn)%360,v=p.getViewport({scale:1,rotation});
   const pts=i.pts.map(a=>map(a,v)), closed=i.closed??i.pts.length>2;
   let [x,y,r,b]=bounds(pts);
@@ -864,7 +876,7 @@ async function clip(snapshot,around,job,max=1900){
   x=Math.max(0,x-pad); y=Math.max(0,y-pad);
   r=Math.min(v.width,r+pad); b=Math.min(v.height,b+pad);
   if (r-x<.01 || b-y<.01) throw Error('Seleção fora da página ou muito pequena. Revise a região.');
-  const k=Math.min(8,max/Math.max(r-x,b-y)), c=canvas();
+  const k=Math.min(maxCropScale,max/Math.max(r-x,b-y)), c=canvas();
   c.width=Math.ceil((r-x)*k); c.height=Math.ceil((b-y)*k);
   const ctx=c.getContext('2d');
   try{
@@ -943,14 +955,19 @@ async function collect(m){
   captures.set(m.request,job);
   try{
     // O contexto explícito não inclui seleções invisíveis de outra vista.
+    const selectionOnly=['Somente seleção','Seleção e entorno'].includes(scope);
     const chosen=scope==='Prancha atual' ? items.filter(here)
-      : scope==='PDF completo' ? items.filter(i=>source(i)===d) : items;
+      : scope==='PDF completo' ? items.filter(i=>source(i)===d)
+      : selectionOnly ? items.filter(i=>i.kind!=='Página') : items;
     if (m.local && items.length && !chosen.length)
       throw Error('As seleções estão fora do contexto atual. Revise o alcance ou selecione a vista desejada.');
     const regions=chosen.map(snapshot), data=[], texts=[];
-    if (scope==='Somente seleção' && !regions.length) throw Error('Desenhe uma seleção antes de enviar.');
+    if (selectionOnly && !regions.length)
+      throw Error('Desenhe uma seleção antes de enviar.');
     const full=!m.local && scope.includes('completo');
-    if (!regions.length || (!m.local && scope==='Prancha atual') || full){
+    // A página inteira já pode estar entre as evidências reabertas da conversa.
+    const hasPage=regions.some(s=>s.d===d && s.item.page===n && s.item.kind==='Página');
+    if (!regions.length || (!hasPage && ((!m.local && scope==='Prancha atual') || full))){
       const turn=d.turn, p=await getPage(d,n);
       job.check();
       regions.push({d,turn,item:{page:n,...origin(d),pts:box(p.view),closed:true,kind:'Página',measure:'Prancha inteira'}});
@@ -962,6 +979,7 @@ async function collect(m){
       if (m.local){
         const p=await getPage(snap.d,i.page);
         job.check();
+        checkRegion(i,p);
         if ((i.closed??i.pts.length>2) && !i.template){
           regionText(await p.getTextContent(),i,null,true);
           job.check();

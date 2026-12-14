@@ -158,11 +158,16 @@ internal sealed class Baloes
     {
         espera.Stop();
         if (alvo is not { IsLoaded: true, Visibility: Visibility.Visible, XamlRoot: { } raiz } botao ||
+            raiz.Content is not FrameworkElement { IsLoaded: true } conteudo ||
+            !janelas.TryGetValue(conteudo, out var atual) || atual != this ||
             botao.ActualWidth <= 0 || botao.ActualHeight <= 0)
         {
             Ocultar();
             return;
         }
+        // Uma aba pode ser recolhida durante a espera sem descarregar todos os seus controles.
+        for (var pai = VisualTreeHelper.GetParent(botao); pai is not null; pai = VisualTreeHelper.GetParent(pai))
+            if (pai is UIElement { Visibility: Visibility.Collapsed }) { Ocultar(); return; }
         // A dica nativa pode conter a única descrição do botão. Ela foi retirada durante a espera.
         var dica = dicaPendente;
         if (dica is null) { Ocultar(); return; }
@@ -179,7 +184,7 @@ internal sealed class Baloes
         var janela = raiz.Size;
         cartao.Measure(new Windows.Foundation.Size(janela.Width, double.PositiveInfinity));
         var tam = cartao.DesiredSize;
-        var caixa = botao.TransformToVisual(raiz.Content).TransformBounds(
+        var caixa = botao.TransformToVisual(conteudo).TransformBounds(
             new Windows.Foundation.Rect(0, 0, botao.ActualWidth, botao.ActualHeight));
         var direita = janela.Width - caixa.Right >= tam.Width;
         var esquerda = caixa.Left >= tam.Width;
@@ -191,8 +196,12 @@ internal sealed class Baloes
             Ocultar();
             return;
         }
-        popup.XamlRoot = raiz;
-        popup.Child = cartao;
+        // O WinUI remove e reinsere o filho ao atribuir Child, até quando é o mesmo cartão.
+        // Preserve a associação durante a transição de saída da dica anterior.
+        if (alvo != botao) return;
+        if (!botao.IsLoaded || botao.XamlRoot != raiz) { Ocultar(); return; }
+        if (popup.XamlRoot != raiz) popup.XamlRoot = raiz;
+        popup.Child ??= cartao;
         popup.DesiredPlacement = (lateral && (direita || esquerda)) || !(abaixo || acima)
             ? (direita ? PopupPlacementMode.Right : PopupPlacementMode.Left)
             : (abaixo ? PopupPlacementMode.Bottom : PopupPlacementMode.Top);
@@ -236,23 +245,44 @@ internal sealed class Baloes
         b.porTeclado = false;
     }
 
+    static async Task AguardarAlvoDoTesteAsync(FrameworkElement botao)
+    {
+        for (var i = 0; i < 60 && (!botao.IsLoaded || botao.ActualWidth <= 0 || botao.ActualHeight <= 0); i++)
+            await Task.Delay(25);
+        if (!botao.IsLoaded || botao.ActualWidth <= 0 || botao.ActualHeight <= 0)
+            throw new InvalidOperationException("O botão do teste de balões não foi exibido.");
+    }
+
+    // O cenário simula a entrada, sem mover o ponteiro do usuário. Uma saída real da janela ou a
+    // desativação da janela anterior podem cancelar essa entrada enquanto o dispatcher está livre.
+    // Valide o timer e execute o mesmo callback do Tick no turno da própria entrada simulada.
+    void ConferirAgendamento(FrameworkElement botao, bool exibir)
+    {
+        Ocultar();
+        Abrir(botao, teclado: false);
+        if (alvo != botao || !espera.IsEnabled || espera.Interval != TimeSpan.FromMilliseconds(450) || popup.IsOpen)
+            throw new InvalidOperationException("Dica de ponteiro sem a espera prevista.");
+        if (!exibir) return;
+        Exibir();
+        if (espera.IsEnabled || !popup.IsOpen || popup.Child != cartao || popup.PlacementTarget != botao)
+            throw new InvalidOperationException($"Dica ausente ou em outro alvo ({botao.Tag}). Botão carregado: {botao.IsLoaded}, " +
+                $"espera ativa: {espera.IsEnabled}, alvo mantido: {alvo == botao}, aberta: {popup.IsOpen}.");
+    }
+
     internal static async Task ConferirAsync(Button botao)
     {
+        await AguardarAlvoDoTesteAsync(botao);
         var raiz = botao.XamlRoot.Content;
         var b = janelas.GetValue(raiz, _ => new Baloes());
         try
         {
-            b.Ocultar();
-            Abrir(botao, teclado: false);
-            if (!b.espera.IsEnabled || b.popup.IsOpen) throw new InvalidOperationException("Dica de ponteiro sem espera.");
+            b.ConferirAgendamento(botao, exibir: false);
             CancelarClique(botao);
             Abrir(botao, teclado: false);
             if (b.espera.IsEnabled || b.popup.IsOpen) throw new InvalidOperationException("Dica reabriu durante o clique.");
-            b.Ocultar();
-            Abrir(botao, teclado: false);
-            await Task.Delay(750);
-            if (!b.popup.IsOpen || b.popup.IsHitTestVisible || b.cartao.IsHitTestVisible || b.popup.IsLightDismissEnabled)
-                throw new InvalidOperationException("Dica ausente ou interativa.");
+            b.ConferirAgendamento(botao, exibir: true);
+            if (b.popup.IsHitTestVisible || b.cartao.IsHitTestVisible || b.popup.IsLightDismissEnabled)
+                throw new InvalidOperationException("A dica do trilho interceptou o ponteiro ou ativou o fechamento por clique externo.");
             var centro = botao.TransformToVisual(raiz).TransformPoint(
                 new Windows.Foundation.Point(botao.ActualWidth / 2, botao.ActualHeight / 2));
             if (!VisualTreeHelper.FindElementsInHostCoordinates(centro, raiz).Contains(botao))
@@ -264,6 +294,36 @@ internal sealed class Baloes
             if (!b.popup.IsOpen || b.espera.IsEnabled) throw new InvalidOperationException("A ajuda por teclado não foi imediata.");
         }
         finally { b.Ocultar(); }
+    }
+
+    internal static async Task ConferirTrocaDeAbaAsync(FaixaDeOpcoes faixa)
+    {
+        var anterior = faixa.Definicao;
+        var aba = faixa.AbaAtual;
+        var b = janelas.GetValue(faixa.XamlRoot.Content, _ => new Baloes());
+        try
+        {
+            faixa.Montar(Faixas.Para(Modulo.Relatorios), 0);
+            var barra = (CommandBar)faixa.FindName("Barra");
+            foreach (var exibir in new[] { false, true })
+            {
+                faixa.EscolherAba("Arquivo");
+                var botao = barra.PrimaryCommands.OfType<AppBarButton>().Single(e => Equals(e.Tag, ComandosApp.ArquivoImportar));
+                await AguardarAlvoDoTesteAsync(botao);
+                b.ConferirAgendamento(botao, exibir);
+                faixa.EscolherAbaInicial();
+                // O CommandBar mantém elementos carregados durante a animação mesmo após removê-los.
+                // O alvo deve ser solto na troca, antes de Unloaded ou do próximo ciclo do timer.
+                if (barra.PrimaryCommands.Contains(botao) || b.alvo == botao || b.popup.PlacementTarget == botao ||
+                    (b.alvo is null && (b.popup.IsOpen || b.espera.IsEnabled)))
+                    throw new InvalidOperationException($"Dica presa ao botão de Arquivo. Aba {faixa.AbaAtual}, comando {barra.PrimaryCommands.Contains(botao)}, alvo {b.alvo == botao}, posicionamento {b.popup.PlacementTarget == botao}, aberta {b.popup.IsOpen}.");
+            }
+        }
+        finally
+        {
+            b.Ocultar();
+            if (anterior is not null) faixa.Montar(anterior, Faixas.IndiceDaAba(anterior, aba));
+        }
     }
 
     internal static void Fechar(FrameworkElement area)

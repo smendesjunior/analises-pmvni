@@ -53,6 +53,56 @@ public sealed class EscopoIaCadTestes
     }
 
     [Fact]
+    public void NaoUsaSelecaoParcialNaConferenciaRapidaNemEmMedicao()
+    {
+        var doc = DocumentoCad.Novo();
+        var a = doc.Criar("linha", "Model", [[0,0],[4,0]]);
+        doc.Modelo();
+        Assert.Throws<InvalidOperationException>(() => doc.ResumoSelecao([a, "removida"]));
+        var args = new JsonObject { ["ids"] = new JsonArray(a, 12) };
+        Assert.Throws<ArgumentException>(() => doc.MedirParaIa("comprimento", args, "Model", [a]));
+    }
+
+    [Fact]
+    public void RepetirAMesmaMedicaoNaoCriaUmNovoPassoDaPergunta()
+    {
+        var chamadas = new MedicoesSolicitadasCad();
+        var args = new JsonObject { ["a"] = "A", ["b"] = "B" };
+        Assert.True(chamadas.Registrar("distancia", args));
+        Assert.False(chamadas.Registrar("distancia", new JsonObject { ["b"] = "B", ["a"] = "A" }));
+        Assert.True(chamadas.Registrar("distancia", new JsonObject { ["a"] = "A", ["b"] = "C" }));
+        Assert.True(new MedicoesSolicitadasCad().Registrar("distancia", args));
+    }
+
+    [Theory]
+    [InlineData(".dwg")]
+    [InlineData(".dxf")]
+    public void ReabreArquivoComDoisContornosEMedeSoARegiaoPedida(string extensao)
+    {
+        var pasta = Directory.CreateTempSubdirectory("pmvni-ia-regiao-");
+        try
+        {
+            var doc = DocumentoCad.Novo();
+            doc.Criar("poligono", "Model", [[0,0],[20,0],[20,30],[0,30]]);
+            doc.Criar("poligono", "Model", [[3,5],[13,5],[13,17],[3,17]]);
+            var caminho = Path.Combine(pasta.FullName, "ensaio" + extensao);
+            doc.SalvarCopia(caminho);
+            var arquivo = DocumentoCad.Abrir(caminho);
+            arquivo.Modelo();
+            var total = JsonSerializer.SerializeToElement(arquivo.ResumoParaIa("Model", []));
+            var contornos = total.GetProperty("contornosFechados").EnumerateArray().ToArray();
+            Assert.Equal(2, contornos.Length);
+            var casa = contornos.Single(c => c.GetProperty("area").GetDouble() == 120).GetProperty("id").GetString()!;
+            var parcial = JsonSerializer.SerializeToElement(arquivo.ResumoParaIa("Model", [casa]));
+            Assert.Equal(1, parcial.GetProperty("entidades").GetInt32());
+            var args = new JsonObject { ["ids"] = new JsonArray(casa) };
+            var medida = arquivo.MedirParaIa("area", args, "Model", [casa]);
+            Assert.Equal(120, JsonSerializer.SerializeToElement(medida.Dados).GetProperty("soma").GetDouble());
+        }
+        finally { pasta.Delete(true); }
+    }
+
+    [Fact]
     public void SomaMedidasAntesDeArredondar()
     {
         var doc = DocumentoCad.Novo();

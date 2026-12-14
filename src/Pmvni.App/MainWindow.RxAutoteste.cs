@@ -1,0 +1,67 @@
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.Web.WebView2.Core;
+
+namespace Pmvni.App;
+
+public sealed partial class MainWindow
+{
+    // O navegador isolado recebe uma página local, sem conta ou mensagens.
+    static void PaginaDeTesteRx(CoreWebView2 core)
+    {
+        core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (sender, e) =>
+        {
+            if (e.Request.Uri.StartsWith("chrome-extension://", StringComparison.Ordinal)) return;
+            const string html = "<!doctype html><body><footer><div contenteditable='true' role='textbox'>Rascunho</div></footer></body>";
+            e.Response = e.ResourceContext == CoreWebView2WebResourceContext.Document && PendenciasWhatsApp.EhWhatsApp(e.Request.Uri)
+                ? sender.Environment.CreateWebResourceResponse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(html)).AsRandomAccessStream(),
+                    200, "OK", "Content-Type: text/html; charset=utf-8")
+                : sender.Environment.CreateWebResourceResponse(null, 404, "Not Found", "");
+        };
+    }
+
+    async Task ConferirRxAsync()
+    {
+        var raiz = Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR");
+        if (!Autoteste.Ativo || string.IsNullOrWhiteSpace(raiz) || Directory.Exists(PastaWhatsApp) ||
+            !Path.GetFullPath(Path.Combine(raiz, "WhatsApp")).Equals(Path.GetFullPath(PastaWhatsApp), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Use uma pasta nova de autoteste sem perfil do WhatsApp.");
+        await MudarModuloAsync(Modulo.WhatsApp);
+        await PrepararWhatsAppAsync();
+        var core = NucleoWhatsApp ?? throw new InvalidOperationException("WebView do WhatsApp indisponível.");
+        for (int n = 0; n < 100 && !Faixa.RxVisivel; n++)
+        {
+            await Task.Delay(100);
+            await AtualizarRxAsync();
+        }
+        if (!Faixa.RxVisivel || await core.ExecuteScriptAsync("document.querySelector('footer')?.innerText==='Rascunho'") != "true")
+            throw new InvalidOperationException("O RX incluído não se integrou à faixa no perfil novo.");
+        var botoes = Faixa.ControlesRx.Children.OfType<Button>().ToArray();
+        if (botoes[0].IsEnabled)
+        {
+            await ComandoRxAsync("atendente", botoes[0]);
+            if (!painelRxAberto) throw new InvalidOperationException("O menu de atendimento não abriu.");
+            await ComandoRxAsync("fechar", null);
+        }
+        var opcoes = ComandoRxAsync("opcoes", botoes[2]);
+        ContentDialog? janela = null;
+        try
+        {
+            for (int n = 0; n < 150 && !opcoes.IsCompleted; n++)
+            {
+                await Task.Delay(100);
+                janela ??= VisualTreeHelper.GetOpenPopupsForXamlRoot(Raiz.XamlRoot).Select(p => p.Child)
+                    .OfType<ContentDialog>().FirstOrDefault(d => d.Title?.ToString() == "RX Assistente");
+                if (janela?.Content is Grid grade && grade.Children.OfType<WebView2>().FirstOrDefault()?.CoreWebView2 is { } navegador &&
+                    await navegador.ExecuteScriptAsync("!!document.querySelector('#settingsArea,#loginView')") == "true") return;
+            }
+            throw new InvalidOperationException("A página local de opções do RX não abriu no diálogo.");
+        }
+        finally
+        {
+            janela?.Hide();
+            if (janela != null || opcoes.IsCompleted) await opcoes.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+}

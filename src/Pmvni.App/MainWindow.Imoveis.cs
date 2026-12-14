@@ -34,6 +34,9 @@ public sealed partial class MainWindow
     int pedidoRelatorioImoveis;                 // descarta o relatório atrasado (Cotas, Voltar ou outro imóvel no meio)
     ulong? navegacaoRelatorioImoveis;
     bool relatorioImoveisPronto;
+    CancellationTokenSource? consultaRelatorioImoveis;
+    Func<bool, string>? redesenhoImoveis; // somente o relatório aberto, com a base e o BCI que o originaram
+    bool relatorioSemBci;
     bool gravandoPdfImoveis;
     CoreWebView2? CoreImoveis => leitorImoveis?.CoreWebView2;
 
@@ -79,11 +82,15 @@ public sealed partial class MainWindow
         I.BotaoPdf.Click += async (_, _) => await SalvarPdfDoImovelAsync();
         I.BotaoImprimir.Click += (_, _) => ImprimirRelatorioImovel();
         IniciarVisor();
+        I.TentarRelatorio.Click += async (_, _) =>
+            await AbrirRelatorioDoImovelAsync(registroAberto, fichaDoRelatorio, somenteTerritorial: relatorioSemBci);
+        I.SomenteTerritorial.Click += async (_, _) =>
+            await AbrirRelatorioDoImovelAsync(registroAberto, fichaDoRelatorio, somenteTerritorial: true);
         I.BotaoCotas.Click += async (_, _) =>
         {
             cotasImoveis = I.BotaoCotas.IsChecked == true; // vale para os próximos relatórios, até fechar o app
             if (registroAberto is not null || fichaDoRelatorio is not null)
-                await AbrirRelatorioDoImovelAsync(registroAberto, fichaDoRelatorio);
+                await AbrirRelatorioDoImovelAsync(registroAberto, fichaDoRelatorio, relatorioSemBci, redesenhar: true);
         };
 
         manipuladores[ComandosApp.ImoveisConfigurar] = ConfigurarPastaQgisAsync;
@@ -520,7 +527,7 @@ public sealed partial class MainWindow
 
     /// <summary>A leitura da Ficha do Contribuinte no GPI. <see cref="LidaEm"/> é quando o GPI respondeu (as do cache são de antes).</summary>
     sealed record LeituraFicha(Dictionary<string, Dictionary<string, string>> Dados, string? Aviso, DateTime LidaEm = default);
-    readonly Dictionary<string, Task<LeituraFicha>> leiturasFicha = new();
+    readonly Dictionary<string, (Task<LeituraFicha> Leitura, CancellationToken Cancelar)> leiturasFicha = new();
     readonly SemaphoreSlim filaFicha = new(1, 1);
 
     // 2026-12-02 (consulta quase em tempo real): as fichas lidas ficam guardadas em disco por inscrição. Clicar de novo num lote já
@@ -591,25 +598,40 @@ public sealed partial class MainWindow
     async Task<LeituraFicha> FichaCadastralAsync(string inscricao, CancellationToken cancelar = default,
         Action<Dictionary<string, Dictionary<string, string>>>? parcial = null)
     {
-        if (leiturasFicha.TryGetValue(inscricao, out var pendente)) return await pendente;
+        var chave = ChaveBci.Estrita(inscricao) ?? inscricao;
+        // A mesma inscrição pode chegar formatada no relatório e só com dígitos no mapa.
+        // Uma consulta abandonada pelo visor não cancela a nova solicitação do relatório.
+        if (leiturasFicha.TryGetValue(chave, out var pendente) && !pendente.Cancelar.IsCancellationRequested)
+        {
+            LeituraFicha lida;
+            try { lida = await pendente.Leitura.WaitAsync(cancelar); }
+            catch (OperationCanceledException) when (cancelar.IsCancellationRequested) { return new([], "Consulta trocada por outro lote."); }
+            if (lida.Aviso is null || !pendente.Cancelar.IsCancellationRequested || cancelar.IsCancellationRequested) return lida;
+            return await FichaCadastralAsync(inscricao, cancelar, parcial);
+        }
         var tarefa = Consultar();
-        leiturasFicha[inscricao] = tarefa;
+        leiturasFicha[chave] = (tarefa, cancelar);
         try { return await tarefa; }
-        finally { leiturasFicha.Remove(inscricao); }
+        finally
+        {
+            if (leiturasFicha.TryGetValue(chave, out var atual) && ReferenceEquals(atual.Leitura, tarefa)) leiturasFicha.Remove(chave);
+        }
 
         async Task<LeituraFicha> Consultar()
         {
             cancelaPreparo?.Cancel();   // a preparação em segundo plano cede a vez a quem está esperando
             try { await filaFicha.WaitAsync(cancelar); }
             catch (OperationCanceledException) { return new([], "Consulta trocada por outro lote."); }
+            var preparar = false;
             try
             {
                 var dados = new Dictionary<string, Dictionary<string, string>>();
-                var adaptador = new AdaptadorGpi(this);
+                var adaptador = AdaptadorBci;
                 coordenadorBci ??= new CoordenadorBci(adaptador, e => RegistroErros.Gravar("imoveis.ficha", e));
                 var inicio = System.Diagnostics.Stopwatch.StartNew();
                 var resultado = await coordenadorBci.GerarAsync(inscricao, cancelar,
-                    (chave, ct) => adaptador.LerAbasAsync(chave, dados, ct, parcial));
+                    (insc, ct) => adaptador.LerAbasAsync(insc, dados, ct, parcial));
+                preparar = resultado.Estado == EstadoBci.Aberto;
                 var aviso = DadosBci.FalhaDaLeitura(dados, inscricao, resultado.Estado == EstadoBci.Aberto ? null : ChaveBci.Texto(resultado));
                 var leitura = new LeituraFicha(dados, aviso, DateTime.UtcNow);
                 GuardarFicha(inscricao, leitura);
@@ -620,15 +642,18 @@ public sealed partial class MainWindow
             finally
             {
                 filaFicha.Release();
-                PrepararGpiEmSegundoPlano();
+                // Não repita em segundo plano uma falha de tela, de sessão ou uma consulta cancelada.
+                if (preparar && !fechada) PrepararGpiEmSegundoPlano(aposLeitura: true);
             }
         }
     }
 
     /// <summary>2026-12-02: uma linha por consulta ao GPI em <c>&lt;dados&gt;\logs\gpi-tempos.log</c> (as 300 últimas), com o tempo total e o de
     /// cada passo, para saber onde a consulta demora. Só a inscrição, o estado e os tempos; nenhum dado do contribuinte.</summary>
+    static readonly object travaDiarioGpi = new();
     static void DiarioTemposGpi(string inscricao, ResultadoBci r, long totalMs, IReadOnlyList<(string Passo, long Ms)> passos)
     {
+        lock (travaDiarioGpi)
         try
         {
             var arquivo = Path.Combine(RegistroErros.Pasta, "gpi-tempos.log");
@@ -647,123 +672,108 @@ public sealed partial class MainWindow
 
     /// <summary>Deixa o GPI pronto para a próxima consulta sem ninguém esperando: sessão aberta, ficha anterior fechada e a tela
     /// Contribuintes Manutenção já recarregada (a recarga de ~2 s depois de fechar a ficha deixa de cair no próximo clique).</summary>
-    void PrepararGpiEmSegundoPlano()
+    void PrepararGpiEmSegundoPlano(bool aposLeitura = false)
     {
         if (TravaDeProgramas.Permitidos is not null || preparandoGpi is { IsCompleted: false }) return;
         preparandoGpi = Preparar();
 
         async Task Preparar()
         {
-            await Task.Yield();
-            if (!await filaFicha.WaitAsync(0)) return;   // há consulta em curso: ela mesma deixa o GPI pronto
-            using var limite = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            using var limite = new CancellationTokenSource();
             cancelaPreparo = limite;
+            var obteve = false;
             try
             {
+                // Não feche a ficha que o relatório pode usar logo a seguir. Durante a espera a fila fica livre.
+                if (aposLeitura) await Task.Delay(TimeSpan.FromSeconds(30), limite.Token);
+                else await Task.Yield();
+                if (fechada || limite.IsCancellationRequested || !(obteve = await filaFicha.WaitAsync(0))) return;
+                limite.CancelAfter(TimeSpan.FromSeconds(60));
                 var adaptador = new AdaptadorGpi(this);
                 if (await adaptador.GarantirSessaoAsync(limite.Token)) await adaptador.AbrirManutencaoAsync(limite.Token);
             }
             catch (Exception e) when (e is not OutOfMemoryException) { System.Diagnostics.Debug.WriteLine("GPI: " + e.Message); }
-            finally { cancelaPreparo = null; filaFicha.Release(); }
+            finally { cancelaPreparo = null; if (obteve) filaFicha.Release(); }
         }
-    }
-
-    static Dictionary<string, string> ComplementoDoBoletim(byte[] pdf, string inscricao, Dictionary<string, Dictionary<string, string>> abas)
-    {
-        using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
-        var texto = UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor.ContentOrderTextExtractor.GetText(doc.GetPage(1));
-        if (!DadosBci.BoletimConfere(texto, inscricao))
-            throw new InvalidDataException("Inscrição não confirmada no texto do boletim.");
-        var secoes = new Dictionary<string, string>();
-        var titulo = "";
-        Dictionary<string, string>? campos = null;
-        foreach (var pagina in doc.GetPages())
-        {
-            var palavras = pagina.GetWords().OrderByDescending(w => w.BoundingBox.Bottom).ToArray();
-            // O timbre do GPI reaparece antes da continuação do memorial nas páginas seguintes.
-            // Na faixa superior, o CNPJ identifica o timbre e o CEP encerra seu endereço.
-            var topo = palavras.Where(w => w.BoundingBox.Bottom > pagina.Height * 0.85).ToArray();
-            var fimDoTimbre = topo.Any(w => w.Text.Equals("CNPJ:", StringComparison.OrdinalIgnoreCase))
-                ? topo.FirstOrDefault(w => w.Text.Equals("CEP:", StringComparison.OrdinalIgnoreCase))?.BoundingBox.Bottom
-                : null;
-            for (var i = 0; i < palavras.Length;)
-            {
-                var inicio = i++;
-                while (i < palavras.Length && palavras[inicio].BoundingBox.Bottom - palavras[i].BoundingBox.Bottom <= 2) i++;
-                var linha = palavras[inicio..i].OrderBy(w => w.BoundingBox.Left).ToArray();
-                var textoLinha = string.Join(" ", linha.Select(w => w.Text)).Trim();
-                var altura = linha[0].BoundingBox.Bottom;
-                if (fimDoTimbre is double limite && altura >= limite - 2) continue;
-                if (altura < pagina.Height * 0.05 && textoLinha == pagina.Number.ToString(CultureInfo.InvariantCulture)
-                    && Math.Abs(linha[0].BoundingBox.Left - pagina.Width / 2) < pagina.Width * 0.10) continue;
-                var cab = System.Text.RegularExpressions.Regex.Match(textoLinha,
-                    @"^(MEMORIAL|INFORMA[CÇ][OÕ]ES DA INSCRI[CÇ][AÃ]O|INFORMA[CÇ][OÕ]ES SOBRE O PROPRIET[AÁ]RIO|VALORES DO C[AÁ]LCULO|ZONEAMENTO|V[IÍ]NCULO|\d{1,2}\s*-\s*\D.*)$",
-                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                if (cab.Success)
-                {
-                    titulo = textoLinha;
-                    campos = char.IsDigit(titulo[0]) ? abas.FirstOrDefault(a => a.Key.Split('-')[0].Trim() == titulo.Split('-')[0].Trim()).Value : null;
-                    continue;
-                }
-                if (titulo.Length == 0) continue;
-                if (campos is not null)
-                {
-                    // Cada metade da ficha numerada contém um par rótulo/valor na mesma linha.
-                    foreach (var metade in linha.GroupBy(w => w.BoundingBox.Left >= pagina.Width / 2 - 4))
-                    {
-                        var par = string.Join(" ", metade.Select(w => w.Text)).Trim();
-                        var chaveCampo = campos.Keys.OrderByDescending(k => k.Length).FirstOrDefault(k =>
-                            par.StartsWith(k.Split(" - ", 2).Last().Trim() + " ", StringComparison.OrdinalIgnoreCase));
-                        if (chaveCampo is null) continue;
-                        var valor = par[chaveCampo.Split(" - ", 2).Last().Trim().Length..].Trim();
-                        if (valor.Length > 0) campos[chaveCampo] = valor;
-                    }
-                    continue;
-                }
-                // A distância horizontal separa os campos do cabeçalho cadastral.
-                var partes = new System.Text.StringBuilder();
-                for (var j = 0; j < linha.Length; j++)
-                {
-                    if (j > 0) partes.Append(linha[j].BoundingBox.Left - linha[j-1].BoundingBox.Right > 20 ? "   " : " ");
-                    partes.Append(linha[j].Text);
-                }
-                var trecho = partes.ToString();
-                secoes[titulo] = secoes.TryGetValue(titulo, out var anterior) ? anterior + "\n" + trecho : trecho;
-            }
-        }
-        if (secoes.Count == 0) throw new InvalidDataException("O boletim não contém seções cadastrais legíveis.");
-        return secoes;
     }
 
     // ---------- relatório ----------
 
     async Task<bool> ConferirBaseDoRelatorioAsync(BaseQgis exibida, int pedido)
     {
-        if (!ReferenceEquals(baseImoveis, exibida)) return false;
+        if (!ReferenceEquals(baseImoveis, exibida))
+        {
+            MostrarAvisoImoveis(InfoBarSeverity.Warning, "Seleção desatualizada", "A base do mapa mudou. Selecione o imóvel de novo.");
+            return false;
+        }
         var atual = await CarregarBaseAsync(exibida.Inventario.Pasta);
         if (fechada || atual is null) return false;
         if (ReferenceEquals(atual, exibida)) return pedido == pedidoRelatorioImoveis;
         if (VisorAtivo && relatorioAberto is null) await AbrirVisorAsync();
         if (fechada) return false;
-        MostrarMensagem(InfoBarSeverity.Warning, "Base QGIS atualizada",
+        MostrarAvisoImoveis(InfoBarSeverity.Warning, "Base QGIS atualizada",
             "Os arquivos mudaram desde a seleção. Selecione novamente o imóvel ou a via na base atualizada.");
         return false;
     }
 
-    async Task AbrirRelatorioDoImovelAsync(RegistroCadastro? r, FichaLote? ficha = null)
+    void EsperarRelatorioImoveis(string etapa)
     {
-        if ((ficha is null ? baseImoveis : baseDoVisor) is not { } b || (r is null && ficha?.LoteSelecionado is null)) return;
+        I.HostLeitor.Visibility = Visibility.Visible;
+        I.EstadoRelatorio.Visibility = Visibility.Visible;
+        I.EtapaRelatorio.Text = etapa;
+        I.ProgressoRelatorio.Visibility = Visibility.Visible;
+        I.ProgressoRelatorio.IsActive = true;
+        I.MotivoRelatorio.Visibility = I.TentarRelatorio.Visibility = I.SomenteTerritorial.Visibility = Visibility.Collapsed;
+    }
+
+    void FalhaDoRelatorioImoveis(Exception erro, bool permiteTerritorial)
+    {
+        // Não volte automaticamente ao mapa. O aviso na pesquisa ficava invisível para quem abriu pela ficha.
+        relatorioImoveisPronto = false;
+        navegacaoRelatorioImoveis = null;
+        paginaRelatorioImoveis = null;
+        I.HostLeitor.Visibility = Visibility.Collapsed;
+        I.EstadoRelatorio.Visibility = Visibility.Visible;
+        I.ProgressoRelatorio.IsActive = false;
+        I.ProgressoRelatorio.Visibility = Visibility.Collapsed;
+        I.EtapaRelatorio.Text = erro is BciIncompletoException ? "O relatório cadastral precisa do BCI completo" : "O relatório não abriu";
+        I.MotivoRelatorio.Text = erro.Message;
+        I.MotivoRelatorio.Visibility = Visibility.Visible;
+        I.TentarRelatorio.Visibility = registroAberto is not null || fichaDoRelatorio is not null ? Visibility.Visible : Visibility.Collapsed;
+        I.SomenteTerritorial.Visibility = permiteTerritorial ? Visibility.Visible : Visibility.Collapsed;
+        AtualizarComandosDeImoveis();
+    }
+
+    async Task AbrirRelatorioDoImovelAsync(RegistroCadastro? r, FichaLote? ficha = null, bool somenteTerritorial = false, bool redesenhar = false)
+    {
+        if ((ficha is null ? baseImoveis : baseDoVisor) is not { } b || (r is null && ficha?.LoteSelecionado is null))
+        {
+            MostrarAvisoImoveis(InfoBarSeverity.Warning, "Selecione o imóvel", "A base ou o lote selecionado não está mais disponível.");
+            return;
+        }
         var pedido = ++pedidoRelatorioImoveis;
+        var selecao = pedidoFichaVisor;
         if (!await ConferirBaseDoRelatorioAsync(b, pedido)) return;
-        if (ficha is not null && !ReferenceEquals(fichaVisorAtual, ficha)) return;
+        if (ficha is not null && (selecao != pedidoFichaVisor || !ficha.MesmaSelecaoParaRelatorio(fichaVisorAtual)))
+        {
+            MostrarAvisoImoveis(InfoBarSeverity.Warning, "A seleção do mapa mudou", "Abra o relatório a partir da ficha do lote atual.");
+            return;
+        }
+        consultaRelatorioImoveis?.Cancel();
+        using var consulta = consultaRelatorioImoveis = new CancellationTokenSource();
+        var ct = consulta.Token;
+        relatorioDoVisor = ficha is not null;
+        relatorioSemBci = somenteTerritorial;
+        if (!redesenhar) redesenhoImoveis = null;
+        I.Aviso.IsOpen = false;
         var identificador = r?.InscricaoMunicipal ?? (ficha!.Inscricao.Length > 0 ? ficha.Inscricao : $"Lote {ficha.Indice + 1}");
         MostrarVistaDoRelatorioDeImoveis();
         var aoMapa = relatorioDoVisor;
         I.TextoVoltar.Text = aoMapa ? "Voltar ao mapa" : "Voltar à pesquisa";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(I.BotaoVoltar, I.TextoVoltar.Text);
         Dicas.Aplicar(I.BotaoVoltar, I.TextoVoltar.Text, aoMapa ? "Volta ao Visualizador QGIS, com o lote como estava." : "Volta à pesquisa, com os resultados como estavam.");
-        I.TituloRelatorio.Text = r is null ? $"Relatório territorial • {identificador}" : $"Relatório cadastral e territorial • {r.InscricaoMunicipal} • {r.Endereco}";
-        I.ProgressoRelatorio.IsActive = true;
+        I.TituloRelatorio.Text = r is null || somenteTerritorial ? $"Relatório territorial • {identificador}" : $"Relatório cadastral e territorial • {r.InscricaoMunicipal} • {r.Endereco}";
+        EsperarRelatorioImoveis("Preparando o relatório…");
         relatorioAberto = identificador;
         // Cotas redesenha a folha no mesmo navegador. Não exportar a versão anterior durante a consulta.
         relatorioImoveisPronto = false;
@@ -779,10 +789,24 @@ public sealed partial class MainWindow
         {
             var brasao = Pmvni.Composicao.ModeloOficial.LerArquivo("brasao.png");
             var cotas = cotasImoveis;
-            var html = r is null
-                ? await Task.Run(() => RelatorioHtml.GerarLoteSemCadastro(b, ficha!, brasao, cotas))
-                : await RelatorioCadastralAsync(r, brasao, cotas);
+            Func<bool, string> renderizar;
+            if (redesenhar && redesenhoImoveis is { } pronto) renderizar = pronto;
+            else if (somenteTerritorial || r is null)
+            {
+                var lote = ficha ?? (r is not null && FichaVisor.IndicesDosLotes(b, r) is [var posicao]
+                    ? await Task.Run(() => FichaVisor.Montar(b, posicao, ct), ct) : null);
+                if (lote is not { PodeGerarRelatorio: true }) throw new InvalidOperationException("Selecione um único lote no mapa para abrir o relatório territorial.");
+                renderizar = mostrarCotas => somenteTerritorial
+                    ? RelatorioHtml.GerarLoteSemBci(b, lote, brasao, mostrarCotas)
+                    : RelatorioHtml.GerarLoteSemCadastro(b, lote, brasao, mostrarCotas);
+            }
+            else renderizar = await PrepararRelatorioCadastralAsync(r, brasao);
             if (!Atual()) return;
+            EsperarRelatorioImoveis("Montando o mapa e as tabelas…");
+            var html = await Task.Run(() => renderizar(cotas), ct);
+            if (!Atual()) return;
+            redesenhoImoveis = renderizar;
+            EsperarRelatorioImoveis("Abrindo o relatório…");
             var core = await GarantirLeitorImoveisAsync();
             // 2026-11-28: Voltar (ou outro pedido) durante a criação do leitor: nada de navegar; sem relatório à vista, o leitor sai.
             if (!Atual())
@@ -792,55 +816,64 @@ public sealed partial class MainWindow
             }
             NavegarRelatorioImoveis(core, html);
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested || !Atual()) { }
         catch (Exception e)
         {
+            if (!Atual()) return;
             RegistroErros.Gravar("imoveis.relatorio", e);
-            if (pedido != pedidoRelatorioImoveis) return;   // falha de um pedido antigo não fecha o relatório que está aberto agora
-            VoltarAPesquisaDeImoveis();
-            MostrarAvisoImoveis(e is BciIncompletoException ? InfoBarSeverity.Warning : InfoBarSeverity.Error,
-                e is BciIncompletoException ? "O relatório espera o BCI completo" : "O relatório não foi gerado", e.Message);
+            bool territorial = e is BciIncompletoException && r is not null && !somenteTerritorial &&
+                (ficha?.PodeGerarRelatorio ?? (FichaVisor.IndicesDosLotes(b, r).Count == 1));
+            FalhaDoRelatorioImoveis(e, territorial);
         }
-        finally { if (pedido == pedidoRelatorioImoveis) I.ProgressoRelatorio.IsActive = false; }
-
-        async Task<string> RelatorioCadastralAsync(RegistroCadastro r, byte[] brasao, bool cotas)
+        finally
         {
+            if (ReferenceEquals(consultaRelatorioImoveis, consulta)) consultaRelatorioImoveis = null;
+        }
+
+        async Task<Func<bool, string>> PrepararRelatorioCadastralAsync(RegistroCadastro r, byte[] brasao)
+        {
+            EsperarRelatorioImoveis("Conferindo a ficha do imóvel no GPI…");
             // a ficha do BCI lida há pouco (no Visualizador, por exemplo) serve ao relatório sem consultar o GPI de novo
             var (fichaGpi, aviso, lidaEm) = FichaGuardada(r.InscricaoMunicipal) is { } guardada && FichaFresca(guardada)
-                ? guardada : await FichaCadastralAsync(r.InscricaoMunicipal);
-            if (!Atual()) return "";
+                ? guardada : await FichaCadastralAsync(r.InscricaoMunicipal, ct);
+            if (!Atual()) throw new OperationCanceledException(ct);
             // 2026-12-07 (usuário): o relatório cadastral só sai com o BCI lido por inteiro; o aviso diz o motivo e o usuário tenta de novo.
             if (DadosBci.FalhaDaLeitura(fichaGpi, r.InscricaoMunicipal, aviso) is { } incompleto)
-                throw new BciIncompletoException(incompleto + " O relatório só é gerado com a Ficha do Contribuinte completa; abra o imóvel de novo para reler a ficha.");
+                throw new BciIncompletoException(incompleto + " Tente novamente para reler a ficha do imóvel.");
             // Com a ficha guardada, FichaCadastralAsync não roda: a preparação em segundo plano também cede a vez aqui (antes o
             // relatório podia esperar até 60 s por ela).
             cancelaPreparo?.Cancel();
-            await filaFicha.WaitAsync();
+            EsperarRelatorioImoveis("Conferindo o boletim cadastral no GPI…");
+            await filaFicha.WaitAsync(ct);
             ResultadoBci boletim;
             try
             {
-                if (!Atual()) return "";
-                coordenadorBci ??= new CoordenadorBci(new AdaptadorGpi(this), e => RegistroErros.Gravar("imoveis.ficha", e));
-                boletim = await coordenadorBci.GerarAsync(r.InscricaoMunicipal, CancellationToken.None);
+                if (!Atual()) throw new OperationCanceledException(ct);
+                coordenadorBci ??= new CoordenadorBci(AdaptadorBci, e => RegistroErros.Gravar("imoveis.ficha", e));
+                // A leitura do complemento também valida o PDF. Não processe as páginas duas vezes.
+                boletim = await EmitirBoletimConferidoAsync(r.InscricaoMunicipal, ct, conferirNoRelatorio: true);
             }
             finally { filaFicha.Release(); }
-            if (!Atual()) return "";
+            if (!Atual()) throw new OperationCanceledException(ct);
             if (boletim.Pdf is not { } pdf) throw new BciIncompletoException(ChaveBci.Texto(boletim));
-            return await Task.Run(() =>
+            return await Task.Run<Func<bool, string>>(() =>
             {
                 var dados = DadosBci.CopiarParaRelatorio(fichaGpi);
                 Dictionary<string, string> complemento;
                 try
                 {
-                    complemento = ComplementoDoBoletim(pdf, r.InscricaoMunicipal, dados);
-                    DadosBci.CompletarComBoletim(dados, complemento);
+                    complemento = LeitorBoletimBci.Completar(pdf, r.InscricaoMunicipal, dados);
                 }
+                catch (BciIncompletoException) { throw; }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
                     RegistroErros.Gravar("imoveis.boletim", e);
-                    throw new BciIncompletoException("Não foi possível conferir o boletim cadastral do imóvel. Reabra o imóvel para consultar o GPI novamente.");
+                    throw new BciIncompletoException("Não foi possível conferir o boletim cadastral do imóvel. Tente novamente para consultar o GPI.");
                 }
-                return RelatorioHtml.Gerar(b, ficha?.LoteSelecionado is { } lote ? b.AnalisarSelecionado(r, lote) : b.Analisar(r), brasao, DateTimeOffset.Now, cotas, dados, aviso, complemento, lidaEm);
-            });
+                var analise = ficha?.LoteSelecionado is { } lote ? b.AnalisarSelecionado(r, lote) : b.Analisar(r);
+                var data = DateTimeOffset.Now;
+                return mostrarCotas => RelatorioHtml.Gerar(b, analise, brasao, data, mostrarCotas, dados, aviso, complemento, lidaEm);
+            }, ct);
         }
     }
 
@@ -902,11 +935,14 @@ public sealed partial class MainWindow
         core.NavigationCompleted += (_, e) =>
         {
             if (fechada || !ReferenceEquals(leitorImoveis, web) || e.NavigationId != navegacaoRelatorioImoveis) return;
-            relatorioImoveisPronto = e.IsSuccess && core.Source == paginaRelatorioImoveis?.Url;
+            relatorioImoveisPronto = e.IsSuccess && e.HttpStatusCode < 400 && core.Source == paginaRelatorioImoveis?.Url;
+            I.ProgressoRelatorio.IsActive = false;
+            I.EstadoRelatorio.Visibility = Visibility.Collapsed;
             AtualizarComandosDeImoveis();
-            if (e.IsSuccess || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
-            RegistroErros.Gravar("imoveis.relatorio.navegacao", new InvalidOperationException(e.WebErrorStatus.ToString()));
-            MostrarMensagem(InfoBarSeverity.Error, "O relatório não abriu", $"O visualizador recusou a página ({e.WebErrorStatus}).");
+            if (relatorioImoveisPronto) return;
+            var erro = new InvalidOperationException($"O visualizador recusou a página ({e.WebErrorStatus}, HTTP {e.HttpStatusCode}).");
+            RegistroErros.Gravar("imoveis.relatorio.navegacao", erro);
+            FalhaDoRelatorioImoveis(erro, permiteTerritorial: false);
         };
         return core;
     }
@@ -925,6 +961,11 @@ public sealed partial class MainWindow
     void VoltarAPesquisaDeImoveis()
     {
         bool relatorioVisivel = I.VistaRelatorio.Visibility == Visibility.Visible;
+        consultaRelatorioImoveis?.Cancel();
+        redesenhoImoveis = null;
+        relatorioSemBci = false;
+        I.EstadoRelatorio.Visibility = Visibility.Collapsed;
+        I.HostLeitor.Visibility = Visibility.Visible;
         relatorioAberto = null;
         registroAberto = null;
         fichaDoRelatorio = null;
@@ -962,7 +1003,8 @@ public sealed partial class MainWindow
     {
         if (!PodeExportarRelatorioImovel || relatorioAberto is not { } insc || CoreImoveis is not { } core) return;
         var pedido = pedidoRelatorioImoveis;
-        var destino = await Perguntas.Atual.SalvarArquivoAsync($"Relatorio cadastral {insc}.pdf", ".pdf");
+        var tipo = relatorioSemBci || registroAberto is null ? "territorial" : "cadastral";
+        var destino = await Perguntas.Atual.SalvarArquivoAsync($"Relatorio {tipo} {insc}.pdf", ".pdf");
         if (destino is null || !ReferenceEquals(CoreImoveis, core) || pedido != pedidoRelatorioImoveis || !PodeExportarRelatorioImovel) return;
         // 2026-11-28: durante a gravação, Voltar e um novo Salvar PDF ficam desligados (Voltar fecharia o leitor no meio do PDF).
         gravandoPdfImoveis = true;

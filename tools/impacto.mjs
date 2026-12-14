@@ -66,22 +66,25 @@ export function catalogo(raiz) {
     return { testes, node:arquivos.filter(f => f.startsWith('tests/') && f.endsWith('js')) };
 }
 
-const cenarios = ['comandos', 'sites', 'agentes', 'consumo', 'edicao', 'despacho', 'correio', 'cad', 'pdfjs', 'pdf'];
+const cenarios = ['comandos', 'sites', 'agentes', 'consumo', 'edicao', 'despacho', 'correio', 'cad', 'pdfjs', 'pdf', 'avisos', 'baloes', 'imoveis'];
 // Relações de comportamento que não aparecem nos ProjectReference (WinUI, recursos e pontes WebView).
 // Cada linha associa uma mudança a cenários do pacote, a classes xUnit e a scripts.
 const regras = [
+    [/\/(?:Baloes|Dicas|FaixaDeOpcoes)\./i, 'baloes', {Revisao:/PadraoInterface/}],
+    [/\/(?:AreaDeAvisos|NavegacaoAvisos)\./i, 'avisos', {Revisao:/NavegacaoAvisos/}],
+    [/PaginaImoveis|MainWindow\.(?:Imoveis|Visor|Bci)|RelatorioHtml|ScriptsSites/i, 'imoveis', {}],
     [/\/(?:MainWindow\.xaml|App\.xaml|Program\.cs|Estilos\.xaml|Controles\/|IconesModulos|Faixa|Modulos|Glifos\.|ComandosApp|Trilho)/i,
         'comandos', {Revisao:/Faixas|Trilho|Interface|NomesAcessiveis|Atalhos|DicasComandos/}],
     [/Pmvni\.Imoveis\/DeteccaoPesquisa/, '', {Imoveis:/DeteccaoPesquisa|PesquisaTestes/,Revisao:/PesquisaGeral/}],
     [/Pmvni\.Legislacao\/TextoPesquisa/, '', {Legislacao:/Indice|LeituraPadronizada/,Web:/LeitorLegislacao/}],
     [/Pmvni\.App\/.*(?:Pesquisa|Atalhos)/i, 'comandos', {Revisao:/PesquisaGeral|Atalhos/}],
     [/\/(?:.*Ajustes|.*ModelosIa|.*ModeloIaAjuste)/i, 'agentes', {Revisao:/Ajustes|ModelosIa|ModeloIa|PaginaIa|PreDefinicoesModelos/}],
-    [/WhatsApp|NotificacoesWindows|\/RXAssistente\//i, 'comandos', {Revisao:/Trilho|Faixas|PendenciasWhatsApp/}, /whatsapp|rxassistente/i],
+    [/WhatsApp|barra-rx|NotificacoesWindows|\/RXAssistente\//i, 'comandos', {Revisao:/Trilho|Faixas|PendenciasWhatsApp/}, /whatsapp|rxassistente|barra-rx/i],
     [/Correio|correio-imap/i, 'correio', {Revisao:/Correio/}, /correio/i],
     [/\/Sites\/|PaginaSites|ConfigSites|CofreSites|MainWindow\.Sites/i, 'sites', {Revisao:/ConfigSites/}, /sites/i],
     [/^src\/Pmvni\.App\/(?:Cad\/|Recursos\/cad[.-]|(?:MainWindow\.|Logica\/|Paginas\/)[^/]*Cad(?!astro))/i, 'cad comandos',
         {Cad:/.*/,Revisao:/ModelosIa|Faixas|CalculadoraCad|PerguntasCad/}, /^tests\/cad\//],
-    [/\/(?:MainWindow\.|Catalogo|Pagina|CalculoDaSelecao|(?:Leitura)?Calculadora|Perguntas|Painel)?Pdf|CarimboAprovado/i, 'pdf pdfjs comandos',
+    [/\/(?:MainWindow\.|Catalogo|Pagina|CalculoDaSelecao|Evidencias|(?:Leitura)?Calculadora|Perguntas|Painel)?Pdf|CarimboAprovado/i, 'pdf pdfjs comandos',
         {Revisao:/Pdf|Faixas|ModelosIa/}, /pdf/i],
     [/Pmvni\.Legislacao\/(?:NormaDoKit|AcervoLegislacao|IndiceLegislacao|CatalogoLegislacao)\.cs/i, '',
         {Legislacao:/Acervo|Indice|ConcorrenciaELeitura/, Revisao:/ListaLegislacao/}],

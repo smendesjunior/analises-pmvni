@@ -64,6 +64,44 @@ public class CategoriasAjustesTestes
     }
 
     [Fact]
+    public void pdf_e_cad_tem_cartoes_responsivos_com_seletores_independentes()
+    {
+        var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "PaginaAjustes.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var categoria = pagina.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "CategoriaModelos");
+        var grade = Assert.Single(categoria.Elements(), e => e.Name.LocalName == "GradeAdaptavel");
+        Assert.Equal("2", (string?)grade.Attribute("MaxColunas"));
+        var cartoes = grade.Elements().ToList();
+        Assert.Equal(2, cartoes.Count);
+        foreach (var tipo in new[] { "Pdf", "Cad" })
+        {
+            var nome = tipo.ToUpperInvariant();
+            var cartao = Assert.Single(cartoes, c => c.Descendants().Any(e => (string?)e.Attribute("Text") == "Página " + nome));
+            Assert.Equal("{StaticResource PmvniAjusteGrupo}", (string?)cartao.Attribute("Style"));
+            var seletores = cartao.Descendants().Where(e => e.Name.LocalName == "ComboBox").ToList();
+            Assert.Equal(new[] { "ModeloPagina" + tipo, "NivelPagina" + tipo }, seletores.Select(e => (string?)e.Attribute(x + "Name")));
+            Assert.Equal(new[] { "Modelo", "Esforço" }, seletores.Select(e => (string?)e.Attribute("Header")));
+            Assert.All(seletores, e => Assert.EndsWith(nome, (string?)e.Attribute("AutomationProperties.Name")));
+        }
+        Assert.Single(categoria.Elements(), e => (string?)e.Attribute(x + "Name") == "EstadoModelosPrancha");
+    }
+
+    [Fact]
+    public void realce_dos_seletores_respeita_o_raio_interno_e_a_divisoria()
+    {
+        var pagina = XDocument.Load(Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App", "Paginas", "SeletoresPerfilPlugin.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var grupo = pagina.Root!.Elements().Single(e => e.Name.LocalName == "Border");
+        var raio = int.Parse(grupo.Attribute("CornerRadius")!.Value) - int.Parse(grupo.Attribute("Padding")!.Value);
+        Assert.True(raio > 0);
+        var botoes = grupo.Descendants().Where(e => e.Name.LocalName == "Button").ToList();
+        Assert.Equal(new[] { "EscolherModelo", "EscolherNivel" }, botoes.Select(e => (string?)e.Attribute(x + "Name")));
+        var recursos = pagina.Descendants().Where(e => e.Name.LocalName == "CornerRadius")
+            .ToDictionary(e => $"{{StaticResource {e.Attribute(x + "Key")!.Value}}}", e => e.Value);
+        Assert.Equal(new[] { $"{raio},{raio},0,0", $"0,0,{raio},{raio}" }, botoes.Select(e => recursos[e.Attribute("CornerRadius")!.Value]));
+    }
+
+    [Fact]
     public void etiqueta_desconhecida_leva_a_geral()
     {
         Assert.Equal(CategoriasAjustes.Modulos, CategoriasAjustes.De("modulos").Tag);

@@ -482,6 +482,12 @@ public sealed record FichaLote(int Indice, string Inscricao, string InscricaoFor
     public bool Edificacao { get; init; }
     public bool PodeGerarRelatorio => LoteSelecionado is not null && !ConflitoCadastral;
     public bool ConflitoCadastral { get; init; }
+
+    // Cada parcial do GPI substitui Linhas por meio de "with", sem trocar o lote ou a edificação.
+    public bool MesmaSelecaoParaRelatorio(FichaLote? atual) =>
+        PodeGerarRelatorio && atual is { PodeGerarRelatorio: true } && Indice == atual.Indice &&
+        Edificacao == atual.Edificacao && Inscricao == atual.Inscricao && NoCadastro == atual.NoCadastro &&
+        ReferenceEquals(LoteSelecionado, atual.LoteSelecionado);
 }
 
 public static class FichaVisor

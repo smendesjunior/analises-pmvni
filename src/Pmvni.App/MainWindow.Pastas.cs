@@ -69,8 +69,7 @@ public sealed partial class MainWindow
         processos.ListaDetalhe.DoubleTapped += async (_, _) =>
         {
             if (entradaEscolhida is null) return;
-            await ExecutarComandoAsync(entradaEscolhida.Tipo is TipoLinhaDetalhe.Relatorio or TipoLinhaDetalhe.Analise
-                ? ComandosApp.ProcessosAbrirRelatorio : ComandosApp.ProcessosAbrirArquivo);
+            await ExecutarComandoAsync(Atalhos.AbrirEntrada(entradaEscolhida.Tipo));
         };
         // Duplo clique, Enter ou menu de contexto num arquivo (nas colunas da Lista ou na grade de Miniaturas).
         processos.AcaoPedida += async acao => await FazerNoArquivoEscolhidoAsync(acao);
@@ -157,8 +156,7 @@ public sealed partial class MainWindow
         switch (acao)
         {
             case AcaoArquivo.Abrir:
-                await ExecutarComandoAsync(entrada.Tipo is TipoLinhaDetalhe.Relatorio or TipoLinhaDetalhe.Analise
-                    ? ComandosApp.ProcessosAbrirRelatorio : ComandosApp.ProcessosAbrirArquivo);
+                await ExecutarComandoAsync(Atalhos.AbrirEntrada(entrada.Tipo));
                 break;
             case AcaoArquivo.MostrarNoExplorador:
                 AberturaExterna.MostrarNoExplorador(caminho);

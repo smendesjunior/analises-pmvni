@@ -20,8 +20,13 @@ public sealed partial class MainWindow
                 {
                     case "abertura": break;
                     case "comandos": ConferirComandos(); break;
+                    case "imoveis": await ConferirRelatorioImoveisAsync(); break;
+                    case "rx": await ConferirRxAsync(); break;
                     case "avisos": await AreaDeAvisos.ConferirAsync(); break;
-                    case "baloes": await Baloes.ConferirAsync(TrilhoModulos.Botao(Modulo.Relatorios)!); break;
+                    case "baloes":
+                        await Baloes.ConferirAsync(TrilhoModulos.Botao(Modulo.Relatorios)!);
+                        await Baloes.ConferirTrocaDeAbaAsync(Faixa);
+                        break;
                     case "sites": ExigirSucesso(await AutotesteJanelas.ConferirAsync()); break;
                     case "agentes": ExigirSucesso(AutotesteDosAgentes()); break;
                     case "consumo": await AutotesteConsumo.ConferirAsync(); break;
@@ -31,7 +36,7 @@ public sealed partial class MainWindow
                     case "correio-integracao": await ConferirArranqueDoCorreioAsync(); break;
                     case "cad": ConferirHistoricoCad(); break;
                     case "pdfjs": Autoteste.ConferirPdfJs(); ConferirSelecaoDaLei(); break;
-                    case "pdf": await ConferirPaginaPdfAsync(); break;
+                    case "pdf": await ConferirPdfIsoladoAsync(); break;
                     default: throw new ArgumentException("Cenário desconhecido.");
                 }
                 executados.Add(nome);
@@ -45,6 +50,27 @@ public sealed partial class MainWindow
             if (dados.GetValueOrDefault("ok") is not true)
                 throw new InvalidOperationException(JsonSerializer.Serialize(dados));
         }
+    }
+
+    // O teste de PDF monta a faixa e o navegador diretamente, fora da navegação normal do módulo.
+    // Não deixe a última aba, a rolagem da conversa ou a troca de foco interferirem no cenário seguinte.
+    async Task ConferirPdfIsoladoAsync()
+    {
+        var painel = PainelPdf.Visibility;
+        var vazio = VazioPdf.Visibility;
+        var definicao = Faixa.Definicao;
+        var aba = Faixa.AbaAtual;
+        try { await ConferirPaginaPdfAsync(); }
+        finally
+        {
+            PainelPdf.Visibility = painel;
+            VazioPdf.Visibility = vazio;
+            if (definicao is not null) Faixa.Montar(definicao, Faixas.IndiceDaAba(definicao, aba));
+            Raiz.UpdateLayout();
+        }
+        var fim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => fim.TrySetResult()))
+            await fim.Task.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     void ConferirSelecaoDaLei()

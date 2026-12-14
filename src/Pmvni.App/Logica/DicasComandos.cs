@@ -289,7 +289,12 @@ public static class DicasComandos
     public static string Titulo(string nome, string? atalho) => string.IsNullOrEmpty(atalho) ? nome : $"{nome} ({atalho})";
 
     /// <summary>O atalho do comando no módulo, como o usuário lê ("Ctrl+O", "Alt+↑"), ou null.</summary>
-    public static string? Atalho(string id, Modulo m) => Atalhos.Tecla(id, m) is { } t ? Atalhos.Legivel(t) : null;
+    public static string? Atalho(string id, Modulo m)
+    {
+        // Em Processos, o mesmo Ctrl+O vale para os dois botões de abrir, conforme o tipo selecionado.
+        if (m == Modulo.Processos && id == ComandosApp.ProcessosAbrirRelatorio) id = ComandosApp.ProcessosAbrirArquivo;
+        return Atalhos.Tecla(id, m) is { } t ? Atalhos.Legivel(t) : null;
+    }
 
     /// <summary>A dica de um comando: o nome (o texto completo do botão), o atalho do módulo e a descrição da tabela. O motivo (botão
     /// desabilitado) entra como terceira linha só quando é diferente da descrição.</summary>

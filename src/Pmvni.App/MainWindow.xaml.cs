@@ -47,6 +47,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     int folhaAtual, totalFolhas;
     bool mudandoCaixaFolha;
     string textoEstado = "";
+    string tituloDaSessao = TituloPadrao;
+    bool NaTelaDasFolhas => ComandosApp.NaTelaDasFolhas(moduloAtual, novoRelatorioAberto);
 
     PaginaRelatorios R => Relatorios;
 
@@ -963,6 +965,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     {
         var anterior = moduloAtual;
         if (anterior == Modulo.Pdf && m != Modulo.Pdf) RestaurarJanelaDoPdf();
+        if (anterior != m && AvisoDaPagina.IsOpen) AvisoDaPagina.IsOpen = false;
         moduloAtual = m;
         if (m == Modulo.Pdf || anterior == Modulo.Pdf) AplicarLargura(Raiz.ActualWidth);
         if (m != Modulo.Acompanhamento) PararVigiaPlanilha();
@@ -1079,8 +1082,12 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // Delete, Ctrl+Z, zoom e os outros comandos do relatório não valem com a lista de processos à vista: o relatório fica escondido.
         // 2026-11-28 (UI-10): o Exportar PDF (Ctrl+E) também não; em Imóveis a tecla vai ao Salvar PDF… do imóvel (Atalhos.MapaImoveis).
         if (moduloAtual != Modulo.Relatorios && ComandosApp.SoNoModuloRelatorios(id)) return;
-        // Com a página Novo relatório à frente, as folhas estão escondidas: os comandos delas não valem.
-        if (novoRelatorioAberto && ComandosApp.SoDoRelatorio(id)) return;
+        // A pesquisa geral e a fila também podem entregar um comando depois que as folhas saíram da tela.
+        if (novoRelatorioAberto && ComandosApp.RequerFolhasVisiveis(id))
+        {
+            MostrarMensagem(InfoBarSeverity.Informational, "Comando do relatório", "Volte às folhas do relatório para usar este comando.");
+            return;
+        }
         // O Novo processo é também o primário de Imóveis (2026-11-28, UI-01: antes era descartado aqui).
         if (id.StartsWith("processos.", StringComparison.Ordinal) && moduloAtual != Modulo.Processos && !ComandosApp.ValeForaDeProcessos(id)) return;
         // Os comandos do leitor só valem com a Legislação à vista.
@@ -1120,7 +1127,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
                 k.Invoked += async (_, a) =>
                 {
                     // A mesma tecla vale o comando do módulo à vista (Ctrl+0: largura das folhas ou da lei; Ctrl+C só no leitor).
-                    if (Atalhos.Comando(atalho, moduloAtual) is not { } id || TeclaDoControleComFoco(id)) { a.Handled = false; return; }
+                    if (Atalhos.Comando(atalho, moduloAtual, novoRelatorioAberto, entradaEscolhida?.Tipo) is not { } id || TeclaDoControleComFoco(id)) { a.Handled = false; return; }
                     a.Handled = true;
                     await ExecutarComandoAsync(id);
                 };
@@ -1169,10 +1176,10 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Faixa.Habilitar(ComandosApp.SiteInicio, PaginaDeSites.Atual is not null);
         Faixa.Habilitar(ComandosApp.SiteNavegador, PaginaDeSites.Atual is not null);
         Faixa.Habilitar(ComandosApp.ArquivoAbrir, pronto);
-        Faixa.Habilitar(ComandosApp.ArquivoSalvar, temRelatorio && sessao is { SomenteLeitura: false });
-        Faixa.Habilitar(ComandosApp.ArquivoSalvarComo, temRelatorio);
+        Faixa.Habilitar(ComandosApp.ArquivoSalvar, folhas && sessao is { SomenteLeitura: false });
+        Faixa.Habilitar(ComandosApp.ArquivoSalvarComo, folhas);
         var desatualizada = sessao is { Desatualizada: true };
-        Faixa.Habilitar(ComandosApp.ArquivoExportarPdf, temRelatorio && PodeExportar(sessao?.Atual) && !desatualizada);
+        Faixa.Habilitar(ComandosApp.ArquivoExportarPdf, folhas && PodeExportar(sessao?.Atual) && !desatualizada);
         if (desatualizada) Faixa.DefinirDica(ComandosApp.ArquivoExportarPdf, "A exportação está bloqueada: " + SessaoEdicao.TextoDesatualizada);
         // 2026-11-28 (UI-19): sem bloqueio do conteúdo, o motivo do botão desabilitado é a operação em andamento (antes a dica mostrava
         // como motivo a descrição "Exportar o relatório em PDF…"). Os bloqueios de estouro e de rascunho vêm de MostrarRecomposicao.
@@ -1181,8 +1188,8 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // 2026-11-28 (UI-04): a emissão não depende do relatório, mas espera a operação em andamento (como Abrir e Importar).
         Faixa.Habilitar(ComandosApp.EmitirProcessoAprovado, pronto);
         R.AvisoDesatualizado.IsOpen = desatualizada;
-        Faixa.Habilitar(ComandosApp.ArquivoFechar, pronto && sessao is not null);
-        Faixa.Habilitar(ComandosApp.ArquivoDescartar, pronto && sessao is { TemAlteracoesNaoGravadas: true });
+        Faixa.Habilitar(ComandosApp.ArquivoFechar, pronto && !novoRelatorioAberto && sessao is not null);
+        Faixa.Habilitar(ComandosApp.ArquivoDescartar, pronto && !novoRelatorioAberto && sessao is { TemAlteracoesNaoGravadas: true });
         Faixa.DefinirDica(ComandosApp.ArquivoDescartar, sessao is { TemAlteracoesNaoGravadas: false } ? "Não há alterações desde a última gravação." : "");
         Faixa.Habilitar(ComandosApp.ArquivoRecentes, pronto && haRecentes);
         AtualizarPesquisaHabilitada(folhas);
@@ -1548,7 +1555,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TextoProcesso, principal.Length == 0 ? "" : "Processo aberto: " + principal);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TextoRequerente, secundaria.Length == 0 ? "" : "Requerente: " + secundaria);
         AtualizarSeloGravacao();
-        Title = titulo is null ? TituloPadrao : titulo + " — " + TituloPadrao;
+        tituloDaSessao = titulo is null ? TituloPadrao : titulo + " — " + TituloPadrao;
         AtualizarComandos();
     }
 
@@ -1564,18 +1571,19 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         TextoGravacao.Text = textoEstado;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SeloGravacao, "Estado de gravação: " + textoEstado);
         Dicas.Aplicar(SeloGravacao, textoEstado, "Mostra se as alterações do relatório já estão gravadas no arquivo; Ctrl+S salva.");
-        SeloGravacao.Visibility = moduloAtual == Modulo.Relatorios ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Auditoria de interface (2026-11-17): o processo aberto e o selo "Salvo" são do relatório: só aparecem no módulo Relatórios (no
     /// Novo despacho de outro processo, o "Proc. 9001/2026 · Salvo" no topo confundia).</summary>
     void AtualizarCabecalhoDoModulo()
     {
-        var noRelatorio = moduloAtual == Modulo.Relatorios && TextoProcesso.Text.Length > 0;
+        var titulo = NaTelaDasFolhas ? tituloDaSessao : TituloPadrao;
+        if (Title != titulo) Title = titulo;
+        var noRelatorio = NaTelaDasFolhas && TextoProcesso.Text.Length > 0;
         BlocoProcesso.Visibility = noRelatorio ? Visibility.Visible : Visibility.Collapsed;
         // CAD: o desenho aberto fica no mesmo lugar do cabeçalho (MainWindow.Cad.cs).
         DivisoriaProcesso.Visibility = noRelatorio | AtualizarCabecalhoCad() ? Visibility.Visible : Visibility.Collapsed;
-        SeloGravacao.Visibility = sessao is not null && textoEstado.Length > 0 && moduloAtual == Modulo.Relatorios ? Visibility.Visible : Visibility.Collapsed;
+        SeloGravacao.Visibility = sessao is not null && textoEstado.Length > 0 && NaTelaDasFolhas ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Exportar só com o relatório composto sem estouro. 2026-11-29: os erros finais (itens incompletos, campos [ ] em aberto,
@@ -1978,8 +1986,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         var lista = new StackPanel { Spacing = 6 };
         // Só os atalhos que fazem algo (todos, desde a pesquisa da Tarefa 11) no módulo à vista: fora de Relatórios, os do relatório
         // (Delete, Ctrl+Z, zoom, Ctrl+E…) não fazem nada (2026-11-28, UI-11).
-        foreach (var (atalho, id) in Atalhos.MapaDe(moduloAtual).Where(a => manipuladores.ContainsKey(a.Value)
-            && (moduloAtual == Modulo.Relatorios || !ComandosApp.SoNoModuloRelatorios(a.Value))))
+        foreach (var (atalho, id) in Atalhos.MapaDe(moduloAtual, novoRelatorioAberto, entradaEscolhida?.Tipo).Where(a => manipuladores.ContainsKey(a.Value)))
         {
             var rotulo = RotuloDoComando(id);
             var linha = new Grid { ColumnSpacing = 24 };
@@ -2055,14 +2062,19 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         R.IndicadorLayout.Mostrar(Array.Empty<AvisoLayout>());
     }
 
-    /// <summary>O aviso do módulo à vista: Processos e Despachos têm o seu; os outros usam o da página Relatórios.</summary>
+    /// <summary>O aviso sempre pertence à vista ativa ou à linha comum logo abaixo da faixa.</summary>
     InfoBar AvisoDoModulo => moduloAtual switch
     {
         Modulo.Processos => PaginaDeProcessos.AvisoMensagem,
         Modulo.Legislacao => PaginaDeLegislacao.AvisoMensagem,
         Modulo.Despachos => novo is not null ? PaginaDeNovoDespacho.AvisoMensagem : PaginaDeDespachos.AvisoMensagem,
         Modulo.Relatorios when novoRelatorioAberto => PaginaDeNovoRelatorio.AvisoMensagem,
-        _ => R.AvisoMensagem,
+        Modulo.Relatorios => R.AvisoMensagem,
+        Modulo.Imoveis => I.Aviso,
+        Modulo.Acompanhamento => PaginaDeAcompanhamento.Aviso,
+        Modulo.Alvaras => PaginaDeAlvaras.Aviso,
+        Modulo.WhatsApp when avisoWhatsApp != null => avisoWhatsApp,
+        _ => AvisoDaPagina,
     };
 
     internal InfoBar InfoMensagemAtual => AvisoDoModulo;
@@ -2081,6 +2093,11 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     void MostrarMensagem(InfoBarSeverity severidade, string titulo, string mensagem)
     {
         if (fechada) return;
+        if (moduloAtual == Modulo.Imoveis)
+        {
+            MostrarAvisoImoveis(severidade, titulo, mensagem);
+            return;
+        }
         var aviso = AvisoDoModulo;
         aviso.ActionButton = null;   // o botão de uma mensagem anterior (ex.: "Importar relatório") não fica na seguinte
         aviso.Severity = severidade;

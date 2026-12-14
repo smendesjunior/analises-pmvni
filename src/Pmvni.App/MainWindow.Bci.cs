@@ -70,7 +70,7 @@ public sealed partial class MainWindow
 
     /// <summary>Navega e espera o fim DESTA navegação (2026-11-28: pelo NavigationId da primeira partida depois do pedido; um
     /// NavigationCompleted de uma navegação anterior não conta), no máximo 60 s; os manipuladores saem também no tempo-limite.</summary>
-    static async Task NavegarAsync(CoreWebView2 core, string url)
+    static async Task NavegarAsync(CoreWebView2 core, string url, CancellationToken ct = default)
     {
         var fim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         ulong? id = null;
@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         try
         {
             core.Navigate(url);
-            await fim.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            await fim.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
         }
         finally
         {
@@ -122,16 +122,35 @@ public sealed partial class MainWindow
         cancelarBci?.Cancel();
         using var cts = new CancellationTokenSource();
         cancelarBci = cts;
-        coordenadorBci ??= new CoordenadorBci(new AdaptadorGpi(this), e => RegistroErros.Gravar("sites.bci", e));
+        coordenadorBci ??= new CoordenadorBci(AdaptadorBci, e => RegistroErros.Gravar("sites.bci", e));
         andamento("Gerando o boletim cadastral de " + inscricao + " no GPI…");
         try
         {
-            var r = await coordenadorBci.GerarAsync(inscricao, cts.Token);
+            // O preparo usa o mesmo navegador do boletim. Ele cede a vez antes da emissão.
+            cancelaPreparo?.Cancel();
+            await filaFicha.WaitAsync(cts.Token);
+            ResultadoBci r;
+            try { r = await EmitirBoletimConferidoAsync(inscricao, cts.Token); }
+            finally { filaFicha.Release(); }
             if (r.Estado != EstadoBci.Aberto)
                 RegistroErros.Gravar("sites.bci.passo", new InvalidOperationException("BCI " + r.Estado + " no passo " + (r.Passo ?? "?") + ": " + (r.Detalhe ?? "")));
             return r;
         }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested) { return new(EstadoBci.Cancelado); }
         finally { if (cancelarBci == cts) cancelarBci = null; }
+    }
+
+    async Task<ResultadoBci> EmitirBoletimConferidoAsync(string inscricao, CancellationToken ct, bool conferirNoRelatorio = false)
+    {
+        var tempo = System.Diagnostics.Stopwatch.StartNew();
+        var resultado = await coordenadorBci!.GerarAsync(inscricao, ct);
+        if (!conferirNoRelatorio && resultado.Pdf is { } pdf && !await Task.Run(() => LeitorBoletimBci.ConferirInscricao(pdf, inscricao), ct))
+            resultado = new(EstadoBci.Falha, Detalhe: "O PDF recebido não confirmou a inscrição solicitada. Nenhum arquivo foi gravado.", Passo: "conferência do PDF");
+        ct.ThrowIfCancellationRequested();
+        var (total, passos) = (tempo.ElapsedMilliseconds, AdaptadorBci.Tempos.ToList());
+        var diagnostico = resultado with { Pdf = null, Detalhe = null };
+        _ = Task.Run(() => DiarioTemposGpi(inscricao, diagnostico, total, passos));
+        return resultado;
     }
 
     void MostrarAvisoBci(InfoBarSeverity s, string mensagem, bool emCurso, bool planoB = false, string? arquivo = null, bool irParaProcessos = false)
@@ -361,6 +380,10 @@ public sealed partial class MainWindow
             : "Parou em: " + (r.Passo ?? "?") + ". " + ChaveBci.Texto(r);
     }
 
+    // A sessão, a pesquisa e a leitura das abas de cada consulta usam o mesmo relógio.
+    AdaptadorGpi? adaptadorBci;
+    AdaptadorGpi AdaptadorBci => adaptadorBci ??= new AdaptadorGpi(this);
+
     /// <summary>O adaptador do GPI: scripts curtos (<see cref="ScriptsSites.Gpi"/>) e esperas com tempo-limite, sempre na thread da janela.</summary>
     sealed class AdaptadorGpi(MainWindow j) : IAdaptadorGpi
     {
@@ -369,7 +392,7 @@ public sealed partial class MainWindow
         async Task<JsonElement> Op(object arg, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            core = await j.GpiOcultoAsync();   // 2026-11-28: sempre o atual (o GPI invisível é refeito se o processo cair)
+            core = await j.GpiOcultoAsync().WaitAsync(ct);   // o GPI invisível é refeito se o processo cair
             var r = await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Gpi, arg));
             ct.ThrowIfCancellationRequested();
             using var d = JsonDocument.Parse(r);
@@ -407,35 +430,70 @@ public sealed partial class MainWindow
 
         public async Task<bool> GarantirSessaoAsync(CancellationToken ct)
         {
-            core = await j.GpiOcultoAsync();
+            Tempos.Clear();
+            relogio.Restart();
+            core = await j.GpiOcultoAsync().WaitAsync(ct);
             if (!(core.Source ?? "").StartsWith("https://gpi12.cloud.el.com.br/", StringComparison.Ordinal))
-                await NavegarAsync(core, Modulos.Endereco(Modulo.Gpi));   // ficou fora do GPI (sessão caiu): volta ao início
+                await NavegarAsync(core, Modulos.Endereco(Modulo.Gpi), ct);   // ficou fora do GPI (sessão caiu): volta ao início
             var r = await Logado(ct);
             if (r == true) { Marcar("sessao"); return true; }
             if (r == false && await j.PaginaDeSites.EntrarSozinhoAsync(Modulo.Gpi, core) && await Logado(ct) == true) return true;
             // Pode ser que o usuário tenha entrado agora pelo módulo GPI: recarrega uma vez com os cookies novos.
-            await NavegarAsync(core, Modulos.Endereco(Modulo.Gpi));
+            await NavegarAsync(core, Modulos.Endereco(Modulo.Gpi), ct);
             return await Logado(ct) == true;
+        }
+
+        public async Task<FichaGpi?> ConferirAbertaAsync(string inscricao, CancellationToken ct)
+        {
+            var x = await Op(new { op = "fichaAberta", insc = inscricao }, ct);
+            Marcar("conferir ficha");
+            return B(x, "ok") ? new(S(x, "inscricao"), S(x, "ano"), B(x, "consulta")) : null;
         }
 
         public async Task<bool> AbrirManutencaoAsync(CancellationToken ct)
         {
-            var e = await Op(new { op = "estado" }, ct);
             var mexeu = false;
-            if (B(e, "ficha")) { await Op(new { op = "fecharFicha" }, ct); mexeu = true; }
-            var ok = await EsperarAsync(async t =>
+            var viu = false;
+            var recuperou = false;
+            long proximoClique = 0, prazoFechar = 0;
+            var tela = await EsperarAsync(async t =>
             {
                 var x = await Op(new { op = "estado" }, t);
-                if (B(x, "manutencao") && !B(x, "ficha")) return x;
+                if (B(x, "carregando")) { viu = true; return null; }
+                // A ficha anterior pode terminar de abrir depois de o usuário trocar de lote.
+                // Não insista na manutenção por trás dela. Clique uma vez e confira a saída.
+                if (B(x, "ficha"))
+                {
+                    if (recuperou) return x;
+                    mexeu = true;
+                    if (prazoFechar == 0)
+                    {
+                        viu = false;
+                        if (B(await Op(new { op = "fecharFicha" }, t), "ok"))
+                            prazoFechar = Environment.TickCount64 + 3000;
+                    }
+                    if (Environment.TickCount64 < prazoFechar) return null;
+                    // Fechar ausente, ambíguo ou ignorado. Recupere só o navegador oculto,
+                    // uma única vez, sem selecionar qualquer outro botão da página.
+                    recuperou = true;
+                    Marcar("fechamento");
+                    t.ThrowIfCancellationRequested();
+                    await NavegarAsync(core!, Modulos.Endereco(Modulo.Gpi), t);
+                    if (await Logado(t) != true) return x;
+                    Marcar("recuperacao");
+                    return null;
+                }
+                if (B(x, "manutencao")) return x;
+                if (Environment.TickCount64 < proximoClique) return null;
                 await Op(new { op = "abrirTela" }, t);
                 mexeu = true;
-                await Task.Delay(900, t);
+                proximoClique = Environment.TickCount64 + 900;
                 return null;
-            }, TimeSpan.FromSeconds(30), ct) is not null;
+            }, TimeSpan.FromSeconds(30), ct);
+            var ok = tela is { } pronta && B(pronta, "manutencao") && !B(pronta, "ficha");
             if (ok && mexeu)
             {
                 // Fechar a ficha ou abrir a tela faz o GPI recarregar a lista ~1,8 s depois: espera essa recarga passar antes de pesquisar.
-                var viu = false;
                 await EsperarAsync(async t => { var x = await Op(new { op = "estado" }, t); if (B(x, "carregando")) viu = true; return viu && !B(x, "carregando") ? x : null; },
                     TimeSpan.FromSeconds(4), ct);
                 await Task.Delay(250, ct);
@@ -513,21 +571,34 @@ public sealed partial class MainWindow
             dados[DadosBci.AbaCadastro] = cadastro;
             Marcar("cabecalho");
             parcial?.Invoke(dados);
+            // Uma aba lenta não deve consumir o tempo de todas as outras. Só ela é relida ao final.
+            var faltantes = new List<string>();
             foreach (var item in lista.GetProperty("abas").EnumerateArray())
             {
                 var aba = item.GetString()!;
+                if (!await LerAba(aba, 3)) faltantes.Add(aba);
+            }
+            foreach (var aba in faltantes) await LerAba(aba, 3);
+
+            async Task<bool> LerAba(string aba, int segundos)
+            {
                 var painel = await EsperarAsync(async t => {
                     var x = await Op(new { op = "dadosFicha", insc = inscricao, aba }, t);
-                    return x.TryGetProperty("campos", out _) ? x : null;
-                }, TimeSpan.FromSeconds(6), ct);
-                dados[aba] = painel?.GetProperty("campos").Deserialize<Dictionary<string, string>>() ?? new() { ["Consulta"] = DadosBci.AbaSemCampos };
+                    return x.ValueKind == JsonValueKind.Object && x.TryGetProperty("campos", out var campos) &&
+                        campos.ValueKind == JsonValueKind.Object ? x : null;
+                }, TimeSpan.FromSeconds(segundos), ct);
+                var lidos = painel?.GetProperty("campos").Deserialize<Dictionary<string, string>>();
+                var valido = lidos is { Count: > 0 } && !lidos.Values.Contains(DadosBci.AbaSemCampos) &&
+                    lidos.Values.Any(v => !string.IsNullOrWhiteSpace(v));
+                dados[aba] = valido ? lidos! : new() { ["Consulta"] = DadosBci.AbaSemCampos };
                 Marcar("aba " + aba.Split('-', 2)[0].Trim());
                 parcial?.Invoke(dados);
+                return valido;
             }
         }
 
         /// <summary>2026-12-07: o boletim que veio como página em vez de PDF, numa linha de <c>logs\gpi-boletim.log</c> (as 100 últimas):
-        /// status, tipo, os nomes dos campos enviados e o título e começo do texto da página do GPI, para descobrir a causa.</summary>
+        /// apenas estado, tipo da resposta e erro técnico, sem campos cadastrais ou texto da página.</summary>
         static void DiarioBoletimGpi(string inscricao, JsonElement resposta)
         {
             try
@@ -536,7 +607,7 @@ public sealed partial class MainWindow
                 var arquivo = Path.Combine(RegistroErros.Pasta, "gpi-boletim.log");
                 string Campo(string nome) => resposta.TryGetProperty(nome, out var v) ? v.ToString().ReplaceLineEndings(" ") : "";
                 var linha = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\t{ChaveBci.Estrita(inscricao) ?? "?"}\tstatus {Campo("status")}\t{Campo("tipo")}\t" +
-                    $"campos: {Campo("campos")}\t{Campo("erro")}{Campo("resumo")}";
+                    Campo("erro");
                 var linhas = File.Exists(arquivo) ? File.ReadAllLines(arquivo).TakeLast(99).ToList() : [];
                 linhas.Add(linha);
                 File.WriteAllLines(arquivo, linhas);
@@ -546,25 +617,34 @@ public sealed partial class MainWindow
 
         public async Task<byte[]?> EmitirAsync(string inscricao, CancellationToken ct)
         {
-            // No ensaio, um clique logo que a ficha apareceu foi ignorado pelo GPI: espera um pouco e, sem PDF em 15 s, clica mais uma vez
-            // (a captura só faz um envio por pedido).
-            JsonElement? p = null;
-            for (var tentativa = 0; tentativa < 2 && p is null; tentativa++)
+            var pedido = Guid.NewGuid().ToString("N");
+            try
             {
-                await Task.Delay(tentativa == 0 ? 1500 : 500, ct);
-                var r = await Op(new { op = "emitir", insc = inscricao }, ct);
-                if (!B(r, "ok")) throw new InvalidOperationException("o botão Boletim Cadastral não foi achado na ficha (" + S(r, "erro") + ")");
-                p = await EsperarAsync(async t => { var x = await Op(new { op = "pdf" }, t); return B(x, "pronto") ? x : null; },
-                    TimeSpan.FromSeconds(tentativa == 0 ? 15 : 45), ct);
+                var pdf = await EmissaoBci.AguardarAsync((op, t) => Op(new { op, insc = inscricao, pedido }, t), ct);
+                Marcar("emissao");
+                if (S(pdf, "tipo") != "application/pdf" || S(pdf, "base64").Length == 0)
+                {
+                    DiarioBoletimGpi(inscricao, pdf);
+                    var estado = pdf.TryGetProperty("status", out var status) ? status.ToString() : "";
+                    throw new InvalidOperationException(estado is "401" or "403"
+                        ? "O GPI recusou o acesso ao boletim. Confira a sessão em GPI."
+                        : "O GPI não devolveu um PDF válido. " + S(pdf, "erro"));
+                }
+                return Convert.FromBase64String(S(pdf, "base64"));
             }
-            if (p is not { } pdf) throw new TimeoutException("o GPI não devolveu o PDF");
-            var tipo = S(pdf, "tipo");
-            if (!tipo.Contains("pdf", StringComparison.OrdinalIgnoreCase))
+            finally
             {
-                DiarioBoletimGpi(inscricao, pdf);
-                throw new InvalidOperationException("o GPI respondeu " + (tipo.Length == 0 ? S(pdf, "erro") : tipo) + " em vez do PDF");
+                // O mesmo pedido encerra os observadores da página sem invalidar a emissão seguinte.
+                if (core != null)
+                {
+                    try
+                    {
+                        await core.ExecuteScriptAsync(ScriptsSites.Chamar(ScriptsSites.Gpi,
+                            new { op = "cancelarBoletim", insc = inscricao, pedido })).AsTask().WaitAsync(TimeSpan.FromSeconds(1));
+                    }
+                    catch (Exception erro) when (erro is not OutOfMemoryException) { System.Diagnostics.Debug.WriteLine(erro.Message); }
+                }
             }
-            return Convert.FromBase64String(S(pdf, "base64"));
         }
     }
 }

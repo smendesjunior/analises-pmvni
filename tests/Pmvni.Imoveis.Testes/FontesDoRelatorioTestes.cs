@@ -46,6 +46,27 @@ public class FontesDoRelatorioTestes
         Assert.False(DadosBci.BoletimConfere($"Inscrição anterior: {BaseFicticia.Lote4}", BaseFicticia.Lote4));
     }
 
+    [Fact]
+    public void inscricao_do_pdf_nao_aceita_duplicata_divergente_memorial_ou_digitos_extras()
+    {
+        var chave = BaseFicticia.Lote4;
+        var texto = $"Inscrição: {chave}";
+        Assert.True(DadosBci.BoletimConfere("Inscrição Imobiliária :  01 . 02 . 003 . 0004 - 001", chave));
+        Assert.True(DadosBci.BoletimConfere($"{texto}\nMEMORIAL\nInscrição: {BaseFicticia.Lote5}", chave));
+        Assert.False(DadosBci.BoletimConfere($"MEMORIAL\n{texto}", chave));
+        Assert.False(DadosBci.BoletimConfere($"{texto}\nInscrição Municipal: {BaseFicticia.Lote5}", chave));
+        Assert.False(DadosBci.BoletimConfere(texto + "2", chave));
+        Assert.False(DadosBci.BoletimConfere(texto + "/2", chave));
+    }
+
+    [Fact]
+    public void painel_de_outra_aba_nao_faz_a_ficha_parecer_completa()
+    {
+        var dados = Ficha();
+        dados["11 - SERVIÇOS"] = new() { ["9.25 - OCUPAÇÃO"] = "CONSTRUÍDO" };
+        Assert.Contains("11 - SERVIÇOS", DadosBci.FalhaDaLeitura(dados, BaseFicticia.Lote4, null));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

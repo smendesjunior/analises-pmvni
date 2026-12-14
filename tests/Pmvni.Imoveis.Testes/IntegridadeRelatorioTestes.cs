@@ -6,6 +6,39 @@ public sealed class IntegridadeRelatorioTestes : IDisposable
 {
     readonly string pasta = BaseFicticia.Criar();
 
+    [Fact]
+    public void parcial_do_gpi_nao_invalida_o_clique_no_mesmo_lote()
+    {
+        var b = BaseQgis.Carregar(pasta);
+        var registro = Assert.Single(b.Cadastro.PorInscricao(BaseFicticia.Lote4));
+        var ficha = FichaVisor.Montar(b, Assert.Single(FichaVisor.IndicesDosLotes(b, registro)))!;
+        var parcial = ficha with { Linhas = [new LinhaFicha("Área do terreno", "DADO PARCIAL DO GPI")] };
+        Assert.NotSame(ficha, parcial);
+        Assert.True(ficha.MesmaSelecaoParaRelatorio(parcial));
+        Assert.False(ficha.MesmaSelecaoParaRelatorio(parcial with { Indice = ficha.Indice + 1 }));
+        Assert.False(ficha.MesmaSelecaoParaRelatorio(parcial with { Edificacao = true }));
+        Assert.False(ficha.MesmaSelecaoParaRelatorio(parcial with { Inscricao = BaseFicticia.Lote5 }));
+        Assert.False(ficha.MesmaSelecaoParaRelatorio(parcial with { ConflitoCadastral = true }));
+        Assert.False(ficha.MesmaSelecaoParaRelatorio(null));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void territorial_sem_bci_exibe_ressalva_sem_usar_parciais_do_gpi(bool cotas)
+    {
+        var b = BaseQgis.Carregar(pasta);
+        var registro = Assert.Single(b.Cadastro.PorInscricao(BaseFicticia.Lote4));
+        var ficha = FichaVisor.Montar(b, Assert.Single(FichaVisor.IndicesDosLotes(b, registro)))!;
+        var parcial = ficha with { Linhas = [new LinhaFicha("Área do terreno", "DADO PARCIAL DO GPI")] };
+        var html = RelatorioHtml.GerarLoteSemBci(b, parcial, [], cotas);
+        Assert.Contains("Somente dados territoriais da base QGIS", html);
+        Assert.Contains("não substitui o relatório cadastral", html);
+        Assert.DoesNotContain("Sem registro cadastral associado", html);
+        Assert.DoesNotContain("DADO PARCIAL DO GPI", html);
+        Assert.Throws<InvalidOperationException>(() => RelatorioHtml.GerarLoteSemBci(b, parcial with { ConflitoCadastral = true }, [], cotas));
+    }
+
     public void Dispose() => Directory.Delete(pasta, true);
 
     static Dictionary<string, Dictionary<string, string>> Ficha(string inscricao = BaseFicticia.Lote4) => new()

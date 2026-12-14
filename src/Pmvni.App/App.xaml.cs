@@ -12,7 +12,8 @@ public partial class App : Application
         // Todo erro não tratado vai para <dados>\logs (sem conteúdo do relatório), com ou sem autoteste.
         UnhandledException += (_, e) =>
         {
-            RegistroErros.Gravar("Application.UnhandledException", e.Exception);
+            RegistroErros.Gravar("Application.UnhandledException", e.Exception,
+                DiagnosticoNativo.Capturar(e.Exception, ContextoDaInterface));
             // Trocar a janela de monitor (escala 150 % ⇄ 100 %) pode fazer o WinUI desistir de um layout que não assentou
             // (LayoutCycleException, 0x802B0014; registros de 2026-11-16): o quadro seguinte se refaz; o editor não fecha por isso.
             if (e.Exception is Microsoft.UI.Xaml.LayoutCycleException && !Autoteste.Ativo) { e.Handled = true; return; }
@@ -29,6 +30,21 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, e) => RegistroErros.Gravar("TaskScheduler.UnobservedTaskException", e.Exception);
         // Falha de disco ou de permissão mostrada num aviso: o usuário lê o texto em português; o tipo e o código vão para o registro.
         Pmvni.Revisao.MensagensDeErro.Registrar = e => RegistroErros.Gravar("aviso ao usuário", e);
+    }
+
+    ContextoNativo ContextoDaInterface()
+    {
+        if (janela?.Content is not FrameworkElement { XamlRoot: { } raiz } pagina) return default;
+        var faixa = pagina.FindName("Faixa") as FaixaDeOpcoes;
+        var definicao = faixa?.Definicao;
+        var aba = faixa?.AbaAtual;
+        int? indice = null;
+        if (definicao is not null && aba is not null)
+            for (var i = 0; i < definicao.Abas.Count; i++)
+                if (definicao.Abas[i].Nome == aba) { indice = i + 1; break; }
+        var foco = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(raiz);
+        var popup = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(raiz).FirstOrDefault();
+        return new(definicao?.Modulo, indice, foco?.GetType(), popup?.Child?.GetType());
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

@@ -23,7 +23,7 @@
        Condição › valor digitável › lupa); cada resultado tem "Abrir relatório", que mostra o relatório cadastral e territorial (HTML A4)
        num WebView2 desta página. A pesquisa e os resultados ficam como estavam ao voltar. Quem preenche é a janela (MainWindow.Imoveis.cs). -->
   <Grid>
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <!-- ===== Cabeçalho comum à Pesquisa e ao Visualizador QGIS (2026-11-28) ===== -->
     <StackPanel x:Name="CabecalhoImoveis" x:FieldModifier="internal" Padding="{StaticResource PmvniRecuoPaginaModulo}" Spacing="{StaticResource PmvniEspacoModulo}">
       <!-- 2026-12-04: os botões ficam num PainelQuebra, como no Acompanhamento: na janela estreita descem para a linha de baixo e quebram
@@ -53,8 +53,13 @@
       </Grid>
     </StackPanel>
 
+    <!-- A pesquisa, os dois mapas e o leitor compartilham o aviso do módulo. -->
+    <local:AreaDeAvisos Grid.Row="1" RecuoAberto="0,6,0,0">
+      <InfoBar x:Name="Aviso" x:FieldModifier="internal" IsClosable="True" IsOpen="False"/>
+    </local:AreaDeAvisos>
+
     <!-- ===== Pesquisa ===== -->
-    <Grid x:Name="VistaPesquisa" x:FieldModifier="internal" Grid.Row="1" Padding="0,12,0,0" RowSpacing="12">
+    <Grid x:Name="VistaPesquisa" x:FieldModifier="internal" Grid.Row="2" Padding="0,12,0,0" RowSpacing="12">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
@@ -88,8 +93,6 @@
       </Grid>
 
       <StackPanel Grid.Row="1" Spacing="6">
-        <!-- Com "Detectar automaticamente": o que a pesquisa vai buscar (ou buscou), para o usuário entender o resultado. -->
-        <InfoBar x:Name="Aviso" x:FieldModifier="internal" IsClosable="True" IsOpen="False"/>
         <!-- Quadro "trabalhando" no padrão da pílula da análise (2026-11-17): cantos circulares, barra e texto centralizados. -->
         <Border x:Name="Progresso" x:FieldModifier="internal" Visibility="Collapsed" CornerRadius="24" Padding="24,10"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
@@ -144,7 +147,7 @@
 
     <!-- ===== Visualizador QGIS (2026-11-28) ===== -->
     <!-- ===== Google Maps (dentro do app, 28/11/2026) ===== -->
-    <Grid x:Name="VistaGoogleMaps" x:FieldModifier="internal" Grid.Row="1" Padding="0,12,0,0" Visibility="Collapsed">
+    <Grid x:Name="VistaGoogleMaps" x:FieldModifier="internal" Grid.Row="2" Padding="0,12,0,0" Visibility="Collapsed">
       <!-- 2026-12-04: raio 8 como os outros cartões; o navegador é recortado por CantosArredondados (PaginaImoveis.xaml.cs), porque o
            CornerRadius do Border não recorta o WebView2. -->
       <Border CornerRadius="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
@@ -154,7 +157,7 @@
 
     <!-- O mapa navegável da base já lida: o WebView2 é criado por código na primeira abertura, com a vista já visível. A página
          (Pmvni.Imoveis/Visor/visor.html) desenha o mapa, a busca pela inscrição e a medição; camadas e ficha são nativas. -->
-    <Grid x:Name="VistaVisor" x:FieldModifier="internal" Grid.Row="1" Padding="0,12,0,0" Visibility="Collapsed">
+    <Grid x:Name="VistaVisor" x:FieldModifier="internal" Grid.Row="2" Padding="0,12,0,0" Visibility="Collapsed">
       <Grid x:Name="SuperficieMapaVisor" x:FieldModifier="internal">
         <Border Style="{StaticResource PmvniSuperficieElevada}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
           <Grid>
@@ -267,7 +270,7 @@
     </Grid>
 
     <!-- ===== Relatório ===== -->
-    <Grid x:Name="VistaRelatorio" x:FieldModifier="internal" Grid.RowSpan="2" Visibility="Collapsed">
+    <Grid x:Name="VistaRelatorio" x:FieldModifier="internal" Grid.Row="2" Visibility="Collapsed">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <Grid Padding="12,6" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -295,7 +298,21 @@
       </Grid>
       <!-- O WebView2 do relatório é criado por código na primeira abertura, com a vista já visível (criado oculto, ele não desenhava). -->
       <Grid x:Name="HostLeitor" x:FieldModifier="internal" Grid.Row="1" Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"/>
-      <ProgressRing x:Name="ProgressoRelatorio" x:FieldModifier="internal" Grid.Row="1" IsActive="False" Width="40" Height="40" local:Trabalhando.Automatico="False"/>
+      <ScrollViewer x:Name="EstadoRelatorio" x:FieldModifier="internal" Grid.Row="1" Visibility="Collapsed"
+                    Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}" VerticalContentAlignment="Center">
+        <StackPanel MaxWidth="560" Padding="24" Spacing="12" VerticalAlignment="Center" HorizontalAlignment="Center">
+          <ProgressRing x:Name="ProgressoRelatorio" x:FieldModifier="internal" IsActive="False" Width="40" Height="40" local:Trabalhando.Automatico="False"/>
+          <TextBlock x:Name="EtapaRelatorio" x:FieldModifier="internal" TextWrapping="Wrap" TextAlignment="Center"
+                     Style="{StaticResource PmvniAjusteTitulo}" AutomationProperties.LiveSetting="Polite"/>
+          <TextBlock x:Name="MotivoRelatorio" x:FieldModifier="internal" TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed"/>
+          <local:PainelQuebra HorizontalAlignment="Center" Espaco="8" EspacoLinhas="8">
+            <Button x:Name="TentarRelatorio" x:FieldModifier="internal" Content="Tentar novamente" Visibility="Collapsed"
+                    local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Atualizar}" local:Dicas.Descricao="Repete a abertura do relatório deste imóvel."/>
+            <Button x:Name="SomenteTerritorial" x:FieldModifier="internal" Content="Abrir só o relatório territorial" Visibility="Collapsed"
+                    local:IconeDeAcao.Glifo="{x:Bind local:Glifos.Mapa}" local:Dicas.Descricao="Mostra o lote e o zoneamento com os dados do QGIS, sem a ficha do GPI."/>
+          </local:PainelQuebra>
+        </StackPanel>
+      </ScrollViewer>
     </Grid>
   </Grid>
 </UserControl>

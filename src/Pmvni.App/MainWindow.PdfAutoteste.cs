@@ -87,6 +87,10 @@ public sealed partial class MainWindow
         if(PedidoPdf.Text!=rascunho || requisicaoPdf==idAnterior || !StatusPdf.Text.Contains("seleção"))
             throw new InvalidOperationException("A pergunta pronta não executou a consulta ou alterou o rascunho.");
         if(chamadas!=0)throw new InvalidOperationException("O escopo estrito aceitou uma consulta sem seleção.");
+        alcancePdf="Seleção e entorno";
+        await EnviarPedidoPdfAsync("Leia somente o entorno da seleção.");
+        if(chamadas!=0 || PedidoPdf.Text!=rascunho || !StatusPdf.Text.Contains("seleção"))
+            throw new InvalidOperationException("Uma consulta de entorno sem seleção foi ampliada para a página.");
         // Calcular antes de selecionar deve pedir dados na lateral e usar a próxima seleção.
         await ComandoPdfAsync(new("Medir","Calculadora","Áreas"));
         if(MensagensPdf.Children.LastOrDefault() is not Microsoft.UI.Xaml.Controls.StackPanel formulario ||
@@ -106,6 +110,7 @@ public sealed partial class MainWindow
             for(int i=0;i<200 && consultaPdf!=null;i++)await Task.Delay(50);
             if(consultaPdf!=null)throw new InvalidOperationException("A resposta não chegou à conversa.");
         }
+        alcancePdf="Somente seleção";
         await EnviarPedidoPdfAsync();
         if(chamadas!=1 || !prompt.EndsWith("Pedido do analista: "+rascunho+"\n",StringComparison.Ordinal) ||
             historicoPdf.Turnos.Last().Pergunta!=rascunho || PedidoPdf.Text!="")
@@ -184,6 +189,39 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("Falha no cancelamento da pergunta. "+StatusPdf.Text);
         if (!manipuladores.ContainsKey(ComandosApp.PdfAbrir))
             throw new InvalidOperationException("Comando de abertura de PDF indisponível.");
+
+        // O provedor pode devolver uma resposta mesmo depois de receber o cancelamento.
+        var anexo=Path.Combine(Path.GetTempPath(),$"pmvni-teste-anexo-{Guid.NewGuid():N}.pdf");
+        try
+        {
+            await File.WriteAllBytesAsync(anexo,memoria.ToArray());
+            alcancePdf="Automático";
+            documentosPdf["Memorial"]=anexo;
+            var atendido=false;
+            consultarModeloPdf=(_,modelo,pedido,_,_)=>
+            {
+                atendido=pedido.Contains(Path.GetFileName(anexo));
+                consultaPdf!.Cancel();
+                return Task.FromResult(new Cad.RespostaIaCad("Resposta atrasada",modelo.Nome));
+            };
+            await EnviarPedidoPdfAsync("Confira o memorial.",memorial);
+            if(!atendido || !StatusPdf.Text.Contains("cancelada") || historicoPdf.Turnos.Count!=total ||
+                documentosPdf.GetValueOrDefault("Memorial")!=anexo || PedidoPdf.Text!=rascunho)
+                throw new InvalidOperationException("Consulta cancelada perdeu o anexo ou aceitou resposta tardia. "+StatusPdf.Text);
+            consultarModeloPdf=(_,modelo,pedido,_,_)=>Task.FromResult(new Cad.RespostaIaCad("Memorial conferido",modelo.Nome));
+            await EnviarPedidoPdfAsync("Confira o memorial.",memorial);
+            if(documentosPdf.Count!=0 || historicoPdf.Turnos.Count!=total+1 || historicoPdf.Turnos.Last().AlcanceSemFontes!=null)
+                throw new InvalidOperationException("Falha ao consumir o anexo após nova tentativa. "+StatusPdf.Text);
+            consultarModeloPdf=(_,modelo,pedido,_,_)=>
+            {
+                prompt=pedido;
+                return Task.FromResult(new Cad.RespostaIaCad("Consulta sem anexo",modelo.Nome));
+            };
+            await EnviarPedidoPdfAsync("Confira somente a região.");
+            if(historicoPdf.Turnos.Count!=total+2 || prompt.Contains("Memorial conferido") || prompt.Contains(Path.GetFileName(anexo)))
+                throw new InvalidOperationException("A nova consulta reutilizou o anexo removido. "+StatusPdf.Text);
+        }
+        finally { File.Delete(anexo); }
 
         // Uma resposta antiga deve reabrir diagramada, sem reescrever a conversa.
         var exemplo = ultimo with { Pergunta = "Confira a escada.", Resposta = "**Evidência:** planta A.\n\n- 18 degraus" };

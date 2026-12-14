@@ -412,6 +412,7 @@
     // 6. Perguntar ao desenho
     el.pergunta = novoElemento("textarea", { rows: 2, maxLength: 600, placeholder: "Ex.: qual a área do térreo? Quantas vagas há?", "aria-label": "Pergunta ao desenho" });
     el.escopo = novoElemento("p", { class: "hint" });
+    el.usarLayout = api.button("Usar layout inteiro", "Limpar a região vazia para consultar o layout inteiro", api.clearSelection);
     el.conversa = novoElemento("div");
     el.perguntar = novoElemento("button", { class: "primary", type: "submit", text: "Perguntar", title: "Enviar a pergunta e um resumo do desenho à IA" });
     el.limpar = api.button("Limpar conversa", "Apagar as perguntas e respostas deste painel", () => {
@@ -434,7 +435,6 @@
       "div",
       {},
       novoElemento("p", { class: "hint", text: "A IA responde só com as medidas calculadas pelo app e cita as entidades usadas." }),
-      el.escopo,
       formPergunta,
       el.conversa,
     );
@@ -483,6 +483,8 @@
       { id: "iaAssist", hidden: true, "aria-label": "Assistente de IA" },
       novoElemento("h2", { text: "Assistente de IA" }),
       el.abas,
+      el.escopo,
+      el.usarLayout,
       el.paginaPerguntar,
       el.paginaComando,
       el.paginaAlteracoes,
@@ -576,14 +578,16 @@
     if (focar) (aba === "perguntar" ? el.pergunta : aba === "comando" ? el.frase : el.gerar).focus();
   }
   function escopoAtual() {
-    const { source, layout } = st();
+    const { source, layout, areaVazia } = st();
     const selecionadas = api.idsHere();
     const ids = selecionadas.filter(e => (e.layout || "Model") === layout).map(e => e.id);
-    return { ids, layout, misto: ids.length !== selecionadas.length, chave: JSON.stringify([source, layout, selecionadas.map(e => e.id).sort()]) };
+    return { ids, layout, areaVazia, misto: ids.length !== selecionadas.length, chave: JSON.stringify([source, layout, areaVazia, selecionadas.map(e => e.id).sort()]) };
   }
   function atualizarEscopo() {
     if (!api || !painel || painel.hidden) return;
-    const { ids, layout, misto, chave } = escopoAtual();
+    const { ids, layout, misto, areaVazia, chave } = escopoAtual();
+    el.escopo.hidden = aba === "alteracoes" || (aba === "comando" && !areaVazia && !misto);
+    el.usarLayout.hidden = !areaVazia || aba === "alteracoes";
     if (escopoDaConversa !== chave) {
       conversa = [];
       el.conversa.replaceChildren();
@@ -597,11 +601,12 @@
     }
     el.escopo.textContent = !api.docs.main
       ? "Abra um desenho para perguntar."
+      : areaVazia ? "Nenhuma entidade inteira na região. Amplie a seleção ou use o layout inteiro."
       : misto ? "A seleção contém entidades de outro layout. Selecione apenas as da folha atual."
       : ids.length
         ? `Escopo: ${ids.length} entidade(s) selecionada(s) em ${layout}. Limpe a seleção para perguntar sobre o layout inteiro.`
         : `Escopo: o layout ${layout || "Model"} inteiro. Selecione entidades para restringir.`;
-    return { ids, layout, misto, chave };
+    return { ids, layout, misto, areaVazia, chave };
   }
   function definirEstado(texto) {
     const ocupado = !!consulta;
@@ -625,14 +630,18 @@
     return true;
   }
   function cancelarConsulta() {
-    if (consulta) api.send("assistente.cancelar", { pedido: consulta.pedido });
+    if (!consulta) return;
+    const anterior = consulta;
+    invalidarConsulta();
+    falhou(anterior, { cancelada: true });
   }
   // A resposta pode cruzar com o cancelamento na ponte do WebView. Retire o pedido local imediatamente.
   function invalidarConsulta() {
     if (!consulta) return;
-    cancelarConsulta();
+    const { pedido } = consulta;
     consulta = null;
     definirEstado("");
+    api.send("assistente.cancelar", { pedido });
   }
   const entidade = (id) => api.docs.main?.byId.get(id);
   function mostrarEntidades(ids, segmentos) {
@@ -672,8 +681,8 @@
     const pergunta = el.pergunta.value.trim();
     if (!principal() || ocupadoComIa()) return;
     if (pergunta.length < 3) return (api.message("Escreva a pergunta."), el.pergunta.focus());
-    const { ids, layout, misto, chave } = atualizarEscopo();
-    if (misto) return api.message(el.escopo.textContent);
+    const { ids, layout, misto, areaVazia, chave } = atualizarEscopo();
+    if (misto || areaVazia) return api.message(el.escopo.textContent);
     if (ids.length > 200) return api.message("Selecione até 200 entidades, ou limpe a seleção para perguntar sobre o layout inteiro.");
     const pedido = iniciarConsulta("perguntar", "Consultando a IA…");
     const item = novoElemento("article", { class: "item" }, novoElemento("span", { class: "status", text: "Pergunta" }), novoElemento("p", { text: pergunta }));
@@ -893,7 +902,7 @@
     );
     if (resumo.aviso) topo.append(novoElemento("p", { class: "review", text: resumo.aviso }));
     el.resumo.append(topo);
-    // Por região: com IA, o texto dela e os itens que ela citou; sem IA, os itens do app. Sempre clicáveis.
+    // A comparação local é a referência de cada região e de todos os seus itens clicáveis.
     const grupos = resumo.grupos || d.grupos.map((g) => ({ regiao: g.regiao, texto: "", itens: g.itens.map((i) => i.n) }));
     for (const g of grupos) {
       const bloco = novoElemento("article", { class: "item" }, novoElemento("strong", { text: g.regiao }));
@@ -933,18 +942,23 @@
   }
   function aoResumir(m) {
     if (!resumo) return;
-    const validos = new Set(resumo.dados.mapa.keys());
-    const grupos = (Array.isArray(m.grupos) ? m.grupos : [])
-      .map((g) => ({
-        regiao: cortar(g?.regiao, 80),
-        texto: String(g?.texto || "").trim(),
-        itens: [...new Set((Array.isArray(g?.itens) ? g.itens : []).filter((n) => validos.has(n)))],
-      }))
-      .filter((g) => g.regiao && (g.texto || g.itens.length));
+    // A IA pode omitir uma região ou trocar referências. Mantenha a associação calculada pelo app.
+    const recebidos = Array.isArray(m.grupos) ? m.grupos : [];
+    let parciais = 0;
+    resumo.grupos = resumo.dados.grupos.map(g => {
+      const itens = g.itens.map(i => i.n);
+      const candidatos = recebidos.filter(r => r?.regiao === g.regiao);
+      const r = candidatos.length === 1 ? candidatos[0] : null;
+      const coerente = typeof r?.texto === "string" && r.texto.trim() && Array.isArray(r.itens) && r.itens.length && r.itens.every(n => itens.includes(n));
+      const faltantes = coerente ? g.itens.filter(i => !r.itens.includes(i.n)) : g.itens;
+      if (faltantes.length) parciais++;
+      const texto = [coerente ? r.texto.trim() : "", ...faltantes.map(i => i.descricao)].filter(Boolean).join("; ");
+      return { regiao: g.regiao, texto, itens };
+    });
     resumo.texto = String(m.resumo || "").trim() || resumo.dados.texto.split("\n")[0];
+    if (resumo.dados.fora) resumo.texto += " " + resumo.dados.texto.split("\n").at(-1);
     resumo.ia = m.ia || "IA";
-    resumo.grupos = grupos.length ? grupos : null;
-    resumo.aviso = m.aviso || "";
+    resumo.aviso = [m.aviso, parciais ? "Algumas referências da IA faltaram ou divergiram. Mantivemos os dados da comparação local." : ""].filter(Boolean).join(" ");
     mostrarResumo();
     api.message("Resumo das alterações redigido pela IA.");
   }
@@ -967,8 +981,8 @@
     if (!principal() || ocupadoComIa()) return;
     if (plano?.aplicando) return api.message("Aguarde a aplicação do plano terminar.");
     if (frase.length < 3) return (api.message("Diga o que fazer."), el.frase.focus());
-    const { ids, misto, chave } = atualizarEscopo();
-    if (misto) return api.message(el.escopo.textContent);
+    const { ids, misto, areaVazia, chave } = atualizarEscopo();
+    if (misto || areaVazia) return api.message(el.escopo.textContent);
     if (ids.length > 60) return api.message("Selecione até 60 entidades para o comando por frase.");
     const s = st(),
       a = api.world(0, s.H),
@@ -1232,7 +1246,6 @@
           api.message("Falha no assistente de IA · " + erro.message);
         }
       });
-      document.addEventListener("pointerup", () => setTimeout(atualizarEscopo, 0));
     } catch (erro) {
       api = null;
       daPagina.message?.("Não foi possível carregar o assistente de IA · " + erro.message);
@@ -1240,7 +1253,7 @@
     return publico;
   }
 
-  const publico = { ligar, pintar, acoes, textoModelo, dadosDoApontamento, resumoDasRevisoes, formasDoPlano, clarear };
+  const publico = { ligar, pintar, acoes, atualizarEscopo, textoModelo, dadosDoApontamento, resumoDasRevisoes, formasDoPlano, clarear };
   if (typeof window !== "undefined") window.CadAssistente = publico;
   if (typeof module !== "undefined" && module.exports) module.exports = publico;
 })();

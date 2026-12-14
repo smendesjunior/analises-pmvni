@@ -68,12 +68,24 @@ public static class Atalhos
     static IEnumerable<KeyValuePair<string, string>> Navegacao() => Mapa.Where(p =>
         p.Value.StartsWith("modulo.", StringComparison.Ordinal) || p.Value == ComandosApp.PesquisaFocar);
 
+    // No formulário e no monitor o arquivo anterior pode continuar aberto, mas suas folhas estão ocultas.
+    static readonly Dictionary<string, string> MapaDaAnalise = new(Navegacao(), StringComparer.Ordinal);
+
     static readonly Dictionary<string, string> MapaProcessos = new(Navegacao(), StringComparer.Ordinal)
     {
         ["Ctrl+O"] = ComandosApp.ProcessosAbrirArquivo,
         ["Ctrl+I"] = ComandosApp.ProcessosImportarAnalise,
         ["Ctrl+P"] = ComandosApp.ArquivoImprimir,
     };
+
+    static readonly Dictionary<string, string> MapaProcessosRelatorio = new(MapaProcessos, StringComparer.Ordinal)
+    {
+        ["Ctrl+O"] = ComandosApp.ProcessosAbrirRelatorio,
+    };
+
+    // A tecla, o Enter e o duplo clique abrem a mesma entrada. Análises e pacotes ficam no Editor.
+    internal static string AbrirEntrada(TipoLinhaDetalhe? tipo) => tipo is TipoLinhaDetalhe.Relatorio or TipoLinhaDetalhe.Analise
+        ? ComandosApp.ProcessosAbrirRelatorio : ComandosApp.ProcessosAbrirArquivo;
 
     static readonly Dictionary<string, string> MapaDespachos = new(Navegacao(), StringComparer.Ordinal)
     {
@@ -116,10 +128,17 @@ public static class Atalhos
         Enum.GetValues<Modulo>().ToDictionary(m => m, CriarMapa);
 
     /// <summary>Atalhos aceitos pela janela no módulo visível.</summary>
-    public static IReadOnlyDictionary<string, string> MapaDe(Modulo m) => Mapas[m];
+    public static IReadOnlyDictionary<string, string> MapaDe(Modulo m, bool novoRelatorioAberto = false,
+        TipoLinhaDetalhe? entrada = null) => m switch
+    {
+        Modulo.Relatorios when novoRelatorioAberto => MapaDaAnalise,
+        Modulo.Processos when AbrirEntrada(entrada) == ComandosApp.ProcessosAbrirRelatorio => MapaProcessosRelatorio,
+        _ => Mapas[m],
+    };
 
     /// <summary>O comando da tecla no módulo <paramref name="m"/>, ou null.</summary>
-    public static string? Comando(string tecla, Modulo m) => MapaDe(m).TryGetValue(tecla == "Ctrl+K" ? "Ctrl+F" : tecla, out var id) ? id : null;
+    public static string? Comando(string tecla, Modulo m, bool novoRelatorioAberto = false, TipoLinhaDetalhe? entrada = null) =>
+        MapaDe(m, novoRelatorioAberto, entrada).TryGetValue(tecla == "Ctrl+K" ? "Ctrl+F" : tecla, out var id) ? id : null;
 
     static readonly Dictionary<Modulo, Dictionary<string, string>> PorComando =
         Mapas.ToDictionary(m => m.Key, m => m.Value.ToDictionary(p => p.Value, p => p.Key, StringComparer.Ordinal));

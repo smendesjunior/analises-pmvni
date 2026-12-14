@@ -233,7 +233,11 @@
     <!-- Páginas dos módulos: criadas uma vez e trocadas por Visibility (o WebView2 nunca é recriado). -->
     <!-- 5 da margem da moldura + 1 da borda. As páginas comuns mantêm o recuo de 13 (6 + 7).
          Só as barras de zoom usam a última linha, pois já têm espaçamento interno. -->
-    <Grid x:Name="AreaPaginas" Grid.Row="2" Grid.Column="2" Margin="0,0,0,6" RowDefinitions="*,7">
+    <Grid Grid.Row="2" Grid.Column="2" RowDefinitions="Auto,*">
+      <local:AreaDeAvisos RecuoAberto="0,6,0,0">
+        <InfoBar x:Name="AvisoDaPagina" IsClosable="True" IsOpen="False"/>
+      </local:AreaDeAvisos>
+      <Grid x:Name="AreaPaginas" Grid.Row="1" Margin="0,0,0,6" RowDefinitions="*,7">
       <local:PaginaRelatorios x:Name="Relatorios" Grid.RowSpan="2"/>
       <local:PaginaNovoRelatorio x:Name="PaginaDeNovoRelatorio" Visibility="Collapsed"/>
       <local:PaginaDespachos x:Name="PaginaDeDespachos" Visibility="Collapsed"/>
@@ -324,6 +328,7 @@
       </Grid>
       </Grid>
       <local:PaginaAlvaras x:Name="PaginaDeAlvaras" Visibility="Collapsed"/>
+      </Grid>
     </Grid>
   </Grid>
 </Window>

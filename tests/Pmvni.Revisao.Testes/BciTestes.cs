@@ -11,11 +11,14 @@ public class BciTestes
         public List<CandidatoGpi> Linhas = [new("01020390100002", "Cadastro Imobiliario")];
         public FichaGpi? Ficha = new("01020390100002", "2026", true);
         public TaskCompletionSource? Trava;
-        public int Emissoes;
+        public int Emissoes, Pesquisas;
+        public FichaGpi? Visivel;
+        public Task<FichaGpi?> ConferirAbertaAsync(string i, CancellationToken ct) => Task.FromResult(Visivel);
         public Task<bool> GarantirSessaoAsync(CancellationToken ct) => Task.FromResult(Sessao);
         public Task<bool> AbrirManutencaoAsync(CancellationToken ct) => Task.FromResult(Tela);
         public async Task<IReadOnlyList<CandidatoGpi>> PesquisarExatoAsync(string i, CancellationToken ct)
         {
+            Pesquisas++;
             if (Trava is { } t) await t.Task.WaitAsync(ct);
             return Linhas;
         }
@@ -87,6 +90,39 @@ public class BciTestes
         g.Trava = null;
         Assert.Equal(EstadoBci.Aberto, (await c.GerarAsync("01020390100002", default)).Estado);
         Assert.Equal(1, g.Emissoes);
+    }
+
+    [Theory]
+    [InlineData("01020390100002", true, "2026", 1)]
+    [InlineData("01020390100001", true, "2026", 2)]
+    [InlineData("01020390100002", false, "2026", 2)]
+    [InlineData("01020390100002", true, "2025", 2)]
+    [InlineData(null, false, "", 2)]
+    public async Task emitir_apos_ler_revalida_a_ficha_antes_de_evitar_a_segunda_pesquisa(string? id, bool consulta, string ano, int pesquisas)
+    {
+        var g = new GpiFalso { Visivel = id == null ? null : new(id, ano, consulta) };
+        var c = new CoordenadorBci(g, _ => { });
+        Assert.Equal(EstadoBci.Aberto, (await c.GerarAsync("01.02.039.0100-002", default, (_,_) => Task.CompletedTask)).Estado);
+        Assert.Equal(0, g.Emissoes);
+        Assert.Equal(EstadoBci.Aberto, (await c.GerarAsync("01020390100002", default)).Estado);
+        Assert.Equal(pesquisas, g.Pesquisas);
+        Assert.Equal(1, g.Emissoes);
+        Assert.Equal(EstadoBci.Aberto, (await c.GerarAsync("01020390100002", default)).Estado);
+        Assert.Equal(pesquisas + 1, g.Pesquisas);
+    }
+
+    [Fact]
+    public async Task emitir_apos_ler_confere_sessao_e_nao_reaproveita_para_outro_imovel()
+    {
+        var g = new GpiFalso();
+        g.Visivel = g.Ficha;
+        var c = new CoordenadorBci(g, _ => { });
+        await c.GerarAsync("01020390100002", default, (_,_) => Task.CompletedTask);
+        Assert.Equal(EstadoBci.NaoEncontrado, (await c.GerarAsync("01020390100001", default)).Estado);
+        await c.GerarAsync("01020390100002", default, (_,_) => Task.CompletedTask);
+        g.Sessao = false;
+        Assert.Equal(EstadoBci.LoginNecessario, (await c.GerarAsync("01020390100002", default)).Estado);
+        Assert.Equal(0, g.Emissoes);
     }
 
     [Fact]

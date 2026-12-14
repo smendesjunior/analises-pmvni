@@ -323,9 +323,9 @@ public sealed partial class MainWindow
             ct.ThrowIfCancellationRequested();
             var imagens=m.GetProperty("data").EnumerateArray().Select(v=>v.GetString()!).ToList();
             var refs=m.GetProperty("refs").EnumerateArray().Select(v=>v.Clone()).ToArray();
-            var selecionadas=refs.Where(r=>r.GetProperty("kind").GetString()!="Página").ToArray();
-            if((acao?.Grupo=="Revisões" || acao?.Nome is "Seleções A e B" or "Comparar seleções") && selecionadas.Length<2)
-                throw new InvalidOperationException("São necessárias duas seleções dentro do alcance escolhido. Confira IA › Contexto.");
+            var comparar=acao?.Grupo=="Revisões" || acao?.Nome is "Seleções A e B" or "Comparar seleções";
+            var selecionadas=EvidenciasPdf.Conferir(scope,refs,imagens,comparar);
+            TurnoPdf? conta=null;
             string? memoria=null;
             if(CalculoDaSelecaoPdf.Operacao(acao) is { } operacao)
             {
@@ -339,7 +339,7 @@ public sealed partial class MainWindow
                     try
                     {
                         memoria=CalculadoraPdf.Calcular(operacao,valores);
-                        GravarCalculoPdf(operacao,valores,baseCalculo,dados.Origens);
+                        conta=CriarCalculoPdf(operacao,valores,baseCalculo,dados.Origens,conversa);
                     }
                     catch(ArgumentException){ memoria=null; }
                 }
@@ -354,21 +354,17 @@ public sealed partial class MainWindow
             var anexos=fontes.Contains("Legislação do kit") ? await ConsultarKitPdfAsync(busca,pecas,ct) : new List<FontePrancha>();
             if(fontes.Contains("Normas disponíveis"))
                 foreach(var fonte in await FontesDaPranchaAsync(busca,ct))anexos.Add(fonte with {Numero=anexos.Count+1});
+            // Evita reintroduzir por meio do histórico um documento ou uma fonte já retirados.
+            var alcanceSimples=arquivos.Length==0 && fontes.Length==0 && segundo==null && modo!="Segunda opinião" ? scope : null;
             var contexto=new {
                 paginas=m.GetProperty("pages"),textoDoPdf=m.GetProperty("texts"),
                 acervo=anexos, documentos, zona, calculoLocal=memoria,
-                anteriores=scope is "Somente seleção" or "Prancha atual" || modo=="Segunda opinião" || segundo!=null ? null :
-                    sessao.Turnos.Where(t=>t.Conversa==conversa && t.Consulta && !t.Comparacao && t.ChaveModelo == modelo.Chave && CalculoDaSelecaoPdf.MesmasRegioes(t.Regioes,refs))
+                anteriores=alcanceSimples is null or "Somente seleção" or "Prancha atual" ? null :
+                    sessao.Turnos.Where(t=>t.Conversa==conversa && t.AlcanceSemFontes==alcanceSimples && t.Consulta && !t.Comparacao && t.ChaveModelo == modelo.Chave && CalculoDaSelecaoPdf.MesmasRegioes(t.Regioes,refs))
                         .TakeLast(3).Select(t=>new {t.Pergunta,t.Resposta})
             };
             var prompt=PerguntasPdf.MontarPedido(texto,acao,modo,scope,refs,contexto);
             ct.ThrowIfCancellationRequested();
-            if(arquivos.Length>0)
-            {
-                documentosPdf.Clear();
-                if(alcancePdf is "Projeto completo" or "Processo completo")alcancePdf="Automático";
-                AtualizarModeloPdf();
-            }
             StatusPdf.Text="Consultando "+modelo.Nome+"…";
             var resposta=await consultarModeloPdf(pecas,modelo,prompt,imagens,ct);
             var resultado=resposta.Texto;
@@ -382,7 +378,6 @@ public sealed partial class MainWindow
                     resultado=resposta.Ia+"\n"+resultado+"\n\n"+outra.Ia+"\n"+outra.Texto;
                 }
                 catch(Exception erro) when(erro is not OperationCanceledException){resultado+="\n\nSegunda consulta indisponível · "+erro.Message;}
-                if(sessao==historicoPdf&&compararModeloPdf==segundo){compararModeloPdf=null;modoPdf="Técnico";}
             }
             ct.ThrowIfCancellationRequested();
             if(sessao!=historicoPdf||fechada)return;
@@ -393,8 +388,16 @@ public sealed partial class MainWindow
             if(arquivos.Length>0)resumo+=" · "+string.Join(", ",arquivos.Select(Path.GetFileName));
             var usados=ArquivosDasRegioesPdf(refs,principal).Concat(arquivos.Select(a=>Path.GetFileName(a)))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            // Só consuma a escolha deste envio depois que houver resposta. Falhas permitem tentar de novo.
+            if(arquivos.Length>0 && alcancePdf==scope && documentosPdf.Values.Distinct().SequenceEqual(arquivos))
+            {
+                documentosPdf.Clear();
+                if(alcancePdf is "Projeto completo" or "Processo completo")alcancePdf="Automático";
+            }
+            if(segundo!=null && compararModeloPdf==segundo){compararModeloPdf=null;modoPdf="Técnico";}
+            if(conta!=null)sessao.Turnos.Add(conta);
             sessao.Turnos.Add(new(texto,resultado,resumo,refs,inicio,conversa)
-                {Fontes=anexos,Consulta=true,Comando=acao,ChaveModelo=modelo.Chave,Arquivos=usados,Comparacao=segundo!=null});
+                {Fontes=anexos,Consulta=true,Comando=acao,ChaveModelo=modelo.Chave,Arquivos=usados,Comparacao=segundo!=null,AlcanceSemFontes=alcanceSimples});
             if(pronto==null && PedidoPdf.Text.Trim()==texto)PedidoPdf.Text="";
             if(sessao.Conversa==conversa && moduloAtual==Modulo.Pdf)
             {
@@ -404,7 +407,7 @@ public sealed partial class MainWindow
             StatusPdf.Text=fontes.Any(f=>f!="QGIS")&&anexos.Count==0?"Nenhum trecho encontrado no acervo.":"";
             SalvarPdf();ExibirConversaPdf();
         }
-        catch(OperationCanceledException){if(sessao==historicoPdf&&!fechada)StatusPdf.Text="Consulta cancelada.";}
+        catch(Exception e) when(ct.IsCancellationRequested || e is OperationCanceledException){if(sessao==historicoPdf&&!fechada)StatusPdf.Text="Consulta cancelada.";}
         catch(Exception e){if(sessao==historicoPdf&&!fechada)StatusPdf.Text=modelo.Nome+" · "+e.Message;}
         finally { TerminarConsultaPdf(); }
     }

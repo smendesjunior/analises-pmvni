@@ -1,0 +1,183 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { execFileSync } = require("node:child_process");
+
+// A liberação também aceita o Playwright distribuído com o pacote Python.
+function navegador() {
+    if (process.env.PLAYWRIGHT_PATH) return require(process.env.PLAYWRIGHT_PATH);
+    try { return require("playwright"); }
+    catch (e) {
+        if (e.code !== "MODULE_NOT_FOUND") throw e;
+        const caminho = execFileSync("python", ["-X", "utf8", "-c",
+            "import pathlib,playwright; print(pathlib.Path(playwright.__file__).parent/'driver'/'package')"], { encoding: "utf8" });
+        return require(caminho.trim());
+    }
+}
+const ler = nome => readFileSync(join(__dirname, "../../src/Pmvni.App/Recursos", nome), "utf8");
+const ponte = ler("barra-rx.js");
+const ausente = { presente: false, ativo: false, nome: "", painel: "" };
+const estado = (painel = "", nome = "Teste A", ativo = true) => ({ presente: true, ativo, nome, painel });
+const executar = (alvo, acao, x = 0.5) => alvo.evaluate("(" + ponte + ")(" + JSON.stringify(acao) + "," + x + ")");
+const quadro = p => p.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok(true)))));
+
+// Somente DOM sintético e memória local. O roteador responde até à navegação inicial sem sair do processo.
+async function montar(p) {
+    await p.addStyleTag({ content: ler("RXAssistente/content.css") });
+    await p.evaluate(css => {
+        const folha = new CSSStyleSheet();
+        folha.replaceSync(css);
+        document.adoptedStyleSheets = [folha];
+        const local = { enabled: true, activeAttendantId: "a", signatureStateSchema: "contact-label-v1" };
+        const sync = {
+            rxSyncInitialized: true, attendants: [{id:"a",name:"Teste A"},{id:"b",name:"Teste B"}],
+            shortcuts: Array.from({length:20},(_,i) => ({label:"Opção "+i,text:"Não inserir"}))
+        };
+        window.avisos = [];
+        window.acoes = [];
+        window.chrome.webview = { postMessage: aviso => avisos.push(aviso) };
+        window.chrome.storage = {
+            local: { get: async () => ({...local}), set: async dados => Object.assign(local, dados) },
+            sync: { get: async () => sync },
+            onChanged: { addListener: fn => window.ativar = value => { local.enabled = value; fn({}, "local"); } }
+        };
+        document.addEventListener("click", e => {
+            if (e.target.closest("#rxwa-shortcut-panel, #rxwa-settings")) acoes.push("indevida");
+            if (e.target.closest("#rxwa-toolbar")) acoes.push(e.target.id);
+        }, true);
+        document.addEventListener("pointerdown", e => {
+            if (e.target.closest("#rxwa-toolbar")) acoes.push("guardar");
+        }, true);
+    },ler("tema-whatsapp.css"));
+    // Mesmo código do RX incluído no Editor, sem carregar extensão, serviço em segundo plano ou conta.
+    await p.evaluate(ler("RXAssistente/content.js"));
+    await p.waitForSelector('#rxwa-toolbar[data-active="true"]', {state:"attached"});
+}
+
+test("Barra nativa do RX no Edge, com a extensão local e sem rede", async t => {
+    const browser = await navegador().chromium.launch({channel:"msedge",headless:true});
+    t.after(() => browser.close());
+    const contexto = await browser.newContext({ offline:true,serviceWorkers:"block",viewport:{width:1000,height:640} });
+    const erros = [];
+    const html = '<!doctype html><body><button id="fora">Fora</button><div id="outro">Outro painel</div>' +
+        '<footer><div contenteditable="true" role="textbox">Rascunho</div></footer></body>';
+    await contexto.route("**/*", route => route.fulfill({contentType:"text/html",body:html}));
+    const pagina = async (url="https://web.whatsapp.com/") => {
+        const p=await contexto.newPage();
+        p.setDefaultTimeout(3000);
+        p.on("pageerror", e=>erros.push(e.message));
+        await p.goto(url);
+        return p;
+    };
+    await t.test("ignora outra origem e quadro secundário mesmo com o RX montado", async () => {
+        const p=await pagina("https://web.whatsapp.com.exemplo.invalid/");
+        await montar(p);
+        const quadroSecundario = p.waitForEvent("framenavigated", { predicate: frame=>frame!==p.mainFrame() });
+        await p.evaluate(() => {
+            const f=document.createElement("iframe");
+            f.src="https://web.whatsapp.com/";
+            document.body.append(f);
+        });
+        const f=await quadroSecundario;
+        await montar(f);
+        for(const alvo of [p,f]){
+            assert.deepEqual(await executar(alvo,"atendente"),ausente);
+            assert.ok(await alvo.locator("#rxwa-toolbar").isVisible());
+            assert.deepEqual(await alvo.evaluate(()=>acoes),[]);
+        }
+        await p.close();
+    });
+    await t.test("integra somente os controles completos, acompanha a reinjeção e solta sem duplicar", async () => {
+        const p=await pagina();
+        assert.deepEqual(await executar(p,"estado"),ausente);
+        await montar(p);
+        const barra=p.locator("#rxwa-toolbar");
+        assert.ok(await barra.isHidden());
+        assert.deepEqual(await executar(p,"estado"),estado());
+        await p.evaluate(()=>{window.controle=document.querySelector("#rxwa-settings");controle.remove()});
+        assert.deepEqual(await executar(p,"atalhos"),ausente);
+        assert.ok(await barra.isVisible());
+        await barra.evaluate(b=>b.append(controle));
+        assert.ok(await barra.isHidden());
+        await p.evaluate(()=>ativar(false));
+        assert.deepEqual(await executar(p,"atalhos"),estado("","Teste A",false));
+        assert.deepEqual(await p.evaluate(()=>acoes),[]);
+        await barra.evaluate(b=>b.remove());
+        await p.evaluate(()=>ativar(true));
+        assert.ok(await barra.isHidden());
+        for(let i=0;i<3;i++){
+            assert.deepEqual(await executar(p,"estado"),estado());
+            assert.deepEqual(await executar(p,"soltar"),ausente);
+            assert.ok(await barra.isVisible());
+        }
+        await p.locator("#rxwa-attendant").click();
+        await quadro(p);
+        assert.ok((await p.locator("#rxwa-attendant-panel").boundingBox()).y>50);
+        await p.keyboard.press("Escape");
+        assert.ok(await p.locator("#rxwa-attendant-panel").isVisible());
+        assert.deepEqual(await executar(p,"estado"),estado("atendente"));
+        await executar(p,"soltar");
+        assert.ok(await barra.isVisible());
+        assert.equal(await p.locator("#rxwa-attendant-panel").count(),0);
+        await p.close();
+    });
+    await t.test("usa os comandos originais, mantém seleção, alinha e limita os dois menus ao redimensionar", async () => {
+        const p=await pagina();
+        await montar(p);
+        await p.locator("[contenteditable]").focus();
+        await p.evaluate(()=>getSelection().collapse(document.activeElement.firstChild,4));
+        const executarRx = (acao,x)=>executar(p,acao,x);
+        assert.deepEqual(await executarRx("estado"),estado());
+        for(const [nome,id,x] of [["atendente","attendant",0.35],["atalhos","shortcut",0.75]]){
+            const menu=p.locator("#rxwa-"+id+"-panel");
+            assert.deepEqual(await executarRx(nome,x),estado(nome));
+            assert.deepEqual(await executarRx("estado"),estado(nome));
+            await quadro(p);
+            const caixa=await menu.boundingBox();
+            assert.equal(caixa.y,6);
+            assert.ok(Math.abs(caixa.x+caixa.width/2-x*1000)<1);
+            assert.equal(await p.locator("#rxwa-attendant-panel,#rxwa-shortcut-panel").count(),1);
+            assert.deepEqual(await p.evaluate(()=>[document.activeElement.textContent,getSelection().anchorOffset]),["Rascunho",4]);
+        }
+        assert.deepEqual(await p.evaluate(()=>acoes),["guardar","rxwa-attendant","guardar","rxwa-shortcuts"]);
+        await p.setViewportSize({width:210,height:128});
+        await quadro(p);
+        const menu=p.locator("#rxwa-shortcut-panel");
+        const caixa=await menu.boundingBox();
+        assert.ok(caixa.x>=8 && caixa.y===6 && caixa.x+caixa.width<=202 && caixa.y+caixa.height<=122);
+        assert.ok(await menu.evaluate(b=>b.scrollHeight>b.clientHeight));
+        assert.deepEqual(await executarRx("atalhos"),estado());
+        await p.setViewportSize({width:800,height:500});
+        for(const x of [0,1]){
+            await executarRx("atalhos",x);
+            await quadro(p);
+            const caixa=await menu.boundingBox();
+            assert.ok(Math.abs((x ? 800-caixa.x-caixa.width : caixa.x)-8)<1);
+            assert.deepEqual(await executarRx("fechar"),estado());
+        }
+        assert.equal(await p.locator("#outro").textContent(),"Outro painel");
+        assert.equal(await p.locator("[contenteditable]").textContent(),"Rascunho");
+        assert.ok(!(await p.evaluate(()=>acoes)).includes("indevida"));
+        await p.close();
+    });
+    await t.test("troca manual de atendente, Escape e clique fora avisam uma vez, as consultas não avisam", async () => {
+        const p=await pagina();
+        await montar(p);
+        const executarRx = acao=>executar(p,acao);
+        await executarRx("estado");
+        await executarRx("atendente");
+        await p.locator("#rxwa-attendant-panel button").last().click();
+        await p.waitForFunction(()=>document.getElementById("rxwa-attendant-name").textContent==="Teste B");
+        assert.deepEqual(await executarRx("estado"),estado("","Teste B"));
+        await executarRx("atalhos");
+        await p.keyboard.press("Escape");
+        assert.deepEqual(await executarRx("estado"),estado("","Teste B"));
+        await executarRx("atendente");
+        await p.locator("#fora").click();
+        for(let i=0;i<5;i++)assert.deepEqual(await executarRx("estado"),estado("","Teste B"));
+        assert.deepEqual(await p.evaluate(()=>avisos),Array(3).fill("pmvni-rx-alterado"));
+        assert.ok(!(await p.evaluate(()=>acoes)).includes("indevida"));
+    });
+    assert.deepEqual(erros,[]);
+});

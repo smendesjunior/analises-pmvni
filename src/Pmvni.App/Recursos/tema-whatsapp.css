@@ -155,6 +155,18 @@ body #rxwa-toolbar, body #rxwa-shortcut-panel, body #rxwa-attendant-panel, body 
   max-width: calc(100vw - 16px);
 }
 body #rxwa-toolbar { padding-block: 6px; flex-wrap: wrap; }
+/* O RX usa as dimensões da barra ao redimensionar. Preserve a posição original ao soltar. */
+body > #rxwa-toolbar[data-pmvni-rx] { visibility: hidden !important; pointer-events: none !important; }
+body > #rxwa-toolbar[data-pmvni-rx] ~ #rxwa-attendant-panel { --rx-largura: 230px; --rx-altura: 300px; }
+body > #rxwa-toolbar[data-pmvni-rx] ~ #rxwa-shortcut-panel { --rx-largura: 260px; --rx-altura: 360px; }
+body > #rxwa-toolbar[data-pmvni-rx] ~ :is(#rxwa-attendant-panel,#rxwa-shortcut-panel) {
+  /* O RX também escreve left/top diretamente no quadro seguinte ao clique e no resize. */
+  --rx-menu: min(var(--rx-largura), 100vw - 16px);
+  width: var(--rx-menu);
+  max-height: min(var(--rx-altura), 100vh - 12px);
+  top: 6px !important;
+  left: clamp(8px, var(--pmvni-rx-centro, 50vw) - var(--rx-menu) / 2, 100vw - var(--rx-menu) - 8px) !important;
+}
 body #rxwa-toolbar #rxwa-settings { width: 32px; padding: 0 !important; font-size: 16px !important; }
 body #rxwa-toolbar #rxwa-attendant-name { min-width: 0; }
 body #rxwa-drag-handle { height: 32px; color: var(--rx-muted); border-radius: 4px; }

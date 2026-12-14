@@ -309,6 +309,14 @@ public static partial class ComandosApp
         ArquivoImportar or ArquivoAbrir or ArquivoRecentes or ArquivoSalvar or ArquivoSalvarComo
         or ArquivoExportarPdf or ArquivoDescartar or ArquivoFechar;
 
+    /// <summary>O formulário e o monitor de análise substituem as folhas, mesmo que haja um arquivo em memória.</summary>
+    internal static bool NaTelaDasFolhas(Modulo modulo, bool novoRelatorioAberto) =>
+        modulo == Modulo.Relatorios && !novoRelatorioAberto;
+
+    /// <summary>Atuam sobre o relatório já aberto. Abrir e importar outro relatório levam às folhas por conta própria.</summary>
+    internal static bool RequerFolhasVisiveis(string id) => SoDoRelatorio(id) || id is
+        ArquivoSalvar or ArquivoSalvarComo or ArquivoExportarPdf or ArquivoDescartar or ArquivoFechar;
+
     const string PrefixoSituacao = InicioSituacao + ".";
     const string PrefixoTema = ExibirTema + ".";
 

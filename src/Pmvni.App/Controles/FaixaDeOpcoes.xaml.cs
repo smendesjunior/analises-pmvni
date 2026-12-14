@@ -31,6 +31,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     public FaixaDeOpcoes()
     {
         InitializeComponent();
+        PrepararRx();
         SizeChanged += (_, e) => DimensionarTopo(e.NewSize.Width);
         Barra.Loaded += (_, _) =>
         {
@@ -110,6 +111,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     void DimensionarTopo(double largura)
     {
+        DimensionarRx(largura);
         Identidade.MaxWidth = Math.Clamp(largura * .28, 115, 315);
         // Só dados que mudam durante o trabalho ocupam a segunda linha. A ajuda fica no título.
         var mostrar = topoAtual != null && partes[topoAtual].Modulo is Modulo.Acompanhamento or Modulo.Pdf or Modulo.Correio;
@@ -219,6 +221,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         montando = true;
         try
         {
+            Baloes.Fechar(this);
             DefinirFaixa(f);
             Abas.Items.Clear();
             foreach (var a in f.Abas)
@@ -439,6 +442,9 @@ public sealed partial class FaixaDeOpcoes : UserControl
 
     void MontarBotoes()
     {
+        // A CommandBar pode reter o botão durante a transição. Solte o alvo antes de remover os comandos.
+        Baloes.Fechar(this);
+        ExibirRx();
         botaoEmissao = null;
         Barra.PrimaryCommands.Clear();
         visiveis.Clear();

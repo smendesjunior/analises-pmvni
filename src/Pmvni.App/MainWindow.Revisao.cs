@@ -219,7 +219,7 @@ public sealed partial class MainWindow
         ProcurarExecucaoDoAberto();
         Faixa.Ligar(ComandosApp.ExibirPropriedades, PropriedadesVisivel);
         // O CAD e os demais editores têm histórico próprio. Mantenha o grupo estável enquanto as folhas estão ocupadas.
-        var folhasVisiveis = moduloAtual == Modulo.Relatorios && !novoRelatorioAberto && sessao?.Atual is not null;
+        var folhasVisiveis = NaTelaDasFolhas && sessao?.Atual is not null;
         GrupoHistorico.Visibility = folhasVisiveis ? Visibility.Visible : Visibility.Collapsed;
         var desfazer = editavel && folhasVisiveis && sessao!.Revisao.PodeDesfazer;
         var refazer = editavel && folhasVisiveis && sessao!.Revisao.PodeRefazer;
@@ -765,7 +765,8 @@ public sealed partial class MainWindow
                 if (sessao is not null) await NaFilaAsync(() => sessao?.EnviarEstadoAsync() ?? Task.CompletedTask);
                 break;
             case "atalho":
-                if (Texto("tecla") is { } tecla && Atalhos.Comando(tecla) is { } id) await ExecutarComandoAsync(id);
+                // Uma mensagem da WebView pode chegar após a navegação para outro módulo ou para o formulário.
+                if (NaTelaDasFolhas && Texto("tecla") is { } tecla && Atalhos.Comando(tecla) is { } id) await ExecutarComandoAsync(id);
                 break;
             case "menuContexto":
                 if (GrupoDoClique(Texto("ref"), null) != grupoNaJanela && !await ResolverPendenciasAsync()) { if (sessao is not null) await sessao.EnviarEstadoAsync(); break; }

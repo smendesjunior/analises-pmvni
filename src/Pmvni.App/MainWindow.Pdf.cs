@@ -39,6 +39,7 @@ public sealed partial class MainWindow
         public List<FontePrancha> Fontes { get; init; } = [];
         public string[] Arquivos { get; init; } = [];
         public bool Comparacao { get; init; }
+        public string? AlcanceSemFontes { get; init; }
         public string? ChaveModelo { get; init; }
         public bool Consulta { get; init; }
         public double[]? ValoresCalculo { get; init; }

@@ -338,16 +338,20 @@ public sealed partial class PaginaNovoRelatorio
         Elevar(cartao, levantar: false);
         var raiz = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } } };
 
-        var topo = new Grid { Padding = new Thickness(20, 16, 20, 14), ColumnSpacing = 20, CornerRadius = new CornerRadius(7, 7, 0, 0) };
+        var topo = new Grid { Padding = new Thickness(20, 16, 20, 14), CornerRadius = new CornerRadius(7, 7, 0, 0) };
         // Brilho verde que nasce no canto superior esquerdo do cartão (o mesmo do monitor aprovado), em qualquer tema.
         topo.Background = new RadialGradientBrush
         {
             Center = new Point(0, 0), GradientOrigin = new Point(0, 0), RadiusX = 0.6, RadiusY = 1.5,
             GradientStops = { new() { Color = Windows.UI.Color.FromArgb(52, 47, 160, 95), Offset = 0 }, new() { Color = Windows.UI.Color.FromArgb(0, 47, 160, 95), Offset = 1 } },
         };
-        topo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        topo.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        topo.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        // Se os tempos disputarem espaço com a situação, a dupla passa para baixo do anel.
+        var linha = new LinhaComAcoes { LarguraMinimaDoTexto = 350 };
+        var progresso = new Grid { ColumnSpacing = 20 };
+        progresso.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        progresso.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        linha.Children.Add(progresso);
+        topo.Children.Add(linha);
 
         var anel = new Grid { Width = 92, Height = 92, VerticalAlignment = VerticalAlignment.Center };
         var aro = new ProgressRing
@@ -394,20 +398,26 @@ public sealed partial class PaginaNovoRelatorio
         anel.Children.Add(centro);
         ToolTipService.SetToolTip(anel, AutomationProperties.GetHelpText(BarraResumoEtapas));
         AutomationProperties.SetName(anel, "Progresso global da análise: " + TextoPercentual.Text);
-        topo.Children.Add(anel);
+        progresso.Children.Add(anel);
 
         var info = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        var linhaStatus = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        var linhaStatus = new PainelQuebra { Espaco = 12, EspacoLinhas = 4, CentrarNaLinha = true };
         var status = Id(Texto(TituloStatus.Text, "MnStatus"), "status");
+        status.TextWrapping = TextWrapping.Wrap;
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         linhaStatus.Children.Add(status);
         if (emCurso) linhaStatus.Children.Add(TagAoVivo("Ao vivo"));
         info.Children.Add(linhaStatus);
         if (!string.IsNullOrWhiteSpace(TextoEtapaAtual.Text))
         {
-            var atual = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var atual = new Grid { ColumnSpacing = 8 };
+            atual.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            atual.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
             atual.Children.Add(Glifo(Glifos.Executar, "MnGlifo", 13));
-            atual.Children.Add(Texto(TextoEtapaAtual.Text, "MnCorpo"));
+            var descricao = Texto(TextoEtapaAtual.Text, "MnCorpo");
+            descricao.TextWrapping = TextWrapping.Wrap;
+            Grid.SetColumn(descricao, 1);
+            atual.Children.Add(descricao);
             info.Children.Add(atual);
         }
         if (!string.IsNullOrWhiteSpace(TextoTotalEtapas.Text))
@@ -427,7 +437,7 @@ public sealed partial class PaginaNovoRelatorio
             info.Children.Add(etapa);
         }
         Grid.SetColumn(info, 1);
-        topo.Children.Add(info);
+        progresso.Children.Add(info);
 
         var tempos = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         tempos.Children.Add(LadrilhoDeTempo(Glifos.Relogio, "Tempo decorrido", relogio.Decorrido, relogio.Decorrido, out valorDecorrido));
@@ -435,8 +445,7 @@ public sealed partial class PaginaNovoRelatorio
         tempos.Children.Add(LadrilhoDeTempo(Glifos.Ano, MonitorChatGpt is null ? "Previsão de término" : "Tempo restante estimado", relogio.Previsao,
             string.IsNullOrEmpty(dicaPrevisao) ? relogio.Previsao : dicaPrevisao, out valorPrevisao));
         Id(valorPrevisao, "eta");
-        Grid.SetColumn(tempos, 2);
-        topo.Children.Add(tempos);
+        linha.Children.Add(tempos);
         raiz.Children.Add(topo);
 
         var trilha = TrilhaDasEtapas();
@@ -454,7 +463,7 @@ public sealed partial class PaginaNovoRelatorio
         grade.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         grade.Children.Add(IconeEmLadrilho(glifo, "MnIconeTile", 36));
         var textos = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        textos.Children.Add(Texto(rotulo, "MnLegenda"));
+        textos.Children.Add(Texto(rotulo, "MnLegendaQuebra"));
         campo = Texto("", "MnValor");
         campo.TextWrapping = TextWrapping.Wrap;
         MostrarTempo(campo, valor, dica);
@@ -584,7 +593,7 @@ public sealed partial class PaginaNovoRelatorio
         }
         Adicionar(TituloDePagina(Glifos.Painel, "Principais descobertas", "Constatações preliminares até a auditoria cruzada."), 0);
 
-        var contagens = new Grid { ColumnSpacing = 12 };
+        var contagens = new GradeAdaptavel { MaxColunas = 4, LarguraMinima = 196, Espaco = 12 };
         (string Estilo, string EstiloTexto, string Glifo, string Rotulo, string Valor, string Legenda, string Id)[] ladrilhos =
         [
             ("MnContagemAtende", "MnTagTextoSucesso", Glifos.Marca, "Atende", TotalAtende.Text, "conformidades", "ok"),
@@ -595,7 +604,6 @@ public sealed partial class PaginaNovoRelatorio
         for (var i = 0; i < ladrilhos.Length; i++)
         {
             var l = ladrilhos[i];
-            contagens.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
             var cartao = new Border { Style = Estilo<Style>(l.Estilo) };
             var pilha = new StackPanel { Spacing = 4 };
             var topo = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -608,19 +616,21 @@ public sealed partial class PaginaNovoRelatorio
             rotulo.HorizontalAlignment = HorizontalAlignment.Left;
             topo.Children.Add(rotulo);
             pilha.Children.Add(topo);
-            var base_ = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var base_ = new Grid { ColumnSpacing = 8 };
+            base_.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            base_.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
             var valor = Id(Texto(string.IsNullOrEmpty(l.Valor) ? "0" : l.Valor, l.EstiloTexto), l.Id);
             valor.FontSize = 28;
             valor.HorizontalAlignment = HorizontalAlignment.Left;
             base_.Children.Add(valor);
-            var leg = Texto(l.Legenda, "MnLegenda");
+            var leg = Texto(l.Legenda, "MnLegendaQuebra");
             leg.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(leg, 1);
             base_.Children.Add(leg);
             pilha.Children.Add(base_);
             cartao.Child = pilha;
             AutomationProperties.SetName(cartao, $"{l.Rotulo}: {l.Valor} {l.Legenda}");
             Elevar(cartao);
-            Grid.SetColumn(cartao, i);
             contagens.Children.Add(cartao);
         }
         Adicionar(contagens, 14);

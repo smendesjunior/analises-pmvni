@@ -1,4 +1,5 @@
 """PDF.js real no Edge. Usa PyMuPDF e Playwright, sem conta de IA ou arquivos de usuários."""
+from base64 import b64decode
 from pathlib import Path
 from urllib.parse import urlsplit
 import pymupdf
@@ -19,14 +20,44 @@ def prancha():
         doc.new_page(width=3370, height=2384).insert_text((100, 100), "Folha A0")
         return doc.tobytes()
 
+def colorido(rotulo, cor):
+    """Marcadores em posições fixas para conferir os pixels, inclusive em páginas giradas."""
+    with pymupdf.open() as doc:
+        for n, tinta in enumerate([cor, (0, 1, 0)], 1):
+            p = doc.new_page(width=300, height=240)
+            p.draw_rect((12, 12, 28, 28), fill=tinta, color=tinta)
+            p.insert_text((25, 45), f"{rotulo} {n}", fontsize=8)
+            p.draw_rect((114, 44, 126, 56), fill=(1, 1, 0), color=None)
+            p.insert_text((110, 70), "FORA", fontsize=6)
+            p.draw_rect((150, 50, 158, 60), fill=(0, 1, 1), color=None)
+            p.insert_text((147, 80), "PERTO", fontsize=6)
+            p.draw_rect((286, 226, 300, 240), fill=(1, 0, 1), color=None)
+            p.insert_text((225, 210), "DISTANTE")
+            if n == 2:
+                p.set_rotation(90)
+        return doc.tobytes()
+
+def conferir_pixel(m, indice, ponto, esperado):
+    """Confronta o PNG com a transformação inversa declarada à IA em crop."""
+    imagem = pymupdf.Pixmap(b64decode(m["data"][indice]))
+    a, b, _, d = m["refs"][indice]["crop"]
+    def projecao(fim):
+        u, v = fim[0]-a[0], fim[1]-a[1]
+        return ((ponto[0]-a[0])*u + (ponto[1]-a[1])*v)/(u*u+v*v)
+    x, y = int(projecao(b)*imagem.width), int(projecao(d)*imagem.height)
+    rgb = imagem.pixel(x, y)[:3]
+    assert all(abs(v-w)<5 for v,w in zip(rgb, esperado)), (ponto, esperado, rgb)
+
 def conferir(page):
     pdf = prancha()
+    arquivos = {"doc/principal": colorido("PRINCIPAL", (1, 0, 0)), "ref/"+"c"*64: colorido("ANEXO", (0, 0, 1)),
+                "doc/novo": colorido("NOVO", (0, 0, 1))}
     def recurso(route):
         uri = urlsplit(route.request.url)
         assert uri.netloc == 'pdf.pmvni.invalid'
         path = uri.path.lstrip("/")
         if path.startswith(("doc/", "ref/")):
-            return route.fulfill(body=pdf, content_type="application/pdf")
+            return route.fulfill(body=arquivos.get(path, pdf), content_type="application/pdf")
         raiz = ROOT / ("Pmvni.Legislacao/web" if path.startswith("pdfjs/") else "Pmvni.App/Recursos")
         tipo = "text/javascript" if path.endswith((".js", ".mjs")) else None
         route.fulfill(path=raiz / path, content_type=tipo)
@@ -36,7 +67,11 @@ def conferir(page):
         const channel=new EventTarget();
         channel.postMessage=m=>out.push(structuredClone(m));
         window.chrome.webview=channel;
-        window.enviar=m=>channel.dispatchEvent(new MessageEvent('message',{data:{key:'teste',...m}}));
+        window.chave='teste';
+        window.enviar=m=>{
+            if(m.type==='open' && m.key) window.chave=m.key;
+            channel.dispatchEvent(new MessageEvent('message',{data:{key:chave,...m}}));
+        };
     """)
     page.goto(ORIGIN + "/pdf.html")
     def receber(tipo):
@@ -168,6 +203,121 @@ def conferir(page):
     print("PDF.js OK · calibração, distância, retângulo, área, perímetro, ângulo e círculo")
     print("PDF.js OK · cálculo local, seleção estrita, entorno, contorno côncavo, duas regiões, página e PDF completo")
     print("PDF.js OK · seleção justa, texto cortado, região antiga, busca, clique de apontar e recorte reduzido")
+
+    comando("open", "opened", key="principal", filename="Principal.pdf")
+    def limpar():
+        comando("tool","items",name="Limpar seleção")
+    def rejeitar(alcance, local=False):
+        page.evaluate("m=>{out.length=0;enviar(m)}", dict(type="capture",scope=alcance,request="invalido",local=local))
+        resultado = page.wait_for_function("()=>out.find(m=>m.request==='invalido')?.type",timeout=5000).json_value()
+        assert resultado=="error", (alcance, local, resultado)
+    def botao(id):
+        page.locator("#"+id).click()
+        page.wait_for_function("()=>document.getElementById('notice').hidden")
+    vermelho, verde, azul = (255,0,0), (0,255,0), (0,0,255)
+    regiao = [[0,120],[100,120],[100,240],[0,240]]
+    poligono = [[0,120],[140,120],[140,150],[100,150],[100,240],[0,240]]
+    selecionar(poligono, kind="Contorno livre")
+    for rotacao, canto in [(0,[0,240]),(90,[0,120]),(180,[140,120]),(270,[140,240])]:
+        if rotacao:
+            botao("rotate")
+        estrita = captura(scope="Somente seleção")
+        item = estrita["refs"][0]
+        assert item["rotation"]==rotacao and item["crop"][0]==canto
+        assert not estrita["texts"] and "surroundingText" not in item and "text" not in item
+        conferir_pixel(estrita,0,(20,220),vermelho)
+        conferir_pixel(estrita,0,(120,190),(255,255,255))  # Fora do contorno, dentro da caixa.
+        botao("plus")
+        assert captura(scope="Somente seleção")["data"]==estrita["data"], "Zoom alterou o recorte"
+        botao("out")
+        entorno = captura(scope="Seleção e entorno")
+        item = entorno["refs"][0]
+        assert item["text"]=="PRINCIPAL 1", item
+        assert "PERTO" in item["surroundingText"] and "FORA" in item["surroundingText"]
+        assert "DISTANTE" not in item["surroundingText"]
+        assert len(entorno["data"])==1 and max(p[0] for p in item["crop"])<180 and min(p[1] for p in item["crop"])>85
+        conferir_pixel(entorno,0,(20,220),vermelho)
+        conferir_pixel(entorno,0,(120,190),(255,255,0))
+        conferir_pixel(entorno,0,(154,185),(0,255,255))
+    botao("rotate")
+    print("PDF.js OK · pixels mascarados, zoom, quatro rotações, limite da folha e entorno local")
+    limpar()
+    # Arraste de verdade em uma folha girada 90° e reduzida. Na tela, X segue Y do PDF e Y segue X.
+    botao("rotate")
+    page.evaluate("()=>{window.anterior=document.getElementById('sheet');enviar({type:'tool',name:'Ajustar página'})}")
+    page.wait_for_function("()=>document.getElementById('sheet')!==anterior")
+    botao("out")
+    marcas=page.locator("#marks").bounding_box()
+    kx,ky=marcas["width"]/240,marcas["height"]/300
+    page.evaluate("()=>out.length=0")
+    arrastar(marcas["x"]+175*kx,marcas["y"]+5*ky,58*kx,92*ky)
+    pontos=proximo_item()["pts"]
+    for medido,esperado in zip(pontos,[[5,175],[97,175],[97,233],[5,233]]):
+        assert all(abs(a-b)<1 for a,b in zip(medido,esperado)), pontos
+    assert captura(scope="Automático")["refs"][0]["text"]=="PRINCIPAL 1"
+    conferir_pixel(captura(scope="Somente seleção"),0,(20,220),vermelho)
+    limpar()
+    for _ in range(3):
+        botao("rotate")
+    selecionar([[150,15],[180,15],[180,40],[150,40]])
+    vazia=captura(scope="Seleção e entorno")
+    assert vazia["refs"][0]["text"]=="" and not vazia["texts"]
+    conferir_pixel(vazia,0,(160,25),(255,255,255))
+    limpar()
+    selecionar([[15,220],[50,220]],closed=False,kind="Distância")
+    conferir_pixel(captura(scope="Somente seleção"),0,(20,220),vermelho)
+    limpar()
+    selecionar([[285,0],[300,0],[300,15],[285,15]])
+    conferir_pixel(captura(scope="Somente seleção"),0,(295,5),(255,0,255))
+    limpar()
+    selecionar(regiao)
+    selecionar(regiao,page=2)
+    duas = captura(scope="Automático")
+    assert [i["text"] for i in duas["refs"]]==["PRINCIPAL 1","PRINCIPAL 2"]
+    assert [i["rotation"] for i in duas["refs"]]==[0,90]
+    conferir_pixel(duas,0,(20,220),vermelho)
+    conferir_pixel(duas,1,(20,220),verde)
+    folha = captura(scope="Prancha atual")
+    assert [i["page"] for i in folha["refs"]]==[2,2]
+    ref = "c"*64
+    comando("reference","referenceResult",request="ref",url=ORIGIN+"/ref/"+ref,filename="Anexo.pdf")
+    selecionar(regiao,reference=ref,filename="Nome antigo.pdf",text="ANTIGO",surroundingText="ANTIGO")
+    tres = captura(scope="Seleção e entorno")
+    assert [i["text"] for i in tres["refs"]]==["PRINCIPAL 1","PRINCIPAL 2","ANEXO 1"]
+    assert tres["refs"][2]["filename"]=="Anexo.pdf" and tres["refs"][2]["reference"]==ref
+    assert "ANTIGO" not in str(tres["refs"])
+    for j,cor in enumerate((vermelho,verde,azul)):
+        conferir_pixel(tres,j,(20,220),cor)
+    ref_completa=captura(scope="PDF completo")
+    assert len(ref_completa["texts"])==2 and all("ANEXO" in p["text"] for p in ref_completa["texts"])
+    assert all(i["reference"]==ref for i in ref_completa["refs"])
+    print("PDF.js OK · ordem das imagens, duas páginas, orientação nativa e referência distinta")
+
+    # Trocar de PDF cancela uma captura em andamento e descarta referências e seleções anteriores.
+    page.evaluate("""()=>{out.length=0; enviar({type:'capture',scope:'PDF completo',request:'antigo'});
+        enviar({type:'open',key:'novo',filename:'Novo.pdf'})}""")
+    receber("opened")
+    assert not page.evaluate("()=>out.some(m=>m.request==='antigo')")
+    nova=captura(scope="Automático")
+    assert len(nova["refs"])==1 and nova["refs"][0]["kind"]=="Página" and "NOVO 1" in nova["refs"][0]["text"]
+    conferir_pixel(nova,0,(20,220),azul)
+    rejeitar("Seleção e entorno")
+    rejeitar("Seleção e entorno",local=True)
+    comando("goto","items",item=nova["refs"][0])
+    for alcance in ("Somente seleção","Seleção e entorno"):
+        rejeitar(alcance)
+        rejeitar(alcance,local=True)
+    for alcance in ("Prancha atual","PDF completo"):
+        pagina=captura(scope=alcance)
+        assert len(pagina["refs"])==len(pagina["data"])==1, "A página restaurada foi enviada em dobro"
+    for pontos in ([[10,10],[20,20],[30,30]], [[-8,30],[-2,30],[-2,50],[-8,50]],
+                   [[0,0],[0.001,0],[0.001,0.001],[0,0.001]]):
+        limpar()
+        selecionar(pontos)
+        for alcance in ("Somente seleção","Seleção e entorno","Automático"):
+            rejeitar(alcance)
+        rejeitar("Automático",local=True)
+    print("PDF.js OK · troca de arquivo, sem duplicar página, sem ampliar região inválida ou seleção ausente")
 
 if __name__ == "__main__":
     with sync_playwright() as pw:

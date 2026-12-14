@@ -38,12 +38,25 @@ test('só versão, documentação e notas não acionam cenários funcionais', ()
     assert.deepEqual([p.dotnet,p.node,p.python,p.cenarios],[[],[],[],['abertura']]);
 });
 
-test('WhatsApp e RX compartilham o mesmo ensaio e dispensam PDF, CAD, kit e mapa', () => {
+test('WhatsApp e RX verificam barra e tema e dispensam PDF, CAD, kit e mapa', () => {
     const p = plano('src/Pmvni.App/Recursos/tema-whatsapp.css','src/Pmvni.App/Recursos/RXAssistente/content.js');
-    assert.deepEqual(p.node,['tests/visor/tema-whatsapp.test.cjs']);
+    assert.deepEqual(p.node,['tests/visor/barra-rx.test.cjs','tests/visor/tema-whatsapp.test.cjs']);
     assert.deepEqual(projetos(p), ['Revisao']);
     assert.deepEqual(p.cenarios,['abertura','comandos']);
     assert.deepEqual(p.python,[]);
+});
+
+test('regressões de interface e imóveis exercitam o executável e as pontes', () => {
+    const completo = planejar(c,{base,arquivos:[],completa:true});
+    for (const [arquivo,cenario] of [
+        ['Controles/Baloes.cs','baloes'], ['Controles/AreaDeAvisos.cs','avisos'],
+        ['MainWindow.Imoveis.cs','imoveis'], ['Sites/ScriptsSites.cs','imoveis'],
+        ['Logica/EvidenciasPdf.cs','pdf']
+    ]) {
+        assert.ok(completo.cenarios.includes(cenario), cenario);
+        assert.ok(plano('src/Pmvni.App/' + arquivo).cenarios.includes(cenario), arquivo);
+    }
+    assert.ok(plano('src/Pmvni.App/Recursos/barra-rx.js').node.includes('tests/visor/barra-rx.test.cjs'));
 });
 
 test('avisos do Windows e WhatsApp verificam o contador e o trilho', () => {

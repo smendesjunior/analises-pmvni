@@ -94,9 +94,8 @@ public sealed partial class MainWindow
     {
         void Falhar(string mensagem, bool cancelada = false, bool semIa = false) =>
             EnviarCad(new { tipo = "assistente.falha", pedido, mensagem, cancelada, semIa });
-        // Uma pergunta feita logo após cancelar espera a consulta anterior terminar de encerrar (no máximo 10 s).
-        for (var i = 0; i < 100 && consultaIaAssistente is { IsCancellationRequested: true }; i++) await Task.Delay(100);
-        if (consultaIaAssistente != null) { Falhar("Há uma consulta à IA em andamento. Aguarde a resposta ou cancele a consulta."); return; }
+        // Registre já o próximo pedido para que ele também possa ser cancelado enquanto o anterior encerra.
+        if (consultaIaAssistente is { IsCancellationRequested: false }) { Falhar("Há uma consulta à IA em andamento. Aguarde a resposta ou cancele a consulta."); return; }
         if (documentoCad is not { } doc) { Falhar("Abra um desenho antes."); return; }
         var marca = doc.MarcaDoHistorico();
         var consulta = CancellationTokenSource.CreateLinkedTokenSource(vidaCad.Token);
@@ -154,6 +153,7 @@ public sealed partial class MainWindow
                         resumo = await Task.Run(() => doc.ResumoParaIa(layout, ids, limite));
                         if (IaCad.Serializar(resumo).Length < IaCad.LimiteContexto - 12000) break;
                     }
+                    var solicitadas = new MedicoesSolicitadasCad();
                     var medicoes = new List<object>();
                     var rotulos = new List<string>();
                     var usadas = new List<string>();
@@ -190,6 +190,12 @@ public sealed partial class MainWindow
                         }
                         // A medição é do app: a IA só escolhe qual pedir. Argumento inválido volta para ela como erro.
                         var args = lido.Args;
+                        if (!solicitadas.Registrar(ferramenta, args))
+                        {
+                            var local = rotulos.Count > 0 ? " O app já calculou " + string.Join("; ", rotulos) + "." : "";
+                            Falhar("A IA repetiu a mesma medição. A consulta foi encerrada para evitar nova chamada." + local);
+                            return;
+                        }
                         EnviarCad(new { tipo = "assistente.progresso", pedido, texto = "Medindo no app (" + CortarIaCad(ferramenta, 30) + ") e consultando a IA de novo…" });
                         try
                         {
@@ -499,9 +505,13 @@ public sealed partial class MainWindow
 
     static List<string> IdsDaMensagemCad(JsonElement msg, int maximo)
     {
-        if (!msg.TryGetProperty("ids", out var lista) || lista.ValueKind != JsonValueKind.Array) return [];
-        var ids = lista.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!)
-            .Where(s => s.Length is > 0 and <= 80).Distinct(StringComparer.Ordinal).Take(maximo + 1).ToList();
+        if (!msg.TryGetProperty("ids", out var lista) || lista.ValueKind != JsonValueKind.Array)
+            throw new InvalidOperationException("A seleção não chegou ao aplicativo. Selecione a região de novo.");
+        // Só uma lista explicitamente vazia autoriza o layout inteiro. Não descarte IDs inválidos em silêncio.
+        var ids = lista.EnumerateArray().Select(v =>
+            v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 and <= 80 } id && !string.IsNullOrWhiteSpace(id)
+                ? id : throw new InvalidOperationException("A seleção contém uma entidade inválida. Selecione a região de novo."))
+            .Distinct(StringComparer.Ordinal).Take(maximo + 1).ToList();
         if (ids.Count > maximo) throw new InvalidOperationException($"Selecione até {maximo} entidades.");
         return ids;
     }

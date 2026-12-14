@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Agentes;
@@ -7,6 +8,47 @@ namespace Pmvni.App;
 public sealed partial class SeletoresPerfilPlugin : UserControl
 {
     public SeletoresPerfilPlugin() => InitializeComponent();
+
+    // --captura faixas usa o cartão real do perfil de teste, sem mover o mouse, abrir menus ou mudar escolhas.
+    internal static async Task CapturarRealcesAsync(PaginaAjustes pagina, string pasta, int largura)
+    {
+        var destino = Directory.CreateDirectory(Path.Combine(pasta, "seletores")).FullName;
+        var rolagem = pagina.Rolagem.VerticalOffset;
+        try
+        {
+            // A consulta do catálogo pode substituir os cartões durante a primeira renderização.
+            for (var tentativa = 0; tentativa < 30; tentativa++)
+            {
+                var cartao = pagina.GruposDoPlugin.Children.Concat(pagina.GradeComparativo.Children)
+                    .OfType<ContentPresenter>().FirstOrDefault(c => c.Content is CartaoGrupoAnalise && c.IsLoaded && c.ActualWidth > 0);
+                if (cartao?.Content is not CartaoGrupoAnalise { Seletores: var s }) { await Task.Delay(100); continue; }
+                var topo = s.TransformToVisual(pagina.Rolagem).TransformPoint(new Windows.Foundation.Point()).Y;
+                pagina.Rolagem.ChangeView(null, Math.Max(0, rolagem + topo - pagina.Rolagem.ViewportHeight * .45), null, true);
+                await Task.Delay(120);
+                if (!s.IsLoaded) continue;
+                if (await CapturarAsync(s.EscolherModelo, s.EscolherNivel, "modelo") &&
+                    await CapturarAsync(s.EscolherNivel, s.EscolherModelo, "inteligencia")) return;
+
+                async Task<bool> CapturarAsync(Button ativo, Button outro, string nome)
+                {
+                    if (!ativo.IsLoaded || !outro.IsLoaded) return false;
+                    VisualStateManager.GoToState(outro, "Normal", false);
+                    if (!VisualStateManager.GoToState(ativo, "PointerOver", false))
+                        throw new InvalidOperationException("O seletor não tem o estado PointerOver.");
+                    try
+                    {
+                        await Task.Delay(220);
+                        if (!cartao.IsLoaded || !ativo.IsLoaded) return false;
+                        await CapturaXaml.CapturarXamlAsync(pagina, Path.Combine(destino, $"{largura}-{nome}.png"));
+                        return cartao.IsLoaded;
+                    }
+                    finally { if (ativo.IsLoaded) VisualStateManager.GoToState(ativo, "Normal", false); }
+                }
+            }
+            throw new InvalidOperationException("O cartão dos seletores não ficou disponível para captura.");
+        }
+        finally { pagina.Rolagem.ChangeView(null, rolagem, null, disableAnimation: true); }
+    }
 
     /// <summary>Devolve a atualização visual usada depois de gravar uma pré-definição em lote.</summary>
     internal Action<PerfilDoPlugin> Configurar(string etapa, PerfilDoPlugin atual, PerfilDoPlugin padrao,
