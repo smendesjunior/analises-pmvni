@@ -2,6 +2,12 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.0.5
+
+- Se um documento mudar, desaparecer ou ficar indisponível durante a conferência final, o Editor avisa ao abrir o relatório e conclui a entrega sem pedir retomada.
+- As tabelas de iluminação e índices usam um ícone padrão quando o nome recebido é desconhecido. O relatório mantém a formatação e as seções editáveis.
+- A conferência de campos em branco ignora as referências internas da auditoria e continua indicando pendências no texto do relatório.
+
 ## 7.0.4
 
 - No E-mail, o botão Pesquisar volta a mostrar o campo de busca pronto para digitar, inclusive em janelas estreitas. Use Enter para pesquisar em todos os e-mails ou Esc para fechar o campo.

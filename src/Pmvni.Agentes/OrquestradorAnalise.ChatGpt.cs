@@ -316,7 +316,8 @@ public sealed partial class OrquestradorAnalise
             string[] ArgsDeRetomada(string sessao) => ArgumentosDoCoordenador(pe.Provedor, plugin, rota, pe.Pecas, resposta, sessao);
 
             // C1: a validação da entrega está em ValidarEntregaChatGpt (a reauditoria usa a mesma).
-            void ValidarEntrega() => ValidarEntregaChatGpt(pe, pasta, plugin, claude, idExecucao, diario, ct);
+            string? avisoEntrada = null;
+            void ValidarEntrega() => ValidarEntregaChatGpt(pe, pasta, plugin, claude, idExecucao, diario, ct, avisoEntrada: avisoEntrada);
 
             string? pendenciaGerador = null;
             async Task<bool> RemontarAuditadoAsync()
@@ -416,9 +417,20 @@ public sealed partial class OrquestradorAnalise
                             sessaoCoordenador = null;
                             File.Delete(arquivoSessao);
                         }
-                        // 2026-11-28: o coordenador fica no modelo que o plugin define (grupos.json); sem troca fixa por recusa de modelo.
-                        if (EntradaChatGpt(pe, EntradasDoProcesso(pe, ct), fontes, ct) != entrada)
-                            throw new IOException("Entrada alterada durante a análise. Atualizando o manifesto.");
+                        // A conferência final é informativa. Preserve a entrada entregue ao agente e valide o pacote normalmente.
+                        string detalheEntrada = "";
+                        try
+                        {
+                            if (EntradaChatGpt(pe, EntradasDoProcesso(pe, ct), fontes, ct) != entrada)
+                                avisoEntrada = "A entrada mudou durante a análise. Confira se o relatório reflete a versão atual dos documentos.";
+                        }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            avisoEntrada = "Não foi possível conferir a entrada ao final da análise. Confira se o relatório reflete a versão atual dos documentos.";
+                            detalheEntrada = e.Message;
+                        }
+                        if (avisoEntrada is not null) diario.Registrar("aviso", avisoEntrada, detalheEntrada);
                         var remontadaLocal = !File.Exists(entrega) && await RemontarAuditadoAsync();
                         if (File.Exists(entrega))
                         {
@@ -641,7 +653,8 @@ public sealed partial class OrquestradorAnalise
     // processo claramente errado na capa, ou um relatório que não renderiza no modelo. O resto o Editor aceita e registra no campo
     // conferir do item afetado para a janela de revisão, com o aviso também no manifesto (rastreio).
     // 2026-11-29: saiu de dentro de ExecutarComDiarioAsync para a reauditoria usar a mesma validação.
-    void ValidarEntregaChatGpt(PedidoExecucao pe, string pasta, string plugin, bool claude, string idExecucao, DiarioAnaliseChatGpt diario, CancellationToken ct, string? avisoEtapa = null)
+    void ValidarEntregaChatGpt(PedidoExecucao pe, string pasta, string plugin, bool claude, string idExecucao, DiarioAnaliseChatGpt diario,
+        CancellationToken ct, string? avisoEtapa = null, string? avisoEntrada = null)
     {
         var entrega = Path.Combine(pasta, "entrega-plugin.rpmvni");
         var pacote = Path.Combine(pasta, NomePacoteChatGpt);
@@ -659,6 +672,8 @@ public sealed partial class OrquestradorAnalise
             avisos.Add(new(motivo, ObsAConferir.Acrescentar(projeto, ids, motivo, reserva ?? DoGrupo15)));
             diario.Registrar("aviso", "Obs. a conferir registrada pelo Editor", motivo);
         }
+        // Sem itens associados, o aviso geral aparece ao abrir o relatório, inclusive em outra sessão.
+        if (avisoEntrada is not null) avisos.Add(new(avisoEntrada, []));
         if (avisoEtapa is not null) Obs(avisoEtapa);
         if (obsCapa is not null) Obs(obsCapa, p => p.Incluidos.FirstOrDefault());
         if (!ConferenciaCobreTodosOsGrupos(conferenciaAtual, idExecucao))

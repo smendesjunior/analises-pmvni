@@ -237,7 +237,12 @@ public static class Conferencia
                             erros.Add("Campo de publicação sem conteúdo: " + (local.Length == 0 ? campo : local + "." + campo));
                     }
             var pend = new SortedSet<string>(Comparer<string>.Create(Dados.ComparaPontosDeCodigo));
-            foreach (var s in Textos(d)) foreach (var m in Colchetes(s)) pend.Add(m);
+            // O registro interno contém referências da auditoria, como [[OF-ART]], que não vão para o relatório.
+            foreach (var (campo, valor) in d)
+            {
+                if (campo == "_conferencia_chatgpt") continue;
+                foreach (var s in Textos(valor)) foreach (var m in Colchetes(s)) pend.Add(m);
+            }
             if (pend.Count > 0)
                 erros.Add("Campos ainda não preenchidos (texto entre colchetes): " + string.Join("; ", pend.Take(12)) + (pend.Count > 12 ? " …" : ""));
         }

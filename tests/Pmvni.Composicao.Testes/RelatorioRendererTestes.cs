@@ -247,17 +247,40 @@ public class RelatorioRendererTestes : IDisposable
     }
 
     [Fact]
+    public void icones_desconhecidos_nao_substituem_o_relatorio_pela_previa_em_texto()
+    {
+        string ComIcones(string ambiente, string indice) => GravarModelo(json =>
+        {
+            var dados = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+            dados["iluminacao"]!["ambientes"]![0]!["icone"] = ambiente;
+            dados["indices"]!["linhas"]![0]!["icone"] = indice;
+            return dados.ToJsonString();
+        });
+        var caminho = ComIcones("janela", "indice-novo");
+        var bytes = File.ReadAllBytes(caminho);
+        var op = new OpcoesRender(false, true, ImagensSoNaPasta: true, EditarTextos: true);
+        var previa = RelatorioRenderer.PreviaParaRevisao(bytes, caminho, op, _modelo);
+        Assert.NotEmpty(previa.Refs);
+        Assert.DoesNotContain("Prévia em texto", previa.Html);
+        var esperado = ComIcones("sun", "plot");
+        Assert.Equal(RelatorioRenderer.Renderizar(esperado, op, _modelo).Html, previa.Html);
+        Assert.Equal(previa.Html, RelatorioRenderer.Renderizar(bytes, caminho, op, _modelo).Html);
+    }
+
+    [Fact]
     public void referencias_de_achados_nao_sao_campos_de_modelo()
     {
         var dados = new Dictionary<string, object?>
         {
-            ["conclusao"] = "Ver [[G03-02]]. [Campo obrigatório] [[GXX-02]] [[G04-01]",
-            ["_conferencia_chatgpt"] = new Dictionary<string, object?> { ["evidencia"] = "Correspondência a confirmar; ver [[G01-VERSAO]]." },
+            ["conclusao"] = "Ver [[G03-02]]. [Campo obrigatório] [[GXX-02]] [[G04-01] [[OF-VISIVEL]]",
+            ["_conferencia_chatgpt"] = new Dictionary<string, object?> { ["evidencia"] = "Ver [[G01-VERSAO]] e [[OF-TITULARIDADE]]." },
         };
         var erros = Pmvni.Composicao.Kit.Conferencia.Conferir(dados, _ => true, rascunho: false);
         var erro = Assert.Single(erros, e => e.StartsWith("Campos ainda não preenchidos", StringComparison.Ordinal));
         Assert.DoesNotContain("[[G03-02]", erro);
         Assert.DoesNotContain("G01-VERSAO", erro);
+        Assert.DoesNotContain("OF-TITULARIDADE", erro);
+        Assert.Contains("OF-VISIVEL", erro);
         Assert.Contains("[Campo obrigatório]", erro);
         Assert.Contains("[[GXX-02]", erro);
         Assert.Contains("[[G04-01]", erro);

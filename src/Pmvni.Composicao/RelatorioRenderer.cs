@@ -241,8 +241,11 @@ public static class RelatorioRenderer
         {
             var apresentacao = Dados.Obter(linhas[i], "apresentacao");
             var linha = new Dictionary<string, object?>(Dados.Dict(linhas[i]));
-            if (Dados.Obter(linha, "icone") is not string { Length: > 0 })
+            // Um nome de ícone enviado fora do catálogo não deve invalidar a tabela inteira.
+            if (Dados.Obter(linha, "icone") is not string { Length: > 0 } icone)
                 linha["icone"] = grupo == "iluminacao" ? "bed" : "plot";
+            else if (!Icones.Ic.ContainsKey(icone))
+                linha["icone"] = grupo == "iluminacao" ? "sun" : "plot";
             linhas[i] = linha;
             if (!PythonTexto.Verdadeiro(apresentacao)) continue;
             var situacao = Dados.Obter(apresentacao, "situacao") as string;

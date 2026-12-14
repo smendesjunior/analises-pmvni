@@ -852,6 +852,72 @@ public partial class OrquestradorTestes
         finally { Directory.Delete(raiz, true); }
     }
 
+    sealed class AoIniciarGrupos(Action acao) : IProgress<ProgressoAnalise>
+    {
+        public void Report(ProgressoAnalise valor)
+        {
+            if (valor.Situacao?.Etapa == "analisar_grupos") acao();
+        }
+    }
+
+    [Theory]
+    [InlineData("alterada", "A entrada mudou durante a análise.")]
+    [InlineData("removida", "A entrada mudou durante a análise.")]
+    [InlineData("bloqueada", "Não foi possível conferir a entrada ao final da análise.")]
+    [InlineData("inalterada", null)]
+    public async Task AnaliseChatGpt_ConfereEntradaSemInterromperEntrega(string estado, string? esperado)
+    {
+        using var c = new Cena("conferencia-entrada", "ok", Provedor.ChatGpt);
+        var skill = Path.Combine(c.Pasta, "analise-chatgpt");
+        var refs = Directory.CreateDirectory(Path.Combine(skill, "references")).FullName;
+        File.WriteAllText(Path.Combine(refs, "grupos.json"), "[]");
+        var rodadas = Path.Combine(c.Pasta, "rodadas.txt");
+        var cenario = Path.Combine(c.Pasta, "cenario-plugin.json");
+        File.WriteAllText(cenario, JsonSerializer.Serialize(new
+        {
+            analise_chatgpt = new { pacote = RelatorioFicticio(c), rodadas, pausa = "", montagem_invalida = "" }
+        }));
+        var pedido = c.Pedido(Provedor.ChatGpt) with
+        {
+            RotaCodex = "openai",
+            Pecas = c.Pecas with { AnaliseChatGpt = skill, VersaoAnaliseChatGpt = OrquestradorAnalise.VersaoMinimaAnaliseChatGpt, Node = c.Pecas.Codex }
+        };
+        var orq = new OrquestradorAnalise
+        {
+            AmbienteExtra = new Dictionary<string, string> { ["AGENTE_FALSO_CENARIO"] = cenario },
+            CaminhoTravaDoKit = c.TravaDoKit
+        };
+        // A intervenção ocorre após a gravação da entrada, sem depender do tempo de resposta do agente.
+        var peca = Path.Combine(c.Processo.Pasta, "PROJETO", "INICIAL", "planta-ficticia.pdf");
+        var hashInicial = EstadoDisco.Ler(peca).Sha256;
+        FileStream? trava = null;
+        var progresso = new AoIniciarGrupos(() =>
+        {
+            if (estado == "alterada") File.WriteAllText(peca, "nova versão");
+            if (estado == "removida") File.Delete(peca);
+            if (estado == "bloqueada") trava = File.Open(peca, FileMode.Open, FileAccess.Read, FileShare.None);
+        });
+        using var ct = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        FimAnalise fim;
+        try { fim = await orq.ExecutarAsync(pedido, progresso, ct.Token); }
+        finally { trava?.Dispose(); }
+
+        Assert.True(fim.Situacao == "aguardando_abertura", fim.Mensagem);
+        Assert.Single(File.ReadAllLines(rodadas));
+        var pasta = OrquestradorAnalise.PastaAnaliseChatGpt(c.RaizDados, c.Processo.Pasta, c.Registro.Pasta);
+        Assert.Contains(hashInicial, File.ReadAllText(Path.Combine(pasta, "entrada-editor.json")));
+        var avisos = Pacote.Ler(fim.Documento!).Conteudo.Manifesto.Avisos.Where(a => a.Itens.Count == 0);
+        if (esperado is null)
+        {
+            Assert.DoesNotContain(avisos, a => a.Mensagem.Contains("entrada", StringComparison.OrdinalIgnoreCase));
+            return;
+        }
+        var aviso = Assert.Single(avisos, a => a.Mensagem.StartsWith(esperado, StringComparison.Ordinal));
+        var diario = Assert.Single(DiarioAnaliseChatGpt.Listar(Path.Combine(pasta, DiarioAnaliseChatGpt.Pasta)));
+        var eventos = File.ReadLines(DiarioAnaliseChatGpt.LogDe(diario.Arquivo)).Select(l => JsonSerializer.Deserialize<EventoDoPlugin>(l)!);
+        Assert.Single(eventos, e => e.Tipo == "aviso" && e.Titulo == aviso.Mensagem);
+    }
+
     [Theory]
     [InlineData("openai")]
     [InlineData("codex-lb")]
