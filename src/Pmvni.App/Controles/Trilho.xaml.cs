@@ -91,8 +91,8 @@ public sealed partial class Trilho : UserControl
         i.Selo.VerticalAlignment = Expandido ? VerticalAlignment.Center : VerticalAlignment.Top;
         i.Selo.Margin = Expandido ? new Thickness(2, 0, 0, 0) : new Thickness(0, -5, 0, 0);
         var circulo = (Border)i.Selo.Child;
-        circulo.Height = circulo.Width = Expandido ? 17.6 : 14;
-        i.SeloTexto.FontSize = Expandido ? 8.8 : 7.5;
+        circulo.Height = circulo.Width = Expandido ? 17.6 : 16;
+        i.SeloTexto.FontSize = Expandido ? 8.8 : 8.5;
     }
 
     void AtualizarAlternador()
@@ -169,6 +169,7 @@ public sealed partial class Trilho : UserControl
                 Style = (Style)Resources["PmvniSeloContornoStyle"], Child = seloFundo,
             };
             AutomationProperties.SetAccessibilityView(selo, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            Canvas.SetZIndex(selo, 1);
             faixaIcone.Children.Add(selo);
             conteudo.Children.Add(faixaIcone);
             conteudo.Children.Add(rotulo);
@@ -212,6 +213,10 @@ public sealed partial class Trilho : UserControl
         if (novo is { } n) selos[m] = n; else selos.Remove(m);
         PintarSelo(m);
     }
+
+    internal bool SeloComEspaco(Modulo m) => itens.TryGetValue(m, out var i)
+        && i.SeloTexto.ActualWidth > 0 && i.SeloTexto.ActualHeight > 0 && !i.SeloTexto.IsTextTrimmed
+        && i.Selo.ActualWidth >= i.SeloTexto.ActualWidth && i.Selo.ActualHeight >= i.SeloTexto.ActualHeight;
 
     /// <summary>O que o selo do módulo mostra agora (null = escondido). Para o modo --captura e os roteiros.</summary>
     internal string? TextoDoSelo(Modulo m) => itens.TryGetValue(m, out var i) && i.Selo.Visibility == Visibility.Visible ? i.SeloTexto.Text : null;

@@ -2,6 +2,11 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.13.1
+
+- O selo do WhatsApp também consulta o botão Conversas e os marcadores de mensagens não lidas. A contagem é conferida a cada quatro segundos, mesmo sem mudança no título da página.
+- Os números da barra lateral recolhida ficaram maiores.
+
 ## 6.13.0
 
 - WhatsApp, GPI, Alfresco e GED (Essencial) ganharam espaço vertical com a remoção do cabeçalho abaixo dos comandos.

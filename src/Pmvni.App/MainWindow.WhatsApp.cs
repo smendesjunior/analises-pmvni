@@ -28,6 +28,9 @@ public sealed partial class MainWindow
     Task? iniciandoWhatsApp;
     InfoBar? avisoWhatsApp;
     readonly PendenciasWhatsApp pendenciasWhatsApp = new();
+    readonly DispatcherTimer relogioWhatsApp = new() { Interval = TimeSpan.FromSeconds(4) };
+    bool lendoSeloWhatsApp;
+    int navegacaoWhatsApp;
     readonly DispatcherTimer esperaAvisoWhatsApp = new() { Interval = TimeSpan.FromSeconds(2) };
     CoreWebView2Notification? ultimoAvisoWhatsApp;
     uint? idAvisoWhatsApp;
@@ -61,6 +64,7 @@ public sealed partial class MainWindow
 
     void RegistrarComandosWhatsApp()
     {
+        relogioWhatsApp.Tick += async (_, _) => await AtualizarSeloWhatsAppAsync();
         esperaAvisoWhatsApp.Tick += (_, _) =>
         {
             esperaAvisoWhatsApp.Stop();
@@ -218,7 +222,7 @@ public sealed partial class MainWindow
             await InstalarRxIncluidaAsync(core.Profile);
             core.PermissionRequested += AoPedirPermissaoWhatsApp;
             core.NavigationStarting += (_, _) => LimparPendenciasWhatsApp();
-            core.DocumentTitleChanged += (_, _) => AtualizarSeloWhatsApp(core);
+            core.DocumentTitleChanged += async (_, _) => await AtualizarSeloWhatsAppAsync();
             try
             {
                 core.NotificationReceived += AoReceberAvisoWhatsApp;
@@ -241,7 +245,11 @@ public sealed partial class MainWindow
             core.NavigationCompleted += (_, e) =>
             {
                 if (fechada) return;
-                if (e.IsSuccess) AtualizarSeloWhatsApp(core);
+                if (e.IsSuccess && PendenciasWhatsApp.EhWhatsApp(core.Source))
+                {
+                    relogioWhatsApp.Start();
+                    _ = AtualizarSeloWhatsAppAsync();
+                }
                 if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
                     AvisarWhatsApp(InfoBarSeverity.Warning, "A página não abriu",
                         $"{EnderecoWhatsApp} não respondeu ({e.WebErrorStatus}). Confira a conexão e use Atualizar.");
@@ -280,16 +288,45 @@ public sealed partial class MainWindow
 
     void LimparPendenciasWhatsApp()
     {
+        navegacaoWhatsApp++;
+        relogioWhatsApp.Stop();
         esperaAvisoWhatsApp.Stop();
         EncerrarAvisoWhatsApp();
         pendenciasWhatsApp.Reiniciar(Environment.TickCount64);
         if (!fechada) TrilhoModulos.DefinirSelo(Modulo.WhatsApp, null, null);
     }
 
-    void AtualizarSeloWhatsApp(CoreWebView2 core)
+    async Task AtualizarSeloWhatsAppAsync()
     {
-        if (fechada || !PendenciasWhatsApp.EhWhatsApp(core.Source)) return;
-        var aumentou = pendenciasWhatsApp.Atualizar(core.DocumentTitle, Environment.TickCount64);
+        if (fechada || lendoSeloWhatsApp || !relogioWhatsApp.IsEnabled || NucleoWhatsApp is not { } core) return;
+        var pagina = navegacaoWhatsApp;
+        lendoSeloWhatsApp = true;
+        try
+        {
+            if (!PendenciasWhatsApp.EhWhatsApp(core.Source)) return;
+            var leitura = await core.ExecuteScriptAsync(PendenciasWhatsApp.LerPagina);
+            if (fechada || pagina != navegacaoWhatsApp || !PendenciasWhatsApp.EhWhatsApp(core.Source)) return;
+            using var json = JsonDocument.Parse(leitura);
+            var dados = json.RootElement;
+            int? geral = null;
+            int visiveis = 0;
+            if (dados.ValueKind == JsonValueKind.Object)
+            {
+                geral = dados.GetProperty("geral").GetInt32();
+                visiveis = dados.GetProperty("visiveis").GetInt32();
+            }
+            AplicarContagemWhatsApp(core.DocumentTitle, geral, visiveis);
+        }
+        catch (Exception e)
+        {
+            if (!fechada && pagina == navegacaoWhatsApp) GravarErroDeSelo("whatsapp.contagem", e);
+        }
+        finally { lendoSeloWhatsApp = false; }
+    }
+
+    void AplicarContagemWhatsApp(string titulo, int? geral, int visiveis)
+    {
+        var aumentou = pendenciasWhatsApp.Atualizar(titulo, Environment.TickCount64, geral, visiveis);
         var total = pendenciasWhatsApp.Total;
         TrilhoModulos.DefinirSelo(Modulo.WhatsApp, total, total is { } n ? SeloDePendentes.NaoLidas(n) : null);
         if (total == 0) EncerrarAvisoWhatsApp();

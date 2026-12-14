@@ -8,6 +8,7 @@ public class PendenciasWhatsAppTestes
     [Theory]
     [InlineData("WhatsApp", 0, null)]
     [InlineData("(1) WhatsApp", 1, "1")]
+    [InlineData("\u200e(8) WhatsApp Business", 8, "8")]
     [InlineData(" (23) WhatsApp Web ", 23, "23")]
     [InlineData("(99+) WhatsApp", 100, "99+")]
     [InlineData("(234) WhatsApp", 234, "99+")]
@@ -30,6 +31,24 @@ public class PendenciasWhatsAppTestes
     [InlineData("chrome-extension://outro/options.html", false)]
     public void so_a_origem_do_whatsapp_pode_avisar(string endereco, bool esperado) =>
         Assert.Equal(esperado, PendenciasWhatsApp.EhWhatsApp(endereco));
+
+    [Fact]
+    public void pagina_sem_numero_no_titulo_atualiza_o_selo_sem_notificar_por_rolagem()
+    {
+        var p = new PendenciasWhatsApp();
+        p.Reiniciar(0);
+        Assert.False(p.Atualizar("WhatsApp", 1, 17, 2));
+        Assert.Equal(17, p.Total);
+        Assert.False(p.Atualizar("WhatsApp", 20000, 0, 4));
+        Assert.Equal(4, p.Total);
+        Assert.False(p.Atualizar("WhatsApp", 24000, 0, 6));
+        Assert.Equal(6, p.Total);
+        Assert.False(p.Atualizar("WhatsApp", 28000, 0, 0));
+        Assert.Equal(0, p.Total);
+        Assert.True(p.Atualizar("WhatsApp", 32000, 1, 3));
+        Assert.Equal(3, p.Total);
+        Assert.False(p.Atualizar("(1) WhatsApp", 36000, 1, 3));
+    }
 
     [Fact]
     public void aviso_pelo_titulo_so_para_aumento_apos_sincronizar_e_sem_aviso_da_pagina()

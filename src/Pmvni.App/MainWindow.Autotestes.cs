@@ -129,8 +129,36 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("Histórico CAD misturou modelos.");
     }
 
+    void ConferirSeloWhatsApp()
+    {
+        var expandido = TrilhoModulos.Expandido;
+        try
+        {
+            foreach (var largo in new[] { false, true })
+            {
+                TrilhoModulos.Expandido = largo;
+                pendenciasWhatsApp.Reiniciar(Environment.TickCount64);
+                foreach (var (geral, visiveis, esperado) in new (int, int, string?)[]
+                    { (17, 2, "17"), (0, 4, "4"), (120, 0, "99+"), (0, 0, null) })
+                {
+                    AplicarContagemWhatsApp("WhatsApp", geral, visiveis);
+                    TrilhoModulos.UpdateLayout();
+                    if (TrilhoModulos.TextoDoSelo(Modulo.WhatsApp) != esperado ||
+                        (esperado != null && !TrilhoModulos.SeloComEspaco(Modulo.WhatsApp)))
+                        throw new InvalidOperationException($"Selo do WhatsApp sem espaço ou incorreto (expandido={largo}, esperado={esperado}).");
+                }
+            }
+        }
+        finally
+        {
+            LimparPendenciasWhatsApp();
+            TrilhoModulos.Expandido = expandido;
+        }
+    }
+
     void ConferirComandos()
     {
+        ConferirSeloWhatsApp();
         var faltantes = Faixas.Disponiveis.SelectMany(m => Faixas.Comandos(Faixas.Para(m)).Concat(Faixas.CartoesDaTelaInicial(m)))
             .Where(c => c.Tipo != TipoComando.Menu && !manipuladores.ContainsKey(c.Id)).Select(c => c.Id).Distinct().ToList();
         if (faltantes.Count > 0) throw new InvalidOperationException("Comandos sem ação: " + string.Join(", ", faltantes));
