@@ -137,7 +137,6 @@ public sealed partial class PaginaNovoRelatorio
 
     readonly DispatcherTimer pulsoMonitor = new() { Interval = TimeSpan.FromMilliseconds(750) };
     readonly ThemeShadow sombraCartoes = new();
-    readonly bool animacoes = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
     bool monitorLigado, sincronizandoMenu;
     long execucaoHtml, versaoLogHtml;
     string chaveCabecalho = "", chaveConteudo = "", paginaDesenhada = "";
@@ -287,9 +286,6 @@ public sealed partial class PaginaNovoRelatorio
         var rolagem = RolagemConteudo.VerticalOffset;
         var noFim = rolagem >= RolagemConteudo.ScrollableHeight - 4;
 
-        ConteudoMonitor.ChildrenTransitions = mudou && animacoes
-            ? [new EntranceThemeTransition { IsStaggeringEnabled = true, FromVerticalOffset = 18 }]
-            : null;
         ConteudoMonitor.Children.Clear();
         atualizarCamposEtapas.Clear();
         legendaTempos = null;
@@ -303,7 +299,12 @@ public sealed partial class PaginaNovoRelatorio
         }
         AutomationProperties.SetName(ConteudoMonitor, aba);
         ConteudoMonitor.UpdateLayout();
-        if (mudou) RolagemConteudo.ChangeView(null, 0, null, true);
+        if (mudou)
+        {
+            RolagemConteudo.ChangeView(null, 0, null, true);
+            // Uma entrada por aba, independentemente da quantidade de cartões ou linhas de log.
+            Movimento.Painel(ConteudoMonitor);
+        }
         else if (aba == "Log" && noFim) RolagemConteudo.ChangeView(null, RolagemConteudo.ScrollableHeight, null, true);
         else RolagemConteudo.ChangeView(null, rolagem, null, true);
         if (!mudou && nomeFocado is { Length: > 0 } nome && Procurar(ConteudoMonitor, nome) is Control alvo)
@@ -558,7 +559,7 @@ public sealed partial class PaginaNovoRelatorio
                 caixa.Children.Add(ok);
                 break;
             case EstadoEtapa.Agora:
-                if (emCurso && animacoes) caixa.Children.Add(Radar(new Ellipse { Style = Estilo<Style>("MnPontoVerde") }, 2.1));
+                if (emCurso && Movimento.Permitido) caixa.Children.Add(Radar(new Ellipse { Style = Estilo<Style>("MnPontoVerde") }, 2.1));
                 caixa.Children.Add(new Ellipse { Fill = fundo, Stroke = Estilo<Brush>("MnVerde"), StrokeThickness = 2 });
                 caixa.Children.Add(new Ellipse { Width = 8, Height = 8, Style = Estilo<Style>("MnPontoVerde") });
                 break;
@@ -1667,7 +1668,7 @@ public sealed partial class PaginaNovoRelatorio
         conteudo.Children.Add(Texto(texto, "MnTagTextoAtiva"));
         tag.Child = conteudo;
         AutomationProperties.SetName(tag, texto);
-        if (!animacoes) return tag;
+        if (!Movimento.Permitido) return tag;
         var onda = new Border { Style = Estilo<Style>("MnTagAtiva"), IsHitTestVisible = false };
         var grade = new Grid { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
         grade.Children.Add(Radar(onda, 1.25, 1.7));
@@ -1711,7 +1712,7 @@ public sealed partial class PaginaNovoRelatorio
         }
         if (!levantar) return;
         var repouso = elemento.Translation;
-        elemento.PointerEntered += (_, _) => { if (animacoes) elemento.Translation = new Vector3(0, -2, comSombra ? 40 : 0); };
+        elemento.PointerEntered += (_, _) => { if (Movimento.Permitido) elemento.Translation = new Vector3(0, -2, comSombra ? 40 : 0); };
         elemento.PointerExited += (_, _) => elemento.Translation = repouso;
         elemento.PointerCanceled += (_, _) => elemento.Translation = repouso;
     }

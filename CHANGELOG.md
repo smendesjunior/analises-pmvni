@@ -2,6 +2,13 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 6.12.0
+
+- Os menus e os resultados da pesquisa aparecem com uma transição curta. Na faixa de opções, os comandos entram pelo lado da aba escolhida.
+- Os botões recuam levemente ao pressionar e voltam ao soltar. A barra lateral, os balões de ajuda e os painéis de Relatórios, Legislação e Acompanhamento também ganharam transições discretas.
+- Em Novo relatório, os cartões aparecem juntos ao trocar de aba. Atualizar o progresso mantém o conteúdo no lugar.
+- Os novos efeitos respeitam o alto contraste e a opção de desativar animações do Windows.
+
 ## 6.11.0
 
 - Em Ajustes, a atualização do kit e dos plugins agora mostra o andamento no próprio Editor, sem abrir o terminal.

@@ -1,41 +1,144 @@
 using System.Numerics;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media;
 using Windows.UI.ViewManagement;
 
 namespace Pmvni.App;
 
-/// <summary>Entradas transitórias. A composição não redimensiona o layout nem retém o foco.</summary>
-internal static class Movimento
+/// <summary>Transições curtas no compositor, sem redimensionar o layout nem reter o foco.</summary>
+public static class Movimento
 {
     static readonly UISettings Preferencias = new();
     static readonly AccessibilitySettings Acessibilidade = new();
+    internal static bool Permitido => !Autoteste.Ativo && Preferencias.AnimationsEnabled && !Acessibilidade.HighContrast;
 
-    public static void Pagina(FrameworkElement alvo) => Entrar(alvo, 0, 0, 165, .72f);
-    public static void Faixa(FrameworkElement alvo) => Entrar(alvo, 0, 3, 130, .65f);
-    public static void Lateral(FrameworkElement alvo) => Entrar(alvo, 10, 0, 185, .55f);
-    public static void Painel(FrameworkElement alvo) => Entrar(alvo, 0, 6, 165, .60f);
+    public static readonly DependencyProperty MenuProperty = DependencyProperty.RegisterAttached(
+        "Menu", typeof(bool), typeof(Movimento), new PropertyMetadata(false, (o, e) =>
+        {
+            if (o is not FrameworkElement menu) return;
+            if (e.NewValue is true) menu.Loaded += AoAbrirMenu;
+            else menu.Loaded -= AoAbrirMenu;
+        }));
+    public static bool GetMenu(DependencyObject o) => (bool)o.GetValue(MenuProperty);
+    public static void SetMenu(DependencyObject o, bool valor) => o.SetValue(MenuProperty, valor);
+
+    static void AoAbrirMenu(object sender, RoutedEventArgs args)
+    {
+        // O WinUI já anima a janela do menu. Mova apenas a lista dentro da moldura,
+        // de uma vez, inclusive nos submenus e nas listas longas.
+        if (sender is not FrameworkElement menu || RaizDoModelo(menu) is not Border { Child: FrameworkElement lista }) return;
+        // Na primeira abertura o Loaded do apresentador pode vir antes do da lista.
+        lista.Loaded -= AoCarregarLista;
+        if (lista.IsLoaded) Suspenso(lista);
+        else lista.Loaded += AoCarregarLista;
+    }
+
+    static void AoCarregarLista(object sender, RoutedEventArgs args)
+    {
+        var lista = (FrameworkElement)sender;
+        lista.Loaded -= AoCarregarLista;
+        Suspenso(lista);
+    }
+
+    public static readonly DependencyProperty PressaoProperty = DependencyProperty.RegisterAttached(
+        "Pressao", typeof(bool), typeof(Movimento), new PropertyMetadata(false, AoMudarPressao));
+    public static bool GetPressao(DependencyObject o) => (bool)o.GetValue(PressaoProperty);
+    public static void SetPressao(DependencyObject o, bool valor) => o.SetValue(PressaoProperty, valor);
+
+    static readonly DependencyProperty RegistroProperty = DependencyProperty.RegisterAttached(
+        "Registro", typeof(long), typeof(Movimento), new PropertyMetadata(0L));
+
+    static void AoMudarPressao(DependencyObject o, DependencyPropertyChangedEventArgs e)
+    {
+        if (o is not ButtonBase botao) return;
+        // IsPressed acompanha também Espaço, cancelamento e perda da captura.
+        if (e.NewValue is true)
+        {
+            var registro = botao.RegisterPropertyChangedCallback(ButtonBase.IsPressedProperty, AoPressionar);
+            botao.SetValue(RegistroProperty, registro);
+        }
+        else
+        {
+            botao.UnregisterPropertyChangedCallback(ButtonBase.IsPressedProperty, (long)botao.GetValue(RegistroProperty));
+            botao.ClearValue(RegistroProperty);
+            if (RaizDoModelo(botao) is { } raiz) RestaurarEscala(raiz);
+        }
+    }
+
+    static FrameworkElement? RaizDoModelo(FrameworkElement controle) =>
+        VisualTreeHelper.GetChildrenCount(controle) > 0 ? VisualTreeHelper.GetChild(controle, 0) as FrameworkElement : null;
+
+    static void RestaurarEscala(FrameworkElement alvo)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(alvo);
+        visual.StopAnimation(nameof(Visual.Scale));
+        visual.Scale = Vector3.One;
+    }
+
+    static void AoPressionar(DependencyObject o, DependencyProperty propriedade)
+    {
+        if (o is not ButtonBase botao || RaizDoModelo(botao) is not { } raiz) return;
+        if (!Permitido || !botao.IsLoaded || !botao.IsEnabled || raiz.ActualWidth <= 0)
+        {
+            RestaurarEscala(raiz);
+            return;
+        }
+        // Até 1,25 DIP de recuo por borda. O botão, sua âncora e o foco ficam parados.
+        var visual = ElementCompositionPreview.GetElementVisual(raiz);
+        var tamanho = raiz.ActualSize;
+        visual.CenterPoint = new Vector3(tamanho / 2, 0);
+        var escala = botao.IsPressed ? 1 - Math.Min(.045f, 2.5f / Math.Max(tamanho.X, tamanho.Y)) : 1;
+        var animacao = visual.Compositor.CreateVector3KeyFrameAnimation();
+        animacao.Duration = TimeSpan.FromMilliseconds(botao.IsPressed ? 65 : 115);
+        animacao.InsertExpressionKeyFrame(0, "this.StartingValue");
+        animacao.InsertKeyFrame(1, new Vector3(escala, escala, 1), Curva(visual.Compositor));
+        visual.StartAnimation(nameof(Visual.Scale), animacao);
+    }
+
+    static CompositionEasingFunction Curva(Compositor compositor) =>
+        compositor.CreateCubicBezierEasingFunction(new Vector2(.16f, .7f), new Vector2(.3f, 1));
+
+    // A área das páginas inclui WebView2 e janelas nativas. Nela só usamos opacidade.
+    internal static void Pagina(FrameworkElement alvo) => Entrar(alvo, 0, 0, 145, .76f);
+    internal static void Faixa(FrameworkElement alvo) => Entrar(alvo, 0, 3, 125, .68f);
+    internal static void Aba(FrameworkElement alvo, int sentido) => Entrar(alvo, Math.Sign(sentido) * 7, 0, 145, .66f);
+    internal static void Lateral(FrameworkElement alvo, bool esquerda = false) => Entrar(alvo, esquerda ? -10 : 10, 0, 170, .6f);
+    internal static void Painel(FrameworkElement alvo) => Entrar(alvo, 0, 6, 155, .64f);
+    internal static void Suspenso(FrameworkElement alvo) => Entrar(alvo, 0, -4, 125, .62f);
+    internal static void Dica(FrameworkElement alvo, bool lateral) => Entrar(alvo, lateral ? -2 : 0, lateral ? 0 : -2, 90, .8f);
+    internal static void Trilho(FrameworkElement alvo, bool expandido) => Entrar(alvo, expandido ? -9 : 6, 0, 160, .68f);
+
+    internal static void TrocarGlifo(FontIcon icone, string glifo)
+    {
+        if (icone.Glyph == glifo) return;
+        icone.Glyph = glifo;
+        Entrar(icone, 0, 0, 110, .38f);
+    }
 
     static void Entrar(FrameworkElement alvo, float x, float y, int ms, float origem)
     {
-        if (!alvo.IsLoaded || alvo.Visibility != Visibility.Visible || !Preferencias.AnimationsEnabled ||
-            Acessibilidade.HighContrast || Autoteste.Ativo) return;
+        if (!alvo.IsLoaded || alvo.Visibility != Visibility.Visible || !Permitido) return;
         var visual = ElementCompositionPreview.GetElementVisual(alvo);
         var compositor = visual.Compositor;
         var duracao = TimeSpan.FromMilliseconds(ms);
-        var curva = compositor.CreateCubicBezierEasingFunction(new Vector2(.12f, .65f), new Vector2(.25f, 1));
+        var curva = Curva(compositor);
         var opacidade = compositor.CreateScalarKeyFrameAnimation();
-        opacidade.InsertKeyFrame(0, origem);
-        opacidade.InsertKeyFrame(1, 1, curva);
+        var destino = (float)alvo.Opacity;
+        opacidade.InsertKeyFrame(0, origem * destino);
+        opacidade.InsertKeyFrame(1, destino, curva);
         opacidade.Duration = duracao;
         visual.StartAnimation("Opacity", opacidade);
-        // A área das páginas inclui WebView2 e janelas nativas. Nela só usamos opacidade.
+        // Anime um único eixo para não zerar a elevação Z da sombra do painel.
         if (x == 0 && y == 0) return;
         ElementCompositionPreview.SetIsTranslationEnabled(alvo, true);
-        var deslocamento = compositor.CreateVector3KeyFrameAnimation();
-        deslocamento.InsertKeyFrame(0, new Vector3(x, y, 0));
-        deslocamento.InsertKeyFrame(1, Vector3.Zero, curva);
+        var deslocamento = compositor.CreateScalarKeyFrameAnimation();
+        deslocamento.InsertKeyFrame(0, x != 0 ? x : y);
+        deslocamento.InsertKeyFrame(1, 0, curva);
         deslocamento.Duration = duracao;
-        visual.StartAnimation("Translation", deslocamento);
+        visual.StartAnimation(x != 0 ? "Translation.X" : "Translation.Y", deslocamento);
     }
 }

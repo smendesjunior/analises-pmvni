@@ -1949,6 +1949,7 @@ public sealed partial class MainWindow : Window, ITelaEdicao
     void AlternarPainel()
     {
         R.PainelNavegacao.Visibility = PainelVisivel ? Visibility.Collapsed : Visibility.Visible;
+        if (PainelVisivel) Movimento.Lateral(R.PainelNavegacao, esquerda: true);
         Faixa.Ligar(ComandosApp.ExibirPainel, PainelVisivel);
         LembrarPaineis();
     }

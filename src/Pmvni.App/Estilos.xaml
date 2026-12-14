@@ -12,9 +12,11 @@
     <Setter Property="local:Dicas.Area" Value="True"/>
   </Style>
   <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+    <Setter Property="local:Movimento.Menu" Value="True"/>
     <Setter Property="local:Dicas.Area" Value="True"/>
   </Style>
   <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+    <Setter Property="local:Movimento.Menu" Value="True"/>
     <Setter Property="local:Dicas.Area" Value="True"/>
   </Style>
   <Style x:Key="PmvniSuperficieElevada" TargetType="FrameworkElement">
@@ -78,6 +80,7 @@
   <!-- Botão da barra: sem borda e sem fundo até o mouse passar. -->
 
   <Style x:Key="PmvniBotaoComum" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="MinHeight" Value="32"/>
     <Setter Property="Height" Value="32"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
@@ -100,6 +103,7 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
   <Style x:Key="PmvniBotaoGrupoCabecalhoStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="CornerRadius" Value="13"/>
@@ -271,6 +275,7 @@
   </Style>
   <!-- O fundo do item recebe o estado visual e o botão mantém o foco e a navegação por teclado. -->
   <Style x:Key="PmvniTrilhoItemStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Height" Value="62"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
@@ -312,6 +317,7 @@
   <!-- 3.2.2: botões no padrão do WinUI 3 em todo o editor: altura 32, texto normal (sem negrito) e o hover nativo do controle, sem brilho.
        O destaque é só a cor; tamanho, peso do texto e cantos são iguais aos dos botões comuns. -->
   <Style x:Key="PmvniBotaoPrimarioStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="MinHeight" Value="32"/>
     <Setter Property="Height" Value="32"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
@@ -329,6 +335,7 @@
   </Style>
 
   <Style x:Key="PmvniComandoFaixa" TargetType="Button">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="CornerRadius" Value="{ThemeResource PmvniRaioFaixa}"/>
@@ -345,6 +352,7 @@
           (Pilulas.EstilizarNaFaixa), como no "Original", e hover e pressionado são os mesmos dos botões comuns.
        Conferido por PadraoInterfaceTestes.alternador_da_faixa_tem_a_forma_do_botao_comum. -->
   <Style x:Key="PmvniAlternadorFaixa" TargetType="AppBarToggleButton">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Background" Value="{ThemeResource AppBarButtonBackground}" />
     <Setter Property="Foreground" Value="{ThemeResource AppBarButtonForeground}" />
     <Setter Property="BorderBrush" Value="{ThemeResource AppBarButtonBorderBrush}" />
@@ -698,6 +706,7 @@
     </Setter>
   </Style>
   <Style x:Key="PmvniFaixaMenuPrimarioStyle" TargetType="DropDownButton">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Background" Value="{ThemeResource AccentButtonBackground}"/>
     <Setter Property="Foreground" Value="{ThemeResource AccentButtonForeground}"/>
     <Setter Property="BorderBrush" Value="{ThemeResource AccentButtonBorderBrush}"/>
@@ -708,6 +717,7 @@
 
   <!-- O menu primário da faixa sem destaque (Novo despacho ▾ com o Novo despacho aberto): o mesmo visual de PmvniComandoFaixa. -->
   <Style x:Key="PmvniFaixaMenuComumStyle" TargetType="DropDownButton">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="MinHeight" Value="32"/>
@@ -924,6 +934,7 @@
     <Setter Property="VerticalAlignment" Value="Top"/>
   </Style>
   <Style x:Key="PmvniJanelaBotaoIconeDestaque" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Width" Value="32"/>
     <Setter Property="Height" Value="32"/>
     <Setter Property="MinWidth" Value="0"/>
@@ -1094,6 +1105,7 @@
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
   </Style>
   <Style x:Key="PmvniCartaoStatus" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+    <Setter Property="local:Movimento.Pressao" Value="True"/>
     <Setter Property="Background" Value="{ThemeResource PmvniSuperficieSuave}"/>
     <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}"/>
     <Setter Property="HorizontalAlignment" Value="Stretch"/>

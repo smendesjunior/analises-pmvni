@@ -25,6 +25,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     Button? primario;
     Button? secundario;
     bool montando;
+    int indiceAba;
     bool primarioEmDestaque = true;
 
     public FaixaDeOpcoes()
@@ -33,6 +34,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
         Barra.Loaded += (_, _) =>
         {
             if (Descendente(Barra, "MoreButton") is not Button mais) return;
+            Movimento.SetPressao(mais, true);
             mais.Height = 32;
             mais.VerticalAlignment = VerticalAlignment.Center;
             mais.Padding = new Thickness(0);
@@ -160,7 +162,8 @@ public sealed partial class FaixaDeOpcoes : UserControl
                 AjustarIndicador(itemAba);
                 Abas.Items.Add(itemAba);
             }
-            Abas.SelectedItem = Abas.Items[Math.Clamp(aba, 0, f.Abas.Count - 1)];
+            indiceAba = Math.Clamp(aba, 0, f.Abas.Count - 1);
+            Abas.SelectedItem = Abas.Items[indiceAba];
             MontarBotoes();
             MontarPrimario();
         }
@@ -361,8 +364,10 @@ public sealed partial class FaixaDeOpcoes : UserControl
     void AoMudarAba(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (montando || definicao is null) return;
+        var anterior = indiceAba;
+        indiceAba = sender.SelectedItem is { } aba ? sender.Items.IndexOf(aba) : -1;
         MontarBotoes();
-        Movimento.Faixa(Barra);
+        if (indiceAba >= 0 && indiceAba != anterior) Movimento.Aba(Barra, indiceAba - anterior);
     }
 
     void MontarBotoes()
@@ -546,7 +551,7 @@ public sealed partial class FaixaDeOpcoes : UserControl
     static void IndicarOriginal(AppBarButton botao, bool ativo)
     {
         // O visto sinaliza a seleção atual, assim como nos menus de opções.
-        if (botao.Icon is FontIcon icone) icone.Glyph = ativo ? Glifos.Marca : Glifos.Original;
+        if (botao.Icon is FontIcon icone) Movimento.TrocarGlifo(icone, ativo ? Glifos.Marca : Glifos.Original);
         AutomationProperties.SetItemStatus(botao, ativo ? "Exibindo o original" : "Exibindo a revisão");
     }
 

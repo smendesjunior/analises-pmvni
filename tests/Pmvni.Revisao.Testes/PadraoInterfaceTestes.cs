@@ -16,6 +16,27 @@ public class PadraoInterfaceTestes
     static readonly string Fonte = Path.Combine(Ambiente.PastaTestes, "..", "src", "Pmvni.App");
 
     [Fact]
+    public void menus_e_botoes_usam_movimento_comum_sem_substituir_os_modelos_nativos()
+    {
+        var estilos = XDocument.Load(Path.Combine(Fonte, "Estilos.xaml")).Root!.Elements()
+            .Where(e => e.Name.LocalName == "Style");
+        XName chave = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml") + "Key";
+        static void TemEfeito(XElement estilo, string efeito) =>
+            Assert.Contains(estilo.Elements(), e => (string?)e.Attribute("Property") == "local:Movimento." + efeito &&
+                (string?)e.Attribute("Value") == "True");
+
+        foreach (var tipo in new[] { "FlyoutPresenter", "MenuFlyoutPresenter" })
+        {
+            var menu = estilos.Single(e => (string?)e.Attribute("TargetType") == tipo && e.Attribute(chave) is null);
+            Assert.Equal($"{{StaticResource Default{tipo}Style}}", (string?)menu.Attribute("BasedOn"));
+            TemEfeito(menu, "Menu");
+        }
+        foreach (var nome in new[] { "PmvniBotaoComum", "PmvniBotaoPrimarioStyle", "PmvniComandoFaixa",
+            "PmvniFaixaMenuPrimarioStyle", "PmvniFaixaMenuComumStyle", "PmvniAlternadorFaixa", "PmvniTrilhoItemStyle" })
+            TemEfeito(estilos.Single(e => (string?)e.Attribute(chave) == nome), "Pressao");
+    }
+
+    [Fact]
     public void monitor_mantem_log_e_detalhes_na_arvore_das_abas()
     {
         var pagina = XDocument.Load(Path.Combine(Fonte, "Paginas", "PaginaNovoRelatorio.xaml"));

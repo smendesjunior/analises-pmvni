@@ -92,6 +92,7 @@ public sealed partial class MainWindow
         manipuladores[ComandosApp.LegislacaoLista] = () =>
         {
             P.Painel.Visibility = P.Painel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            if (P.Painel.Visibility == Visibility.Visible) Movimento.Lateral(P.Painel, esquerda: true);
             AtualizarComandos();
             return Task.CompletedTask;
         };
@@ -263,9 +264,12 @@ public sealed partial class MainWindow
     void MostrarVistaDoPainel()
     {
         var aba = P.AbasPainel.SelectedItem;
+        FrameworkElement vista = aba == P.AbaMarcadores ? P.ArvoreMarcadores : aba == P.AbaResultados ? P.VistaResultados : P.VistaLeis;
+        var mudou = vista.Visibility != Visibility.Visible;
         P.VistaLeis.Visibility = aba == P.AbaLeis || aba is null ? Visibility.Visible : Visibility.Collapsed;
         P.ArvoreMarcadores.Visibility = aba == P.AbaMarcadores ? Visibility.Visible : Visibility.Collapsed;
         P.VistaResultados.Visibility = aba == P.AbaResultados ? Visibility.Visible : Visibility.Collapsed;
+        if (mudou && P.Painel.Visibility == Visibility.Visible) Movimento.Faixa(vista);
         Faixa.Ligar(ComandosApp.LegislacaoMarcadores, aba == P.AbaMarcadores);
     }
 

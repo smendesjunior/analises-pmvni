@@ -20,6 +20,11 @@ internal sealed class Baloes
     object? dicaNativa;
     bool porTeclado;
 
+    Baloes()
+    {
+        cartao.Loaded += (_, _) => Movimento.Dica(cartao, popup.DesiredPlacement == PopupPlacementMode.Right);
+    }
+
     internal static bool EhBotao(FrameworkElement elemento) =>
         elemento is ButtonBase or SplitButton or ToggleSwitch or MenuFlyoutItemBase or SelectorBarItem or NavigationViewItem or CabecalhoMovel;
 

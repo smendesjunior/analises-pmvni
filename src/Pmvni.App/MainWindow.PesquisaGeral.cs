@@ -412,6 +412,7 @@ public sealed partial class MainWindow
         {
             rolagemGeral.ChangeView(null, 0, null, disableAnimation: true);
             molduraGeral.Visibility = Visibility.Visible;
+            Movimento.Suspenso(molduraGeral);
             // A janela embutida do e-mail (uma janela do Windows por cima do Editor) cobriria a lista: fica escondida até a lista fechar.
             if (moduloAtual == Modulo.Correio) OcultarPainelCorreio();
         }

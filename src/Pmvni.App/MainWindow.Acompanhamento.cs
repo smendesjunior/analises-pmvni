@@ -1206,11 +1206,13 @@ public sealed partial class MainWindow
 
     void MostrarPainel(LinhaAc? l)
     {
+        var abrindo = Ac.Painel.Visibility != Visibility.Visible;
         linhaEscolhida = l;
         Ac.Painel.Visibility = l is null ? Visibility.Collapsed : Visibility.Visible;
         PosicionarPainel();
         AtualizarComandosDoAcompanhamento();
         if (l is null || planilha is not { } p) return;
+        if (abrindo) Movimento.Lateral(Ac.Painel);
         Ac.TituloPainel.Text = "Processo " + l.Processo;
         var campos = Ac.CamposPainel;
         campos.Children.Clear();

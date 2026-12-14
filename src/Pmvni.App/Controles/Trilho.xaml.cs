@@ -22,14 +22,15 @@ public sealed partial class Trilho : UserControl
     readonly HashSet<Modulo> pressionados = new();
     /// <summary>Os selos de pendentes pedidos (sobrevivem a um novo <see cref="Montar"/>).</summary>
     readonly Dictionary<Modulo, (int Quantidade, string? Descricao)> selos = new();
-    readonly Windows.UI.ViewManagement.UISettings preferencias = new();
     readonly Vector3Transition transicaoDaSelecao = new() { Duration = IconeDeModulo.DuracaoDaTransicao };
+    readonly BrushTransition transicaoDoFundo = new() { Duration = TimeSpan.FromMilliseconds(85) };
     readonly RectangleGeometry recorteDaSelecao = new();
     Modulo? atual;
 
     public Trilho()
     {
         InitializeComponent();
+        Movimento.SetPressao(Alternar, true);
         AtualizarAlternador();
         Alternar.GotFocus += (_, _) =>
         {
@@ -71,6 +72,9 @@ public sealed partial class Trilho : UserControl
             AjustarBotoes();
             if (atual is { } ativo && Botao(ativo) is { IsLoaded: true } botao)
                 botao.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            // Uma única mudança de largura. As duas pilhas entram juntas, sem animar a medida de cada linha.
+            Movimento.Trilho(Cima, value);
+            Movimento.Trilho(Baixo, value);
         }
     }
 
@@ -226,7 +230,7 @@ public sealed partial class Trilho : UserControl
     public void Marcar(Modulo ativo)
     {
         Baloes.Fechar(this);
-        var animar = atual is not null && atual != ativo && IsLoaded && preferencias.AnimationsEnabled;
+        var animar = atual is not null && atual != ativo && IsLoaded && Movimento.Permitido;
         var deslocamento = (float)((AlturaDoRotulo() + EspacoIconeRotulo) / 2);
         atual = ativo;
         foreach (var (m, i) in itens)
@@ -302,6 +306,8 @@ public sealed partial class Trilho : UserControl
             : i.Botao.FocusState == FocusState.Keyboard ? "PmvniTrilhoFundoFocoStyle"
             : m != atual && sob.Contains(m) ? "PmvniTrilhoFundoSobreStyle" : "PmvniTrilhoFundoInativoStyle";
         var estilo = Estilo(chave);
-        if (i.Fundo.Style != estilo) i.Fundo.Style = estilo;
+        if (i.Fundo.Style == estilo) return;
+        i.Fundo.BackgroundTransition = Movimento.Permitido ? transicaoDoFundo : null;
+        i.Fundo.Style = estilo;
     }
 }
