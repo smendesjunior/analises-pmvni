@@ -1115,7 +1115,9 @@ public sealed partial class MainWindow : Window, ITelaEdicao
         // Os comandos do leitor só valem com a Legislação à vista.
         if (id.StartsWith("legislacao.", StringComparison.Ordinal) && moduloAtual != Modulo.Legislacao) return;
         if (id.StartsWith("despachos.", StringComparison.Ordinal) && moduloAtual != Modulo.Despachos && !ComandosApp.ValeForaDeDespachos(id)) return;
-        if (!Faixa.Habilitado(id)) { AvisarIndisponivel(id); return; }
+        // Ao entrar por Ctrl+K a faixa ainda pode refletir a sessão anterior. Para estes três
+        // comandos, PrepararComandoCorreio confere a faixa depois de ler o estado atual.
+        if (!PodeAbrirPainelDoCorreio(id) && !Faixa.Habilitado(id)) { AvisarIndisponivel(id); return; }
         await TentarAsync(acao);
     });
 

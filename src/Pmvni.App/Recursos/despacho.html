@@ -726,7 +726,8 @@
       right: 26px;
       z-index: 20;
       width: min(356px, calc(100% - 34px));
-      max-height: calc(100% - 16px);
+      /* Deixar uma linha da folha à vista sem esconder os controles nas janelas mais baixas. */
+      max-height: min(100% - 16px, max(50px, 100% - 48px));
       overflow: auto;
       grid-template-columns: minmax(0, 1fr);
       background: var(--faixa);
@@ -1540,7 +1541,9 @@ SOFTWARE.
 
     /* ================= Conversa com o aplicativo ================= */
     function enviar(tipo, extra = {}) {
-      if (tipo === 'desfazer' && renomear) chrome.webview.postMessage(retirarRenomeacao());
+      // Estes comandos já redesenham a folha. Um "atualizar" após a edição mudaria a versão antes do comando.
+      if (renomear && ['desfazer', 'novaExigencia', 'exigenciaSeguinte', 'primeiraExigencia'].includes(tipo))
+        chrome.webview.postMessage(retirarRenomeacao());
       chrome.webview.postMessage({
         tipo,
         versao: dados?.versao || 0,
@@ -1841,9 +1844,11 @@ SOFTWARE.
         blocos.push(fecho);
       }
       fluxo.replaceChildren(...blocos);
-      $('#grupoExigencia').hidden = !d.paragrafos.some(
+      const aceitaExigencia = d.paragrafos.some(
         (p) => (p.grupo || '').startsWith('exigencia:') || p.trechos.some((t) => !t.chave && t.faltando),
       );
+      $('#grupoExigencia').hidden = !aceitaExigencia;
+      for (const botao of $$('[data-action=exigencia]')) botao.hidden = botao.disabled = !aceitaExigencia;
       if (key) {
         let s = buscar(key) || (key === d.chaveRenomeada && buscar(d.chaveAnterior));
         if (s) {
@@ -2366,6 +2371,25 @@ SOFTWARE.
     document.addEventListener('keydown', (e) => {
       const ctrl = e.ctrlKey,
         letra = (e.key || '').toLowerCase();
+      if (ctrl && !e.altKey && !e.shiftKey && ['r', 'p', 's', 'o', 'n', 'd'].includes(letra)) {
+        e.preventDefault(); // atalhos do navegador que não cabem na folha (recarregar, imprimir, salvar…)
+        return;
+      }
+      if ($('dialog[open]')) {
+        // O histórico do campo de preenchimento e o Escape continuam a cargo do navegador.
+        if (
+          ['F1', 'F7', 'F8'].includes(e.key) ||
+          (ctrl && !e.altKey && ['f', 'h', 'l'].includes(letra)) ||
+          (ctrl && ['z', 'y'].includes(letra) && !e.target.closest?.('input, textarea'))
+        ) e.preventDefault();
+        return;
+      }
+      if (!ctrl && !e.altKey && !e.metaKey && (e.key === 'F1' || e.key === 'F7')) {
+        e.preventDefault();
+        if (e.key === 'F1') mostrarAtalhos();
+        else mostrarVerificacao();
+        return;
+      }
       if (e.key === 'Escape') {
         if ($$('.popup:not([hidden])').length) fecharPopups();
         else if (pincel) largarPincel();
@@ -2384,14 +2408,12 @@ SOFTWARE.
       } else if (ctrl && !e.altKey && (letra === 'f' || letra === 'l') && !e.shiftKey) {
         e.preventDefault();
         abrirBusca(false);
-      } else if (ctrl && !e.altKey && (letra === 'h' || letra === 'u') && !e.shiftKey && letra === 'h') {
+      } else if (ctrl && !e.altKey && letra === 'h' && !e.shiftKey) {
         e.preventDefault();
         abrirBusca(true);
       } else if (ctrl && !e.altKey && (e.key === '*' || (e.code === 'Digit8' && e.shiftKey))) {
         e.preventDefault();
         acoes.marcas();
-      } else if (ctrl && !e.altKey && ['r', 'p', 's', 'o', 'n', 'd'].includes(letra) && !e.shiftKey) {
-        e.preventDefault(); // atalhos do navegador que não cabem na folha (recarregar, imprimir, salvar…)
       }
     });
 
@@ -3349,6 +3371,29 @@ SOFTWARE.
     /* ================= Localizar e substituir ================= */
     let achados = [],
       achado = -1;
+    const limitesBusca = [...BLOCOS, 'br', 'ul', 'ol', 'table', 'tr', 'td', 'th'].join(',');
+    // Juntar os nós da mesma linha mesmo que a formatação mude. Entrar e sair de um bloco interrompe a busca.
+    function trechosDaBusca() {
+      const trechos = [];
+      let atual;
+      function visitar(n) {
+        if (n.nodeType === Node.TEXT_NODE && n.length) {
+          if (!atual) {
+            atual = { texto: '', nos: [] };
+            trechos.push(atual);
+          }
+          atual.nos.push([n, atual.texto.length]);
+          atual.texto += n.data;
+        } else if (n.nodeType === Node.ELEMENT_NODE) {
+          const separa = n.matches(limitesBusca);
+          if (separa) atual = null;
+          for (const filho of n.childNodes) visitar(filho);
+          if (separa) atual = null;
+        }
+      }
+      visitar(fluxo);
+      return trechos;
+    }
     function ponto(nos, pos, fim) {
       for (let j = nos.length - 1; j >= 0; j--) {
         const [n, ini] = nos[j];
@@ -3364,15 +3409,7 @@ SOFTWARE.
       achados = [];
       if (q && !$('#busca').hidden) {
         const alvo = sens ? q : q.toLowerCase();
-        for (const par of fluxo.querySelectorAll('.par')) {
-          const nos = [],
-            w = document.createTreeWalker(par, NodeFilter.SHOW_TEXT);
-          let texto = '';
-          while (w.nextNode()) {
-            nos.push([w.currentNode, texto.length]);
-            texto += w.currentNode.data;
-          }
-          if (!nos.length) continue;
+        for (const { texto, nos } of trechosDaBusca()) {
           const base = sens ? texto : texto.toLowerCase();
           if (base.length !== texto.length) continue;
           for (let i = base.indexOf(alvo); i >= 0; i = base.indexOf(alvo, i + alvo.length)) {
@@ -3399,14 +3436,29 @@ SOFTWARE.
       if (!achados.length) return;
       achado = (achado + d + achados.length) % achados.length;
       pintarAchados();
-      const r = achados[achado].getBoundingClientRect(),
-        a = area.getBoundingClientRect();
-      if (r.top < a.top + 40 || r.bottom > a.bottom - 40) area.scrollTop += r.top - a.top - area.clientHeight / 3;
+      const a = area.getBoundingClientRect(),
+        b = $('#busca');
+      let r = achados[achado].getBoundingClientRect();
+      if (r.left < a.left || r.right > a.left + area.clientWidth) {
+        area.scrollLeft += r.left - a.left - Math.max(0, (area.clientWidth - r.width) / 2);
+        r = achados[achado].getBoundingClientRect();
+      }
+      // A altura final do painel independe da animação de abertura.
+      const sobPainel = r.right > b.getBoundingClientRect().left,
+        topo = a.top + (sobPainel ? b.offsetTop + b.offsetHeight + 8 : 0),
+        fim = a.top + area.clientHeight;
+      if (r.top >= topo && r.bottom <= fim) return;
+      // Na primeira folha pode faltar espaço para rolar o texto para baixo do painel.
+      const y = area.scrollTop + r.top - topo;
+      if (y < 0) escala.style.marginTop = (parseFloat(escala.style.marginTop) || 0) + Math.ceil(-y) + 'px';
+      area.scrollTop = Math.max(0, y - Math.max(0, (fim - topo - r.height) / 3));
     }
     function campoDoAchado(r) {
       const n = r.commonAncestorContainer,
         c = (n.nodeType === 1 ? n : n.parentElement).closest('[data-chave]');
-      return c?.isContentEditable ? c : null;
+      if (!c?.isContentEditable || r.collapsed) return null;
+      if (r.startContainer !== r.endContainer && r.cloneContents().querySelector(limitesBusca)) return null;
+      return c;
     }
     function trocar(r, texto) {
       const c = campoDoAchado(r);
@@ -3434,6 +3486,9 @@ SOFTWARE.
     function fecharBusca() {
       $('#busca').hidden = true;
       $('#buscaTroca').hidden = true;
+      const y = area.scrollTop - (parseFloat(escala.style.marginTop) || 0);
+      escala.style.marginTop = '';
+      area.scrollTop = y;
       achados = [];
       achado = -1;
       pintarAchados();
@@ -3495,6 +3550,20 @@ SOFTWARE.
       const el = node('div');
       el.append(parte);
       return ler(el);
+    }
+    function selecionarParagrafoIa(campo, r, resposta) {
+      const comum = r.commonAncestorContainer,
+        el = comum.nodeType === 1 ? comum : comum.parentElement;
+      if (el.closest('li,td,th')) return false;
+      if (r.cloneContents().querySelector('div,p,li,table')) return true;
+      // A troca simples fica dentro do bloco, preservando a quebra e o estilo do texto selecionado.
+      if (resposta.lista !== 'Numerada' && resposta.lista !== 'Marcadores') return false;
+      // Ctrl+T seleciona os filhos do campo. Com o mouse, os limites podem ficar dentro dos estilos do texto.
+      const bloco = el.closest('[data-chave],div,p');
+      if (bloco.querySelector('div,p,br,ol,ul,table') || r.toString() !== bloco.textContent) return false;
+      if (bloco === campo) r.selectNodeContents(campo);
+      else r.selectNode(bloco);
+      return true;
     }
     function pedirIa() {
       if (pendenteIA) {
@@ -3834,7 +3903,7 @@ SOFTWARE.
       ['Ctrl+Z / Ctrl+Y', 'Desfazer / Refazer'],
       ['Ctrl+X / Ctrl+C / Ctrl+V', 'Recortar / Copiar / Colar'],
       ['Ctrl+Shift+V', 'Colar somente o texto'],
-      ['Ctrl+N / Ctrl+I / Ctrl+S', 'Negrito / Itálico / Sublinhado'],
+      ['Ctrl+B / Ctrl+I / Ctrl+U', 'Negrito / Itálico / Sublinhado'],
       ['Ctrl+Q / Ctrl+E / Ctrl+G / Ctrl+J', 'Alinhar à esquerda / Centralizar / À direita / Justificar'],
       ['Ctrl+Shift+L', 'Lista com marcadores'],
       ['Ctrl+A ou Ctrl+T', 'Selecionar todo o trecho'],
@@ -3858,12 +3927,6 @@ SOFTWARE.
       );
       if (!$('#atalhos').open) $('#atalhos').showModal();
     }
-    document.addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.altKey || e.metaKey || (e.key !== 'F1' && e.key !== 'F7')) return;
-      e.preventDefault();
-      if (e.key === 'F1') mostrarAtalhos();
-      else mostrarVerificacao();
-    });
 
     Object.assign(acoes, {
       autocorrecao: () => {
@@ -3932,7 +3995,7 @@ SOFTWARE.
         const { s, r } = pendenteIA,
           tmp = node('span');
         // Uma troca dentro do parágrafo não cria outro parágrafo ou uma lista aninhada.
-        if (r && d.rico.length === 1 && !d.rico[0].tabela && !r.cloneContents().querySelector('div,p,li,table'))
+        if (r && d.rico.length === 1 && !d.rico[0].tabela && !selecionarParagrafoIa(s, r, d.rico[0]))
           runs(tmp, d.rico[0].trechos);
         else rico(tmp, d.rico);
         const ultimo = tmp.lastChild;

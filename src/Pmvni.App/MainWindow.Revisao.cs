@@ -184,8 +184,8 @@ public sealed partial class MainWindow
                 MostrarMensagem(InfoBarSeverity.Informational, "Janela do grupo", MotivoJanelaGrupoSemSelecao);
             }
         };
-        manipuladores[ComandosApp.EditarDesfazer] = () => ExecutarRevisaoAsync(null, s => s.Revisao.Desfazer());
-        manipuladores[ComandosApp.EditarRefazer] = () => ExecutarRevisaoAsync(null, s => s.Revisao.Refazer());
+        manipuladores[ComandosApp.EditarDesfazer] = () => ExecutarHistoricoAsync(refazer: false);
+        manipuladores[ComandosApp.EditarRefazer] = () => ExecutarHistoricoAsync(refazer: true);
         manipuladores[ComandosApp.JanelaRegioes] = AlternarRegiaoAsync;
     }
 
@@ -441,6 +441,9 @@ public sealed partial class MainWindow
         });
     }
 
+    Task<bool> ExecutarHistoricoAsync(bool refazer) =>
+        ExecutarRevisaoAsync(null, s => pendentes.AplicarHistorico(s.Revisao, grupoNaJanela, refazer));
+
     /// <summary><paramref name="testar"/>: o projeto como ficaria (null = não precisa testar: desfazer e refazer voltam a estados que já
     /// foram compostos); <paramref name="aplicar"/>: aplica e devolve o registro (null = nada mudou). Entra na fila: um comando que chega
     /// durante outro espera a vez e é testado contra o projeto de então.</summary>
@@ -484,8 +487,13 @@ public sealed partial class MainWindow
                 {
                     var candidato = testar(s);
                     preparado = await Task.Run(() => s.Recompositor.Preparar(candidato));
+                    // Inclui quem começou a digitar enquanto o candidato era preparado, inclusive ao restaurar o original.
+                    MapaDoRelatorio.ConferirPendencias(s.Revisao.Projeto, candidato, pendentes.CamposDaFicha(grupoNaJanela));
                 }
+                var mapa = s.Revisao.Projeto.Mapa;
                 if (aplicar(s) is not null) recompor = true; // sem efeito: o candidato é o projeto de agora e vale como preparado
+                // Antes do próximo await, substitua as caixas antigas para que não recebam digitação na ficha nova.
+                if (grupoNaJanela == MapaDoRelatorio.Linha && !ReferenceEquals(mapa, s.Revisao.Projeto.Mapa)) AtualizarPropriedades();
             }
             catch (ComandoRecusadoException e) { Recusar([e.Message]); preparado = null; }
             catch (RecomposicaoRecusadaException e) { Recusar(e.Erros); preparado = null; }

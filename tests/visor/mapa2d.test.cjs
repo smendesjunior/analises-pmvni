@@ -204,7 +204,8 @@ test('integração 2D com a WebView simulada no Edge', {skip:!edge && 'Edge não
     // Evita aguardar os descritores de pipe herdados por auxiliares do Edge.
     const saida=path.join(pasta,'resultado.html'), fd=fs.openSync(saida,'w');
     try {
-      const resultado=spawnSync(edge,['--headless','--disable-background-networking','--no-first-run',
+      // O relançamento de compatibilidade do Edge pode encerrar o pai antes de --dump-dom escrever no arquivo.
+      const resultado=spawnSync(edge,['--headless','--edge-skip-compat-layer-relaunch','--disable-background-networking','--no-first-run',
         '--disable-component-update','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND',
         '--no-default-browser-check','--user-data-dir='+path.join(pasta,'perfil'),'--window-size=980,770',
         '--virtual-time-budget=1000','--dump-dom',pathToFileURL(arquivo).href],

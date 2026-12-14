@@ -82,6 +82,21 @@ public sealed class EdicoesPendentes
     /// <summary>Quantas pendências estão guardadas para o grupo.</summary>
     public int Guardadas(string grupo) => guardadas.TryGetValue(grupo, out var g) ? g.Count : 0;
 
+    /// <summary>Valores da ficha que ainda dependem da posição, mesmo com outro grupo na janela.</summary>
+    public IReadOnlyList<string> CamposDaFicha(string? grupoAtivo)
+    {
+        var lista = grupoAtivo == MapaDoRelatorio.Linha ? pendentes : guardadas.GetValueOrDefault(MapaDoRelatorio.Linha);
+        return lista?.Where(t => MapaDoRelatorio.IndiceDoValor(t.Campo) is not null).Select(t => t.Campo).ToArray() ?? [];
+    }
+
+    public RegistroHistorico? AplicarHistorico(SessaoRevisao revisao, string? grupoAtivo, bool refazer)
+    {
+        var campos = CamposDaFicha(grupoAtivo);
+        if (campos.Count > 0 && revisao.TestarHistorico(refazer) is { } candidato)
+            MapaDoRelatorio.ConferirPendencias(revisao.Projeto, candidato, campos);
+        return refazer ? revisao.Refazer() : revisao.Desfazer();
+    }
+
     /// <summary>Grupos fora da janela com edições que só existem na memória desta sessão.</summary>
     public IReadOnlyList<string> GruposGuardados => guardadas.Keys.ToArray();
 

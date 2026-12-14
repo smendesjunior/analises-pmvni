@@ -1222,11 +1222,7 @@ public sealed partial class OrquestradorAnalise
         loc.Remove("obs_mapa");
         loc["legenda"] = JsonSerializer.SerializeToNode(mapa.Legenda, JsonChatGpt);
         var dados = JsonSerializer.SerializeToNode(mapa.Dados, JsonChatGpt)!.AsArray();
-        // Preserva dados das peças, inclusive quando há uma divergência com a ficha da base.
-        foreach (var linha in (loc["dados"] as JsonArray ?? []).OfType<JsonObject>())
-            if (!MapaDoRelatorio.NotaGerada(linha) && !dados.Any(d => d?["rotulo"]?.ToString() == linha["rotulo"]?.ToString() && d?["valor"]?.ToString() == linha["valor"]?.ToString()))
-                dados.Add(linha.DeepClone());
-        loc["dados"] = dados;
+        loc["dados"] = MapaDoRelatorio.Mesclar(dados, loc["dados"] as JsonArray, importacao: true);
         MapaDoRelatorio.AplicarEdificacoes(loc, QuadroDoMapa(mapa.QuadroEdificacoes));
         var fontesMapa = $"Base municipal: {string.Join(", ", mapa.Camadas)}. {MapaLocalizacao.Crs}.";
         var fonteAnterior = loc["fonte"]?.ToString() ?? "";

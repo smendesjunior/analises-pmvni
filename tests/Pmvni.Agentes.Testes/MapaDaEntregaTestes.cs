@@ -17,6 +17,24 @@ public sealed class MapaDaEntregaTestes
     }
 
     [Fact]
+    public void importar_mapa_nativo_mantem_enderecos_de_origens_distintas_e_divergencias()
+    {
+        var loc = JsonNode.Parse("""
+            {"dados":[{"grupo":"Peças","rotulo":"Endereço","valor":"Rua A"},
+                      {"grupo":"Identificação","rotulo":"Endereço","valor":"Rua B"}]}
+            """)!.AsObject();
+        var mapa = new MapaGerado
+        {
+            Svg = "<svg/>", Modo = "VERIFIED_LOT", Extensao = new(0, 1, 0, 1), Ruas = [], Ficha = [], Legenda = [],
+            Dados = [new DadoLocalizacao("Identificação", "Endereço", "Rua A")]
+        };
+        OrquestradorAnalise.AplicarMapaNativo(loc, mapa, "assets/x.png");
+        OrquestradorAnalise.AplicarMapaNativo(loc, mapa, "assets/y.png");
+        Assert.Equal(["Identificação/Rua A", "Peças/Rua A", "Identificação/Rua B"],
+            loc["dados"]!.AsArray().Select(d => d!["grupo"] + "/" + d["valor"]));
+    }
+
+    [Fact]
     public void Mapa_nativo_usa_lote_confirmado_e_preserva_medida_informada_na_peca()
     {
         if (!OperatingSystem.IsWindows()) return;

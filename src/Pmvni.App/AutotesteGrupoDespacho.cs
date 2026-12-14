@@ -174,6 +174,17 @@ internal static class AutotesteGrupoDespacho
         if (rico.TextoPlano != "Edição preservada." || !pagina.AvisoMensagem.IsOpen)
             throw new InvalidOperationException("Uma resposta sem texto substituiu o trecho ou não informou o problema.");
 
+        // A resposta passa por Markdown, WebView e de volta ao rascunho. Um único
+        // item numerado também precisa chegar como lista após selecionar o campo inteiro.
+        await web.ExecuteScriptAsync("ativo.focus(); getSelection().selectAllChildren(ativo);");
+        var enumerar = await IniciarConsultaAsync();
+        enumerar.Resposta.SetResult("1. Conferir a área.");
+        await EsperarNaFolhaAsync(livre, "O pedido da lista numerada não terminou.");
+        for (var i = 0; i < 50 && rico.TextoPlano != "Conferir a área."; i++) await Task.Delay(50);
+        if (rico.Paragrafos is not [{ Lista: ListaRica.Numerada, Texto: "Conferir a área." }] ||
+            await web.ExecuteScriptAsync("!!ativo.querySelector('ol > li')") != "true")
+            throw new InvalidOperationException("A numeração da seleção inteira se perdeu na folha ou no rascunho.");
+
         var anterior = await IniciarConsultaAsync();
         pagina.OcultarDocumento();
         if (!anterior.Token.IsCancellationRequested || pagina.GrupoAguardandoIa)
@@ -181,15 +192,20 @@ internal static class AutotesteGrupoDespacho
         anterior.Resposta.SetResult("Texto do documento anterior.");
 
         // A chave do grupo é o título. Depois da primeira confirmação o segundo ajuste precisa usar a chave nova.
-        void MostrarTitulo(string titulo)
+        var modelo = new InfoModelo(TipoDespacho.Correcao, "", "Antes", 2,
+            [new("Antes", true, "left", PapelParagrafo.Grupo), new("", false, "left", PapelParagrafo.Vaga)]);
+        var textos = new TextosFixos(modelo.Tipo, "", "", []);
+        var rascunho = ConteudoDespacho.MontarEmBranco(modelo.Tipo, modelo, new DateOnly(2026, 12, 14), "", "");
+        rascunho.AdicionarExigencia("Conferir a área.");
+        void MostrarCorrecao() => pagina.MostrarPrevia(ConteudoDespacho.Previa(modelo, rascunho, textos, comOcultos: true), layout);
+        pagina.DescreverNaFolha = id => GruposDespacho.Descrever(pagina.ParagrafosNaFolha, rascunho, id);
+        pagina.GrupoEditado += edicoes =>
         {
-            var chaveTitulo = "grupo:" + titulo;
-            pagina.MostrarPrevia([new ParagrafoPrevia(titulo, EstiloPrevia.Grupo, null, chaveTitulo, titulo)
-                { Grupo = GruposDespacho.Titulo(titulo) }], layout);
-        }
-        pagina.DescreverNaFolha = null;
-        pagina.GrupoEditado += edicoes => MostrarTitulo(edicoes.Single().Texto);
-        MostrarTitulo("Antes");
+            var edicao = edicoes.Single();
+            ConteudoDespacho.AplicarEdicaoRica(rascunho, edicao.Chave, edicao.Rico!);
+            MostrarCorrecao();
+        };
+        MostrarCorrecao();
         await EsperarNaFolhaAsync("!!buscar('grupo:Antes')", "O título fictício não foi exibido.");
         await web.ExecuteScriptAsync("escolher('grupo:Antes'); ativo.textContent = 'Depois'; gravar(ativo);");
         await pagina.ConcluirDigitacaoAsync();
@@ -197,5 +213,22 @@ internal static class AutotesteGrupoDespacho
         await web.ExecuteScriptAsync("ativo.textContent = 'Final'; gravar(ativo); ativo.blur();");
         await EsperarNaFolhaAsync("!!buscar('grupo:Final')", "Ao perder o foco, o título não foi atualizado.");
         if (rico.TextoPlano != "Final") throw new InvalidOperationException("O título salvo na folha diverge do rascunho.");
+
+        // O botão conserva o foco no título. A edição e a inserção precisam chegar na mesma versão da folha.
+        pagina.NovaExigencia += () =>
+        {
+            var id = rascunho.AdicionarExigencia(grupo: rascunho.Pendencias[^1].Grupo);
+            MostrarCorrecao();
+            pagina.AbrirGrupo(GruposDespacho.Exigencia(id), "exigencia:" + id + ":texto");
+        };
+        await web.ExecuteScriptAsync("""
+            escolher('grupo:Final'); ativo.textContent = 'Renomeado'; gravar(ativo);
+            document.querySelector('[data-tab=inserir]').click();
+            document.querySelector('[data-painel=inserir] [data-action=exigencia]').click();
+            """);
+        await EsperarNaFolhaAsync("!!buscar('grupo:Renomeado') && document.activeElement === fluxo.querySelectorAll('[data-chave$=\":texto\"]')[1]",
+            "A nova exigência não recebeu o foco ou o título do grupo se perdeu.");
+        if (rascunho.Pendencias.Count != 2 || rascunho.Pendencias.Any(p => p.Grupo != "Renomeado"))
+            throw new InvalidOperationException("A renomeação não foi aplicada às duas exigências do rascunho.");
     }
 }

@@ -88,6 +88,108 @@ class DespachoWeb(unittest.TestCase):
                 self.assertAlmostEqual(1, pixel, places=4)
                 self.assertGreaterEqual(min(limite, margem), 10)
 
+    def test_dialogos_isolam_os_atalhos_do_despacho(self):
+        self.page.keyboard.insert_text("Rascunho")
+        self.js("mensagens.length=0")
+        for tecla, dialogo, outra in [("F1", "atalhos", "F7"), ("F7", "verificacao", "F1")]:
+            with self.subTest(tecla=tecla):
+                self.page.keyboard.press(tecla)
+                self.page.wait_for_selector(f"#{dialogo}[open]")
+                for atalho in ["Control+z", "Control+y", "Control+Shift+z", "Control+h", outra]:
+                    self.page.keyboard.press(atalho)
+                self.assertEqual([], self.js("mensagens.map(m=>m.tipo)"))
+                self.assertEqual("Rascunho", self.js("ativo.textContent"))
+                self.assertTrue(self.page.is_hidden("#busca"))
+                self.assertEqual([dialogo], self.js("$$('dialog[open]').map(d=>d.id)"))
+                self.page.keyboard.press("Escape")
+                self.page.wait_for_selector("dialog[open]", state="hidden")
+        self.page.keyboard.press("Control+z")
+        self.assertEqual(["desfazer"], self.js("mensagens.map(m=>m.tipo)"))
+
+    def test_preenchimento_usa_o_historico_do_proprio_campo(self):
+        self.js("caixaValor.showModal()")
+        self.page.keyboard.insert_text("Vistoria")
+        self.page.keyboard.press("Control+z")
+        self.assertEqual("", self.page.input_value("#valor"))
+        self.page.keyboard.press("Control+y")
+        self.assertEqual("Vistoria", self.page.input_value("#valor"))
+        self.assertEqual([], self.js("mensagens.map(m=>m.tipo)"))
+
+    def test_atalhos_de_formatacao_conferem_com_ajuda_e_dicas(self):
+        self.page.keyboard.press("F1")
+        linha = self.page.locator("#listaAtalhos tr").filter(has_text="Negrito")
+        teclas = linha.locator("td").first.inner_text().split(" / ")
+        self.page.keyboard.press("Escape")
+        self.assertEqual(["Ctrl+B", "Ctrl+I", "Ctrl+U"], teclas)
+        for tecla, cmd, estilo in zip(teclas, ["bold", "italic", "underline"], ["negrito", "italico", "sublinhado"]):
+            with self.subTest(tecla=tecla):
+                self.assertIn(tecla, self.page.get_attribute(f"[data-cmd={cmd}]", "title"))
+                self.js("abrir()")
+                self.page.keyboard.press("Control+" + tecla[-1].lower())
+                self.assertTrue(self._texto_gravado()[0][estilo])
+
+    def _resposta_ia(self, texto, lista="Numerada"):
+        self.page.select_option("#escopo", "trecho")
+        self.page.fill("#instrucao", "Numerar" if lista == "Numerada" else "Reescrever")
+        self.page.click("#pedir")
+        pedido = self.js("mensagens.at(-1)")
+        self.assertEqual("ia", pedido["tipo"])
+        self.assertIsNotNone(pedido["contexto"])
+        self.js("receber", dict(tipo="resposta", pedido=pedido["pedido"],
+                                rico=[dict(lista=lista, trechos=[dict(texto=texto)])]))
+        self.js("receber", dict(tipo="fimIa", pedido=pedido["pedido"]))
+        rico = self.js("mensagens.at(-1).rico")
+        self._texto_gravado()
+        return rico
+
+    def test_ia_resposta_simples_preserva_limites_e_estilo_do_paragrafo(self):
+        self.page.keyboard.insert_text("Antes")
+        self.js("""() => {
+            inserirColado('<p><b>Primeiro</b></p><p>Depois</p>', '', false);
+            const n = ativo.querySelector('div span').firstChild;
+            getSelection().setBaseAndExtent(n, 0, n, 8);
+            refletir();
+            mensagens.length = 0;
+        }""")
+        rico = self._resposta_ia("Alterado", lista="Nenhuma")
+        self.assertEqual(["Antes", "Alterado", "Depois"],
+                         ["".join(t["texto"] for t in p["trechos"]) for p in rico])
+        self.assertTrue(rico[1]["trechos"][0]["negrito"])
+
+    def test_ia_numera_paragrafo_inteiro(self):
+        self.page.keyboard.press("Control+t")
+        rico = self._resposta_ia("Rever área")
+        self.assertEqual(["Numerada"], [p["lista"] for p in rico])
+        self.assertEqual("Rever área", self.js("ativo.querySelector(':scope > ol > li').textContent"))
+
+        self.js("ativo.innerHTML='<span><b>Conferir</b> área</span>'")
+        self._selecionar(0, 13)
+        rico = self._resposta_ia("Rever área")
+        self.assertEqual(["Numerada"], [p["lista"] for p in rico])
+        self.assertEqual("Rever área", self.js("ativo.querySelector(':scope > ol > li').textContent"))
+
+        self.js("ativo.innerHTML='<div>Antes</div><div><b>Conferir</b> área</div><div>Depois</div>'")
+        self.js("getSelection().selectAllChildren(ativo.children[1])")
+        rico = self._resposta_ia("Rever área")
+        self.assertEqual(["Nenhuma", "Numerada", "Nenhuma"], [p["lista"] for p in rico])
+        self.assertEqual(["Antes", "Rever área", "Depois"], self.js("[...ativo.children].map(e=>e.textContent)"))
+
+    def test_ia_nao_aninha_listas_nem_numera_troca_parcial(self):
+        for html, lista in [("Conferir área", "Nenhuma"), ("<ol><li>Conferir área</li></ol>", "Numerada")]:
+            with self.subTest(lista=lista):
+                self.js("html => ativo.innerHTML=html", html)
+                self._selecionar(9, 13)
+                rico = self._resposta_ia("cota")
+                self.assertEqual([lista], [p["lista"] for p in rico])
+                self.assertEqual("Conferir cota", self.js("ativo.textContent"))
+                self.assertFalse(self.js("!!ativo.querySelector('li ol, li ul')"))
+
+        self.js("ativo.innerHTML='<ul><li>Conferir área</li><li>Outro</li></ul>'")
+        self._selecionar(0, 13)
+        rico = self._resposta_ia("Rever área")
+        self.assertEqual(["Marcadores", "Marcadores"], [p["lista"] for p in rico])
+        self.assertEqual(["Rever área", "Outro"], self.js("[...ativo.querySelectorAll('li')].map(e=>e.textContent)"))
+
     def test_formatacao_e_persistencia(self):
         for cmd, chave, valor in [
             ("bold", "negrito", True), ("italic", "italico", True),
@@ -142,6 +244,76 @@ class DespachoWeb(unittest.TestCase):
         self.assertEqual("cancelarInstrucao",self.js("mensagens.at(-1).tipo"))
         self.js("receber({tipo:'estadoInstrucao', ocupado:false})")
         self.assertTrue(self.page.is_enabled("#instrucaoDocumento"))
+
+    def test_busca_respeita_celulas_paragrafos_e_quebras(self):
+        self.js("""() => {
+          inserirTabela(1,2);
+          const c = fluxo.querySelectorAll('td');
+          c[0].textContent = '12';
+          c[1].textContent = '34';
+          buscar('outro').innerHTML = '<div>12</div><div>34</div><ol><li>12</li><li>34</li></ol>12<br>34';
+          mensagens.length = 0;
+        }""")
+        self.page.keyboard.press("Control+h")
+        self.page.fill("#buscaTexto", "1234")
+        self.assertEqual("Nenhum", self.page.inner_text("#buscaConta"))
+        self.page.check("#buscaInteira")
+        self.assertEqual("Nenhum", self.page.inner_text("#buscaConta"))
+        self.page.fill("#trocaTexto", "999")
+        self.page.click("[data-b=todos]")
+        self.assertFalse(self.js("mensagens.some(m => m.tipo === 'editar')"))
+        self.assertFalse(self.js("""() => {
+          const c = fluxo.querySelectorAll('td'), r = document.createRange();
+          r.setStart(c[0].firstChild, 0);
+          r.setEnd(c[1].firstChild, 2);
+          return trocar(r, '999');
+        }"""))
+        self.assertEqual(["12", "34"], self.js("Array.from(fluxo.querySelectorAll('td'), c => c.textContent)"))
+        self.page.fill("#buscaTexto", "12")
+        self.assertEqual("1 de 4", self.page.inner_text("#buscaConta"))
+
+    def test_busca_substitui_texto_continuo_com_formatacao(self):
+        self.js("""() => {
+          inserirTabela(1,2);
+          const c = fluxo.querySelectorAll('td');
+          c[0].innerHTML = '<b>12</b><i>34</i>';
+          c[1].textContent = '56';
+          mensagens.length = 0;
+        }""")
+        self.page.keyboard.press("Control+h")
+        self.page.fill("#buscaTexto", "1234")
+        self.page.check("#buscaInteira")
+        self.assertEqual("1 de 1", self.page.inner_text("#buscaConta"))
+        self.page.fill("#trocaTexto", "999")
+        self.page.click("[data-b=todos]")
+        tabela = self.js("mensagens.filter(m => m.tipo === 'editar').at(-1).rico.find(t => t.tabela).tabela")
+        self.assertEqual(["999", "56"], ["".join(t["texto"] for t in celula) for celula in tabela[0]])
+
+    def test_busca_mostra_cada_ocorrencia_fora_do_painel(self):
+        self.js("""() => {
+          const ultimo = buscar('simples').closest('.par');
+          ultimo.style.marginTop = '600px';
+          ultimo.style.textAlign = 'right';
+        }""")
+        for largura, atalho in [(500, "Control+f"), (440, "Control+h")]:
+            with self.subTest(largura=largura):
+                self.page.set_viewport_size({"width": largura, "height": 560})
+                self.page.click("[data-tab=exibir]")
+                self.page.click("[data-action=zoom100]")
+                self.page.keyboard.press(atalho)
+                self.page.fill("#buscaTexto", "Conferir")
+                for i in [1, 2, 3, 1]:
+                    self.assertEqual(f"{i} de 3", self.page.inner_text("#buscaConta"))
+                    self.assertTrue(self.js("""() => {
+                      const r = achados[achado].getBoundingClientRect(), a = area.getBoundingClientRect(),
+                        b = document.querySelector('#busca').getBoundingClientRect();
+                      return r.left >= a.left && r.right <= a.left + area.clientWidth &&
+                        r.top >= a.top && r.bottom <= a.top + area.clientHeight &&
+                        (r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom);
+                    }"""), i)
+                    self.page.keyboard.press("Enter")
+                self.page.keyboard.press("Escape")
+                self.assertEqual("", self.js("escala.style.marginTop"))
 
     def test_tabela(self):
         self.js("inserirTabela(2,2)")
@@ -270,6 +442,61 @@ class DespachoWeb(unittest.TestCase):
                 self.assertEqual(esperado, "".join(t["texto"] for t in ts))
                 self.assertEqual({"texto": esperado[:2], "negrito": True}, ts[0])
                 self.assertEqual(esperado, self.js("getSelection().toString()"))
+
+    def test_nova_exigencia_confirma_o_titulo_antes_do_redesenho(self):
+        self.js("""() => {
+            const formato = dados.paragrafos[0].formato;
+            window.correcao = (versao, titulo, nova) => {
+                const campos = [
+                    ['titulo:' + titulo, 'grupo:' + titulo, titulo],
+                    ['exigencia:1', 'exigencia:1:texto', 'Conferir área'],
+                ];
+                if (nova) campos.push(['exigencia:2', 'exigencia:2:texto', '']);
+                receber({tipo:'documento', versao,
+                    chaveAnterior:'grupo:Original', chaveRenomeada:'grupo:' + titulo,
+                    grupos:campos.map(([id,chave]) => ({id,visivel:true,campos:[{chave,rotulo:chave}]})),
+                    paragrafos:campos.map(([grupo,chave,texto], i) => ({grupo, formato,
+                        trechos:[{chave,texto,formatavel:true,curto:i===0,direto:i!==0}]}))});
+            };
+        }""")
+        for aba in ("inserir", "despacho"):
+            with self.subTest(aba=aba):
+                self.js("""() => {
+                    correcao(2, 'Original', false);
+                    escolher('grupo:Original');
+                    getSelection().selectAllChildren(ativo);
+                    mensagens.length = 0;
+                }""")
+                self.page.keyboard.insert_text("Renomeado")
+                self.page.click(f"[data-tab={aba}]")
+                self.page.click("[data-action=exigencia]:visible")
+                # Um "atualizar" entre os dois comandos faria o aplicativo descartar o segundo por versão.
+                self.assertEqual([["editar", 2], ["novaExigencia", 2]], self.js("mensagens.map(m=>[m.tipo,m.versao])"))
+                edicao = self.js("mensagens[0]")
+                self.assertEqual("grupo:Original", edicao["chave"])
+                self.assertEqual("Renomeado", edicao["rico"][0]["trechos"][0]["texto"])
+                self.assertIsNone(self.js("renomear"))
+                self.js("""() => {
+                    correcao(3, mensagens[0].rico[0].trechos[0].texto, true);
+                    receber({tipo:'focar',grupo:'exigencia:2',chave:'exigencia:2:texto'});
+                }""")
+                self.assertEqual("Renomeado", self.js("buscar('grupo:Renomeado').textContent"))
+                self.assertEqual("exigencia:2:texto", self.js("document.activeElement.dataset.chave"))
+                self.assertEqual(2, self.js("mensagens.length"))
+
+    def test_nova_exigencia_so_aparece_na_correcao_nas_duas_abas(self):
+        for aba in ("inserir", "despacho"):
+            with self.subTest(aba=aba):
+                self.js("abrir()")
+                self.page.click(f"[data-tab={aba}]")
+                botao = self.page.locator(f"[data-painel={aba}] [data-action=exigencia]")
+                self.assertTrue(botao.is_hidden())
+                self.js("""() => receber({...dados, versao:2, paragrafos:[{formato:dados.paragrafos[0].formato,
+                    trechos:[{texto:'[preencher]',faltando:'Ao menos uma exigência marcada'}]}]})""")
+                botao.click()
+                self.assertEqual(["novaExigencia"], self.js("mensagens.map(m=>m.tipo)"))
+                self.js("abrir()")
+                self.assertTrue(botao.is_hidden())
 
     def test_simbolos_data_e_grade_da_tabela(self):
         self.page.click("[data-tab=inserir]")

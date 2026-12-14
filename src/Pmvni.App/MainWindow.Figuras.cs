@@ -104,7 +104,7 @@ public sealed partial class MainWindow : IHostFiguras
         return NaFilaAsync(async () =>
         {
             if (origem is null || origem != sessao) return;
-            await ExecutarRevisaoAsync(null, s => refazer ? s.Revisao.Refazer() : s.Revisao.Desfazer());
+            await ExecutarHistoricoAsync(refazer);
         });
     }
 

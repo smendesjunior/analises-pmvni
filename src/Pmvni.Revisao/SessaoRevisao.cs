@@ -89,6 +89,15 @@ public sealed class SessaoRevisao
         return r;
     }
 
+    /// <summary>Prévia para conferir as edições ainda abertas antes de mover as pilhas do histórico.</summary>
+    public Projeto? TestarHistorico(bool refazer)
+    {
+        if (!(refazer ? _refazer : _desfazer).TryPeek(out var o)) return null;
+        var copia = Projeto.Clonar();
+        Motor.Definir(copia, o.Tipo, o.Item!, o.Campo, refazer ? o.Depois : o.Antes);
+        return copia;
+    }
+
     public RegistroHistorico? Desfazer()
     {
         if (_desfazer.Count == 0) return null;

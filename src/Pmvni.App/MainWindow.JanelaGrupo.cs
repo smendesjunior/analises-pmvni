@@ -375,8 +375,11 @@ public sealed partial class MainWindow
                     await Task.Run(() => s.Recompositor.Preparar(candidato));
                     if (versao != versaoJanelaGrupo || !ReferenceEquals(sessao, s)) { VoltouNasPendencias = true; break; }
                     if (pendentes.Texto(campo) != texto) continue;
+                    if (campo == VersoesDoMapa.Campo)
+                        MapaDoRelatorio.ConferirPendencias(s.Revisao.Projeto, candidato, pendentes.CamposDaFicha(grupo));
                     mudou |= s.Revisao.Aplicar(c) is not null;
                     FinalizarPendenciaDoGrupo(campo, texto);
+                    if (campo == VersoesDoMapa.Campo) AtualizarPropriedades();
                     continue;
                 }
                 catch (ComandoRecusadoException e) { erros.Add(e.Message); }

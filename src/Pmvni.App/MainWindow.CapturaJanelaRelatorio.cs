@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
@@ -147,8 +148,47 @@ public sealed partial class MainWindow
         resposta.SetResult("Resposta atrasada");
         await pedido;
         if (Linha().Caixa.Text != "Texto em digitação") throw new InvalidOperationException("A resposta atrasada apagou a digitação.");
+        Linha().Caixa.Text = revisado;
+        if (sessao is { } aberta && MapaDoRelatorio.Existe(aberta.Revisao.Projeto))
+            await ConferirHistoricoDaFichaAsync(aberta.Revisao, pasta);
         await File.WriteAllTextAsync(Path.Combine(pasta, "janela-relatorio.ok"), "Ajuste, validação, histórico, reabertura e edição concorrente conferidos.");
     }
+
+    // Reutiliza a imagem do relatório fictício. O teste da ficha não depende de uma instalação do QGIS.
+    async Task ConferirHistoricoDaFichaAsync(SessaoRevisao revisao, string pasta)
+    {
+        var p = revisao.Projeto;
+        var campo = MapaDoRelatorio.CampoDoValor(1);
+        var original = MapaDoRelatorio.RotuloDoValor(p, campo);
+        await SelecionarAsync(MapaDoRelatorio.Linha);
+        AbrirJanelaGrupo(campo);
+        var ficha = MapaDoRelatorio.Dados(p);
+        const string lote = "Lote de teste / quadra";
+        ficha.Insert(1, new JsonObject { ["grupo"] = "Identificação", ["rotulo"] = lote, ["valor"] = "L-1 / Q-2" });
+        var mapa = MapaDoRelatorio.Novo(MapaDoRelatorio.Imagem(p)!, MapaDoRelatorio.Legenda(p), ficha, null, null);
+        var versao = versoesDoMapa!.Adicionar("Ficha de teste", mapa, []);
+        EscolherVersaoDoMapa(versao.Numero);
+        if (!await ValidarVersaoDoMapaAsync() || MapaDoRelatorio.RotuloDoValor(p, campo) != lote)
+            throw new InvalidOperationException("A ficha de teste não foi aplicada. " + string.Join(" ", ultimosErros));
+
+        async Task ConferirAsync(string comando, string? rotulo, string texto, string? destino)
+        {
+            var registros = revisao.HistoricoCompleto.Count;
+            camposNoPainel[campo].Caixa.Text = texto;
+            await ExecutarComandoAsync(comando);
+            if (ultimosErros.Count == 0 || revisao.HistoricoCompleto.Count != registros ||
+                MapaDoRelatorio.RotuloDoValor(p, campo) != rotulo || pendentes.Texto(campo) != texto || camposNoPainel[campo].Caixa.Text != texto)
+                throw new InvalidOperationException("O histórico deslocou ou perdeu uma edição pendente na ficha do mapa.");
+            DescartarPendenciasDoGrupo(pendentes.Todas());
+            await ExecutarComandoAsync(comando);
+            if (MapaDoRelatorio.RotuloDoValor(p, campo) != destino || pendentes.Pendente(campo))
+                throw new InvalidOperationException("O histórico não voltou a trocar a ficha após o descarte.");
+        }
+        await ConferirAsync(ComandosApp.EditarDesfazer, lote, "L-2 / Q-5", original);
+        await ConferirAsync(ComandosApp.EditarRefazer, original, "360 m²", lote);
+        await File.WriteAllTextAsync(Path.Combine(pasta, "historico-mapa.ok"), "Desfazer e refazer preservaram a edição pendente e funcionaram após o descarte.");
+    }
+
     async Task ConferirAcoesDaLinhaAsync()
     {
         var linha = new LinhaDeCampo("teste", "Título extenso para conferir a quebra do cabeçalho da janela", "", true, true)

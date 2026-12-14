@@ -136,14 +136,40 @@ public static class MapaDoRelatorio
         (p.Mapa is { } m ? m["indicacao"] : Recebida(p)?[ChaveIndicacao]) is JsonObject o && o["origem"]?.ToString() == OrigemIndicacao
             ? (JsonObject)o.DeepClone() : null;
 
-    /// <summary>A ficha do mapa novo: as linhas da base e, depois, as do relatório cujo rótulo a base não tem (as que vieram das peças:
-    /// matrícula, endereço do processo…). Uma linha da base com o mesmo rótulo substitui a antiga. Não muda as listas recebidas.</summary>
-    public static JsonArray Mesclar(JsonArray novos, JsonArray? anteriores)
+    // Na importação, só a origem distingue uma linha documental de outra da base com o mesmo grupo e rótulo.
+    // A marca acompanha a linha mesmo após reposicionamento e não sai no dados.json efetivo.
+    const string DadoDasPecas = "_dado_das_pecas";
+    static (string Grupo, string Rotulo, bool Pecas) Chave(JsonObject dado) =>
+        (dado["grupo"]?.ToString() ?? "", Rotulo(dado), dado[DadoDasPecas] is JsonValue v && v.TryGetValue<bool>(out var b) && b);
+
+    /// <summary>Na importação, guarde as divergências das peças. Na atualização, a base pode substituir um valor único
+    /// do mesmo grupo e rótulo. Recuse a troca se faltarem dados para distinguir as origens.</summary>
+    public static JsonArray Mesclar(JsonArray novos, JsonArray? anteriores, bool importacao = false)
     {
         var r = (JsonArray)novos.DeepClone();
-        var rotulos = novos.Select(Rotulo).ToHashSet(StringComparer.Ordinal);
-        foreach (var linha in (anteriores ?? []).OfType<JsonObject>())
-            if (!NotaGerada(linha) && !rotulos.Contains(Rotulo(linha))) r.Add(linha.DeepClone());
+        var baseNova = novos.OfType<JsonObject>().ToLookup(Chave);
+        var antigas = (anteriores ?? []).OfType<JsonObject>().Where(d => !NotaGerada(d)).ToList();
+        var porChave = antigas.ToLookup(Chave);
+        var usadas = new HashSet<JsonObject>();
+        foreach (var linha in antigas)
+        {
+            var chave = Chave(linha);
+            var candidatas = baseNova[chave];
+            var atualizando = !importacao || porChave.Contains((chave.Grupo, chave.Rotulo, true));
+            var igual = candidatas.FirstOrDefault(d => !usadas.Contains(d) && JsonNode.DeepEquals(d["valor"], linha["valor"]));
+            if (atualizando && candidatas.Any())
+            {
+                if (porChave[chave].Count() == 1 && candidatas.Count() == 1) continue;
+                // Em pacotes antigos, um valor novo pode até coincidir com o da peça. A posição também
+                // não indica a origem, pois edições anteriores podem ter reordenado as linhas.
+                if (porChave[chave].Count() != candidatas.Count() || igual is null)
+                    throw new ComandoRecusadoException($"O campo «{chave.Rotulo}» aparece mais de uma vez no grupo «{chave.Grupo}». Não foi possível distinguir os dados da base dos dados das peças. Confira a origem dos valores antes de atualizar o mapa.");
+            }
+            if (igual is not null) { usadas.Add(igual); continue; }
+            var mantida = linha.DeepClone().AsObject();
+            if (importacao) mantida[DadoDasPecas] = true;
+            r.Add(mantida);
+        }
         return r;
     }
 
@@ -159,7 +185,8 @@ public static class MapaDoRelatorio
     /// <summary>"Restaurar original" da janela: o mapa recebido, a situação e o texto originais e as linhas da ficha de volta, num Lote.</summary>
     public static Lote Restaurar(Projeto p)
     {
-        var comandos = new List<Comando> { new TrocarMapa(Linha, null), new RestaurarItemOriginal(Linha) };
+        // Desfaça as revisões antes de trocar a ficha. No Desfazer, a ficha volta antes dos valores revisados.
+        var comandos = new List<Comando> { new RestaurarItemOriginal(Linha), new TrocarMapa(Linha, null) };
         foreach (var rotulo in Ocultos(p)) comandos.Add(new DefinirVisibilidadeDoCampo(Linha, CampoDoDado(rotulo), true));
         return new Lote(Linha, comandos, "Localização restaurada ao original");
     }
@@ -184,32 +211,61 @@ public static class MapaDoRelatorio
                 throw new ComandoRecusadoException("A indicação do terreno no mapa é inválida.");
         }
         var novo = c.Mapa?.DeepClone().AsObject();
-        if (c.CamposDaJanela is { } campos && novo?["dados"] is JsonArray ficha)
-            PreservarPosicoes(p, ficha, campos);
+        IEnumerable<string> campos = c.CamposDaJanela ?? [];
+        if (p.Linhas.TryGetValue(Linha, out var revisao)) campos = campos.Concat(revisao.Campos.Keys);
+        if (novo?["dados"] is JsonArray ficha) PreservarPosicoes(p, ficha, campos);
+        else if (p.Mapa is not null) ConferirPosicoes(p, Recebida(p)?["dados"] as JsonArray ?? [], campos);
         return JsonNode.DeepEquals(p.Mapa, novo) ? null
             : new Efeito(nameof(TrocarMapa), Linha, null, p.Mapa?.DeepClone(), novo);
     }
 
-    // As correções usam dados/N/valor. Se o QGIS acrescentar linhas antes da área, por exemplo,
-    // o valor corrigido deve continuar na área. Só reordenamos as linhas que têm edição.
-    static void PreservarPosicoes(Projeto p, JsonArray ficha, IReadOnlyList<string> pendentes)
+    // Compare as duas fichas completas. Retirar uma linha já associada antes dessa comparação
+    // faria a última candidata parecer única, mesmo quando não corresponde ao dado editado.
+    static JsonObject? Correspondente(Projeto p, JsonArray ficha, int i)
     {
-        var campos = p.Linhas.TryGetValue(Linha, out var revisao) ? pendentes.Concat(revisao.Campos.Keys) : pendentes;
-        var posicoes = campos.Select(IndiceDoValor).OfType<int>().Distinct().Order();
-        var reservadas = new List<(int Posicao, JsonObject Dado)>();
-        foreach (var i in posicoes)
+        var original = LinhaDoValor(p, CampoDoValor(i));
+        if (original is not null && i < ficha.Count && Efetivo(p, "dados") is JsonArray atual)
         {
-            var original = LinhaDoValor(p, CampoDoValor(i));
-            var rotulo = Rotulo(original);
-            var candidatas = ficha.OfType<JsonObject>().Where(d => Rotulo(d) == rotulo).ToList();
-            if (candidatas.Count > 1)
-                candidatas.RemoveAll(d => !JsonNode.DeepEquals(d["valor"], original?["valor"]));
-            if (i >= ficha.Count + reservadas.Count || candidatas.Count != 1)
-                throw new ComandoRecusadoException($"A nova ficha não permite identificar o campo editado «{rotulo}». Confira a edição antes de atualizar o mapa.");
-            ficha.Remove(candidatas[0]);
-            reservadas.Add((i, candidatas[0]));
+            var chave = Chave(original);
+            var anteriores = atual.OfType<JsonObject>().Where(d => Chave(d) == chave).ToList();
+            var candidatas = ficha.OfType<JsonObject>().Where(d => Chave(d) == chave).ToList();
+            if (anteriores.Count > 1 || candidatas.Count > 1)
+            {
+                bool OutroValor(JsonObject d) => !JsonNode.DeepEquals(d["valor"], original["valor"]);
+                anteriores.RemoveAll(OutroValor);
+                candidatas.RemoveAll(OutroValor);
+            }
+            if (anteriores.Count == 1 && candidatas.Count == 1) return candidatas[0];
         }
+        return null;
+    }
+
+    // As correções usam dados/N/valor. Reordene a cópia da ficha nova para manter cada uma na posição editada.
+    static void PreservarPosicoes(Projeto p, JsonArray ficha, IEnumerable<string> campos)
+    {
+        var reservadas = new List<(int Posicao, JsonObject Dado)>();
+        foreach (var i in campos.Select(IndiceDoValor).OfType<int>().Distinct().Order())
+        {
+            var dado = Correspondente(p, ficha, i) ?? throw new ComandoRecusadoException(
+                $"A nova ficha não permite identificar o campo editado «{RotuloDoValor(p, CampoDoValor(i))}». Confira a edição antes de atualizar o mapa.");
+            reservadas.Add((i, dado));
+        }
+        foreach (var (_, dado) in reservadas) ficha.Remove(dado);
         foreach (var (i, dado) in reservadas) ficha.Insert(i, dado);
+    }
+
+    // O histórico e a ficha recebida têm ordem fixa. Confira antes de mudar o projeto ou consumir o histórico.
+    static void ConferirPosicoes(Projeto p, JsonArray ficha, IEnumerable<string> campos)
+    {
+        foreach (var i in campos.Select(IndiceDoValor).OfType<int>())
+            if (Correspondente(p, ficha, i) is not { } dado || !ReferenceEquals(dado, ficha[i]))
+                throw new ComandoRecusadoException($"A troca do mapa deslocaria ou removeria o campo «{RotuloDoValor(p, CampoDoValor(i))}». Valide ou descarte a edição nos dados do imóvel antes de continuar.");
+    }
+
+    public static void ConferirPendencias(Projeto p, Projeto candidato, IReadOnlyList<string> campos)
+    {
+        if (campos.Count == 0 || JsonNode.DeepEquals(Efetivo(p, "dados"), Efetivo(candidato, "dados"))) return;
+        ConferirPosicoes(p, Efetivo(candidato, "dados") as JsonArray ?? [], campos);
     }
 
     internal static void Definir(Projeto p, JsonNode? valor) => p.Mapa = valor?.DeepClone().AsObject();
@@ -264,6 +320,8 @@ public static class MapaDoRelatorio
         if (loc["dados"] is JsonArray ficha && p.Linhas.TryGetValue(Linha, out var r))
             foreach (var (campo, texto) in r.Campos)
                 if (IndiceDoValor(campo) is { } i && i < ficha.Count && ficha[i] is JsonObject d && d["valor"] is JsonValue) d["valor"] = texto;
+        if (loc["dados"] is JsonArray publicadas)
+            foreach (var dado in publicadas.OfType<JsonObject>()) dado.Remove(DadoDasPecas);
         var ocultos = Ocultos(p);
         if (ocultos.Count > 0 && loc["dados"] is JsonArray dados)
             for (var i = dados.Count - 1; i >= 0; i--)

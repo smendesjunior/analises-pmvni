@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Pmvni.Legislacao;
 using System.Text.Json;
+using TravaDeProgramas = Pmvni.Revisao.TravaDeProgramas;
 
 namespace Pmvni.App;
 
@@ -32,7 +33,10 @@ public sealed partial class MainWindow
                     case "consumo": await AutotesteConsumo.ConferirAsync(); break;
                     case "edicao": await ConferirJanelasDeEdicaoAsync(); break;
                     case "despacho": await AutotesteGrupoDespacho.ConferirAsync(); break;
-                    case "correio": ConferirBuscaCorreio(); break;
+                    case "correio":
+                        await ConferirComandosDoCorreioAsync();
+                        ConferirBuscaCorreio();
+                        break;
                     case "correio-integracao": await ConferirArranqueDoCorreioAsync(); break;
                     case "cad": ConferirHistoricoCad(); break;
                     case "pdfjs": Autoteste.ConferirPdfJs(); ConferirSelecaoDaLei(); await ConferirLinhaDaLeiAsync(); break;
@@ -155,6 +159,83 @@ public sealed partial class MainWindow
             EsconderLeituraPadronizada();
             P.Leitor.Visibility = Visibility.Visible;
             selecaoNaLei = false;
+        }
+    }
+
+    async Task ConferirComandosDoCorreioAsync()
+    {
+        // Uma janela vazia recebe os comandos no lugar do Thunderbird. Só o perfil de teste publica o estado.
+        if (!Autoteste.Ativo || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("PMVNI_DADOS_DIR")) ||
+            processoCorreio is not null || preparandoCorreio || janelaCorreio != 0 || File.Exists(CaminhoEstadoCorreio))
+            throw new InvalidOperationException("Use uma pasta de dados de autoteste sem sessão de e-mail.");
+        var anterior = moduloAtual;
+        var permitidos = TravaDeProgramas.Permitidos;
+        var painel = new Window();
+        var perfil = Path.GetDirectoryName(CaminhoEstadoCorreio)!;
+        var perfilExistia = Directory.Exists(perfil);
+        var raizExistia = Directory.Exists(RaizCorreio);
+        try
+        {
+            TravaDeProgramas.Permitidos = [];
+            janelaCorreio = WinRT.Interop.WindowNative.GetWindowHandle(painel);
+            var funcoes = PesquisaGeral.Funcoes();
+            var comandos = new[] { ComandosApp.CorreioPesquisar, ComandosApp.CorreioNovo, ComandosApp.CorreioAtualizar };
+            async Task EscolherAsync(string id)
+            {
+                await MudarModuloAsync(Modulo.Relatorios);
+                LimparEstadoDoCorreio();
+                await EscolherResultadoGeralAsync(funcoes.Single(f => Equals(f.Dado, id)));
+                if (moduloAtual != Modulo.Correio || destinoCorreioPendente != null)
+                    throw new InvalidOperationException($"Ctrl+K não entrou no E-mail ou deixou uma ação pendente para {id}.");
+            }
+
+            inicioSessaoCorreio = DateTime.UtcNow;
+            foreach (var id in comandos)
+            {
+                await EscolherAsync(id);
+                if (interfaceCorreioPronta || contextoDaBuscaAberta != null || !AvisoDoModulo.IsOpen)
+                    throw new InvalidOperationException($"Ctrl+K aceitou {id} sem estado da sessão.");
+            }
+
+            Directory.CreateDirectory(perfil);
+            using var estado = new FileStream(CaminhoEstadoCorreio, FileMode.CreateNew, FileAccess.Write,
+                FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.DeleteOnClose);
+            estado.Write("""
+                {"version":1,"context":{"kind":"mail-list","token":"teste"},"toolbar":[],
+                 "commands":{"globalSearch":true,"compose":true,"refresh":true}}
+                """u8);
+            estado.Flush();
+            // Use o próprio relógio do arquivo para distinguir o estado antigo do publicado nesta sessão.
+            var gravado = File.GetLastWriteTimeUtc(CaminhoEstadoCorreio);
+            inicioSessaoCorreio = gravado.AddTicks(1);
+            await EscolherAsync(ComandosApp.CorreioPesquisar);
+            if (interfaceCorreioPronta || contextoDaBuscaAberta != null || !AvisoDoModulo.IsOpen)
+                throw new InvalidOperationException("Ctrl+K usou o estado de uma sessão de e-mail anterior.");
+
+            inicioSessaoCorreio = gravado;
+            foreach (var id in comandos)
+            {
+                await EscolherAsync(id);
+                if (!exibindoCorreio || !Faixa.Habilitado(id) || AvisoDoModulo.IsOpen ||
+                    (id == ComandosApp.CorreioPesquisar) != (contextoDaBuscaAberta == "teste" && PesquisaCorreio.Visibility == Visibility.Visible))
+                    throw new InvalidOperationException($"Ctrl+K não executou {id} na primeira entrada no E-mail. " +
+                        $"Pronto={interfaceCorreioPronta}, habilitado={Faixa.Habilitado(id)}, painel={exibindoCorreio}, " +
+                        $"área={AreaDeLeituraCorreio.ActualWidth}x{AreaDeLeituraCorreio.ActualHeight}, " +
+                        $"encoberto={CorreioEncoberto}, busca={contextoDaBuscaAberta}, aviso={AvisoDoModulo.Message}, " +
+                        $"espera={motivoEsperaCorreio}.");
+            }
+        }
+        finally
+        {
+            janelaCorreio = 0;
+            inicioSessaoCorreio = default;
+            sessaoDoCorreioJaExibida = false;
+            painel.Close();
+            LimparEstadoDoCorreio();
+            TravaDeProgramas.Permitidos = permitidos;
+            await MudarModuloAsync(anterior);
+            if (!perfilExistia && Directory.Exists(perfil) && !Directory.EnumerateFileSystemEntries(perfil).Any()) Directory.Delete(perfil);
+            if (!raizExistia && Directory.Exists(RaizCorreio) && !Directory.EnumerateFileSystemEntries(RaizCorreio).Any()) Directory.Delete(RaizCorreio);
         }
     }
 

@@ -2,6 +2,14 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.0.6
+
+- No Novo despacho, Localizar e substituir respeita os limites das células, dos parágrafos e das quebras de linha. O resultado fica à vista mesmo com zoom e em janelas estreitas.
+- Na ficha do imóvel, Desfazer e Refazer avisam quando a troca de mapa deslocaria uma edição pendente. Ao atualizar a ficha, o Editor mantém separados os dados da base municipal e das peças que têm o mesmo rótulo.
+- Inserir uma exigência preserva o título de grupo recém-digitado. As abas Inserir e Despacho só oferecem Nova exigência nos modelos que aceitam esse comando.
+- A pesquisa geral (Ctrl+K) confere o estado do E-mail já na primeira entrada ao escolher Pesquisar, Novo e-mail ou Atualizar.
+- No despacho, os atalhos de edição respeitam as janelas de ajuda e revisão. A ajuda indica Ctrl+B para negrito e Ctrl+U para sublinhado. A edição por IA mantém a numeração quando a seleção abrange o parágrafo inteiro.
+
 ## 7.0.5
 
 - As janelas flutuantes voltam a receber cliques e rolagem sobre a prévia, inclusive na ficha de localização do imóvel.

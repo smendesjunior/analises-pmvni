@@ -99,13 +99,14 @@ public class MapaDoRelatorioTestes
         Assert.Equal("1.000,00 m²", Gerado(s.Projeto)["localizacao"]!["dados"]![1]!["valor"]!.GetValue<string>());
         Assert.Equal("Dado 2", Gerado(s.Projeto)["localizacao"]!["dados"]![1]!["rotulo"]!.GetValue<string>());
         Assert.True(JsonNode.DeepEquals(documento, s.Projeto.Documento));
-        // O mapa refeito traz outra ficha: o original passa a ser a ficha nova e a edição vale pela posição nela.
+        // A troca direta também mantém a edição no dado de origem.
+        var original = MapaDoRelatorio.Dados(s.Projeto)[1]!["valor"]!.ToString();
         s.Aplicar(new TrocarMapa(Loc, MapaNovo(s.Projeto)));
-        Assert.Equal("Lote / quadra", MapaDoRelatorio.RotuloDoValor(s.Projeto, campo));
+        Assert.Equal("Dado 2", MapaDoRelatorio.RotuloDoValor(s.Projeto, campo));
         Assert.Equal("1.000,00 m²", Gerado(s.Projeto)["localizacao"]!["dados"]![1]!["valor"]!.GetValue<string>());
         // Restaurar o campo volta ao valor da base.
         s.Aplicar(new RestaurarCampo(Loc, campo));
-        Assert.Equal("18-A / 07", Gerado(s.Projeto)["localizacao"]!["dados"]![1]!["valor"]!.GetValue<string>());
+        Assert.Equal(original, Gerado(s.Projeto)["localizacao"]!["dados"]![1]!["valor"]!.GetValue<string>());
         // Vazio continua recusado, como todo texto de tabela.
         Assert.Throws<ComandoRecusadoException>(() => s.Aplicar(new DefinirCampo(Loc, campo, "  ")));
     }
@@ -232,6 +233,7 @@ public class MapaDoRelatorioTestes
         s.Aplicar(new TrocarMapa(Loc, MapaNovo(s.Projeto)));
         s.Aplicar(new DefinirSituacao(Loc, "CONFIRMADO"));
         s.Aplicar(new DefinirCampo(Loc, "texto", "Outro texto."));
+        s.Aplicar(new DefinirCampo(Loc, MapaDoRelatorio.CampoDoValor(1), "14 / 03"));
         var depois = DadosEfetivos.Gerar(s.Projeto).Json;
         s.Aplicar(MapaDoRelatorio.Restaurar(s.Projeto));
         Assert.Equal(antes, DadosEfetivos.Gerar(s.Projeto).Json);
