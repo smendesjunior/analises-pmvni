@@ -1057,21 +1057,7 @@ public sealed class EdicaoTelaTestes : IClassFixture<TelaFixture>
         using var entradaB = File.OpenRead(pb).AsRandomAccessStream();
         var da = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(entradaA);
         var db = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(entradaB);
-        Assert.Equal(da.PageCount, db.PageCount);
-        for (uint i = 0; i < da.PageCount; i++) Assert.Equal(await PixelsAsync(da, i), await PixelsAsync(db, i));
-    }
-
-    static async Task<string> PixelsAsync(Windows.Data.Pdf.PdfDocument doc, uint i)
-    {
-        using var pagina = doc.GetPage(i);
-        using var fluxo = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-        await pagina.RenderToStreamAsync(fluxo);
-        fluxo.Seek(0);
-        var dec = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(fluxo);
-        var px = await dec.GetPixelDataAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore,
-            new Windows.Graphics.Imaging.BitmapTransform(), Windows.Graphics.Imaging.ExifOrientationMode.IgnoreExifOrientation,
-            Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage);
-        return dec.PixelWidth + "x" + dec.PixelHeight + ":" + Convert.ToHexString(SHA256.HashData(px.DetachPixelData()));
+        await ComparacaoDePaginas.ConferirAsync(da, db, a, b);
     }
 
     static string CaminhoCorpus(string caso) => Path.Combine(Ambiente.RaizRepositorio(), "tests", "corpus", caso + ".json");

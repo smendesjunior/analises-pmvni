@@ -232,8 +232,7 @@ public sealed class PesquisaTelaTestes : IClassFixture<TelaFixture>
         var da = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(entradaA);
         using var entradaB = File.OpenRead(pb).AsRandomAccessStream();
         var db = await Windows.Data.Pdf.PdfDocument.LoadFromStreamAsync(entradaB);
-        Assert.Equal(da.PageCount, db.PageCount);
-        for (uint i = 0; i < da.PageCount; i++) Assert.Equal(await PixelsAsync(da, i), await PixelsAsync(db, i));
+        await ComparacaoDePaginas.ConferirAsync(da, db, pdfSem, pdfCom);
 
         // E o realce aparece de fato na tela (cor de fundo do ::highlight só em mídia de tela): a regra existe e é de tela.
         var css = (await Js("document.getElementById('pmvni-pesquisa-css').textContent")).GetString()!;
@@ -291,19 +290,6 @@ public sealed class PesquisaTelaTestes : IClassFixture<TelaFixture>
         if (doc.RootElement.TryGetProperty("exceptionDetails", out var ex)) throw new InvalidOperationException("JS: " + ex.GetRawText());
         var resultado = doc.RootElement.GetProperty("result");
         return resultado.TryGetProperty("value", out var v) ? v.Clone() : default;
-    }
-
-    static async Task<string> PixelsAsync(Windows.Data.Pdf.PdfDocument doc, uint i)
-    {
-        using var pagina = doc.GetPage(i);
-        using var fluxo = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-        await pagina.RenderToStreamAsync(fluxo);
-        fluxo.Seek(0);
-        var dec = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(fluxo);
-        var px = await dec.GetPixelDataAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Ignore,
-            new Windows.Graphics.Imaging.BitmapTransform(), Windows.Graphics.Imaging.ExifOrientationMode.IgnoreExifOrientation,
-            Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage);
-        return dec.PixelWidth + "x" + dec.PixelHeight + ":" + Convert.ToHexString(SHA256.HashData(px.DetachPixelData()));
     }
 
     static string Titulo(ItemRevisao it) => ((System.Text.Json.Nodes.JsonValue)it.Campos["titulo"].Original!).GetValue<string>();
