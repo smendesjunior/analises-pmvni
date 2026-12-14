@@ -91,7 +91,7 @@
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="1280"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Spacing="{StaticResource PmvniEspacoModulo}">
           <Grid x:Name="TopoDaFaixa" x:FieldModifier="internal" Visibility="Collapsed">
-            <TextBlock x:Name="TituloCategoria" Style="{StaticResource PmvniTituloPaginaStyle}" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
+            <TextBlock x:Name="TituloCategoria" MaxLines="1" Style="{StaticResource PmvniTituloPaginaStyle}" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1"/>
             <TextBlock x:Name="DescricaoCategoria" Style="{StaticResource PmvniSecondaryTextStyle}"/>
             <TextBlock x:Name="TrilhaModelos" Text="Configurações › Modelos da análise" Style="{StaticResource PmvniAjusteAjuda}" Visibility="Collapsed"/>
             <Border x:Name="EstadoSalvoCategoria" Padding="10,4" CornerRadius="8" VerticalAlignment="Center" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">

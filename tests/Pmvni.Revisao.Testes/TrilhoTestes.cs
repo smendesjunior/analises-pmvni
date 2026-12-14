@@ -46,8 +46,19 @@ public class TrilhoTestes
                 .Where(e => e.Name.LocalName == "IconeDeModulo")
                 .Select(e => (string?)e.Attribute("Modulo")))
             .ToHashSet();
+        // O glifo da faixa compartilhada acompanha o módulo do cabeçalho ativo.
+        var faixa = Path.Combine(app, "Controles", "FaixaDeOpcoes.xaml");
+        Assert.Single(XDocument.Load(faixa).Descendants(), e => e.Name.LocalName == "IconeDeModulo"
+            && (string?)e.Attribute(X + "Name") == "IconePagina");
+        Assert.Contains("IconePagina.Modulo = ativo.Modulo", File.ReadAllText(faixa + ".cs"));
+        var integracao = File.ReadAllText(Path.Combine(app, "MainWindow.Cabecalhos.cs"));
+        var cadastro = integracao[..integracao.IndexOf("Faixa.Integrar(origem, modulo)", StringComparison.Ordinal)];
         foreach (var m in Enum.GetValues<Modulo>())
-            Assert.Equal(!Modulos.EhSite(m) && m != Modulo.WhatsApp, xaml.Contains(m.ToString()));
+        {
+            var temTopo = !Modulos.EhSite(m) && m != Modulo.WhatsApp;
+            Assert.Equal(temTopo, cadastro.Contains($", Modulo.{m})"));
+            if (!temTopo) Assert.DoesNotContain(m.ToString(), xaml);
+        }
         var area = XDocument.Load(Path.Combine(app, "MainWindow.xaml")).Descendants()
             .Single(e => (string?)e.Attribute(X + "Name") == "AreaWhatsApp");
         Assert.Empty(area.Elements());
