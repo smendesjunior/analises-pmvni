@@ -20,6 +20,13 @@ test("DWG · marcação de ponto e cancelamento da seleção", {skip: !chromium 
     bridge.postMessage = m => window.saidas.push(m);
   });
   await page.goto(pathToFileURL(path.resolve(__dirname, "../../src/Pmvni.App/Recursos/cad.html")).href);
+  // O primeiro ResizeObserver define a escala do desenho depois do carregamento da página.
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector("#canvas");
+    const r = canvas.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && canvas.width === Math.round(r.width * devicePixelRatio)
+      && canvas.height === Math.round(r.height * devicePixelRatio);
+  });
   const receber = m => page.evaluate(d => chrome.webview.dispatchEvent(new MessageEvent("message", {data:d})), m);
   const comando = (id, valor) => receber({tipo:"comando", id, valor});
   const marcar = page.getByRole("button", {name:/marcar “aqui”/i});
