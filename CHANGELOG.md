@@ -2,6 +2,10 @@
 
 Cada versão tem a sua seção; o texto da versão publicada aparece no aviso de atualização e na página da Release no GitHub.
 
+## 7.0.4
+
+- No E-mail, o botão Pesquisar volta a mostrar o campo de busca pronto para digitar, inclusive em janelas estreitas. Use Enter para pesquisar em todos os e-mails ou Esc para fechar o campo.
+
 ## 7.0.3
 
 - O editor de figuras registra o título e a legenda digitados imediatamente antes de concluir. O aviso de falha da imagem desaparece quando ela volta a carregar.

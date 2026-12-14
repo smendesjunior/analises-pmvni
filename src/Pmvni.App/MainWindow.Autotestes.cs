@@ -160,6 +160,49 @@ public sealed partial class MainWindow
 
     void ConferirBuscaCorreio()
     {
+        // A faixa deve medir o campo depois de já ter sido exibida com ele recolhido.
+        // O foco sozinho também funciona em um campo de tamanho zero.
+        var definicao = Faixa.Definicao;
+        var aba = Faixa.AbaAtual;
+        var larguraAnterior = Faixa.Width;
+        try
+        {
+            Faixa.Montar(Faixas.Para(Modulo.Correio), 0);
+            Faixa.ApresentarTopo(TopoCorreio);
+            foreach (var largura in new[] { 760, 1280 })
+            {
+                Faixa.Width = largura;
+                Raiz.UpdateLayout();
+                var alturaFechada = Faixa.ActualHeight;
+                for (int i = 0; i < 2; i++)
+                {
+                    MostrarCampoDeBuscaDoCorreio();
+                    Raiz.UpdateLayout();
+                    var campo = TermoDeBuscaCorreio;
+                    var posicao = campo.TransformToVisual(Faixa).TransformPoint(default);
+                    if (campo.ActualWidth < 240 || campo.ActualHeight < 20 || posicao.X < -1 || posicao.Y < -1 ||
+                        posicao.X + campo.ActualWidth > Faixa.ActualWidth + 1 ||
+                        posicao.Y + campo.ActualHeight > Faixa.ActualHeight + 1 ||
+                        !ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Raiz.XamlRoot), campo))
+                        throw new InvalidOperationException($"Pesquisa sem espaço ou foco na abertura {i + 1}. " +
+                            $"Campo {campo.ActualWidth}x{campo.ActualHeight} em {posicao}, faixa {largura}, foco {campo.FocusState}.");
+                    campo.Text = "teste";
+                    FecharBuscaDoCorreio();
+                    Raiz.UpdateLayout();
+                    if (campo.Text.Length > 0 || PesquisaCorreio.Visibility != Visibility.Collapsed ||
+                        Math.Abs(Faixa.ActualHeight - alturaFechada) > 1)
+                        throw new InvalidOperationException("A pesquisa não limpou o termo ou não devolveu o espaço à caixa de entrada.");
+                }
+            }
+        }
+        finally
+        {
+            FecharBuscaDoCorreio();
+            Faixa.Width = larguraAnterior;
+            if (definicao is not null) Faixa.Montar(definicao, Faixas.IndiceDaAba(definicao, aba));
+            SelecionarCabecalho();
+            Raiz.UpdateLayout();
+        }
         // Exercita o cabeçalho nativo sem abrir uma caixa postal ou o Thunderbird.
         foreach (var largura in new[] { 320, 480, 559, 560, 768, 1280, 1920 })
         {

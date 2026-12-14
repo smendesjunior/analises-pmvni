@@ -80,6 +80,11 @@ public sealed partial class MainWindow
             FecharBuscaDoCorreio();
             return;
         }
+        MostrarCampoDeBuscaDoCorreio();
+    }
+
+    void MostrarCampoDeBuscaDoCorreio()
+    {
         contextoDaBuscaAberta = contextoDoCorreio;
         PesquisaCorreio.Visibility = Visibility.Visible;
         AjustarBuscaDoCorreio(Faixa.ActualWidth);

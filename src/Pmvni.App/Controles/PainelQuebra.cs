@@ -22,8 +22,10 @@ public sealed partial class PainelQuebra : Panel
         alturaMaxima = 0;
         foreach (var filho in Children)
         {
-            if (filho.Visibility == Visibility.Collapsed) continue;
+            // O WinUI precisa medir também o filho recolhido para invalidar a linha quando
+            // ele voltar a aparecer, inclusive se for o único filho (pesquisa do e-mail).
             filho.Measure(new Size(disponivel.Width, double.PositiveInfinity));
+            if (filho.Visibility == Visibility.Collapsed) continue;
             alturaMaxima = Math.Max(alturaMaxima, filho.DesiredSize.Height);
         }
         double x = 0, y = 0, alturaLinha = 0, larguraMax = 0;
